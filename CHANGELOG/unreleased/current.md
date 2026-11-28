@@ -837,6 +837,28 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **The tenant family has one request row per operation.** The **tenant**
+  family — the operator's tenant registry: the create, the list, the release,
+  the remove, the token and the activity summary — declared its request shape
+  **twice**: a JSON Schema literal in the app layer and a request struct
+  beside it, with the tenant's id read **raw** by a hand-written reader
+  (`rawValue`, `requiredID`) that had to unpack the body to find out what it
+  was. Those rows now live in the contract, the app layer keeps no copy of
+  them, and the contract's row table grows from **110** to **116** — all
+  **six** of the tenant family's operations now have a row, and **two** rows
+  serve them: the four registry changes act on **the same tenant**, and the two
+  reads ask for **nothing at all**. The contract needed **no new word**: a
+  **text** for the tenant's id, and an empty row for the reads. The family's
+  rules stayed in the family: a **blank id is required**, the id passes
+  **untrimmed** (a tenant's name is the name it was given, and the registry is
+  the one that validates it), and the **disabled check comes before the
+  arguments** — a daemon with no tenant registry says so whatever the body
+  asked for. The daemon's behaviour did not change — the door already refused
+  a mistyped id with the same words, so the app-level "args.id must be a
+  string" refusal became unreachable and the door's own wording is the one
+  that is spoken now. The published document did **not** move: the tenant
+  family's routes are not in the console's route table.
+
 - **The memory family has one request row per operation.** The **memory** family —
   the records, their hygiene, the log and the distillation — declared its request
   shape in **two** places in the app layer: **seven** operations carried a

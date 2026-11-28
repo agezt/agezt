@@ -274,6 +274,14 @@ row says.
 
 ## 6. What remains open
 
+- **The tenant family still writes its own schemas** — six operations, two
+  literals and two request structs, with the id read raw. Their rows are the
+  next slice's work.
+
+  **Done in W5.44 for the tenant family** — see
+  [364](364-w544-the-tenant-family-has-one-request-row-per-operation-evidence.md);
+  the contract needed **no** new word for them, and all **six** of the tenant
+  family's operations now have a row.
 - **The app layer still carries 84 hand-written input schemas.** The biggest
   families left are the **channels** (6), the **journal** (6), the **steer**
   (6), the **tenants** (6), the **audit** (5), the **tools** (5), the

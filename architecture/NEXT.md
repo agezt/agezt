@@ -1,5 +1,81 @@
 # NEXT — handoff for the next coding agent
 
+## Current checkpoint — W5.44 the tenant family has one request row per operation, 2026-11-28
+
+The W0–W5 objective remains open. W5.8–W5.15 gave the **browser**, the
+**registry** and the **SDKs** their request vocabulary; W5.11–W5.19 gave
+**every surface** that reads a request body its contract, its door and the
+boot-time check that holds the two together; W5.20 put a **gate** behind that
+sentence so it cannot decay; W5.21 closed W5.1's open end on the browser's
+**response** side; W5.22–W5.28 gave the daemon's own rows one home, one family
+at a time; W5.29–W5.32 gave the console's own answers one home each; W5.33
+checked the console's arguments against the registry, W5.34 gave the console's
+ten typed calls their rows, W5.35 finished the **workflow** family, W5.36 the
+**board** family, W5.37 the **workboard** family, W5.38–W5.39 the **roster**
+family, W5.40 the **edict** family, W5.41 the **runs** family, W5.42 the
+**okr** family and W5.43 the **memory** family. **This slice gives the TENANT
+family the same home** — the operator's tenant registry, whose six operations
+declared their shape twice in one file and read the tenant's id raw.
+
+### What was on the tree
+
+- **The tenant family declared its request shape twice** — a JSON Schema
+  literal in the app layer and a request struct beside it, with the id read
+  **raw** by hand-written readers (`rawValue`, `requiredID`) that unpacked the
+  body to find out what it was.
+- **The family's six operations now bind through two contract rows** — the four
+  registry changes act on **the same tenant**, and the two reads ask for
+  **nothing at all** — and the app layer keeps no copy of them: two literals
+  and two request structs are **gone**, and the contract's row table grows
+  from **110** to **116**.
+- **The contract needed NO new vocabulary for them** — a **text** for the
+  tenant's id and an **empty row** for the reads that ask for nothing. The id
+  is **not** trimmed: a tenant's name is the name it was given, and the
+  registry is the one that validates it.
+- **The rules stayed in the family, and they are the family's own**: a **blank
+  id is required**, and the **disabled check comes before the arguments** — a
+  daemon with no tenant registry says so whatever the body asked for.
+- **The daemon's behaviour did not change** — the door already refused a
+  mistyped id with the same words, so the app-level type refusal became
+  unreachable and the door's own wording is the one that is spoken. The
+  published document did **not** move either: the tenant family's routes are
+  not in the console's route table.
+
+### What the measurement said
+
+- Request rows held by the contract: **110 → 116**.
+- Tenant operations with a row: **0 → 6** (of 6); tenant row types living in
+  the contract: **0 → 2**.
+- Hand-written input schemas in the tenant family: **6 → 0**; hand-written
+  request structs: **2 → 0**.
+- Hand-written input schemas in the app layer: **84 → 78**.
+- The daemon's behaviour: **unchanged**.
+
+### The evidence
+
+`architecture/364-w544-the-tenant-family-has-one-request-row-per-operation-evidence.md`
+— the two declarations, the two rows, the family's rules, the measurement, the
+five reverted mutations, and what remains open.
+
+### What the next slice should do
+
+**The families that still write their own schemas.** The rule is in place; the
+rows are the remaining work.
+
+- **The app layer still carries 78 hand-written input schemas.** The biggest
+  families left are the **channels** (6), the **journal** (6), the **steer**
+  (6), the **audit** (5), the **tools** (5), the **approvals** (4), the
+  **system** (4), and thirty more families of one to three.
+- **Those families read their fields loosely** — `any` and `json.RawMessage`
+  fields with hand-written readers that tolerate what the door would refuse.
+  Their rows need the same **reading rules** the roster's counts and lists
+  just got.
+- **The catalogue's `Args` and the request row are still two lists.**
+- **The console's ten native routes are not in the catalogue's route table.**
+- **The console's route policy answers a wrong verb in plain text**
+  ("method not allowed"), not with the envelope — a second refusal shape on the
+  wire.
+
 ## Current checkpoint — W5.43 the memory family has one request row per operation, 2026-11-28
 
 The W0–W5 objective remains open. W5.8–W5.15 gave the **browser**, the
