@@ -1258,6 +1258,55 @@ type PlanRefineRequest struct {
 	Model    string `json:"model,omitempty"`
 }
 
+// OKRListRequest is the okr_list request row: the status and the tenant to
+// filter by, the archived flag and the page size.
+type OKRListRequest struct {
+	Status          string `json:"status,omitempty"`
+	Tenant          string `json:"tenant,omitempty"`
+	IncludeArchived bool   `json:"include_archived,omitempty"`
+	Limit           Limit  `json:"limit,omitempty"`
+}
+
+// OKRShowRequest is the okr_show request row: the objective to read.
+type OKRShowRequest struct {
+	ID string `json:"id,omitempty"`
+}
+
+// OKRCreateRequest is the okr_create request row: the objective to create and
+// the correlation it belongs to.
+type OKRCreateRequest struct {
+	Title         string `json:"title,omitempty"`
+	Description   string `json:"description,omitempty"`
+	Owner         string `json:"owner,omitempty"`
+	Tenant        string `json:"tenant,omitempty"`
+	CorrelationID string `json:"correlation_id,omitempty"`
+}
+
+// OKRKeyResultRequest is the okr_keyresult request row: the objective, the key
+// result's title and target, and the correlation.
+type OKRKeyResultRequest struct {
+	ID            string `json:"id,omitempty"`
+	Title         string `json:"title,omitempty"`
+	Target        Limit  `json:"target,omitempty"`
+	CorrelationID string `json:"correlation_id,omitempty"`
+}
+
+// OKRLinkRequest is the okr_link and okr_unlink request row: the objective,
+// the key result and the task to link, and the correlation.
+type OKRLinkRequest struct {
+	ID            string `json:"id,omitempty"`
+	KeyResult     string `json:"key_result,omitempty"`
+	Task          string `json:"task,omitempty"`
+	CorrelationID string `json:"correlation_id,omitempty"`
+}
+
+// OKRArchiveRequest is the okr_archive request row: the objective to archive
+// and the correlation.
+type OKRArchiveRequest struct {
+	ID            string `json:"id,omitempty"`
+	CorrelationID string `json:"correlation_id,omitempty"`
+}
+
 // RequestRow binds one operation to its request row.
 type RequestRow struct {
 	// Operation is the operation's name.
@@ -1380,6 +1429,15 @@ var RequestRows = []RequestRow{
 	{Operation: PlanStats, Row: PlanStatsRequest{}},
 	{Operation: PlanGenerate, Row: PlanGenerateRequest{}},
 	{Operation: PlanRefine, Row: PlanRefineRequest{}},
+	// The OKR family: the objectives and their key results. The link and the
+	// unlink share a row, because they are the same mutation turned around.
+	{Operation: OKRList, Row: OKRListRequest{}},
+	{Operation: OKRShow, Row: OKRShowRequest{}},
+	{Operation: OKRCreate, Row: OKRCreateRequest{}},
+	{Operation: OKRKeyResult, Row: OKRKeyResultRequest{}},
+	{Operation: OKRLink, Row: OKRLinkRequest{}},
+	{Operation: OKRUnlink, Row: OKRLinkRequest{}},
+	{Operation: OKRArchive, Row: OKRArchiveRequest{}},
 }
 
 // Args returns the operation arguments a request row describes.

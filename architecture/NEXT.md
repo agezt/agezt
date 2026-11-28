@@ -1,5 +1,87 @@
 # NEXT — handoff for the next coding agent
 
+## Current checkpoint — W5.42 the okr family has one request row per operation, 2026-11-28
+
+The W0–W5 objective remains open. W5.8–W5.15 gave the **browser**, the
+**registry** and the **SDKs** their request vocabulary; W5.11–W5.19 gave
+**every surface** that reads a request body its contract, its door and the
+boot-time check that holds the two together; W5.20 put a **gate** behind that
+sentence so it cannot decay; W5.21 closed W5.1's open end on the browser's
+**response** side; W5.22–W5.28 gave the daemon's own rows one home, one family
+at a time; W5.29–W5.32 gave the console's own answers one home each; W5.33
+checked the console's arguments against the registry, W5.34 gave the console's
+ten typed calls their rows, W5.35 finished the **workflow** family, W5.36 the
+**board** family, W5.37 the **workboard** family, W5.38–W5.39 the **roster**
+family, W5.40 the **edict** family and W5.41 the **runs** family. **This slice
+gives the OKR family the same home** — the daemon's goals, whose seven
+operations declared their shape twice in one file, and whose readers read every
+field as `any`.
+
+### What was on the tree
+
+- **The objective family declared its request shape twice** — a JSON Schema
+  literal in the app layer and a request struct beside it, with every field read
+  as **`any`** by hand-written readers (`requestText`, `requestNumber`,
+  `requestLimit`, `requestCorrelation`) that never refused anything.
+- **The family's seven operations now bind through six contract rows** — the
+  list, the show, the create, the key result, the link, the unlink and the
+  archive, and the link and the unlink **share** one row, because they are the
+  same mutation turned around. The app layer keeps no copy of them, and the
+  contract's row table grows from **87** to **94**.
+- **The contract needed NO new vocabulary for them** — a **text** for the
+  status, the tenant, the objective, the title, the owner and the rest, a
+  **boolean** for the archived flag, and a **`Limit`** for the page and the key
+  result's target: the convention the workboard already set, and a limit knows
+  **whether it was sent at all**, so *no page was asked for* and *a page of
+  zero* stay different answers.
+- **The rules stayed in the family, and they are the family's own**: a page is
+  **two hundred** rows unless a number was asked for, and two hundred again
+  when that number is below one; the text is trimmed; the title and the
+  objective's id are required; the correlation is the caller's own, or the one
+  the context carries.
+- **The daemon's behaviour did not change** — the door already refused the
+  mistyped and the null bodies with the same words and the same types, so the
+  app-level type readings were unreachable anyway. The published document did
+  **not** move either: the objective family's routes are not in the console's
+  route table, so no body of this family is rendered, and the derived schemas
+  say exactly what the old literals said.
+
+### What the measurement said
+
+- Request rows held by the contract: **87 → 94**.
+- Okr operations with a row: **0 → 7** (of 7); okr row types living in the
+  contract: **0 → 6**.
+- Hand-written input schemas in the okr family: **7 → 0**; hand-written request
+  structs: **6 → 0**.
+- Hand-written input schemas in the app layer: **98 → 91**.
+- The daemon's behaviour: **unchanged**.
+
+### The evidence
+
+`architecture/362-w542-the-okr-family-has-one-request-row-per-operation-evidence.md`
+— the two declarations, the six rows, the family's rules, the measurement, the
+five reverted mutations, and what remains open.
+
+### What the next slice should do
+
+**The families that still write their own schemas.** The rule is in place; the
+rows are the remaining work.
+
+- **The app layer still carries 91 hand-written input schemas.** The biggest
+  families left are the **memory** (7), the **channels** (6), the **journal**
+  (6), the **steer** (6), the **tenants** (6), the **audit** (5), the **tools**
+  (5), the **approvals** (4), the **system** (4), and thirty more families of
+  one to three.
+- **Those families read their fields loosely** — `any` and `json.RawMessage`
+  fields with hand-written readers that tolerate what the door would refuse.
+  Their rows need the same **reading rules** the roster's counts and lists
+  just got.
+- **The catalogue's `Args` and the request row are still two lists.**
+- **The console's ten native routes are not in the catalogue's route table.**
+- **The console's route policy answers a wrong verb in plain text**
+  ("method not allowed"), not with the envelope — a second refusal shape on the
+  wire.
+
 ## Current checkpoint — W5.41 the runs family has one request row per operation, 2026-11-28
 
 The W0–W5 objective remains open. W5.8–W5.15 gave the **browser**, the

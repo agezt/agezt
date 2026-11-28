@@ -248,6 +248,14 @@ every mutation was reverted and the tree is back to green).
 
 ## 6. What remains open
 
+- **The okr family still writes its own schemas** — seven operations, six
+  literals and six request structs, with every field read as `any`. Their rows
+  are the next slice's work.
+
+  **Done in W5.42 for the okr family** — see
+  [362](362-w542-the-okr-family-has-one-request-row-per-operation-evidence.md);
+  the contract needed **no** new word for them, and all **seven** of the okr
+  family's operations now have a row.
 - **The app layer still carries 98 hand-written input schemas.** The biggest
   families left are the **memory** (7), the **okr** (7), the **channels** (6),
   the **journal** (6), the **steer** (6), the **tenants** (6), the **audit**
