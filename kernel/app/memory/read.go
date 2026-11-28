@@ -10,19 +10,8 @@ import (
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/memoryapi"
+	"github.com/agezt/agezt/kernel/contract/opapi"
 )
-
-type GetInput struct {
-	ID string `json:"id"`
-}
-type SearchInput struct {
-	Query string  `json:"query"`
-	Limit float64 `json:"limit,omitempty"`
-}
-type RelatedInput struct {
-	ID    string  `json:"id"`
-	Limit float64 `json:"limit,omitempty"`
-}
 
 type Record struct {
 	ID              string            `json:"id"`
@@ -83,18 +72,20 @@ func recordView(r memoryapi.Record) Record {
 	return v
 }
 
-func searchLimit(raw float64) int {
-	limit := 10
-	if raw > 0 {
-		limit = int(raw)
+// searchLimit reads the page: ten rows unless a number was asked for, and
+// never more than a hundred.
+func searchLimit(limit opapi.Limit) int {
+	size := 10
+	if limit.Present() && limit.Number() > 0 {
+		size = int(limit.Number())
 	}
-	if limit > 100 {
-		limit = 100
+	if size > 100 {
+		size = 100
 	}
-	return limit
+	return size
 }
 
-func (s *Service) Get(_ context.Context, in GetInput) (GetOutput, error) {
+func (s *Service) Get(_ context.Context, in opapi.MemoryRecordRequest) (GetOutput, error) {
 	rec, found, err := s.manager.Get(in.ID)
 	if err != nil {
 		return GetOutput{}, err
@@ -107,7 +98,7 @@ func (s *Service) Get(_ context.Context, in GetInput) (GetOutput, error) {
 	return out, nil
 }
 
-func (s *Service) Search(_ context.Context, in SearchInput) (SearchOutput, error) {
+func (s *Service) Search(_ context.Context, in opapi.MemorySearchRequest) (SearchOutput, error) {
 	hits, err := s.manager.Search(in.Query, searchLimit(in.Limit))
 	if err != nil {
 		return SearchOutput{}, err
@@ -119,7 +110,7 @@ func (s *Service) Search(_ context.Context, in SearchInput) (SearchOutput, error
 	return SearchOutput{Results: out, Count: len(out)}, nil
 }
 
-func (s *Service) FindRelated(_ context.Context, in RelatedInput) (SearchOutput, error) {
+func (s *Service) FindRelated(_ context.Context, in opapi.MemoryRelatedRequest) (SearchOutput, error) {
 	limit := searchLimit(in.Limit)
 	seed, found, err := s.manager.Get(in.ID)
 	if err != nil {

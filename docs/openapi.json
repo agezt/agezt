@@ -16457,20 +16457,13 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
                 "additionalProperties": true,
                 "properties": {
-                  "content": {
-                    "type": "string"
-                  },
-                  "subject": {
-                    "type": "string"
-                  },
-                  "type": {
-                    "type": "string"
-                  },
                   "confidence": {
                     "type": "number"
+                  },
+                  "content": {
+                    "type": "string"
                   },
                   "evidence": {
                     "type": "string"
@@ -16478,16 +16471,23 @@
                   "half_life_ms": {
                     "type": "number"
                   },
+                  "subject": {
+                    "type": "string"
+                  },
                   "tags": {
-                    "type": "object",
                     "additionalProperties": {
                       "type": "string"
-                    }
+                    },
+                    "type": "object"
+                  },
+                  "type": {
+                    "type": "string"
                   }
                 },
                 "required": [
                   "content"
-                ]
+                ],
+                "type": "object"
               }
             }
           }
@@ -16644,19 +16644,19 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
                 "additionalProperties": true,
                 "properties": {
                   "ids": {
-                    "type": "array",
                     "items": {
                       "type": "string"
-                    }
+                    },
+                    "type": "array"
                   }
                 },
                 "required": [
                   "ids"
-                ]
+                ],
+                "type": "object"
               }
             }
           }
@@ -16971,23 +16971,13 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
                 "additionalProperties": true,
                 "properties": {
-                  "old_id": {
-                    "type": "string"
+                  "confidence": {
+                    "type": "number"
                   },
                   "content": {
                     "type": "string"
-                  },
-                  "subject": {
-                    "type": "string"
-                  },
-                  "type": {
-                    "type": "string"
-                  },
-                  "confidence": {
-                    "type": "number"
                   },
                   "evidence": {
                     "type": "string"
@@ -16995,17 +16985,27 @@
                   "half_life_ms": {
                     "type": "number"
                   },
+                  "old_id": {
+                    "type": "string"
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
                   "tags": {
-                    "type": "object",
                     "additionalProperties": {
                       "type": "string"
-                    }
+                    },
+                    "type": "object"
+                  },
+                  "type": {
+                    "type": "string"
                   }
                 },
                 "required": [
-                  "old_id",
-                  "content"
-                ]
+                  "content",
+                  "old_id"
+                ],
+                "type": "object"
               }
             }
           }

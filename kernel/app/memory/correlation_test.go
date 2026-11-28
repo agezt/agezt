@@ -59,18 +59,18 @@ func TestEveryMemoryStoreMutationRetainsAdmittedCorrelation(t *testing.T) {
 			expected := event.KindMemoryWritten
 			switch name {
 			case "remember":
-				_, err = service.Remember(ctx, appmemory.RememberInput{Content: "new durable fixture"})
+				_, err = service.Remember(ctx, opapi.MemoryRememberRequest{MemoryContentRequest: opapi.MemoryContentRequest{Content: "new durable fixture"}})
 			case "supersede":
-				_, err = service.Supersede(ctx, appmemory.SupersedeInput{OldID: "seed", RememberInput: appmemory.RememberInput{Content: "replacement durable fixture"}})
+				_, err = service.Supersede(ctx, opapi.MemorySupersedeRequest{OldID: "seed", MemoryContentRequest: opapi.MemoryContentRequest{Content: "replacement durable fixture"}})
 				expected = event.KindMemorySuperseded
 			case "forget":
-				_, err = service.Forget(ctx, appmemory.GetInput{ID: "seed"})
+				_, err = service.Forget(ctx, opapi.MemoryRecordRequest{ID: "seed"})
 				expected = event.KindMemoryForgotten
 			case "promote":
-				_, err = service.Promote(ctx, appmemory.GetInput{ID: "seed"})
+				_, err = service.Promote(ctx, opapi.MemoryRecordRequest{ID: "seed"})
 				expected = event.KindMemoryPromoted
 			case "bulk":
-				_, err = service.BulkForget(ctx, appmemory.BulkForgetInput{IDs: []string{"seed"}})
+				_, err = service.BulkForget(ctx, []string{"seed"})
 				expected = event.KindMemoryForgotten
 			case "prune":
 				_, err = service.Prune(ctx, appmemory.PruneInput{DryRun: false})

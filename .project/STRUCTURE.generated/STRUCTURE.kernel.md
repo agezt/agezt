@@ -36,7 +36,7 @@
 - **`kernel/app/journal`** — Package journal owns the operator's journal reads: the head checkpoint, the last-N tail and the journal's size and shape statistics.
 - **`kernel/app/lifecycle`** — Package lifecycle owns the daemon's lifecycle: draining the runs in flight, waiting for them, and halting the daemon.
 - **`kernel/app/market`** — SPDX-License-Identifier: MIT
-- **`kernel/app/memory`** — Package memory owns transport-independent memory use cases.
+- **`kernel/app/memory`** — SPDX-License-Identifier: MIT
 - **`kernel/app/missioncontrol`** — Package missioncontrol owns the console's Mission Control status reads: the spend-today tile and the needs-your-attention feed.
 - **`kernel/app/nodes`** — Package nodes owns the node registry: the local daemon plus the configured AGEZT_PEERS mesh nodes, each probed for token-redacted reachability.
 - **`kernel/app/okr`** — Package okr owns transport-independent objective reads, live rollup projections and lifecycle operations over selected store and kernel ports.

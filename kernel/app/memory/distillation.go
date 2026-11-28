@@ -12,7 +12,6 @@ import (
 
 const distillationTimeout = 5 * time.Minute
 
-type DistillInput struct{}
 type ConsolidateOutput struct {
 	CorrelationID     string   `json:"correlation_id"`
 	ClustersFound     int      `json:"clusters_found"`
@@ -39,7 +38,7 @@ type Distillation struct{ target Distiller }
 
 func NewDistillation(target Distiller) *Distillation { return &Distillation{target: target} }
 
-func (s *Distillation) Consolidate(ctx context.Context, _ DistillInput) (ConsolidateOutput, error) {
+func (s *Distillation) Consolidate(ctx context.Context, _ opapi.MemoryDistillRequest) (ConsolidateOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return ConsolidateOutput{}, err
 	}
@@ -59,7 +58,7 @@ func (s *Distillation) Consolidate(ctx context.Context, _ DistillInput) (Consoli
 		ActiveBefore: report.ActiveBefore, ActiveAfter: report.ActiveAfterApprox}, nil
 }
 
-func (s *Distillation) RebuildProfile(ctx context.Context, _ DistillInput) (ProfileOutput, error) {
+func (s *Distillation) RebuildProfile(ctx context.Context, _ opapi.MemoryDistillRequest) (ProfileOutput, error) {
 	if err := ctx.Err(); err != nil {
 		return ProfileOutput{}, err
 	}

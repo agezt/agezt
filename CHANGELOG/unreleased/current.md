@@ -837,6 +837,32 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **The memory family has one request row per operation.** The **memory** family —
+  the records, their hygiene, the log and the distillation — declared its request
+  shape in **two** places in the app layer: **seven** operations carried a
+  hand-written schema literal and the other **nine** carried a request struct
+  whose shape was derived from the app, with every field read loosely (`any`
+  fields, `json.RawMessage` dry-run flags, `requestText`-style readers that
+  never refused anything). Those rows now live in the contract, the app layer
+  keeps no copy of them, and the contract's row table grows from **94** to
+  **110** — all **sixteen** of the memory family's operations now have a row,
+  and three rows are shared because the operations really are the same one: the
+  get, the forget and the promote act on **the same record**, the tidy and the
+  clean are **the same hygiene**, and the consolidate and the profile rebuild
+  **ask for nothing at all**. The contract needed **one** new word — a **map of
+  texts**, because a plain Go map derives "an object, or null" and that null
+  would have loosened the door for a body the old literal refused — and the
+  dry-run flag grew two readers, because a flag that was **not sent** means
+  *only report* and the flag's own spelling ("false" and "0" are off, "False"
+  is on) is the family's rule, not the contract's. The rest the contract
+  already had: a **text**, a **`Limit`** for the page and the window, a
+  **`TextArray`** for the records to forget, a **`NumberFlag`** for the age and
+  a **`BoolFlag`** for the dry-run flag. The daemon's behaviour did not change —
+  the door already refused the mistyped and the null bodies with the same words
+  and the same types — and the published document moved in **shape** only: a
+  semantic comparison of the whole document finds **zero** changed paths, and
+  the generated client and the browser's generated types are unchanged.
+
 - **The okr family has one request row per operation.** The **objective** family —
   the list, the show, the create, the key result, the link, the unlink and the
   archive — declared its request shape **twice**: a JSON Schema literal in the app

@@ -9,12 +9,9 @@ import (
 	"strings"
 
 	"github.com/agezt/agezt/kernel/contract/memoryapi"
+	"github.com/agezt/agezt/kernel/contract/opapi"
 )
 
-type ListInput struct {
-	Limit  float64 `json:"limit,omitempty"`
-	Cursor string  `json:"cursor,omitempty"`
-}
 type ListOutput struct {
 	Records    []Record `json:"records"`
 	Count      int      `json:"count"`
@@ -34,11 +31,11 @@ func (s *Service) PrepareList(_ context.Context) (*PreparedList, error) {
 	return &PreparedList{records: recs}, nil
 }
 
-func (s *PreparedList) Page(_ context.Context, in ListInput) (ListOutput, error) {
+func (s *PreparedList) Page(_ context.Context, in opapi.MemoryListRequest) (ListOutput, error) {
 	recs := append([]memoryapi.Record(nil), s.records...)
 	limit := 100
-	if in.Limit > 0 {
-		limit = int(in.Limit)
+	if in.Limit.Present() && in.Limit.Number() > 0 {
+		limit = int(in.Limit.Number())
 	}
 	if limit > 1000 {
 		limit = 1000

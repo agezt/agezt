@@ -30,11 +30,11 @@ func TestDistillationRetainsAdmittedOperationIdentity(t *testing.T) {
 	fake := &fakeDistiller{}
 	service := appmemory.NewDistillation(fake)
 	ctx := opapi.WithCorrelation(context.Background(), "owned-operation")
-	brain, err := service.Consolidate(ctx, appmemory.DistillInput{})
+	brain, err := service.Consolidate(ctx, opapi.MemoryDistillRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	profile, err := service.RebuildProfile(ctx, appmemory.DistillInput{})
+	profile, err := service.RebuildProfile(ctx, opapi.MemoryDistillRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,11 +69,11 @@ func TestDistillationRetainsReportsIdentityAndOwnedBudget(t *testing.T) {
 	parent, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	start := time.Now()
-	brain, err := service.Consolidate(parent, appmemory.DistillInput{})
+	brain, err := service.Consolidate(parent, opapi.MemoryDistillRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	profile, err := service.RebuildProfile(parent, appmemory.DistillInput{})
+	profile, err := service.RebuildProfile(parent, opapi.MemoryDistillRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestDistillationRetainsReportsIdentityAndOwnedBudget(t *testing.T) {
 func TestDistillationRetainsPresentNullAndZeroFields(t *testing.T) {
 	fake := &fakeDistiller{}
 	service := appmemory.NewDistillation(fake)
-	brain, err := service.Consolidate(context.Background(), appmemory.DistillInput{})
+	brain, err := service.Consolidate(context.Background(), opapi.MemoryDistillRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestDistillationRetainsPresentNullAndZeroFields(t *testing.T) {
 	if _, exists := wire["active_after_approx"]; exists {
 		t.Fatal("store field leaked into native wire")
 	}
-	profile, err := service.RebuildProfile(context.Background(), appmemory.DistillInput{})
+	profile, err := service.RebuildProfile(context.Background(), opapi.MemoryDistillRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,11 +155,11 @@ func TestDistillationRetainsCauseAndReleasesFailedContexts(t *testing.T) {
 	cause := errors.New("fixture distillation failed")
 	fake := &fakeDistiller{cause: cause}
 	service := appmemory.NewDistillation(fake)
-	_, err := service.Consolidate(context.Background(), appmemory.DistillInput{})
+	_, err := service.Consolidate(context.Background(), opapi.MemoryDistillRequest{})
 	if !errors.Is(err, cause) {
 		t.Errorf("brain cause=%v", err)
 	}
-	_, err = service.RebuildProfile(context.Background(), appmemory.DistillInput{})
+	_, err = service.RebuildProfile(context.Background(), opapi.MemoryDistillRequest{})
 	if !errors.Is(err, cause) {
 		t.Errorf("profile cause=%v", err)
 	}

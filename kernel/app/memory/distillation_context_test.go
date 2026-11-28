@@ -79,9 +79,9 @@ func TestDistillationCallerCancellationReleasesInFlightPort(t *testing.T) {
 		go func() {
 			var err error
 			if profile {
-				_, err = service.RebuildProfile(parent, appmemory.DistillInput{})
+				_, err = service.RebuildProfile(parent, opapi.MemoryDistillRequest{})
 			} else {
-				_, err = service.Consolidate(parent, appmemory.DistillInput{})
+				_, err = service.Consolidate(parent, opapi.MemoryDistillRequest{})
 			}
 			done <- err
 		}()
@@ -110,9 +110,9 @@ func TestDistillationCallerDeadlineValuesAndPreCanceledAdmission(t *testing.T) {
 		parent, cancel := context.WithTimeout(context.WithValue(context.Background(), distillationValueKey{}, "caller-model-context"), time.Second)
 		var err error
 		if profile {
-			_, err = service.RebuildProfile(parent, appmemory.DistillInput{})
+			_, err = service.RebuildProfile(parent, opapi.MemoryDistillRequest{})
 		} else {
-			_, err = service.Consolidate(parent, appmemory.DistillInput{})
+			_, err = service.Consolidate(parent, opapi.MemoryDistillRequest{})
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -129,9 +129,9 @@ func TestDistillationCallerDeadlineValuesAndPreCanceledAdmission(t *testing.T) {
 		parent, cancel = context.WithCancel(context.Background())
 		cancel()
 		if profile {
-			_, err = service.RebuildProfile(parent, appmemory.DistillInput{})
+			_, err = service.RebuildProfile(parent, opapi.MemoryDistillRequest{})
 		} else {
-			_, err = service.Consolidate(parent, appmemory.DistillInput{})
+			_, err = service.Consolidate(parent, opapi.MemoryDistillRequest{})
 		}
 		if !errors.Is(err, context.Canceled) || fake.next != 0 || len(fake.contexts) != 0 {
 			t.Errorf("profile=%v pre-canceled effect: err=%v generated=%d calls=%d", profile, err, fake.next, len(fake.contexts))

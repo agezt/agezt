@@ -44,6 +44,16 @@ type memorySpan struct{}
 
 func (memorySpan) End(context.Context, error) error { return nil }
 
+// decode reads a request row the way the door reads it: the row is the body.
+func decode[T any](t *testing.T, raw string) T {
+	t.Helper()
+	var row T
+	if err := json.Unmarshal([]byte(raw), &row); err != nil {
+		t.Fatalf("read the request row %s: %v", raw, err)
+	}
+	return row
+}
+
 func TestMemorySpecsRetainCompleteTypedMetadataAndSchemas(t *testing.T) {
 	operations, err := appmemory.Operations(func(context.Context) *appmemory.Service { return nil }, func(context.Context) *appmemory.Distillation { return nil }, func(context.Context) *appmemory.LogService { return nil })
 	if err != nil {
@@ -216,7 +226,7 @@ func TestMemoryTypedAdmissionCompatibilityAndReadOnlyAudit(t *testing.T) {
 	if _, err := dispatcher.Dispatch(context.Background(), opapi.Caller{}, "memory_prune", raw, nil); err == nil || err.Error() != "operation memory_prune input: $.older_than_days has wrong type: got boolean, want number|string" {
 		t.Fatal(err)
 	}
-	added, err := service.Remember(context.Background(), appmemory.RememberInput{Content: "trimmed bulk fixture"})
+	added, err := service.Remember(context.Background(), opapi.MemoryRememberRequest{MemoryContentRequest: opapi.MemoryContentRequest{Content: "trimmed bulk fixture"}})
 	if err != nil {
 		t.Fatal(err)
 	}
