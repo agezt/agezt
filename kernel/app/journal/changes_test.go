@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/event"
 )
 
@@ -86,19 +87,17 @@ func TestChangelog(t *testing.T) {
 		`{"limit":2.9}`:                 "e4,e3",
 		`{"limit":0}`:                   "e4,e3,e2,e0",
 		`{"limit":-1}`:                  "e4,e3,e2,e0",
-		`{"limit":"1"}`:                 "e4,e3,e2,e0",
 		`{"since_ms":6000}`:             "e4,e3,e2",
 		`{"since_ms":1000}`:             "e4",
 		`{"since_ms":-1}`:               "e4,e3,e2,e0",
-		`{"since_ms":"1000"}`:           "e4,e3,e2,e0",
 		`{"since_ms":5000.7,"limit":1}`: "e4",
 	} {
-		out, err := New(&fakeJournal{events: events}, nil, clock).Changelog(ctx, decode[WindowRequest](t, raw))
+		out, err := New(&fakeJournal{events: events}, nil, clock).Changelog(ctx, decode[opapi.JournalChangelogRequest](t, raw))
 		if err != nil || ids(out) != want || out.Count != len(out.Entries) {
 			t.Fatal(raw, ids(out), err)
 		}
 	}
-	all, _ := New(&fakeJournal{events: events}, nil, clock).Changelog(ctx, WindowRequest{})
+	all, _ := New(&fakeJournal{events: events}, nil, clock).Changelog(ctx, opapi.JournalChangelogRequest{})
 	if !reflect.DeepEqual(all.Entries[2], ChangelogEntry{TSUnixMS: 5_000, Kind: string(event.KindSkillPromoted), Label: "skill promoted", Detail: "deploy", EventID: "e2", CorrelationID: "c"}) || all.Entries[0].Detail != "2" || all.Entries[3].Label != "system HALTED" {
 		t.Fatalf("%+v", all.Entries)
 	}
@@ -110,18 +109,18 @@ func TestChangelog(t *testing.T) {
 	for i := range 1_200 {
 		many = append(many, &event.Event{ID: "x", Seq: int64(i), TSUnixMS: int64(i), Kind: event.KindPolicyChanged})
 	}
-	if out, _ := New(&fakeJournal{events: many}, nil, clock).Changelog(ctx, decode[WindowRequest](t, `{"limit":5000}`)); out.Count != 1_000 || out.Entries[0].TSUnixMS != 1_199 {
+	if out, _ := New(&fakeJournal{events: many}, nil, clock).Changelog(ctx, decode[opapi.JournalChangelogRequest](t, `{"limit":5000}`)); out.Count != 1_000 || out.Entries[0].TSUnixMS != 1_199 {
 		t.Fatal(out.Count)
 	}
-	if out, _ := New(&fakeJournal{events: many}, nil, clock).Changelog(ctx, WindowRequest{}); out.Count != 20 || out.Entries[19].TSUnixMS != 1_180 {
+	if out, _ := New(&fakeJournal{events: many}, nil, clock).Changelog(ctx, opapi.JournalChangelogRequest{}); out.Count != 20 || out.Entries[19].TSUnixMS != 1_180 {
 		t.Fatal("the default page is the newest 20", out.Count)
 	}
-	empty, _ := New(&fakeJournal{}, nil, clock).Changelog(ctx, WindowRequest{})
+	empty, _ := New(&fakeJournal{}, nil, clock).Changelog(ctx, opapi.JournalChangelogRequest{})
 	if raw, _ := json.Marshal(empty); string(raw) != `{"entries":[],"count":0}` {
 		t.Fatal(string(raw))
 	}
 	boom := errors.New("segment unreadable")
-	if _, err := New(&fakeJournal{err: boom}, nil, clock).Changelog(ctx, WindowRequest{}); !errors.Is(err, boom) {
+	if _, err := New(&fakeJournal{err: boom}, nil, clock).Changelog(ctx, opapi.JournalChangelogRequest{}); !errors.Is(err, boom) {
 		t.Fatal(err)
 	}
 }
@@ -144,26 +143,26 @@ func TestCacheStats(t *testing.T) {
 		budget(9_000, `{"model":"c","input_tokens":20,"cached_input_tokens":5,"cost_microcents":50}`),
 		{TSUnixMS: 9_500, Kind: "task.received", Payload: json.RawMessage(`{"cached_input_tokens":999}`)},
 	}
-	out, err := New(&fakeJournal{events: events}, nil, clock).WithCost(cost).CacheStats(ctx, WindowRequest{})
+	out, err := New(&fakeJournal{events: events}, nil, clock).WithCost(cost).CacheStats(ctx, opapi.JournalCacheStatsRequest{})
 	want := CacheStatsOutput{CachedInputTokens: 85, CacheWriteInputTokens: 40, SavedMicrocents: (1005 - 300) + (200 - 50), Calls: 3}
 	if err != nil || out != want || strings.Join(priced, ",") != "a,b,c" {
 		t.Fatalf("%+v %v %v", out, priced, err)
 	}
-	windowed, _ := New(&fakeJournal{events: events}, nil, clock).WithCost(cost).CacheStats(ctx, decode[WindowRequest](t, `{"since_ms":4000.5}`))
+	windowed, _ := New(&fakeJournal{events: events}, nil, clock).WithCost(cost).CacheStats(ctx, decode[opapi.JournalCacheStatsRequest](t, `{"since_ms":4000.5}`))
 	if windowed != (CacheStatsOutput{CachedInputTokens: 5, CacheWriteInputTokens: 40, SavedMicrocents: 150, Calls: 2, WindowMS: 4000}) {
 		t.Fatalf("%+v", windowed)
 	}
-	for raw, echo := range map[string]int64{`{"since_ms":-3}`: -3, `{"since_ms":"9"}`: 0, `{"since_ms":0}`: 0} {
-		if all, _ := New(&fakeJournal{events: events}, nil, clock).WithCost(cost).CacheStats(ctx, decode[WindowRequest](t, raw)); all.Calls != 3 || all.WindowMS != echo {
+	for raw, echo := range map[string]int64{`{"since_ms":-3}`: -3, `{"since_ms":0}`: 0} {
+		if all, _ := New(&fakeJournal{events: events}, nil, clock).WithCost(cost).CacheStats(ctx, decode[opapi.JournalCacheStatsRequest](t, raw)); all.Calls != 3 || all.WindowMS != echo {
 			t.Fatal("a non-positive window covers everything and echoes the number", raw, all)
 		}
 	}
-	empty, _ := New(&fakeJournal{}, nil, clock).WithCost(cost).CacheStats(ctx, WindowRequest{})
+	empty, _ := New(&fakeJournal{}, nil, clock).WithCost(cost).CacheStats(ctx, opapi.JournalCacheStatsRequest{})
 	if raw, _ := json.Marshal(empty); string(raw) != `{"cached_input_tokens":0,"cache_write_input_tokens":0,"saved_microcents":0,"calls":0,"window_ms":0}` {
 		t.Fatal(string(raw))
 	}
 	boom := errors.New("segment unreadable")
-	if _, err := New(&fakeJournal{err: boom}, nil, clock).WithCost(cost).CacheStats(ctx, WindowRequest{}); !errors.Is(err, boom) {
+	if _, err := New(&fakeJournal{err: boom}, nil, clock).WithCost(cost).CacheStats(ctx, opapi.JournalCacheStatsRequest{}); !errors.Is(err, boom) {
 		t.Fatal(err)
 	}
 }

@@ -1482,6 +1482,67 @@ type TenantIDRequest struct {
 // the list and the activity summary: nothing to ask.
 type TenantListRequest struct{}
 
+// JournalReadRequest is the request row of the journal's two plain reads — the
+// head and the statistics: nothing to ask.
+type JournalReadRequest struct{}
+
+// JournalTailRequest is the request row of the tail: how many events to read.
+//
+// The count is a number the caller may leave out — the family keeps its own
+// default — so the row says whether it was asked at all.
+type JournalTailRequest struct {
+	N Limit `json:"n,omitempty"`
+}
+
+// JournalGrepRequest is the request row of the grep: the pattern to look for,
+// the exact filters to apply, and how many matches to keep.
+//
+// The filters are texts and an empty one filters nothing; the count is a
+// number the family bounds.
+type JournalGrepRequest struct {
+	Pattern       string `json:"pattern,omitempty"`
+	Kind          string `json:"kind,omitempty"`
+	Subject       string `json:"subject,omitempty"`
+	Actor         string `json:"actor,omitempty"`
+	CorrelationID string `json:"correlation_id,omitempty"`
+	Limit         Limit  `json:"limit,omitempty"`
+}
+
+// JournalExportRequest is the request row of the export: the window to export
+// from and the correlation to scope it to.
+//
+// The window is a number of milliseconds back from now; the correlation is a
+// text, and an empty one scopes the export to nothing in particular.
+type JournalExportRequest struct {
+	SinceMS     Limit  `json:"since_ms,omitempty"`
+	Correlation string `json:"correlation,omitempty"`
+}
+
+// JournalChangelogRequest is the request row of the changelog: how many
+// entries to read, and the window to read them from.
+type JournalChangelogRequest struct {
+	Limit   Limit `json:"limit,omitempty"`
+	SinceMS Limit `json:"since_ms,omitempty"`
+}
+
+// JournalCacheStatsRequest is the request row of the cache statistics: the
+// window to fold.
+//
+// It asks for the window ALONE: the changelog's window row carries a page
+// size too, and a caller that sent one here would be told it was the wrong
+// shape — a question the statistics cannot answer.
+type JournalCacheStatsRequest struct {
+	SinceMS Limit `json:"since_ms,omitempty"`
+}
+
+// JournalWhyRequest is the request row of the trace: the event to explain.
+//
+// The id is NOT trimmed: it names one event, and the tracer is the one that
+// knows which.
+type JournalWhyRequest struct {
+	EventID string `json:"event_id,omitempty"`
+}
+
 // RequestRow binds one operation to its request row.
 type RequestRow struct {
 	// Operation is the operation's name.
@@ -1642,6 +1703,18 @@ var RequestRows = []RequestRow{
 	{Operation: TenantRemove, Row: TenantIDRequest{}},
 	{Operation: TenantToken, Row: TenantIDRequest{}},
 	{Operation: TenantStats, Row: TenantListRequest{}},
+	// The journal family: the head and the statistics ask for nothing, the
+	// tail asks for a count, the grep for its filters, the export for its
+	// window, the changelog for its page and window, the cache statistics for
+	// their window alone, and the trace for the event it explains.
+	{Operation: JournalHead, Row: JournalReadRequest{}},
+	{Operation: JournalTail, Row: JournalTailRequest{}},
+	{Operation: JournalGrep, Row: JournalGrepRequest{}},
+	{Operation: JournalExport, Row: JournalExportRequest{}},
+	{Operation: Changelog, Row: JournalChangelogRequest{}},
+	{Operation: CacheStats, Row: JournalCacheStatsRequest{}},
+	{Operation: JournalStats, Row: JournalReadRequest{}},
+	{Operation: Why, Row: JournalWhyRequest{}},
 }
 
 // Args returns the operation arguments a request row describes.

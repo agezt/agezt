@@ -837,6 +837,35 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **The journal family has one request row per operation.** The **journal**
+  family — the head, the tail, the grep, the export, the changelog, the cache
+  statistics, the statistics and the trace — declared its request shape
+  **twice**, across four files: a JSON Schema literal in the app layer and a
+  request struct beside it, with every field read **raw** by hand-written
+  readers (`rawValue`, `optionalString`, `lenientInt64`, `cutoff`) that had to
+  unpack the body to find out what it was. Those rows now live in the contract,
+  the app layer keeps no copy of them, and the contract's row table grows from
+  **116** to **124** — all **eight** of the journal family's operations now
+  have a row, and **seven** rows serve them: the head and the statistics ask
+  for **nothing at all**, and each of the six reads that do ask carries its own
+  shape. The contract needed **no new word**: a **text** for the pattern, the
+  kind, the subject, the actor, the correlation and the event's id, a
+  **`Limit`** for the count and the window (a limit knows whether it was sent
+  at all, so *no count was asked for* and *a count of zero* stay different
+  answers), and an empty row for the two plain reads. The **cache statistics
+  kept their own row** — the changelog's window row also carries a page, and a
+  caller that sent one to the statistics would have been told it was the wrong
+  shape, a question the statistics cannot answer. The family's rules stayed in
+  the family: the tail reads **twenty** events unless a number was asked for
+  (clamped to **1..10,000**), the grep keeps **a hundred** matches, the
+  changelog **twenty** entries, the window is now minus the number the row
+  carries, and a blank event id is still refused with the daemon's own words.
+  The daemon's behaviour did not change — the door already refused the
+  mistyped and the null bodies with the same words, so the app-level type
+  refusals became unreachable and the door's own wording is the one that is
+  spoken now. The published document did **not** move: the journal's request
+  bodies are not rendered in it.
+
 - **The tenant family has one request row per operation.** The **tenant**
   family — the operator's tenant registry: the create, the list, the release,
   the remove, the token and the activity summary — declared its request shape

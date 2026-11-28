@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/event"
 )
 
@@ -47,11 +48,6 @@ func (s *Service) WithCost(cost Cost) *Service {
 	return s
 }
 
-type WindowRequest struct {
-	Limit   json.RawMessage `json:"limit,omitempty"`
-	SinceMS json.RawMessage `json:"since_ms,omitempty"`
-}
-
 type ChangelogEntry struct {
 	TSUnixMS      int64  `json:"ts_unix_ms"`
 	Kind          string `json:"kind"`
@@ -74,15 +70,9 @@ type CacheStatsOutput struct {
 	WindowMS              int64 `json:"window_ms"`
 }
 
-// lenientInt64 reads a JSON number truncated toward zero; anything else is 0.
-func lenientInt64(raw json.RawMessage) int64 {
-	n, _ := rawValue(raw).(float64)
-	return int64(n)
-}
-
-// cutoff is now minus a positive since_ms, or 0 for no window.
-func (s *Service) cutoff(raw json.RawMessage) int64 {
-	if since := lenientInt64(raw); since > 0 {
+// cutoff is now minus a positive window, or 0 for no window.
+func (s *Service) cutoff(window opapi.Limit) int64 {
+	if since := int64(window.Number()); since > 0 {
 		return s.now().UnixMilli() - since
 	}
 	return 0
@@ -123,9 +113,9 @@ func changelogDetail(payload json.RawMessage) string {
 // Changelog is the journal filtered to material system changes, newest first
 // (journal seq breaks a same-millisecond tie), each with its event id so it can
 // be proven and explained.
-func (s *Service) Changelog(_ context.Context, in WindowRequest) (ChangelogOutput, error) {
+func (s *Service) Changelog(_ context.Context, in opapi.JournalChangelogRequest) (ChangelogOutput, error) {
 	limit := defaultChangelogLimit
-	if n := int(lenientInt64(in.Limit)); n > 0 {
+	if n := int(in.Limit.Number()); in.Limit.Present() && n > 0 {
 		limit = n
 	}
 	limit = min(limit, maxChangelogLimit)
@@ -162,9 +152,9 @@ func (s *Service) Changelog(_ context.Context, in WindowRequest) (ChangelogOutpu
 // CacheStats folds the budget.consumed events into prompt-cache reads, writes
 // and the saving versus the full input rate, floored at zero per call.
 // Malformed payloads are skipped rather than aborting the fold.
-func (s *Service) CacheStats(_ context.Context, in WindowRequest) (CacheStatsOutput, error) {
+func (s *Service) CacheStats(_ context.Context, in opapi.JournalCacheStatsRequest) (CacheStatsOutput, error) {
 	cutoff := s.cutoff(in.SinceMS)
-	out := CacheStatsOutput{WindowMS: lenientInt64(in.SinceMS)}
+	out := CacheStatsOutput{WindowMS: int64(in.SinceMS.Number())}
 	if err := s.journal.Range(func(e *event.Event) error {
 		if e.Kind != event.KindBudgetConsumed || cutoff > 0 && e.TSUnixMS < cutoff {
 			return nil

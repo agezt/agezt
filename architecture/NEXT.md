@@ -1,5 +1,92 @@
 # NEXT — handoff for the next coding agent
 
+## Current checkpoint — W5.45 the journal family has one request row per operation, 2026-11-28
+
+The W0–W5 objective remains open. W5.8–W5.15 gave the **browser**, the
+**registry** and the **SDKs** their request vocabulary; W5.11–W5.19 gave
+**every surface** that reads a request body its contract, its door and the
+boot-time check that holds the two together; W5.20 put a **gate** behind that
+sentence so it cannot decay; W5.21 closed W5.1's open end on the browser's
+**response** side; W5.22–W5.28 gave the daemon's own rows one home, one family
+at a time; W5.29–W5.32 gave the console's own answers one home each; W5.33
+checked the console's arguments against the registry, W5.34 gave the console's
+ten typed calls their rows, W5.35 finished the **workflow** family, W5.36 the
+**board** family, W5.37 the **workboard** family, W5.38–W5.39 the **roster**
+family, W5.40 the **edict** family, W5.41 the **runs** family, W5.42 the
+**okr** family, W5.43 the **memory** family and W5.44 the **tenant** family.
+**This slice gives the JOURNAL family the same home** — the daemon's own log,
+whose eight operations declared their shape twice across four files and read
+every field raw.
+
+### What was on the tree
+
+- **The journal family declared its request shape twice** — a JSON Schema
+  literal in the app layer and a request struct beside it, with every field
+  read **raw** by hand-written readers (`rawValue`, `optionalString`,
+  `lenientInt64`, `cutoff`) that unpacked the body to find out what it was.
+- **The family's eight operations now bind through seven contract rows** — the
+  head and the statistics ask for **nothing at all**, and each of the six reads
+  that do ask carries its own shape — and the app layer keeps no copy of them:
+  six literals and six request structs are **gone**, and the contract's row
+  table grows from **116** to **124**.
+- **The contract needed NO new vocabulary for them** — a **text** for the
+  pattern, the kind, the subject, the actor, the correlation and the event's
+  id, a **`Limit`** for the count and the window (a limit knows **whether it
+  was sent at all**, so *no count was asked for* and *a count of zero* stay
+  different answers), and an empty row for the two plain reads. The event's id
+  is **not** trimmed: it names one event, and the tracer is the one that knows
+  which.
+- **The cache statistics kept their own row** — the changelog's window row
+  also carries a page, and a caller that sent one to the statistics would have
+  been told it was the wrong shape, a question the statistics cannot answer.
+  Two operations share a row only when they really are the same shape.
+- **The rules stayed in the family, and they are the family's own**: the tail
+  reads **twenty** events unless a number was asked for (clamped to
+  **1..10,000**), the grep keeps **a hundred** matches (clamped to
+  **1..10,000**), the changelog **twenty** entries (never more than a
+  thousand), the export and the cache statistics fold the window the row
+  carries, and a blank event id is refused with the daemon's own words.
+- **The daemon's behaviour did not change** — the door already refused the
+  mistyped and the null bodies with the same words and the same types, so the
+  app-level type refusals became unreachable and the door's own wording is the
+  one that is spoken. The published document did **not** move either: the
+  journal's request bodies are not rendered in it.
+
+### What the measurement said
+
+- Request rows held by the contract: **116 → 124**.
+- Journal operations with a row: **0 → 8** (of 8); journal row types living in
+  the contract: **0 → 7**.
+- Hand-written input schemas in the journal family: **6 → 0**; hand-written
+  request structs: **6 → 0**.
+- Hand-written input schemas in the app layer: **78 → 72**.
+- The daemon's behaviour: **unchanged**.
+
+### The evidence
+
+`architecture/365-w545-the-journal-family-has-one-request-row-per-operation-evidence.md`
+— the two declarations, the seven rows, the family's rules, the measurement, the
+five reverted mutations, and what remains open.
+
+### What the next slice should do
+
+**The families that still write their own schemas.** The rule is in place; the
+rows are the remaining work.
+
+- **The app layer still carries 72 hand-written input schemas.** The biggest
+  families left are the **channels** (6), the **steer** (6), the **audit** (5),
+  the **tools** (5), the **approvals** (4), the **system** (4), and thirty more
+  families of one to three.
+- **Those families read their fields loosely** — `any` and `json.RawMessage`
+  fields with hand-written readers that tolerate what the door would refuse.
+  Their rows need the same **reading rules** the roster's counts and lists
+  just got.
+- **The catalogue's `Args` and the request row are still two lists.**
+- **The console's ten native routes are not in the catalogue's route table.**
+- **The console's route policy answers a wrong verb in plain text**
+  ("method not allowed"), not with the envelope — a second refusal shape on the
+  wire.
+
 ## Current checkpoint — W5.44 the tenant family has one request row per operation, 2026-11-28
 
 The W0–W5 objective remains open. W5.8–W5.15 gave the **browser**, the

@@ -36,9 +36,9 @@ func (f *fakeTracer) Causes(id string) ([]*event.Event, error) {
 	return f.causes, f.causeErr
 }
 
-func whyRequest(t *testing.T, raw string) WhyRequest {
+func whyRequest(t *testing.T, raw string) opapi.JournalWhyRequest {
 	t.Helper()
-	var in WhyRequest
+	var in opapi.JournalWhyRequest
 	if err := json.Unmarshal([]byte(raw), &in); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,10 @@ func whyRequest(t *testing.T, raw string) WhyRequest {
 
 func TestWhy(t *testing.T) {
 	ctx := context.Background()
-	for _, raw := range []string{`{}`, `{"event_id":""}`, `{"event_id":3}`, `{"event_id":null}`} {
+	// A blank id is the family's own refusal. A mistyped one is the door's:
+	// the row says the id is a text, and the door refuses a body that says
+	// otherwise before the family ever reads it.
+	for _, raw := range []string{`{}`, `{"event_id":""}`, `{"event_id":null}`} {
 		f := &fakeTracer{}
 		if _, err := NewTrace(f).Why(ctx, whyRequest(t, raw)); err == nil || err.Error() != "args.event_id required" || f.calls != nil {
 			t.Fatal(raw, err, f.calls)

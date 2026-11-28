@@ -64,10 +64,10 @@ func decode[T any](t *testing.T, raw string) T {
 
 func TestHeadClampsTheEmptyJournal(t *testing.T) {
 	ctx := context.Background()
-	if out, _ := New(&fakeJournal{seq: -1}, nil, nil).Head(ctx, ReadInput{}); out != (HeadOutput{}) {
+	if out, _ := New(&fakeJournal{seq: -1}, nil, nil).Head(ctx, opapi.JournalReadRequest{}); out != (HeadOutput{}) {
 		t.Fatal(out)
 	}
-	if out, _ := New(&fakeJournal{seq: 41, hash: "abc"}, nil, nil).Head(ctx, ReadInput{}); out != (HeadOutput{Head: 41, Hash: "abc"}) {
+	if out, _ := New(&fakeJournal{seq: 41, hash: "abc"}, nil, nil).Head(ctx, opapi.JournalReadRequest{}); out != (HeadOutput{Head: 41, Hash: "abc"}) {
 		t.Fatal(out)
 	}
 	if raw, _ := json.Marshal(HeadOutput{}); string(raw) != `{"head":0,"hash":""}` {
@@ -81,9 +81,11 @@ func TestTail(t *testing.T) {
 	for i := range 30 {
 		events = append(events, &event.Event{Seq: int64(i), Kind: "task.received"})
 	}
-	for raw, want := range map[string]int{`{}`: 20, `{"n":0}`: 1, `{"n":-3}`: 1, `{"n":5.9}`: 5, `{"n":"7"}`: 20, `{"n":null}`: 20, `{"n":20000}`: 10_000} {
+	// The count is a number the caller may leave out; a mistyped one is the
+	// door's refusal, not the family's — the row says what a count is.
+	for raw, want := range map[string]int{`{}`: 20, `{"n":0}`: 1, `{"n":-3}`: 1, `{"n":5.9}`: 5, `{"n":20000}`: 10_000} {
 		j := &fakeJournal{seq: 29, events: events}
-		out, err := New(j, nil, nil).Tail(ctx, decode[TailRequest](t, raw))
+		out, err := New(j, nil, nil).Tail(ctx, decode[opapi.JournalTailRequest](t, raw))
 		if err != nil || j.asked[0] != want || out.Count != len(out.Events) || out.Head != 29 || out.Events[len(out.Events)-1].Seq != 29 {
 			t.Fatal(raw, j.asked, out.Count, err)
 		}
@@ -91,12 +93,12 @@ func TestTail(t *testing.T) {
 			t.Fatal("the head checkpoint precedes the read", j.calls)
 		}
 	}
-	empty, err := New(&fakeJournal{seq: -1}, nil, nil).Tail(ctx, TailRequest{})
+	empty, err := New(&fakeJournal{seq: -1}, nil, nil).Tail(ctx, opapi.JournalTailRequest{})
 	if raw, _ := json.Marshal(empty); err != nil || string(raw) != `{"events":[],"count":0,"head":0}` {
 		t.Fatal(string(raw), err)
 	}
 	boom := errors.New("segment unreadable")
-	if _, err := New(&fakeJournal{err: boom}, nil, nil).Tail(ctx, TailRequest{}); !errors.Is(err, boom) {
+	if _, err := New(&fakeJournal{err: boom}, nil, nil).Tail(ctx, opapi.JournalTailRequest{}); !errors.Is(err, boom) {
 		t.Fatal(err)
 	}
 }
@@ -111,18 +113,18 @@ func TestStats(t *testing.T) {
 		{Kind: "task.completed", TSUnixMS: 900},
 		{Kind: "kernel.boot", TSUnixMS: 200},
 	}}
-	out, err := New(j, measure, nil).Stats(ctx, ReadInput{})
+	out, err := New(j, measure, nil).Stats(ctx, opapi.JournalReadRequest{})
 	want := StatsOutput{Events: 4, Segments: 3, Bytes: 4096, ByKind: map[string]int64{"task.received": 2, "task.completed": 1, "kernel.boot": 1}, OldestUnixMS: 200, NewestUnixMS: 900}
 	if err != nil || !reflect.DeepEqual(out, want) || disk != 1 {
 		t.Fatalf("%+v %v", out, err)
 	}
-	empty, _ := New(&fakeJournal{}, func() (int, int64) { return 0, 0 }, nil).Stats(ctx, ReadInput{})
+	empty, _ := New(&fakeJournal{}, func() (int, int64) { return 0, 0 }, nil).Stats(ctx, opapi.JournalReadRequest{})
 	if raw, _ := json.Marshal(empty); string(raw) != `{"events":0,"segments":0,"bytes":0,"by_kind":{},"oldest_unix_ms":0,"newest_unix_ms":0}` {
 		t.Fatal(string(raw))
 	}
 	boom := errors.New("segment unreadable")
 	disk = 0
-	if _, err := New(&fakeJournal{err: boom}, measure, nil).Stats(ctx, ReadInput{}); !errors.Is(err, boom) || disk != 0 {
+	if _, err := New(&fakeJournal{err: boom}, measure, nil).Stats(ctx, opapi.JournalReadRequest{}); !errors.Is(err, boom) || disk != 0 {
 		t.Fatal("a failed fold measures nothing", err, disk)
 	}
 }
