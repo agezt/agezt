@@ -17,11 +17,14 @@ type Inbox struct{ journal InboxJournal }
 
 func NewInbox(journal InboxJournal) *Inbox { return &Inbox{journal: journal} }
 
-// CursorError preserves the native codec's delayed validation/error precedence.
+// InboxInput is the inbox's own vocabulary: the page size the caller asked
+// for (nil when none was), and the channel and the cursor as texts.
+//
+// The cursor's own validation belongs to the door: a cursor that is not a
+// text is refused before the inbox ever reads it.
 type InboxInput struct {
 	Limit           *int
 	Channel, Cursor string
-	CursorError     error
 }
 type InboxOutput struct {
 	Threads    []*InboxThread `json:"threads"`
@@ -144,9 +147,7 @@ func (s *Inbox) List(_ context.Context, in InboxInput) (InboxOutput, error) {
 	var cursorTS int64
 	var cursorCorr string
 	cursorOK := false
-	if raw, cerr := in.Cursor, in.CursorError; cerr != nil {
-		return InboxOutput{}, cerr
-	} else if raw != "" {
+	if raw := in.Cursor; raw != "" {
 		tsStr, corr, _ := strings.Cut(raw, ":")
 		if ts, perr := strconv.ParseInt(tsStr, 10, 64); perr == nil {
 			cursorTS, cursorCorr, cursorOK = ts, corr, true

@@ -1,5 +1,92 @@
 # NEXT — handoff for the next coding agent
 
+## Current checkpoint — W5.47 the channel family has one request row per operation, 2026-11-28
+
+The W0–W5 objective remains open. W5.8–W5.15 gave the **browser**, the
+**registry** and the **SDKs** their request vocabulary; W5.11–W5.19 gave
+**every surface** that reads a request body its contract, its door and the
+boot-time check that holds the two together; W5.20 put a **gate** behind that
+sentence so it cannot decay; W5.21 closed W5.1's open end on the browser's
+**response** side; W5.22–W5.28 gave the daemon's own rows one home, one family
+at a time; W5.29–W5.32 gave the console's own answers one home each; W5.33
+checked the console's arguments against the registry, W5.34 gave the console's
+ten typed calls their rows, W5.35 finished the **workflow** family, W5.36 the
+**board** family, W5.37 the **workboard** family, W5.38–W5.39 the **roster**
+family, W5.40 the **edict** family, W5.41 the **runs** family, W5.42 the
+**okr** family, W5.43 the **memory** family, W5.44 the **tenant** family,
+W5.45 the **journal** family and W5.46 the **steering** family. **This slice
+gives the CHANNEL family the same home** — the console's messaging surface,
+whose eleven operations declared their shape twice across five files and read
+every field raw.
+
+### What was on the tree
+
+- **The channel family declared its request shape twice** — a JSON Schema
+  literal in the app layer and a request struct beside it, spread over five
+  files, with every field read **raw** by five hand-written readers
+  (`accountText`, `sendText`, `oauthText`, `gatewayText`, `InboxRequest.input()`)
+  that unpacked the body to find out what it was — and the five read the body
+  five different ways: some refused a non-text, some tolerated it.
+- **The family's eleven operations now bind through ten contract rows** — the
+  two gateway reads ask for **the same session in the same shape**, and every
+  other operation asks for its own — and the app layer keeps no copy of them:
+  six literals and seven request structs are **gone**, and the contract's row
+  table grows from **130** to **140**.
+- **The contract needed NO new vocabulary for them** — a **text** for the kind,
+  the label, the name, the value, the channel, the recipient, the text, the
+  client id, the client secret, the redirect uri, the instance url, the state,
+  the url, the backend, the session and the key, and a **`Limit`** for the
+  inbox's page (a limit knows **whether it was sent at all**, so *no page was
+  asked for* and *a page of zero* stay different answers).
+- **The rules stayed in the family, and they are the family's own**: the inbox's
+  page is **twenty** rows unless a number was asked for (never fewer than one,
+  never more than a thousand), the gateway's url is **required** and must be
+  **http(s)** (its SSRF guard and its default session stay too), the accounts
+  service keeps its own validation and the sender keeps its own refusal.
+- **The inbox's delayed cursor error is gone** — it could only ever be an
+  "args.cursor must be a string" for a body the door had already refused.
+- **The daemon's behaviour did not change** — the door already refused the
+  mistyped bodies with the same words and the same types, so the seven
+  app-level type refusals became unreachable and the door's own wording is the
+  one that is spoken. The published document moved only in **form**: the
+  channel routes render their request bodies, so it was regenerated, and the
+  semantic comparison reports **0 changed paths** — the key order and the
+  `"required": null` are all that differ.
+
+### What the measurement said
+
+- Request rows held by the contract: **130 → 140**.
+- Channel operations with a row: **1 → 11** (of 11); channel row types living
+  in the contract: **1 → 10**.
+- Hand-written input schemas in the channel family: **6 → 0**; hand-written
+  request structs: **7 → 0**.
+- Hand-written input schemas in the app layer: **66 → 60**.
+- The daemon's behaviour: **unchanged**.
+
+### The evidence
+
+`architecture/367-w547-the-channel-family-has-one-request-row-per-operation-evidence.md`
+— the two declarations, the ten rows, the family's rules, the measurement, the
+five reverted mutations, and what remains open.
+
+### What the next slice should do
+
+**The families that still write their own schemas.** The rule is in place; the
+rows are the remaining work.
+
+- **The app layer still carries 60 hand-written input schemas.** The biggest
+  families left are the **audit** (5), the **tools** (5), the **approvals** (4),
+  the **system** (4), and thirty more families of one to three.
+- **Those families read their fields loosely** — `any` and `json.RawMessage`
+  fields with hand-written readers that tolerate what the door would refuse.
+  Their rows need the same **reading rules** the roster's counts and lists
+  just got.
+- **The catalogue's `Args` and the request row are still two lists.**
+- **The console's ten native routes are not in the catalogue's route table.**
+- **The console's route policy answers a wrong verb in plain text**
+  ("method not allowed"), not with the envelope — a second refusal shape on the
+  wire.
+
 ## Current checkpoint — W5.46 the steering family has one request row per operation, 2026-11-28
 
 The W0–W5 objective remains open. W5.8–W5.15 gave the **browser**, the

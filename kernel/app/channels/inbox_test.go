@@ -136,17 +136,15 @@ func TestChannelInboxCursorTieBoundaryMalformedAndLargeIntegerWire(t *testing.T)
 	}
 }
 
-func TestChannelInboxJournalErrorPrecedesDelayedCursorCodecError(t *testing.T) {
+func TestChannelInboxJournalErrorIsTheOnlyFailureTheServiceKnows(t *testing.T) {
+	// The cursor's own validation belongs to the door now: a cursor that is
+	// not a text is refused before the inbox reads the journal at all — the
+	// admission test proves it. What the service still knows is a journal it
+	// cannot read.
 	rangeError := errors.New("owned range failure")
-	cursorError := errors.New("args.cursor must be a string")
 	j := &ownedInboxJournal{err: rangeError}
-	result, err := NewInbox(j).List(context.Background(), InboxInput{CursorError: cursorError})
+	result, err := NewInbox(j).List(context.Background(), InboxInput{})
 	if !reflect.DeepEqual(result, InboxOutput{}) || !errors.Is(err, rangeError) || j.calls != 1 {
-		t.Fatal(result, err, j.calls)
-	}
-	j.err = nil
-	result, err = NewInbox(j).List(context.Background(), InboxInput{CursorError: cursorError})
-	if !reflect.DeepEqual(result, InboxOutput{}) || !errors.Is(err, cursorError) || j.calls != 2 {
 		t.Fatal(result, err, j.calls)
 	}
 }

@@ -34,9 +34,9 @@ func TestChannelAccountNativeTypedMetadata(t *testing.T) {
 		}
 		seen[s.Name]++
 		wire := commandRegistry[s.Name]
-		input, output := reflect.TypeFor[appchannels.SetAccountRequest](), reflect.TypeFor[appchannels.SetAccountOutput]()
+		input, output := reflect.TypeFor[opapi.ChannelAccountSetRequest](), reflect.TypeFor[appchannels.SetAccountOutput]()
 		if s.Name == opapi.ChannelAccountRemove {
-			input, output = reflect.TypeFor[appchannels.RemoveAccountRequest](), reflect.TypeFor[appchannels.RemoveAccountOutput]()
+			input, output = reflect.TypeFor[opapi.ChannelAccountRemoveRequest](), reflect.TypeFor[appchannels.RemoveAccountOutput]()
 		}
 		if !wire.AppOwned || wire.ReadOnly || wire.TenantAllowed || wire.TenantRouted || wire.Streaming != StreamNone || s.Authz != opapi.PrimaryOnly || s.Tenancy != opapi.Primary || s.Input != input || s.Output != output {
 			t.Fatal(s, wire)

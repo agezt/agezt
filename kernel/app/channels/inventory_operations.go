@@ -13,7 +13,9 @@ func InventoryOperations(provider func(context.Context) *Inventory) ([]app.Opera
 	if provider == nil {
 		return nil, errors.New("channel inventory service provider required")
 	}
-	operation, err := app.NewOperation(opapi.Spec{Name: opapi.ChannelList, ReadOnly: true, Authz: opapi.PrimaryOnly, Tenancy: opapi.Primary, AllowUnknownInput: true}, func(ctx context.Context, in ListInput) (ListOutput, error) { return provider(ctx).List(ctx, in) })
+	operation, err := app.NewOperation(opapi.Spec{Name: opapi.ChannelList, ReadOnly: true, Authz: opapi.PrimaryOnly, Tenancy: opapi.Primary, AllowUnknownInput: true}, func(ctx context.Context, in opapi.ChannelListRequest) (ListOutput, error) {
+		return provider(ctx).List(ctx, in)
+	})
 	if err != nil {
 		return nil, err
 	}

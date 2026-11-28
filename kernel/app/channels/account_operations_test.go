@@ -60,9 +60,9 @@ func TestChannelAccountOperationTypedSpecsAndOutputPresence(t *testing.T) {
 	}
 	for i, op := range ops {
 		s := op.Spec()
-		name, input, output, count := "channel_account_set", reflect.TypeFor[SetAccountRequest](), reflect.TypeFor[SetAccountOutput](), 5
+		name, input, output, count := "channel_account_set", reflect.TypeFor[opapi.ChannelAccountSetRequest](), reflect.TypeFor[SetAccountOutput](), 5
 		if i == 1 {
-			name, input, output, count = "channel_account_remove", reflect.TypeFor[RemoveAccountRequest](), reflect.TypeFor[RemoveAccountOutput](), 4
+			name, input, output, count = "channel_account_remove", reflect.TypeFor[opapi.ChannelAccountRemoveRequest](), reflect.TypeFor[RemoveAccountOutput](), 4
 		}
 		if s.Name != name || s.ReadOnly || s.Authz != opapi.PrimaryOnly || s.Tenancy != opapi.Primary || s.Stream != opapi.StreamNone || !s.AllowUnknownInput || s.Input != input || s.Output != output {
 			t.Fatal(s)

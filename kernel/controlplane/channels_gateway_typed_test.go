@@ -33,7 +33,7 @@ func TestChannelGatewayNativeTypedMetadata(t *testing.T) {
 		if s.Name == opapi.WhatsAppGatewayQR {
 			output = reflect.TypeFor[appchannels.GatewayQROutput]()
 		}
-		if !wire.AppOwned || !wire.ReadOnly || wire.TenantAllowed || wire.TenantRouted || wire.Streaming != StreamNone || s.Authz != opapi.PrimaryOnly || s.Tenancy != opapi.Primary || s.Input != reflect.TypeFor[appchannels.GatewayRequest]() || s.Output != output {
+		if !wire.AppOwned || !wire.ReadOnly || wire.TenantAllowed || wire.TenantRouted || wire.Streaming != StreamNone || s.Authz != opapi.PrimaryOnly || s.Tenancy != opapi.Primary || s.Input != reflect.TypeFor[opapi.ChannelGatewayRequest]() || s.Output != output {
 			t.Fatal(s, wire)
 		}
 	}

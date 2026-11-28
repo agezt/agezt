@@ -3,7 +3,9 @@ package channels
 
 import (
 	"context"
+
 	"github.com/agezt/agezt/kernel/channel"
+	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/settings"
 )
 
@@ -25,9 +27,7 @@ type Inventory struct{ reader InventoryReader }
 
 func NewInventory(reader InventoryReader) *Inventory { return &Inventory{reader: reader} }
 
-type ListInput struct{}
-
-func (s *Inventory) List(_ context.Context, _ ListInput) (ListOutput, error) {
+func (s *Inventory) List(_ context.Context, _ opapi.ChannelListRequest) (ListOutput, error) {
 	values := s.reader.Prepare()
 	// Index section fields by id for quick lookup.
 	fieldsBySection := map[string][]settings.Field{}

@@ -12,7 +12,9 @@ func ACPInventoryOperations(provider func(context.Context) *ACPInventory) ([]app
 	if provider == nil {
 		return nil, errors.New("ACP inventory service provider required")
 	}
-	operation, err := app.NewOperation(opapi.Spec{Name: opapi.ACPAgents, ReadOnly: true, Authz: opapi.PrimaryOnly, Tenancy: opapi.Primary, AllowUnknownInput: true}, func(ctx context.Context, in ACPInput) (ACPOutput, error) { return provider(ctx).List(ctx, in) })
+	operation, err := app.NewOperation(opapi.Spec{Name: opapi.ACPAgents, ReadOnly: true, Authz: opapi.PrimaryOnly, Tenancy: opapi.Primary, AllowUnknownInput: true}, func(ctx context.Context, in opapi.ChannelACPRequest) (ACPOutput, error) {
+		return provider(ctx).List(ctx, in)
+	})
 	if err != nil {
 		return nil, err
 	}

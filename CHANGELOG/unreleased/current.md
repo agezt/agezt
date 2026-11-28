@@ -837,6 +837,40 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **The channel family has one request row per operation.** The **channel**
+  family — the two account writes, the send, the three OAuth operations, the two
+  gateway reads, the inbox and the two inventories — declared its request shape
+  **twice**, across five files: a JSON Schema literal in the app layer and a
+  request struct beside it, with every field read **raw** by five hand-written
+  readers (`accountText`, `sendText`, `oauthText`, `gatewayText`,
+  `InboxRequest.input()`) that unpacked the body to find out what it was — and
+  the five read it five different ways: some refused a non-text, some tolerated
+  it. Those rows now live in the contract, the app layer keeps no copy of them,
+  and the contract's row table grows from **130** to **140** — all **eleven** of
+  the channel family's operations now have a row, and **ten** rows serve them:
+  the two gateway reads ask for **the same session in the same shape** (one
+  answers whether the session is logged in, the other hands out the login QR),
+  and every other operation asks for its own shape; the two inventories ask for
+  **nothing at all**. The contract needed **no new word**: a **text** for the
+  kind, the label, the name, the value, the channel, the recipient, the text,
+  the client id, the client secret, the redirect uri, the instance url, the
+  state, the url, the backend, the session and the key, and a **`Limit`** for the
+  inbox's page (a limit knows whether it was sent at all, so *no page was asked
+  for* and *a page of zero* stay different answers). The family's rules stayed in
+  the family: the inbox's page is **twenty** rows unless a number was asked for
+  (never fewer than one, never more than a thousand), the gateway's url is
+  **required** and must be **http(s)** (its SSRF guard and its default session
+  stay too), the accounts service keeps its own validation and the sender keeps
+  its own refusal. The inbox's delayed cursor error is **gone** — it could only
+  ever be an "args.cursor must be a string" for a body the door had already
+  refused. The daemon's behaviour did not change — the door already refused the
+  mistyped bodies with the same words and the same types, so the seven
+  app-level type refusals became unreachable and the door's own wording is the
+  one that is spoken now. The published document moved only in **form**: the
+  channel routes render their request bodies, so it was regenerated, and the
+  semantic comparison reports **0 changed paths** — the key order and the
+  `"required": null` are all that differ.
+
 - **The steering family has one request row per operation.** The **steering**
   family — the targeted cancel, the pause, the resume, the step, the directive
   injection and the intervention — declared its request shape **twice**: a JSON

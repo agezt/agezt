@@ -11202,7 +11202,6 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
                 "additionalProperties": true,
                 "properties": {
                   "kind": {
@@ -11211,7 +11210,9 @@
                   "label": {
                     "type": "string"
                   }
-                }
+                },
+                "required": null,
+                "type": "object"
               }
             }
           }
@@ -11262,7 +11263,6 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
                 "additionalProperties": true,
                 "properties": {
                   "kind": {
@@ -11277,7 +11277,9 @@
                   "value": {
                     "type": "string"
                   }
-                }
+                },
+                "required": null,
+                "type": "object"
               }
             }
           }
@@ -11332,28 +11334,29 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
                 "additionalProperties": true,
                 "properties": {
-                  "kind": {
-                    "type": "string"
-                  },
-                  "label": {
-                    "type": "string"
-                  },
                   "client_id": {
                     "type": "string"
                   },
                   "client_secret": {
                     "type": "string"
                   },
-                  "redirect_uri": {
-                    "type": "string"
-                  },
                   "instance_url": {
                     "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "redirect_uri": {
+                    "type": "string"
                   }
-                }
+                },
+                "required": null,
+                "type": "object"
               }
             }
           }
@@ -11396,13 +11399,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
                 "additionalProperties": true,
                 "properties": {
                   "state": {
                     "type": "string"
                   }
-                }
+                },
+                "required": null,
+                "type": "object"
               }
             }
           }
@@ -22502,19 +22506,20 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
                 "additionalProperties": true,
                 "properties": {
                   "channel": {
                     "type": "string"
                   },
-                  "to": {
-                    "type": "string"
-                  },
                   "text": {
                     "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
                   }
-                }
+                },
+                "required": null,
+                "type": "object"
               }
             }
           }
@@ -25081,22 +25086,23 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
                 "additionalProperties": true,
                 "properties": {
-                  "url": {
+                  "backend": {
                     "type": "string"
                   },
-                  "backend": {
+                  "key": {
                     "type": "string"
                   },
                   "session": {
                     "type": "string"
                   },
-                  "key": {
+                  "url": {
                     "type": "string"
                   }
-                }
+                },
+                "required": null,
+                "type": "object"
               }
             }
           }
@@ -25153,22 +25159,23 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
                 "additionalProperties": true,
                 "properties": {
-                  "url": {
+                  "backend": {
                     "type": "string"
                   },
-                  "backend": {
+                  "key": {
                     "type": "string"
                   },
                   "session": {
                     "type": "string"
                   },
-                  "key": {
+                  "url": {
                     "type": "string"
                   }
-                }
+                },
+                "required": null,
+                "type": "object"
               }
             }
           }

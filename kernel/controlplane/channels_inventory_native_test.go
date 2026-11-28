@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	appchannels "github.com/agezt/agezt/kernel/app/channels"
+	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/creds"
 	"github.com/agezt/agezt/kernel/runtime"
 	"github.com/agezt/agezt/kernel/settings"
@@ -56,7 +56,7 @@ func TestChannelInventoryNativeSelectedServerRootAndPresenceOnly(t *testing.T) {
 	head, hash := k.Journal().Head()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	out, err := s.channelInventory().List(ctx, appchannels.ListInput{})
+	out, err := s.channelInventory().List(ctx, opapi.ChannelListRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
