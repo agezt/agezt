@@ -1543,6 +1543,50 @@ type JournalWhyRequest struct {
 	EventID string `json:"event_id,omitempty"`
 }
 
+// SteerControlRequest is the request row of the three run controls — the
+// pause, the resume and the step: the run they act on.
+//
+// The correlation is NOT trimmed: it names the run as it was given.
+type SteerControlRequest struct {
+	Correlation string `json:"correlation,omitempty"`
+}
+
+// SteerCancelRequest is the request row of the cancel: the run it stops, and
+// the routing tenant that owns it.
+//
+// The tenant is only carried: the routing has already happened, and the cancel
+// reads the run, not the tenant.
+type SteerCancelRequest struct {
+	Correlation string `json:"correlation,omitempty"`
+	Tenant      string `json:"tenant,omitempty"`
+}
+
+// SteerRequest is the request row of the steer: the run, the directive to
+// inject, and the mode it is injected in.
+//
+// The mode is a text and only its own spelling counts — "note" is the soft
+// BTW, anything else is a forceful steer.
+type SteerRequest struct {
+	Correlation string `json:"correlation,omitempty"`
+	Directive   string `json:"directive,omitempty"`
+	Mode        string `json:"mode,omitempty"`
+}
+
+// SteerInterveneRequest is the request row of the intervention: the run, the
+// primitive to apply, the directive, the scope, the idempotency key and the
+// lease.
+//
+// The lease is a number of milliseconds: it may be left out, and only a
+// positive one is a lease.
+type SteerInterveneRequest struct {
+	Correlation    string `json:"correlation,omitempty"`
+	Primitive      string `json:"primitive,omitempty"`
+	Directive      string `json:"directive,omitempty"`
+	Scope          string `json:"scope,omitempty"`
+	IdempotencyKey string `json:"idempotency_key,omitempty"`
+	LeaseMS        Limit  `json:"lease_ms,omitempty"`
+}
+
 // RequestRow binds one operation to its request row.
 type RequestRow struct {
 	// Operation is the operation's name.
@@ -1715,6 +1759,15 @@ var RequestRows = []RequestRow{
 	{Operation: CacheStats, Row: JournalCacheStatsRequest{}},
 	{Operation: JournalStats, Row: JournalReadRequest{}},
 	{Operation: Why, Row: JournalWhyRequest{}},
+	// The steering family: the three run controls act on the same run, the
+	// cancel carries the tenant that owns it, the steer injects a directive
+	// in a mode, and the intervention applies a primitive with a lease.
+	{Operation: CancelRun, Row: SteerCancelRequest{}},
+	{Operation: RunPause, Row: SteerControlRequest{}},
+	{Operation: RunResume, Row: SteerControlRequest{}},
+	{Operation: RunStep, Row: SteerControlRequest{}},
+	{Operation: RunSteer, Row: SteerRequest{}},
+	{Operation: RunIntervene, Row: SteerInterveneRequest{}},
 }
 
 // Args returns the operation arguments a request row describes.

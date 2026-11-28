@@ -1,5 +1,87 @@
 # NEXT — handoff for the next coding agent
 
+## Current checkpoint — W5.46 the steering family has one request row per operation, 2026-11-28
+
+The W0–W5 objective remains open. W5.8–W5.15 gave the **browser**, the
+**registry** and the **SDKs** their request vocabulary; W5.11–W5.19 gave
+**every surface** that reads a request body its contract, its door and the
+boot-time check that holds the two together; W5.20 put a **gate** behind that
+sentence so it cannot decay; W5.21 closed W5.1's open end on the browser's
+**response** side; W5.22–W5.28 gave the daemon's own rows one home, one family
+at a time; W5.29–W5.32 gave the console's own answers one home each; W5.33
+checked the console's arguments against the registry, W5.34 gave the console's
+ten typed calls their rows, W5.35 finished the **workflow** family, W5.36 the
+**board** family, W5.37 the **workboard** family, W5.38–W5.39 the **roster**
+family, W5.40 the **edict** family, W5.41 the **runs** family, W5.42 the
+**okr** family, W5.43 the **memory** family, W5.44 the **tenant** family and
+W5.45 the **journal** family. **This slice gives the STEERING family the same
+home** — the live-run control surface, whose six operations declared their
+shape twice in one file and read every field raw.
+
+### What was on the tree
+
+- **The steering family declared its request shape twice** — a JSON Schema
+  literal in the app layer and a request struct beside it, with every field
+  read **raw** by hand-written readers (`rawValue`, `optionalString`,
+  `requiredString`) that unpacked the body to find out what it was.
+- **The family's six operations now bind through four contract rows** — the
+  pause, the resume and the step act on **the same run**, and the cancel, the
+  steer and the intervention each carry their own shape — and the app layer
+  keeps no copy of them: six literals and four request structs are **gone**,
+  and the contract's row table grows from **124** to **130**.
+- **The contract needed NO new vocabulary for them** — a **text** for the
+  correlation, the tenant, the directive, the mode, the primitive, the scope
+  and the idempotency key, and a **`Limit`** for the lease (a limit knows
+  **whether it was sent at all**, so *no lease was asked for* and *a lease of
+  zero* stay different answers). The correlation is **not** trimmed: it names
+  the run as it was given.
+- **The rules stayed in the family, and they are the family's own**: a **blank
+  correlation is required** and passes untrimmed, a **blank directive** is
+  refused the same way, the mode is the family's own spelling (**"note"** is
+  the soft BTW, anything else is a forceful steer), the **routing tenant** is
+  only carried, and only a **positive** number of milliseconds is a lease.
+- **The daemon's behaviour did not change** — the door already refused the
+  mistyped and the null bodies with the same words and the same types, so the
+  eight app-level type refusals became unreachable and the door's own wording
+  is the one that is spoken. The published document did **not** move either:
+  the steering routes render their query arguments and their answers, not their
+  request bodies.
+
+### What the measurement said
+
+- Request rows held by the contract: **124 → 130**.
+- Steering operations with a row: **0 → 6** (of 6); steering row types living
+  in the contract: **0 → 4**.
+- Hand-written input schemas in the steering family: **6 → 0**; hand-written
+  request structs: **4 → 0**.
+- Hand-written input schemas in the app layer: **72 → 66**.
+- The daemon's behaviour: **unchanged**.
+
+### The evidence
+
+`architecture/366-w546-the-steering-family-has-one-request-row-per-operation-evidence.md`
+— the two declarations, the four rows, the family's rules, the measurement, the
+five reverted mutations, and what remains open.
+
+### What the next slice should do
+
+**The families that still write their own schemas.** The rule is in place; the
+rows are the remaining work.
+
+- **The app layer still carries 66 hand-written input schemas.** The biggest
+  families left are the **channels** (6), the **audit** (5), the **tools** (5),
+  the **approvals** (4), the **system** (4), and thirty more families of one to
+  three.
+- **Those families read their fields loosely** — `any` and `json.RawMessage`
+  fields with hand-written readers that tolerate what the door would refuse.
+  Their rows need the same **reading rules** the roster's counts and lists
+  just got.
+- **The catalogue's `Args` and the request row are still two lists.**
+- **The console's ten native routes are not in the catalogue's route table.**
+- **The console's route policy answers a wrong verb in plain text**
+  ("method not allowed"), not with the envelope — a second refusal shape on the
+  wire.
+
 ## Current checkpoint — W5.45 the journal family has one request row per operation, 2026-11-28
 
 The W0–W5 objective remains open. W5.8–W5.15 gave the **browser**, the

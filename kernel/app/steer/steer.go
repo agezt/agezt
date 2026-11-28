@@ -4,11 +4,8 @@ package steer
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"reflect"
-	"strings"
 	"time"
 
 	"github.com/agezt/agezt/kernel/app"
@@ -41,34 +38,6 @@ type Runs interface {
 	api.SteeringService
 }
 
-// RunRequest names one in-flight run. Arguments stay raw so the legacy strict
-// string codecs and their error order hold.
-type RunRequest struct {
-	Correlation json.RawMessage `json:"correlation,omitempty"`
-}
-
-// CancelRequest also carries the routing tenant, which cancel_run alone
-// validates as a strict optional string after the correlation.
-type CancelRequest struct {
-	Correlation json.RawMessage `json:"correlation,omitempty"`
-	Tenant      json.RawMessage `json:"tenant,omitempty"`
-}
-
-type SteerRequest struct {
-	Correlation json.RawMessage `json:"correlation,omitempty"`
-	Directive   json.RawMessage `json:"directive,omitempty"`
-	Mode        json.RawMessage `json:"mode,omitempty"`
-}
-
-type InterveneRequest struct {
-	Correlation    json.RawMessage `json:"correlation,omitempty"`
-	Primitive      json.RawMessage `json:"primitive,omitempty"`
-	Directive      json.RawMessage `json:"directive,omitempty"`
-	Scope          json.RawMessage `json:"scope,omitempty"`
-	IdempotencyKey json.RawMessage `json:"idempotency_key,omitempty"`
-	LeaseMS        json.RawMessage `json:"lease_ms,omitempty"`
-}
-
 type ControlOutput struct {
 	Correlation string `json:"correlation"`
 	OK          bool   `json:"ok"`
@@ -98,73 +67,41 @@ type InterveneOutput struct {
 	LeaseExpiresUnix *int64 `json:"lease_expires_unix,omitempty"`
 }
 
-func rawValue(raw json.RawMessage) (any, bool) {
-	if len(raw) == 0 {
-		return nil, false
-	}
-	var v any
-	_ = json.Unmarshal(raw, &v)
-	return v, true
-}
-
-// optionalString is a strict string: absent is empty, present must be a string.
-func optionalString(raw json.RawMessage, key string) (string, error) {
-	v, present := rawValue(raw)
-	if !present {
-		return "", nil
-	}
-	s, ok := v.(string)
-	if !ok {
-		return "", fmt.Errorf("args.%s must be a string", key)
-	}
-	return s, nil
-}
-
-// requiredString rejects a blank value but returns it untrimmed.
-func requiredString(raw json.RawMessage, key string) (string, error) {
-	s, err := optionalString(raw, key)
-	if err != nil {
-		return "", err
-	}
-	if strings.TrimSpace(s) == "" {
-		return "", fmt.Errorf("args.%s required", key)
-	}
-	return s, nil
-}
-
 // Service steers runs on the kernel the request was routed to.
 type Service struct{ runs Runs }
 
 func New(runs Runs) *Service { return &Service{runs: runs} }
 
-func (s *Service) control(in RunRequest, act func(string) bool) (ControlOutput, error) {
-	corr, err := requiredString(in.Correlation, "correlation")
+// control acts on one in-flight run: the correlation is required, and it
+// passes through untrimmed — the run is named as it was given.
+func (s *Service) control(in opapi.SteerControlRequest, act func(string) bool) (ControlOutput, error) {
+	corr, err := opapi.RequiredText(in.Correlation, "correlation")
 	if err != nil {
 		return ControlOutput{}, err
 	}
 	return ControlOutput{Correlation: corr, OK: act(corr)}, nil
 }
 
-func (s *Service) Pause(_ context.Context, in RunRequest) (ControlOutput, error) {
+func (s *Service) Pause(_ context.Context, in opapi.SteerControlRequest) (ControlOutput, error) {
 	return s.control(in, s.runs.Pause)
 }
 
-func (s *Service) Resume(_ context.Context, in RunRequest) (ControlOutput, error) {
+func (s *Service) Resume(_ context.Context, in opapi.SteerControlRequest) (ControlOutput, error) {
 	return s.control(in, s.runs.Resume)
 }
 
-func (s *Service) Step(_ context.Context, in RunRequest) (ControlOutput, error) {
+func (s *Service) Step(_ context.Context, in opapi.SteerControlRequest) (ControlOutput, error) {
 	return s.control(in, s.runs.Step)
 }
 
 // Cancel stops one in-flight run and leaves the kernel un-halted and every
 // other run untouched: the targeted alternative to the global halt.
-func (s *Service) Cancel(_ context.Context, in CancelRequest) (CancelOutput, error) {
-	corr, err := requiredString(in.Correlation, "correlation")
+//
+// The routing tenant is only carried: the routing has already happened, so the
+// cancel reads the run.
+func (s *Service) Cancel(_ context.Context, in opapi.SteerCancelRequest) (CancelOutput, error) {
+	corr, err := opapi.RequiredText(in.Correlation, "correlation")
 	if err != nil {
-		return CancelOutput{}, err
-	}
-	if _, err := optionalString(in.Tenant, "tenant"); err != nil {
 		return CancelOutput{}, err
 	}
 	return CancelOutput{Correlation: corr, Cancelled: s.runs.CancelRun(corr)}, nil
@@ -172,20 +109,16 @@ func (s *Service) Cancel(_ context.Context, in CancelRequest) (CancelOutput, err
 
 // Steer injects a directive: mode "note" is a soft BTW (read it, stay on task);
 // anything else is a forceful steer that re-prioritises.
-func (s *Service) Steer(_ context.Context, in SteerRequest) (SteerOutput, error) {
-	corr, err := requiredString(in.Correlation, "correlation")
+func (s *Service) Steer(_ context.Context, in opapi.SteerRequest) (SteerOutput, error) {
+	corr, err := opapi.RequiredText(in.Correlation, "correlation")
 	if err != nil {
 		return SteerOutput{}, err
 	}
-	directive, err := requiredString(in.Directive, "directive")
+	directive, err := opapi.RequiredText(in.Directive, "directive")
 	if err != nil {
 		return SteerOutput{}, err
 	}
-	mode, err := optionalString(in.Mode, "mode")
-	if err != nil {
-		return SteerOutput{}, err
-	}
-	note := mode == "note"
+	note := in.Mode == "note"
 	out := SteerOutput{Correlation: corr, Mode: "steer", Accepted: s.runs.Steer(corr, directive, note)}
 	if note {
 		out.Mode = "note"
@@ -193,37 +126,22 @@ func (s *Service) Steer(_ context.Context, in SteerRequest) (SteerOutput, error)
 	return out, nil
 }
 
-func (s *Service) Intervene(_ context.Context, in InterveneRequest) (InterveneOutput, error) {
-	corr, err := requiredString(in.Correlation, "correlation")
+func (s *Service) Intervene(_ context.Context, in opapi.SteerInterveneRequest) (InterveneOutput, error) {
+	corr, err := opapi.RequiredText(in.Correlation, "correlation")
 	if err != nil {
 		return InterveneOutput{}, err
 	}
-	var fields [4]string
-	for i, f := range []struct {
-		raw json.RawMessage
-		key string
-	}{{in.Primitive, "primitive"}, {in.Directive, "directive"}, {in.Scope, "scope"}, {in.IdempotencyKey, "idempotency_key"}} {
-		if fields[i], err = optionalString(f.raw, f.key); err != nil {
-			return InterveneOutput{}, err
-		}
-	}
 	var lease time.Duration
-	if v, present := rawValue(in.LeaseMS); present {
-		ms, ok := v.(float64)
-		if !ok {
-			return InterveneOutput{}, errors.New("args.lease_ms must be a number")
-		}
-		if ms > 0 {
-			lease = time.Duration(ms) * time.Millisecond
-		}
+	if ms := in.LeaseMS.Number(); in.LeaseMS.Present() && ms > 0 {
+		lease = time.Duration(ms) * time.Millisecond
 	}
 	res, err := s.runs.Intervene(intervention.Request{
-		Primitive:      intervention.Primitive(fields[0]),
+		Primitive:      intervention.Primitive(in.Primitive),
 		CorrelationID:  corr,
-		Directive:      fields[1],
+		Directive:      in.Directive,
 		Lease:          lease,
-		Scope:          fields[2],
-		IdempotencyKey: fields[3],
+		Scope:          in.Scope,
+		IdempotencyKey: in.IdempotencyKey,
 	})
 	if err != nil {
 		return InterveneOutput{}, err
@@ -264,40 +182,42 @@ func bind[I, O any](ops *[]app.Operation, spec opapi.Spec, handler func(context.
 // Operations declares the targeted cancel and the five steering writes. Each
 // routes to the caller's tenant kernel, so a tenant can control its own runs
 // without the primary token.
+//
+// The family's request shapes live in the contract: the three run controls
+// share the run they act on, and the app layer keeps no schema of its own.
 func Operations(provider func(context.Context) *Service) ([]app.Operation, error) {
 	if provider == nil {
 		return nil, errors.New("steer provider required")
 	}
-	runInput := json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"correlation":{"type":"string"}}}`)
 	var ops []app.Operation
 	for _, b := range []func() error{
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.CancelRun, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"correlation":{"type":"string"},"tenant":{"type":"string"}}}`)}, func(ctx context.Context, in CancelRequest) (CancelOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.CancelRun}, func(ctx context.Context, in opapi.SteerCancelRequest) (CancelOutput, error) {
 				return provider(ctx).Cancel(ctx, in)
 			})
 		},
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.RunPause, InputSchema: runInput}, func(ctx context.Context, in RunRequest) (ControlOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.RunPause}, func(ctx context.Context, in opapi.SteerControlRequest) (ControlOutput, error) {
 				return provider(ctx).Pause(ctx, in)
 			})
 		},
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.RunResume, InputSchema: runInput}, func(ctx context.Context, in RunRequest) (ControlOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.RunResume}, func(ctx context.Context, in opapi.SteerControlRequest) (ControlOutput, error) {
 				return provider(ctx).Resume(ctx, in)
 			})
 		},
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.RunStep, InputSchema: runInput}, func(ctx context.Context, in RunRequest) (ControlOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.RunStep}, func(ctx context.Context, in opapi.SteerControlRequest) (ControlOutput, error) {
 				return provider(ctx).Step(ctx, in)
 			})
 		},
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.RunSteer, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"correlation":{"type":"string"},"directive":{"type":"string"},"mode":{"type":"string"}}}`)}, func(ctx context.Context, in SteerRequest) (SteerOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.RunSteer}, func(ctx context.Context, in opapi.SteerRequest) (SteerOutput, error) {
 				return provider(ctx).Steer(ctx, in)
 			})
 		},
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.RunIntervene, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"correlation":{"type":"string"},"primitive":{"type":"string"},"directive":{"type":"string"},"scope":{"type":"string"},"idempotency_key":{"type":"string"},"lease_ms":{"type":"number"}}}`)}, func(ctx context.Context, in InterveneRequest) (InterveneOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.RunIntervene}, func(ctx context.Context, in opapi.SteerInterveneRequest) (InterveneOutput, error) {
 				return provider(ctx).Intervene(ctx, in)
 			})
 		},
