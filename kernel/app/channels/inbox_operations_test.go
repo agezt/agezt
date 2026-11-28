@@ -24,7 +24,7 @@ func TestChannelInboxOperationSpecNestedSchemaAndPresence(t *testing.T) {
 		t.Fatal(ops, err)
 	}
 	s := ops[0].Spec()
-	if s.Name != "inbox" || !s.ReadOnly || s.Authz != opapi.PrimaryOnly || s.Tenancy != opapi.Primary || s.Stream != opapi.StreamNone || !s.AllowUnknownInput || s.Input != reflect.TypeFor[InboxRequest]() || s.Output != reflect.TypeFor[InboxOutput]() {
+	if s.Name != "inbox" || !s.ReadOnly || s.Authz != opapi.PrimaryOnly || s.Tenancy != opapi.Primary || s.Stream != opapi.StreamNone || !s.AllowUnknownInput || s.Input != reflect.TypeFor[opapi.ChannelInboxRequest]() || s.Output != reflect.TypeFor[InboxOutput]() {
 		t.Fatal(s)
 	}
 	var node map[string]any
@@ -74,40 +74,39 @@ func TestChannelInboxOperationSpecNestedSchemaAndPresence(t *testing.T) {
 	}
 }
 
-func TestChannelInboxRequestWireNumericLimitsAndDelayedCursorError(t *testing.T) {
+func TestChannelInboxRequestRowReadsTheNumberAndTheTexts(t *testing.T) {
 	for _, tc := range []struct {
 		raw             string
 		limit           *int
 		channel, cursor string
-		cursorError     bool
 	}{
-		{`{}`, nil, "", "", false},
-		{`{"limit":5.9,"channel":" Raw Channel ","cursor":" 100:z "}`, inboxLimit(5), " Raw Channel ", " 100:z ", false},
-		{`{"limit":5}`, inboxLimit(5), "", "", false},
-		{`{"limit":null,"channel":false,"cursor":null}`, nil, "", "", true},
-		{`{"limit":"5","channel":5,"cursor":false}`, nil, "", "", true},
-		{`{"limit":false,"cursor":5}`, nil, "", "", true},
-		{`{"limit":{},"channel":[],"unknown":true}`, nil, "", "", false},
+		{`{}`, nil, "", ""},
+		{`{"limit":5.9,"channel":" Raw Channel ","cursor":" 100:z "}`, inboxLimit(5), " Raw Channel ", " 100:z "},
+		{`{"limit":5}`, inboxLimit(5), "", ""},
+		{`{"limit":0}`, inboxLimit(0), "", ""},
 	} {
-		var r InboxRequest
+		var r opapi.ChannelInboxRequest
 		if err := json.Unmarshal([]byte(tc.raw), &r); err != nil {
 			t.Fatal(err)
 		}
-		in := r.input()
-		if !reflect.DeepEqual(in.Limit, tc.limit) || in.Channel != tc.channel || in.Cursor != tc.cursor || (in.CursorError != nil) != tc.cursorError {
+		in := inboxInput(r)
+		if !reflect.DeepEqual(in.Limit, tc.limit) || in.Channel != tc.channel || in.Cursor != tc.cursor {
 			t.Fatal(tc, in)
 		}
-		if in.CursorError != nil && in.CursorError.Error() != "args.cursor must be a string" {
-			t.Fatal(in.CursorError)
-		}
+	}
+	// A limit that was not asked for and a limit of zero are different
+	// answers: the first leaves the inbox's own default alone, the second
+	// asks for nothing.
+	if in := inboxInput(opapi.ChannelInboxRequest{}); in.Limit != nil {
+		t.Fatal("a limit that was not asked for is not a limit", in.Limit)
 	}
 	// At the actual JSON boundary Go integer/json.Number arguments both become
 	// numbers, just as the former native Request decoder produced float64 values.
 	for _, value := range []any{5, json.Number("5"), 5.9} {
 		raw, _ := json.Marshal(map[string]any{"limit": value})
-		var r InboxRequest
+		var r opapi.ChannelInboxRequest
 		json.Unmarshal(raw, &r)
-		if r.input().Limit == nil || *r.input().Limit != 5 {
+		if in := inboxInput(r); in.Limit == nil || *in.Limit != 5 {
 			t.Fatal(string(raw))
 		}
 	}

@@ -14,17 +14,17 @@ func TestChannelNativeElevenTypedOperationsExit(t *testing.T) {
 		read          bool
 	}
 	expected := map[string]signature{
-		opapi.ChannelList:           {reflect.TypeFor[appchannels.ListInput](), reflect.TypeFor[appchannels.ListOutput](), true},
-		opapi.ChannelAccountSet:     {reflect.TypeFor[appchannels.SetAccountRequest](), reflect.TypeFor[appchannels.SetAccountOutput](), false},
-		opapi.ChannelAccountRemove:  {reflect.TypeFor[appchannels.RemoveAccountRequest](), reflect.TypeFor[appchannels.RemoveAccountOutput](), false},
-		opapi.ChannelOAuthStart:     {reflect.TypeFor[appchannels.OAuthStartRequest](), reflect.TypeFor[appchannels.OAuthStartOutput](), false},
+		opapi.ChannelList:           {reflect.TypeFor[opapi.ChannelListRequest](), reflect.TypeFor[appchannels.ListOutput](), true},
+		opapi.ChannelAccountSet:     {reflect.TypeFor[opapi.ChannelAccountSetRequest](), reflect.TypeFor[appchannels.SetAccountOutput](), false},
+		opapi.ChannelAccountRemove:  {reflect.TypeFor[opapi.ChannelAccountRemoveRequest](), reflect.TypeFor[appchannels.RemoveAccountOutput](), false},
+		opapi.ChannelOAuthStart:     {reflect.TypeFor[opapi.ChannelOAuthStartRequest](), reflect.TypeFor[appchannels.OAuthStartOutput](), false},
 		opapi.ChannelOAuthCallback:  {reflect.TypeFor[opapi.ChannelOAuthCallbackRequest](), reflect.TypeFor[appchannels.OAuthCallbackOutput](), false},
-		opapi.ChannelOAuthStatus:    {reflect.TypeFor[appchannels.OAuthStatusRequest](), reflect.TypeFor[appchannels.OAuthStatusOutput](), true},
-		opapi.WhatsAppGatewayStatus: {reflect.TypeFor[appchannels.GatewayRequest](), reflect.TypeFor[appchannels.GatewayStatusOutput](), true},
-		opapi.WhatsAppGatewayQR:     {reflect.TypeFor[appchannels.GatewayRequest](), reflect.TypeFor[appchannels.GatewayQROutput](), true},
-		opapi.Inbox:                 {reflect.TypeFor[appchannels.InboxRequest](), reflect.TypeFor[appchannels.InboxOutput](), true},
-		opapi.Send:                  {reflect.TypeFor[appchannels.SendRequest](), reflect.TypeFor[appchannels.SendOutput](), false},
-		opapi.ACPAgents:             {reflect.TypeFor[appchannels.ACPInput](), reflect.TypeFor[appchannels.ACPOutput](), true},
+		opapi.ChannelOAuthStatus:    {reflect.TypeFor[opapi.ChannelOAuthStatusRequest](), reflect.TypeFor[appchannels.OAuthStatusOutput](), true},
+		opapi.WhatsAppGatewayStatus: {reflect.TypeFor[opapi.ChannelGatewayRequest](), reflect.TypeFor[appchannels.GatewayStatusOutput](), true},
+		opapi.WhatsAppGatewayQR:     {reflect.TypeFor[opapi.ChannelGatewayRequest](), reflect.TypeFor[appchannels.GatewayQROutput](), true},
+		opapi.Inbox:                 {reflect.TypeFor[opapi.ChannelInboxRequest](), reflect.TypeFor[appchannels.InboxOutput](), true},
+		opapi.Send:                  {reflect.TypeFor[opapi.ChannelSendRequest](), reflect.TypeFor[appchannels.SendOutput](), false},
+		opapi.ACPAgents:             {reflect.TypeFor[opapi.ChannelACPRequest](), reflect.TypeFor[appchannels.ACPOutput](), true},
 	}
 	seen := map[string]int{}
 	for _, operation := range registeredAppOperations() {

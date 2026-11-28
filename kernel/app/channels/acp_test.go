@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/agezt/agezt/internal/brand"
+	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/modules/extensions/acpcatalog"
 )
 
@@ -29,7 +30,7 @@ func TestChannelACPSelectedContextActiveRefreshAndCompleteInventory(t *testing.T
 	})
 	for _, next := range []string{active, " owned second ", " "} {
 		active = next
-		got, err := service.List(ctx, ACPInput{})
+		got, err := service.List(ctx, opapi.ChannelACPRequest{})
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Fatal(got, err)
 		}
@@ -50,7 +51,7 @@ func TestChannelACPDefaultEnvironmentFreshnessEmptyNilAndLargeCount(t *testing.T
 	})
 	for _, active := range []string{" owned first ", " \t ", "owned second"} {
 		t.Setenv(brand.EnvPrefix+"ACP_AGENT_CMD", active)
-		out, err := service.List(context.Background(), ACPInput{})
+		out, err := service.List(context.Background(), opapi.ChannelACPRequest{})
 		raw, _ := json.Marshal(out)
 		if err != nil || out.Agents != nil || !strings.Contains(string(raw), `"agents":null`) || !strings.Contains(string(raw), `"registered_count":9007199254740993`) {
 			t.Fatal(out, string(raw), err)
@@ -59,7 +60,7 @@ func TestChannelACPDefaultEnvironmentFreshnessEmptyNilAndLargeCount(t *testing.T
 	if !reflect.DeepEqual(commands, []string{"owned first", "", "owned second"}) {
 		t.Fatal(commands)
 	}
-	empty, err := NewACPInventory(func() string { return "" }, func(context.Context, string, bool) ACPOutput { return ACPOutput{} }).List(context.Background(), ACPInput{})
+	empty, err := NewACPInventory(func() string { return "" }, func(context.Context, string, bool) ACPOutput { return ACPOutput{} }).List(context.Background(), opapi.ChannelACPRequest{})
 	if err != nil || !reflect.DeepEqual(empty, ACPOutput{}) {
 		t.Fatal(empty, err)
 	}

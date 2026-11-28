@@ -101,6 +101,81 @@ type ChannelOAuthCallbackRequest struct {
 	State string `json:"state,omitempty"`
 }
 
+// ChannelAccountSetRequest is the channel_account_set request row: the
+// channel's kind, the account's label, the field's name and the field's value.
+//
+// Every field is a text: an absent one is an absent field, and the accounts
+// service is the one that validates what a field may hold.
+type ChannelAccountSetRequest struct {
+	Kind  string `json:"kind,omitempty"`
+	Label string `json:"label,omitempty"`
+	Name  string `json:"name,omitempty"`
+	Value string `json:"value,omitempty"`
+}
+
+// ChannelAccountRemoveRequest is the channel_account_remove request row: the
+// channel's kind and the account's label.
+type ChannelAccountRemoveRequest struct {
+	Kind  string `json:"kind,omitempty"`
+	Label string `json:"label,omitempty"`
+}
+
+// ChannelSendRequest is the send request row: the channel to send through, the
+// recipient, and the text.
+type ChannelSendRequest struct {
+	Channel string `json:"channel,omitempty"`
+	To      string `json:"to,omitempty"`
+	Text    string `json:"text,omitempty"`
+}
+
+// ChannelOAuthStartRequest is the channel_oauth_start request row: the
+// channel's kind, the connection's label and the provider's own credentials.
+type ChannelOAuthStartRequest struct {
+	Kind         string `json:"kind,omitempty"`
+	Label        string `json:"label,omitempty"`
+	ClientID     string `json:"client_id,omitempty"`
+	ClientSecret string `json:"client_secret,omitempty"`
+	RedirectURI  string `json:"redirect_uri,omitempty"`
+	InstanceURL  string `json:"instance_url,omitempty"`
+}
+
+// ChannelOAuthStatusRequest is the channel_oauth_status request row: the
+// state the flow was started with.
+type ChannelOAuthStatusRequest struct {
+	State string `json:"state,omitempty"`
+}
+
+// ChannelGatewayRequest is the request row of the two gateway reads: the
+// gateway's url, its backend, its session and its key.
+//
+// The two reads ask for the same thing — one answers whether the session is
+// logged in, the other hands out the login QR — so they share the row.
+type ChannelGatewayRequest struct {
+	URL     string `json:"url,omitempty"`
+	Backend string `json:"backend,omitempty"`
+	Session string `json:"session,omitempty"`
+	Key     string `json:"key,omitempty"`
+}
+
+// ChannelInboxRequest is the inbox request row: the page size, the channel to
+// read, and the cursor to continue from.
+//
+// The page size is a number the caller may leave out — the inbox keeps its own
+// default — so the row says whether it was asked at all.
+type ChannelInboxRequest struct {
+	Limit   Limit  `json:"limit,omitempty"`
+	Channel string `json:"channel,omitempty"`
+	Cursor  string `json:"cursor,omitempty"`
+}
+
+// ChannelListRequest is the channel_list request row: the inventory of every
+// channel and its fields: nothing to ask.
+type ChannelListRequest struct{}
+
+// ChannelACPRequest is the acp_agents request row: the ACP agents the daemon
+// knows: nothing to ask.
+type ChannelACPRequest struct{}
+
 // WorkflowWebhookRequest is the workflow_webhook request row: the workflow's
 // name, the secret that authenticates the call, and the payload to run.
 type WorkflowWebhookRequest struct {
@@ -1768,6 +1843,20 @@ var RequestRows = []RequestRow{
 	{Operation: RunStep, Row: SteerControlRequest{}},
 	{Operation: RunSteer, Row: SteerRequest{}},
 	{Operation: RunIntervene, Row: SteerInterveneRequest{}},
+	// The channel family: the accounts set and remove a field, the send
+	// carries a message, the OAuth flow starts, answers and reports, the two
+	// gateway reads ask for the same session, the inbox pages its threads,
+	// and the two inventories ask for nothing at all.
+	{Operation: ChannelAccountSet, Row: ChannelAccountSetRequest{}},
+	{Operation: ChannelAccountRemove, Row: ChannelAccountRemoveRequest{}},
+	{Operation: Send, Row: ChannelSendRequest{}},
+	{Operation: ChannelOAuthStart, Row: ChannelOAuthStartRequest{}},
+	{Operation: ChannelOAuthStatus, Row: ChannelOAuthStatusRequest{}},
+	{Operation: WhatsAppGatewayStatus, Row: ChannelGatewayRequest{}},
+	{Operation: WhatsAppGatewayQR, Row: ChannelGatewayRequest{}},
+	{Operation: Inbox, Row: ChannelInboxRequest{}},
+	{Operation: ChannelList, Row: ChannelListRequest{}},
+	{Operation: ACPAgents, Row: ChannelACPRequest{}},
 }
 
 // Args returns the operation arguments a request row describes.

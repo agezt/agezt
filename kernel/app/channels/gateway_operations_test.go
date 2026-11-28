@@ -27,7 +27,7 @@ func TestChannelGatewayOperationSpecsAndResultPresence(t *testing.T) {
 		if i == 1 {
 			name, output, count = "whatsappgw_qr", reflect.TypeFor[GatewayQROutput](), 4
 		}
-		if s.Name != name || !s.ReadOnly || s.Authz != opapi.PrimaryOnly || s.Tenancy != opapi.Primary || s.Stream != opapi.StreamNone || !s.AllowUnknownInput || s.Input != reflect.TypeFor[GatewayRequest]() || s.Output != output {
+		if s.Name != name || !s.ReadOnly || s.Authz != opapi.PrimaryOnly || s.Tenancy != opapi.Primary || s.Stream != opapi.StreamNone || !s.AllowUnknownInput || s.Input != reflect.TypeFor[opapi.ChannelGatewayRequest]() || s.Output != output {
 			t.Fatal(s)
 		}
 		var node map[string]any

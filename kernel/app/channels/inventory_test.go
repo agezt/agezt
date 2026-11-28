@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/agezt/agezt/kernel/channel"
+	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/settings"
 )
 
@@ -68,7 +69,7 @@ func TestChannelInventoryPresencePrecedenceAccountsProbeAndSecretShape(t *testin
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	typed, err := NewInventory(p).List(ctx, ListInput{})
+	typed, err := NewInventory(p).List(ctx, opapi.ChannelListRequest{})
 	out := inventoryJSONView(t, typed)
 	if err != nil || len(out) != 4 || out["count"] != 1 {
 		t.Fatal(out, err)
@@ -124,7 +125,7 @@ func TestChannelInventoryPresencePrecedenceAccountsProbeAndSecretShape(t *testin
 	}
 	*typed.Channels[0].Fields[0].Value = "caller changed"
 	p.env["PUB"] = "fresh"
-	freshTyped, _ := NewInventory(p).List(context.Background(), ListInput{})
+	freshTyped, _ := NewInventory(p).List(context.Background(), opapi.ChannelListRequest{})
 	fresh := inventoryJSONView(t, freshTyped)
 	if fresh["channels"].([]map[string]any)[0]["fields"].([]map[string]any)[0]["value"] != "fresh" {
 		t.Fatal("stale inventory")
@@ -133,7 +134,7 @@ func TestChannelInventoryPresencePrecedenceAccountsProbeAndSecretShape(t *testin
 
 func TestChannelInventoryEmptyManifestsSectionsNilAndProbeMatrixBranches(t *testing.T) {
 	for _, manifests := range [][]channel.Manifest{nil, {}} {
-		typed, err := NewInventory(&inventoryProbe{manifests: manifests}).List(context.Background(), ListInput{})
+		typed, err := NewInventory(&inventoryProbe{manifests: manifests}).List(context.Background(), opapi.ChannelListRequest{})
 		out := inventoryJSONView(t, typed)
 		if err != nil || out["count"] != 0 || out["channels"] == nil || len(out["channels"].([]map[string]any)) != 0 {
 			t.Fatal(out, err)
@@ -191,7 +192,7 @@ func TestChannelInventoryEmptyManifestsSectionsNilAndProbeMatrixBranches(t *test
 		}
 	}
 	p := &inventoryProbe{manifests: []channel.Manifest{{Kind: "empty", ConfigSection: "none", Media: channel.MediaCaps{ImageOut: true, VoiceIn: true}}}, live: map[string]bool{"empty": true}}
-	typed, _ := NewInventory(p).List(context.Background(), ListInput{})
+	typed, _ := NewInventory(p).List(context.Background(), opapi.ChannelListRequest{})
 	out := inventoryJSONView(t, typed)
 	row := out["channels"].([]map[string]any)[0]
 	if row["configured"] != true || row["live"] != true || row["probe"].(map[string]any)["roundtrip_status"] != "restart_required" || row["fields"] == nil || len(row["fields"].([]map[string]any)) != 0 {
