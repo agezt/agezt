@@ -220,3 +220,34 @@ func TestWorkboardExecutionRetainsUnicodeSummaryLimits(t *testing.T) {
 		t.Fatal(f.trace, f.publications, err)
 	}
 }
+
+// The RETRY runs under the CALLER's context. A retry that starts a fresh
+// background context outlives the caller: the operator's cancellation and the
+// run's deadline both stop reaching it, so a task the operator abandoned keeps
+// running — and a task the daemon is shutting down is still executing.
+func TestWorkboardExecutionRetryKeepsTheCallersContext(t *testing.T) {
+	f := runningExecution()
+	f.decision = tasks.RetryDecision{Action: "retry_ready", Retry: true}
+	parent, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var retryCtxErr error
+	_, err := f.service(func(ctx context.Context, corr, intent string) (string, error) {
+		f.calls++
+		if f.calls == 1 {
+			// The caller goes away while the first attempt is in flight.
+			cancel()
+			return "", errors.New("owned run cause")
+		}
+		retryCtxErr = ctx.Err()
+		return "answer", nil
+	}).Run(parent, executionInput())
+	if f.calls != 2 {
+		t.Fatalf("calls = %d, want the retry to have run", f.calls)
+	}
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if retryCtxErr != context.Canceled {
+		t.Fatalf("the retry ran under a context whose error is %v, want the caller's cancelled context — a retry must not outlive its caller", retryCtxErr)
+	}
+}

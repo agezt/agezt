@@ -98,14 +98,18 @@ func (s *Service) conductorVerify(ctx context.Context, corr string, round int, m
 			ex.OK = false
 			step.Verdict = "fail"
 			step.Reason = "execution error: " + err.Error()
+		case !ran:
+			ex.OK = false
+			step.Verdict = "fail"
+			step.Reason = "code execution was denied or did not run"
 		case res.IsError:
 			ex.OK = false
 			step.Verdict = "fail"
 			step.Reason = "code ran but reported failure (non-zero exit / timeout); fix it"
 		default:
 			ex.OK = true
-			step.Verdict = "pass"
-			step.Reason = "code ran cleanly"
+			step.Verdict, step.Reason = s.conductorCritique(ctx, corr, model, brief, task, answer)
+			step.Reason = "code ran cleanly; " + step.Reason
 		}
 	} else {
 		verdict, reason := s.conductorCritique(ctx, corr, model, brief, task, answer)
@@ -121,15 +125,15 @@ func (s *Service) conductorVerify(ctx context.Context, corr string, round int, m
 }
 
 // conductorCritique asks the verifier model to judge the answer, returning a
-// "pass"/"fail" verdict and a brief reason. A failed model call defaults to a
-// pass (don't block the run on the critic's own outage), recording the reason.
+// "pass"/"fail" verdict and a brief reason. A failed model call fails closed so
+// an unverified answer cannot be accepted.
 func (s *Service) conductorCritique(ctx context.Context, corr, model, brief, task, answer string) (verdict, reason string) {
 	prompt := fmt.Sprintf("Task:\n%s\n\nProposed answer:\n%s\n\n"+
 		"Judge whether the answer correctly and completely solves the task. "+
 		"Reply with PASS or FAIL on the first line, then a brief reason.", task, strings.TrimSpace(api.OrPlaceholder(answer)))
 	text, err := s.conductorComplete(ctx, corr, model, conductorRoleSystem(conductorRoleVerifier, brief), prompt, conductorVerifierMaxTokens)
 	if err != nil {
-		return "pass", "verifier unavailable: " + err.Error()
+		return "fail", "verifier unavailable: " + err.Error()
 	}
 	return parseVerdict(text)
 }

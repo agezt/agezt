@@ -60,6 +60,9 @@ func withResearchDefaults(o ResearchOptions) ResearchOptions {
 	if o.ResultsPerQuery <= 0 {
 		o.ResultsPerQuery = 4
 	}
+	if o.ResultsPerQuery > 20 {
+		o.ResultsPerQuery = 20
+	}
 	if o.MaxSources <= 0 {
 		o.MaxSources = 8
 	}

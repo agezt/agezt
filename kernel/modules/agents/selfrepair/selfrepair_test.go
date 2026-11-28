@@ -183,6 +183,17 @@ func TestAutoRepairHandleTick_PanicIsContained(t *testing.T) {
 	coord.handleTick(context.Background(), autoRepairPorts(k), &countingAutoRepairSource{}, &fakeAutoRepairMailbox{}, nil)
 }
 
+func TestAutoRepairDispatch_MissingSourceEscalates(t *testing.T) {
+	coord := newAutoRepairCoordinator(time.Hour)
+	k := newAutoRepairKernel(t, mock.New(mock.FinalText("ok")))
+	box := &fakeAutoRepairMailbox{}
+	cand := autoRepairCandidate{Slug: "builder", Mode: "misconfigured", Reason: "invalid override", EscalateTo: "lead", EscalateFrom: "system:doctor"}
+	coord.dispatch(context.Background(), autoRepairPorts(k), nil, box, nil, cand)
+	if len(box.calls) != 1 || !strings.Contains(box.calls[0].text, "active repair source") {
+		t.Fatalf("mailbox calls = %+v, want missing-source escalation", box.calls)
+	}
+}
+
 func TestAutoRepairDispatch_ExhaustedAttemptsEscalatesWithoutRepairRun(t *testing.T) {
 	coord := newAutoRepairCoordinator(time.Hour)
 	k := newAutoRepairKernel(t, mock.New(mock.FinalText("ok")))
@@ -555,6 +566,7 @@ func TestAutoRepairWakeSkipReason(t *testing.T) {
 	}{
 		{name: "paused", p: roster.Profile{Slug: "lead"}, want: "target agent lead is paused"},
 		{name: "retired", p: roster.Profile{Slug: "lead", Enabled: true, Retired: true}, want: "target agent lead is retired"},
+		{name: "retired and disabled", p: roster.Profile{Slug: "lead", Retired: true}, want: "target agent lead is retired"},
 		{name: "managed", p: roster.Profile{Slug: "lead", Enabled: true, DirectCallable: &managed}, want: "target agent lead is a managed sub-agent"},
 		{name: "eligible", p: roster.Profile{Slug: "lead", Enabled: true}, want: ""},
 	}

@@ -4,6 +4,13 @@
 > ([00 §9](00-README.md#9-verified-findings-register)), and `docs/REFACTORING-SCAN-2026-08.md` (Phases 0–3
 > shipped). **Companion:** [21-migration-roadmap.md](21-migration-roadmap.md) says *how and in what order* we
 > get here. This document says *what "clean" means*, precisely enough to be checked by a tool.
+>
+> **Read with [22-current-state.md](22-current-state.md).** This document was written on 2026-10-02 and
+> its **"today" column is 8 weeks old**: the program has since shipped W0 through **W5.47**. Where a
+> number below describes the tree *as it was on 2026-10-02*, it is kept and labelled as the baseline —
+> the baseline is the point of comparison. Where a claim is simply **now false**, it is struck and the
+> measured value takes its place. **§8 is the scorecard** and now carries the measured current value
+> for every row, with a verdict of met / not met.
 
 ---
 
@@ -13,18 +20,19 @@ The 2026-08 refactor fixed **local** structure. Registries replaced switches, `m
 `agent.Run` was decomposed and 14 live defects were fixed. It did not change the **global** shape. Four
 structural faults remain, and every finding in the register traces back to one of them.
 
-| # | Structural fault | Measured | Findings it produces |
+| # | Structural fault | Measured (2026-10-02 → **2026-11-29**) | Findings it produces |
 |---|---|---|---|
-| **F1** | **Two god objects own the use cases.** `runtime.Kernel` has 284 methods and 60 fields. Feature logic (council, conductor, research, reaper, workboard dispatch, workflow execution, OKR, taste, intent, epistemic) lives *inside* the runtime package. `controlplane.Server` has 437 methods. | `kernel/runtime` 81 files; `kernel/controlplane` 204 files | Hard to test in isolation; every feature edit touches the hub; tenant routing is per-handler discipline. |
-| **F2** | **No single application boundary.** CLI and Web UI go through control-plane ops. REST, OpenAI, agentgw, channels, cadence, standing, selfrepair and overseer each call `RunWith` *directly*, each decorating the context in its own way. | 10 run entry points outside the runtime | Run checks bypassed on REST/OpenAI; tenant leaks on `/events` and `/metrics`; unjournaled File Manager writes; SDK ↔ server drift; 198 hand-written web routes. |
-| **F3** | **Cross-cutting concerns are opt-in per call site, not structural.** Policy, sandboxing, env scrubbing, SSRF-safe HTTP, journaling and atomic persistence each exist as excellent packages, but a call site must *remember* to use them. | — | Workflow nodes, council grounding, conductor verifier and `toolexec` skip policy/journal; plugins and `coding` get the full secret env; 3 different HTTP client postures in providers; configcenter writes plaintext 0644; vault races. |
-| **F4** | **Contracts and implementations share packages.** The provider/tool contract lives in `kernel/agent` *with the loop*. Domain stores import it, so the data layer depends upward on execution. `kernel/controlplane`/`selfrepair` → `plugins/tools/overseertool`; `toolreg` → `runtime`. | 3 upward edges + 1 kernel→plugins | Import cycles get "solved" with func-pointer injection and setter wiring (`SetBus`, `SetMarket`, `Bind(LateDeps)`). |
+| **F1** | **Two god objects own the use cases.** `runtime.Kernel` has 284 methods and 60 fields. Feature logic (council, conductor, research, reaper, workboard dispatch, workflow execution, OKR, taste, intent, epistemic) lives *inside* the runtime package. `controlplane.Server` has 437 methods. | `runtime.Kernel` **284 → 105 exported verbs** (134 methods in total; 62 fields); `controlplane.Server` **437 → 5 exported methods** (120 in total). `kernel/runtime` **81 → 52** production files; `kernel/controlplane` **204 → 101**. The feature logic **moved out**: council/conductor/research → `kernel/modules/reasoning`, reaper → `kernel/modules/agents/reaper`, workboard/OKR/proof → `kernel/modules/work`, workflow execution → `kernel/modules/workflows`, taste → `kernel/modules/knowledge`, intent/epistemic → `kernel/platform/policy`. **Still open:** `runtime.Kernel` at 105 exported verbs is the one type left above the 60-method line, and `controlplane` is still the largest package at 101 files. | Hard to test in isolation; every feature edit touches the hub; tenant routing is per-handler discipline. |
+| **F2** | **No single application boundary.** CLI and Web UI go through control-plane ops. REST, OpenAI, agentgw, channels, cadence, standing, selfrepair and overseer each call `RunWith` *directly*, each decorating the context in its own way. | The app boundary **exists**: **324 typed operations** built by 95 per-family builders under `kernel/app/*`, dispatched authn → authz → tenant → validate → audit. The **28 hand-written register functions are gone** (one native command remains: `whoami`). The 198 hand-written web routes are **derived** — 203 console routes from the registry + 21 console-native endpoints. `agentgw` and `overseer` no longer reach the runner. **Still open:** 14 `RunWith`/`RunWithRetry`/`RunAssured` call sites in 7 paths remain outside `modules/runs` — 2 in `kernel/app/runs` (the target shape), 10 in `cmd/agezt` (the composition root), and **2 in `kernel/modules/agents/selfrepair`**, a module reaching the host directly. | Run checks bypassed on REST/OpenAI; tenant leaks on `/events` and `/metrics`; unjournaled File Manager writes; SDK ↔ server drift; 198 hand-written web routes. |
+| **F3** | **Cross-cutting concerns are opt-in per call site, not structural.** Policy, sandboxing, env scrubbing, SSRF-safe HTTP, journaling and atomic persistence each exist as excellent packages, but a call site must *remember* to use them. | **The opt-in is gone.** `tools/archcheck` now owns three forbidden-call rules — `exec`, `http-client`, `raw-write` — and the call-site allowlist is **empty**: **85 → 0** (exec 13 → 0, http-client 58 → 0, raw-write 14 → 0). A bare `http.Client{}`, a raw `os.WriteFile` and an unmanaged child process now fail CI. The **import** ratchet is **zero** as well (200 → 0). | Workflow nodes, council grounding, conductor verifier and `toolexec` skip policy/journal; plugins and `coding` get the full secret env; 3 different HTTP client postures in providers; configcenter writes plaintext 0644; vault races. |
+| **F4** | **Contracts and implementations share packages.** The provider/tool contract lives in `kernel/agent` *with the loop*. Domain stores import it, so the data layer depends upward on execution. `kernel/controlplane`/`selfrepair` → `plugins/tools/overseertool`; `toolreg` → `runtime`. | **Resolved.** `kernel/agent` **no longer exists**: the contracts are `kernel/contract/llm` + `kernel/contract/toolapi` and the kept loop is `kernel/modules/runs/agent`. The upward edges are **0** and the kernel→plugins edge is **0** — the overseer repair engine lives in `kernel/app/overseer` behind `kernel/contract/overseerapi` (W3.8, W3.15), and the self-repair module now holds a `Ports` struct instead of the whole kernel handle (W5.4bd). | Import cycles get "solved" with func-pointer injection and setter wiring (`SetBus`, `SetMarket`, `Bind(LateDeps)`). |
 
 **Decision: redesign every module's boundary and contract, and rewrite a module's internals only where
 its internals are the problem.** Do this as a module-by-module *strangler*, not a big-bang branch.
 
 Why not big-bang:
-- 208k lines and 168k test lines encode hundreds of fixed bugs. The tests are the real specification.
+- 208k lines and 168k test lines (**now 254,362 production lines in 1,845 files and 309,518 test lines
+  in 2,045 files — 2026-11-29**) encode hundreds of fixed bugs. The tests are the real specification.
 - A rewrite from zero discards them and freezes the product for months.
 - This repo already proved that a big extraction ships red without source-package tests (memory: *refactor
   extraction semantic drift*).
@@ -112,24 +120,26 @@ rewrite is real; it just lands one module at a time behind a stable contract.
  L0  internal/ — brand, paths, atomicfile, strutil (leaf, stdlib only)
 ```
 
-Today → target mapping of the key moves:
+Today → target mapping of the key moves. **The "State" column is measured 2026-11-29** — see
+[22-current-state.md](22-current-state.md) for the numbers and the commands.
 
-| Today | Target | Why |
-|---|---|---|
-| `kernel/agent` (contract **and** loop) | `contract/llm` + `contract/toolapi` (L1, **done W1.1**) and `modules/runs/internal/loop` (the kept `agent.Run`) | F4: data modules stop importing the loop. Measured: `memory` and `worldmodel` use only contract types (`Tool`, `Result`, `Provider`, `Message`) |
-| `kernel/runtime` (284 methods) | **dissolved**: run engine → `modules/runs`; council/conductor/research → `modules/reasoning`; reaper → `modules/health`; workboard dispatch + proof + OKR → `modules/work`; workflow execution → `modules/workflows`; taste/intent/epistemic → `platform/policy` guards or `modules/knowledge` | F1 |
-| `kernel/controlplane` (437 methods) | `adapters/controlplane`: wire framing + auth only (~10 files). Handlers move to each module's `ops.go` | F1, F2 |
-| `kernel/webui` 198 fixed routes | routes **derived** from op registry metadata (`HTTP: GET /api/x`) | F2; deletes a hand-maintained table |
-| `kernel/restapi`, `openaiapi`, `agentgw` call kernel interfaces directly | call `app` operations; OpenAI/REST runs go through `RunService` | F2: closes the run-check bypass and tenant leaks |
-| `cadence` + `standing` + pulse initiative + `workflow` triggers + `cadence/systemtasks` + `scheduler` | `modules/triggers` (one model: `Trigger{Source, Target, Policy}`) | Five overlapping wake mechanisms, one of which bypasses Edict |
-| `settings` + `configcenter` + `creds` | `platform/config` (non-secret settings, schema registry) + `platform/secrets` (vault, keyring, file lock) — one precedence rule | Two "Config Centers", plaintext secrets, opposite precedence, races |
-| `warden` + `envscrub` + ad-hoc `exec.Command` in plugins/coding/browser/git | `platform/sandbox` (**done W1.5**): `Command` presets a non-inheriting env; the only way to start a child outside warden (archcheck exec allowlist empty) | F3: secret leakage into plugin/git children |
-| `netguard` + 3 provider HTTP postures + bare `http.Client` | `platform/netout` (**done W1.4**): `Egress.Client` / `OperatorClient` / `MetadataClient` — the only way to dial out (archcheck allowlist empty); retry stays provider-side | F3: SSRF inconsistency, broken TransientError retry |
-| `journal` + `bus` + `event` + 15 projections | `platform/eventlog` with a **kind registry** and a **sidecar index** | No index (full scans on `why`, channel history, epistemic gate); 8 dead kinds; ad-hoc kinds |
-| 13 `jsonstore` users + `board` single-instance rule | `platform/filestore` (**done W1.3**: 0600/0700 + cross-process `Lock`; path registry not needed, see roadmap) | P5; perms; vault races |
-| `kernel/channel` + `channelwire` + `builtinchannels` | `contract/channelapi` (**done W1.1**) + `modules/channels` (supervisor, conversation store, accounts from config schema) + `plugins/channels/*` transports | Silent dead channels, panics crash daemon, history misses replies |
-| `kernel/modules/extensions/plugin` + `plugins/sdk` + dead `contract/gen` | `platform/extension` (one out-of-process protocol, kinds: tool now; channel/provider later) + delete the dead schema halves | Dead architecture |
-| `kernel/controlplane` → `plugins/tools/overseertool` | ✅ **done (W3.8, W3.15)**: the repair engine lives in `kernel/app/overseer` behind the contract port `kernel/contract/overseerapi`; the tool is a thin L6 caller of the port | Kernel→plugins edge |
+| Today | Target | State | Why |
+|---|---|---|---|
+| `kernel/agent` (contract **and** loop) | `contract/llm` + `contract/toolapi` (L1, **done W1.1**) and the kept loop in `modules/runs/agent` | ✅ **done** — `kernel/agent` no longer exists; the contracts are `kernel/contract/{llm,toolapi}` and the loop is `kernel/modules/runs/agent/agent_run.go` | F4: data modules stop importing the loop. `memory` and `worldmodel` use only contract types (`Tool`, `Result`, `Provider`, `Message`) |
+| `kernel/runtime` (284 methods) | **dissolved**: run engine → `modules/runs`; council/conductor/research → `modules/reasoning`; reaper → `modules/health`; workboard dispatch + proof + OKR → `modules/work`; workflow execution → `modules/workflows`; taste/intent/epistemic → `platform/policy` guards or `modules/knowledge` | ⚠️ **mostly done** — the runtime is down to **52 production files / 105 exported verbs** and the feature logic has moved; the reaper sits in `modules/agents/reaper` (not a `modules/health`); the daemon still holds 105 verbs | F1 |
+| `kernel/controlplane` (437 methods) | `adapters/controlplane`: wire framing + auth only (~10 files). Handlers move to each module's `ops.go` | ⚠️ **mostly done** — `controlplane.Server` is down to **5 exported methods** (120 in total) and the handlers moved to `kernel/app/*`; but the package is still **101 production files** and still sits at the top level instead of `adapters/` | F1, F2 |
+| `kernel/webui` 198 fixed routes | routes **derived** from op registry metadata (`HTTP: GET /api/x`) | ✅ **done** — **0 hand-written routes**; 203 console routes are derived from the registry plus 21 console-native endpoints | F2; deletes a hand-maintained table |
+| `kernel/restapi`, `openaiapi`, `agentgw` call kernel interfaces directly | call `app` operations; OpenAI/REST runs go through `RunService` | ⚠️ **mostly done** — `agentgw` and `overseer` no longer reach the runner; REST and OpenAI still share one direct call at `cmd/agezt/api_engine.go:63` | F2: closes the run-check bypass and tenant leaks |
+| `cadence` + `standing` + pulse initiative + `workflow` triggers + `cadence/systemtasks` + `scheduler` | `modules/triggers` (one model: `Trigger{Source, Target, Policy}`) | ❌ **not done** — no `modules/triggers`; the code is still at `kernel/cadence` (+`systemtasks`) and `kernel/standing`, and `kernel/modules/runs/scheduler` holds the plan executor (moved at W3.78) | Five overlapping wake mechanisms, one of which bypasses Edict |
+| `settings` + `configcenter` + `creds` | `platform/config` (non-secret settings, schema registry) + `platform/secrets` (vault, keyring, file lock) — one precedence rule | ❌ **not done** — no `platform/config` or `platform/secrets`; the three packages are still separate at the top level. W1.8 did fix the *defects* (plaintext secrets, the loader bug, the lock held across an approval wait, unjournaled config access) but did **not** unify them — that is an owner decision (roadmap 5.5′) | Two "Config Centers", plaintext secrets, opposite precedence, races |
+| `warden` + `envscrub` + ad-hoc `exec.Command` in plugins/coding/browser/git | `platform/sandbox` (**done W1.5**): `Command` presets a non-inheriting env; the only way to start a child outside warden (archcheck exec allowlist empty) | ✅ **done** — the exec allowlist is **0** | F3: secret leakage into plugin/git children |
+| `netguard` + 3 provider HTTP postures + bare `http.Client` | `platform/netout` (**done W1.4**): `Egress.Client` / `OperatorClient` / `MetadataClient` — the only way to dial out (archcheck allowlist empty); retry stays provider-side | ✅ **done** — the http-client allowlist is **0** | F3: SSRF inconsistency, broken TransientError retry |
+| `journal` + `bus` + `event` + 15 projections | `platform/eventlog` with a **kind registry** and a **sidecar index** | ❌ **not done** — no `platform/eventlog`; `kernel/journal`, `kernel/bus` and `kernel/event` are still separate. The **kind registry is done** (0 ad-hoc / 0 dead / 0 reserved, `TestKindRegistryIsClosed`); the **sidecar index is deferred on measurement** (W1.6b) and the journal is still a linear scan | No index (full scans on `why`, channel history, epistemic gate); 8 dead kinds; ad-hoc kinds |
+| 13 `jsonstore` users + `board` single-instance rule | `platform/filestore` (**done W1.3**: 0600/0700 + cross-process `Lock`; path registry not needed, see roadmap) | ✅ **done** — `kernel/jsonstore` was deleted; `platform/filestore` now has **17 user packages** | P5; perms; vault races |
+| `kernel/channel` + `channelwire` + `builtinchannels` | `contract/channelapi` (**done W1.1**) + `modules/channels` (supervisor, conversation store, accounts from config schema) + `plugins/channels/*` transports | ⚠️ **half done** — `contract/channelapi` exists and the transports are in `plugins/channels/*`; there is **no `modules/channels`**: `kernel/channel`, `kernel/app/channels` and `kernel/platform/channelwire` still hold the supervisor and the conversation store | Silent dead channels, panics crash daemon, history misses replies |
+| `kernel/modules/extensions/plugin` + `plugins/sdk` + dead `contract/gen` | `platform/extension` (one out-of-process protocol, kinds: tool now; channel/provider later) + delete the dead schema halves | ❌ **not done** — no `platform/extension`; the protocol still lives in `kernel/modules/extensions/plugin` + `plugins/sdk` | Dead architecture |
+| `kernel/controlplane` → `plugins/tools/overseertool` | the repair engine behind a contract port | ✅ **done (W3.8, W3.15)**: the repair engine lives in `kernel/app/overseer` behind the contract port `kernel/contract/overseerapi`; the tool is a thin L6 caller of the port | Kernel→plugins edge |
+| **the whole L5 layer** | `adapters/*` | ❌ **not started** — `kernel/adapters/` **does not exist**; the eight transports are still top-level packages. `tools/archcheck/layers.json` already declares the rule, so it matches nothing | P1, P2: every inbound transport is an adapter that may import only `app/…` + transport libs |
 
 ---
 
@@ -153,16 +163,18 @@ cross-cutting guarantees structural (P3).
          8. audit-end      op.completed / op.failed
 ```
 
-**OpSpec** is the single source of truth. Each of the following is *generated* from it:
+**OpSpec** is the single source of truth. Each of the following is *generated* from it. The middle
+column names what each generation **replaced** on 2026-10-02; the right column is the state measured
+on 2026-11-29.
 
-| Generated from OpSpec | Replaces today |
-|---|---|
-| control-plane op table | 321 ops in 28 hand-written register functions |
-| Web UI HTTP routes (`HTTP` hint) | 198 fixed route→op table entries |
-| REST `/api/v1` routes | hand-written restapi |
-| OpenAPI / JSON Schema → TypeScript client for the console | hand-written fetch wrappers |
-| Python/TS/Rust SDK clients + contract fixtures | hand-written SDKs + `sdkparity` freshness check |
-| `agt` command help and `--json` shapes | parts of the help data table |
+| Generated from OpSpec | Replaced (2026-10-02) | State (2026-11-29) |
+|---|---|---|
+| control-plane op table | 321 ops in 28 hand-written register functions | ✅ **324 typed operations**, built by **95 per-family `Operations()` builders** under `kernel/app/*`; **1** native command left (`whoami`) |
+| Web UI HTTP routes (`HTTP` hint) | 198 fixed route→op table entries | ✅ **0 hand-written**; 203 console routes derived from the registry + 21 console-native endpoints |
+| REST `/api/v1` routes | hand-written restapi | ✅ **one home** — `kernel/contract/restapiapi`; the daemon registers from it |
+| OpenAPI / JSON Schema → TypeScript client for the console | hand-written fetch wrappers | ✅ the generated TS client lives in `frontend/src/app/api`; the browser's payload types are generated too (358 interfaces + 143 aliases) |
+| Python/TS/Rust SDK clients + contract fixtures | hand-written SDKs + `sdkparity` freshness check | ✅ the four SDKs are generated from `kernel/contract/restapiapi`; golden fixtures are recorded **by the server** and consumed by every SDK's test suite; `sdkparity` is retired |
+| `agt` command help and `--json` shapes | parts of the help data table | ⚠️ **partial** — the operation vocabulary and the CLI command vocabulary each got one home (W3.79–W3.81), but the help text itself is still hand-written |
 
 ### 3.2 Run pipeline (`app/runs.Start`)
 
@@ -220,26 +232,29 @@ This removes every side-path finding:
 ## 4. Module catalogue (L3)
 
 Each module = one bounded context with exclusive data ownership. Columns: what it owns, its public `api`,
-and the platform services it needs.
+and the platform services it needs. **The "State" column is measured 2026-11-29**: does
+`kernel/modules/<name>` exist, and does the code it was meant to absorb still live at the top level?
 
-| Module | Owns (data) | Public api (examples) | Needs (L2) | Absorbs today's |
-|---|---|---|---|---|
-| `runs` | run registry, resume tickets, steering/interventions | `Start`, `Get`, `List`, `Cancel`, `Steer`, `Halt`/`Resume`, `Why` | eventlog, modelgw, policy, tools invoker | `runtime` run engine, the runner, `agent` loop, `resume`, `delegation`, `intervention`, `convo`, `contextselect`, `planner`, `scheduler` (plans), `meshctx` |
-| `agents` (fleet) | roster profiles, guardians | `Create/Edit/Remove/Wake`, `Repair`, `Overseer.*` | store, runs/api, triggers/api | `kernel/modules/agents/roster`, `kernel/modules/agents/selfrepair`, overseer logic, `builtinguardians` seeding, reaper |
-| `knowledge` | memory, world model, taste, operator profile | `Remember/Recall/Forget`, `World.*`, `Taste.*`, `Profile.Distill` | store, eventlog, modelgw (aux) | `memory`, `worldmodel`, `taste`, brain/profile distill |
-| `skills` | skills + bundles | `Create/Promote/Quarantine/Activate`, `Bundle.*` | store, eventlog, modelgw | `kernel/modules/skills` (Forge + built-in bundles + seeding) |
-| `market` | packs, sources, installs | `List/Install/Uninstall/Sync/Publish` | store, netout, skills/api, mcp/api | `market`, `builtinmarket` |
-| `work` | workboard tasks, OKRs, proofs, seats | `Task.*`, `OKR.*`, `Prove`, `Dispatch` | store, runs/api, eventlog | `kernel/modules/work` (`workboard`, `okr`, `proof`, `assure`, `seat`) |
-| `workflows` | workflow graphs, run history projection | `Save/Run/Test/Draft` | store, tools invoker, modelgw | `kernel/modules/workflows/workflow` (store, validate, templates, trigger runner, engine, draft, test-node) |
-| `triggers` | schedules, standing orders, webhooks-in, observation rules, system tasks | `Create/Fire/Pause`, `SystemTask.*` | store, eventlog, clock, runs/api, workflows/api | `cadence`(+`systemtasks`), `standing`, pulse initiative, workflow triggers |
-| `pulse` | observers, briefs | `Beat`, `Observers.*`, `Briefs` | eventlog, channels/api (sinks) | `pulse`, `anomaly`, `alerter` |
-| `channels` | accounts, conversations (sessions), live state | `Send`, `SendMedia`, `Accounts.*`, `Conversation.*` | config/secrets, netout, runs/api | `channel`, `channelwire`, `builtinchannels`, channel handler in `cmd/agezt` |
-| `reasoning` | — (stateless harnesses) | `Council`, `Conductor`, `Research` | runs/api, tools invoker, modelgw | `runtime/{council,conductor,research}*` |
-| `board` | board/mailbox | `Post/Read/Watch` | store, eventlog | `kernel/modules/board/board` |
-| `artifacts` | blobs, index, data lake | `Put/Get/List/Collect`, `DB.*` | store | `kernel/modules/artifacts` (`artifact`, `datalake`) |
-| `extensions` | MCP registry, plugin specs, ACP catalog, toolforge, toolbox | `MCP.*`, `Plugins.*`, `Forge.*`, `Toolbox.*` | sandbox, netout, store | `mcp`, `plugin`, `toolforge`, `toolbox`, `acpcatalog` |
-| `providers` | catalog, keyring selection, ChatGPT auth, provider bootstrap | `Catalog.Sync`, `Keys.*`, `SignIn` | secrets, netout, modelgw registry | `catalog`, `chatgptauth`, `api`, `boot` |
-| `system` | update, backups, status, doctor | `Update.*`, `Status`, `Doctor` | sandbox, netout | `update`, status/doctor ops |
+| Module | Owns (data) | Public api (examples) | Needs (L2) | Absorbs today's | State |
+|---|---|---|---|---|---|
+| `runs` | run registry, resume tickets, steering/interventions | `Start`, `Get`, `List`, `Cancel`, `Steer`, `Halt`/`Resume`, `Why` | eventlog, modelgw, policy, tools invoker | `runtime` run engine, the runner, `agent` loop, `resume`, `delegation`, `intervention`, `convo`, `contextselect`, `planner`, `scheduler` (plans), `meshctx` | ✅ **exists** (`kernel/modules/runs`, 83 prod files) — but `kernel/runtime` still holds **52** production files and **105** verbs, and `kernel/planner`, `kernel/contextselect`, `kernel/reflect` are still at the top level |
+| `agents` (fleet) | roster profiles, guardians | `Create/Edit/Remove/Wake`, `Repair`, `Overseer.*` | store, runs/api, triggers/api | `kernel/modules/agents/roster`, `kernel/modules/agents/selfrepair`, overseer logic, `builtinguardians` seeding, reaper | ✅ **exists** (`kernel/modules/agents`, 33 prod files) — roster, selfrepair and reaper are in; the overseer app lives at `kernel/app/overseer` behind a contract port (W3.8, W3.15) |
+| `knowledge` | memory, world model, taste, operator profile | `Remember/Recall/Forget`, `World.*`, `Taste.*`, `Profile.Distill` | store, eventlog, modelgw (aux) | `memory`, `worldmodel`, `taste`, brain/profile distill | ✅ **exists** (`kernel/modules/knowledge`, 26 prod files: `memory`, `taste`, `worldmodel`) |
+| `skills` | skills + bundles | `Create/Promote/Quarantine/Activate`, `Bundle.*` | store, eventlog, modelgw | `kernel/modules/skills` (Forge + built-in bundles + seeding) | ✅ **exists** (`kernel/modules/skills`, 17 prod files: `skill`, `builtins`) |
+| `market` | packs, sources, installs | `List/Install/Uninstall/Sync/Publish` | store, netout, skills/api, mcp/api | `market`, `builtinmarket` | ❌ **not created** — still `kernel/market` (14 prod files) at the top level |
+| `work` | workboard tasks, OKRs, proofs, seats | `Task.*`, `OKR.*`, `Prove`, `Dispatch` | store, runs/api, eventlog | `kernel/modules/work` (`workboard`, `okr`, `proof`, `assure`, `seat`) | ✅ **exists** (`kernel/modules/work`, 21 prod files: `workboard`, `okr`, `proof`, `seat`, `api`) |
+| `workflows` | workflow graphs, run history projection | `Save/Run/Test/Draft` | store, tools invoker, modelgw | `kernel/modules/workflows/workflow` (store, validate, templates, trigger runner, engine, draft, test-node) | ✅ **exists** (`kernel/modules/workflows`, 12 prod files) |
+| `triggers` | schedules, standing orders, webhooks-in, observation rules, system tasks | `Create/Fire/Pause`, `SystemTask.*` | store, eventlog, clock, runs/api, workflows/api | `cadence`(+`systemtasks`), `standing`, pulse initiative, workflow triggers | ❌ **not created** — still `kernel/cadence` (12 prod files, incl. `systemtasks`) + `kernel/standing` (6) |
+| `pulse` | observers, briefs | `Beat`, `Observers.*`, `Briefs` | eventlog, channels/api (sinks) | `pulse`, `anomaly`, `alerter` | ❌ **not created** — still `kernel/pulse` (14), `kernel/anomaly` (2), `kernel/alerter` (3) |
+| `channels` | accounts, conversations (sessions), live state | `Send`, `SendMedia`, `Accounts.*`, `Conversation.*` | config/secrets, netout, runs/api | `channel`, `channelwire`, `builtinchannels`, channel handler in `cmd/agezt` | ❌ **not created** — `kernel/channel` (5), `kernel/app/channels` (20) and `kernel/platform/channelwire` (1) hold it; the transports are already in `plugins/channels/*` |
+| `reasoning` | — (stateless harnesses) | `Council`, `Conductor`, `Research` | runs/api, tools invoker, modelgw | `runtime/{council,conductor,research}*` | ✅ **exists** (`kernel/modules/reasoning`, 9 prod files) |
+| `board` | board/mailbox | `Post/Read/Watch` | store, eventlog | `kernel/modules/board/board` | ✅ **exists** (`kernel/modules/board`, 1 prod file) |
+| `artifacts` | blobs, index, data lake | `Put/Get/List/Collect`, `DB.*` | store | `kernel/modules/artifacts` (`artifact`, `datalake`) | ✅ **exists** (`kernel/modules/artifacts`, 8 prod files) |
+| `extensions` | MCP registry, plugin specs, ACP catalog, toolforge, toolbox | `MCP.*`, `Plugins.*`, `Forge.*`, `Toolbox.*` | sandbox, netout, store | `mcp`, `plugin`, `toolforge`, `toolbox`, `acpcatalog` | ✅ **exists** (`kernel/modules/extensions`, 42 prod files) — but the *protocol* target `platform/extension` does not |
+| `providers` | catalog, keyring selection, ChatGPT auth, provider bootstrap | `Catalog.Sync`, `Keys.*`, `SignIn` | secrets, netout, modelgw registry | `catalog`, `chatgptauth`, `api`, `boot` | ✅ **exists** (`kernel/modules/providers`, 24 prod files: `api`, `boot`, `catalog`, `chatgptauth`) |
+| `system` | update, backups, status, doctor | `Update.*`, `Status`, `Doctor` | sandbox, netout | `update`, status/doctor ops | ❌ **not created** — still `kernel/update` (4) + `kernel/app/system` (5) |
+| `media` *(implied by `voicetool`/`imagetool`/`reranktool`)* | media tools | — | sandbox, netout | `voicetool`, `imagetool`, `reranktool` | ❌ **not created** — the three one-file packages are still at the top level |
+| `health` | reaper, health probes | `Reap.*`, `Health.*` | store, eventlog | `reaper` | ⚠️ **renamed, not created** — the reaper lives in `kernel/modules/agents/reaper` (inside the fleet module, not its own) |
 
 Rules that keep modules clean:
 - A module's **tools** are registered by the module (`tools.go`) and call the module's own service. So
@@ -255,17 +270,20 @@ Rules that keep modules clean:
 
 ## 5. Platform layer (L2) — one implementation each
 
-| Package | Contract | Fixes |
-|---|---|---|
-| `platform/eventlog` | `Publish(ctx, Event)`, `PublishStreaming`, `Subscribe(filter)`, `Query(index)`; **KindRegistry** (`Register(kind, payloadSchema, journaled bool)`); sidecar **index** by correlation/cause/kind/subject (rebuildable from segments); `Project(kinds, fold)` engine; **tenant-scoped** subscriptions | Full-scan `why`/history/epistemic; dead and ad-hoc kinds; unfiltered `/events`; mid-file corruption aborting boot (quarantine segment + continue read-only) |
-| `platform/filestore` (W1.3) | `Load`/`LoadFrom`/`Save` (atomic, 0600/0700), `Lock(path)` (cross-process file lock; vault + settings merge-on-save). `Collection[T]` and a path `Registry` were dropped after measurement: one store has multiple holders and it is already single-instance | Single-instance hazard, 0644 stores, vault races, plaintext configcenter |
-| `platform/modelgw` | today's governor routing/budget core + aux-call helper; **pricing becomes per-instance** (no package global `liveCatalog`) | Global catalog shared by tenants |
-| `platform/policy` | Edict decision engine + approval + guards (epistemic, intent/regret, prompt-injection) behind `Decide(ctx, Request) Decision`; approvals **persisted** (survive restart) | Guards scattered in runtime; in-memory approvals lost on restart |
-| `platform/sandbox` | `Launcher.Start(ProcSpec{profile, env policy, cwd, limits})` — env scrubbed by default, secrets by explicit grant; backends: host-pg, docker, (future) job objects/namespaces | Plugin/git/coding/browser children inheriting secrets; Docker `-e` argv secrets; Windows grandchildren |
-| `platform/netout` | `Client(Profile{public|private-ok|loopback-ok, allowlist})` with uniform retry (transient classification by **type**, not text) + Retry-After + body cap | 3 SSRF postures; TransientError never retried; no `fetch` allowlist |
-| `platform/config` + `platform/secrets` | One precedence: **explicit runtime edit > config store > env > default** for settings; secrets only from vault (env import is a one-shot migration); schema registry is the source for UI, env docs, channel RequiredEnv | Two Config Centers; opposite precedence; RequiredEnv drift; dead env vars |
-| `platform/tenancy` | `For(Principal) Scope{base dir, stores, eventlog view, budgets}` | Tenant leak via unscoped surfaces |
-| `platform/httpx` | httpserver + **one SSE writer** (gate + keepalive) + auth extractors | 9 SSE implementations (partly done) |
+**State measured 2026-11-29.** `kernel/platform` holds **16 package directories (18 packages)** /
+39 production files / 3,839 lines.
+
+| Package | Contract | Fixes | State |
+|---|---|---|---|
+| `platform/eventlog` | `Publish(ctx, Event)`, `PublishStreaming`, `Subscribe(filter)`, `Query(index)`; **KindRegistry** (`Register(kind, payloadSchema, journaled bool)`); sidecar **index** by correlation/cause/kind/subject (rebuildable from segments); `Project(kinds, fold)` engine; **tenant-scoped** subscriptions | Full-scan `why`/history/epistemic; dead and ad-hoc kinds; unfiltered `/events`; mid-file corruption aborting boot (quarantine segment + continue read-only) | ❌ **not created** — still `kernel/journal` + `kernel/bus` + `kernel/event`. The **kind registry is done** (0 ad-hoc / 0 dead / 0 reserved) and mid-file corruption is quarantined (W1.6c); the **sidecar index is deferred on measurement** (W1.6b) and the journal is still a linear scan |
+| `platform/filestore` (W1.3) | `Load`/`LoadFrom`/`Save` (atomic, 0600/0700), `Lock(path)` (cross-process file lock; vault + settings merge-on-save). `Collection[T]` and a path `Registry` were dropped after measurement: one store has multiple holders and it is already single-instance | Single-instance hazard, 0644 stores, vault races, plaintext configcenter | ✅ **done** — `kernel/jsonstore` was deleted; `platform/filestore` now has 17 user packages |
+| `platform/modelgw` | today's governor routing/budget core + aux-call helper; **pricing becomes per-instance** (no package global `liveCatalog`) | Global catalog shared by tenants | ❌ **not created** — still `kernel/governor` (23 prod files) |
+| `platform/policy` | Edict decision engine + approval + guards (epistemic, intent/regret, prompt-injection) behind `Decide(ctx, Request) Decision`; approvals **persisted** (survive restart) | Guards scattered in runtime; in-memory approvals lost on restart | ⚠️ **partly done** — `kernel/platform/policy` exists (`admission`, `epistemic`, `guards`), but the Edict engine is still `kernel/edict` (9 prod files) and approvals are still `kernel/approval` (4), in memory |
+| `platform/sandbox` | `Launcher.Start(ProcSpec{profile, env policy, cwd, limits})` — env scrubbed by default, secrets by explicit grant; backends: host-pg, docker, (future) job objects/namespaces | Plugin/git/coding/browser children inheriting secrets; Docker `-e` argv secrets; Windows grandchildren | ⚠️ **partly done** — `kernel/platform/sandbox` exists and the **exec allowlist is 0** (W1.5); but `kernel/warden` (11) and `kernel/executionprofile` (15) are still separate top-level packages, and the `Launcher.Start(ProcSpec)` contract was deliberately **not** built (see roadmap W1.5) |
+| `platform/netout` | `Client(Profile{public|private-ok|loopback-ok, allowlist})` with uniform retry (transient classification by **type**, not text) + Retry-After + body cap | 3 SSRF postures; TransientError never retried; no `fetch` allowlist | ✅ **done** — the **http-client allowlist is 0** (W1.4); uniform retry was deliberately left provider-side |
+| `platform/config` + `platform/secrets` | One precedence: **explicit runtime edit > config store > env > default** for settings; secrets only from vault (env import is a one-shot migration); schema registry is the source for UI, env docs, channel RequiredEnv | Two Config Centers; opposite precedence; RequiredEnv drift; dead env vars | ❌ **not created** — still `kernel/settings` (8), `kernel/configcenter` (14), `kernel/creds` (29). W1.8 fixed the *defects* (plaintext secrets, the loader bug, the lock across an approval wait, unjournaled config access) but the **unification is an owner decision** (roadmap 5.5′) and was not taken |
+| `platform/tenancy` | `For(Principal) Scope{base dir, stores, eventlog view, budgets}` | Tenant leak via unscoped surfaces | ❌ **not created** — still `kernel/tenant` (1) |
+| `platform/httpx` | httpserver + **one SSE writer** (gate + keepalive) + auth extractors | 9 SSE implementations (partly done) | ❌ **not created** — still `kernel/httpserver` (7), `kernel/auth` (3), `kernel/streamlimit` (1). The server-side SSE writer is now centralized in `kernel/httpserver/sse.go`; three emitters still write `text/event-stream` by hand (`kernel/restapi/restapi_routes_runs.go`, `kernel/modules/extensions/mcp/http.go`, `…/http_helpers.go`) |
 
 ---
 
@@ -301,18 +319,44 @@ Rules that keep modules clean:
 
 ## 8. What "done" looks like (measurable exit criteria)
 
-| Metric | Today | Target |
-|---|---|---|
-| archcheck violations (`tools/archcheck/allowlist.txt`) | **200** (88 plugin-reach · 70 cross-module · 34 adapter-bypass · 8 upward), 2026-10-02 → **2** after W5.4k (`controlplane → runtime`, `selfrepair → runtime`) → **0** after W5.4bd (the last edge: `selfrepair → runtime`) — the allowlist holds no entries | **0** |
-| Methods on the biggest type | `controlplane.Server` 437, `runtime.Kernel` 284 | no type > 60 methods |
-| Largest Go package (files) | controlplane 204, runtime 81 | ≤ 40 |
-| Run entry points outside `modules/runs` | 10 | **1** (`RunService.Start`, called only from `app` ops and triggers) |
-| Direct `exec.Command` / `http.Client{}` / `os.WriteFile` outside their L2 home (`tools/archcheck/calls-allowlist.txt`) | **85 sites** (13 exec · 58 http-client · 14 raw-write; union over linux/windows/darwin), 2026-10-02 → **27** after W1.4 (http-client 0) → **14** after W1.5 (exec 0; raw-write remains) → **0** after W5.4k (the allowlist is empty; the rule counts `os.CreateTemp` too, so the zero means *no raw writes*, not *no raw writes the counter can see*) | 0 |
-| Hand-maintained route/op/SDK tables | control plane table, 198 webui routes, 4 SDKs | 0 (generated) |
-| Event kinds without schema / never emitted | ~7 ad-hoc / 8 dead → **0 ad-hoc / 0 dead / 0 reserved** (W1.6, W1.8; `TestKindRegistryIsClosed`). Payload schemas per kind: not yet | 0 / 0 |
-| Journal full scans on hot paths (`why`, channel history, epistemic gate) | 3+ per call | 0 (index) |
-| Registry-time validation (tools, ops, kinds, channels, settings) | partial (tests only) | all, at boot + test |
-| Findings register items open | ~60 | 0 |
+**Measured 2026-11-29** against `main` at `e92710e2` + the uncommitted hardening edits. Every number
+here is reproducible; the commands are in [22-current-state.md §9](22-current-state.md#9-how-to-re-measure-this-document).
+The baseline column is the 2026-10-02 measurement, kept so the distance travelled stays visible.
+
+| Metric | Baseline (2026-10-02) | **Today (2026-11-29)** | Target | Verdict |
+|---|---|---|---|---|
+| archcheck violations (`tools/archcheck/allowlist.txt`) | **200** (88 plugin-reach · 70 cross-module · 34 adapter-bypass · 8 upward) | **0** — the allowlist holds no entries; 348 packages placed | **0** | ✅ **met** |
+| Direct `exec.Command` / `http.Client{}` / `os.WriteFile` outside their L2 home (`tools/archcheck/calls-allowlist.txt`) | **85 sites** (13 exec · 58 http-client · 14 raw-write) | **0** (exec 0 · http-client 0 · raw-write 0) — the allowlist is empty | 0 | ✅ **met** |
+| Methods on the biggest type | `controlplane.Server` 437, `runtime.Kernel` 284 | **1 type over the line**: `runtime.Kernel` at **105 exported** (134 in total). `controlplane.Server` is down to **5 exported** (120 in total); next largest is `webui.Server` at 56 | no type > 60 methods | ❌ **not met** (one holdout) |
+| Largest Go package (production files) | controlplane 204, runtime 81 | controlplane **101**, runtime **52** (the largest single package dir in the repo is `cmd/agt` at 235) | ≤ 40 | ❌ **not met** |
+| Run entry points outside `modules/runs` | 10 | **14 call sites in 7 paths**: 2 in `kernel/app/runs` (the target shape), 10 in `cmd/agezt` (composition root), **2 in `kernel/modules/agents/selfrepair`** | **1** (`RunService.Start`, called only from `app` ops and triggers) | ❌ **not met** (2 module sites left) |
+| Hand-maintained route/op/SDK tables | control plane table, 198 webui routes, 4 SDKs | **0** — 203 console routes + 21 console-native endpoints are derived; 324 typed operations are built by 95 per-family `Operations()` builders; 4 SDKs are generated from `kernel/contract/restapiapi` | 0 (generated) | ✅ **met** |
+| Event kinds without schema / never emitted | ~7 ad-hoc / 8 dead | **0 ad-hoc / 0 dead / 0 reserved** (`TestKindRegistryIsClosed`). Payload schemas per kind: **not yet built** | 0 / 0 | ✅ **met** (payload schemas outstanding) |
+| Journal full scans on hot paths (`why`, channel history, epistemic gate) | 3+ per call | **still scan-only** — W1.6b was deferred on measurement (≈490 events/day → ≈33 s per scan at a year's volume); the journal is still linear | 0 (index) | ❌ **not met** (deferred, measured) |
+| Registry-time validation (tools, ops, kinds, channels, settings) | partial (tests only) | operations, tools and event kinds validate at registration; **channels and settings do not yet validate against a schema at boot** | all, at boot + test | ⚠️ **partial** |
+| Findings register items open | ~60 | the register holds 78 rows, **41 without a ✅ marker** — but it is a 2026-10-02 snapshot and each row's true state now lives in the slice that closed it; it needs a **re-audit**, not a mechanical refresh | 0 | ⚠️ **stale, not re-audited** |
+
+### 8.1 What the scorecard says the remaining work is
+
+The three structural faults are **closed or nearly closed**: F4 is resolved, F3 is met on both
+ratchets, and F1's god objects are shrunken to one holdout. What the scorecard still shows is not a
+behaviour problem — it is **path and ownership**:
+
+1. **`kernel/adapters/` does not exist.** L5 is still eight top-level transport packages, and
+   `tools/archcheck/layers.json` already declares the `kernel/adapters/...` rule, so the rule matches
+   nothing. Moving the eight transports is what makes the ≤ 40-file target reachable for
+   `controlplane`.
+2. **The L2 platform layer is half-built.** `platform/eventlog`, `platform/modelgw`,
+   `platform/config` + `platform/secrets`, `platform/tenancy`, `platform/httpx` and
+   `platform/extension` do not exist; their code still lives at the top level.
+3. **Seven L3 modules were never created** — `triggers`, `pulse`, `channels`, `market`, `system`,
+   `media` (and `health`, whose code already sits in `modules/agents/reaper` under another name).
+4. **The daemon still holds 105 verbs**, and the self-repair module still reaches the host's runner
+   directly (2 call sites).
+5. **The journal has no index** — deferred on measurement, and still the right call at this volume.
+
+The full measured list, with the commands to reproduce it, is in
+[22-current-state.md](22-current-state.md).
 
 ## 9. Non-goals and constraints carried over
 

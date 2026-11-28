@@ -137,7 +137,7 @@ func (s *Execution) Run(ctx context.Context, in ExecutionInput) (ExecutionOutput
 				return ExecutionOutput{Task: Project(task), Phase: "failed"}, err
 			}
 			s.publish(corr, claimed, "retrying", p.Slug, reason, "", "")
-			return s.Run(context.Background(), ExecutionInput{CorrelationID: corr, Agent: p, Task: claimed, Intent: intent, Reason: reason})
+			return s.Run(ctx, ExecutionInput{CorrelationID: corr, Agent: p, Task: claimed, Intent: intent, Reason: reason})
 		}
 		return ExecutionOutput{Task: Project(task), Phase: decision.Action}, err
 	}
