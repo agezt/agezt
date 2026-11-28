@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/contract/types"
 	"github.com/agezt/agezt/kernel/tenant"
 )
@@ -40,7 +41,7 @@ func TestListPublishesTheRegistryRowsUnchanged(t *testing.T) {
 		{ID: "other", BaseDir: "/tenants/other"},
 	}}
 	service := New(registry, nil, func() time.Time { return time.Unix(0, 0) })
-	out, err := service.List(context.Background(), ListRequest{})
+	out, err := service.List(context.Background(), opapi.TenantListRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +63,7 @@ func TestListPublishesTheRegistryRowsUnchanged(t *testing.T) {
 		t.Fatal(string(raw))
 	}
 	empty := New(&fakeRegistry{}, nil, func() time.Time { return time.Unix(0, 0) })
-	emptyOut, err := empty.List(context.Background(), ListRequest{})
+	emptyOut, err := empty.List(context.Background(), opapi.TenantListRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}

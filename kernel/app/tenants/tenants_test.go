@@ -67,12 +67,12 @@ func TestDisabled(t *testing.T) {
 	s := New(nil, nil, time.Now)
 	ctx := context.Background()
 	for name, call := range map[string]func() error{
-		"create":  func() error { _, err := s.Create(ctx, IDRequest{}); return err },
-		"token":   func() error { _, err := s.Token(ctx, IDRequest{}); return err },
-		"list":    func() error { _, err := s.List(ctx, ListRequest{}); return err },
-		"release": func() error { _, err := s.Release(ctx, IDRequest{}); return err },
-		"remove":  func() error { _, err := s.Remove(ctx, IDRequest{}); return err },
-		"stats":   func() error { _, err := s.Stats(ctx, ListRequest{}); return err },
+		"create":  func() error { _, err := s.Create(ctx, opapi.TenantIDRequest{}); return err },
+		"token":   func() error { _, err := s.Token(ctx, opapi.TenantIDRequest{}); return err },
+		"list":    func() error { _, err := s.List(ctx, opapi.TenantListRequest{}); return err },
+		"release": func() error { _, err := s.Release(ctx, opapi.TenantIDRequest{}); return err },
+		"remove":  func() error { _, err := s.Remove(ctx, opapi.TenantIDRequest{}); return err },
+		"stats":   func() error { _, err := s.Stats(ctx, opapi.TenantListRequest{}); return err },
 	} {
 		if err := call(); !errors.Is(err, ErrDisabled) || err.Error() != "multi-tenancy is disabled (no tenant registry configured)" {
 			t.Fatal("the disabled check comes before the arguments", name, err)
@@ -82,14 +82,17 @@ func TestDisabled(t *testing.T) {
 
 func TestIDCodec(t *testing.T) {
 	ctx := context.Background()
-	for raw, want := range map[string]string{`{}`: "args.id required", `{"id":" "}`: "args.id required", `{"id":3}`: "args.id must be a string", `{"id":null}`: "args.id must be a string"} {
+	// A blank id is the family's own refusal. A mistyped id is the door's:
+	// the row says the id is a text, and the door refuses a body that says
+	// otherwise before the family ever reads it.
+	for raw, want := range map[string]string{`{}`: "args.id required", `{"id":" "}`: "args.id required"} {
 		r := &fakeRegistry{}
 		s := New(r, nil, time.Now)
 		for _, call := range []func() error{
-			func() error { _, err := s.Create(ctx, decode[IDRequest](t, raw)); return err },
-			func() error { _, err := s.Token(ctx, decode[IDRequest](t, raw)); return err },
-			func() error { _, err := s.Release(ctx, decode[IDRequest](t, raw)); return err },
-			func() error { _, err := s.Remove(ctx, decode[IDRequest](t, raw)); return err },
+			func() error { _, err := s.Create(ctx, decode[opapi.TenantIDRequest](t, raw)); return err },
+			func() error { _, err := s.Token(ctx, decode[opapi.TenantIDRequest](t, raw)); return err },
+			func() error { _, err := s.Release(ctx, decode[opapi.TenantIDRequest](t, raw)); return err },
+			func() error { _, err := s.Remove(ctx, decode[opapi.TenantIDRequest](t, raw)); return err },
 		} {
 			if err := call(); err == nil || err.Error() != want {
 				t.Fatal(raw, err)
@@ -105,20 +108,20 @@ func TestCreateTokenReleaseRemove(t *testing.T) {
 	ctx := context.Background()
 	r := &fakeRegistry{exists: map[string]bool{"old": true}}
 	s := New(r, nil, func() time.Time { return clock })
-	out, err := s.Create(ctx, decode[IDRequest](t, `{"id":" acme"}`))
+	out, err := s.Create(ctx, decode[opapi.TenantIDRequest](t, `{"id":" acme"}`))
 	if err != nil || out != (CreateOutput{ID: " acme", BaseDir: "/t/ acme", Created: true, Token: "tok- acme"}) || !r.acquired.Equal(clock) {
 		t.Fatal("the id passes untrimmed and the clock stamps the acquisition", out, err)
 	}
-	if out, _ := s.Create(ctx, decode[IDRequest](t, `{"id":"old"}`)); out.Created {
+	if out, _ := s.Create(ctx, decode[opapi.TenantIDRequest](t, `{"id":"old"}`)); out.Created {
 		t.Fatal("an existing tenant is not reported created", out)
 	}
-	if tok, _ := s.Token(ctx, decode[IDRequest](t, `{"id":"acme"}`)); tok != (TokenOutput{ID: "acme", Token: "tok-acme"}) {
+	if tok, _ := s.Token(ctx, decode[opapi.TenantIDRequest](t, `{"id":"acme"}`)); tok != (TokenOutput{ID: "acme", Token: "tok-acme"}) {
 		t.Fatal(tok)
 	}
-	if rel, _ := s.Release(ctx, decode[IDRequest](t, `{"id":"acme"}`)); rel != (ReleaseOutput{Released: true}) {
+	if rel, _ := s.Release(ctx, decode[opapi.TenantIDRequest](t, `{"id":"acme"}`)); rel != (ReleaseOutput{Released: true}) {
 		t.Fatal(rel)
 	}
-	if rem, _ := s.Remove(ctx, decode[IDRequest](t, `{"id":"acme"}`)); rem != (RemoveOutput{}) {
+	if rem, _ := s.Remove(ctx, decode[opapi.TenantIDRequest](t, `{"id":"acme"}`)); rem != (RemoveOutput{}) {
 		t.Fatal(rem)
 	}
 	if !reflect.DeepEqual(r.calls, []string{"exists: acme", "acquire: acme", "exists:old", "acquire:old", "token:acme", "release:acme", "remove:acme"}) {
@@ -127,12 +130,21 @@ func TestCreateTokenReleaseRemove(t *testing.T) {
 	boom := errors.New("invalid tenant id")
 	failing := New(&fakeRegistry{err: boom}, nil, time.Now)
 	for _, call := range []func() error{
-		func() error { _, err := failing.Create(ctx, decode[IDRequest](t, `{"id":"x"}`)); return err },
-		func() error { _, err := failing.Token(ctx, decode[IDRequest](t, `{"id":"x"}`)); return err },
-		func() error { _, err := failing.Release(ctx, decode[IDRequest](t, `{"id":"x"}`)); return err },
-		func() error { _, err := failing.Remove(ctx, decode[IDRequest](t, `{"id":"x"}`)); return err },
-		func() error { _, err := failing.List(ctx, ListRequest{}); return err },
-		func() error { _, err := failing.Stats(ctx, ListRequest{}); return err },
+		func() error {
+			_, err := failing.Create(ctx, decode[opapi.TenantIDRequest](t, `{"id":"x"}`))
+			return err
+		},
+		func() error { _, err := failing.Token(ctx, decode[opapi.TenantIDRequest](t, `{"id":"x"}`)); return err },
+		func() error {
+			_, err := failing.Release(ctx, decode[opapi.TenantIDRequest](t, `{"id":"x"}`))
+			return err
+		},
+		func() error {
+			_, err := failing.Remove(ctx, decode[opapi.TenantIDRequest](t, `{"id":"x"}`))
+			return err
+		},
+		func() error { _, err := failing.List(ctx, opapi.TenantListRequest{}); return err },
+		func() error { _, err := failing.Stats(ctx, opapi.TenantListRequest{}); return err },
 	} {
 		if err := call(); !errors.Is(err, boom) {
 			t.Fatal(err)
@@ -142,11 +154,11 @@ func TestCreateTokenReleaseRemove(t *testing.T) {
 
 func TestList(t *testing.T) {
 	r := &fakeRegistry{infos: []tenant.Info{{ID: "a", BaseDir: "/t/a", Open: true}, {ID: "b", BaseDir: "/t/b"}}}
-	out, err := New(r, nil, time.Now).List(context.Background(), ListRequest{})
+	out, err := New(r, nil, time.Now).List(context.Background(), opapi.TenantListRequest{})
 	if err != nil || !reflect.DeepEqual(out, ListOutput{Tenants: []Row{{ID: "a", BaseDir: "/t/a", Open: true}, {ID: "b", BaseDir: "/t/b"}}, Count: 2}) {
 		t.Fatal(out, err)
 	}
-	empty, _ := New(&fakeRegistry{}, nil, time.Now).List(context.Background(), ListRequest{})
+	empty, _ := New(&fakeRegistry{}, nil, time.Now).List(context.Background(), opapi.TenantListRequest{})
 	if raw, _ := json.Marshal(empty); string(raw) != `{"tenants":[],"count":0}` {
 		t.Fatal(string(raw))
 	}
@@ -172,7 +184,7 @@ func TestStats(t *testing.T) {
 		}
 		return func() (map[string]appruns.Run, error) { return nil, nil }, nil
 	}
-	out, err := New(r, activity, time.Now).Stats(context.Background(), ListRequest{})
+	out, err := New(r, activity, time.Now).Stats(context.Background(), opapi.TenantListRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +195,7 @@ func TestStats(t *testing.T) {
 	if !reflect.DeepEqual(r.calls, []string{"list", "release:closed", "release:unreadable"}) {
 		t.Fatal("only tenants that were closed are released again, and never one whose kernel did not open", r.calls)
 	}
-	empty, _ := New(&fakeRegistry{}, activity, time.Now).Stats(context.Background(), ListRequest{})
+	empty, _ := New(&fakeRegistry{}, activity, time.Now).Stats(context.Background(), opapi.TenantListRequest{})
 	if raw, _ := json.Marshal(empty); string(raw) != `{"tenants":[],"count":0,"total_runs":0,"total_spent_microcents":0}` {
 		t.Fatal(string(raw))
 	}

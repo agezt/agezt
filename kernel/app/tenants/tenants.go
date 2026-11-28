@@ -7,9 +7,7 @@ package tenants
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"time"
@@ -50,13 +48,6 @@ type Service struct {
 func New(registry Registry, activity Activity, now func() time.Time) *Service {
 	return &Service{registry: registry, activity: activity, now: now}
 }
-
-type IDRequest struct {
-	ID json.RawMessage `json:"id,omitempty"`
-}
-
-// ListRequest takes no arguments.
-type ListRequest struct{}
 
 type CreateOutput struct {
 	ID      string `json:"id"`
@@ -106,33 +97,17 @@ type StatsOutput struct {
 	TotalSpentMicrocents int64      `json:"total_spent_microcents"`
 }
 
-func rawValue(raw json.RawMessage) any {
-	var v any
-	if len(raw) != 0 {
-		_ = json.Unmarshal(raw, &v)
-	}
-	return v
-}
-
 // requiredID reads a strict string id; a blank one is required, but the value
 // passes untrimmed for the registry to validate.
-func requiredID(raw json.RawMessage) (string, error) {
-	var id string
-	if len(raw) != 0 {
-		s, ok := rawValue(raw).(string)
-		if !ok {
-			return "", errors.New("args.id must be a string")
-		}
-		id = s
-	}
+func requiredID(id string) (string, error) {
 	if strings.TrimSpace(id) == "" {
-		return "", fmt.Errorf("args.id required")
+		return "", errors.New("args.id required")
 	}
 	return id, nil
 }
 
 // Create opens (and on first use creates) a tenant and returns its token.
-func (s *Service) Create(_ context.Context, in IDRequest) (CreateOutput, error) {
+func (s *Service) Create(_ context.Context, in opapi.TenantIDRequest) (CreateOutput, error) {
 	if s.registry == nil {
 		return CreateOutput{}, ErrDisabled
 	}
@@ -149,7 +124,7 @@ func (s *Service) Create(_ context.Context, in IDRequest) (CreateOutput, error) 
 }
 
 // Token returns an existing tenant's credential.
-func (s *Service) Token(_ context.Context, in IDRequest) (TokenOutput, error) {
+func (s *Service) Token(_ context.Context, in opapi.TenantIDRequest) (TokenOutput, error) {
 	if s.registry == nil {
 		return TokenOutput{}, ErrDisabled
 	}
@@ -165,7 +140,7 @@ func (s *Service) Token(_ context.Context, in IDRequest) (TokenOutput, error) {
 }
 
 // List reports every tenant on disk and whether its kernel is open.
-func (s *Service) List(context.Context, ListRequest) (ListOutput, error) {
+func (s *Service) List(context.Context, opapi.TenantListRequest) (ListOutput, error) {
 	if s.registry == nil {
 		return ListOutput{}, ErrDisabled
 	}
@@ -179,7 +154,7 @@ func (s *Service) List(context.Context, ListRequest) (ListOutput, error) {
 }
 
 // Release closes a tenant's kernel, keeping its data.
-func (s *Service) Release(_ context.Context, in IDRequest) (ReleaseOutput, error) {
+func (s *Service) Release(_ context.Context, in opapi.TenantIDRequest) (ReleaseOutput, error) {
 	if s.registry == nil {
 		return ReleaseOutput{}, ErrDisabled
 	}
@@ -195,7 +170,7 @@ func (s *Service) Release(_ context.Context, in IDRequest) (ReleaseOutput, error
 }
 
 // Remove deletes a tenant and its data.
-func (s *Service) Remove(_ context.Context, in IDRequest) (RemoveOutput, error) {
+func (s *Service) Remove(_ context.Context, in opapi.TenantIDRequest) (RemoveOutput, error) {
 	if s.registry == nil {
 		return RemoveOutput{}, ErrDisabled
 	}
@@ -213,7 +188,7 @@ func (s *Service) Remove(_ context.Context, in IDRequest) (RemoveOutput, error) 
 // Stats summarises every tenant's runs: totals, outcomes, spend and the latest
 // activity. A tenant whose kernel was closed is released again afterwards, so
 // the summary leaves residency as it found it.
-func (s *Service) Stats(context.Context, ListRequest) (StatsOutput, error) {
+func (s *Service) Stats(context.Context, opapi.TenantListRequest) (StatsOutput, error) {
 	if s.registry == nil {
 		return StatsOutput{}, ErrDisabled
 	}
@@ -279,41 +254,42 @@ func bind[I, O any](ops *[]app.Operation, spec opapi.Spec, handler func(context.
 // Operations declares the six operator-only tenant operations. The four
 // registry changes are audited. The activity summary stays caller-tenant
 // routed, so a named tenant is still resolved first.
+//
+// The family's request shapes live in the contract: the four registry changes
+// share the tenant they act on, and the two reads ask for nothing at all.
 func Operations(provider func(context.Context) *Service) ([]app.Operation, error) {
 	if provider == nil {
 		return nil, errors.New("tenants provider required")
 	}
-	idSchema := json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"}}}`)
-	none := json.RawMessage(`{"type":"object","additionalProperties":true}`)
 	var ops []app.Operation
 	for _, b := range []func() error{
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.TenantCreate, InputSchema: idSchema}, func(ctx context.Context, in IDRequest) (CreateOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.TenantCreate}, func(ctx context.Context, in opapi.TenantIDRequest) (CreateOutput, error) {
 				return provider(ctx).Create(ctx, in)
 			})
 		},
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.TenantList, ReadOnly: true, InputSchema: none}, func(ctx context.Context, in ListRequest) (ListOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.TenantList, ReadOnly: true}, func(ctx context.Context, in opapi.TenantListRequest) (ListOutput, error) {
 				return provider(ctx).List(ctx, in)
 			})
 		},
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.TenantRelease, InputSchema: idSchema}, func(ctx context.Context, in IDRequest) (ReleaseOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.TenantRelease}, func(ctx context.Context, in opapi.TenantIDRequest) (ReleaseOutput, error) {
 				return provider(ctx).Release(ctx, in)
 			})
 		},
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.TenantRemove, InputSchema: idSchema}, func(ctx context.Context, in IDRequest) (RemoveOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.TenantRemove}, func(ctx context.Context, in opapi.TenantIDRequest) (RemoveOutput, error) {
 				return provider(ctx).Remove(ctx, in)
 			})
 		},
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.TenantToken, InputSchema: idSchema}, func(ctx context.Context, in IDRequest) (TokenOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.TenantToken}, func(ctx context.Context, in opapi.TenantIDRequest) (TokenOutput, error) {
 				return provider(ctx).Token(ctx, in)
 			})
 		},
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.TenantStats, ReadOnly: true, Tenancy: opapi.CallerTenant, InputSchema: none}, func(ctx context.Context, in ListRequest) (StatsOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.TenantStats, ReadOnly: true, Tenancy: opapi.CallerTenant}, func(ctx context.Context, in opapi.TenantListRequest) (StatsOutput, error) {
 				return provider(ctx).Stats(ctx, in)
 			})
 		},

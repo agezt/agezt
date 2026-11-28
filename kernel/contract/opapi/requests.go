@@ -1469,6 +1469,19 @@ type MemoryLogRequest struct {
 // operations — the consolidate and the profile rebuild: nothing to ask.
 type MemoryDistillRequest struct{}
 
+// TenantIDRequest is the request row of the tenant registry's four changes —
+// the create, the release, the remove and the token: the tenant they act on.
+//
+// The id is NOT trimmed: a tenant's name is the name it was given, and the
+// registry is the one that validates it.
+type TenantIDRequest struct {
+	ID string `json:"id,omitempty"`
+}
+
+// TenantListRequest is the request row of the tenant registry's two reads —
+// the list and the activity summary: nothing to ask.
+type TenantListRequest struct{}
+
 // RequestRow binds one operation to its request row.
 type RequestRow struct {
 	// Operation is the operation's name.
@@ -1621,6 +1634,14 @@ var RequestRows = []RequestRow{
 	{Operation: MemoryLog, Row: MemoryLogRequest{}},
 	{Operation: MemoryConsolidate, Row: MemoryDistillRequest{}},
 	{Operation: ProfileRebuild, Row: MemoryDistillRequest{}},
+	// The tenant family: the registry's four changes share the tenant they
+	// act on, and the two reads ask for nothing at all.
+	{Operation: TenantCreate, Row: TenantIDRequest{}},
+	{Operation: TenantList, Row: TenantListRequest{}},
+	{Operation: TenantRelease, Row: TenantIDRequest{}},
+	{Operation: TenantRemove, Row: TenantIDRequest{}},
+	{Operation: TenantToken, Row: TenantIDRequest{}},
+	{Operation: TenantStats, Row: TenantListRequest{}},
 }
 
 // Args returns the operation arguments a request row describes.
