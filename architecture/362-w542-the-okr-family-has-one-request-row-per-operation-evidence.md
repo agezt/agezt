@@ -178,6 +178,15 @@ every mutation was reverted and the tree is back to green).
 
 ## 6. What remains open
 
+- **The memory family still writes its own schemas** — sixteen operations, seven
+  literals and twelve request structs, with every field read loosely. Their rows
+  are the next slice's work.
+
+  **Done in W5.43 for the memory family** — see
+  [363](363-w543-the-memory-family-has-one-request-row-per-operation-evidence.md);
+  the contract needed **one** new word for them (a map of texts, for the
+  record's tags) and all **sixteen** of the memory family's operations now have
+  a row.
 - **The app layer still carries 91 hand-written input schemas.** The biggest
   families left are the **memory** (7), the **channels** (6), the **journal**
   (6), the **steer** (6), the **tenants** (6), the **audit** (5), the **tools**

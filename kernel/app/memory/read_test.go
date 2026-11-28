@@ -12,6 +12,7 @@ import (
 
 	appmemory "github.com/agezt/agezt/kernel/app/memory"
 	"github.com/agezt/agezt/kernel/contract/memoryapi"
+	"github.com/agezt/agezt/kernel/contract/opapi"
 	store "github.com/agezt/agezt/kernel/modules/knowledge/memory"
 )
 
@@ -34,7 +35,7 @@ func TestGetRetainsLifecycleAndWirePresence(t *testing.T) {
 	if err := s.Put(r); err != nil {
 		t.Fatal(err)
 	}
-	out, err := service.Get(context.Background(), appmemory.GetInput{ID: r.ID})
+	out, err := service.Get(context.Background(), opapi.MemoryRecordRequest{ID: r.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +60,7 @@ func TestGetRetainsLifecycleAndWirePresence(t *testing.T) {
 	if !out.Found || out.Record.Tags["scope"] != "private" {
 		t.Fatalf("lost found/tags: %+v", out)
 	}
-	out, err = service.Get(context.Background(), appmemory.GetInput{ID: "missing"})
+	out, err = service.Get(context.Background(), opapi.MemoryRecordRequest{ID: "missing"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +74,7 @@ func TestGetRetainsLifecycleAndWirePresence(t *testing.T) {
 	if err := s.Put(store.Record{ID: "plain", Content: "plain"}); err != nil {
 		t.Fatal(err)
 	}
-	out, err = service.Get(context.Background(), appmemory.GetInput{ID: "plain"})
+	out, err = service.Get(context.Background(), opapi.MemoryRecordRequest{ID: "plain"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,14 +106,14 @@ func TestSearchAndRelatedRetainLimitsAndSeedExclusion(t *testing.T) {
 		raw   float64
 		count int
 	}{{0, 10}, {-1, 10}, {1, 1}, {1.9, 1}, {1000, 100}} {
-		out, err := service.Search(context.Background(), appmemory.SearchInput{Query: "fixture", Limit: tc.raw})
+		out, err := service.Search(context.Background(), decode[opapi.MemorySearchRequest](t, fmt.Sprintf(`{"query":"fixture","limit":%v}`, tc.raw)))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if out.Count != tc.count || len(out.Results) != tc.count {
 			t.Errorf("search limit=%v got %d/%d", tc.raw, out.Count, len(out.Results))
 		}
-		out, err = service.FindRelated(context.Background(), appmemory.RelatedInput{ID: "000", Limit: tc.raw})
+		out, err = service.FindRelated(context.Background(), decode[opapi.MemoryRelatedRequest](t, fmt.Sprintf(`{"id":"000","limit":%v}`, tc.raw)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -125,7 +126,7 @@ func TestSearchAndRelatedRetainLimitsAndSeedExclusion(t *testing.T) {
 			}
 		}
 	}
-	out, err := service.Search(context.Background(), appmemory.SearchInput{Query: "absent-token"})
+	out, err := service.Search(context.Background(), opapi.MemorySearchRequest{Query: "absent-token"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +137,7 @@ func TestSearchAndRelatedRetainLimitsAndSeedExclusion(t *testing.T) {
 	if string(raw) != `{"results":[],"count":0}` {
 		t.Fatalf("empty search=%s", raw)
 	}
-	if _, err := service.FindRelated(context.Background(), appmemory.RelatedInput{ID: "missing"}); err == nil || err.Error() != "seed record id not found" {
+	if _, err := service.FindRelated(context.Background(), opapi.MemoryRelatedRequest{ID: "missing"}); err == nil || err.Error() != "seed record id not found" {
 		t.Fatalf("missing seed=%v", err)
 	}
 }
@@ -163,16 +164,16 @@ func TestReadErrorsRetainStoreCause(t *testing.T) {
 	cause := errors.New("fixture store unavailable")
 	for _, failGet := range []bool{true, false} {
 		service := appmemory.New(store.NewManager(memoryapi.Deps{Store: failingStore{Store: s, cause: cause, failGet: failGet}}))
-		_, err := service.FindRelated(context.Background(), appmemory.RelatedInput{ID: "seed"})
+		_, err := service.FindRelated(context.Background(), opapi.MemoryRelatedRequest{ID: "seed"})
 		if !errors.Is(err, cause) {
 			t.Errorf("related failGet=%v cause=%v", failGet, err)
 		}
-		_, err = service.Search(context.Background(), appmemory.SearchInput{Query: "seed"})
+		_, err = service.Search(context.Background(), opapi.MemorySearchRequest{Query: "seed"})
 		if !errors.Is(err, cause) {
 			t.Errorf("search cause=%v", err)
 		}
 		if failGet {
-			_, err = service.Get(context.Background(), appmemory.GetInput{ID: "seed"})
+			_, err = service.Get(context.Background(), opapi.MemoryRecordRequest{ID: "seed"})
 			if !errors.Is(err, cause) {
 				t.Errorf("get cause=%v", err)
 			}

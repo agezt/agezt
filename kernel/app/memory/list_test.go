@@ -12,6 +12,7 @@ import (
 
 	appmemory "github.com/agezt/agezt/kernel/app/memory"
 	"github.com/agezt/agezt/kernel/contract/memoryapi"
+	"github.com/agezt/agezt/kernel/contract/opapi"
 	store "github.com/agezt/agezt/kernel/modules/knowledge/memory"
 )
 
@@ -40,7 +41,7 @@ func TestPreparedListRetainsCursorOrderingTotalAndIndependentPages(t *testing.T)
 	cursor := ""
 	all := []string{}
 	for _, want := range [][]string{{"c", "b"}, {"a", "z"}, {"y", "x"}} {
-		out, err := prepared.Page(ctx, appmemory.ListInput{Limit: 2, Cursor: cursor})
+		out, err := prepared.Page(ctx, decode[opapi.MemoryListRequest](t, fmt.Sprintf(`{"limit":2,"cursor":%q}`, cursor)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -57,7 +58,10 @@ func TestPreparedListRetainsCursorOrderingTotalAndIndependentPages(t *testing.T)
 	if cursor != "" || len(all) != 6 {
 		t.Fatalf("terminal page cursor=%s all=%v", cursor, all)
 	}
-	for _, in := range []appmemory.ListInput{{Limit: 2}, {Limit: 2, Cursor: "invalid"}} {
+	for _, in := range []opapi.MemoryListRequest{
+		decode[opapi.MemoryListRequest](t, `{"limit":2}`),
+		decode[opapi.MemoryListRequest](t, `{"limit":2,"cursor":"invalid"}`),
+	} {
 		out, err := prepared.Page(ctx, in)
 		if err != nil {
 			t.Fatal(err)
@@ -83,7 +87,7 @@ func TestPreparedListRetainsLegacyLimitAndEmptyWire(t *testing.T) {
 		raw   float64
 		count int
 	}{{0, 100}, {-1, 100}, {1, 1}, {1.9, 1}, {.5, 1005}, {2000, 1000}} {
-		out, err := prepared.Page(ctx, appmemory.ListInput{Limit: tc.raw})
+		out, err := prepared.Page(ctx, decode[opapi.MemoryListRequest](t, fmt.Sprintf(`{"limit":%v}`, tc.raw)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -95,7 +99,7 @@ func TestPreparedListRetainsLegacyLimitAndEmptyWire(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := empty.Page(ctx, appmemory.ListInput{})
+	out, err := empty.Page(ctx, opapi.MemoryListRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}

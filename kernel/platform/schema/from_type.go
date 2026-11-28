@@ -108,6 +108,13 @@ type strictTextList interface{ StrictTextList() }
 // strictTextListTypes is the union a strict list-of-texts field derives.
 var strictTextListTypes = []string{"string", "array"}
 
+// textMap is the marker a request field carries when it holds a map whose
+// values are texts.
+//
+// The values are named: a value that is not a text is refused, the way the
+// door refuses it.
+type textMap interface{ TextMap() }
+
 func typeNode(t reflect.Type, allowUnknown bool, visiting map[reflect.Type]bool) (map[string]any, error) {
 	if t == nil {
 		return nil, fmt.Errorf("missing type")
@@ -138,6 +145,9 @@ func typeNode(t reflect.Type, allowUnknown bool, visiting map[reflect.Type]bool)
 	}
 	if t.Implements(reflect.TypeFor[textArray]()) {
 		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, nil
+	}
+	if t.Implements(reflect.TypeFor[textMap]()) {
+		return map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}, nil
 	}
 	if t.Implements(reflect.TypeFor[jsonInteger]()) {
 		return map[string]any{"type": "integer"}, nil

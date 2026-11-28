@@ -1,5 +1,94 @@
 # NEXT — handoff for the next coding agent
 
+## Current checkpoint — W5.43 the memory family has one request row per operation, 2026-11-28
+
+The W0–W5 objective remains open. W5.8–W5.15 gave the **browser**, the
+**registry** and the **SDKs** their request vocabulary; W5.11–W5.19 gave
+**every surface** that reads a request body its contract, its door and the
+boot-time check that holds the two together; W5.20 put a **gate** behind that
+sentence so it cannot decay; W5.21 closed W5.1's open end on the browser's
+**response** side; W5.22–W5.28 gave the daemon's own rows one home, one family
+at a time; W5.29–W5.32 gave the console's own answers one home each; W5.33
+checked the console's arguments against the registry, W5.34 gave the console's
+ten typed calls their rows, W5.35 finished the **workflow** family, W5.36 the
+**board** family, W5.37 the **workboard** family, W5.38–W5.39 the **roster**
+family, W5.40 the **edict** family, W5.41 the **runs** family and W5.42 the
+**okr** family. **This slice gives the MEMORY family the same home** — the
+daemon's records, the one family whose request shape lived in the app in
+**both** forms at once.
+
+### What was on the tree
+
+- **The memory family declared its request shape twice, in two forms** — seven
+  operations carried a hand-written schema literal and the other nine carried
+  an app struct whose shape was derived from the app, with every field read
+  loosely (`any` fields, a `json.RawMessage` dry-run flag, and readers
+  (`admittedDryRun`, `admittedDays`, `admittedLog`) that never refused
+  anything).
+- **The family's sixteen operations now bind through twelve contract rows** —
+  the get, the forget and the promote share the record they act on; the tidy
+  and the clean share the hygiene they are; the consolidate and the profile
+  rebuild ask for nothing; and the add and the supersede share the record's
+  fields through **one** declaration, so the shape is written once. The app
+  layer keeps no copy of the family: seven literals and twelve request structs
+  are **gone**, and the contract's row table grows from **94** to **110**.
+- **The contract needed ONE new word and TWO readers** — a **map of texts**,
+  because a plain Go map derives "an object, or null" and that null would have
+  loosened the door for a body the old literal refused; and the dry-run flag
+  grew a reader for whether it was **sent at all** (a flag that was not sent
+  means *only report*, and that is a different answer from *false*) and a
+  reader for whether it came as the **string** that stands for it (the flag's
+  own spelling — "false" and "0" are off, "False" is on).
+- **The rules stayed in the family, and they are the family's own**: a dry run
+  that was not asked for is on; an age that is not digits is no age; the log
+  page is twenty rows, never fewer than one, never more than a thousand; the
+  search page is ten rows and never more than a hundred; the list page is a
+  hundred rows and never more than a thousand; the blank ids are dropped and
+  the ids are trimmed.
+- **The daemon's behaviour did not change** — the door already refused the
+  mistyped and the null bodies with the same words and the same types, so the
+  app-level type readings were unreachable anyway. The published document moved
+  in **shape** only — the memory bodies now carry the derived form — and a
+  semantic comparison of the whole document finds **zero** changed paths; the
+  generated client and the browser's generated types are unchanged.
+
+### What the measurement said
+
+- Request rows held by the contract: **94 → 110**.
+- Memory operations with a row: **0 → 16** (of 16); memory row types living in
+  the contract: **0 → 12**.
+- Hand-written input schemas in the memory family: **7 → 0**; hand-written
+  request structs: **12 → 0**.
+- Hand-written input schemas in the app layer: **91 → 84**.
+- The daemon's behaviour: **unchanged**.
+
+### The evidence
+
+`architecture/363-w543-the-memory-family-has-one-request-row-per-operation-evidence.md`
+— the two declarations, the twelve rows, the one new word and the two readers,
+the family's rules, the measurement, the five reverted mutations (and the one
+that exposed the family's own test), and what remains open.
+
+### What the next slice should do
+
+**The families that still write their own schemas.** The rule is in place; the
+rows are the remaining work.
+
+- **The app layer still carries 84 hand-written input schemas.** The biggest
+  families left are the **channels** (6), the **journal** (6), the **steer**
+  (6), the **tenants** (6), the **audit** (5), the **tools** (5), the
+  **approvals** (4), the **system** (4), and thirty more families of one to
+  three.
+- **Those families read their fields loosely** — `any` and `json.RawMessage`
+  fields with hand-written readers that tolerate what the door would refuse.
+  Their rows need the same **reading rules** the roster's counts and lists
+  just got.
+- **The catalogue's `Args` and the request row are still two lists.**
+- **The console's ten native routes are not in the catalogue's route table.**
+- **The console's route policy answers a wrong verb in plain text**
+  ("method not allowed"), not with the envelope — a second refusal shape on the
+  wire.
+
 ## Current checkpoint — W5.42 the okr family has one request row per operation, 2026-11-28
 
 The W0–W5 objective remains open. W5.8–W5.15 gave the **browser**, the

@@ -10,19 +10,6 @@ import (
 	"github.com/agezt/agezt/kernel/contract/opapi"
 )
 
-type RememberInput struct {
-	Content    string            `json:"content"`
-	Subject    string            `json:"subject,omitempty"`
-	Type       string            `json:"type,omitempty"`
-	Confidence float64           `json:"confidence,omitempty"`
-	Evidence   string            `json:"evidence,omitempty"`
-	HalfLifeMS float64           `json:"half_life_ms,omitempty"`
-	Tags       map[string]string `json:"tags,omitempty"`
-}
-type SupersedeInput struct {
-	RememberInput
-	OldID string `json:"old_id"`
-}
 type RememberOutput struct {
 	ID       string `json:"id"`
 	Created  bool   `json:"created"`
@@ -45,17 +32,14 @@ type PromoteOutput struct {
 	ID       string  `json:"id"`
 	Subject  *string `json:"subject,omitempty"`
 }
-type BulkForgetInput struct {
-	IDs []string `json:"ids"`
-}
 type BulkForgetOutput struct {
 	Forgotten int `json:"forgotten"`
 	NotFound  int `json:"not_found"`
 }
 
-func rememberSpec(in RememberInput) memoryapi.RememberSpec {
+func rememberSpec(in opapi.MemoryContentRequest) memoryapi.RememberSpec {
 	tags := map[string]string{"source": "operator"}
-	for key, value := range in.Tags {
+	for key, value := range in.Tags.Values() {
 		tags[key] = value
 	}
 	var halfLife int64
@@ -67,23 +51,23 @@ func rememberSpec(in RememberInput) memoryapi.RememberSpec {
 		Actor: "operator", Force: true}
 }
 
-func (s *Service) Remember(ctx context.Context, in RememberInput) (RememberOutput, error) {
-	rec, created, err := s.manager.Remember(opapi.CorrelationFromContext(ctx), rememberSpec(in))
+func (s *Service) Remember(ctx context.Context, in opapi.MemoryRememberRequest) (RememberOutput, error) {
+	rec, created, err := s.manager.Remember(opapi.CorrelationFromContext(ctx), rememberSpec(in.MemoryContentRequest))
 	if err != nil {
 		return RememberOutput{}, err
 	}
 	return RememberOutput{ID: rec.ID, Created: created, Type: string(rec.Type), Subject: rec.Subject, Evidence: string(rec.Evidence)}, nil
 }
 
-func (s *Service) Supersede(ctx context.Context, in SupersedeInput) (SupersedeOutput, error) {
-	rec, err := s.manager.Supersede(opapi.CorrelationFromContext(ctx), in.OldID, rememberSpec(in.RememberInput))
+func (s *Service) Supersede(ctx context.Context, in opapi.MemorySupersedeRequest) (SupersedeOutput, error) {
+	rec, err := s.manager.Supersede(opapi.CorrelationFromContext(ctx), in.OldID, rememberSpec(in.MemoryContentRequest))
 	if err != nil {
 		return SupersedeOutput{}, err
 	}
 	return SupersedeOutput{NewID: rec.ID, OldID: in.OldID, Superseded: rec.ID != in.OldID, Type: string(rec.Type), Subject: rec.Subject}, nil
 }
 
-func (s *Service) Forget(ctx context.Context, in GetInput) (ForgetOutput, error) {
+func (s *Service) Forget(ctx context.Context, in opapi.MemoryRecordRequest) (ForgetOutput, error) {
 	ok, err := s.manager.Forget(opapi.CorrelationFromContext(ctx), in.ID)
 	if err != nil {
 		return ForgetOutput{}, err
@@ -91,7 +75,7 @@ func (s *Service) Forget(ctx context.Context, in GetInput) (ForgetOutput, error)
 	return ForgetOutput{Forgotten: ok}, nil
 }
 
-func (s *Service) Promote(ctx context.Context, in GetInput) (PromoteOutput, error) {
+func (s *Service) Promote(ctx context.Context, in opapi.MemoryRecordRequest) (PromoteOutput, error) {
 	rec, found, err := s.manager.Promote(opapi.CorrelationFromContext(ctx), in.ID)
 	if err != nil {
 		return PromoteOutput{}, err
@@ -103,12 +87,12 @@ func (s *Service) Promote(ctx context.Context, in GetInput) (PromoteOutput, erro
 	return out, nil
 }
 
-func (s *Service) BulkForget(ctx context.Context, in BulkForgetInput) (BulkForgetOutput, error) {
-	if len(in.IDs) > 500 {
+func (s *Service) BulkForget(ctx context.Context, ids []string) (BulkForgetOutput, error) {
+	if len(ids) > 500 {
 		return BulkForgetOutput{}, errors.New("args.ids exceeds 500 — use smaller batches")
 	}
 	var out BulkForgetOutput
-	for _, id := range in.IDs {
+	for _, id := range ids {
 		ok, err := s.manager.Forget(opapi.CorrelationFromContext(ctx), id)
 		if err != nil {
 			return BulkForgetOutput{}, err

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
-
 package memory
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -14,68 +12,50 @@ import (
 	"github.com/agezt/agezt/kernel/contract/opapi"
 )
 
-type EmptyInput struct{}
-type MaintenanceInput struct {
-	DryRun json.RawMessage `json:"dry_run,omitempty"`
-}
-type PruneRequestInput struct {
-	MaintenanceInput
-	OlderThanDays any `json:"older_than_days,omitempty"`
-}
-type LogRequestInput struct {
-	Op      string `json:"op,omitempty"`
-	Limit   any    `json:"limit,omitempty"`
-	SinceMS any    `json:"since_ms,omitempty"`
-	Cursor  any    `json:"cursor,omitempty"`
+// dryRun reads the family's own dry-run flag: a flag that was not sent means
+// "only report", a boolean is the flag, and a string is the flag's own
+// spelling — "false" and "0" are off, and anything else is on.
+//
+// The flag's type is the door's business: the row says a boolean or the
+// string a query string carries for one, and the door refuses everything else
+// before the family ever reads it.
+func dryRun(flag opapi.BoolFlag) bool {
+	if !flag.Present() {
+		return true
+	}
+	if flag.IsText() {
+		return !(flag.Text() == "false" || flag.Text() == "0")
+	}
+	value, _ := flag.Value().(bool)
+	return value
 }
 
-func admittedDryRun(raw json.RawMessage) (bool, error) {
-	if len(raw) == 0 {
-		return true, nil
-	}
-	var value any
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return true, err
-	}
-	switch v := value.(type) {
-	case bool:
-		return v, nil
-	case string:
-		return !(v == "false" || v == "0"), nil
-	default:
-		return true, errors.New("args.dry_run must be a boolean")
-	}
-}
-func admittedDays(value any) int {
-	switch v := value.(type) {
+// days reads the family's own age: a number of days, or the string a query
+// string carries for one — and a string that is not digits is no age at all.
+func days(flag opapi.NumberFlag) int {
+	switch value := flag.Value().(type) {
 	case float64:
-		return int(v)
-	case int:
-		return v
+		return int(value)
 	case string:
-		n := 0
-		for _, r := range v {
+		number := 0
+		for _, r := range value {
 			if r < '0' || r > '9' {
 				return 0
 			}
-			n = n*10 + int(r-'0')
+			number = number*10 + int(r-'0')
 		}
-		return n
-	default:
-		return 0
+		return number
 	}
+	return 0
 }
-func admittedLog(in LogRequestInput) LogInput {
+
+// logPage reads the log page: twenty rows unless a number was asked for,
+// never fewer than one and never more than a thousand; the window is the
+// daemon clock minus the asked-for span.
+func logPage(in opapi.MemoryLogRequest) LogInput {
 	limit := 20
-	if in.Limit != nil {
-		switch v := in.Limit.(type) {
-		case float64:
-			limit = int(v)
-		case int:
-			limit = v
-		case int64:
-			limit = int(v)
-		}
+	if in.Limit.Present() {
+		limit = int(in.Limit.Number())
 	}
 	if limit < 1 {
 		limit = 1
@@ -84,13 +64,8 @@ func admittedLog(in LogRequestInput) LogInput {
 		limit = 1000
 	}
 	var since int64
-	switch v := in.SinceMS.(type) {
-	case float64:
-		since = int64(v)
-	case int:
-		since = int64(v)
-	case int64:
-		since = v
+	if in.SinceMS.Present() {
+		since = int64(in.SinceMS.Number())
 	}
 	var cutoff int64
 	if since > 0 {
@@ -98,26 +73,6 @@ func admittedLog(in LogRequestInput) LogInput {
 	}
 	return LogInput{Limit: limit, CutoffMS: cutoff, Cursor: in.Cursor, OpFilter: in.Op}
 }
-
-func rememberSchema(supersede bool) json.RawMessage {
-	schema := `{"type":"object","additionalProperties":true,"properties":{"content":{"type":"string"},"subject":{"type":"string"},"type":{"type":"string"},"confidence":{"type":"number"},"evidence":{"type":"string"},"half_life_ms":{"type":"number"},"tags":{"type":"object","additionalProperties":{"type":"string"}}},"required":["content"]}`
-	if supersede {
-		schema = strings.Replace(schema, `"content":{"type":"string"}`, `"old_id":{"type":"string"},"content":{"type":"string"}`, 1)
-		schema = strings.Replace(schema, `["content"]`, `["old_id","content"]`, 1)
-	}
-	return json.RawMessage(schema)
-}
-func maintenanceSchema(prune bool) json.RawMessage {
-	schema := `{"type":"object","additionalProperties":true,"properties":{"dry_run":{"type":["boolean","string"]}}}`
-	if prune {
-		schema = strings.Replace(schema, `"dry_run":`, `"older_than_days":{"type":["number","string"]},"dry_run":`, 1)
-	}
-	return json.RawMessage(schema)
-}
-
-// logSchema names the log page's three arguments: the limit and the window are
-// numbers, the cursor is the opaque page token.
-var logSchema = json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"cursor":{"type":"string"},"limit":{"type":"number"},"op":{"type":"string"},"since_ms":{"type":"number"}}}`)
 
 func bind[I, O any](operations *[]app.Operation, spec opapi.Spec, handler func(context.Context, I) (O, error)) error {
 	spec.AllowUnknownInput = true
@@ -135,7 +90,7 @@ func Operations(service func(context.Context) *Service, distillation func(contex
 	var operations []app.Operation
 	bindings := []func() error{
 		func() error {
-			return bind(&operations, opapi.Spec{Name: opapi.MemoryGet, ReadOnly: true}, func(ctx context.Context, in GetInput) (GetOutput, error) {
+			return bind(&operations, opapi.Spec{Name: opapi.MemoryGet, ReadOnly: true}, func(ctx context.Context, in opapi.MemoryRecordRequest) (GetOutput, error) {
 				if strings.TrimSpace(in.ID) == "" {
 					return GetOutput{}, errors.New("args.id required")
 				}
@@ -143,7 +98,7 @@ func Operations(service func(context.Context) *Service, distillation func(contex
 			})
 		},
 		func() error {
-			return bind(&operations, opapi.Spec{Name: opapi.MemoryList, ReadOnly: true}, func(ctx context.Context, in ListInput) (ListOutput, error) {
+			return bind(&operations, opapi.Spec{Name: opapi.MemoryList, ReadOnly: true}, func(ctx context.Context, in opapi.MemoryListRequest) (ListOutput, error) {
 				prepared, err := service(ctx).PrepareList(ctx)
 				if err != nil {
 					return ListOutput{}, err
@@ -152,7 +107,7 @@ func Operations(service func(context.Context) *Service, distillation func(contex
 			})
 		},
 		func() error {
-			return bind(&operations, opapi.Spec{Name: opapi.MemorySearch, ReadOnly: true}, func(ctx context.Context, in SearchInput) (SearchOutput, error) {
+			return bind(&operations, opapi.Spec{Name: opapi.MemorySearch, ReadOnly: true}, func(ctx context.Context, in opapi.MemorySearchRequest) (SearchOutput, error) {
 				if strings.TrimSpace(in.Query) == "" {
 					return SearchOutput{}, errors.New("args.query required")
 				}
@@ -160,7 +115,7 @@ func Operations(service func(context.Context) *Service, distillation func(contex
 			})
 		},
 		func() error {
-			return bind(&operations, opapi.Spec{Name: opapi.MemoryFindRelated, ReadOnly: true}, func(ctx context.Context, in RelatedInput) (SearchOutput, error) {
+			return bind(&operations, opapi.Spec{Name: opapi.MemoryFindRelated, ReadOnly: true}, func(ctx context.Context, in opapi.MemoryRelatedRequest) (SearchOutput, error) {
 				if strings.TrimSpace(in.ID) == "" {
 					return SearchOutput{}, errors.New("args.id required")
 				}
@@ -168,7 +123,7 @@ func Operations(service func(context.Context) *Service, distillation func(contex
 			})
 		},
 		func() error {
-			return bind(&operations, opapi.Spec{Name: opapi.MemoryAdd, InputSchema: rememberSchema(false)}, func(ctx context.Context, in RememberInput) (RememberOutput, error) {
+			return bind(&operations, opapi.Spec{Name: opapi.MemoryAdd}, func(ctx context.Context, in opapi.MemoryRememberRequest) (RememberOutput, error) {
 				if in.Content == "" {
 					return RememberOutput{}, errors.New("args.content required")
 				}
@@ -176,7 +131,7 @@ func Operations(service func(context.Context) *Service, distillation func(contex
 			})
 		},
 		func() error {
-			return bind(&operations, opapi.Spec{Name: opapi.MemorySupersede, InputSchema: rememberSchema(true)}, func(ctx context.Context, in SupersedeInput) (SupersedeOutput, error) {
+			return bind(&operations, opapi.Spec{Name: opapi.MemorySupersede}, func(ctx context.Context, in opapi.MemorySupersedeRequest) (SupersedeOutput, error) {
 				if in.OldID == "" {
 					return SupersedeOutput{}, errors.New("args.old_id required")
 				}
@@ -187,7 +142,7 @@ func Operations(service func(context.Context) *Service, distillation func(contex
 			})
 		},
 		func() error {
-			return bind(&operations, opapi.Spec{Name: opapi.MemoryForget}, func(ctx context.Context, in GetInput) (ForgetOutput, error) {
+			return bind(&operations, opapi.Spec{Name: opapi.MemoryForget}, func(ctx context.Context, in opapi.MemoryRecordRequest) (ForgetOutput, error) {
 				if strings.TrimSpace(in.ID) == "" {
 					return ForgetOutput{}, errors.New("args.id required")
 				}
@@ -195,7 +150,7 @@ func Operations(service func(context.Context) *Service, distillation func(contex
 			})
 		},
 		func() error {
-			return bind(&operations, opapi.Spec{Name: opapi.MemoryPromote}, func(ctx context.Context, in GetInput) (PromoteOutput, error) {
+			return bind(&operations, opapi.Spec{Name: opapi.MemoryPromote}, func(ctx context.Context, in opapi.MemoryRecordRequest) (PromoteOutput, error) {
 				if strings.TrimSpace(in.ID) == "" {
 					return PromoteOutput{}, errors.New("args.id required")
 				}
@@ -203,60 +158,48 @@ func Operations(service func(context.Context) *Service, distillation func(contex
 			})
 		},
 		func() error {
-			return bind(&operations, opapi.Spec{Name: opapi.MemoryBulkForget, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"ids":{"type":"array","items":{"type":"string"}}},"required":["ids"]}`)}, func(ctx context.Context, in BulkForgetInput) (BulkForgetOutput, error) {
-				ids := make([]string, 0, len(in.IDs))
-				for _, id := range in.IDs {
+			return bind(&operations, opapi.Spec{Name: opapi.MemoryBulkForget}, func(ctx context.Context, in opapi.MemoryBulkForgetRequest) (BulkForgetOutput, error) {
+				ids := make([]string, 0, len(in.IDs.Members()))
+				for _, id := range in.IDs.Members() {
 					if id = strings.TrimSpace(id); id != "" {
 						ids = append(ids, id)
 					}
 				}
-				return service(ctx).BulkForget(ctx, BulkForgetInput{IDs: ids})
+				return service(ctx).BulkForget(ctx, ids)
 			})
 		},
 		func() error {
-			return bind(&operations, opapi.Spec{Name: opapi.MemoryPrune, InputSchema: maintenanceSchema(true)}, func(ctx context.Context, in PruneRequestInput) (PruneOutput, error) {
-				dry, err := admittedDryRun(in.DryRun)
-				if err != nil {
-					return PruneOutput{}, err
-				}
-				return service(ctx).Prune(ctx, PruneInput{OlderThanDays: admittedDays(in.OlderThanDays), DryRun: dry})
+			return bind(&operations, opapi.Spec{Name: opapi.MemoryPrune}, func(ctx context.Context, in opapi.MemoryPruneRequest) (PruneOutput, error) {
+				return service(ctx).Prune(ctx, PruneInput{OlderThanDays: days(in.OlderThanDays), DryRun: dryRun(in.DryRun)})
 			})
 		},
 		func() error {
-			return bind(&operations, opapi.Spec{Name: opapi.MemoryTidy, InputSchema: maintenanceSchema(false)}, func(ctx context.Context, in MaintenanceInput) (TidyOutput, error) {
-				dry, err := admittedDryRun(in.DryRun)
-				if err != nil {
-					return TidyOutput{}, err
-				}
-				return service(ctx).Tidy(ctx, HygieneInput{DryRun: dry})
+			return bind(&operations, opapi.Spec{Name: opapi.MemoryTidy}, func(ctx context.Context, in opapi.MemoryMaintenanceRequest) (TidyOutput, error) {
+				return service(ctx).Tidy(ctx, HygieneInput{DryRun: dryRun(in.DryRun)})
 			})
 		},
 		func() error {
-			return bind(&operations, opapi.Spec{Name: opapi.MemoryAudit, ReadOnly: true, Authz: opapi.OwnTenant, Tenancy: opapi.CallerTenant}, func(ctx context.Context, _ EmptyInput) (memoryapi.AuditReport, error) {
+			return bind(&operations, opapi.Spec{Name: opapi.MemoryAudit, ReadOnly: true, Authz: opapi.OwnTenant, Tenancy: opapi.CallerTenant}, func(ctx context.Context, _ opapi.MemoryAuditRequest) (memoryapi.AuditReport, error) {
 				return service(ctx).Audit(ctx, struct{}{})
 			})
 		},
 		func() error {
-			return bind(&operations, opapi.Spec{Name: opapi.MemoryClean, Authz: opapi.OwnTenant, Tenancy: opapi.CallerTenant, InputSchema: maintenanceSchema(false)}, func(ctx context.Context, in MaintenanceInput) (memoryapi.CleanReport, error) {
-				dry, err := admittedDryRun(in.DryRun)
-				if err != nil {
-					return memoryapi.CleanReport{}, err
-				}
-				return service(ctx).Clean(ctx, HygieneInput{DryRun: dry})
+			return bind(&operations, opapi.Spec{Name: opapi.MemoryClean, Authz: opapi.OwnTenant, Tenancy: opapi.CallerTenant}, func(ctx context.Context, in opapi.MemoryMaintenanceRequest) (memoryapi.CleanReport, error) {
+				return service(ctx).Clean(ctx, HygieneInput{DryRun: dryRun(in.DryRun)})
 			})
 		},
 		func() error {
-			return bind(&operations, opapi.Spec{Name: opapi.MemoryLog, ReadOnly: true, Authz: opapi.OwnTenant, Tenancy: opapi.CallerTenant, InputSchema: logSchema}, func(ctx context.Context, in LogRequestInput) (LogOutput, error) {
-				return logs(ctx).Log(ctx, admittedLog(in))
+			return bind(&operations, opapi.Spec{Name: opapi.MemoryLog, ReadOnly: true, Authz: opapi.OwnTenant, Tenancy: opapi.CallerTenant}, func(ctx context.Context, in opapi.MemoryLogRequest) (LogOutput, error) {
+				return logs(ctx).Log(ctx, logPage(in))
 			})
 		},
 		func() error {
-			return bind(&operations, opapi.Spec{Name: opapi.MemoryConsolidate}, func(ctx context.Context, in DistillInput) (ConsolidateOutput, error) {
+			return bind(&operations, opapi.Spec{Name: opapi.MemoryConsolidate}, func(ctx context.Context, in opapi.MemoryDistillRequest) (ConsolidateOutput, error) {
 				return distillation(ctx).Consolidate(ctx, in)
 			})
 		},
 		func() error {
-			return bind(&operations, opapi.Spec{Name: opapi.ProfileRebuild}, func(ctx context.Context, in DistillInput) (ProfileOutput, error) {
+			return bind(&operations, opapi.Spec{Name: opapi.ProfileRebuild}, func(ctx context.Context, in opapi.MemoryDistillRequest) (ProfileOutput, error) {
 				return distillation(ctx).RebuildProfile(ctx, in)
 			})
 		},

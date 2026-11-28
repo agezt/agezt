@@ -396,6 +396,10 @@ func (f BoolFlag) MarshalJSON() ([]byte, error) {
 // Value returns the flag's boolean — the value it rides the wire as.
 func (f BoolFlag) Value() any { return f.boolean }
 
+// Present reports whether the flag carried anything at all: a flag that was
+// not sent and a flag that was sent as false are different answers.
+func (f BoolFlag) Present() bool { return f.present }
+
 // Text returns the flag's string, when that is how the flag came.
 //
 // The string is kept as it came, so a family that reads a flag its own way —
@@ -407,6 +411,13 @@ func (f BoolFlag) Text() string {
 	}
 	return ""
 }
+
+// IsText reports whether the flag came as the string that stands for it.
+//
+// The empty string is a string too, so a family that reads the flag's own
+// spelling asks this first: Text() alone cannot tell an empty string from a
+// boolean.
+func (f BoolFlag) IsText() bool { return f.kind == flagText }
 
 // BooleanOrString marks the type as carrying a boolean or a boolean string,
 // so the schema derives the union of the two.
@@ -721,6 +732,52 @@ func (l StrictTextList) Members() []string { return l.members }
 // StrictTextList marks the type as carrying a list of texts — or the one
 // string that stands for it — so the schema derives the union of the two.
 func (StrictTextList) StrictTextList() {}
+
+// TextMap is a request field that carries a map whose values are texts, and
+// knows whether it was sent at all.
+//
+// The values are TEXTS: a value that is not a text is refused, the way the
+// door refuses it. A plain Go map would say "an object, or null" — the null
+// being the shape's own noise — and this one says what the door always said:
+// an object whose values are texts, and nothing else.
+type TextMap struct {
+	present bool
+	values  map[string]string
+}
+
+// UnmarshalJSON reads the map as it came: an object whose values are texts.
+func (m *TextMap) UnmarshalJSON(data []byte) error {
+	var decoded map[string]any
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return fmt.Errorf("must be a map of texts")
+	}
+	values := make(map[string]string, len(decoded))
+	for key, value := range decoded {
+		text, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("must be a map of texts")
+		}
+		values[key] = text
+	}
+	m.present, m.values = true, values
+	return nil
+}
+
+// MarshalJSON writes the map as it came.
+func (m TextMap) MarshalJSON() ([]byte, error) { return json.Marshal(m.values) }
+
+// Value returns the map the field carries.
+func (m TextMap) Value() any { return m.values }
+
+// Present reports whether the field carried a map at all.
+func (m TextMap) Present() bool { return m.present }
+
+// Values returns the texts the map carries.
+func (m TextMap) Values() map[string]string { return m.values }
+
+// TextMap marks the type as carrying a map of texts, so the schema derives the
+// map and its text values itself.
+func (TextMap) TextMap() {}
 
 // WorkboardListRequest is the workboard_list request row: which tasks to
 // list, and how many.
@@ -1307,6 +1364,111 @@ type OKRArchiveRequest struct {
 	CorrelationID string `json:"correlation_id,omitempty"`
 }
 
+// MemoryRecordRequest is the request row of the memory's record operations —
+// the get, the forget and the promote: the record they act on.
+//
+// The id is REQUIRED: an operation without it has nothing to act on.
+type MemoryRecordRequest struct {
+	ID string `json:"id"`
+}
+
+// MemoryListRequest is the memory_list request row: the page size and the
+// cursor to continue from.
+type MemoryListRequest struct {
+	Limit  Limit  `json:"limit,omitempty"`
+	Cursor string `json:"cursor,omitempty"`
+}
+
+// MemorySearchRequest is the memory_search request row: the query and the page
+// size.
+//
+// The query is REQUIRED: a search without it has nothing to search for.
+type MemorySearchRequest struct {
+	Query string `json:"query"`
+	Limit Limit  `json:"limit,omitempty"`
+}
+
+// MemoryRelatedRequest is the memory_find_related request row: the seed
+// record and the page size.
+//
+// The id is REQUIRED: a related search without a seed has nothing to search
+// around.
+type MemoryRelatedRequest struct {
+	ID    string `json:"id"`
+	Limit Limit  `json:"limit,omitempty"`
+}
+
+// MemoryContentRequest is the memory record's own content and its metadata —
+// the part the add and the supersede share.
+//
+// The content is REQUIRED: a record without content is not a record.
+type MemoryContentRequest struct {
+	Content    string  `json:"content"`
+	Subject    string  `json:"subject,omitempty"`
+	Type       string  `json:"type,omitempty"`
+	Confidence float64 `json:"confidence,omitempty"`
+	Evidence   string  `json:"evidence,omitempty"`
+	HalfLifeMS float64 `json:"half_life_ms,omitempty"`
+	Tags       TextMap `json:"tags,omitempty"`
+}
+
+// MemoryRememberRequest is the memory_add request row: the record to write.
+type MemoryRememberRequest struct {
+	MemoryContentRequest
+}
+
+// MemorySupersedeRequest is the memory_supersede request row: the record that
+// replaces the old one, and the old one itself.
+//
+// The old id is REQUIRED: a supersede without it supersedes nothing.
+type MemorySupersedeRequest struct {
+	MemoryContentRequest
+	OldID string `json:"old_id"`
+}
+
+// MemoryBulkForgetRequest is the memory_bulk_forget request row: the records
+// to forget.
+//
+// The ids are REQUIRED: a bulk forget without them forgets nothing.
+type MemoryBulkForgetRequest struct {
+	IDs TextArray `json:"ids"`
+}
+
+// MemoryPruneRequest is the memory_prune request row: how old a record must
+// be, and whether the prune only reports.
+//
+// The age is a number — or the string a query string carries for one — and the
+// flag is a boolean — or the string a query string carries for one.
+type MemoryPruneRequest struct {
+	OlderThanDays NumberFlag `json:"older_than_days,omitempty"`
+	DryRun        BoolFlag   `json:"dry_run,omitempty"`
+}
+
+// MemoryMaintenanceRequest is the request row of the memory's hygiene
+// operations — the tidy and the clean: whether the work only reports.
+//
+// The flag is a boolean — or the string a query string carries for one.
+type MemoryMaintenanceRequest struct {
+	DryRun BoolFlag `json:"dry_run,omitempty"`
+}
+
+// MemoryAuditRequest is the memory_audit request row: nothing to ask. The
+// report is the answer.
+type MemoryAuditRequest struct{}
+
+// MemoryLogRequest is the memory_log request row: the operations to read, the
+// page size, the window and the cursor to continue from.
+type MemoryLogRequest struct {
+	Op      string `json:"op,omitempty"`
+	Limit   Limit  `json:"limit,omitempty"`
+	SinceMS Limit  `json:"since_ms,omitempty"`
+	Cursor  string `json:"cursor,omitempty"`
+}
+
+// MemoryDistillRequest is the request row of the memory's distillation
+// operations — the consolidate and the profile rebuild: nothing to ask.
+type MemoryDistillRequest struct{}
+
 // RequestRow binds one operation to its request row.
 type RequestRow struct {
 	// Operation is the operation's name.
@@ -1438,6 +1600,27 @@ var RequestRows = []RequestRow{
 	{Operation: OKRLink, Row: OKRLinkRequest{}},
 	{Operation: OKRUnlink, Row: OKRLinkRequest{}},
 	{Operation: OKRArchive, Row: OKRArchiveRequest{}},
+	// The memory family: the records and their hygiene. The get, the forget
+	// and the promote share a row, because they act on the same record; the
+	// tidy and the clean share a row, because they are the same hygiene; and
+	// the consolidate and the profile rebuild share a row, because neither
+	// asks for anything.
+	{Operation: MemoryGet, Row: MemoryRecordRequest{}},
+	{Operation: MemoryList, Row: MemoryListRequest{}},
+	{Operation: MemorySearch, Row: MemorySearchRequest{}},
+	{Operation: MemoryFindRelated, Row: MemoryRelatedRequest{}},
+	{Operation: MemoryAdd, Row: MemoryRememberRequest{}},
+	{Operation: MemorySupersede, Row: MemorySupersedeRequest{}},
+	{Operation: MemoryForget, Row: MemoryRecordRequest{}},
+	{Operation: MemoryPromote, Row: MemoryRecordRequest{}},
+	{Operation: MemoryBulkForget, Row: MemoryBulkForgetRequest{}},
+	{Operation: MemoryPrune, Row: MemoryPruneRequest{}},
+	{Operation: MemoryTidy, Row: MemoryMaintenanceRequest{}},
+	{Operation: MemoryAudit, Row: MemoryAuditRequest{}},
+	{Operation: MemoryClean, Row: MemoryMaintenanceRequest{}},
+	{Operation: MemoryLog, Row: MemoryLogRequest{}},
+	{Operation: MemoryConsolidate, Row: MemoryDistillRequest{}},
+	{Operation: ProfileRebuild, Row: MemoryDistillRequest{}},
 }
 
 // Args returns the operation arguments a request row describes.
