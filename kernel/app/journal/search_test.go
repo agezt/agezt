@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/event"
 )
 
@@ -49,22 +50,6 @@ func seqs(events []*event.Event) string {
 	return strings.Join(parts, ",")
 }
 
-func TestGrepCodecsAndOrder(t *testing.T) {
-	for raw, want := range map[string]string{
-		`{"pattern":1}`:                     "args.pattern must be a string",
-		`{"pattern":1,"kind":2}`:            "args.pattern must be a string",
-		`{"kind":null,"subject":3}`:         "args.kind must be a string",
-		`{"subject":[]}`:                    "args.subject must be a string",
-		`{"actor":true,"correlation_id":4}`: "args.actor must be a string",
-		`{"correlation_id":{},"limit":"x"}`: "args.correlation_id must be a string",
-	} {
-		j := &fakeJournal{}
-		if _, err := New(j, nil, nil).Grep(context.Background(), decode[GrepRequest](t, raw)); err == nil || err.Error() != want || j.calls != nil {
-			t.Fatal(raw, err, j.calls)
-		}
-	}
-}
-
 func TestGrep(t *testing.T) {
 	ctx := context.Background()
 	for raw, want := range map[string]string{
@@ -87,10 +72,9 @@ func TestGrep(t *testing.T) {
 		`{"limit":0}`:                                 "0",
 		`{"limit":-1}`:                                "0",
 		`{"limit":2.8}`:                               "0,1",
-		`{"limit":"2"}`:                               "0,1,2,3,4",
 	} {
 		j := &countingJournal{fakeJournal: fakeJournal{seq: 4, events: searchEvents()}}
-		out, err := New(j, nil, nil).Grep(ctx, decode[GrepRequest](t, raw))
+		out, err := New(j, nil, nil).Grep(ctx, decode[opapi.JournalGrepRequest](t, raw))
 		if err != nil || seqs(out.Events) != want || out.Count != len(out.Events) || out.Head != 4 {
 			t.Fatal(raw, seqs(out.Events), err)
 		}
@@ -99,25 +83,25 @@ func TestGrep(t *testing.T) {
 		}
 	}
 	j := &countingJournal{fakeJournal: fakeJournal{events: searchEvents()}}
-	if _, err := New(j, nil, nil).Grep(ctx, decode[GrepRequest](t, `{"actor":"agent-a","limit":1}`)); err != nil || j.visited != 2 {
+	if _, err := New(j, nil, nil).Grep(ctx, decode[opapi.JournalGrepRequest](t, `{"actor":"agent-a","limit":1}`)); err != nil || j.visited != 2 {
 		t.Fatal("the walk stops at the limit", j.visited, err)
 	}
 	var many []*event.Event
 	for i := range 12_000 {
 		many = append(many, &event.Event{Seq: int64(i)})
 	}
-	if out, _ := New(&fakeJournal{events: many}, nil, nil).Grep(ctx, decode[GrepRequest](t, `{"limit":50000}`)); out.Count != 10_000 {
+	if out, _ := New(&fakeJournal{events: many}, nil, nil).Grep(ctx, decode[opapi.JournalGrepRequest](t, `{"limit":50000}`)); out.Count != 10_000 {
 		t.Fatal(out.Count)
 	}
-	if out, _ := New(&fakeJournal{events: many}, nil, nil).Grep(ctx, GrepRequest{}); out.Count != 100 {
+	if out, _ := New(&fakeJournal{events: many}, nil, nil).Grep(ctx, opapi.JournalGrepRequest{}); out.Count != 100 {
 		t.Fatal(out.Count)
 	}
-	empty, _ := New(&fakeJournal{seq: -1}, nil, nil).Grep(ctx, GrepRequest{})
+	empty, _ := New(&fakeJournal{seq: -1}, nil, nil).Grep(ctx, opapi.JournalGrepRequest{})
 	if raw, _ := json.Marshal(empty); string(raw) != `{"events":[],"count":0,"head":0}` {
 		t.Fatal(string(raw))
 	}
 	boom := errors.New("segment unreadable")
-	if _, err := New(&fakeJournal{err: boom}, nil, nil).Grep(ctx, GrepRequest{}); !errors.Is(err, boom) {
+	if _, err := New(&fakeJournal{err: boom}, nil, nil).Grep(ctx, opapi.JournalGrepRequest{}); !errors.Is(err, boom) {
 		t.Fatal(err)
 	}
 }
@@ -127,7 +111,7 @@ func TestExport(t *testing.T) {
 	clock := func() time.Time { return time.UnixMilli(6_000) }
 	run := func(raw string) ExportOutput {
 		t.Helper()
-		out, err := New(&fakeJournal{seq: 4, hash: "h4", events: searchEvents()}, nil, clock).Export(ctx, decode[ExportRequest](t, raw))
+		out, err := New(&fakeJournal{seq: 4, hash: "h4", events: searchEvents()}, nil, clock).Export(ctx, decode[opapi.JournalExportRequest](t, raw))
 		if err != nil {
 			t.Fatal(raw, err)
 		}
@@ -142,9 +126,9 @@ func TestExport(t *testing.T) {
 	if out := run(`{"since_ms":3000.9}`); seqs(out.Events) != "2,3,4" {
 		t.Fatal(seqs(out.Events))
 	}
-	for _, raw := range []string{`{"since_ms":0}`, `{"since_ms":-5}`, `{"since_ms":"3000"}`, `{"since_ms":0.4}`} {
+	for _, raw := range []string{`{"since_ms":0}`, `{"since_ms":-5}`, `{"since_ms":0.4}`} {
 		if out := run(raw); out.Count != 5 {
-			t.Fatal("a non-positive or non-numeric window exports everything", raw, out.Count)
+			t.Fatal("a non-positive window exports everything", raw, out.Count)
 		}
 	}
 	if out := run(`{"correlation":"c1","since_ms":3500}`); seqs(out.Events) != "2,4" || out.Correlation != "c1" || out.FirstSeq != 2 || out.LastSeq != 4 {
@@ -153,21 +137,15 @@ func TestExport(t *testing.T) {
 	if out := run(`{"correlation":"ghost"}`); out.Count != 0 || out.FirstSeq != -1 || out.LastSeq != -1 {
 		t.Fatalf("an empty scope reports -1 bounds: %+v", out)
 	}
-	empty, _ := New(&fakeJournal{seq: -1}, nil, clock).Export(ctx, ExportRequest{})
+	empty, _ := New(&fakeJournal{seq: -1}, nil, clock).Export(ctx, opapi.JournalExportRequest{})
 	if raw, _ := json.Marshal(empty); string(raw) != `{"events":[],"count":0,"first_seq":-1,"last_seq":-1,"head_seq":0,"head_hash":"","truncated":false,"correlation":""}` {
 		t.Fatal(string(raw))
-	}
-	for raw, want := range map[string]string{`{"correlation":3}`: "args.correlation must be a string", `{"correlation":null,"since_ms":"x"}`: "args.correlation must be a string"} {
-		j := &fakeJournal{}
-		if _, err := New(j, nil, clock).Export(ctx, decode[ExportRequest](t, raw)); err == nil || err.Error() != want || j.calls != nil {
-			t.Fatal(raw, err, j.calls)
-		}
 	}
 	capped := func(n int, events []*event.Event) (ExportOutput, int) {
 		j := &countingJournal{fakeJournal: fakeJournal{events: events}}
 		s := New(j, nil, clock)
 		s.exportCap = n
-		out, err := s.Export(ctx, ExportRequest{})
+		out, err := s.Export(ctx, opapi.JournalExportRequest{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -183,7 +161,7 @@ func TestExport(t *testing.T) {
 		t.Fatal("export cap")
 	}
 	boom := errors.New("segment unreadable")
-	if _, err := New(&fakeJournal{err: boom}, nil, clock).Export(ctx, ExportRequest{}); !errors.Is(err, boom) {
+	if _, err := New(&fakeJournal{err: boom}, nil, clock).Export(ctx, opapi.JournalExportRequest{}); !errors.Is(err, boom) {
 		t.Fatal(err)
 	}
 }

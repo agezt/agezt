@@ -4,7 +4,6 @@ package journal
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 
 	"github.com/agezt/agezt/kernel/app"
@@ -25,10 +24,6 @@ type Trace struct{ tracer Tracer }
 
 func NewTrace(tracer Tracer) *Trace { return &Trace{tracer: tracer} }
 
-type WhyRequest struct {
-	EventID json.RawMessage `json:"event_id,omitempty"`
-}
-
 type WhyOutput struct {
 	Events            []*event.Event `json:"events"`
 	Correlation       string         `json:"correlation"`
@@ -46,8 +41,8 @@ type wireWhy struct {
 // Why returns the event's correlation chain and its lead's correlation for a
 // sub-agent run. The causation chain is best-effort: it is reported only when it
 // links more than the event itself, and its failure never fails the trace.
-func (t *Trace) Why(_ context.Context, in WhyRequest) (WhyOutput, error) {
-	id, _ := rawValue(in.EventID).(string)
+func (t *Trace) Why(_ context.Context, in opapi.JournalWhyRequest) (WhyOutput, error) {
+	id := in.EventID
 	if id == "" {
 		return WhyOutput{}, errors.New("args.event_id required")
 	}
@@ -75,7 +70,7 @@ func TraceOperations(provider func(context.Context) *Trace) ([]app.Operation, er
 		return nil, errors.New("trace provider required")
 	}
 	var ops []app.Operation
-	if err := bind(&ops, opapi.Spec{Name: opapi.Why, Authz: opapi.OwnTenant, Tenancy: opapi.CallerTenant, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"event_id":{"type":"string"}}}`)}, func(ctx context.Context, in WhyRequest) (WhyOutput, error) {
+	if err := bind(&ops, opapi.Spec{Name: opapi.Why, Authz: opapi.OwnTenant, Tenancy: opapi.CallerTenant}, func(ctx context.Context, in opapi.JournalWhyRequest) (WhyOutput, error) {
 		return provider(ctx).Why(ctx, in)
 	}); err != nil {
 		return nil, err

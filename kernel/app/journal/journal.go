@@ -4,7 +4,6 @@ package journal
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"reflect"
 	"time"
@@ -29,14 +28,6 @@ type Journal interface {
 
 // Disk measures the journal's on-disk footprint, best-effort.
 type Disk func() (segments int, bytes int64)
-
-// ReadInput carries no arguments; unknown ones, such as the routing tenant,
-// are accepted and ignored.
-type ReadInput struct{}
-
-type TailRequest struct {
-	N json.RawMessage `json:"n,omitempty"`
-}
 
 type HeadOutput struct {
 	Head int64  `json:"head"`
@@ -101,24 +92,16 @@ func (s *Service) head() (int64, string) {
 	return max(seq, 0), hash
 }
 
-func (s *Service) Head(context.Context, ReadInput) (HeadOutput, error) {
+func (s *Service) Head(context.Context, opapi.JournalReadRequest) (HeadOutput, error) {
 	seq, hash := s.head()
 	return HeadOutput{Head: seq, Hash: hash}, nil
 }
 
-// Tail returns the last n events (a JSON number truncated toward zero, else
-// 20, clamped to 1..10,000) read from the newest segments backwards, with the
-// head checkpoint taken first.
-func (s *Service) Tail(_ context.Context, in TailRequest) (EventsOutput, error) {
-	n := defaultTailN
-	if len(in.N) != 0 {
-		var v any
-		_ = json.Unmarshal(in.N, &v)
-		if f, ok := v.(float64); ok {
-			n = int(f)
-		}
-	}
-	n = min(max(n, 1), maxTailN)
+// Tail returns the last n events (20 when none was asked for, clamped to
+// 1..10,000) read from the newest segments backwards, with the head checkpoint
+// taken first.
+func (s *Service) Tail(_ context.Context, in opapi.JournalTailRequest) (EventsOutput, error) {
+	n := min(max(opapi.LimitValue(in.N, defaultTailN), 1), maxTailN)
 	head, _ := s.head()
 	events, err := s.journal.Tail(n)
 	if err != nil {
@@ -132,7 +115,7 @@ func (s *Service) Tail(_ context.Context, in TailRequest) (EventsOutput, error) 
 
 // Stats folds the journal once into an event count, a per-kind breakdown and
 // the stamped time span, then measures the files on disk.
-func (s *Service) Stats(context.Context, ReadInput) (StatsOutput, error) {
+func (s *Service) Stats(context.Context, opapi.JournalReadRequest) (StatsOutput, error) {
 	out := StatsOutput{ByKind: map[string]int64{}}
 	if err := s.journal.Range(func(e *event.Event) error {
 		out.Events++
@@ -178,6 +161,9 @@ func bind[I, O any](ops *[]app.Operation, spec opapi.Spec, handler func(context.
 // Operations declares the seven unaudited journal reads. Head, tail, grep and
 // export read the primary journal; stats and the changelog follow an
 // operator-named tenant; the cache statistics also serve a tenant its own.
+//
+// The family's request shapes live in the contract: every operation reads its
+// own row, and the app layer keeps no schema of its own.
 func Operations(provider func(context.Context) *Service) ([]app.Operation, error) {
 	if provider == nil {
 		return nil, errors.New("journal provider required")
@@ -185,37 +171,37 @@ func Operations(provider func(context.Context) *Service) ([]app.Operation, error
 	var ops []app.Operation
 	for _, b := range []func() error{
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.JournalHead, Tenancy: opapi.Primary}, func(ctx context.Context, in ReadInput) (HeadOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.JournalHead, Tenancy: opapi.Primary}, func(ctx context.Context, in opapi.JournalReadRequest) (HeadOutput, error) {
 				return provider(ctx).Head(ctx, in)
 			})
 		},
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.JournalTail, Tenancy: opapi.Primary, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"n":{"type":"number"}}}`)}, func(ctx context.Context, in TailRequest) (EventsOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.JournalTail, Tenancy: opapi.Primary}, func(ctx context.Context, in opapi.JournalTailRequest) (EventsOutput, error) {
 				return provider(ctx).Tail(ctx, in)
 			})
 		},
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.JournalGrep, Tenancy: opapi.Primary, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"pattern":{"type":"string"},"kind":{"type":"string"},"subject":{"type":"string"},"actor":{"type":"string"},"correlation_id":{"type":"string"},"limit":{"type":"number"}}}`)}, func(ctx context.Context, in GrepRequest) (EventsOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.JournalGrep, Tenancy: opapi.Primary}, func(ctx context.Context, in opapi.JournalGrepRequest) (EventsOutput, error) {
 				return provider(ctx).Grep(ctx, in)
 			})
 		},
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.JournalExport, Tenancy: opapi.Primary, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"since_ms":{"type":"number"},"correlation":{"type":"string"}}}`)}, func(ctx context.Context, in ExportRequest) (ExportOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.JournalExport, Tenancy: opapi.Primary}, func(ctx context.Context, in opapi.JournalExportRequest) (ExportOutput, error) {
 				return provider(ctx).Export(ctx, in)
 			})
 		},
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.Changelog, Tenancy: opapi.CallerTenant, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"limit":{"type":"number"},"since_ms":{"type":"number"}}}`)}, func(ctx context.Context, in WindowRequest) (ChangelogOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.Changelog, Tenancy: opapi.CallerTenant}, func(ctx context.Context, in opapi.JournalChangelogRequest) (ChangelogOutput, error) {
 				return provider(ctx).Changelog(ctx, in)
 			})
 		},
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.CacheStats, Authz: opapi.OwnTenant, Tenancy: opapi.CallerTenant, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"since_ms":{"type":"number"}}}`)}, func(ctx context.Context, in WindowRequest) (CacheStatsOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.CacheStats, Authz: opapi.OwnTenant, Tenancy: opapi.CallerTenant}, func(ctx context.Context, in opapi.JournalCacheStatsRequest) (CacheStatsOutput, error) {
 				return provider(ctx).CacheStats(ctx, in)
 			})
 		},
 		func() error {
-			return bind(&ops, opapi.Spec{Name: opapi.JournalStats, Tenancy: opapi.CallerTenant}, func(ctx context.Context, in ReadInput) (StatsOutput, error) {
+			return bind(&ops, opapi.Spec{Name: opapi.JournalStats, Tenancy: opapi.CallerTenant}, func(ctx context.Context, in opapi.JournalReadRequest) (StatsOutput, error) {
 				return provider(ctx).Stats(ctx, in)
 			})
 		},
