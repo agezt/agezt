@@ -837,6 +837,30 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **The okr family has one request row per operation.** The **objective** family —
+  the list, the show, the create, the key result, the link, the unlink and the
+  archive — declared its request shape **twice**: a JSON Schema literal in the app
+  layer and a request struct beside it, with every field read as **`any`** by
+  hand-written readers (`requestText`, `requestNumber`, `requestLimit`,
+  `requestCorrelation`) that never refused anything. Those rows now live in the
+  contract, the app layer keeps no copy of them, and the contract's row table
+  grows from **87** to **94** — all **seven** of the objective family's
+  operations now have a row, and the link and the unlink share one, because they
+  are the same mutation turned around. The contract needed **no new word** for
+  them: a **text** for the status, the tenant, the objective, the title, the
+  owner and the rest, a **boolean** for the archived flag, and a **`Limit`** for
+  the page and the key result's target — a limit knows whether it was sent at
+  all, so *no page was asked for* and *a page of zero* stay different answers.
+  The family's rules stayed in the family: a page is **two hundred** rows unless
+  a number was asked for, and two hundred again when that number is below one;
+  the text is trimmed; the title and the objective's id are required; the
+  correlation is the caller's own, or the one the context carries. The daemon's
+  behaviour did not change — the door already refused the mistyped and the null
+  bodies with the same words and the same types, so the app-level readings were
+  unreachable anyway — and the published document did **not** move: the
+  objective family's routes are not in the console's route table, and the
+  derived schemas say exactly what the old literals said.
+
 - **The runs family has one request row per operation.** The **runs** family —
   the governed run, its two reads, the plan surface the run answers with and
   the plan authoring — declared its request shape **twice**: a JSON Schema
