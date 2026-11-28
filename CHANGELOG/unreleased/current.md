@@ -837,6 +837,33 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **The steering family has one request row per operation.** The **steering**
+  family — the targeted cancel, the pause, the resume, the step, the directive
+  injection and the intervention — declared its request shape **twice**: a JSON
+  Schema literal in the app layer and a request struct beside it, in one file,
+  with every field read **raw** by hand-written readers (`rawValue`,
+  `optionalString`, `requiredString`) that had to unpack the body to find out
+  what it was. Those rows now live in the contract, the app layer keeps no copy
+  of them, and the contract's row table grows from **124** to **130** — all
+  **six** of the steering family's operations now have a row, and **four** rows
+  serve them: the pause, the resume and the step act on **the same run**, and
+  the cancel, the steer and the intervention each carry their own shape. The
+  contract needed **no new word**: a **text** for the correlation, the tenant,
+  the directive, the mode, the primitive, the scope and the idempotency key,
+  and a **`Limit`** for the lease (a limit knows whether it was sent at all, so
+  *no lease was asked for* and *a lease of zero* stay different answers). The
+  correlation is **not** trimmed — it names the run as it was given. The
+  family's rules stayed in the family: a **blank correlation is required** and
+  passes untrimmed, a **blank directive** is refused the same way, the mode is
+  the family's own spelling (**"note"** is the soft BTW, anything else is a
+  forceful steer), the **routing tenant** is only carried, and only a
+  **positive** number of milliseconds is a lease. The daemon's behaviour did not
+  change — the door already refused the mistyped and the null bodies with the
+  same words, so the app-level type refusals became unreachable and the door's
+  own wording is the one that is spoken now. The published document did **not**
+  move: the steering routes render their query arguments and their answers, not
+  their request bodies.
+
 - **The journal family has one request row per operation.** The **journal**
   family — the head, the tail, the grep, the export, the changelog, the cache
   statistics, the statistics and the trace — declared its request shape

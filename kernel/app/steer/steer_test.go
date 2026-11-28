@@ -63,15 +63,18 @@ func decode[T any](t *testing.T, raw string) T {
 
 func TestSteerControlCodecs(t *testing.T) {
 	ctx := context.Background()
-	for raw, want := range map[string]string{`{}`: "args.correlation required", `{"correlation":"  "}`: "args.correlation required", `{"correlation":3}`: "args.correlation must be a string", `{"correlation":null}`: "args.correlation must be a string"} {
+	// A blank correlation is the family's own refusal. A mistyped one is the
+	// door's: the row says the correlation is a text, and the door refuses a
+	// body that says otherwise before the family ever reads it.
+	for raw, want := range map[string]string{`{}`: "args.correlation required", `{"correlation":"  "}`: "args.correlation required"} {
 		runs := &fakeRuns{}
 		s := New(runs)
-		for _, call := range []func(RunRequest) error{
-			func(in RunRequest) error { _, err := s.Pause(ctx, in); return err },
-			func(in RunRequest) error { _, err := s.Resume(ctx, in); return err },
-			func(in RunRequest) error { _, err := s.Step(ctx, in); return err },
+		for _, call := range []func(opapi.SteerControlRequest) error{
+			func(in opapi.SteerControlRequest) error { _, err := s.Pause(ctx, in); return err },
+			func(in opapi.SteerControlRequest) error { _, err := s.Resume(ctx, in); return err },
+			func(in opapi.SteerControlRequest) error { _, err := s.Step(ctx, in); return err },
 		} {
-			if err := call(decode[RunRequest](t, raw)); err == nil || err.Error() != want {
+			if err := call(decode[opapi.SteerControlRequest](t, raw)); err == nil || err.Error() != want {
 				t.Fatal(raw, err)
 			}
 		}
@@ -82,13 +85,13 @@ func TestSteerControlCodecs(t *testing.T) {
 	runs := &fakeRuns{known: map[string]bool{" r1 ": true}}
 	s := New(runs)
 	// The correlation passes through untrimmed, exactly as given.
-	if out, err := s.Pause(ctx, decode[RunRequest](t, `{"correlation":" r1 "}`)); err != nil || out != (ControlOutput{Correlation: " r1 ", OK: true}) {
+	if out, err := s.Pause(ctx, decode[opapi.SteerControlRequest](t, `{"correlation":" r1 "}`)); err != nil || out != (ControlOutput{Correlation: " r1 ", OK: true}) {
 		t.Fatal(out, err)
 	}
-	if out, _ := s.Resume(ctx, decode[RunRequest](t, `{"correlation":"r2"}`)); out != (ControlOutput{Correlation: "r2"}) {
+	if out, _ := s.Resume(ctx, decode[opapi.SteerControlRequest](t, `{"correlation":"r2"}`)); out != (ControlOutput{Correlation: "r2"}) {
 		t.Fatal(out)
 	}
-	if out, _ := s.Step(ctx, decode[RunRequest](t, `{"correlation":" r1 "}`)); !out.OK {
+	if out, _ := s.Step(ctx, decode[opapi.SteerControlRequest](t, `{"correlation":" r1 "}`)); !out.OK {
 		t.Fatal(out)
 	}
 	if strings.Join(runs.calls, ",") != "pause: r1 ,resume:r2,step: r1 " {
@@ -99,25 +102,21 @@ func TestSteerControlCodecs(t *testing.T) {
 func TestSteerCancel(t *testing.T) {
 	ctx := context.Background()
 	for raw, want := range map[string]string{
-		`{}`:                                 "args.correlation required",
-		`{"correlation":" ","tenant":3}`:     "args.correlation required",
-		`{"correlation":3}`:                  "args.correlation must be a string",
-		`{"correlation":"r","tenant":3}`:     "args.tenant must be a string",
-		`{"correlation":"r","tenant":null}`:  "args.tenant must be a string",
-		`{"correlation":"r","tenant":["a"]}`: "args.tenant must be a string",
+		`{}`:                                  "args.correlation required",
+		`{"correlation":" ","tenant":"acme"}`: "args.correlation required",
 	} {
 		runs := &fakeRuns{}
-		if _, err := New(runs).Cancel(ctx, decode[CancelRequest](t, raw)); err == nil || err.Error() != want || runs.calls != nil {
+		if _, err := New(runs).Cancel(ctx, decode[opapi.SteerCancelRequest](t, raw)); err == nil || err.Error() != want || runs.calls != nil {
 			t.Fatal(raw, err, runs.calls)
 		}
 	}
 	runs := &fakeRuns{known: map[string]bool{" r1 ": true}}
 	s := New(runs)
-	// The routing tenant is only validated; the correlation passes untrimmed.
-	if out, err := s.Cancel(ctx, decode[CancelRequest](t, `{"correlation":" r1 ","tenant":"acme"}`)); err != nil || out != (CancelOutput{Correlation: " r1 ", Cancelled: true}) {
+	// The routing tenant is only carried; the correlation passes untrimmed.
+	if out, err := s.Cancel(ctx, decode[opapi.SteerCancelRequest](t, `{"correlation":" r1 ","tenant":"acme"}`)); err != nil || out != (CancelOutput{Correlation: " r1 ", Cancelled: true}) {
 		t.Fatal(out, err)
 	}
-	if out, err := s.Cancel(ctx, decode[CancelRequest](t, `{"correlation":"ghost"}`)); err != nil || out != (CancelOutput{Correlation: "ghost"}) {
+	if out, err := s.Cancel(ctx, decode[opapi.SteerCancelRequest](t, `{"correlation":"ghost"}`)); err != nil || out != (CancelOutput{Correlation: "ghost"}) {
 		t.Fatal(out, err)
 	}
 	if strings.Join(runs.calls, ",") != "cancel: r1 ,cancel:ghost" {
@@ -132,14 +131,11 @@ func TestSteerCancel(t *testing.T) {
 func TestSteerDirective(t *testing.T) {
 	ctx := context.Background()
 	for raw, want := range map[string]string{
-		`{"directive":"x"}`:                            "args.correlation required",
-		`{"correlation":"r","mode":3}`:                 "args.directive required",
-		`{"correlation":"r","directive":" "}`:          "args.directive required",
-		`{"correlation":"r","directive":5}`:            "args.directive must be a string",
-		`{"correlation":"r","directive":"d","mode":3}`: "args.mode must be a string",
+		`{"directive":"x"}`:                   "args.correlation required",
+		`{"correlation":"r","directive":" "}`: "args.directive required",
 	} {
 		runs := &fakeRuns{}
-		if _, err := New(runs).Steer(ctx, decode[SteerRequest](t, raw)); err == nil || err.Error() != want || runs.calls != nil {
+		if _, err := New(runs).Steer(ctx, decode[opapi.SteerRequest](t, raw)); err == nil || err.Error() != want || runs.calls != nil {
 			t.Fatal(raw, err)
 		}
 	}
@@ -151,13 +147,13 @@ func TestSteerDirective(t *testing.T) {
 		`{"correlation":"r","directive":"go","mode":"NOTE"}`:  {Correlation: "r", Mode: "steer", Accepted: true},
 	} {
 		runs := &fakeRuns{known: map[string]bool{"r": true}}
-		out, err := New(runs).Steer(ctx, decode[SteerRequest](t, raw))
+		out, err := New(runs).Steer(ctx, decode[opapi.SteerRequest](t, raw))
 		if err != nil || out != want {
 			t.Fatal(raw, out, err)
 		}
 	}
 	runs := &fakeRuns{}
-	New(runs).Steer(ctx, decode[SteerRequest](t, `{"correlation":"r","directive":" go ","mode":"note"}`))
+	New(runs).Steer(ctx, decode[opapi.SteerRequest](t, `{"correlation":"r","directive":" go ","mode":"note"}`))
 	if runs.calls[0] != "steer:r: go :true" {
 		t.Fatal("directive passes untrimmed", runs.calls)
 	}
@@ -166,29 +162,23 @@ func TestSteerDirective(t *testing.T) {
 func TestSteerIntervene(t *testing.T) {
 	ctx := context.Background()
 	for raw, want := range map[string]string{
-		`{"primitive":1}`: "args.correlation required",
-		`{"correlation":"r","primitive":1,"directive":2}`:        "args.primitive must be a string",
-		`{"correlation":"r","directive":2,"scope":3}`:            "args.directive must be a string",
-		`{"correlation":"r","scope":3,"idempotency_key":4}`:      "args.scope must be a string",
-		`{"correlation":"r","idempotency_key":4,"lease_ms":"x"}`: "args.idempotency_key must be a string",
-		`{"correlation":"r","lease_ms":"5"}`:                     "args.lease_ms must be a number",
-		`{"correlation":"r","lease_ms":null}`:                    "args.lease_ms must be a number",
+		`{"correlation":" "}`: "args.correlation required",
 	} {
 		runs := &fakeRuns{}
-		if _, err := New(runs).Intervene(ctx, decode[InterveneRequest](t, raw)); err == nil || err.Error() != want || runs.calls != nil {
+		if _, err := New(runs).Intervene(ctx, decode[opapi.SteerInterveneRequest](t, raw)); err == nil || err.Error() != want || runs.calls != nil {
 			t.Fatal(raw, err)
 		}
 	}
 	for raw, lease := range map[string]time.Duration{`{"correlation":"r"}`: 0, `{"correlation":"r","lease_ms":0}`: 0, `{"correlation":"r","lease_ms":-5}`: 0, `{"correlation":"r","lease_ms":1500}`: 1500 * time.Millisecond, `{"correlation":"r","lease_ms":1.9}`: time.Millisecond} {
 		runs := &fakeRuns{}
-		New(runs).Intervene(ctx, decode[InterveneRequest](t, raw))
+		New(runs).Intervene(ctx, decode[opapi.SteerInterveneRequest](t, raw))
 		if runs.got.Lease != lease {
 			t.Fatal(raw, runs.got.Lease)
 		}
 	}
 	expires := time.Unix(1700000000, 999)
 	runs := &fakeRuns{result: intervention.Result{Primitive: "pause", CorrelationID: "r2", Accepted: true, Applied: true, State: "paused", Paused: true, Pending: 2, IdempotencyKey: "k2", Reason: "why", LeaseExpires: expires}}
-	out, err := New(runs).Intervene(ctx, decode[InterveneRequest](t, `{"correlation":" r ","primitive":" pause ","directive":"d","scope":"s","idempotency_key":"k"}`))
+	out, err := New(runs).Intervene(ctx, decode[opapi.SteerInterveneRequest](t, `{"correlation":" r ","primitive":" pause ","directive":"d","scope":"s","idempotency_key":"k"}`))
 	if err != nil || runs.got != (intervention.Request{Primitive: " pause ", CorrelationID: " r ", Directive: "d", Scope: "s", IdempotencyKey: "k"}) {
 		t.Fatal("request passes through for the kernel to normalize", runs.got, err)
 	}
@@ -197,13 +187,13 @@ func TestSteerIntervene(t *testing.T) {
 		t.Fatal(out)
 	}
 	runs = &fakeRuns{result: intervention.Result{Primitive: "abort", State: "unknown"}}
-	out, _ = New(runs).Intervene(ctx, decode[InterveneRequest](t, `{"correlation":"r"}`))
+	out, _ = New(runs).Intervene(ctx, decode[opapi.SteerInterveneRequest](t, `{"correlation":"r"}`))
 	raw, _ := json.Marshal(out)
 	if strings.Contains(string(raw), "lease_expires_unix") || out.LeaseExpiresUnix != nil {
 		t.Fatal("no lease, no expiry", string(raw))
 	}
 	runs = &fakeRuns{err: errors.New("unknown primitive")}
-	if _, err := New(runs).Intervene(ctx, decode[InterveneRequest](t, `{"correlation":"r"}`)); err == nil || err.Error() != "unknown primitive" {
+	if _, err := New(runs).Intervene(ctx, decode[opapi.SteerInterveneRequest](t, `{"correlation":"r"}`)); err == nil || err.Error() != "unknown primitive" {
 		t.Fatal(err)
 	}
 }
@@ -252,12 +242,12 @@ func TestSteerOperations(t *testing.T) {
 		in   reflect.Type
 		out  reflect.Type
 	}{
-		"cancel_run":    {"/api/cancel_run", reflect.TypeFor[CancelRequest](), reflect.TypeFor[CancelOutput]()},
-		"run_pause":     {"/api/run/pause", reflect.TypeFor[RunRequest](), reflect.TypeFor[ControlOutput]()},
-		"run_resume":    {"/api/run/resume", reflect.TypeFor[RunRequest](), reflect.TypeFor[ControlOutput]()},
-		"run_step":      {"/api/run/step", reflect.TypeFor[RunRequest](), reflect.TypeFor[ControlOutput]()},
-		"run_steer":     {"/api/run/steer", reflect.TypeFor[SteerRequest](), reflect.TypeFor[SteerOutput]()},
-		"run_intervene": {"", reflect.TypeFor[InterveneRequest](), reflect.TypeFor[InterveneOutput]()},
+		"cancel_run":    {"/api/cancel_run", reflect.TypeFor[opapi.SteerCancelRequest](), reflect.TypeFor[CancelOutput]()},
+		"run_pause":     {"/api/run/pause", reflect.TypeFor[opapi.SteerControlRequest](), reflect.TypeFor[ControlOutput]()},
+		"run_resume":    {"/api/run/resume", reflect.TypeFor[opapi.SteerControlRequest](), reflect.TypeFor[ControlOutput]()},
+		"run_step":      {"/api/run/step", reflect.TypeFor[opapi.SteerControlRequest](), reflect.TypeFor[ControlOutput]()},
+		"run_steer":     {"/api/run/steer", reflect.TypeFor[opapi.SteerRequest](), reflect.TypeFor[SteerOutput]()},
+		"run_intervene": {"", reflect.TypeFor[opapi.SteerInterveneRequest](), reflect.TypeFor[InterveneOutput]()},
 	}
 	for _, op := range ops {
 		spec := op.Spec()
