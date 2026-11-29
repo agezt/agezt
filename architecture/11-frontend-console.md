@@ -4,6 +4,12 @@
 
 All facts below were read from the working tree on 2026-10-02.
 
+> **The console's next generation is planned in [../docs/CONSOLE-V2-PLAN.md](../docs/CONSOLE-V2-PLAN.md)** —
+> a measured blank-slate redesign (2026-11-29): a three-tier token scale, the Radix primitive
+> inventory that replaces the hand-rolled ones, the new information architecture, and the slice
+> order. It replaces the browser's substrate, **not** this document's subject: the daemon, the
+> contract, the typed client and the 36 view ids all stay.
+
 ---
 
 ## Responsibilities at a glance

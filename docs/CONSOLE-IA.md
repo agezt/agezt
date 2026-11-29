@@ -10,6 +10,12 @@
 > `kernel/controlplane`). The pre-cleanup shape is preserved in §1 for
 > comparison; **§3.1 is the authoritative current-state map.**
 >
+> **The next IA is [CONSOLE-V2-PLAN.md](CONSOLE-V2-PLAN.md)** — a measured
+> blank-slate plan for the console redesign (token scale, Radix primitive
+> inventory, the new section/row/view map, the slice order). It does not
+> change this document's law; it *extends* it, and every one of the 36 view ids
+> it plans around survives unchanged.
+>
 > It answers "what is where, and why couldn't I find it?" — sections 1 and 2
 > describe the console as it was, section 3 the shape it now has.
 

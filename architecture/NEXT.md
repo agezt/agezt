@@ -7,6 +7,13 @@
 >
 > **The tree is clean.** The hardening batch that was sitting uncommitted has landed as
 > **W5.48** — see its checkpoint below.
+>
+> **A new programme is planned, not started.** The console redesign —
+> **[../docs/CONSOLE-V2-PLAN.md](../docs/CONSOLE-V2-PLAN.md)** — has a measured
+> blank-slate plan (token scale, Radix primitive inventory, the new IA, the slice
+> order). It is a **proposal**: no V2 code exists yet, and the shipped console is
+> untouched. Its first slice (**V2-1**, the token scale + the primitive layer) is
+> **additive** — it changes no view.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
