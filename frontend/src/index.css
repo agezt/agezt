@@ -21,14 +21,24 @@
   --muted: oklch(0.5 0.012 260);
   /* Softer light-theme border (M979) — less grid, more air. */
   --border: oklch(0.925 0.004 260);
-  /* The accent hue is customizable (M716); lightness/chroma stay per-theme. */
-  --accent: oklch(0.58 0.17 var(--accent-hue, 255));
+  /* The accent hue is customizable (M716); lightness/chroma stay per-theme.
+     Lightness is 0.48 rather than 0.58 because the status colours have to
+     clear WCAG AA (4.5:1) as TEXT on this theme — including the chip case,
+     where a 10% tint of the tone moves the background toward the text. At
+     0.58 the accent was 4.07:1 flat and 3.60:1 as a chip; see
+     src/contrast.test.ts, which measures every tone at every hue the
+     operator can pick. */
+  --accent: oklch(0.48 0.15 var(--accent-hue, 255));
   /* Gradient partner for the accent (M977 "command center"): a violet sibling
      used in hero gradients (brand, big numbers) and glows. */
   --accent-2: oklch(0.62 0.19 305);
-  --good: oklch(0.62 0.15 150);
-  --warn: oklch(0.7 0.14 80);
-  --bad: oklch(0.6 0.21 25);
+  /* Status tones, darkened for the same reason: at their old lightness
+     `good` was 3.20:1 and `warn` 2.55:1 against this theme's background —
+     "warn" is the colour that says "look at this", and it was the least
+     legible colour in the product. The hues are unchanged; only L moved. */
+  --good: oklch(0.49 0.15 150);
+  --warn: oklch(0.51 0.14 80);
+  --bad: oklch(0.525 0.21 25);
 
   /* Elevation scale (M951): soft, layered shadows so cards, menus and popovers
      read as lifted surfaces rather than flat outlines. Light theme — a cool,

@@ -14,6 +14,11 @@
 > order). It is a **proposal**: no V2 code exists yet, and the shipped console is
 > untouched. Its first slice (**V2-1**, the token scale + the primitive layer) is
 > **additive** — it changes no view.
+>
+> **One slice of it has landed:** **V2-1a**, the status palette's WCAG fix — the
+> light theme's meaning-carrying colours were illegible (`warn` at 2.55:1), and a
+> new gate measures every tone at every selectable accent hue. See
+> [369-v2-1a-…-evidence.md](369-v2-1a-the-status-palette-clears-wcag-aa-and-a-gate-holds-it-evidence.md).
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
