@@ -359,7 +359,7 @@ goes in the evidence document).
 |---|---|---|---|
 | **V2-0** | this plan + the shell skeleton + the primitive contract (a document and a skeleton, no behaviour change) | none | delete the branch |
 | **V2-1** | the token scale + the primitive layer. **Additive only** — every new primitive is added beside the old one; 0 views change. **SHIPPED** (V2-1a: the contrast fix; V2-1b: the token scale + the primitive layer + gates G2/G3/G4) | none | delete the added files |
-| **V2-2** | the new shell behind a flag (`?v2=1`); the old shell still serves by default | low | drop the flag |
+| **V2-2** | the new shell behind a flag (`?v2=1`); the old shell still serves by default. **SHIPPED** — the AppShell, the Radix navigation, the Radix command palette, the Radix tab strip and the page/empty/loading/error primitives | low | drop the flag |
 | **V2-3a** | **Talk** — Chat (peek + full), Jarvis, Voice mode | medium — the busiest surface | flag off |
 | **V2-3b** | **Observe** — Monitor, Runs, **Timeline** | medium — the live data path | flag off |
 | **V2-3c** | **Automate** — Workflows, Triggers, Autonomy | medium — 1,537-line and 1,514-line pages | flag off |
@@ -384,7 +384,7 @@ code. By then V2-3a..h will have shown what the new code costs and whether it ea
 | # | Decision | Recommendation | Decided when |
 |---|---|---|---|
 | **O1** | Does the shell ship **dark-first** or **light-first**? | **DECIDED: dark-first** (today's default) — the cockpit is the product's face. Both themes are held to the same gate either way | V2-1 ✅ |
-| **O2** | Does the **command palette search entities** (runs, agents, channels) or only views and actions? | entities — it is the single biggest usability win in the whole redesign and it fixes D4 | V2-2 |
+| **O2** | Does the **command palette search entities** (runs, agents, channels) or only views and actions? | **DECIDED: entities.** The console already answers with entity groups — "Open agent" (every roster agent, M967) and "Open run" (the eight most recent runs) — and the V2 palette keeps and extends them. Channels and workflows join when their surfaces migrate (V2-3g, V2-3c) | V2-2 ✅ |
 | **O3** | Is the **floating chat peek** a docked bottom-right panel or a centred overlay? | docked bottom-right; it must not cover the content the operator is reading | V2-3a |
 | **O4** | Does the **Timeline** view replace the Live Stream, or sit beside it? | beside it — the Live Stream is the raw diagnostic and stays raw | V2-3b |
 | **O5** | Is the **`timeline` view id** a good permanent address, or should it be `activity`? (`activity` was retired in 2026-10-01 and is aliased to `runs`) | `timeline` — a fresh id for a fresh surface, so the retired `activity` keeps its meaning | V2-3b |

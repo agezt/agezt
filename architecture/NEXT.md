@@ -29,9 +29,19 @@
 >   utility, and is legible — 86 measured contrast pairs). See
 >   [370-v2-1b-…-evidence.md](370-v2-1b-the-token-scale-and-the-primitive-layer-evidence.md).
 >
-> **Still 0 views changed, 0 shell changed, 36 view ids intact.** The next slice
-> is **V2-2 — the shell**, behind a `?v2=1` flag, with the old shell still serving
-> by default.
+> **V2-2 has landed too — the shell, behind `?v2=1`.** The AppShell, the
+> navigation, the command palette and the tab strip are now Radix components on
+> the V2 tokens: the hand-rolled mobile modal (40 lines of focus trap, Escape,
+> scroll lock and focus restore) is a Radix Dialog, the palette is a real
+> combobox/listbox dialog, the strip has arrow keys, and the nav says which row
+> is current with `aria-current` instead of a tint. The section hues moved into
+> the token file. **Without the flag the console is byte-for-byte the old
+> shell**, and 0 views changed — the 36 ids are intact. See
+> [371-v2-2-…-evidence.md](371-v2-2-the-v2-shell-behind-a-flag-evidence.md).
+>
+> **The next slice is V2-3a — Talk** (Chat, Jarvis, Voice): the first slice where
+> the strangler actually moves a surface. Open decision **O3** — the floating
+> chat peek, docked or centred — has to be settled before it is written.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

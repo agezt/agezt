@@ -41,6 +41,10 @@ const LEDGER: Record<string, string> = {
   // ratchet counts a one-member coincidence because the console's own rows
   // are that small (the SSE token carries one member too).
   "components/apikeys/useApiKeySubmit.ts": "UseApiKeySubmitOptions",
+  // The V2 shell's tab strip: a tab is an id, a label and an icon — the same
+  // three member names the daemon's chat-suggestion row carries, and no more.
+  // It is not that row: the browser draws tabs, the daemon suggests prompts.
+  "components/ui/v2/tabs.tsx": "TabItem",
 };
 
 /** Every source file under src/: the module graph is the graph. */

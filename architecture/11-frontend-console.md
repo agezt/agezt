@@ -16,6 +16,15 @@ All facts below were read from the working tree on 2026-10-02.
 > `src/ds.v2.test.ts` and `src/tokens.v2.test.ts`. **0 views changed and 0 shell
 > changed**; the surfaces migrate one at a time (V2-3a..h). Evidence:
 > [370-v2-1b-…-evidence.md](370-v2-1b-the-token-scale-and-the-primitive-layer-evidence.md).
+>
+> **V2-2 has landed too — the shell, behind `?v2=1`.** `frontend/src/components/v2/`
+> holds the new frame: `shell.tsx` (the AppShell), `nav.tsx` (the section rail and
+> the item list) and `command-palette.tsx` (a Radix Dialog over the console's own
+> ranking). The mobile drawer is a Radix dialog instead of a hand-rolled modal, the
+> tab strip is Radix Tabs, and the navigation marks the current row with
+> `aria-current` instead of a tint. **Without the flag the console is byte-for-byte
+> the old shell**, and 0 views changed. Evidence:
+> [371-v2-2-…-evidence.md](371-v2-2-the-v2-shell-behind-a-flag-evidence.md).
 
 ---
 
