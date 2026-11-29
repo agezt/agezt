@@ -62,7 +62,7 @@ Being honest here saves the rewrite. Three things are already good and must not 
 | The **typed data layer** (`app/api/client.ts`, `types.generated.ts`, 4 ratchet tests) | 218 paths, 0 untyped call sites, compile-time rejection of a drift | **Untouched.** V2 views call the same `getJSON`/`postAction` |
 | The **hash router and view-id contract** | every deep link, bookmark, help topic, ⌘K entry and the 36-row E2E audit are keyed on the view id | **Untouched.** V2 changes the *rendering* of a view id, never the id |
 | The **section/row/view IA law** | 8 operator jobs, ≤6 rows per section, pinned by `nav.test.ts` | **Extended, not replaced.** V2 adds rows; the law still holds |
-| The **OKLCH token layer** (`index.css`, `--background/--card/--panel/--accent/--good/--warn/--bad`, `--elev-1..3`) | perceptually uniform, light+dark, user-tunable accent hue, radius scale | **Replaced by a proper scale** (§3) — but built *from* these values, not against them |
+| The **OKLCH token layer** (`index.css`, `--background/--card/--panel/--accent/--good/--warn/--bad`, `--elev-1..3`) | perceptually uniform, light+dark, user-tunable accent hue | **Replaced by a proper scale** (§3) — but built *from* these values, not against them. The near-square **radius** scale stays exactly as it is (owner decision M984) |
 | The **boundary ratchet** (`boundaries.test.ts`) | a feature may not import another feature; `components/`+`lib/` may not import `features/`; the debt ledger is **empty** | **Kept, extended.** V2 adds a third rule (§5) |
 | The **design-system ratchet** (`designsystem.test.ts`) | one SectionPanel, one tone language, one metric tile — enforced by regex over the source | **Replaced** by the V2 primitive contract (§5) |
 | The **e2e nav audit** | mounts every view against a live daemon and asserts real content | **Kept.** The 36 `{section, row, id}` triples stay valid |
@@ -167,8 +167,12 @@ V2 uses a **three-tier scale**, all OKLCH, all theme-aware:
    failing ones are the *meaning-carrying* colours: on the light theme `good` is 3.20:1, `warn`
    **2.55:1**, `bad` 4.11:1 and `accent` 4.07:1 against the background. **"Warn" is today the least
    legible colour in the product.** V2 starts from that number and ends at zero.
-5. **Radius and spacing come from a scale**, not from `rounded-xl` sprinkled by taste: `2, 4, 6, 8,
-   12, 16, 24` px. V2 removes the current `rounded-*` width variance.
+5. **Radius and spacing come from a scale, not from `rounded-xl` sprinkled by taste.** The
+   **radius** scale stays where it is: the near-square geometry (max 4px) is a deliberate owner
+   decision recorded as M984, and V2 does not reopen it — Space Grotesk's squared terminals are
+   chosen to match it. What V2 fixes is the **spacing** scale, which does not exist today: a
+   fixed `2, 4, 8, 12, 16, 24, 32, 48` px rhythm that page padding, panel gaps and form field
+   spacing draw from, so two surfaces cannot disagree about how far apart two things sit.
 6. **No colour literal outside the token file.** The 16 raw `oklch()` and 12 raw `#hex` in `.tsx`
    files today (D10) move into tokens — including the 8 per-section hues, which become
    `--section-<name>-hue` entries rather than JavaScript-computed colours.
