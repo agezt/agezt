@@ -40,6 +40,11 @@
     "src/features/voice/components/Voice.tsx",
     "src/features/workflows/components/Chains.tsx",
     "src/features/workflows/components/Workflows.tsx",
-    "src/features/world/components/World.tsx"
+    "src/features/world/components/World.tsx",
+    "src/components/ui/v2/controls.tsx",
+    "src/components/ui/v2/dialog.tsx",
+    "src/components/ui/v2/dropdown-menu.tsx",
+    "src/components/ui/v2/field.tsx",
+    "src/components/ui/v2/select.tsx"
   ]
 }

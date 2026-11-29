@@ -11,14 +11,27 @@
 > **A new programme is planned, not started.** The console redesign —
 > **[../docs/CONSOLE-V2-PLAN.md](../docs/CONSOLE-V2-PLAN.md)** — has a measured
 > blank-slate plan (token scale, Radix primitive inventory, the new IA, the slice
-> order). It is a **proposal**: no V2 code exists yet, and the shipped console is
-> untouched. Its first slice (**V2-1**, the token scale + the primitive layer) is
-> **additive** — it changes no view.
+> order). It is a **proposal**: the shipped console is untouched. Its first slice
+> (**V2-1**, the token scale + the primitive layer) is **additive** — it changes no
+> view.
 >
-> **One slice of it has landed:** **V2-1a**, the status palette's WCAG fix — the
-> light theme's meaning-carrying colours were illegible (`warn` at 2.55:1), and a
-> new gate measures every tone at every selectable accent hue. See
-> [369-v2-1a-…-evidence.md](369-v2-1a-the-status-palette-clears-wcag-aa-and-a-gate-holds-it-evidence.md).
+> **V2-1 has landed**, in two slices:
+>
+> - **V2-1a** — the status palette's WCAG fix. The light theme's
+>   meaning-carrying colours were illegible (`warn` at 2.55:1), and a new gate
+>   measures every tone at every selectable accent hue. See
+>   [369-v2-1a-…-evidence.md](369-v2-1a-the-status-palette-clears-wcag-aa-and-a-gate-holds-it-evidence.md).
+> - **V2-1b** — the **token scale** (27 semantic tokens in both themes) and the
+>   **primitive layer** (858 lines of Radix under `components/ui/v2/`, 12 packages
+>   added, 6 unused ones *not* installed), plus the two gates that hold them:
+>   `ds.v2.test.ts` (a component may not hand-roll a dialog) and
+>   `tokens.v2.test.ts` (every token exists in both themes, is reachable as a
+>   utility, and is legible — 86 measured contrast pairs). See
+>   [370-v2-1b-…-evidence.md](370-v2-1b-the-token-scale-and-the-primitive-layer-evidence.md).
+>
+> **Still 0 views changed, 0 shell changed, 36 view ids intact.** The next slice
+> is **V2-2 — the shell**, behind a `?v2=1` flag, with the old shell still serving
+> by default.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
