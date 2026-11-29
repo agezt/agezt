@@ -319,7 +319,7 @@ Rules that keep modules clean:
 
 ## 8. What "done" looks like (measurable exit criteria)
 
-**Measured 2026-11-29** against `main` at `e92710e2` + the uncommitted hardening edits. Every number
+**Measured 2026-11-29** against `main` at `71c59032` (the W5.48 merge, PR #1033). Every number
 here is reproducible; the commands are in [22-current-state.md §9](22-current-state.md#9-how-to-re-measure-this-document).
 The baseline column is the 2026-10-02 measurement, kept so the distance travelled stays visible.
 
