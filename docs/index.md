@@ -34,6 +34,7 @@ operation guides, the policies and the evidence.
 | [CONNECT.md](CONNECT.md) | connect providers and messaging channels, including OAuth and multiple accounts |
 | [CONSOLE.md](CONSOLE.md) | understand and operate the embedded Web UI console |
 | [CONSOLE-IA.md](CONSOLE-IA.md) | follow the console's information-architecture law while extending it |
+| [CONSOLE-V2-PLAN.md](CONSOLE-V2-PLAN.md) | read the measured blank-slate plan for the console redesign — the token scale, the Radix primitive inventory, the new IA and the slice order |
 
 ## APIs and SDKs
 

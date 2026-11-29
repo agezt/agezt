@@ -1,0 +1,433 @@
+# Console V2 — the blank-slate plan
+
+> **Status:** proposal, 2026-11-29. **Measured against** `main` at `3131e36e` (the W5.48 merge).
+> **Companions:** [CONSOLE-IA.md](CONSOLE-IA.md) is the *current* IA law (it holds the shipped
+> console to 8 sections / 27 rows / 36 views). This document is the *next* IA. [../architecture/11-frontend-console.md](../architecture/11-frontend-console.md)
+> describes the console as it is today.
+>
+> **This is a plan, not an intent.** Every number below is measured, and every claim says how it
+> was measured. Where a decision is still open, the document says so rather than pretending it is
+> settled.
+
+---
+
+## 0. What was actually measured (2026-11-29)
+
+The tree as it stands, before a single line of V2 exists:
+
+| Quantity | Measured | How |
+|---|---|---|
+| Console source files | **419** `.ts`/`.tsx` under `frontend/src` | `Get-ChildItem -Recurse -Include *.tsx,*.ts` |
+| Console source lines | **99,964** | same walk, `Get-Content … .Count` summed |
+| Production `.tsx` (no tests) | **302** files, largest `features/workflows/components/page.tsx` at **1,537** lines | same walk, sorted |
+| Nav surface | **8 sections · 27 rows · 36 views** | `frontend/src/nav.tsx` `NAV_GROUPS`; asserted by `nav.test.ts` |
+| Retired view ids kept addressable | **25** in `REMOVED_VIEW_IDS` + **3** in `VIEW_ALIASES` | `nav.tsx` |
+| Radix packages in use | **2** (`react-tabs`, `react-tooltip`) | `grep '@radix-ui/'` → 2 hits |
+| Hand-rolled interactive primitives | **Modal** (203 L), **Disclosure** (102 L), **Segmented** (127 L) | `components/ui/` |
+| Hand-written `role="dialog"` sites | **26**, spread over **24** files | per-file count |
+| Hand-rolled dropdown-ish panels (`absolute top-/left-/right-/bottom-`) | **32 occurrences in 22 files** | regex over production `.tsx` |
+| Native `<select>` elements | **7** | production `.tsx` |
+| `<input>` elements | **108** (with **85** `<label>`) | production `.tsx` |
+| `<button>` elements | **625** | production `.tsx` |
+| API call sites in views | **303** `getJSON`/`postAction`/`postJSON` calls in **62** files | production `.tsx` |
+| Typed path union in the generated client | **218** literal `/api/...` paths; **0** view call sites fall outside it | `app/api/client.ts` regex vs. every call site |
+| E2E specs | **5** files; `nav-audit.spec.ts` enumerates **all 36** views by `{section, row, id}` | `frontend/e2e/` |
+| Committed bundle | **103** files, **2.3 MB** at `kernel/webui/dist` (go:embed'd) | `git ls-files kernel/webui/dist` |
+| Raw colour literals in a `.tsx` | **16** `oklch()` (14 in `AppNav.tsx`, 2 in `Council.tsx`) + **12** `#hex` (all in `features/workflows/components/page.tsx`) | regex over production `.tsx` |
+| **WCAG contrast failures** (current tokens) | **9 of 26** audited pairs fail — **7 in light**, **2 in dark** | `.temp_files/console_contrast.py` (OKLCH → sRGB → WCAG 2.x) |
+
+**The most important line in that table is the 218 / 0 pair.** Every path the browser calls is
+already in the generated, typed union — the *data layer* is not the problem. `getJSON` rejects a
+path it does not know at compile time, and `viewrows.ratchet.test.ts` /
+`viewtypes.ratchet.test.ts` / `payloadtypes.ratchet.test.ts` / `requestrows.ratchet.test.ts` hold
+the browser to the daemon's own row vocabulary.
+
+**The problem is the 2.** Two Radix primitives against **26 hand-written dialogs**, **32 hand-rolled
+dropdown panels**, **7 native selects**, **625 hand-written buttons** and **108 hand-written inputs**
+with no shared form primitive. Every one of those is a place where focus management, keyboard
+navigation, ARIA wiring and screen-reader announcements were re-implemented by hand, per surface.
+
+That is the gap V2 closes. Not a restyle — an **accessibility and interaction substrate**.
+
+---
+
+## 1. What is wrong, and what is *not*
+
+Being honest here saves the rewrite. Three things are already good and must not be disturbed.
+
+**1.1 What must NOT be thrown away**
+
+| Asset | Why it is keepable | How V2 treats it |
+|---|---|---|
+| The **typed data layer** (`app/api/client.ts`, `types.generated.ts`, 4 ratchet tests) | 218 paths, 0 untyped call sites, compile-time rejection of a drift | **Untouched.** V2 views call the same `getJSON`/`postAction` |
+| The **hash router and view-id contract** | every deep link, bookmark, help topic, ⌘K entry and the 36-row E2E audit are keyed on the view id | **Untouched.** V2 changes the *rendering* of a view id, never the id |
+| The **section/row/view IA law** | 8 operator jobs, ≤6 rows per section, pinned by `nav.test.ts` | **Extended, not replaced.** V2 adds rows; the law still holds |
+| The **OKLCH token layer** (`index.css`, `--background/--card/--panel/--accent/--good/--warn/--bad`, `--elev-1..3`) | perceptually uniform, light+dark, user-tunable accent hue | **Replaced by a proper scale** (§3) — but built *from* these values, not against them. The near-square **radius** scale stays exactly as it is (owner decision M984) |
+| The **boundary ratchet** (`boundaries.test.ts`) | a feature may not import another feature; `components/`+`lib/` may not import `features/`; the debt ledger is **empty** | **Kept, extended.** V2 adds a third rule (§5) |
+| The **design-system ratchet** (`designsystem.test.ts`) | one SectionPanel, one tone language, one metric tile — enforced by regex over the source | **Replaced** by the V2 primitive contract (§5) |
+| The **e2e nav audit** | mounts every view against a live daemon and asserts real content | **Kept.** The 36 `{section, row, id}` triples stay valid |
+
+**1.2 What is actually broken**
+
+| # | Defect | Measured | Cost |
+|---|---|---|---|
+| **D1** | **Interaction primitives are hand-rolled per surface.** Two Radix packages against 26 hand-written `role="dialog"` sites, 32 hand-positioned dropdown panels, 7 native `<select>`s | 26 / 32 / 7 | Focus trap, Escape, focus restore and ARIA are re-implemented in ~24 files. A bug fixed in `Modal.tsx` does not reach the other 23 |
+| **D2** | **No form primitive.** 108 `<input>` + 85 `<label>`, each page inventing its own field layout, validation placement and error rendering | 108 / 85 | No consistent keyboard order, no consistent error announcement, 85 chances to forget the `for`/`id` pairing |
+| **D3** | **No data-table primitive.** 7 native `<table>` implementations, each with its own column model, sort state, empty state and row density | 7 | A sortable, virtualized, keyboard-navigable grid written seven times — and seven times differently |
+| **D4** | **Command surface is thin.** `⌘K` finds *views and actions*; it does not find **runs, agents, channels, workflows or settings** | 4 command groups | The operator who knows an agent's slug still has to navigate to it |
+| **D5** | **Voice is two surfaces.** `features/voice/` (13 files) is a nav row; `features/chat/impl/Chat.tsx:302` also links into `#voice` as "Hands-free Voice mode" | 2 entry points | Two ways into one capability, one of them a redirect from a different feature |
+| **D6** | **The IA is a package index in four places.** `Chat` appears as a nav row *and* as `MiniChat` (a floating overlay). `agents` and `roster` are two nav rows over the same `/api/agents` collection | 2 nav rows + 1 overlay | The browser keeps a second, hidden copy of the primary surface |
+| **D7** | **The bundle is committed.** `kernel/webui/dist` is **103 files / 2.3 MB** in git and go:embed'd into the daemon | 103 files | Every UI change is a bundle diff; a redesign is a bundle rewrite |
+| **D8** | **22 god files.** `features/workflows/components/page.tsx` 1,537 L; `schedules` 1,514 L; `Roster.tsx` 1,462 L; `IncidentPage.tsx` 1,359 L; `execution-profiles` 1,235 L | 22 files > 700 L | A view is a monolith: data fetching, layout, interaction and rendering in one file |
+| **D9** | **The status palette fails WCAG AA as text.** `text-good` (103 uses), `text-warn` (91), `text-bad` (148), `text-accent` (380) are the console's meaning-carrying colours — and on the **light** theme `good` is **3.20:1**, `warn` **2.55:1**, `bad` **4.11:1**, `accent` **4.07:1** against the background, all under the 4.5:1 floor. **9 of 26** audited pairs fail (7 light, 2 dark). The dark theme passes every text pair | 342 status-text uses | "warn" in light mode is the *least* legible colour in the product, and it is the one that says "look at this" |
+| **D10** | **Colour literals escape the token layer.** 16 raw `oklch()` and 12 raw `#hex` sit inside `.tsx` files — the 8 per-section hues in `AppNav.tsx` are computed in JavaScript, and `features/workflows/components/page.tsx` carries 12 hex values | 28 literals in 3 files | The palette cannot be changed from one place; two views can disagree about the same colour without a test noticing |
+
+**1.3 The verdict**
+
+V2 is **not** a rewrite of the product. The daemon, the contract, the typed client and the IA law
+are the product; they stay. V2 replaces the **browser's substrate** — the primitives, the shell,
+the form/table vocabulary — and re-renders the existing 36 view ids on top of it.
+
+---
+
+## 2. The plan in one page
+
+```
+┌── SLICE V2-0 ──────────────────────────────────────────────────────────┐
+│ THE PLAN (this document) + the shell skeleton + the primitive contract │
+│ No user-visible change. main stays green.                                │
+└────────────────────────────────────────────────────────────────────────┘
+┌── SLICE V2-1 ──────────────────────────────────────────────────────────┐
+│ THE PRIMITIVE LAYER — components/ui/ rebuilt on Radix + a real token    │
+│ scale. Every new primitive is ADDITIVE: the old ones stay until each    │
+│ surface migrates. 0 views change.                                       │
+└────────────────────────────────────────────────────────────────────────┘
+┌── SLICE V2-2 ──────────────────────────────────────────────────────────┐
+│ THE SHELL — nav rail, command palette, layout, empty/loading/error      │
+│ states. Rendered behind a flag; the old shell still serves.             │
+└────────────────────────────────────────────────────────────────────────┘
+┌── SLICE V2-3 ──────────────────────────────────────────────────────────┐
+│ THE SURFACES — one section per slice, oldest-unsafe first. Each slice   │
+│ re-renders existing view ids; the hash contract never breaks.            │
+│   V2-3a Talk · V2-3b Observe · V2-3c Automate · V2-3d Govern            │
+│   V2-3e Agents · V2-3f Knowledge · V2-3g Connect · V2-3h Admin          │
+└────────────────────────────────────────────────────────────────────────┘
+┌── SLICE V2-4 ──────────────────────────────────────────────────────────┐
+│ THE CUT — the old components/ui/ and the old shell are deleted. The     │
+│ bundle is rebuilt once. The 36 E2E triples must still pass.             │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+**The law that governs this: `main` is green after every slice, and every slice is independently
+shippable.** A redesign that lands as one 100k-line diff cannot be reviewed, cannot be bisected and
+cannot be rolled back — and this repo has already paid for that lesson once (the Day-1-18 frontend
+sprint exists *because* the console was rewritten as one piece).
+
+---
+
+## 3. The design system
+
+### 3.1 The token scale (replaces the flat token list)
+
+Today: `--background --foreground --card --panel --muted --border --accent --accent-2 --good --warn
+--bad` + `--elev-1..3` + a radius scale. That is a **flat list** — it cannot express "surface-3" or
+"border-subtle", so every surface invents `bg-panel` or `bg-card` and the elevation reads as noise.
+
+V2 uses a **three-tier scale**, all OKLCH, all theme-aware:
+
+```css
+/* Tier 1 — primitives: a ramp per hue, never referenced by a component. */
+--neutral-1 … --neutral-12      /* the dark-mode surface ramp  */
+--accent-1 … --accent-12       /* hue rotates with --accent-hue */
+--green-1 …  --amber-1 …  --red-1 …
+
+/* Tier 2 — semantic: what a component actually asks for. */
+--surface-canvas   --surface-raised   --surface-overlay   --surface-sunken
+--surface-inset
+--text-primary     --text-secondary   --text-muted       --text-inverted
+--border-subtle    --border-default   --border-strong
+--status-good      --status-warn      --status-bad       --status-info
+--focus-ring
+
+/* Tier 3 — component slots: only where a component needs to differ. */
+--control-height   --control-radius   --row-height
+```
+
+**Rules the token layer must obey:**
+
+1. **A component never names a tier-1 token.** `bg-accent-6` in a component is a defect; the
+   ratchet (§5) greps for it.
+2. **Light and dark are the *same* semantic names with different values.** No `bg-dark-panel`.
+3. **The accent hue stays user-tunable** (`--accent-hue`), exactly as today — that is a shipped
+   feature (`AccentPicker`, `lib/accent.ts`, exported in the appearance bundle).
+4. **Contrast is checked, not asserted.** Every `--text-*` on `--surface-*` pairing must clear
+   **WCAG AA (4.5:1)**, and the AA-large threshold (3:1) is the floor for borders and icons. The
+   check is a test (§5), not a review comment.
+   **The baseline is 9 failures out of 26 pairs** (`.temp_files/console_contrast.py`), and the
+   failing ones are the *meaning-carrying* colours: on the light theme `good` is 3.20:1, `warn`
+   **2.55:1**, `bad` 4.11:1 and `accent` 4.07:1 against the background. **"Warn" is today the least
+   legible colour in the product.** V2 starts from that number and ends at zero.
+5. **Radius and spacing come from a scale, not from `rounded-xl` sprinkled by taste.** The
+   **radius** scale stays where it is: the near-square geometry (max 4px) is a deliberate owner
+   decision recorded as M984, and V2 does not reopen it — Space Grotesk's squared terminals are
+   chosen to match it. What V2 fixes is the **spacing** scale, which does not exist today: a
+   fixed `2, 4, 8, 12, 16, 24, 32, 48` px rhythm that page padding, panel gaps and form field
+   spacing draw from, so two surfaces cannot disagree about how far apart two things sit.
+6. **No colour literal outside the token file.** The 16 raw `oklch()` and 12 raw `#hex` in `.tsx`
+   files today (D10) move into tokens — including the 8 per-section hues, which become
+   `--section-<name>-hue` entries rather than JavaScript-computed colours.
+
+### 3.2 The primitive inventory — Radix for behaviour, Tailwind for paint
+
+Radix ships **behaviour** (focus, keyboard, ARIA, portals, dismissal); the paint is Tailwind v4 +
+our tokens. That split is why we use Radix primitives and not a component library: no library
+opinion about how a product should look.
+
+| Primitive | Radix package | Replaces | Why |
+|---|---|---|---|
+| Dialog | `@radix-ui/react-dialog` | hand-written `Modal.tsx` (203 L) + 26 `role="dialog"` sites | focus trap, `aria-modal`, scroll lock, Escape, focus restore — once, in one place |
+| Dropdown menu | `@radix-ui/react-dropdown-menu` | 32 hand-positioned panels | roving focus, typeahead, `Escape` + outside-click |
+| Popover | `@radix-ui/react-popover` | ad-hoc hover panels | dismissal semantics without hijacking focus |
+| Select | `@radix-ui/react-select` | 7 native `<select>` | typeahead, listbox semantics, mobile |
+| Combobox | `@radix-ui/react-combobox` | `ModelPicker` (389 L), `AgentPicker` (134 L) hand-rolled | filtered async selection with a real listbox |
+| Tabs | `@radix-ui/react-tabs` ✓ already | — | keep |
+| Tooltip | `@radix-ui/react-tooltip` ✓ already | — | keep |
+| Switch | `@radix-ui/react-switch` | ad-hoc boolean toggles | `role="switch"`, not a checkbox in disguise |
+| Checkbox | `@radix-ui/react-checkbox` | ad-hoc checkboxes | indeterminate state |
+| Radio group | `@radix-ui/react-radio-group` | `Segmented.tsx` (127 L) | arrow-key navigation between options |
+| Toggle group | `@radix-ui/react-toggle-group` | `Segmented.tsx` / `ToggleChip` | multi-select chip rows |
+| Accordion | `@radix-ui/react-accordion` | `disclosure.tsx` (102 L) | single & multiple, arrow keys |
+| Scroll area | `@radix-ui/react-scroll-area` | ad-hoc scroll panes | consistent scrollbars, no layout shift |
+| Slider | `@radix-ui/react-slider` | ad-hoc range inputs | keyboard step, `aria-valuenow` |
+| Progress | `@radix-ui/react-progress` | ad-hoc meters | indeterminate state |
+| Avatar | `@radix-ui/react-avatar` | `AgentAvatar.tsx` | fallback + image |
+| Separator | `@radix-ui/react-separator` | ad-hoc `<hr>` | orientation-aware |
+| Label | `@radix-ui/react-label` | 85 hand-written `<label>` | click-to-focus, required marking |
+| Toast | `@radix-ui/react-toast` | `feedback.tsx`'s hand-rolled toast | live region, swipe, timed dismissal |
+| Visually hidden | `@radix-ui/react-visually-hidden` | ad-hoc `sr-only` | one implementation |
+
+**Versions (verified against the registry on 2026-11-29):** `react 19.3.1` (repo has 19.2.8),
+`tailwindcss 4.3.5` (repo has 4.3.3), `@radix-ui/react-dialog 1.3.1`, `react-select 2.4.1`,
+`react-dropdown-menu 2.2.1`, `react-switch 1.4.1`, `react-popover 1.3.1`. All are additive
+dependency changes with no peer conflict; `npm ls` must stay clean.
+
+### 3.3 The product-level primitives (built on Radix)
+
+Radix is not a design system. These are ours, and they are the ones a product actually needs:
+
+| Primitive | Contract |
+|---|---|
+| `Page` | the scroll-safe scaffold — keep `mode="scroll" \| "fill"`, `width` |
+| `PageHeader` | icon plate, title, description, actions slot — keep the shape, re-skin |
+| `SectionPanel` | the one titled block (icon plate + title + status + body) — keep |
+| `DataTable<T>` | **new.** columns, sort, keyboard row nav, row density, empty/loading/error, sticky header, optional selection. The seven native `<table>`s become one primitive |
+| `Field` | **new.** label + control + description + error + required, one layout, one a11y contract. Every one of the 108 inputs uses it |
+| `Form` | **new.** submit/reset, dirty state, field-level errors, `aria-invalid` wiring |
+| `Toolbar` | **new.** the filter/sort/action row every list surface invents |
+| `EmptyState` / `ErrorState` / `LoadingState` | **new, uniform.** one empty, one error, one loading — the same in all 36 views |
+| `MetricWidget` | keep, re-skin; one compact stat tile |
+| `CommandPalette` | **rebuilt** on Radix Dialog + a **new entity search**: views, actions, **runs, agents, channels, workflows, settings** (fixes D4) |
+| `Toaster` | Radix Toast, one live region for the whole app |
+| `Confirm` / `Prompt` | Radix Dialog-based, replacing `feedback.tsx`'s promise-based pair |
+
+---
+
+## 4. The information architecture — the blank sheet
+
+**The law is unchanged: a section is a job, a row is a noun, a tab is a facet.** V2 changes *what
+the rows are*, not the law.
+
+### 4.1 The eight jobs, re-derived from what the operator actually does
+
+| # | Section | Job | Rows (V2) | Views |
+|---|---|---|---|---|
+| 1 | **Talk** | say something to the agent | Jarvis · Chat · Voice | `jarvis` `chat` `voice` |
+| 2 | **Observe** | see what is happening | Monitor · Runs · Timeline | `mission` `feed` `runs` `timeline` **(new)** |
+| 3 | **Automate** | make it happen without me | Workflows · Triggers · Autonomy | `workflows` `schedules` `standing` `autonomy` |
+| 4 | **Govern** | control what it may do | Approvals · Policy · Oversight | `approvals` `policy` `overseer` `council` |
+| 5 | **Fleet** | who is working | Agents · Roster · Skills · Capabilities · Sandbox | `agents` `roster` `skills` `market` `execution-profiles` `sandbox` |
+| 6 | **Knowledge** | what it knows | Memory · World · Data · Thinking Partners | `memory` `world` `data` `artifacts` `research` `analyst` `reflect` |
+| 7 | **Connect** | what it can reach | Providers · Routing · Channels · Integrations | `models` `chains` `channels` `mcp` `acp` `connections` |
+| 8 | **Admin** | how the install is set up | Setup · Config · Backups | `setup` `configcenter` `backup` |
+
+**36 existing view ids are all preserved.** Every deep link, bookmark, help topic, ⌘K entry and the
+36-row E2E audit keeps working without a redirect. That is the single most important constraint in
+this document.
+
+### 4.2 The four IA changes, and why each is worth it
+
+**C1 — `timeline` (new view, Observe › Timeline).** Today the operator who asks *"what did it just
+do?"* has three answers in three places: the Live Stream (a raw SSE firehose), Runs (a list), and
+Mission Control (aggregates). **A timeline is the missing third view**: one chronological spine of
+runs, wake-ups, approvals and escalations, filterable by kind, with the correlation id as the join
+key. It is the one view the product's own vocabulary (`correlation_id`) makes obvious and the
+console never had.
+
+**C2 — Chat becomes one surface (fixes D5, D6).** Today `chat` is a nav row *and* `MiniChat` is a
+floating overlay *and* `voice` is a third entry point that Chat itself links to. V2 makes **Chat the
+only chat**: the nav row opens it full-page; the floating launcher becomes a **peek** — the same
+component, a narrower viewport, docked bottom-right. The Voice surface is folded into Chat as a
+**mode switch** (it already is one, at `Chat.tsx:302` — "Hands-free Voice mode" → `#voice`), so
+`#voice` stays resolvable through `VIEW_ALIASES` but stops being a separate destination. **One
+capability, one surface, one entry point — with a shortcut, not a rival.**
+
+**C3 — Fleet's two agent rows merge into one noun.** `agents` and `roster` are two nav rows over
+the same `/api/agents` collection; `Roster.tsx` (1,462 L) is a superset of what `Agents.tsx` (841 L)
+shows. V2 keeps **both ids** (the hash contract) but makes them **two tabs of one row** — *Fleet*:
+tabs **Directory** (`agents`) and **Roster** (`roster`). The same trick already used for
+`market`/`execution-profiles` (Capabilities) and `research`/`analyst`/`reflect` (Thinking Partners).
+A row with two tabs is a noun with two facets; two rows for one noun is an index.
+
+**C4 — `Agents`/`Fleet` naming.** The section is currently labelled **"Agents"** and contains a row
+also called **"Agents"** — the section and a row inside it share a name, and the row's tab is
+*Directory* while the section is *Fleet*. V2 renames the **section** to **Fleet** (it holds agents,
+skills, capabilities and the sandbox — it is the fleet) and keeps the **row** as *Fleet* with tabs
+*Directory* · *Roster*. The `agents` view id does not change; only the label does.
+
+### 4.3 What is retired, and what happens to the id
+
+Nothing is deleted. The **25** `REMOVED_VIEW_IDS` and **3** `VIEW_ALIASES` stay exactly as they
+are — they are the bookmark-compatibility layer and they work. V2 adds one alias
+(`voice` → `chat`) and changes **no** existing id.
+
+---
+
+## 5. The gates that hold V2 (and catch the drift)
+
+The console is already guarded by tests; V2 replaces the *guards* it invalidates and adds the ones
+it needs. Every gate below is a **ratchet with two teeth**: a violation not on the list fails, and
+a listed item that no longer happens also fails (a stale allowance is a lie about the code).
+
+| Gate | File | What it holds |
+|---|---|---|
+| **G1 — boundaries** | `src/boundaries.test.ts` | keep as-is (feature↛feature, shared↛feature, empty ledger) **+ a new rule: a `features/` module may not import another module's private files** |
+| **G2 — primitive discipline** | `src/ds.v2.test.ts` *(new)* | a component may not hand-roll a `role="dialog"`, `role="menu"`, `role="listbox"` or `role="switch"`; it must use the primitive. A `role="dialog"` outside `components/ui/` **fails** |
+| **G3 — token discipline** | `src/tokens.v2.test.ts` *(new)* | no component names a tier-1 token (`--neutral-*`, `--accent-1..12`, `--green-*`…); no raw `oklch()`/`#hex` in a `.tsx` outside `index.css` |
+| **G4 — contrast** | `src/contrast.v2.test.ts` *(new)* | every `--text-*` on `--surface-*` pairing clears WCAG AA 4.5:1 in **both** themes; `--border-default` clears 3:1. The test computes it from the token file — the algorithm is already written in `.temp_files/console_contrast.py` |
+| **G5 — form discipline** | `src/forms.v2.test.ts` *(new)* | every `<input>`/`<select>`/`<textarea>` in a `features/` file is inside a `<Field>` and has a paired label |
+| **G6 — table discipline** | `src/tables.v2.test.ts` *(new)* | no native `<table>` outside `components/ui/DataTable.tsx` |
+| **G7 — nav law** | `src/nav.test.ts` | keep: 8 sections in order, ≤6 rows per section, every view assigned exactly once |
+| **G8 — view ids** | `src/nav.v2.test.ts` *(new)* | the 36 ids exist; `timeline` exists; `voice` aliases to `chat`; every retired id still resolves to a live surface |
+| **G9 — design system** | `src/designsystem.test.ts` | **replaced** by G2–G6 (it greps for the *old* primitives, which V2 deletes) |
+| **G10 — e2e** | `e2e/nav-audit.spec.ts` | keep, extended with the `timeline` triple; all 37 mount against a live daemon with no console errors |
+| **G11 — data contract** | the 4 `*.ratchet.test.ts` | keep untouched — V2 does not change the data layer, so these must not change |
+| **G12 — bundle** | CI `frontend-dist-in-sync` | the committed `kernel/webui/dist` matches a fresh build — unchanged, and it is what proves D7 is handled |
+
+**A gate that cannot fire is a gate that lies.** G2–G6 are written so that they *can* fire: each
+starts by failing against the V2-1 tree (which is the proof they are real, and the measurement that
+goes in the evidence document).
+
+---
+
+## 6. The slice order, with the risk named
+
+| Slice | Content | Risk | Reversible by |
+|---|---|---|---|
+| **V2-0** | this plan + the shell skeleton + the primitive contract (a document and a skeleton, no behaviour change) | none | delete the branch |
+| **V2-1** | the token scale + the primitive layer. **Additive only** — every new primitive is added beside the old one; 0 views change | none | delete the added files |
+| **V2-2** | the new shell behind a flag (`?v2=1`); the old shell still serves by default | low | drop the flag |
+| **V2-3a** | **Talk** — Chat (peek + full), Jarvis, Voice mode | medium — the busiest surface | flag off |
+| **V2-3b** | **Observe** — Monitor, Runs, **Timeline** | medium — the live data path | flag off |
+| **V2-3c** | **Automate** — Workflows, Triggers, Autonomy | medium — 1,537-line and 1,514-line pages | flag off |
+| **V2-3d** | **Govern** — Approvals, Policy, Oversight | low | flag off |
+| **V2-3e** | **Fleet** — Agents·Roster (one row, two tabs), Skills, Capabilities, Sandbox | high — `Roster.tsx` is 1,462 L and is the largest surface | flag off |
+| **V2-3f** | **Knowledge** — Memory, World, Data, Thinking Partners | medium | flag off |
+| **V2-3g** | **Connect** — Providers, Routing, Channels, Integrations | low | flag off |
+| **V2-3h** | **Admin** — Setup, Config, Backups | low | flag off |
+| **V2-4** | **the cut** — delete the old `components/ui/`, the old shell, the dead views. One bundle rebuild. | high — irreversible | **git revert** (the old tree is in history) |
+
+**The order is chosen by blast radius, not by importance.** The busy, live, data-carrying surfaces
+(Talk, Observe, Automate) go first, while the flag makes every one of them revertible. The **cut**
+is last and alone, because it is the only irreversible step.
+
+**V2-4 needs an explicit decision before it happens** — it deletes 22 god files' worth of working
+code. By then V2-3a..h will have shown what the new code costs and whether it earns it.
+
+---
+
+## 7. The open decisions (not settled by this document)
+
+| # | Decision | Recommendation | Decided when |
+|---|---|---|---|
+| **O1** | Does the shell ship **dark-first** or **light-first**? | dark-first (today's default) — the cockpit is the product's face | V2-1 |
+| **O2** | Does the **command palette search entities** (runs, agents, channels) or only views and actions? | entities — it is the single biggest usability win in the whole redesign and it fixes D4 | V2-2 |
+| **O3** | Is the **floating chat peek** a docked bottom-right panel or a centred overlay? | docked bottom-right; it must not cover the content the operator is reading | V2-3a |
+| **O4** | Does the **Timeline** view replace the Live Stream, or sit beside it? | beside it — the Live Stream is the raw diagnostic and stays raw | V2-3b |
+| **O5** | Is the **`timeline` view id** a good permanent address, or should it be `activity`? (`activity` was retired in 2026-10-01 and is aliased to `runs`) | `timeline` — a fresh id for a fresh surface, so the retired `activity` keeps its meaning | V2-3b |
+| **O6** | Do the **7 native `<select>`s** become Radix Select, or a `Field`-wrapped native select? | Radix Select — a native select cannot show a validation message next to it | V2-1 |
+| **O7** | Is the bundle still **committed to git**? | **yes** — `go:embed` needs it and CI proves it in sync. D7 is a cost, not a defect to fix | never (unless the deploy pipeline changes) |
+
+---
+
+## 8. What "V2 is done" looks like — measurable
+
+| Metric | Today (measured) | V2 target | Gate |
+|---|---|---|---|
+| Radix primitives in use | **2** | **≥ 20** | G2 |
+| Hand-written `role="dialog"` outside `components/ui/` | **26** | **0** | G2 |
+| Hand-positioned dropdown panels | **32** | **0** | G2 |
+| Native `<select>` | **7** | **0** | G6 |
+| `<input>` without a `<Field>` | (no field primitive to measure) | **0** of 108+ | G5 |
+| Native `<table>` outside `DataTable` | **7** | **0** | G6 |
+| Raw `oklch()`/hex in a `.tsx` | **28** (16 `oklch()` + 12 `#hex`, in 3 files) | **0** | G3 |
+| Token tiers | 1 (flat) | 3 | G3 |
+| Contrast failures, light + dark | **9 of 26 pairs** (7 light · 2 dark) | **0** | G4 |
+| Views | **36** | **37** (`timeline` added) | G8 |
+| Sections / rows | 8 / 27 | 8 / **26** (Fleet merges two rows into one) | G7 |
+| View ids broken | — | **0** | G8, G10 |
+| View ids that resolve to a live surface | 36 + 25 retired + 3 aliases | **all of them** | G8 |
+| E2E views mounting against a live daemon | **36** | **37**, no console errors | G10 |
+| Old `components/ui/` files remaining | 15 | **0** | the cut (V2-4) |
+| Bundle in sync | ✅ | ✅ | G12 |
+
+---
+
+## 9. How to re-measure this document
+
+| Number | Command |
+|---|---|
+| files / lines | `Get-ChildItem frontend/src -Recurse -Include *.tsx,*.ts` → count; `Get-Content … .Count` summed |
+| nav surface | `frontend/src/nav.tsx` → `NAV_GROUPS`; asserted by `frontend/src/nav.test.ts` |
+| Radix adoption | `grep '@radix-ui/' frontend/src` → 2 hits today |
+| hand-rolled dialogs | production `.tsx` → count of `role="dialog"` |
+| dropdown panels | production `.tsx` → count of `absolute top-/left-/right-/bottom-` |
+| native select / table | production `.tsx` → `<select` / `<table` |
+| inputs / labels / buttons | production `.tsx` → `<input` / `<label` / `<button` |
+| API call sites | production `.tsx` → `getJSON|postJSON|postAction` |
+| typed-union coverage | the literal paths in `frontend/src/app/api/client.ts` vs. every call site — **0 outside** |
+| god files | production `.tsx` → sorted by line count |
+| bundle | `git ls-files kernel/webui/dist` → 103 files; `Get-ChildItem … | Measure-Object Length -Sum` |
+
+Every number in §0 was produced by these commands against `main` at `3131e36e`. The two marked
+"not measured" in §8 are the ones **V2-0 must measure** before it changes anything.
+
+### 9.1 The contrast measurement, in full
+
+`.temp_files/console_contrast.py` converts each token's OKLCH to sRGB and applies the WCAG 2.x
+relative-luminance formula. The **light** theme's seven failures:
+
+| Pair | Measured | Needed | Verdict |
+|---|---|---|---|
+| `accent` on `background` | 4.07:1 | 4.5 | ❌ |
+| `accent` on `card` | 4.33:1 | 4.5 | ❌ |
+| `good` on `background` | 3.20:1 | 4.5 | ❌ |
+| `warn` on `background` | **2.55:1** | 4.5 | ❌ |
+| `bad` on `background` | 4.11:1 | 4.5 | ❌ |
+| `border` on `background` | 1.17:1 | 3.0 | ❌ |
+| `border` on `card` | 1.25:1 | 3.0 | ❌ |
+
+The **dark** theme's two failures are both `border` (1.25:1 and 1.13:1) — its text pairs all pass
+(`accent` 7.25:1, `good` 8.35:1, `warn` 9.56:1, `bad` 6.15:1).
+
+**What this means for V2, precisely.** The `border` failures are *not* defects: a 1.2:1 border is
+the intended "recede, don't compete" behaviour the current design documents ("borders recede; depth
+comes from elevation + glass"). WCAG 1.4.11 applies to borders that carry **meaning** (an input's
+boundary), not to decorative separators. **V2 therefore splits the token**: `--border-subtle` (decorative,
+no floor) and `--border-default` (meaningful, ≥3:1) — and the audit script measures the second one
+against the 3:1 floor. The **status-colour failures are real defects** and are fixed by darkening the
+light theme's `good`/`warn`/`bad`/`accent` to clear 4.5:1, which is a token change, not a layout
+change.
+
+**The script becomes a gate.** `console_contrast.py` moves into `frontend/src/` as
+`contrast.v2.test.ts` (G4) and runs in CI against the token file, in both themes, on every PR that
+touches the palette.
