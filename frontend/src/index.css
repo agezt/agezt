@@ -46,6 +46,80 @@
   --elev-1: 0 1px 2px oklch(0.45 0.03 260 / 0.06), 0 1px 1px oklch(0.45 0.03 260 / 0.04);
   --elev-2: 0 2px 4px -1px oklch(0.45 0.03 260 / 0.08), 0 6px 16px -5px oklch(0.45 0.03 260 / 0.08);
   --elev-3: 0 10px 28px -6px oklch(0.4 0.04 260 / 0.14), 0 2px 6px -1px oklch(0.4 0.04 260 / 0.08);
+
+  /* ── V2 TOKEN SCALE — tier 2 (semantic) and tier 3 (component slots) ──────
+     The flat list above (--background, --card, --panel, --muted, --border)
+     cannot say "surface-3" or "border-subtle", so every surface invents
+     `bg-panel` or `bg-card` and the elevation reads as noise. This tier says
+     what a component actually asks for.
+
+     ADDITIVE ON PURPOSE: the flat tokens above stay, because the old
+     components still use them and V2 is a strangler (docs/CONSOLE-V2-PLAN.md
+     §6). Each flat token is aliased to its semantic twin HERE, so there is one
+     value per idea and two names only until the surface migrates.
+
+     The values below are MEASURED, not guessed: src/tokens.test.ts asserts
+     every ink-on-surface pair clears WCAG AA (4.5:1) and every line token
+     clears the 3:1 floor that WCAG 1.4.11 asks of a border that carries
+     meaning. The audit is the same gamut-mapping code as src/contrast.test.ts
+     (CSS Color 4 chroma reduction, not channel clipping). */
+
+  /* Tier 2 — surfaces. canvas is the page, raised is a card, overlay is
+     anything that floats above the page (menu, dialog, popover), sunken is an
+     inset well, inset is the deepest step (code block, table stripe). */
+  --surface-canvas: oklch(0.978 0.004 260);
+  --surface-raised: oklch(0.995 0.002 260);
+  --surface-overlay: oklch(1 0 0);
+  --surface-sunken: oklch(0.955 0.005 260);
+  --surface-inset: oklch(0.93 0.006 260);
+
+  /* Tier 2 — ink. primary is what you read, secondary is a supporting line,
+     muted is metadata, inverted is text on a filled accent surface. */
+  --ink-primary: oklch(0.2 0.01 260);
+  --ink-secondary: oklch(0.42 0.012 260);
+  --ink-muted: oklch(0.5 0.012 260);
+  --ink-inverted: oklch(0.99 0.002 260);
+
+  /* Tier 2 — lines. Two families, because they answer different questions:
+     `subtle` and `default` are DECORATIVE separators — the console's M979
+     decision is "borders recede; depth comes from elevation + glass", and a
+     3:1 hairline would turn every row into a table (WCAG 1.4.11 governs
+     borders that carry MEANING, not separators). `control` and `strong` DO
+     carry meaning — a control that draws its own frame, and an emphasised
+     divider — so they are held to the 3:1 floor that WCAG 1.4.11 asks for.
+     src/tokens.test.ts asserts exactly that split. */
+  --line-subtle: oklch(0.945 0.004 260);
+  --line-default: oklch(0.925 0.004 260);
+  --line-control: oklch(0.62 0.012 260);
+  --line-strong: oklch(0.55 0.015 260);
+
+  /* Tier 2 — status. The same five tones the console already speaks
+     (lib/tone.ts), under names that say WHAT they are. */
+  --status-good: oklch(0.49 0.15 150);
+  --status-warn: oklch(0.51 0.14 80);
+  --status-bad: oklch(0.525 0.21 25);
+  --status-info: oklch(0.505 0.11 232);
+
+  /* The focus ring follows the operator's accent hue — the ring is the
+     console's "you are here", and it must not fight the product's colour.
+     It is a REFERENCE to --accent, not a copy: a copy would go stale the
+     day the accent's lightness moved. */
+  --focus-ring: var(--accent);
+
+  /* Tier 3 — component slots. The only tier a component may name directly,
+     and only the ones that genuinely differ per component. */
+  --control-height: 2.25rem;
+  --control-radius: 0.1875rem;
+  --row-height: 2.75rem;
+
+  /* Spacing — semantic, not numeric. A page gutter means the same thing on
+     every surface; `px-gutter` says that, `px-6` says a number. */
+  --space-gutter: 1.5rem;
+  --space-section: 2rem;
+  --space-block: 1rem;
+  --space-inline: 0.75rem;
+  --space-field-gap: 0.375rem;
+  --space-row-gap: 0.5rem;
 }
 
 .dark {
@@ -70,6 +144,31 @@
   --elev-1: 0 1px 2px oklch(0 0 0 / 0.35);
   --elev-2: 0 2px 6px -1px oklch(0 0 0 / 0.45), 0 8px 20px -6px oklch(0 0 0 / 0.4);
   --elev-3: 0 12px 32px -8px oklch(0 0 0 / 0.58), 0 3px 8px -2px oklch(0 0 0 / 0.45);
+
+  /* V2 tier 2 — the dark theme's semantic twins. Same NAMES as the light
+     theme, different values (plan §3.1 rule 2: no `bg-dark-panel`). */
+  --surface-canvas: oklch(0.16 0.028 265);
+  --surface-raised: oklch(0.215 0.03 265);
+  --surface-overlay: oklch(0.245 0.032 265);
+  --surface-sunken: oklch(0.195 0.028 265);
+  --surface-inset: oklch(0.13 0.026 265);
+
+  --ink-primary: oklch(0.93 0.012 265);
+  --ink-secondary: oklch(0.76 0.015 265);
+  --ink-muted: oklch(0.64 0.022 265);
+  --ink-inverted: oklch(0.16 0.028 265);
+
+  --line-subtle: oklch(0.225 0.026 265);
+  --line-default: oklch(0.26 0.028 265);
+  --line-control: oklch(0.52 0.02 265);
+  --line-strong: oklch(0.62 0.025 265);
+
+  --status-good: oklch(0.72 0.16 150);
+  --status-warn: oklch(0.78 0.15 80);
+  --status-bad: oklch(0.68 0.2 25);
+  --status-info: oklch(0.75 0.11 232);
+
+  --focus-ring: var(--accent);
 }
 
 @theme inline {
@@ -107,6 +206,45 @@
   --radius-xl: 0.25rem; /* 4px */
   --radius-2xl: 0.25rem; /* 4px */
   --radius-3xl: 0.25rem; /* 4px */
+
+  /* V2 tier 2 → Tailwind utilities. The utility names are deliberately NOT
+     the CSS variable names: `--text-primary` would give `text-text-primary`
+     and `--border-subtle` would give `border-border-subtle`. The two families
+     that collide with a utility prefix are exposed as `ink` and `line`, so a
+     component writes `text-ink-primary` and `border-line-default` and reads
+     like English. The CSS variable keeps the plan's name; the utility is a
+     namespace, not a second name for the idea. */
+  --color-surface-canvas: var(--surface-canvas);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-overlay: var(--surface-overlay);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-surface-inset: var(--surface-inset);
+  --color-ink-primary: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-inverted: var(--ink-inverted);
+  --color-line-subtle: var(--line-subtle);
+  --color-line-default: var(--line-default);
+  --color-line-control: var(--line-control);
+  --color-line-strong: var(--line-strong);
+  --color-status-good: var(--status-good);
+  --color-status-warn: var(--status-warn);
+  --color-status-bad: var(--status-bad);
+  --color-status-info: var(--status-info);
+  --color-focus-ring: var(--focus-ring);
+
+  /* V2 tier 3 → utilities. `h-control`, `rounded-control`, `row-height`. */
+  --height-control: var(--control-height);
+  --height-row: var(--row-height);
+  --radius-control: var(--control-radius);
+
+  /* V2 spacing → utilities. `px-gutter`, `gap-field-gap`, `py-section`. */
+  --spacing-gutter: var(--space-gutter);
+  --spacing-section: var(--space-section);
+  --spacing-block: var(--space-block);
+  --spacing-inline: var(--space-inline);
+  --spacing-field-gap: var(--space-field-gap);
+  --spacing-row-gap: var(--space-row-gap);
 }
 
 * {

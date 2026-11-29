@@ -9,6 +9,13 @@ All facts below were read from the working tree on 2026-10-02.
 > inventory that replaces the hand-rolled ones, the new information architecture, and the slice
 > order. It replaces the browser's substrate, **not** this document's subject: the daemon, the
 > contract, the typed client and the 36 view ids all stay.
+>
+> **Its first slice has landed** — V2-1 (the token scale and the primitive layer, both
+> **additive**): 27 semantic tokens in both themes, the Radix primitives under
+> `frontend/src/components/ui/v2/`, and the two gates that hold them,
+> `src/ds.v2.test.ts` and `src/tokens.v2.test.ts`. **0 views changed and 0 shell
+> changed**; the surfaces migrate one at a time (V2-3a..h). Evidence:
+> [370-v2-1b-…-evidence.md](370-v2-1b-the-token-scale-and-the-primitive-layer-evidence.md).
 
 ---
 

@@ -153,6 +153,29 @@ V2 uses a **three-tier scale**, all OKLCH, all theme-aware:
 --control-height   --control-radius   --row-height
 ```
 
+**SHIPPED (V2-1b).** Tier 2, tier 3 and the semantic spacing scale are **in the
+tree** (`frontend/src/index.css`), in both themes, with every colour mapped into
+`@theme inline`. Two things changed against the sketch above, and both are
+recorded rather than quietly applied:
+
+1. **The two families that collide with a Tailwind utility prefix are renamed.**
+   `--text-primary` would give `text-text-primary` and `--border-subtle` would give
+   `border-border-subtle`. The shipped names are **`--ink-primary`** and
+   **`--line-subtle`** — the utility prefix is a namespace, not a second name for
+   the idea. Every other tier-2 name is as written above.
+2. **The line family is split in two**, because WCAG 1.4.11 governs borders that
+   carry *meaning*, not separators. `--line-subtle` and `--line-default` are
+   decorative and are deliberately recessive (M979); `--line-control` (the frame a
+   control draws around itself) and `--line-strong` are meaningful and are held to
+   **3:1**.
+
+Tier 1 (the ramps) has **not** landed yet: nothing consumes a ramp today, and a
+ramp with no consumer is dead weight in a stylesheet. It arrives with **V2-2**,
+when the shell is the first thing that would use it.
+
+The evidence is in
+[../architecture/370-v2-1b-the-token-scale-and-the-primitive-layer-evidence.md](../architecture/370-v2-1b-the-token-scale-and-the-primitive-layer-evidence.md).
+
 **Rules the token layer must obey:**
 
 1. **A component never names a tier-1 token.** `bg-accent-6` in a component is a defect; the
@@ -210,6 +233,17 @@ opinion about how a product should look.
 `tailwindcss 4.3.5` (repo has 4.3.3), `@radix-ui/react-dialog 1.3.1`, `react-select 2.4.1`,
 `react-dropdown-menu 2.2.1`, `react-switch 1.4.1`, `react-popover 1.3.1`. All are additive
 dependency changes with no peer conflict; `npm ls` must stay clean.
+
+**SHIPPED (V2-1b).** Twelve Radix packages are installed and **14** in total (the
+two that were already there). The primitive layer is five files, **858** lines, in
+`frontend/src/components/ui/v2/`: `dialog.tsx`, `dropdown-menu.tsx`, `select.tsx`,
+`controls.tsx` (popover, switch, checkbox, radio group, toggle group, accordion,
+label, separator, visually hidden) and `field.tsx` (the field contract).
+
+The rows above that are **not** in the list — Combobox, Scroll area, Slider,
+Progress, Avatar and Toast — are **not installed**. Nothing in V2-1 imports them,
+and a dependency no file imports is weight, not inventory. Each lands with the
+surface that needs it (Combobox with V2-3a's pickers, Toast with V2-2's toaster).
 
 ### 3.3 The product-level primitives (built on Radix)
 
@@ -301,9 +335,9 @@ a listed item that no longer happens also fails (a stale allowance is a lie abou
 | Gate | File | What it holds |
 |---|---|---|
 | **G1 — boundaries** | `src/boundaries.test.ts` | keep as-is (feature↛feature, shared↛feature, empty ledger) **+ a new rule: a `features/` module may not import another module's private files** |
-| **G2 — primitive discipline** | `src/ds.v2.test.ts` *(new)* | a component may not hand-roll a `role="dialog"`, `role="menu"`, `role="listbox"` or `role="switch"`; it must use the primitive. A `role="dialog"` outside `components/ui/` **fails** |
-| **G3 — token discipline** | `src/tokens.v2.test.ts` *(new)* | no component names a tier-1 token (`--neutral-*`, `--accent-1..12`, `--green-*`…); no raw `oklch()`/`#hex` in a `.tsx` outside `index.css` |
-| **G4 — contrast** | `src/contrast.v2.test.ts` *(new)* | every `--text-*` on `--surface-*` pairing clears WCAG AA 4.5:1 in **both** themes; `--border-default` clears 3:1. The test computes it from the token file — the algorithm is already written in `.temp_files/console_contrast.py` |
+| **G2 — primitive discipline** | `src/ds.v2.test.ts` *(new, V2-1b)* | a component may not hand-roll a `role="dialog"`; it must use the primitive. A `role="dialog"` outside `components/ui/` **fails**. The native `<select>` count is capped at its measured 7. **Ships in two parts:** the `role="menu"` / `role="listbox"` / `role="switch"` teeth come with V2-3, when the surfaces that own them migrate — a tooth that fires on 30 files is a tooth that fires every day, and a gate must be able to be quiet |
+| **G3 — token discipline** | `src/tokens.v2.test.ts` *(new, V2-1b)* | every semantic token exists in **both** themes under the same name; every colour token is mapped in `@theme inline`; the V2 layer names no legacy flat colour; no raw `oklch()`/`#hex` outside `index.css` (ledger: 18 + 12 literals in 3 files). **Ships with G4 in one file** — a token's existence and a token's legibility are one question |
+| **G4 — contrast** | `src/tokens.v2.test.ts` *(new, V2-1b)* | every `--ink-*` and `--status-*` on every `--surface-*` pairing clears WCAG AA 4.5:1 in **both** themes; `--line-control` and `--line-strong` clear 3:1, and `--line-subtle`/`--line-default` stay recessive. The test computes it from the token file with the CSS Color 4 gamut mapping already written in `.temp_files/console_contrast.py` — **86 measured pairs** |
 | **G5 — form discipline** | `src/forms.v2.test.ts` *(new)* | every `<input>`/`<select>`/`<textarea>` in a `features/` file is inside a `<Field>` and has a paired label |
 | **G6 — table discipline** | `src/tables.v2.test.ts` *(new)* | no native `<table>` outside `components/ui/DataTable.tsx` |
 | **G7 — nav law** | `src/nav.test.ts` | keep: 8 sections in order, ≤6 rows per section, every view assigned exactly once |
@@ -324,7 +358,7 @@ goes in the evidence document).
 | Slice | Content | Risk | Reversible by |
 |---|---|---|---|
 | **V2-0** | this plan + the shell skeleton + the primitive contract (a document and a skeleton, no behaviour change) | none | delete the branch |
-| **V2-1** | the token scale + the primitive layer. **Additive only** — every new primitive is added beside the old one; 0 views change | none | delete the added files |
+| **V2-1** | the token scale + the primitive layer. **Additive only** — every new primitive is added beside the old one; 0 views change. **SHIPPED** (V2-1a: the contrast fix; V2-1b: the token scale + the primitive layer + gates G2/G3/G4) | none | delete the added files |
 | **V2-2** | the new shell behind a flag (`?v2=1`); the old shell still serves by default | low | drop the flag |
 | **V2-3a** | **Talk** — Chat (peek + full), Jarvis, Voice mode | medium — the busiest surface | flag off |
 | **V2-3b** | **Observe** — Monitor, Runs, **Timeline** | medium — the live data path | flag off |
@@ -349,12 +383,12 @@ code. By then V2-3a..h will have shown what the new code costs and whether it ea
 
 | # | Decision | Recommendation | Decided when |
 |---|---|---|---|
-| **O1** | Does the shell ship **dark-first** or **light-first**? | dark-first (today's default) — the cockpit is the product's face | V2-1 |
+| **O1** | Does the shell ship **dark-first** or **light-first**? | **DECIDED: dark-first** (today's default) — the cockpit is the product's face. Both themes are held to the same gate either way | V2-1 ✅ |
 | **O2** | Does the **command palette search entities** (runs, agents, channels) or only views and actions? | entities — it is the single biggest usability win in the whole redesign and it fixes D4 | V2-2 |
 | **O3** | Is the **floating chat peek** a docked bottom-right panel or a centred overlay? | docked bottom-right; it must not cover the content the operator is reading | V2-3a |
 | **O4** | Does the **Timeline** view replace the Live Stream, or sit beside it? | beside it — the Live Stream is the raw diagnostic and stays raw | V2-3b |
 | **O5** | Is the **`timeline` view id** a good permanent address, or should it be `activity`? (`activity` was retired in 2026-10-01 and is aliased to `runs`) | `timeline` — a fresh id for a fresh surface, so the retired `activity` keeps its meaning | V2-3b |
-| **O6** | Do the **7 native `<select>`s** become Radix Select, or a `Field`-wrapped native select? | Radix Select — a native select cannot show a validation message next to it | V2-1 |
+| **O6** | Do the **7 native `<select>`s** become Radix Select, or a `Field`-wrapped native select? | **DECIDED: Radix Select** — a native select cannot show a validation message next to it. `components/ui/v2/select.tsx` ships it; the 7 call sites migrate in V2-3 | V2-1 ✅ |
 | **O7** | Is the bundle still **committed to git**? | **yes** — `go:embed` needs it and CI proves it in sync. D7 is a cost, not a defect to fix | never (unless the deploy pipeline changes) |
 
 ---
