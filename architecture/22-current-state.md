@@ -1,8 +1,8 @@
 # 22 — Current State (measured, 2026-11-29)
 
 > **What this document is:** the answer to *"where does AGEZT stand?"*, written against the
-> **tree as it is on 2026-11-29** — `main` at `e92710e2` (the merge of the W5.47 slice) plus the
-> **W5.48** hardening slice described in [§8](#8-the-hardening-batch-now-slice-w548).
+> **tree as it is on 2026-11-29** — `main` at `71c59032` (the merge of the **W5.48** slice,
+> PR #1033), which is the tree described in [§8](#8-the-hardening-batch-slice-w548).
 >
 > **What it is not:** a plan. The plan is [21-migration-roadmap.md](21-migration-roadmap.md); the
 > *intent* is [20-target-architecture.md](20-target-architecture.md); the per-slice handoff is
@@ -296,7 +296,7 @@ program's remaining cost is **path and ownership**, not behaviour.
 
 ---
 
-## 8. The hardening batch (now slice W5.48)
+## 8. The hardening batch (slice W5.48)
 
 The five fixes that were sitting uncommitted in the tree were landed as
 **W5.48** with an evidence document of their own
@@ -319,6 +319,16 @@ was rewritten to isolate the branch.
 The `security-report/sc-auth-session-client-results.md` and
 `security-report/sc-injection-results.md` deletions (point-in-time reports) are
 part of the same commit.
+
+**Delivery.** The slice was published through **PR #1033** at
+`43511eb306afebed221bb2f638b8e9defc1d673b` after all **24** exact-head CI jobs
+succeeded (run `46253166022`), and merged as
+`71c59032accb82a39e58b3918510b6796adcc1d4`. The **merge tree equals the tested
+head** — both are the tree `a504511eb155e681c2a30fde5db809f3207cacbc` — so the
+measurements in this document describe the tree that is now on `main`. The PR
+arrived on the transport branch `arch/w2-dispatch`, which is now at the merge
+commit and ready for the next slice; the slice's own branch
+(`arch/w548-hardening`) was deleted after the merge.
 
 ---
 

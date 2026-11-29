@@ -81,6 +81,30 @@ to wire a critic that would say `PASS`, and to assert the critic was asked
 **zero** times. A mutation that survives is not a passing test — it is a hole
 in the test.
 
+### Delivery and checkout
+
+- W5.48 (the hardening batch) is delivered through **PR #1033** at
+  `43511eb306afebed221bb2f638b8e9defc1d673b` after **all 24** exact-head CI
+  jobs succeeded (run `46253166022`). The merge commit is
+  `71c59032accb82a39e58b3918510b6796adcc1d4`; the **merge tree equals the
+  tested head** — both are the tree `a504511eb155e681c2a30fde5db809f3207cacbc`
+  — and local `main` fast-forwarded to it.
+- The PR was published from the **transport branch** `arch/w2-dispatch`
+  (`git push origin HEAD:arch/w2-dispatch`), which is now at the merge commit
+  and ready to carry the next slice. The slice's own branch
+  (`arch/w548-hardening`) was pushed alongside it and deleted after the merge;
+  every merge in this repository arrives through `arch/w2-dispatch`.
+- **The frontend's own suite is red on this machine and is not a slice
+  defect.** Node 26's experimental `localStorage` is unavailable without
+  `--localstorage-file`, so every test whose `beforeEach` calls
+  `localStorage.clear()` throws. Running the suite with
+  `NODE_OPTIONS=--localstorage-file=…` takes it from **69 failed / 1,387
+  passed** to **1 failed / 1,455 passed**; the one remaining failure is Node's
+  file-backed `localStorage` semantics. CI's own `frontend-test` job is
+  **green**, which is the proof that the redness is environmental: W5.48
+  changes **no frontend file** (`git diff e92710e2..43511eb3 -- frontend/` is
+  empty), and the same redness was already recorded here at the W5.1 slice.
+
 ### What the next slice should do
 
 The next slice is unchanged: **the families that still write their own
