@@ -45,6 +45,11 @@
     "src/components/ui/v2/dialog.tsx",
     "src/components/ui/v2/dropdown-menu.tsx",
     "src/components/ui/v2/field.tsx",
-    "src/components/ui/v2/select.tsx"
+    "src/components/ui/v2/page.tsx",
+    "src/components/ui/v2/select.tsx",
+    "src/components/ui/v2/tabs.tsx",
+    "src/components/v2/command-palette.tsx",
+    "src/components/v2/nav.tsx",
+    "src/components/v2/shell.tsx"
   ]
 }

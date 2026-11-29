@@ -120,6 +120,19 @@
   --space-inline: 0.75rem;
   --space-field-gap: 0.375rem;
   --space-row-gap: 0.5rem;
+
+  /* Section hues — the eight nav sections each carry their own colour (M979),
+     so the rail reads as a map rather than one grey list. They live HERE, as
+     tokens, because a hue computed in JavaScript is a colour no theme can
+     change and no gate can check (the V2 plan §3.1 rule 6). */
+  --section-talk-hue: 255;
+  --section-observe-hue: 150;
+  --section-automate-hue: 55;
+  --section-govern-hue: 25;
+  --section-fleet-hue: 290;
+  --section-knowledge-hue: 195;
+  --section-connect-hue: 215;
+  --section-admin-hue: 230;
 }
 
 .dark {
@@ -391,6 +404,23 @@ body {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+/* Section hue binding — one class per nav section. The rail and the item list
+   ask for "this section's colour" by name; the hue itself stays a token, so a
+   component never names a raw colour (V2 plan §3.1 rule 6). */
+.section-talk { --section-hue: var(--section-talk-hue); }
+.section-observe { --section-hue: var(--section-observe-hue); }
+.section-automate { --section-hue: var(--section-automate-hue); }
+.section-govern { --section-hue: var(--section-govern-hue); }
+.section-fleet { --section-hue: var(--section-fleet-hue); }
+.section-knowledge { --section-hue: var(--section-knowledge-hue); }
+.section-connect { --section-hue: var(--section-connect-hue); }
+.section-admin { --section-hue: var(--section-admin-hue); }
+
+/* The section's own tint, for an icon or a label that carries it. */
+.section-tint {
+  color: oklch(0.6 0.14 var(--section-hue, 255));
 }
 
 /* A soft accent glow for live / running elements. */

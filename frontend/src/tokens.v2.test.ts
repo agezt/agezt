@@ -231,8 +231,17 @@ const DECORATIVE_LINES = ["line-subtle", "line-default"] as const;
 const AA_TEXT = 4.5;
 const AA_NONTEXT = 3.0;
 
-/** The V2 primitive layer — the files that must speak the new vocabulary. */
-const V2_LAYER = join(SRC, "components", "ui", "v2");
+/**
+ * The V2 layers — the files that must speak the new vocabulary.
+ *
+ * Two of them: `components/ui/v2/` is the primitive layer (the Radix skins),
+ * and `components/v2/` is the shell — the AppShell, the navigation and the
+ * command palette that sit on top of them.
+ */
+const V2_LAYERS = [
+  join(SRC, "components", "ui", "v2"),
+  join(SRC, "components", "v2"),
+];
 
 describe("the V2 token scale", () => {
   it("reads both themes out of index.css", () => {
@@ -360,25 +369,29 @@ describe("the V2 token scale", () => {
     expect(problems, problems.join("\n")).toEqual([]);
   });
 
-  it("speaks only the new vocabulary in the V2 primitive layer", () => {
+  it("speaks only the new vocabulary in the V2 layers", () => {
     // A gate that walks an empty directory passes vacuously — assert the
-    // layer it is guarding actually exists.
-    expect(readdirSync(V2_LAYER).filter((f) => f.endsWith(".tsx")).length).toBeGreaterThan(0);
+    // layers it is guarding actually exist.
+    for (const layer of V2_LAYERS) {
+      expect(readdirSync(layer).filter((f) => f.endsWith(".tsx")).length).toBeGreaterThan(0);
+    }
   });
 });
 
-describe("the V2 primitive layer speaks only the new vocabulary", () => {
+describe("the V2 layers speak only the new vocabulary", () => {
   it("names no legacy flat colour", () => {
     // The old tokens stay — the strangler moves surfaces one at a time. But
-    // a NEW component must not start a third vocabulary: the V2 layer names
+    // a NEW component must not start a third vocabulary: the V2 layers name
     // no legacy flat colour.
     const problems: string[] = [];
     for (const name of LEGACY_COLOURS) {
       const re = new RegExp(`\\b(${PREFIXES.join("|")})-${name}\\b`);
-      for (const file of readdirSync(V2_LAYER)) {
-        if (!file.endsWith(".tsx")) continue;
-        const src = readFileSync(join(V2_LAYER, file), "utf8");
-        if (re.test(src)) problems.push(`${file}: uses a legacy flat colour (${name})`);
+      for (const layer of V2_LAYERS) {
+        for (const file of readdirSync(layer)) {
+          if (!file.endsWith(".tsx")) continue;
+          const src = readFileSync(join(layer, file), "utf8");
+          if (re.test(src)) problems.push(`${file}: uses a legacy flat colour (${name})`);
+        }
       }
     }
     expect(problems, problems.join("\n")).toEqual([]);
@@ -410,11 +423,25 @@ describe("no raw colour literal outside the token file", () => {
 
   const literal = /oklch\(|#[0-9a-fA-F]{3,8}\b/g;
 
+  /**
+   * The source with its comments blanked out.
+   *
+   * The same rule as the primitive gate: a file that MENTIONS a colour in
+   * prose has not put a colour in the code, and a gate that counts prose is a
+   * gate that rots the first time someone writes a comment about `oklch()`.
+   */
+  function codeOnly(src: string): string {
+    const noBlocks = src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
+    return noBlocks.replace(/(^|[^:])\/\/.*$/gm, "$1");
+  }
+
+  const countLiterals = (src: string) => (codeOnly(src).match(literal) ?? []).length;
+
   it("does not add a raw colour literal", () => {
     const problems: string[] = [];
     for (const path of walk(SRC)) {
       const r = relative(SRC, path).replace(/\\/g, "/");
-      const n = (readFileSync(path, "utf8").match(literal) ?? []).length;
+      const n = countLiterals(readFileSync(path, "utf8"));
       if (n === 0) continue;
       const allowed = LEDGER[r];
       if (allowed === undefined) {
@@ -434,7 +461,7 @@ describe("no raw colour literal outside the token file", () => {
       const path = join(SRC, file);
       let found = 0;
       try {
-        found = (readFileSync(path, "utf8").match(literal) ?? []).length;
+        found = countLiterals(readFileSync(path, "utf8"));
       } catch {
         stale.push(`${file}: on the ledger but the file does not exist`);
         continue;

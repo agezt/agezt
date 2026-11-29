@@ -28,6 +28,13 @@ import { downloadText } from "@/app/export";
 import { ConsoleName } from "@/components/ConsoleName";
 import { anyCredentialed, type SetupCatalog } from "@/features/setup/lib/setup";
 import { SectionNav, Header, ViewTabs } from "@/components/AppNav";
+// The V2 shell — the redesigned frame, behind the `?v2=1` flag. The old shell
+// below keeps serving by default; the flag is the only difference between
+// them (docs/CONSOLE-V2-PLAN.md §6).
+import { v2Enabled } from "@/lib/v2flag";
+import { AppShell } from "@/components/v2/shell";
+import { CommandPalette as CommandPaletteV2 } from "@/components/v2/command-palette";
+import { LoadingState } from "@/components/ui/v2/page";
 import {
   NAV,
   NAV_GROUPS,
@@ -43,6 +50,10 @@ import {
 
 export default function App() {
   const [active, setActiveRaw] = useState(viewFromHash);
+  // The V2 shell is opt-in through `?v2=1`. The flag is a QUERY parameter, not
+  // a hash: the hash is the address of a view and must keep meaning the same
+  // thing in both shells.
+  const [v2] = useState(() => v2Enabled(location.search));
   const [hashKey, setHashKey] = useState(() => location.hash);
   // The agent currently addressed by `#agent/<slug>` (M960), or null on a normal
   // view. When set, the main area renders the full-page AgentPage instead of the
@@ -81,8 +92,12 @@ export default function App() {
   const navDrawerRef = useRef<HTMLDivElement>(null);
   // Make the drawer a real modal (it claims aria-modal): move focus in, trap Tab,
   // lock background scroll, and restore focus to the opener on close.
+  //
+  // This is the OLD shell's drawer. The V2 shell draws its drawer with Radix,
+  // which ships the focus trap, the scroll lock and the focus restore — so
+  // this hand-rolled modal is not run when the V2 shell is on.
   useEffect(() => {
-    if (!navDrawerOpen) return;
+    if (!navDrawerOpen || v2) return;
     const prevFocused = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -435,10 +450,47 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ui, newChat, recentRuns, paletteAgents]);
 
+  // The view body — the shell owns the frame, the app owns the view. It is the
+  // same element in both shells, so the `data-view-root` marker the e2e suite
+  // asserts against means the same thing in either.
+  //
+  // The keyed remount makes each view fade + rise in on navigation, and the
+  // `#agent/<slug>` detail route (M960) takes over the main area.
+  const viewBody = (
+    <div
+      key={incidentId ? `incident/${incidentId}` : agentSlug ? `agent/${agentSlug}` : hashKey || active}
+      data-view-root
+      data-view={incidentId ? "incident" : agentSlug ? "agent" : active}
+      className="view-enter min-h-0 flex-1"
+    >
+      <Suspense
+        fallback={
+          v2 ? (
+            <LoadingState label={incidentId ? "Incident" : agentSlug ? "Agent" : current.label} />
+          ) : (
+            <RouteLoading label={incidentId ? "Incident" : agentSlug ? "Agent" : current.label} />
+          )
+        }
+      >
+        {incidentId ? (
+          <IncidentPage incidentId={incidentId} onNavigate={setActive} />
+        ) : agentSlug ? (
+          <AgentPage slug={agentSlug} onNavigate={setActive} />
+        ) : (
+          <View />
+        )}
+      </Suspense>
+    </div>
+  );
+
   return (
     <TooltipProvider delayDuration={200}>
     <div className="flex h-full flex-col relative">
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={commands} />
+      {v2 ? (
+        <CommandPaletteV2 open={paletteOpen} onClose={() => setPaletteOpen(false)} items={commands} />
+      ) : (
+        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={commands} />
+      )}
       <HelpDrawer
         open={helpOpen}
         viewId={agentSlug ? "agent" : active}
@@ -497,6 +549,28 @@ export default function App() {
         controlledOpen={miniChatOpen}
         onOpenChange={setMiniChatOpen}
       />
+      {v2 ? (
+        <AppShell
+          active={active}
+          onSelect={setActive}
+          navSection={navSection}
+          onNavSectionChange={setNavSection}
+          connected={connected}
+          chatActive={miniChatOpen}
+          activeRunCount={activeRunCount}
+          unseenAlerts={unseenAlerts}
+          inspectorOpen={inspectorOpen}
+          activeLlmCount={activeLlmCount}
+          build={build}
+          onOpenChat={() => setMiniChatOpen(true)}
+          onOpenPalette={() => setPaletteOpen(true)}
+          onOpenHelp={() => setHelpOpen(true)}
+          onToggleInspector={() => setInspectorOpen((v) => !v)}
+        >
+          {viewBody}
+        </AppShell>
+      ) : (
+        <>
       <Header
         connected={connected}
         chatActive={miniChatOpen}
@@ -530,38 +604,20 @@ export default function App() {
           />
         </nav>
         <main className="flex min-h-0 flex-1 flex-col overflow-auto p-3 pb-7 sm:p-4 sm:pb-7">
-          {/* Keyed remount so each view fades + rises in on navigation. The
-              `#agent/<slug>` detail route (M960) takes over the main area. */}
           {/* Row tabs (2026-09 IA): sibling views folded into one destination.
               Rendered outside the keyed container so switching facets doesn't
               re-animate the strip itself. */}
           {!incidentId && !agentSlug && <ViewTabs active={active} onSelect={setActive} />}
-          {/* data-view-root marks the VIEW BODY, excluding the tab strip above
-              it. e2e/views.spec.ts asserts against this element: once tabs share
-              <main>, "main is non-empty" would pass even for a blank view — the
-              exact regression that spec exists to catch. */}
-          <div
-            key={incidentId ? `incident/${incidentId}` : agentSlug ? `agent/${agentSlug}` : hashKey || active}
-            data-view-root
-            data-view={incidentId ? "incident" : agentSlug ? "agent" : active}
-            className="view-enter min-h-0 flex-1"
-          >
-            <Suspense fallback={<RouteLoading label={incidentId ? "Incident" : agentSlug ? "Agent" : current.label} />}>
-              {incidentId ? (
-                <IncidentPage incidentId={incidentId} onNavigate={setActive} />
-              ) : agentSlug ? (
-                <AgentPage slug={agentSlug} onNavigate={setActive} />
-              ) : (
-                <View />
-              )}
-            </Suspense>
-          </div>
+          {viewBody}
         </main>
       </div>
+        </>
+      )}
     </div>
     {/* Mobile nav drawer (below lg): slides in from the left over a fading
-        overlay; tapping a view navigates and closes it. */}
-    {navDrawerOpen && (
+        overlay; tapping a view navigates and closes it. The V2 shell draws its
+        own drawer with Radix, so this one belongs to the old shell only. */}
+    {!v2 && navDrawerOpen && (
       <div className="fixed inset-0 z-[120] lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
         <div className="modal-overlay absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={() => setNavDrawerOpen(false)} />
         <div ref={navDrawerRef} className="nav-drawer-in absolute inset-y-0 left-0 flex max-w-[85vw] flex-col border-r border-border bg-background shadow-2xl shadow-black/40">
@@ -592,7 +648,7 @@ export default function App() {
         </div>
       </div>
     )}
-    {inspectorOpen ? (
+    {!v2 && (inspectorOpen ? (
       <div className="absolute bottom-0 left-0 right-0 z-40 flex flex-col">
         <Inspector open onClose={() => setInspectorOpen(false)} />
       </div>
@@ -600,7 +656,7 @@ export default function App() {
       <div className="absolute bottom-0 left-0 right-0 z-40">
         <InspectorClosedBar onOpen={() => setInspectorOpen(true)} activeLlmCount={activeLlmCount} />
       </div>
-    )}
+    ))}
     </TooltipProvider>
   );
 }

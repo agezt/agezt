@@ -35,6 +35,7 @@ import type {
   CatalogListResponseProvidersItem,
   CatalogListResponseProvidersItemModelsItem,
   ChannelListResponseChannelsItem,
+  ChatSuggestionsResponseSuggestionsItem,
   ConfigSchemaResponseSectionsItem,
   CouncilAskResponse,
   CouncilAskResponseOpinionsItem,
@@ -54,6 +55,7 @@ import type {
   WorkflowTemplatesResponseTemplatesItem,
 } from "@/app/api/types.generated";
 import type { DelegationData } from "@/components/DelegationGraph";
+import type { TabItem } from "@/components/ui/v2/tabs";
 import type {
   LiveRun,
   PayloadIntent,
@@ -472,6 +474,16 @@ type _pin_ChatTool = Expect<
     FieldsComparable<
       Pick<ToolLogResponseInvocationsItem, "tool" | "error" | "input" | "output">,
       Pick<ChatTool, "tool" | "error" | "input" | "output">
+    >
+  >
+>;
+
+// @pin components/ui/v2/tabs.tsx:TabItem | ChatSuggestionsResponseSuggestionsItem | pinned= | own=id,label,icon
+type _pin_TabItem = Expect<
+  AllTrue<
+    FieldsComparable<
+      Pick<ChatSuggestionsResponseSuggestionsItem, never>,
+      Pick<TabItem, never>
     >
   >
 >;
