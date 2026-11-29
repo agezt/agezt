@@ -112,7 +112,9 @@ func (c *autoRepairCoordinator) dispatch(ctx context.Context, ports Ports, src a
 		res roster.RepairResult
 		err error
 	)
-	if cand.RoutingRollbackTaskType != "" && len(cand.RoutingRollbackToChain) > 0 {
+	if src == nil {
+		err = errors.New("self-repair requires an active repair source")
+	} else if cand.RoutingRollbackTaskType != "" && len(cand.RoutingRollbackToChain) > 0 {
 		rb, ok := src.(autoRepairRoutingRollbacker)
 		if !ok {
 			err = fmt.Errorf("routing rollback is not supported by the active repair source")

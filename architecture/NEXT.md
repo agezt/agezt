@@ -1,5 +1,94 @@
 # NEXT — handoff for the next coding agent
 
+> **Read [22-current-state.md](22-current-state.md) first.** It is the measured state of the tree
+> (2026-11-29): every gate green, both ratchets at zero, the scorecard with a met / not-met
+> verdict per row, and the open work in order. This file is the per-slice handoff; that file is
+> the map.
+>
+> **The tree is clean.** The hardening batch that was sitting uncommitted has landed as
+> **W5.48** — see its checkpoint below.
+
+## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
+
+Five defects from a security-and-correctness pass sat uncommitted and
+unreviewed in the tree. **This slice lands them**, each with a test that is
+shown red against the old code.
+
+### What was on the tree
+
+- **The conductor's verifier failed open.** When the **verifier model itself**
+  was unreachable, `conductorCritique` returned `("pass", "verifier
+  unavailable: …")` — so an answer **nobody verified** was recorded as
+  verified. The comment above it said *"don't block the run on the critic's
+  own outage"*; the consequence was not that the run continued, it was that
+  the outage **passed** the answer. It now **fails closed**.
+- **A clean execution skipped the critic.** The runnable-code branch set
+  `verdict = "pass"` with the reason *"code ran cleanly"* and **never asked
+  the verifier model**, while the LLM path (no runnable code) always asked it.
+  The code branch was meant to **supplement** the critic, not replace it; it
+  is now followed by the critique.
+- **A code execution that never ran was recorded as a clean one.**
+  `ran == false` — the executor was never entered — fell through the switch
+  into the default and was recorded as `ex.OK = true`. It now fails with
+  *"code execution was denied or did not run"*.
+- **The self-repair coordinator swallowed its own escalation.** A **nil**
+  repair source was called anyway (`src.RepairAgent(...)` on a nil interface →
+  panic). The panic firewall contained it — but the firewall unwound **straight
+  past the escalation**, so the agent that could not be repaired was never
+  escalated to the mailbox. A nil source is now refused with a readable error
+  that flows through the ordinary escalation path.
+- **A retired agent was reported as paused.** A profile that was both retired
+  and disabled answered *"is paused"*; retired is the stronger statement, so
+  the retired check now comes first.
+- **The workboard's retry dropped the caller's context.** The retry was
+  started from a fresh `context.Background()`, so the caller's cancellation,
+  its deadline and its context values were dropped. **This one is latent in
+  the shipped path** — the one production caller passes `context.Background()`
+  too, so nothing changes today — and the test pins the **mechanism** so the
+  trap cannot come back.
+- **The per-query result count was uncapped.** Three of the research pass's
+  four knobs had a ceiling; `ResultsPerQuery` — the per-sub-question search
+  `limit` inside the fan-out — did not, so the results requested were
+  `sub-questions × ResultsPerQuery` with one factor unbounded. The ceiling is
+  **twenty**, matching `MaxSources`'s own.
+
+### What the measurement said
+
+| | before | after |
+|---|---|---|
+| workboard retry: a fresh root context | **1** | **0** |
+| self-repair: a nil repair source refused before use | **0** | **1** |
+| wake skip reason: the retired check written first | **0** | **1** |
+| conductor: fail-closed outcomes (of 3) | **0** | **3** |
+| research: knobs carrying a ceiling (of 4) | **3** | **4** |
+
+The daemon's behaviour did not otherwise change: no operation's shape moved,
+the contract still holds **140** request rows, the published document was not
+regenerated (**0 changed paths**), and both ratchets are still at **zero**.
+
+### The evidence
+
+`architecture/368-w548-the-hardening-batch-closes-five-correctness-holes-evidence.md`
+— the five findings, what each one now does, the measurement, and the **seven**
+reverted mutations.
+
+**The first mutation run caught only six.** The seventh — the `!ran` branch —
+**escaped**, because the fail-closed critique was **masking** it: with no
+critic wired, the missing branch fell through to the default, the default
+called the critic, the critic found no provider and failed closed, and the
+verdict was `"fail"` for a completely different reason. The test was rewritten
+to wire a critic that would say `PASS`, and to assert the critic was asked
+**zero** times. A mutation that survives is not a passing test — it is a hole
+in the test.
+
+### What the next slice should do
+
+The next slice is unchanged: **the families that still write their own
+schemas** — the app layer still carries **60** hand-written input schemas.
+The wider remaining work is enumerated under
+[the W5.47 checkpoint](#the-wider-remaining-work-measured-2026-11-29) and, in
+full, in [22-current-state.md](22-current-state.md).
+
 ## Current checkpoint — W5.47 the channel family has one request row per operation, 2026-11-28
 
 The W0–W5 objective remains open. W5.8–W5.15 gave the **browser**, the
@@ -76,7 +165,11 @@ rows are the remaining work.
 
 - **The app layer still carries 60 hand-written input schemas.** The biggest
   families left are the **audit** (5), the **tools** (5), the **approvals** (4),
-  the **system** (4), and thirty more families of one to three.
+  the **system** (4), and **twenty-six** further packages of one to three.
+  *(Re-measured 2026-11-29 against the working tree: 60 schemas across 39
+  files in 30 packages. The earlier note said "thirty more families of one to
+  three"; the measured number is **26** — thirty is the count of packages
+  holding at least one schema, including the four named above.)*
 - **Those families read their fields loosely** — `any` and `json.RawMessage`
   fields with hand-written readers that tolerate what the door would refuse.
   Their rows need the same **reading rules** the roster's counts and lists
@@ -86,6 +179,53 @@ rows are the remaining work.
 - **The console's route policy answers a wrong verb in plain text**
   ("method not allowed"), not with the envelope — a second refusal shape on the
   wire.
+
+### The wider remaining work, measured 2026-11-29
+
+The slice above is the next **W5** slice, not the end of the program. The
+structural gaps that are left, measured — the full list with its commands is in
+[22-current-state.md](22-current-state.md), and the scorecard is in
+[20-target-architecture.md §8](20-target-architecture.md#8-what-done-looks-like-measurable-exit-criteria):
+
+- **`kernel/adapters/` does not exist.** L5 is still eight top-level transport
+  packages; `tools/archcheck/layers.json` already declares the rule, so it
+  matches nothing.
+- **The L2 platform layer is half-built** — no `platform/eventlog`,
+  `platform/modelgw`, `platform/config` + `platform/secrets`,
+  `platform/tenancy`, `platform/httpx` or `platform/extension`.
+- **Seven L3 modules were never created** — `triggers`, `pulse`, `channels`,
+  `market`, `system`, `media`, and `health` (whose code is already inside
+  `modules/agents/reaper` under another name). The first three are roadmap
+  rows **W4.1–W4.3**, and **W4 is the one wave that never started** — all
+  five of its rows are unmarked. W4.4 (email DKIM/SPF) and W4.5 (self-update
+  signing) are the two open defects in it.
+- **Roadmap row W2.2 is still open** — *"re-point all 10 entry points"* onto
+  `app/runs.Start`. Measured, 14 call sites in 7 paths still reach the runner
+  outside `modules/runs`: 2 in `kernel/app/runs` (the target shape), 10 in
+  `cmd/agezt`, and 2 in `kernel/modules/agents/selfrepair`.
+- **The daemon still holds 105 public verbs**, and the self-repair module
+  still reaches the host's runner directly at two call sites.
+- **The journal has no index** — deferred on measurement at W1.6b and still the
+  right call at the current volume.
+- **`tools/archcheck/layers.json` carries three rules that can no longer fire** —
+  `kernel/delegation` (a package dissolved at W3.76f; W3.78 recorded this as
+  debt), `kernel/adapters/...` (the layer was never created) and `contract/...`
+  (its only Go file is generated and gitignored). A rule that cannot fire
+  should be deleted.
+
+### The hardening batch that followed this checkpoint
+
+The tree also carried an **uncommitted hardening batch** that was not a
+numbered slice: the workboard retry now passes the caller's context instead of
+`context.Background()`; a nil self-repair source is refused instead of
+panicking; a retired agent is reported as retired before it is reported as
+paused; the conductor verifier **fails closed** on a provider outage and now
+critiques a clean execution; and `ResultsPerQuery` is capped at 20. Each change
+has a test in the same batch, and `go build`, `go vet` and `go test ./...` are
+green with them in place.
+
+**It landed as [W5.48](#current-checkpoint--w548-the-hardening-batch-closes-five-correctness-holes-2026-11-29)**
+with an evidence document of its own.
 
 ## Current checkpoint — W5.46 the steering family has one request row per operation, 2026-11-28
 

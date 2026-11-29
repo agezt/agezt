@@ -6,6 +6,19 @@
 > useful for vocabulary but several are stale; see [§9](#9-verified-findings-register).
 > **Language:** English. File/line references use `path:line`.
 
+> **⚠️ This codemap is a 2026-10-02 snapshot, and the tree has moved a long way since.** The program
+> has shipped **W0 → W5.47** in the eight weeks since: the import ratchet and the forbidden-call
+> ratchet are both at **zero**, the daemon's public surface fell from 284 verbs to **105**, the
+> control plane's from 437 methods to **5 exported**, the hand-written route and operation tables are
+> **gone** (203 derived console routes, 324 typed operations), and the feature logic that lived in
+> `kernel/runtime` now lives in eleven modules under `kernel/modules/*`.
+>
+> **The measured current state lives in [22-current-state.md](22-current-state.md)** — read that
+> first, then use this codemap for *where a thing is*, not for *how many of them there are*.
+> Numbers in the pages below that describe the tree as it was on 2026-10-02 are the baseline; where
+> one is now simply false, [22](22-current-state.md) carries the measured value and
+> [20](20-target-architecture.md) carries the scorecard.
+
 This folder is a **codemap**. For every package it says what it is, which files it has, what each file
 does, what it persists, which events it emits, how it is wired, and how to extend it. Start with this
 page, then open the area document you need.
@@ -19,7 +32,7 @@ page, then open the area document you need.
 | 00 | **this file** | System overview, layering, package index, end-to-end flows, findings register, glossary | — |
 | 01 | [01-daemon-boot-cmd-agezt.md](01-daemon-boot-cmd-agezt.md) | `cmd/agezt` composition root, the 50-step boot sequence, every `AGEZT_*` env var, `AGEZT_HOME` layout, `daemonconfig`, `internal/*`, Makefile/scripts/installers, `tools/*` gates, CI workflow | ~690 lines |
 | 02 | [02-cli-cmd-agt.md](02-cli-cmd-agt.md) | `agt` CLI: dispatch/router/help, how it dials the daemon, offline vs daemon commands, complete command table, all 233 files | ~700 lines |
-| 03 | [03-control-plane-and-http.md](03-control-plane-and-http.md) | `kernel/controlplane` protocol and all **321 ops**, `httpserver`, Web UI Go side (198 routes), REST, OpenAI-compatible API, `agentgw`, `auth`, `streamlimit`, `tunnel`, outbound `webhook`; HTTP-edge security; SSE path | ~1300 lines |
+| 03 | [03-control-plane-and-http.md](03-control-plane-and-http.md) | `kernel/controlplane` protocol and the **324 typed operations** it serves, `httpserver`, Web UI Go side (**0 hand-written routes** — 203 derived console routes + 21 console-native endpoints), REST, OpenAI-compatible API, `agentgw`, `auth`, `streamlimit`, `tunnel`, outbound `webhook`; HTTP-edge security; SSE path | ~1300 lines |
 | 04 | [04-agent-runtime.md](04-agent-runtime.md) | the loop (`kernel/modules/runs/agent`), the run engine (`kernel/modules/runs/runner`), `kernel/runtime` (+`lifecycle`, `accessors`, `compose`, `types`), policy hook, delegation, steering/intervention, compaction, resume, planner, assure/proof, tool registry | ~730 lines |
 | 05 | [05-governance-routing-security.md](05-governance-routing-security.md) | `governor` routing/budgets/breakers, `catalog`, `creds` vault + `sigv4`, `chatgptauth`, `settings`, `configcenter`, `executionprofile`, **Edict** policy, `warden`, `netguard`, `envscrub`, `redact`, `approval`, `seat`, `tenant`, `tenantctx`, `state` | ~720 lines |
 | 06 | [06-data-memory-state.md](06-data-memory-state.md) | `event` (170 kinds, registry closed — W1.6), `journal` (BLAKE3 chain), `bus`, `ulid`, `filestore`, `memory`, `worldmodel`, `datalake`, `artifact`, `board`, `workboard`, `okr`, `taste`, `anomaly`, `alerter`; the store table | ~680 lines |
@@ -29,8 +42,9 @@ page, then open the area document you need.
 | 10 | [10-tools.md](10-tools.md) | Tool contract, catalog of 30 registered tools + 10 browser verbs, code_exec/shell/file/browser/research/council/conductor/overseer, guardians, built-in market and skills | ~550 lines |
 | 11 | [11-frontend-console.md](11-frontend-console.md) | React 19 console: build→embed, hash routing, nav IA (36 views), data layer/SSE, design system, every file, guard tests, e2e | ~670 lines |
 | 12 | [12-sdks-and-contract.md](12-sdks-and-contract.md) | Go/Python/Rust/TypeScript SDKs, parity matrix, `contract/` fixtures + codegen, `sdkgen`, API stability | ~450 lines |
-| 20 | [20-target-architecture.md](20-target-architecture.md) | **The redesign:** structural faults F1–F4, principles P1–P8 (each enforced), layer stack L0–L7, the three pipelines (Operation / Run / Tool), module catalogue, platform layer, exit metrics | proposal |
-| 21 | [21-migration-roadmap.md](21-migration-roadmap.md) | How to get there: waves W0–W5, PR slices, domain migration order, risk register, open owner decisions | proposal |
+| 20 | [20-target-architecture.md](20-target-architecture.md) | **The redesign:** structural faults F1–F4, principles P1–P8 (each enforced), layer stack L0–L7, the three pipelines (Operation / Run / Tool), module catalogue, platform layer, exit metrics. **§8 is the scorecard, now measured** | proposal + measured scorecard |
+| 21 | [21-migration-roadmap.md](21-migration-roadmap.md) | How to get there: waves W0–W5, PR slices, domain migration order, risk register, open owner decisions. **Every W0–W5 row is marked done through W5.47** | proposal + per-slice log |
+| 22 | [22-current-state.md](22-current-state.md) | **The measured current state (2026-11-29):** gate state, the scorecard with a met / not-met verdict per row, what is structurally done, what is **not** done, the layer roll-up, and the open work in order | ~350 lines |
 
 **How to use it**
 - *"Where does X happen?"* Find the package in [§5](#5-package-index) and open its document.
@@ -59,23 +73,31 @@ Agents wake from schedules, standing orders, Pulse observations, workflows, chan
 
 ### 3.1 Size (non-generated, tracked files)
 
-| Layer | Go packages | Non-test Go lines | Notes |
-|---|---|---|---|
-| `cmd/` (`agezt`, `agt` + 9 subpkgs) | 11 | ~44.6k | `cmd/agt` alone is 233 files |
-| `kernel/` | 94 | ~113.4k | `controlplane` 204 files, `runtime` 81 + 5 subpkgs |
-| `plugins/` | 80 | ~46.8k | providers, channels, tools, built-in seeds, plugin SDK, mcpbridge |
-| `internal/` | 4 | ~0.3k | brand, paths, atomicfile, strutil |
-| `sdk/` (Go) | 1 | ~0.7k | + Python, Rust, TypeScript SDKs |
-| `tools/` | 8 | ~2.6k | repo gates and generators |
-| **Go total** | **~199** | **~208k** (+ ~168k test lines in 992 `_test.go` files) | |
-| `frontend/src` | — | ~66.6k TS/TSX | 36 views, embedded as `kernel/webui/dist` |
+**Measured 2026-11-29** (the 2026-10-02 baseline is in the note under the table). Production = tracked
+`.go` files excluding `*_test.go`; lines are physical lines with blank lines included.
+
+| Area | Go packages | Production files | Non-test Go lines | Notes |
+|---|---|---|---|---|
+| `cmd/` (`agezt`, `agt` + 9 subpkgs) | 11 | 299 | 48,314 | `cmd/agt` alone is 233 files |
+| `kernel/` | 238 | 1,228 | 153,441 | `contract` 53 pkgs · `platform` 18 · `modules` 50 · `app` 66 · 8 transports; `controlplane` 101 files, `runtime` 52 |
+| `plugins/` | 81 | 286 | 44,656 | providers, channels, tools, built-in seeds, plugin SDK, mcpbridge |
+| `internal/` | 5 | 5 | 558 | brand, paths, atomicfile, strutil |
+| `sdk/` (Go) | 1 | 6 | 692 | + Python, Rust, TypeScript SDKs |
+| `tools/` | 12 | 20 | 6,623 | repo gates and generators |
+| `examples/` | 1 | 1 | 78 | demos |
+| **Go total** | **349** | **1,845** | **254,362** | (+ **309,518** test lines in 2,045 `_test.go` files) |
+| `frontend/src` | — | — | ~66.6k TS/TSX | 36 views, embedded as `kernel/webui/dist` |
+
+*Baseline 2026-10-02: 199 packages, ~208k production lines, ~168k test lines in 992 `_test.go` files.*
+The tree grew by ~46k production lines and ~142k test lines while the ratchets went to zero — the
+growth is modules moving into their target homes, plus the app layer's typed operation surface.
 
 ### 3.2 Runtime topology
 
 ```
                        ┌──────────────────────────── agezt daemon (one process) ─────────────────────────────┐
  agt CLI ──TCP 127.0.0.1:rand──▶ controlplane.Server ──┐                                                    │
- (runtime/control.addr/.token)   321 ops, NDJSON       │                                                    │
+ (runtime/control.addr/.token)   324 typed ops, NDJSON │                                                    │
                                                        ▼                                                    │
  Browser ──HTTP :8787──▶ webui ──dials control port──▶ (same ops)          ┌──────────── runtime.Kernel ─────┐ │
           ◀──SSE /events── bus subscriber                                  │ runner.Runner → agent.Run loop │ │
@@ -257,9 +279,9 @@ Every Go package, one line each, with the document that covers it in depth.
 ### 5.5 `kernel/` — surfaces → [03](03-control-plane-and-http.md)
 | Package | Role |
 |---|---|
-| `controlplane` | Daemon↔CLI protocol (TCP loopback, NDJSON, one request per connection, 321 ops in 28 domains) + all domain handlers. |
+| `controlplane` | Daemon↔CLI protocol (TCP loopback, NDJSON, one request per connection). Serves the **324 typed operations** the app layer registers, plus **one** native command (`whoami`). The handlers live in `kernel/app/*`, not here. |
 | `httpserver` | Shared HTTP plumbing: auth levels per route, body limits, timeouts. |
-| `webui` | Embedded SPA + 198 fixed route→op mappings, login/password, SSE `/events`, file manager. |
+| `webui` | Embedded SPA. Routes are **derived** from the op registry — 203 console routes + 21 console-native endpoints, **0 hand-written** route→op mappings — plus login/password, SSE `/events`, file manager. |
 | `restapi` | `/api/v1` REST surface for SDKs (opt-in `AGEZT_REST_ADDR`). |
 | `openaiapi` | `/v1/chat/completions`, `/v1/responses`, `/v1/models` (opt-in `AGEZT_API_ADDR`). |
 | `agentgw` | Unix-socket gateway for agent subprocess code (HMAC capability tokens, journaled audit). |

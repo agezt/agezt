@@ -129,8 +129,8 @@ func TestResearchOptions_Defaults(t *testing.T) {
 	if o.MaxSubQuestions != 3 || o.ResultsPerQuery != 4 || o.MaxSources != 8 || o.MaxVerifyClaims != 6 {
 		t.Fatalf("bad defaults: %#v", o)
 	}
-	capped := withResearchDefaults(ResearchOptions{MaxSubQuestions: 99, MaxSources: 99, MaxVerifyClaims: 99})
-	if capped.MaxSubQuestions != 8 || capped.MaxSources != 20 || capped.MaxVerifyClaims != 12 {
+	capped := withResearchDefaults(ResearchOptions{MaxSubQuestions: 99, ResultsPerQuery: 99, MaxSources: 99, MaxVerifyClaims: 99})
+	if capped.MaxSubQuestions != 8 || capped.ResultsPerQuery != 20 || capped.MaxSources != 20 || capped.MaxVerifyClaims != 12 {
 		t.Fatalf("caps not applied: %#v", capped)
 	}
 }

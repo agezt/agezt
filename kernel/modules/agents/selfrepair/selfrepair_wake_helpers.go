@@ -19,11 +19,11 @@ import (
 )
 
 func autoRepairWakeSkipReason(p roster.Profile) string {
-	if !p.Enabled {
-		return "target agent " + p.Slug + " is paused"
-	}
 	if p.Retired {
 		return "target agent " + p.Slug + " is retired"
+	}
+	if !p.Enabled {
+		return "target agent " + p.Slug + " is paused"
 	}
 	if !p.AllowsDirectCall() {
 		return "target agent " + p.Slug + " is a managed sub-agent"

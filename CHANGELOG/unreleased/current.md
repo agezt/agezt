@@ -4527,6 +4527,57 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **The conductor's verifier no longer fails open (W5.48).** When the
+  **verifier model itself** was unreachable, the critique returned
+  `("pass", "verifier unavailable: …")` — so an answer **nobody verified** was
+  recorded as verified. The rule now **fails closed**: an unavailable verifier
+  refuses the answer. The comment above it said *"don't block the run on the
+  critic's own outage"*; the consequence was not that the run continued, it
+  was that the outage **passed** the answer.
+
+- **A clean code execution is no longer accepted without asking the verifier
+  (W5.48).** The runnable-code branch set `verdict = "pass"` with the reason
+  *"code ran cleanly"* and **never asked the verifier model**, while the LLM
+  path — an answer with no runnable code — always asked it. The code branch
+  was meant to **supplement** the critic, not replace it; it is now followed
+  by the critique, and the execution and the verdict are two axes: the
+  execution says whether the code ran, the verdict says whether the answer is
+  accepted.
+
+- **A code execution that never ran is no longer recorded as a clean one
+  (W5.48).** `ran == false` — the executor was never entered — fell through
+  the switch into the default and was recorded as `ex.OK = true` with the
+  reason *"code ran cleanly"*. It now fails with *"code execution was denied
+  or did not run"*.
+
+- **The self-repair coordinator no longer swallows its own escalation
+  (W5.48).** A **nil** repair source was called anyway — a method call on a
+  nil interface. The panic firewall contained it, but the firewall unwound
+  **straight past the escalation**, so the agent that could not be repaired
+  was never escalated to the mailbox: the fleet's health loop lost exactly
+  the signal it exists to raise. A nil source is now refused with a readable
+  error that flows through the ordinary escalation path.
+
+- **A retired agent is no longer reported as paused (W5.48).** A profile that
+  was both retired and disabled answered *"is paused"*; retired is the
+  stronger statement — the agent is **done**, not temporarily sidelined — so
+  the retired check now comes first.
+
+- **The workboard's retry no longer drops the caller's context (W5.48).** The
+  retry was started from a fresh `context.Background()` instead of the
+  caller's, so the caller's cancellation, its deadline and its context values
+  were dropped. The retry now continues the caller's context. **No shipped
+  behaviour changes** — the one production caller already passed
+  `context.Background()` — so this removes a latent trap rather than fixing a
+  live symptom.
+
+- **The research pass's per-query result count now has a ceiling (W5.48).**
+  Three of the four research knobs were capped (`MaxSubQuestions` 8,
+  `MaxSources` 20, `MaxVerifyClaims` 12) but `ResultsPerQuery` was not, and it
+  is the per-sub-question search `limit` inside the fan-out — so the results
+  requested were `sub-questions × ResultsPerQuery` with one of the two
+  factors unbounded. The ceiling is **twenty**, matching `MaxSources`'s own.
+
 - **The agent gateway is the daemon's transport, and it is closed before the
   kernel (W3.67).** The gateway was built inside the kernel's startup, which
   made the kernel import an inbound transport it does not own, and gave every
