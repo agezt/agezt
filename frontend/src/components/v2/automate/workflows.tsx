@@ -29,14 +29,21 @@
 // canvas and run it" (a side effect a list row must not have). So the row
 // offers OPEN, and the canvas owns running — as it does today.
 //
-// THE CANVAS IS STILL LEGACY
+// THE CANVAS IS V2 TOO (V2-3c-6b)
 //
-// The canvas is V2-3c-6. This slice migrates the LIST, and the list hands off
-// to the canvas through an ADDRESS — `#workflows/<name>` (see
-// `lib/workflownav.ts`) — because the V2 layer may not import a feature
+// The table hands off to the canvas through an ADDRESS — `#workflows/<name>`
+// (see `lib/workflownav.ts`) — because the V2 layer may not import a feature
 // (src/boundaries.test.ts, R2) and an address is the one hand-off both
-// directions can make. The legacy canvas reads that same address, so a
-// bookmark opens the same graph in either console.
+// directions can make. This table READS that address now, so it can switch
+// between three states itself:
+//
+//   - `#workflows` — the table;
+//   - `#workflows/<name>` — the canvas for that workflow;
+//   - `#workflows/_new` — the table with the create flow open.
+//
+// The canvas is the SAME component the legacy console renders
+// (`components/v2/automate/workflow-canvas.tsx`), so a bookmark opens the same
+// graph in either console.
 //
 // THE SHARED DERIVATIONS
 //
@@ -62,7 +69,14 @@ import {
   TableHeaderRow,
   TableRow,
 } from "@/components/ui/v2/table";
-import { openWorkflow, openWorkflowCreate } from "@/lib/workflownav";
+import {
+  closeWorkflow,
+  openWorkflow,
+  openWorkflowCreate,
+  WORKFLOW_NEW,
+  workflowNameFromHash,
+} from "@/lib/workflownav";
+import { workflowDraft } from "@/lib/workflowcanvas";
 import { toneForStatus, type Tone } from "@/lib/tone";
 import {
   filterWorkflows,
@@ -71,7 +85,11 @@ import {
   WORKFLOW_WINDOW,
   type WorkflowFilter,
   type WorkflowRow,
+  type Wf,
+  type WfTemplate,
 } from "@/lib/workflows";
+import { WorkflowCanvasV2 } from "@/components/v2/automate/workflow-canvas";
+import { WorkflowCreateDialog } from "@/components/v2/automate/workflow-create";
 
 /**
  * The V2 vocabulary for the console's tone keys.
@@ -113,6 +131,21 @@ export function WorkflowsV2() {
   const [busy, setBusy] = React.useState<string | null>(null);
   const [filter, setFilter] = React.useState<WorkflowFilter>("all");
   const [rowWin, setRowWin] = React.useState(WORKFLOW_WINDOW);
+  // The create flow, and the graph it just made. The new graph is UNSAVED,
+  // so it has no address of its own yet — it lives here until it is saved.
+  const [creating, setCreating] = React.useState(false);
+  const [templates, setTemplates] = React.useState<WfTemplate[] | null>(null);
+  const [draft, setDraft] = React.useState<Wf | null>(null);
+
+  // The ADDRESS (V2-3c-5): `#workflows/<name>` opens a graph, `#workflows/_new`
+  // asks for the create flow. The table reads it, so it can be the table, the
+  // canvas or the table with the create flow open.
+  const addressed = workflowNameFromHash();
+  const wantsCreate = addressed === WORKFLOW_NEW;
+  // The workflow the address names — null when the address names no workflow.
+  const canvasName = addressed && !wantsCreate ? addressed : null;
+  // The table is on screen unless a canvas took its place.
+  const showTable = !draft && !canvasName;
 
   async function reload() {
     setLoading(true);
@@ -131,11 +164,26 @@ export function WorkflowsV2() {
   }
 
   React.useEffect(() => {
+    // The canvas has its own live arc; the table does not poll behind it.
+    if (!showTable) return;
     reload();
     const id = setInterval(reload, 15000);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [showTable]);
+
+  // The address asked for the create flow — open it.
+  React.useEffect(() => {
+    if (wantsCreate) setCreating(true);
+  }, [wantsCreate]);
+
+  // The gallery loads lazily, the first time the create form opens.
+  React.useEffect(() => {
+    if (!creating || templates !== null) return;
+    getJSON("/api/workflows/templates")
+      .then((d) => setTemplates((d.templates || []) as WfTemplate[]))
+      .catch(() => setTemplates([]));
+  }, [creating, templates]);
 
   // A new filter starts from the top of its result set.
   React.useEffect(() => {
@@ -172,6 +220,27 @@ export function WorkflowsV2() {
     }
   }
 
+  // ---- the canvas ----
+  //
+  // The graph the create flow made is UNSAVED, so it is handed over as the
+  // canvas's starting graph. A workflow the address names is loaded by the
+  // canvas itself — one fetch, one owner.
+  if (draft) {
+    return (
+      <WorkflowCanvasV2
+        name={draft.name}
+        initial={draft}
+        onClose={() => {
+          setDraft(null);
+          closeWorkflow();
+        }}
+      />
+    );
+  }
+  if (canvasName) {
+    return <WorkflowCanvasV2 name={canvasName} onClose={closeWorkflow} />;
+  }
+
   return (
     <Page
       icon={Network}
@@ -191,6 +260,21 @@ export function WorkflowsV2() {
         </>
       }
     >
+      <WorkflowCreateDialog
+        open={creating}
+        onOpenChange={(open) => {
+          setCreating(open);
+          // Closing the create flow gives the ADDRESS back: it asked for the
+          // flow, and the flow is over.
+          if (!open) closeWorkflow();
+        }}
+        templates={templates || []}
+        onCreate={(name, templateName) => {
+          setCreating(false);
+          setDraft(workflowDraft(name, templates?.find((t) => t.name === templateName)));
+        }}
+      />
+
       <FilterChips
         items={chips.map((c) => ({ id: c.id, label: c.label, count: c.count }))}
         value={filter}

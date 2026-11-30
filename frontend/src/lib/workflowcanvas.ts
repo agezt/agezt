@@ -12,11 +12,17 @@
 // import a feature (src/boundaries.test.ts, R2). So the derivations the
 // panels need move **up** here — the same move V2-3c-5 made for the list.
 //
-// THE GRAPH STAYS
+// THE GRAPH MOVED (V2-3c-6b)
 //
-// `toFlow`, `fromFlow` and `portsForNode` are the React Flow helpers; they
-// belong to the GRAPH, and the graph is V2-3c-6b. They stay in the feature
-// until that slice moves them, so this slice touches the PANELS only.
+// `toFlow` and `fromFlow` are the React Flow helpers — they speak React
+// Flow's shapes, so they live with the GRAPH now, in
+// `components/v2/automate/workflow-graph.tsx`.
+//
+// The one piece of the graph that is NOT React Flow's stayed here:
+// `workflowNodePorts` — the ports a node declares ("out", "error", the
+// condition's "true"/"false", a switch's own cases). It is pure data, it is
+// shared by the node card and the node form, and both of them live in the
+// V2 layer.
 //
 // THE RULES ARE NOT RE-INTERPRETED
 //
@@ -24,7 +30,7 @@
 // one the legacy canvas had. A node's configuration is a contract with the
 // daemon, and a form that "improves" the wording of a key would silently
 // change what the daemon stores.
-import type { WfRun } from "@/lib/workflows";
+import type { Wf, WfRun, WfTemplate } from "@/lib/workflows";
 
 /** The kind of control a node field is edited with. */
 type WorkflowFieldKind = "text" | "textarea" | "number" | "select" | "json" | "bool";
@@ -305,13 +311,51 @@ export function workflowNodeSummary(type: string, config?: Record<string, unknow
 }
 
 /**
+ * A node's SOURCE ports, in display order.
+ *
+ * "out" stands for the kernel's default "" port; a failable node adds an
+ * "error" branch; a condition and a switch declare their own.
+ */
+export function workflowNodePorts(type: string, config?: Record<string, unknown>): string[] {
+  if (type === "condition") return ["true", "false"];
+  if (type === "switch") {
+    const cases = (config?.cases as { port?: string }[] | undefined) || [];
+    const ports = cases.map((c) => c.port || "").filter(Boolean);
+    return [...ports, "default"];
+  }
+  const ports = ["out"];
+  if (WORKFLOW_FAILABLE.has(type)) ports.push("error");
+  return ports;
+}
+
+/**
+ * The graph a NEW workflow starts with.
+ *
+ * A template's graph under a new name, UNSAVED — the operator reviews it on
+ * the canvas and Save persists it. Without a template a workflow starts at
+ * its trigger: one node, no edges.
+ *
+ * Both consoles build the new workflow here, so the two surfaces cannot
+ * disagree about what "a new workflow" means.
+ */
+export function workflowDraft(name: string, template?: WfTemplate): Wf {
+  if (template) {
+    return { ...template.workflow, name, id: undefined, enabled: undefined };
+  }
+  return {
+    name,
+    nodes: [{ id: "start", type: "trigger", x: 0, y: 0 }],
+    edges: [],
+  };
+}
+
+/**
  * Who invoked a run — in one short label.
  *
  * A run can come from an agent, a schedule, a webhook, a standing order or a
  * human; the journal keeps all of them and the operator needs to know which
  * one fired without reading the payload.
- */
-export function workflowRunSourceLabel(
+ */export function workflowRunSourceLabel(
   run: Pick<
     WfRun,
     "runner" | "source" | "agent" | "schedule_id" | "standing_id" | "trigger_subject"

@@ -45,6 +45,14 @@ export const Automation: Record<string, HelpTopic> = {
             desc: "Drag nodes from the left palette; configure the selected node in the right panel, wiring data between nodes via handles.",
           },
           {
+            term: "What a node card says",
+            desc: "Three things: what KIND of node it is, what you NAMED it, and what it is configured to do (\"cron every 30s\"). The card wears a tone - good, accent, info or warn - instead of a colour of its own, so a theme can change it and a contrast gate can measure it.",
+          },
+          {
+            term: "One canvas, two consoles",
+            desc: "The canvas is the same component in both consoles, and the address is what carries you to it: #workflows is the list, #workflows/<name> is that graph, #workflows/_new is the create flow. A bookmark opens the same graph wherever you are.",
+          },
+          {
             term: "Real controls, not styled divs",
             desc: "The panels around the canvas are the same in both consoles: a field with a fixed set of choices is a listbox you can type into, a boolean is a switch, and the copilot and the create flow are real dialogs - Escape closes them, the focus stays inside them, and a screen reader announces them.",
           },
