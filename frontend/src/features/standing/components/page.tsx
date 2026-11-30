@@ -1,12 +1,24 @@
-// page.tsx — standing page + helpers + sub-components (extracted from Standing.tsx). Day 23 god file split.
+// page.tsx — the legacy Standing page: its own list, and the V2 form.
 //
-// Still ~1071 satır because the sub-components stay inline (the
-// page uses them; future slices can peel off nodes/panels/flow once the
-// cross-import graph is mapped out).
+// WHY THE FORM IS NOT HERE ANYMORE (V2-3c-3)
+//
+// This page used to carry two forms (`NewOrderForm` and `EditOrderForm`) and
+// a hand-rolled `role="dialog"` modal around each — 1,030 lines in one file.
+// The forms moved to `components/v2/automate/standing-form.tsx`, on the Radix
+// primitives, and the derivations they share with the list moved up to
+// `lib/standing.ts`.
+//
+// What stays here is the LIST: the legacy console still has its own Standing
+// orders row, and the strangler retires a surface when every surface that
+// uses it has migrated (V2-4). What this page opens for create and edit is
+// the SAME form the V2 table opens — one implementation of the create/edit
+// rules, so the two surfaces cannot drift.
+//
+// The hand-rolled modal is gone with the forms, so the `ds.v2` ledger entry
+// for this file is paid in the same slice that removed the debt.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Anchor, RefreshCw, Pause, Play, Trash2, Clock, Zap, ShieldCheck, Plus, X, Pencil, Save, Download, Upload, Users, AlertTriangle, ClipboardList, TimerReset, type LucideIcon } from "lucide-react";
-import { AgentPicker } from "@/components/AgentPicker";
+import { AlertTriangle, Anchor, Clock, Download, Pause, Pencil, Play, Plus, RefreshCw, Trash2, Upload, Users, Zap } from "lucide-react";
 import { getJSON, postAction, postJSON, type WritePath, type NativeWritePath } from "@/app/api";
 import { cn, fmtTime } from "@/app/utils";
 import { downloadText } from "@/app/export";
@@ -20,115 +32,25 @@ import { ErrorText, KeyValue } from "@/components/JsonView";
 import { Disclosure } from "@/components/ui/disclosure";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { Segmented } from "@/components/ui/segmented";
-import type {
-  AgentListResponseProfilesItem ,
-  StandingListResponseOrdersItem ,
-  StandingListResponseOrdersItemTriggersItem ,
-  StandingWhyResponseEventsItem,
-} from "@/app/api/types.generated";
-
-// STANDING_ORDER_WINDOW caps how many standing-order cards render at once.
-// /api/standing has no pagination (the list arrives whole), so the window
-// keeps a big roster from ballooning the DOM and grows client-side via the
-// Load-more footer. Stats and filter chips keep the FULL counts; only the
-// rendered cards are windowed.
-const STANDING_ORDER_WINDOW = 60;
-
-// Trigger is a standing-order trigger as the page reads it.
-type Trigger = {
-  type: StandingListResponseOrdersItemTriggersItem["type"];
-  schedule?: StandingListResponseOrdersItemTriggersItem["schedule"];
-  subject?: StandingListResponseOrdersItemTriggersItem["subject"];
-};
-
-interface Order {
-  id: StandingListResponseOrdersItem["id"];
-  name?: StandingListResponseOrdersItem["name"];
-  enabled?: StandingListResponseOrdersItem["enabled"];
-  triggers?: StandingListResponseOrdersItem["triggers"];
-  initiative?: StandingListResponseOrdersItem["initiative"];
-  plan?: StandingListResponseOrdersItem["plan"];
-  agent?: StandingListResponseOrdersItem["agent"]; // M790: firings run AS this roster agent
-  assure?: StandingListResponseOrdersItem["assure"];
-  cooldown_sec?: StandingListResponseOrdersItem["cooldown_sec"];
-  frequency_warning?: StandingListResponseOrdersItem["frequency_warning"];
-  target_status?: StandingListResponseOrdersItem["target_status"];
-  target_error?: StandingListResponseOrdersItem["target_error"];
-}
-
-// initiativeEnforcement describes what a firing's initiative mode now ENFORCES
-// (M999): the mode caps the trust ceiling, so it's no longer just a label.
-export function initiativeEnforcement(mode: string): string {
-  switch (mode) {
-    case "ask":
-      return "Enforced: every effectful action needs approval (L1).";
-    case "act_or_ask":
-      return "Enforced: acts within its trust ceiling, asks when unsure.";
-    default: // "" or inform_only
-      return "Enforced: no tools — reasons and reports only (L0).";
-  }
-}
-
-interface StandingAgent {
-  slug: AgentListResponseProfilesItem["slug"];
-  enabled?: AgentListResponseProfilesItem["enabled"];
-  retired?: AgentListResponseProfilesItem["retired"];
-  managed?: AgentListResponseProfilesItem["managed"];
-  direct_callable?: AgentListResponseProfilesItem["direct_callable"];
-  kind?: AgentListResponseProfilesItem["kind"];}
-type WhyEvent = {
-  seq?: StandingWhyResponseEventsItem["seq"];
-  kind?: StandingWhyResponseEventsItem["kind"];
-  ts_unix_ms?: StandingWhyResponseEventsItem["ts_unix_ms"];
-  payload?: StandingWhyResponseEventsItem["payload"];
-};
-
-type StandingFilter = "all" | "attention";
-const INITIATIVE_MODES = [
-  { value: "", label: "inform", title: "default inform-only mode" },
-  { value: "ask", label: "ask", title: "approval required for effectful work" },
-  { value: "act_or_ask", label: "act/ask", title: "act inside trust ceiling, ask when unsure" },
-];
-
-// kindLabel turns a standing.* event kind into a short human label for the history.
-function kindLabel(kind?: string): string {
-  const k = (kind || "").replace(/^standing\./, "");
-  return k || "event";
-}
-
-// parseStandingJSON normalises an exported standing-orders file into an array of
-// order objects ready to re-add. Accepts a bare array, a {standing:[…]} wrapper, or
-// a {orders:[…]} wrapper (the list shape). Keeps only entries with a name and at
-// least one trigger (what the daemon validates), stripping kernel-assigned fields
-// (id/timestamps) so a re-add mints fresh ones. Throws on bad JSON / nothing valid.
-export function parseStandingJSON(text: string): Record<string, unknown>[] {
-  const data = JSON.parse(text);
-  const arr = Array.isArray(data)
-    ? data
-    : Array.isArray((data as { standing?: unknown[] })?.standing)
-      ? (data as { standing: unknown[] }).standing
-      : Array.isArray((data as { orders?: unknown[] })?.orders)
-        ? (data as { orders: unknown[] }).orders
-        : null;
-  if (!arr) throw new Error("expected an array of orders (or a {standing:[…]} / {orders:[…]} wrapper)");
-  const out: Record<string, unknown>[] = [];
-  for (const raw of arr) {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
-    const o = raw as Record<string, unknown>;
-    const name = typeof o.name === "string" ? o.name.trim() : "";
-    const triggers = Array.isArray(o.triggers) ? o.triggers : [];
-    if (!name || triggers.length === 0) continue;
-    // Drop kernel-assigned identity/lifecycle fields; keep the declarative shape.
-    const { id, enabled, created_ms, updated_ms, ...rest } = o;
-    void id;
-    void enabled;
-    void created_ms;
-    void updated_ms;
-    out.push({ ...rest, name, triggers });
-  }
-  if (out.length === 0) throw new Error("no valid orders (each needs a name and at least one trigger) found");
-  return out;
-}
+import { StandingFormDialog } from "@/components/v2/automate/standing-form";
+import {
+  STANDING_ORDER_WINDOW,
+  filterStandingOrders,
+  formatCooldown,
+  kindLabel,
+  parseStandingJSON,
+  standingAgentBadge,
+  standingAttentionCount,
+  standingAttentionReasons,
+  standingFrequencyIssue,
+  standingNeedsAttention,
+  standingOrderName,
+  standingResumeIssue,
+  type StandingAgent,
+  type StandingFilter,
+  type StandingOrder,
+  type StandingWhyEvent,
+} from "@/lib/standing";
 
 // Standing is the autonomy cockpit for durable wake rules. A standing order is
 // not an agent identity; it binds cron or journal-event triggers to a governed
@@ -137,7 +59,7 @@ export function parseStandingJSON(text: string): Record<string, unknown>[] {
 // the daemon wakes unprompted.
 export function Standing() {
   const ui = useUI();
-  const [orders, setOrders] = useState<Order[] | null>(null);
+  const [orders, setOrders] = useState<StandingOrder[] | null>(null);
   const [agents, setAgents] = useState<StandingAgent[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -153,7 +75,7 @@ export function Standing() {
     setWin(STANDING_ORDER_WINDOW);
   }, [filter]);
   // Order life-story (M746): the order id whose journal history is shown + events.
-  const [history, setHistory] = useState<{ id: string; events: WhyEvent[] } | null>(null);
+  const [history, setHistory] = useState<{ id: string; events: StandingWhyEvent[] } | null>(null);
 
   async function toggleHistory(id: string) {
     if (history?.id === id) {
@@ -319,8 +241,7 @@ export function Standing() {
               <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
             </Button>
           </>
-        }
-      >
+      }>
       <input
         ref={fileRef}
         type="file"
@@ -371,7 +292,7 @@ export function Standing() {
               <li key={o.id} className="glass rounded-xl p-3">
                 <div className="flex items-center gap-2">
                   <Badge variant={o.enabled ? "good" : "default"}>{o.enabled ? "active" : "paused"}</Badge>
-                  <span className="text-sm font-semibold">{o.name || o.id}</span>
+                  <span className="text-sm font-semibold">{standingOrderName(o)}</span>
                   {o.initiative?.mode && (
                     <span className="rounded bg-panel px-1.5 py-0.5 text-xs font-semibold uppercase tracking-normal text-muted">
                       {o.initiative.mode}
@@ -382,7 +303,6 @@ export function Standing() {
                       className="inline-flex items-center gap-1 rounded-full bg-good/10 px-1.5 py-0.5 text-xs font-semibold text-good"
                       title={`do-it-for-sure: each firing verifies completion and retries up to ${o.assure}×`}
                     >
-                      <ShieldCheck className="size-3" />
                       assured {o.assure}×
                     </span>
                   )}
@@ -561,507 +481,49 @@ export function Standing() {
         </div>
       )}
 
-      {showForm && (
-        <StandingModal title="New standing order" onClose={() => setShowForm(false)}>
-          <NewOrderForm
-            onCreated={(name) => {
-              setShowForm(false);
-              ui.toast(`Standing order “${name}” created`, "success");
-              void reload();
-            }}
-            onError={(m) => ui.toast(m, "error")}
-          />
-        </StandingModal>
-      )}
+      {/* The create/edit form: ONE implementation, shared with the V2 table
+          (V2-3c-3). The hand-rolled modal this page used is gone with it. */}
+      <StandingFormDialog
+        open={showForm}
+        onOpenChange={setShowForm}
+        title="New standing order"
+        description="A durable wake rule: a cron schedule or a journal event, a plan, and the roster identity it runs as."
+        onCancel={() => setShowForm(false)}
+        onSaved={(name) => {
+          setShowForm(false);
+          ui.toast(`Standing order “${name}” created`, "success");
+          void reload();
+        }}
+        onError={(m) => ui.toast(m, "error")}
+        agents={agents ?? []}
+      />
 
       {editingOrder && (
-        <StandingModal title={`Edit ${editingOrder.name || editingOrder.id}`} onClose={() => setEditingId(null)}>
-          <EditOrderForm
-            order={editingOrder}
-            onSaved={(name) => {
-              setEditingId(null);
-              ui.toast(`Standing order “${name}” updated`, "success");
-              void reload();
-            }}
-            onError={(m) => ui.toast(m, "error")}
-          />
-        </StandingModal>
+        <StandingFormDialog
+          open
+          onOpenChange={(open) => !open && setEditingId(null)}
+          title={`Edit ${standingOrderName(editingOrder)}`}
+          description="What the rule does when it fires. Its wake rule is not editable here."
+          onCancel={() => setEditingId(null)}
+          onSaved={(name) => {
+            setEditingId(null);
+            ui.toast(`Standing order “${name}” updated`, "success");
+            void reload();
+          }}
+          onError={(m) => ui.toast(m, "error")}
+          editId={editingOrder.id}
+          initialName={editingOrder.name}
+          initialPlan={editingOrder.plan}
+          initialMode={editingOrder.initiative?.mode}
+          initialAgent={editingOrder.agent}
+          initialAssure={editingOrder.assure}
+          initialCooldownSec={editingOrder.cooldown_sec}
+          readonlyTriggers={editingOrder.triggers ?? []}
+          agents={agents ?? []}
+        />
       )}
     </Page>
   );
-}
-
-function StandingModal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
-    <div className="modal-overlay fixed inset-0 z-[160] flex items-start justify-center overflow-y-auto bg-black/55 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div
-        className="modal-in mt-10 w-full max-w-2xl rounded-lg border border-border bg-card p-4 shadow-xl shadow-black/30"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
-        <div className="mb-3 flex items-center gap-2">
-          <span className="grid size-8 place-items-center rounded-lg bg-accent/10 text-accent ring-1 ring-inset ring-accent/25">
-            <Anchor className="size-4" />
-          </span>
-          <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-          <button className="ml-auto rounded-md p-1 text-muted transition-colors hover:bg-panel hover:text-foreground" onClick={onClose} aria-label="Close standing modal">
-            <X className="size-4" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-// NewOrderForm builds and submits a standing order from the UI — so defining what
-// the daemon does autonomously no longer needs the CLI. Captures the essentials
-// (name, trigger, plan, autonomy mode); the control plane validates and persists.
-export function NewOrderForm({
-  onCreated,
-  onError,
-}: {
-  onCreated: (name: string) => void;
-  onError: (msg: string) => void;
-}) {
-  const [name, setName] = useState("");
-  const [triggerType, setTriggerType] = useState<"cron" | "event">("cron");
-  const [triggerValue, setTriggerValue] = useState("");
-  const [plan, setPlan] = useState("");
-  const [mode, setMode] = useState("");
-  const [agent, setAgent] = useState(""); // M790: firings run AS this roster agent
-  const [cooldownSec, setCooldownSec] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-
-  const valid = name.trim() !== "" && triggerValue.trim() !== "";
-
-  async function create() {
-    if (!valid) return;
-    const trigger =
-      triggerType === "cron"
-        ? { type: "cron", schedule: triggerValue.trim() }
-        : { type: "event", subject: triggerValue.trim() };
-    const order: Record<string, unknown> = { name: name.trim(), triggers: [trigger] };
-    if (plan.trim()) order.plan = plan.trim();
-    if (agent.trim()) order.agent = agent.trim();
-    if (mode) order.initiative = { mode };
-    const cooldown = Math.max(0, Math.floor(Number(cooldownSec) || 0));
-    if (cooldown > 0) order.cooldown_sec = cooldown;
-
-    setSubmitting(true);
-    try {
-      await postJSON("/api/standing/add", { order });
-      onCreated(name.trim());
-    } catch (e) {
-      onError((e as Error).message);
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  function applyMailboxPreset(kind: "dm" | "help") {
-    const slug = agent.trim();
-    if (!slug) return;
-    setTriggerType("event");
-    setTriggerValue(kind === "dm" ? `board.dm.${slug}` : `board.help.${slug}`);
-    if (!name.trim()) setName(kind === "dm" ? `${slug} mailbox` : `${slug} help queue`);
-    if (!plan.trim()) {
-      setPlan(
-        kind === "dm"
-          ? "Read the triggering board message by id from the trigger payload, handle the request, reply if a reply is needed, then ack the message."
-          : "Read the triggering help request by id from the trigger payload, resolve or route it, reply with the outcome, then stop.",
-      );
-    }
-  }
-
-  return (
-    <div className="glass rounded-xl border-accent/30 p-3">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="grid size-8 place-items-center rounded-lg bg-accent/10 text-accent">
-            <ClipboardList className="size-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-foreground">{name.trim() || "Untitled standing order"}</div>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <Badge variant={triggerValue.trim() ? "good" : "warn"}>{triggerValue.trim() ? "trigger set" : "needs trigger"}</Badge>
-          <Badge variant={mode === "act_or_ask" ? "accent" : "default"}>{INITIATIVE_MODES.find((m) => m.value === mode)?.label ?? "inform"}</Badge>
-          {agent.trim() ? <Badge variant="accent">agent {agent.trim()}</Badge> : null}
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <StandingFormBlock icon={ClipboardList} title="Identity">
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 text-xs text-muted">
-              Name
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Morning briefing"
-                aria-label="Order name"
-                className="rounded-md border border-border bg-panel px-2 py-1 text-sm text-foreground outline-none focus-visible:border-accent"
-              />
-            </label>
-            <InitiativeModePicker value={mode} onChange={setMode} label="Initiative mode" />
-          </div>
-        </StandingFormBlock>
-
-        <StandingFormBlock icon={Clock} title="Wake rule">
-          <div className="flex flex-col gap-1 text-[11px] text-muted">
-            Trigger
-            <div className="flex items-center gap-1.5">
-              <div className="inline-flex overflow-hidden rounded-md border border-border">
-                {(["cron", "event"] as const).map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => setTriggerType(t)}
-                    className={cn(
-                      "px-2 py-1 text-xs transition-colors",
-                      triggerType === t ? "bg-accent/15 text-accent" : "text-muted hover:text-foreground",
-                    )}
-                  >
-                    {t === "cron" ? "schedule" : "event"}
-                  </button>
-                ))}
-              </div>
-              <input
-                value={triggerValue}
-                onChange={(e) => setTriggerValue(e.target.value)}
-                placeholder={triggerType === "cron" ? "cron, e.g. 0 9 * * *" : "event subject, e.g. run.failed"}
-                aria-label="Trigger value"
-                className="min-w-0 flex-1 rounded-md border border-border bg-panel px-2 py-1 font-mono text-sm text-foreground outline-none focus-visible:border-accent"
-              />
-            </div>
-          </div>
-          <label className="mt-2 flex w-48 flex-col gap-1 text-[11px] text-muted">
-            Event cooldown (sec)
-            <input
-              type="number"
-              min={0}
-              value={cooldownSec}
-              onChange={(e) => setCooldownSec(e.target.value)}
-              aria-label="Event cooldown seconds"
-              title="minimum gap between event-triggered firings; 0 uses the daemon default"
-              className="rounded-md border border-border bg-panel px-2 py-1 text-sm text-foreground outline-none focus-visible:border-accent"
-            />
-          </label>
-        </StandingFormBlock>
-
-        <StandingFormBlock icon={Zap} title="Execution">
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
-            Run as agent
-            <AgentPicker value={agent} onChange={setAgent} />
-            <span className="opacity-70">uses that profile's soul, model chain, memory, and budget</span>
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
-            <span>Mailbox trigger</span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={!agent.trim()}
-              title={agent.trim() ? `Use board.dm.${agent.trim()}` : "Select an agent first"}
-              onClick={() => applyMailboxPreset("dm")}
-            >
-              <Anchor className="size-3.5" /> DM
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={!agent.trim()}
-              title={agent.trim() ? `Use board.help.${agent.trim()}` : "Select an agent first"}
-              onClick={() => applyMailboxPreset("help")}
-            >
-              <Users className="size-3.5" /> Help
-            </Button>
-          </div>
-          <label className="mt-2 flex flex-col gap-1 text-[11px] text-muted">
-            Plan
-            <textarea
-              value={plan}
-              onChange={(e) => setPlan(e.target.value)}
-              placeholder="What the agent should do each time this fires..."
-              aria-label="Order plan"
-              className="h-20 w-full resize-y rounded-md border border-border bg-panel p-2 text-sm text-foreground outline-none placeholder:text-muted/60 focus-visible:border-accent"
-            />
-          </label>
-        </StandingFormBlock>
-      </div>
-
-      <div className="mt-2 flex items-center justify-end gap-2">
-        <Button size="sm" onClick={create} disabled={!valid || submitting}>
-          {submitting ? <RefreshCw className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />} Create order
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-// EditOrderForm edits an existing order's human-tunable fields in place (M729):
-// name, plan, autonomy mode and the do-it-for-sure (assure) retry budget. Triggers,
-// observers and scope are left as-is (this is the "tune what it does", not "re-wire
-// when it fires", surface), and pause/resume keeps its own control. Posts to the
-// standing_edit command, which applies the subset and re-validates.
-export function EditOrderForm({
-  order,
-  onSaved,
-  onError,
-}: {
-  order: Order;
-  onSaved: (name: string) => void;
-  onError: (msg: string) => void;
-}) {
-  const [name, setName] = useState(order.name ?? "");
-  const [plan, setPlan] = useState(order.plan ?? "");
-  const [mode, setMode] = useState(order.initiative?.mode ?? "");
-  const [agent, setAgent] = useState(order.agent ?? ""); // M790: who firings run AS
-  const [assure, setAssure] = useState(String(order.assure ?? 0));
-  const [cooldownSec, setCooldownSec] = useState(String(order.cooldown_sec ?? 0));
-  const [submitting, setSubmitting] = useState(false);
-
-  const valid = name.trim() !== "";
-
-  async function save() {
-    if (!valid) return;
-    // Send the full editable state: each key present means "set to this". An empty
-    // mode clears it to the default; an empty plan/agent clears it — both valid.
-    const args: Record<string, unknown> = {
-      id: order.id,
-      name: name.trim(),
-      plan: plan.trim(),
-      agent: agent.trim(),
-      mode,
-      assure: Math.max(0, Math.floor(Number(assure) || 0)),
-      cooldown_sec: Math.max(0, Math.floor(Number(cooldownSec) || 0)),
-    };
-    setSubmitting(true);
-    try {
-      await postJSON("/api/standing/edit", args);
-      onSaved(name.trim());
-    } catch (e) {
-      onError((e as Error).message);
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <div className="glass rounded-xl border-accent/30 p-3">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="grid size-8 place-items-center rounded-lg bg-accent/10 text-accent">
-            <Pencil className="size-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-foreground">{name.trim() || order.id}</div>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <Badge variant={valid ? "good" : "warn"}>{valid ? "ready" : "name required"}</Badge>
-          <Badge variant={Number(assure) > 0 ? "accent" : "default"}>{Math.max(0, Math.floor(Number(assure) || 0))} retries</Badge>
-          {agent.trim() ? <Badge variant="accent">agent {agent.trim()}</Badge> : null}
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <StandingFormBlock icon={ClipboardList} title="Identity">
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 text-xs text-muted">
-              Name
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                aria-label="Edit order name"
-                className="rounded-md border border-border bg-panel px-2 py-1 text-sm text-foreground outline-none focus-visible:border-accent"
-              />
-            </label>
-            <InitiativeModePicker value={mode} onChange={setMode} label="Edit initiative mode" />
-          </div>
-        </StandingFormBlock>
-
-        <StandingFormBlock icon={Zap} title="Execution">
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
-            Run as agent
-            <AgentPicker value={agent} onChange={setAgent} />
-          </div>
-
-          <label className="mt-2 flex flex-col gap-1 text-[11px] text-muted">
-            Plan
-            <textarea
-              value={plan}
-              onChange={(e) => setPlan(e.target.value)}
-              placeholder="What the agent should do each time this fires..."
-              aria-label="Edit order plan"
-              className="h-20 w-full resize-y rounded-md border border-border bg-panel p-2 text-sm text-foreground outline-none placeholder:text-muted/60 focus-visible:border-accent"
-            />
-          </label>
-        </StandingFormBlock>
-
-        <StandingFormBlock icon={TimerReset} title="Reliability">
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label className="flex w-40 flex-col gap-1 text-[11px] text-muted">
-              Assure (retries)
-              <input
-                type="number"
-                min={0}
-                value={assure}
-                onChange={(e) => setAssure(e.target.value)}
-                aria-label="Edit assure retries"
-                title="do-it-for-sure: each firing verifies completion and retries the gap up to this many times (0 = single pass)"
-                className="rounded-md border border-border bg-panel px-2 py-1 text-sm text-foreground outline-none focus-visible:border-accent"
-              />
-            </label>
-
-            <label className="flex w-48 flex-col gap-1 text-[11px] text-muted">
-              Event cooldown (sec)
-              <input
-                type="number"
-                min={0}
-                value={cooldownSec}
-                onChange={(e) => setCooldownSec(e.target.value)}
-                aria-label="Edit event cooldown seconds"
-                title="minimum gap between event-triggered firings; 0 uses the daemon default"
-                className="rounded-md border border-border bg-panel px-2 py-1 text-sm text-foreground outline-none focus-visible:border-accent"
-              />
-            </label>
-          </div>
-        </StandingFormBlock>
-      </div>
-
-      <div className="mt-2 flex items-center justify-end gap-2">
-        <Button size="sm" onClick={save} disabled={!valid || submitting}>
-          {submitting ? <RefreshCw className="size-3.5 animate-spin" /> : <Save className="size-3.5" />} Save changes
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-// StandingFormBlock groups editor fields under a labelled section header. It is
-// deliberately NOT a fold: these fields are the act layer, so they stay inline.
-function StandingFormBlock({
-  icon: Icon,
-  title,
-  children,
-}: {
-  icon: LucideIcon;
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="rounded-lg border border-border/80 bg-panel/45 px-2.5 py-2">
-      <div className="mb-1.5 flex items-center gap-2">
-        <span className="grid size-7 shrink-0 place-items-center rounded-md border border-border bg-background/70 text-accent">
-          <Icon className="size-3.5" />
-        </span>
-        <span className="truncate text-sm font-semibold text-foreground">{title}</span>
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function InitiativeModePicker({
-  value,
-  onChange,
-  label,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  label: string;
-}) {
-  const normalized = value === "inform_only" ? "" : value;
-  return (
-    <div className="flex flex-col gap-1 text-[11px] text-muted">
-      Autonomy
-      <div className="flex flex-wrap gap-1 rounded-lg border border-border bg-panel p-1" aria-label={label}>
-        {INITIATIVE_MODES.map((mode) => {
-          const active = normalized === mode.value;
-          return (
-            <button
-              key={mode.value || "inform_only"}
-              type="button"
-              onClick={() => onChange(mode.value)}
-              className={cn(
-                "h-7 rounded-md px-2 text-xs font-medium transition-colors",
-                active ? "bg-accent text-accent-foreground" : "text-muted hover:bg-card hover:text-foreground",
-              )}
-              aria-pressed={active}
-              title={mode.title}
-            >
-              {mode.label}
-            </button>
-          );
-        })}
-      </div>
-      <span className="text-xs opacity-70">{initiativeEnforcement(normalized)}</span>
-    </div>
-  );
-}
-
-export function standingResumeIssue(order: Order, agents: Map<string, StandingAgent> | null): string {
-  const apiError = (order.target_error || "").trim();
-  if (apiError || order.target_status === "blocked") return apiError || "standing order target is blocked";
-  const slug = (order.agent || "").trim();
-  if (!slug || !agents) return "";
-  const agent = agents.get(slug);
-  if (!agent) return `agent ${slug} is missing`;
-  if (agent.retired) return `agent ${slug} is retired`;
-  if (agent.enabled === false) return `agent ${slug} is paused`;
-  if (standingAgentManaged(agent)) return `agent ${slug} is a managed sub-agent`;
-  return "";
-}
-
-export function standingAttentionReasons(order: Order, agents: Map<string, StandingAgent> | null): string[] {
-  return [
-    standingResumeIssue(order, agents),
-    standingFrequencyIssue(order),
-  ].filter(Boolean);
-}
-
-export function standingNeedsAttention(order: Order, agents: Map<string, StandingAgent> | null): boolean {
-  return standingAttentionReasons(order, agents).length > 0;
-}
-
-export function standingAttentionCount(orders: Order[], agents: Map<string, StandingAgent> | null): number {
-  return orders.filter((o) => standingNeedsAttention(o, agents)).length;
-}
-
-function filterStandingOrders(orders: Order[], filter: StandingFilter, agents: Map<string, StandingAgent> | null): Order[] {
-  if (filter === "attention") return orders.filter((o) => standingNeedsAttention(o, agents));
-  return orders;
-}
-
-function standingAgentManaged(agent: StandingAgent): boolean {
-  return agent.kind === "subagent" || !!agent.managed || agent.direct_callable === false;
-}
-
-export function standingFrequencyIssue(order: Pick<Order, "triggers" | "cooldown_sec" | "frequency_warning">): string {
-  if (order.frequency_warning) return order.frequency_warning;
-  const triggers = order.triggers || [];
-  const explicitCooldown = order.cooldown_sec || 0;
-  if (triggers.some((t) => t.type === "event") && explicitCooldown > 0 && explicitCooldown < 15 * 60) {
-    return `event cooldown ${formatCooldown(explicitCooldown)} is below the default 15m guard`;
-  }
-  const cron = triggers.find((t) => t.type === "cron" && (t.schedule || "").trim());
-  const first = (cron?.schedule || "").trim().split(/\s+/)[0] || "";
-  if (first === "*" || first === "*/1" || first === "0/1") {
-    return "cron trigger may wake this standing order every minute";
-  }
-  return "";
 }
 
 function StandingAgentBadge({
@@ -1071,15 +533,7 @@ function StandingAgentBadge({
   agent: string;
   agents: Map<string, StandingAgent> | null;
 }) {
-  const issue = standingResumeIssue({ id: "", agent }, agents);
-  if (!issue) return <Badge variant="good">agent ready</Badge>;
-  return <Badge variant="bad">{issue.replace(/^agent\s+\S+\s+/, "")}</Badge>;
-}
-
-
-function formatCooldown(sec: number): string {
-  if (sec <= 0) return "default";
-  if (sec % 3600 === 0) return `${sec / 3600}h`;
-  if (sec % 60 === 0) return `${sec / 60}m`;
-  return `${sec}s`;
+  const badge = standingAgentBadge(agent, agents);
+  if (badge.ok) return <Badge variant="good">{badge.label}</Badge>;
+  return <Badge variant="bad">{badge.label}</Badge>;
 }

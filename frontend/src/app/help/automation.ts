@@ -148,7 +148,7 @@ export const Automation: Record<string, HelpTopic> = {
         items: [
           {
             term: "Triggers",
-            desc: "Cron schedule and/or event subject — at least one is required. Both show as color-coded icons on the card.",
+            desc: "Cron schedule and/or event subject — at least one is required. Both show as color-coded icons on the row.",
           },
           {
             term: "Autonomy mode",
@@ -173,11 +173,15 @@ export const Automation: Record<string, HelpTopic> = {
           },
           {
             term: "History",
-            desc: "Toggle to see the order's recent firings from the journal.",
+            desc: "Toggle to see the order's recent firings from the journal, and the stored fields the daemon holds.",
           },
           {
             term: "Import / export",
             desc: "JSON round-trip; import is additive, keyed on name + trigger.",
+          },
+          {
+            term: "The wake rule",
+            desc: "An edit changes what the order DOES when it fires — the wake rule itself is not editable there. Remove the order and create a new one to change when it fires.",
           },
         ],
       },

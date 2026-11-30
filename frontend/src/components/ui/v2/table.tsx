@@ -123,15 +123,25 @@ export function TableCell({
   align = "left",
   mono,
   className,
+  colSpan,
 }: {
   children?: React.ReactNode;
   align?: "left" | "right";
   /** Print the value in the console's monospace face — for ids and times. */
   mono?: boolean;
   className?: string;
+  /**
+   * How many columns this cell spans.
+   *
+   * A row that EXPANDS — a run's own detail under its row, a standing order's
+   * life story under its row — is one cell that crosses the whole table, and
+   * a `<td>` without `colSpan` would sit in the first column's width only.
+   */
+  colSpan?: number;
 }) {
   return (
     <td
+      colSpan={colSpan}
       className={cn(
         "px-inline py-field-gap align-middle",
         align === "right" && "text-right",

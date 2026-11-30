@@ -163,7 +163,7 @@ if it stops matching the code, so do not hand-edit the counts above.
 | | Timeline | `timeline` (V2-only: `?v2=1`) |
 | | Runs | `runs` (the run's own page: `#runs/<correlation_id>`, V2-only) |
 | **Automate** | Workflows | `workflows` |
-| | Triggers | `schedules` (V2: a table, with the counts on the filter chips, and one shared create/edit form) · `standing` |
+| | Triggers | `schedules` (V2: a table, with the counts on the filter chips, and one shared create/edit form) · `standing` (V2: a table too — status, order, wake rule, autonomy, runs as, attention — with the life story and the stored fields under one row expansion, and one shared create/edit form that the legacy console page opens too) |
 | | Autonomy | `autonomy` |
 | **Govern** | Approvals | `approvals` |
 | | Policy | `policy` |

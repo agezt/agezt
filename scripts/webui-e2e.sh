@@ -52,6 +52,12 @@ ok "seeded a run (hello e2e)"
 "$AGT_BIN" schedule add --system-task catalog_sync --every 24h >/dev/null 2>&1 || fail "agt schedule add"
 ok "seeded a schedule (catalog_sync)"
 
+# Seed a standing order so the Standing orders row has a row to render
+# (V2-3c-3). A cron wake rule needs no roster agent, so it seeds on a bare
+# daemon.
+"$AGT_BIN" standing add --name "e2e standing" --cron "0 8 * * *" >/dev/null 2>&1 || fail "agt standing add"
+ok "seeded a standing order (e2e standing)"
+
 # The daemon logs the Web UI URL with its one-time token in the query string.
 URL=$(grep -oE "http://127\.0\.0\.1:$PORT_WEB/\?token=[a-f0-9]+" "$AGEZT_HOME/daemon.log" | head -1)
 [ -n "$URL" ] || fail "could not find the Web UI URL in the daemon log"

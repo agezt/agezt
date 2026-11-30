@@ -86,6 +86,11 @@ const RunDetailV2 = lazy(() =>
 const SchedulesV2 = lazy(() =>
   import("@/components/v2/automate/schedules").then((m) => ({ default: m.SchedulesV2 })),
 );
+// The V2 Standing orders row (V2-3c-3): the durable wake rules as a TABLE,
+// with the create/edit form the legacy console page also opens.
+const StandingV2 = lazy(() =>
+  import("@/components/v2/automate/standing").then((m) => ({ default: m.StandingV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -603,10 +608,16 @@ export default function App() {
     v2 && active === "runs" ? (runId ? <RunDetailV2 runId={runId} /> : <RunsV2 />) : null;
 
   // The V2 Automate surfaces (V2-3c). The Schedules row is a TABLE of the
-  // trigger fleet; the create/edit form lands in V2-3c-2, and the other
-  // Automate views (Standing, Autonomy, Workflows) keep their legacy
-  // implementations until their own slices migrate them.
-  const v2AutomateView = v2 && active === "schedules" ? <SchedulesV2 /> : null;
+  // trigger fleet (V2-3c-1) with its create/edit form (V2-3c-2), and the
+  // Standing orders row is a TABLE of the durable wake rules with the same
+  // one-form discipline (V2-3c-3). The other Automate views (Autonomy,
+  // Workflows) keep their legacy implementations until their own slices.
+  const v2AutomateView =
+    v2 && active === "schedules" ? (
+      <SchedulesV2 />
+    ) : v2 && active === "standing" ? (
+      <StandingV2 />
+    ) : null;
 
   // The view body — the shell owns the frame, the app owns the view. It is the
   // same element in both shells, so the `data-view-root` marker the e2e suite

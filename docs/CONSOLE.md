@@ -53,10 +53,12 @@ strip at the top of the page — the tabs are ordinary views with their own
   new in the V2 console, `?v2=1`), Runs (*Runs* — a table in the V2 console, with
   every run's own page at `#runs/<correlation_id>`).
 - **Automate** — Workflows, Triggers (*Schedules* — a table in the V2 console, with
-  the filter counts on the chips · *Standing orders*), Autonomy (the proactive
-  heartbeat). The V2 Schedules surface creates and edits through **one form**,
-  written on the Radix primitives — the V2 table and the legacy console open the
-  same form, so there is a single set of rules for what a schedule may be.
+  the filter counts on the chips · *Standing orders* — also a table in the V2 console,
+  with the counts on the chips and the order's life story under its row), Autonomy
+  (the proactive heartbeat). The V2 Schedules and Standing surfaces create and edit
+  through **one form each**, written on the Radix primitives — the V2 table and the
+  legacy console open the same form, so there is a single set of rules for what a
+  schedule may be and for what a standing order may do.
 - **Govern** — Approvals (grant/deny the agent's pending ask-class actions —
   human-in-the-loop), Policy, Oversight (*Overseer* · *Council*).
 - **Agents** — Agents, Roster, Skills, Capabilities (*Marketplace* ·
