@@ -119,6 +119,11 @@ export function SectionNav({
         </div>
         {shownGroup.rows.map((n) => {
           const hue = sectionHue(shownGroup.id);
+          // A V2-only row (the Timeline, V2-3b) has no surface in the legacy
+          // console, so the legacy nav does not offer it. Offering a row the
+          // console cannot render is the same lie as a row whose label
+          // misrepresents what it renders.
+          if (n.views.every((v) => v.v2Only)) return null;
           // A row is active when the active VIEW is one of its tabs, so a deep
           // link into any facet (`#models`) lights up its destination row.
           const isOn = rowForView[active]?.id === n.id;

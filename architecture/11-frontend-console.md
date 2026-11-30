@@ -36,6 +36,21 @@ All facts below were read from the working tree on 2026-10-02.
 > console is byte-for-byte the old shell**, and the legacy Talk surfaces keep
 > serving. Evidence:
 > [372-v2-3a-…-evidence.md](372-v2-3a-talk-chat-peek-jarvis-and-the-voice-mode-evidence.md).
+>
+> **V2-3b has landed too — Observe, part one.** `frontend/src/components/v2/observe/`
+> holds the V2 **Mission Control** cockpit, the V2 **Live Stream** and the new
+> **Timeline** surface, plus the event taxonomy they share
+> (`kinds.ts`: a phase, a tone and a one-line summary for every journal event).
+> The Timeline groups the events into runs by the `correlation_id`, names each
+> run after what it was for, and reads a focused run's full arc from the
+> journal — so a run from an hour ago is still readable. Two decisions came
+> with it: **O4** (the Timeline sits BESIDE the Live Stream; the raw
+> diagnostic stays raw) and **O5** (the new surface's permanent address is
+> `timeline`). The Timeline row is **V2-only**: the legacy console has no
+> surface for it, so it does not offer the row and a legacy `#timeline` lands
+> on Mission Control. The **Runs** row still serves the legacy console until
+> V2-3b2. Evidence:
+> [373-v2-3b-…-evidence.md](373-v2-3b-observe-the-cockpit-the-live-stream-and-the-timeline-evidence.md).
 
 ---
 
@@ -45,7 +60,7 @@ All facts below were read from the working tree on 2026-10-02.
 - **Holds no authoritative state.** Every datum comes from the daemon over `/api/*` (JSON, proxied by `kernel/webui` to the control plane) or the single SSE stream `/events`. Only per-device preferences and chat transcripts live in `localStorage`.
 - **Ships inside the daemon binary.** `vite build` writes to `../kernel/webui/dist`, which is committed and `//go:embed all:dist`-ed (`kernel/webui/embed.go`). No Node toolchain is needed to `go build`.
 - **Runs under a strict CSP** (`script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:` — `kernel/webui/webui_security_auth.go`): no inline scripts, no inline assets, self-hosted fonts, a dependency-free Markdown renderer with no raw-HTML path.
-- **Navigation is data**: `src/nav.tsx` is the entire information architecture (8 sections → 27 rows → 36 views), and five guard tests pin it to docs, help topics and the e2e specs.
+- **Navigation is data**: `src/nav.tsx` is the entire information architecture (8 sections → 28 rows → 37 views), and five guard tests pin it to docs, help topics and the e2e specs.
 
 ---
 
@@ -152,6 +167,7 @@ serves /events SSE                      -> see 03-control-plane-and-http.md
 |---|---|---|
 | `#<viewId>` (optionally `?query`) | `viewFromHash()` in `nav.tsx`: strips `#`/`#/`, drops `?…`, exact match in `NAV` | that view's `render` |
 | `#<retiredId>` | `VIEW_ALIASES[id]` | the absorbing view (e.g. `#files`→`artifacts`, `#config`→`configcenter`, `#dashboard`/`#overview`→`mission`, `#health`/`#alerts`/`#activity`/`#replay`→`runs`, `#search`/`#taste`→`memory`, `#inbox`/`#messages`→`channels`, `#wizards`→`setup`, `#storage`→`artifacts`, `#prompts`→`skills`) |
+| `#<v2OnlyId>` | `isV2OnlyView(id)` in `nav.tsx` (the set is `timeline`) | in the V2 console, that view; in the **legacy** console, `"mission"` (Mission Control) — the id keeps the address and the legacy console has no surface for it, so it lands on the closest real thing instead of on nothing |
 | unknown / empty | fallback | `"mission"` (Mission Control) |
 | `#agent/<slug>` | `agentSlugFromHash` (`features/agents/lib/agentnav.ts`, prefix `AGENT_HASH_PREFIX="agent/"`, URI-decoded) | full-page `AgentPage`; nav highlights `agents` |
 | `#incident/<id>` | `incidentIdFromHash` (`features/incidents/lib/incidentnav.ts`, prefix `incident/`) | full-page `IncidentPage`; nav highlights `autonomy` |
@@ -176,8 +192,9 @@ Endpoints are the literal paths each view module and its in-feature sub-componen
 | Talk › Jarvis | `jarvis` | `features/jarvis/components/Jarvis.tsx` (default export) | Presence/companion page (headerless): who is online (roster readiness), what is running, recent runs, voice readiness; not a chat surface. Polls 10 s/30 s. | `/api/agents`, `/api/runs`, `/api/voice/status` |
 | Talk › Chat | `chat` | `features/chat/components/Chat.tsx` (re-export shim) → `features/chat/impl/Chat.tsx` | Full chat: conversation sidebar (pin/rename/filter, channel sessions), streamed answers with tool chips/timeline, model/agent/execution-profile/persona pickers, steer/BTW/queue while running, edit-and-resend, regenerate/continue, context gauge + summary fold, attachments, mic + auto-speak. | `/api/run` (POST, streamed SSE via `lib/chat.streamRun`), `/api/run/steer`, `/api/cancel_run`, `/api/chat/summarize`, `/api/config`, `/api/memory/forget`, `/api/catalog`, `/api/prompts`, `/api/suggestions`, `/api/routing`, `/api/execution_profile_check`, `/api/inbox` + `/api/artifacts` + `/api/send` (ChannelSessions), `/api/skills` + `/api/memory` + `/api/runs` (AttachPicker), `/api/transcribe`, `/api/tts`; SSE |
 | Talk › Voice | `voice` | `features/voice/components/Voice.tsx` (+ `VoiceSetup.tsx`) | Hands-free voice mode: orb state machine (wake word → listen/VAD → transcribe → run → streaming TTS, barge-in), agent picker, inline STT/TTS provider setup (7 `AGEZT_STT_*`/`AGEZT_TTS_*` fields). | `/api/agents`, `/api/voice/status`, `/api/transcribe`, `/api/tts`, `/api/run`, `/api/config/values`, `/api/config/schema`, `/api/config/set` |
-| Observe › Monitor | `mission` | `features/observe/components/MissionControl.tsx` (default export) | "System right now": live event tail, events/sec + token throughput, spend today, attention items, recent runs. | `/api/runs`, `/api/agents`, `/api/approvals`, `/api/status`, `/api/spend/today`, `/api/attention`; SSE |
-| Observe › Monitor | `feed` | `components/EventFeed.tsx` | Live Stream: the journal firehose colour-coded by category (`lib/eventmeta`), filter by category/text/correlation, pause, expand payload. | SSE only |
+| Observe › Monitor | `mission` | `features/observe/components/MissionControl.tsx` (default export) — **V2: `components/v2/observe/monitor.tsx`** | "System right now": live event tail, events/sec + token throughput, spend today, attention items, recent runs. | `/api/runs`, `/api/agents`, `/api/approvals`, `/api/status`, `/api/spend/today`, `/api/attention`; SSE |
+| Observe › Monitor | `feed` | `components/EventFeed.tsx` — **V2: `components/v2/observe/live-stream.tsx`** | Live Stream: the journal firehose colour-coded by category (`lib/eventmeta`), filter by category/text/correlation, pause, expand payload. | SSE only |
+| Observe › Timeline | `timeline` | `components/v2/observe/timeline.tsx` (**V2-only**, new in V2-3b) | The same events read as a story: grouped into runs by `correlation_id`, each run named after its intent, every event summarised ("completed — done", "file.write needs approval"). Filtering by phase; focusing a run reads that run's full arc from the journal. | `/api/runs` (the run names), `/api/journal` (the focused run's arc); SSE |
 | Observe › Runs | `runs` | `features/runs/components/Runs.tsx` (+ `components/RunDetail.tsx`, `FlightRecorder`, `DelegationGraph`) | Cursor-paged run history with bucket filters, live phase per running run, expandable run detail (tool calls with policy verdicts, steer/pause/step/resume, rollback drawer, replay). Polls 10 s. | `/api/runs` (`useRunsPager`, page size `RUN_PAGE_SIZE`), `/api/cancel_run`, `/api/run/steer`, `/api/run/resume`, `/api/run/pause`, `/api/run/step`, `/api/rollback/checkpoints`, `/api/rollback/apply`, `/api/journal`; SSE |
 | Automate › Workflows | `workflows` | `features/workflows/components/Workflows.tsx` → `page.tsx` | Workflow list + React Flow DAG editor (node panels, per-node test, retry/timeout settings, templates), AI copilot draft/refine, runs drawer, enable/run/remove. | `/api/workflows`, `/api/workflows/show`, `/api/workflows/save`, `/api/workflows/run`, `/api/workflows/runs`, `/api/workflows/test_node`, `/api/workflows/enable`, `/api/workflows/remove`, `/api/workflows/templates`, `/api/workflows/draft`, `/api/workflows/refine` |
 | Automate › Triggers | `schedules` | `features/schedules/components/Schedules.tsx` → `page.tsx` (+ `lib/shared.ts`) | Typed cron jobs (interval/daily/once/window/continuous) with next fire, targets (agent/workflow/tool/system task), attention reasons, dry-run forecast, fire history. | `/api/schedules`, `/api/schedule/add`, `/api/schedule/edit`, `/api/schedule/enable`, `/api/schedule/run`, `/api/schedule/remove`, `/api/schedule/test`, `/api/schedule/system_tasks`, `/api/schedule/fires` (pager), `/api/agents`, `/api/workflows`, `/api/tools_catalog` |

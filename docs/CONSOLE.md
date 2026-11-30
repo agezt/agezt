@@ -49,8 +49,8 @@ strip at the top of the page — the tabs are ordinary views with their own
 [CONSOLE-IA.md](CONSOLE-IA.md) for why it is shaped this way.
 
 - **Talk** — Jarvis (the presence surface), Chat, Voice.
-- **Observe** — Monitor (*Mission Control* · *Live Stream*), Runs
-  (*Runs* · *Activity* · *Replay*).
+- **Observe** — Monitor (*Mission Control* · *Live Stream*), Timeline (*Timeline* —
+  new in the V2 console, `?v2=1`), Runs (*Runs* · *Activity* · *Replay*).
 - **Automate** — Workflows, Triggers (*Schedules* · *Standing orders*),
   Autonomy (the proactive heartbeat).
 - **Govern** — Approvals (grant/deny the agent's pending ask-class actions —

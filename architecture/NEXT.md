@@ -50,10 +50,24 @@
 > for the execution profile, a ToggleGroup for the mode switch. See
 > [372-v2-3a-…-evidence.md](372-v2-3a-talk-chat-peek-jarvis-and-the-voice-mode-evidence.md).
 >
-> **The next slice is V2-3b — Observe** (Monitor, Runs, **Timeline**): the live
-> data path. Two open decisions ride with it: **O4** (does the Timeline replace
-> the Live Stream or sit beside it?) and **O5** (is `timeline` a good permanent
-> address, or should it be `activity`?).
+> **V2-3b has landed too — Observe, part one.** The Mission Control cockpit and
+> the Live Stream are drawn by the V2 layer on the semantic tokens, and the
+> section gained a **new surface: the Timeline**. The Timeline is a second
+> reading of the same events: grouped into runs by the `correlation_id`, each
+> run named after what it was for, every event saying what it MEANS (its phase
+> — wake, plan, act, guard, outcome — its tone, one line of summary) instead of
+> only naming itself. Two decisions came with it: **O4** (the Timeline sits
+> BESIDE the Live Stream — the raw diagnostic stays raw) and **O5** (the new
+> surface's permanent address is `timeline`; the retired `activity` keeps its
+> own meaning). The Timeline row is **V2-only**: the legacy console has no
+> surface for it, so it does not offer the row, and a legacy `#timeline` lands
+> on Mission Control rather than on nothing. See
+> [373-v2-3b-…-evidence.md](373-v2-3b-observe-the-cockpit-the-live-stream-and-the-timeline-evidence.md).
+>
+> **The next slice is V2-3b2 — Observe, part two: the Runs row.** The Runs list
+> and its run detail (`components/RunDetail.tsx`, 878 lines — the largest single
+> surface in this section) move to the V2 layer. The Runs row still serves the
+> legacy console until then.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
