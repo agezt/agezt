@@ -92,6 +92,33 @@ const V2_LAYER = "components/ui/v2/";
 /** Files that may hand-roll a dialog: the shared primitives. */
 const EXEMPT = "components/ui/";
 
+/**
+ * The V2 layers — the primitive layer and the surface layer.
+ *
+ * `components/ui/v2/` is the Radix skins; `components/v2/` is what sits on top
+ * of them (the shell, the navigation, the command palette, the Talk
+ * surfaces). Both are walked RECURSIVELY: a gate that reads one directory
+ * level stops seeing the files added after it was written, and a gate that
+ * guards nothing reads as a guarantee.
+ */
+const V2_LAYERS = ["components/ui/v2/", "components/v2/"];
+
+/**
+ * The legacy primitive imports the V2 layers may still make.
+ *
+ * `feedback` is the toast/confirm PROVIDER — application state that every
+ * surface needs, not a primitive component. Everything else under
+ * `components/ui/` is a primitive: a V2 component that imports one is
+ * borrowing the old vocabulary, which is the thing this gate exists to stop.
+ *
+ * The list is a ledger with two teeth: an import that is NOT on it fails,
+ * and an entry that is no longer imported fails too.
+ */
+const LEGACY_PRIMITIVE_ALLOWANCE: Record<string, number> = {
+  // components/ui/feedback.tsx — the toast + confirm provider.
+  "components/ui/feedback": 1,
+};
+
 function rel(path: string): string {
   return relative(SRC, path).replace(/\\/g, "/");
 }
@@ -190,5 +217,86 @@ describe("primitive discipline", () => {
     // MEASURED number so it cannot silently grow; each V2-3 slice that
     // migrates a form lowers it, and the number here is lowered with it.
     expect(total, offenders.join("\n")).toBeLessThanOrEqual(7);
+  });
+});
+
+describe("the V2 layers", () => {
+  /** Every file under the V2 layers, at any depth. */
+  function walkV2(): string[] {
+    const out: string[] = [];
+    for (const layer of V2_LAYERS) {
+      const walk = (dir: string) => {
+        for (const entry of readdirSync(dir)) {
+          const p = join(dir, entry);
+          if (statSync(p).isDirectory()) walk(p);
+          else if (/\.tsx?$/.test(p) && !p.includes(".test.")) out.push(p);
+        }
+      };
+      walk(join(SRC, layer));
+    }
+    return out;
+  }
+
+  /** The import specifiers of one file, in source order. */
+  function importsOf(src: string): string[] {
+    const out: string[] = [];
+    const re = /(?:\bfrom\s*|\bimport\s*|\bimport\(\s*|\brequire\(\s*)["']([^"']+)["']/g;
+    for (const m of src.matchAll(re)) out.push(m[1]);
+    return out;
+  }
+
+  it("borrows no primitive from the legacy layer", () => {
+    // The strangler moves surfaces one at a time, and a V2 surface that
+    // imports the legacy primitive layer is a surface that was NOT moved — it
+    // only LOOKS moved. This is the tooth that makes the move real.
+    const problems: string[] = [];
+    for (const path of walkV2()) {
+      const r = rel(path);
+      for (const spec of importsOf(readFileSync(path, "utf8"))) {
+        if (!spec.startsWith("@/components/ui/")) continue;
+        const target = spec.slice("@/".length);
+        if (target.startsWith("components/ui/v2/")) continue; // the V2 primitives
+        const allowed = LEGACY_PRIMITIVE_ALLOWANCE[target];
+        if (allowed === undefined) {
+          problems.push(`${r}: imports the legacy primitive ${spec} — use components/ui/v2/`);
+        }
+      }
+    }
+    expect(problems, problems.join("\n")).toEqual([]);
+  });
+
+  it("does not leave a stale entry on the legacy-primitive allowance", () => {
+    // The other tooth: an allowance that no longer applies is a lie about the
+    // code. When the last V2 file stops importing the toast provider, the
+    // entry goes — in this slice.
+    const imported = new Set<string>();
+    for (const path of walkV2()) {
+      for (const spec of importsOf(readFileSync(path, "utf8"))) {
+        if (spec.startsWith("@/components/ui/")) imported.add(spec.slice("@/".length));
+      }
+    }
+    const stale = Object.keys(LEGACY_PRIMITIVE_ALLOWANCE).filter((t) => !imported.has(t));
+    expect(stale, stale.join("\n")).toEqual([]);
+  });
+
+  it("does not hand-roll an interactive role in the Talk surfaces", () => {
+    // The Talk surfaces are the first MIGRATED surface: their thread,
+    // composer and pickers are written on the V2 primitives. A hand-rolled
+    // `role="listbox"` or `role="switch"` in them is exactly the debt the
+    // migration is paying — a listbox that owns its own focus management.
+    //
+    // The command palette is not in scope: it is where the combobox pattern
+    // was BORN, and the primitive in `components/ui/v2/combobox.tsx` was
+    // extracted from it. It keeps its markup until it is refactored onto the
+    // primitive it became.
+    const TALK = "components/v2/talk/";
+    const offenders: string[] = [];
+    for (const path of walkV2()) {
+      const r = rel(path);
+      if (!r.startsWith(TALK)) continue;
+      const n = count(readFileSync(path, "utf8"), /role="(menu|listbox|switch|combobox)"/g);
+      if (n > 0) offenders.push(`${r}: ${n} hand-rolled interactive role(s)`);
+    }
+    expect(offenders, offenders.join("\n")).toEqual([]);
   });
 });

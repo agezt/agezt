@@ -39,9 +39,21 @@
 > shell**, and 0 views changed — the 36 ids are intact. See
 > [371-v2-2-…-evidence.md](371-v2-2-the-v2-shell-behind-a-flag-evidence.md).
 >
-> **The next slice is V2-3a — Talk** (Chat, Jarvis, Voice): the first slice where
-> the strangler actually moves a surface. Open decision **O3** — the floating
-> chat peek, docked or centred — has to be settled before it is written.
+> **V2-3a has landed too — Talk.** The Chat page, the docked chat peek and
+> Jarvis are drawn by the V2 layer on the semantic tokens, and Voice stopped
+> being a rival destination: it is a **mode** of Chat now, so the Talk section
+> has two rows (Jarvis · Chat) and `#voice` still resolves — to Chat, in voice
+> mode. The peek is a **column** (O3): opening it makes the content narrower
+> instead of covering it, and the panel is a non-modal Radix Dialog, so Escape
+> and the focus restore still come from the primitive. The pickers are real
+> primitives too — a searchable Combobox for the model and the agent, a Select
+> for the execution profile, a ToggleGroup for the mode switch. See
+> [372-v2-3a-…-evidence.md](372-v2-3a-talk-chat-peek-jarvis-and-the-voice-mode-evidence.md).
+>
+> **The next slice is V2-3b — Observe** (Monitor, Runs, **Timeline**): the live
+> data path. Two open decisions ride with it: **O4** (does the Timeline replace
+> the Live Stream or sit beside it?) and **O5** (is `timeline` a good permanent
+> address, or should it be `activity`?).
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
