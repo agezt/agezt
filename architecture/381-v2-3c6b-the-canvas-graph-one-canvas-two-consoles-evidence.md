@@ -255,10 +255,10 @@ built from scratch.
 
 | | baseline (`792c76cd`) | this slice | change |
 |---|---|---|---|
-| dist total | 2,789,196 B | 2,790,709 B | +1,513 B (+0.05 %) |
+| dist total | 2,789,196 B | 2,791,281 B | +2,085 B (+0.07 %) |
 | dist files | 136 | 136 | 0 |
-| initial chunk (raw) | 206,978 B | 206,914 B | −64 B |
-| initial chunk (gzip) | 65,035 B | 65,019 B | −16 B |
+| initial chunk (raw) | 206,978 B | 207,486 B | +508 B |
+| initial chunk (gzip) | 65,035 B | 65,208 B | +173 B |
 | CSS (raw) | 137,269 B | 137,343 B | +74 B |
 | CSS (gzip) | 21,339 B | 21,344 B | +5 B |
 | the legacy Workflows chunk | 34,183 B | **5,285 B** | **−28,898 B** |
