@@ -1,14 +1,30 @@
-// page.tsx — workflow page + helpers + sub-components (extracted from Workflows.tsx).
+// page.tsx — workflow page + the GRAPH (extracted from Workflows.tsx).
 // Day 23 god file split (3. attempt — minimal + types-only).
 //
-// This is still ~1300 satır because all the sub-components (WfNodeView,
-// NodePanel, FieldSpec forms, CopilotPanel, RunsDrawer, etc.) and their
-// helpers (NODE_META, toFlow, summarize, workflowChainKind) stay here
-// together. The public surface is identical: the default export is still
-// `Workflows`, and features/workflows/index.ts still re-exports the same
+// WHAT MOVED IN V2-3c-6a
+//
+// The PANELS left this file: the node configuration form, the copilot, the
+// run history and the create flow are now V2 components
+// (`components/v2/automate/workflow-*.tsx`), written on the Radix
+// primitives, and this page renders THEM — so the legacy console and the V2
+// console have one implementation of each panel, not two.
+//
+// The node type catalogue moved with them
+// (`components/v2/automate/workflow-nodes.tsx`), which also paid the last
+// raw colour literals in this file: the twelve `#a78bfa`-style hues became
+// four V2 tones.
+//
+// WHAT STAYS HERE
+//
+// The GRAPH: the React Flow host, the node view, the palette, and the
+// `toFlow` / `fromFlow` / `portsForNode` helpers that speak React Flow's
+// shapes. The graph is V2-3c-6b.
+//
+// The public surface is identical: the default export is still `Workflows`,
+// and features/workflows/components/Workflows.tsx still re-exports the same
 // CopilotPanel + RunsDrawer + 9 helpers as before.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ReactFlow,
   Background,
@@ -25,32 +41,17 @@ import {
   type Connection,
 } from "@xyflow/react";
 import {
-  Network,
-  RefreshCw,
-  Plus,
-  X,
-  Play,
-  Trash2,
-  Save,
   ArrowLeft,
+  History,
+  Network,
+  Play,
+  Plus,
   Power,
   PowerOff,
+  RefreshCw,
+  Save,
   Sparkles,
-  History,
-  Zap,
-  Wrench,
-  GitBranch,
-  Wand2,
-  Clock,
-  Globe,
-  Code2,
-  List,
-  Filter as FilterIcon,
-  Split,
-  Merge as MergeIcon,
-  ShieldCheck,
-  Workflow as WorkflowIcon,
-  type LucideIcon,
+  Trash2,
 } from "lucide-react";
 import { getJSON, postAction, postJSON } from "@/app/api";
 import { cn, clip, fmtWhen } from "@/app/utils";
@@ -60,7 +61,6 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty";
 import { Badge } from "@/components/ui/badge";
 import { Page } from "@/components/ui/page";
-import { Disclosure } from "@/components/ui/disclosure";
 import { ErrorText } from "@/components/JsonView";
 import { useEvents } from "@/app/events";
 import { toneBar, toneBorder, toneForStatus, toneText } from "@/lib/tone";
@@ -76,96 +76,41 @@ import type {
 // The list's shared derivations (V2-3c-5): the wire types and the chain kinds
 // live in `lib/workflows.ts`, because the V2 table must reach them too and the
 // V2 layer may not import a feature (src/boundaries.test.ts, R2).
-import { workflowChainKind, workflowNameError, WORKFLOW_WINDOW } from "@/lib/workflows";
+import { workflowChainKind, WORKFLOW_WINDOW } from "@/lib/workflows";
 // The canvas address (V2-3c-5): `#workflows/<name>` opens a graph, so the
 // canvas is bookmarkable and the V2 table can hand off to it.
 import { closeWorkflow, WORKFLOW_NEW, workflowNameFromHash } from "@/lib/workflownav";
+// The canvas's shared vocabulary (V2-3c-6a): the per-node-type field specs,
+// the reliability rules, the node summary and the run fold live in the shared
+// layer, because the V2 panels need them too and the V2 layer may not import
+// a feature (src/boundaries.test.ts, R2).
+import {
+  WORKFLOW_FAILABLE,
+  workflowNodeSummary,
+  workflowRunStatus,
+} from "@/lib/workflowcanvas";
+// The node type catalogue (V2-3c-6a): one table of node types, with a V2 tone
+// each, read by the graph and by the V2 panels alike.
+import {
+  WORKFLOW_NODE_META,
+  WORKFLOW_TONE_BORDER,
+  WORKFLOW_TONE_COLOR,
+  workflowNodeMeta,
+} from "@/components/v2/automate/workflow-nodes";
+// The panels (V2-3c-6a): written on the Radix primitives, rendered by BOTH
+// consoles — this page and the V2 canvas.
+import { WorkflowNodePanel, type WorkflowNodeData } from "@/components/v2/automate/workflow-node-panel";
+import { WorkflowCopilotDialog } from "@/components/v2/automate/workflow-copilot";
+import { WorkflowRunsPanel } from "@/components/v2/automate/workflow-runs";
+import { WorkflowCreateDialog } from "@/components/v2/automate/workflow-create";
 // ---- graph model (mirrors kernel/workflow) ----------------------------------
 
 
 // WfSettings is the per-node reliability tuple the panel edits.
 
-// Node-type palette: color accents + which extra OUTPUT ports a node offers.
-// "out" is the default port (wire port "" on save); failable nodes add an
-// "error" branch; condition/switch declare their own.
-// Each node type carries a border accent (class), an icon, and a color (a CSS
-// value usable in inline style) so the canvas reads as a colourful flowchart —
-// coloured header band + icon per type — rather than a grid of grey boxes.
-const NODE_META: Record<string, { label: string; accent: string; icon: LucideIcon; color: string }> = {
-  trigger: { label: "Trigger", accent: "border-good", icon: Zap, color: "var(--good)" },
-  tool: { label: "Tool", accent: "border-accent", icon: Wrench, color: "var(--accent)" },
-  llm: { label: "LLM", accent: "border-[#a78bfa]", icon: Sparkles, color: "#a78bfa" },
-  condition: { label: "If/Else", accent: "border-warn", icon: GitBranch, color: "var(--warn)" },
-  transform: { label: "Transform", accent: "border-accent", icon: Wand2, color: "var(--accent)" },
-  delay: { label: "Delay", accent: "border-[#f472b6]", icon: Clock, color: "#f472b6" },
-  http: { label: "HTTP", accent: "border-[#60a5fa]", icon: Globe, color: "#60a5fa" },
-  code: { label: "Code", accent: "border-[#34d399]", icon: Code2, color: "#34d399" },
-  map: { label: "Map", accent: "border-accent", icon: List, color: "var(--accent)" },
-  filter: { label: "Filter", accent: "border-accent", icon: FilterIcon, color: "var(--accent)" },
-  switch: { label: "Switch", accent: "border-warn", icon: Split, color: "var(--warn)" },
-  merge: { label: "Merge", accent: "border-[#fbbf24]", icon: MergeIcon, color: "#fbbf24" },
-  approval: { label: "Approval", accent: "border-warn", icon: ShieldCheck, color: "var(--warn)" },
-  subworkflow: { label: "Sub-Workflow", accent: "border-[#818cf8]", icon: WorkflowIcon, color: "#818cf8" },
-};
-
-const FAILABLE = new Set(["tool", "llm", "http", "code", "approval", "subworkflow"]);
-
-// portsForNode lists a node's SOURCE ports in display order. Pure +
-// unit-tested ("out" stands for the kernel's default "" port).
-export function portsForNode(type: string, config?: Record<string, unknown>): string[] {
-  if (type === "condition") return ["true", "false"];
-  if (type === "switch") {
-    const cases = (config?.cases as { port?: string }[] | undefined) || [];
-    const ports = cases.map((c) => c.port || "").filter(Boolean);
-    return [...ports, "default"];
-  }
-  const ports = ["out"];
-  if (FAILABLE.has(type)) ports.push("error");
-  return ports;
-}
-
-// summarize renders a node's one-line config gist for the canvas card. Pure +
-// unit-tested.
-export function summarize(type: string, config?: Record<string, unknown>): string {
-  const c = config || {};
-  const s = (k: string) => String(c[k] ?? "");
-  switch (type) {
-    case "trigger": {
-      const kind = s("kind") || "manual";
-      if (kind === "cron") return c.interval_sec ? `cron every ${c.interval_sec}s` : `cron daily ${s("daily_at")}`;
-      if (kind === "event") return `event on ${s("subject")}`;
-      if (kind === "webhook") return "webhook (POST /hooks/…)";
-      return "manual";
-    }
-    case "tool":
-      return s("tool");
-    case "llm":
-      return s("prompt");
-    case "condition":
-      return `${s("left")} ${s("op")} ${s("right")}`;
-    case "transform":
-      return s("template");
-    case "delay":
-      return `${s("seconds")}s`;
-    case "http":
-      return `${s("method")} ${s("url")}`;
-    case "code":
-      return s("language");
-    case "map":
-    case "filter":
-      return s("items");
-    case "switch":
-      return s("value");
-    case "merge":
-      return s("mode") || "any";
-    case "approval":
-      return s("description");
-    case "subworkflow":
-      return s("workflow");
-    default:
-      return "";
-  }
-}
+// The node view's data shape — the one the V2 node panel edits too.
+type WfNodeData = WorkflowNodeData;
+type WfRFNode = RFNode<WfNodeData, "wf">;
 
 
 /**
@@ -177,6 +122,33 @@ export function summarize(type: string, config?: Record<string, unknown>): strin
  * unchanged.
  */
 export { workflowChainKind } from "@/lib/workflows";
+
+// The canvas's derivations moved to the shared layer in V2-3c-6a; they are
+// re-exported under their old names so the feature's public surface is
+// unchanged.
+export { workflowNodeSummary as summarize } from "@/lib/workflowcanvas";
+export { workflowRunStatus as runToStatus } from "@/lib/workflowcanvas";
+export { workflowRunSourceLabel } from "@/lib/workflowcanvas";
+
+// The panels moved to the V2 layer in V2-3c-6a; they are re-exported under
+// their old names, so `CopilotPanel` and `RunsDrawer` still mean what they
+// always meant.
+export { WorkflowCopilotForm as CopilotPanel } from "@/components/v2/automate/workflow-copilot";
+export { WorkflowRunsPanel as RunsDrawer } from "@/components/v2/automate/workflow-runs";
+
+// portsForNode lists a node's SOURCE ports in display order. Pure +
+// unit-tested ("out" stands for the kernel's default "" port).
+export function portsForNode(type: string, config?: Record<string, unknown>): string[] {
+  if (type === "condition") return ["true", "false"];
+  if (type === "switch") {
+    const cases = (config?.cases as { port?: string }[] | undefined) || [];
+    const ports = cases.map((c) => c.port || "").filter(Boolean);
+    return [...ports, "default"];
+  }
+  const ports = ["out"];
+  if (WORKFLOW_FAILABLE.has(type)) ports.push("error");
+  return ports;
+}
 
 // toFlow converts a stored workflow into React Flow nodes/edges. Pure +
 // unit-tested. Unpositioned nodes get a simple grid so old graphs render.
@@ -249,27 +221,18 @@ export function fromFlow(
 
 // ---- canvas node -------------------------------------------------------------
 
-type WfNodeData = {
-  wfType: string;
-  label: string;
-  config: Record<string, unknown>;
-  settings?: WfSettings;
-  status?: string;
-};
-type WfRFNode = RFNode<WfNodeData, "wf">;
-
 const statusRing: Record<string, string> = {
   running: "!border-accent breathe",
-  done: "bg-good/10 !border-good",
-  failed: "bg-bad/10 !border-bad",
+  done: "bg-status-good/10 !border-status-good",
+  failed: "bg-status-bad/10 !border-status-bad",
 };
 
 function WfNodeView({ data, selected }: NodeProps<WfRFNode>) {
-  const meta = NODE_META[data.wfType];
-  const accent = meta?.accent || "border-border";
-  const color = meta?.color || "var(--muted)";
-  const label = meta?.label || data.wfType;
-  const Icon = meta?.icon;
+  const meta = workflowNodeMeta(data.wfType);
+  const accent = WORKFLOW_TONE_BORDER[meta.tone];
+  const color = WORKFLOW_TONE_COLOR[meta.tone];
+  const label = meta.label;
+  const Icon = meta.icon;
   const ports = portsForNode(data.wfType, data.config);
   return (
     <div
@@ -292,7 +255,7 @@ function WfNodeView({ data, selected }: NodeProps<WfRFNode>) {
       </div>
       <div className="px-3 pb-3 pt-1.5">
         <div className="truncate text-xs font-semibold">{clip(data.label || data.wfType, 26)}</div>
-        <div className="truncate text-xs text-muted">{clip(summarize(data.wfType, data.config), 30)}</div>
+        <div className="truncate text-xs text-muted">{clip(workflowNodeSummary(data.wfType, data.config), 30)}</div>
       {ports.map((p, i) => (
         <Handle
           key={p}
@@ -319,405 +282,6 @@ function WfNodeView({ data, selected }: NodeProps<WfRFNode>) {
 }
 
 const nodeTypes = { wf: WfNodeView };
-
-// ---- per-type config forms ----------------------------------------------------
-
-type FieldKind = "text" | "textarea" | "number" | "select" | "json" | "bool";
-interface FieldSpec {
-  key: string;
-  label: string;
-  kind: FieldKind;
-  options?: string[];
-  placeholder?: string;
-}
-
-const FIELD_SPECS: Record<string, FieldSpec[]> = {
-  trigger: [
-    { key: "kind", label: "Kind", kind: "select", options: ["manual", "cron", "event", "webhook"] },
-    { key: "interval_sec", label: "Interval seconds (cron)", kind: "number", placeholder: "e.g. 300" },
-    { key: "daily_at", label: "Daily at HH:MM (cron)", kind: "text", placeholder: "09:00" },
-    { key: "subject", label: "Subject glob (event)", kind: "text", placeholder: "task.failed | board.dm.* | memory.>" },
-    {
-      key: "secret",
-      label: "Secret (webhook, ≥12 chars) — callers POST /hooks/<name> with X-Agezt-Secret",
-      kind: "text",
-      placeholder: "long-random-string",
-    },
-    {
-      key: "reply",
-      label: "Reply mode (webhook) — the caller waits and receives the run's outputs",
-      kind: "bool",
-    },
-  ],
-  tool: [
-    { key: "tool", label: "Tool name", kind: "text", placeholder: "shell, memory, forge_x, mcp_x_y…" },
-    { key: "args", label: "Args (JSON, templated)", kind: "json", placeholder: '{"command":"echo {{trigger.payload.x}}"}' },
-  ],
-  llm: [
-    { key: "prompt", label: "Prompt (templated)", kind: "textarea", placeholder: "Summarize: {{fetch.output}}" },
-    { key: "system", label: "System (optional)", kind: "textarea" },
-    { key: "model", label: "Model (blank = default)", kind: "text" },
-  ],
-  condition: [
-    { key: "left", label: "Left (templated)", kind: "text", placeholder: "{{check.output.score}}" },
-    { key: "op", label: "Op", kind: "select", options: ["equals", "not_equals", "contains", "not_empty", "empty", "gt", "lt"] },
-    { key: "right", label: "Right", kind: "text" },
-  ],
-  transform: [{ key: "template", label: "Template", kind: "textarea", placeholder: "got: {{fetch.output}}" }],
-  delay: [{ key: "seconds", label: "Seconds (≤600)", kind: "number" }],
-  http: [
-    { key: "method", label: "Method", kind: "select", options: ["GET", "POST"] },
-    { key: "url", label: "URL (templated)", kind: "text", placeholder: "https://api.example.com/{{trigger.payload.path}}" },
-    { key: "headers", label: "Headers (JSON)", kind: "json", placeholder: '{"Accept":"application/json"}' },
-    { key: "body", label: "Body (templated)", kind: "textarea" },
-  ],
-  code: [
-    { key: "language", label: "Language", kind: "select", options: ["python", "node", "deno"] },
-    { key: "code", label: "Code (input arrives in ./stdin.txt; print the result)", kind: "textarea" },
-    { key: "input", label: "Input (templated JSON)", kind: "text", placeholder: '{"n": {{trigger.payload.n}}}' },
-  ],
-  map: [
-    { key: "items", label: "Items path", kind: "text", placeholder: "{{fetch.output.items}}" },
-    { key: "template", label: "Per-item template ({{item}}, {{index}})", kind: "textarea" },
-  ],
-  filter: [
-    { key: "items", label: "Items path", kind: "text", placeholder: "{{fetch.output.items}}" },
-    { key: "left", label: "Left ({{item}} usable)", kind: "text", placeholder: "{{item.score}}" },
-    { key: "op", label: "Op", kind: "select", options: ["equals", "not_equals", "contains", "not_empty", "empty", "gt", "lt"] },
-    { key: "right", label: "Right", kind: "text" },
-  ],
-  switch: [
-    { key: "value", label: "Value (templated)", kind: "text", placeholder: "{{trigger.payload.team}}" },
-    { key: "cases", label: 'Cases (JSON: [{"equals":"x","port":"p"}])', kind: "json" },
-  ],
-  merge: [{ key: "mode", label: "Mode", kind: "select", options: ["any", "all"] }],
-  approval: [
-    { key: "description", label: "What the operator reads (templated)", kind: "textarea" },
-    { key: "capability", label: "Capability label (optional)", kind: "text" },
-  ],
-  subworkflow: [
-    { key: "workflow", label: "Workflow name", kind: "text" },
-    { key: "payload", label: "Payload (templated)", kind: "text", placeholder: '{"name":"{{trigger.payload.name}}"}' },
-  ],
-};
-
-const inputCls =
-  "rounded-md border border-border bg-panel px-2 py-1 text-sm text-foreground outline-none focus-visible:border-accent w-full";
-
-function NodeOptionPicker({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: string[];
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="flex flex-wrap gap-1.5" role="group" aria-label={label}>
-      {options.map((option) => (
-        <button
-          key={option}
-          type="button"
-          aria-pressed={value === option}
-          onClick={() => onChange(option)}
-          className={cn(
-            "min-h-8 rounded-md border px-2 text-xs font-medium transition-colors",
-            value === option
-              ? "border-accent bg-accent/15 text-accent"
-              : "border-border bg-panel text-muted hover:border-accent/60 hover:text-foreground",
-          )}
-        >
-          {option}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function WorkflowModal({
-  title,
-  icon: Icon,
-  onClose,
-  children,
-}: {
-  title: string;
-  icon: LucideIcon;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-2xl rounded-xl border border-border bg-panel shadow-2xl">
-        <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-          <Icon className="size-4 text-accent" />
-          <h2 className="text-sm font-semibold text-foreground">{title}</h2>
-          <Button className="ml-auto" size="icon" variant="ghost" onClick={onClose} aria-label={`Close ${title}`}>
-            <X className="size-4" />
-          </Button>
-        </div>
-        <div className="max-h-[78vh] overflow-y-auto p-4">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-// reliabilitySpecs lists the per-node settings the panel edits: a timeout
-// for anything that does work, retries only where failure is transient by
-// nature (the failable set).
-function reliabilitySpecs(wfType: string): FieldSpec[] {
-  if (wfType === "trigger") return [];
-  const out: FieldSpec[] = [
-    { key: "timeout_sec", label: "Timeout seconds per attempt (0 = none)", kind: "number", placeholder: "30" },
-  ];
-  if (FAILABLE.has(wfType)) {
-    out.push(
-      { key: "retries", label: "Retries on failure (0..5)", kind: "number", placeholder: "2" },
-      { key: "retry_delay_sec", label: "Delay between attempts seconds (0..60)", kind: "number", placeholder: "5" },
-    );
-  }
-  return out;
-}
-
-// NodePanel edits the selected node's label + type-specific config +
-// reliability settings, and shows the node's LAST RUN data (input/output/
-// attempts) when a run touched it. JSON fields are edited as text and
-// parsed on apply.
-function NodePanel({
-  node,
-  runInfo,
-  onApply,
-  onTest,
-  onDelete,
-  onError,
-}: {
-  node: WfRFNode;
-  runInfo?: WfRunNodeEvent;
-  onApply: (label: string, config: Record<string, unknown>, settings: WfSettings) => void;
-  /** run JUST this node with mock upstream data (M811); resolves when the probe returns */
-  onTest?: (data: Record<string, unknown>) => Promise<void>;
-  onDelete: () => void;
-  onError: (msg: string) => void;
-}) {
-  const [testData, setTestData] = useState("");
-  const [testing, setTesting] = useState(false);
-  const specs = FIELD_SPECS[node.data.wfType] || [];
-  const relSpecs = reliabilitySpecs(node.data.wfType);
-  const seed = () => {
-    const out: Record<string, string> = {};
-    for (const f of specs) {
-      const v = node.data.config[f.key];
-      out[f.key] = f.kind === "json" ? (v ? JSON.stringify(v) : "") : v == null ? "" : String(v);
-    }
-    const s = node.data.settings || {};
-    for (const f of relSpecs) {
-      const v = s[f.key as keyof WfSettings];
-      out[f.key] = v ? String(v) : "";
-    }
-    return out;
-  };
-  const [label, setLabel] = useState(node.data.label);
-  const [vals, setVals] = useState<Record<string, string>>(seed);
-  // Re-seed when another node is selected.
-  useEffect(() => {
-    setLabel(node.data.label);
-    setVals(seed());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [node.id]);
-
-  function apply() {
-    const config: Record<string, unknown> = {};
-    for (const f of specs) {
-      const raw = (vals[f.key] || "").trim();
-      if (raw === "") continue;
-      if (f.kind === "number") {
-        const n = Number(raw);
-        if (!Number.isFinite(n)) {
-          onError(`${f.label}: not a number`);
-          return;
-        }
-        config[f.key] = n;
-      } else if (f.kind === "json") {
-        try {
-          config[f.key] = JSON.parse(raw);
-        } catch {
-          onError(`${f.label}: invalid JSON`);
-          return;
-        }
-      } else if (f.kind === "bool") {
-        if (raw === "true") config[f.key] = true; // false stays omitted (no zero-noise)
-      } else {
-        config[f.key] = raw;
-      }
-    }
-    const settings: WfSettings = {};
-    for (const f of relSpecs) {
-      const raw = (vals[f.key] || "").trim();
-      if (raw === "") continue;
-      const n = Number(raw);
-      if (!Number.isFinite(n) || n < 0) {
-        onError(`${f.label}: not a number`);
-        return;
-      }
-      settings[f.key as keyof WfSettings] = n;
-    }
-    onApply(label.trim(), config, settings);
-  }
-
-  const meta = NODE_META[node.data.wfType];
-  return (
-    <div className="flex w-72 shrink-0 flex-col gap-2 overflow-y-auto border-l border-border bg-card p-3">
-      <div className="flex items-center justify-between">
-        <span className="flex items-center gap-1.5 text-xs font-semibold">
-          {meta?.icon && <meta.icon className="size-3.5" style={{ color: meta.color }} />}
-          {meta?.label || node.data.wfType}
-        </span>
-        <span className="font-mono text-xs text-muted">{node.id}</span>
-      </div>
-      <label className="flex flex-col gap-1 text-[11px] text-muted">
-        Label
-        <input value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Node label" className={inputCls} />
-      </label>
-      {specs.map((f) => (
-        <label key={f.key} className="flex flex-col gap-1 text-[11px] text-muted">
-          {f.label}
-          {f.kind === "textarea" || f.kind === "json" ? (
-            <textarea
-              value={vals[f.key] || ""}
-              onChange={(e) => setVals((s) => ({ ...s, [f.key]: e.target.value }))}
-              rows={f.kind === "textarea" ? 4 : 2}
-              placeholder={f.placeholder}
-              aria-label={f.label}
-              className={cn(inputCls, "resize-y font-mono text-xs")}
-            />
-          ) : f.kind === "select" || f.kind === "bool" ? (
-            <NodeOptionPicker
-              label={f.label}
-              value={vals[f.key] || (f.kind === "bool" ? "false" : (f.options?.[0] ?? ""))}
-              options={f.kind === "bool" ? ["false", "true"] : f.options || []}
-              onChange={(value) => setVals((s) => ({ ...s, [f.key]: value }))}
-            />
-          ) : (
-            <input
-              value={vals[f.key] || ""}
-              onChange={(e) => setVals((s) => ({ ...s, [f.key]: e.target.value }))}
-              placeholder={f.placeholder}
-              aria-label={f.label}
-              className={inputCls}
-            />
-          )}
-        </label>
-      ))}
-      {relSpecs.length > 0 && (
-        <>
-          <div className="mt-1 text-xs font-semibold tracking-normal text-muted uppercase">Reliability</div>
-          {relSpecs.map((f) => (
-            <label key={f.key} className="flex flex-col gap-1 text-[11px] text-muted">
-              {f.label}
-              <input
-                value={vals[f.key] || ""}
-                onChange={(e) => setVals((s) => ({ ...s, [f.key]: e.target.value }))}
-                placeholder={f.placeholder}
-                aria-label={f.label}
-                className={inputCls}
-              />
-            </label>
-          ))}
-        </>
-      )}
-      <div className="mt-1 flex items-center justify-between">
-        {node.data.wfType !== "trigger" ? (
-          <Button size="sm" variant="ghost" aria-label="Delete node" onClick={onDelete}>
-            <Trash2 className="h-3.5 w-3.5" /> Delete
-          </Button>
-        ) : (
-          <span className="text-xs text-muted">the trigger is permanent</span>
-        )}
-        <Button size="sm" onClick={apply} aria-label="Apply node config">
-          Apply
-        </Button>
-      </div>
-      {onTest && node.data.wfType !== "trigger" && (
-        <>
-          <div className="mt-1 text-xs font-semibold tracking-normal text-muted uppercase">Test this node</div>
-          <label className="flex flex-col gap-1 text-[11px] text-muted">
-            Upstream data (JSON, optional) — node ids → their outputs
-            <textarea
-              value={testData}
-              onChange={(e) => setTestData(e.target.value)}
-              rows={3}
-              placeholder={'{"trigger":{"payload":{"x":1}},"fetch":{"output":{"status":200}}}'}
-              aria-label="Test data"
-              className={cn(inputCls, "resize-y font-mono text-xs")}
-            />
-          </label>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={testing}
-            aria-label="Test node"
-            onClick={async () => {
-              let data: Record<string, unknown> = {};
-              const raw = testData.trim();
-              if (raw !== "") {
-                try {
-                  data = JSON.parse(raw);
-                } catch {
-                  onError("test data: invalid JSON");
-                  return;
-                }
-              }
-              setTesting(true);
-              try {
-                await onTest(data);
-              } finally {
-                setTesting(false);
-              }
-            }}
-          >
-            <Play className={cn("h-3.5 w-3.5", testing && "animate-pulse")} />
-            {testing ? "Testing…" : "Test node"}
-          </Button>
-        </>
-      )}
-      {runInfo && (
-        <div className="mt-2 space-y-1 rounded-md border border-border bg-panel p-2" aria-label="Last run data">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold tracking-normal text-muted uppercase">Last run</span>
-            <Badge variant={runInfo.ok !== false || runInfo.handled ? "good" : "bad"}>
-              {runInfo.ok !== false ? "ok" : runInfo.handled ? "rescued" : "failed"}
-            </Badge>
-            {runInfo.port && <span className="font-mono text-xs text-muted">port {runInfo.port}</span>}
-            {(runInfo.attempts ?? 1) > 1 && (
-              <span className="text-xs text-warn">{runInfo.attempts} attempts</span>
-            )}
-          </div>
-          {(runInfo.input || runInfo.output) && (
-            <Disclosure summary={<span className="text-xs text-muted">run input / output</span>}>
-              {runInfo.input && (
-                <div>
-                  <div className="text-xs text-muted">input</div>
-                  <pre className="max-h-24 overflow-auto rounded bg-card p-1 text-xs whitespace-pre-wrap">{runInfo.input}</pre>
-                </div>
-              )}
-              {runInfo.output && (
-                <div>
-                  <div className="text-xs text-muted">
-                    output{runInfo.output_truncated ? " (truncated)" : ""}
-                  </div>
-                  <pre className="max-h-32 overflow-auto rounded bg-card p-1 text-xs whitespace-pre-wrap">{runInfo.output}</pre>
-                </div>
-              )}
-            </Disclosure>
-          )}
-          {runInfo.error && <div className="text-xs text-bad">{runInfo.error}</div>}
-        </div>
-      )}
-    </div>
-  );
-}
 
 // WORKFLOW_WINDOW caps how many workflow rows render at once; a Load-more
 // footer grows it client-side. The header count stays over the FULL list. It
@@ -754,251 +318,6 @@ function freshID(type: string, taken: Set<string>): string {
   }
 }
 
-// ---- copilot ------------------------------------------------------------------
-
-// CopilotPanel (M802/M805): describe the workflow in plain language and the
-// daemon's copilot designs a validated graph — or, when the canvas already
-// holds a real graph, REFINE it: the copilot sees the current canvas (unsaved
-// edits included) plus the change request and returns the full revision.
-// Either way the result comes back UNSAVED — the canvas shows it for review,
-// Save persists it. Exported for tests.
-export function CopilotPanel({
-  name,
-  graph,
-  onDraft,
-  onError,
-}: {
-  name: string;
-  /** the current canvas graph; when it has more than the trigger, Refine is offered */
-  graph?: Wf;
-  onDraft: (wf: Wf) => void;
-  onError: (msg: string) => void;
-}) {
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const canRefine = (graph?.nodes?.length ?? 0) > 1;
-
-  async function send(mode: "draft" | "refine") {
-    const description = text.trim();
-    if (!description) {
-      onError(mode === "refine" ? "describe the change first" : "describe the workflow first");
-      return;
-    }
-    setBusy(true);
-    try {
-      const res =
-        mode === "refine"
-          ? await postJSON("/api/workflows/refine", {
-              workflow: graph,
-              instruction: description,
-            })
-          : await postJSON("/api/workflows/draft", { description, name });
-      if (!res.workflow) throw new Error("the copilot returned no workflow");
-      onDraft(res.workflow);
-      setText("");
-    } catch (e) {
-      onError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="flex items-end gap-2 rounded-lg border border-accent/30 bg-card p-2">
-      <label className="flex flex-1 flex-col gap-1 text-[11px] text-muted">
-        {canRefine
-          ? "Copilot — describe a change to refine the current canvas, or a whole new workflow to replace it (unsaved until you Save)"
-          : "Copilot — describe what this workflow should do; the draft replaces the canvas (unsaved until you Save)"}
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={
-            canRefine
-              ? "e.g. add an approval step before the notify, and make the cron daily at 07:30"
-              : "e.g. every morning at 09:00 fetch https://example.com/status, and if it doesn't contain OK, ask me for approval and then notify the team"
-          }
-          aria-label="Copilot description"
-          rows={2}
-          className={inputCls}
-        />
-      </label>
-      {canRefine && (
-        <Button size="sm" onClick={() => send("refine")} disabled={busy} aria-label="Refine with copilot">
-          <Sparkles className={cn("h-3.5 w-3.5", busy && "animate-pulse")} />
-          {busy ? "Working…" : "Refine canvas"}
-        </Button>
-      )}
-      <Button
-        size="sm"
-        variant={canRefine ? "ghost" : "default"}
-        onClick={() => send("draft")}
-        disabled={busy}
-        aria-label="Draft with copilot"
-      >
-        {!canRefine && <Sparkles className={cn("h-3.5 w-3.5", busy && "animate-pulse")} />}
-        {busy ? "Working…" : canRefine ? "Draft fresh" : "Draft onto canvas"}
-      </Button>
-    </div>
-  );
-}
-
-// WfTemplate is one built-in gallery entry (M807).
-
-function TemplatePicker({
-  templates,
-  value,
-  onChange,
-}: {
-  templates: WfTemplate[];
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="space-y-2" role="group" aria-label="Start from template">
-      <button
-        type="button"
-        onClick={() => onChange("")}
-        className={cn(
-          "flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs transition",
-          value === ""
-            ? "border-accent bg-accent/10 text-foreground"
-            : "border-border bg-card/40 text-muted hover:border-accent/40 hover:text-foreground",
-        )}
-      >
-        <Plus className="size-3.5 shrink-0" />
-        <span className="min-w-0">
-          <span className="block font-semibold">Blank canvas</span>
-          <span className="block truncate text-[11px] text-muted">Start with one trigger node</span>
-        </span>
-      </button>
-      {templates.map((t) => {
-        const selected = value === t.name;
-        const nodeCount = t.node_count ?? t.workflow?.nodes?.length ?? "?";
-        return (
-          <button
-            key={t.name}
-            type="button"
-            onClick={() => onChange(t.name)}
-            className={cn(
-              "flex w-full items-start gap-2 rounded-lg border px-3 py-2 text-left text-xs transition",
-              selected
-                ? "border-accent bg-accent/10 text-foreground"
-                : "border-border bg-card/40 text-muted hover:border-accent/40 hover:text-foreground",
-            )}
-          >
-            <WorkflowIcon className="mt-0.5 size-3.5 shrink-0 text-accent" />
-            <span className="min-w-0">
-              <span className="flex flex-wrap items-center gap-2 font-semibold">
-                <span>{t.title}</span>
-                <span className="rounded-md border border-border/70 px-1.5 py-0.5 font-mono text-xs text-muted">
-                  {nodeCount} nodes
-                </span>
-              </span>
-              <span className="mt-0.5 block truncate text-[11px] text-muted">{t.description}</span>
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-// ---- run history (M806) --------------------------------------------------------
-
-
-export function workflowRunSourceLabel(run: Pick<WfRun, "runner" | "source" | "agent" | "schedule_id" | "standing_id" | "trigger_subject">): string {
-  const runner = run.runner || run.source || "manual";
-  if (runner === "agent" && run.agent) return `agent ${run.agent}`;
-  if (runner === "schedule") return run.schedule_id ? `schedule ${run.schedule_id}` : "schedule";
-  if (runner === "webhook") return run.trigger_subject || "webhook";
-  if (runner === "standing") return run.standing_id ? `standing ${run.standing_id}` : "standing";
-  if (run.source === "schedule") return run.schedule_id ? `schedule ${run.schedule_id}` : "schedule";
-  return runner;
-}
-
-// runToStatus folds a past run's node events into the canvas status map —
-// the same ok/handled rule the live SSE replay uses. Pure + unit-tested.
-export function runToStatus(run: WfRun): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const ev of run.node_events || []) {
-    out[ev.node] = ev.ok !== false || ev.handled === true ? "done" : "failed";
-  }
-  return out;
-}
-
-// RunsDrawer lists a workflow's past runs (folded from the journal) and lets
-// the operator replay any of them on the canvas. Exported for tests.
-export function RunsDrawer({
-  name,
-  onReplay,
-  onError,
-}: {
-  name: string;
-  onReplay: (run: WfRun) => void;
-  onError: (msg: string) => void;
-}) {
-  const [runs, setRuns] = useState<WfRun[] | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const d = await getJSON("/api/workflows/runs", { ref: name });
-      setRuns(d.runs || []);
-    } catch (e) {
-      onError((e as Error).message);
-      setRuns([]);
-    }
-  }, [name, onError]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  return (
-    <div className="glass rounded-xl p-2">
-      <div className="mb-1 flex items-center gap-2">
-        <span className="text-xs font-semibold tracking-normal text-muted uppercase">Run history</span>
-        <Button size="sm" variant="ghost" onClick={load} aria-label="Refresh runs">
-          <RefreshCw className="h-3 w-3" />
-        </Button>
-      </div>
-      {runs === null && <div className="text-xs text-muted">loading…</div>}
-      {runs !== null && runs.length === 0 && (
-        <div className="text-xs text-muted">No runs yet — Save &amp; Run records the first arc in the journal.</div>
-      )}
-      <ul className="max-h-36 space-y-1 overflow-y-auto">
-        {(runs || []).map((r) => {
-          const when = r.started_ms ? new Date(r.started_ms).toLocaleString() : "?";
-          const dur =
-            r.finished_ms && r.started_ms ? ` · ${((r.finished_ms - r.started_ms) / 1000).toFixed(1)}s` : "";
-          const source = workflowRunSourceLabel(r);
-          return (
-            <li key={r.correlation_id}>
-              <button
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-accent/10"
-                onClick={() => onReplay(r)}
-                aria-label={`Replay run ${r.correlation_id}`}
-              >
-                <Badge variant={r.status === "completed" ? "good" : r.status === "failed" ? "bad" : "default"}>
-                  {r.status}
-                </Badge>
-                <span className="text-muted">{when}</span>
-                <span>
-                  {(r.node_events || []).length} node(s){dur}
-                </span>
-                <span className="rounded bg-panel px-1.5 py-0.5 font-mono text-xs text-muted" title={`runner: ${source}`}>
-                  {source}
-                </span>
-                {r.error && <span className="truncate text-bad">{clip(r.error, 40)}</span>}
-                <span className="ml-auto font-mono text-xs text-muted">{clip(r.correlation_id, 18)}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
 export function Workflows({ openName }: { openName?: string } = {}) {
   const ui = useUI();
   const { subscribe } = useEvents();
@@ -1006,9 +325,7 @@ export function Workflows({ openName }: { openName?: string } = {}) {
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [newName, setNewName] = useState("");
   const [templates, setTemplates] = useState<WfTemplate[] | null>(null);
-  const [fromTemplate, setFromTemplate] = useState("");
 
   // Editor state.
   const [editing, setEditing] = useState<Wf | null>(null);
@@ -1124,17 +441,16 @@ export function Workflows({ openName }: { openName?: string } = {}) {
     }
   }
 
-  function startNew() {
-    const name = newName.trim();
-    const problem = workflowNameError(name);
-    if (problem) {
-      ui.toast(problem, "error");
-      return;
-    }
+  /**
+   * Open the canvas on a NEW workflow.
+   *
+   * The name and the starting point come from the create dialog (V2-3c-6a),
+   * which owns the name rule and shows its refusal beside the field. What
+   * arrives here is already legal.
+   */
+  function startNew(name: string, templateName: string) {
     setCreating(false);
-    setNewName("");
-    const tpl = templates?.find((t) => t.name === fromTemplate);
-    setFromTemplate("");
+    const tpl = templates?.find((t) => t.name === templateName);
     if (tpl) {
       // Instantiate: the template's graph under the new name, UNSAVED —
       // review on the canvas, Save persists.
@@ -1284,33 +600,30 @@ export function Workflows({ openName }: { openName?: string } = {}) {
             </Button>
           </span>
         </div>
-        {copilotOpen && (
-          <WorkflowModal title="Workflow copilot" icon={Sparkles} onClose={() => setCopilotOpen(false)}>
-            <CopilotPanel
-              name={editing.name}
-              graph={fromFlow(editing.name, editing.description || "", nodes, edges)}
-              onDraft={(wf) => {
-                const { nodes: ns, edges: es } = toFlow(wf);
-                setNodes(ns);
-                setEdges(es);
-                setSelected(null);
-                setNodeStatus({});
-                setEditing((cur) => (cur ? { ...cur, description: wf.description || cur.description } : cur));
-                setCopilotOpen(false);
-                ui.toast(
-                  `copilot drafted ${wf.nodes?.length ?? 0} node(s) — review the canvas, then Save`,
-                  "success",
-                );
-              }}
-              onError={(msg) => ui.toast(msg, "error")}
-            />
-          </WorkflowModal>
-        )}
+        <WorkflowCopilotDialog
+          open={copilotOpen}
+          onOpenChange={setCopilotOpen}
+          name={editing.name}
+          graph={fromFlow(editing.name, editing.description || "", nodes, edges)}
+          onDraft={(wf) => {
+            const { nodes: ns, edges: es } = toFlow(wf);
+            setNodes(ns);
+            setEdges(es);
+            setSelected(null);
+            setNodeStatus({});
+            setEditing((cur) => (cur ? { ...cur, description: wf.description || cur.description } : cur));
+            ui.toast(
+              `copilot drafted ${wf.nodes?.length ?? 0} node(s) — review the canvas, then Save`,
+              "success",
+            );
+          }}
+          onError={(msg) => ui.toast(msg, "error")}
+        />
         {runsOpen && (
-          <RunsDrawer
+          <WorkflowRunsPanel
             name={editing.name}
             onReplay={(run) => {
-              setNodeStatus(runToStatus(run));
+              setNodeStatus(workflowRunStatus(run));
               const info: Record<string, WfRunNodeEvent> = {};
               for (const ev of run.node_events || []) info[ev.node] = ev;
               setNodeRunInfo(info);
@@ -1324,25 +637,23 @@ export function Workflows({ openName }: { openName?: string } = {}) {
         <div className="flex min-h-[360px] flex-1 rounded-lg border border-border">
           <div className="flex w-36 shrink-0 flex-col gap-1 overflow-y-auto border-r border-border bg-card p-2">
             <div className="mb-1 text-xs font-semibold tracking-normal text-muted uppercase">Nodes</div>
-            {Object.entries(NODE_META)
-              .filter(([t]) => t !== "trigger")
-              .map(([t, m]) => {
-                const Icon = m.icon;
-                return (
-                  <button
-                    key={t}
-                    onClick={() => addNode(t)}
-                    aria-label={`Add ${m.label} node`}
-                    className={cn(
-                      "flex items-center gap-1.5 rounded-md border-2 bg-panel px-2 py-1 text-left text-[11px] transition-colors hover:bg-accent/10",
-                      m.accent,
-                    )}
-                  >
-                    <Icon className="size-3 shrink-0" style={{ color: m.color }} />
-                    {m.label}
-                  </button>
-                );
-              })}
+            {WORKFLOW_NODE_META.filter((m) => m.type !== "trigger").map((m) => {
+              const Icon = m.icon;
+              return (
+                <button
+                  key={m.type}
+                  onClick={() => addNode(m.type)}
+                  aria-label={`Add ${m.label} node`}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-md border-2 bg-panel px-2 py-1 text-left text-[11px] transition-colors hover:bg-accent/10",
+                    WORKFLOW_TONE_BORDER[m.tone],
+                  )}
+                >
+                  <Icon className="size-3 shrink-0" style={{ color: WORKFLOW_TONE_COLOR[m.tone] }} />
+                  {m.label}
+                </button>
+              );
+            })}
           </div>
           <div className="min-w-0 flex-1">
             <ReactFlow
@@ -1364,7 +675,7 @@ export function Workflows({ openName }: { openName?: string } = {}) {
             </ReactFlow>
           </div>
           {selectedNode && (
-            <NodePanel
+            <WorkflowNodePanel
               node={selectedNode}
               runInfo={nodeRunInfo[selectedNode.id]}
               onTest={async (data) => {
@@ -1428,41 +739,12 @@ export function Workflows({ openName }: { openName?: string } = {}) {
       }
     >
 
-      {creating && (
-        <WorkflowModal title="New workflow" icon={Plus} onClose={() => setCreating(false)}>
-          <div className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-[1fr_220px]">
-              <label className="flex flex-col gap-1 text-[11px] text-muted">
-                Name — permanent handle (lowercase)
-                <input
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="e.g. daily-triage"
-                  aria-label="Workflow name"
-                  className={inputCls}
-                />
-              </label>
-              <div className="flex flex-col gap-1 text-[11px] text-muted">
-                Start from
-                <TemplatePicker templates={templates || []} value={fromTemplate} onChange={setFromTemplate} />
-              </div>
-            </div>
-            {fromTemplate && (
-              <div className="rounded-lg border border-border bg-card p-3 text-xs text-muted">
-                {templates?.find((t) => t.name === fromTemplate)?.description}
-              </div>
-            )}
-            <div className="flex justify-end gap-2 border-t border-border pt-3">
-              <Button size="sm" variant="ghost" onClick={() => setCreating(false)}>
-                Cancel
-              </Button>
-              <Button size="sm" onClick={startNew} aria-label="Create workflow">
-                <Plus className="h-3.5 w-3.5" /> Open canvas
-              </Button>
-            </div>
-          </div>
-        </WorkflowModal>
-      )}
+      <WorkflowCreateDialog
+        open={creating}
+        onOpenChange={setCreating}
+        templates={templates || []}
+        onCreate={startNew}
+      />
 
       {err && <ErrorText>{err}</ErrorText>}
       {!list && !err && <SkeletonList count={3} />}

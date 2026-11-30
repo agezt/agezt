@@ -436,7 +436,12 @@ describe("no raw colour literal outside the token file", () => {
   const LEDGER: Record<string, number> = {
     "components/AppNav.tsx": 14,
     "features/council/components/Council.tsx": 2,
-    "features/workflows/components/page.tsx": 12,
+    // `features/workflows/components/page.tsx` used to carry 12: the six
+    // node-type hues of the canvas palette, each written twice (a border
+    // accent class and an inline colour). V2-3c-6a moved the node catalogue
+    // to `components/v2/automate/workflow-nodes.tsx` and gave the node types
+    // four V2 TONES instead of fourteen unthemeable hues — so the entry went
+    // to zero and left the ledger in the same slice.
   };
 
   /** Every production `.tsx` under src/ — the surface the rule governs. */

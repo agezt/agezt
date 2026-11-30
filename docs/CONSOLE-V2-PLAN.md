@@ -493,6 +493,49 @@ row-level button would have to mean "run the SAVED graph" — a different thing,
 "save the canvas and run it", which is a side effect a list row must not have. So the row
 offers **Open**, and the canvas owns running, as it does today.
 
+**C11 — the canvas PANELS move to the V2 layer, and the node rainbow becomes four TONES.**
+The legacy canvas held the **graph** (the React Flow host, the node view, the palette) and the
+**panels** (the node configuration form, the copilot, the run history, the create flow) in one
+file. The panels were the debt: a hand-rolled `WorkflowModal` (a `fixed inset-0` overlay with
+its own Escape and focus behaviour, and no `role="dialog"` — so it announced nothing), a
+hand-rolled `role="group"` + `aria-pressed` button row for the fields with a fixed set of
+choices, and bare `<input>`/`<textarea>` elements whose labels were not wired to them.
+
+So the **panels MOVED** to `components/v2/automate/workflow-*.tsx`, written on the V2
+primitives: a Radix `Dialog` for the copilot and the create flow, a Radix `Select` (a real
+listbox) for a field with a fixed set of choices, a Radix `Switch` for a boolean, a Radix
+`Accordion` for the last-run card, and a `Field` for every input — label, description and error
+wired with `aria-describedby`. The **legacy console renders those same panels**, so there is
+one implementation of each, not two that could drift (the C7/C8/C9 discipline).
+
+The **derivations moved UP** into `lib/workflowcanvas.ts` with the rest (R2): the per-node-type
+field table, the reliability rules, the node summary and the run fold. One copy of each, read
+by both consoles.
+
+The **node palette** moved with them, and it is where the slice paid the last raw colour
+literals in the Automate section. The canvas used to give fourteen node types fourteen
+different hues — six of them written as raw `#a78bfa`-style literals, twice each, and none of
+them a colour a theme could change or a contrast gate could measure. The V2 catalogue gives
+each node type a **TONE** instead, and a tone is a meaning the whole console already shares:
+
+| Tone | What it means | Node types |
+|---|---|---|
+| `good` | the graph starts here, and the graph ends well | trigger |
+| `accent` | this node **does** something | tool, llm, transform, map, filter, sub-workflow |
+| `info` | this node talks outward or waits | http, code, delay |
+| `warn` | this node **branches** or waits for a human | condition, switch, merge, approval |
+
+Four tones carry the information fourteen hues pretended to; the icon and the label still tell
+the types apart. The raw-literal ledger entry for the legacy Workflows page went from **12 to
+zero** in this slice.
+
+What did **not** change: the daemon's contract. Every field key, every label, every
+placeholder, every refusal ("not a number", "invalid JSON") and every endpoint is the one the
+legacy canvas had — a node's configuration is a contract with the daemon, and a form that
+"improved" the wording of a key would silently change what the daemon stores. The copilot
+still returns an **unsaved** graph. The **graph** (the React Flow host, the node view, the
+palette) is still legacy: it is **V2-3c-6b**.
+
 ### 4.3 What is retired, and what happens to the id
 Nothing is deleted. The **25** `REMOVED_VIEW_IDS` and **3** `VIEW_ALIASES` stay exactly as they
 are — they are the bookmark-compatibility layer and they work. V2 adds one alias
@@ -510,7 +553,7 @@ a listed item that no longer happens also fails (a stale allowance is a lie abou
 |---|---|---|
 | **G1 — boundaries** | `src/boundaries.test.ts` | keep as-is (feature↛feature, shared↛feature, empty ledger) **+ a new rule: a `features/` module may not import another module's private files** |
 | **G2 — primitive discipline** | `src/ds.v2.test.ts` *(new, V2-1b)* | a component may not hand-roll a `role="dialog"`; it must use the primitive. A `role="dialog"` outside `components/ui/` **fails**. The native `<select>` count is capped at its measured 7. **Ships in two parts:** the `role="menu"` / `role="listbox"` / `role="switch"` teeth come with V2-3, when the surfaces that own them migrate — a tooth that fires on 30 files is a tooth that fires every day, and a gate must be able to be quiet |
-| **G3 — token discipline** | `src/tokens.v2.test.ts` *(new, V2-1b)* | every semantic token exists in **both** themes under the same name; every colour token is mapped in `@theme inline`; the V2 layer names no legacy flat colour; no raw `oklch()`/`#hex` outside `index.css` (ledger: 18 + 12 literals in 3 files). **Ships with G4 in one file** — a token's existence and a token's legibility are one question |
+| **G3 — token discipline** | `src/tokens.v2.test.ts` *(new, V2-1b)* | every semantic token exists in **both** themes under the same name; every colour token is mapped in `@theme inline`; the V2 layer names no legacy flat colour; no raw `oklch()`/`#hex` outside `index.css` (ledger: **18 + 2 literals in 2 files** — the Workflows canvas's twelve went to zero in V2-3c-6a). **Ships with G4 in one file** — a token's existence and a token's legibility are one question |
 | **G4 — contrast** | `src/tokens.v2.test.ts` *(new, V2-1b)* | every `--ink-*` and `--status-*` on every `--surface-*` pairing clears WCAG AA 4.5:1 in **both** themes; `--line-control` and `--line-strong` clear 3:1, and `--line-subtle`/`--line-default` stay recessive. The test computes it from the token file with the CSS Color 4 gamut mapping already written in `.temp_files/console_contrast.py` — **86 measured pairs** |
 | **G5 — form discipline** | `src/forms.v2.test.ts` *(new)* | every `<input>`/`<select>`/`<textarea>` in a `features/` file is inside a `<Field>` and has a paired label |
 | **G6 — table discipline** | `src/tables.v2.test.ts` *(new)* | no native `<table>` outside `components/ui/DataTable.tsx` |
@@ -536,7 +579,7 @@ goes in the evidence document).
 | **V2-2** | the new shell behind a flag (`?v2=1`); the old shell still serves by default. **SHIPPED** — the AppShell, the Radix navigation, the Radix command palette, the Radix tab strip and the page/empty/loading/error primitives | low | drop the flag |
 | **V2-3a** | **Talk** — Chat (peek + full), Jarvis, Voice mode | medium — the busiest surface | flag off | **SHIPPED** — the Chat page, the docked peek, Jarvis and the Voice mode, on the V2 tokens and the V2 primitives (the Combobox, the Select, the ToggleGroup, the docked Dialog) |
 | **V2-3b** | **Observe** — Monitor, Runs, **Timeline** | medium — the live data path | flag off | **SHIPPED in two parts** — V2-3b moved the **Monitor row** (the Mission Control cockpit and the Live Stream, on the V2 tokens and primitives) and added the **Timeline** row; V2-3b2 moved the **Runs row** (a table) and gave every run an **address** (`#runs/<correlation_id>`) with its own page — the detail, the steer controls and the rollback (the `RunDetail.tsx` rewrite was its own slice — 878 lines, the largest single surface in this section) |
-| **V2-3c** | **Automate** — Workflows, Triggers, Autonomy | medium — 1,471-line, 1,462-line, 1,030-line and 833-line pages | flag off | **IN PROGRESS — six slices.** The legacy Automate section is ~5,960 lines, which is more than one reviewable PR; it is cut by surface, and the biggest risk rides last. **V2-3c-1 SHIPPED: the Schedules row is a table** (`components/v2/automate/schedules.tsx`) — the counts on the filter chips, the attention reasons in words, and the shared derivations moved up to `lib/schedules.ts` so the V2 layer can reach them without importing a feature. **V2-3c-2 SHIPPED: the Schedules form** (`components/v2/automate/schedule-form.tsx`) — one form on the V2 primitives (Radix `Dialog`, `Select`, `ToggleGroup`, `Field`), opened by the V2 table AND by the legacy console page, which is why the hand-rolled dialog is gone and the `ds.v2` ledger entry for the legacy page dropped. **V2-3c-3 SHIPPED: the Standing orders row is a table** (`components/v2/automate/standing.tsx`) with **one form** (`components/v2/automate/standing-form.tsx`) that the legacy console page opens too — the two legacy forms became one, the derivations moved up to `lib/standing.ts`, and the ledger entry for the legacy Standing page dropped with the hand-rolled modal. **V2-3c-4 SHIPPED: the Autonomy row is a table** (`components/v2/automate/autonomy.tsx`) above a **shared pulse console** (`components/v2/automate/pulse.tsx`) — three Radix dialogs for the disk watch, the command probe and quiet hours, real radio groups for the dial and the cadence, and the legacy console page renders THAT console, so the hand-rolled `role="dialog"` modal is gone from the tree and the ledger entry for the legacy Autonomy page dropped with it. The Workflows list is **V2-3c-5** and the **React Flow canvas is V2-3c-6** — last, because it is the most interactive surface in the section. **V2-3c-5 SHIPPED: the Workflows LIST is a table** (`components/v2/automate/workflows.tsx`) — status, workflow, trigger, size, last run, actions — with the counts on the filter chips, the derivations moved up to `lib/workflows.ts`, and a **new address** `#workflows/<name>` (and `#workflows/_new` for the create flow) that both consoles read: the graph you were editing yesterday finally has a URL |
+| **V2-3c** | **Automate** — Workflows, Triggers, Autonomy | medium — 1,471-line, 1,462-line, 1,030-line and 833-line pages | flag off | **IN PROGRESS — six slices.** The legacy Automate section is ~5,960 lines, which is more than one reviewable PR; it is cut by surface, and the biggest risk rides last. **V2-3c-1 SHIPPED: the Schedules row is a table** (`components/v2/automate/schedules.tsx`) — the counts on the filter chips, the attention reasons in words, and the shared derivations moved up to `lib/schedules.ts` so the V2 layer can reach them without importing a feature. **V2-3c-2 SHIPPED: the Schedules form** (`components/v2/automate/schedule-form.tsx`) — one form on the V2 primitives (Radix `Dialog`, `Select`, `ToggleGroup`, `Field`), opened by the V2 table AND by the legacy console page, which is why the hand-rolled dialog is gone and the `ds.v2` ledger entry for the legacy page dropped. **V2-3c-3 SHIPPED: the Standing orders row is a table** (`components/v2/automate/standing.tsx`) with **one form** (`components/v2/automate/standing-form.tsx`) that the legacy console page opens too — the two legacy forms became one, the derivations moved up to `lib/standing.ts`, and the ledger entry for the legacy Standing page dropped with the hand-rolled modal. **V2-3c-4 SHIPPED: the Autonomy row is a table** (`components/v2/automate/autonomy.tsx`) above a **shared pulse console** (`components/v2/automate/pulse.tsx`) — three Radix dialogs for the disk watch, the command probe and quiet hours, real radio groups for the dial and the cadence, and the legacy console page renders THAT console, so the hand-rolled `role="dialog"` modal is gone from the tree and the ledger entry for the legacy Autonomy page dropped with it. The Workflows list is **V2-3c-5** and the **React Flow canvas is V2-3c-6** — last, because it is the most interactive surface in the section. **V2-3c-5 SHIPPED: the Workflows LIST is a table** (`components/v2/automate/workflows.tsx`) — status, workflow, trigger, size, last run, actions — with the counts on the filter chips, the derivations moved up to `lib/workflows.ts`, and a **new address** `#workflows/<name>` (and `#workflows/_new` for the create flow) that both consoles read: the graph you were editing yesterday finally has a URL. **V2-3c-6a SHIPPED: the canvas PANELS are on the V2 primitives** — the node configuration form, the copilot, the run history and the create flow moved to `components/v2/automate/workflow-*.tsx` (a Radix `Dialog` for the copilot and the create flow, a real listbox for a field with a fixed set of choices, a switch for a boolean, a `Field` for every input), the derivations moved up to `lib/workflowcanvas.ts`, and the legacy console page renders THOSE panels — so the hand-rolled modal is gone and there is one implementation of each. The node palette moved with them and the canvas's **last twelve raw colour literals went to zero**: fourteen node hues became four **tones** (`good` · `accent` · `info` · `warn`). The **graph** — the React Flow host, the node view, the palette — is **V2-3c-6b** |
 | **V2-3d** | **Govern** — Approvals, Policy, Oversight | low | flag off |
 | **V2-3e** | **Fleet** — Agents·Roster (one row, two tabs), Skills, Capabilities, Sandbox | high — `Roster.tsx` is 1,462 L and is the largest surface | flag off |
 | **V2-3f** | **Knowledge** — Memory, World, Data, Thinking Partners | medium | flag off |

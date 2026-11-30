@@ -134,8 +134,19 @@ workflows as cards.
 Each workflow has an **address of its own**: `#workflows/<name>` opens its canvas, and
 `#workflows/_new` asks for the create flow. That means the graph you were editing yesterday
 has a URL — it can be bookmarked, shared and linked — and both consoles open the same graph
-from it. The **canvas** (the node graph, the node panel, the copilot, the run drawer) is
-still the legacy one for now; the V2 list hands off to it by address.
+from it. The V2 list hands off to the canvas by address.
+
+The **panels around the canvas** are the same in both consoles now: the **node form** (the
+selected node's label, its type-specific settings and its reliability settings), the
+**copilot**, the **run history** and the **create flow**. Each is a real control rather than a
+styled div — a field with a fixed set of choices is a **listbox** you can type into, a boolean
+is a **switch**, the copilot and the create flow are real **dialogs** (Escape closes them, the
+focus stays inside them, and a screen reader announces them), and every field says its own
+name. The **name rule** answers **beside the name field**: type a name the daemon would
+refuse and the field says why, instead of the answer arriving in a corner.
+
+The **graph** itself — the draggable node canvas and the palette — is still the legacy one;
+it moves next.
 
 ## Backup & restore
 
