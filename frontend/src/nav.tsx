@@ -42,6 +42,7 @@ import {
   Wand2,
   Shapes,
   Terminal,
+  History,
   type LucideIcon,
 } from "lucide-react";
 import { agentSlugFromHash } from "@/lib/agentnav";
@@ -99,6 +100,16 @@ const Overseer = lazyNamed(() => import("@/features/overseer/components/Overseer
 const Mcp = lazyNamed(() => import("@/features/mcp/components/Mcp"), "Mcp");
 const Workflows = lazyNamed(() => import("@/features/workflows/components/Workflows"), "Workflows");
 const Runs = lazyNamed(() => import("@/features/runs/components/Runs"), "Runs");
+// The TIMELINE (V2-3b, O4/O5). It is a NEW surface with a NEW permanent id —
+// `timeline`, not the retired `activity` — and it sits BESIDE the Live Stream,
+// not instead of it: the Live Stream stays the raw diagnostic.
+//
+// The row is V2-ONLY: the legacy console has no Timeline surface, so the
+// legacy nav does not show the row and a legacy `#timeline` lands on Mission
+// Control (see `V2_ONLY_VIEW_IDS` below).
+const Timeline = lazy(() =>
+  import("@/components/v2/observe/timeline").then((m) => ({ default: m.TimelineV2 })),
+);
 const ConfigCenter = lazyNamed(() => import("@/components/configcenter/ConfigCenter"), "ConfigCenter");
 const Connections = lazyNamed(() => import("@/features/connections/components/Connections"), "Connections");
 const ExecutionProfiles = lazyNamed(() => import("@/features/execution-profiles/components/ExecutionProfiles"), "ExecutionProfiles");
@@ -255,6 +266,16 @@ export interface NavItem {
   icon: LucideIcon;
   render: NavRender;
   keywords?: string;
+  /**
+   * A view that only exists in the V2 console.
+   *
+   * The legacy console has no surface for it, so the legacy nav does not show
+   * it and the legacy command palette does not offer it. The id still resolves
+   * — a bookmark to `#timeline` lands on Mission Control in the legacy console
+   * rather than on a blank page — because an address that 404s is worse than
+   * an address that lands on the closest real thing.
+   */
+  v2Only?: boolean;
 }
 
 /**
@@ -347,6 +368,22 @@ export const NAV_GROUPS: NavGroup[] = [
           icon: Radio,
           render: EventFeed,
           keywords: "live stream firehose events sse tail log raw",
+        },
+      ]),
+      // The Timeline (V2-3b, O4/O5): the NARRATIVE beside the raw firehose.
+      // The Live Stream shows every event; the Timeline shows the same events
+      // as a story — grouped into runs, named after what each run was for,
+      // and read in the order they happened. It does not replace the Live
+      // Stream: the diagnostic stays raw.
+      row("timeline", "Timeline", History, [
+        {
+          id: "timeline",
+          label: "Timeline",
+          icon: History,
+          render: Timeline,
+          keywords:
+            "story narrative what happened when order sequence thread trace run arc phases wake plan act guard outcome",
+          v2Only: true,
         },
       ]),
       row("runs", "Runs", ListTree, [
@@ -700,6 +737,26 @@ export const groupForView: Record<string, string> = Object.fromEntries(
 export const sectionForView: Record<string, string> = Object.fromEntries(
   NAV_GROUPS.flatMap((g) => g.rows.flatMap((r) => r.views.map((v) => [v.id, g.label]))),
 );
+
+/**
+ * The views that only exist in the V2 console.
+ *
+ * A V2-only view is a surface the legacy console does not have: the Timeline
+ * (V2-3b). The legacy console therefore does not show its nav row and does
+ * not offer it in ⌘K — offering a destination the console cannot render is
+ * the same class of lie as a nav row whose label misrepresents its render.
+ *
+ * The ID still resolves. A bookmark to `#timeline` in the legacy console
+ * lands on Mission Control instead of a blank page, and the hash keeps
+ * saying `timeline` so the V2 console (where the same bookmark works) still
+ * lands on the right thing.
+ */
+const V2_ONLY_VIEW_IDS: ReadonlySet<string> = new Set(["timeline"]);
+
+/** Whether a view id belongs to the V2-only console. */
+export function isV2OnlyView(id: string): boolean {
+  return V2_ONLY_VIEW_IDS.has(id);
+}
 
 /**
  * VIEW_ALIASES keeps a retired view id addressable. When two views merge, the

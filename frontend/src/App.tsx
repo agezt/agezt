@@ -59,11 +59,22 @@ const ChatPeek = lazy(() =>
 const JarvisV2 = lazy(() =>
   import("@/components/v2/talk/jarvis").then((m) => ({ default: m.JarvisV2 })),
 );
+// The V2 Observe surfaces (V2-3b): the Mission Control cockpit, the Live
+// Stream and the Timeline. They are lazy chunks for the same reason the Talk
+// surfaces are: the legacy console still serves the old ones, so these must
+// not sit in the initial bundle.
+const MonitorV2 = lazy(() =>
+  import("@/components/v2/observe/monitor").then((m) => ({ default: m.MonitorV2 })),
+);
+const LiveStreamV2 = lazy(() =>
+  import("@/components/v2/observe/live-stream").then((m) => ({ default: m.LiveStreamV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
   VIEW_ALIASES,
   groupForView,
+  isV2OnlyView,
   rowForView,
   sectionForView,
   viewFromHash,
@@ -71,6 +82,20 @@ import {
   AgentPage,
   IncidentPage,
 } from "@/nav";
+
+/**
+ * The view a hash resolves to.
+ *
+ * In V2 a folded id resolves to the view that owns it — `voice` is a MODE of
+ * Chat, not a destination of its own (§4.2, C2). A V2-ONLY view (the
+ * Timeline, V2-3b) has no surface in the legacy console, so without the flag
+ * it lands on Mission Control: an address that lands on the closest real
+ * thing beats an address that lands on nothing.
+ */
+function resolveActiveView(raw: string, v2: boolean): string {
+  const resolved = v2 ? v2ViewFor(raw) : raw;
+  return !v2 && isV2OnlyView(resolved) ? "mission" : resolved;
+}
 
 export default function App() {
   // The V2 shell is opt-in through `?v2=1`. The flag is a QUERY parameter, not
@@ -81,7 +106,7 @@ export default function App() {
   // `voice` is a MODE of Chat, not a destination of its own (§4.2, C2).
   const [active, setActiveRaw] = useState(() => {
     const raw = viewFromHash();
-    return v2Enabled(location.search) ? v2ViewFor(raw) : raw;
+    return resolveActiveView(raw, v2Enabled(location.search));
   });
   const [hashKey, setHashKey] = useState(() => location.hash);
   // The agent currently addressed by `#agent/<slug>` (M960), or null on a normal
@@ -291,7 +316,7 @@ export default function App() {
     // In V2 a folded id resolves to the view that owns it (`voice` → Chat),
     // but the HASH keeps the id the operator asked for — `#voice` stays a real
     // address, and the mode switch reads it.
-    setActiveRaw(v2 ? v2ViewFor(target) : target);
+    setActiveRaw(resolveActiveView(target, v2));
     setAgentSlug(null); // leaving any agent detail route for a normal nav view
     setIncidentId(null); // leaving any incident detail route for a normal nav view
     // goToView is a no-op when the destination already matches the current
@@ -303,7 +328,7 @@ export default function App() {
   useEffect(() => {
     function onHash() {
       const raw = viewFromHash();
-      setActiveRaw(v2 ? v2ViewFor(raw) : raw);
+      setActiveRaw(resolveActiveView(raw, v2));
       setAgentSlug(agentSlugFromHash(location.hash));
       setIncidentId(incidentIdFromHash(location.hash));
       setHashKey(location.hash);
@@ -360,7 +385,12 @@ export default function App() {
     // Views carry their nav-row label plus hand-written synonyms (nav.tsx) as
     // keywords, so ⌘K answers the question the operator actually types ("api
     // key", "cron", "deny") rather than only echoing words already on screen.
-    const views: CommandItem[] = NAV.map((n) => ({
+    //
+    // A V2-ONLY view (the Timeline) is not offered in the LEGACY palette: the
+    // legacy console has no surface for it, and a command that opens a
+    // different page than its name is a worse lie than a missing command.
+    const paletteNav = v2 ? NAV : NAV.filter((n) => !n.v2Only);
+    const views: CommandItem[] = paletteNav.map((n) => ({
       id: `view-${n.id}`,
       label: n.label,
       group: sectionForView[n.id] || "Go to",
@@ -519,6 +549,21 @@ export default function App() {
       <JarvisV2 />
     ) : null;
 
+  // The V2 Observe surfaces (V2-3b). Mission Control and the Live Stream are
+  // drawn by the V2 layer; the Runs row keeps its legacy implementation until
+  // V2-3b2 migrates it.
+  //
+  // The TIMELINE is not here: it is a NEW view with its own nav row, and its
+  // render comes from `nav.tsx` — so it renders through `<View />` like any
+  // other view, and the legacy console never reaches it (a V2-only id lands
+  // on Mission Control there).
+  const v2ObserveView =
+    v2 && active === "mission" ? (
+      <MonitorV2 />
+    ) : v2 && active === "feed" ? (
+      <LiveStreamV2 />
+    ) : null;
+
   // The view body — the shell owns the frame, the app owns the view. It is the
   // same element in both shells, so the `data-view-root` marker the e2e suite
   // asserts against means the same thing in either.
@@ -547,6 +592,8 @@ export default function App() {
           <AgentPage slug={agentSlug} onNavigate={setActive} />
         ) : v2TalkView ? (
           v2TalkView
+        ) : v2ObserveView ? (
+          v2ObserveView
         ) : (
           <View />
         )}

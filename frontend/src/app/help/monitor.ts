@@ -1,6 +1,6 @@
 // app/help/monitor.ts — the Monitor section of the in-app manual.
 // Day 5b split (see scripts/dev/split-help-topics.py).
-// Topics: mission, health, activity, autonomy, taste, seats, okr, alerts, feed, insights, runs, budget
+// Topics: mission, health, activity, autonomy, taste, seats, okr, alerts, feed, insights, runs, budget, timeline
 //
 // Each file exports a Record<string, HelpTopic> with just the
 // topics that fall under the Monitor section. The aggregator in
@@ -34,20 +34,31 @@ export const Monitor: Record<string, HelpTopic> = {
         ],
       },
       {
-        heading: "Live stream",
+        heading: "Where to look",
         items: [
-          { term: "Last 60 seconds", desc: "The same SSE tail the rest of the console uses; mission control slices it to the most recent 30 events so it stays readable at a glance." },
-          { term: "Kind tags", desc: "run.* are accent-coloured (an agent is busy), error.* bad-coloured (something went wrong), warn.* warn-coloured (degraded). The colour is a route hint, not decoration." },
+          { term: "Timeline", desc: "What happened, in order — the same events as the Live Stream, read as a story: grouped into runs, named after what each run was for." },
+          { term: "Runs", desc: "The history, searchable: one row per run with its status, duration and expandable detail." },
+          { term: "Chat", desc: "Talk to the agent — start a run from the browser and steer it while it works." },
+        ],
+      },
+      {
+        heading: "The system rail",
+        items: [
+          { term: "Daemon version / build", desc: "The version and revision of the daemon answering this page. The revision is the build's commit, not the console's." },
+          { term: "Agents", desc: "How many agent profiles the daemon knows about." },
+          { term: "Live events", desc: "How many events the daemon published in the last minute." },
         ],
       },
     ],
     tips: [
-      "For the chronological feed (older than 60 seconds) switch to Observe › Runs; mission control is for right-this-instant.",
+      "The numbers keep their last values when a read fails, and the page says so — a cockpit that shows zeroes after a blip would look healthy when it is not.",
       "A sustained 'Events / sec = 0' with 'Runs in flight > 0' is a stuck run — the agent is busy but not making progress.",
+      "For the chronological feed (older than the last minute) switch to Observe › Timeline; mission control is for right-this-instant.",
     ],
     related: [
       { id: "runs", label: "Runs" },
       { id: "feed", label: "Live Stream" },
+      { id: "timeline", label: "Timeline" },
     ],
   },
 
@@ -104,7 +115,7 @@ export const Monitor: Record<string, HelpTopic> = {
   feed: {
     title: "Live Stream",
     intro:
-      "The raw journal firehose: every event the daemon writes, color-coded by category, streaming in live. The most truthful — and busiest — view in the console.",
+      "The raw journal firehose: every event the daemon writes, streaming in live. The most truthful — and busiest — view in the console. The Timeline reads the same events as a story; this one keeps them raw.",
     sections: [
       {
         heading: "Taming the stream",
@@ -114,12 +125,12 @@ export const Monitor: Record<string, HelpTopic> = {
             desc: "Pause freezes the current snapshot so you can scroll and read without rows shifting under you; resume catches back up.",
           },
           {
-            term: "Category chips",
-            desc: "Toggle whole categories on and off — each chip shows a color dot and live count, dimming when disabled.",
+            term: "Phase chips",
+            desc: "Toggle whole phases of a run on and off — wake, plan, act, guard, outcome — each chip carrying the count over the WHOLE stream, so the numbers never move when you filter. The legacy console groups the same stream by event category instead.",
           },
           {
             term: "Search",
-            desc: "Substring filter across event kind, subject, actor, and id.",
+            desc: "Substring filter across event kind, subject, actor, correlation id and the event's summary — so a word that lives only in the payload is findable too.",
           },
           {
             term: "Correlation focus",
@@ -127,18 +138,67 @@ export const Monitor: Record<string, HelpTopic> = {
           },
           {
             term: "Expand a row",
-            desc: "Click to reveal sequence number, actor, category, and the full payload as an explorable JSON tree.",
+            desc: "Click to reveal sequence number, actor, subject and the full payload as an explorable JSON tree.",
           },
         ],
       },
     ],
     tips: [
-      "Error-kind events get a red tint so failures are visible even at full scroll speed.",
-      "Category counts are computed over the unfiltered stream — toggling chips never changes the numbers.",
+      "Failure events get a red tint so failures are visible even at full scroll speed.",
+      "Phase counts are computed over the unfiltered stream — toggling chips never changes the numbers.",
+      "The browser keeps the last 300 events: this is a live window, not a history. Focus a run on the Timeline to read its full arc from the journal.",
     ],
     related: [
       { id: "mission", label: "Mission Control" },
+      { id: "timeline", label: "Timeline" },
       { id: "runs", label: "Runs" },
+    ],
+  },
+
+  timeline: {
+    title: "Timeline",
+    intro:
+      "What happened, in order. The same events as the Live Stream, read as a story: grouped into runs, each run named after what it was for, and every event saying what it MEANS rather than only what it is called.",
+    sections: [
+      {
+        heading: "Reading the story",
+        items: [
+          {
+            term: "A run",
+            desc: "A thread of events that share a correlation id — the run id. The header names the run after its intent, shows its status and the phases it went through.",
+          },
+          {
+            term: "The phases",
+            desc: "Wake (why the run started), Plan (what it decided to do), Act (what it actually did), Guard (what challenged it or asked for a human), Outcome (how it ended), Other (everything else, including the daemon's own life).",
+          },
+          {
+            term: "Focus a run",
+            desc: "Focusing a run reads that run's FULL history from the journal and folds the live events into it — the browser's buffer only holds the last 300 events, so a run from an hour ago is gone from it.",
+          },
+        ],
+      },
+      {
+        heading: "The filters",
+        items: [
+          {
+            term: "Phase chips",
+            desc: "Toggle whole phases on and off. The counts are over the whole stream, so they never move when you filter.",
+          },
+          {
+            term: "Search",
+            desc: "Matches the kind, subject, actor, correlation id and the event's summary — so text that only lives in the payload is findable.",
+          },
+        ],
+      },
+    ],
+    tips: [
+      "An approval REQUEST is a guard (a human is in the loop right now) and an approval GRANT is an outcome (the decision landed) — the phase chips tell the two apart.",
+      "A run interrupted by another run comes back as a second thread with the same header. That is the truth: it was interrupted.",
+    ],
+    related: [
+      { id: "feed", label: "Live Stream" },
+      { id: "runs", label: "Runs" },
+      { id: "mission", label: "Mission Control" },
     ],
   },
 

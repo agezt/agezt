@@ -13,7 +13,7 @@
 > **The next IA is [CONSOLE-V2-PLAN.md](CONSOLE-V2-PLAN.md)** — a measured
 > blank-slate plan for the console redesign (token scale, Radix primitive
 > inventory, the new section/row/view map, the slice order). It does not
-> change this document's law; it *extends* it, and every one of the 36 view ids
+> change this document's law; it *extends* it, and every one of the 37 view ids
 > it plans around survives unchanged.
 >
 > It answers "what is where, and why couldn't I find it?" — sections 1 and 2
@@ -148,7 +148,7 @@ Three principles:
    *how it is addressed* — and a view that is genuinely merged away keeps its
    hash through `VIEW_ALIASES`.
 
-### 3.1 The nav as shipped (27 destinations, 36 views, 0 lost addresses)
+### 3.1 The nav as shipped (28 destinations, 37 views, 0 lost addresses)
 
 Measured from `NAV_GROUPS` in `frontend/src/nav.tsx`. This table is the
 canonical current-state map; `frontend/src/nav-docs.test.ts` fails the build
@@ -160,6 +160,7 @@ if it stops matching the code, so do not hand-edit the counts above.
 | | Chat | `chat` |
 | | Voice | `voice` |
 | **Observe** | Monitor | `mission` · `feed` |
+| | Timeline | `timeline` (V2-only: `?v2=1`) |
 | | Runs | `runs` |
 | **Automate** | Workflows | `workflows` |
 | | Triggers | `schedules` · `standing` |

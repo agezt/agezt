@@ -279,21 +279,26 @@ describe("the V2 layers", () => {
     expect(stale, stale.join("\n")).toEqual([]);
   });
 
-  it("does not hand-roll an interactive role in the Talk surfaces", () => {
-    // The Talk surfaces are the first MIGRATED surface: their thread,
-    // composer and pickers are written on the V2 primitives. A hand-rolled
-    // `role="listbox"` or `role="switch"` in them is exactly the debt the
-    // migration is paying — a listbox that owns its own focus management.
+  it("does not hand-roll an interactive role in the migrated surfaces", () => {
+    // The migrated surfaces are written on the V2 primitives: their threads,
+    // composers, pickers, filters and payloads are real controls, not styled
+    // divs. A hand-rolled `role="listbox"` or `role="switch"` in them is
+    // exactly the debt the migration is paying — a listbox that owns its own
+    // focus management.
+    //
+    // The rule is per MIGRATED SURFACE, and it grows as surfaces migrate:
+    // the Talk surfaces (V2-3a) and the Observe surfaces (V2-3b) are both
+    // written on the V2 primitives, so both are held to it.
     //
     // The command palette is not in scope: it is where the combobox pattern
     // was BORN, and the primitive in `components/ui/v2/combobox.tsx` was
     // extracted from it. It keeps its markup until it is refactored onto the
     // primitive it became.
-    const TALK = "components/v2/talk/";
+    const MIGRATED = ["components/v2/talk/", "components/v2/observe/"];
     const offenders: string[] = [];
     for (const path of walkV2()) {
       const r = rel(path);
-      if (!r.startsWith(TALK)) continue;
+      if (!MIGRATED.some((dir) => r.startsWith(dir))) continue;
       const n = count(readFileSync(path, "utf8"), /role="(menu|listbox|switch|combobox)"/g);
       if (n > 0) offenders.push(`${r}: ${n} hand-rolled interactive role(s)`);
     }
