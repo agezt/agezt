@@ -98,8 +98,10 @@ const AutonomyV2 = lazy(() =>
   import("@/components/v2/automate/autonomy").then((m) => ({ default: m.AutonomyV2 })),
 );
 // The V2 Workflows row (V2-3c-5): the graphs as a TABLE. The canvas behind it
-// is still the legacy one (V2-3c-6) and is reached by ADDRESS, not by a
-// component-to-component call.
+// is reached by ADDRESS, not by a component-to-component call. Its PANELS are
+// already the V2 ones (V2-3c-6a — the node form, the copilot, the run history
+// and the create flow); the GRAPH behind them is still the legacy one, and it
+// is V2-3c-6b.
 const WorkflowsV2 = lazy(() =>
   import("@/components/v2/automate/workflows").then((m) => ({ default: m.WorkflowsV2 })),
 );

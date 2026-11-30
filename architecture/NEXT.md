@@ -206,10 +206,42 @@
 > The derivations (the wire types, the chain kinds, the counts, the name rule)
 > moved **up** into `lib/workflows.ts` with the rest (R2).
 >
-> **The next slice is V2-3c-6 — the Workflows canvas.** The React Flow editor
-> (the graph, the node panel, the per-node test, the copilot, the run drawer)
-> is the last piece of the Automate section, and the most interactive surface
-> in it.
+> **V2-3c-6a has landed — the canvas PANELS are on the V2 primitives.** The
+> canvas held two different things: the **graph** (the React Flow host, the
+> node view, the palette) and the **panels** (the node configuration form,
+> the copilot, the run history, the create flow). The panels were the debt —
+> a hand-rolled `WorkflowModal` with no `role="dialog"` (so it announced
+> nothing to a screen reader), a `role="group"` + `aria-pressed` row for the
+> fields with a fixed set of choices, and bare inputs whose labels were not
+> wired to them.
+>
+> The panels MOVED to `components/v2/automate/workflow-*.tsx`: a Radix
+> `Dialog` for the copilot and the create flow, a real **listbox** for a
+> field with a fixed set of choices, a **switch** for a boolean, an
+> **accordion** for the last-run card, and a `Field` for every input — label,
+> description and error wired with `aria-describedby`. The **legacy console
+> page renders those same panels**, so there is one implementation of each,
+> not two that could drift, and the hand-rolled modal is gone from the tree.
+>
+> The node palette moved with them, and the slice paid the **last raw colour
+> literals** in the Automate section: fourteen node hues (six of them written
+> as raw `#a78bfa`-style literals, twice each) became four **tones** —
+> `good` (the graph starts here and ends well), `accent` (the node does
+> something), `info` (it talks outward or waits), `warn` (it branches or waits
+> for a human). A tone is a meaning the whole console already shares; a hue
+> is decoration no theme can change and no contrast gate can measure. The
+> raw-literal ledger entry for the legacy Workflows page went from **12 to
+> zero**.
+>
+> The derivations (the per-node-type field table, the reliability rules, the
+> node summary, the run fold) moved **up** into `lib/workflowcanvas.ts` with
+> the rest (R2). The daemon's contract did **not** move: the same field keys,
+> the same labels, the same refusals ("not a number", "invalid JSON"), the
+> same endpoints.
+>
+> **The next slice is V2-3c-6b — the canvas GRAPH.** The React Flow editor
+> (the host, the node view, the palette) is the last piece of the Automate
+> section, and the most interactive surface in it.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

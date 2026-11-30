@@ -45,6 +45,14 @@ export const Automation: Record<string, HelpTopic> = {
             desc: "Drag nodes from the left palette; configure the selected node in the right panel, wiring data between nodes via handles.",
           },
           {
+            term: "Real controls, not styled divs",
+            desc: "The panels around the canvas are the same in both consoles: a field with a fixed set of choices is a listbox you can type into, a boolean is a switch, and the copilot and the create flow are real dialogs - Escape closes them, the focus stays inside them, and a screen reader announces them.",
+          },
+          {
+            term: "The name rule answers beside the field",
+            desc: "Type a name the daemon would refuse and the create form says why right there, next to the name field, instead of the answer arriving in a corner.",
+          },
+          {
             term: "Reliability per node",
             desc: "Timeout, retry count, and retry delay are set per node — production workflows fail predictably, not silently.",
           },

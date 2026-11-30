@@ -162,7 +162,7 @@ if it stops matching the code, so do not hand-edit the counts above.
 | **Observe** | Monitor | `mission` · `feed` |
 | | Timeline | `timeline` (V2-only: `?v2=1`) |
 | | Runs | `runs` (the run's own page: `#runs/<correlation_id>`, V2-only) |
-| **Automate** | Workflows | `workflows` (V2: the list is a table — status, workflow, trigger, size, last run — with the counts on the filter chips; a workflow has an **address** of its own, `#workflows/<name>`, which opens its canvas) |
+| **Automate** | Workflows | `workflows` (V2: the list is a table — status, workflow, trigger, size, last run — with the counts on the filter chips; a workflow has an **address** of its own, `#workflows/<name>`, which opens its canvas. The panels **around** the canvas — the node form, the copilot, the run history, the create flow — are written once and rendered by both consoles: a listbox for a choice, a switch for a boolean, a real dialog for the copilot and the create flow, and the name rule's refusal **beside** the name field) |
 | | Triggers | `schedules` (V2: a table, with the counts on the filter chips, and one shared create/edit form) · `standing` (V2: a table too — status, order, wake rule, autonomy, runs as, attention — with the life story and the stored fields under one row expansion, and one shared create/edit form that the legacy console page opens too) |
 | | Autonomy | `autonomy` (V2: the feed is a table — category, event, detail, when, lineage — with the counts on the filter chips and the bursts folded; the heartbeat console above it is written once and rendered by both consoles) |
 | **Govern** | Approvals | `approvals` |
