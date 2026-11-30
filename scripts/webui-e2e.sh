@@ -47,6 +47,11 @@ ok "daemon ready"
 "$AGT_BIN" run "hello e2e" -q 2>&1 | grep -q '\[echo\]' || fail "agt run did not echo"
 ok "seeded a run (hello e2e)"
 
+# Seed a schedule so the Schedules row has a row to render. A SYSTEM TASK
+# target needs no roster agent, so it seeds on a bare daemon.
+"$AGT_BIN" schedule add --system-task catalog_sync --every 24h >/dev/null 2>&1 || fail "agt schedule add"
+ok "seeded a schedule (catalog_sync)"
+
 # The daemon logs the Web UI URL with its one-time token in the query string.
 URL=$(grep -oE "http://127\.0\.0\.1:$PORT_WEB/\?token=[a-f0-9]+" "$AGEZT_HOME/daemon.log" | head -1)
 [ -n "$URL" ] || fail "could not find the Web UI URL in the daemon log"

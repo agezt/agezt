@@ -344,6 +344,29 @@ row keeps its single `runs` view, exactly as an agent's identity page sits under
 operator looks at, not a destination they navigate to — so the ⌘K palette does not grow an entry that
 needs a run id to mean anything, and the sidebar does not grow a row per run.
 
+**C6 — the Schedules row becomes a table, and its derivations move UP to `lib/`.** The legacy
+Schedules view is 1,462 lines of **cards**, and each card carries twelve badges of its own: the
+cadence, the source, the target, the agent, the workflow, the tool, the model, the assure count, the
+last status, the frequency warning, the target health, the countdown. A card that carries twelve
+badges is not a row — it is a paragraph with a border around it, and comparing two schedules means
+reading both of them end to end. "Which one fires soonest? Which two are blocked? Which ones did the
+agent arm for itself?" are questions a **column** answers.
+
+So the **Schedules row becomes a table** (status · schedule · cadence · target · next fire · last ·
+actions), the **counts move onto the filter chips** — "Attention 3" is visible before the operator
+opens the bucket — and the **create/edit form is its own slice** (V2-3c-2): a form is not a field on
+a list, and the legacy 596-line form with its hand-rolled dialog is not something to smuggle into a
+table. The actions that need no form — run now, pause/resume, remove — land with the list.
+
+The derivations themselves — the counts, the labels, the health passports, the attention reasons —
+**moved out of `features/` and into `lib/schedules.ts`**. The V2 layer may not import a feature
+(R2, `src/boundaries.test.ts`): a V2 surface that reached back into `features/schedules/lib/` for
+its arithmetic would not have MOVED, it would only look like it had. In `lib/` there is exactly **one**
+copy of each derivation, and the legacy view keeps using it — so the two surfaces cannot drift apart.
+The wire types went with them, now **narrowings of the generated daemon catalog** rather than
+hand-written copies of it, so a renamed daemon field is a compile error instead of a column that
+silently goes blank.
+
 ### 4.3 What is retired, and what happens to the id
 
 Nothing is deleted. The **25** `REMOVED_VIEW_IDS` and **3** `VIEW_ALIASES` stay exactly as they
@@ -388,7 +411,7 @@ goes in the evidence document).
 | **V2-2** | the new shell behind a flag (`?v2=1`); the old shell still serves by default. **SHIPPED** — the AppShell, the Radix navigation, the Radix command palette, the Radix tab strip and the page/empty/loading/error primitives | low | drop the flag |
 | **V2-3a** | **Talk** — Chat (peek + full), Jarvis, Voice mode | medium — the busiest surface | flag off | **SHIPPED** — the Chat page, the docked peek, Jarvis and the Voice mode, on the V2 tokens and the V2 primitives (the Combobox, the Select, the ToggleGroup, the docked Dialog) |
 | **V2-3b** | **Observe** — Monitor, Runs, **Timeline** | medium — the live data path | flag off | **SHIPPED in two parts** — V2-3b moved the **Monitor row** (the Mission Control cockpit and the Live Stream, on the V2 tokens and primitives) and added the **Timeline** row; V2-3b2 moved the **Runs row** (a table) and gave every run an **address** (`#runs/<correlation_id>`) with its own page — the detail, the steer controls and the rollback (the `RunDetail.tsx` rewrite was its own slice — 878 lines, the largest single surface in this section) |
-| **V2-3c** | **Automate** — Workflows, Triggers, Autonomy | medium — 1,537-line and 1,514-line pages | flag off |
+| **V2-3c** | **Automate** — Workflows, Triggers, Autonomy | medium — 1,471-line, 1,462-line, 1,030-line and 833-line pages | flag off | **IN PROGRESS — six slices.** The legacy Automate section is ~5,960 lines, which is more than one reviewable PR; it is cut by surface, and the biggest risk rides last. **V2-3c-1 SHIPPED: the Schedules row is a table** (`components/v2/automate/schedules.tsx`) — the counts on the filter chips, the attention reasons in words, and the shared derivations moved up to `lib/schedules.ts` so the V2 layer can reach them without importing a feature. The create/edit **form is V2-3c-2**; Standing is V2-3c-3; Autonomy is V2-3c-4; the Workflows list is V2-3c-5 and the **React Flow canvas is V2-3c-6** — last, because it is the most interactive surface in the section |
 | **V2-3d** | **Govern** — Approvals, Policy, Oversight | low | flag off |
 | **V2-3e** | **Fleet** — Agents·Roster (one row, two tabs), Skills, Capabilities, Sandbox | high — `Roster.tsx` is 1,462 L and is the largest surface | flag off |
 | **V2-3f** | **Knowledge** — Memory, World, Data, Thinking Partners | medium | flag off |
@@ -417,6 +440,7 @@ code. By then V2-3a..h will have shown what the new code costs and whether it ea
 | **O6** | Do the **7 native `<select>`s** become Radix Select, or a `Field`-wrapped native select? | **DECIDED: Radix Select** — a native select cannot show a validation message next to it. `components/ui/v2/select.tsx` ships it; the 7 call sites migrate in V2-3 | V2-1 ✅ |
 | **O7** | Is the bundle still **committed to git**? | **yes** — `go:embed` needs it and CI proves it in sync. D7 is a cost, not a defect to fix | never (unless the deploy pipeline changes) |
 | **O8** | Is a run's detail a **new view id**, or a **hash prefix** under the Runs row? | **DECIDED: a hash prefix** — `#runs/<correlation_id>`, the same shape as `#agent/<slug>` and `#incident/<id>`. A run is a **thing** the operator looks at, not a destination they navigate to: the Runs row keeps one view (`runs`), the nav surface count does not move, and the ⌘K palette does not grow an entry that needs a run id to mean anything. The address space gains exactly one new shape — the runs row's own detail address | V2-3b2 ✅ |
+| **O9** | How is the **Automate** section cut into slices — and what happens to the **Workflows canvas**? | **DECIDED: six slices, and the canvas goes last.** The section is ~5,960 lines (Workflows 1,471 · Schedules 1,462 · Standing 1,030 · Autonomy 833), which is more than one reviewable PR, so it is cut **by surface**: the Schedules list, the Schedules form, Standing, Autonomy, the Workflows list, and the Workflows canvas. The **canvas rides last** — it is the most interactive surface in the section (the node editor's `toFlow`/`fromFlow` round trip, drag and connect, and the node panel), and a mistake in it should not land in the same PR as a mistake in a list. A canvas failure and a list failure are different failures, and a slice that carries both cannot be reviewed for either. The **Schedules list and its form are separate slices** because a form is not a field on a list | V2-3c ✅ |
 
 ---
 

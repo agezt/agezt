@@ -52,8 +52,9 @@ strip at the top of the page — the tabs are ordinary views with their own
 - **Observe** — Monitor (*Mission Control* · *Live Stream*), Timeline (*Timeline* —
   new in the V2 console, `?v2=1`), Runs (*Runs* — a table in the V2 console, with
   every run's own page at `#runs/<correlation_id>`).
-- **Automate** — Workflows, Triggers (*Schedules* · *Standing orders*),
-  Autonomy (the proactive heartbeat).
+- **Automate** — Workflows, Triggers (*Schedules* — a table in the V2 console, with
+  the filter counts on the chips · *Standing orders*), Autonomy (the proactive
+  heartbeat).
 - **Govern** — Approvals (grant/deny the agent's pending ask-class actions —
   human-in-the-loop), Policy, Oversight (*Overseer* · *Council*).
 - **Agents** — Agents, Roster, Skills, Capabilities (*Marketplace* ·

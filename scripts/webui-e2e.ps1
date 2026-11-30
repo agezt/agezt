@@ -95,6 +95,14 @@ try {
   }
   Ok "seeded a run (hello e2e)"
 
+  # Seed a schedule so the Schedules row has a row to render. A SYSTEM TASK
+  # target needs no roster agent, so it seeds on a bare daemon.
+  $schedOut = & $AgtBin schedule add --system-task catalog_sync --every 24h 2>&1
+  if ($LASTEXITCODE -ne 0) {
+    Fail "agt schedule add failed: $($schedOut -join ' ')"
+  }
+  Ok "seeded a schedule (catalog_sync)"
+
   $url = ""
   $urlPattern = "http://127\.0\.0\.1:$Port/\?token=[a-f0-9]+"
   for ($i = 0; $i -lt 20; $i++) {

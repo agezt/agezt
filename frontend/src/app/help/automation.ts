@@ -73,20 +73,32 @@ export const Automation: Record<string, HelpTopic> = {
         heading: "Reading the cockpit",
         items: [
           {
-            term: "Summary tiles",
-            desc: "Total, enabled, paused, and due-within-the-hour counts.",
+            term: "The summary",
+            desc: "Total, enabled and paused counts sit under the title; the due-within-the-hour count rides the countdown.",
           },
           {
-            term: "Schedule cards",
-            desc: "Cadence badge, typed target badge, source badge (operator / env / agent), assure badge, last fire status, and a live \"fires in …\" countdown.",
+            term: "The table",
+            desc: "One row per schedule: whether it is active, what it does, how often it fires, which target it runs, when it fires next, and how the last firing went.",
+          },
+          {
+            term: "The counts",
+            desc: "The filter chips count the whole list — All, Attention, and one per kind of target — so you see what is where before you open a bucket.",
+          },
+          {
+            term: "Attention",
+            desc: "A schedule needs attention when its target is missing or blocked, or when its cadence is noisier than the daemon recommends. The row says which.",
+          },
+          {
+            term: "The source",
+            desc: "Agent-created schedules wear a distinct accent badge — worth reviewing periodically, since the daemon can arm future cron jobs for itself.",
+          },
+          {
+            term: "Fire history",
+            desc: "The recent firings the daemon has recorded, with the executor, the effect class and the duration of each.",
           },
           {
             term: "Fire preview",
-            desc: "Toggle \"next fires\" to preview the next five fire times for any schedule.",
-          },
-          {
-            term: "History",
-            desc: "Past fires of each schedule, pulled from the journal.",
+            desc: "The legacy console previews the next five fire times for any schedule; the V2 table shows the next fire and its countdown instead.",
           },
         ],
       },
@@ -95,21 +107,25 @@ export const Automation: Record<string, HelpTopic> = {
         items: [
           {
             term: "Controls",
-            desc: "Run Now fires immediately; Pause/Resume, Edit (replaces the cadence), and Remove do what they say.",
+            desc: "Run Now fires immediately; Pause stops the schedule and Resume starts it again; Remove deletes it, and asks first.",
+          },
+          {
+            term: "Pause attention",
+            desc: "One action pauses every enabled schedule that needs attention — after a confirmation, because it stops real work.",
           },
           {
             term: "New schedule",
-            desc: "Interval, daily-at-time, or once modes — each scheduling a typed target rather than embedding a new identity.",
+            desc: "Interval, daily-at-time, or once modes — each scheduling a typed target rather than embedding a new identity. The create/edit form arrives with the next Automate slice; the legacy console still has its own.",
           },
           {
             term: "Import / export",
-            desc: "Schedules round-trip as JSON. Import is additive and dedupes by intent only — re-importing the same bundle can create near-duplicates if cadences differ.",
+            desc: "Schedules round-trip as JSON. Import is additive and dedupes by intent only — re-importing the same bundle can create near-duplicates if cadences differ. The V2 console's own import/export arrives with the form.",
           },
         ],
       },
     ],
     tips: [
-      "Agent-created schedules wear a distinct accent badge — worth reviewing periodically, since the daemon can arm future cron jobs for itself.",
+      "A schedule whose target is missing keeps firing into a wall — the attention badge is the daemon telling you the job cannot land.",
     ],
     related: [
       { id: "standing", label: "Standing" },

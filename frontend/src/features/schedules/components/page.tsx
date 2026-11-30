@@ -69,7 +69,7 @@ import {
   systemTaskDisplayName,
   systemTaskExecutionLabel,
   untilLabel,
-} from "../lib/shared";
+} from "@/lib/schedules";
 import type {
   Sched,
   ScheduleAgent,
@@ -78,7 +78,7 @@ import type {
   ScheduleTargetFilter,
   ScheduleTool,
   ScheduleWorkflow,
-} from "../lib/shared";
+} from "@/lib/schedules";
 
 
 // ---- types (extracted to ./types) ----

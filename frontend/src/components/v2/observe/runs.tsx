@@ -55,6 +55,7 @@ import { buildLiveRunContexts } from "@/lib/liveruncontext";
 import { useUI } from "@/components/ui/feedback";
 import { Page, EmptyState, LoadingState } from "@/components/ui/v2/page";
 import { Button, Badge, type BadgeTone } from "@/components/ui/v2/button";
+import { FilterChips } from "@/components/ui/v2/filter-chips";
 import type { RunsListResponseRunsItem } from "@/app/api/types.generated";
 import {
   Table,
@@ -229,29 +230,12 @@ export function RunsV2() {
       }
     >
       <div className="flex flex-wrap items-center gap-field-gap">
-        <div role="group" aria-label="Filter by outcome" className="flex flex-wrap items-center gap-field-gap">
-          {BUCKETS.map((b) => {
-            const on = bucket === b.id;
-            return (
-              <button
-                key={b.id}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setBucket(b.id)}
-                className={cn(
-                  "inline-flex h-7 items-center gap-field-gap rounded-control border px-row-gap text-xs transition-colors",
-                  "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
-                  on
-                    ? "border-accent bg-accent/10 font-semibold text-accent"
-                    : "border-line-default text-ink-muted hover:border-line-control hover:text-ink-primary",
-                )}
-              >
-                {b.label}
-                <span className="tabular-nums opacity-70">{counts[b.id]}</span>
-              </button>
-            );
-          })}
-        </div>
+        <FilterChips
+          items={BUCKETS.map((b) => ({ ...b, count: counts[b.id] }))}
+          value={bucket}
+          onChange={setBucket}
+          ariaLabel="Filter by outcome"
+        />
 
         <div className="relative min-w-[12rem] flex-1">
           <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-ink-muted" />

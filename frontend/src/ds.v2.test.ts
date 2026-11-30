@@ -287,14 +287,15 @@ describe("the V2 layers", () => {
     // focus management.
     //
     // The rule is per MIGRATED SURFACE, and it grows as surfaces migrate:
-    // the Talk surfaces (V2-3a) and the Observe surfaces (V2-3b) are both
-    // written on the V2 primitives, so both are held to it.
+    // the Talk surfaces (V2-3a), the Observe surfaces (V2-3b) and the
+    // Automate surfaces (V2-3c) are all written on the V2 primitives, so all
+    // of them are held to it.
     //
     // The command palette is not in scope: it is where the combobox pattern
     // was BORN, and the primitive in `components/ui/v2/combobox.tsx` was
     // extracted from it. It keeps its markup until it is refactored onto the
     // primitive it became.
-    const MIGRATED = ["components/v2/talk/", "components/v2/observe/"];
+    const MIGRATED = ["components/v2/talk/", "components/v2/observe/", "components/v2/automate/"];
     const offenders: string[] = [];
     for (const path of walkV2()) {
       const r = rel(path);
