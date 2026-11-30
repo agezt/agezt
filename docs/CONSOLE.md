@@ -55,10 +55,12 @@ strip at the top of the page — the tabs are ordinary views with their own
 - **Automate** — Workflows, Triggers (*Schedules* — a table in the V2 console, with
   the filter counts on the chips · *Standing orders* — also a table in the V2 console,
   with the counts on the chips and the order's life story under its row), Autonomy
-  (the proactive heartbeat). The V2 Schedules and Standing surfaces create and edit
+  (the proactive heartbeat; its feed is a table in the V2 console too). The V2
+  Schedules and Standing surfaces create and edit
   through **one form each**, written on the Radix primitives — the V2 table and the
   legacy console open the same form, so there is a single set of rules for what a
-  schedule may be and for what a standing order may do.
+  schedule may be and for what a standing order may do. The same is true of the
+  Autonomy **heartbeat console**: one component, rendered by both consoles.
 - **Govern** — Approvals (grant/deny the agent's pending ask-class actions —
   human-in-the-loop), Policy, Oversight (*Overseer* · *Council*).
 - **Agents** — Agents, Roster, Skills, Capabilities (*Marketplace* ·
@@ -105,6 +107,15 @@ card gives you the full control surface:
   alerts/actions; *balanced* = notifications and up; *chatty* = digests too.
 - **Flush digest (N)** — appears only when the agent is holding lower-priority briefs for
   the periodic digest; delivers them now.
+- **Watch a disk / a command** — the two observer forms, each in its own dialog.
+- **Quiet hours** — the window in which only alerts and actions break through.
+
+Below the console, the **Autonomy** view is the daemon's own diary — everything it did
+without being asked. In the V2 console that feed is a **table** (category, event, detail,
+when, lineage) with the counts on the filter chips; a burst of identical consecutive events
+folds into one row with a ×N badge. The legacy console lists the same events as cards.
+The heartbeat console above the feed is **one component in both consoles**, so the two
+surfaces cannot drift apart.
 
 **Cadence and dial persist across restart** (they're saved to the config store). Pause
 state, like other runtime state, resets when the daemon restarts. If the card shows "Pulse

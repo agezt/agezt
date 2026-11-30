@@ -72,7 +72,15 @@ export const Monitor: Record<string, HelpTopic> = {
         items: [
           {
             term: "Category chips",
-            desc: "Filter the curated, newest-first feed by source: schedule, standing, assure, skill, pulse, or board.",
+            desc: "Filter the curated, newest-first feed by source: schedule, standing, assure, skill, pulse, or board. Each chip carries the count, so a bucket's size is visible before you open it.",
+          },
+          {
+            term: "Rows",
+            desc: "One row per event — what kind of thing it was, what happened, what it said, when, and whose it was. In the V2 console the feed is a table; the legacy console lists the same events as cards.",
+          },
+          {
+            term: "Folded bursts",
+            desc: "Identical consecutive events fold into one row with a ×N badge — a batch of sixteen skills promoted at boot is one line, not sixteen.",
           },
         ],
       },

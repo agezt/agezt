@@ -91,6 +91,11 @@ const SchedulesV2 = lazy(() =>
 const StandingV2 = lazy(() =>
   import("@/components/v2/automate/standing").then((m) => ({ default: m.StandingV2 })),
 );
+// The V2 Autonomy row (V2-3c-4): the daemon's own diary as a TABLE, above the
+// pulse console — the one the legacy console page renders too.
+const AutonomyV2 = lazy(() =>
+  import("@/components/v2/automate/autonomy").then((m) => ({ default: m.AutonomyV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -608,15 +613,19 @@ export default function App() {
     v2 && active === "runs" ? (runId ? <RunDetailV2 runId={runId} /> : <RunsV2 />) : null;
 
   // The V2 Automate surfaces (V2-3c). The Schedules row is a TABLE of the
-  // trigger fleet (V2-3c-1) with its create/edit form (V2-3c-2), and the
+  // trigger fleet (V2-3c-1) with its create/edit form (V2-3c-2), the
   // Standing orders row is a TABLE of the durable wake rules with the same
-  // one-form discipline (V2-3c-3). The other Automate views (Autonomy,
-  // Workflows) keep their legacy implementations until their own slices.
+  // one-form discipline (V2-3c-3), and the Autonomy row is a TABLE of the
+  // daemon's own diary above the shared pulse console (V2-3c-4). The
+  // remaining Automate view (Workflows) keeps its legacy implementation
+  // until its own slices.
   const v2AutomateView =
     v2 && active === "schedules" ? (
       <SchedulesV2 />
     ) : v2 && active === "standing" ? (
       <StandingV2 />
+    ) : v2 && active === "autonomy" ? (
+      <AutonomyV2 />
     ) : null;
 
   // The view body — the shell owns the frame, the app owns the view. It is the

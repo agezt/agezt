@@ -1,7 +1,19 @@
+import {
+  Activity,
+  Anchor,
+  CalendarClock,
+  GitBranch,
+  LifeBuoy,
+  MessagesSquare,
+  Radio,
+  ShieldCheck,
+  Sparkles,
+  Waves,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import type { AgentEvent } from "@/app/events";
 import type { AutonomyFeedResponseItemsItem } from "@/app/api/types.generated";
 
-// AutonomyItem is a self-directed event row as the feed reads it.
 // AutonomyItem is a self-directed event row as the feed reads it.
 export type AutonomyItem = {
   seq: AutonomyFeedResponseItemsItem["seq"];
@@ -445,4 +457,166 @@ export function doctorIncidentPhase(
     default:
       return { label: phase.replaceAll("_", " "), tone: "muted" };
   }
+}
+
+// --- the shared pulse vocabulary (V2-3c-4) ---------------------------------
+//
+// The proactive heartbeat was one component with everything in it: the dial,
+// the cadence, the observer set, the three forms (a disk watch, a command
+// probe, quiet hours) and a hand-rolled `role="dialog"` modal wrapped around
+// each form.
+//
+// The forms are the part that had to move: they are the only place the legacy
+// surface hand-rolled a dialog, and the `ds.v2` ledger carries that file's
+// entry until the debt is paid. The V2 console now renders the pulse console
+// as a V2 component, and the legacy console opens THAT console — so there is
+// one implementation of the pulse rules, not two.
+//
+// These are the rules both consoles now share. They live here, in the shared
+// layer, because a feature and a V2 surface must both reach them without
+// importing each other (src/boundaries.test.ts, R2).
+
+/** How much of the daemon's self-directed work reaches the operator. */
+export const PULSE_DIALS = ["quiet", "balanced", "chatty"] as const;
+export type PulseDial = (typeof PULSE_DIALS)[number];
+
+/**
+ * The live cadence presets, in seconds.
+ *
+ * A cadence that is not one of these (the daemon may be configured with one)
+ * is still shown — as the current value, read-only — but it is not offered as
+ * a choice.
+ */
+export const PULSE_CADENCE_PRESETS = [10, 30, 60, 300, 900, 3600] as const;
+
+/** The pulse's status, as the daemon reports it. */
+export interface PulseStatus {
+  enabled?: boolean;
+  running?: boolean;
+  paused?: boolean;
+  beats?: number;
+  observers?: string[];
+  removable?: string[];
+  cadence_ms?: number;
+  last_tick_ms?: number;
+  dial?: string;
+  quiet?: { enabled?: boolean; start?: number; end?: number; spec?: string };
+  digest_pending?: number;
+}
+
+/**
+ * cadenceLabel formats a second count as a compact human interval (10s, 5m, 1h).
+ */
+export function cadenceLabel(sec: number): string {
+  if (sec < 60) return `${sec}s`;
+  if (sec < 3600) return `${Math.round(sec / 60)}m`;
+  return `${Math.round(sec / 3600)}h`;
+}
+
+/**
+ * The dial the console shows.
+ *
+ * The daemon omits the dial when it is the default, so an absent (or unknown)
+ * dial reads as `balanced` — the daemon's own fallback, not the console's.
+ */
+export function pulseDial(status: PulseStatus | null | undefined): PulseDial {
+  const dial = String(status?.dial || "");
+  return (PULSE_DIALS as readonly string[]).includes(dial)
+    ? (dial as PulseDial)
+    : "balanced";
+}
+
+/** The live cadence, in seconds. */
+export function pulseCadenceSeconds(status: PulseStatus | null | undefined): number {
+  return status?.cadence_ms ? Math.round(status.cadence_ms / 1000) : 0;
+}
+
+/** Whether quiet hours are on. */
+export function pulseQuietEnabled(status: PulseStatus | null | undefined): boolean {
+  return !!status?.quiet?.enabled;
+}
+
+/**
+ * The quiet window, as it reads on screen: `22:00–07:00`.
+ *
+ * The daemon stores the window as two hours of the day; the console shows it
+ * the way the operator says it.
+ */
+export function pulseQuietWindow(
+  status: PulseStatus | null | undefined,
+): string {
+  const quiet = status?.quiet;
+  const start = String(quiet?.start ?? 0).padStart(2, "0");
+  const end = String(quiet?.end ?? 0).padStart(2, "0");
+  return `${start}:00–${end}:00`;
+}
+
+/** How many briefs the pulse is holding in its digest. */
+export function pulseDigestPending(status: PulseStatus | null | undefined): number {
+  return status?.digest_pending ?? 0;
+}
+
+/** Whether the observer may be removed at runtime (the built-in ones may not). */
+export function pulseObserverRemovable(
+  status: PulseStatus | null | undefined,
+  name: string,
+): boolean {
+  return (status?.removable ?? []).includes(name);
+}
+
+// --- the shared feed vocabulary --------------------------------------------
+
+/**
+ * The tone of a category.
+ *
+ * A tone is a KEY, not a colour: the two consoles speak different colour
+ * vocabularies (the legacy flat tokens and the V2 semantic scale), and a key
+ * is what both of them can map.
+ */
+export type AutonomyTone = "accent" | "good" | "warn" | "muted";
+
+/**
+ * Each self-directed category's icon and tone.
+ *
+ * One copy, because a category that reads "good" in one console and "warn" in
+ * the other is a bug the operator has to learn twice.
+ */
+const AUTONOMY_CATEGORY_META: Record<
+  string,
+  { icon: LucideIcon; tone: AutonomyTone }
+> = {
+  schedule: { icon: CalendarClock, tone: "accent" },
+  standing: { icon: Anchor, tone: "accent" },
+  assure: { icon: ShieldCheck, tone: "good" },
+  skill: { icon: Sparkles, tone: "accent" },
+  pulse: { icon: Radio, tone: "muted" },
+  board: { icon: MessagesSquare, tone: "accent" },
+  doctor: { icon: LifeBuoy, tone: "warn" },
+  delegation: { icon: GitBranch, tone: "accent" },
+};
+
+/** The icon of a category, and the fallback for a category the daemon invents. */
+export function autonomyCategoryMeta(category: string): {
+  icon: LucideIcon;
+  tone: AutonomyTone;
+} {
+  return AUTONOMY_CATEGORY_META[category] || { icon: Waves, tone: "muted" };
+}
+
+/**
+ * The categories in the feed, with their counts.
+ *
+ * The order is by count, then by name, so the busiest bucket is first and two
+ * buckets with the same count do not swap places between polls.
+ */
+export function autonomyCategoryCounts(
+  items: AutonomyItem[] | null | undefined,
+): { id: string; label: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const item of items || []) {
+    counts.set(item.category, (counts.get(item.category) || 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .map(([id, count]) => ({ id, label: id, count }))
+    .sort((a, b) => b.count - a.count || a.id.localeCompare(b.id));
 }

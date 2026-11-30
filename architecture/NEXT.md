@@ -151,9 +151,35 @@
 > with the rest, because a feature and a V2 surface must both reach them
 > without importing each other (R2).
 >
-> **The next slice is V2-3c-4 — Autonomy.** The legacy Autonomy view (833
-> lines) is the daemon's own diary: what it did on its own, and the Pulse
-> control that decides how much of that happens without a prompt.
+> **V2-3c-4 has landed — the Autonomy row is a TABLE, and the pulse console is
+> written once.** The legacy 833-line Autonomy page held two different things:
+> the feed (a stack of glass **cards**, one per self-directed event) and the
+> **pulse console** (the dial, the cadence, the observer set, three forms, and
+> a hand-rolled `role="dialog"` modal around each form).
+>
+> The feed is now a TABLE (`components/v2/automate/autonomy.tsx`): category,
+> event, detail, when, lineage, actions — with the counts on the filter chips
+> and the legacy **burst folding** kept exactly, so a batch of sixteen
+> promoted skills is one row with a ×N badge and not sixteen cards.
+>
+> The pulse console MOVED to `components/v2/automate/pulse.tsx`, on the V2
+> primitives: three Radix `Dialog`s for the forms (the disk watch, the command
+> probe, quiet hours), Radix `ToggleGroup`s for the dial and the cadence — real
+> radiogroups, not rows of pressed buttons — and a `Field` for every input. The
+> **legacy console page renders THAT console**, so there is one implementation
+> of the pulse rules, the hand-rolled modal is gone from the tree, and the
+> `ds.v2.test.ts` ledger entry for `features/autonomy/components/Autonomy.tsx`
+> drops with it.
+>
+> The derivations (the category icons and tones, the counts, the dial's
+> fallback, the cadence label, the quiet window, the observer verdicts) moved
+> **up** into `lib/autonomy.ts` with the rest (R2). A tone is a **key**, not a
+> colour: the legacy flat tokens and the V2 semantic scale are two
+> vocabularies for the same key.
+>
+> **The next slice is V2-3c-5 — the Workflows list.** The legacy Workflows
+> view (1,471 lines) holds the workflow list; the React Flow **canvas** rides
+> last (V2-3c-6), because it is the most interactive surface in the section.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

@@ -70,7 +70,6 @@ const LEDGER: Record<string, number> = {
   "components/ModelPicker.tsx": 1,
   "components/configcenter/page.tsx": 1,
   "features/agents/components/Roster.tsx": 2,
-  "features/autonomy/components/Autonomy.tsx": 1,
   "features/channels/components/page.tsx": 1,
   "features/chat/impl/context.tsx": 1,
   "features/council/components/Council.tsx": 1,
