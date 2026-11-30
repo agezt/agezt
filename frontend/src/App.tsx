@@ -21,6 +21,7 @@ import { useChat } from "@/lib/chatStore";
 import { focusRun } from "@/lib/runfocus";
 import { agentSlugFromHash, openAgent } from "@/lib/agentnav";
 import { incidentIdFromHash } from "@/lib/incidentnav";
+import { runIdFromHash, openRun } from "@/lib/runnav";
 import { goToView } from "@/lib/nav";
 import { exportAppearance, parseAppearanceJSON, applyAppearanceBundle } from "@/lib/appearance";
 import { parseConfigBundle, fetchConfigBundle, applyConfigBundle } from "@/lib/configbackup";
@@ -69,6 +70,16 @@ const MonitorV2 = lazy(() =>
 const LiveStreamV2 = lazy(() =>
   import("@/components/v2/observe/live-stream").then((m) => ({ default: m.LiveStreamV2 })),
 );
+// The V2 Runs row and the run's own page (V2-3b2). Two lazy chunks: the
+// table and the detail are separate surfaces with separate addresses, and
+// neither belongs in the initial bundle while the legacy console still
+// serves the old Runs view.
+const RunsV2 = lazy(() =>
+  import("@/components/v2/observe/runs").then((m) => ({ default: m.RunsV2 })),
+);
+const RunDetailV2 = lazy(() =>
+  import("@/components/v2/observe/run-detail").then((m) => ({ default: m.RunDetailV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -114,6 +125,11 @@ export default function App() {
   // active nav view.
   const [agentSlug, setAgentSlug] = useState<string | null>(() => agentSlugFromHash(location.hash));
   const [incidentId, setIncidentId] = useState<string | null>(() => incidentIdFromHash(location.hash));
+  // The run currently addressed by `#runs/<correlation_id>` (V2-3b2), or null
+  // on a normal view. When set, the main area renders the run's own page
+  // instead of the Runs table — the same shape as the agent and incident
+  // detail routes above.
+  const [runId, setRunId] = useState<string | null>(() => runIdFromHash(location.hash));
   const { newChat } = useChat();
   const [paletteOpen, setPaletteOpen] = useState(false);
   // MiniChat is now a floating panel that opens on demand from the header,
@@ -319,6 +335,7 @@ export default function App() {
     setActiveRaw(resolveActiveView(target, v2));
     setAgentSlug(null); // leaving any agent detail route for a normal nav view
     setIncidentId(null); // leaving any incident detail route for a normal nav view
+    setRunId(null); // leaving the run's own page for a normal nav view
     // goToView is a no-op when the destination already matches the current
     // hash (and that includes the strip-`#` normalisation this branch used
     // to do inline) — so dropping the manual equality check is safe.
@@ -331,6 +348,7 @@ export default function App() {
       setActiveRaw(resolveActiveView(raw, v2));
       setAgentSlug(agentSlugFromHash(location.hash));
       setIncidentId(incidentIdFromHash(location.hash));
+      setRunId(runIdFromHash(location.hash));
       setHashKey(location.hash);
     }
     window.addEventListener("hashchange", onHash);
@@ -498,6 +516,13 @@ export default function App() {
       group: "Open run",
       keywords: `run ${r.status || ""} ${r.correlation_id || ""}`,
       run: () => {
+        // V2 has a run's own ADDRESS (`#runs/<correlation_id>`), so ⌘K opens
+        // that page. The legacy console has no such page — its run detail is
+        // an expanded row — so it keeps the expand-and-scroll signal.
+        if (v2) {
+          openRun(r.correlation_id!);
+          return;
+        }
         focusRun(r.correlation_id!);
         setActive("runs");
       },
@@ -514,7 +539,7 @@ export default function App() {
     }));
     return [...views, ...actions, ...agentCmds, ...runCmds];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ui, newChat, recentRuns, paletteAgents]);
+  }, [ui, newChat, recentRuns, paletteAgents, v2]);
 
   // The Talk session: the chat engine the V2 Talk surface draws. It is created
   // HERE — the application layer — because the shared V2 layer may not import
@@ -564,6 +589,13 @@ export default function App() {
       <LiveStreamV2 />
     ) : null;
 
+  // The V2 Runs row (V2-3b2): a TABLE of runs, and — when the hash addresses
+  // one run — that run's own page. The two are separate surfaces with separate
+  // addresses: the list stays a list, and the run has an address of its own
+  // (`#runs/<correlation_id>`, see `lib/runnav.ts`).
+  const v2RunView =
+    v2 && active === "runs" ? (runId ? <RunDetailV2 runId={runId} /> : <RunsV2 />) : null;
+
   // The view body — the shell owns the frame, the app owns the view. It is the
   // same element in both shells, so the `data-view-root` marker the e2e suite
   // asserts against means the same thing in either.
@@ -574,7 +606,7 @@ export default function App() {
     <div
       key={incidentId ? `incident/${incidentId}` : agentSlug ? `agent/${agentSlug}` : hashKey || active}
       data-view-root
-      data-view={incidentId ? "incident" : agentSlug ? "agent" : active}
+      data-view={incidentId ? "incident" : agentSlug ? "agent" : v2 && runId ? "run" : active}
       className="view-enter min-h-0 flex-1"
     >
       <Suspense
@@ -594,6 +626,8 @@ export default function App() {
           v2TalkView
         ) : v2ObserveView ? (
           v2ObserveView
+        ) : v2RunView ? (
+          v2RunView
         ) : (
           <View />
         )}

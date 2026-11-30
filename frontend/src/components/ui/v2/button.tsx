@@ -72,6 +72,39 @@ export const Button = React.forwardRef<
 ));
 Button.displayName = "Button";
 
+/**
+ * The link that looks like a button.
+ *
+ * A destination is a LINK, not a button: it has an address, it can be copied,
+ * bookmarked and opened in a new tab. The V2 button cannot be one — it renders
+ * a `<button>`, and a `<button>` that navigates is a control that lies about
+ * what it is (middle-click does nothing, "copy link address" does not exist,
+ * and a screen reader announces a button where a link belongs).
+ *
+ * So the link is its own primitive, wearing the same four variants and the two
+ * sizes as the button — one vocabulary, two elements.
+ */
+export const ButtonLink = React.forwardRef<
+  HTMLAnchorElement,
+  React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+    variant?: ButtonVariant;
+    size?: ButtonSize;
+  }
+>(({ className, variant = "ghost", size = "md", ...props }, ref) => (
+  <a
+    ref={ref}
+    className={cn(
+      "inline-flex shrink-0 items-center justify-center gap-row-gap rounded-control font-medium transition-colors",
+      "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
+      VARIANT_CLASS[variant],
+      SIZE_CLASS[size],
+      className,
+    )}
+    {...props}
+  />
+));
+ButtonLink.displayName = "ButtonLink";
+
 export type BadgeTone = "neutral" | "accent" | "good" | "warn" | "bad" | "info";
 
 const TONE_CLASS: Record<BadgeTone, string> = {

@@ -37,7 +37,7 @@ export const Monitor: Record<string, HelpTopic> = {
         heading: "Where to look",
         items: [
           { term: "Timeline", desc: "What happened, in order — the same events as the Live Stream, read as a story: grouped into runs, named after what each run was for." },
-          { term: "Runs", desc: "The history, searchable: one row per run with its status, duration and expandable detail." },
+          { term: "Runs", desc: "The history, searchable: one row per run with its status, duration and its own page." },
           { term: "Chat", desc: "Talk to the agent — start a run from the browser and steer it while it works." },
         ],
       },
@@ -175,6 +175,10 @@ export const Monitor: Record<string, HelpTopic> = {
             term: "Focus a run",
             desc: "Focusing a run reads that run's FULL history from the journal and folds the live events into it — the browser's buffer only holds the last 300 events, so a run from an hour ago is gone from it.",
           },
+          {
+            term: "Open a run",
+            desc: "The header's open-run link leaves the Timeline for that run's own page at #runs/<correlation_id> — the address you can send to a colleague.",
+          },
         ],
       },
       {
@@ -205,18 +209,47 @@ export const Monitor: Record<string, HelpTopic> = {
   runs: {
     title: "Runs",
     intro:
-      "Every run the daemon has executed — in-flight and finished — with search and expandable full detail. What used to be three tabs (Runs, Activity, Replay) is one page: all three rendered this component, so the tabs changed nothing.",
+      "Every run the daemon has executed — in-flight and finished — as a table you can read: one row per run, and every run with an address of its own.",
     sections: [
       {
         heading: "Finding a run",
         items: [
           {
-            term: "Filter box",
-            desc: "Client-side search over intent, status, and correlation id, with a live match count.",
+            term: "Outcome chips",
+            desc: "All / Running / Completed / Failed, each carrying the count over the rows this browser has loaded.",
+          },
+          {
+            term: "Search box",
+            desc: "Client-side search over the intent, the status and the correlation id — the words a run is actually known by.",
           },
           {
             term: "Run rows",
-            desc: "Status badge, the intent (or correlation id), duration, and start time. Click to expand the full detail: each LLM round, tool call, policy verdict, and the final answer.",
+            desc: "Status badge, the intent (or correlation id), the live phase while it runs, the duration and the start time.",
+          },
+        ],
+      },
+      {
+        heading: "A run's own page",
+        items: [
+          {
+            term: "Open a run",
+            desc: "Click the intent to open the run's own page at #runs/<correlation_id> — a permanent address you can bookmark, copy or send to a colleague.",
+          },
+          {
+            term: "The phases",
+            desc: "The run's ordered story: what woke it, what it decided, what it called, what the policy said, and how it ended.",
+          },
+          {
+            term: "Tool calls",
+            desc: "Every governed call with the policy's verdict — allowed, denied or hard-denied — and the arguments and the result one click away.",
+          },
+          {
+            term: "Steer a run",
+            desc: "Pause, resume, step one more iteration or inject a directive while the run is still in flight. Cancelling asks twice.",
+          },
+          {
+            term: "Rollback",
+            desc: "The checkpoints the daemon took during the run. Applying one restores that state and cannot be undone, so it is confirmed and marked.",
           },
         ],
       },
@@ -224,44 +257,35 @@ export const Monitor: Record<string, HelpTopic> = {
         heading: "Watching runs live",
         items: [
           {
-            term: "Run hierarchy",
-            desc: "Runs are grouped parent-first with delegated sub-agents indented beneath, so a deep delegation tree stays readable.",
+            term: "Live phase",
+            desc: "A running row shows the phase it is in right now, folded from the live event stream, with the tool in flight.",
           },
           {
-            term: "Expand for detail",
-            desc: "Click a row to open the full run detail — tool calls, policy verdicts, and the final answer.",
+            term: "Stop a run",
+            desc: "Each running row has a stop button that cancels just that run without halting the daemon. The stop is confirmed — work already done is kept.",
           },
           {
-            term: "Cancel",
-            desc: "Each running row has a cancel button to stop just that run without halting the whole daemon.",
-          },
-          {
-            term: "Counters",
-            desc: "Running / completed / failed counts tick live; elapsed time updates every second while anything is in flight.",
+            term: "Load more",
+            desc: "The list pages through the daemon's history fifty rows at a time; loading more keeps what is already on screen.",
           },
         ],
       },
       {
-        heading: "Post-mortem",
+        heading: "The legacy console",
         paragraphs: [
-          "The run detail is the flight recorder: it lays out every step in order with its payload, so you can audit precisely what the agent saw and did. Selecting a run that is still in flight folds live events in as they happen.",
-        ],
-      },
-      {
-        heading: "Deep links",
-        paragraphs: [
-          "Other pages (Alerts, Dashboard, the ⌘K palette's \"Open run …\" commands) deep-link here and auto-expand the run in question.",
+          "The old console shows the same runs as expandable rows: clicking a row opens the whole detail under it. The redesigned console replaces that with the table and the run's own page, so the list stays a list and a run can be linked to.",
         ],
       },
     ],
     tips: [
-      "The page seeds from the run list on load, then folds the live event stream on top — so it's accurate even for runs that started before you opened it.",
-      "When a run went sideways, the answer is usually in the step where the inputs stopped matching your expectations.",
+      "A run's address is its correlation id — the same id the daemon journals, the approvals carry and the Timeline groups by.",
+      "The run's history is read from the journal, not from the browser's event buffer, so a run that finished an hour ago still reads in full.",
     ],
     related: [
       { id: "agents", label: "Agents" },
       { id: "overseer", label: "Overseer" },
       { id: "autonomy", label: "Autonomy" },
+      { id: "timeline", label: "Timeline" },
     ],
   },
 

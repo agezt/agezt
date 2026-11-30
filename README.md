@@ -207,7 +207,7 @@ noun, and a tab is a facet of that noun (see
 [docs/CONSOLE-IA.md](docs/CONSOLE-IA.md)):
 
 - **Talk** — Jarvis (the presence view) · Chat (the streaming answer, every tool call with its policy verdict, the run's real cost) · Voice
-- **Observe** — Monitor (Mission Control / Live Stream) · Runs (Runs / Activity / Replay)
+- **Observe** — Monitor (Mission Control / Live Stream) · Timeline (V2: the same events read as a story) · Runs (the run history — a table in the V2 console, and every run has its own page at `#runs/<id>`)
 - **Automate** — Workflows · Triggers (Schedules / Standing orders) · Autonomy
 - **Govern** — Approvals · Policy · Oversight (Overseer / Council)
 - **Agents** — Agents · Roster · Skills · Capabilities (Marketplace / Execution Profiles) · Sandbox

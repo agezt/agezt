@@ -48,9 +48,21 @@ All facts below were read from the working tree on 2026-10-02.
 > diagnostic stays raw) and **O5** (the new surface's permanent address is
 > `timeline`). The Timeline row is **V2-only**: the legacy console has no
 > surface for it, so it does not offer the row and a legacy `#timeline` lands
-> on Mission Control. The **Runs** row still serves the legacy console until
-> V2-3b2. Evidence:
+> on Mission Control. Evidence:
 > [373-v2-3b-…-evidence.md](373-v2-3b-observe-the-cockpit-the-live-stream-and-the-timeline-evidence.md).
+>
+> **V2-3b2 has landed too — Observe, part two: the Runs row.** The legacy Runs
+> view was a list of **expandable rows** — clicking a row opened the whole 878-line
+> detail *under* it, so the list stopped being a list, only one run was
+> inspectable at a time, and the detail had **no address**. It is now a **table**
+> (`components/v2/observe/runs.tsx`) and every run has a permanent address of its
+> own: `#runs/<correlation_id>` (`lib/runnav.ts`), opening the run's own page
+> (`components/v2/observe/run-detail.tsx`) with the summary, the phases, the tool
+> calls and their policy verdicts, the steer controls and the rollback. The
+> address is a hash **prefix**, not a view id — the Runs row keeps its single
+> `runs` view, exactly as `#agent/<slug>` and `#incident/<id>` sit under their
+> rows, so the nav surface count does not move (**O8**). Evidence:
+> [374-v2-3b2-…-evidence.md](374-v2-3b2-the-runs-table-and-the-run-s-own-address-evidence.md).
 
 ---
 
@@ -171,11 +183,12 @@ serves /events SSE                      -> see 03-control-plane-and-http.md
 | unknown / empty | fallback | `"mission"` (Mission Control) |
 | `#agent/<slug>` | `agentSlugFromHash` (`features/agents/lib/agentnav.ts`, prefix `AGENT_HASH_PREFIX="agent/"`, URI-decoded) | full-page `AgentPage`; nav highlights `agents` |
 | `#incident/<id>` | `incidentIdFromHash` (`features/incidents/lib/incidentnav.ts`, prefix `incident/`) | full-page `IncidentPage`; nav highlights `autonomy` |
+| `#runs/<correlation_id>` | `runIdFromHash` (`lib/runnav.ts`, prefix `RUN_HASH_PREFIX="runs/"`, URI-decoded) | in the **V2** console, the run's own page (`components/v2/observe/run-detail.tsx`); in the **legacy** console, the Runs list — the legacy console has no such page, so the row stays the destination. Either way the nav highlights `runs` |
 
 - **Navigate verb:** `setActive(id)` in App resolves aliases *before* storing (so an in-app link to a retired id never flashes the fallback view), clears agent/incident routes, and calls `goToView` (`lib/nav.ts`), which normalises to a single leading `#` and no-ops when the hash is already current. External hash changes (`hashchange`: back/forward, `openAgent`, `openIncident`, manual edits) re-run `viewFromHash`.
 - **Remount per navigation:** the view wrapper is keyed by `incident/<id>` | `agent/<slug>` | full hash, so every navigation re-mounts and replays the `.view-enter` animation; query-string changes on the same view also remount.
 - **Lazy loading:** every view is `React.lazy` (`lazyNamed(loader, exportName)` for named exports; `lazy()` for `Chat`, `Jarvis`, `MissionControl`, `Approvals` which default-export); `RouteLoading` is the Suspense fallback.
-- **Cross-component deep links**: `focusRun(corr)` (`features/runs/lib/runfocus.ts`, module-level store) + `setActive("runs")` opens a run row; Artifacts reads `#files?path=…` to open its file-manager mode.
+- **Cross-component deep links**: `focusRun(corr)` (`features/runs/lib/runfocus.ts`, module-level store) + `setActive("runs")` opens a run row; in the **V2** console the same ⌘K command calls `openRun(corr)` (`lib/runnav.ts`) instead, which addresses the run's own page `#runs/<correlation_id>`. Artifacts reads `#files?path=…` to open its file-manager mode.
 
 ### 3.3 Navigation IA (verified against `nav.tsx` and `docs/CONSOLE-IA.md` §3)
 
@@ -195,7 +208,7 @@ Endpoints are the literal paths each view module and its in-feature sub-componen
 | Observe › Monitor | `mission` | `features/observe/components/MissionControl.tsx` (default export) — **V2: `components/v2/observe/monitor.tsx`** | "System right now": live event tail, events/sec + token throughput, spend today, attention items, recent runs. | `/api/runs`, `/api/agents`, `/api/approvals`, `/api/status`, `/api/spend/today`, `/api/attention`; SSE |
 | Observe › Monitor | `feed` | `components/EventFeed.tsx` — **V2: `components/v2/observe/live-stream.tsx`** | Live Stream: the journal firehose colour-coded by category (`lib/eventmeta`), filter by category/text/correlation, pause, expand payload. | SSE only |
 | Observe › Timeline | `timeline` | `components/v2/observe/timeline.tsx` (**V2-only**, new in V2-3b) | The same events read as a story: grouped into runs by `correlation_id`, each run named after its intent, every event summarised ("completed — done", "file.write needs approval"). Filtering by phase; focusing a run reads that run's full arc from the journal. | `/api/runs` (the run names), `/api/journal` (the focused run's arc); SSE |
-| Observe › Runs | `runs` | `features/runs/components/Runs.tsx` (+ `components/RunDetail.tsx`, `FlightRecorder`, `DelegationGraph`) | Cursor-paged run history with bucket filters, live phase per running run, expandable run detail (tool calls with policy verdicts, steer/pause/step/resume, rollback drawer, replay). Polls 10 s. | `/api/runs` (`useRunsPager`, page size `RUN_PAGE_SIZE`), `/api/cancel_run`, `/api/run/steer`, `/api/run/resume`, `/api/run/pause`, `/api/run/step`, `/api/rollback/checkpoints`, `/api/rollback/apply`, `/api/journal`; SSE |
+| Observe › Runs | `runs` | `features/runs/components/Runs.tsx` (+ `components/RunDetail.tsx`, `FlightRecorder`, `DelegationGraph`) — **V2: `components/v2/observe/runs.tsx` + `components/v2/observe/run-detail.tsx`** | Cursor-paged run history with bucket filters, live phase per running run, expandable run detail (tool calls with policy verdicts, steer/pause/step/resume, rollback drawer, replay). Polls 10 s. **V2**: a TABLE (status, intent, live phase, duration, when) whose rows LINK to `#runs/<correlation_id>` — a page with the summary, the phases, the tool calls and their verdicts, the steer controls and the rollback, read from the journal and folded with the live events. | `/api/runs` (`useRunsPager` / `useCursorPager`, page size 50), `/api/cancel_run`, `/api/run/steer`, `/api/run/resume`, `/api/run/pause`, `/api/run/step`, `/api/rollback/checkpoints`, `/api/rollback/apply`, `/api/journal`; SSE |
 | Automate › Workflows | `workflows` | `features/workflows/components/Workflows.tsx` → `page.tsx` | Workflow list + React Flow DAG editor (node panels, per-node test, retry/timeout settings, templates), AI copilot draft/refine, runs drawer, enable/run/remove. | `/api/workflows`, `/api/workflows/show`, `/api/workflows/save`, `/api/workflows/run`, `/api/workflows/runs`, `/api/workflows/test_node`, `/api/workflows/enable`, `/api/workflows/remove`, `/api/workflows/templates`, `/api/workflows/draft`, `/api/workflows/refine` |
 | Automate › Triggers | `schedules` | `features/schedules/components/Schedules.tsx` → `page.tsx` (+ `lib/shared.ts`) | Typed cron jobs (interval/daily/once/window/continuous) with next fire, targets (agent/workflow/tool/system task), attention reasons, dry-run forecast, fire history. | `/api/schedules`, `/api/schedule/add`, `/api/schedule/edit`, `/api/schedule/enable`, `/api/schedule/run`, `/api/schedule/remove`, `/api/schedule/test`, `/api/schedule/system_tasks`, `/api/schedule/fires` (pager), `/api/agents`, `/api/workflows`, `/api/tools_catalog` |
 | Automate › Triggers | `standing` | `features/standing/components/Standing.tsx` → `page.tsx` | Standing orders (cron or journal-subject wake rules): create/edit/enable/fire/remove, "why did it fire", attention/resume issues. | `/api/standing`, `/api/standing/add`, `/api/standing/edit`, `/api/standing/enable`, `/api/standing/fire`, `/api/standing/remove`, `/api/standing/why`, `/api/agents` |
@@ -498,6 +511,7 @@ Shared non-ui helpers views must reuse: `bytes()` / `money()` (microcents ÷ 1e9
 | `rundetail.ts` | Run detail assembly: tool calls across `policy.decision`/`tool.invoked`/`tool.result` by `call_id`, `mergeEvents`, `deriveDetail` (moved here from `features/runs`). |
 | `eventmeta.ts` | Event kind → category + hue (`CATEGORIES`, `categoryOf`, `isErrorKind`). |
 | `runfocus.ts` | Cross-view "open this run" signal (moved here from `features/runs`). |
+| `runnav.ts` | `#runs/<correlation_id>` addressing — the run's own address (V2-3b2). |
 | `files.ts` | File-tree hook (`useFileTree` with cache), path helpers (`isPathSafe`, `joinPath`, …), `rawFileURL`, `fetchFileBlob`; 404 → deterministic stub tree. |
 | `speech.ts` | Browser SpeechSynthesis wrapper (moved here from `features/voice`). |
 | `fleet.ts` | Unified agent census (`buildFleet`, `fleetCensus`, `filterFleetEntities`, trigger derivation, identity/authority/resilience labels, `statusKind`). |
@@ -619,7 +633,7 @@ Pattern from the "Day 23 god-file split": a feature's nav entry is a small `<Nam
 
 **policy**: `components/Policy.tsx` (shim) · `components/page.tsx` (`Policy`, `DenyAddForm`, `PolicyTestForm`, `RedactionCheckForm`).
 
-**runs**: `components/Runs.tsx` (view, `useRunsPager`, `runBucket/runCounts/runMatches`, `RUN_PAGE_SIZE`) · `lib/rundetail.ts` (assemble tool calls across `policy.decision`/`tool.invoked`/`tool.result` by `call_id`, `mergeEvents`, `deriveDetail` → `src/lib/rundetail.ts`) · `lib/runfocus.ts` (cross-view "open this run" signal → `src/lib/runfocus.ts`).
+**runs**: `components/Runs.tsx` (view, `useRunsPager`, `runBucket/runCounts/runMatches`, `RUN_PAGE_SIZE`) · `lib/rundetail.ts` (assemble tool calls across `policy.decision`/`tool.invoked`/`tool.result` by `call_id`, `mergeEvents`, `deriveDetail` → `src/lib/rundetail.ts`) · `lib/runfocus.ts` (cross-view "open this run" signal → `src/lib/runfocus.ts`) · `lib/runnav.ts` (`#runs/<correlation_id>` addressing → `src/lib/runnav.ts`).
 
 **sandbox**: `components/Sandbox.tsx` (+ `isBuildNoise`).
 

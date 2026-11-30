@@ -47,6 +47,7 @@ import {
 } from "lucide-react";
 import { agentSlugFromHash } from "@/lib/agentnav";
 import { incidentIdFromHash } from "@/lib/incidentnav";
+import { runIdFromHash } from "@/lib/runnav";
 
 type LazyView = LazyExoticComponent<ComponentType<any>>;
 type NavRender = ComponentType<any> | LazyView;
@@ -799,9 +800,15 @@ export const VIEW_ALIASES: Record<string, string> = {
 // `#agent/<slug>` detail route (M960) isn't a nav view of its own — it renders
 // the full-page AgentPage — so it resolves to "agents" here, keeping that nav
 // item highlighted while you're on one of its agents.
+//
+// The `#runs/<correlation_id>` route (V2-3b2) is the same shape: a RUN is a
+// thing the operator looks at, not a destination they navigate to, so it
+// resolves to the "runs" view and keeps the Runs row highlighted while the
+// run's own page is open.
 export function viewFromHash(): string {
   if (agentSlugFromHash(location.hash)) return "agents";
   if (incidentIdFromHash(location.hash)) return "autonomy";
+  if (runIdFromHash(location.hash)) return "runs";
   const id = location.hash.replace(/^#\/?/, "").split("?")[0];
   if (NAV.some((n) => n.id === id)) return id;
   return VIEW_ALIASES[id] || "mission";
