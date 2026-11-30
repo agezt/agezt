@@ -125,10 +125,35 @@
 > rest, because a feature and a V2 surface must both reach them without
 > importing each other (R2).
 >
-> **The next slice is V2-3c-3 — Standing.** The legacy Standing page (1,030
-> lines) becomes a V2 surface: its orders are a list of recurring wake rules
-> with a cadence, a subject and a state, and its create/edit form is the next
-> one to move onto the V2 primitives.
+> **V2-3c-3 has landed — the Standing orders row is a TABLE, and its form is
+> written once too.** The legacy 1,030-line Standing page was a stack of cards,
+> each carrying eight badges of its own, and it held **two** forms for one
+> order — `NewOrderForm` and `EditOrderForm`, posting different bodies to
+> different endpoints — inside a hand-rolled `role="dialog"` modal.
+>
+> The row is now a TABLE (`components/v2/automate/standing.tsx`): status, order,
+> wake rule, autonomy, runs as, attention, actions; the counts on the filter
+> chips; and the order's life story and its stored fields under **one** row
+> expansion — the card's single escape hatch, now a single expansion.
+>
+> The two forms became ONE (`components/v2/automate/standing-form.tsx`), on the
+> V2 primitives: a Radix `Dialog`, Radix `ToggleGroup`s for the trigger kind and
+> the autonomy mode, a Radix `Select` for the roster agent, and a `Field` for
+> every input. The **legacy console page opens that same form**, so there is
+> ONE implementation of the create/edit rules. The legacy page is **not**
+> deleted — it is a *surface*, and the legacy console still has its own
+> Standing orders row — but its hand-rolled modal is gone with the forms, so
+> the `ds.v2.test.ts` ledger entry for
+> `features/standing/components/page.tsx` drops in this slice.
+>
+> The derivations (the resume refusal, the attention reasons, the frequency
+> guard, the counts, the import normaliser) moved **up** into `lib/standing.ts`
+> with the rest, because a feature and a V2 surface must both reach them
+> without importing each other (R2).
+>
+> **The next slice is V2-3c-4 — Autonomy.** The legacy Autonomy view (833
+> lines) is the daemon's own diary: what it did on its own, and the Pulse
+> control that decides how much of that happens without a prompt.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

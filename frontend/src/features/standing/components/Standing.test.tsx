@@ -1,4 +1,16 @@
 // @vitest-environment jsdom
+// The LEGACY Standing page — its own list.
+//
+// WHAT MOVED OUT OF THIS FILE (V2-3c-3)
+//
+// The two forms (`NewOrderForm` and `EditOrderForm`) moved to the V2 layer
+// (`components/v2/automate/standing-form.tsx`), so their tests moved with
+// them into `src/v2standing.test.tsx`. What stays here is the LEGACY page's
+// own behaviour: the card list, the life story, the run-now action, the
+// attention rules and the import/export.
+//
+// The derivations these tests read now live in `lib/standing.ts` and are
+// re-exported by the barrel, so the imports below are unchanged.
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 
@@ -12,8 +24,6 @@ vi.mock("@/app/api", () => ({
 }));
 
 import {
-  NewOrderForm,
-  EditOrderForm,
   Standing,
   parseStandingJSON,
   standingAttentionCount,
@@ -70,157 +80,6 @@ describe("Standing empty state", () => {
 
     await waitFor(() => expect(screen.getByText("No standing orders yet")).toBeTruthy());
     expect(screen.getByText(/durable wake rules, not agent identities/i)).toBeTruthy();
-  });
-});
-
-describe("NewOrderForm", () => {
-  it("disables Create until name and trigger value are set", () => {
-    render(<NewOrderForm onCreated={() => {}} onError={() => {}} />);
-    const create = screen.getByRole("button", { name: /Create order/ }) as HTMLButtonElement;
-    expect(create.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Order name"), { target: { value: "Briefing" } });
-    expect((screen.getByRole("button", { name: /Create order/ }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Trigger value"), { target: { value: "0 9 * * *" } });
-    expect((screen.getByRole("button", { name: /Create order/ }) as HTMLButtonElement).disabled).toBe(false);
-  });
-
-  it("submits a cron order with plan and initiative mode", async () => {
-    const onCreated = vi.fn();
-    render(<NewOrderForm onCreated={onCreated} onError={() => {}} />);
-    fireEvent.change(screen.getByLabelText("Order name"), { target: { value: "  Morning briefing  " } });
-    fireEvent.change(screen.getByLabelText("Trigger value"), { target: { value: "0 9 * * *" } });
-    fireEvent.change(screen.getByLabelText("Order plan"), { target: { value: "Summarize overnight activity." } });
-    fireEvent.click(within(screen.getByLabelText("Initiative mode")).getByRole("button", { name: "act/ask" }));
-    fireEvent.click(screen.getByRole("button", { name: /Create order/ }));
-
-    await waitFor(() =>
-      expect(postJSON).toHaveBeenCalledWith("/api/standing/add", {
-        order: {
-          name: "Morning briefing",
-          triggers: [{ type: "cron", schedule: "0 9 * * *" }],
-          plan: "Summarize overnight activity.",
-          initiative: { mode: "act_or_ask" },
-        },
-      }),
-    );
-    await waitFor(() => expect(onCreated).toHaveBeenCalledWith("Morning briefing"));
-  });
-
-  it("submits an event-triggered order (subject, not schedule)", async () => {
-    render(<NewOrderForm onCreated={() => {}} onError={() => {}} />);
-    fireEvent.change(screen.getByLabelText("Order name"), { target: { value: "Watch failures" } });
-    fireEvent.click(screen.getByRole("button", { name: "event" }));
-    fireEvent.change(screen.getByLabelText("Trigger value"), { target: { value: "run.failed" } });
-    fireEvent.change(screen.getByLabelText("Event cooldown seconds"), { target: { value: "3600" } });
-    fireEvent.click(screen.getByRole("button", { name: /Create order/ }));
-
-    await waitFor(() =>
-      expect(postJSON).toHaveBeenCalledWith("/api/standing/add", {
-        order: { name: "Watch failures", triggers: [{ type: "event", subject: "run.failed" }], cooldown_sec: 3600 },
-      }),
-    );
-  });
-
-  it("builds a mailbox wake order for the selected agent", async () => {
-    getJSON.mockImplementation((path: string) =>
-      path === "/api/agents"
-        ? Promise.resolve({ profiles: [{ slug: "ops", enabled: true }] })
-        : Promise.resolve({}),
-    );
-    render(<NewOrderForm onCreated={() => {}} onError={() => {}} />);
-    fireEvent.click(screen.getByLabelText("Pick conversation agent"));
-    fireEvent.click(await screen.findByLabelText("Use agent ops"));
-    fireEvent.click(screen.getByRole("button", { name: "DM" }));
-    fireEvent.click(screen.getByRole("button", { name: /Create order/ }));
-
-    await waitFor(() =>
-      expect(postJSON).toHaveBeenCalledWith("/api/standing/add", {
-        order: expect.objectContaining({
-          name: "ops mailbox",
-          agent: "ops",
-          triggers: [{ type: "event", subject: "board.dm.ops" }],
-          plan: expect.stringContaining("Read the triggering board message"),
-        }),
-      }),
-    );
-  });
-
-  it("reports an error via onError when the create fails", async () => {
-    postJSON.mockRejectedValueOnce(new Error("bad cron"));
-    const onError = vi.fn();
-    render(<NewOrderForm onCreated={() => {}} onError={onError} />);
-    fireEvent.change(screen.getByLabelText("Order name"), { target: { value: "X" } });
-    fireEvent.change(screen.getByLabelText("Trigger value"), { target: { value: "nope" } });
-    fireEvent.click(screen.getByRole("button", { name: /Create order/ }));
-    await waitFor(() => expect(onError).toHaveBeenCalledWith("bad cron"));
-  });
-});
-
-describe("EditOrderForm (M729)", () => {
-  const order = {
-    id: "so-42",
-    name: "watch",
-    plan: "old plan",
-    initiative: { mode: "act_or_ask" },
-    assure: 1,
-    cooldown_sec: 900,
-    triggers: [{ type: "cron", schedule: "0 8 * * *" }],
-  };
-
-  it("prefills the current mutable fields", () => {
-    render(<EditOrderForm order={order} onSaved={() => {}} onError={() => {}} />);
-    expect((screen.getByLabelText("Edit order name") as HTMLInputElement).value).toBe("watch");
-    expect((screen.getByLabelText("Edit order plan") as HTMLTextAreaElement).value).toBe("old plan");
-    expect(within(screen.getByLabelText("Edit initiative mode")).getByRole("button", { name: "act/ask" }).getAttribute("aria-pressed")).toBe("true");
-    expect((screen.getByLabelText("Edit assure retries") as HTMLInputElement).value).toBe("1");
-    expect((screen.getByLabelText("Edit event cooldown seconds") as HTMLInputElement).value).toBe("900");
-  });
-
-  it("posts the full editable state to standing/edit with the id", async () => {
-    const onSaved = vi.fn();
-    render(<EditOrderForm order={order} onSaved={onSaved} onError={() => {}} />);
-    fireEvent.change(screen.getByLabelText("Edit order name"), { target: { value: "  renamed  " } });
-    fireEvent.change(screen.getByLabelText("Edit order plan"), { target: { value: "new plan" } });
-    fireEvent.click(within(screen.getByLabelText("Edit initiative mode")).getByRole("button", { name: "ask" }));
-    fireEvent.change(screen.getByLabelText("Edit assure retries"), { target: { value: "3" } });
-    fireEvent.change(screen.getByLabelText("Edit event cooldown seconds"), { target: { value: "1800" } });
-    fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
-    await waitFor(() =>
-      expect(postJSON).toHaveBeenCalledWith("/api/standing/edit", {
-        id: "so-42",
-        name: "renamed",
-        plan: "new plan",
-        agent: "", // M790: present-and-empty clears the agent
-        mode: "ask",
-        assure: 3,
-        cooldown_sec: 1800,
-      }),
-    );
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith("renamed"));
-  });
-
-  it("disables Save when the name is cleared", () => {
-    render(<EditOrderForm order={order} onSaved={() => {}} onError={() => {}} />);
-    fireEvent.change(screen.getByLabelText("Edit order name"), { target: { value: "  " } });
-    expect((screen.getByRole("button", { name: /Save changes/ }) as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it("clamps a negative assure to 0", async () => {
-    render(<EditOrderForm order={order} onSaved={() => {}} onError={() => {}} />);
-    fireEvent.change(screen.getByLabelText("Edit assure retries"), { target: { value: "-5" } });
-    fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
-    await waitFor(() => {
-      const call = postJSON.mock.calls.find((c) => c[0] === "/api/standing/edit");
-      expect((call![1] as { assure: number }).assure).toBe(0);
-    });
-  });
-
-  it("reports an edit failure via onError", async () => {
-    postJSON.mockRejectedValueOnce(new Error("invalid mode"));
-    const onError = vi.fn();
-    render(<EditOrderForm order={order} onSaved={() => {}} onError={onError} />);
-    fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
-    await waitFor(() => expect(onError).toHaveBeenCalledWith("invalid mode"));
   });
 });
 

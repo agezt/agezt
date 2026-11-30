@@ -120,14 +120,23 @@ const TONE_CLASS: Record<BadgeTone, string> = {
 export function Badge({
   tone = "neutral",
   className,
+  title,
   children,
 }: {
   tone?: BadgeTone;
   className?: string;
+  /**
+   * The badge's explanation.
+   *
+   * A badge says one word — "frequent", "cooldown 15m" — and the reason
+   * behind it is longer than a badge can hold, so it lives in the tooltip.
+   */
+  title?: string;
   children: React.ReactNode;
 }) {
   return (
     <span
+      title={title}
       className={cn(
         "inline-flex items-center gap-row-gap rounded-control border px-field-gap py-0.5 text-[11px] font-medium leading-tight",
         TONE_CLASS[tone],

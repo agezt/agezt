@@ -103,6 +103,15 @@ try {
   }
   Ok "seeded a schedule (catalog_sync)"
 
+  # Seed a standing order so the Standing orders row has a row to render
+  # (V2-3c-3). A cron wake rule needs no roster agent, so it seeds on a bare
+  # daemon.
+  $standingOut = & $AgtBin standing add --name "e2e standing" --cron "0 8 * * *" 2>&1
+  if ($LASTEXITCODE -ne 0) {
+    Fail "agt standing add failed: $($standingOut -join ' ')"
+  }
+  Ok "seeded a standing order (e2e standing)"
+
   $url = ""
   $urlPattern = "http://127\.0\.0\.1:$Port/\?token=[a-f0-9]+"
   for ($i = 0; $i -lt 20; $i++) {

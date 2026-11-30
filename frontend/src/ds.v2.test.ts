@@ -81,7 +81,6 @@ const LEDGER: Record<string, number> = {
   "features/memory/components/page.tsx": 1,
   "features/policy/components/page.tsx": 1,
   "features/skills/components/page.tsx": 1,
-  "features/standing/components/page.tsx": 1,
   "features/world/components/page.tsx": 1,
 };
 
