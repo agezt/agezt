@@ -401,7 +401,6 @@ function statusTone(status: string): BadgeTone {
  */
 export function RunDetailV2({ runId }: { runId: string }) {
   const { subscribe } = useEvents();
-  const ui = useUI();
   const [arc, setArc] = React.useState<AgentEvent[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [intent, setIntent] = React.useState("");
@@ -466,7 +465,7 @@ export function RunDetailV2({ runId }: { runId: string }) {
   const paused = arc ? runPaused(arc) : false;
 
   const finalStatus = detail?.status || status;
-  const title = humanizeIntent(intent) || (arc ? "Run" : "Run");
+  const title = humanizeIntent(intent) || "Run";
 
   return (
     <Page
