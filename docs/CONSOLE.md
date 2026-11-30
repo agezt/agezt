@@ -134,7 +134,9 @@ workflows as cards.
 Each workflow has an **address of its own**: `#workflows/<name>` opens its canvas, and
 `#workflows/_new` asks for the create flow. That means the graph you were editing yesterday
 has a URL — it can be bookmarked, shared and linked — and both consoles open the same graph
-from it. The V2 list hands off to the canvas by address.
+from it. The V2 list hands off to the canvas by address, and it **reads that address itself**:
+`#workflows` is the table, `#workflows/<name>` is the canvas, and `#workflows/_new` is the
+table with the create flow open.
 
 The **panels around the canvas** are the same in both consoles now: the **node form** (the
 selected node's label, its type-specific settings and its reliability settings), the
@@ -145,8 +147,12 @@ focus stays inside them, and a screen reader announces them), and every field sa
 name. The **name rule** answers **beside the name field**: type a name the daemon would
 refuse and the field says why, instead of the answer arriving in a corner.
 
-The **graph** itself — the draggable node canvas and the palette — is still the legacy one;
-it moves next.
+The **graph** is the same component in both consoles too — the draggable node canvas, the
+palette and the editor around them live in the V2 layer now, so there is one canvas and two
+shells. A node card says three things: what **kind** of node it is, what the operator
+**named** it, and what it is configured to do ("cron every 30s"). The card wears a **tone** —
+`good`, `accent`, `info` or `warn` — rather than a hue of its own, so a theme can change it
+and a contrast gate can measure it.
 
 ## Backup & restore
 

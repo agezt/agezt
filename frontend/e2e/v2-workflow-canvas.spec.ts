@@ -1,12 +1,16 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 workflow canvas panels.
+// The V2 workflow canvas.
 //
 // WHY THIS SPEC EXISTS
 //
-// V2-3c-6a moves the Workflows canvas PANELS to the V2 layer: the node
+// V2-3c-6a moved the Workflows canvas PANELS to the V2 layer: the node
 // configuration form, the copilot, the run history and the create flow. They
 // are written on the Radix primitives, and the legacy console renders THEM.
+//
+// V2-3c-6b moved the GRAPH: the React Flow host, the node card, the palette
+// and the editor state around them (`components/v2/automate/workflow-graph.tsx`
+// and `.../workflow-canvas.tsx`). Both consoles render THAT canvas now.
 //
 // A unit test can prove that a Radix Select renders a combobox. Only a real
 // browser can prove the things that actually broke when a hand-rolled dialog
@@ -21,6 +25,10 @@ import { test, expect, type Page } from "@playwright/test";
 //      and every field is named by its label.
 //   3. THE NAME REFUSAL IS BESIDE THE FIELD: the daemon's name rule shows
 //      next to the input, not in a corner.
+//
+// And for the GRAPH (V2-3c-6b), only a browser can prove that the canvas
+// really DRAWS: React Flow measures its container, and a node that was never
+// measured is in the DOM but invisible.
 //
 // The harness seeds one workflow (`agt workflow save --file`), so the canvas
 // has a node to select.
@@ -38,9 +46,23 @@ function legacyUrl(hash = "#/workflows"): string {
   return base.toString();
 }
 
+/** The V2 URL: the same console, with the shell flag on. */
+function v2Url(hash = "#/workflows"): string {
+  const base = new globalThis.URL(WEBUI_URL!);
+  base.searchParams.set("v2", "1");
+  base.hash = hash;
+  return base.toString();
+}
+
 async function openLegacy(page: Page, hash = "#/workflows") {
   await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
   await page.goto(legacyUrl(hash), { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
+}
+
+async function openV2(page: Page, hash = "#/workflows") {
+  await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
+  await page.goto(v2Url(hash), { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
 }
 
@@ -114,5 +136,62 @@ test.describe("Agezt Web UI — the V2 workflow canvas panels", () => {
     await expect(dialog.getByRole("textbox", { name: "Copilot description" })).toHaveValue(
       "a workflow that pings",
     );
+  });
+});
+
+test.describe("Agezt Web UI — the V2 workflow graph", () => {
+  test.setTimeout(5 * 60_000);
+
+  test("the canvas DRAWS the node card: its type, its name and its gist", async ({ page }) => {
+    await openV2(page, "#/workflows/e2e-workflow");
+    await expect(page.getByRole("button", { name: "Back to list" })).toBeVisible();
+
+    // React Flow measures its container before a node becomes visible — so
+    // this is a real browser assertion, not a DOM one.
+    const node = page.locator(".react-flow__node").first();
+    await expect(node).toBeVisible();
+    // The TYPE of the node, and the one-line gist of its configuration.
+    // (exact: the card also shows the node's own name — "trigger" — and
+    // Playwright's text match is case-insensitive without it.)
+    await expect(node.getByText("Trigger", { exact: true })).toBeVisible();
+    await expect(node.getByText("cron every 3600s")).toBeVisible();
+    // The card wears a TONE — a meaning the theme can change — not a raw hue.
+    await expect(node.locator("> div").first()).toHaveClass(/border-status-good/);
+  });
+
+  test("the palette adds a node to the canvas", async ({ page }) => {
+    await openV2(page, "#/workflows/e2e-workflow");
+    await expect(page.getByText("1 node(s) · 0 edge(s)")).toBeVisible();
+
+    await page.getByRole("button", { name: "Add Tool node" }).click();
+
+    // The graph grew, and the toolbar says so.
+    await expect(page.getByText("2 node(s) · 0 edge(s)")).toBeVisible();
+    await expect(page.locator(".react-flow__node")).toHaveCount(2);
+    // The new node is selected, so its form opens on the right.
+    await expect(page.getByRole("button", { name: "Apply node config" })).toBeVisible();
+  });
+
+  test("the legacy console draws the SAME graph", async ({ page }) => {
+    await openLegacy(page, "#/workflows/e2e-workflow");
+    await expect(page.getByRole("button", { name: "Back to list" })).toBeVisible();
+
+    const node = page.locator(".react-flow__node").first();
+    await expect(node).toBeVisible();
+    await expect(node.getByText("cron every 3600s")).toBeVisible();
+  });
+
+  test("the address carries the operator from the table to the canvas", async ({ page }) => {
+    await openV2(page);
+    const table = page.getByRole("table", { name: "The workflows the daemon holds" });
+    await table.getByTitle("Open e2e-workflow on the canvas").click();
+
+    await expect(page).toHaveURL(/#workflows\/e2e-workflow/);
+    await expect(page.locator(".react-flow__node").first()).toBeVisible();
+
+    // Back to the list — and the list is the table again.
+    await page.getByRole("button", { name: "Back to list" }).click();
+    await expect(page).toHaveURL(/#workflows$/);
+    await expect(page.getByRole("table", { name: "The workflows the daemon holds" })).toBeVisible();
   });
 });

@@ -239,9 +239,32 @@
 > the same labels, the same refusals ("not a number", "invalid JSON"), the
 > same endpoints.
 >
-> **The next slice is V2-3c-6b — the canvas GRAPH.** The React Flow editor
-> (the host, the node view, the palette) is the last piece of the Automate
-> section, and the most interactive surface in it.
+> **V2-3c-6b has landed — the canvas GRAPH, and the last piece of Automate.**
+> The React Flow editor — the **host**, the **node card**, the **palette** and
+> the editor state around them — moved to the V2 layer
+> (`components/v2/automate/workflow-graph.tsx` and
+> `.../workflow-canvas.tsx`). The node card now wears the V2 **tones** the
+> catalogue gave it, the palette is on the V2 tokens, and the conversion
+> between the daemon's graph and React Flow's shapes (`toFlow` / `fromFlow`)
+> moved with the graph — it speaks React Flow's types, so it does not belong in
+> the shared `lib/`. The one piece of the graph that is **not** React Flow's —
+> the ports a node declares — moved **up** into `lib/workflowcanvas.ts` as
+> `workflowNodePorts`, and the new workflow's starting graph became
+> `workflowDraft`, so both consoles build it the same way.
+>
+> **There is now ONE canvas and the ADDRESS is the hand-off.** The legacy
+> console page renders the V2 canvas, and the V2 table reads `#workflows/<name>`
+> and `#workflows/_new` itself and switches between the table, the canvas and
+> the create flow — so the `App` no longer keeps a workflow address of its
+> own, and a bookmark opens the same graph in either console. The Automate
+> section is done: Workflows, Triggers and Autonomy are all V2.
+>
+> The daemon's contract did **not** move: the same endpoints (`/show`,
+> `/save`, `/run`, `/test_node`, `/draft`, `/refine`, `/runs`), the same wire
+> shape, the same refusals, and the same promise — the copilot's answer comes
+> back **unsaved**, and Save is what persists it.
+>
+> **The next slice is V2-3d — Govern.** Approvals, Policy and Oversight.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

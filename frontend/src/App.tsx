@@ -22,7 +22,6 @@ import { focusRun } from "@/lib/runfocus";
 import { agentSlugFromHash, openAgent } from "@/lib/agentnav";
 import { incidentIdFromHash } from "@/lib/incidentnav";
 import { runIdFromHash, openRun } from "@/lib/runnav";
-import { workflowNameFromHash } from "@/lib/workflownav";
 import { goToView } from "@/lib/nav";
 import { exportAppearance, parseAppearanceJSON, applyAppearanceBundle } from "@/lib/appearance";
 import { parseConfigBundle, fetchConfigBundle, applyConfigBundle } from "@/lib/configbackup";
@@ -99,9 +98,10 @@ const AutonomyV2 = lazy(() =>
 );
 // The V2 Workflows row (V2-3c-5): the graphs as a TABLE. The canvas behind it
 // is reached by ADDRESS, not by a component-to-component call. Its PANELS are
-// already the V2 ones (V2-3c-6a — the node form, the copilot, the run history
-// and the create flow); the GRAPH behind them is still the legacy one, and it
-// is V2-3c-6b.
+// the V2 ones (V2-3c-6a — the node form, the copilot, the run history and the
+// create flow) and so is its GRAPH (V2-3c-6b — the React Flow host, the node
+// view and the palette). The table reads the address itself, so it is the
+// table, the canvas or the create flow depending on what the address says.
 const WorkflowsV2 = lazy(() =>
   import("@/components/v2/automate/workflows").then((m) => ({ default: m.WorkflowsV2 })),
 );
@@ -155,12 +155,6 @@ export default function App() {
   // instead of the Runs table — the same shape as the agent and incident
   // detail routes above.
   const [runId, setRunId] = useState<string | null>(() => runIdFromHash(location.hash));
-  // The workflow currently addressed by `#workflows/<name>` (V2-3c-5), or null
-  // on a normal view. When set, the main area renders that workflow's canvas —
-  // the legacy one until V2-3c-6 replaces it — instead of the Workflows table.
-  const [workflowName, setWorkflowName] = useState<string | null>(() =>
-    workflowNameFromHash(location.hash),
-  );
   const { newChat } = useChat();
   const [paletteOpen, setPaletteOpen] = useState(false);
   // MiniChat is now a floating panel that opens on demand from the header,
@@ -367,7 +361,6 @@ export default function App() {
     setAgentSlug(null); // leaving any agent detail route for a normal nav view
     setIncidentId(null); // leaving any incident detail route for a normal nav view
     setRunId(null); // leaving the run's own page for a normal nav view
-    setWorkflowName(null); // leaving the workflow's canvas for a normal nav view
     // goToView is a no-op when the destination already matches the current
     // hash (and that includes the strip-`#` normalisation this branch used
     // to do inline) — so dropping the manual equality check is safe.
@@ -381,7 +374,6 @@ export default function App() {
       setAgentSlug(agentSlugFromHash(location.hash));
       setIncidentId(incidentIdFromHash(location.hash));
       setRunId(runIdFromHash(location.hash));
-      setWorkflowName(workflowNameFromHash(location.hash));
       setHashKey(location.hash);
     }
     window.addEventListener("hashchange", onHash);
@@ -636,10 +628,10 @@ export default function App() {
   // daemon's own diary above the shared pulse console (V2-3c-4).
   //
   // The Workflows row (V2-3c-5) is a TABLE of the graphs, and it hands off to
-  // the canvas through an ADDRESS (`#workflows/<name>`). While an address is
-  // live the V2 branch stands down and the LEGACY canvas renders — the canvas
-  // is V2-3c-6, and the legacy page reads the same address, so both consoles
-  // open the same graph.
+  // the canvas through an ADDRESS (`#workflows/<name>`). V2-3c-6b moved the
+  // GRAPH itself to the V2 layer, so the table now reads the address itself
+  // and switches between the table, the canvas and the create flow — the
+  // App no longer keeps a workflow address of its own.
   const v2AutomateView =
     v2 && active === "schedules" ? (
       <SchedulesV2 />
@@ -647,7 +639,7 @@ export default function App() {
       <StandingV2 />
     ) : v2 && active === "autonomy" ? (
       <AutonomyV2 />
-    ) : v2 && active === "workflows" && !workflowName ? (
+    ) : v2 && active === "workflows" ? (
       <WorkflowsV2 />
     ) : null;
 
