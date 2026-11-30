@@ -44,7 +44,9 @@ import {
   CalendarClock,
   Infinity as InfinityIcon,
   Pause,
+  Pencil,
   Play,
+  Plus,
   RefreshCw,
   Trash2,
   Zap,
@@ -56,6 +58,7 @@ import { useUI, type ConfirmOptions } from "@/components/ui/feedback";
 import { Page, EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
 import { Button, Badge, type BadgeTone } from "@/components/ui/v2/button";
 import { FilterChips } from "@/components/ui/v2/filter-chips";
+import { ScheduleFormDialog } from "@/components/v2/automate/schedule-form";
 import {
   Table,
   TableBody,
@@ -68,6 +71,7 @@ import {
 import {
   DUE_SOON_MS,
   FALLBACK_SYSTEM_TASK_INFO,
+  FALLBACK_SYSTEM_TASKS,
   SCHEDULE_ROW_WINDOW,
   agentLabel,
   filterScheduleItems,
@@ -110,10 +114,16 @@ type ScheduleRow = Pick<
   | "workflow"
   | "system_task"
   | "tool"
+  | "payload"
   | "cadence"
   | "mode"
   | "source"
   | "enabled"
+  | "interval_sec"
+  | "at_minutes"
+  | "end_minutes"
+  | "days"
+  | "tz"
   | "next_run_unix"
   | "last_status"
   | "fires"
@@ -155,6 +165,7 @@ export function SchedulesV2() {
   const [systemTaskInfo, setSystemTaskInfo] = React.useState<ScheduleSystemTaskInfo[]>(
     FALLBACK_SYSTEM_TASK_INFO,
   );
+  const [systemTasks, setSystemTasks] = React.useState<string[]>(FALLBACK_SYSTEM_TASKS);
   const [err, setErr] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [busy, setBusy] = React.useState<string | null>(null);
@@ -162,6 +173,9 @@ export function SchedulesV2() {
   const [rowWin, setRowWin] = React.useState(ROW_WINDOW);
   // A coarse clock, so the "fires in …" countdown stays live without a refetch.
   const [now, setNow] = React.useState(() => Date.now());
+  // The create/edit form (V2-3c-2): ONE form, shared with the legacy console.
+  const [creating, setCreating] = React.useState(false);
+  const [editing, setEditing] = React.useState<ScheduleRow | null>(null);
 
   // The recent firings are cursor-paginated by their own pager — the schedule
   // list and the fire history are two different things, and one fetch of
@@ -184,7 +198,7 @@ export function SchedulesV2() {
         getJSON("/api/workflows").catch(() => ({ workflows: [] })),
         getJSON("/api/tools_catalog").catch(() => ({ tools: [] })),
         getJSON("/api/schedule/system_tasks").catch(() => ({
-          system_tasks: [],
+          system_tasks: [] as string[],
           system_task_info: [],
         })),
       ]);
@@ -192,6 +206,8 @@ export function SchedulesV2() {
       setProfiles(a.profiles || []);
       setWorkflows(w.workflows || []);
       setTools(t.tools || []);
+      const nextTasks = (st.system_tasks || []).filter(Boolean);
+      setSystemTasks(nextTasks.length ? nextTasks : FALLBACK_SYSTEM_TASKS);
       const nextInfo = (st.system_task_info || []).filter((task) => task?.name);
       setSystemTaskInfo(nextInfo.length ? nextInfo : FALLBACK_SYSTEM_TASK_INFO);
       setErr(null);
@@ -325,6 +341,14 @@ export function SchedulesV2() {
       width="wide"
       actions={
         <>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setCreating(true)}
+            title="Create a schedule"
+          >
+            <Plus className="size-3.5" /> New schedule
+          </Button>
           {attention > 0 && (
             <Button
               variant="ghost"
@@ -457,6 +481,7 @@ export function SchedulesV2() {
                       onRunNow={() =>
                         void act(s.id, "/api/schedule/run", undefined, { success: "Schedule triggered" })
                       }
+                      onEdit={() => setEditing(s)}
                       onToggleEnabled={() =>
                         void act(
                           s.id,
@@ -498,6 +523,73 @@ export function SchedulesV2() {
           )}
         </>
       )}
+
+      {/* The create/edit form: ONE implementation, shared with the legacy
+          console page (V2-3c-2). */}
+      <ScheduleFormDialog
+        open={creating}
+        onOpenChange={setCreating}
+        title="New schedule"
+        description="A cron-like job the daemon runs: an agent wake, a workflow, a system task, or a typed tool call."
+        onCancel={() => setCreating(false)}
+        onCreated={() => {
+          setCreating(false);
+          ui.toast("Schedule created", "success");
+          void reload();
+        }}
+        onError={(m) => ui.toast(m, "error")}
+        agents={profiles}
+        workflows={workflows}
+        tools={tools}
+        systemTasks={systemTasks}
+        systemTaskInfo={systemTaskInfo}
+      />
+
+      {editing && (
+        <ScheduleFormDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditing(null);
+          }}
+          title={`Edit ${editing.intent || editing.id}`}
+          onCancel={() => setEditing(null)}
+          editId={editing.id}
+          initialIntent={editing.intent}
+          initialModel={editing.model || ""}
+          initialAgent={editing.agent}
+          initialTarget={
+            editing.target === "workflow"
+              ? "workflow"
+              : editing.target === "system_task"
+                ? "system_task"
+                : editing.target === "tool"
+                  ? "tool"
+                  : "agent"
+          }
+          initialWorkflow={editing.workflow || ""}
+          initialPayload={editing.payload === undefined ? "" : JSON.stringify(editing.payload, null, 2)}
+          initialSystemTask={editing.system_task || "catalog_sync"}
+          initialTool={editing.tool || ""}
+          initialMode={editing.mode}
+          initialIntervalSec={editing.interval_sec}
+          initialAtMinutes={editing.at_minutes}
+          initialEndMinutes={editing.end_minutes}
+          initialDays={editing.days}
+          initialTz={editing.tz}
+          initialOnceAtUnix={editing.mode === "once" ? editing.next_run_unix : undefined}
+          agents={profiles}
+          workflows={workflows}
+          tools={tools}
+          systemTasks={systemTasks}
+          systemTaskInfo={systemTaskInfo}
+          onCreated={() => {
+            setEditing(null);
+            ui.toast("Schedule updated", "success");
+            void reload();
+          }}
+          onError={(m) => ui.toast(m, "error")}
+        />
+      )}
     </Page>
   );
 }
@@ -518,6 +610,7 @@ function ScheduleRowView({
   now,
   busy,
   onRunNow,
+  onEdit,
   onToggleEnabled,
   onRemove,
 }: {
@@ -529,6 +622,7 @@ function ScheduleRowView({
   now: number;
   busy: boolean;
   onRunNow: () => void;
+  onEdit: () => void;
   onToggleEnabled: () => void;
   onRemove: () => void;
 }) {
@@ -650,6 +744,16 @@ function ScheduleRowView({
             aria-label={paused ? `Resume this schedule: ${title}` : `Pause this schedule: ${title}`}
           >
             {paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={onEdit}
+            title="Edit"
+            aria-label={`Edit this schedule: ${title}`}
+          >
+            <Pencil className="size-3.5" />
           </Button>
           <Button
             variant="danger"

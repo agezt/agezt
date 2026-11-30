@@ -80,7 +80,6 @@ const LEDGER: Record<string, number> = {
   "features/mcp/components/page.tsx": 1,
   "features/memory/components/page.tsx": 1,
   "features/policy/components/page.tsx": 1,
-  "features/schedules/components/page.tsx": 1,
   "features/skills/components/page.tsx": 1,
   "features/standing/components/page.tsx": 1,
   "features/world/components/page.tsx": 1,
@@ -304,5 +303,42 @@ describe("the V2 layers", () => {
       if (n > 0) offenders.push(`${r}: ${n} hand-rolled interactive role(s)`);
     }
     expect(offenders, offenders.join("\n")).toEqual([]);
+  });
+
+  it("does not put a modal panel under its own overlay", () => {
+    // A real defect, found by the browser e2e and not by jsdom: the V2
+    // dialog's PANEL carried no z-index, while its OVERLAY is
+    // `fixed inset-0 z-50`. The overlay therefore painted ON TOP of the
+    // panel and swallowed every click inside it — the panel was a picture
+    // you could look at and not touch.
+    //
+    // jsdom cannot see this (it has no layout and no hit testing), so the
+    // rule is kept here, on the source: the panel must sit on the overlay's
+    // layer or above it.
+    const src = readFileSync(join(SRC, "components/ui/v2/dialog.tsx"), "utf8");
+
+    /** The z-index a component's own className carries, or null when it carries none. */
+    function zIndexOf(marker: string): number | null {
+      const at = src.indexOf(marker);
+      if (at < 0) return null;
+      const rest = src.slice(at);
+      // Only the component's OWN block counts — the next declaration ends it.
+      const next = rest.indexOf("\nconst ");
+      const block = next > 0 ? rest.slice(0, next) : rest;
+      // And only the class STRINGS count: a comment that mentions `z-50` is
+      // prose about the rule, not the rule.
+      const classes = [...block.matchAll(/(["'])([^"']*)\1/g)].map((m) => m[2]).join(" ");
+      const m = /\bz-(\d+)\b/.exec(classes);
+      return m ? Number(m[1]) : null;
+    }
+
+    const overlay = zIndexOf("const DialogOverlay");
+    const panel = zIndexOf("const DialogContent");
+    expect(overlay, "the dialog overlay must declare a z-index").not.toBeNull();
+    expect(panel, "the dialog panel must declare a z-index").not.toBeNull();
+    expect(
+      panel!,
+      `the dialog panel (z-${panel}) must not sit under its own overlay (z-${overlay})`,
+    ).toBeGreaterThanOrEqual(overlay!);
   });
 });

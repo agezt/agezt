@@ -577,3 +577,156 @@ export function intervalParts(sec?: number): { amount: string; unit: "minutes" |
 export function scheduleAgentManaged(agent: Pick<ScheduleAgent, "kind" | "managed" | "direct_callable">): boolean {
   return agent.kind === "subagent" || !!agent.managed || agent.direct_callable === false;
 }
+
+// ---- the schedule FORM's vocabulary (V2-3c-2) ----------------------------
+//
+// The form is written once, in the V2 layer (`components/v2/automate/
+// schedule-form.tsx`), and BOTH surfaces use it: the V2 Schedules table and
+// the legacy console page. So everything the form derives from — what a
+// target means, what the payload contract is, how the cadence reads as a
+// phrase, how a time is converted — lives HERE, in `lib/`, where a feature
+// and a V2 surface can both reach it without either importing the other
+// (src/boundaries.test.ts, R2). One copy, two surfaces, no drift.
+
+// What a schedule runs: an agent wake, a workflow, a daemon system task, or
+// a typed tool call. The form's first question, and the one the daemon's
+// own row answers in its `target` field.
+export type ScheduleTarget = "agent" | "workflow" | "system_task" | "tool";
+
+// The cadence kinds the form can express. Each one maps to a different set
+// of daemon arguments.
+export type ScheduleMode = "interval" | "continuous" | "window" | "daily" | "once";
+
+/**
+ * What the free-text field MEANS for a given target.
+ *
+ * For an agent target it is the task the agent is handed when cron wakes it.
+ * For the typed targets it is only an operator label — the target and its
+ * payload define the call, and the text does not.
+ */
+export function scheduleIntentFieldHint(target: ScheduleTarget): string {
+  if (target === "agent") return "This is the task handed to the selected agent when cron wakes it.";
+  if (target === "workflow") return "Optional label only; the workflow definition supplies the actual steps.";
+  if (target === "system_task") return "Optional label only; the daemon runs the selected system task as a typed cron call.";
+  return "Optional label only; the selected tool and payload define the call.";
+}
+
+/**
+ * The payload contract, as one sentence.
+ *
+ * It says what the daemon will hand the target — nothing, an object, an
+ * array — or that the JSON does not parse, which is the one case where the
+ * schedule must not be saved.
+ */
+export function schedulePayloadContract(target: ScheduleTarget, payloadText: string): string {
+  if (target !== "workflow" && target !== "tool") return "";
+  const kind = target === "workflow" ? "workflow" : "tool";
+  const clean = payloadText.trim();
+  if (!clean) return `cron passes no ${kind} payload`;
+  try {
+    const parsed = JSON.parse(clean);
+    const shape = Array.isArray(parsed) ? "array" : parsed && typeof parsed === "object" ? "object" : typeof parsed;
+    return `cron passes ${shape} JSON ${kind} payload`;
+  } catch {
+    return `invalid ${kind} payload JSON`;
+  }
+}
+
+/**
+ * The cadence, as the one phrase the operator reads before saving.
+ *
+ * It is a summary, not a manifest: "every 30 minutes", "daily at 09:00".
+ */
+export function scheduleFormCadenceLabel(
+  mode: ScheduleMode,
+  everyN: string,
+  everyUnit: "minutes" | "hours",
+  dailyAt: string,
+  windowStart: string,
+  windowEnd: string,
+  onceAt: string,
+): string {
+  const amount = String(Number(everyN) > 0 ? everyN : "0").trim();
+  if (mode === "interval") return `every ${amount} ${everyUnit}`;
+  if (mode === "continuous") return `cycle after ${amount} ${everyUnit}`;
+  if (mode === "window") return `every ${amount} ${everyUnit} in ${windowStart}-${windowEnd}`;
+  if (mode === "daily") return `daily at ${dailyAt}`;
+  return onceAt ? `once at ${onceAt}` : "once";
+}
+
+/** The daemon's own mode string, as a form mode. */
+export function scheduleInitialMode(mode?: string): ScheduleMode {
+  if (mode === "continuous") return "continuous";
+  if (mode === "window") return "window";
+  if (mode === "daily") return "daily";
+  if (mode === "once") return "once";
+  return "interval";
+}
+
+/** Minutes past midnight, as the `HH:MM` an input takes. */
+export function minutesToTime(minutes?: number): string {
+  if (minutes === undefined || minutes < 0) return "09:00";
+  const h = Math.floor(minutes / 60) % 24;
+  const m = minutes % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+/** `HH:MM` back to minutes past midnight, or null when it is not a time. */
+export function timeToMinutes(value: string): number | null {
+  if (!/^\d{1,2}:\d{2}$/.test(value)) return null;
+  const [h, m] = value.split(":").map(Number);
+  if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+  return h * 60 + m;
+}
+
+/** A unix second, as the local `YYYY-MM-DDTHH:MM` a datetime input takes. */
+export function unixToLocalInput(unix?: number): string {
+  if (!unix) return "";
+  const d = new Date(unix * 1000);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/**
+ * Why the SELECTED agent cannot be woken, if it cannot be.
+ *
+ * A managed sub-agent is not directly callable, a retired one is gone, and a
+ * paused one is off. The form says so before the operator saves, because the
+ * daemon would refuse the schedule anyway.
+ */
+export function scheduleSelectedAgentIssue(slug: string, agents: ScheduleAgent[]): string {
+  const ref = slug.trim();
+  if (!ref) return "";
+  const agent = agents.find((p) => p.slug === ref);
+  if (!agent) return "";
+  if (agent.retired) return `agent ${ref} is retired`;
+  if (agent.enabled === false) return `agent ${ref} is paused`;
+  if (scheduleAgentManaged(agent)) return `agent ${ref} is a managed sub-agent`;
+  return "";
+}
+
+/** Whether an agent may be bound to a schedule directly. */
+export function scheduleAgentDisabled(agent: ScheduleAgent): boolean {
+  return agent.enabled === false || !!agent.retired || scheduleAgentManaged(agent);
+}
+
+/** The agent's state, as the form's option detail. */
+export function scheduleAgentStateLabel(agent: ScheduleAgent): string {
+  if (agent.enabled === false) return " (paused)";
+  if (agent.retired) return " (retired)";
+  if (scheduleAgentManaged(agent)) return " (managed)";
+  return "";
+}
+
+/** A workflow's name, with its id when the two differ. */
+export function scheduleWorkflowLabel(workflows: ScheduleWorkflow[], name: string): string {
+  const w = workflows.find((p) => p.name === name || p.id === name);
+  return w?.id && w.id !== w.name ? `${w.name} (${w.id})` : name;
+}
+
+/** A system task's label, with its name when the daemon gave one. */
+export function scheduleSystemTaskLabel(tasks: ScheduleSystemTaskInfo[], name: string): string {
+  const task = tasks.find((t) => t.name === name);
+  return task?.label ? `${task.label} (${name})` : name;
+}

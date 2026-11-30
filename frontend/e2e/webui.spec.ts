@@ -185,19 +185,17 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     await page.getByRole("button", { name: /New schedule/ }).click();
     await expect(page.getByText("Daemon cron presets")).toBeVisible();
     await page.getByRole("button", { name: /Catalog sync.*every 24 hours/ }).click();
-    // "System task" is a ScheduleChoicePicker (role=group of aria-pressed
-    // buttons), not a <select> — assert the Catalog sync choice is pressed.
-    await expect(
-      page.getByRole("group", { name: "System task", exact: true }).getByRole("button", { name: /Catalog sync/ }),
-    ).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByText(/Recommended cadence: every 24 hours/)).toBeVisible();
+    // The target is a Radix radio group (the legacy ScheduleChoicePicker's
+    // aria-pressed buttons are gone) — assert the System task choice is the
+    // checked one.
+    await expect(page.getByRole("radio", { name: /System task/ })).toHaveAttribute("aria-checked", "true");
     // Declutter law: the prose execution-contract block is gone; the form shows
     // one cadence confirmation line and the typed task's executor facts instead.
     await expect(page.getByText(/every 24 hours/).first()).toBeVisible();
     await expect(page.getByText(/no LLM/).first()).toBeVisible();
-    // Close the New-schedule modal before navigating on — its overlay would
-    // otherwise swallow the nav clicks.
-    await page.getByRole("button", { name: "Close schedule modal" }).click();
+    // Close the New-schedule dialog before navigating on — its overlay would
+    // otherwise swallow the nav clicks. The close button is the Radix one.
+    await page.getByRole("button", { name: "Close", exact: true }).click();
 
     // --- Policy: the decision + secret-redaction testers mount ----------
     // (M753 policy dry-run, M754 redaction check).

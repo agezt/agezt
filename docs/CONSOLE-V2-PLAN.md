@@ -356,7 +356,8 @@ So the **Schedules row becomes a table** (status · schedule · cadence · targe
 actions), the **counts move onto the filter chips** — "Attention 3" is visible before the operator
 opens the bucket — and the **create/edit form is its own slice** (V2-3c-2): a form is not a field on
 a list, and the legacy 596-line form with its hand-rolled dialog is not something to smuggle into a
-table. The actions that need no form — run now, pause/resume, remove — land with the list.
+table. The actions that need no form — run now, pause/resume, remove — land with the list. The
+form lands in **C7**: written once, on the V2 primitives, and opened by the legacy page too.
 
 The derivations themselves — the counts, the labels, the health passports, the attention reasons —
 **moved out of `features/` and into `lib/schedules.ts`**. The V2 layer may not import a feature
@@ -366,6 +367,28 @@ copy of each derivation, and the legacy view keeps using it — so the two surfa
 The wire types went with them, now **narrowings of the generated daemon catalog** rather than
 hand-written copies of it, so a renamed daemon field is a compile error instead of a column that
 silently goes blank.
+
+**C7 — the schedule form is written ONCE, and the legacy console opens it too.** The V2
+Schedules row (V2-3c-1) landed with no way to create a schedule, and the legacy page
+carried a **596-line form** inside a 30-line hand-rolled `role="dialog"` modal, with
+five custom choice-picker groups, a hand-rolled unit picker and a hand-rolled "when"
+strip. Copying that form into the V2 layer would leave **two implementations of the same
+rules** — the same payload contract, the same refusals, the same "an edit does not
+rewrite the cadence unless the timing controls were touched" — and two implementations
+drift. So the form **MOVED** to `components/v2/automate/schedule-form.tsx`, written on the
+V2 primitives: a Radix `Dialog`, a Radix `Select` for the pickers, a Radix `ToggleGroup`
+for the target and the cadence, and a `Field` for every input. The **legacy page opens
+that same form** — one implementation, two surfaces.
+
+The legacy page is **not** deleted. It is a *surface*, and the legacy console still has
+its own Schedules row; the strangler retires a surface when every surface that uses it
+has migrated (V2-4). What disappears with the form is the **hand-rolled dialog**: the
+`ds.v2.test.ts` ledger entry for `features/schedules/components/page.tsx` drops in this
+slice, because the page no longer hand-rolls a `role="dialog"`.
+
+The form's derivations — the intent hint, the payload contract, the cadence phrase, the
+time conversions — moved **UP** into `lib/schedules.ts` with the rest, because a feature
+and a V2 surface must both reach them without importing each other (R2).
 
 ### 4.3 What is retired, and what happens to the id
 
@@ -411,7 +434,7 @@ goes in the evidence document).
 | **V2-2** | the new shell behind a flag (`?v2=1`); the old shell still serves by default. **SHIPPED** — the AppShell, the Radix navigation, the Radix command palette, the Radix tab strip and the page/empty/loading/error primitives | low | drop the flag |
 | **V2-3a** | **Talk** — Chat (peek + full), Jarvis, Voice mode | medium — the busiest surface | flag off | **SHIPPED** — the Chat page, the docked peek, Jarvis and the Voice mode, on the V2 tokens and the V2 primitives (the Combobox, the Select, the ToggleGroup, the docked Dialog) |
 | **V2-3b** | **Observe** — Monitor, Runs, **Timeline** | medium — the live data path | flag off | **SHIPPED in two parts** — V2-3b moved the **Monitor row** (the Mission Control cockpit and the Live Stream, on the V2 tokens and primitives) and added the **Timeline** row; V2-3b2 moved the **Runs row** (a table) and gave every run an **address** (`#runs/<correlation_id>`) with its own page — the detail, the steer controls and the rollback (the `RunDetail.tsx` rewrite was its own slice — 878 lines, the largest single surface in this section) |
-| **V2-3c** | **Automate** — Workflows, Triggers, Autonomy | medium — 1,471-line, 1,462-line, 1,030-line and 833-line pages | flag off | **IN PROGRESS — six slices.** The legacy Automate section is ~5,960 lines, which is more than one reviewable PR; it is cut by surface, and the biggest risk rides last. **V2-3c-1 SHIPPED: the Schedules row is a table** (`components/v2/automate/schedules.tsx`) — the counts on the filter chips, the attention reasons in words, and the shared derivations moved up to `lib/schedules.ts` so the V2 layer can reach them without importing a feature. The create/edit **form is V2-3c-2**; Standing is V2-3c-3; Autonomy is V2-3c-4; the Workflows list is V2-3c-5 and the **React Flow canvas is V2-3c-6** — last, because it is the most interactive surface in the section |
+| **V2-3c** | **Automate** — Workflows, Triggers, Autonomy | medium — 1,471-line, 1,462-line, 1,030-line and 833-line pages | flag off | **IN PROGRESS — six slices.** The legacy Automate section is ~5,960 lines, which is more than one reviewable PR; it is cut by surface, and the biggest risk rides last. **V2-3c-1 SHIPPED: the Schedules row is a table** (`components/v2/automate/schedules.tsx`) — the counts on the filter chips, the attention reasons in words, and the shared derivations moved up to `lib/schedules.ts` so the V2 layer can reach them without importing a feature. **V2-3c-2 SHIPPED: the Schedules form** (`components/v2/automate/schedule-form.tsx`) — one form on the V2 primitives (Radix `Dialog`, `Select`, `ToggleGroup`, `Field`), opened by the V2 table AND by the legacy console page, which is why the hand-rolled dialog is gone and the `ds.v2` ledger entry for the legacy page dropped. Standing is V2-3c-3; Autonomy is V2-3c-4; the Workflows list is V2-3c-5 and the **React Flow canvas is V2-3c-6** — last, because it is the most interactive surface in the section |
 | **V2-3d** | **Govern** — Approvals, Policy, Oversight | low | flag off |
 | **V2-3e** | **Fleet** — Agents·Roster (one row, two tabs), Skills, Capabilities, Sandbox | high — `Roster.tsx` is 1,462 L and is the largest surface | flag off |
 | **V2-3f** | **Knowledge** — Memory, World, Data, Thinking Partners | medium | flag off |

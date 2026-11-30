@@ -79,7 +79,11 @@ const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "glass relative flex max-h-[92vh] flex-col overflow-hidden rounded-control shadow-e3",
+        // The panel sits on the SAME layer as the overlay (Radix's own
+        // arrangement) and comes after it in the DOM, so it paints above it.
+        // Without the z-index the overlay — which is `fixed inset-0 z-50` —
+        // stays on top and swallows every click inside the panel.
+        "glass relative z-50 flex max-h-[92vh] flex-col overflow-hidden rounded-control shadow-e3",
         "focus:outline-none",
         dialogSizes[size],
         className,

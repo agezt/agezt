@@ -107,10 +107,62 @@ test.describe("Agezt Web UI — the V2 Schedules row", () => {
     await openLegacy(page);
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "schedules");
 
-    // The legacy view still creates schedules — the V2 create/edit form is
-    // the next Automate slice, and until it lands the legacy page keeps
-    // serving the legacy console.
+    // The legacy view still creates schedules — the legacy page keeps
+    // serving the legacy console, and it now opens the SAME V2 form.
     await expect(page.getByRole("button", { name: /New schedule/ })).toBeVisible();
     await expect(page.getByText(/Catalog sync/).first()).toBeVisible();
+  });
+});
+
+// The V2 schedule form (V2-3c-2).
+//
+// What has to hold in a real browser, not just in a unit test:
+//
+//   1. THE FORM IS A DIALOG: a Radix dialog with the target as a real radio
+//      group — the legacy hand-rolled `role="dialog"` div is gone.
+//   2. IT CREATES: the operator fills the form and the daemon holds a new
+//      schedule, which the table then prints.
+//   3. BOTH SURFACES OPEN THE SAME FORM: the legacy console's "New
+//      schedule" opens this dialog too. A copy would be a second
+//      implementation of the same rules.
+test.describe("Agezt Web UI — the V2 schedule form", () => {
+  test.setTimeout(5 * 60_000);
+
+  test("opens the form in a real dialog", async ({ page }) => {
+    expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
+    await openV2(page);
+
+    await page.getByRole("button", { name: /New schedule/ }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    // The target is a radio group, not a grid of styled buttons.
+    await expect(dialog.getByRole("radio", { name: /Agent task/ })).toBeVisible();
+    await expect(dialog.getByRole("radio", { name: /Workflow/ })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /Create schedule/ })).toBeVisible();
+  });
+
+  test("creates a schedule through the form, and the table shows it", async ({ page }) => {
+    await openV2(page);
+
+    await page.getByRole("button", { name: /New schedule/ }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Agent task").fill("v2 e2e brief");
+    await dialog.getByRole("button", { name: /Create schedule/ }).click();
+
+    // The dialog closes on success.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    const table = page.getByRole("table", { name: /The schedules the daemon holds/ });
+    await expect(table.getByText("v2 e2e brief").first()).toBeVisible({ timeout: 20_000 });
+  });
+
+  test("the legacy console opens the same form", async ({ page }) => {
+    await openLegacy(page);
+
+    await page.getByRole("button", { name: /New schedule/ }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("radio", { name: /Agent task/ })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /Create schedule/ })).toBeVisible();
   });
 });
