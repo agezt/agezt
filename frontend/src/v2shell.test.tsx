@@ -53,6 +53,7 @@ import { ItemList, SectionRail } from "@/components/v2/nav";
 import { CommandPalette } from "@/components/v2/command-palette";
 import { ViewTabs } from "@/components/ui/v2/tabs";
 import { NAV_GROUPS, groupForView, rowForView } from "@/nav";
+import { v2RowsFor } from "@/components/v2/talk/routing";
 
 afterEach(cleanup);
 
@@ -175,11 +176,30 @@ describe("the V2 navigation", () => {
         activeRunCount={0}
       />,
     );
-    for (const row of group.rows) {
+    // The V2 nav shows the section's UNFOLDED rows: the Voice row is folded
+    // into Chat (docs/CONSOLE-V2-PLAN.md §4.2, C2), so the row list is the
+    // folded set — not the raw NAV_GROUPS rows.
+    for (const row of v2RowsFor(group)) {
       expect(screen.getByRole("button", { name: exactName(row.label) })).toBeTruthy();
     }
     const other = NAV_GROUPS[1];
     expect(screen.queryByRole("button", { name: exactName(other.rows[0].label) })).toBeNull();
+  });
+
+  it("does not show the folded Voice row", () => {
+    // The fold is the point: one capability, one surface, one entry point.
+    // The Voice row is a MODE of Chat, not a row of its own.
+    render(
+      <ItemList
+        group={group}
+        active="chat"
+        onSelect={() => {}}
+        unseenAlerts={0}
+        activeRunCount={0}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: exactName("Voice") })).toBeNull();
+    expect(screen.getByRole("button", { name: exactName("Chat") })).toBeTruthy();
   });
 });
 

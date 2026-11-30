@@ -72,6 +72,7 @@ export function AppShell({
   onOpenPalette,
   onOpenHelp,
   onToggleInspector,
+  peek,
   children,
 }: {
   active: string;
@@ -89,6 +90,15 @@ export function AppShell({
   onOpenPalette: () => void;
   onOpenHelp: () => void;
   onToggleInspector: () => void;
+  /**
+   * The docked chat peek (O3).
+   *
+   * It is a COLUMN, not a layer: the shell's main row holds the content and
+   * the peek side by side, so opening the peek makes the content narrower
+   * instead of covering it. The shell does not know what the peek holds — the
+   * app does — so it is a node.
+   */
+  peek?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const [drawerOpen, setDrawerOpen] = React.useState(false);
@@ -171,6 +181,10 @@ export function AppShell({
           )}
           {children}
         </main>
+        {/* The docked chat peek (O3). It is a sibling of the main area, so the
+            content NARROWS when it opens — the operator never loses the page
+            they are reading. */}
+        {peek}
       </div>
 
       {/* The mobile drawer. Radix Dialog gives it the dialog semantics, the
@@ -289,7 +303,11 @@ function ShellHeader({
         <button
           type="button"
           onClick={onOpenChat}
-          aria-current={chatActive ? "page" : undefined}
+          // The header's Chat button opens the DOCKED peek (O3) — it is the
+          // same affordance the floating launcher was, with the panel beside
+          // the content instead of over it. So it is a disclosure, and it says
+          // so.
+          aria-expanded={chatActive}
           className={cn(
             "inline-flex h-8 items-center gap-field-gap rounded-control px-inline text-sm font-medium transition-colors",
             "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
@@ -297,7 +315,7 @@ function ShellHeader({
               ? "bg-accent text-ink-inverted"
               : "border border-accent/40 text-accent hover:bg-accent hover:text-ink-inverted",
           )}
-          title="Go to Chat"
+          title={chatActive ? "Close the chat peek" : "Open the chat peek"}
         >
           <MessageSquare className="size-4" />
           <span className="hidden sm:inline">Chat</span>

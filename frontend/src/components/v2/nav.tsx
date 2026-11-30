@@ -38,6 +38,7 @@
 import * as React from "react";
 import { cn } from "@/app/utils";
 import { NAV_GROUPS, rowForView, type NavGroup, type NavRow } from "@/nav";
+import { v2RowsFor } from "./talk/routing";
 
 /** The eight sections, in rail order. */
 const SECTION_ORDER = NAV_GROUPS;
@@ -154,7 +155,7 @@ export function ItemList({
         <group.icon className="size-3.5" />
         {group.label}
       </div>
-      {group.rows.map((row) => (
+      {v2RowsFor(group).map((row) => (
         <ItemRow
           key={row.id}
           row={row}

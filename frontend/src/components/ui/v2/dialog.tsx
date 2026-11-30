@@ -149,6 +149,52 @@ const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivEleme
 );
 DialogFooter.displayName = "DialogFooter";
 
+/**
+ * A NON-MODAL dialog that lives IN the layout instead of over it.
+ *
+ * The chat peek (O3) is docked: it is a column beside the content, not a
+ * layer on top of it, so the operator never loses the page they are reading.
+ * A modal Radix Dialog cannot do that — it portals to the end of the body and
+ * dims everything behind it.
+ *
+ * So this is the same Radix Dialog with two things left off: the portal (the
+ * panel stays where it is written, so it can be a flex child of the shell's
+ * main row) and the overlay (there is nothing to dim). What Radix still
+ * gives: Escape closes it, the focus returns to the opener, and it announces
+ * itself as a dialog.
+ *
+ * The Root MUST be `modal={false}` — see `DockedDialog`.
+ */
+const DockedDialogContent = React.forwardRef<
+  React.ElementRef<typeof DialogPrimitive.Content>,
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
+>(({ className, children, ...props }, ref) => (
+  <DialogPrimitive.Content
+    ref={ref}
+    className={cn(
+      "relative flex min-h-0 flex-col overflow-hidden border-l border-line-subtle bg-surface-raised",
+      "focus:outline-none",
+      className,
+    )}
+    {...props}
+  >
+    {children}
+  </DialogPrimitive.Content>
+));
+DockedDialogContent.displayName = "DockedDialogContent";
+
+/**
+ * The docked dialog's root.
+ *
+ * `modal={false}` is not a default here — it is the point. A modal root would
+ * trap the focus and block the rest of the console, which is the opposite of
+ * what a docked companion panel is for.
+ */
+const DockedDialog = (props: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Root>) => (
+  <DialogPrimitive.Root modal={false} {...props} />
+);
+DockedDialog.displayName = "DockedDialog";
+
 export {
   Dialog,
   DialogTrigger,
@@ -159,4 +205,6 @@ export {
   DialogDescription,
   DialogBody,
   DialogFooter,
+  DockedDialog,
+  DockedDialogContent,
 };

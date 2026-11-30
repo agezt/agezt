@@ -1,0 +1,4 @@
+var e=4e3;function t(t){let n=(t||``).trim();return n.length>e?n.slice(0,e)+`…(truncated)`:n}function n(e){if(!e.id)return null;let n=e.body||e.description||``;return{kind:`skill`,id:e.id,label:e.name||e.id,content:t(`${e.name||e.id}\n${n}`)}}function r(e){return e.id?{kind:`memory`,id:e.id,label:e.subject||e.type||`memory`,content:t(`${e.subject?e.subject+`: `:``}${e.content||``}`)}:null}function i(e){let n=e.correlation_id;return n?{kind:`run`,id:n,label:(e.intent||n).slice(0,48),content:t([e.intent&&`intent: ${e.intent}`,e.status&&`status: ${e.status}`,e.answer&&`answer: ${e.answer}`].filter(Boolean).join(`
+`))}:null}function a(e){return e.length===0?``:`The user attached the following context — use it to answer.\n\n${e.map(e=>`### Attached ${e.kind}: ${e.label}\n${e.content}`).join(`
+
+`)}`}export{n as i,r as n,i as r,a as t};

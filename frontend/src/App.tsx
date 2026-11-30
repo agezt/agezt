@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { Bot, X, RefreshCw } from "lucide-react";
 import { postAction, getJSON } from "@/app/api";
 import { useEvents } from "@/app/events";
@@ -35,6 +35,30 @@ import { v2Enabled } from "@/lib/v2flag";
 import { AppShell } from "@/components/v2/shell";
 import { CommandPalette as CommandPaletteV2 } from "@/components/v2/command-palette";
 import { LoadingState } from "@/components/ui/v2/page";
+// The V2 Talk surface — the Chat page, the docked chat peek and Jarvis. Voice
+// is a MODE of Chat in V2 (docs/CONSOLE-V2-PLAN.md §4.2, C2), so `voice`
+// resolves to Chat rather than to a destination of its own.
+import { v2TalkMode, v2ViewFor } from "@/components/v2/talk/routing";
+import { useChatSession } from "@/features/chat/impl/useChatSession";
+
+// The Voice cockpit is a LAZY chunk: the nav loads it on demand today, and a
+// static import here would pull the whole voice feature (the session, the
+// catalogue, the chunker) into the initial bundle for every operator — a
+// regression the legacy console does not have.
+const Voice = lazy(() =>
+  import("@/features/voice/components/Voice").then((m) => ({ default: m.Voice })),
+);
+
+// The V2 Talk surfaces are lazy chunks too — see the note where they are used.
+const TalkSurface = lazy(() =>
+  import("@/components/v2/talk/surface").then((m) => ({ default: m.TalkSurface })),
+);
+const ChatPeek = lazy(() =>
+  import("@/components/v2/talk/peek").then((m) => ({ default: m.ChatPeek })),
+);
+const JarvisV2 = lazy(() =>
+  import("@/components/v2/talk/jarvis").then((m) => ({ default: m.JarvisV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -49,11 +73,16 @@ import {
 } from "@/nav";
 
 export default function App() {
-  const [active, setActiveRaw] = useState(viewFromHash);
   // The V2 shell is opt-in through `?v2=1`. The flag is a QUERY parameter, not
   // a hash: the hash is the address of a view and must keep meaning the same
   // thing in both shells.
   const [v2] = useState(() => v2Enabled(location.search));
+  // The active view. In V2, a folded id resolves to the view that owns it —
+  // `voice` is a MODE of Chat, not a destination of its own (§4.2, C2).
+  const [active, setActiveRaw] = useState(() => {
+    const raw = viewFromHash();
+    return v2Enabled(location.search) ? v2ViewFor(raw) : raw;
+  });
   const [hashKey, setHashKey] = useState(() => location.hash);
   // The agent currently addressed by `#agent/<slug>` (M960), or null on a normal
   // view. When set, the main area renders the full-page AgentPage instead of the
@@ -68,6 +97,9 @@ export default function App() {
   // `setActive("chat")` would leave the operator on a wrong page. The new
   // contract: MiniChat is an overlay, owned by this state, and the main view
   // doesn't move when it opens.
+  //
+  // In V2 this state drives the DOCKED peek instead (O3): the same chat, in a
+  // column beside the content rather than a panel over it.
   const [miniChatOpen, setMiniChatOpen] = useState(false);
   // Page-aware help drawer (M920): one global toggle, content follows `active`.
   const [helpOpen, setHelpOpen] = useState(false);
@@ -256,7 +288,10 @@ export default function App() {
   // losing the page".
   const setActive = (id: string) => {
     const target = NAV.some((n) => n.id === id) ? id : VIEW_ALIASES[id] || id;
-    setActiveRaw(target);
+    // In V2 a folded id resolves to the view that owns it (`voice` → Chat),
+    // but the HASH keeps the id the operator asked for — `#voice` stays a real
+    // address, and the mode switch reads it.
+    setActiveRaw(v2 ? v2ViewFor(target) : target);
     setAgentSlug(null); // leaving any agent detail route for a normal nav view
     setIncidentId(null); // leaving any incident detail route for a normal nav view
     // goToView is a no-op when the destination already matches the current
@@ -267,14 +302,15 @@ export default function App() {
   // Sync when the hash changes externally (back/forward, manual edit, openAgent).
   useEffect(() => {
     function onHash() {
-      setActiveRaw(viewFromHash());
+      const raw = viewFromHash();
+      setActiveRaw(v2 ? v2ViewFor(raw) : raw);
       setAgentSlug(agentSlugFromHash(location.hash));
       setIncidentId(incidentIdFromHash(location.hash));
       setHashKey(location.hash);
     }
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+  }, [v2]);
 
   // ⌘K / Ctrl+K opens the command palette from anywhere; "?" toggles the help
   // drawer — but never while the operator is typing in a field.
@@ -450,6 +486,39 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ui, newChat, recentRuns, paletteAgents]);
 
+  // The Talk session: the chat engine the V2 Talk surface draws. It is created
+  // HERE — the application layer — because the shared V2 layer may not import
+  // a feature (src/boundaries.test.ts, R2). One session, so the full page and
+  // the docked peek are two windows onto the SAME conversation.
+  const chatSession = useChatSession();
+
+  // The Talk mode the hash addresses: `#voice` is Chat in voice mode (§4.2,
+  // C2 — one capability, one surface, one entry point).
+  const talkMode = v2TalkMode(hashKey.replace(/^#\/?/, "").split("?")[0]);
+
+  // The V2 Talk surfaces. Chat and Jarvis are drawn by the V2 layer; every
+  // other view keeps its legacy implementation until it migrates (V2-3b..h).
+  //
+  // They are LAZY chunks: the Talk surface sits behind a flag and the peek is
+  // closed by default, so neither belongs in the initial bundle. (The legacy
+  // chat is lazy for the same reason — the nav loads it on demand.)
+  const v2TalkView =
+    v2 && active === "chat" ? (
+      <TalkSurface
+        session={chatSession}
+        variant="page"
+        mode={talkMode}
+        onModeChange={(m) => goToView(m === "voice" ? "voice" : "chat")}
+        voicePane={
+          <Suspense fallback={<LoadingState label="Voice" />}>
+            <Voice />
+          </Suspense>
+        }
+      />
+    ) : v2 && active === "jarvis" ? (
+      <JarvisV2 />
+    ) : null;
+
   // The view body — the shell owns the frame, the app owns the view. It is the
   // same element in both shells, so the `data-view-root` marker the e2e suite
   // asserts against means the same thing in either.
@@ -476,6 +545,8 @@ export default function App() {
           <IncidentPage incidentId={incidentId} onNavigate={setActive} />
         ) : agentSlug ? (
           <AgentPage slug={agentSlug} onNavigate={setActive} />
+        ) : v2TalkView ? (
+          v2TalkView
         ) : (
           <View />
         )}
@@ -545,10 +616,12 @@ export default function App() {
           e.target.value = "";
         }}
       />
-      <MiniChat
-        controlledOpen={miniChatOpen}
-        onOpenChange={setMiniChatOpen}
-      />
+      {!v2 && (
+        <MiniChat
+          controlledOpen={miniChatOpen}
+          onOpenChange={setMiniChatOpen}
+        />
+      )}
       {v2 ? (
         <AppShell
           active={active}
@@ -562,10 +635,21 @@ export default function App() {
           inspectorOpen={inspectorOpen}
           activeLlmCount={activeLlmCount}
           build={build}
-          onOpenChat={() => setMiniChatOpen(true)}
+          onOpenChat={() => setMiniChatOpen((v) => !v)}
           onOpenPalette={() => setPaletteOpen(true)}
           onOpenHelp={() => setHelpOpen(true)}
           onToggleInspector={() => setInspectorOpen((v) => !v)}
+          peek={
+            <Suspense fallback={null}>
+              <ChatPeek
+                open={miniChatOpen}
+                onOpenChange={setMiniChatOpen}
+                session={chatSession}
+                mode={talkMode}
+                onModeChange={(m) => goToView(m === "voice" ? "voice" : "chat")}
+              />
+            </Suspense>
+          }
         >
           {viewBody}
         </AppShell>

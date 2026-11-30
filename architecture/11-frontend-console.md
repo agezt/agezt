@@ -25,6 +25,17 @@ All facts below were read from the working tree on 2026-10-02.
 > `aria-current` instead of a tint. **Without the flag the console is byte-for-byte
 > the old shell**, and 0 views changed. Evidence:
 > [371-v2-2-…-evidence.md](371-v2-2-the-v2-shell-behind-a-flag-evidence.md).
+>
+> **V2-3a has landed too — Talk.** `frontend/src/components/v2/talk/` holds the
+> Chat page, the **docked** chat peek (O3: a column beside the content, so
+> opening it narrows the page instead of covering it) and Jarvis, all on the
+> V2 tokens. Voice stopped being a rival destination and became a **mode** of
+> Chat: the Talk section has two rows (Jarvis · Chat) and `#voice` still
+> resolves — to Chat, in voice mode. The pickers are real primitives now (a
+> searchable Combobox, a Select, a ToggleGroup). **Without the flag the
+> console is byte-for-byte the old shell**, and the legacy Talk surfaces keep
+> serving. Evidence:
+> [372-v2-3a-…-evidence.md](372-v2-3a-talk-chat-peek-jarvis-and-the-voice-mode-evidence.md).
 
 ---
 
