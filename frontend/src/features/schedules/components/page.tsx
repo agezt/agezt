@@ -4,7 +4,7 @@
 // page uses them; future slices can peel off nodes/panels/flow once the
 // cross-import graph is mapped out).
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarClock,
   RefreshCw,
@@ -16,7 +16,6 @@ import {
   Infinity as InfinityIcon,
   ShieldCheck,
   Plus,
-  X,
   Pencil,
   Download,
   Upload,
@@ -42,16 +41,12 @@ import { SectionPanel } from "@/components/ui/section-panel";
 import { Segmented } from "@/components/ui/segmented";
 import {
     agentLabel,
-  scheduleAgentManaged,
   scheduleResumeIssue,
-  scheduleToolAgentIssue,
-  intervalParts,
 
   DUE_SOON_MS,
   FALLBACK_SYSTEM_TASKS,
   FALLBACK_SYSTEM_TASK_INFO,
   SCHEDULE_ROW_WINDOW,
-  SYSTEM_TASK_QUICK_PRESETS,
   filterScheduleItems,
   parseSchedulesJSON,
   scheduleActionTitle,
@@ -61,7 +56,6 @@ import {
   scheduleFireMeta,
   scheduleFrequencyIssue,
   scheduleNeedsAttention,
-  scheduleSystemTaskPresetLabel,
   scheduleTargetCounts,
   scheduleTargetHealthPassport,
   scheduleTargetLabel,
@@ -79,10 +73,7 @@ import type {
   ScheduleTool,
   ScheduleWorkflow,
 } from "@/lib/schedules";
-
-
-// ---- types (extracted to ./types) ----
-import type { ScheduleTarget } from "./types";
+import { ScheduleFormDialog } from "@/components/v2/automate/schedule-form";
 export function Schedules() {
   const ui = useUI();
   const [items, setItems] = useState<Sched[] | null>(null);
@@ -632,91 +623,76 @@ export function Schedules() {
         </div>
       )}
 
-      {showForm && (
-        <ScheduleModal title="New schedule" onClose={() => setShowForm(false)}>
-          <NewScheduleForm
-            onCreated={() => {
-              setShowForm(false);
-              ui.toast("Schedule created", "success");
-              void reload();
-            }}
-            onError={(m) => ui.toast(m, "error")}
-            agents={profiles}
-            workflows={workflows}
-            tools={tools}
-            systemTasks={systemTasks}
-            systemTaskInfo={systemTaskInfo}
-          />
-        </ScheduleModal>
-      )}
+      {/* The create/edit form is the V2 form (V2-3c-2): one implementation,
+          shared with the V2 Schedules table. The legacy page keeps its own
+          list — it is a surface, not a form. */}
+      <ScheduleFormDialog
+        open={showForm}
+        onOpenChange={setShowForm}
+        title="New schedule"
+        description="A cron-like job the daemon runs: an agent wake, a workflow, a system task, or a typed tool call."
+        onCancel={() => setShowForm(false)}
+        onCreated={() => {
+          setShowForm(false);
+          ui.toast("Schedule created", "success");
+          void reload();
+        }}
+        onError={(m) => ui.toast(m, "error")}
+        agents={profiles}
+        workflows={workflows}
+        tools={tools}
+        systemTasks={systemTasks}
+        systemTaskInfo={systemTaskInfo}
+      />
 
       {editingSchedule && (
-        <ScheduleModal title={`Edit ${editingSchedule.intent || editingSchedule.id}`} onClose={() => setEditingId(null)}>
-          <NewScheduleForm
-            editId={editingSchedule.id}
-            initialIntent={editingSchedule.intent}
-            initialModel={editingSchedule.model || ""}
-            initialAgent={editingSchedule.agent}
-            initialTarget={editingSchedule.target === "workflow" ? "workflow" : editingSchedule.target === "system_task" ? "system_task" : editingSchedule.target === "tool" ? "tool" : "agent"}
-            initialWorkflow={editingSchedule.workflow || ""}
-            initialPayload={editingSchedule.payload === undefined ? "" : JSON.stringify(editingSchedule.payload, null, 2)}
-            initialSystemTask={editingSchedule.system_task || "catalog_sync"}
-            initialTool={editingSchedule.tool || ""}
-            initialMode={editingSchedule.mode}
-            initialIntervalSec={editingSchedule.interval_sec}
-            initialAtMinutes={editingSchedule.at_minutes}
-            initialEndMinutes={editingSchedule.end_minutes}
-            initialDays={editingSchedule.days}
-            initialTz={editingSchedule.tz}
-            initialOnceAtUnix={editingSchedule.mode === "once" ? editingSchedule.next_run_unix : undefined}
-            agents={profiles}
-            workflows={workflows}
-            tools={tools}
-            systemTasks={systemTasks}
-            systemTaskInfo={systemTaskInfo}
-            onCreated={() => {
-              setEditingId(null);
-              ui.toast("Schedule updated", "success");
-              void reload();
-            }}
-            onError={(m) => ui.toast(m, "error")}
-          />
-        </ScheduleModal>
+        <ScheduleFormDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditingId(null);
+          }}
+          title={`Edit ${editingSchedule.intent || editingSchedule.id}`}
+          onCancel={() => setEditingId(null)}
+          editId={editingSchedule.id}
+          initialIntent={editingSchedule.intent}
+          initialModel={editingSchedule.model || ""}
+          initialAgent={editingSchedule.agent}
+          initialTarget={
+            editingSchedule.target === "workflow"
+              ? "workflow"
+              : editingSchedule.target === "system_task"
+                ? "system_task"
+                : editingSchedule.target === "tool"
+                  ? "tool"
+                  : "agent"
+          }
+          initialWorkflow={editingSchedule.workflow || ""}
+          initialPayload={
+            editingSchedule.payload === undefined ? "" : JSON.stringify(editingSchedule.payload, null, 2)
+          }
+          initialSystemTask={editingSchedule.system_task || "catalog_sync"}
+          initialTool={editingSchedule.tool || ""}
+          initialMode={editingSchedule.mode}
+          initialIntervalSec={editingSchedule.interval_sec}
+          initialAtMinutes={editingSchedule.at_minutes}
+          initialEndMinutes={editingSchedule.end_minutes}
+          initialDays={editingSchedule.days}
+          initialTz={editingSchedule.tz}
+          initialOnceAtUnix={editingSchedule.mode === "once" ? editingSchedule.next_run_unix : undefined}
+          agents={profiles}
+          workflows={workflows}
+          tools={tools}
+          systemTasks={systemTasks}
+          systemTaskInfo={systemTaskInfo}
+          onCreated={() => {
+            setEditingId(null);
+            ui.toast("Schedule updated", "success");
+            void reload();
+          }}
+          onError={(m) => ui.toast(m, "error")}
+        />
       )}
     </Page>
-  );
-}
-
-
-function ScheduleModal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
-    <div className="modal-overlay fixed inset-0 z-[160] flex items-start justify-center overflow-y-auto bg-black/55 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div
-        className="modal-in mt-10 w-full max-w-4xl rounded-lg border border-border bg-card p-4 shadow-xl shadow-black/30"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
-        <div className="mb-3 flex items-center gap-2">
-          <span className="grid size-8 place-items-center rounded-lg bg-accent/10 text-accent ring-1 ring-inset ring-accent/25">
-            <CalendarClock className="size-4" />
-          </span>
-          <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-          <button className="ml-auto rounded-md p-1 text-muted transition-colors hover:bg-panel hover:text-foreground" onClick={onClose} aria-label="Close schedule modal">
-            <X className="size-4" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
   );
 }
 
@@ -724,791 +700,4 @@ function ScheduleModal({ title, onClose, children }: { title: string; onClose: (
 function ScheduleAgentStateBadge({ issue }: { issue: string }) {
   if (!issue) return <Badge variant="good">agent ready</Badge>;
   return <Badge variant="bad">{issue.replace(/^agent\s+\S+\s+/, "")}</Badge>;
-}
-
-function scheduleAgentDisabled(agent: ScheduleAgent): boolean {
-  return agent.enabled === false || !!agent.retired || scheduleAgentManaged(agent);
-}
-
-function scheduleAgentStateLabel(agent: ScheduleAgent): string {
-  if (agent.enabled === false) return " (paused)";
-  if (agent.retired) return " (retired)";
-  if (scheduleAgentManaged(agent)) return " (managed)";
-  return "";
-}
-
-export function scheduleSelectedAgentIssue(slug: string, agents: ScheduleAgent[]): string {
-  const ref = slug.trim();
-  if (!ref) return "";
-  const agent = agents.find((p) => p.slug === ref);
-  if (!agent) return "";
-  if (agent.retired) return `agent ${ref} is retired`;
-  if (agent.enabled === false) return `agent ${ref} is paused`;
-  if (scheduleAgentManaged(agent)) return `agent ${ref} is a managed sub-agent`;
-  return "";
-}
-
-function workflowLabel(workflows: ScheduleWorkflow[], name: string): string {
-  const w = workflows.find((p) => p.name === name || p.id === name);
-  return w?.id && w.id !== w.name ? `${w.name} (${w.id})` : name;
-}
-
-function systemTaskLabel(tasks: ScheduleSystemTaskInfo[], name: string): string {
-  const task = tasks.find((t) => t.name === name);
-  return task?.label ? `${task.label} (${name})` : name;
-}
-
-type ScheduleMode = "interval" | "continuous" | "window" | "daily" | "once";
-
-interface ScheduleChoice {
-  value: string;
-  label: string;
-  detail?: string;
-  disabled?: boolean;
-  icon?: ReactNode;
-}
-
-function ScheduleChoicePicker({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: ScheduleChoice[];
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-1 text-sm text-muted">
-      <span>{label}</span>
-      <div className="grid gap-1.5" role="group" aria-label={label}>
-        {options.map((option) => {
-          const selected = value === option.value;
-          return (
-            <button
-              key={option.value || "__empty"}
-              type="button"
-              disabled={option.disabled}
-              aria-pressed={selected}
-              onClick={() => onChange(option.value)}
-              className={cn(
-                "flex min-h-10 items-start gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition",
-                selected
-                  ? "border-accent bg-accent/10 text-foreground"
-                  : "border-border bg-panel/45 text-muted hover:border-accent/40 hover:text-foreground",
-                option.disabled && "cursor-not-allowed opacity-45 hover:border-border hover:text-muted",
-              )}
-            >
-              {option.icon && <span className="mt-0.5 shrink-0 text-accent">{option.icon}</span>}
-              <span className="min-w-0">
-                <span className="block truncate font-semibold">{option.label}</span>
-                {option.detail && <span className="mt-0.5 block truncate text-[11px] text-muted">{option.detail}</span>}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function ScheduleUnitPicker({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: "minutes" | "hours";
-  onChange: (value: "minutes" | "hours") => void;
-}) {
-  return (
-    <div className="inline-flex overflow-hidden rounded-md border border-border" role="group" aria-label={label}>
-      {(["minutes", "hours"] as const).map((unit) => (
-        <button
-          key={unit}
-          type="button"
-          aria-pressed={value === unit}
-          onClick={() => onChange(unit)}
-          className={cn(
-            "px-2 py-1 text-xs transition-colors",
-            value === unit ? "bg-accent/15 text-accent" : "bg-panel text-muted hover:text-foreground",
-          )}
-        >
-          {unit}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-export function scheduleIntentFieldHint(target: ScheduleTarget): string {
-  if (target === "agent") return "This is the task handed to the selected agent when cron wakes it.";
-  if (target === "workflow") return "Optional label only; the workflow definition supplies the actual steps.";
-  if (target === "system_task") return "Optional label only; the daemon runs the selected system task as a typed cron call.";
-  return "Optional label only; the selected tool and payload define the call.";
-}
-
-export function schedulePayloadContract(target: ScheduleTarget, payloadText: string): string {
-  if (target !== "workflow" && target !== "tool") return "";
-  const kind = target === "workflow" ? "workflow" : "tool";
-  const clean = payloadText.trim();
-  if (!clean) return `cron passes no ${kind} payload`;
-  try {
-    const parsed = JSON.parse(clean);
-    const shape = Array.isArray(parsed) ? "array" : parsed && typeof parsed === "object" ? "object" : typeof parsed;
-    return `cron passes ${shape} JSON ${kind} payload`;
-  } catch {
-    return `invalid ${kind} payload JSON`;
-  }
-}
-
-
-export function scheduleFormCadenceLabel(
-  mode: ScheduleMode,
-  everyN: string,
-  everyUnit: "minutes" | "hours",
-  dailyAt: string,
-  windowStart: string,
-  windowEnd: string,
-  onceAt: string,
-): string {
-  const amount = String(Number(everyN) > 0 ? everyN : "0").trim();
-  if (mode === "interval") return `every ${amount} ${everyUnit}`;
-  if (mode === "continuous") return `cycle after ${amount} ${everyUnit}`;
-  if (mode === "window") return `every ${amount} ${everyUnit} in ${windowStart}-${windowEnd}`;
-  if (mode === "daily") return `daily at ${dailyAt}`;
-  return onceAt ? `once at ${onceAt}` : "once";
-}
-
-function scheduleInitialMode(mode?: string): ScheduleMode {
-  if (mode === "continuous") return "continuous";
-  if (mode === "window") return "window";
-  if (mode === "daily") return "daily";
-  if (mode === "once") return "once";
-  return "interval";
-}
-
-function minutesToTime(minutes?: number): string {
-  if (minutes === undefined || minutes < 0) return "09:00";
-  const h = Math.floor(minutes / 60) % 24;
-  const m = minutes % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-}
-
-function timeToMinutes(value: string): number | null {
-  if (!/^\d{1,2}:\d{2}$/.test(value)) return null;
-  const [h, m] = value.split(":").map(Number);
-  if (h < 0 || h > 23 || m < 0 || m > 59) return null;
-  return h * 60 + m;
-}
-
-function unixToLocalInput(unix?: number): string {
-  if (!unix) return "";
-  const d = new Date(unix * 1000);
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-// NewScheduleForm creates OR edits a cron-like scheduled job from the UI (M715
-// create; M728 edit). The target is structured: agent task, workflow, system
-// task, or tool. The free-text field is the agent task only for agent targets;
-// for other targets it is just an operator label.
-export function NewScheduleForm({
-  onCreated,
-  onError,
-  editId,
-  initialIntent,
-  initialModel,
-  initialAgent,
-  initialTarget,
-  initialWorkflow,
-  initialPayload,
-  initialSystemTask,
-  initialTool,
-  initialMode,
-  initialIntervalSec,
-  initialAtMinutes,
-  initialEndMinutes,
-  initialDays,
-  initialTz,
-  initialOnceAtUnix,
-  agents = [],
-  workflows = [],
-  tools = [],
-  systemTasks = FALLBACK_SYSTEM_TASKS,
-  systemTaskInfo = FALLBACK_SYSTEM_TASK_INFO,
-}: {
-  onCreated: () => void;
-  onError: (msg: string) => void;
-  // When set, the form edits this schedule instead of creating a new one (M728).
-  editId?: string;
-  initialIntent?: string;
-  initialModel?: string;
-  initialAgent?: string;
-  initialTarget?: ScheduleTarget;
-  initialWorkflow?: string;
-  initialPayload?: string;
-  initialSystemTask?: string;
-  initialTool?: string;
-  initialMode?: string;
-  initialIntervalSec?: number;
-  initialAtMinutes?: number;
-  initialEndMinutes?: number;
-  initialDays?: number;
-  initialTz?: string;
-  initialOnceAtUnix?: number;
-  agents?: ScheduleAgent[];
-  workflows?: ScheduleWorkflow[];
-  tools?: ScheduleTool[];
-  systemTasks?: string[];
-  systemTaskInfo?: ScheduleSystemTaskInfo[];
-}) {
-  const editing = !!editId;
-  const [intent, setIntent] = useState(initialIntent ?? "");
-  const [modelRef, setModelRef] = useState(initialModel ?? "");
-  const [target, setTarget] = useState<ScheduleTarget>(initialTarget ?? "agent");
-  const [agentRef, setAgentRef] = useState(initialAgent ?? "");
-  const [workflowRef, setWorkflowRef] = useState(initialWorkflow ?? "");
-  const [payloadText, setPayloadText] = useState(initialPayload ?? "");
-  const [systemTask, setSystemTask] = useState(initialSystemTask || systemTasks[0] || "catalog_sync");
-  const [toolRef, setToolRef] = useState(initialTool ?? "");
-  const initialInterval = intervalParts(initialIntervalSec);
-  const [mode, setMode] = useState<ScheduleMode>(scheduleInitialMode(initialMode));
-  const [everyN, setEveryN] = useState(initialInterval.amount);
-  const [everyUnit, setEveryUnit] = useState<"minutes" | "hours">(initialInterval.unit);
-  const [dailyAt, setDailyAt] = useState(minutesToTime(initialAtMinutes));
-  const [windowStart, setWindowStart] = useState(minutesToTime(initialAtMinutes));
-  const [windowEnd, setWindowEnd] = useState(minutesToTime(initialEndMinutes ?? 1020));
-  const [windowDays] = useState(initialDays ?? 0);
-  const [windowTz] = useState(initialTz ?? "");
-  const [onceAt, setOnceAt] = useState(unixToLocalInput(initialOnceAtUnix));
-  const [timingDirty, setTimingDirty] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const firstAgentSlug = agents.find((a) => !scheduleAgentDisabled(a))?.slug || "";
-  const firstWorkflowName = workflows.find((w) => w.enabled !== false)?.name || "";
-  const firstToolName = tools[0]?.name || "";
-  const effectiveSystemTasks = systemTasks.length ? systemTasks : FALLBACK_SYSTEM_TASKS;
-  const effectiveSystemTaskInfo = systemTaskInfo.length ? systemTaskInfo : FALLBACK_SYSTEM_TASK_INFO;
-  const selectedSystemTaskInfo =
-    effectiveSystemTaskInfo.find((task) => task.name === systemTask) ||
-    FALLBACK_SYSTEM_TASK_INFO.find((task) => task.name === systemTask);
-
-  useEffect(() => {
-    if (!editing && target === "agent" && !agentRef && firstAgentSlug) setAgentRef(firstAgentSlug);
-  }, [agentRef, editing, firstAgentSlug, target]);
-  useEffect(() => {
-    if (!editing && target === "workflow" && !workflowRef && firstWorkflowName) setWorkflowRef(firstWorkflowName);
-  }, [editing, firstWorkflowName, target, workflowRef]);
-  useEffect(() => {
-    if (!editing && target === "tool" && !toolRef && firstToolName) setToolRef(firstToolName);
-  }, [editing, firstToolName, target, toolRef]);
-  useEffect(() => {
-    if (!editing && target === "system_task" && !effectiveSystemTasks.includes(systemTask)) {
-      setSystemTask(effectiveSystemTasks[0] || "catalog_sync");
-    }
-  }, [editing, effectiveSystemTasks, systemTask, target]);
-  useEffect(() => {
-    if (editing || timingDirty || target !== "system_task" || mode !== "interval") return;
-    const recommended = selectedSystemTaskInfo?.recommended_interval_sec || 0;
-    if (recommended <= 0) return;
-    const parts = intervalParts(recommended);
-    setEveryN(parts.amount);
-    setEveryUnit(parts.unit);
-  }, [editing, mode, selectedSystemTaskInfo?.recommended_interval_sec, target, timingDirty]);
-
-  const intervalSec = Math.max(1, Number(everyN) || 0) * (everyUnit === "hours" ? 3600 : 60);
-  const windowStartMinutes = timeToMinutes(windowStart);
-  const windowEndMinutes = timeToMinutes(windowEnd);
-  const validTiming =
-    (mode === "interval" && Number(everyN) > 0) ||
-    (mode === "continuous" && Number(everyN) > 0) ||
-    (mode === "window" &&
-      Number(everyN) > 0 &&
-      windowStartMinutes !== null &&
-      windowEndMinutes !== null &&
-      windowStartMinutes < windowEndMinutes) ||
-    (mode === "daily" && /^\d{1,2}:\d{2}$/.test(dailyAt)) ||
-    (mode === "once" && onceAt !== "");
-  const valid =
-    validTiming &&
-    (target === "system_task" ||
-      (target === "workflow" && workflowRef.trim() !== "") ||
-      (target === "tool" && toolRef.trim() !== "") ||
-      intent.trim() !== "");
-  const showRunAsAgent = target === "workflow" || target === "tool";
-  const taskLabel = target === "agent" ? "Agent task" : "Schedule label";
-  const taskHint = scheduleIntentFieldHint(target);
-  const selectedAgentIssue = scheduleSelectedAgentIssue(agentRef, agents);
-  const selectedToolAgentIssue = target === "tool" ? scheduleToolAgentIssue(toolRef, agentRef, agents) : "";
-  const payloadContract = schedulePayloadContract(target, payloadText);
-  const payloadInvalid = payloadContract.includes("invalid");
-  const formCadence = scheduleFormCadenceLabel(mode, everyN, everyUnit, dailyAt, windowStart, windowEnd, onceAt);
-  const agentOptions: ScheduleChoice[] = [
-    { value: "", label: "No roster agent", detail: "Run without binding a roster identity", icon: <Bot className="size-3.5" /> },
-    ...agents.map((a) => ({
-      value: a.slug,
-      label: agentLabel(agents, a.slug),
-      detail: scheduleAgentStateLabel(a).trim().replace(/[()]/g, "") || "ready for direct scheduling",
-      disabled: scheduleAgentDisabled(a),
-      icon: <Bot className="size-3.5" />,
-    })),
-    ...(initialAgent && !agents.some((a) => a.slug === initialAgent)
-      ? [{ value: initialAgent, label: initialAgent, detail: "existing binding", icon: <Bot className="size-3.5" /> }]
-      : []),
-  ];
-
-  async function create() {
-    if (!valid) return;
-    const agentIssue = scheduleSelectedAgentIssue(agentRef, agents);
-    if ((target === "agent" || showRunAsAgent) && agentIssue) {
-      onError(agentIssue);
-      return;
-    }
-    const toolAgentIssue = target === "tool" ? scheduleToolAgentIssue(toolRef, agentRef, agents) : "";
-    if (toolAgentIssue) {
-      onError(toolAgentIssue);
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const args: Record<string, unknown> = {};
-      if (intent.trim()) args.intent = intent.trim();
-      if ((target === "agent" || target === "workflow") && modelRef.trim()) args.model = modelRef.trim();
-      if (editing) args.id = editId;
-      if (target === "system_task") {
-        args.target = "system_task";
-        args.system_task = systemTask;
-        if (editing) args.agent = "";
-        if (editing) args.model = "";
-      } else if (target === "workflow") {
-        args.target = "workflow";
-        args.workflow = workflowRef.trim();
-        if (agentRef.trim() || editing) args.agent = agentRef.trim();
-        if (payloadText.trim()) {
-          try {
-            args.payload = JSON.parse(payloadText);
-          } catch (e) {
-            onError(`Invalid workflow payload JSON: ${(e as Error).message}`);
-            return;
-          }
-        }
-      } else if (target === "tool") {
-        args.target = "tool";
-        args.tool = toolRef.trim();
-        if (agentRef.trim() || editing) args.agent = agentRef.trim();
-        if (editing) args.model = "";
-        if (payloadText.trim()) {
-          try {
-            args.payload = JSON.parse(payloadText);
-          } catch (e) {
-            onError(`Invalid tool payload JSON: ${(e as Error).message}`);
-            return;
-          }
-        }
-      } else if (agentRef.trim() || editing) {
-        args.agent = agentRef.trim();
-        if (editing) args.target = "";
-      }
-      if (!editing || timingDirty) {
-        if (mode === "interval") {
-          args.interval_sec = intervalSec;
-        } else if (mode === "continuous") {
-          args.cooldown_sec = intervalSec;
-        } else if (mode === "window") {
-          if (windowStartMinutes === null || windowEndMinutes === null || windowStartMinutes >= windowEndMinutes) {
-            return onError("Invalid window time range");
-          }
-          args.interval_sec = intervalSec;
-          args.window_start = windowStartMinutes;
-          args.window_end = windowEndMinutes;
-          args.days = windowDays;
-          if (windowTz.trim()) args.tz = windowTz.trim();
-        } else if (mode === "daily") {
-          const [h, m] = dailyAt.split(":").map(Number);
-          args.at_minutes = h * 60 + m;
-          args.days = 0; // every day
-        } else {
-          const ms = Date.parse(onceAt);
-          if (Number.isNaN(ms)) return onError("Invalid date/time");
-          args.once_at_unix = Math.floor(ms / 1000);
-        }
-      }
-      await postJSON(editing ? "/api/schedule/edit" : "/api/schedule/add", args);
-      onCreated();
-    } catch (e) {
-      onError((e as Error).message);
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  function changeTarget(next: ScheduleTarget) {
-    setTarget(next);
-    if (next === "tool" || next === "system_task") setModelRef("");
-    if (!editing && (next === "workflow" || next === "tool" || next === "system_task")) setAgentRef("");
-    if (!editing && next === "agent" && !agentRef && firstAgentSlug) setAgentRef(firstAgentSlug);
-    if (next === "workflow" && !workflowRef && firstWorkflowName) setWorkflowRef(firstWorkflowName);
-    if (next === "tool" && !toolRef && firstToolName) setToolRef(firstToolName);
-  }
-
-  function applySystemTaskPreset(task: string, label: string) {
-    const info =
-      effectiveSystemTaskInfo.find((row) => row.name === task) ||
-      FALLBACK_SYSTEM_TASK_INFO.find((row) => row.name === task);
-    setTarget("system_task");
-    setAgentRef("");
-    setModelRef("");
-    setSystemTask(task);
-    setIntent(label);
-    setMode("interval");
-    const recommended = info?.recommended_interval_sec || 0;
-    if (recommended > 0) {
-      const parts = intervalParts(recommended);
-      setEveryN(parts.amount);
-      setEveryUnit(parts.unit);
-    }
-    setTimingDirty(true);
-  }
-
-  return (
-    <div className="glass rounded-xl p-3">
-      <div className="grid gap-2 sm:grid-cols-[minmax(150px,190px)_minmax(180px,240px)_1fr]">
-        <ScheduleChoicePicker
-          label="Schedule target"
-          value={target}
-          onChange={(value) => changeTarget(value as ScheduleTarget)}
-          options={[
-            { value: "agent", label: "Agent task", detail: "Wake a roster identity", icon: <Bot className="size-3.5" /> },
-            { value: "workflow", label: "Workflow", detail: "Trigger a saved graph", icon: <GitFork className="size-3.5" /> },
-            { value: "system_task", label: "System task", detail: "Daemon cron job", icon: <ShieldCheck className="size-3.5" /> },
-            { value: "tool", label: "Tool", detail: "Typed tool call", icon: <Wrench className="size-3.5" /> },
-          ]}
-        />
-        {target === "agent" ? (
-          <div className="flex flex-col gap-1 text-sm text-muted">
-            <ScheduleChoicePicker label="Roster agent" value={agentRef} onChange={setAgentRef} options={agentOptions} />
-            {selectedAgentIssue && (
-              <span className="text-xs leading-snug text-warn">{selectedAgentIssue}</span>
-            )}
-            {selectedToolAgentIssue && (
-              <span className="text-xs leading-snug text-warn">{selectedToolAgentIssue}</span>
-            )}
-          </div>
-        ) : target === "workflow" ? (
-          <ScheduleChoicePicker
-            label="Workflow"
-            value={workflowRef}
-            onChange={setWorkflowRef}
-            options={[
-              { value: "", label: "Select workflow", detail: "Choose a graph before saving", icon: <GitFork className="size-3.5" /> },
-              ...workflows.map((w) => ({
-                value: w.name,
-                label: workflowLabel(workflows, w.name),
-                detail: w.enabled === false ? "disabled" : "enabled workflow",
-                disabled: w.enabled === false,
-                icon: <GitFork className="size-3.5" />,
-              })),
-              ...(initialWorkflow && !workflows.some((w) => w.name === initialWorkflow || w.id === initialWorkflow)
-                ? [{ value: initialWorkflow, label: initialWorkflow, detail: "existing binding", icon: <GitFork className="size-3.5" /> }]
-                : []),
-            ]}
-          />
-        ) : target === "system_task" ? (
-          <div className="flex flex-col gap-1 text-sm text-muted">
-            <ScheduleChoicePicker
-              label="System task"
-              value={systemTask}
-              onChange={setSystemTask}
-              options={[
-                ...effectiveSystemTasks.map((task) => ({
-                  value: task,
-                  label: systemTaskLabel(effectiveSystemTaskInfo, task),
-                  detail: systemTaskExecutionLabel(effectiveSystemTaskInfo.find((info) => info.name === task)),
-                  icon: <ShieldCheck className="size-3.5" />,
-                })),
-                ...(initialSystemTask && !effectiveSystemTasks.includes(initialSystemTask)
-                  ? [{ value: initialSystemTask, label: initialSystemTask, detail: "existing binding", icon: <ShieldCheck className="size-3.5" /> }]
-                  : []),
-              ]}
-            />
-            {selectedSystemTaskInfo?.description && (
-              <span className="text-xs leading-snug text-muted/80">
-                {selectedSystemTaskInfo.description}
-              </span>
-            )}
-            <span className="text-xs leading-snug text-muted/80">
-              {systemTaskExecutionLabel(selectedSystemTaskInfo)}
-              {selectedSystemTaskInfo?.effect ? ` - ${selectedSystemTaskInfo.effect}` : ""}
-            </span>
-            {!!selectedSystemTaskInfo?.recommended_interval_sec && (
-              <span className="text-xs leading-snug text-muted/80">
-                Recommended cadence: every {intervalParts(selectedSystemTaskInfo.recommended_interval_sec).amount}{" "}
-                {intervalParts(selectedSystemTaskInfo.recommended_interval_sec).unit}
-              </span>
-            )}
-          </div>
-        ) : (
-          <ScheduleChoicePicker
-            label="Tool"
-            value={toolRef}
-            onChange={setToolRef}
-            options={[
-              { value: "", label: "Select tool", detail: "Choose a typed tool call", icon: <Wrench className="size-3.5" /> },
-              ...tools.map((t) => ({
-                value: t.name,
-                label: t.name,
-                detail: t.description || "tool",
-                icon: <Wrench className="size-3.5" />,
-              })),
-              ...(initialTool && !tools.some((t) => t.name === initialTool)
-                ? [{ value: initialTool, label: initialTool, detail: "existing binding", icon: <Wrench className="size-3.5" /> }]
-                : []),
-            ]}
-          />
-        )}
-        <label className="flex flex-col gap-1 text-sm text-muted">
-          {taskLabel}
-          <textarea
-            value={intent}
-            onChange={(e) => setIntent(e.target.value)}
-            placeholder={target === "agent" ? "Task to hand to the selected agent when this fires..." : "Optional schedule label..."}
-            aria-label={taskLabel}
-            className="h-16 w-full resize-y rounded-md border border-border bg-panel p-2 text-sm text-foreground outline-none placeholder:text-muted/60 focus-visible:border-accent"
-          />
-          <span className="text-xs leading-snug text-muted/80">{taskHint}</span>
-        </label>
-      </div>
-
-      {!editing && (
-        <div className="mt-2 rounded-md border border-border bg-panel/35 px-2 py-1.5">
-          <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-normal text-muted">
-            <Wrench className="size-3" /> Daemon cron presets
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {SYSTEM_TASK_QUICK_PRESETS.filter((preset) => effectiveSystemTasks.includes(preset.task)).map((preset) => (
-              <Button
-                key={preset.task}
-                type="button"
-                variant="ghost"
-                size="sm"
-                title={`Create typed system task schedule: ${scheduleSystemTaskPresetLabel(preset.task, effectiveSystemTaskInfo)}`}
-                onClick={() => applySystemTaskPreset(preset.task, preset.label)}
-              >
-                <RefreshCw className="size-3.5" /> {scheduleSystemTaskPresetLabel(preset.task, effectiveSystemTaskInfo)}
-              </Button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* One cadence confirmation line + payload validation — no prose manifests. */}
-      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-        <span className="inline-flex items-center gap-1.5">
-          <CalendarClock className="size-3.5 text-accent" /> {formCadence}
-        </span>
-        {payloadInvalid && <span className="text-bad">{payloadContract}</span>}
-      </div>
-
-      {showRunAsAgent && (
-        <div className={cn("mt-2 grid gap-2", target === "workflow" && "sm:grid-cols-2")}>
-          <div className="flex flex-col gap-1 text-sm text-muted">
-            <ScheduleChoicePicker
-              label="Run as agent"
-              value={agentRef}
-              onChange={setAgentRef}
-              options={[
-                { value: "", label: "System identity", detail: "Daemon policy boundary", icon: <ShieldCheck className="size-3.5" /> },
-                ...agentOptions.slice(1),
-              ]}
-            />
-            {selectedAgentIssue && (
-              <span className="text-xs leading-snug text-warn">{selectedAgentIssue}</span>
-            )}
-            {selectedToolAgentIssue && (
-              <span className="text-xs leading-snug text-warn">{selectedToolAgentIssue}</span>
-            )}
-          </div>
-          {target === "workflow" && (
-            <label className="flex flex-col gap-1 text-sm text-muted">
-              Model override
-              <input
-                value={modelRef}
-                onChange={(e) => setModelRef(e.target.value)}
-                placeholder="agent/default model"
-                aria-label="Model override"
-                className="rounded-md border border-border bg-panel px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted/60 focus-visible:border-accent"
-              />
-            </label>
-          )}
-        </div>
-      )}
-
-      {target === "agent" && (
-        <label className="mt-2 flex flex-col gap-1 text-sm text-muted sm:max-w-[240px]">
-          Model override
-          <input
-            value={modelRef}
-            onChange={(e) => setModelRef(e.target.value)}
-            placeholder="agent/default model"
-            aria-label="Model override"
-            className="rounded-md border border-border bg-panel px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted/60 focus-visible:border-accent"
-          />
-        </label>
-      )}
-
-      {(target === "workflow" || target === "tool") && (
-        <label className="mt-2 flex flex-col gap-1 text-sm text-muted">
-          {target === "workflow" ? "Workflow payload JSON" : "Tool payload JSON"}
-          <textarea
-            value={payloadText}
-            onChange={(e) => setPayloadText(e.target.value)}
-            placeholder='{"force":true}'
-            aria-label={target === "workflow" ? "Workflow payload JSON" : "Tool payload JSON"}
-            className="h-16 w-full resize-y rounded-md border border-border bg-panel p-2 font-mono text-xs text-foreground outline-none placeholder:text-muted/60 focus-visible:border-accent"
-          />
-          <span className={cn("text-xs leading-snug", payloadContract.startsWith("invalid") ? "text-bad" : "text-muted/80")}>
-            {payloadContract}
-          </span>
-        </label>
-      )}
-
-      <div className="mt-2 flex flex-col gap-1 text-sm text-muted">
-        When
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="inline-flex overflow-hidden rounded-md border border-border">
-            {(["interval", "continuous", "window", "daily", "once"] as const).map((m) => (
-              <button
-                key={m}
-                onClick={() => {
-                  setMode(m);
-                  setTimingDirty(true);
-                }}
-                className={cn(
-                  "px-2 py-1 text-xs transition-colors",
-                  mode === m ? "bg-accent/15 text-accent" : "text-muted hover:text-foreground",
-                )}
-              >
-                {m === "interval"
-                  ? "every…"
-                  : m === "continuous"
-                    ? "cycle…"
-                    : m === "window"
-                      ? "within window…"
-                      : m === "daily"
-                        ? "daily at…"
-                        : "once at…"}
-              </button>
-            ))}
-          </div>
-
-          {(mode === "interval" || mode === "continuous") && (
-            <div className="flex items-center gap-1.5">
-              <input
-                type="number"
-                min={1}
-                value={everyN}
-                onChange={(e) => {
-                  setEveryN(e.target.value);
-                  setTimingDirty(true);
-                }}
-                aria-label={mode === "continuous" ? "Cycle cooldown amount" : "Interval amount"}
-                className="w-20 rounded-md border border-border bg-panel px-2 py-1 text-sm text-foreground outline-none focus-visible:border-accent"
-              />
-              <ScheduleUnitPicker
-                label={mode === "continuous" ? "Cycle cooldown unit" : "Interval unit"}
-                value={everyUnit}
-                onChange={(unit) => {
-                  setEveryUnit(unit);
-                  setTimingDirty(true);
-                }}
-              />
-              {mode === "continuous" && <span className="text-sm text-muted">after each completed run</span>}
-            </div>
-          )}
-          {mode === "window" && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <input
-                type="number"
-                min={1}
-                value={everyN}
-                onChange={(e) => {
-                  setEveryN(e.target.value);
-                  setTimingDirty(true);
-                }}
-                aria-label="Window interval amount"
-                className="w-20 rounded-md border border-border bg-panel px-2 py-1 text-sm text-foreground outline-none focus-visible:border-accent"
-              />
-              <ScheduleUnitPicker
-                label="Window interval unit"
-                value={everyUnit}
-                onChange={(unit) => {
-                  setEveryUnit(unit);
-                  setTimingDirty(true);
-                }}
-              />
-              <input
-                type="time"
-                value={windowStart}
-                onChange={(e) => {
-                  setWindowStart(e.target.value);
-                  setTimingDirty(true);
-                }}
-                aria-label="Window start time"
-                className="rounded-md border border-border bg-panel px-2 py-1 text-sm text-foreground outline-none focus-visible:border-accent"
-              />
-              <span className="text-sm text-muted">to</span>
-              <input
-                type="time"
-                value={windowEnd}
-                onChange={(e) => {
-                  setWindowEnd(e.target.value);
-                  setTimingDirty(true);
-                }}
-                aria-label="Window end time"
-                className="rounded-md border border-border bg-panel px-2 py-1 text-sm text-foreground outline-none focus-visible:border-accent"
-              />
-            </div>
-          )}
-          {mode === "daily" && (
-            <input
-              type="time"
-              value={dailyAt}
-              onChange={(e) => {
-                setDailyAt(e.target.value);
-                setTimingDirty(true);
-              }}
-              aria-label="Daily time"
-              className="rounded-md border border-border bg-panel px-2 py-1 text-sm text-foreground outline-none focus-visible:border-accent"
-            />
-          )}
-          {mode === "once" && (
-            <input
-              type="datetime-local"
-              value={onceAt}
-              onChange={(e) => {
-                setOnceAt(e.target.value);
-                setTimingDirty(true);
-              }}
-              aria-label="Once date and time"
-              className="rounded-md border border-border bg-panel px-2 py-1 text-sm text-foreground outline-none focus-visible:border-accent"
-            />
-          )}
-        </div>
-      </div>
-
-      {editing && (
-        <p className="mt-2 text-xs text-muted">
-          Editing saves the selected job target and optional label. Cadence is only changed when you edit the timing controls.
-        </p>
-      )}
-      <div className="mt-2 flex items-center justify-end">
-        <Button size="sm" onClick={create} disabled={!valid || submitting}>
-          {submitting ? <RefreshCw className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}{" "}
-          {editing ? "Save changes" : "Create schedule"}
-        </Button>
-      </div>
-    </div>
-  );
 }

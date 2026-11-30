@@ -7,6 +7,18 @@
 >
 > Evidence for [../docs/CONSOLE-V2-PLAN.md](../docs/CONSOLE-V2-PLAN.md) §4.2
 > (C6) and §7 (O9). Sibling: [374-v2-3b2-…](374-v2-3b2-the-runs-table-and-the-run-s-own-address-evidence.md).
+>
+> **AMENDMENT (V2-3c-2).** Two predictions in this document did not come true, and
+> this note says so rather than letting the document lie about them. §2.3 and §7
+> said the legacy `features/schedules/components/page.tsx` would be **deleted** in
+> V2-3c-2, and that the `ds.v2.test.ts` ledger entry for that file would be paid
+> **by the deletion**. It was **not** deleted: the decision changed (C7). The
+> legacy page is a *surface*, not a form — and it now **opens the same V2 form**
+> the V2 table opens, so there is one implementation of the create/edit rules
+> instead of two that could drift. The hand-rolled dialog is gone all the same,
+> so the ledger entry was **still paid** in V2-3c-2: the page simply has no
+> `role="dialog"` left. See
+> [376-v2-3c2-…](376-v2-3c2-the-schedule-form-one-form-for-both-consoles-evidence.md).
 
 ---
 

@@ -103,12 +103,32 @@
 > now, not hand-written copies of it. The create/edit **form is V2-3c-2** — a
 > form is not a field on a list.
 >
-> **The next slice is V2-3c-2 — the Schedules form.** The legacy 596-line form
-> (`NewScheduleForm`) with its hand-rolled `role="dialog"` modal, its
-> hand-rolled pickers and its four inputs and three textareas moves onto the
-> V2 primitives — the Radix `Dialog`, `Select`, `Combobox` and `Field` — and
-> the legacy `features/schedules/components/page.tsx` is deleted with it, which
-> is what pays the `ds.v2.test.ts` ledger entry for that file.
+> **V2-3c-2 has landed — the Schedules form is written once, and BOTH consoles
+> open it.** The legacy 596-line form (`NewScheduleForm`) with its hand-rolled
+> `role="dialog"` modal, its five custom choice-picker groups, its
+> hand-rolled unit picker and its hand-rolled "when" strip moved onto the V2
+> primitives — the Radix `Dialog`, `Select` and `ToggleGroup`, and a `Field`
+> for every input — and now lives in
+> `components/v2/automate/schedule-form.tsx`.
+>
+> The legacy `features/schedules/components/page.tsx` is **not** deleted: it
+> is a *surface*, and the legacy console still has its own Schedules row (the
+> strangler retires a surface in V2-4, when every surface that uses it has
+> migrated). What the legacy page does is **open the same form** — so there is
+> ONE implementation of the create/edit rules, not two that can drift. What
+> disappears with the hand-rolled modal is the hand-rolled modal: the
+> `ds.v2.test.ts` ledger entry for `features/schedules/components/page.tsx`
+> drops in this slice, and the page's `role="dialog"` count goes to zero.
+>
+> The form's derivations (the intent hint, the payload contract, the cadence
+> phrase, the time conversions) moved **up** into `lib/schedules.ts` with the
+> rest, because a feature and a V2 surface must both reach them without
+> importing each other (R2).
+>
+> **The next slice is V2-3c-3 — Standing.** The legacy Standing page (1,030
+> lines) becomes a V2 surface: its orders are a list of recurring wake rules
+> with a cadence, a subject and a state, and its create/edit form is the next
+> one to move onto the V2 primitives.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

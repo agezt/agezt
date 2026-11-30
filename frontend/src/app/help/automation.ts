@@ -115,11 +115,15 @@ export const Automation: Record<string, HelpTopic> = {
           },
           {
             term: "New schedule",
-            desc: "Interval, daily-at-time, or once modes — each scheduling a typed target rather than embedding a new identity. The create/edit form arrives with the next Automate slice; the legacy console still has its own.",
+            desc: "One form, in both consoles: pick the target (an agent wake, a workflow, a daemon system task or a typed tool call), the cadence (every N minutes or hours, a cycle, a window, a daily time, or a one-shot), and the optional payload. The form says what it will post, and refuses a managed sub-agent, a denied tool or a payload that does not parse before anything is saved.",
+          },
+          {
+            term: "Editing",
+            desc: "Edit changes the target and the label. The cadence is rewritten only when you touch the timing controls — renaming a job never reschedules it.",
           },
           {
             term: "Import / export",
-            desc: "Schedules round-trip as JSON. Import is additive and dedupes by intent only — re-importing the same bundle can create near-duplicates if cadences differ. The V2 console's own import/export arrives with the form.",
+            desc: "Schedules round-trip as JSON. Import is additive and dedupes by intent only — re-importing the same bundle can create near-duplicates if cadences differ. The legacy console carries the import/export buttons; the V2 table does not yet.",
           },
         ],
       },

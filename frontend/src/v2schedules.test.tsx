@@ -23,7 +23,7 @@
 // passport and attention reason comes from `lib/schedules.ts` — the same
 // functions the legacy view uses, moved up out of `features/` so the V2 layer
 // can reach them without importing a feature (R2).
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
@@ -188,6 +188,22 @@ beforeEach(() => {
   POSTED.length = 0;
 });
 
+beforeAll(() => {
+  // Radix Select measures and scrolls: jsdom has neither.
+  Element.prototype.scrollIntoView = function () {};
+  Element.prototype.hasPointerCapture = function () {
+    return false;
+  };
+  Element.prototype.releasePointerCapture = function () {};
+  if (!("ResizeObserver" in globalThis)) {
+    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+});
+
 // ── the table ────────────────────────────────────────────────────────────────
 
 describe("the V2 Schedules table", () => {
@@ -342,6 +358,49 @@ describe("the actions that need no form", () => {
     await waitFor(() =>
       expect(
         POSTED.some((p) => p.path === "/api/schedule/enable" && (p.body as { enabled: string }).enabled === "false"),
+      ).toBe(true),
+    );
+  });
+});
+
+// ── the create and edit actions ──────────────────────────────────────────────
+
+describe("the create and edit actions", () => {
+  it("opens the form in a dialog when the operator asks for a new schedule", async () => {
+    render(withUI(<SchedulesV2 />));
+    await screen.findByRole("table", { name: /The schedules the daemon holds/ });
+    fireEvent.click(screen.getByRole("button", { name: /New schedule/ }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: /Create schedule/ })).toBeTruthy();
+    // The form's first question is the target, and it is a real radio group.
+    expect(within(dialog).getByRole("radio", { name: /Agent task/ })).toBeTruthy();
+  });
+
+  it("opens the SAME form on a row, prefilled with that schedule", async () => {
+    render(withUI(<SchedulesV2 />));
+    await screen.findByRole("table", { name: /The schedules the daemon holds/ });
+    fireEvent.click(screen.getByRole("button", { name: /Edit this schedule: Wake researcher/ }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect((within(dialog).getByLabelText("Agent task") as HTMLTextAreaElement).value).toBe("daily standup digest");
+    expect(within(dialog).getByRole("button", { name: /Save changes/ })).toBeTruthy();
+  });
+
+  it("posts the edit with the schedule's id", async () => {
+    render(withUI(<SchedulesV2 />));
+    await screen.findByRole("table", { name: /The schedules the daemon holds/ });
+    fireEvent.click(screen.getByRole("button", { name: /Edit this schedule: Wake researcher/ }));
+
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Agent task"), { target: { value: "renamed digest" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Save changes/ }));
+
+    await waitFor(() =>
+      expect(
+        POSTED.some(
+          (p) => p.path === "/api/schedule/edit" && (p.body as { id: string }).id === "sch-a",
+        ),
       ).toBe(true),
     );
   });
