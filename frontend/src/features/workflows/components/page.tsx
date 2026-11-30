@@ -73,6 +73,13 @@ import type {
   WorkflowChainKind,
   WfTemplate, WfRunNodeEvent, WfRun,
 } from "./types";
+// The list's shared derivations (V2-3c-5): the wire types and the chain kinds
+// live in `lib/workflows.ts`, because the V2 table must reach them too and the
+// V2 layer may not import a feature (src/boundaries.test.ts, R2).
+import { workflowChainKind, workflowNameError, WORKFLOW_WINDOW } from "@/lib/workflows";
+// The canvas address (V2-3c-5): `#workflows/<name>` opens a graph, so the
+// canvas is bookmarkable and the V2 table can hand off to it.
+import { closeWorkflow, WORKFLOW_NEW, workflowNameFromHash } from "@/lib/workflownav";
 // ---- graph model (mirrors kernel/workflow) ----------------------------------
 
 
@@ -164,32 +171,12 @@ export function summarize(type: string, config?: Record<string, unknown>): strin
 /**
  * workflowChainKind names HOW a workflow gets started, in one word.
  *
- * This replaces four functions — workflowExecutionContract,
- * workflowRunContractSummary, workflowInvocationPassport and
- * workflowIdentityBoundary — which took the same input, branched the same way,
- * returned the same tones, and reached the same conclusion in four different
- * phrasings ("not an agent identity", "owns no soul, memory, inbox", "without
- * turning the workflow into an agent"). Each workflow row rendered all four,
- * two of them behind a disclosure. That is three paragraphs of fine print per
- * row restating what the row's own trigger column already showed, on a page
- * with no room left to say when the thing last ran.
+ * It lives in `lib/workflows.ts` since V2-3c-5 — the V2 table reads the same
+ * kinds, and the V2 layer may not import a feature (src/boundaries.test.ts,
+ * R2). It is re-exported here so the feature's own public surface is
+ * unchanged.
  */
-export function workflowChainKind(w: Pick<Wf, "trigger_kind" | "enabled">): WorkflowChainKind {
-  if (w.enabled === false) {
-    return {
-      label: "draft",
-      detail: "Auto triggers are disarmed. You can still run it by hand, and past runs stay in the journal.",
-      tone: "muted",
-    };
-  }
-  if (w.trigger_kind === "cron") {
-    return { label: "scheduled", detail: "A cron trigger starts this graph on its own.", tone: "warn" };
-  }
-  if (w.trigger_kind === "event" || w.trigger_kind === "webhook") {
-    return { label: "reactive", detail: "An incoming event or webhook wakes this graph.", tone: "good" };
-  }
-  return { label: "on demand", detail: "Runs only when a user, an agent, or a schedule asks it to.", tone: "muted" };
-}
+export { workflowChainKind } from "@/lib/workflows";
 
 // toFlow converts a stored workflow into React Flow nodes/edges. Pure +
 // unit-tested. Unpositioned nodes get a simple grid so old graphs render.
@@ -733,8 +720,9 @@ function NodePanel({
 }
 
 // WORKFLOW_WINDOW caps how many workflow rows render at once; a Load-more
-// footer grows it client-side. The header count stays over the FULL list.
-const WORKFLOW_WINDOW = 40;
+// footer grows it client-side. The header count stays over the FULL list. It
+// lives in `lib/workflows.ts` since V2-3c-5 — the V2 table windows the same
+// way, and the shared layer is where both of them reach it.
 
 // LastRun is the thing an automation list owes you and this one did not have:
 // did it work, and when. Absent for a workflow that has never run.
@@ -1011,7 +999,7 @@ export function RunsDrawer({
   );
 }
 
-export function Workflows() {
+export function Workflows({ openName }: { openName?: string } = {}) {
   const ui = useUI();
   const { subscribe } = useEvents();
   const [list, setList] = useState<Wf[] | null>(null);
@@ -1138,8 +1126,9 @@ export function Workflows() {
 
   function startNew() {
     const name = newName.trim();
-    if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(name)) {
-      ui.toast("name must be lowercase letters/digits/dots/dashes", "error");
+    const problem = workflowNameError(name);
+    if (problem) {
+      ui.toast(problem, "error");
       return;
     }
     setCreating(false);
@@ -1159,6 +1148,34 @@ export function Workflows() {
       edges: [],
     });
   }
+
+  /**
+   * The addressed workflow (V2-3c-5).
+   *
+   * `#workflows/<name>` opens a graph on the canvas, and `#workflows/_new`
+   * asks for the create flow — so the V2 table can hand off to the canvas
+   * with an ADDRESS instead of a component-to-component call it may not make
+   * (the V2 layer may not import a feature, R2).
+   *
+   * The address is read from the HASH, so a bookmark opens the same graph in
+   * either console; the prop is the test seam that names it outright.
+   *
+   * The reserved name opens the create form; anything else opens the saved
+   * graph. The canvas and the create form are still the legacy ones — they
+   * migrate in V2-3c-6.
+   */
+  const addressedName = openName ?? workflowNameFromHash();
+  const addressed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!addressedName || addressed.current === addressedName) return;
+    addressed.current = addressedName;
+    if (addressedName === WORKFLOW_NEW) {
+      setCreating(true);
+      return;
+    }
+    void openByName(addressedName);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addressedName]);
 
   function addNode(type: string) {
     const taken = new Set(nodes.map((n) => n.id));
@@ -1233,7 +1250,17 @@ export function Workflows() {
     return (
       <Page mode="fill" width="full" className="gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="ghost" aria-label="Back to list" onClick={() => setEditing(null)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label="Back to list"
+            onClick={() => {
+              setEditing(null);
+              // Leaving the canvas leaves the ADDRESS too (V2-3c-5): the V2
+              // table is what the address takes the operator back to.
+              closeWorkflow();
+            }}
+          >
             <ArrowLeft className="h-3.5 w-3.5" />
           </Button>
           <Network className="h-4 w-4 text-accent" />

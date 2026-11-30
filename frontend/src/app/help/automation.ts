@@ -20,8 +20,20 @@ export const Automation: Record<string, HelpTopic> = {
         heading: "The list",
         items: [
           {
-            term: "Workflow cards",
-            desc: "Trigger kind and detail, node count, enabled/disabled badge, with enable/disable and remove actions.",
+            term: "The table",
+            desc: "One row per workflow in the V2 console: whether it is armed, what it is called, what starts it, how big it is, and whether it worked last. The legacy console lists the same workflows as cards.",
+          },
+          {
+            term: "The counts",
+            desc: "The filter chips count the whole list — All, and one per way a workflow starts (draft, scheduled, reactive, on demand) — so you see what is where before you open a bucket.",
+          },
+          {
+            term: "A workflow has an address",
+            desc: "#workflows/<name> opens that workflow's canvas, and #workflows/_new asks for the create flow. The graph you were editing yesterday has a URL: it can be bookmarked, shared and linked, and both consoles open the same graph from it.",
+          },
+          {
+            term: "The actions",
+            desc: "Open takes you to the canvas; enable and disarm the trigger; remove deletes the graph and asks first. Running a workflow lives on the canvas, not on the row.",
           },
         ],
       },

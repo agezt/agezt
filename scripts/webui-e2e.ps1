@@ -112,6 +112,26 @@ try {
   }
   Ok "seeded a standing order (e2e standing)"
 
+  # Seed a workflow so the Workflows row has a row to render (V2-3c-5). A
+  # one-node graph with a cron trigger needs no roster agent, so it seeds on a
+  # bare daemon — and the hourly interval never fires during the run.
+  $wfGraph = Join-Path $tmp "e2e-workflow.json"
+  $wfJson = @'
+{
+  "name": "e2e-workflow",
+  "description": "seeded by the webui e2e harness",
+  "nodes": [
+    {"id": "start", "type": "trigger", "config": {"kind": "cron", "interval_sec": 3600}}
+  ]
+}
+'@
+  Set-Content -Path $wfGraph -Value $wfJson -Encoding utf8
+  $wfOut = & $AgtBin workflow save --file $wfGraph 2>&1
+  if ($LASTEXITCODE -ne 0) {
+    Fail "agt workflow save failed: $($wfOut -join ' ')"
+  }
+  Ok "seeded a workflow (e2e-workflow)"
+
   $url = ""
   $urlPattern = "http://127\.0\.0\.1:$Port/\?token=[a-f0-9]+"
   for ($i = 0; $i -lt 20; $i++) {

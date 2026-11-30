@@ -177,9 +177,39 @@
 > colour: the legacy flat tokens and the V2 semantic scale are two
 > vocabularies for the same key.
 >
-> **The next slice is V2-3c-5 — the Workflows list.** The legacy Workflows
-> view (1,471 lines) holds the workflow list; the React Flow **canvas** rides
-> last (V2-3c-6), because it is the most interactive surface in the section.
+> **V2-3c-5 has landed — the Workflows LIST is a TABLE, and the canvas has an
+> ADDRESS.** The legacy 1,471-line Workflows page held two different things: the
+> **list** (a stack of glass **cards**, one per workflow, each carrying six
+> badges of its own) and the **React Flow canvas** (the graph editor, the node
+> panel, the copilot, the run drawer).
+>
+> A card that carries six badges is not a row — it is a paragraph with a border
+> around it, and the operator cannot compare two graphs without reading both of
+> them end to end. So the list is now a TABLE
+> (`components/v2/automate/workflows.tsx`): status, workflow, trigger, size,
+> last run, actions — with the counts on the filter chips (all · draft ·
+> scheduled · reactive · on demand).
+>
+> The canvas is **V2-3c-6** (the most interactive surface in the section, so it
+> rides last), so the hand-off from the table to the canvas is an **address**,
+> not a call: `#workflows/<name>` opens a graph and `#workflows/_new` asks for
+> the create flow. An address is the one hand-off both directions can make —
+> the V2 layer may not import a feature (R2) — and it buys what the legacy
+> view never had: **the graph you were editing yesterday has a URL**. A
+> workflow is a thing the operator looks *at*, not a destination they
+> navigate to, so the Workflows row stays one row with one view, exactly like
+> a run under the Runs row. The **legacy canvas reads the same address**, so
+> both consoles open the same graph, and leaving the canvas lands on
+> `#workflows` — the list's own address — rather than on an empty hash, which
+> would resolve to the console's fallback view.
+>
+> The derivations (the wire types, the chain kinds, the counts, the name rule)
+> moved **up** into `lib/workflows.ts` with the rest (R2).
+>
+> **The next slice is V2-3c-6 — the Workflows canvas.** The React Flow editor
+> (the graph, the node panel, the per-node test, the copilot, the run drawer)
+> is the last piece of the Automate section, and the most interactive surface
+> in it.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
