@@ -456,6 +456,43 @@ path, a probe needs a name and a command, quiet hours need a window), the runtim
 nature of the cadence and the dial, and the fact that "Beat now" works even while the pulse
 is paused.
 
+**C10 — the Workflows LIST becomes a table, and the canvas gets an ADDRESS.** The legacy
+Workflows view was **1,471 lines** in one page, and it held two different things: the
+**LIST** (a stack of glass **cards**, one per workflow, each carrying its own row of six
+badges — the name, the enabled badge, the chain-kind chip, the trigger, the node count, the
+last run and two action buttons) and the **React Flow canvas** (the graph editor, the node
+panel, the copilot, the run drawer).
+
+A card that carries six badges is not a row: it is a paragraph with a border around it, and
+the operator cannot compare two graphs without reading both of them end to end. "Which one
+is armed? Which one fires on a cron? Which one failed last night?" are questions a
+**column** answers. So the Workflows list becomes a **table** (status · workflow · trigger ·
+size · last run · actions), the counts move onto the **filter chips** (all · draft · scheduled
+· reactive · on demand), and the chain kinds keep their one word.
+
+The **canvas** is V2-3c-6 — it is the most interactive surface in the section, so it rides
+last. The hand-off from the table to the canvas is therefore an **address**, not a call:
+`#workflows/<name>` opens a graph and `#workflows/_new` asks for the create flow. An address
+is the one hand-off both directions can make, because the V2 layer may not import a feature
+(R2) — and it buys something the legacy view never had: **the graph you were editing
+yesterday has a URL**. It can be bookmarked, shared, and linked. A workflow is not a
+destination the operator navigates *to*; it is a thing they look *at* — so the Workflows row
+stays one row with one view (`workflows`), exactly like a run under the Runs row. The
+**legacy canvas reads the same address**, so both consoles open the same graph, and leaving
+the canvas lands on `#workflows` (the list's own address) rather than on an empty hash,
+which would resolve to the console's fallback view.
+
+The **derivations moved UP** into `lib/workflows.ts` with the rest (R2): the wire types, the
+chain kinds, the counts and the name rule. One copy of each derivation, read by both
+consoles.
+
+What did **not** change: the daemon bodies and the endpoints, the name rule, and the list's
+**"Run now" semantics** — the V2 table has **no** row-level "Run now". The legacy console
+runs a workflow from its **canvas** (the run saves the canvas first and then runs it); a
+row-level button would have to mean "run the SAVED graph" — a different thing, silently — or
+"save the canvas and run it", which is a side effect a list row must not have. So the row
+offers **Open**, and the canvas owns running, as it does today.
+
 ### 4.3 What is retired, and what happens to the id
 Nothing is deleted. The **25** `REMOVED_VIEW_IDS` and **3** `VIEW_ALIASES` stay exactly as they
 are — they are the bookmark-compatibility layer and they work. V2 adds one alias
@@ -499,7 +536,7 @@ goes in the evidence document).
 | **V2-2** | the new shell behind a flag (`?v2=1`); the old shell still serves by default. **SHIPPED** — the AppShell, the Radix navigation, the Radix command palette, the Radix tab strip and the page/empty/loading/error primitives | low | drop the flag |
 | **V2-3a** | **Talk** — Chat (peek + full), Jarvis, Voice mode | medium — the busiest surface | flag off | **SHIPPED** — the Chat page, the docked peek, Jarvis and the Voice mode, on the V2 tokens and the V2 primitives (the Combobox, the Select, the ToggleGroup, the docked Dialog) |
 | **V2-3b** | **Observe** — Monitor, Runs, **Timeline** | medium — the live data path | flag off | **SHIPPED in two parts** — V2-3b moved the **Monitor row** (the Mission Control cockpit and the Live Stream, on the V2 tokens and primitives) and added the **Timeline** row; V2-3b2 moved the **Runs row** (a table) and gave every run an **address** (`#runs/<correlation_id>`) with its own page — the detail, the steer controls and the rollback (the `RunDetail.tsx` rewrite was its own slice — 878 lines, the largest single surface in this section) |
-| **V2-3c** | **Automate** — Workflows, Triggers, Autonomy | medium — 1,471-line, 1,462-line, 1,030-line and 833-line pages | flag off | **IN PROGRESS — six slices.** The legacy Automate section is ~5,960 lines, which is more than one reviewable PR; it is cut by surface, and the biggest risk rides last. **V2-3c-1 SHIPPED: the Schedules row is a table** (`components/v2/automate/schedules.tsx`) — the counts on the filter chips, the attention reasons in words, and the shared derivations moved up to `lib/schedules.ts` so the V2 layer can reach them without importing a feature. **V2-3c-2 SHIPPED: the Schedules form** (`components/v2/automate/schedule-form.tsx`) — one form on the V2 primitives (Radix `Dialog`, `Select`, `ToggleGroup`, `Field`), opened by the V2 table AND by the legacy console page, which is why the hand-rolled dialog is gone and the `ds.v2` ledger entry for the legacy page dropped. **V2-3c-3 SHIPPED: the Standing orders row is a table** (`components/v2/automate/standing.tsx`) with **one form** (`components/v2/automate/standing-form.tsx`) that the legacy console page opens too — the two legacy forms became one, the derivations moved up to `lib/standing.ts`, and the ledger entry for the legacy Standing page dropped with the hand-rolled modal. **V2-3c-4 SHIPPED: the Autonomy row is a table** (`components/v2/automate/autonomy.tsx`) above a **shared pulse console** (`components/v2/automate/pulse.tsx`) — three Radix dialogs for the disk watch, the command probe and quiet hours, real radio groups for the dial and the cadence, and the legacy console page renders THAT console, so the hand-rolled `role="dialog"` modal is gone from the tree and the ledger entry for the legacy Autonomy page dropped with it. The Workflows list is V2-3c-5 and the **React Flow canvas is V2-3c-6** — last, because it is the most interactive surface in the section |
+| **V2-3c** | **Automate** — Workflows, Triggers, Autonomy | medium — 1,471-line, 1,462-line, 1,030-line and 833-line pages | flag off | **IN PROGRESS — six slices.** The legacy Automate section is ~5,960 lines, which is more than one reviewable PR; it is cut by surface, and the biggest risk rides last. **V2-3c-1 SHIPPED: the Schedules row is a table** (`components/v2/automate/schedules.tsx`) — the counts on the filter chips, the attention reasons in words, and the shared derivations moved up to `lib/schedules.ts` so the V2 layer can reach them without importing a feature. **V2-3c-2 SHIPPED: the Schedules form** (`components/v2/automate/schedule-form.tsx`) — one form on the V2 primitives (Radix `Dialog`, `Select`, `ToggleGroup`, `Field`), opened by the V2 table AND by the legacy console page, which is why the hand-rolled dialog is gone and the `ds.v2` ledger entry for the legacy page dropped. **V2-3c-3 SHIPPED: the Standing orders row is a table** (`components/v2/automate/standing.tsx`) with **one form** (`components/v2/automate/standing-form.tsx`) that the legacy console page opens too — the two legacy forms became one, the derivations moved up to `lib/standing.ts`, and the ledger entry for the legacy Standing page dropped with the hand-rolled modal. **V2-3c-4 SHIPPED: the Autonomy row is a table** (`components/v2/automate/autonomy.tsx`) above a **shared pulse console** (`components/v2/automate/pulse.tsx`) — three Radix dialogs for the disk watch, the command probe and quiet hours, real radio groups for the dial and the cadence, and the legacy console page renders THAT console, so the hand-rolled `role="dialog"` modal is gone from the tree and the ledger entry for the legacy Autonomy page dropped with it. The Workflows list is **V2-3c-5** and the **React Flow canvas is V2-3c-6** — last, because it is the most interactive surface in the section. **V2-3c-5 SHIPPED: the Workflows LIST is a table** (`components/v2/automate/workflows.tsx`) — status, workflow, trigger, size, last run, actions — with the counts on the filter chips, the derivations moved up to `lib/workflows.ts`, and a **new address** `#workflows/<name>` (and `#workflows/_new` for the create flow) that both consoles read: the graph you were editing yesterday finally has a URL |
 | **V2-3d** | **Govern** — Approvals, Policy, Oversight | low | flag off |
 | **V2-3e** | **Fleet** — Agents·Roster (one row, two tabs), Skills, Capabilities, Sandbox | high — `Roster.tsx` is 1,462 L and is the largest surface | flag off |
 | **V2-3f** | **Knowledge** — Memory, World, Data, Thinking Partners | medium | flag off |

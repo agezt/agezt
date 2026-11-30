@@ -358,7 +358,7 @@ type _pin_Provider = Expect<
   >
 >;
 
-// @pin features/workflows/components/types.ts:Wf | WorkflowDraftResponseWorkflow | pinned=nodes,edges | own=
+// @pin lib/workflows.ts:Wf | WorkflowDraftResponseWorkflow | pinned=nodes,edges | own=
 type _pin_Wf = Expect<
   AllTrue<
     FieldsComparable<
@@ -368,7 +368,7 @@ type _pin_Wf = Expect<
   >
 >;
 
-// @pin features/workflows/components/types.ts:WfRun | WorkflowRunsResponseRunsItem | pinned=node_events | own=
+// @pin lib/workflows.ts:WfRun | WorkflowRunsResponseRunsItem | pinned=node_events | own=
 type _pin_WfRun = Expect<
   AllTrue<
     FieldsComparable<
@@ -378,7 +378,7 @@ type _pin_WfRun = Expect<
   >
 >;
 
-// @pin features/workflows/components/types.ts:WfTemplate | WorkflowTemplatesResponseTemplatesItem | pinned=workflow | own=
+// @pin lib/workflows.ts:WfTemplate | WorkflowTemplatesResponseTemplatesItem | pinned=workflow | own=
 type _pin_WfTemplate = Expect<
   AllTrue<
     FieldsComparable<
@@ -601,7 +601,7 @@ type _pin_ToolCall = Expect<
 // @own lib/schedules.ts:ScheduleTargetCounts | the browser's own counts, not a daemon row
 // @own features/voice/components/VoiceSetup.test.tsx:TestProvider | a test fixture for the browser's voice catalogue
 // @own features/voice/lib/voiceCatalog.ts:SpeechProvider | the browser's voice catalogue, not the daemon's model catalogue
-// @own features/workflows/components/types.ts:WorkflowChainKind | the browser's chain vocabulary, not the daemon's next_action row
+// @own lib/workflows.ts:WorkflowChainKind | the browser's chain vocabulary, not the daemon's next_action row
 // @own lib/agentdetail.ts:AgentOperationalTask | the browser's escalation task, not the daemon's tasklist row
 // @own lib/autonomy.ts:DoctorIncidentTreeOpsSummary | the browser's badge summary, not the daemon's next_action row
 // @own lib/chatStore.tsx:LearnedMem | the browser's learned-memory record, not a daemon row

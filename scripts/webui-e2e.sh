@@ -58,6 +58,21 @@ ok "seeded a schedule (catalog_sync)"
 "$AGT_BIN" standing add --name "e2e standing" --cron "0 8 * * *" >/dev/null 2>&1 || fail "agt standing add"
 ok "seeded a standing order (e2e standing)"
 
+# Seed a workflow so the Workflows row has a row to render (V2-3c-5). A
+# one-node graph with a cron trigger needs no roster agent, so it seeds on a
+# bare daemon — and the hourly interval never fires during the run.
+cat > "$TMP/e2e-workflow.json" <<'JSON'
+{
+  "name": "e2e-workflow",
+  "description": "seeded by the webui e2e harness",
+  "nodes": [
+    {"id": "start", "type": "trigger", "config": {"kind": "cron", "interval_sec": 3600}}
+  ]
+}
+JSON
+"$AGT_BIN" workflow save --file "$TMP/e2e-workflow.json" >/dev/null 2>&1 || fail "agt workflow save"
+ok "seeded a workflow (e2e-workflow)"
+
 # The daemon logs the Web UI URL with its one-time token in the query string.
 URL=$(grep -oE "http://127\.0\.0\.1:$PORT_WEB/\?token=[a-f0-9]+" "$AGEZT_HOME/daemon.log" | head -1)
 [ -n "$URL" ] || fail "could not find the Web UI URL in the daemon log"

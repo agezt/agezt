@@ -52,7 +52,9 @@ strip at the top of the page — the tabs are ordinary views with their own
 - **Observe** — Monitor (*Mission Control* · *Live Stream*), Timeline (*Timeline* —
   new in the V2 console, `?v2=1`), Runs (*Runs* — a table in the V2 console, with
   every run's own page at `#runs/<correlation_id>`).
-- **Automate** — Workflows, Triggers (*Schedules* — a table in the V2 console, with
+- **Automate** — Workflows (a table in the V2 console, with the filter counts on the
+  chips — and every workflow has an **address** of its own, `#workflows/<name>`), Triggers
+  (*Schedules* — a table in the V2 console, with
   the filter counts on the chips · *Standing orders* — also a table in the V2 console,
   with the counts on the chips and the order's life story under its row), Autonomy
   (the proactive heartbeat; its feed is a table in the V2 console too). The V2
@@ -120,6 +122,20 @@ surfaces cannot drift apart.
 **Cadence and dial persist across restart** (they're saved to the config store). Pause
 state, like other runtime state, resets when the daemon restarts. If the card shows "Pulse
 is disabled", set `AGEZT_PULSE` to enable the heartbeat.
+
+## Workflows
+
+The **Workflows** row lists the graphs the daemon runs. In the V2 console the list is a
+**table** — status, workflow, trigger, size, last run — with the counts on the filter chips
+(*all · draft · scheduled · reactive · on demand*), so "which one is armed?" and "which one
+failed last night?" are questions a column answers. The legacy console lists the same
+workflows as cards.
+
+Each workflow has an **address of its own**: `#workflows/<name>` opens its canvas, and
+`#workflows/_new` asks for the create flow. That means the graph you were editing yesterday
+has a URL — it can be bookmarked, shared and linked — and both consoles open the same graph
+from it. The **canvas** (the node graph, the node panel, the copilot, the run drawer) is
+still the legacy one for now; the V2 list hands off to it by address.
 
 ## Backup & restore
 

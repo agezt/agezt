@@ -48,6 +48,7 @@ import {
 import { agentSlugFromHash } from "@/lib/agentnav";
 import { incidentIdFromHash } from "@/lib/incidentnav";
 import { runIdFromHash } from "@/lib/runnav";
+import { workflowNameFromHash } from "@/lib/workflownav";
 
 type LazyView = LazyExoticComponent<ComponentType<any>>;
 type NavRender = ComponentType<any> | LazyView;
@@ -805,10 +806,15 @@ export const VIEW_ALIASES: Record<string, string> = {
 // thing the operator looks at, not a destination they navigate to, so it
 // resolves to the "runs" view and keeps the Runs row highlighted while the
 // run's own page is open.
+//
+// The `#workflows/<name>` route (V2-3c-5) is that shape once more: a WORKFLOW
+// is a thing the operator looks at, so the address resolves to the "workflows"
+// view and keeps the Workflows row highlighted while the canvas is open.
 export function viewFromHash(): string {
   if (agentSlugFromHash(location.hash)) return "agents";
   if (incidentIdFromHash(location.hash)) return "autonomy";
   if (runIdFromHash(location.hash)) return "runs";
+  if (workflowNameFromHash(location.hash)) return "workflows";
   const id = location.hash.replace(/^#\/?/, "").split("?")[0];
   if (NAV.some((n) => n.id === id)) return id;
   return VIEW_ALIASES[id] || "mission";

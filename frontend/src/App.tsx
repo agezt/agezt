@@ -22,6 +22,7 @@ import { focusRun } from "@/lib/runfocus";
 import { agentSlugFromHash, openAgent } from "@/lib/agentnav";
 import { incidentIdFromHash } from "@/lib/incidentnav";
 import { runIdFromHash, openRun } from "@/lib/runnav";
+import { workflowNameFromHash } from "@/lib/workflownav";
 import { goToView } from "@/lib/nav";
 import { exportAppearance, parseAppearanceJSON, applyAppearanceBundle } from "@/lib/appearance";
 import { parseConfigBundle, fetchConfigBundle, applyConfigBundle } from "@/lib/configbackup";
@@ -96,6 +97,12 @@ const StandingV2 = lazy(() =>
 const AutonomyV2 = lazy(() =>
   import("@/components/v2/automate/autonomy").then((m) => ({ default: m.AutonomyV2 })),
 );
+// The V2 Workflows row (V2-3c-5): the graphs as a TABLE. The canvas behind it
+// is still the legacy one (V2-3c-6) and is reached by ADDRESS, not by a
+// component-to-component call.
+const WorkflowsV2 = lazy(() =>
+  import("@/components/v2/automate/workflows").then((m) => ({ default: m.WorkflowsV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -146,6 +153,12 @@ export default function App() {
   // instead of the Runs table — the same shape as the agent and incident
   // detail routes above.
   const [runId, setRunId] = useState<string | null>(() => runIdFromHash(location.hash));
+  // The workflow currently addressed by `#workflows/<name>` (V2-3c-5), or null
+  // on a normal view. When set, the main area renders that workflow's canvas —
+  // the legacy one until V2-3c-6 replaces it — instead of the Workflows table.
+  const [workflowName, setWorkflowName] = useState<string | null>(() =>
+    workflowNameFromHash(location.hash),
+  );
   const { newChat } = useChat();
   const [paletteOpen, setPaletteOpen] = useState(false);
   // MiniChat is now a floating panel that opens on demand from the header,
@@ -352,6 +365,7 @@ export default function App() {
     setAgentSlug(null); // leaving any agent detail route for a normal nav view
     setIncidentId(null); // leaving any incident detail route for a normal nav view
     setRunId(null); // leaving the run's own page for a normal nav view
+    setWorkflowName(null); // leaving the workflow's canvas for a normal nav view
     // goToView is a no-op when the destination already matches the current
     // hash (and that includes the strip-`#` normalisation this branch used
     // to do inline) — so dropping the manual equality check is safe.
@@ -365,6 +379,7 @@ export default function App() {
       setAgentSlug(agentSlugFromHash(location.hash));
       setIncidentId(incidentIdFromHash(location.hash));
       setRunId(runIdFromHash(location.hash));
+      setWorkflowName(workflowNameFromHash(location.hash));
       setHashKey(location.hash);
     }
     window.addEventListener("hashchange", onHash);
@@ -616,9 +631,13 @@ export default function App() {
   // trigger fleet (V2-3c-1) with its create/edit form (V2-3c-2), the
   // Standing orders row is a TABLE of the durable wake rules with the same
   // one-form discipline (V2-3c-3), and the Autonomy row is a TABLE of the
-  // daemon's own diary above the shared pulse console (V2-3c-4). The
-  // remaining Automate view (Workflows) keeps its legacy implementation
-  // until its own slices.
+  // daemon's own diary above the shared pulse console (V2-3c-4).
+  //
+  // The Workflows row (V2-3c-5) is a TABLE of the graphs, and it hands off to
+  // the canvas through an ADDRESS (`#workflows/<name>`). While an address is
+  // live the V2 branch stands down and the LEGACY canvas renders — the canvas
+  // is V2-3c-6, and the legacy page reads the same address, so both consoles
+  // open the same graph.
   const v2AutomateView =
     v2 && active === "schedules" ? (
       <SchedulesV2 />
@@ -626,6 +645,8 @@ export default function App() {
       <StandingV2 />
     ) : v2 && active === "autonomy" ? (
       <AutonomyV2 />
+    ) : v2 && active === "workflows" && !workflowName ? (
+      <WorkflowsV2 />
     ) : null;
 
   // The view body — the shell owns the frame, the app owns the view. It is the

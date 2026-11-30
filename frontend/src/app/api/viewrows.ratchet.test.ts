@@ -33,7 +33,7 @@ const LEDGER: Record<string, string> = {
   "features/agents/components/agentdetail/capability.tsx": "WorkflowToolAccessSummary",
   "features/agents/components/agentdetail/lifecycle.tsx": "AgentLifecycleActionResultSummary",
   "features/agents/components/roster/removal.ts": "AgentRemovalDecisionSummary",
-  "features/workflows/components/types.ts": "WorkflowChainKind",
+  "lib/workflows.ts": "WorkflowChainKind",
   "lib/fleet.ts": "FleetAgentIdentityCardSummary",
   // A hook's OWN option bag: the provider id it forwards ALONGSIDE the
   // request, plus the toast and the refresh callback. It is not the daemon's
