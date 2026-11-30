@@ -598,7 +598,7 @@ type _pin_ToolCall = Expect<
 // @own features/agents/components/agentdetail/lifecycle.tsx:AgentRemovalCascade | the browser's boolean rollup of the daemon's impact row
 // @own features/agents/components/roster/removal.ts:AgentRemovalDecisionSummary | the browser's badge summary, not the daemon's next_action row
 // @own features/mcp/components/types.ts:CatalogEntry | the browser's MCP preset catalogue, not the daemon's server registry
-// @own features/schedules/lib/shared.ts:ScheduleTargetCounts | the browser's own counts, not a daemon row
+// @own lib/schedules.ts:ScheduleTargetCounts | the browser's own counts, not a daemon row
 // @own features/voice/components/VoiceSetup.test.tsx:TestProvider | a test fixture for the browser's voice catalogue
 // @own features/voice/lib/voiceCatalog.ts:SpeechProvider | the browser's voice catalogue, not the daemon's model catalogue
 // @own features/workflows/components/types.ts:WorkflowChainKind | the browser's chain vocabulary, not the daemon's next_action row

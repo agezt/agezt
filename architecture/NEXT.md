@@ -80,11 +80,35 @@
 > V2-4. See
 > [374-v2-3b2-…-evidence.md](374-v2-3b2-the-runs-table-and-the-run-s-own-address-evidence.md).
 >
-> **The next slice is V2-3c — Automate.** Workflows (a 1,537-line page), Triggers
-> (Schedules · Standing orders — a 1,514-line page) and Autonomy move to the V2
-> layer. The strangler rule is the same as everywhere else: the legacy surfaces
-> keep serving until the V2 ones are ready, and the legacy console is
-> byte-for-byte unchanged until then.
+> **V2-3c has started — Automate, and the section is cut into six slices.** The
+> legacy Automate section is ~5,960 lines (Workflows 1,471 · Schedules 1,462 ·
+> Standing 1,030 · Autonomy 833), which is more than one reviewable PR, so it
+> is cut **by surface** (**O9**): the Schedules list, the Schedules form,
+> Standing, Autonomy, the Workflows list, and the Workflows **canvas** — the
+> canvas rides last, because it is the most interactive surface in the section
+> and a canvas failure and a list failure are different failures.
+>
+> **V2-3c-1 has landed — the Schedules row is a table.** The legacy Schedules
+> view was a stack of **cards**, each carrying twelve badges of its own; the
+> V2 row is a **table** (status · schedule · cadence · target · next fire ·
+> last · actions) with the **counts on the filter chips** — "Attention 3" is
+> visible before the operator opens the bucket — and the attention reasons in
+> words. The shared derivations (the counts, the labels, the health
+> passports, the attention reasons) **moved up out of `features/`** into
+> `lib/schedules.ts`, because the V2 layer may not import a feature (R2): a V2
+> surface that reached back into `features/` for its arithmetic would not have
+> MOVED, it would only look like it had. There is now one copy of each
+> derivation, and the legacy view keeps using it, so the two surfaces cannot
+> drift apart. The wire types are narrowings of the generated daemon catalog
+> now, not hand-written copies of it. The create/edit **form is V2-3c-2** — a
+> form is not a field on a list.
+>
+> **The next slice is V2-3c-2 — the Schedules form.** The legacy 596-line form
+> (`NewScheduleForm`) with its hand-rolled `role="dialog"` modal, its
+> hand-rolled pickers and its four inputs and three textareas moves onto the
+> V2 primitives — the Radix `Dialog`, `Select`, `Combobox` and `Field` — and
+> the legacy `features/schedules/components/page.tsx` is deleted with it, which
+> is what pays the `ds.v2.test.ts` ledger entry for that file.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

@@ -163,7 +163,7 @@ if it stops matching the code, so do not hand-edit the counts above.
 | | Timeline | `timeline` (V2-only: `?v2=1`) |
 | | Runs | `runs` (the run's own page: `#runs/<correlation_id>`, V2-only) |
 | **Automate** | Workflows | `workflows` |
-| | Triggers | `schedules` · `standing` |
+| | Triggers | `schedules` (V2: a table, with the counts on the filter chips) · `standing` |
 | | Autonomy | `autonomy` |
 | **Govern** | Approvals | `approvals` |
 | | Policy | `policy` |

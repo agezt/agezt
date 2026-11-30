@@ -40,7 +40,7 @@ import {
   scheduleFrequencyIssue,
   scheduleSystemTaskPresetLabel,
   DUE_SOON_MS,
-} from "@/features/schedules/lib/shared";
+} from "@/lib/schedules";
 import { UIProvider } from "@/components/ui/feedback";
 import type { ReactNode } from "react";
 

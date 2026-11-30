@@ -80,6 +80,12 @@ const RunsV2 = lazy(() =>
 const RunDetailV2 = lazy(() =>
   import("@/components/v2/observe/run-detail").then((m) => ({ default: m.RunDetailV2 })),
 );
+// The V2 Schedules row (V2-3c-1): the trigger fleet as a TABLE. A lazy chunk,
+// for the same reason as the Runs row — the legacy console still serves the
+// old Schedules view.
+const SchedulesV2 = lazy(() =>
+  import("@/components/v2/automate/schedules").then((m) => ({ default: m.SchedulesV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -596,6 +602,12 @@ export default function App() {
   const v2RunView =
     v2 && active === "runs" ? (runId ? <RunDetailV2 runId={runId} /> : <RunsV2 />) : null;
 
+  // The V2 Automate surfaces (V2-3c). The Schedules row is a TABLE of the
+  // trigger fleet; the create/edit form lands in V2-3c-2, and the other
+  // Automate views (Standing, Autonomy, Workflows) keep their legacy
+  // implementations until their own slices migrate them.
+  const v2AutomateView = v2 && active === "schedules" ? <SchedulesV2 /> : null;
+
   // The view body — the shell owns the frame, the app owns the view. It is the
   // same element in both shells, so the `data-view-root` marker the e2e suite
   // asserts against means the same thing in either.
@@ -628,6 +640,8 @@ export default function App() {
           v2ObserveView
         ) : v2RunView ? (
           v2RunView
+        ) : v2AutomateView ? (
+          v2AutomateView
         ) : (
           <View />
         )}
