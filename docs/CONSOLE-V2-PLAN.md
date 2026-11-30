@@ -424,8 +424,39 @@ different slice:
 - the wake rule is still **not editable** in an edit. The V2 form shows it, read-only,
   and says so.
 
-### 4.3 What is retired, and what happens to the id
+**C9 — the Autonomy row becomes a table, and the pulse console is written ONCE.** The
+legacy Autonomy view was **833 lines** in one file, and it held two different things: the
+feed (a stack of glass **cards**, one per self-directed event, each with its own icon, its
+own badge and its own inline detail line) and the **pulse console** (the dial, the cadence,
+the observer set, the three forms — a disk watch, a command probe, quiet hours — and a
+hand-rolled `role="dialog"` modal around each form).
 
+A card per event is fine when there are three events a day. It stops being fine when a
+batch of sixteen skills is promoted at boot: the wall of identical cards buries the one
+singleton event the operator actually wanted. So the **Autonomy row becomes a table**
+(category · event · detail · when · lineage · actions), the counts move onto the **filter
+chips**, and the legacy **burst folding** is kept exactly — a run of identical consecutive
+events is one row with a ×N badge.
+
+The pulse console **MOVED** to `components/v2/automate/pulse.tsx`, written on the V2
+primitives: three Radix `Dialog`s for the forms, Radix `ToggleGroup`s for the dial and the
+cadence (real radiogroups, not rows of pressed buttons), and a `Field` for every input. The
+**legacy page renders that same console** — one implementation, two surfaces, the same
+discipline as C7 and C8 — so the hand-rolled modal is gone from the tree and the `ds.v2`
+ledger entry for the legacy Autonomy page dropped with it.
+
+The **derivations moved UP** into `lib/autonomy.ts` with the rest (R2): the category icons
+and tones, the counts, the dial's fallback, the cadence label, the quiet window, the
+observer verdicts. A tone is a **key**, not a colour — the legacy flat tokens and the V2
+semantic scale are two vocabularies for the same key, and a category that reads "warn" in
+one console must read "warn" in the other.
+
+What did **not** change: the daemon bodies and the endpoints, the clamps (a watch needs a
+path, a probe needs a name and a command, quiet hours need a window), the runtime-only
+nature of the cadence and the dial, and the fact that "Beat now" works even while the pulse
+is paused.
+
+### 4.3 What is retired, and what happens to the id
 Nothing is deleted. The **25** `REMOVED_VIEW_IDS` and **3** `VIEW_ALIASES` stay exactly as they
 are — they are the bookmark-compatibility layer and they work. V2 adds one alias
 (`voice` → `chat`) and changes **no** existing id.
@@ -468,7 +499,7 @@ goes in the evidence document).
 | **V2-2** | the new shell behind a flag (`?v2=1`); the old shell still serves by default. **SHIPPED** — the AppShell, the Radix navigation, the Radix command palette, the Radix tab strip and the page/empty/loading/error primitives | low | drop the flag |
 | **V2-3a** | **Talk** — Chat (peek + full), Jarvis, Voice mode | medium — the busiest surface | flag off | **SHIPPED** — the Chat page, the docked peek, Jarvis and the Voice mode, on the V2 tokens and the V2 primitives (the Combobox, the Select, the ToggleGroup, the docked Dialog) |
 | **V2-3b** | **Observe** — Monitor, Runs, **Timeline** | medium — the live data path | flag off | **SHIPPED in two parts** — V2-3b moved the **Monitor row** (the Mission Control cockpit and the Live Stream, on the V2 tokens and primitives) and added the **Timeline** row; V2-3b2 moved the **Runs row** (a table) and gave every run an **address** (`#runs/<correlation_id>`) with its own page — the detail, the steer controls and the rollback (the `RunDetail.tsx` rewrite was its own slice — 878 lines, the largest single surface in this section) |
-| **V2-3c** | **Automate** — Workflows, Triggers, Autonomy | medium — 1,471-line, 1,462-line, 1,030-line and 833-line pages | flag off | **IN PROGRESS — six slices.** The legacy Automate section is ~5,960 lines, which is more than one reviewable PR; it is cut by surface, and the biggest risk rides last. **V2-3c-1 SHIPPED: the Schedules row is a table** (`components/v2/automate/schedules.tsx`) — the counts on the filter chips, the attention reasons in words, and the shared derivations moved up to `lib/schedules.ts` so the V2 layer can reach them without importing a feature. **V2-3c-2 SHIPPED: the Schedules form** (`components/v2/automate/schedule-form.tsx`) — one form on the V2 primitives (Radix `Dialog`, `Select`, `ToggleGroup`, `Field`), opened by the V2 table AND by the legacy console page, which is why the hand-rolled dialog is gone and the `ds.v2` ledger entry for the legacy page dropped. **V2-3c-3 SHIPPED: the Standing orders row is a table** (`components/v2/automate/standing.tsx`) with **one form** (`components/v2/automate/standing-form.tsx`) that the legacy console page opens too — the two legacy forms became one, the derivations moved up to `lib/standing.ts`, and the ledger entry for the legacy Standing page dropped with the hand-rolled modal. Autonomy is V2-3c-4; the Workflows list is V2-3c-5 and the **React Flow canvas is V2-3c-6** — last, because it is the most interactive surface in the section |
+| **V2-3c** | **Automate** — Workflows, Triggers, Autonomy | medium — 1,471-line, 1,462-line, 1,030-line and 833-line pages | flag off | **IN PROGRESS — six slices.** The legacy Automate section is ~5,960 lines, which is more than one reviewable PR; it is cut by surface, and the biggest risk rides last. **V2-3c-1 SHIPPED: the Schedules row is a table** (`components/v2/automate/schedules.tsx`) — the counts on the filter chips, the attention reasons in words, and the shared derivations moved up to `lib/schedules.ts` so the V2 layer can reach them without importing a feature. **V2-3c-2 SHIPPED: the Schedules form** (`components/v2/automate/schedule-form.tsx`) — one form on the V2 primitives (Radix `Dialog`, `Select`, `ToggleGroup`, `Field`), opened by the V2 table AND by the legacy console page, which is why the hand-rolled dialog is gone and the `ds.v2` ledger entry for the legacy page dropped. **V2-3c-3 SHIPPED: the Standing orders row is a table** (`components/v2/automate/standing.tsx`) with **one form** (`components/v2/automate/standing-form.tsx`) that the legacy console page opens too — the two legacy forms became one, the derivations moved up to `lib/standing.ts`, and the ledger entry for the legacy Standing page dropped with the hand-rolled modal. **V2-3c-4 SHIPPED: the Autonomy row is a table** (`components/v2/automate/autonomy.tsx`) above a **shared pulse console** (`components/v2/automate/pulse.tsx`) — three Radix dialogs for the disk watch, the command probe and quiet hours, real radio groups for the dial and the cadence, and the legacy console page renders THAT console, so the hand-rolled `role="dialog"` modal is gone from the tree and the ledger entry for the legacy Autonomy page dropped with it. The Workflows list is V2-3c-5 and the **React Flow canvas is V2-3c-6** — last, because it is the most interactive surface in the section |
 | **V2-3d** | **Govern** — Approvals, Policy, Oversight | low | flag off |
 | **V2-3e** | **Fleet** — Agents·Roster (one row, two tabs), Skills, Capabilities, Sandbox | high — `Roster.tsx` is 1,462 L and is the largest surface | flag off |
 | **V2-3f** | **Knowledge** — Memory, World, Data, Thinking Partners | medium | flag off |

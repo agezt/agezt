@@ -164,7 +164,7 @@ if it stops matching the code, so do not hand-edit the counts above.
 | | Runs | `runs` (the run's own page: `#runs/<correlation_id>`, V2-only) |
 | **Automate** | Workflows | `workflows` |
 | | Triggers | `schedules` (V2: a table, with the counts on the filter chips, and one shared create/edit form) · `standing` (V2: a table too — status, order, wake rule, autonomy, runs as, attention — with the life story and the stored fields under one row expansion, and one shared create/edit form that the legacy console page opens too) |
-| | Autonomy | `autonomy` |
+| | Autonomy | `autonomy` (V2: the feed is a table — category, event, detail, when, lineage — with the counts on the filter chips and the bursts folded; the heartbeat console above it is written once and rendered by both consoles) |
 | **Govern** | Approvals | `approvals` |
 | | Policy | `policy` |
 | | Oversight | `overseer` · `council` |

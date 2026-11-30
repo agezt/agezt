@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  autonomyCategoryCounts,
+  autonomyCategoryMeta,
   autonomyEventMatches,
+  cadenceLabel,
   doctorIncidentPhase,
   doctorIncidentGroups,
   doctorIncidentLabel,
@@ -12,6 +15,12 @@ import {
   doctorIncidentTrees,
   groupConsecutive,
   groupDetail,
+  pulseCadenceSeconds,
+  pulseDial,
+  pulseDigestPending,
+  pulseObserverRemovable,
+  pulseQuietEnabled,
+  pulseQuietWindow,
   type AutonomyItem,
   filterDoctorAutonomy,
 } from "@/lib/autonomy";
@@ -404,5 +413,79 @@ describe("groupConsecutive", () => {
     expect(detail.startsWith("same, ")).toBe(true);
     expect(detail.endsWith("…")).toBe(true);
     expect(detail.length).toBeLessThanOrEqual(161);
+  });
+});
+
+describe("the shared pulse vocabulary", () => {
+  it("formats a cadence as a compact interval", () => {
+    expect(cadenceLabel(10)).toBe("10s");
+    expect(cadenceLabel(300)).toBe("5m");
+    expect(cadenceLabel(3600)).toBe("1h");
+  });
+
+  it("reads the dial the daemon reports, and falls back to balanced", () => {
+    expect(pulseDial({ dial: "chatty" })).toBe("chatty");
+    expect(pulseDial({ dial: "quiet" })).toBe("quiet");
+    // The daemon omits the dial when it is the default.
+    expect(pulseDial({})).toBe("balanced");
+    expect(pulseDial(null)).toBe("balanced");
+    // An unknown dial is the daemon's fallback, not a new one.
+    expect(pulseDial({ dial: "loud" })).toBe("balanced");
+  });
+
+  it("reads the cadence in seconds", () => {
+    expect(pulseCadenceSeconds({ cadence_ms: 30000 })).toBe(30);
+    expect(pulseCadenceSeconds({})).toBe(0);
+    expect(pulseCadenceSeconds(null)).toBe(0);
+  });
+
+  it("shows the quiet window the way the operator says it", () => {
+    expect(pulseQuietWindow({ quiet: { enabled: true, start: 22, end: 7 } })).toBe(
+      "22:00–07:00",
+    );
+    expect(pulseQuietWindow({ quiet: { enabled: true, start: 9, end: 17 } })).toBe(
+      "09:00–17:00",
+    );
+    expect(pulseQuietEnabled({ quiet: { enabled: true } })).toBe(true);
+    expect(pulseQuietEnabled({ quiet: { enabled: false } })).toBe(false);
+    expect(pulseQuietEnabled(null)).toBe(false);
+  });
+
+  it("counts the briefs the pulse is holding", () => {
+    expect(pulseDigestPending({ digest_pending: 3 })).toBe(3);
+    expect(pulseDigestPending({})).toBe(0);
+  });
+
+  it("only offers to remove the observers the daemon calls removable", () => {
+    const status = { removable: ["probe:ci"] };
+    expect(pulseObserverRemovable(status, "probe:ci")).toBe(true);
+    expect(pulseObserverRemovable(status, "self:health")).toBe(false);
+    expect(pulseObserverRemovable(null, "probe:ci")).toBe(false);
+  });
+});
+
+describe("the shared feed vocabulary", () => {
+  it("gives each category an icon and a tone, and a fallback for a new one", () => {
+    expect(autonomyCategoryMeta("doctor").tone).toBe("warn");
+    expect(autonomyCategoryMeta("assure").tone).toBe("good");
+    expect(autonomyCategoryMeta("pulse").tone).toBe("muted");
+    expect(autonomyCategoryMeta("brand-new").tone).toBe("muted");
+    expect(autonomyCategoryMeta("brand-new").icon).toBeTruthy();
+  });
+
+  it("counts the categories, busiest first, and ties by name", () => {
+    const counts = autonomyCategoryCounts([
+      { seq: 1, kind: "info", category: "skill", title: "a" },
+      { seq: 2, kind: "info", category: "skill", title: "b" },
+      { seq: 3, kind: "info", category: "pulse", title: "c" },
+      { seq: 4, kind: "info", category: "board", title: "d" },
+    ]);
+    expect(counts).toEqual([
+      { id: "skill", label: "skill", count: 2 },
+      { id: "board", label: "board", count: 1 },
+      { id: "pulse", label: "pulse", count: 1 },
+    ]);
+    expect(autonomyCategoryCounts([])).toEqual([]);
+    expect(autonomyCategoryCounts(null)).toEqual([]);
   });
 });
