@@ -50,7 +50,8 @@ strip at the top of the page — the tabs are ordinary views with their own
 
 - **Talk** — Jarvis (the presence surface), Chat, Voice.
 - **Observe** — Monitor (*Mission Control* · *Live Stream*), Timeline (*Timeline* —
-  new in the V2 console, `?v2=1`), Runs (*Runs* · *Activity* · *Replay*).
+  new in the V2 console, `?v2=1`), Runs (*Runs* — a table in the V2 console, with
+  every run's own page at `#runs/<correlation_id>`).
 - **Automate** — Workflows, Triggers (*Schedules* · *Standing orders*),
   Autonomy (the proactive heartbeat).
 - **Govern** — Approvals (grant/deny the agent's pending ask-class actions —
@@ -79,8 +80,10 @@ rows entirely rather than keep the misleading re-link; their legacy hashes still
 resolve to the closest live destination via `VIEW_ALIASES` in nav.tsx and the
 REMOVED_VIEW_IDS set documents what's been retired.
 
-Two views are not sidebar destinations: `#agent/<slug>` opens an agent's own
-page, `#incident/<id>` an incident's.
+Three views are not sidebar destinations: `#agent/<slug>` opens an agent's own
+page, `#incident/<id>` an incident's, and — in the V2 console — `#runs/<correlation_id>`
+opens a run's own page. Each is a *thing* the operator looks at, addressed under
+the row that owns it; none of them is a row of its own.
 
 ## Steering the proactive heartbeat — *Autonomy*
 

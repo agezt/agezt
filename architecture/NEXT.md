@@ -64,10 +64,27 @@
 > on Mission Control rather than on nothing. See
 > [373-v2-3b-…-evidence.md](373-v2-3b-observe-the-cockpit-the-live-stream-and-the-timeline-evidence.md).
 >
-> **The next slice is V2-3b2 — Observe, part two: the Runs row.** The Runs list
-> and its run detail (`components/RunDetail.tsx`, 878 lines — the largest single
-> surface in this section) move to the V2 layer. The Runs row still serves the
-> legacy console until then.
+> **V2-3b2 has landed too — Observe, part two: the Runs row.** The legacy Runs view
+> was a list of **expandable rows** — clicking a row opened the whole 878-line
+> detail *under* it, so the list stopped being a list, only one run was
+> inspectable at a time, and the detail had **no address** (it was a row state,
+> so it could not be bookmarked or shared). It is now a **table**
+> (`components/v2/observe/runs.tsx`) and every run has an address of its own:
+> `#runs/<correlation_id>` (`lib/runnav.ts`) opens the run's own page
+> (`components/v2/observe/run-detail.tsx`) — the summary, the phases, the tool
+> calls and their policy verdicts, the steer controls and the rollback, read
+> from the **journal** and folded with the live events. The address is a hash
+> **prefix**, not a view id — the Runs row keeps its single `runs` view, exactly
+> as `#agent/<slug>` and `#incident/<id>` sit under their rows — so the nav
+> surface count does not move (**O8**). The legacy Runs keeps serving until
+> V2-4. See
+> [374-v2-3b2-…-evidence.md](374-v2-3b2-the-runs-table-and-the-run-s-own-address-evidence.md).
+>
+> **The next slice is V2-3c — Automate.** Workflows (a 1,537-line page), Triggers
+> (Schedules · Standing orders — a 1,514-line page) and Autonomy move to the V2
+> layer. The strangler rule is the same as everywhere else: the legacy surfaces
+> keep serving until the V2 ones are ready, and the legacy console is
+> byte-for-byte unchanged until then.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

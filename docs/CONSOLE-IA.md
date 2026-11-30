@@ -161,7 +161,7 @@ if it stops matching the code, so do not hand-edit the counts above.
 | | Voice | `voice` |
 | **Observe** | Monitor | `mission` · `feed` |
 | | Timeline | `timeline` (V2-only: `?v2=1`) |
-| | Runs | `runs` |
+| | Runs | `runs` (the run's own page: `#runs/<correlation_id>`, V2-only) |
 | **Automate** | Workflows | `workflows` |
 | | Triggers | `schedules` · `standing` |
 | | Autonomy | `autonomy` |

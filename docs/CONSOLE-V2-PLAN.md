@@ -320,6 +320,30 @@ also called **"Agents"** — the section and a row inside it share a name, and t
 skills, capabilities and the sandbox — it is the fleet) and keeps the **row** as *Fleet* with tabs
 *Directory* · *Roster*. The `agents` view id does not change; only the label does.
 
+**C5 — a run gets an address, and the Runs row becomes a table.** The legacy Runs view is a list of
+**expandable rows**: clicking a row opens the entire run detail — 878 lines of it — *under* the row.
+That shape has three costs. The list stops being a list (a row that grows to 800 pixels loses the
+operator's place, and there is no "back to the list" except collapsing it again). Only one run is
+inspectable at a time, so comparing the run that failed with the run that worked means holding one
+of them in your head. And the detail has **no address**: it is a row state, so *"the run that failed
+at 14:02"* cannot be bookmarked, shared or linked from the Timeline.
+
+V2 splits it in two. The **Runs row becomes a table** — one row per run, with the columns an
+operator scans (status, intent, live phase, duration, when) — and the run's detail becomes **its own
+page**, addressed at `#runs/<correlation_id>`. The address is the console's own join key, the same one
+the daemon journals, the approvals carry and the Timeline groups by.
+
+The detail is a **page, not a row state**, so the list stays a list behind it and a colleague can be
+sent a link to the exact run that went sideways. The page reads the run's arc from the **journal**,
+not from the browser's event buffer (300 events — a window, not a history), and folds the live events
+on top, so a run that finished an hour ago still reads in full.
+
+**The nav surface count does not move.** `#runs/<id>` is a hash **prefix**, not a view id: the Runs
+row keeps its single `runs` view, exactly as an agent's identity page sits under the Agents row
+(`#agent/<slug>`) and an incident's under Autonomy (`#incident/<id>`). A run is a **thing** the
+operator looks at, not a destination they navigate to — so the ⌘K palette does not grow an entry that
+needs a run id to mean anything, and the sidebar does not grow a row per run.
+
 ### 4.3 What is retired, and what happens to the id
 
 Nothing is deleted. The **25** `REMOVED_VIEW_IDS` and **3** `VIEW_ALIASES` stay exactly as they
@@ -363,7 +387,7 @@ goes in the evidence document).
 | **V2-1** | the token scale + the primitive layer. **Additive only** — every new primitive is added beside the old one; 0 views change. **SHIPPED** (V2-1a: the contrast fix; V2-1b: the token scale + the primitive layer + gates G2/G3/G4) | none | delete the added files |
 | **V2-2** | the new shell behind a flag (`?v2=1`); the old shell still serves by default. **SHIPPED** — the AppShell, the Radix navigation, the Radix command palette, the Radix tab strip and the page/empty/loading/error primitives | low | drop the flag |
 | **V2-3a** | **Talk** — Chat (peek + full), Jarvis, Voice mode | medium — the busiest surface | flag off | **SHIPPED** — the Chat page, the docked peek, Jarvis and the Voice mode, on the V2 tokens and the V2 primitives (the Combobox, the Select, the ToggleGroup, the docked Dialog) |
-| **V2-3b** | **Observe** — Monitor, Runs, **Timeline** | medium — the live data path | flag off | **SHIPPED in two parts** — V2-3b moved the **Monitor row** (the Mission Control cockpit and the Live Stream, on the V2 tokens and primitives) and added the **Timeline** row; V2-3b2 moves the **Runs row** and its run detail (the `RunDetail.tsx` rewrite is its own slice — 878 lines, the largest single surface in this section) |
+| **V2-3b** | **Observe** — Monitor, Runs, **Timeline** | medium — the live data path | flag off | **SHIPPED in two parts** — V2-3b moved the **Monitor row** (the Mission Control cockpit and the Live Stream, on the V2 tokens and primitives) and added the **Timeline** row; V2-3b2 moved the **Runs row** (a table) and gave every run an **address** (`#runs/<correlation_id>`) with its own page — the detail, the steer controls and the rollback (the `RunDetail.tsx` rewrite was its own slice — 878 lines, the largest single surface in this section) |
 | **V2-3c** | **Automate** — Workflows, Triggers, Autonomy | medium — 1,537-line and 1,514-line pages | flag off |
 | **V2-3d** | **Govern** — Approvals, Policy, Oversight | low | flag off |
 | **V2-3e** | **Fleet** — Agents·Roster (one row, two tabs), Skills, Capabilities, Sandbox | high — `Roster.tsx` is 1,462 L and is the largest surface | flag off |
@@ -392,6 +416,7 @@ code. By then V2-3a..h will have shown what the new code costs and whether it ea
 | **O5** | Is the **`timeline` view id** a good permanent address, or should it be `activity`? (`activity` was retired in 2026-10-01 and is aliased to `runs`) | **DECIDED: `timeline`** — a fresh id for a fresh surface, so the retired `activity` keeps its meaning (it stays an alias for `runs`). The id is permanent, bookmarkable and deep-linkable from day one. | V2-3b ✅ |
 | **O6** | Do the **7 native `<select>`s** become Radix Select, or a `Field`-wrapped native select? | **DECIDED: Radix Select** — a native select cannot show a validation message next to it. `components/ui/v2/select.tsx` ships it; the 7 call sites migrate in V2-3 | V2-1 ✅ |
 | **O7** | Is the bundle still **committed to git**? | **yes** — `go:embed` needs it and CI proves it in sync. D7 is a cost, not a defect to fix | never (unless the deploy pipeline changes) |
+| **O8** | Is a run's detail a **new view id**, or a **hash prefix** under the Runs row? | **DECIDED: a hash prefix** — `#runs/<correlation_id>`, the same shape as `#agent/<slug>` and `#incident/<id>`. A run is a **thing** the operator looks at, not a destination they navigate to: the Runs row keeps one view (`runs`), the nav surface count does not move, and the ⌘K palette does not grow an entry that needs a run id to mean anything. The address space gains exactly one new shape — the runs row's own detail address | V2-3b2 ✅ |
 
 ---
 

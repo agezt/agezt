@@ -269,11 +269,27 @@ function RunHeader({
         {startedAt > 0 && ` · ${fmtTime(startedAt)}`}
       </span>
       {runId && (
+        // The run's own ADDRESS. The focus button below narrows the Timeline
+        // to this run; this link LEAVES the Timeline for the run's own page,
+        // where the whole arc, the tool calls and the steer controls are.
+        <a
+          href={`#runs/${encodeURIComponent(runId)}`}
+          title="Open this run's own page"
+          className={cn(
+            "ml-auto rounded-control border border-line-default px-row-gap py-field-gap text-[10px] transition-colors",
+            "text-ink-muted hover:text-ink-primary",
+            "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
+          )}
+        >
+          open run
+        </a>
+      )}
+      {runId && (
         <button
           type="button"
           onClick={onFocus}
           className={cn(
-            "ml-auto rounded-control border px-row-gap py-field-gap font-mono text-[10px] transition-colors",
+            "rounded-control border px-row-gap py-field-gap font-mono text-[10px] transition-colors",
             "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
             focused
               ? "border-accent bg-accent/10 text-accent"
