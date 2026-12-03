@@ -2,6 +2,12 @@
 // after Day 23 deleted @/views/Approvals. The page is the long-form version of
 // the header bell (M913) — same /api/approvals endpoint, same decide action,
 // but with filters and history rather than just a counter + dropdown.
+//
+// THE RULES MOVED (V2-3d-1). The label, the tool line, the history label, the
+// status filter and the queue reader itself now live in `lib/approvals.ts`,
+// and this page reads them from there — the same copy the V2 table and the V2
+// bell read. This page keeps its own card layout until V2-4 retires the legacy
+// console; what it no longer owns is a second implementation of the rules.
 
 import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, Check, History, ShieldAlert, ShieldCheck, X } from "lucide-react";
@@ -11,56 +17,63 @@ import { useUI } from "@/components/ui/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/app/utils";
-import { approvalLabel, type PendingApproval } from "@/components/ApprovalsBell";
-import type { ApprovalsLogResponseApprovalsItem } from "@/app/api/types.generated";
+import {
+  APPROVALS_POLL_MS,
+  approvalEventMatches,
+  approvalHistoryLabel,
+  approvalHistoryRows,
+  approvalLabel,
+  approvalToolLine,
+  useApprovalsQueue,
+  type ApprovalDecision,
+  type ApprovalHistoryRow,
+} from "@/lib/approvals";
 
-// ApprovalHistoryRow is one resolved approval, as /api/approvals_log answers it:
-// the row's `status` is the decision (granted, denied, timeout), and the row is
-// keyed by the approval's own id.
-type ApprovalHistoryRow = ApprovalsLogResponseApprovalsItem;
-
+// The history buckets this page offers. `pending` is not a history bucket — it
+// is the live queue above, and the chip says so.
 type Filter = "pending" | "granted" | "denied";
 
 export default function Approvals() {
   const { subscribe } = useEvents();
   const ui = useUI();
-  const [pending, setPending] = useState<PendingApproval[]>([]);
+  // The pending queue is read by the SHARED reader: the bell and this page
+  // cannot disagree about what is waiting.
+  const queue = useApprovalsQueue();
   const [history, setHistory] = useState<ApprovalHistoryRow[]>([]);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("pending");
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
-  const reload = useCallback(async () => {
-    setError(null);
+  const reloadHistory = useCallback(async () => {
     try {
-      const [d, log] = await Promise.all([getJSON("/api/approvals"), getJSON("/api/approvals_log")]);
-      setPending(d.pending || []);
+      const log = await getJSON("/api/approvals_log");
       setHistory(log.approvals || []);
+      setHistoryError(null);
     } catch (e) {
-      setError((e as Error).message);
+      setHistoryError((e as Error).message);
     }
   }, []);
 
   useEffect(() => {
-    void reload();
-    const id = setInterval(reload, 15_000);
+    void reloadHistory();
+    const id = setInterval(() => void reloadHistory(), APPROVALS_POLL_MS);
     return () => clearInterval(id);
-  }, [reload]);
+  }, [reloadHistory]);
 
   useEffect(
     () =>
       subscribe((e) => {
-        if ((e.kind || "").startsWith("approval.")) void reload();
+        if (approvalEventMatches(e)) void reloadHistory();
       }),
-    [subscribe, reload],
+    [subscribe, reloadHistory],
   );
 
-  async function decide(id: string, decision: "grant" | "deny") {
+  async function decide(id: string, decision: ApprovalDecision) {
     setBusy(id);
     try {
       await postAction("/api/decide", { id, decision });
       ui.toast(decision === "grant" ? "Granted" : "Denied", "success");
-      await reload();
+      await Promise.all([queue.reload(), reloadHistory()]);
     } catch (e) {
       ui.toast((e as Error).message, "error");
     } finally {
@@ -68,7 +81,9 @@ export default function Approvals() {
     }
   }
 
-  const historyFiltered = filter === "pending" ? [] : history.filter((h) => h.status === filter);
+  const pending = queue.pending;
+  const error = queue.error || historyError;
+  const historyFiltered = filter === "pending" ? [] : approvalHistoryRows(history, filter);
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4">
@@ -81,7 +96,14 @@ export default function Approvals() {
           human-in-the-loop queue — capabilities the policy refuses to auto-decide
         </p>
         <div className="ml-auto">
-          <Button size="sm" variant="ghost" onClick={() => void reload()}>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              void queue.reload();
+              void reloadHistory();
+            }}
+          >
             Reload
           </Button>
         </div>
@@ -97,12 +119,12 @@ export default function Approvals() {
           <Badge variant={pending.length > 0 ? "warn" : "default"}>{pending.length}</Badge>
         </h3>
         {pending.length === 0 ? (
-          // An unread queue is not an empty queue. When the fetch failed, `pending`
-          // is still [] — and saying "no agent is waiting on your eyes, the policy
-          // engine is auto-deciding" then is the most reassuring sentence on the
-          // screen and the least true one. This is the queue where a click grants
-          // or denies a real action, so a silent fetch failure must not read as an
-          // all-clear.
+          // An unread queue is not an empty queue. When the fetch failed,
+          // `pending` is still [] — and saying "no agent is waiting on your
+          // eyes, the policy engine is auto-deciding" then is the most
+          // reassuring sentence on the screen and the least true one. This is
+          // the queue where a click grants or denies a real action, so a silent
+          // fetch failure must not read as an all-clear.
           error ? (
             <p className="mt-2 text-sm text-muted">The queue could not be read. The count above is not a real zero.</p>
           ) : (
@@ -110,37 +132,40 @@ export default function Approvals() {
           )
         ) : (
           <ul className="mt-3 space-y-2">
-            {pending.map((a) => (
-              <li key={a.id} className="flex items-start gap-3 rounded-md border border-warn/30 bg-warn/5 px-3 py-2">
-                <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warn" />
-                <div className="min-w-0 flex-1">
-                  <div className="font-medium text-foreground/90">{approvalLabel(a)}</div>
-                  {a.tool_name && a.capability && a.tool_name !== a.capability && (
-                    <div className="mt-0.5 text-[11px] text-muted">tool: <span className="font-mono">{a.tool_name}</span></div>
-                  )}
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => a.id && decide(a.id, "deny")}
-                    disabled={!a.id || busy === a.id}
-                    aria-label="Deny"
-                  >
-                    <X className="size-3.5" /> Deny
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="accent"
-                    onClick={() => a.id && decide(a.id, "grant")}
-                    disabled={!a.id || busy === a.id}
-                    aria-label="Grant"
-                  >
-                    <Check className="size-3.5" /> Grant
-                  </Button>
-                </div>
-              </li>
-            ))}
+            {pending.map((a) => {
+              const tool = approvalToolLine(a);
+              return (
+                <li key={a.id} className="flex items-start gap-3 rounded-md border border-warn/30 bg-warn/5 px-3 py-2">
+                  <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warn" />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium text-foreground/90">{approvalLabel(a)}</div>
+                    {tool && (
+                      <div className="mt-0.5 text-[11px] text-muted">tool: <span className="font-mono">{tool}</span></div>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => a.id && decide(a.id, "deny")}
+                      disabled={!a.id || busy === a.id}
+                      aria-label="Deny"
+                    >
+                      <X className="size-3.5" /> Deny
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="accent"
+                      onClick={() => a.id && decide(a.id, "grant")}
+                      disabled={!a.id || busy === a.id}
+                      aria-label="Grant"
+                    >
+                      <Check className="size-3.5" /> Grant
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
@@ -183,7 +208,7 @@ export default function Approvals() {
                   <X className="size-3.5 shrink-0 text-bad" />
                 )}
                 <span className="min-w-0 flex-1 truncate text-foreground/90">
-                  {h.reason || h.capability || h.tool || "decision"}
+                  {approvalHistoryLabel(h)}
                 </span>
                 <span className="font-mono text-[10px] uppercase tracking-wide text-muted">{h.status}</span>
                 <ArrowRight className="size-3 text-muted" />

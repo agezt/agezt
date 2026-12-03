@@ -32,7 +32,9 @@ import { v2Enabled } from "@/lib/v2flag";
 // the subject of the test.
 vi.mock("@/components/ConnectionChip", () => ({ ConnectionChip: () => <span data-testid="connection" /> }));
 vi.mock("@/components/AlertBell", () => ({ AlertBell: () => <span data-testid="alert-bell" /> }));
-vi.mock("@/components/ApprovalsBell", () => ({ ApprovalsBell: () => <span data-testid="approvals-bell" /> }));
+vi.mock("@/components/v2/govern/approvals-bell", () => ({
+  ApprovalsBellV2: () => <span data-testid="approvals-bell" />,
+}));
 vi.mock("@/components/NotifyToggle", () => ({ NotifyToggle: () => <span data-testid="notify" /> }));
 vi.mock("@/components/ActivityChip", () => ({ ActivityChip: () => <span data-testid="activity" /> }));
 vi.mock("@/components/AdvancedToggle", () => ({ AdvancedToggle: () => <span data-testid="advanced" /> }));

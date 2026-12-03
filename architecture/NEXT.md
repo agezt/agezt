@@ -264,7 +264,70 @@
 > shape, the same refusals, and the same promise — the copilot's answer comes
 > back **unsaved**, and Save is what persists it.
 >
-> **The next slice is V2-3d — Govern.** Approvals, Policy and Oversight.
+> **V2-3d has started — Govern, and the section is cut into three slices.** The
+> legacy Govern section is **2,488** nonblank lines (Policy 777 · Council 545 ·
+> Overseer 533 · the council store 309 · Approvals 183 · ApprovalsBell 141),
+> which is more than one reviewable PR, so it is cut **by surface** (**O10**):
+> Approvals, Policy, Oversight. The three fail in three different ways —
+> Approvals is a *decision* surface (a wrong row grants a real action), Policy is
+> a *form* surface (an edict level or a deny rule written wrongly is a permission
+> written wrongly), and Oversight is *app state* (the council store is a live
+> store that the `payloadtypes` ratchet pins by path) — and a slice that carries
+> a decision and a store cannot be reviewed for either. The **bell rides with
+> Approvals**, not with the shell: it is the only approvals surface visible from
+> every view, so migrating the page and leaving the bell would leave the section
+> half-migrated.
+>
+> **V2-3d-1 has landed — the Approvals row is two TABLES, and the bell is written
+> once.** The legacy Approvals page was 183 lines of two card stacks, and it
+> showed **four** of the nineteen fields the daemon sends for a waiting request:
+> the capability, the tool, the reason and the id. It hid who asked, which run it
+> belonged to, what the action would change, which resources it touches, how it
+> could be undone, how confident the agent is in its own prediction, how
+> ambiguous the request was, the most plausible **costly** misreading, the
+> question the daemon wants answered, and the verbatim input the model passed to
+> the tool. That is the whole decision — and an operator asked to grant
+> `file.delete` on a capability name and a one-line reason is not deciding, they
+> are guessing.
+>
+> The row is now a TABLE (`components/v2/govern/approvals.tsx`) — request · who ·
+> run · effect · asked · expires · actions — with **one row expansion** carrying
+> the rest of the decision context, and a second table for what was already
+> decided. Two things the legacy history got wrong are fixed with it. The log is
+> **paged**: the daemon's default page is 20 rows
+> (`kernel/app/approvals/history.go`) and the legacy page asked for no limit and
+> ignored `next_cursor`, so *"no granted decisions on record"* could be true
+> while a hundred sat one page away. And a **timed-out** decision is **visible**:
+> the daemon journals `granted`, `denied` **and** `timeout`, and the legacy
+> filter had no timeout bucket — so a request nobody answered was invisible in
+> history and, when it did render, was drawn as a denial the operator never
+> made.
+>
+> The **bell** was a hand-positioned panel (`absolute right-0 z-50 mt-2 w-80`)
+> with its own outside-click listener, no `aria-haspopup`, no `aria-expanded`, no
+> Escape and no focus restore — one of the console's 32 hand-positioned
+> dropdowns. It is a Radix `Popover` now, and because it is a widget **both**
+> shells render (`components/AppNav.tsx` and `components/v2/shell.tsx`) it is
+> written **once** in `components/v2/govern/approvals-bell.tsx` and both shells
+> import it: a second bell would be a second implementation of the decision
+> rules. The old `components/ApprovalsBell.tsx` is deleted with the slice, and
+> `ds.v2.test.ts` holds the law — *exactly one approvals bell, and both shells
+> render it*.
+>
+> The derivations (`approvalLabel`, `approvalToolLine`, `approvalHistoryLabel`,
+> the status and effect tones, the bucket counts, the seconds→milliseconds clock)
+> and the queue reader itself (`useApprovalsQueue` — the 15 s poll plus the
+> `approval.*` refetch, which the page and the bell each carried a copy of)
+> moved **up** into `lib/approvals.ts`. They had to: the rules lived **in the
+> bell component**, so replacing the bell meant losing them and adding a V2 bell
+> meant **two** bells — and the legacy page reached into the bell for
+> `approvalLabel` and the `PendingApproval` type, a feature importing a shared
+> component for its vocabulary. Moving them up is what made one bell possible.
+> The wire types are **narrowings** of the generated daemon catalogue, so a
+> renamed daemon field is a compile error instead of a column that silently goes
+> blank.
+>
+> **The next slice is V2-3d-2 — Policy.**
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
