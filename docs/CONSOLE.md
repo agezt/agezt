@@ -64,7 +64,10 @@ strip at the top of the page — the tabs are ordinary views with their own
   schedule may be and for what a standing order may do. The same is true of the
   Autonomy **heartbeat console**: one component, rendered by both consoles.
 - **Govern** — Approvals (grant/deny the agent's pending ask-class actions —
-  human-in-the-loop), Policy, Oversight (*Overseer* · *Council*).
+  human-in-the-loop; in the V2 console it is **two tables** — what is waiting, with the
+  whole decision context under one row expansion, and what was already decided — and the
+  header bell is written once on a Radix Popover and rendered by both consoles),
+  Policy, Oversight (*Overseer* · *Council*).
 - **Agents** — Agents, Roster, Skills, Capabilities (*Marketplace* ·
   *Execution Profiles*), Sandbox.
 - **Knowledge** — Memory, World, Thinking Partners (*Research* · *Analyst* ·

@@ -105,6 +105,13 @@ const AutonomyV2 = lazy(() =>
 const WorkflowsV2 = lazy(() =>
   import("@/components/v2/automate/workflows").then((m) => ({ default: m.WorkflowsV2 })),
 );
+// The V2 Approvals row (V2-3d-1): the human-in-the-loop queue as a TABLE of
+// what is waiting plus one of what was already decided, with the decision
+// context the legacy cards never showed. A lazy chunk, for the same reason as
+// the Automate rows — the legacy console still serves its own Approvals page.
+const ApprovalsV2 = lazy(() =>
+  import("@/components/v2/govern/approvals").then((m) => ({ default: m.ApprovalsV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -643,6 +650,12 @@ export default function App() {
       <WorkflowsV2 />
     ) : null;
 
+  // The V2 Govern surfaces (V2-3d). The Approvals row is a TABLE of the
+  // requests waiting for a decision and one of the decisions already made
+  // (V2-3d-1). The Policy and Oversight rows keep their legacy implementations
+  // until their own slices; the approvals BELL is shared by both shells.
+  const v2GovernView = v2 && active === "approvals" ? <ApprovalsV2 /> : null;
+
   // The view body — the shell owns the frame, the app owns the view. It is the
   // same element in both shells, so the `data-view-root` marker the e2e suite
   // asserts against means the same thing in either.
@@ -677,6 +690,8 @@ export default function App() {
           v2RunView
         ) : v2AutomateView ? (
           v2AutomateView
+        ) : v2GovernView ? (
+          v2GovernView
         ) : (
           <View />
         )}

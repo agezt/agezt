@@ -284,15 +284,20 @@ describe("the V2 layers", () => {
     // focus management.
     //
     // The rule is per MIGRATED SURFACE, and it grows as surfaces migrate:
-    // the Talk surfaces (V2-3a), the Observe surfaces (V2-3b) and the
-    // Automate surfaces (V2-3c) are all written on the V2 primitives, so all
-    // of them are held to it.
+    // the Talk surfaces (V2-3a), the Observe surfaces (V2-3b), the
+    // Automate surfaces (V2-3c) and the Govern surfaces (V2-3d) are all
+    // written on the V2 primitives, so all of them are held to it.
     //
     // The command palette is not in scope: it is where the combobox pattern
     // was BORN, and the primitive in `components/ui/v2/combobox.tsx` was
     // extracted from it. It keeps its markup until it is refactored onto the
     // primitive it became.
-    const MIGRATED = ["components/v2/talk/", "components/v2/observe/", "components/v2/automate/"];
+    const MIGRATED = [
+      "components/v2/talk/",
+      "components/v2/observe/",
+      "components/v2/automate/",
+      "components/v2/govern/",
+    ];
     const offenders: string[] = [];
     for (const path of walkV2()) {
       const r = rel(path);
@@ -338,5 +343,29 @@ describe("the V2 layers", () => {
       panel!,
       `the dialog panel (z-${panel}) must not sit under its own overlay (z-${overlay})`,
     ).toBeGreaterThanOrEqual(overlay!);
+  });
+});
+
+describe("one implementation, two shells", () => {
+  it("has exactly one approvals bell, and both shells render it", () => {
+    // The bell is a widget BOTH shells render, so it is written ONCE (V2-3d-1).
+    // A second bell would be a second implementation of the decision rules —
+    // and the hand-positioned panel it replaced would come back with it.
+    const bell = "components/v2/govern/approvals-bell";
+
+    const implementations = FILES.filter((p) => /approvals-bell\.tsx$/.test(p)).map(rel);
+    expect(implementations, `the bell must exist exactly once, at ${bell}.tsx`).toEqual([
+      `${bell}.tsx`,
+    ]);
+
+    const importers = FILES.filter((p) =>
+      new RegExp(`from "@/${bell}"`).test(readFileSync(p, "utf8")),
+    )
+      .map(rel)
+      .sort();
+    expect(importers, "the legacy header and the V2 shell must render the SAME bell").toEqual([
+      "components/AppNav.tsx",
+      "components/v2/shell.tsx",
+    ]);
   });
 });

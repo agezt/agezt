@@ -12,7 +12,10 @@ import { cn } from "@/app/utils";
 import { postAction, type WritePath, type NativeWritePath } from "@/app/api";
 import { ConnectionChip } from "@/components/ConnectionChip";
 import { AlertBell } from "@/components/AlertBell";
-import { ApprovalsBell } from "@/components/ApprovalsBell";
+// The approvals bell is ONE implementation for both shells (V2-3d-1): the V2
+// widget renders in the legacy header too, so the decision rules and the queue
+// reader cannot drift between the two consoles.
+import { ApprovalsBellV2 } from "@/components/v2/govern/approvals-bell";
 import { NotifyToggle } from "@/components/NotifyToggle";
 import { ActivityChip } from "@/components/ActivityChip";
 import { useUI, type ConfirmOptions } from "@/components/ui/feedback";
@@ -331,7 +334,7 @@ export function Header({
           <span className="hidden sm:inline">Chat</span>
         </button>
         <NotifyToggle />
-        <ApprovalsBell />
+        <ApprovalsBellV2 />
         <AlertBell />
         <button
           onClick={onOpenPalette}

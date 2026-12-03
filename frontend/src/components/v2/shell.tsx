@@ -36,7 +36,9 @@ import { cn } from "@/app/utils";
 import { postAction, type WritePath, type NativeWritePath } from "@/app/api";
 import { ConnectionChip } from "@/components/ConnectionChip";
 import { AlertBell } from "@/components/AlertBell";
-import { ApprovalsBell } from "@/components/ApprovalsBell";
+// The approvals bell MIGRATED (V2-3d-1): it is a Radix Popover on the V2 tokens
+// now, and the legacy shell renders the same widget.
+import { ApprovalsBellV2 } from "@/components/v2/govern/approvals-bell";
 import { NotifyToggle } from "@/components/NotifyToggle";
 import { ActivityChip } from "@/components/ActivityChip";
 import { AdvancedToggle } from "@/components/AdvancedToggle";
@@ -321,7 +323,7 @@ function ShellHeader({
           <span className="hidden sm:inline">Chat</span>
         </button>
         <NotifyToggle />
-        <ApprovalsBell />
+        <ApprovalsBellV2 />
         <AlertBell />
         <button type="button" onClick={onOpenPalette} className={cn(chip, "hidden sm:inline-flex")} title="Command palette">
           <Search className="size-3.5" />

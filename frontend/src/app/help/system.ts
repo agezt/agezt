@@ -375,14 +375,16 @@ export const System: Record<string, HelpTopic> = {
       {
         heading: "Pending",
         items: [
-          { term: "Each row", desc: "Capability name + the agent's reason for asking. Click Grant to allow once or Deny to refuse. Decisions are immediate — the agent resumes on the next tick." },
-          { term: "Live updates", desc: "New requests appear here without a refresh; the daemon publishes approval.* events the page subscribes to. The header bell and the page count stay in lock-step." },
+          { term: "Each row", desc: "Capability name + the agent's reason for asking. Click Grant to allow once or Deny to refuse. Decisions are immediate — the agent resumes on the next tick. In the V2 console the queue is a table (request · who · run · effect · asked · expires · actions) and the Details button opens the rest of what the daemon sent: the question it wants answered, how confident the agent is, how ambiguous the request was, the most plausible costly misreading, what the action would change, what it touches, how it could be undone, and the exact input the model passed to the tool." },
+          { term: "Live updates", desc: "New requests appear here without a refresh; the daemon publishes approval.* events the page subscribes to. The header bell and the page count stay in lock-step — they read the same queue." },
+          { term: "The bell", desc: "One widget, rendered by both consoles: a real popover with aria-haspopup, aria-expanded and Escape, and it opens even when nothing is waiting — so it answers \"is anything waiting on me?\" without leaving the page you were reading." },
         ],
       },
       {
         heading: "History",
         items: [
-          { term: "Granted / Denied", desc: "Filter chips toggle between granted and denied decisions. The list is read-only — once decided, the row stays for audit but the daemon won't re-ask the same question." },
+          { term: "Granted / Denied / Timed out", desc: "The V2 console has a chip per verdict and counts each before you open it. A request nobody answered before its deadline is its own verdict — the daemon auto-denies it, and it is not a refusal you made. The legacy console offers granted and denied only." },
+          { term: "Paging", desc: "The V2 table reads the log a page at a time (50 rows) and offers \"Load older decisions\"; the daemon's own default page is 20 rows, so a quiet history can still be long." },
           { term: "Empty state", desc: "On a fresh install the history is empty until at least one decision is made. That's normal — the policy engine only escalates when it's uncertain." },
         ],
       },
