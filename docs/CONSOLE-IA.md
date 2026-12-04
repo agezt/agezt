@@ -166,7 +166,7 @@ if it stops matching the code, so do not hand-edit the counts above.
 | | Triggers | `schedules` (V2: a table, with the counts on the filter chips, and one shared create/edit form) · `standing` (V2: a table too — status, order, wake rule, autonomy, runs as, attention — with the life story and the stored fields under one row expansion, and one shared create/edit form that the legacy console page opens too) |
 | | Autonomy | `autonomy` (V2: the feed is a table — category, event, detail, when, lineage — with the counts on the filter chips and the bursts folded; the heartbeat console above it is written once and rendered by both consoles) |
 | **Govern** | Approvals | `approvals` (V2: two tables — what is waiting, with the whole decision context under one row expansion, and what was already decided, paged, with a timed-out verdict of its own; the header bell is written once on a Radix Popover and rendered by both consoles) |
-| | Policy | `policy` |
+| | Policy | `policy` (V2: a posture sentence plus the capabilities that break it, a hard-deny table that says why a rule it may not remove has no button, and a paged decision log whose rows open the run they came from; the five forms — ask mode, trust level, a new deny rule, a dry-run decision and the redaction probe — are written once on Radix dialogs and opened by both consoles) |
 | | Oversight | `overseer` · `council` |
 | **Agents** | Agents | `agents` |
 | | Roster | `roster` |

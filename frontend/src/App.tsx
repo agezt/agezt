@@ -112,6 +112,13 @@ const WorkflowsV2 = lazy(() =>
 const ApprovalsV2 = lazy(() =>
   import("@/components/v2/govern/approvals").then((m) => ({ default: m.ApprovalsV2 })),
 );
+// The V2 Policy row (V2-3d-2): the trust ladder as a posture sentence plus the
+// exceptions that break it, the hard-deny floor as a table that says why a rule
+// cannot be removed, and the decision log as a paged table whose rows open the
+// run they came from. A lazy chunk for the same reason as the rows above.
+const PolicyV2 = lazy(() =>
+  import("@/components/v2/govern/policy").then((m) => ({ default: m.PolicyV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -652,9 +659,15 @@ export default function App() {
 
   // The V2 Govern surfaces (V2-3d). The Approvals row is a TABLE of the
   // requests waiting for a decision and one of the decisions already made
-  // (V2-3d-1). The Policy and Oversight rows keep their legacy implementations
-  // until their own slices; the approvals BELL is shared by both shells.
-  const v2GovernView = v2 && active === "approvals" ? <ApprovalsV2 /> : null;
+  // (V2-3d-1); the Policy row is the trust ladder, the hard-deny floor and the
+  // decision log (V2-3d-2). The Oversight row keeps its legacy implementation
+  // until its own slice; the approvals BELL is shared by both shells.
+  const v2GovernView =
+    v2 && active === "approvals" ? (
+      <ApprovalsV2 />
+    ) : v2 && active === "policy" ? (
+      <PolicyV2 />
+    ) : null;
 
   // The view body — the shell owns the frame, the app owns the view. It is the
   // same element in both shells, so the `data-view-root` marker the e2e suite
