@@ -266,10 +266,23 @@ function walkLayer(dir: string): string[] {
  * The same rule as the primitive gate: a file that MENTIONS a colour in prose
  * has not put a colour in the code, and a gate that counts prose is a gate
  * that rots the first time someone writes a comment about `bg-panel`.
+ *
+ * And the same blind spot, closed the same way: string literals are matched
+ * FIRST, so a `/*` inside a string — a URL glob, a route family written with a
+ * trailing star — no longer opens a block comment that blanks the code up to
+ * the next block-comment terminator. A raw `#hex` or a legacy flat colour in
+ * such a region was invisible to the two rules below. The fix changes no
+ * count in any file.
  */
+const STRIP =
+  /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|(^|[^:])\/\/.*$/gm;
+
 function codeOnly(src: string): string {
-  const noBlocks = src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
-  return noBlocks.replace(/(^|[^:])\/\/.*$/gm, "$1");
+  return src.replace(STRIP, (m: string, str: string | undefined, pre: string | undefined) => {
+    if (str) return m; // a string literal, whole — a `/*` inside it is text
+    if (m.startsWith("/*")) return m.replace(/[^\n]/g, " ");
+    return pre ?? ""; // a line comment
+  });
 }
 
 describe("the V2 token scale", () => {

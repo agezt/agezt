@@ -67,7 +67,13 @@ strip at the top of the page — the tabs are ordinary views with their own
   human-in-the-loop; in the V2 console it is **two tables** — what is waiting, with the
   whole decision context under one row expansion, and what was already decided — and the
   header bell is written once on a Radix Popover and rendered by both consoles),
-  Policy, Oversight (*Overseer* · *Council*).
+  Policy (the capability control center — in the V2 console it opens with a
+  **posture sentence** naming the level most capabilities sit at and the ones that
+  break it, the hard-deny list is a **table** that says why a rule it may not
+  remove has no button instead of drawing a silent gap, and the decision log is
+  **paged** on the daemon's cursor with every row opening the run it came from;
+  its five forms are written once on Radix dialogs and opened by both consoles),
+  Oversight (*Overseer* · *Council*).
 - **Agents** — Agents, Roster, Skills, Capabilities (*Marketplace* ·
   *Execution Profiles*), Sandbox.
 - **Knowledge** — Memory, World, Thinking Partners (*Research* · *Analyst* ·

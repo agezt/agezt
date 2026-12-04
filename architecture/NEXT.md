@@ -327,7 +327,87 @@
 > renamed daemon field is a compile error instead of a column that silently goes
 > blank.
 >
-> **The next slice is V2-3d-2 — Policy.**
+> **V2-3d-2 has landed — the Policy row leads with a POSTURE, and the five forms are
+> written once.** The legacy Policy page was 766 nonblank lines (777 with its shim)
+> and it owned the trust ladder, the ask mode, the hard-deny list, the decision
+> verdict, the redaction verdict and the decision log in **one** component — exactly
+> the shape the V2 layer cannot migrate, because the V2 layer may not import a
+> feature at all (R2). A V2 policy surface could not have reused a single one of
+> those rules, so they moved **up** first, into `lib/policy.ts`.
+>
+> Three things were wrong rather than merely ugly. A deny rule the console **may
+> not** remove — the daemon ships rules as the safety floor and only `runtime<N>`
+> rules are removable — drew a **silent gap** where a control should be and said
+> nothing about why. The decision log asked `/api/policy_log` for 40 rows and
+> **ignored `next_cursor`**, so a busy daemon's history simply ended. And every row
+> carried a `correlation_id` and **no way to use it**: a decision is one run, and
+> the row could not open it.
+>
+> So the row opens with a **posture sentence** — `policyPosture` computes the
+> dominant level, the exceptions that break it and the folded majority in **one**
+> function, so the sentence and the rows under it cannot disagree — over a table of
+> the exceptions and a fold of the majority; the hard-deny list is a **table** whose
+> cell says `shipped by the daemon` where the button is missing; and the log is
+> **paged** on the daemon's cursor with every row opening its run.
+>
+> The five forms were five modals behind one hand-rolled `PolicyModal` — a div with
+> `role="dialog"`, its own Escape listener and its own backdrop click, the file's
+> whole entry on the `ds.v2` ledger. They are written **once** in
+> `components/v2/govern/policy-dialogs.tsx` on Radix `Dialog` and opened by **both**
+> the V2 surface and the legacy page, so the legacy page no longer hand-rolls a
+> dialog and its ledger entry dropped with the slice. The legacy page is 766 → 453
+> nonblank lines, and its own 13 tests pass without an edit.
+>
+> One rule changed **on purpose**: an ask mode the console does not know reads
+> **neutral**, never green, and an unread one says `unknown`. The legacy page called
+> an unrecognised mode "good", so a policy the console had not read yet looked like
+> an autonomous one.
+>
+> The proof: 45 mutations, all caught with the expected assertion, run twice with
+> the two runs agreeing line for line; the residue scan clean before and after.
+> Three mutations escaped on the way, and **each escape was a different kind of
+> thing** — a real gap in the tests (the redaction probe's own catch block, now
+> asserted), an **equivalent mutant** (the dry-run form's effect repairs the
+> initialiser the mutation blanked, so no test could have caught it; the mutation
+> was redesigned, and the repair became a mutation of its own), and a defect in a
+> **gate**.
+>
+> That last one is the finding. `ds.v2.test.ts` and `tokens.v2.test.ts` both count
+> through a comment stripper that blanked block comments with a plain
+> `\/\*[\s\S]*?\*\/` — so a `/*` **inside a string**, a URL glob such as
+> `/api/edict/*`, opened a block comment that ran to the next terminator and
+> blanked the code in between. In `policy.tsx` that was lines 25–95, the whole
+> import block among them, and a hand-rolled `role="listbox"` added there was
+> invisible to the gate that exists to stop it. Twelve files still carry such a
+> region (`Roster.tsx` 112 lines · `lib/markdown.ts` 30 · `skills/page.tsx` 26 ·
+> `observe/timeline.tsx` 11 …). String literals are now matched **first, in the same
+> pass**. The blast radius was measured before the fix, not after: over **311**
+> source files the new stripper differs in **13**, and **no gate count changes
+> anywhere** — no ledger moved. The mutation that found it is caught by the same
+> test after the fix.
+>
+> The bundle: dist 2,803,671 B → 2,820,938 B (+0.62 %), files 135 → 138, and the
+> rebuild is **byte-identical** to the committed tree. The legacy `Policy` chunk
+> lost **10,160 B** — half its size — because the rules and the forms moved out of
+> it; the shared `policy-dialogs` chunk (12,537 B) is a dependency of **both** the
+> legacy chunk and the V2 one, which is the bundle-level statement of *one
+> implementation, two surfaces*.
+>
+> **And then CI was red, on two gates the local list did not contain.**
+> `tools/openapi` reads every quoted path in every frontend source file — comments
+> included — and refuses one the console does not answer; three files named the URL
+> glob `/api/edict/*` in a comment. `gitleaks` refused the e2e's redaction fixture —
+> an `api_key` assignment whose value was a sixteen-character `sk-` key — and that
+> fixture was wrong twice over, because the daemon's own `openai/anthropic-key`
+> rule wants twenty characters after the dash and this had sixteen, so the probe
+> had been answering `no match` while the test accepted it as a pass. The fixture
+> is now a bare twenty-six-character key, the test demands `would redact`, and the
+> branch was **rewritten rather than exempted**: a follow-up commit cannot clear a
+> finding that scans the whole history, and an allowlist entry would have been a
+> permanent hole in a gate whose stated purpose is to stay at zero. Both gates are
+> in the local list now — a subset of CI's gates is not a gate list.
+>
+> **The next slice is V2-3d-3 — Oversight.**
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

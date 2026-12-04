@@ -409,20 +409,20 @@ export const System: Record<string, HelpTopic> = {
         heading: "Trust & gating",
         items: [
           {
-            term: "Trust-level bar",
-            desc: "The distribution of capabilities across L0–L4, color-coded from red (blocked) to green (trusted).",
+            term: "Posture",
+            desc: "One sentence says what the ladder looks like — how many capabilities sit outside the dominant level, and what that level is — followed by a bar of the L0–L4 distribution. In the V2 console the exceptions are the table you read; the uniform majority folds behind \"N more at L4 · allow\" until you ask for it.",
           },
           {
-            term: "Capability grid",
-            desc: "A dropdown per capability to move it between levels live.",
+            term: "Trust level",
+            desc: "Each capability carries one of L0 (deny) · L1 (ask) · L2 (ask-first) · L3 (ask-scoped) · L4 (allow). Change opens a radiogroup of the five levels; the change is live at runtime. The legacy console shows the same ladder as a grid of chips.",
           },
           {
             term: "Ask mode",
-            desc: "Global allow / prompt / deny behavior for capabilities that gate on asking.",
+            desc: "Global allow / prompt / deny behavior for capabilities that gate on asking. An ask mode the console does not recognise is shown neutral, never as \"autonomous\" — and until the first read lands the chip says \"unknown\".",
           },
           {
             term: "Hard-deny rules",
-            desc: "Substring rules that block matching inputs outright. Add new ones with an optional scope; only runtime-added rules are removable from the UI.",
+            desc: "Substring rules that block matching inputs outright. Add new ones with an optional scope; only rules added from this console (named runtime[N]) are removable, and the V2 table says \"shipped by the daemon\" in the cell where a rule it may not remove would have its button.",
           },
         ],
       },
@@ -431,21 +431,22 @@ export const System: Record<string, HelpTopic> = {
         items: [
           {
             term: "Policy test",
-            desc: "Dry-run a decision for a capability + input and see the verdict — read-only, nothing is mutated.",
+            desc: "Dry-run a decision for a capability + input and see the verdict — read-only, nothing is mutated. The verdict is DENY · hard, DENY, ASK (the call would pause for your approval) or ALLOW.",
           },
           {
             term: "Redaction check",
-            desc: "Paste text and see what the secret redactor would scrub.",
+            desc: "Paste text and see what the secret redactor would scrub. The probe text rides the request body, never a URL, and the answer is only the redacted form and the category names — never the matched secret.",
           },
           {
             term: "Decision log",
-            desc: "Recent policy decisions with the overall denial rate.",
+            desc: "Recent policy decisions with the overall denial rate. The V2 table pages on the daemon's cursor and each row opens the run it came from; the legacy console shows the same log behind a \"decision log\" toggle.",
           },
         ],
       },
     ],
     tips: [
       "Approvals is where \"ask\" verdicts land — this page decides what gets asked in the first place.",
+      "Adding a deny rule only ever tightens policy; removing one loosens it, which is why only the rules you added can be removed.",
     ],
     related: [
       { id: "approvals", label: "Approvals" },

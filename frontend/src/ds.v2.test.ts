@@ -78,7 +78,6 @@ const LEDGER: Record<string, number> = {
   "features/market/components/page.tsx": 1,
   "features/mcp/components/page.tsx": 1,
   "features/memory/components/page.tsx": 1,
-  "features/policy/components/page.tsx": 1,
   "features/skills/components/page.tsx": 1,
   "features/world/components/page.tsx": 1,
 };
@@ -127,10 +126,28 @@ function rel(path: string): string {
  * meaningful, and line comments are dropped from the `//` to the end of the
  * line. A `//` preceded by `:` is kept, because that is a URL inside a
  * string, not a comment.
+ *
+ * STRING LITERALS ARE MATCHED FIRST, IN THE SAME PASS. Without that, a `/*`
+ * that sits inside a string — a URL glob, a route family written with a
+ * trailing star — opened a block comment that ran to the next block-comment
+ * terminator and blanked the code in between. One V2 surface carried exactly
+ * that in its header comment, and every `count()`-based rule below was blind
+ * to the region it erased, the whole import block among them: the mutation
+ * harness added a hand-rolled `role="listbox"` inside it and the
+ * interactive-role gate did not see it. (The header has since named the real
+ * routes instead — `tools/openapi` holds that no frontend file may write down
+ * a path the console does not answer, and a glob is not one — so the region is
+ * gone from that file; thirteen files carried one, and they still do.)
  */
+const STRIP =
+  /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|(^|[^:])\/\/.*$/gm;
+
 function codeOnly(src: string): string {
-  const noBlocks = src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
-  return noBlocks.replace(/(^|[^:])\/\/.*$/gm, "$1");
+  return src.replace(STRIP, (m: string, str: string | undefined, pre: string | undefined) => {
+    if (str) return m; // a string literal, whole — a `/*` inside it is text
+    if (m.startsWith("/*")) return m.replace(/[^\n]/g, " ");
+    return pre ?? ""; // a line comment
+  });
 }
 
 /** The occurrences of a pattern in a file's code. */
