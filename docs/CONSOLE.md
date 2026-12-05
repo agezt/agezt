@@ -73,7 +73,13 @@ strip at the top of the page — the tabs are ordinary views with their own
   remove has no button instead of drawing a silent gap, and the decision log is
   **paged** on the daemon's cursor with every row opening the run it came from;
   its five forms are written once on Radix dialogs and opened by both consoles),
-  Oversight (*Overseer* · *Council*).
+  Oversight (*Overseer* — in the V2 console it is four **tables**: who is asking
+  for help and how long they have waited, what is running right now, who is on the
+  roster with the quick actions this console offers, and what just happened; the
+  graveyard is counted **beside** the live roster instead of inside it, a retired
+  agent carries the daemon's own reason, a control this console will not offer says
+  why instead of drawing a silent gap, and a read that failed says so instead of
+  rendering an empty list · *Council*).
 - **Agents** — Agents, Roster, Skills, Capabilities (*Marketplace* ·
   *Execution Profiles*), Sandbox.
 - **Knowledge** — Memory, World, Thinking Partners (*Research* · *Analyst* ·

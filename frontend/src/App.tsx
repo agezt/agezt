@@ -119,6 +119,14 @@ const ApprovalsV2 = lazy(() =>
 const PolicyV2 = lazy(() =>
   import("@/components/v2/govern/policy").then((m) => ({ default: m.PolicyV2 })),
 );
+// The V2 Overseer row (V2-3d-3): the supervisory dashboard as tables — what is
+// running, who is asking for help, and the roster with the quick actions the
+// legacy page buried in a fold. A lazy chunk for the same reason as the rows
+// above. The Council half of the Oversight row keeps its legacy implementation
+// until V2-3d-4.
+const OverseerV2 = lazy(() =>
+  import("@/components/v2/govern/oversight").then((m) => ({ default: m.OverseerV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -660,13 +668,17 @@ export default function App() {
   // The V2 Govern surfaces (V2-3d). The Approvals row is a TABLE of the
   // requests waiting for a decision and one of the decisions already made
   // (V2-3d-1); the Policy row is the trust ladder, the hard-deny floor and the
-  // decision log (V2-3d-2). The Oversight row keeps its legacy implementation
-  // until its own slice; the approvals BELL is shared by both shells.
+  // decision log (V2-3d-2); the Overseer row is what is running, who is asking
+  // for help and the roster's quick actions (V2-3d-3). The Council row keeps
+  // its legacy implementation until V2-3d-4; the approvals BELL is shared by
+  // both shells.
   const v2GovernView =
     v2 && active === "approvals" ? (
       <ApprovalsV2 />
     ) : v2 && active === "policy" ? (
       <PolicyV2 />
+    ) : v2 && active === "overseer" ? (
+      <OverseerV2 />
     ) : null;
 
   // The view body — the shell owns the frame, the app owns the view. It is the

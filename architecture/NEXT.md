@@ -264,14 +264,15 @@
 > shape, the same refusals, and the same promise — the copilot's answer comes
 > back **unsaved**, and Save is what persists it.
 >
-> **V2-3d has started — Govern, and the section is cut into three slices.** The
+> **V2-3d has started — Govern, and the section is cut into four slices.** The
 > legacy Govern section is **2,488** nonblank lines (Policy 777 · Council 545 ·
 > Overseer 533 · the council store 309 · Approvals 183 · ApprovalsBell 141),
 > which is more than one reviewable PR, so it is cut **by surface** (**O10**):
-> Approvals, Policy, Oversight. The three fail in three different ways —
+> Approvals, Policy, Overseer, Council. The four fail in four different ways —
 > Approvals is a *decision* surface (a wrong row grants a real action), Policy is
 > a *form* surface (an edict level or a deny rule written wrongly is a permission
-> written wrongly), and Oversight is *app state* (the council store is a live
+> written wrongly), Overseer is a *read* surface whose only writes retire and
+> revive durable agents, and Council is *app state* (the council store is a live
 > store that the `payloadtypes` ratchet pins by path) — and a slice that carries
 > a decision and a store cannot be reviewed for either. The **bell rides with
 > Approvals**, not with the shell: it is the only approvals surface visible from
@@ -407,7 +408,63 @@
 > permanent hole in a gate whose stated purpose is to stay at zero. Both gates are
 > in the local list now — a subset of CI's gates is not a gate list.
 >
-> **The next slice is V2-3d-3 — Oversight.**
+> **V2-3d-3 has landed — the Overseer row is four TABLES, and the graveyard is counted
+> BESIDE the live roster.** The legacy Overseer page was 533 nonblank lines and it
+> owned every rule it drew — which events are worth a refetch, what one event is
+> called, which runs count as active, how the roster adds up, and the words a
+> retirement is confirmed with — in **one** component, exactly the shape the V2 layer
+> cannot migrate (R2). A V2 oversight surface could not have reused a single one of
+> them, so the rules moved **up** first, into `lib/oversight.ts`.
+>
+> Three things were wrong rather than merely ugly. The two panels that carry the
+> page's only mutations — the agent fleet and its pause/retire/revive controls — sat
+> inside `<Advanced>` disclosures, so an operator who wanted to know who is on the
+> roster had to open a fold to find out. The fleet's counters **excluded** retired
+> agents, so "3 / 3" said nothing about the five in the graveyard. And a read that
+> failed rendered as an **empty list**, which is how a dead help read read as "nobody
+> needs help".
+>
+> So the row is four tables — the calls for help nobody has answered, the runs in
+> flight, the roster with the quick actions this console offers, and the recent
+> activity — with the graveyard counted **beside** the live roster, a retired agent
+> carrying the daemon's own `retired_reason`, a control this console will not offer
+> saying why instead of drawing a silent gap, and each section reporting its own
+> failure. The legacy page is 533 → 448 nonblank lines and reads the same copy of the
+> rules, so the two surfaces send the SAME retirement confirmation and print the SAME
+> event line.
+>
+> One rule changed **on purpose**: `oversightReviveReport` reads the daemon's own
+> `profile.enabled` and says the agent is paused when the revival left it paused —
+> which the daemon's store always does.
+>
+> **And the slice corrected O10: Govern is FOUR slices, not three.** Overseer is a
+> *read* surface whose only writes retire and revive durable agents; Council is *app
+> state*, a live store that the `payloadtypes` ratchet pins by path. A slice that
+> carries a view and a store cannot be reviewed for either.
+>
+> The proof: 73 mutations, all caught with the expected assertion, run twice with the
+> two runs agreeing line for line; the residue scan clean after both. One mutation
+> escaped on the way, and it was a **real gap in the tests**: `oversightAgentState`
+> was pinned only on `{ retired: true, enabled: true }`, a combination the daemon
+> never sends — `Store.SetRetired` sets `Enabled = false` on the way to the graveyard,
+> so every real retired agent arrives disabled and a rule that read the flag first
+> would have called all of them *paused*. Two more were BUILDERR, and both were the
+> harness's own fault: a stray backslash in a .NET replacement, and a pattern that
+> matched only the opening `Promise.allSettled([`.
+>
+> The bundle: dist 2,820,938 B → 2,835,514 B (+0.52 %), files 138 → 140, and the
+> rebuild is **byte-identical** to the committed tree. The legacy `Overseer` chunk
+> lost **2,117 B**, and the shared `oversight` rules chunk (3,788 B) is a dependency
+> of **both** the legacy chunk and the V2 one — one copy of the rules, two surfaces,
+> said in bytes. And the entry chunk's +2,464 B is a **re-partition**, not a cost:
+> measured as the whole first paint — the entry plus every chunk it statically
+> imports — this slice is **+174 B raw / +19 B gzip**, because the V2 dialog
+> primitives moved out of the shared `dialog` chunk and into the entry chunk, which
+> was already importing them. The earlier evidence documents report the entry file
+> alone; both numbers are in
+> [384-v2-3d3-…](384-v2-3d3-the-overseer-row-four-tables-a-graveyard-beside-the-live-roster-and-one-copy-of-the-rules-evidence.md).
+>
+> **The next slice is V2-3d-4 — Council.**
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   Eye,
   RefreshCw,
@@ -25,53 +25,35 @@ import { cn, fmtTime } from "@/app/utils";
 import { Button } from "@/components/ui/button";
 import { ErrorText } from "@/components/JsonView";
 import { SkeletonList } from "@/components/ui/skeleton";
-import { useEvents, type AgentEvent } from "@/app/events";
-import { buildLiveRunContexts, liveWakeLabel } from "@/lib/liveruncontext";
+import { useEvents } from "@/app/events";
+import { buildLiveRunContexts } from "@/lib/liveruncontext";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { Page } from "@/components/ui/page";
 import { Advanced } from "@/components/ui/disclosure";
 import { useUI } from "@/components/ui/feedback";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
-import { incidentEventSummary, isIncidentFamilyEvent } from "@/lib/incidentevents";
 import { StatTile } from "@/components/ui/metric-widget";
-import type {
-  AgentListResponseProfilesItem,
-  BoardReadResponseMessagesItem,
-  RunsListResponseRunsItem,
-} from "@/app/api/types.generated";
-
-
-// Shapes mirror the read routes this view aggregates — kept loose (all optional)
-// so a field the backend drops never crashes the dashboard.
-interface Run {
-  correlation_id?: RunsListResponseRunsItem["correlation_id"];
-  status?: RunsListResponseRunsItem["status"];
-  intent?: RunsListResponseRunsItem["intent"];
-  model?: RunsListResponseRunsItem["model"];
-  iters?: RunsListResponseRunsItem["iters"];
-  duration_ms?: RunsListResponseRunsItem["duration_ms"];
-  started_unix_ms?: RunsListResponseRunsItem["started_unix_ms"];
-  parent_correlation?: RunsListResponseRunsItem["parent_correlation"];}
-interface AgentProfile {
-  slug: AgentListResponseProfilesItem["slug"];
-  name?: AgentListResponseProfilesItem["name"];
-  model?: AgentListResponseProfilesItem["model"];
-  task_type?: AgentListResponseProfilesItem["task_type"];
-  enabled?: AgentListResponseProfilesItem["enabled"];
-  retired?: AgentListResponseProfilesItem["retired"];}
-type HelpMsg = {
-  id?: BoardReadResponseMessagesItem["id"];
-  topic?: BoardReadResponseMessagesItem["topic"];
-  from?: BoardReadResponseMessagesItem["from"];
-  to?: BoardReadResponseMessagesItem["to"];
-  text?: BoardReadResponseMessagesItem["text"];
-  ts_unix_ms?: BoardReadResponseMessagesItem["ts_unix_ms"];
-  help?: BoardReadResponseMessagesItem["help"];};
+import {
+  oversightActiveRuns,
+  oversightAgentState,
+  oversightEventLine,
+  oversightRecentEvents,
+  oversightRetirable,
+  oversightRetireConfirm,
+  oversightRoster,
+  oversightRunView,
+  useOverseerReload,
+  type OversightAgent,
+  type OversightHelp,
+  type OversightIcon,
+  type OversightRun,
+  type OversightTone,
+} from "@/lib/oversight";
 
 interface OverseerData {
-  runs: Run[];
-  agents: AgentProfile[];
-  help: HelpMsg[];
+  runs: OversightRun[];
+  agents: OversightAgent[];
+  help: OversightHelp[];
 }
 
 const EMPTY: OverseerData = { runs: [], agents: [], help: [] };
@@ -83,22 +65,31 @@ const EMPTY: OverseerData = { runs: [], agents: [], help: [] };
 // FULL fetched set.
 const FLEET_WINDOW = 60;
 
-// Event kinds that change what the dashboard shows — an arrival of any of these
-// triggers a debounced refetch so the panels reflect reality within ~1s instead
-// of waiting out the fallback poll.
-const REFRESH_KINDS = new Set([
-  "task.received",
-  "task.completed",
-  "task.failed",
-  "task.continued",
-  "subagent.spawned",
-  "council.consensus",
-  "board.posted",
-  "agent.retry",
-  "agent.repair",
-  "agent.resolve",
-  "doctor.auto_repair",
-]);
+// The glyph each event family wears on THIS surface. The rule that says which
+// family an event belongs to is `oversightEventLine`'s, in lib/oversight.ts.
+const ICONS: Record<OversightIcon, ReactNode> = {
+  "run-started": <CircleDot className="size-3.5" />,
+  "run-completed": <CheckCircle2 className="size-3.5" />,
+  "run-failed": <XCircle className="size-3.5" />,
+  "run-continued": <ArrowRight className="size-3.5" />,
+  subagent: <GitBranch className="size-3.5" />,
+  council: <Scale className="size-3.5" />,
+  help: <LifeBuoy className="size-3.5" />,
+  board: <Megaphone className="size-3.5" />,
+  retry: <RefreshCw className="size-3.5" />,
+  incident: <Stethoscope className="size-3.5" />,
+  event: <CircleDot className="size-3.5" />,
+};
+
+// How each severity paints on THIS surface, in the legacy flat vocabulary.
+const TONE_CLASS: Record<OversightTone, string> = {
+  neutral: "text-muted",
+  accent: "text-accent",
+  good: "text-emerald-400",
+  warn: "text-amber-400",
+  bad: "text-rose-400",
+  info: "text-sky-400",
+};
 
 // Overseer is the supervisory dashboard — the "brain that watches" surface
 // (M850/M862, live in M867). It folds three existing read routes into one screen
@@ -106,13 +97,17 @@ const REFRESH_KINDS = new Set([
 // for help — and rides the live event stream so it updates as things happen.
 // Supervisory quick actions are explicit and guarded; retirement shows its
 // wake/delegation blast radius before changing durable agent state.
+//
+// The RULES this page draws live in `lib/oversight.ts`: which events are worth
+// a refetch, what one event is called, how the roster adds up, and the words a
+// retirement is confirmed with. The V2 surface (`components/v2/govern/
+// oversight.tsx`) reads the same copy, so the two cannot drift.
 export function Overseer() {
   const [data, setData] = useState<OverseerData>(EMPTY);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [firstLoad, setFirstLoad] = useState(true);
-  const { connected, events, subscribe } = useEvents();
-  const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { connected, events } = useEvents();
 
   const [busySet, setBusy] = useState<Set<string>>(new Set());
   const [fleetWin, setFleetWin] = useState(FLEET_WINDOW);
@@ -131,18 +126,7 @@ export function Overseer() {
   }
 
   async function toggleRetired(ref: string, retired: boolean) {
-    if (
-      retired &&
-      !(await ui.confirm({
-        title: `Retire ${ref}?`,
-        message: "Move this durable agent to the graveyard.",
-        target: `Agent ${ref}`,
-        impact: "Stops new wakes and delegation, and pauses its standing orders and schedules.",
-        recovery: "The identity and history are preserved. Revive the agent later; paused triggers must be re-enabled explicitly.",
-        confirmLabel: "Retire agent",
-        danger: true,
-      }))
-    ) {
+    if (retired && !(await ui.confirm(oversightRetireConfirm(ref)))) {
       return;
     }
     setBusy((prev) => new Set(prev).add(ref));
@@ -184,37 +168,17 @@ export function Overseer() {
 
   // Live: refetch (debounced) on any state-changing event, plus a slow fallback
   // poll so the view still self-heals if the stream drops or an event is missed.
-  useEffect(() => {
-    reload();
-    const poll = setInterval(reload, 15000);
-    const unsub = subscribe((e: AgentEvent) => {
-      if (!isSignificant(e)) return;
-      if (debounce.current) clearTimeout(debounce.current);
-      debounce.current = setTimeout(reload, 700);
-    });
-    return () => {
-      clearInterval(poll);
-      unsub();
-      if (debounce.current) clearTimeout(debounce.current);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subscribe]);
+  useOverseerReload(reload);
 
-  const active = useMemo(
-    () => data.runs.filter((r) => (r.status || "running") === "running"),
-    [data.runs],
-  );
+  const active = useMemo(() => oversightActiveRuns(data.runs), [data.runs]);
   // corr → responsible agent, learned from the live stream: task.received carries
-  // the agent slug in `actor`. Lets each active-run card name WHO is running it.
-  // Runs that started before the page loaded have no actor in the buffer → the
-  // card just omits the agent chip (graceful, like the rest of the live UI).
+  // the agent slug in `actor`. Lets each active-run card name WHO is running it,
+  // and `oversightRunView` falls back to the run row's own `agent` for the runs
+  // that started before the page loaded.
   const liveRunContext = useMemo(() => buildLiveRunContexts(events), [events]);
-  const live = useMemo(() => {
-    const roster = data.agents.filter((a) => !a.retired);
-    return { total: roster.length, enabled: roster.filter((a) => a.enabled !== false).length };
-  }, [data.agents]);
+  const live = useMemo(() => oversightRoster(data.agents), [data.agents]);
   // Recent significant events for the "what just happened" ticker, newest first.
-  const recent = useMemo(() => events.filter(isSignificant).slice(0, 10), [events]);
+  const recent = useMemo(() => oversightRecentEvents(events), [events]);
 
   return (
     <Page
@@ -278,7 +242,7 @@ export function Overseer() {
                 <ul className="flex flex-col gap-1.5">
                   {active.map((r) => {
                     const corr = r.correlation_id || "";
-                    const ctx = corr ? liveRunContext[corr] : undefined;
+                    const view = oversightRunView(r, corr ? liveRunContext[corr] : undefined);
                     return (
                     <li key={r.correlation_id}>
                       <button
@@ -302,33 +266,33 @@ export function Overseer() {
                           )}
                         </div>
                         <div className="mt-0.5 flex items-center gap-2 text-xs text-muted">
-                          {ctx?.agent && (
+                          {view.agent && (
                             <span className="inline-flex items-center gap-1 rounded bg-accent/10 py-0.5 pl-0.5 pr-1.5 text-accent">
-                              <AgentAvatar slug={ctx.agent} size={14} status="running" />
-                              {ctx.agent}
+                              <AgentAvatar slug={view.agent} size={14} status="running" />
+                              {view.agent}
                             </span>
                           )}
-                          {ctx?.phase && (
+                          {view.phase && (
                             <span className="rounded bg-panel px-1 text-xs text-foreground/85">
-                              {ctx.phase}
+                              {view.phase}
                             </span>
                           )}
-                          {ctx?.tool && (
-                            <span className="font-mono">tool {ctx.tool}</span>
+                          {view.tool && (
+                            <span className="font-mono">tool {view.tool}</span>
                           )}
-                          {ctx?.wakeSource && (
+                          {view.wake && (
                             <span>
-                              · {liveWakeLabel(ctx)}
+                              · {view.wake}
                             </span>
                           )}
-                          {(ctx?.model || r.model) && (
+                          {view.model && (
                             <span className="truncate">
-                              {ctx?.model || r.model}
+                              {view.model}
                             </span>
                           )}
                           {typeof r.iters === "number" && <span>· {r.iters} iters</span>}
-                          {ctx?.lastEventMs ? (
-                            <span>· event {fmtTime(ctx.lastEventMs)}</span>
+                          {view.lastEventMs > 0 ? (
+                            <span>· event {fmtTime(view.lastEventMs)}</span>
                           ) : null}
                           {r.started_unix_ms ? <span>· started {fmtTime(r.started_unix_ms)}</span> : null}
                         </div>
@@ -379,8 +343,9 @@ export function Overseer() {
               <ul className="flex flex-col gap-1">
                 {data.agents.slice(0, fleetWin).map((a) => {
                   const slug = a.slug || "";
-                  const retired = a.retired === true;
-                  const enabled = a.enabled !== false;
+                  const state = oversightAgentState(a);
+                  const retired = state === "retired";
+                  const enabled = state === "enabled";
                   const busy = busySet.has(slug);
                   return (
                     <li key={slug} className="flex items-center gap-2 rounded-md border border-border/50 bg-panel/30 px-2.5 py-1.5">
@@ -390,7 +355,7 @@ export function Overseer() {
                         {a.model && <span className="ml-1.5 text-xs text-muted">{a.model}</span>}
                         <span className={"ml-1.5 inline-flex items-center rounded px-1 text-[10px] font-medium " +
                           (retired ? "bg-muted/20 text-muted" : enabled ? "bg-good/10 text-good" : "bg-amber-400/10 text-amber-400")}>
-                          {retired ? "retired" : enabled ? "enabled" : "paused"}
+                          {state}
                         </span>
                       </div>
                       <div className="flex shrink-0 gap-0.5">
@@ -418,7 +383,7 @@ export function Overseer() {
                         ) : (
                           <button
                             type="button"
-                            disabled={busy || slug === "owner"}
+                            disabled={busy || !oversightRetirable(slug)}
                             onClick={() => toggleRetired(slug, true)}
                             className="rounded p-1 text-muted transition-colors hover:bg-panel hover:text-foreground disabled:opacity-40"
                             title="Retire agent"
@@ -453,16 +418,16 @@ export function Overseer() {
             ) : (
               <ul className="flex flex-col">
                 {recent.map((e, i) => {
-                  const d = describe(e);
+                  const line = oversightEventLine(e);
                   return (
                     <li
                       key={e.id || `${e.seq}-${i}`}
                       className="flex items-start gap-2 border-b border-border/40 py-1.5 last:border-0"
                     >
-                      <span className={cn("mt-0.5 shrink-0", d.tone)}>{d.icon}</span>
+                      <span className={cn("mt-0.5 shrink-0", TONE_CLASS[line.tone])}>{ICONS[line.icon]}</span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline gap-2">
-                          <span className="truncate text-xs">{d.label}</span>
+                          <span className="truncate text-xs">{line.label}</span>
                           <span className="ml-auto shrink-0 text-xs text-muted">
                             {fmtTime(e.ts_unix_ms)}
                           </span>
@@ -482,69 +447,14 @@ export function Overseer() {
   );
 }
 
-// isSignificant keeps the supervisory-relevant events out of the raw feed noise.
-export function overseerShouldRefresh(e: AgentEvent): boolean {
-  return (!!e.kind && REFRESH_KINDS.has(e.kind)) || isIncidentFamilyEvent(e);
-}
-
-// isSignificant keeps the supervisory-relevant events out of the raw feed noise.
-function isSignificant(e: AgentEvent): boolean {
-  return overseerShouldRefresh(e);
-}
-
-// describe maps an event to a one-line supervisory label + an icon/tone.
-function describe(e: AgentEvent): { label: string; icon: React.ReactNode; tone: string } {
-  const p = e.payload || {};
-  if (isIncidentFamilyEvent(e)) {
-    return {
-      label: incidentEventSummary(e),
-      icon: <Stethoscope className="size-3.5" />,
-      tone: e.subject === "doctor.auto_repair" ? "text-amber-400" : "text-sky-400",
-    };
-  }
-  switch (e.kind) {
-    case "task.received":
-      return { label: `Run started: ${clip(p.intent) || e.correlation_id || "task"}`, icon: <CircleDot className="size-3.5" />, tone: "text-accent" };
-    case "task.completed":
-      return { label: `Run completed${p.iters ? ` (${p.iters} iters)` : ""}`, icon: <CheckCircle2 className="size-3.5" />, tone: "text-emerald-400" };
-    case "task.failed":
-      return { label: `Run failed${p.error ? `: ${clip(p.error)}` : ""}`, icon: <XCircle className="size-3.5" />, tone: "text-rose-400" };
-    case "task.continued":
-      return { label: "Run auto-continued past the iteration limit", icon: <ArrowRight className="size-3.5" />, tone: "text-muted" };
-    case "subagent.spawned":
-      return { label: `Sub-agent spawned: ${clip(p.task) || p.child_correlation || "delegated"}`, icon: <GitBranch className="size-3.5" />, tone: "text-sky-400" };
-    case "council.consensus":
-      return { label: "Council reached consensus", icon: <Scale className="size-3.5" />, tone: "text-violet-400" };
-    case "board.posted":
-      return {
-        label: p.help ? `Help requested by ${p.from || "agent"}` : `Board post by ${p.from || "agent"}`,
-        icon: p.help ? <LifeBuoy className="size-3.5" /> : <Megaphone className="size-3.5" />,
-        tone: p.help ? "text-amber-400" : "text-muted",
-      };
-    case "agent.retry":
-      return {
-        label: `Retrying ${p.agent || e.actor || "agent"}${p.next_attempt && p.max_attempts ? ` ${p.next_attempt}/${p.max_attempts}` : ""}${p.reason ? `: ${clip(p.reason)}` : ""}`,
-        icon: <RefreshCw className="size-3.5" />,
-        tone: "text-amber-400",
-      };
-    default:
-      return { label: e.kind || "event", icon: <CircleDot className="size-3.5" />, tone: "text-muted" };
-  }
-}
-
-function clip(s: unknown, n = 64): string {
-  if (typeof s !== "string") return "";
-  return s.length > n ? s.slice(0, n).trimEnd() + "…" : s;
-}
-
 function Panel({
   title,
   icon,
   children,
 }: {
   title: string;
-  icon: React.ReactNode;
-  children: React.ReactNode;
+  icon: ReactNode;
+  children: ReactNode;
 }) {
   return (
     <div className="glass flex min-h-0 flex-col gap-2 overflow-hidden rounded-xl p-3">
