@@ -7,7 +7,24 @@ import { cleanup } from "@testing-library/react";
 const getJSON = vi.fn();
 const postAction = vi.fn();
 const confirm = vi.fn();
-const liveEvents = vi.hoisted(() => ({ events: [] as any[] }));
+// `subscribe` is STABLE here, exactly as it is in production (`useEvents`
+// returns a `useCallback`). A fresh arrow on every render made the dashboard's
+// `[subscribe]` effect re-run on every render, so the mount fetch repeated for
+// as long as the test double was mounted.
+const liveEvents = vi.hoisted(() => {
+  const listeners: ((e: unknown) => void)[] = [];
+  return {
+    events: [] as any[],
+    listeners,
+    subscribe: (fn: (e: unknown) => void) => {
+      listeners.push(fn);
+      return () => {
+        const i = listeners.indexOf(fn);
+        if (i >= 0) listeners.splice(i, 1);
+      };
+    },
+  };
+});
 
 vi.mock("@/app/api", () => ({
   getJSON: (...a: unknown[]) => getJSON(...a),
@@ -22,11 +39,12 @@ vi.mock("@/app/events", () => ({
   useEvents: () => ({
     events: liveEvents.events,
     connected: true,
-    subscribe: () => () => {},
+    subscribe: liveEvents.subscribe,
   }),
 }));
 
-import { Overseer, overseerShouldRefresh } from "@/features/overseer/components/Overseer";
+import { Overseer } from "@/features/overseer/components/Overseer";
+import { overseerShouldRefresh } from "@/lib/oversight";
 import { buildLiveRunContexts, liveWakeLabel } from "@/lib/liveruncontext";
 
 const withPage = (node: ReactNode) => <div>{node}</div>;
@@ -39,6 +57,7 @@ beforeEach(() => {
   postAction.mockResolvedValue({});
   confirm.mockReset();
   liveEvents.events = [];
+  liveEvents.listeners.length = 0;
 });
 
 describe("buildLiveRunContexts", () => {
