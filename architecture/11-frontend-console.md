@@ -514,6 +514,7 @@ Shared non-ui helpers views must reuse: `bytes()` / `money()` (microcents ÷ 1e9
 | `eventmeta.ts` | Event kind → category + hue (`CATEGORIES`, `categoryOf`, `isErrorKind`). |
 | `runfocus.ts` | Cross-view "open this run" signal (moved here from `features/runs`). |
 | `runnav.ts` | `#runs/<correlation_id>` addressing — the run's own address (V2-3b2). |
+| `sandbox.ts` | **V2-3e-1** — the sandbox's rules, moved UP out of `features/sandbox` (R2): `isBuildNoise` (a directory segment **equal to or ending with** a noise word, or a file whose own extension is build output), `sandboxFileCounts`, `sandboxVisibleFiles` (the fold and the filter), `sandboxFileIsCode`, `sandboxProjectSentence` / `sandboxFileSentence`, `sandboxFilesEmptyReason` (empty project vs filter matched nothing vs all-noise), `sandboxCensus`, `sandboxExitOk` (an exit code the daemon never recorded is NOT a clean run), `sandboxDeleteConfirm` (ONE confirmation object, both surfaces), `downloadText`, and the one pair of window sizes `SANDBOX_PROJECT_WINDOW` / `SANDBOX_FILE_WINDOW`. Read by BOTH the V2 row and the legacy page. |
 | `files.ts` | File-tree hook (`useFileTree` with cache), path helpers (`isPathSafe`, `joinPath`, …), `rawFileURL`, `fetchFileBlob`; 404 → deterministic stub tree. |
 | `speech.ts` | Browser SpeechSynthesis wrapper (moved here from `features/voice`). |
 | `fleet.ts` | Unified agent census (`buildFleet`, `fleetCensus`, `filterFleetEntities`, trigger derivation, identity/authority/resilience labels, `statusKind`). |
@@ -638,7 +639,7 @@ Pattern from the "Day 23 god-file split": a feature's nav entry is a small `<Nam
 
 **runs**: `components/Runs.tsx` (view, `useRunsPager`, `runBucket/runCounts/runMatches`, `RUN_PAGE_SIZE`) · `lib/rundetail.ts` (assemble tool calls across `policy.decision`/`tool.invoked`/`tool.result` by `call_id`, `mergeEvents`, `deriveDetail` → `src/lib/rundetail.ts`) · `lib/runfocus.ts` (cross-view "open this run" signal → `src/lib/runfocus.ts`) · `lib/runnav.ts` (`#runs/<correlation_id>` addressing → `src/lib/runnav.ts`).
 
-**sandbox**: `components/Sandbox.tsx` (+ `isBuildNoise`).
+**sandbox**: `components/Sandbox.tsx` — its rules (`isBuildNoise`, the fold, the filter, both window sizes, `downloadText` and the delete confirmation) moved up to `lib/sandbox.ts` in V2-3e-1; the page keeps its own chrome and reads them.
 
 **schedules**: `components/Schedules.tsx` (shim) · `components/page.tsx` (view — the card list; the create/edit **form** moved to `components/v2/automate/schedule-form.tsx` in V2-3c-2, and this page opens that form) · the wire types, counts, attention reasons, health passports, system-task presets/fallbacks, `SCHEDULE_ROW_WINDOW` **and the form's derivations** (intent hint, payload contract, cadence phrase, time conversions) live in `src/lib/schedules.ts` (V2-3c-1 moved them up out of `features/`; the form's joined them in V2-3c-2). `components/types.ts` is gone — `ScheduleTarget` moved to `src/lib/schedules.ts` with the rest.
 
@@ -654,7 +655,7 @@ Pattern from the "Day 23 god-file split": a feature's nav entry is a small `<Nam
 
 **world**: `components/World.tsx` (shim) · `components/page.tsx` (view + add/edit/relate forms, `kindBreakdown`, `parseWorldJSON`) · `components/types.ts` (`WorldEntity`).
 
-### 6.6 Tests (166 files, grouped)
+### 6.6 Tests (189 files, grouped)
 
 - `src/lib/*.test.ts`, `src/app/**/*.test.ts`, `features/*/lib/*.test.ts` — pure-logic unit tests (node env).
 - `src/components/**/*.test.tsx`, `features/*/components/*.test.tsx` — jsdom component tests via Testing Library (one per view; `Runs.pager.test.tsx`, `chatStore.cancel.test.tsx`, `RunDetail.steer.test.tsx`, `files.treecache.test.ts`, `conductorStore.retention.test.ts` cover specific regressions).
