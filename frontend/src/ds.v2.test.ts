@@ -72,7 +72,6 @@ const LEDGER: Record<string, number> = {
   "features/agents/components/Roster.tsx": 2,
   "features/channels/components/page.tsx": 1,
   "features/chat/impl/context.tsx": 1,
-  "features/council/components/Council.tsx": 1,
   "features/data/components/page.tsx": 1,
   "features/incidents/components/IncidentPage.tsx": 1,
   "features/market/components/page.tsx": 1,
@@ -309,11 +308,16 @@ describe("the V2 layers", () => {
     // was BORN, and the primitive in `components/ui/v2/combobox.tsx` was
     // extracted from it. It keeps its markup until it is refactored onto the
     // primitive it became.
+    //
+    // `components/v2/model-picker` joined in V2-3d-4: it is not a surface of its
+    // own, but it is the picker every migrated surface that chooses a model
+    // renders, so it is held to the same rule as the surfaces that use it.
     const MIGRATED = [
       "components/v2/talk/",
       "components/v2/observe/",
       "components/v2/automate/",
       "components/v2/govern/",
+      "components/v2/model-picker",
     ];
     const offenders: string[] = [];
     for (const path of walkV2()) {

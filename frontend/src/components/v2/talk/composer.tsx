@@ -48,8 +48,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/v2/dropdown-menu";
 import { Button } from "@/components/ui/v2/button";
+import { ModelPicker } from "@/components/v2/model-picker";
 import { AttachPicker } from "@/components/AttachPicker";
-import { flattenModels, type ModelOption } from "@/lib/models";
 import type { AttachRef } from "@/lib/attach";
 import type { QueuedMsg } from "@/lib/queue";
 
@@ -221,81 +221,13 @@ export function Composer({
 }
 
 /**
- * The model picker — a searchable listbox over the daemon's catalog.
+ * The agent picker — the roster, searchable.
  *
- * Only credentialed providers are listed: a model whose provider has no key
- * cannot run, so offering it is a trap.
+ * The MODEL picker used to be a local function beside this one. It moved to
+ * `components/v2/model-picker.tsx` in V2-3d-4, because the Council's seat editor
+ * chooses a model too and two copies would be two rules about which models are
+ * offered (only credentialed providers can run).
  */
-function ModelPicker({
-  value,
-  onChange,
-  activeModel,
-  compact,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  activeModel?: string;
-  compact?: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const [options, setOptions] = useState<ComboboxOption[]>([]);
-
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    getJSON("/api/catalog")
-      .then((cat) => {
-        if (!live) return;
-        const models: ModelOption[] = flattenModels(cat);
-        setOptions(
-          models
-            .filter((m) => m.credentialed)
-            .map((m) => ({
-              id: m.id,
-              label: m.name || m.id,
-              hint: m.providerName,
-              group: m.providerName,
-              keywords: `${m.id} ${m.providerId}`,
-            })),
-        );
-      })
-      .catch(() => setOptions([]));
-    return () => {
-      live = false;
-    };
-  }, [open]);
-
-  const label = value || activeModel || "default";
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        title="Choose model"
-        aria-label="Choose model"
-        className="inline-flex h-7 max-w-[14rem] items-center gap-row-gap rounded-control border border-line-default bg-surface-sunken px-row-gap text-xs text-ink-primary transition-colors hover:border-accent"
-      >
-        <span className="truncate">{label}</span>
-        <ChevronDown className="size-3 shrink-0 text-ink-muted" />
-      </button>
-      <Combobox
-        open={open}
-        onOpenChange={setOpen}
-        title="Choose model"
-        description="Search the catalog by model name, model id or provider."
-        placeholder="Search models…"
-        options={options}
-        value={value}
-        onChange={onChange}
-        emptyLabel="no models in the catalog"
-      />
-      {compact && <span className="sr-only">{label}</span>}
-    </>
-  );
-}
-
-/** The agent picker — the roster, searchable. */
 function AgentPicker({
   value,
   onChange,

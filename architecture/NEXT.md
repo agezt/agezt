@@ -464,7 +464,57 @@
 > alone; both numbers are in
 > [384-v2-3d3-…](384-v2-3d3-the-overseer-row-four-tables-a-graveyard-beside-the-live-roster-and-one-copy-of-the-rules-evidence.md).
 >
-> **The next slice is V2-3d-4 — Council.**
+> **V2-3d-4 has landed — the Council row, and Govern is fully migrated.** The legacy
+> Council page was 545 nonblank lines and owned every rule it drew — the round counts,
+> the seat monogram's colour, the deliberation itself and a hand-rolled modal — in
+> **one** component, exactly the shape the V2 layer cannot migrate (R2). The rules and
+> the store moved **up** first, into `lib/council.ts` and `lib/councilStore.ts`, and
+> the `@pin` path moved with them.
+>
+> Two things were wrong rather than merely ugly. The console offered a **`0` round
+> count the daemon rewrites to one**, so a control asked for one thing and ran
+> another. And a seat's monogram was painted with a hue computed from its **index in
+> the panel** — fourteen raw `oklch()` hues that said nothing about the seat's state.
+>
+> So the row is **one question, one table of seats and a journal**, with the seat
+> editor and the live deliberation written **ONCE** and drawn by both surfaces, one
+> rule for the round counts (`COUNCIL_ROUND_CHOICES`), a tone that says what a seat's
+> state **is**, and the model picker the Talk composer drew extracted into
+> `components/v2/model-picker.tsx` so a second picker was never written. The legacy
+> page is 545 → 277 nonblank lines and reads the same copy of everything.
+>
+> The proof: **110 mutations, all caught with the expected assertion, run twice with
+> the two runs agreeing line for line**; the residue scan clean after both. The first
+> run let **five** through and turned one into a build error, and every one of them
+> earned the harness: `#27`, `#40`, `#49` and `#71` were real gaps in the tests — the
+> newest-opinion selector, the active slot, the replay's fold order (invisible in a
+> finished run, so the reducer's **calls** are what is pinned) and a journal failure
+> that the membership read's own success was erasing by luck of settle order;
+> `#31` and `#39` were the same lesson twice — the reducer ignores a foreign event
+> anyway, so those guards were unobservable in the **answer** and only bought
+> **cost**, which is now pinned with a spy on the reducer, and the three copies of the
+> prefix test became one rule (`isCouncilEvent`); `#16` was the harness's own fault (a
+> removal that left a template literal unterminated, so no test could run). And the
+> second run **crashed** — a Windows file lock refused the harness's restore and left
+> mutation `#80` in the tree, which is exactly what the residue scan is for: it asks
+> the **tree**, not the harness, and it caught the line. The restore is now retry-safe
+> and the run was executed again in full.
+>
+> The bundle: dist 2,835,514 B → 2,845,910 B (+0.37 %), files 140 → 143, and the
+> rebuild is **byte-identical** to the committed tree. The legacy `Council` chunk
+> lost **7,224 B**, and the two new shared chunks (`council-seats` 7,642 B,
+> `model-picker` 4,833 B) are imported by **both** the V2 row and the legacy page.
+> The first paint is **+1,666 B raw / +381 B gzip**, and the reason is worth naming:
+> the store is wired at app level, so `lib/council.ts` has always been in the entry
+> chunk — and ~137 nonblank lines of rules moved INTO it from the lazy legacy page.
+> One copy of the rules costs the first paint about a kilobyte and saves the Council
+> surface seven. Both numbers are in
+> [385-v2-3d4-…](385-v2-3d4-the-council-row-one-question-a-table-of-seats-a-journal-and-one-copy-of-the-rules-evidence.md).
+>
+> **The next slice is V2-3e — Fleet** (Agents · Roster · Skills · Capabilities ·
+> Sandbox): the highest-risk section in the plan, because `Roster.tsx` is 1,462 lines
+> — the largest single surface in the console — and its slicing is the first decision
+> that slice has to make.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
