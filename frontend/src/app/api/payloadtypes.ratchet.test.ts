@@ -78,7 +78,6 @@ import type {
   AgentLiveTarget,
 } from "@/features/agents/lib/agentlive";
 import type { ChannelRow } from "@/features/channels/components/types";
-import type { CouncilRun } from "@/features/council/lib/council";
 import type { Collection } from "@/features/data/components/page";
 import type {
   ExecutionProfileHealthReport,
@@ -112,6 +111,7 @@ import type {
   ChatTurn,
 } from "@/lib/chat";
 import type { ConductorStep } from "@/lib/conductor";
+import type { CouncilRun } from "@/lib/council";
 import type { RunNode } from "@/lib/delegation";
 import type { ApiProfile } from "@/lib/fleet";
 import type {
@@ -278,7 +278,7 @@ type _pin_ChannelRow = Expect<
   >
 >;
 
-// @pin features/council/lib/council.ts:CouncilRun | CouncilAskResponse | pinned=question,rounds,opinions,consensus,dissent,brief | own=
+// @pin lib/council.ts:CouncilRun | CouncilAskResponse | pinned=question,rounds,opinions,consensus,dissent,brief | own=
 type _pin_CouncilRun = Expect<
   AllTrue<
     FieldsComparable<

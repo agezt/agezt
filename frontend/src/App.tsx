@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { Bot, X, RefreshCw } from "lucide-react";
 import { postAction, getJSON } from "@/app/api";
 import { useEvents } from "@/app/events";
-import { ingestCouncilEvent } from "@/features/council/lib/councilStore";
+import { ingestCouncilEvent } from "@/lib/councilStore";
 import { ingestConductorEvent } from "@/lib/conductorStore";
 import { attentionAlertCount } from "@/lib/alerts";
 import { useGlobalActivity } from "@/lib/globalActivity";
@@ -122,10 +122,16 @@ const PolicyV2 = lazy(() =>
 // The V2 Overseer row (V2-3d-3): the supervisory dashboard as tables — what is
 // running, who is asking for help, and the roster with the quick actions the
 // legacy page buried in a fold. A lazy chunk for the same reason as the rows
-// above. The Council half of the Oversight row keeps its legacy implementation
-// until V2-3d-4.
+// above.
 const OverseerV2 = lazy(() =>
   import("@/components/v2/govern/oversight").then((m) => ({ default: m.OverseerV2 })),
+);
+// The V2 Council row (V2-3d-4): the seats as a table, a question box that says
+// what its round count means, and the deliberation the legacy page also renders
+// (one implementation, two shells). A lazy chunk for the same reason as the rows
+// above.
+const CouncilV2 = lazy(() =>
+  import("@/components/v2/govern/council").then((m) => ({ default: m.CouncilV2 })),
 );
 import {
   NAV,
@@ -669,9 +675,9 @@ export default function App() {
   // requests waiting for a decision and one of the decisions already made
   // (V2-3d-1); the Policy row is the trust ladder, the hard-deny floor and the
   // decision log (V2-3d-2); the Overseer row is what is running, who is asking
-  // for help and the roster's quick actions (V2-3d-3). The Council row keeps
-  // its legacy implementation until V2-3d-4; the approvals BELL is shared by
-  // both shells.
+  // for help and the roster's quick actions (V2-3d-3); the Council row is the
+  // seats, the question and the deliberation (V2-3d-4). The approvals BELL is
+  // shared by both shells.
   const v2GovernView =
     v2 && active === "approvals" ? (
       <ApprovalsV2 />
@@ -679,6 +685,8 @@ export default function App() {
       <PolicyV2 />
     ) : v2 && active === "overseer" ? (
       <OverseerV2 />
+    ) : v2 && active === "council" ? (
+      <CouncilV2 />
     ) : null;
 
   // The view body — the shell owns the frame, the app owns the view. It is the

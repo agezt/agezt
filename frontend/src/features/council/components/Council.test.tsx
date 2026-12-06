@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const getJSON = vi.fn();
 const postJSON = vi.fn();
@@ -10,16 +10,9 @@ vi.mock("@/app/api", () => ({
   postJSON: (...a: unknown[]) => postJSON(...a),
 }));
 
-vi.mock("@/components/ModelPicker", () => ({
-  ModelPicker: ({ value, onChange }: { value: string; onChange: (id: string) => void }) => (
-    <button type="button" onClick={() => onChange("gpt-4o")}>
-      {value || "pick model"}
-    </button>
-  ),
-}));
-
 import { UIProvider } from "@/components/ui/feedback";
 import { Council } from "@/features/council/components/Council";
+import { COUNCIL_ROUND_CHOICES } from "@/lib/council";
 
 afterEach(cleanup);
 
@@ -36,7 +29,7 @@ beforeEach(() => {
 });
 
 describe("Council", () => {
-  it("edits council members in a modal instead of an inline settings panel", async () => {
+  it("edits council members in the shared seats dialog instead of an inline settings panel", async () => {
     render(
       <UIProvider>
         <Council />
@@ -46,11 +39,17 @@ describe("Council", () => {
     await waitFor(() => expect(screen.getByText(/Planner:/)).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /Edit/ }));
 
-    expect(screen.getByRole("dialog", { name: "Council seats" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Add seat/ }));
-    expect(screen.getByText("3 seats")).toBeTruthy();
+    // The dialog is the SHARED V2 one (V2-3d-4): this page no longer hand-rolls a
+    // `role="dialog"` div, and its model picker is the shared V2 picker — so the
+    // trigger is the real control, not a mock.
+    const dialog = screen.getByRole("dialog", { name: "Council seats" });
+    expect(within(dialog).getByRole("button", { name: "Choose the model for Planner" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Close council modal" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /Add seat/ }));
+    expect(within(dialog).getByText("3 seats")).toBeTruthy();
+
+    // The built-in close of the Radix dialog, not the old modal's own button.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog", { name: "Council seats" })).toBeNull();
   });
 
@@ -94,12 +93,14 @@ describe("Council", () => {
     await waitFor(() => expect(screen.getByText("Postgres or SQLite?")).toBeTruthy());
     expect(screen.getByText(/2 seats · 2r/)).toBeTruthy();
 
-    // Replaying folds its journaled events back into the live view.
+    // Replaying folds its journaled events back into the live view — which is the
+    // SHARED V2 deliberation view, so this asserts the legacy page renders it.
     fireEvent.click(screen.getByTitle("Postgres or SQLite?"));
     await waitFor(() =>
       expect(getJSON).toHaveBeenCalledWith("/api/journal", expect.objectContaining({ correlation_id: "wc-old" })),
     );
     await waitFor(() => expect(screen.getByText("SQLite for a single node.")).toBeTruthy());
+    expect(screen.getByText("Verdict reached")).toBeTruthy();
   });
 
   it("nudges for a second seat when the council is a monologue", async () => {
@@ -114,9 +115,26 @@ describe("Council", () => {
       </UIProvider>,
     );
     await waitFor(() => expect(screen.getByText(/One seat means one opinion/)).toBeTruthy());
-    // The nudge opens the same seats modal as the Edit action.
+    // The nudge opens the same seats dialog as the Edit action.
     fireEvent.click(screen.getByRole("button", { name: /Add a seat/ }));
     expect(screen.getByRole("dialog", { name: "Council seats" })).toBeTruthy();
+  });
+
+  it("offers exactly the round counts the shared rule allows", async () => {
+    render(
+      <UIProvider>
+        <Council />
+      </UIProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByText(/Planner:/)).toBeTruthy());
+    // The legacy chip grid draws the SAME list the V2 row draws, and no count the
+    // daemon rewrites: `rounds <= 0` runs its default of one deliberation round,
+    // so the "0" chip this page used to offer promised a council it never ran.
+    const group = screen.getByLabelText("Deliberation rounds");
+    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual(
+      COUNCIL_ROUND_CHOICES.map(String),
+    );
   });
 
   it("convenes with the selected round count from the segmented control", async () => {

@@ -448,7 +448,12 @@ describe("no raw colour literal outside the token file", () => {
   // it — in the same slice.
   const LEDGER: Record<string, number> = {
     "components/AppNav.tsx": 14,
-    "features/council/components/Council.tsx": 2,
+    // `features/council/components/Council.tsx` used to carry 2: the two raw
+    // `oklch()` values every seat monogram was painted with (`oklch(0.6 0.14
+    // ${hue} / 0.18)` and `oklch(0.7 0.15 ${hue})`, `hue = 250 + i * 47`).
+    // V2-3d-4 moved the deliberation to `components/v2/govern/council-live.tsx`
+    // and gave the monogram a V2 TONE that says the seat's state — so the entry
+    // went to zero and left the ledger in the same slice.
     // `features/workflows/components/page.tsx` used to carry 12: the six
     // node-type hues of the canvas palette, each written twice (a border
     // accent class and an inline colour). V2-3c-6a moved the node catalogue
