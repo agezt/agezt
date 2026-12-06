@@ -16,94 +16,42 @@ import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { ToggleChip } from "@/components/ui/segmented";
 import { bytes as fmtBytes } from "@/app/format";
 import { SectionPanel } from "@/components/ui/section-panel";
-import type { SandboxListResponseProjectsItem, SandboxListResponseProjectsItemFilesItem } from "@/app/api/types.generated";
+import {
+  SANDBOX_FILE_WINDOW,
+  SANDBOX_PROJECT_WINDOW,
+  downloadText,
+  sandboxDeleteConfirm,
+  sandboxExitOk,
+  sandboxFileCounts,
+  sandboxFileIsCode,
+  sandboxFileSentence,
+  sandboxFilesEmptyReason,
+  sandboxProjectSentence,
+  sandboxVisibleFiles,
+  type SbFile,
+  type SbProject,
+} from "@/lib/sandbox";
 
-// PROJECT_WINDOW is how many project cards render at once. /api/sandbox has no
-// cursor, so every project arrives in one fetch — the window keeps a big
-// sandbox from ballooning the DOM; a Load-more footer grows it client-side.
-// The header count stays computed over the FULL list.
-const PROJECT_WINDOW = 60;
-
-// FILE_WINDOW is the same guard for a project's FILE list. Every project's files
-// arrive inside the /api/sandbox payload, and the cards used to render all of
-// them, for every project, side by side: a checked-out repo brought 500 rows of
+// The rules this page draws with — what counts as a file an agent wrote, what
+// the file browser shows, what the page says about it, and the confirmation a
+// delete asks for — live in `lib/sandbox.ts` (V2-3e-1), because the V2 row reads
+// the SAME rules and the shared layer may not import a feature
+// (src/boundaries.test.ts, R2).
+//
+// SANDBOX_PROJECT_WINDOW / SANDBOX_FILE_WINDOW are the shared guards too:
+// /api/sandbox has no cursor, so every project and every file arrives in one
+// fetch, and no list renders unbounded — a checked-out repo brought 500 rows of
 // `.git/hooks/*.sample`, five projects at once, and the page became an
-// unreadable wall. No list renders unbounded.
-const FILE_WINDOW = 60;
-
-// NOISE_DIR / NOISE_EXT describe files that exist because a tool put them there,
-// not because an agent wrote them: VCS internals, vendored dependencies, caches
-// and build output. They are hidden by default — this page's job is to show what
-// the agents BUILT, and a pip install or a git clone otherwise buries it. The
-// toggle reveals them; nothing is deleted or unreachable.
-const NOISE_DIR = [
-  ".git",
-  ".hg",
-  ".svn",
-  "node_modules",
-  "__pycache__",
-  ".deps",
-  ".venv",
-  "venv",
-  "site-packages",
-  ".mypy_cache",
-  ".pytest_cache",
-  ".ruff_cache",
-  ".cache",
-  "dist-info",
-  "egg-info",
-];
-const NOISE_EXT = [".pyc", ".pyo", ".pyd", ".class", ".o", ".so.tmp"];
-
-// isBuildNoise reports whether a project-relative path is tool-generated rather
-// than agent-authored. Pure + unit-tested.
-export function isBuildNoise(path: string): boolean {
-  const segments = path.split("/");
-  // The final segment is the file name; every earlier one is a directory.
-  for (const seg of segments.slice(0, -1)) {
-    if (NOISE_DIR.some((d) => seg === d || seg.endsWith(d))) return true;
-  }
-  const name = segments[segments.length - 1] || "";
-  return NOISE_EXT.some((e) => name.endsWith(e));
-}
-
-// downloadText saves text content to a file via a transient object URL — lets the
-// operator grab an artifact an agent built without leaving the browser.
-function downloadText(name: string, text: string) {
-  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
-
-// One file inside a project (name relative to the project root, byte size).
-// SbFile is a project file as the Sandbox view reads it.
-export type SbFile = {
-  name: SandboxListResponseProjectsItemFilesItem["name"];
-  bytes: SandboxListResponseProjectsItemFilesItem["bytes"];
-};
-
-type Project = {
-  name: SandboxListResponseProjectsItem["name"];
-  files: SandboxListResponseProjectsItem["files"];
-  file_count: SandboxListResponseProjectsItem["file_count"];
-  total_bytes: SandboxListResponseProjectsItem["total_bytes"];
-  modified_unix: SandboxListResponseProjectsItem["modified_unix"];
-};
+// unreadable wall. The header count stays computed over the FULL list.
 
 // Sandbox shows what the agents BUILT with the code_exec tool: each persistent
 // project, its files, and (on click) a file's contents — so the work agents do
 // "in the background" is visible and inspectable instead of buried on disk.
 export function Sandbox() {
-  const [projects, setProjects] = useState<Project[] | null>(null);
+  const [projects, setProjects] = useState<SbProject[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [win, setWin] = useState(PROJECT_WINDOW);
+  const [win, setWin] = useState(SANDBOX_PROJECT_WINDOW);
   // Which project's files are open. Cards are a glanceable census; exactly one
   // project's files render at a time, full width, below them.
   const [openProject, setOpenProject] = useState<string | null>(null);
@@ -153,7 +101,7 @@ export function Sandbox() {
       width="wide"
       icon={FlaskConical}
       title="Sandbox"
-      description={projects ? `${projects.length} project${projects.length === 1 ? "" : "s"}` : undefined}
+      description={projects ? sandboxProjectSentence(projects.length) : undefined}
       actions={
         <Button variant="ghost" size="sm" onClick={reload} disabled={loading} title="Reload">
           <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
@@ -187,12 +135,12 @@ export function Sandbox() {
               />
             ))}
           </MetricGrid>
-          {projects.length > PROJECT_WINDOW && (
+          {projects.length > SANDBOX_PROJECT_WINDOW && (
             <LoadMoreFooter
               hasMore={win < projects.length}
               loadingMore={false}
-              onLoadMore={() => setWin((w) => w + PROJECT_WINDOW)}
-              pageSize={Math.min(PROJECT_WINDOW, Math.max(1, projects.length - win))}
+              onLoadMore={() => setWin((w) => w + SANDBOX_PROJECT_WINDOW)}
+              pageSize={Math.min(SANDBOX_PROJECT_WINDOW, Math.max(1, projects.length - win))}
               label="projects"
             />
           )}
@@ -213,8 +161,7 @@ export function Sandbox() {
         hasMore={hasMoreWarden}
         pageSize={50}
         renderRow={(r) => {
-          const code = typeof r.exit_code === "number" ? r.exit_code : Number(r.exit_code);
-          const ok = !Number.isNaN(code) && code === 0;
+          const ok = sandboxExitOk(r.exit_code);
           return (
             <>
               <span className="font-mono text-foreground">{String(r.agent || "")}</span>
@@ -257,7 +204,7 @@ function ProjectCard({
   onOpen,
   onChanged,
 }: {
-  p: Project;
+  p: SbProject;
   open: boolean;
   onOpen: () => void;
   onChanged: () => void;
@@ -266,12 +213,9 @@ function ProjectCard({
   const ui = useUI();
 
   async function remove() {
-    const ok = await ui.confirm({
-      title: `Delete project "${p.name}"?`,
-      message: `This permanently removes the project and its ${p.file_count} file${p.file_count === 1 ? "" : "s"} from the sandbox. This cannot be undone.`,
-      confirmLabel: "Delete",
-      danger: true,
-    });
+    // The confirmation is the SHARED object (lib/sandbox.ts): the V2 row asks the
+    // same question with the same words, so there is no second sentence to drift.
+    const ok = await ui.confirm(sandboxDeleteConfirm(p));
     if (!ok) return;
     setBusy(true);
     try {
@@ -288,7 +232,7 @@ function ProjectCard({
   // What the agent actually authored, versus what a clone or an install left
   // behind. The card leads with the authored count because that is the number
   // the operator is here for.
-  const authored = (p.files ?? []).filter((f) => !isBuildNoise(f.name)).length;
+  const { authored } = sandboxFileCounts(p.files);
 
   return (
     <SectionPanel
@@ -330,21 +274,18 @@ function ProjectCard({
 // FileBrowser is the one full-width place a project's files render. Cards above
 // stay a census; this is the drill-in — filtered, windowed, and with the
 // tool-generated noise folded away by default.
-function FileBrowser({ p }: { p: Project }) {
+function FileBrowser({ p }: { p: SbProject }) {
   const [query, setQuery] = useState("");
   const [showNoise, setShowNoise] = useState(false);
-  const [win, setWin] = useState(FILE_WINDOW);
+  const [win, setWin] = useState(SANDBOX_FILE_WINDOW);
 
-  const noiseCount = (p.files ?? []).filter((f) => isBuildNoise(f.name)).length;
-  const visible = (p.files ?? []).filter((f) => {
-    if (!showNoise && isBuildNoise(f.name)) return false;
-    return !query || f.name.toLowerCase().includes(query.toLowerCase());
-  });
+  const { generated: noiseCount } = sandboxFileCounts(p.files);
+  const visible = sandboxVisibleFiles(p.files, query, showNoise);
 
   // Reset the window whenever the filter changes, so each result set starts at
   // the top instead of inheriting a scrolled-open window from the last one.
   useEffect(() => {
-    setWin(FILE_WINDOW);
+    setWin(SANDBOX_FILE_WINDOW);
   }, [query, showNoise]);
 
   return (
@@ -353,7 +294,7 @@ function FileBrowser({ p }: { p: Project }) {
         <FileCode className="size-4 shrink-0 text-accent" />
         <h3 className="text-sm font-semibold">{p.name}</h3>
         <span className="text-xs text-muted">
-          {visible.length} of {p.file_count} file{p.file_count === 1 ? "" : "s"}
+          {sandboxFileSentence(visible.length, p.file_count)}
         </span>
         <input
           value={query}
@@ -374,11 +315,7 @@ function FileBrowser({ p }: { p: Project }) {
       </div>
       {visible.length === 0 ? (
         <p className="text-xs text-muted">
-          {p.file_count === 0
-            ? "empty project"
-            : query
-              ? "No file matches that filter."
-              : "Every file here is tool-generated — use “Show generated files” to browse them."}
+          {sandboxFilesEmptyReason(p.file_count, query)}
         </p>
       ) : (
         <>
@@ -387,12 +324,12 @@ function FileBrowser({ p }: { p: Project }) {
               <FileRow key={f.name} project={p.name} file={f} />
             ))}
           </ul>
-          {visible.length > FILE_WINDOW && (
+          {visible.length > SANDBOX_FILE_WINDOW && (
             <LoadMoreFooter
               hasMore={win < visible.length}
               loadingMore={false}
-              onLoadMore={() => setWin((w) => w + FILE_WINDOW)}
-              pageSize={Math.min(FILE_WINDOW, Math.max(1, visible.length - win))}
+              onLoadMore={() => setWin((w) => w + SANDBOX_FILE_WINDOW)}
+              pageSize={Math.min(SANDBOX_FILE_WINDOW, Math.max(1, visible.length - win))}
               label="files"
             />
           )}
@@ -443,7 +380,7 @@ function FileRow({ project, file }: { project: string; file: SbFile }) {
     if (text !== null) downloadText(file.name.split("/").pop() || "file.txt", text);
   }
 
-  const isCode = /\.(py|js|ts|tsx|jsx|json|sh|go|rs|rb|java|c|cpp|h|css|html|toml|yaml|yml)$/i.test(file.name);
+  const isCode = sandboxFileIsCode(file.name);
   const Icon = isCode ? FileCode : FileText;
 
   return (

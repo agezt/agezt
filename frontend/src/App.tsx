@@ -133,6 +133,12 @@ const OverseerV2 = lazy(() =>
 const CouncilV2 = lazy(() =>
   import("@/components/v2/govern/council").then((m) => ({ default: m.CouncilV2 })),
 );
+// The V2 Sandbox row (V2-3e-1): what the agents built as a TABLE of projects,
+// with the census in tiles above it and one project's files below it. A lazy
+// chunk for the same reason as the rows above.
+const SandboxV2 = lazy(() =>
+  import("@/components/v2/fleet/sandbox").then((m) => ({ default: m.SandboxV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -689,6 +695,11 @@ export default function App() {
       <CouncilV2 />
     ) : null;
 
+  // The V2 Fleet surfaces (V2-3e). The Sandbox row is a TABLE of the projects the
+  // agents built (V2-3e-1); the rest of the section keeps its legacy
+  // implementation until its own slice moves it.
+  const v2FleetView = v2 && active === "sandbox" ? <SandboxV2 /> : null;
+
   // The view body — the shell owns the frame, the app owns the view. It is the
   // same element in both shells, so the `data-view-root` marker the e2e suite
   // asserts against means the same thing in either.
@@ -725,6 +736,8 @@ export default function App() {
           v2AutomateView
         ) : v2GovernView ? (
           v2GovernView
+        ) : v2FleetView ? (
+          v2FleetView
         ) : (
           <View />
         )}

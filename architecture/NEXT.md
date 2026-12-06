@@ -516,6 +516,49 @@
 > — the largest single surface in the console — and its slicing is the first decision
 > that slice has to make.
 
+> **V2-3e-1 has landed — the Sandbox row, and the first slice of Fleet.** It is the
+> smallest surface in the section and the one that carries **no ledger debt**, so it
+> could ship while the IA question is still open: whether `agents` and `roster` stay
+> two nav rows or become two tabs of one, and what the rail calls the section.
+> `nav.tsx` is untouched.
+>
+> The legacy page was 455 nonblank lines and owned every rule it drew — the noise
+> classifier, both window sizes, the fold, the filter, the download and the delete
+> sentence. A V2 row could not have reused any of it (`boundaries.test.ts`, R2), so
+> the rules moved **up** first into `lib/sandbox.ts`, and the row was built around
+> them: four tiles above a project table, one project's files in their own browser
+> section, and both journals **each reporting its own failed read** — the legacy
+> panel drew an empty log when a read failed, which is the one thing a log is not
+> allowed to do.
+>
+> Two things were wrong rather than merely ugly. An exit code the daemon **never
+> recorded** read as a clean run: the rule coerced with `Number()`, and `Number(null)`
+> and `Number("")` are both `0`. And the delete confirmation was a sentence written
+> twice — once per surface — with the window sizes written twice beside it. Both are
+> now one object and one pair of numbers, and the **bundle proves it**: the legacy
+> page's chunk and the V2 row's chunk each import the same `sandbox-*.js`.
+>
+> The proof: **60 mutations, all caught with the expected assertion, run twice with
+> the two runs agreeing line for line** (187 lines each; only the elapsed time
+> differs). The first run let **one** through, and it was real: every fixture named a
+> noise directory *exactly*, so the `endsWith` half of the directory rule had never
+> been exercised — the rule had moved up faithfully and was still not held. The
+> residue scan then reported **two residues that were not residues** — two mutation
+> texts that also exist legitimately in the file — which is the scan's bug and not
+> the tree's: it now asks **how many**, and a probe shows it rejects both leftovers
+> and accepts the original. The dist was rebuilt after the runs and is
+> **byte-identical** to the build taken before them.
+>
+> The bundle: dist 2,845,910 B → 2,858,011 B (+0.43 %), files 143 → 145; the legacy
+> `Sandbox` chunk lost **1,204 B** and the new row is 11,265 B (gzip 3,392 B). The
+> first paint is +256 B raw / +93 B gzip. Lines: 1,899 → 3,597 nonblank (+1,698), of
+> which the legacy page **lost 57**. Both numbers are in
+> [386-v2-3e1-…](386-v2-3e1-the-sandbox-row-one-table-one-file-browser-two-journals-and-one-copy-of-the-rules-evidence.md).
+>
+> **The next slice is V2-3e-2 — Capabilities** (`market` 896 + `execution-profiles`
+> 1,177), then Skills (992), then the Fleet rules under `roster/` move up, and Agents,
+> Roster and AgentDetail ride last.
+
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
 Five defects from a security-and-correctness pass sat uncommitted and

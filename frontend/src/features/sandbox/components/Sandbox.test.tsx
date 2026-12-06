@@ -11,7 +11,7 @@ vi.mock("@/app/api", () => ({
   postAction: (...a: unknown[]) => postAction(...a),
 }));
 
-import { Sandbox, isBuildNoise } from "@/features/sandbox/components/Sandbox";
+import { Sandbox } from "@/features/sandbox/components/Sandbox";
 import { UIProvider } from "@/components/ui/feedback";
 
 // The Sandbox cards use useUI() (toast/confirm), which needs the provider.
@@ -82,6 +82,9 @@ describe("Sandbox view", () => {
 
     // Trash → confirm modal → click its Delete button.
     fireEvent.click(screen.getByTitle("Delete project"));
+    // The confirmation is the SHARED object (lib/sandbox.ts): the same words the
+    // V2 row sends, so there is no second sentence to drift.
+    expect(await screen.findByRole("heading", { name: 'Delete project "calc"?' })).toBeTruthy();
     const confirm = await screen.findByRole("button", { name: "Delete" });
     fireEvent.click(confirm);
 
@@ -89,30 +92,27 @@ describe("Sandbox view", () => {
       expect(postAction).toHaveBeenCalledWith("/api/sandbox/delete", { project: "calc" }),
     );
   });
-});
 
-// A checked-out repo inside a sandbox project brought 500 rows of
-// `.git/hooks/*.sample`, rendered for every project at once, side by side. The
-// page became an unreadable wall of files no agent wrote.
-describe("isBuildNoise", () => {
-  it("flags VCS internals, vendored deps, caches and build output", () => {
-    expect(isBuildNoise(".git/hooks/pre-commit.sample")).toBe(true);
-    expect(isBuildNoise("repo/.git/config")).toBe(true);
-    expect(isBuildNoise(".deps/bs4/__pycache__/css.cpython-314.pyc")).toBe(true);
-    expect(isBuildNoise("node_modules/left-pad/index.js")).toBe(true);
-    expect(isBuildNoise(".venv/lib/site-packages/x.py")).toBe(true);
-    expect(isBuildNoise(".deps/beautifulsoup4-4.15.0.dist-info/METADATA")).toBe(true);
-    expect(isBuildNoise("a/b/__pycache__/mod.cpython-314.pyc")).toBe(true);
-  });
+  it("deletes nothing when the operator cancels", async () => {
+    getJSON.mockResolvedValue({
+      projects: [{ name: "calc", files: [{ name: "add.py", bytes: 4 }], file_count: 1, total_bytes: 4, modified_unix: 1 }],
+    });
+    postAction.mockResolvedValue({ deleted: "calc" });
 
-  it("leaves agent-authored files alone", () => {
-    expect(isBuildNoise("add.py")).toBe(false);
-    expect(isBuildNoise("src/report.md")).toBe(false);
-    expect(isBuildNoise("scripts/build.sh")).toBe(false);
-    // A directory merely *named* like a file extension is not noise.
-    expect(isBuildNoise("git/notes.txt")).toBe(false);
+    render(withUI(<Sandbox />));
+    await waitFor(() => expect(screen.getByText("calc")).toBeTruthy());
+
+    fireEvent.click(screen.getByTitle("Delete project"));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(postAction).not.toHaveBeenCalled();
   });
 });
+
+// The `isBuildNoise` blocks that used to live here moved to
+// `src/lib/sandbox.test.ts` with the rule itself (V2-3e-1): the V2 row reads the
+// same rule, so the rule and its tests left the feature together.
 
 describe("Sandbox file browser", () => {
   const noisy = {

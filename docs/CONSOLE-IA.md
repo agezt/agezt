@@ -172,7 +172,7 @@ if it stops matching the code, so do not hand-edit the counts above.
 | | Roster | `roster` |
 | | Skills | `skills` |
 | | Capabilities | `market` · `execution-profiles` |
-| | Sandbox | `sandbox` |
+| | Sandbox | `sandbox` (V2: the census in four tiles — projects, authored files, generated files, on disk — above a table of the projects (project · authored · generated · size · modified · actions), with one project's files in their own browser section (a filter, a switch that says how many generated files it reveals, a row that opens the file's content and downloads it), and both journals — sandbox executions and blocked egress — each reporting its own failed read; the delete asks ONE shared confirmation that names the project and the files that die with it, and the legacy page asks the same question) |
 | **Knowledge** | Memory | `memory` |
 | | World | `world` |
 | | Data & Files | `data` · `artifacts` |
