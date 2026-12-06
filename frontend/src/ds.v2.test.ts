@@ -312,11 +312,13 @@ describe("the V2 layers", () => {
     // `components/v2/model-picker` joined in V2-3d-4: it is not a surface of its
     // own, but it is the picker every migrated surface that chooses a model
     // renders, so it is held to the same rule as the surfaces that use it.
+    // `components/v2/fleet/` joined in V2-3e-1, with the Sandbox row.
     const MIGRATED = [
       "components/v2/talk/",
       "components/v2/observe/",
       "components/v2/automate/",
       "components/v2/govern/",
+      "components/v2/fleet/",
       "components/v2/model-picker",
     ];
     const offenders: string[] = [];
