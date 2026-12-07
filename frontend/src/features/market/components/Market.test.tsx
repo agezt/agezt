@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 
@@ -8,12 +8,15 @@ const postJSON = vi.fn();
 vi.mock("@/app/api", () => ({
   getJSON: (...a: unknown[]) => getJSON(...a),
   postJSON: (...a: unknown[]) => postJSON(...a),
+  authHeaders: (h?: HeadersInit) => new Headers(h),
   withToken: (p: string) => p,
 }));
 
 const streamMarket = vi.fn();
-vi.mock("../lib/market", async (importActual) => {
-  const actual = await importActual<typeof import("../lib/market")>();
+// The rules moved up to `lib/market.ts` in V2-3e-2a; this surface still mocks
+// only the stream, so the REAL rules are the ones under test.
+vi.mock("@/lib/market", async (importActual) => {
+  const actual = await importActual<typeof import("@/lib/market")>();
   return { ...actual, streamMarket: (...a: unknown[]) => streamMarket(...a) };
 });
 
@@ -21,6 +24,24 @@ import { Market } from "./Market";
 import { UIProvider } from "@/components/ui/feedback";
 
 const withUI = (node: ReactNode) => <UIProvider>{node}</UIProvider>;
+
+beforeAll(() => {
+  // The pack page and the sources panel are Radix dialogs now (V2-3e-2a), and
+  // Radix measures and positions: jsdom has neither, and a missing helper must
+  // not take a dialog down.
+  Element.prototype.scrollIntoView = function () {};
+  Element.prototype.hasPointerCapture = function () {
+    return false;
+  };
+  Element.prototype.releasePointerCapture = function () {};
+  if (!("ResizeObserver" in globalThis)) {
+    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+});
 
 const PACKS = [
   {

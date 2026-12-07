@@ -74,7 +74,11 @@ const LEDGER: Record<string, number> = {
   "features/chat/impl/context.tsx": 1,
   "features/data/components/page.tsx": 1,
   "features/incidents/components/IncidentPage.tsx": 1,
-  "features/market/components/page.tsx": 1,
+  // `features/market/components/page.tsx` used to carry 1: its hand-rolled
+  // `MarketModal`, drawn twice (the sources panel and the pack page). V2-3e-2a
+  // deleted it and moved both dialogs to `components/v2/fleet/market-dialogs.tsx`
+  // — one Radix implementation the legacy page and the V2 row both render — so
+  // the entry went to zero and left the ledger in the same slice.
   "features/mcp/components/page.tsx": 1,
   "features/memory/components/page.tsx": 1,
   "features/skills/components/page.tsx": 1,
