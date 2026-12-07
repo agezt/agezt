@@ -1,6 +1,21 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
+// The legacy execution-profiles page — its own chrome, the shared rules and the
+// shared dialogs.
+//
+// WHAT THIS FILE IS
+//
+// V2-3e-2b moved the rules and the types up to `lib/executionprofiles.ts` (their
+// own tests are in `src/lib/executionprofiles.test.ts`) and moved the two
+// configuration forms into `components/v2/fleet/execution-profile-dialogs.tsx`,
+// which the legacy page OPENS rather than draws. So this file no longer tests
+// the helpers — a second copy of those assertions would be a second opinion
+// about one rule — and it no longer expects the backend fields to be in the
+// DOM before anything is opened.
+//
+// What it still pins is what the legacy page must keep saying and doing: its
+// inventory rows, its health panel, the declutter law, and the two saves.
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const getJSON = vi.fn();
 const postJSON = vi.fn();
@@ -9,15 +24,7 @@ vi.mock("@/app/api", () => ({
   postJSON: (...a: unknown[]) => postJSON(...a),
 }));
 
-import {
-  ExecutionProfiles,
-  checksByProfileID,
-  checkStatusTone,
-  executionProfileBackendFromConfigValues,
-  executionProfilePolicyFromConfigValues,
-  executionProfileRollup,
-  profileStatusTone,
-} from "@/features/execution-profiles/components/ExecutionProfiles";
+import { ExecutionProfiles } from "@/features/execution-profiles/components/ExecutionProfiles";
 
 const inventory = {
   host_os: "linux",
@@ -136,6 +143,23 @@ const configValues = {
   ],
 };
 
+beforeAll(() => {
+  // Radix measures and positions: jsdom has neither, and a missing helper must
+  // not take a control down.
+  Element.prototype.scrollIntoView = function () {};
+  Element.prototype.hasPointerCapture = function () {
+    return false;
+  };
+  Element.prototype.releasePointerCapture = function () {};
+  if (!("ResizeObserver" in globalThis)) {
+    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+});
+
 beforeEach(() => {
   getJSON.mockImplementation((path: string) => {
     if (path === "/api/execution_profiles") return Promise.resolve(inventory);
@@ -152,61 +176,6 @@ afterEach(() => {
   postJSON.mockReset();
 });
 
-describe("ExecutionProfiles helpers", () => {
-  it("groups checks, tones statuses, and rolls up counts", () => {
-    expect(checksByProfileID(report.checks).docker).toHaveLength(1);
-    expect(profileStatusTone("supported")).toBe("good");
-    expect(profileStatusTone("supported", true)).toBe("warn");
-    expect(checkStatusTone("fail")).toBe("bad");
-    expect(executionProfilePolicyFromConfigValues(configValues.fields)).toEqual({
-      allow: "local,warden",
-      deny: "",
-      allowPinned: false,
-      denyPinned: false,
-    });
-    expect(executionProfileBackendFromConfigValues(configValues.fields)).toMatchObject({
-      sshEnabled: true,
-      sshTarget: "deploy@example.com",
-      sshWorkDir: "/srv/app",
-      sshStrictHostKey: "accept-new",
-      k8sEnabled: true,
-      k8sContext: "prod",
-      k8sNamespace: "agents",
-      k8sPod: "runner-0",
-      k8sContainer: "worker",
-      k8sWorkDir: "/workspace",
-      modalEnabled: true,
-      modalRef: "app.py::main",
-      modalEnvironment: "prod",
-      modalWorkDir: "/workspace",
-      daytonaEnabled: true,
-      daytonaSandbox: "sandbox-1",
-      daytonaWorkDir: "/workspace",
-      dockerEnabled: false,
-      dockerRuntime: "docker",
-      dockerImage: "python:3.12-slim",
-      dockerNetwork: "none",
-      envLocal: "SAFE_LOCAL",
-      envDocker: "SAFE_DOCKER",
-      secretEnvLocal: "GITHUB_TOKEN",
-      secretEnvDocker: "OPENAI_API_KEY",
-      secretFilesDocker: "OPENAI_API_KEY:openai.key",
-      remoteSecretPolicy: "deny",
-      remoteEventMirror: "",
-      remoteArtifactBytes: "",
-    });
-    expect(executionProfileRollup(inventory, report)).toEqual({
-      total: 2,
-      routed: 1,
-      supported: 1,
-      degraded: 1,
-      selectable: 1,
-      warnings: 1,
-      failures: 0,
-    });
-  });
-});
-
 describe("ExecutionProfiles view", () => {
   it("renders inventory rows with health check details", async () => {
     render(<ExecutionProfiles />);
@@ -218,13 +187,6 @@ describe("ExecutionProfiles view", () => {
     expect(screen.getByText("linux/amd64")).toBeTruthy();
     expect(screen.getByText("Local host")).toBeTruthy();
     expect(screen.getAllByText("Docker/OCI").length).toBeGreaterThan(0);
-    expect(screen.getByText("Run Policy")).toBeTruthy();
-    expect(screen.getByText("Backend Config")).toBeTruthy();
-    expect(screen.getByText("Kubernetes Pod")).toBeTruthy();
-    expect(screen.getByText("Modal Shell")).toBeTruthy();
-    expect(screen.getAllByText("Daytona Sandbox").length).toBeGreaterThan(0);
-    expect(screen.getByText("Env Passthrough")).toBeTruthy();
-    expect(screen.getByText("Remote AGEZT")).toBeTruthy();
     expect(screen.getByText("selectable")).toBeTruthy();
     expect(screen.getAllByText("local runtime profile").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/docker is on PATH/).length).toBeGreaterThan(0);
@@ -235,56 +197,121 @@ describe("ExecutionProfiles view", () => {
     expect(screen.queryByText("not declared")).toBeNull();
   });
 
-  it("saves live allow/deny policy through config set", async () => {
+  it("draws NO configuration form until a dialog is opened", async () => {
     render(<ExecutionProfiles />);
+    await waitFor(() => expect(screen.getByText("Local host")).toBeTruthy());
+    // The 37 backend fields used to be in this scroll. They are a dialog now,
+    // so the page leads with the answers instead of the forms.
+    expect(screen.queryByLabelText("SSH Target")).toBeNull();
+    expect(screen.queryByLabelText("Remote Secret Policy")).toBeNull();
+  });
 
-    await waitFor(() => expect(screen.getByText("Run Policy")).toBeTruthy());
-    const deny = screen.getByLabelText("Deny");
+  it("opens the shared run policy dialog and saves a changed deny list", async () => {
+    render(<ExecutionProfiles />);
+    await waitFor(() => expect(screen.getByText("Local host")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: "Run policy" }));
+    const deny = await screen.findByLabelText("Deny");
     fireEvent.change(deny, { target: { value: "docker" } });
     fireEvent.click(screen.getByRole("button", { name: "Save run policy" }));
 
     await waitFor(() =>
-      expect(postJSON).toHaveBeenCalledWith("/api/config/set", { name: "AGEZT_EXEC_PROFILE_DENY", value: "docker" }),
+      expect(postJSON).toHaveBeenCalledWith("/api/config/set", {
+        name: "AGEZT_EXEC_PROFILE_DENY",
+        value: "docker",
+      }),
     );
+    // Only the side that changed is written — the WHOLE list, not "this one is
+    // absent": a Save that also rewrote the untouched allow list would still
+    // satisfy a "not called with" assertion.
+    await waitFor(() => expect(postJSON.mock.calls.length).toBe(1));
+    expect(postJSON.mock.calls.map((c) => c[1].name)).toEqual(["AGEZT_EXEC_PROFILE_DENY"]);
+    expect(postJSON.mock.calls.map((c) => c[1].value)).toEqual(["docker"]);
   });
 
-  it("saves backend and env passthrough config through config set", async () => {
+  it("opens the shared backend dialog and saves the changed values", async () => {
     render(<ExecutionProfiles />);
+    await waitFor(() => expect(screen.getByText("Local host")).toBeTruthy());
 
-    await waitFor(() => expect(screen.getByText("Backend Config")).toBeTruthy());
-    const target = screen.getByLabelText("SSH Target");
+    fireEvent.click(screen.getByRole("button", { name: "Backend config" }));
+
+    // The folds follow the daemon's enabled flags, so SSH is already open.
+    const target = await screen.findByLabelText("SSH Target");
     fireEvent.change(target, { target: { value: "ops@example.com" } });
-    const k8sPod = screen.getByLabelText("K8s Pod");
-    fireEvent.change(k8sPod, { target: { value: "runner-1" } });
-    const modalRef = screen.getByLabelText("Modal Ref");
-    fireEvent.change(modalRef, { target: { value: "worker.py::main" } });
-    const daytonaSandbox = screen.getByLabelText("Daytona Sandbox");
-    fireEvent.change(daytonaSandbox, { target: { value: "sandbox-2" } });
-    const dockerEnv = screen.getByLabelText("Docker Env");
-    fireEvent.change(dockerEnv, { target: { value: "SAFE_DOCKER, CI" } });
-    const dockerFiles = screen.getByLabelText("Docker Secret Files");
-    fireEvent.change(dockerFiles, { target: { value: "OPENAI_API_KEY:openai.key, GITHUB_TOKEN" } });
-    const remoteSecretPolicy = screen.getByLabelText("Remote Secret Policy");
-    fireEvent.change(remoteSecretPolicy, { target: { value: "metadata" } });
-    const remoteEventMirror = screen.getByLabelText("Remote Event Mirror");
-    fireEvent.change(remoteEventMirror, { target: { value: "redacted" } });
-    const remoteArtifactBytes = screen.getByLabelText("Remote Artifact Bytes");
-    fireEvent.change(remoteArtifactBytes, { target: { value: "allow" } });
+    fireEvent.change(screen.getByLabelText("K8s Pod"), { target: { value: "runner-1" } });
+    fireEvent.change(screen.getByLabelText("Modal Ref"), { target: { value: "worker.py::main" } });
+    fireEvent.change(screen.getByLabelText("Daytona Sandbox"), { target: { value: "sandbox-2" } });
+
+    // Env passthrough and Remote AGEZT are closed until the operator opens them.
+    fireEvent.click(screen.getByRole("button", { name: "Env Passthrough" }));
+    fireEvent.change(screen.getByLabelText("Docker Env"), { target: { value: "SAFE_DOCKER, CI" } });
+    fireEvent.change(screen.getByLabelText("Docker Secret Files"), {
+      target: { value: "OPENAI_API_KEY:openai.key, GITHUB_TOKEN" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Remote AGEZT" }));
+    fireEvent.click(screen.getByLabelText("Remote Secret Policy"));
+    fireEvent.click(screen.getByRole("option", { name: "metadata" }));
+    fireEvent.click(screen.getByLabelText("Remote Event Mirror"));
+    fireEvent.click(screen.getByRole("option", { name: "redacted" }));
+    fireEvent.click(screen.getByLabelText("Remote Artifact Bytes"));
+    fireEvent.click(screen.getByRole("option", { name: "allow" }));
+
     fireEvent.click(screen.getByRole("button", { name: "Save backend config" }));
 
     await waitFor(() => {
-      expect(postJSON).toHaveBeenCalledWith("/api/config/set", { name: "AGEZT_EXEC_SSH_TARGET", value: "ops@example.com" });
-      expect(postJSON).toHaveBeenCalledWith("/api/config/set", { name: "AGEZT_EXEC_K8S_POD", value: "runner-1" });
-      expect(postJSON).toHaveBeenCalledWith("/api/config/set", { name: "AGEZT_EXEC_MODAL_REF", value: "worker.py::main" });
-      expect(postJSON).toHaveBeenCalledWith("/api/config/set", { name: "AGEZT_EXEC_DAYTONA_SANDBOX", value: "sandbox-2" });
-      expect(postJSON).toHaveBeenCalledWith("/api/config/set", { name: "AGEZT_EXEC_ENV_DOCKER", value: "SAFE_DOCKER, CI" });
+      expect(postJSON).toHaveBeenCalledWith("/api/config/set", {
+        name: "AGEZT_EXEC_SSH_TARGET",
+        value: "ops@example.com",
+      });
+      expect(postJSON).toHaveBeenCalledWith("/api/config/set", {
+        name: "AGEZT_EXEC_K8S_POD",
+        value: "runner-1",
+      });
+      expect(postJSON).toHaveBeenCalledWith("/api/config/set", {
+        name: "AGEZT_EXEC_MODAL_REF",
+        value: "worker.py::main",
+      });
+      expect(postJSON).toHaveBeenCalledWith("/api/config/set", {
+        name: "AGEZT_EXEC_DAYTONA_SANDBOX",
+        value: "sandbox-2",
+      });
+      expect(postJSON).toHaveBeenCalledWith("/api/config/set", {
+        name: "AGEZT_EXEC_ENV_DOCKER",
+        value: "SAFE_DOCKER, CI",
+      });
       expect(postJSON).toHaveBeenCalledWith("/api/config/set", {
         name: "AGEZT_EXEC_SECRET_FILES_DOCKER",
         value: "OPENAI_API_KEY:openai.key, GITHUB_TOKEN",
       });
-      expect(postJSON).toHaveBeenCalledWith("/api/config/set", { name: "AGEZT_EXEC_REMOTE_SECRET_POLICY", value: "metadata" });
-      expect(postJSON).toHaveBeenCalledWith("/api/config/set", { name: "AGEZT_REMOTE_EVENT_MIRROR", value: "redacted" });
-      expect(postJSON).toHaveBeenCalledWith("/api/config/set", { name: "AGEZT_REMOTE_ARTIFACT_BYTES", value: "allow" });
+      expect(postJSON).toHaveBeenCalledWith("/api/config/set", {
+        name: "AGEZT_EXEC_REMOTE_SECRET_POLICY",
+        value: "metadata",
+      });
+      expect(postJSON).toHaveBeenCalledWith("/api/config/set", {
+        name: "AGEZT_REMOTE_EVENT_MIRROR",
+        value: "redacted",
+      });
+      expect(postJSON).toHaveBeenCalledWith("/api/config/set", {
+        name: "AGEZT_REMOTE_ARTIFACT_BYTES",
+        value: "allow",
+      });
     });
+  });
+
+  it("reports a save the daemon refused, and keeps the dialog open", async () => {
+    postJSON.mockRejectedValue(new Error("config is read-only"));
+    render(<ExecutionProfiles />);
+    await waitFor(() => expect(screen.getByText("Local host")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: "Run policy" }));
+    fireEvent.change(await screen.findByLabelText("Deny"), { target: { value: "docker" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save run policy" }));
+
+    // The legacy page has no toast: it reports the refusal in its own error
+    // line, and it does not close the dialog over work the operator can retry.
+    await waitFor(() => expect(screen.getByText("config is read-only")).toBeTruthy());
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect((screen.getByLabelText("Deny") as HTMLInputElement).value).toBe("docker");
   });
 });

@@ -611,6 +611,71 @@
 > (992), then the Fleet rules under `roster/` move up, and Agents, Roster and
 > AgentDetail ride last.
 
+> **V2-3e-2b has landed — the Execution Profiles row, and the second half of
+> Capabilities.** It is the third slice of Fleet, and it carries the same spine as
+> the two before it: the rules move up first, and the row is built around them.
+>
+> The legacy page owned the census, every tone, the health partition, the
+> isolation comparison, the policy form, the 37-field backend form, the payload
+> builders, the pin logic, the read, the drafts, the poll and both saves — none of
+> which the V2 layer could reach (`boundaries.test.ts`, R2). They are now in
+> `lib/executionprofiles.ts`, which also absorbed the old
+> `features/execution-profiles/components/types.ts` — a file whose `features/`
+> home the V2 layer could not reach at all, and which is **deleted**. The two
+> `@pin` lines that named it moved in the same slice.
+>
+> **This slice reverses a decision the previous one made and named.** V2-3e-2a
+> declined a shared hook and wrote the decision down. This slice takes the
+> opposite decision, for a measured reason: the orchestration was written twice in
+> the first draft, and the duplicated `reload()` then carried the same defect
+> **twice** — the refs were written before the state updaters ran, so every draft
+> read as touched and none ever refreshed, on both surfaces, with two passing
+> tests. One copy has one defect and one fix. The data machine is
+> `components/v2/fleet/use-execution-profile-config.ts`, and both shells read
+> through it.
+>
+> Two more defects were real rather than merely ugly. A fold and the field inside
+> it shared one accessible name — the Radix `Accordion` content is a labelled
+> region, so the **"Daytona Sandbox"** fold and the **"Daytona Sandbox"** field
+> answered to the same name, and the fold is now **"Daytona"**. And a Save wrote
+> back values the operator never touched: the draft was stored whole, so a field
+> the daemon had changed underneath the dialog was silently reverted by a Save
+> made for one unrelated field. The merge is now **per field**, so a Save only ever
+> offers to write what the operator actually changed.
+>
+> The row is six census tiles above a table of profiles whose row opens its own
+> details and its own checks, with the health checks in a section that leads with
+> the problems and folds everything that passed. The run policy and the 37 backend
+> fields are **two shared Radix dialogs** both shells open, so the legacy page
+> carries no form at all — it lost **814** nonblank lines. The native `<select>`
+> ceiling in `ds.v2.test.ts` tightens from 7 to 6.
+>
+> The proof: **101 mutations, all caught with the expected assertion, run three
+> times** — the second and third agreeing line for line (310 lines each; only the
+> elapsed time differs). The first run let **two** through and turned one into an
+> UNKNOWN, and every one of them earned the harness: `#39` and `#53` were real
+> gaps in the tests — a merge fixture whose `next.deny` equalled its `prev.deny`,
+> and a census that was only ever read against a report with `fail_count: 0`, so a
+> tile that **counts** failures and a tile that **prints a zero** both answered
+> `0`; `#34` was the harness telling the truth about an unobservable guard, whose
+> fixture pinned only one side. The residue scan compares the five mutated files
+> **byte for byte** against a baseline captured before the run, and a probe shows
+> it rejects a one-line leftover on the right file. The dist was rebuilt after the
+> runs and is **byte-identical** to the build taken before them.
+>
+> The bundle: dist 2,872,489 B → 2,878,607 B (+0.21 %), files 147 → 149; the
+> legacy `ExecutionProfiles` chunk lost **19,780 B raw / 4,306 B gzip** and the two
+> new chunks are 9,102 B and 16,597 B. Both surfaces' chunks import the same
+> `use-execution-profile-config-*.js`, and every dialog string appears in exactly
+> one chunk. The first paint is +311 B raw / +83 B gzip. Lines: 3,867 → 6,185
+> nonblank (+2,318), of which the legacy page **lost 814** — the slice adds a
+> second surface and 1,393 lines of new tests for it. Both numbers are in
+> [388-v2-3e2b-…](388-v2-3e2b-the-execution-profiles-row-one-data-machine-two-shared-dialogs-and-one-copy-of-the-rules-evidence.md).
+>
+> **The next slice is V2-3e-3 — Skills** (992); then the Fleet rules under
+> `roster/` move up (ten copy-pairs), and Agents, Roster and AgentDetail ride
+> last.
+
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
 Five defects from a security-and-correctness pass sat uncommitted and

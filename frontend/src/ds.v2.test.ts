@@ -230,10 +230,13 @@ describe("primitive discipline", () => {
         offenders.push(`${r}: ${n} native <select>(s)`);
       }
     }
-    // The current debt is 7 native selects. This assertion records the
+    // The current debt is 6 native selects. This assertion records the
     // MEASURED number so it cannot silently grow; each V2-3 slice that
     // migrates a form lowers it, and the number here is lowered with it.
-    expect(total, offenders.join("\n")).toBeLessThanOrEqual(7);
+    // V2-3e-2b took it from 7 to 6: the execution-profiles page's three choice
+    // controls were one `BackendSelect` component holding one `<select>`, and
+    // they are now the shared dialog's Radix Selects.
+    expect(total, offenders.join("\n")).toBeLessThanOrEqual(6);
   });
 });
 
