@@ -80,10 +80,6 @@ import type {
 import type { ChannelRow } from "@/features/channels/components/types";
 import type { Collection } from "@/features/data/components/page";
 import type {
-  ExecutionProfileHealthReport,
-  ExecutionProfileInventory,
-} from "@/features/execution-profiles/components/types";
-import type {
   JournalEvent as AnalystJournalEvent,
 } from "@/features/knowledge/components/Analyst";
 import type {
@@ -113,6 +109,10 @@ import type {
 import type { ConductorStep } from "@/lib/conductor";
 import type { CouncilRun } from "@/lib/council";
 import type { RunNode } from "@/lib/delegation";
+import type {
+  ExecutionProfileHealthReport,
+  ExecutionProfileInventory,
+} from "@/lib/executionprofiles";
 import type { ApiProfile } from "@/lib/fleet";
 import type {
   IncidentDelegateCandidate,
@@ -298,7 +298,7 @@ type _pin_Collection = Expect<
   >
 >;
 
-// @pin features/execution-profiles/components/types.ts:ExecutionProfileHealthReport | ExecutionProfileCheckResponse | pinned=checks | own=
+// @pin lib/executionprofiles.ts:ExecutionProfileHealthReport | ExecutionProfileCheckResponse | pinned=checks | own=
 type _pin_ExecutionProfileHealthReport = Expect<
   AllTrue<
     FieldsComparable<
@@ -308,7 +308,7 @@ type _pin_ExecutionProfileHealthReport = Expect<
   >
 >;
 
-// @pin features/execution-profiles/components/types.ts:ExecutionProfileInventory | ExecutionProfilesResponse | pinned=profiles | own=
+// @pin lib/executionprofiles.ts:ExecutionProfileInventory | ExecutionProfilesResponse | pinned=profiles | own=
 type _pin_ExecutionProfileInventory = Expect<
   AllTrue<
     FieldsComparable<

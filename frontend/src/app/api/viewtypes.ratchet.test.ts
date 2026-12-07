@@ -49,13 +49,13 @@ import type { AutonomyItem } from "@/lib/autonomy";
 import type { InboxThread } from "@/lib/channelSessions";
 import type { ApiOrder } from "@/lib/fleet";
 import type { ChainMap, ChainsState } from "@/lib/chains";
-import type { ModelCatalog } from "@/lib/models";
-import type { SetupCatalog, SetupModel, SetupProvider } from "@/features/setup/lib/setup";
-import type { ChannelRow } from "@/features/channels/components/types";
 import type {
   ExecutionProfileHealthReport,
   ExecutionProfileInventory,
-} from "@/features/execution-profiles/components/types";
+} from "@/lib/executionprofiles";
+import type { ModelCatalog } from "@/lib/models";
+import type { SetupCatalog, SetupModel, SetupProvider } from "@/features/setup/lib/setup";
+import type { ChannelRow } from "@/features/channels/components/types";
 import type {
   AgentPermissionRow,
   AgentPermissionsSnapshot,
