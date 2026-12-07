@@ -555,9 +555,61 @@
 > which the legacy page **lost 57**. Both numbers are in
 > [386-v2-3e1-…](386-v2-3e1-the-sandbox-row-one-table-one-file-browser-two-journals-and-one-copy-of-the-rules-evidence.md).
 >
-> **The next slice is V2-3e-2 — Capabilities** (`market` 896 + `execution-profiles`
-> 1,177), then Skills (992), then the Fleet rules under `roster/` move up, and Agents,
-> Roster and AgentDetail ride last.
+> **V2-3e-2a has landed — the Marketplace row, and the first half of Capabilities.**
+> Capabilities is cut in **two** (new decision **O11**): `market` (896) and
+> `execution-profiles` (1,177) are each a reviewable PR and share no rule.
+>
+> The legacy page owned the filter, the order, the census, the trust sentence, the
+> vet tone, all five toast builders, both confirmation sentences and both
+> windows — none of which the V2 layer could reach (`boundaries.test.ts`, R2). The
+> rules moved **up** into `lib/market.ts`, which also absorbed the old
+> `features/market/lib/market.ts` — a file whose `features/` home the V2 layer
+> could not reach at all. The row was built around them: four census tiles above a
+> pack table, one filter row, a 60-row window, and the pack's own page.
+>
+> This slice is also the **first Fleet slice that carries ledger debt**, and it
+> pays it: the hand-rolled `MarketModal` is deleted and both dialogs are drawn on
+> the V2 Radix skin, which took `features/market/components/page.tsx` off the
+> ledger in the same slice. Both shells render the same two dialogs and the same
+> progress list, and **the bundle proves it**: the legacy page's chunk and the V2
+> row's chunk both import `market-dialogs-*.js`, and each shared sentence appears
+> in exactly one chunk.
+>
+> Four defects were fixed on **both** surfaces, because both read the same rules. A
+> stream that closed without its final separator **dropped the `done` frame** the
+> install's result is read from. `busy` was a single name, so two concurrent
+> installs cleared each other's spinners. A pack's cached contents **survived its
+> own install**. And the pack page read a stale row, so installing from inside it
+> left an Install button on a pack that was now installed.
+>
+> And the browser found the defect the unit tests could not see: **Radix 1.3.1
+> does not emit `aria-modal`**, so *every* V2 dialog in the console — not only this
+> slice's — looked modal and did not claim to be. The modal `DialogContent` now
+> sets it; the docked panel deliberately does not. That reaches the dialogs of the
+> slices already merged, and it is flagged rather than buried.
+>
+> The proof: **90 mutations, all caught with the expected assertion, run three
+> times** — the second and third agreeing line for line (277 lines each; only the
+> elapsed time differs). The first run let one through, and it was the **harness
+> lying to itself**: the regex removed the attribute from the *comment* where the
+> literal appeared first and never touched the JSX. The residue scan compares the
+> five mutated files **byte for byte** against a baseline copy — a design that
+> removes the previous slice's "that mutation's text also exists legitimately"
+> trap at its root — and a probe shows it rejects a one-line leftover on the right
+> file. The dist was rebuilt after the runs and is **byte-identical** to the build
+> taken before them.
+>
+> The bundle: dist 2,858,011 B → 2,872,489 B (+0.51 %), files 145 → 147; the
+> legacy `Market` chunk lost **10,075 B raw / 2,535 B gzip** and the V2 row is
+> 10,234 B (gzip 3,514 B). Lines: 2,665 → 5,306 nonblank (+2,641), of which the
+> legacy page **lost 277** — the slice adds a second surface and 1,478 lines of
+> new tests for it. Both numbers are in
+> [387-v2-3e2a-…](387-v2-3e2a-the-marketplace-row-one-table-two-shared-dialogs-and-one-copy-of-the-rules-evidence.md).
+>
+> **The next slice is V2-3e-2b — Execution profiles** (1,177), whose `types.ts`
+> moves to `lib/` together with the two `@pin` lines that name it; then Skills
+> (992), then the Fleet rules under `roster/` move up, and Agents, Roster and
+> AgentDetail ride last.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
