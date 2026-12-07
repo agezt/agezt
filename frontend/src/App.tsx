@@ -154,6 +154,13 @@ const ExecutionProfilesV2 = lazy(() =>
     default: m.ExecutionProfilesV2,
   })),
 );
+// The V2 Skills row (V2-3e-3): the library as a TABLE, the census in tiles above
+// it, the workshop queue and the idle list as sections of their own, and the
+// author form in the shared dialog. A lazy chunk for the same reason as the rows
+// above.
+const SkillsV2 = lazy(() =>
+  import("@/components/v2/fleet/skills").then((m) => ({ default: m.SkillsV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -712,8 +719,9 @@ export default function App() {
 
   // The V2 Fleet surfaces (V2-3e). The Sandbox row is a TABLE of the projects the
   // agents built (V2-3e-1), the Marketplace row is a TABLE of the packs they
-  // can be given (V2-3e-2a) and the Execution Profiles row is a TABLE of what
-  // they can run under (V2-3e-2b); the rest of the section keeps its legacy
+  // can be given (V2-3e-2a), the Execution Profiles row is a TABLE of what
+  // they can run under (V2-3e-2b) and the Skills row is a TABLE of what they
+  // have learned (V2-3e-3); the rest of the section keeps its legacy
   // implementation until its own slice moves it.
   const v2FleetView =
     v2 && active === "sandbox" ? (
@@ -722,6 +730,8 @@ export default function App() {
       <MarketV2 />
     ) : v2 && active === "execution-profiles" ? (
       <ExecutionProfilesV2 />
+    ) : v2 && active === "skills" ? (
+      <SkillsV2 />
     ) : null;
 
   // The view body — the shell owns the frame, the app owns the view. It is the
