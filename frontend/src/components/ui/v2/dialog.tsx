@@ -9,9 +9,21 @@
 // was free to get the details subtly wrong.
 //
 // Radix Dialog is that behaviour, done once: the focus trap, the Escape
-// handling, the scroll lock, the focus restore, the `aria-modal` and the
-// portal. This file is the SKIN over it — the console's glass panel, its
-// near-square radius (M984), its elevation scale, its tones.
+// handling, the scroll lock, the focus restore, the portal, and the
+// `aria-hidden` it puts on everything outside the panel. This file is the SKIN
+// over it — the console's glass panel, its near-square radius (M984), its
+// elevation scale, its tones.
+//
+// ONE THING RADIX DOES NOT DO, AND THIS SKIN ADDS
+//
+// Radix 1.3.1 never writes `aria-modal` on the panel (it relies on `hideOthers`
+// for the aria-hidden side of the same idea). The hand-rolled `Modal.tsx` this
+// skin replaced DID write it, so migrating a surface to V2 silently dropped an
+// attribute assistive technology is allowed to read. `DialogContent` therefore
+// sets the attribute itself — spelled out in the JSX below rather than quoted
+// here, so that the one literal in this file is the one that is applied.
+// `DockedDialogContent` must NOT: it is a non-modal panel that lives in the
+// layout beside the page, and v2talk asserts exactly that absence.
 //
 // WHAT IT DOES NOT DO
 //
@@ -78,6 +90,8 @@ const DialogContent = React.forwardRef<
     <DialogOverlay />
     <DialogPrimitive.Content
       ref={ref}
+      // Radix omits it (see the header): the modal panel claims it here.
+      aria-modal="true"
       className={cn(
         // The panel sits on the SAME layer as the overlay (Radix's own
         // arrangement) and comes after it in the DOM, so it paints above it.
