@@ -708,10 +708,22 @@
 > and the idle list as sections of their own above it. The legacy page keeps its
 > cards, its bar and its two panels, and lost **404** nonblank lines.
 >
-> The proof: **110 mutations, all caught with the expected assertion** — run three
-> times, and the last two reports are **byte-identical** (same SHA-256, 110 lines,
-> not one line differing), so the two runs confirm each other without anyone
-> reading them. The first run of this
+> **And the slice came back for one more thing.** CI's `webui-e2e` failed on
+> `v2-council.spec.ts:199` — three attempts out of three — with the council
+> editor gone after the model picker had already closed. Radix answers "am I the
+> highest layer?" while RENDERING and joins a layer to the stack in an EFFECT, so
+> an Escape in that window is answered by a panel that is not on top. The V2
+> dialog skin no longer takes Radix's word for it: `DialogContent` reads the
+> document, and a dialog that is not the last open one refuses the dismissal. The
+> window itself is not reproducible on this machine — three attempts passed, and
+> so did a 20× CPU throttle — so the rule is held by a test that reaches the state
+> on purpose (`renderStale` swallows the `dismissableLayer.update` event while the
+> stack mounts), and CI is the witness for the window.
+>
+> The proof: **114 mutations, all caught with the expected assertion** — run three
+> times, and all three reports are **byte-identical** (same SHA-256, 114 lines,
+> not one line differing), so the runs confirm each other without anyone reading
+> them. The first run of this
 > harness earned its findings. `#06` came back `BAD-COMMAND` because an earlier
 > run of the same harness had been **cancelled mid-mutation** and left
 > `const verb = "carry";` in the tree — a line that reads as plausible code, and
@@ -722,21 +734,28 @@
 > break. The guard is deleted, the property is now true by construction,
 > `reports one finding per code` stays as the canary that would catch a future
 > rule reusing a code, and that mutation slot was spent on a rule that CAN be
-> broken. The residue scan compares the five mutated files **byte for byte**
-> against a baseline captured before the run, and a probe shows it rejects a
-> one-line leftover on the right file.
+> broken. The four Escape mutations earned their place the same way: the first
+> version of the guard had **no witness at all** — with the guard line removed,
+> `dialog.test.tsx` passed 4 of 4, and the harness would have reported `#111` and
+> `#114` as `ESCAPED`. The residue scan compares the six mutated files **byte for
+> byte** against a baseline captured before the run, and a probe shows it rejects
+> a one-line leftover on the right file.
 >
 > The bundle: dist 2,878,607 B → 2,896,070 B (+0.61 %), files 149 → 151; the
 > legacy `Skills` chunk lost **12,021 B** and the two new chunks are 16,108 B
-> and 13,026 B. Both surfaces' chunks import the same `use-skills-*.js`, and the
-> rule strings appear in exactly one chunk. Lines: 3,309 → 6,008 nonblank
-> (+2,699), of which the legacy page **lost 404** — the slice adds a second
-> surface and 1,346 lines of new tests for it. Both numbers are in
+> and 13,026 B. The Escape rule then moved the entry chunk by **+340 B** and
+> nothing else — 150 of the 151 files are identical after hash normalization, and
+> a rebuild of this tree reproduces all 151 byte for byte. Both surfaces' chunks
+> import the same `use-skills-*.js`, and the rule strings appear in exactly one
+> chunk. Lines: 3,524 → 6,466 nonblank (+2,942), of which the legacy page **lost
+> 404** — the slice adds a second surface and 1,538 lines of new tests for it.
+> Both numbers are in
 > [389-v2-3e3-…](389-v2-3e3-the-skills-row-one-table-one-shared-author-dialog-one-data-machine-and-one-copy-of-the-rules-evidence.md).
 >
 > **The next slice is V2-3e-4 — the Fleet rules move up** (`roster/*`,
-> `agentlive`, `agentactivity` into `lib/`, ten copy-pairs); then Agents, Roster
-> and AgentDetail ride last.
+> `agentlive`, `agentactivity` into `lib/`, **sixteen** copy-pairs measured in the
+> tree — and `lib/fleet.ts` already carries a third copy of three of the rules);
+> then Agents, Roster and AgentDetail ride last.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

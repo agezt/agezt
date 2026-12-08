@@ -198,6 +198,38 @@ of learned procedures changes when a run distils one, and the reload button plus
 the post-write reload are the whole refresh story. It is named here so the next
 slice decides deliberately rather than discovering it.
 
+### C38 — Escape answers the panel the document says is on top
+
+`webui-e2e` failed on `v2-council.spec.ts:199` — three attempts out of three —
+with `getByRole('dialog', { name: 'Council seats' })` finding nothing for the
+whole ten-second wait, **after** the model picker had already closed
+(`toHaveCount(0)` on the picker passed; the editor was what was gone).
+
+Radix answers "am I the highest layer?" while RENDERING (`index ===
+layers.length - 1`) and a layer only joins the stack in an EFFECT:
+`react-dismissable-layer` reads `context.layers` while rendering, adds the node
+afterwards, and asks every layer to re-render by dispatching a
+`dismissableLayer.update` event on the document. An Escape that lands in that
+window is answered by a panel that is not on top. This machine never reproduced
+it — three attempts passed, and so did a 20× CPU throttle — so the fix does not
+depend on reproducing it: `DialogContent` reads the **document** instead of
+Radix's word, and a dialog that is not the last open one refuses the dismissal.
+
+The query is `[role="dialog"][data-state="open"]`, and NOT
+`[aria-modal="true"]`. The `aria-modal` filter was written first and then
+removed: every Radix content writes `data-state`, and none of the console's
+hand-rolled `role="dialog"` panels do (the legacy `Modal.tsx`, the nav drawer,
+the feedback dialogs), so `data-state` alone already excludes them. The
+`aria-modal` filter could not be shown to change any reachable outcome, and a
+rule that cannot be broken is a rule that is not held.
+
+**What is known, and what is not.** The witness for the window itself is CI's
+`webui-e2e`. What is held locally is the RULE, and it is held by a test that
+reaches the state on purpose: `renderStale` swallows the
+`dismissableLayer.update` event while the stack mounts, so every panel keeps the
+answer it computed while rendering — the editor still believes it is the only
+layer in it. An Escape in that state must not take the editor with it.
+
 ## 3. What this slice built
 
 ### 3.1 The shared rules — `src/lib/skills.ts` (**616 nb**, new)
@@ -250,6 +282,13 @@ rather than a second copy of the rules.
 `App.tsx` gains a lazy chunk and a `v2 && active === "skills"` branch. The
 legacy route is untouched; without the flag the console serves the legacy page.
 
+### 3.7 The V2 dialog skin — `src/components/ui/v2/dialog.tsx` (215 → **266 nonblank lines**)
+
+`isTopmostModal`, the `onEscapeKeyDown` wrapper that refuses a dismissal the
+document does not agree with, and the `panelRef`/`setRef` merge that gives the
+wrapper the panel's own node. See §2 C38.
+`frontend/src/components/ui/v2/dialog.test.tsx` is new (**192 nb**, 5 tests).
+
 ## 4. The gates
 
 | Gate | What it holds |
@@ -261,13 +300,14 @@ legacy route is untouched; without the flag the console serves the legacy page.
 | `src/boundaries.test.ts` | R2: `components/` and `lib/` import no feature |
 | `src/tokens.v2.test.ts` | no raw colour literal outside the token file |
 | `src/app/api/payloadtypes.ratchet.test.ts` | `SkillDraft` is on the ledger as the browser's own (`@own`) |
+| `src/components/ui/v2/dialog.test.tsx` (5 tests) | the skin's Escape rule — a single dialog closes, a stacked pair loses only the layer on top and the editor under it is a dialog again, and an Escape while the layer stack is stale must not take the editor with it |
 
 ## 5. The proof
 
-### 5.1 The mutation harness — 110 mutations
+### 5.1 The mutation harness — 114 mutations
 
 Every rule this slice added or moved gets a mutation that breaks it, and the
-gates are asked to notice. The gate set is **the same six files for every
+gates are asked to notice. The gate set is **the same seven files for every
 mutation**; narrowing it per mutation would let a mutation pass by being run
 against the wrong tests. Outcomes are classified `CAUGHT` (a gate's assertion
 failed **and** the failing test is the one that owns the rule — its name carries
@@ -333,37 +373,88 @@ assertion text**. Every one of the 110 carries its expected assertion in the
 test's name, which is what makes a `CAUGHT` here a catch rather than a crash
 that happened to land on a red exit code.
 
+**The set grew to 114, and the whole table was run again.** `webui-e2e` failed
+on `v2-council.spec.ts:199` (§2 C38), the skin's Escape rule was added, and four
+mutations came with it: `#111` the guard never refuses, `#112` every Escape is
+refused, `#113` the first open dialog is the top one, `#114` every panel is the
+top one. A sixth target (`skin`) and a seventh gate (`dialog.test.tsx`) joined
+the harness, and the gate set stayed **the same seven files for all 114**.
+
+**A guard with no witness is not a guard, and this one had none.** The first
+version of the fix was measured before anything else ran: with the guard line
+removed, `dialog.test.tsx` passed **4 of 4**. Radix's layer stack is flushed
+before jsdom delivers a keypress, so the state the guard exists for was never
+reached — the four tests were pinning behaviour Radix already had, and the
+harness would have reported `#111` and `#114` as `ESCAPED`. `renderStale` was
+written to reach the state on purpose; the same removal now fails exactly one
+test, `an Escape while the layer stack is stale must not take the editor with
+it`, and passes the other four.
+
+The table was then run three times over that tree (559 s / 544 s / 536 s). All
+three reports are **byte-identical** — including the first, which the rule
+would have thrown away:
+
+```
+mutations: 114   CAUGHT 114
+A  SHA256 D45069438A3F40CD860E04EFC15B34F4301F6575C768FD2FD03998B0EC2EB595
+B  SHA256 D45069438A3F40CD860E04EFC15B34F4301F6575C768FD2FD03998B0EC2EB595
+C  SHA256 D45069438A3F40CD860E04EFC15B34F4301F6575C768FD2FD03998B0EC2EB595
+B lines 114, C lines 114 — Compare-Object (case-sensitive): no difference
+A vs C: no difference (case-sensitive)
+class distribution (C): CAUGHT=114
+```
+
 ### 5.2 The residue scan — byte-exact, and shown to bite
 
 The harness restores the tree from an in-memory backup in `finally`. That is the
 harness's own word about itself, so it is not evidence. The scan asks the
-**tree**: it takes a byte-exact baseline of the five mutated files **before** the
-run (`-Capture`) and compares bytes afterwards — a design that removes the
+**tree**: it takes a byte-exact baseline of the **six** mutated files **before**
+the run (`-Capture`) and compares bytes afterwards — a design that removes the
 "that mutation's text also exists legitimately in this file" trap at its root. It
-also checks that no file under `frontend` appeared or vanished, that the six
+also checks that no file under `frontend` appeared or vanished, that the seven
 gates are green again, and that the whole frontend typechecks.
 
-**A scan that has never rejected anything proves nothing**, so the probe builds a
-scratch tree holding one deliberately mutated file (mutation 59,
-`SKILL_CARD_WINDOW = 60` → `30` — a leftover a marker scan could easily miss,
-because `= 30` reads as plausible code) and points the same comparison at it:
+**A scan that has never rejected anything proves nothing**, so the probe builds
+three scratch trees — one holding a deliberately mutated `skills.ts` (mutation
+59, `SKILL_CARD_WINDOW = 60` → `30`, a leftover a marker scan could easily miss
+because `= 30` reads as plausible code), one holding a `dialog.tsx` with the
+guard line removed (mutation 111, a leftover that leaves the file perfectly
+parseable), and one pristine — and points the same comparison at each:
 
 ```
 A (pristine) exit=0
 B (mutation 59 left behind) exit=1
   caught on src/lib/skills.ts, as it should be
+C (mutation 111 left behind) exit=1
+  caught on src/components/ui/v2/dialog.tsx, as it should be
 
 THE SCAN BITES: a pristine tree passes, a one-line leftover is rejected on the right file
 ```
 
-Clean after every run (exit 0), each time comparing the five files byte for
-byte, re-running the six gates and typechecking the whole frontend:
+Clean after the run, comparing the six files byte for byte, re-running the seven
+gates and typechecking the whole frontend:
 
 ```
-compared 5 file(s) against the baseline
+compared 6 file(s) against the baseline
 
 NO RESIDUE — the tree is the tree the gates were asked about
 ```
+
+**The file-set half had a bug, and running it found it.** The first scan after
+the mutation runs reported `RESIDUE FOUND`, listing thirteen files "no longer in
+the working tree". Nothing had been lost. The check asked **git** whether the
+slice's files were still there, and they were not in `git status` because they
+had been **committed** in this slice. Presence is a question for the tree;
+appearance is a question for git; conflating the two made every committed file
+read as a residue. The check now asks each question of the right witness, and
+the half that had never been shown to bite was shown to bite: with one unowned
+file added under `frontend/src`, the scan reports
+
+```
+  - a file appeared under frontend that this slice does not own: frontend/src/zz-residue-probe.ts
+```
+
+and the probe file was removed.
 
 ### 5.3 The bundle — and the proof that there is one copy
 
@@ -383,9 +474,21 @@ content changes are the legacy `Skills` chunk (25,387 → 13,296 characters), th
 `index.css` (+179) and the `index.js` (+229). Everything else in the delta is
 the rename chain caused by the entry chunk's new hash.
 
+**The Escape rule moved the entry chunk and nothing else.** The fix lives in
+`components/ui/v2/dialog.tsx`, which the entry chunk imports, so that chunk's
+hash changed and every chunk naming it was renamed. Pairing by name-minus-hash
+and normalizing the hashed references:
+
+| | `aca6258e` (Skills alone) | with the Escape rule | delta |
+|---|---|---|---|
+| files | 151 | 151 | 0 |
+| total bytes | 2,896,070 | 2,896,410 | +340 |
+| identical after normalizing hashes | — | **150 of 151** | — |
+| `index-*.js` | 216,850 chars | 217,190 chars | +340 |
+
 **One copy, proven in the bundle.** The rules and the data machine live in
-`use-skills-Cdsdkz05.js`; `skills-BoBhqecd.js` (the V2 row) and
-`Skills-Du_c4ewO.js` (the legacy page) **both** import it. The claim is checked
+`use-skills-FObcNzoy.js`; `skills-3JCAUii1.js` (the V2 row) and
+`Skills-Ch4hJDXF.js` (the legacy page) **both** import it. The claim is checked
 the other way round too: the rule strings `unpinned-install`, `workshop reject`
 and `Idle skill retired` each appear in **exactly one** chunk — the shared one —
 and the unknown-status sentence appears once in the shared chunk and once in the
@@ -408,7 +511,9 @@ presentation copies named in §6, not to a rule.
 | the data machine (new) | 0 | 164 | +164 |
 | `v2skills.test.tsx` (new) | 0 | 527 | +527 |
 | `e2e/v2-skills.spec.ts` (new) | 0 | 366 | +366 |
-| **total** | **3,309** | **6,008** | **+2,699** |
+| the V2 dialog skin | 215 | 266 | +51 |
+| `ui/v2/dialog.test.tsx` (new) | 0 | 192 | +192 |
+| **total** | **3,524** | **6,466** | **+2,942** |
 
 Both sides were produced by the same script and then re-measured by a second,
 independent one (a Node implementation that reads the base out of `git show` and
@@ -416,25 +521,29 @@ does its own arithmetic); the two agree exactly. The base column is the committe
 tree at `9c5ae28c`, not a recollection.
 
 The number is not small, and it should not be read as a regression: the slice
-adds a second surface **and** 1,346 nonblank lines of new tests for it (453 + 527
-+ 366), while the legacy page loses 404.
+adds a second surface **and** 1,538 nonblank lines of new tests for it (453 + 527
++ 366 + 192), while the legacy page loses 404. The Skills half of the slice
+measured **3,309 → 6,008 (+2,699)**; the dialog skin joined the same table when
+its Escape rule was added (§2 C38), which is where the other 243 lines come
+from.
 
 ### 5.5 The tree
 
 | Gate | Result |
 |---|---|
 | `npm run typecheck` (src + e2e) | clean |
-| the six gate files | **8 files / 99 tests passed** (the six plus the two ratchet files) |
-| full vitest (from `frontend/`) | **194 files / 2,132 tests passed** (base 192 / 2,073) |
+| the gate files | **9 files / 105 tests passed** (the seven gates plus the two ratchet files) |
+| full vitest (from `frontend/`) | **195 files / 2,137 tests passed** (base 192 / 2,073) |
 | `npm run deadcode` (knip) | `{"issues":[]}`, exit 0 |
 | `npm run test:coverage:voice` | 7 files / 77 tests, 100 % statements (553/553) · branches (434/434) · functions (154/154) · lines (470/470) |
 | `e2e/v2-skills.spec.ts` | 12 / 12 (inside the full run) |
 | full Playwright suite | **113 passed, 1 skipped, 0 failed**, exit 0 |
+| `kernel/webui/dist` | rebuilt; a second rebuild reproduces all 151 files **byte for byte** |
 | `go test ./tools/openapi/` | ok |
 | `staticcheck ./...` | clean (with `GOTOOLCHAIN=go1.27.1`) |
 | `go run ./tools/docsindex` | OK |
 | `go run ./tools/structure-md -check` | clean |
-| `gitleaks` — whole history (3,055 commits) | no leaks |
+| `gitleaks` — whole history (3,057 commits) | no leaks |
 | `gitleaks` — working tree `frontend/`, `architecture/`, `docs/` | no leaks |
 
 ## 6. What did not change
@@ -456,19 +565,28 @@ adds a second surface **and** 1,346 nonblank lines of new tests for it (453 + 52
 
 ### Flagged, out of scope, not changed
 
-- **`frontend/e2e/v2-council.spec.ts`** — the stacked-dialog Escape race noted in
-  the three previous slices' evidence is still **unmeasured**; the full run in
-  §5.5 passed, which is one observation, not a measurement.
 - **`architecture/11-frontend-console.md` §6.4** — the `src/lib/` table still
   misses `approvals.ts`, `policy.ts`, `schedules.ts` and `standing.ts`. This slice
   added only its own entry (`skills.ts`).
+- **`architecture/11-frontend-console.md` does not describe the V2 primitive
+  layer's own rules.** The Escape rule in §2 C38 lives in this evidence file
+  only; giving that file a primitives section is a document change of its own,
+  and it was not made here.
+- **The Escape race is no longer on this list.** It was flagged as unmeasured in
+  the three previous slices' evidence and in the first version of this file. It
+  is now fixed and held (§2 C38, §5.1); CI's `webui-e2e` is the witness for the
+  window, and this machine's inability to reproduce it is stated rather than
+  papered over.
 
 ## 7. What comes next
 
 The Fleet section continues by surface:
 
 1. **V2-3e-4 the Fleet rules move up** — `roster/*`, `agentlive`, `agentactivity`
-   into `lib/` (ten copy-pairs)
+   into `lib/` (**sixteen** copy-pairs, measured in the tree rather than
+   remembered; `lib/fleet.ts` already carries a third copy of three of the
+   rules, and `AgentDetail.tsx:213` carries a fourth that is missing a
+   `!s.target` guard)
 2. **V2-3e-5 Agents (Directory) + `Fleet.tsx`**
 3. **V2-3e-6 Roster** — the two ledger dialogs close
 4. **V2-3e-7 AgentDetail / AgentPage**
