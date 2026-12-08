@@ -608,6 +608,7 @@ type _pin_ToolCall = Expect<
 // @own lib/conversations.ts:Conversation | the browser's named thread, not a daemon row
 // @own lib/fleet.ts:FleetAgentIdentityCardSummary | the browser's badge summary, not the daemon's next_action row
 // @own lib/fleet.ts:FleetEntity | the browser's fleet model, not a daemon row
+// @own lib/skills.ts:SkillDraft | the author form's own draft — three comma-separated text fields the operator types, not the daemon's arrays
 // @own nav.tsx:NavGroup | the browser's navigation, not a daemon row
 // @own nav.tsx:NavItem | the browser's navigation, not a daemon row
 // @own nav.tsx:NavRow | the browser's navigation, not a daemon row

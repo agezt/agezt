@@ -1,19 +1,9 @@
-// Skills.tsx — re-exports the page + types from this package's
-
-// helpers + sub-components. Day 23 god file split carved the original
-
-// 1000+ satır file into types.ts + page.tsx + this re-export; the public
-
-// surface is preserved so consumers (features/skills/index.ts, nav.tsx)
-
-// don't change.
-
-export {
-  skillMatches,
-  isWorkshopProposal,
-  scanSkill,
-  lineDiff,
-  diffSkillAgainstParent,
-  Skills,
-  AuthorSkillForm,
-} from "./page";
+// Skills.tsx — the entry the navigation lazy-loads.
+//
+// The rules, the types, the scanner, the diff, the windows and the author form
+// used to be re-exported from here, because they lived in `page.tsx` and there
+// was nowhere else for another surface to read them from. They live in
+// `lib/skills.ts` now (V2-3e-3), which both shells read, and the author form is
+// the shared dialog in `components/v2/fleet/skills-dialogs.tsx` — so this file
+// exports the one thing a lazy route needs.
+export { Skills } from "./page";

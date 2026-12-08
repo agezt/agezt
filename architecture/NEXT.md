@@ -672,9 +672,90 @@
 > second surface and 1,393 lines of new tests for it. Both numbers are in
 > [388-v2-3e2b-…](388-v2-3e2b-the-execution-profiles-row-one-data-machine-two-shared-dialogs-and-one-copy-of-the-rules-evidence.md).
 >
-> **The next slice is V2-3e-3 — Skills** (992); then the Fleet rules under
-> `roster/` move up (ten copy-pairs), and Agents, Roster and AgentDetail ride
-> last.
+> **V2-3e-3 has landed — the Skills row, and the last hand-rolled dialog on the
+> surface.** It is the fourth slice of Fleet, and it carries the same spine as
+> the three before it: the rules move up first, and the row is built around
+> them.
+>
+> The legacy page (992 nonblank lines) owned the lifecycle census, every tone,
+> the filter, the scanner, the line diff, the lineage read, the confirm
+> sentences, the import payload and every window size — none of which the V2
+> layer could reach (`boundaries.test.ts`, R2). They are now in `lib/skills.ts`,
+> and the author form is ONE Radix dialog both shells open: `SkillModal`,
+> `AuthorSkillForm` and `SkillFormBlock` are deleted, which paid the page's
+> `ds.v2` ledger entry in this slice. The reading, the writes, the busy set and
+> a **per-library scan/diff memo** are one data machine
+> (`components/v2/fleet/use-skills.ts`) both shells read through.
+>
+> Eleven defects were invisible, and they are fixed with it. The census counted
+> a skill with **no** status as a **draft** and dropped a status it did not
+> know, so the stacked bar's segments did not add up — an unknown status is now
+> kept, **named** and drawn. Three panels truncated silently (proposals, finding
+> codes, triggers) and the diff preview showed the **top** of the file, so a
+> body whose only change sat on line 400 previewed as "no changes"; every window
+> now says what it hid and the preview is centred on the first change. A failed
+> hygiene read rendered "no idle skills" — the one thing a panel about stale
+> skills may not do; it now reports its own failure. Only one action could look
+> busy. A row's open state was keyed by position, so two rows without an id
+> could open each other. The scan and the diff ran for every visible card on
+> every render, so a keystroke in the filter box re-diffed the whole library.
+> And the author form folded six fields into four folds inside a dialog that was
+> already the fold.
+>
+> The row is six census tiles above a table of skills whose row opens its own
+> details — the stored fields, the scanner's findings, the diff against the
+> parent, the procedure body and the six actions — with the Forge Workshop queue
+> and the idle list as sections of their own above it. The legacy page keeps its
+> cards, its bar and its two panels, and lost **404** nonblank lines.
+>
+> **And the slice came back for one more thing.** CI's `webui-e2e` failed on
+> `v2-council.spec.ts:199` — three attempts out of three — with the council
+> editor gone after the model picker had already closed. Radix answers "am I the
+> highest layer?" while RENDERING and joins a layer to the stack in an EFFECT, so
+> an Escape in that window is answered by a panel that is not on top. The V2
+> dialog skin no longer takes Radix's word for it: `DialogContent` reads the
+> document, and a dialog that is not the last open one refuses the dismissal. The
+> window itself is not reproducible on this machine — three attempts passed, and
+> so did a 20× CPU throttle — so the rule is held by a test that reaches the state
+> on purpose (`renderStale` swallows the `dismissableLayer.update` event while the
+> stack mounts), and CI is the witness for the window.
+>
+> The proof: **114 mutations, all caught with the expected assertion** — run three
+> times, and all three reports are **byte-identical** (same SHA-256, 114 lines,
+> not one line differing), so the runs confirm each other without anyone reading
+> them. The first run of this
+> harness earned its findings. `#06` came back `BAD-COMMAND` because an earlier
+> run of the same harness had been **cancelled mid-mutation** and left
+> `const verb = "carry";` in the tree — a line that reads as plausible code, and
+> a residue baseline captured afterwards would have laundered it. `#24` came
+> back `UNKNOWN` because the scanner's dedup set was **unreachable**: `add()`
+> runs once per rule and every rule has a code of its own, so the guard the code
+> claimed could not be exercised by any input and no test could have seen it
+> break. The guard is deleted, the property is now true by construction,
+> `reports one finding per code` stays as the canary that would catch a future
+> rule reusing a code, and that mutation slot was spent on a rule that CAN be
+> broken. The four Escape mutations earned their place the same way: the first
+> version of the guard had **no witness at all** — with the guard line removed,
+> `dialog.test.tsx` passed 4 of 4, and the harness would have reported `#111` and
+> `#114` as `ESCAPED`. The residue scan compares the six mutated files **byte for
+> byte** against a baseline captured before the run, and a probe shows it rejects
+> a one-line leftover on the right file.
+>
+> The bundle: dist 2,878,607 B → 2,896,070 B (+0.61 %), files 149 → 151; the
+> legacy `Skills` chunk lost **12,021 B** and the two new chunks are 16,108 B
+> and 13,026 B. The Escape rule then moved the entry chunk by **+340 B** and
+> nothing else — 150 of the 151 files are identical after hash normalization, and
+> a rebuild of this tree reproduces all 151 byte for byte. Both surfaces' chunks
+> import the same `use-skills-*.js`, and the rule strings appear in exactly one
+> chunk. Lines: 3,524 → 6,466 nonblank (+2,942), of which the legacy page **lost
+> 404** — the slice adds a second surface and 1,538 lines of new tests for it.
+> Both numbers are in
+> [389-v2-3e3-…](389-v2-3e3-the-skills-row-one-table-one-shared-author-dialog-one-data-machine-and-one-copy-of-the-rules-evidence.md).
+>
+> **The next slice is V2-3e-4 — the Fleet rules move up** (`roster/*`,
+> `agentlive`, `agentactivity` into `lib/`, **sixteen** copy-pairs measured in the
+> tree — and `lib/fleet.ts` already carries a third copy of three of the rules);
+> then Agents, Roster and AgentDetail ride last.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

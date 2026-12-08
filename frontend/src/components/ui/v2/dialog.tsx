@@ -75,6 +75,40 @@ const dialogSizes = {
   full: "max-w-[min(96rem,100vw)] h-[min(92vh,100%)]",
 } as const;
 
+/**
+ * Whether this panel is the LAST open dialog in the document.
+ *
+ * WHY THIS EXISTS
+ *
+ * Radix answers "am I the highest layer?" while RENDERING — `index ===
+ * layers.length - 1` — and a layer only joins the stack in an EFFECT
+ * (`react-dismissable-layer` reads the stack while rendering, adds the node
+ * afterwards, and asks every layer to re-render through a custom event). An
+ * Escape that lands in that window is answered by a panel that is NOT on top,
+ * so closing a model picker takes the editor underneath it with it. CI's
+ * `webui-e2e` saw exactly that on `v2-council.spec.ts:199` — three attempts out
+ * of three — and this machine never reproduced it, not even under a 20× CPU
+ * throttle.
+ *
+ * So the panel does not take Radix's word for it. It reads the document: a
+ * dialog that is not the last open one refuses the dismissal, and the one on
+ * top still closes — which is the only thing Escape was ever asked to do.
+ *
+ * `data-state` is what makes the query honest about WHICH panels it counts:
+ * every Radix content writes it, and the console's hand-rolled `role="dialog"`
+ * panels (the legacy `Modal`, the nav drawer, the feedback dialogs) do not, so
+ * none of them can be mistaken for a layer above a V2 modal. A docked companion
+ * panel IS counted, which is the answer Radix gives too — it is a real layer,
+ * it just lives in the layout instead of a portal.
+ */
+function isTopmostModal(node: HTMLElement | null): boolean {
+  if (!node) return true;
+  const open = node.ownerDocument.querySelectorAll<HTMLElement>(
+    '[role="dialog"][data-state="open"]',
+  );
+  return open.length === 0 || open[open.length - 1] === node;
+}
+
 export interface DialogContentProps
   extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
   size?: keyof typeof dialogSizes;
@@ -85,41 +119,59 @@ export interface DialogContentProps
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   DialogContentProps
->(({ className, children, size = "md", hideClose, ...props }, ref) => (
-  <DialogPrimitive.Portal>
-    <DialogOverlay />
-    <DialogPrimitive.Content
-      ref={ref}
-      // Radix omits it (see the header): the modal panel claims it here.
-      aria-modal="true"
-      className={cn(
-        // The panel sits on the SAME layer as the overlay (Radix's own
-        // arrangement) and comes after it in the DOM, so it paints above it.
-        // Without the z-index the overlay — which is `fixed inset-0 z-50` —
-        // stays on top and swallows every click inside the panel.
-        "glass relative z-50 flex max-h-[92vh] flex-col overflow-hidden rounded-control shadow-e3",
-        "focus:outline-none",
-        dialogSizes[size],
-        className,
-      )}
-      {...props}
-    >
-      {children}
-      {!hideClose && (
-        <DialogPrimitive.Close
-          className={cn(
-            "absolute right-3 top-3 rounded-control p-1 text-ink-muted transition-colors",
-            "hover:bg-surface-sunken hover:text-ink-primary focus-glow",
-            "focus:outline-none",
-          )}
-          aria-label="Close"
-        >
-          <X className="size-4" />
-        </DialogPrimitive.Close>
-      )}
-    </DialogPrimitive.Content>
-  </DialogPrimitive.Portal>
-));
+>(({ className, children, size = "md", hideClose, onEscapeKeyDown, ...props }, forwardedRef) => {
+  const panelRef = React.useRef<HTMLDivElement | null>(null);
+  const setRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      panelRef.current = node;
+      if (typeof forwardedRef === "function") forwardedRef(node);
+      else if (forwardedRef) {
+        (forwardedRef as React.MutableRefObject<HTMLDivElement | null>).current = node;
+      }
+    },
+    [forwardedRef],
+  );
+  return (
+    <DialogPrimitive.Portal>
+      <DialogOverlay />
+      <DialogPrimitive.Content
+        ref={setRef}
+        // Radix omits it (see the header): the modal panel claims it here.
+        aria-modal="true"
+        onEscapeKeyDown={(event) => {
+          onEscapeKeyDown?.(event);
+          // A panel under another open modal stays put; see isTopmostModal.
+          if (!isTopmostModal(panelRef.current)) event.preventDefault();
+        }}
+        className={cn(
+          // The panel sits on the SAME layer as the overlay (Radix's own
+          // arrangement) and comes after it in the DOM, so it paints above it.
+          // Without the z-index the overlay — which is `fixed inset-0 z-50` —
+          // stays on top and swallows every click inside the panel.
+          "glass relative z-50 flex max-h-[92vh] flex-col overflow-hidden rounded-control shadow-e3",
+          "focus:outline-none",
+          dialogSizes[size],
+          className,
+        )}
+        {...props}
+      >
+        {children}
+        {!hideClose && (
+          <DialogPrimitive.Close
+            className={cn(
+              "absolute right-3 top-3 rounded-control p-1 text-ink-muted transition-colors",
+              "hover:bg-surface-sunken hover:text-ink-primary focus-glow",
+              "focus:outline-none",
+            )}
+            aria-label="Close"
+          >
+            <X className="size-4" />
+          </DialogPrimitive.Close>
+        )}
+      </DialogPrimitive.Content>
+    </DialogPrimitive.Portal>
+  );
+});
 DialogContent.displayName = "DialogContent";
 
 /** The panel's title row: icon plate, title, description, actions. */
