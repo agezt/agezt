@@ -20,7 +20,7 @@ import {
   agentLifecycleActionResultSummary,
   agentLifecycleDecisionLedger,
   agentLifecycleInterventionSummary,
-  agentRemovalImpactPlan,
+  agentRemovalPlanFromImpact,
   agentRemovalRiskLabel,
   agentRepairCommandSummary,
   agentRepairDecisionSummary,
@@ -631,7 +631,7 @@ describe("AgentDetail shell", () => {
 
 describe("AgentDetail lifecycle intervention", () => {
   it("computes explicit removal cleanup and retention impact", () => {
-    const plan = agentRemovalImpactPlan(
+    const plan = agentRemovalPlanFromImpact(
       {
         standing_orders: ["watch"],
         schedules: ["digest"],
@@ -657,8 +657,8 @@ describe("AgentDetail lifecycle intervention", () => {
         subagents: true,
       },
     );
-    expect(plan.clean).toEqual(["1 standing", "1 private memory", "1 skill", "1 sub-agent", "1 sub-agent skill"]);
-    expect(plan.keep).toEqual(["1 schedule", "1 authored shared memory", "1 config", "shared config access refs", "1 workflow reference", "2 mailbox/audit messages", "1 sub-agent schedule", "1 sub-agent workflow reference", "1 sub-agent mailbox/audit messages"]);
+    expect(plan.cleanupPlan).toEqual(["1 standing", "1 private memory", "1 skill", "1 sub-agent", "1 sub-agent skill"]);
+    expect(plan.keepPlan).toEqual(["1 schedule", "1 authored shared memory", "1 config", "shared config access refs", "1 workflow reference", "2 mailbox/audit messages", "1 sub-agent schedule", "1 sub-agent workflow reference", "1 sub-agent mailbox/audit messages"]);
     expect(plan.blockedBySubagents).toBe(false);
     expect(agentRemovalRiskLabel(plan)).toBe("retains dependent resources after identity deletion");
     expect(agentLifecycleInterventionSummary({ retired: false, system: false }, plan)).toEqual({
@@ -668,19 +668,19 @@ describe("AgentDetail lifecycle intervention", () => {
       tone: "warn",
     });
     expect(
-      agentRemovalRiskLabel(agentRemovalImpactPlan(
+      agentRemovalRiskLabel(agentRemovalPlanFromImpact(
         { subagents: ["worker"] },
         { standing: false, schedules: false, memory: false, authored_memory: false, skills: false, config: false, subagents: false },
       )),
     ).toBe("blocked: dependent sub-agents would be orphaned");
     expect(
-      agentRemovalRiskLabel(agentRemovalImpactPlan(
+      agentRemovalRiskLabel(agentRemovalPlanFromImpact(
         { schedules: ["digest"] },
         { standing: false, schedules: true, memory: false, authored_memory: false, skills: false, config: false, subagents: false },
       )),
     ).toBe("cleans selected owned resources with identity deletion");
     expect(
-      agentRemovalRiskLabel(agentRemovalImpactPlan(
+      agentRemovalRiskLabel(agentRemovalPlanFromImpact(
         {},
         { standing: false, schedules: false, memory: false, authored_memory: false, skills: false, config: false, subagents: false },
       )),
@@ -688,7 +688,7 @@ describe("AgentDetail lifecycle intervention", () => {
     expect(
       agentLifecycleInterventionSummary(
         { retired: false, system: true },
-        agentRemovalImpactPlan({}, { standing: false, schedules: false, memory: false, authored_memory: false, skills: false, config: false, subagents: false }),
+        agentRemovalPlanFromImpact({}, { standing: false, schedules: false, memory: false, authored_memory: false, skills: false, config: false, subagents: false }),
       ),
     ).toMatchObject({
       disposition: "protected system identity",
@@ -703,7 +703,7 @@ describe("AgentDetail lifecycle intervention", () => {
         lifecycle: { mode: "cycle", completed_cycles: 1, max_cycles: 3 },
         tasklist: [{ title: "scan", scope: "cycle", status: "doing" }],
       },
-      { clean: ["1 schedule", "1 skill"], keep: ["1 mailbox/audit messages"], blockedBySubagents: false },
+      { cleanupPlan: ["1 schedule", "1 skill"], keepPlan: ["1 mailbox/audit messages"], blockedBySubagents: false },
     );
     expect(ledger.map((entry) => entry.label)).toEqual(["state", "tasks", "retire", "remove"]);
     expect(ledger.map((entry) => entry.value)).toEqual([
@@ -714,7 +714,7 @@ describe("AgentDetail lifecycle intervention", () => {
     ]);
     expect(agentLifecycleDecisionLedger(
       { system: true },
-      { clean: [], keep: [], blockedBySubagents: false },
+      { cleanupPlan: [], keepPlan: [], blockedBySubagents: false },
     ).find((entry) => entry.label === "remove")).toMatchObject({
       value: "blocked",
       detail: "hard remove is blocked for system identities",
@@ -722,7 +722,7 @@ describe("AgentDetail lifecycle intervention", () => {
     });
     expect(agentLifecycleDecisionLedger(
       {},
-      { clean: [], keep: [], blockedBySubagents: true },
+      { cleanupPlan: [], keepPlan: [], blockedBySubagents: true },
     ).find((entry) => entry.label === "remove")).toMatchObject({
       value: "blocked by sub-agents",
       tone: "bad",

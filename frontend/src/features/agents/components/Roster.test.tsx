@@ -15,7 +15,7 @@ vi.mock("@/app/events", () => ({
   useEvents: () => ({ events: [], connected: true, subscribe: () => () => {} }),
 }));
 
-import { Roster, NewAgentForm, profileFields, slugOk, usdToMc, agentHue, initials, sortAgentRoster, agentIdentityKind, agentNeedsRepair, agentNeedsAttention, filterAgentRoster, agentEnableToast, agentRemoveToast, agentRetireToast, agentReviveToast, agentNoisePolicySummary, agentNoiseBudgetPassport, agentSchedulePressurePassport, systemGuardianSafetySummary, systemGuardianNoiseContract, systemGuardianRiskSummary, noisySystemGuardians, guardianQuietPolicyPayload, guardianQuietingSummary, agentLifecycleSummary, agentGraveyardStats, agentGraveyardCleanupPassport, agentTaskContractSummary, agentTaskProgressSummary, agentHierarchySummary, rosterWaitingMailboxCounts, agentRemovalCascadePreset, agentRemovalDecisionSummary, agentRemovalImpactSummary, agentRemovalPlan, rosterWakeIssue, rosterRepairIssue, agentHealthIssueSummary, formatWakeDue } from "@/features/agents/components/Roster";
+import { Roster, NewAgentForm, profileFields, slugOk, usdToMc, agentHue, initials, sortAgentRoster, agentIdentityKind, agentNeedsRepair, agentNeedsAttention, filterAgentRoster, agentEnableToast, agentRemoveToast, agentRetireToast, agentReviveToast, agentNoisePolicySummary, agentNoiseBudgetPassport, agentSchedulePressurePassport, systemGuardianSafetySummary, systemGuardianSafetyIssues, systemGuardianNoiseContract, systemGuardianRiskSummary, noisySystemGuardians, guardianQuietPolicyPayload, guardianQuietingSummary, agentLifecycleSummary, agentGraveyardStats, agentGraveyardCleanupPassport, agentTaskContractSummary, agentTaskProgressSummary, agentHierarchySummary, rosterWaitingMailboxCounts, agentRemovalCascadePreset, agentRemovalDecisionSummary, agentRemovalImpactSummary, agentRemovalPlan, rosterWakeIssue, rosterRepairIssue, agentHealthIssueSummary, formatWakeDue } from "@/features/agents/components/Roster";
 import { UIProvider } from "@/components/ui/feedback";
 
 const withUI = (node: ReactNode) => <UIProvider>{node}</UIProvider>;
@@ -164,6 +164,12 @@ describe("filterAgentRoster", () => {
     expect(filterAgentRoster(profiles, "paused").map((p) => p.slug)).toEqual(["paused"]);
     expect(filterAgentRoster(profiles, "graveyard").map((p) => p.slug)).toEqual(["old"]);
     expect(agentNeedsRepair({ status: { repair_state: "queued", repair_inflight: 1 } })).toBe(true);
+    // A retired agent that still needs repair belongs to the graveyard, not to
+    // the repair bucket: the bucket is what the operator can still act on.
+    expect(filterAgentRoster([
+      { id: "7", slug: "retired-broken", enabled: false, retired: true, status: { health_state: "degraded" as const } },
+      { id: "8", slug: "live-broken", enabled: true, status: { health_state: "degraded" as const } },
+    ], "repair").map((p) => p.slug)).toEqual(["live-broken"]);
     expect(agentNeedsAttention({ id: "3", slug: "guardian", enabled: true, system: true, noise_policy: { min_notify_severity: "info" } })).toBe(true);
   });
 });
@@ -196,6 +202,10 @@ describe("agentNoisePolicySummary", () => {
 describe("systemGuardianSafetySummary", () => {
   it("shows whether a system guardian is capped and quiet", () => {
     expect(systemGuardianSafetySummary({ system: false })).toBe("");
+    // The issues list is exported through the barrel, so a caller may hand it a
+    // profile that is not a guardian at all; it answers with nothing rather than
+    // reporting a guardian's problems for a custom agent.
+    expect(systemGuardianSafetyIssues({ system: false })).toEqual([]);
     expect(systemGuardianSafetySummary({
       system: true,
       slug: "guardian-health",
@@ -467,6 +477,20 @@ describe("systemGuardianSafetySummary", () => {
       config_overrides: { AGEZT_MODE: "watch" },
     });
     expect(guardianQuietPolicyPayload({ ...noisy, tool_deny: ["notify", "MEMORY"] }).tool_deny).toEqual(["notify", "memory"]);
+    // A memory scope that is already a system one is the operator's own choice
+    // and is kept, whatever it is; a scope that is not a system one is replaced
+    // by this guardian's own.
+    expect(guardianQuietPolicyPayload({ ...noisy, memory_scope: "system/shared-vault" })).toMatchObject({
+      memory_scope: "system/shared-vault",
+    });
+    expect(guardianQuietPolicyPayload({ ...noisy, memory_scope: "guardian-health" })).toMatchObject({
+      memory_scope: "system/guardian-health",
+    });
+    // A notify level ABOVE warning is the guardian's own choice and is kept; only
+    // a level below warning is raised.
+    expect(guardianQuietPolicyPayload({ ...noisy, noise_policy: { min_notify_severity: "critical" } })).toMatchObject({
+      noise_policy: { min_notify_severity: "critical" },
+    });
     expect(guardianQuietPolicyPayload({ ...noisy, tool_allow: ["memory", "notify"], tool_deny: ["MEMORY"] })).toMatchObject({
       tool_allow: ["notify"],
       tool_deny: ["memory"],

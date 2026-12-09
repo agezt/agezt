@@ -1,5 +1,7 @@
 import { fmtDateTime, clip } from "@/app/utils";
-import { agentLifecycleSummary, agentRemovalCascadePreset, agentTaskProgressSummary, type AgentProfile, type AgentRemoveResult, type AgentRetireResult, type AgentReviveResult } from "@/features/agents/components/Roster";
+import { agentLifecycleSummary, agentTaskProgressSummary } from "@/lib/rosterpassports";
+import { agentRemovalCascadePreset, agentRemovalPlan, type AgentRemovalPlan } from "@/lib/rosterremoval";
+import { type AgentProfile, type AgentRemoveResult, type AgentRetireResult, type AgentReviveResult } from "@/lib/agentshared";
 import { type ApiSchedule } from "@/lib/fleet";
 import { incidentLineageLabel, type AgentRepairEvent, type AgentRepairStatus } from "@/lib/agentdetail";
 import type { AgentImpactResponse } from "@/app/api/types.generated";
@@ -44,16 +46,10 @@ export function agentDetailRemovalCascadePreset(mode: "clean_all" | "keep_all"):
 	return { workspace: false, ...agentRemovalCascadePreset(mode) };
 }
 
-export interface AgentRemovalImpactPlan {
-  clean: string[];
-  keep: string[];
-  blockedBySubagents: boolean;
-}
-
-export function agentRemovalRiskLabel(plan: AgentRemovalImpactPlan): string {
+export function agentRemovalRiskLabel(plan: AgentRemovalPlan): string {
   if (plan.blockedBySubagents) return "blocked: dependent sub-agents would be orphaned";
-  if (plan.keep.length > 0) return "retains dependent resources after identity deletion";
-  if (plan.clean.length > 0) return "cleans selected owned resources with identity deletion";
+  if (plan.keepPlan.length > 0) return "retains dependent resources after identity deletion";
+  if (plan.cleanupPlan.length > 0) return "cleans selected owned resources with identity deletion";
   return "identity-only removal";
 }
 
@@ -155,7 +151,7 @@ export function agentLifecycleActionResultSummary(
 
 export function agentLifecycleInterventionSummary(
   profile: Pick<AgentProfile, "retired" | "system">,
-  plan: AgentRemovalImpactPlan,
+  plan: AgentRemovalPlan,
 ): AgentLifecycleInterventionSummary {
   if (profile.retired) {
     return {
@@ -165,7 +161,7 @@ export function agentLifecycleInterventionSummary(
         ? "hard remove is blocked for system identities"
         : plan.blockedBySubagents
           ? "remove blocked until dependent sub-agents are included"
-          : `remove deletes the identity${plan.clean.length > 0 ? ` and cleans ${plan.clean.join(", ")}` : " without dependent cleanup"}`,
+          : `remove deletes the identity${plan.cleanupPlan.length > 0 ? ` and cleans ${plan.cleanupPlan.join(", ")}` : " without dependent cleanup"}`,
       tone: profile.system ? "muted" : plan.blockedBySubagents ? "bad" : "warn",
     };
   }
@@ -176,18 +172,18 @@ export function agentLifecycleInterventionSummary(
       ? "hard remove is blocked for system identities; pause or retire instead"
       : plan.blockedBySubagents
         ? "remove blocked until dependent sub-agents are included so they do not run orphaned"
-        : plan.keep.length > 0
-          ? `remove deletes the identity, cleans ${plan.clean.length || 0} groups, and leaves ${plan.keep.join(", ")}`
-          : plan.clean.length > 0
-            ? `remove deletes the identity and cleans ${plan.clean.join(", ")}`
+        : plan.keepPlan.length > 0
+          ? `remove deletes the identity, cleans ${plan.cleanupPlan.length || 0} groups, and leaves ${plan.keepPlan.join(", ")}`
+          : plan.cleanupPlan.length > 0
+            ? `remove deletes the identity and cleans ${plan.cleanupPlan.join(", ")}`
             : "remove deletes only the identity",
-    tone: profile.system ? "muted" : plan.blockedBySubagents ? "bad" : plan.keep.length > 0 ? "warn" : "good",
+    tone: profile.system ? "muted" : plan.blockedBySubagents ? "bad" : plan.keepPlan.length > 0 ? "warn" : "good",
   };
 }
 
 export function agentLifecycleDecisionLedger(
   profile: Pick<AgentProfile, "retired" | "system" | "lifecycle" | "tasklist">,
-  plan: AgentRemovalImpactPlan,
+  plan: AgentRemovalPlan,
 ): AgentLifecycleLedgerEntry[] {
   const lifecycle = agentLifecycleSummary(profile);
   const tasks = agentTaskProgressSummary(profile.tasklist) || "no durable tasks";
@@ -223,21 +219,21 @@ export function agentLifecycleDecisionLedger(
         ? "blocked"
         : plan.blockedBySubagents
           ? "blocked by sub-agents"
-          : plan.keep.length > 0
-            ? `${plan.clean.length} clean · ${plan.keep.length} keep`
-            : plan.clean.length > 0
-              ? `${plan.clean.length} clean`
+          : plan.keepPlan.length > 0
+            ? `${plan.cleanupPlan.length} clean · ${plan.keepPlan.length} keep`
+            : plan.cleanupPlan.length > 0
+              ? `${plan.cleanupPlan.length} clean`
               : "identity only",
       detail: profile.system
         ? "hard remove is blocked for system identities"
         : plan.blockedBySubagents
           ? "dependent sub-agents must be retired with this removal before the identity can be deleted"
-          : plan.keep.length > 0
-            ? `remove would clean ${plan.clean.join(", ") || "nothing"} and keep ${plan.keep.join(", ")}`
-            : plan.clean.length > 0
-              ? `remove would clean ${plan.clean.join(", ")}`
+          : plan.keepPlan.length > 0
+            ? `remove would clean ${plan.cleanupPlan.join(", ") || "nothing"} and keep ${plan.keepPlan.join(", ")}`
+            : plan.cleanupPlan.length > 0
+              ? `remove would clean ${plan.cleanupPlan.join(", ")}`
               : "remove deletes only the identity profile",
-      tone: profile.system ? "muted" : plan.blockedBySubagents ? "bad" : plan.keep.length > 0 ? "warn" : "good",
+      tone: profile.system ? "muted" : plan.blockedBySubagents ? "bad" : plan.keepPlan.length > 0 ? "warn" : "good",
     },
   ];
 }
@@ -249,69 +245,32 @@ export function agentScheduleBindingTitle(s: Pick<ApiSchedule, "target" | "inten
   return s.intent ? `wakes ${slug}: ${clip(s.intent, 80)}` : `wakes ${slug}`;
 }
 
-export function agentRemovalImpactPlan(impact: AgentImpactSummary, cascade: AgentRemovalCascade): AgentRemovalImpactPlan {
-  const c = { workspace: false, ...cascade };
-  const standing = impact.standing_orders || [];
-  const scheduleItems = impact.schedules || [];
-  const memoryItems = impact.memories || [];
-  const authoredMemoryItems = impact.authored_shared_memories || [];
-  const skillItems = impact.skills || [];
-  const configItems = impact.configs || [];
-  const workspaceItems = impact.workspaces || [];
-  const workflowRefs = impact.workflow_refs || [];
-  const mailboxItems = impact.mailbox_messages || [];
-  const subagentItems = impact.subagents || [];
-  const subagentStanding = impact.subagent_standing_orders || [];
-  const subagentSchedules = impact.subagent_schedules || [];
-  const subagentMemories = impact.subagent_memories || [];
-  const subagentAuthoredMemories = impact.subagent_authored_shared_memories || [];
-  const subagentSkills = impact.subagent_skills || [];
-  const subagentConfigs = impact.subagent_configs || [];
-  const subagentWorkspaces = impact.subagent_workspaces || [];
-  const subagentWorkflowRefs = impact.subagent_workflow_refs || [];
-  const subagentMailboxMessages = impact.subagent_mailbox_messages || [];
-  return {
-    clean: [
-      c.standing && standing.length > 0 ? `${standing.length} standing` : "",
-      c.schedules && scheduleItems.length > 0 ? `${scheduleItems.length} schedule` : "",
-      c.memory && memoryItems.length > 0 ? `${memoryItems.length} private memory` : "",
-      c.authored_memory && authoredMemoryItems.length > 0 ? `${authoredMemoryItems.length} authored shared memory` : "",
-      c.skills && skillItems.length > 0 ? `${skillItems.length} skill` : "",
-      c.config && configItems.length > 0 ? `${configItems.length} config` : "",
-      c.config ? "shared config access refs" : "",
-      c.workspace && workspaceItems.length > 0 ? `${workspaceItems.length} workspace` : "",
-      c.subagents && subagentItems.length > 0 ? `${subagentItems.length} sub-agent` : "",
-      c.subagents && c.standing && subagentStanding.length > 0 ? `${subagentStanding.length} sub-agent standing` : "",
-      c.subagents && c.schedules && subagentSchedules.length > 0 ? `${subagentSchedules.length} sub-agent schedule` : "",
-      c.subagents && c.memory && subagentMemories.length > 0 ? `${subagentMemories.length} sub-agent private memory` : "",
-      c.subagents && c.authored_memory && subagentAuthoredMemories.length > 0 ? `${subagentAuthoredMemories.length} sub-agent authored shared memory` : "",
-      c.subagents && c.skills && subagentSkills.length > 0 ? `${subagentSkills.length} sub-agent skill` : "",
-      c.subagents && c.config && subagentConfigs.length > 0 ? `${subagentConfigs.length} sub-agent config` : "",
-      c.subagents && c.workspace && subagentWorkspaces.length > 0 ? `${subagentWorkspaces.length} sub-agent workspace` : "",
-    ].filter(Boolean),
-    keep: [
-      !c.standing && standing.length > 0 ? `${standing.length} standing` : "",
-      !c.schedules && scheduleItems.length > 0 ? `${scheduleItems.length} schedule` : "",
-      !c.memory && memoryItems.length > 0 ? `${memoryItems.length} private memory` : "",
-      !c.authored_memory && authoredMemoryItems.length > 0 ? `${authoredMemoryItems.length} authored shared memory` : "",
-      !c.skills && skillItems.length > 0 ? `${skillItems.length} skill` : "",
-      !c.config && configItems.length > 0 ? `${configItems.length} config` : "",
-      !c.config && (configItems.length > 0 || subagentConfigs.length > 0) ? "shared config access refs" : "",
-      !c.workspace && workspaceItems.length > 0 ? `${workspaceItems.length} workspace` : "",
-      workflowRefs.length > 0 ? `${workflowRefs.length} workflow reference` : "",
-      mailboxItems.length > 0 ? `${mailboxItems.length} mailbox/audit messages` : "",
-      (!c.subagents || !c.standing) && subagentStanding.length > 0 ? `${subagentStanding.length} sub-agent standing` : "",
-      (!c.subagents || !c.schedules) && subagentSchedules.length > 0 ? `${subagentSchedules.length} sub-agent schedule` : "",
-      (!c.subagents || !c.memory) && subagentMemories.length > 0 ? `${subagentMemories.length} sub-agent private memory` : "",
-      (!c.subagents || !c.authored_memory) && subagentAuthoredMemories.length > 0 ? `${subagentAuthoredMemories.length} sub-agent authored shared memory` : "",
-      (!c.subagents || !c.skills) && subagentSkills.length > 0 ? `${subagentSkills.length} sub-agent skill` : "",
-      (!c.subagents || !c.config) && subagentConfigs.length > 0 ? `${subagentConfigs.length} sub-agent config` : "",
-      (!c.subagents || !c.workspace) && subagentWorkspaces.length > 0 ? `${subagentWorkspaces.length} sub-agent workspace` : "",
-      subagentWorkflowRefs.length > 0 ? `${subagentWorkflowRefs.length} sub-agent workflow reference` : "",
-      subagentMailboxMessages.length > 0 ? `${subagentMailboxMessages.length} sub-agent mailbox/audit messages` : "",
-    ].filter(Boolean),
-    blockedBySubagents: subagentItems.length > 0 && !c.subagents,
-  };
+// agentRemovalPlanFromImpact hands the daemon's impact row to the ONE removal
+// plan rule (lib/rosterremoval): the row's field names become the rule's
+// input, and nothing about the rule itself is repeated here.
+export function agentRemovalPlanFromImpact(impact: AgentImpactSummary, cascade: AgentRemovalCascade): AgentRemovalPlan {
+  return agentRemovalPlan({
+    standing: impact.standing_orders || [],
+    schedules: impact.schedules || [],
+    memories: impact.memories || [],
+    authoredMemories: impact.authored_shared_memories || [],
+    skills: impact.skills || [],
+    configs: impact.configs || [],
+    workspaces: impact.workspaces || [],
+    workflowRefs: impact.workflow_refs || [],
+    mailboxMessages: impact.mailbox_messages || [],
+    subagents: impact.subagents || [],
+    subagentStanding: impact.subagent_standing_orders || [],
+    subagentSchedules: impact.subagent_schedules || [],
+    subagentMemories: impact.subagent_memories || [],
+    subagentAuthoredMemories: impact.subagent_authored_shared_memories || [],
+    subagentSkills: impact.subagent_skills || [],
+    subagentConfigs: impact.subagent_configs || [],
+    subagentWorkspaces: impact.subagent_workspaces || [],
+    subagentWorkflowRefs: impact.subagent_workflow_refs || [],
+    subagentMailboxMessages: impact.subagent_mailbox_messages || [],
+    cascade,
+  });
 }
 
 

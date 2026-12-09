@@ -1,6 +1,7 @@
 import { Waypoints } from "lucide-react";
 import { cn } from "@/app/utils";
 import { type AgentProfile } from "@/features/agents/components/Roster";
+import { splitCsv } from "@/lib/agentshared";
 import { AgentConfigPermissionRow, AgentPermissionRow, AgentWakeAccess, ToolCatalogRow } from "@/features/agents/components/agentdetail/shared";
 import type { AgentCapabilitiesResponsePermissionsItem } from "@/app/api/types.generated";
 
@@ -225,21 +226,6 @@ function effectiveToolRow(
     label,
     reason,
   };
-}
-
-export function splitCsv(s: string): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const item of s
-    .split(/[,\r\n]+/)
-    .map((x) => x.trim())
-    .filter(Boolean)) {
-    const key = item.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(item);
-  }
-  return out;
 }
 
 export const HIGH_IMPACT_LOCKDOWN_TOOLS = [

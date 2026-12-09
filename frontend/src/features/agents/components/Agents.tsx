@@ -60,7 +60,7 @@ import {
   type ApiWorkflow,
   type ApiPulse,
 } from "@/lib/fleet";
-import { applyAgentLivePatches, reduceAgentLivePatchMap, shouldReloadAgentCatalog, type AgentLivePatchMap } from "@/features/agents/lib/agentlive";
+import { applyAgentLivePatches, reduceAgentLivePatchMap, shouldReloadAgentCatalog, type AgentLivePatchMap } from "@/lib/agentlive";
 import { Segmented } from "@/components/ui/segmented";
 import type {
   RunsListResponseRunsItem,

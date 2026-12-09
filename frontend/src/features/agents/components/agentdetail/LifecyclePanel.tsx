@@ -7,7 +7,7 @@ import { useUI } from "@/components/ui/feedback";
 import { agentRemoveToast, agentRetireToast, agentReviveToast, type AgentProfile, type AgentRemoveResult, type AgentRetireResult, type AgentReviveResult } from "@/features/agents/components/Roster";
 import { type ApiSchedule } from "@/lib/fleet";
 import { type MemoryRecord, type SkillLite } from "@/lib/agentdetail";
-import { AgentImpactSummary, AgentLifecycleActionResultSummary, AgentLifecycleLedgerEntry, agentDetailRemovalCascadePreset, agentLifecycleActionResultSummary, agentLifecycleDecisionLedger, agentLifecycleInterventionSummary, agentRemovalImpactPlan, agentRemovalRiskLabel } from "@/features/agents/components/agentdetail/lifecycle";
+import { AgentImpactSummary, AgentLifecycleActionResultSummary, AgentLifecycleLedgerEntry, agentDetailRemovalCascadePreset, agentLifecycleActionResultSummary, agentLifecycleDecisionLedger, agentLifecycleInterventionSummary, agentRemovalPlanFromImpact, agentRemovalRiskLabel } from "@/features/agents/components/agentdetail/lifecycle";
 import { BoardMessage } from "@/features/agents/components/agentdetail/shared";
 
 export function LifecycleInterventionPanel({
@@ -187,9 +187,9 @@ export function LifecycleInterventionPanel({
   const subagentMailboxMessages = impact.subagent_mailbox_messages || [];
   const hasImpact = standing.length + scheduleItems.length + memoryItems.length + authoredMemoryItems.length + skillItems.length + configItems.length + workspaceItems.length + workflowRefs.length + mailboxItems.length + subagentItems.length + subagentStanding.length + subagentSchedules.length + subagentMemories.length + subagentAuthoredMemories.length + subagentSkills.length + subagentConfigs.length + subagentWorkspaces.length + subagentWorkflowRefs.length + subagentMailboxMessages.length > 0;
   const disabled = busy || working;
-  const removalPlan = agentRemovalImpactPlan(impact, cascade);
-  const cleanupPlan = removalPlan.clean;
-  const keepPlan = removalPlan.keep;
+  const removalPlan = agentRemovalPlanFromImpact(impact, cascade);
+  const cleanupPlan = removalPlan.cleanupPlan;
+  const keepPlan = removalPlan.keepPlan;
   const removeBlockedBySubagents = removalPlan.blockedBySubagents;
   const removalRisk = agentRemovalRiskLabel(removalPlan);
   const interventionSummary = agentLifecycleInterventionSummary(profile, removalPlan);

@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Advanced, Disclosure } from "@/components/ui/disclosure";
 import { ModelPicker } from "@/components/ModelPicker";
 import { isChainRef } from "@/lib/chains";
-import { slugOk, usdToMc, type AgentLifecycle, type AgentProfile, type AgentTask } from "@/lib/agentshared";
-import { agentTaskContractSummary } from "./passports";
+import { slugOk, splitCsv, usdToMc, type AgentLifecycle, type AgentProfile, type AgentTask } from "@/lib/agentshared";
+import { agentTaskContractSummary } from "@/lib/rosterpassports";
 
 function nonNegativeInt(s: string, label: string): number | string {
   const t = s.trim();
@@ -118,8 +118,8 @@ export function profileFields(f: {
     direct_callable: f.directCallable !== "false",
     description: f.description.trim(),
     trust_ceiling: f.trustCeiling.trim(),
-    tool_allow: csvList(f.toolAllow),
-    tool_deny: csvList(f.toolDeny),
+    tool_allow: splitCsv(f.toolAllow),
+    tool_deny: splitCsv(f.toolDeny),
     config_overrides: configMap(f.configOverrides),
   };
   const tasklist = [
@@ -136,7 +136,7 @@ export function profileFields(f: {
       max_cycles: lifecycleMaxCycles,
     };
   }
-  const retryOn = csvList(f.retryOn || "");
+  const retryOn = splitCsv(f.retryOn || "");
   if (retryAttempts || retryBaseDelay || retryMaxDelay || f.retryBackoff.trim() || retryOn.length > 0) {
     p.retry_policy = {
       max_attempts: retryAttempts,
@@ -176,21 +176,6 @@ function lines(s: string): string[] {
     .split(/\r?\n/)
     .map((x) => x.trim())
     .filter(Boolean);
-}
-
-function csvList(s: string): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const item of s
-    .split(/[,\r\n]+/)
-    .map((x) => x.trim())
-    .filter(Boolean)) {
-    const key = item.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(item);
-  }
-  return out;
 }
 
 function configMap(s: string): Record<string, string> {
@@ -333,8 +318,8 @@ function AgentFormFields(props: {
     ],
   });
   const instructionCount = lines(state.instructions || "").length;
-  const allowCount = csvList(state.toolAllow || "").length;
-  const denyCount = csvList(state.toolDeny || "").length;
+  const allowCount = splitCsv(state.toolAllow || "").length;
+  const denyCount = splitCsv(state.toolDeny || "").length;
   const overrideCount = Object.keys(configMap(state.configOverrides || "")).length;
   const cycleTaskCount = lines(state.cycleTasks || "").length;
   const totalTaskCount = lines(state.totalTasks || "").length;

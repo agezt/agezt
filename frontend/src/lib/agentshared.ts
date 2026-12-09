@@ -177,3 +177,21 @@ export function agentIdentityKind(profile: Pick<AgentProfile, "system" | "kind" 
 export function formatWakeDue(ms: number, now = Date.now()): string {
   return fmtDue(ms, now);
 }
+
+// splitCsv reads a comma/newline list an operator typed into one trimmed,
+// de-duplicated list (case-insensitively). The capability editor and the
+// roster form both read it, so there is one reading of "a, b\nc, A".
+export function splitCsv(s: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of s
+    .split(/[,\r\n]+/)
+    .map((x) => x.trim())
+    .filter(Boolean)) {
+    const key = item.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+}
