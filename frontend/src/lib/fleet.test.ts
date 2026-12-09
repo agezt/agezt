@@ -10,6 +10,7 @@ import {
   fleetAgentAuthorityLabel,
   fleetAgentCapabilityLabel,
   fleetEntityNeedsRepair,
+  agentNeedsRepair,
   fleetAgentHierarchyLabel,
   fleetAgentIdentityCardSummary,
   fleetAgentResilienceLabel,
@@ -333,5 +334,40 @@ describe("filterFleetEntities", () => {
     expect(fleet.filter(fleetEntityNeedsRepair).map((e) => e.slug).sort()).toEqual(["broken", "queued", "retrying"]);
     expect(filterFleetEntities(fleet, "repair").map((e) => e.slug).sort()).toEqual(["broken", "queued", "retrying"]);
     expect(fleetCensus(fleet).repair).toBe(3);
+  });
+});
+
+describe("agentNeedsRepair", () => {
+  it("holds every repair and health state the daemon can report", () => {
+    // The ONE home of the rule: the roster filter and the fleet catalogue both
+    // read it, so every branch is named here once and nowhere else.
+    expect(agentNeedsRepair({})).toBe(false);
+    expect(agentNeedsRepair({ status: {} })).toBe(false);
+    expect(agentNeedsRepair({ status: { health_state: "healthy", repair_state: "idle", repair_inflight: 0, retry_count: 0 } })).toBe(false);
+    expect(agentNeedsRepair({ status: { repair_inflight: 1 } })).toBe(true);
+    expect(agentNeedsRepair({ status: { retry_count: 1 } })).toBe(true);
+    expect(agentNeedsRepair({ status: { repair_state: "queued" } })).toBe(true);
+    expect(agentNeedsRepair({ status: { repair_state: "failed" } })).toBe(true);
+    expect(agentNeedsRepair({ status: { repair_state: "attempts_exhausted" } })).toBe(true);
+    expect(agentNeedsRepair({ status: { health_state: "degraded" } })).toBe(true);
+    expect(agentNeedsRepair({ status: { health_state: "misconfigured" } })).toBe(true);
+    expect(agentNeedsRepair({ status: { health_state: "unstable" } })).toBe(true);
+    expect(agentNeedsRepair({ status: { health_state: "force_failed" } })).toBe(true);
+    expect(agentNeedsRepair({ status: { health_state: "force_exhausted" } })).toBe(true);
+    // A state the rule does not name is not repair.
+    expect(agentNeedsRepair({ status: { health_state: "stale", repair_state: "idle" } })).toBe(false);
+    expect(agentNeedsRepair({ status: { health_state: "stabilizing", repair_state: "completed" } })).toBe(false);
+    expect(agentNeedsRepair({ status: { health_state: "retired" } })).toBe(false);
+    // The daemon's casing is not the browser's contract: the states are
+    // compared case-insensitively.
+    expect(agentNeedsRepair({ status: { health_state: "DEGRADED" } })).toBe(true);
+    expect(agentNeedsRepair({ status: { repair_state: "QUEUED" } })).toBe(true);
+  });
+
+  it("reads a roster entity's own status row, and only a roster entity", () => {
+    const fleet = buildFleet([{ slug: "ops", enabled: true, status: { health_state: "degraded" } }], [], [], [], []);
+    const roster = fleet.find((e) => e.kind === "roster")!;
+    expect(fleetEntityNeedsRepair(roster)).toBe(true);
+    expect(fleetEntityNeedsRepair({ ...roster, kind: "standing" })).toBe(false);
   });
 });

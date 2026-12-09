@@ -18,7 +18,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentActivity } from "@/features/agents/components/AgentActivity";
 import { summarizeConfigOverrides, summarizeAgentRuntimeStatus } from "@/lib/agentdetail";
 import { useEvents } from "@/app/events";
-import { applyAgentLivePatches, reduceAgentLivePatchMap, shouldReloadAgentCatalog, type AgentLivePatchMap } from "@/features/agents/lib/agentlive";
+import { applyAgentLivePatches, reduceAgentLivePatchMap, shouldReloadAgentCatalog, type AgentLivePatchMap } from "@/lib/agentlive";
 import {
   agentEnableToast,
   agentIdentityKind,
@@ -34,7 +34,8 @@ import {
   type RosterBoardMessage,
   type RosterSchedule,
 } from "@/lib/agentshared";
-import { agentNeedsAttention, agentNeedsRepair, filterAgentRoster, sortAgentRoster, type RosterFilter } from "./roster/filters";
+import { agentNeedsRepair } from "@/lib/fleet";
+import { agentNeedsAttention, filterAgentRoster, sortAgentRoster, type RosterFilter } from "@/lib/rosterfilters";
 import {
   agentNoiseBudgetPassport,
   agentNoisePolicySummary,
@@ -45,7 +46,7 @@ import {
   systemGuardianNoiseContract,
   systemGuardianRiskSummary,
   systemGuardianSafetySummary,
-} from "./roster/guardians";
+} from "@/lib/rosterguardians";
 import {
   agentGraveyardCleanupPassport,
   agentGraveyardStats,
@@ -57,14 +58,14 @@ import {
   rosterRepairIssue,
   rosterWaitingMailboxCounts,
   rosterWakeIssue,
-} from "./roster/passports";
+} from "@/lib/rosterpassports";
 import {
   agentRemovalCascadePreset,
   agentRemovalDecisionSummary,
   agentRemovalImpactSummary,
   agentRemovalPlan,
   type AgentRemovalPlanInput,
-} from "./roster/removal";
+} from "@/lib/rosterremoval";
 import { EditAgentForm, NewAgentForm, RosterModal } from "./roster/form";
 import {
   AgentKindBadge,
@@ -74,17 +75,18 @@ import {
   } from "./roster/cards";
 
 // agentHue maps a slug to a stable hue (0–359) so every agent gets a consistent
-// colored identity avatar across the UI. The deterministic hue + monogram now
-// live in @/features/agents/lib/agent so the avatar can be shared; re-exported here for
-// existing importers.
+// colored identity avatar across the UI. The deterministic hue + monogram live
+// in @/lib/agent so the avatar can be shared; re-exported here for existing
+// importers.
 import { agentHue, initials } from "@/lib/agent";
 import { SectionPanel } from "@/components/ui/section-panel";
 import { Segmented } from "@/components/ui/segmented";
 import type { AgentImpactResponse } from "@/app/api/types.generated";
 export { agentHue, initials };
 
-// Re-exports: Roster.tsx remains the public module for the roster domain —
-// the implementation now lives in src/views/roster/* (mechanical split).
+// Re-exports: Roster.tsx remains the public module for the roster domain — the
+// pure rules now live in lib/roster{filters,guardians,passports,removal}.ts and
+// the components in ./roster/*.
 export {
   agentEnableToast,
   agentIdentityKind,
@@ -124,7 +126,7 @@ export {
 };
 export type { AgentEnableResult, AgentProfile, AgentRemoveResult, AgentRetireResult, AgentReviveResult };
 export { slugOk, usdToMc } from "@/lib/agentshared";
-export { systemGuardianSafetyIssues } from "./roster/guardians";
+export { systemGuardianSafetyIssues } from "@/lib/rosterguardians";
 export { profileFields } from "./roster/form";
 
 // ROSTER_CARD_WINDOW is how many fleet cards render at once. /api/agents has no

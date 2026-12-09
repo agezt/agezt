@@ -72,11 +72,11 @@ import type {
   RootSummary,
 } from "@/features/agents/components/Agents";
 import type { EffectiveToolPermission } from "@/features/agents/components/agentdetail/capability";
-import type { AgentRemovalPlanInput } from "@/features/agents/components/roster/removal";
+import type { AgentRemovalPlanInput } from "@/lib/rosterremoval";
 import type {
   AgentLivePatch,
   AgentLiveTarget,
-} from "@/features/agents/lib/agentlive";
+} from "@/lib/agentlive";
 import type { ChannelRow } from "@/features/channels/components/types";
 import type { Collection } from "@/features/data/components/page";
 import type {
@@ -238,7 +238,7 @@ type _pin_RootSummary = Expect<
 // @pin features/agents/components/agentdetail/capability.tsx:EffectiveToolPermission | AgentCapabilitiesResponsePermissionsItem | pinned= | own=
 type _pin_EffectiveToolPermission = Expect<true>;
 
-// @pin features/agents/lib/agentlive.ts:AgentLivePatch | AgentListResponseProfilesItem | pinned=enabled,retired,status | own=
+// @pin lib/agentlive.ts:AgentLivePatch | AgentListResponseProfilesItem | pinned=enabled,retired,status | own=
 type _pin_AgentLivePatch = Expect<
   AllTrue<
     FieldsComparable<
@@ -248,7 +248,7 @@ type _pin_AgentLivePatch = Expect<
   >
 >;
 
-// @pin features/agents/lib/agentlive.ts:AgentLiveTarget | AgentListResponseProfilesItem | pinned=status | own=
+// @pin lib/agentlive.ts:AgentLiveTarget | AgentListResponseProfilesItem | pinned=status | own=
 type _pin_AgentLiveTarget = Expect<
   AllTrue<
     FieldsComparable<
@@ -258,7 +258,7 @@ type _pin_AgentLiveTarget = Expect<
   >
 >;
 
-// @pin features/agents/components/roster/removal.ts:AgentRemovalPlanInput | AgentImpactResponse | pinned=schedules,memories,skills,configs,workspaces,subagents | own=
+// @pin lib/rosterremoval.ts:AgentRemovalPlanInput | AgentImpactResponse | pinned=schedules,memories,skills,configs,workspaces,subagents | own=
 type _pin_AgentRemovalPlanInput = Expect<
   AllTrue<
     FieldsComparable<
@@ -596,7 +596,7 @@ type _pin_ToolCall = Expect<
 // @own features/agents/components/agentdetail/lifecycle.tsx:AgentLifecycleActionResultSummary | the browser's badge summary, not the daemon's next_action row
 // @own features/agents/components/agentdetail/lifecycle.tsx:AgentLifecycleLedgerEntry | the browser's ledger entry, not the daemon's next_action row
 // @own features/agents/components/agentdetail/lifecycle.tsx:AgentRemovalCascade | the browser's boolean rollup of the daemon's impact row
-// @own features/agents/components/roster/removal.ts:AgentRemovalDecisionSummary | the browser's badge summary, not the daemon's next_action row
+// @own lib/rosterremoval.ts:AgentRemovalDecisionSummary | the browser's badge summary, not the daemon's next_action row
 // @own features/mcp/components/types.ts:CatalogEntry | the browser's MCP preset catalogue, not the daemon's server registry
 // @own lib/schedules.ts:ScheduleTargetCounts | the browser's own counts, not a daemon row
 // @own features/voice/components/VoiceSetup.test.tsx:TestProvider | a test fixture for the browser's voice catalogue

@@ -7,7 +7,7 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { Badge, statusVariant } from "@/components/ui/badge";
 import { ErrorText } from "@/components/JsonView";
 import { useEvents } from "@/app/events";
-import { agentActivityEventMatches, agentActivityOperationalState, agentActivityPulse, agentRunCorrelations, filterAgentLogEvents } from "@/features/agents/lib/agentactivity";
+import { agentActivityEventMatches, agentActivityOperationalState, agentActivityPulse, agentRunCorrelations, filterAgentLogEvents } from "@/lib/agentactivity";
 import { RunDetailLoader } from "@/components/RunDetail";
 import { IncidentBadges } from "@/components/IncidentBadges";
 import type {

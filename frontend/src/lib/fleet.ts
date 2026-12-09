@@ -670,23 +670,31 @@ export function filterFleetEntities(items: FleetEntity[], filter: FleetEntityFil
   });
 }
 
-export function fleetEntityNeedsRepair(e: FleetEntity): boolean {
-  if (e.kind !== "roster" || !e.raw || typeof e.raw !== "object") return false;
-  const status = (e.raw as ApiProfile).status;
-  const repairState = (status?.repair_state || "").toLowerCase();
-  const healthState = (status?.health_state || "").toLowerCase();
+// agentNeedsRepair is the ONE home of the "this agent needs repair" rule: the
+// roster filter and the fleet catalogue both read it, so a health state the
+// daemon starts sending is added once. It reads the daemon's status row and
+// nothing else.
+export function agentNeedsRepair(profile: { status?: AgentRuntimeStatus }): boolean {
+  const status = profile.status;
+  const health = (status?.health_state || "").toLowerCase();
+  const repair = (status?.repair_state || "").toLowerCase();
   return (
     (status?.repair_inflight || 0) > 0 ||
     (status?.retry_count || 0) > 0 ||
-    repairState === "queued" ||
-    repairState === "failed" ||
-    repairState === "attempts_exhausted" ||
-    healthState === "degraded" ||
-    healthState === "misconfigured" ||
-    healthState === "unstable" ||
-    healthState === "force_failed" ||
-    healthState === "force_exhausted"
+    repair === "queued" ||
+    repair === "failed" ||
+    repair === "attempts_exhausted" ||
+    health === "degraded" ||
+    health === "misconfigured" ||
+    health === "unstable" ||
+    health === "force_failed" ||
+    health === "force_exhausted"
   );
+}
+
+export function fleetEntityNeedsRepair(e: FleetEntity): boolean {
+  if (e.kind !== "roster" || !e.raw || typeof e.raw !== "object") return false;
+  return agentNeedsRepair({ status: (e.raw as ApiProfile).status });
 }
 
 // fleetCensus tallies the catalogue for the summary band. Pure + unit-tested.
