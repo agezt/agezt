@@ -752,10 +752,79 @@
 > Both numbers are in
 > [389-v2-3e3-…](389-v2-3e3-the-skills-row-one-table-one-shared-author-dialog-one-data-machine-and-one-copy-of-the-rules-evidence.md).
 >
-> **The next slice is V2-3e-4 — the Fleet rules move up** (`roster/*`,
-> `agentlive`, `agentactivity` into `lib/`, **sixteen** copy-pairs measured in the
-> tree — and `lib/fleet.ts` already carries a third copy of three of the rules);
-> then Agents, Roster and AgentDetail ride last.
+> **V2-3e-4 has landed — the Fleet rules move up, and three duplicated rules
+> collapse to one copy.** It is the fifth slice of Fleet and the first that adds
+> **no surface at all**: it moves the rules the next three slices will build on
+> into the layer that is allowed to hold them, and pays down three pairs of
+> copies on the way.
+>
+> Six pure modules moved — `roster/filters|guardians|passports|removal` and
+> `features/agents/lib/agentlive|agentactivity` — to
+> `lib/rosterfilters|rosterguardians|rosterpassports|rosterremoval|agentlive|agentactivity`,
+> each with its test beside it. `features/agents/lib/` is gone; `roster/` keeps
+> only the two impure files. `Roster.tsx` **keeps its barrel** — sixteen files
+> and one dynamic import consume it and eleven of them want the `AgentProfile`
+> type alone — so only the source paths behind the re-exports changed. Two of
+> its comments had been wrong for a while (one named
+> `@/features/agents/lib/agent` as the home of `agentHue`, one said the
+> implementation "now lives in `src/views/roster/*`"); both now say what is true.
+>
+> Three pairs collapsed, and each one had a reason for its direction. The repair
+> rule (B1) has ONE home, `lib/fleet.ts`, because the naive direction — have the
+> census import the roster filter — builds the cycle
+> `fleet → rosterfilters → rosterguardians → fleet`. The removal plan (A2) is
+> written once in `lib/rosterremoval.ts`; `lifecycle.tsx` lost forty lines and
+> keeps a field-name adapter that repeats no rule. The comma reader (A5) is
+> `splitCsv` in `lib/agentshared.ts`; `csvList` is deleted. A new two-toothed
+> gate, `src/rosterrules.test.ts`, holds all three: each rule is defined exactly
+> once, **and** the two deleted names are defined nowhere.
+>
+> The rest of the duplication is **not** collapsed, and that is the finding. The
+> tree holds **23 copy-pairs and 71 physical copies**, and most of them are not
+> copies — they are two decisions that were never made. B6's "managed sub-agent"
+> rule has ten identical copies plus one that diverges (`lib/incidents.ts:394`
+> tests only `direct_callable`, so a managed sub-agent is still offered as a
+> delegate target there); B12's effective lifecycle mode has nine, and the Edit
+> form shows "Persistent" while submitting `mode:"cycle"`. Collapsing those is a
+> decision about which copy is right, and that decision is not this slice's.
+> Three real defects found on the way — A1's dead `workspace:false`, B12's form
+> mismatch, and `agentlive.ts:42` bypassing its own `realAgentSlug` guard — are
+> filed in the evidence and **not** fixed here.
+>
+> The proof: **226 mutations, all caught with the expected assertion, run twice
+> with byte-identical reports** (SHA-256 `C612C0DF…`, 226 lines, not one line
+> differing, compared case-sensitively), so the runs confirm each other without
+> anyone reading them. The first run of this table earned its findings: `#22`
+> came back `ESCAPED` because its rule text matched the *first*
+> `.filter(Boolean))` in `agentshared.ts` — `agentRemoveToast`, not `splitCsv` —
+> so the mutation removed a line from the wrong function, and the first fix for
+> it came back `BUILDERR` because the regex swallowed both closing parentheses.
+> The other five escapes were real witness gaps, and each is a rule that was
+> written down and not held: the repair filter kept a retired agent, the
+> guardian review ran on a profile that was not a guardian, the quiet payload
+> preserved an existing `system/…` scope and a `warning` severity, and the
+> activity collector missed `acked_by`. Five witnesses were added and all five
+> are caught. The residue scan compares the eleven mutated files **byte for
+> byte** against a baseline captured before the run, and a probe shows it rejects
+> a one-line leftover on the right file — and the scan caught a stale expectation
+> of its own on the way.
+>
+> The bundle: dist 2,896,410 B → 2,894,087 B (**−2,323 B, −0.080 %**), 151 files
+> → 151 files, and **exactly two chunks changed size** — `AgentDetail`
+> −2,067 B and `Roster` −256 B. The deleted copies are gone from the bundle and
+> that is measured, not assumed: the removal plan's own wording went from 4
+> occurrences in 2 chunks to 2 in 1, and the repair rule's state name went from 2
+> to 1 in the Roster chunk, where the one that remains is `agentNeedsRepair` in
+> `lib/fleet.ts`. A rebuild of this tree reproduces all 151 dist files byte for
+> byte. Lines: 12,835 → 12,942 nonblank (+107), of which production code **lost
+> 51** and the tests gained 158 — the slice adds witnesses, not surface. Both
+> numbers are in
+> [390-v2-3e4-…](390-v2-3e4-the-fleet-rules-move-up-and-three-duplicated-rules-collapse-to-one-copy-evidence.md).
+>
+> **The next slice is V2-3e-5 — Agents (Directory) + `Fleet.tsx`**; the open IA
+> question (two nav rows or two tabs of one, and what the rail calls the section)
+> must be answered before it touches `nav.tsx`. Then Roster and AgentDetail ride
+> last.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
