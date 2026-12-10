@@ -35,11 +35,18 @@ import {
 } from "lucide-react";
 import { useState, type MouseEvent as ReactMouseEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
+  FLEET_KIND_LABEL,
+  FLEET_STATE_LABEL,
   fleetAgentCapabilityLabel,
   fleetAgentAuthorityLabel,
+  fleetAgentHealthOpsSummary,
   fleetAgentHierarchyLabel,
+  fleetAgentLiveOpsSummary,
+  fleetAgentRepairOpsSummary,
   fleetAgentResilienceLabel,
   fleetAgentTaskContractLabel,
+  fleetEntityCanAct,
+  wakeStateDescriptor,
   type ApiProfile,
   type FleetEntity,
   type FleetKind,
@@ -54,104 +61,21 @@ import { summarizeAgentRuntimeStatus, fleetCardIssueSummary } from "@/lib/agentd
 import { useUI } from "@/components/ui/feedback";
 import { postAction, postJSON } from "@/app/api";
 
-export function fleetAgentRepairOpsSummary(
-  profile: Pick<ApiProfile, "retired" | "retry_policy" | "health_policy" | "self_repair">,
-  runtime: ReturnType<typeof summarizeAgentRuntimeStatus> | null,
-): { value: string; detail: string; tone: "good" | "warn" | "bad" | "accent" | "muted" } {
-  if (profile.retired) {
-    return { value: "graveyard", detail: "repair blocked until revived", tone: "muted" };
-  }
-  if ((runtime?.repairInflight || 0) > 0) {
-    return {
-      value: runtime?.repairText || `repair ${runtime?.repairInflight || 1}`,
-      detail: [runtime?.repairKindText || "repair", runtime?.repairDetail, runtime?.repairIncidentDetail].filter(Boolean).join(" · "),
-      tone: "accent",
-    };
-  }
-  if (runtime?.repairText) {
-    return {
-      value: runtime.repairText,
-      detail: [runtime.repairKindText || "repair", runtime.repairDetail, runtime.repairIncidentDetail].filter(Boolean).join(" · "),
-      tone: runtime.repairTone === "bad" ? "bad" : runtime.repairTone === "good" ? "good" : runtime.repairTone === "accent" ? "accent" : "muted",
-    };
-  }
-  if (runtime?.retryText) {
-    return { value: runtime.retryText, detail: runtime.retryDetail || "whole-run retry pressure is active", tone: "bad" };
-  }
-  const parts = [
-    profile.retry_policy?.max_attempts ? `retry ${profile.retry_policy.max_attempts}x` : "",
-    profile.health_policy?.doctor_agent ? `doctor ${profile.health_policy.doctor_agent}` : "",
-    profile.self_repair?.enabled ? `self-repair${profile.self_repair.max_attempts ? ` ${profile.self_repair.max_attempts}x` : ""}` : "",
-    profile.self_repair?.escalate_to ? `escalate ${profile.self_repair.escalate_to}` : "",
-  ].filter(Boolean);
-  if (parts.length > 0) {
-    return { value: "repair guarded", detail: parts.join(" · "), tone: "good" };
-  }
-  return { value: "manual repair", detail: "no retry, doctor, or self-repair policy configured", tone: "warn" };
-}
+// The repair, health and live-ops passports and the wake-state descriptor moved
+// to `lib/fleet.ts` (V2-3e-5): a `components/v2/**` surface may not import a
+// feature (`src/boundaries.test.ts`, R2), so the V2 Directory could not have
+// read them here. This file draws them; it no longer owns them.
 
-function fleetAgentHealthOpsSummary(
-  e: Pick<FleetEntity, "running" | "state" | "retired">,
-  runtime: ReturnType<typeof summarizeAgentRuntimeStatus> | null,
-): { value: string; detail: string; tone: "good" | "warn" | "bad" | "accent" | "muted" } {
-  if (e.retired || e.state === "retired") return { value: "graveyard", detail: "retired identity is inspectable but asleep", tone: "muted" };
-  if (e.running) return { value: runtime?.activePhase || runtime?.liveText || "awake", detail: runtime?.liveDetail || "live execution", tone: "accent" };
-  if (runtime?.healthText) {
-    return {
-      value: runtime.healthText,
-      detail: runtime.configIssues?.length ? runtime.configIssues.join(" · ") : runtime.lastActivitySummary || runtime.healthText,
-      tone: runtime.healthTone === "bad" ? "bad" : runtime.healthTone === "muted" ? "muted" : "good",
-    };
-  }
-  if (e.state === "paused") return { value: "paused", detail: "wake disabled", tone: "warn" };
-  return { value: "nominal", detail: runtime?.lastActivitySummary || "no health pressure reported", tone: "good" };
-}
-
-export function fleetAgentLiveOpsSummary(
-  e: Pick<FleetEntity, "kind" | "state" | "running" | "retired" | "nextRunMs">,
-  runtime: ReturnType<typeof summarizeAgentRuntimeStatus> | null,
-  trigger?: { mode: TriggerMode; label: string },
-  repair?: { value: string; detail: string; tone: "good" | "warn" | "bad" | "accent" | "muted" } | null,
-): { value: string; detail: string; tone: "good" | "warn" | "bad" | "accent" | "muted" } {
-  const wake = wakeStateDescriptor(e, trigger);
-  const health = fleetAgentHealthOpsSummary(e, runtime);
-  const next = runtime?.nextWakeMs || e.nextRunMs || 0;
-  const nextLine = next ? `next ${fmtDateTime(next)}` : "";
-  const repairLine = repair ? `${repair.value}: ${repair.detail}` : "";
-  const detail = [
-    wake.detail,
-    health.detail,
-    repairLine,
-    nextLine,
-    runtime?.activeModel ? `model ${runtime.activeModel}` : "",
-    runtime?.activeTool ? `tool ${runtime.activeTool}` : "",
-  ].filter(Boolean).join(" · ");
-  const value = e.running
-    ? `awake · ${runtime?.activePhase || runtime?.liveText || "running"}`
-    : e.retired || e.state === "retired"
-      ? "graveyard · asleep"
-      : e.state === "paused"
-        ? "paused · asleep"
-        : wake.mode === "armed"
-          ? "sleeping · armed"
-          : "sleeping · manual";
-  const tone =
-    e.running ? "accent" :
-      health.tone === "bad" || repair?.tone === "bad" ? "bad" :
-        health.tone === "warn" || repair?.tone === "warn" ? "warn" :
-          e.retired || e.state === "retired" || e.state === "paused" ? "muted" :
-            wake.tone === "good" ? "good" : "muted";
-  return { value, detail, tone };
-}
-
-// Per-archetype identity: a label, an icon, and a hue so each kind has its own
-// colour (the owner wants the console colourful, not a grid of grey).
-const KIND_META: Record<FleetKind, { label: string; icon: LucideIcon; hue: number | null }> = {
-  roster: { label: "Roster agent", icon: Users, hue: 210 },
-  standing: { label: "Standing order", icon: Anchor, hue: 150 },
-  schedule: { label: "Schedule", icon: CalendarClock, hue: 35 },
-  workflow: { label: "Workflow", icon: GitFork, hue: 280 },
-  system: { label: "System engine", icon: Cpu, hue: null }, // neutral
+// Per-archetype identity: an icon and a hue so each kind has its own colour
+// (the owner wants the console colourful, not a grid of grey). The LABEL is a
+// rule and lives in `lib/fleet.ts` (`FLEET_KIND_LABEL`), so the V2 Directory
+// draws the same words this card does.
+const KIND_META: Record<FleetKind, { icon: LucideIcon; hue: number | null }> = {
+  roster: { icon: Users, hue: 210 },
+  standing: { icon: Anchor, hue: 150 },
+  schedule: { icon: CalendarClock, hue: 35 },
+  workflow: { icon: GitFork, hue: 280 },
+  system: { icon: Cpu, hue: null }, // neutral
 };
 
 const TRIGGER_ICON: Record<TriggerMode, LucideIcon> = {
@@ -162,14 +86,6 @@ const TRIGGER_ICON: Record<TriggerMode, LucideIcon> = {
   continuous: InfinityIcon,
   manual: MousePointerClick,
   delegation: Share2,
-};
-
-const STATE_LABEL: Record<FleetState, string> = {
-  running: "running",
-  armed: "armed",
-  manual: "manual",
-  paused: "paused",
-  retired: "retired",
 };
 
 function kindColor(kind: FleetKind): string | undefined {
@@ -189,45 +105,9 @@ function StatePill({ state }: { state: FleetState }) {
   return (
     <span className={cn("inline-flex items-center gap-1 text-xs uppercase tracking-normal", cls)}>
       {state === "running" && <span className="size-1.5 animate-pulse rounded-full bg-accent" />}
-      {STATE_LABEL[state]}
+      {FLEET_STATE_LABEL[state]}
     </span>
   );
-}
-
-export function wakeStateDescriptor(e: Pick<FleetEntity, "kind" | "state" | "running" | "retired">, trigger?: { mode: TriggerMode; label: string }) {
-  if (e.retired || e.state === "retired") {
-    return { label: "graveyard", detail: "retired identity", tone: "muted" as const, mode: "retired" as const };
-  }
-  if (e.state === "paused") {
-    return {
-      label: "wake disabled",
-      detail: trigger ? `would wake on ${trigger.mode}: ${trigger.label}` : "paused by operator",
-      tone: "muted" as const,
-      mode: "paused" as const,
-    };
-  }
-  if (e.running) {
-    return {
-      label: e.kind === "roster" ? "awake now" : "running now",
-      detail: trigger ? `${trigger.mode}: ${trigger.label}` : "live execution",
-      tone: "live" as const,
-      mode: "running" as const,
-    };
-  }
-  if (e.state === "armed") {
-    return {
-      label: e.kind === "roster" ? "sleeping until trigger" : "waiting for trigger",
-      detail: trigger ? `${trigger.mode}: ${trigger.label}` : "automatic trigger",
-      tone: "good" as const,
-      mode: "armed" as const,
-    };
-  }
-  return {
-    label: e.kind === "roster" ? "sleeping" : "manual",
-    detail: trigger ? `${trigger.mode}: ${trigger.label}` : "manual / delegated",
-    tone: "plain" as const,
-    mode: "manual" as const,
-  };
 }
 
 function WakeStateBand({ e, trigger }: { e: FleetEntity; trigger?: { mode: TriggerMode; label: string } }) {
@@ -305,7 +185,7 @@ export function FleetCard({
 
   // Per-card quick actions for roster agents — wake now, pause/resume — so the
   // operator never has to open the detail page for the common moves.
-  const canAct = e.kind === "roster" && !e.retired;
+  const canAct = fleetEntityCanAct(e);
   async function runAction(ev: ReactMouseEvent, fn: () => Promise<unknown>, okMsg: string) {
     ev.stopPropagation();
     if (acting) return;
@@ -366,7 +246,7 @@ export function FleetCard({
               className="inline-flex max-w-full items-center gap-1 rounded-md bg-card/70 px-1.5 py-0.5 text-xs font-medium"
               style={color ? { color } : undefined}
             >
-              <Kind className="size-2.5 shrink-0" /> <span className="truncate">{KIND_META[e.kind].label}</span>
+              <Kind className="size-2.5 shrink-0" /> <span className="truncate">{FLEET_KIND_LABEL[e.kind]}</span>
             </span>
             {e.system && (
               <span className="inline-flex items-center gap-0.5 rounded-md bg-accent/15 px-1.5 py-0.5 text-xs font-medium text-accent" title="Shipped internal guardian — part of the daemon's self-healing fleet">
@@ -528,7 +408,7 @@ export function FleetDetail({
             {e.name}
           </div>
           <div className="flex items-center gap-1.5 text-xs" style={color ? { color } : undefined}>
-            <Kind className="size-3" /> {KIND_META[e.kind].label}
+            <Kind className="size-3" /> {FLEET_KIND_LABEL[e.kind]}
             <StatePill state={e.state} />
           </div>
         </div>

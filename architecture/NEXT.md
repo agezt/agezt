@@ -825,6 +825,47 @@
 > question (two nav rows or two tabs of one, and what the rail calls the section)
 > must be answered before it touches `nav.tsx`. Then Roster and AgentDetail ride
 > last.
+>
+> **V2-3e-5 has landed — the Agents row becomes the Directory, one table over the
+> rules in `lib/`.** Under `?v2=1` the Agents row is
+> `components/v2/fleet/directory.tsx`: six tiles over one table of every entity
+> (agent/automation · state · triggers · model · next/last · issues · actions),
+> with the entity's own details in the expanding row and its own quick actions
+> inside them. The rules it draws with moved up to `lib/fleet.ts` (R2) and the
+> legacy card imports the same copy, so `Fleet.tsx` lost 116 nonblank lines and
+> owns no rule it used to; `Fleet.test.tsx` is deleted and its three describes
+> live beside the rules they hold.
+>
+> Two defects in the legacy **reading** stop here. A failed catalogue read drew a
+> fleet with no workflows in it — indistinguishable from a fleet that has none —
+> and a failed roster read drew "No agents yet" instead of an error. Every read
+> in `use-directory.ts` now carries its own failure, and the census is not drawn
+> until the catalogue read has answered: `buildFleet` always adds the three
+> system engines, so "is the fleet empty?" was never the right thing to gate a
+> loading state on.
+>
+> **The Live tab is not moved.** The legacy page's second tab — the run gallery
+> and the delegation graph — has no V2 surface in this slice, and the Runs row
+> already answers "what is executing now"; the legacy shell still carries both
+> tabs. **The open IA question is untouched**: `nav.tsx` is not edited, `agents`
+> and `roster` stay two nav rows, and the page title is the label of the row the
+> operator clicked.
+>
+> 120 mutations over 3 files, asked of the same 8 gates, all caught with the
+> expected assertion, run twice with byte-identical reports (SHA-256
+> `A46BA540C3B723F927705AAE1572F215EFF556571E2DB5A8F1C6F114A70FB957`). The first
+> run found 13 escapes: 2 were equivalent mutations and were dropped from the
+> table, 11 were witness gaps and are closed by nine new tests. Lines: 3,595 →
+> 5,683 nonblank (+2,088), of which production code is **+975** — a new surface
+> is a new surface, and the evidence says so rather than hiding it behind the
+> test column. Bundle: 151 → 153 files, +18,591 B, and a second build reproduces
+> all 153 byte for byte. Both numbers are in
+> [391-v2-3e5-…](391-v2-3e5-the-agents-row-becomes-the-directory-one-table-over-the-rules-in-lib-evidence.md).
+>
+> **The next slice is V2-3e-6 — the Roster row**, the largest single surface in
+> the console (`Roster.tsx`, 1,462 lines at `8819f3bb`) and the last one before
+> `AgentDetail`. Its rules already moved up in V2-3e-4, so what is left there is
+> the shape of the row. The open IA question is still open.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
