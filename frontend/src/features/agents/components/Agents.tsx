@@ -49,6 +49,9 @@ import { MetricWidget, MetricGrid } from "@/components/ui/metric-widget";
 import type { AgentProfile } from "@/features/agents/components/Roster";
 import { buildDelegationTree, type RunNode } from "@/lib/delegation";
 import {
+  FLEET_FILTER_LABELS,
+  FLEET_ROSTER_PAGE_SIZE,
+  FLEET_RUN_LIMIT,
   buildFleet,
   filterFleetEntities,
   statusKind,
@@ -184,28 +187,30 @@ const KIND_DOT: Record<StatusKind, string> = {
 type Tab = "fleet" | "live";
 type FleetFilter = FleetEntityFilter;
 
-// AGENTS_RUN_LIMIT bounds the /api/runs fetch (newest first) that feeds both
-// tabs; AGENTS_CARD_WINDOW caps how many live run cards render at once — the
-// grid grows client-side via the Load-more footer. The roster itself pages
-// server-side through useAgentsPager (100 profiles per page).
-const AGENTS_RUN_LIMIT = 300;
+// AGENTS_CARD_WINDOW caps how many live run cards render at once — the grid
+// grows client-side via the Load-more footer. The /api/runs limit and the roster
+// page size are rules the V2 Directory reads too, so they live in `lib/fleet.ts`
+// (`FLEET_RUN_LIMIT`, `FLEET_ROSTER_PAGE_SIZE`) — one number, one home.
 const AGENTS_CARD_WINDOW = 60;
-const ROSTER_PAGE_SIZE = 100;
 
-const FLEET_FILTERS: { id: FleetFilter; label: string; icon: typeof Bot }[] = [
-  { id: "all", label: "All", icon: Network },
-  { id: "guardians", label: "Guardians", icon: ShieldCheck },
-  { id: "direct", label: "Direct", icon: UserCheck },
-  { id: "subagents", label: "Sub-agents", icon: GitBranch },
-  { id: "repair", label: "Repair", icon: Wrench },
-  { id: "graveyard", label: "Inactive", icon: Skull },
-  { id: "roster", label: "Roster", icon: Users },
-  { id: "standing", label: "Standing", icon: Anchor },
-  { id: "schedule", label: "Schedules", icon: CalendarClock },
-  { id: "workflow", label: "Workflows", icon: GitFork },
-  { id: "system", label: "System", icon: Cpu },
-  { id: "running", label: "Running", icon: RefreshCw },
-];
+// The filter buckets are a rule (`FLEET_FILTER_LABELS` in `lib/fleet.ts`, which
+// the V2 Directory draws through `FilterChips`); the icon is presentation and
+// stays here.
+const FILTER_ICONS: Record<FleetEntityFilter, typeof Bot> = {
+  all: Network,
+  guardians: ShieldCheck,
+  direct: UserCheck,
+  subagents: GitBranch,
+  repair: Wrench,
+  graveyard: Skull,
+  roster: Users,
+  standing: Anchor,
+  schedule: CalendarClock,
+  workflow: GitFork,
+  system: Cpu,
+  running: RefreshCw,
+};
+const FLEET_FILTERS = FLEET_FILTER_LABELS.map((f) => ({ ...f, icon: FILTER_ICONS[f.id] }));
 
 // Agents is the multi-agent console. The default "Fleet" tab is a complete
 // census of every agent + automation you own — roster identities, standing
@@ -243,7 +248,7 @@ export function Agents() {
     moreError: profilesMoreError,
     hasMore: hasMoreProfiles,
     reload: reloadProfiles,
-  } = useAgentsPager(ROSTER_PAGE_SIZE);
+  } = useAgentsPager(FLEET_ROSTER_PAGE_SIZE);
   const profiles = pagedProfiles as unknown as ApiProfile[];
 
   // Reset the live-run render window when the status filter changes.
@@ -254,7 +259,7 @@ export function Agents() {
   async function reload() {
     setLoading(true);
     try {
-      const d = await getJSON("/api/runs", { limit: String(AGENTS_RUN_LIMIT) });
+      const d = await getJSON("/api/runs", { limit: String(FLEET_RUN_LIMIT) });
       setRuns(d.runs || []);
       setErr(null);
     } catch (e) {
@@ -638,7 +643,7 @@ export function Agents() {
                 loadingMore={loadingMoreProfiles}
                 moreError={profilesMoreError}
                 onLoadMore={loadMoreProfiles}
-                pageSize={ROSTER_PAGE_SIZE}
+                pageSize={FLEET_ROSTER_PAGE_SIZE}
                 label="roster"
               />
             )}

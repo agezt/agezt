@@ -9,12 +9,23 @@ import {
   fleetCensus,
   fleetAgentAuthorityLabel,
   fleetAgentCapabilityLabel,
+  fleetAgentHealthOpsSummary,
+  fleetAgentLiveOpsSummary,
+  fleetAgentRepairOpsSummary,
+  fleetEntityCanAct,
   fleetEntityNeedsRepair,
   agentNeedsRepair,
   fleetAgentHierarchyLabel,
   fleetAgentIdentityCardSummary,
   fleetAgentResilienceLabel,
   fleetAgentTaskContractLabel,
+  wakeStateDescriptor,
+  FLEET_FILTER_LABELS,
+  FLEET_KIND_LABEL,
+  FLEET_ROSTER_PAGE_SIZE,
+  FLEET_ROW_WINDOW,
+  FLEET_RUN_LIMIT,
+  FLEET_STATE_LABEL,
   type ApiProfile,
   type ApiOrder,
   type ApiSchedule,
@@ -369,5 +380,362 @@ describe("agentNeedsRepair", () => {
     const roster = fleet.find((e) => e.kind === "roster")!;
     expect(fleetEntityNeedsRepair(roster)).toBe(true);
     expect(fleetEntityNeedsRepair({ ...roster, kind: "standing" })).toBe(false);
+  });
+});
+
+// The three passports and the wake-state descriptor moved here with their rules
+// (V2-3e-5). They were tested in `features/agents/components/Fleet.test.tsx`,
+// against the copy that lived in the surface; the surface's copy is gone, so the
+// tests follow the rule to its one home.
+
+describe("wakeStateDescriptor", () => {
+  it("spells out live, sleeping, manual, paused, and retired states", () => {
+    expect(
+      wakeStateDescriptor(
+        { kind: "roster", state: "running", running: true },
+        { mode: "cadence", label: "daily 03:00" },
+      ),
+    ).toMatchObject({ label: "awake now", detail: "cadence: daily 03:00", mode: "running" });
+
+    expect(
+      wakeStateDescriptor(
+        { kind: "roster", state: "armed", running: false },
+        { mode: "cron", label: "0 9 * * *" },
+      ),
+    ).toMatchObject({ label: "sleeping until trigger", mode: "armed" });
+
+    expect(wakeStateDescriptor({ kind: "roster", state: "manual", running: false })).toMatchObject({
+      label: "sleeping",
+      detail: "manual / delegated",
+      mode: "manual",
+    });
+
+    // The same state on an entity that is NOT an identity is not a sleeping
+    // agent: a schedule, an order or a workflow in this state is run by hand,
+    // and the band has to say so rather than borrow the identity's word.
+    expect(wakeStateDescriptor({ kind: "schedule", state: "manual", running: false })).toMatchObject({
+      label: "manual",
+      detail: "manual / delegated",
+      mode: "manual",
+    });
+
+    // The band never merely restates the header pill: a paused card said
+    // "paused" under a PAUSED pill. It now says what is disabled, and what the
+    // wake WOULD have been.
+    expect(wakeStateDescriptor({ kind: "workflow", state: "paused", running: false })).toMatchObject({
+      label: "wake disabled",
+      detail: "paused by operator",
+      mode: "paused",
+    });
+    expect(
+      wakeStateDescriptor({ kind: "standing", state: "armed", running: false }, { mode: "event", label: "budget.exceeded" }),
+    ).toMatchObject({ label: "waiting for trigger", detail: "event: budget.exceeded", mode: "armed" });
+
+    expect(wakeStateDescriptor({ kind: "roster", state: "retired", running: false, retired: true })).toMatchObject({
+      label: "graveyard",
+      detail: "retired identity",
+      mode: "retired",
+    });
+
+    // The retired FLAG is enough on its own: an identity the daemon marked
+    // retired is in the graveyard whatever its state field happens to say.
+    expect(wakeStateDescriptor({ kind: "roster", state: "armed", running: false, retired: true })).toMatchObject({
+      label: "graveyard",
+      mode: "retired",
+    });
+
+    // A paused entity says what it WOULD have woken on, when there is a trigger
+    // to name — "paused by operator" is only true when there is nothing to say.
+    expect(
+      wakeStateDescriptor({ kind: "roster", state: "paused", running: false }, { mode: "cron", label: "0 9 * * *" }),
+    ).toMatchObject({ label: "wake disabled", detail: "would wake on cron: 0 9 * * *", mode: "paused" });
+
+    // A running automation is not an identity that is "awake now": it is a thing
+    // that is running, and the band says so. Both carry the live tone.
+    expect(wakeStateDescriptor({ kind: "workflow", state: "running", running: true })).toMatchObject({
+      label: "running now",
+      detail: "live execution",
+      tone: "live",
+      mode: "running",
+    });
+    expect(wakeStateDescriptor({ kind: "roster", state: "running", running: true })).toMatchObject({
+      label: "awake now",
+      tone: "live",
+    });
+
+    // A manual identity that still has a trigger names it: "manual / delegated"
+    // is what the band says when there is no trigger to name.
+    expect(
+      wakeStateDescriptor(
+        { kind: "roster", state: "manual", running: false },
+        { mode: "delegation", label: "researcher" },
+      ),
+    ).toMatchObject({ label: "sleeping", detail: "delegation: researcher", mode: "manual" });
+  });
+});
+
+describe("fleetAgentRepairOpsSummary", () => {
+  it("prioritizes live repair state and falls back to guarded/manual policy", () => {
+    expect(fleetAgentRepairOpsSummary({ retired: true }, null)).toEqual({
+      value: "graveyard",
+      detail: "repair blocked until revived",
+      tone: "muted",
+    });
+    expect(fleetAgentRepairOpsSummary({}, null)).toEqual({
+      value: "manual repair",
+      detail: "no retry, doctor, or self-repair policy configured",
+      tone: "warn",
+    });
+    expect(fleetAgentRepairOpsSummary({
+      retry_policy: { max_attempts: 3 },
+      health_policy: { doctor_agent: "doctor" },
+      self_repair: { enabled: true, max_attempts: 2, escalate_to: "lead" },
+    }, null)).toEqual({
+      value: "repair guarded",
+      detail: "retry 3x · doctor doctor · self-repair 2x · escalate lead",
+      tone: "good",
+    });
+    expect(fleetAgentRepairOpsSummary({}, {
+      repairInflight: 1,
+      repairText: "doctor 1",
+      repairKindText: "doctor",
+      repairDetail: "attempt 1/2",
+      repairTone: "accent",
+    } as any)).toEqual({
+      value: "doctor 1",
+      detail: "doctor · attempt 1/2",
+      tone: "accent",
+    });
+    expect(fleetAgentRepairOpsSummary({}, {
+      repairText: "repair exhausted",
+      repairKindText: "repair",
+      repairDetail: "attempt 2/2",
+      repairIncidentDetail: "root lead",
+      repairTone: "bad",
+    } as any)).toEqual({
+      value: "repair exhausted",
+      detail: "repair · attempt 2/2 · root lead",
+      tone: "bad",
+    });
+
+    // A repair in flight with nothing else to say is still a repair in flight:
+    // the count becomes the value, and the tone is the accent. Without the
+    // branch this reads as a profile with no repair policy at all.
+    expect(fleetAgentRepairOpsSummary({}, { repairInflight: 2 } as any)).toEqual({
+      value: "repair 2",
+      detail: "repair",
+      tone: "accent",
+    });
+
+    // Whole-run retry pressure outranks the configured policy, and it is bad.
+    expect(fleetAgentRepairOpsSummary({ retry_policy: { max_attempts: 3 } }, {
+      retryText: "retry 2/3",
+      retryDetail: "whole-run retry pressure is active",
+    } as any)).toEqual({
+      value: "retry 2/3",
+      detail: "whole-run retry pressure is active",
+      tone: "bad",
+    });
+  });
+});
+
+describe("fleetAgentLiveOpsSummary", () => {
+  it("combines awake/sleep state, health, repair, and next wake into one live ops passport", () => {
+    expect(
+      fleetAgentLiveOpsSummary(
+        { kind: "roster", state: "running", running: true, nextRunMs: 0 },
+        {
+          activePhase: "using tool",
+          liveText: "running 1",
+          liveDetail: "shell",
+          activeModel: "gpt-5",
+          activeTool: "shell",
+        } as any,
+        { mode: "cadence", label: "hourly" },
+        { value: "repair guarded", detail: "retry 3x", tone: "good" },
+      ),
+    ).toMatchObject({
+      value: "awake · using tool",
+      tone: "accent",
+    });
+
+    expect(
+      fleetAgentLiveOpsSummary(
+        { kind: "roster", state: "armed", running: false, nextRunMs: Date.UTC(2026, 0, 1, 12, 0, 0) },
+        null,
+        { mode: "cron", label: "0 * * * *" },
+        { value: "manual repair", detail: "no policy", tone: "warn" },
+      ),
+    ).toMatchObject({
+      value: "sleeping · armed",
+      tone: "warn",
+    });
+
+    expect(
+      fleetAgentLiveOpsSummary(
+        { kind: "roster", state: "retired", running: false, retired: true },
+        null,
+        undefined,
+        null,
+      ),
+    ).toEqual({
+      value: "graveyard · asleep",
+      detail: "retired identity · retired identity is inspectable but asleep",
+      tone: "muted",
+    });
+
+    // A broken identity must not read as calm just because it happens to be
+    // asleep: a bad health OR a bad repair outranks the sleep state in the tone.
+    expect(
+      fleetAgentLiveOpsSummary(
+        { kind: "roster", state: "armed", running: false, nextRunMs: 0 },
+        { healthText: "degraded", healthTone: "bad" } as any,
+        { mode: "cron", label: "0 * * * *" },
+        { value: "manual repair", detail: "no policy", tone: "warn" },
+      ),
+    ).toMatchObject({ value: "sleeping · armed", tone: "bad" });
+
+    expect(
+      fleetAgentLiveOpsSummary(
+        { kind: "roster", state: "armed", running: false, nextRunMs: 0 },
+        null,
+        { mode: "cron", label: "0 * * * *" },
+        { value: "repair in flight", detail: "doctor 1", tone: "bad" },
+      ),
+    ).toMatchObject({ value: "sleeping · armed", tone: "bad" });
+
+    // The next wake is part of the passport: the entity's own next run, or the
+    // runtime's next wake when the daemon knows one the row does not carry.
+    const withNextRun = fleetAgentLiveOpsSummary(
+      { kind: "roster", state: "armed", running: false, nextRunMs: Date.UTC(2026, 0, 1, 12, 0, 0) },
+      null,
+      { mode: "cron", label: "0 * * * *" },
+      null,
+    );
+    expect(withNextRun.detail).toContain("next ");
+
+    const withRuntimeWake = fleetAgentLiveOpsSummary(
+      { kind: "roster", state: "armed", running: false, nextRunMs: 0 },
+      { nextWakeMs: Date.UTC(2026, 0, 1, 12, 0, 0) } as any,
+      { mode: "cron", label: "0 * * * *" },
+      null,
+    );
+    expect(withRuntimeWake.detail).toContain("next ");
+  });
+});
+
+// The four rules and three tables the V2 Directory row and the legacy card both
+// read (V2-3e-5) were never asserted directly before the move: the surface's
+// copy was only exercised through a render. A rule that TWO surfaces read is a
+// rule whose words need a witness of their own — otherwise the second surface
+// is free to drift from the first one silently.
+
+describe("the Directory's own rules", () => {
+  it("offers the quick actions to a live roster identity and to nothing else", () => {
+    expect(fleetEntityCanAct({ kind: "roster", retired: false })).toBe(true);
+    expect(fleetEntityCanAct({ kind: "roster" })).toBe(true);
+    // A retired identity has nothing to wake.
+    expect(fleetEntityCanAct({ kind: "roster", retired: true })).toBe(false);
+    // Every other archetype is managed on its own page.
+    for (const kind of ["standing", "schedule", "workflow", "system"] as const) {
+      expect(fleetEntityCanAct({ kind, retired: false })).toBe(false);
+    }
+  });
+
+  it("names every archetype and every resting state", () => {
+    expect(FLEET_KIND_LABEL).toEqual({
+      roster: "Roster agent",
+      standing: "Standing order",
+      schedule: "Schedule",
+      workflow: "Workflow",
+      system: "System engine",
+    });
+    expect(FLEET_STATE_LABEL).toEqual({
+      running: "running",
+      armed: "armed",
+      manual: "manual",
+      paused: "paused",
+      retired: "retired",
+    });
+  });
+
+  it("offers the filter buckets in the order the row draws them", () => {
+    expect(FLEET_FILTER_LABELS.map((f) => f.id)).toEqual([
+      "all",
+      "guardians",
+      "direct",
+      "subagents",
+      "repair",
+      "graveyard",
+      "roster",
+      "standing",
+      "schedule",
+      "workflow",
+      "system",
+      "running",
+    ]);
+    expect(FLEET_FILTER_LABELS.map((f) => f.label)).toEqual([
+      "All",
+      "Guardians",
+      "Direct",
+      "Sub-agents",
+      "Repair",
+      "Inactive",
+      "Roster",
+      "Standing",
+      "Schedules",
+      "Workflows",
+      "System",
+      "Running",
+    ]);
+  });
+
+  it("keeps the three windows the census, the table and the roster page read", () => {
+    // The runs window is a window, not the journal: the census only needs "is it
+    // running now" and "when did this agent last start".
+    expect(FLEET_RUN_LIMIT).toBe(300);
+    expect(FLEET_ROW_WINDOW).toBe(60);
+    expect(FLEET_ROSTER_PAGE_SIZE).toBe(100);
+  });
+});
+
+describe("fleetAgentHealthOpsSummary", () => {
+  it("says what the daemon last reported, and never invents pressure", () => {
+    expect(fleetAgentHealthOpsSummary({ running: false, state: "retired", retired: true }, null)).toEqual({
+      value: "graveyard",
+      detail: "retired identity is inspectable but asleep",
+      tone: "muted",
+    });
+    expect(fleetAgentHealthOpsSummary({ running: true, state: "running" }, null)).toEqual({
+      value: "awake",
+      detail: "live execution",
+      tone: "accent",
+    });
+    // A running identity's health is what the daemon says it is doing, not a
+    // generic "live execution" — the phase and the detail are both the daemon's.
+    expect(
+      fleetAgentHealthOpsSummary({ running: true, state: "running" }, {
+        activePhase: "using tool",
+        liveDetail: "shell",
+      } as any),
+    ).toEqual({ value: "using tool", detail: "shell", tone: "accent" });
+    expect(
+      fleetAgentHealthOpsSummary({ running: false, state: "armed" }, {
+        healthText: "degraded",
+        healthTone: "bad",
+        configIssues: ["bad model"],
+      } as any),
+    ).toEqual({ value: "degraded", detail: "bad model", tone: "bad" });
+    expect(fleetAgentHealthOpsSummary({ running: false, state: "paused" }, null)).toEqual({
+      value: "paused",
+      detail: "wake disabled",
+      tone: "warn",
+    });
+    // No status row at all is not a health problem: it is the absence of one.
+    expect(fleetAgentHealthOpsSummary({ running: false, state: "manual" }, null)).toEqual({
+      value: "nominal",
+      detail: "no health pressure reported",
+      tone: "good",
+    });
   });
 });

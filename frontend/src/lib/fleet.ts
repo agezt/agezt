@@ -29,7 +29,8 @@ import type {
   StandingListResponseOrdersItemTriggersItem ,
   WorkflowListResponseWorkflowsItem,
 } from "@/app/api/types.generated";
-import type { AgentRuntimeStatus } from "@/lib/agentdetail";
+import type { AgentCardRuntimeSummary, AgentRuntimeStatus } from "@/lib/agentdetail";
+import { fmtDateTime } from "@/app/utils";
 
 export type FleetKind = "roster" | "standing" | "schedule" | "workflow" | "system";
 
@@ -710,4 +711,207 @@ export function fleetCensus(items: FleetEntity[]): FleetCensus {
     if (e.state === "armed") c.armed++;
   }
   return c;
+}
+
+// ─────────────────────────── the Directory's own rules ───────────────────────────
+// These four rules and three tables used to live in
+// `features/agents/components/Fleet.tsx` and `Agents.tsx`, where a
+// `components/v2/**` surface could not reach a single one of them
+// (`src/boundaries.test.ts`, R2: `components/` and `lib/` may not import a
+// feature). They moved here UNCHANGED, so the legacy card, the legacy aside and
+// the V2 Directory read the same copy.
+
+/** How many runs the census reads (newest first). The census only needs "is it
+ *  running now" and "when did this agent last start", so it is a window, not
+ *  the journal. */
+export const FLEET_RUN_LIMIT = 300;
+
+/** How many rows the Directory table draws before its "show more" footer. */
+export const FLEET_ROW_WINDOW = 60;
+
+/** How many profiles one `/api/agents` page asks for (the daemon's cursor). */
+export const FLEET_ROSTER_PAGE_SIZE = 100;
+
+/** What each archetype is called. The icon is presentation and stays in the surface. */
+export const FLEET_KIND_LABEL: Record<FleetKind, string> = {
+  roster: "Roster agent",
+  standing: "Standing order",
+  schedule: "Schedule",
+  workflow: "Workflow",
+  system: "System engine",
+};
+
+/** What each resting state is called. */
+export const FLEET_STATE_LABEL: Record<FleetState, string> = {
+  running: "running",
+  armed: "armed",
+  manual: "manual",
+  paused: "paused",
+  retired: "retired",
+};
+
+/** The filter buckets the Directory offers, in the order they are drawn. The
+ *  count each one carries is the bucket's size, which is what the legacy chips
+ *  showed too. */
+export const FLEET_FILTER_LABELS: { id: FleetEntityFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "guardians", label: "Guardians" },
+  { id: "direct", label: "Direct" },
+  { id: "subagents", label: "Sub-agents" },
+  { id: "repair", label: "Repair" },
+  { id: "graveyard", label: "Inactive" },
+  { id: "roster", label: "Roster" },
+  { id: "standing", label: "Standing" },
+  { id: "schedule", label: "Schedules" },
+  { id: "workflow", label: "Workflows" },
+  { id: "system", label: "System" },
+  { id: "running", label: "Running" },
+];
+
+/**
+ * Whether an entity offers the quick actions (wake / pause / resume). Only a
+ * live roster identity does: a standing order, a schedule, a workflow and a
+ * system engine are managed on their own pages, and a retired identity has
+ * nothing to wake.
+ */
+export function fleetEntityCanAct(e: Pick<FleetEntity, "kind" | "retired">): boolean {
+  return e.kind === "roster" && !e.retired;
+}
+
+/**
+ * What an entity's wake state SAYS — never a restatement of the state pill. A
+ * paused card said "paused" under a PAUSED pill; this says what is disabled and
+ * what the wake would have been.
+ */
+export function wakeStateDescriptor(
+  e: Pick<FleetEntity, "kind" | "state" | "running" | "retired">,
+  trigger?: { mode: TriggerMode; label: string },
+) {
+  if (e.retired || e.state === "retired") {
+    return { label: "graveyard", detail: "retired identity", tone: "muted" as const, mode: "retired" as const };
+  }
+  if (e.state === "paused") {
+    return {
+      label: "wake disabled",
+      detail: trigger ? `would wake on ${trigger.mode}: ${trigger.label}` : "paused by operator",
+      tone: "muted" as const,
+      mode: "paused" as const,
+    };
+  }
+  if (e.running) {
+    return {
+      label: e.kind === "roster" ? "awake now" : "running now",
+      detail: trigger ? `${trigger.mode}: ${trigger.label}` : "live execution",
+      tone: "live" as const,
+      mode: "running" as const,
+    };
+  }
+  if (e.state === "armed") {
+    return {
+      label: e.kind === "roster" ? "sleeping until trigger" : "waiting for trigger",
+      detail: trigger ? `${trigger.mode}: ${trigger.label}` : "automatic trigger",
+      tone: "good" as const,
+      mode: "armed" as const,
+    };
+  }
+  return {
+    label: e.kind === "roster" ? "sleeping" : "manual",
+    detail: trigger ? `${trigger.mode}: ${trigger.label}` : "manual / delegated",
+    tone: "plain" as const,
+    mode: "manual" as const,
+  };
+}
+
+/** The repair passport: live repair state first, then the configured policy. */
+export function fleetAgentRepairOpsSummary(
+  profile: Pick<ApiProfile, "retired" | "retry_policy" | "health_policy" | "self_repair">,
+  runtime: AgentCardRuntimeSummary | null,
+): { value: string; detail: string; tone: "good" | "warn" | "bad" | "accent" | "muted" } {
+  if (profile.retired) {
+    return { value: "graveyard", detail: "repair blocked until revived", tone: "muted" };
+  }
+  if ((runtime?.repairInflight || 0) > 0) {
+    return {
+      value: runtime?.repairText || `repair ${runtime?.repairInflight || 1}`,
+      detail: [runtime?.repairKindText || "repair", runtime?.repairDetail, runtime?.repairIncidentDetail].filter(Boolean).join(" · "),
+      tone: "accent",
+    };
+  }
+  if (runtime?.repairText) {
+    return {
+      value: runtime.repairText,
+      detail: [runtime.repairKindText || "repair", runtime.repairDetail, runtime.repairIncidentDetail].filter(Boolean).join(" · "),
+      tone: runtime.repairTone === "bad" ? "bad" : runtime.repairTone === "good" ? "good" : runtime.repairTone === "accent" ? "accent" : "muted",
+    };
+  }
+  if (runtime?.retryText) {
+    return { value: runtime.retryText, detail: runtime.retryDetail || "whole-run retry pressure is active", tone: "bad" };
+  }
+  const parts = [
+    profile.retry_policy?.max_attempts ? `retry ${profile.retry_policy.max_attempts}x` : "",
+    profile.health_policy?.doctor_agent ? `doctor ${profile.health_policy.doctor_agent}` : "",
+    profile.self_repair?.enabled ? `self-repair${profile.self_repair.max_attempts ? ` ${profile.self_repair.max_attempts}x` : ""}` : "",
+    profile.self_repair?.escalate_to ? `escalate ${profile.self_repair.escalate_to}` : "",
+  ].filter(Boolean);
+  if (parts.length > 0) {
+    return { value: "repair guarded", detail: parts.join(" · "), tone: "good" };
+  }
+  return { value: "manual repair", detail: "no retry, doctor, or self-repair policy configured", tone: "warn" };
+}
+
+/** The health passport: what the daemon last reported about this identity. */
+export function fleetAgentHealthOpsSummary(
+  e: Pick<FleetEntity, "running" | "state" | "retired">,
+  runtime: AgentCardRuntimeSummary | null,
+): { value: string; detail: string; tone: "good" | "warn" | "bad" | "accent" | "muted" } {
+  if (e.retired || e.state === "retired") return { value: "graveyard", detail: "retired identity is inspectable but asleep", tone: "muted" };
+  if (e.running) return { value: runtime?.activePhase || runtime?.liveText || "awake", detail: runtime?.liveDetail || "live execution", tone: "accent" };
+  if (runtime?.healthText) {
+    return {
+      value: runtime.healthText,
+      detail: runtime.configIssues?.length ? runtime.configIssues.join(" · ") : runtime.lastActivitySummary || runtime.healthText,
+      tone: runtime.healthTone === "bad" ? "bad" : runtime.healthTone === "muted" ? "muted" : "good",
+    };
+  }
+  if (e.state === "paused") return { value: "paused", detail: "wake disabled", tone: "warn" };
+  return { value: "nominal", detail: runtime?.lastActivitySummary || "no health pressure reported", tone: "good" };
+}
+
+/** The one live-ops passport: wake state, health, repair and next wake in a
+ *  single value/detail/tone. */
+export function fleetAgentLiveOpsSummary(
+  e: Pick<FleetEntity, "kind" | "state" | "running" | "retired" | "nextRunMs">,
+  runtime: AgentCardRuntimeSummary | null,
+  trigger?: { mode: TriggerMode; label: string },
+  repair?: { value: string; detail: string; tone: "good" | "warn" | "bad" | "accent" | "muted" } | null,
+): { value: string; detail: string; tone: "good" | "warn" | "bad" | "accent" | "muted" } {
+  const wake = wakeStateDescriptor(e, trigger);
+  const health = fleetAgentHealthOpsSummary(e, runtime);
+  const next = runtime?.nextWakeMs || e.nextRunMs || 0;
+  const nextLine = next ? `next ${fmtDateTime(next)}` : "";
+  const repairLine = repair ? `${repair.value}: ${repair.detail}` : "";
+  const detail = [
+    wake.detail,
+    health.detail,
+    repairLine,
+    nextLine,
+    runtime?.activeModel ? `model ${runtime.activeModel}` : "",
+    runtime?.activeTool ? `tool ${runtime.activeTool}` : "",
+  ].filter(Boolean).join(" · ");
+  const value = e.running
+    ? `awake · ${runtime?.activePhase || runtime?.liveText || "running"}`
+    : e.retired || e.state === "retired"
+      ? "graveyard · asleep"
+      : e.state === "paused"
+        ? "paused · asleep"
+        : wake.mode === "armed"
+          ? "sleeping · armed"
+          : "sleeping · manual";
+  const tone =
+    e.running ? "accent" :
+      health.tone === "bad" || repair?.tone === "bad" ? "bad" :
+        health.tone === "warn" || repair?.tone === "warn" ? "warn" :
+          e.retired || e.state === "retired" || e.state === "paused" ? "muted" :
+            wake.tone === "good" ? "good" : "muted";
+  return { value, detail, tone };
 }

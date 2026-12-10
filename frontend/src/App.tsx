@@ -161,6 +161,13 @@ const ExecutionProfilesV2 = lazy(() =>
 const SkillsV2 = lazy(() =>
   import("@/components/v2/fleet/skills").then((m) => ({ default: m.SkillsV2 })),
 );
+// The V2 Directory row (V2-3e-5): every agent and automation the console knows
+// about as one TABLE, with the census in tiles above it and the entity's own
+// details in the expanding row. A lazy chunk for the same reason as the rows
+// above.
+const FleetDirectoryV2 = lazy(() =>
+  import("@/components/v2/fleet/directory").then((m) => ({ default: m.FleetDirectoryV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -720,9 +727,15 @@ export default function App() {
   // The V2 Fleet surfaces (V2-3e). The Sandbox row is a TABLE of the projects the
   // agents built (V2-3e-1), the Marketplace row is a TABLE of the packs they
   // can be given (V2-3e-2a), the Execution Profiles row is a TABLE of what
-  // they can run under (V2-3e-2b) and the Skills row is a TABLE of what they
-  // have learned (V2-3e-3); the rest of the section keeps its legacy
-  // implementation until its own slice moves it.
+  // they can run under (V2-3e-2b), the Skills row is a TABLE of what they
+  // have learned (V2-3e-3) and the Agents row is the Directory — one TABLE of
+  // every agent and automation (V2-3e-5); the rest of the section keeps its
+  // legacy implementation until its own slice moves it.
+  //
+  // The legacy Agents page carries a second tab (Live: the run gallery and the
+  // delegation graph) that this slice does NOT move, so under `?v2=1` the Agents
+  // row is the Directory alone — the Runs row already answers "what is executing
+  // now". The legacy shell is untouched and still has both tabs.
   const v2FleetView =
     v2 && active === "sandbox" ? (
       <SandboxV2 />
@@ -732,6 +745,8 @@ export default function App() {
       <ExecutionProfilesV2 />
     ) : v2 && active === "skills" ? (
       <SkillsV2 />
+    ) : v2 && active === "agents" ? (
+      <FleetDirectoryV2 />
     ) : null;
 
   // The view body — the shell owns the frame, the app owns the view. It is the
