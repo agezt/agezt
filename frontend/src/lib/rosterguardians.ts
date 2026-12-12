@@ -284,3 +284,47 @@ function notifySeverityRank(severity?: string): number {
       return 0;
   }
 }
+
+/**
+ * The noise detail EVERY active system guardian reports, when they all report
+ * the same one — or null when there is nothing shared to say.
+ *
+ * The fleet ships seven guardians with the same caps, so every card printed the
+ * same amber "daily cap too high, run cap too high" banner: seven copies of one
+ * sentence, directly under the roll-up panel that already says it. A surface
+ * falls silent on the shared story and speaks only for an identity's own
+ * exceptions — which is the moment a chip carries news.
+ */
+export function sharedGuardianNoise(
+  profiles: AgentProfile[],
+  schedulePressure: Record<string, Pick<ReturnType<typeof agentSchedulePressurePassport>, "frequent" | "active" | "detail">> = {},
+): string | null {
+  const details = profiles
+    .filter((p) => p.system && !p.retired)
+    .map((p) => systemGuardianNoiseContract(p, schedulePressure[p.slug] || agentSchedulePressurePassport(p, [])).detail);
+  if (details.length < 2) return null;
+  return details.every((d) => d === details[0]) ? details[0] : null;
+}
+
+/**
+ * The guardian policies that are IDENTICAL across every active system guardian.
+ *
+ * Computed per render, so it self-corrects: the moment one guardian is tuned
+ * differently, its chip reappears on its own row — and only there — which is
+ * exactly when the chip carries news.
+ */
+export function sharedSystemPolicy(
+  profiles: AgentProfile[],
+): { noise: string | null; safety: string | null; ceiling: string | null } {
+  const guardians = profiles.filter((p) => p.system && !p.retired);
+  if (guardians.length < 2) return { noise: null, safety: null, ceiling: null };
+  const uniform = <T,>(pick: (p: AgentProfile) => T): T | null => {
+    const first = pick(guardians[0]);
+    return guardians.every((g) => pick(g) === first) && first ? first : null;
+  };
+  return {
+    noise: uniform((g) => agentNoisePolicySummary(g)),
+    safety: uniform((g) => systemGuardianSafetySummary(g)),
+    ceiling: uniform((g) => g.trust_ceiling || ""),
+  };
+}

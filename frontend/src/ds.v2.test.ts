@@ -69,7 +69,12 @@ const LEDGER: Record<string, number> = {
   "components/HelpDrawer.tsx": 1,
   "components/ModelPicker.tsx": 1,
   "components/configcenter/page.tsx": 1,
-  "features/agents/components/Roster.tsx": 2,
+  // `features/agents/components/Roster.tsx` used to carry 2: its retirement and
+  // removal confirmations, drawn inline in the page body with no focus trap, no
+  // Escape handling and no portal. V2-3e-6a deleted both and moved them to
+  // `components/v2/fleet/roster-dialogs.tsx` — one Radix implementation the
+  // legacy page and the V2 row both open — so the entry went to zero and left
+  // the ledger in the same slice.
   "features/channels/components/page.tsx": 1,
   "features/chat/impl/context.tsx": 1,
   "features/data/components/page.tsx": 1,

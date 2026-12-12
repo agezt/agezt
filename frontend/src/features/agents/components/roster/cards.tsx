@@ -3,81 +3,9 @@ import { Bot, ShieldCheck } from "lucide-react";
 import { cn } from "@/app/utils";
 import { agentIdentityKind, type AgentProfile } from "@/lib/agentshared";
 
-
-export function ImpactList({
-  label,
-  count,
-  items,
-  note,
-}: {
-  label: string;
-  count: number;
-  items: string[];
-  note?: string;
-}) {
-  return (
-    <div className="min-w-0 rounded-lg border border-border bg-card/65 p-2 text-xs">
-      <div className="flex items-center gap-2">
-        <span className="font-medium text-foreground">{label}</span>
-        <span className="ml-auto rounded-md bg-panel px-1.5 py-0.5 font-mono text-xs text-muted">{count}</span>
-      </div>
-      {note && <div className="mt-1 text-[11px] text-muted">{note}</div>}
-      {items.length > 0 && (
-        <ul className="mt-1 max-h-20 space-y-0.5 overflow-auto rounded-md bg-panel/60 px-2 py-1 text-[11px] text-muted">
-          {items.slice(0, 8).map((item) => (
-            <li key={item} className="truncate" title={item}>
-              {item}
-            </li>
-          ))}
-          {items.length > 8 && <li>{items.length - 8} more</li>}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-export function CascadeOption({
-  label,
-  count,
-  checked,
-  onChange,
-  items,
-  note,
-}: {
-  label: string;
-  count: number;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  items: string[];
-  note?: string;
-}) {
-  return (
-    <label className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-panel/35 p-2 text-xs">
-      <span className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={checked}
-          disabled={count === 0}
-          onChange={(e) => onChange(e.target.checked)}
-          className="size-3.5"
-        />
-        <span className="font-medium text-foreground">{label}</span>
-        <span className="ml-auto rounded-md bg-card px-1.5 py-0.5 font-mono text-xs text-muted">{count}</span>
-      </span>
-      {note && <span className="text-[11px] text-muted">{note}</span>}
-      {items.length > 0 && (
-        <ul className="max-h-20 space-y-0.5 overflow-auto rounded-md bg-card/60 px-2 py-1 text-[11px] text-muted">
-          {items.slice(0, 8).map((item) => (
-            <li key={item} className="truncate" title={item}>
-              {item}
-            </li>
-          ))}
-          {items.length > 8 && <li>{items.length - 8} more</li>}
-        </ul>
-      )}
-    </label>
-  );
-}
+// The roster card's own pills. The impact list and the cleanup toggle that used
+// to live here moved to `components/v2/fleet/roster-dialogs.tsx` with the two
+// confirmations that draw them (V2-3e-6a) — one implementation, both shells.
 
 export function AgentKindBadge({ profile }: { profile: AgentProfile }) {
   const kind = agentIdentityKind(profile);
