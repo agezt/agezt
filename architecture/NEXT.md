@@ -866,6 +866,51 @@
 > the console (`Roster.tsx`, 1,462 lines at `8819f3bb`) and the last one before
 > `AgentDetail`. Its rules already moved up in V2-3e-4, so what is left there is
 > the shape of the row. The open IA question is still open.
+>
+> **V2-3e-6a has landed — the Roster row becomes a table, and its two
+> confirmations become one pair of dialogs.** Under `?v2=1` the Roster row is
+> `components/v2/fleet/roster.tsx`: the durable identities as ONE TABLE
+> (identity · state · bound to · needs attention · actions), the buckets as the
+> filter row with the counts the filter itself answers, the identity's own
+> configuration and its soul in the expanding row, the guardian-noise roll-up
+> and the graveyard band above it, and the nine writes. The retire and remove
+> confirmations are ONE Radix implementation
+> (`components/v2/fleet/roster-dialogs.tsx`) that BOTH shells open, so the
+> legacy page's two hand-rolled `role="dialog"` panels are gone and its `ds.v2`
+> ledger entry dropped to zero.
+>
+> Two defects in the legacy **reading** stop here. A failed `/api/skills`,
+> `/api/board` or `/api/schedules` was answered with an empty list, so a daemon
+> that could not answer the board drew a roster with an empty inbox; and those
+> three reads had no client-side cap at all while sharing one signal the next
+> poll aborted, so a read that never answered cancelled itself every eight
+> seconds and the page never painted. Every read in `use-roster.ts` now carries
+> its own failure **and** its own timeout, and a failed read leaves the number
+> it fed alone. The rules that were still inside the feature moved up to
+> `lib/roster*.ts` (R2) and the legacy page reads the same copy: the row
+> window, the bucket counts, the two shared-guardian roll-ups, the graveyard
+> band, and the removal plan's input, default cascade and toggle items.
+>
+> **The create/edit form is V2-3e-6b**, so the V2 row has no "New agent" and no
+> "Edit" and the legacy shell still carries them; the inline activity panel is
+> not moved either (a row opens the identity page). `nav.tsx` is untouched, so
+> the open IA question is untouched too.
+>
+> 78 mutations over 8 files, asked of the same 7 gates, all caught with the
+> expected assertion, run twice with byte-identical reports (SHA-256
+> `8BB0D371BB20DF1155572C1606C44D4DAC5211FA98155E2E719586E695BBBBDA`). The first
+> run found 2 escapes and 1 mis-owned catch: the escapes were real witness gaps
+> in the legacy page's guardian roll-up and graveyard band and are closed by
+> three new tests, and the third was the harness naming a test that already held
+> the rule. Lines: 5,264 → 7,954 nonblank (+2,690), of which production code is
+> **+1,688**. Bundle: 153 → 155 files, +25,317 B, and a second build reproduces
+> all 155 byte for byte. Both numbers are in
+> [392-v2-3e6a-…](392-v2-3e6a-the-roster-row-becomes-a-table-and-its-two-confirmations-become-one-pair-of-dialogs-evidence.md).
+>
+> **The next slice is V2-3e-6b — the Roster form**: create/edit on the V2
+> primitives, opened by the V2 row AND by the legacy page, which is what closes
+> the capability gap this slice left open. Then `AgentDetail`, the last surface
+> in the section. The open IA question is still open.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
