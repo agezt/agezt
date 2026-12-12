@@ -74,7 +74,7 @@ import {
   agentRemovalDefaultCascade,
   type AgentRemovalPlanInput,
 } from "@/lib/rosterremoval";
-import { EditAgentForm, NewAgentForm, RosterModal } from "./roster/form";
+import { AgentFormDialog } from "@/components/v2/fleet/roster-form";
 import { AgentKindBadge, IdentityPill } from "./roster/cards";
 import { RemoveAgentDialog, RetireAgentDialog } from "@/components/v2/fleet/roster-dialogs";
 
@@ -121,13 +121,15 @@ export {
   rosterRepairIssue,
   rosterWaitingMailboxCounts,
   rosterWakeIssue,
-  EditAgentForm,
-  NewAgentForm,
 };
 export type { AgentEnableResult, AgentProfile, AgentRemoveResult, AgentRetireResult, AgentReviveResult };
 export { slugOk, usdToMc } from "@/lib/agentshared";
 export { systemGuardianSafetyIssues } from "@/lib/rosterguardians";
-export { profileFields } from "./roster/form";
+// The form's rule and its two components were re-exported from here while the
+// form lived in this feature. V2-3e-6b deleted that module: the rule is
+// `lib/rosterform.ts` and the form is the shared V2 dialog, so the three names
+// left with it rather than being re-pointed — nothing imported them from this
+// module except the tests that moved with the rule.
 // The removal rules are no longer drawn by this page — the shared V2 dialogs
 // are — but this module is still the roster domain's public face, so the names
 // its consumers already import from here keep answering.
@@ -170,7 +172,10 @@ export function Roster() {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
-  const [editing, setEditing] = useState<string | null>(null);
+  // The identity being edited, held as the OBJECT it was opened with — a dialog
+  // that rebuilt its draft from a fresh `list` entry on every poll would wipe
+  // what the operator was typing.
+  const [editing, setEditing] = useState<AgentProfile | null>(null);
   const [activityFor, setActivityFor] = useState<string | null>(null);
   const [activityFocus, setActivityFocus] = useState<Record<string, string>>({});
   const [rosterFilter, setRosterFilter] = useState<RosterFilter>("all");
@@ -517,16 +522,20 @@ export function Roster() {
     >
 
       {showForm && (
-        <RosterModal title="New agent" icon={Plus} onClose={() => setShowForm(false)}>
-          <NewAgentForm
-            onCreated={(slug) => {
-              setShowForm(false);
-              ui.toast(`agent ${slug} created`, "success");
-              reload();
-            }}
-            onError={(msg) => ui.toast(msg, "error")}
-          />
-        </RosterModal>
+        <AgentFormDialog
+          key="agent-form-new"
+          open
+          onOpenChange={(next) => {
+            if (!next) setShowForm(false);
+          }}
+          profile={null}
+          onSaved={(slug, created) => {
+            setShowForm(false);
+            ui.toast(created ? `agent ${slug} created` : `agent ${slug} updated`, "success");
+            reload();
+          }}
+          onError={(msg) => ui.toast(msg, "error")}
+        />
       )}
 
       {/* No metric row. The filter below is the census — it prints the same
@@ -701,6 +710,23 @@ export function Roster() {
         />
       )}
 
+      {editing && (
+        <AgentFormDialog
+          key={`agent-form-${editing.slug}`}
+          open
+          onOpenChange={(next) => {
+            if (!next) setEditing(null);
+          }}
+          profile={editing}
+          onSaved={(slug, created) => {
+            setEditing(null);
+            ui.toast(created ? `agent ${slug} created` : `agent ${slug} updated`, "success");
+            reload();
+          }}
+          onError={(msg) => ui.toast(msg, "error")}
+        />
+      )}
+
       {err && <ErrorText>{err}</ErrorText>}
       {!profiles && !err && <SkeletonList count={3} />}
       {profiles && profiles.length === 0 && !showForm && (
@@ -717,7 +743,7 @@ export function Roster() {
 
       <ul className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
         {visibleList.map((p) => {
-          const open = editing === p.slug || activityFor === p.slug;
+          const open = editing?.slug === p.slug || activityFor === p.slug;
           const lifecycle = p.lifecycle?.mode || (p.lifecycle?.retire_on_complete ? "retire_on_complete" : "persistent");
           const cfgSummary = summarizeConfigOverrides(p.config_overrides);
           const invalidRuntimeOverrides = cfgSummary.runtime.filter((r) => !r.valid).length;
@@ -1031,7 +1057,7 @@ export function Roster() {
                   size="sm"
                   variant="ghost"
                   aria-label={`Edit ${p.slug}`}
-                  onClick={() => setEditing(p.slug)}
+                  onClick={() => setEditing(p)}
                 >
                   <Pencil className="h-3.5 w-3.5" />
                 </Button>
@@ -1082,19 +1108,6 @@ export function Roster() {
                 )}
               </span>
             </div>
-            {editing === p.slug && (
-              <RosterModal title={`Edit ${p.slug}`} icon={Pencil} onClose={() => setEditing(null)}>
-                <EditAgentForm
-                  profile={p}
-                  onSaved={(slug) => {
-                    setEditing(null);
-                    ui.toast(`agent ${slug} updated`, "success");
-                    reload();
-                  }}
-                  onError={(msg) => ui.toast(msg, "error")}
-                />
-              </RosterModal>
-            )}
             {activityFor === p.slug && (
               <div className="border-t border-border/70 p-3">
                 <AgentActivity slug={p.slug} initialOpenRun={activityFocus[p.slug]} initialTab={activityFocus[p.slug] ? "runs" : "activity"} />

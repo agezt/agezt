@@ -33,10 +33,13 @@
 //
 // WHAT THIS SLICE DOES NOT MOVE
 //
-// The create/edit FORM is V2-3e-6b. The inline activity panel is not here
-// either: `AgentActivity` is a feature component and the shared layer may not
-// reach into a feature (R2), so a row opens the identity page instead, which
-// answers the same question with the same data.
+// The inline activity panel is not here: `AgentActivity` is a feature component
+// and the shared layer may not reach into a feature (R2), so a row opens the
+// identity page instead, which answers the same question with the same data.
+//
+// The create/edit FORM arrived in V2-3e-6b as `roster-form.tsx` — one Radix
+// dialog this row and the legacy page both open. The row's own part is two
+// affordances: "New agent" in the page actions, and an Edit button per row.
 import * as React from "react";
 import {
   AlertTriangle,
@@ -48,7 +51,9 @@ import {
   Mail,
   Megaphone,
   Pause,
+  Pencil,
   Play,
+  Plus,
   RefreshCw,
   ShieldCheck,
   Skull,
@@ -74,6 +79,7 @@ import {
 } from "@/components/ui/v2/table";
 import { useRoster } from "@/components/v2/fleet/use-roster";
 import { RemoveAgentDialog, RetireAgentDialog } from "@/components/v2/fleet/roster-dialogs";
+import { AgentFormDialog } from "@/components/v2/fleet/roster-form";
 import { summarizeAgentRuntimeStatus, summarizeConfigOverrides } from "@/lib/agentdetail";
 import { openAgent } from "@/lib/agentnav";
 import { openIncident } from "@/lib/incidentnav";
@@ -221,11 +227,19 @@ export function RosterV2() {
     closeRemove,
     confirmRetire,
     confirmRemove,
+    saved,
+    failed,
   } = useRoster();
 
   const [filter, setFilter] = React.useState<RosterFilter>("all");
   const [openKeys, setOpenKeys] = React.useState<Record<string, boolean>>({});
   const [win, setWin] = React.useState(ROSTER_ROW_WINDOW);
+  const [creating, setCreating] = React.useState(false);
+  // The identity being edited, held as the OBJECT it was opened with. Deriving
+  // it from `list` on every render would hand the form a new profile identity
+  // on every poll, and a form that rebuilt its draft from a new identity would
+  // wipe what the operator was typing.
+  const [editing, setEditing] = React.useState<AgentProfile | null>(null);
 
   // Reset the render window whenever the bucket changes, so a new filter always
   // starts from the top of its result set.
@@ -276,6 +290,10 @@ export function RosterV2() {
               Quiet guardians
             </Button>
           )}
+          <Button variant="primary" size="sm" onClick={() => setCreating(true)} title="Create a named agent">
+            <Plus className="size-3.5" />
+            New agent
+          </Button>
         </>
       }
     >
@@ -738,6 +756,15 @@ export function RosterV2() {
                             >
                               <Wrench className="size-3.5" />
                             </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`Edit ${p.slug}`}
+                              title="Edit this agent's profile"
+                              onClick={() => setEditing(p)}
+                            >
+                              <Pencil className="size-3.5" />
+                            </Button>
                             {!p.retired && (
                               <Button
                                 variant="ghost"
@@ -842,6 +869,38 @@ export function RosterV2() {
           impactErr={impactErr}
           busy={isBusy(removing.slug)}
           onConfirm={(cascade) => void confirmRemove(cascade)}
+        />
+      )}
+
+      {creating && (
+        <AgentFormDialog
+          key="agent-form-new"
+          open
+          onOpenChange={(next) => {
+            if (!next) setCreating(false);
+          }}
+          profile={null}
+          onSaved={(slug, created) => {
+            setCreating(false);
+            void saved(slug, created);
+          }}
+          onError={failed}
+        />
+      )}
+
+      {editing && (
+        <AgentFormDialog
+          key={`agent-form-${editing.slug}`}
+          open
+          onOpenChange={(next) => {
+            if (!next) setEditing(null);
+          }}
+          profile={editing}
+          onSaved={(slug, wasCreated) => {
+            setEditing(null);
+            void saved(slug, wasCreated);
+          }}
+          onError={failed}
         />
       )}
     </Page>

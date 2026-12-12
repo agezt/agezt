@@ -8,6 +8,12 @@
 // and the busy state. The legacy page's copy of that carried two defects a
 // second copy would have carried twice.
 //
+// V2-3e-6b adds the tenth and eleventh writes — create and edit — but NOT
+// here: the shared form (`components/v2/fleet/roster-form.tsx`) owns the draft
+// and the two endpoints, the way `skills-dialogs.tsx` owns `skill_import`. What
+// this machine keeps is the SENTENCE and the re-read, so a create from the V2
+// row and one from the legacy page say the same words.
+//
 // THE TWO DEFECTS
 //
 // **Three failed reads rendered "none of those".** The legacy reload read
@@ -430,6 +436,21 @@ export function useRoster() {
     });
   }
 
+  /**
+   * A create/edit write ANSWERED. The shared form makes the write itself — it
+   * owns the draft and the two endpoints — so what is left here is the
+   * sentence and the re-read, in the same words the legacy page used.
+   */
+  function saved(slug: string, created: boolean) {
+    ui.toast(created ? `agent ${slug} created` : `agent ${slug} updated`, "success");
+    return reload();
+  }
+
+  /** A create/edit write FAILED, or the form refused the draft before writing. */
+  function failed(message: string) {
+    ui.toast(message, "error");
+  }
+
   return {
     /** The roster, sorted, with the live patches already folded in. */
     list,
@@ -459,5 +480,7 @@ export function useRoster() {
     closeRemove: () => setRemoving(null),
     confirmRetire,
     confirmRemove,
+    saved,
+    failed,
   };
 }

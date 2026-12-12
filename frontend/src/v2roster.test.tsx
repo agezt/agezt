@@ -70,6 +70,7 @@ vi.mock("@/lib/agentnav", () => ({ openAgent: (...a: unknown[]) => openAgent(...
 vi.mock("@/lib/incidentnav", () => ({ openIncident: (...a: unknown[]) => openIncident(...a) }));
 
 import { RosterV2 } from "@/components/v2/fleet/roster";
+import { AgentFormDialog } from "@/components/v2/fleet/roster-form";
 import { filterAgentRoster, rosterFilterBuckets, type RosterFilter } from "@/lib/rosterfilters";
 import { sharedGuardianNoise, sharedSystemPolicy } from "@/lib/rosterguardians";
 import { rosterGraveyardAgents } from "@/lib/rosterpassports";
@@ -674,5 +675,249 @@ describe("the roster dialogs are one implementation", () => {
       "true",
     );
     expect(within(dialog).getByRole("checkbox", { name: "Private memory" }).getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+// ─────────────────────────────── the form ───────────────────────────────
+//
+// V2-3e-6b replaces `features/agents/components/roster/form.tsx` with one Radix
+// dialog both shells open. The four RENDER witnesses the legacy file carried
+// under `describe("NewAgentForm")` moved here with it — a form that renders is
+// not a form that saves, and these are the only tests that watch the write.
+//
+// The six PURE `profileFields` witnesses moved to `src/lib/rosterform.test.ts`
+// with the rule; what is asserted below is the payload the dialog actually
+// POSTS, which is the thing the pure tests cannot see.
+
+/** A two- or three-way choice the form draws as a real radiogroup. */
+function choose(group: string, name: RegExp | string) {
+  fireEvent.click(
+    within(screen.getByRole("radiogroup", { name: group })).getByRole("radio", { name }),
+  );
+}
+
+describe("the roster form", () => {
+  /** Render the dialog the way both shells do, and hand back its callbacks. */
+  function renderForm(profile: Parameters<typeof AgentFormDialog>[0]["profile"] = null) {
+    const onSaved = vi.fn();
+    const onError = vi.fn();
+    render(
+      <AgentFormDialog open onOpenChange={() => {}} profile={profile} onSaved={onSaved} onError={onError} />,
+    );
+    return { onSaved, onError };
+  }
+
+  /** The profile the dialog posted, once it has posted one. */
+  function postedProfile(): Record<string, unknown> {
+    const call = postJSON.mock.calls.at(-1);
+    if (!call) throw new Error("the form posted nothing");
+    return (call[1] as { profile: Record<string, unknown> }).profile;
+  }
+
+  it("disables Create until the slug is valid, then posts the profile shape", async () => {
+    const { onSaved } = renderForm();
+    const create = screen.getByRole("button", { name: /Create agent/ }) as HTMLButtonElement;
+    expect(create.disabled).toBe(true);
+
+    fireEvent.change(screen.getByLabelText("Agent slug"), { target: { value: "BAD SLUG" } });
+    expect((screen.getByRole("button", { name: /Create agent/ }) as HTMLButtonElement).disabled).toBe(true);
+    // The operator is TOLD why, not just shown a disabled button.
+    expect(screen.getByText(/use lower-case letters, digits, dot, dash or underscore/)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Agent slug"), { target: { value: "researcher" } });
+    fireEvent.change(screen.getByLabelText("Agent soul"), { target: { value: "You dig deep." } });
+    // Model is chosen via the V2 picker (a trigger + a dialog), not a text
+    // input — the model/fallbacks → wire-shape mapping is covered directly by
+    // the `profileFields` witnesses in `src/lib/rosterform.test.ts`.
+    fireEvent.change(screen.getByLabelText("Max cost per run"), { target: { value: "0.50" } });
+    const btn = screen.getByRole("button", { name: /Create agent/ }) as HTMLButtonElement;
+    expect(btn.disabled).toBe(false);
+    fireEvent.click(btn);
+
+    await waitFor(() =>
+      expect(postJSON).toHaveBeenCalledWith(
+        "/api/agents/add",
+        expect.objectContaining({
+          profile: expect.objectContaining({
+            slug: "researcher",
+            soul: "You dig deep.",
+            max_cost_mc: 500_000_000,
+          }),
+        }),
+      ),
+    );
+    expect(onSaved).toHaveBeenCalledWith("researcher", true);
+  });
+
+  it("previews the durable task contract while creating an agent", () => {
+    renderForm();
+
+    // The preview is NOT behind a fold: it is the sentence the operator is
+    // agreeing to, and the legacy form hid it inside "Tools, tasks & overrides".
+    expect(screen.getByLabelText("Task contract preview").textContent).toContain(
+      "persistent agent · stays alive after runs · no durable tasks",
+    );
+
+    choose("Agent lifecycle", /One-shot/);
+    fireEvent.change(screen.getByLabelText("Every-cycle tasks"), { target: { value: "check inbox" } });
+    fireEvent.change(screen.getByLabelText("Total tasklist"), { target: { value: "ship migration\nwrite report" } });
+
+    expect(screen.getByLabelText("Task contract preview").textContent).toContain(
+      "one-shot agent · retires on completion · 1 cycle / 2 total tasks · 0/2 total done",
+    );
+  });
+
+  it("treats max cycles as a cycle contract, in the preview and in the payload", async () => {
+    renderForm();
+
+    choose("Agent lifecycle", /Persistent/);
+    fireEvent.change(screen.getByLabelText("Max cycles"), { target: { value: "3" } });
+
+    expect(screen.getByLabelText("Task contract preview").textContent).toContain(
+      "cycle agent · repeats on each wake · 0/3 cycles · retires at max cycles",
+    );
+
+    fireEvent.change(screen.getByLabelText("Agent slug"), { target: { value: "cycler" } });
+    fireEvent.click(screen.getByRole("button", { name: /Create agent/ }));
+
+    await waitFor(() => expect(postJSON).toHaveBeenCalled());
+    // The preview and the payload are the same rule — the legacy form computed
+    // this twice and could have disagreed with itself.
+    expect(postedProfile().lifecycle).toEqual({ mode: "cycle", retire_on_complete: false, max_cycles: 3 });
+  });
+
+  it("rejects a bad max-cost without posting", async () => {
+    const { onError } = renderForm();
+    fireEvent.change(screen.getByLabelText("Agent slug"), { target: { value: "ops" } });
+    fireEvent.change(screen.getByLabelText("Max cost per run"), { target: { value: "lots" } });
+    fireEvent.click(screen.getByRole("button", { name: /Create agent/ }));
+
+    await waitFor(() => expect(onError).toHaveBeenCalledWith("max cost must be a dollar amount like 0.50"));
+    expect(postJSON).not.toHaveBeenCalled();
+  });
+
+  it("sends no policy the operator never chose", async () => {
+    // The legacy form's default was blank for `lifecycleMode` and
+    // `selfRepairEnabled`, so a new agent that was never given a lifecycle sent
+    // none and the daemon applied its own default. A default here would write a
+    // lifecycle onto EVERY new agent.
+    renderForm();
+    fireEvent.change(screen.getByLabelText("Agent slug"), { target: { value: "bare" } });
+    fireEvent.click(screen.getByRole("button", { name: /Create agent/ }));
+
+    await waitFor(() => expect(postJSON).toHaveBeenCalled());
+    const profile = postedProfile();
+    expect(profile.lifecycle).toBeUndefined();
+    expect(profile.retry_policy).toBeUndefined();
+    expect(profile.health_policy).toBeUndefined();
+    expect(profile.self_repair).toBeUndefined();
+    expect(profile.tasklist).toBeUndefined();
+    // The two fields the payload always carries keep the daemon's own defaults.
+    expect(profile.direct_callable).toBe(true);
+    expect(profile.trust_ceiling).toBe("L4");
+  });
+
+  it("edits an identity through the same dialog, and never offers its slug", async () => {
+    const { onSaved } = renderForm(PROFILES[0] as never);
+
+    // The slug is the agent's ADDRESS — shown, never editable.
+    expect(screen.queryByLabelText("Agent slug")).toBeNull();
+    expect(screen.getByText(/slug is permanent/).textContent).toContain("researcher");
+    // And the draft opens showing what the daemon actually stores.
+    expect((screen.getByLabelText("Agent soul") as HTMLTextAreaElement).value).toBe("You are the researcher.");
+    expect((screen.getByLabelText("Max cost per run") as HTMLInputElement).value).toBe("0.00025");
+
+    fireEvent.change(screen.getByLabelText("Agent name"), { target: { value: "Researcher II" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+
+    await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/agents/edit", expect.any(Object)));
+    expect(postJSON.mock.calls.at(-1)![1]).toMatchObject({
+      ref: "researcher",
+      profile: expect.objectContaining({ name: "Researcher II" }),
+    });
+    expect(onSaved).toHaveBeenCalledWith("researcher", false);
+  });
+
+  it("hides the fallback field for a chain model, and sends none", async () => {
+    // A `@chain` model carries its own fallback ladder, so `profileFields`
+    // drops per-agent fallbacks — offering the field would be offering a value
+    // the daemon ignores.
+    renderForm({ slug: "chained", model: "@fast", fallbacks: ["m2", "m3"] } as never);
+
+    expect(screen.queryByLabelText("Fallback models")).toBeNull();
+    expect(screen.getByText("chain is self-contained — fallbacks come from @fast")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+    await waitFor(() => expect(postJSON).toHaveBeenCalled());
+    expect(postedProfile().model).toBe("@fast");
+    expect(postedProfile().fallbacks).toBeUndefined();
+  });
+
+  it("opens from the row, and closes when the write has answered", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: /New agent/ }));
+
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Agent slug"), { target: { value: "scribe-2" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Create agent/ }));
+
+    await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/agents/add", expect.any(Object)));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(toast).toHaveBeenCalledWith("agent scribe-2 created", "success");
+  });
+
+  it("opens an edit from the row, and rebuilds the draft for a new identity", async () => {
+    await open();
+    fireEvent.click(within(rowFor("researcher")!).getByRole("button", { name: "Edit researcher" }));
+    let dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Agent name"), { target: { value: "Typed over" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    fireEvent.click(within(rowFor("scribe")!).getByRole("button", { name: "Edit scribe" }));
+    dialog = await screen.findByRole("dialog");
+    // A fresh identity, a fresh draft: what the operator typed into the previous
+    // one did not survive, and neither did the previous identity's soul.
+    expect((within(dialog).getByLabelText("Agent name") as HTMLInputElement).value).toBe("Scribe");
+    expect((within(dialog).getByLabelText("Agent soul") as HTMLTextAreaElement).value).toBe("");
+  });
+
+  it("the legacy page renders the same form, and no longer its own", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("src/features/agents/components/Roster.tsx", "utf8");
+    expect(src).toContain("AgentFormDialog");
+    expect(src).not.toContain("RosterModal");
+    expect(src).not.toContain("NewAgentForm");
+    expect(src).not.toContain("EditAgentForm");
+    expect(src).not.toContain('role="dialog"');
+  });
+
+  it("draws no fold the operator did not open", async () => {
+    renderForm();
+    // A closed fold is not in the DOM at all: the optional policy detail is not
+    // something a screen reader — or a test — should have to walk past, and the
+    // legacy form's disclosures kept their children mounted.
+    expect(screen.queryByLabelText("Retry attempts")).toBeNull();
+    expect(screen.queryByLabelText("Tool allowlist")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Resilience & repair/ }));
+    expect(await screen.findByLabelText("Retry attempts")).toBeTruthy();
+    // One fold at a time: opening the resilience policy does not open the tool
+    // policy with it.
+    expect(screen.queryByLabelText("Tool allowlist")).toBeNull();
+  });
+
+  it("says which write happened when an edit is saved from the row", async () => {
+    await open();
+    fireEvent.click(within(rowFor("researcher")!).getByRole("button", { name: "Edit researcher" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Agent name"), { target: { value: "Researcher II" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Save$/ }));
+
+    await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/agents/edit", expect.any(Object)));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // The sentence says WHICH write happened — a create and an edit are not the
+    // same thing, and the operator has no other way to tell them apart.
+    expect(toast).toHaveBeenCalledWith("agent researcher updated", "success");
   });
 });

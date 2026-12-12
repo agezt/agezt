@@ -21,6 +21,12 @@
 //     render, and a stale list is worse than a fresh one;
 //   - a catalog that cannot be read, or offers nothing runnable, says so instead
 //     of crashing or silently offering a model that cannot run.
+//
+// V2-3e-6b adds the roster form, whose model field can hold a NAMED FALLBACK
+// CHAIN (`@name`) as well as a model id. `allowChains` is additive and off by
+// default, so the witnesses below pin BOTH arms: a surface that did not ask for
+// chains is not offered one, and a surface that did gets the daemon's own
+// references — never a chain's display name, which the governor cannot route.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -150,5 +156,112 @@ describe("the shared V2 model picker", () => {
     render(<ModelPicker value="" onChange={() => {}} activeModel="claude-opus" />);
 
     expect(screen.getByRole("button", { name: "Choose model" }).textContent).toContain("claude-opus");
+  });
+});
+
+describe("the picker's named fallback chains", () => {
+  /** Two chains, one of which runs a model this catalog also offers. */
+  const CHAINS = {
+    chains: {
+      fast: ["runs-fine", "gpt-4o-mini"],
+      thorough: ["cannot-run"],
+      empty: null,
+    },
+    default: "fast",
+  };
+
+  /** Answer the catalog and the chains from their own paths. */
+  function seed(chains: unknown = CHAINS) {
+    getJSON.mockImplementation((path: string) =>
+      Promise.resolve(path === "/api/chains" ? chains : CATALOG),
+    );
+  }
+
+  it("offers no chain to a surface that did not ask for one", async () => {
+    // The composer and the Council's seat editor choose a MODEL ID. A chain
+    // offered to them would be a value their surface never meant to carry.
+    seed();
+    render(<ModelPicker value="" onChange={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Choose model" }));
+    const listbox = await screen.findByRole("listbox");
+
+    expect(within(listbox).queryByRole("group", { name: "Fallback chains" })).toBeNull();
+    expect(within(listbox).queryByRole("option", { name: /fast/ })).toBeNull();
+    // And the chains were never read at all — a surface that cannot hold one
+    // pays nothing for the feature.
+    await waitFor(() => expect(getJSON).toHaveBeenCalledWith("/api/catalog"));
+    expect(getJSON).not.toHaveBeenCalledWith("/api/chains");
+  });
+
+  it("offers the daemon's own chains as @name references", async () => {
+    seed();
+    const onChange = vi.fn();
+    render(<ModelPicker value="" onChange={onChange} allowChains />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Choose model" }));
+    const listbox = await screen.findByRole("listbox");
+    const group = await within(listbox).findByRole("group", { name: "Fallback chains" });
+
+    // Name order, so the list does not reshuffle when the daemon answers.
+    const names = within(group)
+      .getAllByRole("option")
+      .map((o) => o.textContent);
+    expect(names[0]).toContain("empty");
+    expect(names[1]).toContain("fast");
+    expect(names[2]).toContain("thorough");
+    // A chain with a null ladder is a real chain with no models — the daemon
+    // allows that, and the picker must not drop it or crash on it.
+    expect(names[0]).toContain("0 models");
+    expect(names[1]).toContain("2 models");
+    expect(names[2]).toContain("1 model");
+
+    fireEvent.click(within(group).getByRole("option", { name: /fast/ }));
+    // The token is what the governor expands at run time — not the chain's name.
+    expect(onChange).toHaveBeenCalledWith("@fast");
+  });
+
+  it("finds a chain by a model it would run", async () => {
+    seed();
+    render(<ModelPicker value="" onChange={() => {}} allowChains />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Choose model" }));
+    const listbox = await screen.findByRole("listbox");
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "gpt-4o-mini" } });
+
+    // The chain that would run it is the only answer — the model itself is not
+    // in this catalog, so without the chain's own models as search words the
+    // operator would be told nothing matches.
+    const options = await within(listbox).findAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0].textContent).toContain("fast");
+  });
+
+  it("keeps every model when the chains cannot be read", async () => {
+    // Chains are an ADDITION to the catalog, never a precondition for it: a
+    // daemon that cannot answer `/api/chains` must still offer every model it
+    // can run, or a chains endpoint taking a moment would empty the picker.
+    getJSON.mockImplementation((path: string) =>
+      path === "/api/chains" ? Promise.reject(new Error("chains unavailable")) : Promise.resolve(CATALOG),
+    );
+    render(<ModelPicker value="" onChange={() => {}} allowChains />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Choose model" }));
+    const listbox = await screen.findByRole("listbox");
+
+    expect(within(listbox).getByRole("option", { name: /Runs Fine/ })).toBeTruthy();
+    expect(within(listbox).queryByRole("group", { name: "Fallback chains" })).toBeNull();
+  });
+
+  it("names a chosen chain on the trigger, and reads nothing before the picker opens", () => {
+    // The legacy picker read `/api/chains` at MOUNT to print the chain's model
+    // count. This one does not — a surface that draws one picker per row must
+    // not fire one read per row per render — so the trigger names the chain and
+    // the count arrives with the first open.
+    seed();
+    render(<ModelPicker value="@fast" onChange={() => {}} allowChains />);
+
+    expect(getJSON).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Choose model" }).textContent).toContain("⛓ fast");
   });
 });
