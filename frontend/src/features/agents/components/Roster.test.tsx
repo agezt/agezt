@@ -1681,14 +1681,17 @@ describe("Roster", () => {
     expect(screen.getByText("delete identity · clean 12 groups · keep 1 authored shared memory, 1 workflow reference, 1 mailbox/audit messages, 1 sub-agent authored shared memory, 1 sub-agent workflow reference, 1 sub-agent mailbox/audit messages")).toBeTruthy();
     expect(screen.getByText("12 cleanup groups · 6 retained groups")).toBeTruthy();
     expect(screen.getByText(/Remove plan: delete identity; clean 1 standing, 1 schedule, 1 private memory, 1 skill, 1 config, shared config access refs, 1 sub-agent, 1 sub-agent standing, 1 sub-agent schedule, 1 sub-agent private memory, 1 sub-agent skill, 1 sub-agent config; keep 1 authored shared memory, 1 workflow reference, 1 mailbox\/audit messages, 1 sub-agent authored shared memory, 1 sub-agent workflow reference, 1 sub-agent mailbox\/audit messages/)).toBeTruthy();
-    expect(screen.getByLabelText(/Standing orders/).closest("label")?.textContent).toContain("2");
-    expect(screen.getByLabelText(/Schedules/).closest("label")?.textContent).toContain("2");
-    expect(screen.getByLabelText(/Private memory/).closest("label")?.textContent).toContain("2");
-    expect(screen.getByLabelText(/Private skills/).closest("label")?.textContent).toContain("2");
-    expect(screen.getByLabelText(/Agent config/).closest("label")?.textContent).toContain("2");
+    // The shared removal dialog draws each toggle as a checkbox, its label and
+    // the count BESIDE it, so the number is read from the option's own row.
+    const optionRow = (name: RegExp) => screen.getByLabelText(name).parentElement?.textContent ?? "";
+    expect(optionRow(/Standing orders/)).toContain("2");
+    expect(optionRow(/Schedules/)).toContain("2");
+    expect(optionRow(/Private memory/)).toContain("2");
+    expect(optionRow(/Private skills/)).toContain("2");
+    expect(optionRow(/Agent config/)).toContain("2");
 
     fireEvent.click(screen.getByLabelText(/Dependent sub-agent tree/));
-    expect(screen.getByLabelText(/Private memory/).closest("label")?.textContent).toContain("1");
+    expect(optionRow(/Private memory/)).toContain("1");
     expect(screen.getByText("removal blocked")).toBeTruthy();
     expect(screen.getByText("dependent sub-agent tree would be orphaned; include it so every descendant retires before this identity is deleted")).toBeTruthy();
     expect(screen.getByText("6 cleanup groups · 11 retained groups · blocked by dependent sub-agent tree")).toBeTruthy();
@@ -1844,5 +1847,97 @@ describe("Roster", () => {
     expect(screen.getByText("ceiling L1")).toBeTruthy();
     // The quiet policy IS identical on all three, so no card repeats it.
     expect(screen.queryByText("quiet policy")).toBeNull();
+  });
+
+  it("says the guardian noise every card shares once, and no card repeats it", async () => {
+    // The shipped fleet gives every guardian the same quiet contract, so each
+    // card carried an identical banner directly under the roll-up panel that
+    // already states it. `sharedGuardianNoise` (`lib/rosterguardians.ts`) is
+    // what decides that, and this page reads the same answer the V2 table does.
+    const guardian = (slug: string, cooldown: number) => ({
+      id: slug,
+      slug,
+      name: slug,
+      enabled: true,
+      system: true,
+      kind: "system",
+      trust_ceiling: "L2",
+      memory_scope: `system/${slug}`,
+      max_cost_mc: 1_000,
+      max_daily_mc: 1_000,
+      noise_policy: {
+        silent_on_success: true,
+        disable_memory_writes: true,
+        min_notify_severity: "warning",
+        min_notify_interval_sec: cooldown,
+      },
+    });
+    getJSON.mockResolvedValue({
+      profiles: [guardian("guardian-a", 28800), guardian("guardian-b", 28800)],
+      count: 2,
+      enabled_count: 2,
+    });
+    render(withUI(<Roster />));
+    await waitFor(() => expect(screen.getAllByText("guardian-a").length).toBeGreaterThan(0));
+
+    // Both cards say exactly the same thing, so neither repeats it.
+    expect(screen.queryByText("guardian quiet contract")).toBeNull();
+  });
+
+  it("keeps the noise banner of the guardian that is NOT like the others", async () => {
+    const guardian = (slug: string, cooldown: number) => ({
+      id: slug,
+      slug,
+      name: slug,
+      enabled: true,
+      system: true,
+      kind: "system",
+      trust_ceiling: "L2",
+      memory_scope: `system/${slug}`,
+      max_cost_mc: 1_000,
+      max_daily_mc: 1_000,
+      noise_policy: {
+        silent_on_success: true,
+        disable_memory_writes: true,
+        min_notify_severity: "warning",
+        min_notify_interval_sec: cooldown,
+      },
+    });
+    getJSON.mockResolvedValue({
+      profiles: [guardian("guardian-a", 28800), guardian("guardian-b", 28800), guardian("guardian-c", 60)],
+      count: 3,
+      enabled_count: 3,
+    });
+    render(withUI(<Roster />));
+    await waitFor(() => expect(screen.getAllByText("guardian-c").length).toBeGreaterThan(0));
+
+    // The odd one out speaks for itself…
+    expect(screen.getByText("guardian noise review")).toBeTruthy();
+    // …and, because nothing is shared any more, the two quiet cards do too.
+    expect(screen.getAllByText("guardian quiet contract")).toHaveLength(2);
+  });
+
+  it("windows the graveyard band at the six most recently retired, and the census still counts them all", async () => {
+    const retired = Array.from({ length: 8 }, (_, i) => ({
+      id: `r${i}`,
+      slug: `gone-${i}`,
+      name: `gone-${i}`,
+      enabled: true,
+      retired: true,
+      retired_ms: 1_700_000_000_000 + i,
+      kind: "custom",
+    }));
+    getJSON.mockResolvedValue({ profiles: retired, count: 8, enabled_count: 8 });
+    render(withUI(<Roster />));
+    await waitFor(() => expect(screen.getAllByText("gone-0").length).toBeGreaterThan(0));
+
+    const band = screen.getByRole("region", { name: "Agent graveyard" });
+    // The census is the WHOLE graveyard…
+    expect(within(band).getByText("8 retired identities")).toBeTruthy();
+    // …and the band is a WINDOW: the six newest, newest first.
+    const opened = within(band).getAllByRole("button", { name: /^Open graveyard identity / });
+    expect(opened).toHaveLength(6);
+    expect(opened[0].getAttribute("aria-label")).toBe("Open graveyard identity gone-7");
+    expect(within(band).queryByRole("button", { name: "Open graveyard identity gone-1" })).toBeNull();
   });
 });

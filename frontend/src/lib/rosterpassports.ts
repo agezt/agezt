@@ -187,3 +187,21 @@ export function rosterWaitingMailboxCounts(messages: RosterBoardMessage[], agent
   }
   return counts;
 }
+
+/**
+ * The graveyard band a surface draws: the most recently retired identities
+ * first, capped so a fleet that retired forty agents does not bury the page
+ * under them. The band is a WINDOW — the census and the cleanup passport are
+ * computed from the whole list, never from this.
+ */
+export function rosterGraveyardAgents(profiles: AgentProfile[], limit = 6): AgentProfile[] {
+  return profiles
+    .filter((p) => p.retired)
+    .sort((a, b) => {
+      const bm = b.retired_ms || 0;
+      const am = a.retired_ms || 0;
+      if (bm !== am) return bm - am;
+      return a.slug.localeCompare(b.slug);
+    })
+    .slice(0, limit);
+}

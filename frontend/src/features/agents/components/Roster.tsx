@@ -35,7 +35,14 @@ import {
   type RosterSchedule,
 } from "@/lib/agentshared";
 import { agentNeedsRepair } from "@/lib/fleet";
-import { agentNeedsAttention, filterAgentRoster, sortAgentRoster, type RosterFilter } from "@/lib/rosterfilters";
+import {
+  ROSTER_ROW_WINDOW,
+  agentNeedsAttention,
+  filterAgentRoster,
+  rosterFilterBuckets,
+  sortAgentRoster,
+  type RosterFilter,
+} from "@/lib/rosterfilters";
 import {
   agentNoiseBudgetPassport,
   agentNoisePolicySummary,
@@ -43,6 +50,8 @@ import {
   guardianQuietingSummary,
   guardianQuietPolicyPayload,
   noisySystemGuardians,
+  sharedGuardianNoise,
+  sharedSystemPolicy,
   systemGuardianNoiseContract,
   systemGuardianRiskSummary,
   systemGuardianSafetySummary,
@@ -55,24 +64,19 @@ import {
   agentLifecycleSummary,
   agentTaskContractSummary,
   agentTaskProgressSummary,
+  rosterGraveyardAgents,
   rosterRepairIssue,
   rosterWaitingMailboxCounts,
   rosterWakeIssue,
 } from "@/lib/rosterpassports";
 import {
-  agentRemovalCascadePreset,
-  agentRemovalDecisionSummary,
-  agentRemovalImpactSummary,
-  agentRemovalPlan,
+  agentImpactInput,
+  agentRemovalDefaultCascade,
   type AgentRemovalPlanInput,
 } from "@/lib/rosterremoval";
 import { EditAgentForm, NewAgentForm, RosterModal } from "./roster/form";
-import {
-  AgentKindBadge,
-  CascadeOption,
-  IdentityPill,
-  ImpactList,
-  } from "./roster/cards";
+import { AgentKindBadge, IdentityPill } from "./roster/cards";
+import { RemoveAgentDialog, RetireAgentDialog } from "@/components/v2/fleet/roster-dialogs";
 
 // agentHue maps a slug to a stable hue (0–359) so every agent gets a consistent
 // colored identity avatar across the UI. The deterministic hue + monogram live
@@ -117,10 +121,6 @@ export {
   rosterRepairIssue,
   rosterWaitingMailboxCounts,
   rosterWakeIssue,
-  agentRemovalCascadePreset,
-  agentRemovalDecisionSummary,
-  agentRemovalImpactSummary,
-  agentRemovalPlan,
   EditAgentForm,
   NewAgentForm,
 };
@@ -128,13 +128,35 @@ export type { AgentEnableResult, AgentProfile, AgentRemoveResult, AgentRetireRes
 export { slugOk, usdToMc } from "@/lib/agentshared";
 export { systemGuardianSafetyIssues } from "@/lib/rosterguardians";
 export { profileFields } from "./roster/form";
+// The removal rules are no longer drawn by this page — the shared V2 dialogs
+// are — but this module is still the roster domain's public face, so the names
+// its consumers already import from here keep answering.
+export {
+  agentImpactInput,
+  agentRemovalCascadePreset,
+  agentRemovalDecisionSummary,
+  agentRemovalDefaultCascade,
+  agentRemovalImpactSummary,
+  agentRemovalPlan,
+  agentRemovalToggleItems,
+} from "@/lib/rosterremoval";
 
-// ROSTER_CARD_WINDOW is how many fleet cards render at once. /api/agents has no
-// cursor, so the whole roster arrives in one fetch — the window keeps a big
-// fleet from ballooning the DOM; a Load-more footer grows it client-side.
-// Cross-agent rollups (census metrics, mailbox/schedule pressure) always use
-// the FULL list, never the window.
-const ROSTER_CARD_WINDOW = 60;
+// ROSTER_ROW_WINDOW — how many rows a surface draws at once — lives in
+// `lib/rosterfilters.ts`, so the V2 table and this card read ONE window.
+
+// The icon each filter bucket wears. The buckets themselves — their order,
+// their labels and their counts — live in `lib/rosterfilters.ts`.
+const FILTER_ICON = {
+  all: Network,
+  attention: AlertTriangle,
+  direct: Bot,
+  subagents: GitBranch,
+  system: ShieldCheck,
+  repair: Wrench,
+  mailbox: Mail,
+  paused: Pause,
+  graveyard: Skull,
+} as const;
 
 // Roster is the agent-identity console (M785): the durable, named agents
 // (M783) — each with its own soul, model, cost ceiling, and memory scope —
@@ -152,59 +174,23 @@ export function Roster() {
   const [activityFor, setActivityFor] = useState<string | null>(null);
   const [activityFocus, setActivityFocus] = useState<Record<string, string>>({});
   const [rosterFilter, setRosterFilter] = useState<RosterFilter>("all");
-  const [cardWin, setCardWin] = useState(ROSTER_CARD_WINDOW);
+  const [cardWin, setCardWin] = useState(ROSTER_ROW_WINDOW);
 
   // Reset the render window whenever the roster tab changes so a new filter
   // always starts from the top of its result set.
   useEffect(() => {
-    setCardWin(ROSTER_CARD_WINDOW);
+    setCardWin(ROSTER_ROW_WINDOW);
   }, [rosterFilter]);
+  // The two confirmations are the SHARED V2 dialogs
+  // (`components/v2/fleet/roster-dialogs.tsx`): this page keeps only what it
+  // was opened WITH — the identity and the impact the daemon answered — and the
+  // dialog owns the draft (the reason, the cascade) it will hand back.
   const [retiring, setRetiring] = useState<{
     slug: string;
-    reason: string;
-    standing: string[];
-    schedules: string[];
-    memories: string[];
-    authoredMemories: string[];
-    skills: string[];
-    configs: string[];
-    workspaces: string[];
-    workflowRefs: string[];
-    mailboxMessages: string[];
-    subagents: string[];
-    subagentStanding: string[];
-    subagentSchedules: string[];
-    subagentMemories: string[];
-    subagentAuthoredMemories: string[];
-    subagentSkills: string[];
-    subagentConfigs: string[];
-    subagentWorkspaces: string[];
-    subagentWorkflowRefs: string[];
-    subagentMailboxMessages: string[];
+    impact: Omit<AgentRemovalPlanInput, "cascade">;
   } | null>(null);
-  const [removing, setRemoving] = useState<{
-    slug: string;
-    standing: string[];
-    schedules: string[];
-    memories: string[];
-    authoredMemories: string[];
-    skills: string[];
-    configs: string[];
-    workspaces: string[];
-    workflowRefs: string[];
-    mailboxMessages: string[];
-    subagents: string[];
-    subagentStanding: string[];
-    subagentSchedules: string[];
-    subagentMemories: string[];
-    subagentAuthoredMemories: string[];
-    subagentSkills: string[];
-    subagentConfigs: string[];
-    subagentWorkspaces: string[];
-    subagentWorkflowRefs: string[];
-    subagentMailboxMessages: string[];
-    cascade: AgentRemovalPlanInput["cascade"];
-  } | null>(null);
+  const [removing, setRemoving] = useState<{ slug: string; input: AgentRemovalPlanInput } | null>(null);
+  const [impactErr, setImpactErr] = useState<string | null>(null);
   // Per-agent private-skill counts (M943): how many skills each agent owns
   // (Skill.Agent == slug), so an operator sees who has learned what before
   // sharing/reassigning (M942) or exporting (`agt skill export --all --agent`).
@@ -303,41 +289,22 @@ export function Roster() {
   // explicit before the agent is retired. Recoverable via Revive.
   async function retire(slug: string) {
     let impact: Partial<AgentImpactResponse> = {};
+    let err: string | null = null;
     try {
       impact = await getJSON("/api/agents/impact", { ref: slug });
-    } catch {
-      // Impact is advisory; proceed without it if the lookup fails.
+    } catch (e) {
+      // Impact is advisory; proceed without it if the lookup fails — and say so
+      // in the dialog, rather than drawing an empty impact as if it were the
+      // daemon's own answer.
+      err = (e as Error).message;
     }
-    setRetiring({
-      slug,
-      reason: "",
-      standing: impact.standing_orders || [],
-      schedules: impact.schedules || [],
-      memories: impact.memories || [],
-      authoredMemories: impact.authored_shared_memories || [],
-      skills: impact.skills || [],
-      configs: impact.configs || [],
-      workspaces: impact.workspaces || [],
-      workflowRefs: impact.workflow_refs || [],
-      mailboxMessages: impact.mailbox_messages || [],
-      subagents: impact.subagents || [],
-      subagentStanding: impact.subagent_standing_orders || [],
-      subagentSchedules: impact.subagent_schedules || [],
-      subagentMemories: impact.subagent_memories || [],
-      subagentAuthoredMemories: impact.subagent_authored_shared_memories || [],
-      subagentSkills: impact.subagent_skills || [],
-      subagentConfigs: impact.subagent_configs || [],
-      subagentWorkspaces: impact.subagent_workspaces || [],
-      subagentWorkflowRefs: impact.subagent_workflow_refs || [],
-      subagentMailboxMessages: impact.subagent_mailbox_messages || [],
-    });
+    setImpactErr(err);
+    setRetiring({ slug, impact: agentImpactInput(impact) });
   }
 
-  async function confirmRetire() {
+  async function confirmRetire(reason: string) {
     if (!retiring) return;
     const { slug } = retiring;
-    const reason = retiring.reason.trim();
-    setRetiring(null);
     setBusy(slug);
     try {
       const res = await postAction(
@@ -345,6 +312,7 @@ export function Roster() {
         reason ? { ref: slug, reason } : { ref: slug },
       );
       ui.toast(agentRetireToast(slug, res), "success");
+      setRetiring(null);
       await reload();
     } catch (e) {
       ui.toast((e as Error).message, "error");
@@ -417,71 +385,25 @@ export function Roster() {
 
   async function removeAgent(slug: string) {
     let impact: Partial<AgentImpactResponse> = {};
+    let err: string | null = null;
     try {
       impact = await getJSON("/api/agents/impact", { ref: slug });
-    } catch {
-      // Impact is advisory; the remove call itself remains authoritative.
+    } catch (e) {
+      // Impact is advisory; the remove call itself remains authoritative — and
+      // the dialog says which of the two it is looking at.
+      err = (e as Error).message;
     }
-    const standing = impact.standing_orders || [];
-    const schedules = impact.schedules || [];
-    const memories = impact.memories || [];
-    const authoredMemories = impact.authored_shared_memories || [];
-    const skills = impact.skills || [];
-    const configs = impact.configs || [];
-    const workspaces = impact.workspaces || [];
-    const workflowRefs = impact.workflow_refs || [];
-    const mailboxMessages = impact.mailbox_messages || [];
-    const subagents = impact.subagents || [];
-    const subagentStanding = impact.subagent_standing_orders || [];
-    const subagentSchedules = impact.subagent_schedules || [];
-    const subagentMemories = impact.subagent_memories || [];
-    const subagentAuthoredMemories = impact.subagent_authored_shared_memories || [];
-    const subagentSkills = impact.subagent_skills || [];
-    const subagentConfigs = impact.subagent_configs || [];
-    const subagentWorkspaces = impact.subagent_workspaces || [];
-    const subagentWorkflowRefs = impact.subagent_workflow_refs || [];
-    const subagentMailboxMessages = impact.subagent_mailbox_messages || [];
-    const hasSubagents = subagents.length > 0;
-    setRemoving({
-      slug,
-      standing,
-      schedules,
-      memories,
-      authoredMemories,
-      skills,
-      configs,
-      workspaces,
-      workflowRefs,
-      mailboxMessages,
-      subagents,
-      subagentStanding,
-      subagentSchedules,
-      subagentMemories,
-      subagentAuthoredMemories,
-      subagentSkills,
-      subagentConfigs,
-      subagentWorkspaces,
-      subagentWorkflowRefs,
-      subagentMailboxMessages,
-      cascade: {
-        standing: standing.length > 0,
-        schedules: schedules.length > 0,
-        memory: memories.length > 0 || (hasSubagents && subagentMemories.length > 0),
-        authored_memory: false,
-        skills: skills.length > 0 || (hasSubagents && subagentSkills.length > 0),
-        config: configs.length > 0 || (hasSubagents && subagentConfigs.length > 0),
-        workspace: workspaces.length > 0 || (hasSubagents && subagentWorkspaces.length > 0),
-        subagents: hasSubagents,
-      },
-    });
+    const input = agentImpactInput(impact);
+    setImpactErr(err);
+    setRemoving({ slug, input: { ...input, cascade: agentRemovalDefaultCascade(input) } });
   }
 
-  async function confirmRemove() {
+  async function confirmRemove(cascade: AgentRemovalPlanInput["cascade"]) {
     if (!removing) return;
     const target = removing;
     setBusy(target.slug);
     try {
-      const res = await postJSON("/api/agents/remove", { ref: target.slug, cascade: target.cascade });
+      const res = await postJSON("/api/agents/remove", { ref: target.slug, cascade });
       setRemoving(null);
       ui.toast(
         agentRemoveToast(target.slug, res),
@@ -550,77 +472,18 @@ export function Roster() {
   const list = useMemo(() => sortAgentRoster(applyAgentLivePatches(profiles || [], livePatches)), [profiles, livePatches]);
   const shownList = useMemo(() => filterAgentRoster(list, rosterFilter, mailboxCounts, schedulePressure), [list, mailboxCounts, rosterFilter, schedulePressure]);
   const visibleList = useMemo(() => shownList.slice(0, cardWin), [shownList, cardWin]);
-  const paused = list.filter((p) => !p.enabled && !p.retired).length;
-  const graveyard = list.filter((p) => p.retired).length;
-  const direct = list.filter((p) => !p.retired && agentIdentityKind(p) === "custom").length;
-  const subagents = list.filter((p) => !p.retired && agentIdentityKind(p) === "subagent").length;
-  const system = list.filter((p) => !p.retired && agentIdentityKind(p) === "system").length;
-  const repair = list.filter((p) => !p.retired && agentNeedsRepair(p)).length;
-  const mailboxAgents = list.filter((p) => !p.retired && (mailboxCounts[p.slug.toLowerCase()] || mailboxCounts[p.slug] || 0) > 0).length;
-  const attention = list.filter((p) => agentNeedsAttention(p, mailboxCounts, schedulePressure)).length;
   const guardianRisk = systemGuardianRiskSummary(list);
   const noisyGuardians = noisySystemGuardians(list);
   const guardianQuieting = guardianQuietingSummary(list, schedulePressure);
-  // sharedGuardianNoise is the noise detail EVERY system guardian reports, when
-  // they all report the same one. The fleet ships seven guardians with the same
-  // caps, so every card printed the same amber "daily cap too high, run cap too
-  // high" banner — seven copies of one sentence, directly under the roll-up
-  // panel that already says it. Cards fall silent on the shared story and speak
-  // only for their own exceptions (the same lead-with-exceptions treatment the
-  // capability grid uses in Policy).
-  const sharedGuardianNoise = (() => {
-    const details = list
-      .filter((p) => p.system && !p.retired)
-      .map((p) => systemGuardianNoiseContract(p, schedulePressure[p.slug] || agentSchedulePressurePassport(p, [])).detail);
-    if (details.length < 2) return null;
-    return details.every((d) => d === details[0]) ? details[0] : null;
-  })();
-  // sharedSystemPolicy: the guardian policies that are IDENTICAL across every
-  // visible system guardian. Computed per render, so it self-corrects — the
-  // moment one guardian is tuned differently, its chip reappears on its card
-  // (and only on its card), which is exactly when the chip carries news.
-  const sharedSystemPolicy = (() => {
-    const guardians = list.filter((p) => p.system && !p.retired);
-    if (guardians.length < 2) return { noise: null, safety: null, ceiling: null };
-    const uniform = <T,>(pick: (p: AgentProfile) => T): T | null => {
-      const first = pick(guardians[0]);
-      return guardians.every((g) => pick(g) === first) && first ? first : null;
-    };
-    return {
-      noise: uniform((g) => agentNoisePolicySummary(g)),
-      safety: uniform((g) => systemGuardianSafetySummary(g)),
-      ceiling: uniform((g) => g.trust_ceiling || ""),
-    };
-  })();
-  const removalPlan = removing ? agentRemovalPlan(removing) : null;
-  const removalDecision = removalPlan ? agentRemovalDecisionSummary(removalPlan) : null;
-  const removalIncludesSubagents = !!removing?.cascade.subagents;
-  const removalToggleItems = removing
-    ? {
-        standing: removalIncludesSubagents ? [...removing.standing, ...removing.subagentStanding] : removing.standing,
-        schedules: removalIncludesSubagents ? [...removing.schedules, ...removing.subagentSchedules] : removing.schedules,
-        memory: removalIncludesSubagents ? [...removing.memories, ...removing.subagentMemories] : removing.memories,
-        authoredMemory: removalIncludesSubagents ? [...removing.authoredMemories, ...removing.subagentAuthoredMemories] : removing.authoredMemories,
-        skills: removalIncludesSubagents ? [...removing.skills, ...removing.subagentSkills] : removing.skills,
-        configs: removalIncludesSubagents ? [...removing.configs, ...removing.subagentConfigs] : removing.configs,
-        workspaces: removalIncludesSubagents ? [...removing.workspaces, ...removing.subagentWorkspaces] : removing.workspaces,
-      }
-    : null;
+  // The two "what every guardian says" roll-ups and the filter buckets' own
+  // counts come from `lib/` now: the V2 table reads the same three answers, and
+  // a count that only one shell can produce is a count that drifts.
+  const sharedNoise = sharedGuardianNoise(list, schedulePressure);
+  const shared = sharedSystemPolicy(list);
+  const filterBuckets = rosterFilterBuckets(list, mailboxCounts, schedulePressure);
   const graveyardStats = agentGraveyardStats(list);
   const graveyardCleanup = agentGraveyardCleanupPassport(list);
-  const graveyardAgents = useMemo(
-    () =>
-      list
-        .filter((p) => p.retired)
-        .sort((a, b) => {
-          const bm = b.retired_ms || 0;
-          const am = a.retired_ms || 0;
-          if (bm !== am) return bm - am;
-          return a.slug.localeCompare(b.slug);
-        })
-        .slice(0, 6),
-    [list],
-  );
+  const graveyardAgents = useMemo(() => rosterGraveyardAgents(list), [list]);
 
   return (
     <Page
@@ -700,18 +563,11 @@ export function Roster() {
           className="flex-wrap"
           value={rosterFilter}
           onChange={setRosterFilter}
-          // An empty bucket is not a choice — only "All" is always offered.
-          options={[
-            { value: "all" as RosterFilter, label: "All", icon: Network, count: list.length },
-            { value: "attention" as RosterFilter, label: "Attention", icon: AlertTriangle, count: attention },
-            { value: "direct" as RosterFilter, label: "Direct", icon: Bot, count: direct },
-            { value: "subagents" as RosterFilter, label: "Sub-agents", icon: GitBranch, count: subagents },
-            { value: "system" as RosterFilter, label: "System", icon: ShieldCheck, count: system },
-            { value: "repair" as RosterFilter, label: "Repair", icon: Wrench, count: repair },
-            { value: "mailbox" as RosterFilter, label: "Inbox", icon: Mail, count: mailboxAgents },
-            { value: "paused" as RosterFilter, label: "Paused", icon: Pause, count: paused },
-            { value: "graveyard" as RosterFilter, label: "Graveyard", icon: Skull, count: graveyard },
-          ].filter((o) => (o.count ?? 0) > 0 || o.value === "all")}
+          // An empty bucket is not a choice — only "All" is always offered. The
+          // buckets, their order and their counts come from
+          // `lib/rosterfilters.ts`, which the V2 table reads too; this page only
+          // chooses the icon each one wears.
+          options={filterBuckets.map((b) => ({ value: b.id, label: b.label, icon: FILTER_ICON[b.id], count: b.count }))}
         />
       )}
 
@@ -816,235 +672,33 @@ export function Roster() {
       )}
 
       {retiring && (
-        <div
-          role="dialog"
-          aria-labelledby="retire-agent-title"
-          className="glass rounded-xl border-bad/40 p-3 shadow-e2"
-        >
-          <div className="flex flex-wrap items-start gap-3">
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <div id="retire-agent-title" className="text-sm font-semibold text-foreground">
-                Retire {retiring.slug} to the graveyard
-              </div>
-              <p className="text-xs text-muted">
-                The profile stays recoverable, but the agent is paused and excluded from delegation until revived.
-              </p>
-              {retiring.standing.length + retiring.schedules.length + retiring.memories.length + retiring.authoredMemories.length + retiring.skills.length + retiring.configs.length + retiring.workspaces.length + retiring.workflowRefs.length + retiring.mailboxMessages.length + retiring.subagents.length + retiring.subagentStanding.length + retiring.subagentSchedules.length + retiring.subagentMemories.length + retiring.subagentAuthoredMemories.length + retiring.subagentSkills.length + retiring.subagentConfigs.length + retiring.subagentWorkspaces.length + retiring.subagentWorkflowRefs.length + retiring.subagentMailboxMessages.length > 0 && (
-                <div className="mt-2 rounded-lg border border-bad/30 bg-bad/5 p-2">
-                  <div className="text-xs font-medium text-bad">Retirement impact</div>
-                  <div className="mt-2 grid gap-2 md:grid-cols-2">
-                    <ImpactList label="Standing orders" count={retiring.standing.length} items={retiring.standing} />
-                    <ImpactList label="Schedules" count={retiring.schedules.length} items={retiring.schedules} />
-                    <ImpactList label="Private memory" count={retiring.memories.length} items={retiring.memories} note="Kept inspectable; not deleted." />
-                    <ImpactList label="Authored shared memory" count={retiring.authoredMemories.length} items={retiring.authoredMemories} note="Shared brain records are kept unless explicitly removed." />
-                    <ImpactList label="Private skills" count={retiring.skills.length} items={retiring.skills} note="Kept inspectable; not archived." />
-                    <ImpactList label="Agent config" count={retiring.configs.length} items={retiring.configs} note="Kept inspectable; remove can delete owned config entries." />
-                    <ImpactList label="Workspace" count={retiring.workspaces.length} items={retiring.workspaces} note="Kept inspectable; remove can delete the agent workdir." />
-                    <ImpactList label="Workflow references" count={retiring.workflowRefs.length} items={retiring.workflowRefs} note="Kept inspectable; workflows are reusable chains, not agent identities." />
-                    <ImpactList label="Mailbox / audit history" count={retiring.mailboxMessages.length} items={retiring.mailboxMessages} note="Kept inspectable with the retired identity." />
-                    <ImpactList label="Dependent sub-agent tree" count={retiring.subagents.length} items={retiring.subagents} note="Parent/owner links remain; remove can retire the full descendant tree." />
-                    <ImpactList label="Sub-agent standing orders" count={retiring.subagentStanding.length} items={retiring.subagentStanding} note="Remove can clean these with standing + sub-agent cleanup." />
-                    <ImpactList label="Sub-agent schedules" count={retiring.subagentSchedules.length} items={retiring.subagentSchedules} note="Remove can clean these with schedule + sub-agent cleanup." />
-                    <ImpactList label="Sub-agent private memory" count={retiring.subagentMemories.length} items={retiring.subagentMemories} note="Remove can clean these with private memory + sub-agent cleanup." />
-                    <ImpactList label="Sub-agent authored shared memory" count={retiring.subagentAuthoredMemories.length} items={retiring.subagentAuthoredMemories} note="Remove can clean these with authored shared memory + sub-agent cleanup." />
-                    <ImpactList label="Sub-agent skills" count={retiring.subagentSkills.length} items={retiring.subagentSkills} note="Remove can clean these with private skills + sub-agent cleanup." />
-                    <ImpactList label="Sub-agent config" count={retiring.subagentConfigs.length} items={retiring.subagentConfigs} note="Remove can clean these with agent config + sub-agent cleanup." />
-                    <ImpactList label="Sub-agent workspace" count={retiring.subagentWorkspaces.length} items={retiring.subagentWorkspaces} note="Remove can clean these with workspace + sub-agent cleanup." />
-                    <ImpactList label="Sub-agent workflow references" count={retiring.subagentWorkflowRefs.length} items={retiring.subagentWorkflowRefs} note="Kept with workflow graphs; inspect before removing the identity tree." />
-                    <ImpactList label="Sub-agent mailbox / audit history" count={retiring.subagentMailboxMessages.length} items={retiring.subagentMailboxMessages} note="Kept inspectable with the dependent retired identities." />
-                  </div>
-                </div>
-              )}
-              <label className="mt-2 flex flex-col gap-1 text-[11px] text-muted">
-                Retirement reason
-                <textarea
-                  aria-label="Retirement reason"
-                  value={retiring.reason}
-                  onChange={(e) => setRetiring((r) => (r ? { ...r, reason: e.target.value } : r))}
-                  rows={2}
-                  placeholder="why this identity is being retired"
-                  className="rounded-md border border-border bg-panel px-2 py-1 text-sm text-foreground outline-none focus-visible:border-accent"
-                />
-              </label>
-            </div>
-            <div className="flex shrink-0 gap-2">
-              <Button size="sm" variant="ghost" onClick={() => setRetiring(null)}>
-                Cancel
-              </Button>
-              <Button size="sm" variant="danger" disabled={busy === retiring.slug} onClick={confirmRetire}>
-                <Archive className="h-3.5 w-3.5" /> Retire
-              </Button>
-            </div>
-          </div>
-        </div>
+        <RetireAgentDialog
+          key={`retire-${retiring.slug}`}
+          open
+          onOpenChange={(next) => {
+            if (!next) setRetiring(null);
+          }}
+          slug={retiring.slug}
+          impact={retiring.impact}
+          impactErr={impactErr}
+          busy={busy === retiring.slug}
+          onConfirm={(reason) => void confirmRetire(reason)}
+        />
       )}
 
       {removing && (
-        <div role="dialog" aria-labelledby="remove-agent-title" className="glass rounded-xl border-bad/40 p-3 shadow-e2">
-          <div className="flex flex-wrap items-start gap-3">
-            <div className="min-w-0 flex-1">
-              <div id="remove-agent-title" className="text-sm font-semibold text-foreground">
-                Remove {removing.slug}
-              </div>
-              <p className="mt-1 text-xs text-muted">
-                This deletes the identity profile. Select which private/owned resources should be cleaned up with it.
-              </p>
-              {removalDecision && (
-                <div
-                  className={cn(
-                    "mt-3 rounded-lg border px-2 py-1.5 text-xs",
-                    removalDecision.tone === "bad"
-                      ? "border-bad/40 bg-bad/10"
-                      : removalDecision.tone === "warn"
-                        ? "border-warn/40 bg-warn/10"
-                        : removalDecision.tone === "good"
-                          ? "border-good/40 bg-good/5"
-                          : "border-border bg-card/55",
-                  )}
-                >
-                  <div
-                    className={cn(
-                      "font-medium",
-                      removalDecision.tone === "bad"
-                        ? "text-bad"
-                        : removalDecision.tone === "warn"
-                          ? "text-warn"
-                          : removalDecision.tone === "good"
-                            ? "text-good"
-                            : "text-muted",
-                    )}
-                  >
-                    {removalDecision.label}
-                  </div>
-                  <div className="mt-0.5 text-muted">{removalDecision.detail}</div>
-                </div>
-              )}
-              <div className="mt-3 grid gap-2 md:grid-cols-2">
-                <div className="md:col-span-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card/50 p-2 text-xs text-muted">
-                  <span className="mr-auto">Cleanup preset</span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setRemoving((r) => (r ? { ...r, cascade: agentRemovalCascadePreset("clean_all") } : r))}
-                  >
-                    Clean all
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setRemoving((r) => (r ? { ...r, cascade: agentRemovalCascadePreset("keep_all") } : r))}
-                  >
-                    Keep all
-                  </Button>
-                </div>
-                <CascadeOption
-                  label="Standing orders"
-                  count={removalToggleItems?.standing.length || 0}
-                  checked={removing.cascade.standing}
-                  onChange={(v) => setRemoving((r) => (r ? { ...r, cascade: { ...r.cascade, standing: v } } : r))}
-                  items={removalToggleItems?.standing || []}
-                  note={removalIncludesSubagents ? "Includes dependent sub-agent tree standing orders." : undefined}
-                />
-                <CascadeOption
-                  label="Schedules"
-                  count={removalToggleItems?.schedules.length || 0}
-                  checked={removing.cascade.schedules}
-                  onChange={(v) => setRemoving((r) => (r ? { ...r, cascade: { ...r.cascade, schedules: v } } : r))}
-                  items={removalToggleItems?.schedules || []}
-                  note={removalIncludesSubagents ? "Includes dependent sub-agent tree schedules." : undefined}
-                />
-                <CascadeOption
-                  label="Private memory"
-                  count={removalToggleItems?.memory.length || 0}
-                  checked={removing.cascade.memory}
-                  onChange={(v) => setRemoving((r) => (r ? { ...r, cascade: { ...r.cascade, memory: v } } : r))}
-                  items={removalToggleItems?.memory || []}
-                  note={removalIncludesSubagents ? "Includes dependent sub-agent tree private memory." : "Only this agent's private scope."}
-                />
-                <CascadeOption
-                  label="Authored shared memory"
-                  count={removalToggleItems?.authoredMemory.length || 0}
-                  checked={removing.cascade.authored_memory}
-                  onChange={(v) => setRemoving((r) => (r ? { ...r, cascade: { ...r.cascade, authored_memory: v } } : r))}
-                  items={removalToggleItems?.authoredMemory || []}
-                  note={removalIncludesSubagents ? "Includes dependent sub-agent tree authored shared memory; off by default." : "Shared brain records this agent wrote; off by default."}
-                />
-                <CascadeOption
-                  label="Private skills"
-                  count={removalToggleItems?.skills.length || 0}
-                  checked={removing.cascade.skills}
-                  onChange={(v) => setRemoving((r) => (r ? { ...r, cascade: { ...r.cascade, skills: v } } : r))}
-                  items={removalToggleItems?.skills || []}
-                  note={removalIncludesSubagents ? "Includes dependent sub-agent tree private skills; shared skills are kept." : "Shared skills are kept."}
-                />
-                <CascadeOption
-                  label="Agent config"
-                  count={removalToggleItems?.configs.length || 0}
-                  checked={removing.cascade.config}
-                  onChange={(v) => setRemoving((r) => (r ? { ...r, cascade: { ...r.cascade, config: v } } : r))}
-                  items={removalToggleItems?.configs || []}
-                  note={removalIncludesSubagents ? "Includes dependent sub-agent tree config; shared config entries stay with removed agents pruned from access lists." : "Owned config entries are deleted; shared config entries stay, with this agent pruned from access lists."}
-                />
-                <CascadeOption
-                  label="Workspace"
-                  count={removalToggleItems?.workspaces.length || 0}
-                  checked={!!removing.cascade.workspace}
-                  onChange={(v) => setRemoving((r) => (r ? { ...r, cascade: { ...r.cascade, workspace: v } } : r))}
-                  items={removalToggleItems?.workspaces || []}
-                  note={removalIncludesSubagents ? "Includes dependent sub-agent tree workdirs under the workspace root." : "Deletes only this agent's workspace-relative workdir."}
-                />
-                <CascadeOption
-                  label="Dependent sub-agent tree"
-                  count={removing.subagents.length}
-                  checked={removing.cascade.subagents}
-                  onChange={(v) => setRemoving((r) => (r ? { ...r, cascade: { ...r.cascade, subagents: v } } : r))}
-                  items={removing.subagents}
-                  note="Retired, not deleted, so identity and logs remain inspectable."
-                />
-                <ImpactList label="Sub-agent standing orders" count={removing.subagentStanding.length} items={removing.subagentStanding} note="Cleaned when Standing orders and Dependent sub-agent tree are both selected." />
-                <ImpactList label="Sub-agent schedules" count={removing.subagentSchedules.length} items={removing.subagentSchedules} note="Cleaned when Schedules and Dependent sub-agent tree are both selected." />
-                <ImpactList label="Sub-agent private memory" count={removing.subagentMemories.length} items={removing.subagentMemories} note="Cleaned when Private memory and Dependent sub-agent tree are both selected." />
-                <ImpactList label="Sub-agent authored shared memory" count={removing.subagentAuthoredMemories.length} items={removing.subagentAuthoredMemories} note="Cleaned when Authored shared memory and Dependent sub-agent tree are both selected." />
-                <ImpactList label="Sub-agent skills" count={removing.subagentSkills.length} items={removing.subagentSkills} note="Cleaned when Private skills and Dependent sub-agent tree are both selected." />
-                <ImpactList label="Sub-agent config" count={removing.subagentConfigs.length} items={removing.subagentConfigs} note="Cleaned when Agent config and Dependent sub-agent tree are both selected." />
-                <ImpactList label="Sub-agent workspace" count={removing.subagentWorkspaces.length} items={removing.subagentWorkspaces} note="Cleaned when Workspace and Dependent sub-agent tree are both selected." />
-                <ImpactList label="Workflow references" count={(removing.workflowRefs || []).length} items={removing.workflowRefs || []} note="Retained; workflows are reusable operator-owned chains, not agent identities." />
-                <ImpactList label="Sub-agent workflow references" count={(removing.subagentWorkflowRefs || []).length} items={removing.subagentWorkflowRefs || []} note="Retained with the workflow graph; inspect before deleting this identity tree." />
-                <ImpactList label="Mailbox / audit history" count={(removing.mailboxMessages || []).length} items={removing.mailboxMessages || []} note="Retained for inspection; board retention controls aging." />
-                <ImpactList label="Sub-agent mailbox / audit history" count={(removing.subagentMailboxMessages || []).length} items={removing.subagentMailboxMessages || []} note="Retained with the retired dependent identities." />
-              </div>
-              {removalPlan && (
-                <div className="mt-3 rounded-md bg-card/70 px-2 py-1.5 text-[11px] text-muted">
-                  <div className={cn("mb-1 font-medium", removalPlan.blockedBySubagents ? "text-bad" : "text-foreground")}>
-                    {agentRemovalImpactSummary(removalPlan)}
-                  </div>
-                  Remove plan: delete identity
-                  {removalPlan.cleanupPlan.length > 0 ? `; clean ${removalPlan.cleanupPlan.join(", ")}` : "; no dependent cleanup selected"}
-                  {removalPlan.keepPlan.length > 0 ? `; keep ${removalPlan.keepPlan.join(", ")}` : ""}
-                  {removalPlan.blockedBySubagents ? (
-                    <span className="block pt-1 font-medium text-bad">
-                      Dependent sub-agent tree must be retired with this removal before the identity can be deleted.
-                    </span>
-                  ) : null}
-                </div>
-              )}
-            </div>
-            <div className="flex shrink-0 gap-2">
-              <Button size="sm" variant="ghost" onClick={() => setRemoving(null)}>
-                Cancel
-              </Button>
-              <Button
-                size="sm"
-                variant="danger"
-                disabled={busy === removing.slug || !!removalPlan?.blockedBySubagents}
-                title={removalPlan?.blockedBySubagents ? "Dependent sub-agent tree must be selected for cleanup first" : "Remove identity"}
-                onClick={confirmRemove}
-              >
-                <Trash2 className="h-3.5 w-3.5" /> Remove
-              </Button>
-            </div>
-          </div>
-        </div>
+        <RemoveAgentDialog
+          key={`remove-${removing.slug}`}
+          open
+          onOpenChange={(next) => {
+            if (!next) setRemoving(null);
+          }}
+          slug={removing.slug}
+          input={removing.input}
+          impactErr={impactErr}
+          busy={busy === removing.slug}
+          onConfirm={(cascade) => void confirmRemove(cascade)}
+        />
       )}
 
       {err && <ErrorText>{err}</ErrorText>}
@@ -1132,7 +786,7 @@ export function Roster() {
                   </div>
                 </div>
               </div>
-              {p.system && guardianNoiseContract.detail !== sharedGuardianNoise && (
+              {p.system && guardianNoiseContract.detail !== sharedNoise && (
                 <div
                   className={cn(
                     "mt-2 flex min-w-0 items-start gap-1.5 rounded-md border px-2 py-1.5 text-[11px]",
@@ -1156,16 +810,16 @@ export function Roster() {
                     <Sparkles className="h-2.5 w-2.5" /> {privateSkillCount} skill{privateSkillCount === 1 ? "" : "s"}
                   </IdentityPill>
                 )}
-                {noiseSummary && !(p.system && noiseSummary === sharedSystemPolicy.noise) && (
+                {noiseSummary && !(p.system && noiseSummary === shared.noise) && (
                   <IdentityPill title={noiseSummary}>quiet policy</IdentityPill>
                 )}
-                {guardianSafety && !(p.system && guardianSafety === sharedSystemPolicy.safety) && (
+                {guardianSafety && !(p.system && guardianSafety === shared.safety) && (
                   <IdentityPill className={cn(guardianSafety.startsWith("review:") ? "bg-warn/10 text-warn" : "bg-good/10 text-good")} title={guardianSafety}>
                     system safety
                   </IdentityPill>
                 )}
                 {p.self_repair?.enabled && <IdentityPill>self-repair</IdentityPill>}
-                {p.trust_ceiling && p.trust_ceiling !== "L4" && !(p.system && p.trust_ceiling === sharedSystemPolicy.ceiling) && (
+                {p.trust_ceiling && p.trust_ceiling !== "L4" && !(p.system && p.trust_ceiling === shared.ceiling) && (
                   <IdentityPill>ceiling {p.trust_ceiling}</IdentityPill>
                 )}
                 {runtimeStatus.healthText && (
@@ -1450,12 +1104,12 @@ export function Roster() {
           );
         })}
       </ul>
-      {shownList.length > ROSTER_CARD_WINDOW && (
+      {shownList.length > ROSTER_ROW_WINDOW && (
         <LoadMoreFooter
           hasMore={cardWin < shownList.length}
           loadingMore={false}
-          onLoadMore={() => setCardWin((w) => w + ROSTER_CARD_WINDOW)}
-          pageSize={Math.min(ROSTER_CARD_WINDOW, Math.max(1, shownList.length - cardWin))}
+          onLoadMore={() => setCardWin((w) => w + ROSTER_ROW_WINDOW)}
+          pageSize={Math.min(ROSTER_ROW_WINDOW, Math.max(1, shownList.length - cardWin))}
           label="agents"
         />
       )}

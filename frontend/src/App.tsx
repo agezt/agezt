@@ -168,6 +168,13 @@ const SkillsV2 = lazy(() =>
 const FleetDirectoryV2 = lazy(() =>
   import("@/components/v2/fleet/directory").then((m) => ({ default: m.FleetDirectoryV2 })),
 );
+// The V2 Roster row (V2-3e-6a): the identities as one TABLE, the buckets as the
+// filter row, and the two confirmations in the shared dialogs. The create/edit
+// FORM is V2-3e-6b, so this row has no "New agent" and no "Edit" — the legacy
+// shell still carries them. A lazy chunk for the same reason as the rows above.
+const RosterV2 = lazy(() =>
+  import("@/components/v2/fleet/roster").then((m) => ({ default: m.RosterV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -728,9 +735,11 @@ export default function App() {
   // agents built (V2-3e-1), the Marketplace row is a TABLE of the packs they
   // can be given (V2-3e-2a), the Execution Profiles row is a TABLE of what
   // they can run under (V2-3e-2b), the Skills row is a TABLE of what they
-  // have learned (V2-3e-3) and the Agents row is the Directory — one TABLE of
-  // every agent and automation (V2-3e-5); the rest of the section keeps its
-  // legacy implementation until its own slice moves it.
+  // have learned (V2-3e-3), the Agents row is the Directory — one TABLE of
+  // every agent and automation (V2-3e-5) — and the Roster row is the durable
+  // identities as one TABLE with the two confirmations in the shared dialogs
+  // (V2-3e-6a; the create/edit form is V2-3e-6b); the rest of the section keeps
+  // its legacy implementation until its own slice moves it.
   //
   // The legacy Agents page carries a second tab (Live: the run gallery and the
   // delegation graph) that this slice does NOT move, so under `?v2=1` the Agents
@@ -747,6 +756,8 @@ export default function App() {
       <SkillsV2 />
     ) : v2 && active === "agents" ? (
       <FleetDirectoryV2 />
+    ) : v2 && active === "roster" ? (
+      <RosterV2 />
     ) : null;
 
   // The view body — the shell owns the frame, the app owns the view. It is the
