@@ -912,6 +912,36 @@
 > the capability gap this slice left open. Then `AgentDetail`, the last surface
 > in the section. The open IA question is still open.
 
+> **V2-3e-6b has landed — the Roster form is ONE Radix dialog both shells open.**
+> Under `?v2=1` the Roster row has "New agent" and an "Edit" on every row, and
+> the legacy page opens the SAME dialog:
+> `components/v2/fleet/roster-form.tsx` is one Radix `Dialog` on the V2
+> primitives, and `features/agents/components/roster/form.tsx` is **deleted** —
+> the two legacy components that built the same thirty-field payload argument
+> twice, the three derivations computed once for the preview and once again for
+> the payload, and the hand-rolled `RosterModal` overlay (no `role="dialog"`, so
+> no focus trap, no Escape, no scroll lock, no focus restore, no portal) went
+> with it. The rules live in `lib/rosterform.ts` (R2): `rosterFormInput` is the
+> **one** draft → argument mapping both shells save through, and the lifecycle
+> answer is named as the daemon's own `AgentLifecycle` rather than re-spelled.
+> The task contract the operator is about to agree to is drawn **outside every
+> fold** — the legacy form hid it inside "Tools, tasks & overrides", behind a
+> disclosure the operator had no reason to open — and only the two genuinely
+> optional policy groups fold, with a closed fold not in the DOM at all. The
+> shared model picker takes an **additive** `allowChains`, off by default, so a
+> `@chain` model can be chosen here while neither the composer nor the Council's
+> seat editor changes; a chain hides the per-agent fallback field the daemon would
+> ignore. 49 mutations over 5 files, asked of the same 10 gates, all caught with
+> the expected assertion and run three times with byte-identical reports
+> (SHA-256 `63C753D4947C2CC921D0E8A89A277AAB747CF5A7AFB1B3B320CE4ECA355BBD23`).
+> Lines: 6,122 → 7,491 nonblank (+1,369), of which production code is **+639**.
+> Bundle: 155 → 155 files, +3,279 B, and a second build reproduces all 155 byte
+> for byte. Both numbers are in
+> [393-v2-3e6b-…](393-v2-3e6b-the-roster-form-becomes-one-radix-dialog-both-shells-open-evidence.md).
+
+> **The next slice is `AgentDetail`**, the last surface in the Fleet section. The
+> open IA question is still open.
+
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
 Five defects from a security-and-correctness pass sat uncommitted and

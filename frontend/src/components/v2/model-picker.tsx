@@ -20,10 +20,30 @@
 // model's id beside its name — and the console's catalog is hundreds of rows.
 // `Combobox` is the V2 primitive for exactly that (a searchable listbox in a
 // dialog), so the picker owns nothing but the catalog read and the label.
-import { useEffect, useState } from "react";
+//
+// `allowChains` IS OPTIONAL AND OFF BY DEFAULT
+//
+// V2-3e-6b is the first surface that needs a NAMED FALLBACK CHAIN (a `@name`
+// reference) rather than a model id: the roster form's model field accepts one,
+// and the legacy picker offered chains. That is an ADDITIVE prop, not a change
+// of behaviour — the composer and the Council's seat editor choose a model id,
+// and a chain offered to them would be a value their surface never meant to
+// carry. Off by default, so neither of them changes.
+//
+// THE CHAINS ARE READ WHEN THE PICKER OPENS, LIKE THE CATALOG
+//
+// The legacy picker read `/api/chains` as soon as the value was a chain
+// reference, so its trigger could print the chain's model count. That read
+// happens here too — but on OPEN, for the same reason the catalog does: a
+// surface that draws one picker per row must not fire one read per row per
+// render. The trigger prints `⛓ name` until the first open, and the count
+// after it. A chains read that fails leaves the model list alone: chains are
+// an addition to the catalog, never a precondition for it.
+import { useEffect, useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { getJSON } from "@/app/api";
 import { Combobox, type ComboboxOption } from "@/components/ui/v2/combobox";
+import { chainLabel, chainRef, isChainRef, type ChainRegistry } from "@/lib/chains";
 import { flattenModels, type ModelOption } from "@/lib/models";
 
 /**
@@ -38,15 +58,21 @@ export function ModelPicker({
   onChange,
   activeModel,
   compact,
+  allowChains = false,
   label = "Choose model",
 }: {
-  /** The chosen model id, or "" when nothing is chosen yet. */
+  /** The chosen model id or `@chain` reference, or "" when nothing is chosen yet. */
   value: string;
   onChange: (v: string) => void;
   /** What the surface is currently running, shown when nothing is chosen. */
   activeModel?: string;
   /** The peek's narrow layout drops the visible label but keeps it readable. */
   compact?: boolean;
+  /**
+   * Offer the daemon's named fallback chains as choices, as `@name`
+   * references. Off unless a surface's field can actually hold one.
+   */
+  allowChains?: boolean;
   /**
    * The accessible name, when "Choose model" is not specific enough — the seat
    * editor passes "Choose the model for Planner", so a screen reader walking a
@@ -56,6 +82,7 @@ export function ModelPicker({
 }) {
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState<ComboboxOption[]>([]);
+  const [chains, setChains] = useState<ChainRegistry>({});
 
   useEffect(() => {
     if (!open) return;
@@ -82,7 +109,45 @@ export function ModelPicker({
     };
   }, [open]);
 
-  const shown = value || activeModel || "default";
+  useEffect(() => {
+    if (!open || !allowChains) return;
+    let live = true;
+    getJSON("/api/chains")
+      .then((c) => {
+        if (live) setChains(c.chains ?? {});
+      })
+      // Chains are an ADDITION to the catalog: a daemon that cannot answer
+      // `/api/chains` must still offer every model it can run.
+      .catch(() => {
+        if (live) setChains({});
+      });
+    return () => {
+      live = false;
+    };
+  }, [open, allowChains]);
+
+  // Named chains lead the list, in name order, and are searchable by the model
+  // ids they carry — so typing a model finds the chain that would run it.
+  const chainOptions = useMemo<ComboboxOption[]>(
+    () =>
+      allowChains
+        ? Object.entries(chains)
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([name, models]) => {
+              const listed = models ?? [];
+              return {
+                id: chainRef(name),
+                label: name,
+                hint: `${listed.length} model${listed.length === 1 ? "" : "s"}`,
+                group: "Fallback chains",
+                keywords: listed.join(" "),
+              };
+            })
+        : [],
+    [allowChains, chains],
+  );
+
+  const shown = isChainRef(value) ? chainLabel(value, chains) : value || activeModel || "default";
 
   return (
     <>
@@ -102,7 +167,7 @@ export function ModelPicker({
         title={label}
         description="Search the catalog by model name, model id or provider."
         placeholder="Search models…"
-        options={options}
+        options={[...chainOptions, ...options]}
         value={value}
         onChange={onChange}
         emptyLabel="no models in the catalog"

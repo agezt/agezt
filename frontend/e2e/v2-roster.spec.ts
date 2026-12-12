@@ -1,13 +1,15 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 Roster row, the two confirmations it shares with the legacy page, and
-// the rules underneath them.
+// The V2 Roster row, the form it opens, the two confirmations it shares with the
+// legacy page, and the rules underneath them.
 //
 // WHY THIS SPEC EXISTS
 //
 // V2-3e-6a turns "which identities do I have, and what is each one bound to?"
-// into ONE table with the buckets as its filter row. Four things have to hold in
-// a real browser, in a real page — not in jsdom:
+// into ONE table with the buckets as its filter row. V2-3e-6b gives that row the
+// one thing it could not do — create and edit an identity — through a single
+// Radix form both shells open. Five things have to hold in a real browser, in a
+// real page — not in jsdom:
 //
 //   1. THE ROW MOUNTS under the V2 flag, and a row opens its OWN configuration
 //      and its soul.
@@ -21,6 +23,11 @@ import { test, expect, type Page } from "@playwright/test";
 //      same Radix dialogs the V2 row does, so Escape, the focus trap and the
 //      scroll lock are the same in both shells — a hand-rolled `role="dialog"`
 //      panel in the page flow owned none of that.
+//   5. THE FORM WRITES WHAT THE OPERATOR AGREED TO. The task contract is on
+//      screen before the write, the slug is never editable, a fold the operator
+//      did not open is not in the DOM, Escape abandons the draft without
+//      writing, and a `@chain` model is offered and drops the per-agent ladder
+//      the daemon would ignore.
 //
 // WHAT THIS SPEC SEEDS, AND WHY
 //
@@ -114,6 +121,26 @@ const IMPACT = {
   mailbox_messages: ["m1"],
 };
 
+/**
+ * The model catalog the form's picker reads when it OPENS — one credentialed
+ * provider, because a model whose provider has no key cannot run and the picker
+ * offers only the ones that can.
+ */
+const CATALOG = {
+  provider_count: 1,
+  providers: [
+    {
+      id: "openai",
+      name: "OpenAI",
+      credentialed: true,
+      models: [{ id: "gpt-5", name: "GPT-5", tool_call: true, reasoning: true, context: 400_000 }],
+    },
+  ],
+};
+
+/** The daemon's named fallback chains — what a `@name` model value expands to. */
+const CHAINS = { chains: { fast: ["gpt-5", "gpt-5-mini"] } };
+
 const TABLE = "Every identity in the roster, with what it is bound to and what needs attention";
 
 /** Every write the page performed, in order. `postAction` carries its params in the query. */
@@ -134,7 +161,9 @@ async function seed(page: Page): Promise<void> {
     (url) =>
       url.pathname === "/api/agents/retire" ||
       url.pathname === "/api/agents/remove" ||
-      url.pathname === "/api/agents/wake",
+      url.pathname === "/api/agents/wake" ||
+      url.pathname === "/api/agents/add" ||
+      url.pathname === "/api/agents/edit",
     (route) => {
       const url = new globalThis.URL(route.request().url());
       const raw = route.request().postData();
@@ -347,5 +376,143 @@ test.describe("Agezt Web UI — the legacy console opens the same dialogs", () =
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Remove researcher" })).toBeVisible();
     expect(posted).toEqual([]);
+  });
+
+  test("the legacy roster's create form is the shared Radix dialog", async ({ page }) => {
+    await seed(page);
+    await openLegacy(page);
+
+    await page.getByRole("button", { name: "New agent" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    // The same sentence the V2 row prints, from the same implementation — the
+    // legacy page no longer carries a form of its own.
+    await expect(dialog.locator('[aria-label="Task contract preview"]')).toContainText(
+      "persistent agent · stays alive after runs · no durable tasks",
+    );
+    await expect(dialog.getByRole("button", { name: "Create agent" })).toBeDisabled();
+
+    // Escape abandons the draft without writing, and the page is usable again.
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "New agent" })).toBeVisible();
+    expect(posted).toEqual([]);
+  });
+});
+
+test.describe("Agezt Web UI — the roster form", () => {
+  test.setTimeout(5 * 60_000);
+
+  test("creates an identity from the row, and closes when the write has answered", async ({ page }) => {
+    await seed(page);
+    await openV2(page);
+
+    await page.getByRole("button", { name: "New agent" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+
+    // The sentence the operator is about to agree to is on screen, not behind a
+    // fold — the legacy form hid it inside "Tools, tasks & overrides".
+    await expect(dialog.locator('[aria-label="Task contract preview"]')).toContainText(
+      "persistent agent · stays alive after runs · no durable tasks",
+    );
+
+    const create = dialog.getByRole("button", { name: "Create agent" });
+    await expect(create).toBeDisabled();
+    await dialog.getByLabel("Agent slug").fill("BAD SLUG");
+    await expect(create).toBeDisabled();
+    // The operator is TOLD why, not just shown a disabled button.
+    await expect(dialog.getByText(/use lower-case letters, digits, dot, dash or underscore/)).toBeVisible();
+
+    await dialog.getByLabel("Agent slug").fill("scribe-2");
+    await dialog.getByLabel("Agent soul").fill("You dig deep.");
+    await dialog.getByLabel("Max cost per run").fill("0.50");
+    await expect(create).toBeEnabled();
+    await create.click();
+
+    await expect.poll(() => posted.map((p) => p.path)).toEqual(["/api/agents/add"]);
+    const profile = (posted[0].body as { profile: Record<string, unknown> }).profile;
+    expect(profile.slug).toBe("scribe-2");
+    expect(profile.soul).toBe("You dig deep.");
+    // "0.50" is a dollar amount; the wire carries micro-cents.
+    expect(profile.max_cost_mc).toBe(500_000_000);
+    // The dialog closes when the write has ANSWERED.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "agent scribe-2 created" })).toBeVisible();
+  });
+
+  test("edits an identity through the same dialog, and never offers its slug", async ({ page }) => {
+    await seed(page);
+    await openV2(page);
+
+    await page.getByRole("button", { name: "Edit researcher" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+
+    // The slug is the agent's ADDRESS — shown, never editable.
+    await expect(dialog.getByLabel("Agent slug")).toHaveCount(0);
+    await expect(dialog.locator("p", { hasText: "slug is permanent" })).toContainText("researcher");
+    // And the draft opens with what the daemon actually stores.
+    await expect(dialog.getByLabel("Agent soul")).toHaveValue("You are the researcher.");
+
+    await dialog.getByLabel("Agent name").fill("Researcher II");
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+
+    await expect.poll(() => posted.map((p) => p.path)).toEqual(["/api/agents/edit"]);
+    const body = posted[0].body as { ref: string; profile: Record<string, unknown> };
+    expect(body.ref).toBe("researcher");
+    expect(body.profile.name).toBe("Researcher II");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "agent researcher updated" })).toBeVisible();
+  });
+
+  test("closes on Escape without writing, and draws no fold the operator did not open", async ({ page }) => {
+    await seed(page);
+    await openV2(page);
+
+    await page.getByRole("button", { name: "New agent" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+
+    // A closed fold is not in the DOM at all: the optional policy detail is not
+    // something a screen reader or a test should have to walk past.
+    await expect(dialog.getByLabel("Retry attempts")).toHaveCount(0);
+    await dialog.getByRole("button", { name: /Resilience & repair/ }).click();
+    await expect(dialog.getByLabel("Retry attempts")).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(posted).toEqual([]);
+    await expect(page.getByRole("button", { name: "New agent" })).toBeVisible();
+  });
+
+  test("offers a named chain in the model picker, and drops the ladder the daemon ignores", async ({ page }) => {
+    await seed(page);
+    await page.route((url) => url.pathname === "/api/catalog", (route) => route.fulfill(json(CATALOG)));
+    await page.route((url) => url.pathname === "/api/chains", (route) => route.fulfill(json(CHAINS)));
+    await openV2(page);
+
+    await page.getByRole("button", { name: "New agent" }).click();
+    const form = page.getByRole("dialog");
+    await form.getByRole("button", { name: "Choose the model for this agent" }).click();
+
+    // The picker is a second dialog; the chains lead its list, under their own
+    // heading, and are searchable by the models they carry.
+    await expect(page.getByRole("group", { name: "Fallback chains" })).toBeVisible();
+    await page.getByRole("option", { name: /fast/ }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+
+    // A chain carries its own fallback ladder, so the per-agent field would be a
+    // value the daemon ignores — it is not offered.
+    await expect(form.getByLabel("Fallback models")).toHaveCount(0);
+    await expect(form.getByText("chain is self-contained — fallbacks come from @fast")).toBeVisible();
+
+    await form.getByLabel("Agent slug").fill("chained");
+    await form.getByRole("button", { name: "Create agent" }).click();
+
+    await expect.poll(() => posted.map((p) => p.path)).toEqual(["/api/agents/add"]);
+    const profile = (posted[0].body as { profile: Record<string, unknown> }).profile;
+    expect(profile.model).toBe("@fast");
+    expect(profile.fallbacks).toBeUndefined();
   });
 });

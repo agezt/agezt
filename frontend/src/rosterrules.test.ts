@@ -9,6 +9,9 @@
 //   agentRemovalPlan    lib/rosterremoval.ts  (was also in agentdetail/lifecycle.tsx)
 //   splitCsv            lib/agentshared.ts    (was also in agentdetail/capability.tsx,
 //                                              and as `csvList` in roster/form.tsx)
+//   profileFields       lib/rosterform.ts     (was in roster/form.tsx, a feature;
+//                                              V2-3e-6b moved it up so both
+//                                              shells can save through it)
 //
 // and the two names the deleted copies carried must not come back.
 //
@@ -37,6 +40,11 @@ const ONE_HOME: Record<string, string> = {
   agentNeedsRepair: "lib/fleet.ts",
   agentRemovalPlan: "lib/rosterremoval.ts",
   splitCsv: "lib/agentshared.ts",
+  // V2-3e-6b moved the roster form's wire shape up out of the feature it was
+  // written in, so both shells can save through it. It was defined once before
+  // and is defined once now; the entry is what keeps a second copy — in a
+  // feature, or a second V2 form — from being written again.
+  profileFields: "lib/rosterform.ts",
 };
 
 /** The names the deleted second copies carried. */
