@@ -12,10 +12,10 @@ import { TriggerChip } from "@/features/agents/components/Fleet";
 import { openAgent } from "@/lib/agentnav";
 import { type AgentProfile } from "@/features/agents/components/Roster";
 import { type FleetTrigger, type ApiOrder, type ApiSchedule } from "@/lib/fleet";
-import { AgentWakeAccess } from "@/features/agents/components/agentdetail/shared";
-import { agentMailboxSubjects, mailboxSubjectBinding, mailboxWakeArmIssue } from "@/features/agents/components/agentdetail/comms";
-import { agentManagedSubagent } from "@/features/agents/components/agentdetail/capability";
-import { agentScheduleBindingTitle } from "@/features/agents/components/agentdetail/lifecycle";
+import { type AgentWakeAccess } from "@/lib/agentdetailshared";
+import { agentMailboxSubjects, mailboxSubjectBinding, mailboxWakeArmIssue } from "@/lib/agentdetailcomms";
+import { agentManagedSubagent } from "@/lib/agentdetailcapability";
+import { agentScheduleBindingTitle } from "@/lib/agentdetaillifecycle";
 import type {
   AgentActivityResponseActivityItem,
 } from "@/app/api/types.generated";

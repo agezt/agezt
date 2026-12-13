@@ -30,8 +30,8 @@ const LEDGER: Record<string, string> = {
   // A one-line summary the browser BUILDS (label + detail + a tone) for a
   // badge. It is not the daemon's next_action row — it is the browser's own
   // sentence about one. Five views speak that sentence.
-  "features/agents/components/agentdetail/capability.tsx": "WorkflowToolAccessSummary",
-  "features/agents/components/agentdetail/lifecycle.tsx": "AgentLifecycleActionResultSummary",
+  "lib/agentdetailcapability.ts": "WorkflowToolAccessSummary",
+  "lib/agentdetaillifecycle.ts": "AgentLifecycleActionResultSummary",
   "lib/rosterremoval.ts": "AgentRemovalDecisionSummary",
   "lib/workflows.ts": "WorkflowChainKind",
   "lib/fleet.ts": "FleetAgentIdentityCardSummary",

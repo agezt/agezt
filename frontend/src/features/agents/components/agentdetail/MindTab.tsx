@@ -12,7 +12,7 @@ import { AgentTaskList, ToolPolicyBox } from "@/features/agents/components/agent
 import { FilesTab } from "@/features/agents/components/agentdetail/FilesTab";
 import { MemoryTab } from "@/features/agents/components/agentdetail/MemoryTab";
 import { SkillsTab } from "@/features/agents/components/agentdetail/SkillsTab";
-import { agentRetryPolicyDetail } from "@/features/agents/components/agentdetail/lifecycle";
+import { agentRetryPolicyDetail } from "@/lib/agentdetaillifecycle";
 
 // MindTab — who this agent is and what it carries: soul, standing instructions,
 // tasklist, and the memory/skills/files it owns. One inner tab row replaces the

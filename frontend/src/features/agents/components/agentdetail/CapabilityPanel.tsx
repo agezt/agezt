@@ -8,8 +8,10 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { useUI } from "@/components/ui/feedback";
 import { type AgentProfile } from "@/features/agents/components/Roster";
 import { highImpactToolNames } from "@/lib/fleet";
-import { AgentConfigPermissionRow, AgentPermissionsSnapshot, DetailOptionPicker, ToolCatalogRow } from "@/features/agents/components/agentdetail/shared";
-import { HIGH_IMPACT_LOCKDOWN_TOOLS, WorkflowToolAccessCard, addCsvItem, addCsvItems, addListItem, configAccessDetail, configAccessLabel, configOverridesText, effectiveToolPermissions, mcToUsdInput, normalizeNoiseToolPolicy, parseConfigOverridesText, permissionRowFromSnapshot, removeCsvItem, removeCsvItems, removeListItem, toolPolicyOverlap, usdToMcInput, workflowToolAccessSummary } from "@/features/agents/components/agentdetail/capability";
+import { type AgentConfigPermissionRow, type AgentPermissionsSnapshot, type ToolCatalogRow } from "@/lib/agentdetailshared";
+import { DetailOptionPicker } from "@/features/agents/components/agentdetail/shared";
+import { HIGH_IMPACT_LOCKDOWN_TOOLS, addCsvItem, addCsvItems, addListItem, configAccessDetail, configAccessLabel, configOverridesText, effectiveToolPermissions, mcToUsdInput, normalizeNoiseToolPolicy, parseConfigOverridesText, permissionRowFromSnapshot, removeCsvItem, removeCsvItems, removeListItem, toolPolicyOverlap, usdToMcInput, workflowToolAccessSummary } from "@/lib/agentdetailcapability";
+import { WorkflowToolAccessCard } from "@/features/agents/components/agentdetail/capability";
 import { splitCsv } from "@/lib/agentshared";
 
 export function CapabilityControlPanel({

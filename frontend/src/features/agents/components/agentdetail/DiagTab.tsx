@@ -10,10 +10,11 @@ import { useUI } from "@/components/ui/feedback";
 import { openIncident } from "@/lib/incidentnav";
 import { type AgentProfile } from "@/features/agents/components/Roster";
 import { incidentLineageLabel, type AgentHealthSnapshot, type AgentConfigOverrideSummary, type AgentRepairStatus, type AgentRepairSnapshot, type RunLite } from "@/lib/agentdetail";
-import { AgentPermissionsSnapshot, ApprovalDecision, MiniPolicy, PolicyDecision, PolicyStats, RepairCommandCell, Stat, ToolCatalogRow, ToolInvocation } from "@/features/agents/components/agentdetail/shared";
+import { type AgentPermissionsSnapshot, type ApprovalDecision, type PolicyDecision, type PolicyStats, type ToolCatalogRow, type ToolInvocation } from "@/lib/agentdetailshared";
+import { MiniPolicy, RepairCommandCell, Stat } from "@/features/agents/components/agentdetail/shared";
 import { CapabilityControlPanel } from "@/features/agents/components/agentdetail/CapabilityPanel";
-import { WakeAccessSummary, agentManagedSubagent } from "@/features/agents/components/agentdetail/capability";
-import { agentRepairCommandSummary, agentRepairDecisionSummary, agentRepairOperationsSummary } from "@/features/agents/components/agentdetail/lifecycle";
+import { type WakeAccessSummary, agentManagedSubagent } from "@/lib/agentdetailcapability";
+import { agentRepairCommandSummary, agentRepairDecisionSummary, agentRepairOperationsSummary } from "@/lib/agentdetaillifecycle";
 
 export function DiagTab({
   slug,

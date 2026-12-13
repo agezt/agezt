@@ -9,10 +9,11 @@ import { openIncident } from "@/lib/incidentnav";
 import { agentHierarchySummary, agentLifecycleSummary, type AgentProfile } from "@/features/agents/components/Roster";
 import { type FleetTrigger, type ApiSchedule } from "@/lib/fleet";
 import { agentScope, incidentLineageLabel, type AgentHealthSnapshot, type AgentEscalation, type AgentOperationalTask, type AgentRepairStatus, type AgentRepairSnapshot, type MemoryRecord, type SkillLite, type RunLite } from "@/lib/agentdetail";
-import { BoardMessage, BudgetBar, DetailTab } from "@/features/agents/components/agentdetail/shared";
+import { type BoardMessage, type DetailTab } from "@/lib/agentdetailshared";
+import { BudgetBar } from "@/features/agents/components/agentdetail/shared";
 import { LifecycleInterventionPanel } from "@/features/agents/components/agentdetail/LifecyclePanel";
 import { OperationalTaskList } from "@/features/agents/components/agentdetail/tasks";
-import { agentLifecycleDetail } from "@/features/agents/components/agentdetail/lifecycle";
+import { agentLifecycleDetail } from "@/lib/agentdetaillifecycle";
 
 // Overview — the operator's one-screen answer to "is this agent okay and what
 // should I look at next". Declutter law: the header already carries the glance
