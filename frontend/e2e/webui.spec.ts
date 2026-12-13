@@ -226,14 +226,18 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     const agentCard = page.getByRole("button", { name: /Guardian · Health[\s\S]*guardian-health/ });
     await expect(agentCard).toBeVisible();
     await agentCard.click();
-    // Declutter law: the header is a glance layer of MetricWidgets, the six
+    // Declutter law: the header is a glance layer of stat tiles, the six
     // grouped tabs carry everything else (no passport/ledger prose cards).
     await expect(page.getByText("Presence").first()).toBeVisible();
     await expect(page.getByText("Next wake").first()).toBeVisible();
     await expect(page.getByText("Spend today").first()).toBeVisible();
     await expect(page.getByText("How does this run?")).toBeVisible();
     await expect(page.getByText("Operations passport")).toHaveCount(0);
-    await page.getByRole("button", { name: /Wiring/ }).click();
+    // V2-3e-7b paid the accessibility debt V2-3e-7a filed: the strip is a Radix
+    // Tabs root now, so its triggers carry role="tab" and not role="button".
+    // That is the role the facet strips above already assert, and asking for it
+    // is a stronger claim than asking for a clickable thing.
+    await page.getByRole("tab", { name: /Wiring/ }).click();
     await expect(page.getByText("mailbox wake subjects")).toBeVisible();
     await expect(page.getByText(/board\.dm\./).first()).toBeVisible();
     await expect(page.getByText(/board\.help\./).first()).toBeVisible();
