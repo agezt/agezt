@@ -30,6 +30,15 @@
 // and a chain offered to them would be a value their surface never meant to
 // carry. Off by default, so neither of them changes.
 //
+// `allowDefault` IS OPTIONAL AND OFF BY DEFAULT, FOR THE SAME REASON
+//
+// The legacy picker led its list with a "Daemon default" row that CLEARS the
+// override, so a surface whose field may be empty could put an agent back on
+// the daemon's routing. A composer cannot: "no model" is not a value it can
+// run. V2-3e-7c needs it (the AgentDetail model card is the surface's ONLY
+// model editor now), so it is an additive prop — off by default, so the
+// composer and the seat editor are offered exactly what they were.
+//
 // THE CHAINS ARE READ WHEN THE PICKER OPENS, LIKE THE CATALOG
 //
 // The legacy picker read `/api/chains` as soon as the value was a chain
@@ -59,6 +68,7 @@ export function ModelPicker({
   activeModel,
   compact,
   allowChains = false,
+  allowDefault = false,
   label = "Choose model",
 }: {
   /** The chosen model id or `@chain` reference, or "" when nothing is chosen yet. */
@@ -73,6 +83,13 @@ export function ModelPicker({
    * references. Off unless a surface's field can actually hold one.
    */
   allowChains?: boolean;
+  /**
+   * Offer "Daemon default" — the choice that CLEARS the override, so the
+   * surface runs on whatever the daemon routes. Off unless a surface's field
+   * can be empty: a composer that must run a model would otherwise be offered
+   * "no model".
+   */
+  allowDefault?: boolean;
   /**
    * The accessible name, when "Choose model" is not specific enough — the seat
    * editor passes "Choose the model for Planner", so a screen reader walking a
@@ -149,6 +166,20 @@ export function ModelPicker({
 
   const shown = isChainRef(value) ? chainLabel(value, chains) : value || activeModel || "default";
 
+  // The choice that CLEARS the override. It leads the list and carries no
+  // group, so it is the first thing an operator sees — and it is the only
+  // option whose id is the empty string, which is exactly what "no override"
+  // means on the wire.
+  const defaultOptions: ComboboxOption[] = allowDefault
+    ? [
+        {
+          id: "",
+          label: "Daemon default",
+          hint: activeModel ? `currently ${activeModel}` : "the daemon's configured model",
+        },
+      ]
+    : [];
+
   return (
     <>
       <button
@@ -167,7 +198,7 @@ export function ModelPicker({
         title={label}
         description="Search the catalog by model name, model id or provider."
         placeholder="Search models…"
-        options={[...chainOptions, ...options]}
+        options={[...defaultOptions, ...chainOptions, ...options]}
         value={value}
         onChange={onChange}
         emptyLabel="no models in the catalog"

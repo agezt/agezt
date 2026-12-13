@@ -74,6 +74,7 @@ import {
   type ToolInvocation,
 } from "@/lib/agentdetailshared";
 import { scheduleAgentSlug, type ApiOrder, type ApiSchedule } from "@/lib/fleet";
+import { chainName, isChainRef } from "@/lib/chains";
 
 /**
  * Everything the shell reads, derives and writes for one agent.
@@ -461,9 +462,23 @@ export function useAgentDetail({
         ref: slug,
         profile: editableAgentProfile(profile, {
           model: modelId,
+          // A named chain is SELF-CONTAINED: the governor expands `@name` to
+          // the chain's models and ignores per-agent fallbacks, so they are
+          // cleared rather than left behind to be read as a route that no
+          // longer applies. The rule lived in the Model panel's own editor
+          // until V2-3e-7c; the panel is read-only now, so this is the ONE
+          // place the surface writes a model.
+          fallbacks: isChainRef(modelId) ? [] : profile.fallbacks || [],
         }),
       });
-      ui.toast(`${slug} model updated`, "success");
+      ui.toast(
+        isChainRef(modelId)
+          ? `${slug} model set to chain @${chainName(modelId)}`
+          : modelId
+            ? `${slug} model set to ${modelId}`
+            : `${slug} model reset to the daemon default`,
+        "success",
+      );
       onChanged?.();
       setBump((b) => b + 1);
     } catch (e) {

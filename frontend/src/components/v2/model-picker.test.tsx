@@ -265,3 +265,52 @@ describe("the picker's named fallback chains", () => {
     expect(screen.getByRole("button", { name: "Choose model" }).textContent).toContain("⛓ fast");
   });
 });
+
+describe("the picker's daemon default", () => {
+  // V2-3e-7c: the AgentDetail model card is the surface's ONLY model editor
+  // now, so it must be able to do what the panel's own editor could — put an
+  // agent back on the daemon's routing. That is the empty string, and it is
+  // offered only to a surface whose field can hold it.
+  it("offers no default to a surface that did not ask for one", async () => {
+    getJSON.mockResolvedValue(CATALOG);
+    render(<ModelPicker value="" onChange={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Choose model" }));
+    const listbox = await screen.findByRole("listbox");
+
+    // A composer must run a model: "no model" is not a value it can hold, and
+    // offering it would be a choice the surface cannot honour.
+    expect(within(listbox).queryByRole("option", { name: /Daemon default/ })).toBeNull();
+  });
+
+  it("leads the list with the default, and choosing it clears the override", async () => {
+    getJSON.mockResolvedValue(CATALOG);
+    const onChange = vi.fn();
+    render(<ModelPicker value="runs-fine" onChange={onChange} allowDefault />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Choose model" }));
+    const listbox = await screen.findByRole("listbox");
+    const options = within(listbox).getAllByRole("option");
+
+    // It LEADS: an operator clearing an override should not have to search for
+    // the one choice that is not in the catalog.
+    expect(options[0].textContent).toContain("Daemon default");
+    fireEvent.click(options[0]);
+
+    // The empty string IS "no override" on the wire.
+    expect(onChange).toHaveBeenCalledWith("");
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+  });
+
+  it("says what the surface is currently running", async () => {
+    getJSON.mockResolvedValue(CATALOG);
+    render(<ModelPicker value="" onChange={() => {}} allowDefault activeModel="claude-opus" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Choose model" }));
+    const listbox = await screen.findByRole("listbox");
+
+    expect(within(listbox).getByRole("option", { name: /Daemon default/ }).textContent).toContain(
+      "currently claude-opus",
+    );
+  });
+});

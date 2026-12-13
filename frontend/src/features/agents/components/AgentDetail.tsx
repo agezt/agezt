@@ -4,15 +4,15 @@ import { AgentRepair } from "@/components/AgentRepair";
 import {
   AgentDetailShellV2,
   type AgentDetailPanelContext,
+  type OpenPanelTab,
 } from "@/components/v2/fleet/agent-detail";
 import { type AgentProfile } from "@/features/agents/components/Roster";
 import { type RunLite } from "@/lib/agentdetail";
-import { EMPTY_BOARD_MESSAGES, type DetailTab } from "@/lib/agentdetailshared";
+import { EMPTY_BOARD_MESSAGES } from "@/lib/agentdetailshared";
 import { type ApiOrder, type ApiSchedule, type FleetState, type FleetTrigger } from "@/lib/fleet";
 import { CommsTab } from "@/features/agents/components/agentdetail/comms";
 import { DiagTab } from "@/features/agents/components/agentdetail/DiagTab";
 import { MindTab } from "@/features/agents/components/agentdetail/MindTab";
-import { ModelTab } from "@/features/agents/components/agentdetail/ModelTab";
 import { Overview } from "@/features/agents/components/agentdetail/Overview";
 import { TriggersTab } from "@/features/agents/components/agentdetail/TriggersTab";
 
@@ -81,13 +81,17 @@ export function AgentDetail({
 }
 
 /**
- * The six panels, drawn from what the shell read.
+ * The panels still in the feature, drawn from what the shell read.
  *
  * The shell owns the reads, so a panel is handed the fold (`c`) rather than
  * reading its own feed — that is what keeps a tab badge and the list under it
  * the same answer. The panel props are the ones the surface always passed.
+ *
+ * The tab is `OpenPanelTab`: the shell draws `model` itself since V2-3e-7c, so
+ * that case is not a slot any more and the type says so rather than a comment
+ * in this switch.
  */
-function renderPanel(tab: DetailTab, c: AgentDetailPanelContext): ReactNode {
+function renderPanel(tab: OpenPanelTab, c: AgentDetailPanelContext): ReactNode {
   switch (tab) {
     case "overview":
       return (
@@ -169,18 +173,6 @@ function renderPanel(tab: DetailTab, c: AgentDetailPanelContext): ReactNode {
           onAction={c.action}
           onChanged={c.refreshed}
           onManage={c.onManage}
-        />
-      );
-
-    case "model":
-      return (
-        <ModelTab
-          slug={c.slug}
-          profile={c.profile}
-          routing={c.routing}
-          provLog={c.myProvLog}
-          onManage={c.onManage}
-          onChanged={c.refreshed}
         />
       );
 
