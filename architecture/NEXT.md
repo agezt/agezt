@@ -939,8 +939,45 @@
 > for byte. Both numbers are in
 > [393-v2-3e6b-…](393-v2-3e6b-the-roster-form-becomes-one-radix-dialog-both-shells-open-evidence.md).
 
-> **The next slice is `AgentDetail`**, the last surface in the Fleet section. The
-> open IA question is still open.
+> **V2-3e-7a has landed — the AgentDetail surface's RULES move up out of
+> `features/`.** `AgentDetail` is the last surface in the Fleet section and the
+> largest (16 production files / 6,646 nonblank), so it cannot ride in one
+> reviewable PR: this slice moves the **pure rules and changes no UI at all**,
+> and the shell, the six tabs and the `#agent/<slug>` address are V2-3e-7b. Four
+> files arrive in `lib/`: `agentdetailshared.ts` (the fifteen daemon-row mirrors,
+> `PRIMARY_TABS`, the ONE `/api/agents/edit` payload, `tabCount`),
+> `agentdetailcapability.ts` (19 rules), `agentdetailcomms.ts` (9 rules) and
+> `agentdetaillifecycle.ts` — which is `agentdetail/lifecycle.tsx` **moved
+> WHOLE**, because it imported no feature and no React to begin with, and that
+> file is deleted. The other three were split: a card, a tab and a table of icon
+> components are presentation, so `WorkflowToolAccessCard`, `CommsTab` and the
+> eleven components stay in the feature. The `@pin`/`@own` paths in
+> `payloadtypes.ratchet.test.ts`, `viewtypes.ratchet.test.ts` and the
+> `viewrows.ratchet.test.ts` ledger moved with the rules, and
+> `agentdetailrules.test.ts` holds a 44-rule one-home ledger. 14 unit tests moved
+> with their rules, bodies unchanged, and `AgentDetail.test.tsx` went 66 → 52.
+> 58 mutations over 4 files, asked of the same 13 gates: **run A was a discovery
+> run and is not the measurement** — it came back 36 UNKNOWN (the table's `own`
+> named rules instead of test names) and 22 ESCAPED, of which **twenty were rules
+> nothing held** and two were EQUIVALENT mutations the code cannot be broken by.
+> 23 witnesses were written because of that, one dead guard was deleted so a
+> refusal could be broken at all, and the dead `workspace: false` literal the
+> first witness exposed is filed rather than removed — this slice promises that
+> nothing changed. Runs B and C are the comparable pair: 58 caught with the
+> expected assertion, twice, byte-identical reports (SHA-256
+> `C0060A7801755FD1B68E5D13B21348C8960EE8DEAC698779DDE56812948D6358`).
+> Lines: 9,869 → 10,447 nonblank (+578), of which production code is **+103** —
+> this slice adds lines and says so rather than hiding it behind the move.
+> Bundle: 155 → 155 files, −50 B, and a second build reproduces all 155 byte
+> for byte. Both numbers are in
+> [394-v2-3e7a-…](394-v2-3e7a-the-agentdetail-rules-move-up-out-of-features-evidence.md).
+
+> **The next slice is V2-3e-7b — the AgentDetail shell**: the six tabs on the V2
+> primitives, the header's model card and glance metrics, the 15 reads and the 8
+> writes, and the accessibility debt this slice filed (`role="tablist"` with no
+> `role="tab"` and no `role="tabpanel"`, nested interactive controls in
+> `Overview.tsx`, a native `<select>` in `MindTab.tsx`). The open IA question is
+> still open.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
