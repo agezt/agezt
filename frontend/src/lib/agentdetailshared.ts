@@ -31,7 +31,6 @@ import type {
   AgentCapabilitiesResponsePermissionsItem,
   AgentCapabilitiesResponseWakeAccess,
   AgentPermissionsResponse,
-  AgentRepairResponse,
   ApprovalsLogResponseApprovalsItem,
   BoardReadResponseMessagesItem,
   EdictLogResponseDecisionsItem,
@@ -172,11 +171,6 @@ export type AgentConfigPermissionRow = {
   excluded_agents?: AgentCapabilitiesResponseConfigEntriesItem["excluded_agents"];
   description?: AgentCapabilitiesResponseConfigEntriesItem["description"];
 };
-
-export type AgentWakeResult = {
-  accepted?: AgentRepairResponse["accepted"];
-  agent?: AgentRepairResponse["agent"];
-  correlation_id?: AgentRepairResponse["correlation_id"];};
 
 // Board message (mirror of /api/board rows) for the Comms tab. The read view
 // emits ts_unix_ms (not ts_ms) and omits from/to when empty.

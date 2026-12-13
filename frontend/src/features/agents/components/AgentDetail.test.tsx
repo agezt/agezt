@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getJSON = vi.fn();
 const postJSON = vi.fn();
@@ -29,6 +29,30 @@ const withUI = (node: ReactNode) => <UIProvider>{node}</UIProvider>;
 
 function chooseDetailOption(group: string, name: RegExp | string) {
   fireEvent.click(within(screen.getByRole("group", { name: group })).getByRole("button", { name }));
+}
+
+// Radix measures and positions: jsdom has neither, and a missing helper must
+// not take the shell down. The shell is Radix now (V2-3e-7b).
+beforeAll(() => {
+  Element.prototype.scrollIntoView = function () {};
+  Element.prototype.hasPointerCapture = function () {
+    return false;
+  };
+  Element.prototype.releasePointerCapture = function () {};
+  if (!("ResizeObserver" in globalThis)) {
+    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+});
+
+// A tab is selected on POINTER DOWN — the event a real click starts with — so a
+// test that fires only `click` never switches tabs. Radix does this so a drag
+// that starts on a tab and ends elsewhere does not select it.
+function openTab(name: RegExp | string) {
+  fireEvent.mouseDown(screen.getByRole("tab", { name }));
 }
 
 afterEach(cleanup);
@@ -183,7 +207,7 @@ describe("AgentDetail shell", () => {
     );
 
     const tablist = screen.getByRole("tablist", { name: "ops detail sections" });
-    const tabs = within(tablist).getAllByRole("button");
+    const tabs = within(tablist).getAllByRole("tab");
     expect(tabs.map((b) => b.textContent)).toEqual([
       "Overview",
       "Activity",
@@ -193,8 +217,8 @@ describe("AgentDetail shell", () => {
       "Diagnostics",
     ]);
     // The old top-level tabs were folded into the six groups.
-    expect(within(tablist).queryByRole("button", { name: /Soul|Triggers|Comms|Memory|Skills|Repair|Files/ })).toBeNull();
-    expect(within(tablist).getByRole("button", { name: /Overview/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(tablist).queryByRole("tab", { name: /Soul|Triggers|Comms|Memory|Skills|Repair|Files/ })).toBeNull();
+    expect(within(tablist).getByRole("tab", { name: /Overview/ }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("shows the glance metrics, model card, identity card, and lifecycle disclosure", () => {
@@ -256,7 +280,7 @@ describe("AgentDetail shell", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Most recent failure/ }));
     const tablist = screen.getByRole("tablist", { name: "ops detail sections" });
-    expect(within(tablist).getByRole("button", { name: /Activity/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(tablist).getByRole("tab", { name: /Activity/ }).getAttribute("aria-selected")).toBe("true");
     await waitFor(() => expect(screen.getByText(/focused run/)).toBeTruthy());
     expect(screen.getAllByText(/run-bad/).length).toBeGreaterThan(0);
   });
@@ -317,6 +341,25 @@ describe("AgentDetail shell", () => {
 
   it("edits the model from the header model card", async () => {
     const onChanged = vi.fn();
+    // The model card's editor is the shared V2 picker now: it reads the catalog
+    // when it OPENS, so the daemon's catalog is what the option list comes from.
+    const daemon = getJSON.getMockImplementation();
+    getJSON.mockImplementation((path: string, params?: { ref?: string }) => {
+      if (path === "/api/catalog") {
+        return Promise.resolve({
+          providers: [
+            {
+              id: "openai",
+              name: "OpenAI",
+              credentialed: true,
+              models: [{ id: "gpt-4.1", name: "GPT-4.1" }],
+            },
+          ],
+        });
+      }
+      if (path === "/api/chains") return Promise.resolve({ chains: {} });
+      return daemon ? daemon(path, params) : Promise.resolve({});
+    });
     render(
       withUI(
         <AgentDetail
@@ -334,9 +377,9 @@ describe("AgentDetail shell", () => {
       ),
     );
 
-    fireEvent.click(screen.getByTitle("Edit model and fallback chain"));
-    fireEvent.click(screen.getByTitle("Choose model"));
-    fireEvent.click(await screen.findByText("GPT-4.1"));
+    fireEvent.click(screen.getByRole("button", { name: "Edit model and fallback chain" }));
+    const listbox = await screen.findByRole("listbox");
+    fireEvent.click(within(listbox).getByRole("option", { name: /GPT-4.1/ }));
 
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/agents/edit", {
@@ -511,7 +554,7 @@ describe("AgentDetail lifecycle intervention", () => {
     // The wake's correlation id is focused on the Activity tab.
     const tablist = screen.getByRole("tablist", { name: "ops detail sections" });
     await waitFor(() =>
-      expect(within(tablist).getByRole("button", { name: /Activity/ }).getAttribute("aria-pressed")).toBe("true"),
+      expect(within(tablist).getByRole("tab", { name: /Activity/ }).getAttribute("aria-selected")).toBe("true"),
     );
     await waitFor(() => expect(screen.getByText(/focused run/)).toBeTruthy());
     expect(getJSON).toHaveBeenCalledWith("/api/journal", {
@@ -924,7 +967,7 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Mind/ }));
+    openTab(/Mind/);
     chooseDetailOption("Agent lifecycle mode", /Cycle/);
     fireEvent.change(screen.getByLabelText("Agent max cycles"), { target: { value: "4" } });
     fireEvent.click(screen.getByRole("button", { name: /Save lifecycle/ }));
@@ -1007,7 +1050,7 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Wiring/ }));
+    openTab(/Wiring/);
     expect(screen.getAllByText("board.dm.ops").length).toBeGreaterThan(0);
     expect(screen.getByText("board.help.ops")).toBeTruthy();
     expect(screen.getByText("board.broadcast")).toBeTruthy();
@@ -1073,7 +1116,7 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Wiring/ }));
+    openTab(/Wiring/);
     expect(await screen.findByText("seen by researcher")).toBeTruthy();
     expect(screen.getByText("handled")).toBeTruthy();
     expect(screen.getByText("please check")).toBeTruthy();
@@ -1140,7 +1183,7 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Wiring/ }));
+    openTab(/Wiring/);
     await waitFor(() => expect(screen.getByText("deploy target?")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Reply" }));
     fireEvent.change(screen.getByLabelText("Reply to q1"), { target: { value: "ship us-east" } });
@@ -1210,7 +1253,7 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Wiring/ }));
+    openTab(/Wiring/);
     fireEvent.change(await screen.findByLabelText("Agent outbox recipient"), { target: { value: "planner" } });
     fireEvent.change(screen.getByLabelText("Agent outbox topic"), { target: { value: "handoff" } });
     fireEvent.change(screen.getByLabelText("Agent outbox message"), { target: { value: "need deploy plan" } });
@@ -1244,7 +1287,7 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Wiring/ }));
+    openTab(/Wiring/);
     fireEvent.click(await screen.findByRole("button", { name: /Open Board/ }));
     expect(location.hash).toBe("#board?agent=researcher");
   });
@@ -1266,7 +1309,7 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Wiring/ }));
+    openTab(/Wiring/);
     fireEvent.click(screen.getByRole("button", { name: "Arm Help mailbox wake for ops" }));
 
     await waitFor(() =>
@@ -1309,7 +1352,7 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Wiring/ }));
+    openTab(/Wiring/);
     expect((await screen.findAllByText("channel wake blocked; arm mailbox wake on lead")).length).toBeGreaterThan(0);
     const arm = screen.getByRole("button", { name: "Arm DM mailbox wake for worker" }) as HTMLButtonElement;
     expect(arm.disabled).toBe(true);
@@ -1336,7 +1379,7 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Wiring/ }));
+    openTab(/Wiring/);
     fireEvent.click(screen.getByRole("button", { name: "Resume schedule sch-1" }));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/schedule/enable", {
@@ -1363,7 +1406,7 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Wiring/ }));
+    openTab(/Wiring/);
     expect(screen.getAllByText("runs workflow nightly-sync as ops").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Remove schedule sch-flow" }));
     expect(screen.getByText("Schedule sch-flow will stop: runs workflow nightly-sync as ops.")).toBeTruthy();
@@ -1386,7 +1429,7 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Wiring/ }));
+    openTab(/Wiring/);
     fireEvent.click(screen.getByRole("button", { name: "Remove schedule sch-1" }));
     expect(screen.getByText("Remove this schedule binding?")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
@@ -1422,7 +1465,7 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Wiring/ }));
+    openTab(/Wiring/);
     fireEvent.click(screen.getByRole("button", { name: "Remove standing order so-1" }));
     expect(screen.getByText("Remove this standing order binding?")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
@@ -1624,7 +1667,7 @@ describe("AgentDetail capability control", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Diagnostics/ }));
+    openTab(/Diagnostics/);
     expect((await screen.findAllByText(/doctor guardian-doctor/)).length).toBeGreaterThan(0);
     expect(screen.getByText("Repair operations")).toBeTruthy();
     expect(screen.getAllByText("repair failing").length).toBeGreaterThan(0);
@@ -1653,7 +1696,7 @@ describe("AgentDetail capability control", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Diagnostics/ }));
+    openTab(/Diagnostics/);
     // The Diagnostics tab renders DiagTab's repair center first, then the
     // AgentRepair workbench stacked below — two "Repair now" entry points.
     const repairButtons = await screen.findAllByRole("button", { name: "Repair now" });
@@ -1689,7 +1732,7 @@ describe("AgentDetail capability control", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Diagnostics/ }));
+    openTab(/Diagnostics/);
     const repairButtons = await screen.findAllByRole("button", { name: "Repair now" });
     fireEvent.click(repairButtons[repairButtons.length - 1]);
 
@@ -1719,7 +1762,7 @@ describe("AgentDetail capability control", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Diagnostics/ }));
+    openTab(/Diagnostics/);
     const repairButtons = await screen.findAllByRole("button", { name: "Repair now" }) as HTMLButtonElement[];
     for (const btn of repairButtons) {
       expect(btn.disabled).toBe(true);
@@ -1776,7 +1819,7 @@ describe("AgentDetail capability control", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Model/ }));
+    openTab(/Model/);
     fireEvent.click(screen.getByTitle("Choose model"));
     fireEvent.click(await screen.findByText("GPT-4.1"));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -1848,7 +1891,7 @@ describe("AgentDetail capability control", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Diagnostics/ }));
+    openTab(/Diagnostics/);
     expect((await screen.findAllByText("memory")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("not in agent allowlist").length).toBeGreaterThan(0);
     expect(screen.getByText("Config center access")).toBeTruthy();
@@ -1934,7 +1977,7 @@ describe("AgentDetail capability control", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Diagnostics/ }));
+    openTab(/Diagnostics/);
     expect(await screen.findByText("workflow chains ask-gated")).toBeTruthy();
     expect(screen.getAllByText("requires approval").length).toBeGreaterThan(0);
   });
@@ -1966,7 +2009,7 @@ describe("AgentDetail capability control", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Diagnostics/ }));
+    openTab(/Diagnostics/);
     expect((await screen.findAllByText("shell")).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Allow shell" }));
     fireEvent.click(screen.getByRole("button", { name: "Deny fetch" }));
@@ -2011,7 +2054,7 @@ describe("AgentDetail capability control", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Diagnostics/ }));
+    openTab(/Diagnostics/);
     fireEvent.change(await screen.findByLabelText("Tool deny"), { target: { value: "memory" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
@@ -2043,7 +2086,7 @@ describe("AgentDetail capability control", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Diagnostics/ }));
+    openTab(/Diagnostics/);
     fireEvent.change(await screen.findByLabelText("Max/run ($)"), { target: { value: "-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
@@ -2077,7 +2120,7 @@ describe("AgentDetail capability control", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Diagnostics/ }));
+    openTab(/Diagnostics/);
     fireEvent.change(await screen.findByLabelText("Tool allow"), { target: { value: "memory, Memory, shell" } });
     fireEvent.change(screen.getByLabelText("Tool deny"), { target: { value: "notify, NOTIFY" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -2122,7 +2165,7 @@ describe("AgentDetail capability control", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Diagnostics/ }));
+    openTab(/Diagnostics/);
     fireEvent.click(await screen.findByRole("button", { name: "Quiet system preset" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
@@ -2175,7 +2218,7 @@ describe("AgentDetail capability control", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Diagnostics/ }));
+    openTab(/Diagnostics/);
     fireEvent.click(await screen.findByRole("button", { name: "High-impact lockdown" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
@@ -2229,7 +2272,7 @@ describe("AgentDetail capability control", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Diagnostics/ }));
+    openTab(/Diagnostics/);
     fireEvent.click(await screen.findByRole("button", { name: "Open lab preset" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
@@ -2281,7 +2324,7 @@ describe("AgentDetail capability control", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Diagnostics/ }));
+    openTab(/Diagnostics/);
     expect((await screen.findAllByText("managed by lead")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("operator").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("schedule").length).toBeGreaterThanOrEqual(1);
@@ -2323,7 +2366,7 @@ describe("AgentDetail tasklist controls", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Mind/ }));
+    openTab(/Mind/);
     expect(screen.getByText("1 todo · 1 doing · 1 blocked")).toBeTruthy();
     expect(screen.getByText("1 done")).toBeTruthy();
     expect(screen.getByText("fix deploy")).toBeTruthy();
@@ -2348,7 +2391,7 @@ describe("AgentDetail tasklist controls", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Mind/ }));
+    openTab(/Mind/);
     fireEvent.change(screen.getByLabelText("New agent task"), { target: { value: "check queue" } });
     chooseDetailOption("New task scope", /Every cycle/);
     fireEvent.click(screen.getByRole("button", { name: /Add task/ }));
@@ -2390,7 +2433,7 @@ describe("AgentDetail tasklist controls", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Mind/ }));
+    openTab(/Mind/);
     expect(screen.getByText("check queue")).toBeTruthy();
     fireEvent.click(screen.getByTitle("Mark done"));
     await waitFor(() =>
@@ -2429,7 +2472,7 @@ describe("AgentDetail tasklist controls", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Mind/ }));
+    openTab(/Mind/);
     fireEvent.click(screen.getByTitle("Remove task"));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/agents/task", {

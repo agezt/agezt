@@ -1,0 +1,724 @@
+// @vitest-environment jsdom
+// The AgentDetail SHELL, drawn on its own.
+//
+// WHY THIS FILE EXISTS
+//
+// V2-3e-7b moved the shell — the identity header, the glance layer, the model
+// card, the Now panel, the six-tab strip, the fifteen reads and the writes —
+// into `components/v2/fleet/agent-detail.tsx` + `use-agent-detail.ts`. The
+// surface's own tests (`features/agents/components/AgentDetail.test.tsx`) still
+// render the real surface through the adapter, so they cover the shell AND the
+// panels together. What they cannot answer is what the shell promises on its
+// own: that the strip is a real tab strip, that a badge is the fold and not a
+// decoration, and that the panels are a SLOT — which is the contract the next
+// six slices (7c…7h) each replace one piece of.
+//
+// THE ACCESSIBILITY DEBT THIS FILE PINS
+//
+// The legacy strip was a `role="tablist"` whose children were plain buttons
+// carrying `aria-pressed`: no `role="tab"`, no `role="tabpanel"`, no arrow
+// keys, no roving focus, and nothing pairing a trigger with the panel it
+// opened. A test that only asked "are the six labels there" would have passed
+// against that strip too — so the tests below ask for the pairing, the
+// selection state and the keyboard.
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import type { ReactNode } from "react";
+// The live nudge delivers the app's OWN event shape — `AgentEvent`, the
+// browser's view of the daemon's journal row, whose members are already taken
+// from that row. The mock below must hand the shell the shape the provider
+// really delivers; a hand-written copy here would be a SECOND contract, which
+// is what `app/api/viewrows.ratchet.test.ts` exists to refuse.
+import type { AgentEvent } from "@/app/events";
+
+const { getJSON, postJSON, postAction, toast, confirm, openAgent, subscribers } = vi.hoisted(() => ({
+  getJSON: vi.fn(),
+  postJSON: vi.fn(),
+  postAction: vi.fn(),
+  toast: vi.fn(),
+  confirm: vi.fn(),
+  openAgent: vi.fn(),
+  // The live nudge: the shell subscribes to the event bus, and a test fires an
+  // event into the subscriber it registered.
+  subscribers: [] as Array<(e: AgentEvent) => void>,
+}));
+
+vi.mock("@/app/api", () => ({
+  getJSON: (...a: unknown[]) => getJSON(...a),
+  postJSON: (...a: unknown[]) => postJSON(...a),
+  postAction: (...a: unknown[]) => postAction(...a),
+}));
+vi.mock("@/app/events", () => {
+  const subscribe = (fn: (e: AgentEvent) => void) => {
+    subscribers.push(fn);
+    return () => {};
+  };
+  return { useEvents: () => ({ events: [], connected: true, subscribe }) };
+});
+vi.mock("@/components/ui/feedback", () => ({
+  useUI: () => ({ toast: (...a: unknown[]) => toast(...a), confirm: (...a: unknown[]) => confirm(...a) }),
+}));
+vi.mock("@/lib/agentnav", () => ({ openAgent: (...a: unknown[]) => openAgent(...a) }));
+
+import { AgentDetailShellV2, type AgentDetailPanelContext } from "@/components/v2/fleet/agent-detail";
+import { type DetailTab } from "@/lib/agentdetailshared";
+
+beforeAll(() => {
+  // Radix measures and positions: jsdom has neither, and a missing helper must
+  // not take a control down.
+  Element.prototype.scrollIntoView = function () {};
+  Element.prototype.hasPointerCapture = function () {
+    return false;
+  };
+  Element.prototype.releasePointerCapture = function () {};
+  if (!("ResizeObserver" in globalThis)) {
+    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+});
+
+afterEach(cleanup);
+
+const PROFILE = { id: "01", slug: "ops", enabled: true, soul: "Operate.", model: "gpt-5" };
+
+/** The daemon, answering the fifteen reads the shell makes. */
+function daemon(over: Record<string, unknown> = {}) {
+  return (path: string) => {
+    if (path in over) return Promise.resolve(over[path]);
+    if (path === "/api/memory") return Promise.resolve({ records: [] });
+    if (path === "/api/skills") return Promise.resolve({ skills: [] });
+    if (path === "/api/policy_log") return Promise.resolve({ decisions: [] });
+    if (path === "/api/tool_log") return Promise.resolve({ invocations: [] });
+    if (path === "/api/approvals_log") return Promise.resolve({ approvals: [] });
+    if (path === "/api/policy") return Promise.resolve({});
+    if (path === "/api/edict_show") return Promise.resolve({ levels: {} });
+    if (path === "/api/tools_catalog") return Promise.resolve({ tools: [] });
+    if (path === "/api/agents/permissions") return Promise.resolve({});
+    if (path === "/api/board") return Promise.resolve({ messages: [] });
+    if (path === "/api/routing") return Promise.resolve({ chains: {} });
+    if (path === "/api/provider_log") return Promise.resolve({ events: [] });
+    if (path === "/api/reaper/scan") return Promise.resolve({});
+    if (path === "/api/agents/repair_status") return Promise.resolve({});
+    if (path === "/api/agents/escalations") return Promise.resolve({ escalations: [] });
+    if (path === "/api/catalog") return Promise.resolve({ providers: [] });
+    if (path === "/api/chains") return Promise.resolve({ chains: {} });
+    return Promise.resolve({});
+  };
+}
+
+beforeEach(() => {
+  getJSON.mockReset();
+  postJSON.mockReset();
+  postAction.mockReset();
+  toast.mockReset();
+  confirm.mockReset();
+  openAgent.mockReset();
+  subscribers.length = 0;
+  getJSON.mockImplementation(daemon());
+  postJSON.mockResolvedValue({});
+  postAction.mockResolvedValue({});
+  confirm.mockResolvedValue(true);
+});
+
+/**
+ * The slot: a panel that says which tab it was drawn for, so a test can prove
+ * the shell opened the right one — and that the other five are not in the DOM.
+ */
+function stubPanel(tab: DetailTab, c: AgentDetailPanelContext): ReactNode {
+  return <p data-testid="panel">{`panel:${tab}:${c.slug}`}</p>;
+}
+
+/**
+ * A panel that PRINTS the fold it was handed.
+ *
+ * A rule only the six panels consume is still the SHELL's rule — the shell is
+ * what folds it — so the shell's own test pins it by reading what the slot was
+ * given. A panel that read its own feed would be a second shell.
+ */
+function foldPanel(pick: (c: AgentDetailPanelContext) => unknown) {
+  return (_tab: DetailTab, c: AgentDetailPanelContext): ReactNode => (
+    <p data-testid="fold">{JSON.stringify(pick(c))}</p>
+  );
+}
+
+/** A panel with one control per write, so a write the panels ask for can be asked for. */
+function buttonsPanel(buttons: Array<[string, (c: AgentDetailPanelContext) => void]>) {
+  return (_tab: DetailTab, c: AgentDetailPanelContext): ReactNode => (
+    <>
+      {buttons.map(([label, run]) => (
+        <button key={label} type="button" onClick={() => run(c)}>
+          {label}
+        </button>
+      ))}
+    </>
+  );
+}
+
+function shell(props: Partial<React.ComponentProps<typeof AgentDetailShellV2>> = {}) {
+  return render(
+    <AgentDetailShellV2
+      slug="ops"
+      profile={PROFILE}
+      runs={[]}
+      orders={[]}
+      triggers={[]}
+      state="manual"
+      schedules={[]}
+      onClose={() => {}}
+      onManage={() => {}}
+      renderPanel={stubPanel}
+      {...props}
+    />,
+  );
+}
+
+describe("the AgentDetail shell's tab strip", () => {
+  it("is six real tabs, and the open panel is announced as one", () => {
+    shell();
+
+    const tablist = screen.getByRole("tablist", { name: "ops detail sections" });
+    const tabs = within(tablist).getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual([
+      "Overview",
+      "Activity",
+      "Wiring",
+      "Mind",
+      "Model",
+      "Diagnostics",
+    ]);
+    // The debt: the old strip's children were buttons carrying aria-pressed, so
+    // nothing in the accessibility tree said "this is a tab".
+    expect(within(tablist).queryByRole("button")).toBeNull();
+    expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+    expect(tabs[1].getAttribute("aria-selected")).toBe("false");
+    // And the panel under it is a tabpanel, wired to the trigger that opened it.
+    const panel = screen.getByRole("tabpanel");
+    expect(panel.getAttribute("aria-labelledby")).toBe(tabs[0].id);
+    expect(tabs[0].getAttribute("aria-controls")).toBe(panel.id);
+  });
+
+  it("moves the selection with the arrow keys, not only with a click", async () => {
+    shell();
+
+    const tablist = screen.getByRole("tablist", { name: "ops detail sections" });
+    const tabs = within(tablist).getAllByRole("tab");
+    // Radix moves the roving focus on the next tick, and an automatically
+    // activated tab is selected by that focus — so the answer is asynchronous.
+    fireEvent.keyDown(tabs[0], { key: "ArrowRight" });
+
+    await waitFor(() =>
+      expect(within(tablist).getAllByRole("tab")[1].getAttribute("aria-selected")).toBe("true"),
+    );
+    expect(screen.getByTestId("panel").textContent).toBe("panel:activity:ops");
+  });
+
+  it("draws only the open panel — the other five are not in the DOM", () => {
+    shell();
+
+    expect(screen.getAllByTestId("panel")).toHaveLength(1);
+    expect(screen.getByTestId("panel").textContent).toBe("panel:overview:ops");
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Diagnostics/ }));
+    expect(screen.getAllByTestId("panel")).toHaveLength(1);
+    expect(screen.getByTestId("panel").textContent).toBe("panel:diag:ops");
+  });
+
+  it("carries the fold as a badge, and no badge when the fold is zero", async () => {
+    getJSON.mockImplementation(
+      daemon({
+        // Two mailbox messages addressed to this agent, and one denial it made.
+        "/api/board": {
+          messages: [
+            { id: "m1", from: "planner", to: "ops", ts_unix_ms: 2 },
+            { id: "m2", from: "ops", to: "planner", ts_unix_ms: 1 },
+          ],
+        },
+        "/api/policy_log": { decisions: [{ id: "d1", actor: "ops", allow: false }] },
+      }),
+    );
+    shell({ orders: [{ id: "so-1", agent: "ops", name: "watch" } as never] });
+
+    const wiring = await screen.findByRole("tab", { name: /Wiring/ });
+    const diag = await screen.findByRole("tab", { name: /Diagnostics/ });
+    // Wiring folds orders + schedules + comms: 1 + 0 + 2.
+    expect(wiring.textContent).toContain("3");
+    expect(diag.textContent).toContain("1");
+    // A tab the fold says nothing about carries no number at all.
+    expect(screen.getByRole("tab", { name: /Overview/ }).textContent).toBe("Overview");
+  });
+
+  it("carries no badge when the fold is zero", async () => {
+    shell();
+
+    // The daemon answered with empty feeds, so wiring folds 0 + 0 + 0 and diag
+    // folds 0 + 0. A zero is not a reason to open a tab.
+    const wiring = await screen.findByRole("tab", { name: /Wiring/ });
+    const diag = await screen.findByRole("tab", { name: /Diagnostics/ });
+    expect(wiring.textContent).toBe("Wiring");
+    expect(diag.textContent).toBe("Diagnostics");
+  });
+});
+
+describe("the AgentDetail shell's glance layer", () => {
+  it("says the five facts and the line under each, and keeps the model editable", () => {
+    shell();
+
+    for (const label of ["Presence", "Next wake", "Runs", "Spend today", "Health"]) {
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    }
+    // The line under the number is what the legacy widget carried; a tile that
+    // dropped it would have moved the surface and lost information.
+    expect(screen.getByText("uncapped")).toBeTruthy();
+    expect(screen.getByText("$0.0000 total")).toBeTruthy();
+    // The model card is still editable in place — now through the shared V2
+    // picker, which offers the daemon's named fallback chains. The model is
+    // printed twice on purpose: the chip resolves a chain and its health, the
+    // trigger is the control that changes it.
+    expect(screen.getByRole("button", { name: "Edit model and fallback chain" })).toBeTruthy();
+    expect(screen.getAllByText("gpt-5").length).toBeGreaterThan(0);
+  });
+
+  it("says what the ceiling is when the agent has one", () => {
+    shell({ profile: { ...PROFILE, max_daily_mc: 5_000_000_000 } });
+
+    // Without this the spend tile would say "uncapped" for an agent that is
+    // capped — the one number an operator reads before a runaway bill.
+    expect(screen.getByText("cap $5.0000")).toBeTruthy();
+    expect(screen.queryByText("uncapped")).toBeNull();
+  });
+});
+
+describe("the AgentDetail shell's live state", () => {
+  it("carries the daemon's own operational text on the pill, the Presence tile and the Now panel", () => {
+    // The fixture sends NO active_phase, so the Now panel has nothing of its own
+    // to print and the daemon's operational label is the only word left. Without
+    // that, a shell that dropped the daemon's word would look exactly like one
+    // that kept it — "running" is what the fallback prints either way.
+    shell({
+      profile: { ...PROFILE, status: { active_run_count: 1, operational_label: "using tool" } },
+    });
+
+    // Three surfaces, three different elements. A test that only asked "is the
+    // word on the page" would pass against a shell that kept it on one of them.
+    expect(screen.getByText("using tool", { selector: "span.uppercase" })).toBeTruthy();
+    expect(screen.getByText("using tool", { selector: "span.text-xl" })).toBeTruthy();
+    expect(screen.getByText("using tool", { selector: "span.text-sm.font-semibold" })).toBeTruthy();
+  });
+});
+
+describe("the AgentDetail shell's header rail", () => {
+  it("wakes the agent and follows the run it started", async () => {
+    postJSON.mockResolvedValue({ correlation_id: "run-7" });
+    shell();
+
+    fireEvent.click(screen.getByRole("button", { name: "Wake ops" }));
+
+    await waitFor(() =>
+      expect(postJSON).toHaveBeenCalledWith("/api/agents/wake", {
+        ref: "ops",
+        reason: "manual operator wake",
+      }),
+    );
+    // The wake's run is focused on the Activity tab, which is what the operator
+    // asked for by waking it.
+    await waitFor(() =>
+      expect(screen.getByTestId("panel").textContent).toBe("panel:activity:ops"),
+    );
+  });
+
+  it("pauses and resumes through the daemon's own enable write", async () => {
+    shell();
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    await waitFor(() =>
+      expect(postAction).toHaveBeenCalledWith("/api/agents/enable", { ref: "ops", enabled: "false" }),
+    );
+  });
+
+  it("retires an identity and says what it paused", async () => {
+    postAction.mockResolvedValue({ standing_paused: 1, schedules_paused: 2 });
+    shell();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retire ops" }));
+
+    await waitFor(() =>
+      expect(postAction).toHaveBeenCalledWith("/api/agents/retire", {
+        ref: "ops",
+        reason: "operator retired from agent identity header",
+      }),
+    );
+    expect(toast).toHaveBeenCalledWith(
+      "ops retired to the graveyard (1 standing, 2 schedule paused)",
+      "success",
+    );
+  });
+
+  it("offers the quiet-guardian write only to a system guardian", () => {
+    const { unmount } = shell();
+    expect(screen.queryByRole("button", { name: "Quiet guardian ops" })).toBeNull();
+    unmount();
+
+    shell({ profile: { ...PROFILE, system: true } });
+    expect(screen.getByRole("button", { name: "Quiet guardian ops" })).toBeTruthy();
+  });
+
+  it("hides the close control and the page shortcut in page mode", () => {
+    const { unmount } = shell();
+    expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
+    // The shortcut is the address hand-off, and it names THIS agent.
+    fireEvent.click(screen.getByRole("button", { name: "Page" }));
+    expect(openAgent).toHaveBeenCalledWith("ops");
+    unmount();
+
+    shell({ page: true });
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Page" })).toBeNull();
+  });
+});
+
+describe("the shell and the surface that renders it", () => {
+  it("is opened by the legacy surface, which fills the six slots", () => {
+    const src = readFileSync("src/features/agents/components/AgentDetail.tsx", "utf8");
+    expect(src).toContain("AgentDetailShellV2");
+    expect(src).toContain("renderPanel={renderPanel}");
+    // The adapter draws the panels; it no longer owns the reads or the strip.
+    expect(src).not.toContain('role="tablist"');
+    expect(src).not.toContain("/api/memory");
+  });
+
+  it("imports no feature, so R2 holds without an allowance", () => {
+    for (const file of [
+      "src/components/v2/fleet/agent-detail.tsx",
+      "src/components/v2/fleet/use-agent-detail.ts",
+    ]) {
+      const src = readFileSync(file, "utf8");
+      expect(src, file).not.toContain("@/features/");
+    }
+  });
+
+  it("left no second copy of the strip's pieces behind in the feature", () => {
+    const src = readFileSync("src/features/agents/components/agentdetail/shared.tsx", "utf8");
+    for (const moved of ["AgentDetailTabButton", "AgentNowPanel", "StatePill", "TAB_BY_ID"]) {
+      expect(src, moved).not.toContain(`export function ${moved}`);
+    }
+    expect(src).not.toContain("const TABS");
+  });
+});
+
+describe("the fold the shell hands the panels", () => {
+  it("folds only the FAILED tool calls into the Diagnostics badge and the fold", async () => {
+    getJSON.mockImplementation(
+      daemon({
+        "/api/tool_log": {
+          invocations: [
+            { actor: "ops", tool: "shell.exec", error: "boom" },
+            { actor: "ops", tool: "shell.exec", error: "denied" },
+            { actor: "ops", tool: "shell.exec" },
+          ],
+        },
+      }),
+    );
+    shell({ renderPanel: foldPanel((c) => c.myToolErrors?.map((t) => t.tool)) });
+
+    const diag = await screen.findByRole("tab", { name: /Diagnostics/ });
+    expect(diag.textContent).toContain("2");
+    await waitFor(() =>
+      expect(screen.getByTestId("fold").textContent).toBe('["shell.exec","shell.exec"]'),
+    );
+  });
+
+  it("folds a schedule that names this agent only in its legacy intent", async () => {
+    shell({
+      schedules: [{ id: "s1", enabled: true, intent: "nightly --agent=ops" } as never],
+      renderPanel: foldPanel((c) => c.mySchedules.map((s) => s.id)),
+    });
+
+    const wiring = await screen.findByRole("tab", { name: /Wiring/ });
+    expect(wiring.textContent).toContain("1");
+    expect(screen.getByTestId("fold").textContent).toBe('["s1"]');
+  });
+
+  it("still shows the latest fallbacks when no routing row names this agent", async () => {
+    getJSON.mockImplementation(
+      daemon({
+        "/api/provider_log": {
+          events: [
+            { kind: "fallback", primary: "claude-x", next: "claude-y" },
+            { kind: "ok", primary: "claude-x", next: "claude-y" },
+          ],
+        },
+      }),
+    );
+    shell({ renderPanel: foldPanel((c) => c.myProvLog?.map((r) => r.kind)) });
+
+    await waitFor(() => expect(screen.getByTestId("fold").textContent).toBe('["fallback"]'));
+  });
+
+  it("hands the panels the escalations that are still open", async () => {
+    getJSON.mockImplementation(
+      daemon({
+        "/api/agents/escalations": {
+          escalations: [
+            { message_id: "m1", source_agent: "guardian", status: "open", mode: "degraded", ts_unix_ms: 2 },
+            { message_id: "m2", source_agent: "guardian", status: "answered", ts_unix_ms: 1 },
+          ],
+        },
+      }),
+    );
+    shell({ renderPanel: foldPanel((c) => c.activeEscalationTasks.map((t) => t.id)) });
+
+    await waitFor(() => expect(screen.getByTestId("fold").textContent).toBe('["escalation:m1"]'));
+  });
+
+  it("treats a failed read as an empty list, not as a read that never answered", async () => {
+    getJSON.mockImplementation((path: string) =>
+      path === "/api/memory" ? Promise.reject(new Error("memory read failed")) : daemon()(path),
+    );
+    shell({ renderPanel: foldPanel((c) => (c.myMemory === null ? "not loaded" : c.myMemory.length)) });
+
+    await waitFor(() => expect(screen.getByTestId("fold").textContent).toBe("0"));
+  });
+});
+
+describe("what the shell reads for itself", () => {
+  it("adds up what the agent spent TODAY, not what it spent ever", () => {
+    const now = Date.now();
+    shell({
+      runs: [
+        { agent: "ops", started_unix_ms: now, spent_mc: 1_500_000_000 } as never,
+        { agent: "ops", started_unix_ms: now - 5 * 86_400_000, spent_mc: 9_000_000_000 } as never,
+      ],
+    });
+
+    expect(screen.getByText("$1.5000")).toBeTruthy();
+    expect(screen.getByText("$10.5000 total")).toBeTruthy();
+  });
+
+  it("names the daemon's own wake manager over the profile's parent", async () => {
+    getJSON.mockImplementation(
+      daemon({ "/api/agents/permissions": { wake_access: { manager: "director" } } }),
+    );
+    shell({ profile: { ...PROFILE, direct_callable: false, parent_agent: "lead" } });
+
+    expect(await screen.findByRole("button", { name: "Open wake owner director" })).toBeTruthy();
+  });
+
+  it("calls a retired identity a graveyard, not a healthy agent", () => {
+    shell({ profile: { ...PROFILE, retired: true } });
+
+    expect(screen.getByText("graveyard")).toBeTruthy();
+  });
+
+  it("says how many wakes are waiting, not 'manual'", () => {
+    shell({ profile: { ...PROFILE, status: { wake_schedule_count: 2, wake_standing_count: 1 } } });
+
+    expect(screen.getByText("wake 3")).toBeTruthy();
+  });
+
+  it("says WHEN the last failure was", () => {
+    shell({ runs: [{ agent: "ops", status: "failed", started_unix_ms: Date.now() - 180_000 } as never] });
+
+    expect(screen.getByText(/^last failure \d+m ago$/)).toBeTruthy();
+  });
+
+  it("prints the fallback chain under the model", () => {
+    shell({ profile: { ...PROFILE, fallbacks: ["gpt-4.1", "gpt-4o"] } });
+
+    expect(screen.getByText("→ gpt-4.1 → gpt-4o")).toBeTruthy();
+  });
+
+  it("says an agent with no model runs on the routing default", () => {
+    shell({ profile: { ...PROFILE, model: "" } });
+
+    expect(screen.getByText("routing default")).toBeTruthy();
+  });
+
+  it("offers the live view only while the agent is running", () => {
+    const { unmount } = shell({ onLive: () => {} });
+    expect(screen.queryByRole("button", { name: "Live" })).toBeNull();
+    unmount();
+
+    shell({ onLive: () => {}, profile: { ...PROFILE, status: { active_run_count: 1 } } });
+    expect(screen.getByRole("button", { name: "Live" })).toBeTruthy();
+  });
+});
+
+describe("the writes the panels ask the shell for", () => {
+  it("refuses to mutate a task with no id", async () => {
+    shell({
+      renderPanel: buttonsPanel([["mutate empty", (c) => void c.mutateTask("", "update", "doing")]]),
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "mutate empty" }));
+
+    await waitFor(() => expect(postJSON).not.toHaveBeenCalled());
+  });
+
+  it("says which way a task changed", async () => {
+    shell({
+      renderPanel: buttonsPanel([["mark doing", (c) => void c.mutateTask("t1", "update", "doing")]]),
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "mark doing" }));
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Task marked doing", "success"));
+  });
+
+  it("trims a task title, and a blank one never reaches the daemon", async () => {
+    shell({
+      renderPanel: buttonsPanel([
+        ["add padded", (c) => void c.addTask("  ship it  ", "cycle")],
+        ["add blank", (c) => void c.addTask("   ", "cycle")],
+      ]),
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "add padded" }));
+    await waitFor(() =>
+      expect(postJSON).toHaveBeenCalledWith("/api/agents/task", {
+        ref: "ops",
+        op: "add",
+        title: "ship it",
+        scope: "cycle",
+        status: "todo",
+      }),
+    );
+
+    postJSON.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "add blank" }));
+    await waitFor(() => expect(postJSON).not.toHaveBeenCalled());
+  });
+
+  it("reports a successful action as a success", async () => {
+    shell({
+      renderPanel: buttonsPanel([
+        [
+          "run action",
+          (c) => void c.action("/api/schedule/enable", { id: "s1", enabled: "false" }, "schedule paused"),
+        ],
+      ]),
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "run action" }));
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("schedule paused", "success"));
+  });
+
+  it("asks before a confirmed action, and writes nothing when the operator says no", async () => {
+    confirm.mockResolvedValue(false);
+    shell({
+      renderPanel: buttonsPanel([
+        [
+          "confirmed write",
+          (c) =>
+            void c.action("/api/schedule/remove", { id: "s1" }, "schedule removed", {
+              confirm: { title: "Remove schedule?", message: "it stops waking", confirmLabel: "Remove" },
+            }),
+        ],
+      ]),
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "confirmed write" }));
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    expect(postAction).not.toHaveBeenCalled();
+
+    // And when the operator says yes, the write happens.
+    confirm.mockResolvedValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "confirmed write" }));
+    await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/schedule/remove", { id: "s1" }));
+  });
+
+  it("writes the isolation profile it was given", async () => {
+    shell({ renderPanel: buttonsPanel([["save isolation", (c) => void c.saveExecProfile("strict")]]) });
+
+    fireEvent.click(screen.getByRole("button", { name: "save isolation" }));
+
+    await waitFor(() =>
+      expect(postJSON).toHaveBeenCalledWith("/api/agents/edit", {
+        ref: "ops",
+        profile: expect.objectContaining({ execution_profile: "strict" }),
+      }),
+    );
+  });
+
+  it("pauses each frequent schedule once, and ignores a blank id", async () => {
+    shell({
+      renderPanel: buttonsPanel([
+        ["pause dupes", (c) => void c.pauseFrequentSchedules(["s1", "s1", ""])],
+      ]),
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "pause dupes" }));
+
+    await waitFor(() => expect(postAction).toHaveBeenCalled());
+    expect(postAction.mock.calls.filter(([path]) => path === "/api/schedule/enable")).toEqual([
+      ["/api/schedule/enable", { id: "s1", enabled: "false" }],
+    ]);
+  });
+
+  it("asks nothing when there is no frequent schedule to pause", async () => {
+    shell({ renderPanel: buttonsPanel([["pause none", (c) => void c.pauseFrequentSchedules([])]]) });
+
+    fireEvent.click(screen.getByRole("button", { name: "pause none" }));
+
+    await waitFor(() => expect(confirm).not.toHaveBeenCalled());
+    expect(postAction).not.toHaveBeenCalled();
+  });
+
+  it("re-reads this agent's feeds when a panel says something changed", async () => {
+    shell({ renderPanel: buttonsPanel([["refresh", (c) => c.refreshed()]]) });
+    await waitFor(() => expect(getJSON).toHaveBeenCalled());
+    const before = getJSON.mock.calls.length;
+
+    fireEvent.click(screen.getByRole("button", { name: "refresh" }));
+
+    await waitFor(() => expect(getJSON.mock.calls.length).toBeGreaterThan(before));
+  });
+});
+
+describe("the header rail's own writes", () => {
+  it("sends the daemon's quiet guardian policy, not an empty write", async () => {
+    shell({ profile: { ...PROFILE, system: true } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Quiet guardian ops" }));
+
+    await waitFor(() =>
+      expect(postJSON).toHaveBeenCalledWith(
+        "/api/agents/capabilities",
+        expect.objectContaining({ ref: "ops", memory_scope: "system/ops" }),
+      ),
+    );
+  });
+
+  it("says the agent was paused, not resumed", async () => {
+    shell();
+
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("ops paused", "success"));
+  });
+
+  it("says the identity was revived, not retired", async () => {
+    shell({ profile: { ...PROFILE, retired: true } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Revive ops" }));
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("ops revived (paused)", "success"));
+  });
+});
+
+describe("the live nudge", () => {
+  it("re-reads when the doctor reports an auto-repair for this agent", async () => {
+    shell();
+    await waitFor(() => expect(getJSON).toHaveBeenCalled());
+    const before = getJSON.mock.calls.length;
+
+    for (const fn of subscribers) {
+      fn({ actor: "doctor", subject: "doctor.auto_repair", payload: { agent: "ops" } });
+    }
+
+    await waitFor(() => expect(getJSON.mock.calls.length).toBeGreaterThan(before), { timeout: 4000 });
+  });
+});
