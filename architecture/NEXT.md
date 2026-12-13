@@ -1017,13 +1017,63 @@
 > Escape) **fails identically against the base tree's own SPA** and is filed, not
 > fixed; CI masks it as a flaky retry.
 
-> **The next slice is V2-3e-7c — the first of the six panels.** The shell already
-> hands every panel its data through `AgentDetailPanelContext`, so a panel slice
-> is a presentation change and not a data change; each one closes one
-> `renderPanel` slot, and the order is that slice's own decision. Two items 7a
-> filed are still open and belong to the panel that carries them: nested
-> interactive controls in `Overview.tsx` and a native `<select>` in
-> `MindTab.tsx`. The open IA question is still open.
+> **V2-3e-7c has landed — the first of the six panels, and it is READ-ONLY.** The
+> Model tab moved to `components/v2/fleet/agent-model-panel.tsx` and stopped being
+> an editor. It explains the **route** — the primary model (or `(daemon default)`),
+> what a named chain expands to (from the daemon's own registry, `· 1 model` for a
+> chain of one, `no such chain (falls through to default)` for a name the registry
+> does not have), the per-agent fallback chain in order and **not** under a named
+> chain where the daemon ignores it, the task type (`—` when the daemon did not
+> say) and the global task chain — and the **routing**: the pressure badge, the hop
+> count, and the hops themselves capped at thirty, each with its reason clipped at
+> eighty characters and the full text in `title`. Two hand-offs remain, because a
+> read-only panel still has to send the operator where the thing is edited:
+> `routing` always, `chains` only under a chain.
+>
+> **The editor is deleted because there were two of them.** 7b's header card and
+> this panel both wrote `/api/agents/edit`, and they did not agree: the panel
+> cleared the per-agent fallbacks when the model became a named chain and the
+> shell's `saveModel` kept them, so the same gesture stored two different profiles.
+> The rule moved to the **one** writer (`fallbacks: isChainRef(modelId) ? [] :
+> profile.fallbacks || []`, with a three-arm toast), and the capability the panel
+> alone had — resetting to the daemon default — moved to the header card through an
+> **additive** `allowDefault` on the shared V2 `ModelPicker`, off by default so the
+> composer and the seat editor are offered exactly what they were offered before.
+>
+> `OpenPanelTab = Exclude<DetailTab, "model">` is the adapter's union now, so "the
+> slot is closed" is the compiler's answer rather than a comment. `DetailRow` is a
+> new V2 primitive — a label, a value, **nothing** when the daemon said nothing, and
+> `0` because a zero is an answer — and the five remaining panels will use it. The
+> panel keeps its own two **global** reads (`/api/chains`, `/api/catalog`): they are
+> the daemon's registries, no badge folds from them, and lifting them into the shell
+> would add two reads to every tab's mount to serve one panel.
+>
+> 55 mutations over 5 files, asked of the same 13 gates: runs B and C are
+> byte-identical (SHA-256
+> `E6CC814262954852D59FA63B6F10E7901C661BEACA0FD8759572415D00867793`, 20,567 bytes,
+> **0 of 55 lines differing**), and three residue scans found no residue. Lines:
+> 10,594 → 11,078 nonblank (+484, of which production code is **+31** — all but
+> thirty-one lines of this slice is test code, and the evidence says so). Bundle:
+> 155 → 155 files, −317 B, and a second build reproduces all 155 byte for byte.
+>
+> **The e2e gate is where this slice's one correction lives.** `v2-council.spec.ts:199`
+> — the seat editor's nested model picker not closing on `Escape`, the failure 7b
+> filed — went red locally and was chased as a regression, and **the chase was
+> wrong**: a rebuild with every source change reverted produced a `dist`
+> byte-identical to the committed one and *still* failed, and later runs of the
+> **same binary** passed. It is a flake (two Radix layer stacks and cmdk's own key
+> handling), not this slice, and CI on Linux is the authority for it. While chasing
+> it, four files were reverted without a backup and recovered from the residue
+> baseline; the recovery is **measured** — the rebuilt bundle reproduces 2,944,049
+> bytes exactly, and the full suite reproduces 209 files / 2,343 tests.
+>
+> **The next slice is V2-3e-7d — the second of the six panels.** The shell already
+> hands every panel its data through `AgentDetailPanelContext`, so a panel slice is
+> a presentation change and not a data change; each one closes one `renderPanel`
+> slot, and the order is that slice's own decision. Two items 7a filed are still
+> open and belong to the panel that carries them: nested interactive controls in
+> `Overview.tsx` and a native `<select>` in `MindTab.tsx`. The open IA question is
+> still open.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
