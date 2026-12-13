@@ -115,14 +115,17 @@ describe("AgentPage", () => {
     // AgentDetail renders the slug as a font-mono heading.
     expect(await screen.findByText("researcher")).toBeTruthy();
 
-    // The tab list should have exactly the six grouped tabs.
+    // The tab list should have exactly the six grouped tabs. A tab is a Radix
+    // trigger now (V2-3e-7b): role="tab", not a button carrying aria-pressed.
     expect(screen.getByRole("tablist", { name: "researcher detail sections" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Overview/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Activity/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Wiring/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Mind/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Model$/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Diagnostics/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Overview/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Activity/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Wiring/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Mind/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /^Model$/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Diagnostics/ })).toBeTruthy();
+    // And the panel under the selected tab is announced as one.
+    expect(screen.getByRole("tabpanel")).toBeTruthy();
 
     // The Wake button should be present (it's a direct_callable agent).
     expect(screen.getByRole("button", { name: /Wake researcher/i })).toBeTruthy();

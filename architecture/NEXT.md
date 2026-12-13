@@ -972,12 +972,58 @@
 > for byte. Both numbers are in
 > [394-v2-3e7a-…](394-v2-3e7a-the-agentdetail-rules-move-up-out-of-features-evidence.md).
 
-> **The next slice is V2-3e-7b — the AgentDetail shell**: the six tabs on the V2
-> primitives, the header's model card and glance metrics, the 15 reads and the 8
-> writes, and the accessibility debt this slice filed (`role="tablist"` with no
-> `role="tab"` and no `role="tabpanel"`, nested interactive controls in
-> `Overview.tsx`, a native `<select>` in `MindTab.tsx`). The open IA question is
-> still open.
+> **V2-3e-7b has landed — the AgentDetail SHELL moves up into
+> `components/v2/fleet/`.** The shell is the identity header and its action rail,
+> the glance layer, the model card, the Now panel, the six-tab strip, the fifteen
+> reads and the nine writes. `features/agents/components/AgentDetail.tsx` is an
+> **adapter** now (965 → 217 nonblank): it renders the V2 shell and fills its six
+> `renderPanel` slots with the panels that still live under `agentdetail/` — R2
+> forbids the V2 layer from importing a feature, so the panels arrive as a slot
+> and move one per slice (7c … 7h), and the adapter goes when the last slot
+> closes. The shell owns the data (`use-agent-detail.ts`): every panel is drawn
+> from it and the tab badges fold from it, because a split where each panel read
+> its own feed would be six shells that disagree about the counts. The strip is a
+> Radix `Tabs` root, so the accessibility debt 7a filed is paid — six
+> `role="tab"` triggers, a `role="tabpanel"` per tab, `aria-controls` /
+> `aria-labelledby`, arrow keys, Home/End, roving focus, and a panel that is not
+> open is not in the DOM. `#agent/<slug>` needed no change: `App.tsx` renders
+> `AgentPage` for both consoles. 76 mutations over 4 files, asked of the same 10
+> gates: run A was a discovery run and is not the measurement (44 CAUGHT, 6
+> UNKNOWN, 25 ESCAPED — one of them an EQUIVALENT mutation the code cannot be
+> broken by), and 25 witnesses were written because of it. **The first comparable
+> pair was wrong, and it is recorded rather than quietly re-run**: the two reports
+> disagreed on the ORDER of the failing tests, and a RED gate sat in the `Hits`
+> column of all 76 rows of both — the shell's own test had declared a hand-written
+> copy of the daemon's journal row, and `viewrows.ratchet.test.ts` is one of the
+> ten gates. Both were fixed (the harness now sorts ordinally; the mock delivers
+> the app's own `AgentEvent`), the sort was probed — and the probe's first run
+> caught a harness crash that would have stopped the next run — and B and C were
+> re-run from scratch: 76 caught with the expected assertion, twice,
+> byte-identical reports (SHA-256
+> `9F392E358463997FCB6052934E47B9BC9A84C931F1C53D6F317DE3449A59E7B7`).
+> Lines: 8,297 → 9,498 nonblank (+1,201), of which production code is **+389** —
+> this slice adds lines and says so rather than hiding it behind the move.
+> Bundle: 155 → 155 files, +3,142 B, and a second build reproduces all 155 byte
+> for byte. Both numbers are in
+> [395-v2-3e7b-…](395-v2-3e7b-the-agentdetail-shell-moves-up-and-its-six-panels-become-a-slot-evidence.md).
+
+> **The first CI run was RED, and the reason is in the evidence.** `webui-e2e` was
+> missing from the local gate list — the Playwright suite that drives the committed
+> `go:embed` bundle in a headless browser against a real daemon — and
+> `webui.spec.ts` still asked the strip for `role="button"` when the strip is a
+> Radix `Tabs` root. Both are fixed, and the next slice should run
+> `scripts/webui-e2e.sh` locally before pushing. The one remaining e2e failure
+> (`v2-council.spec.ts:199`, the council seat editor's model picker not closing on
+> Escape) **fails identically against the base tree's own SPA** and is filed, not
+> fixed; CI masks it as a flaky retry.
+
+> **The next slice is V2-3e-7c — the first of the six panels.** The shell already
+> hands every panel its data through `AgentDetailPanelContext`, so a panel slice
+> is a presentation change and not a data change; each one closes one
+> `renderPanel` slot, and the order is that slice's own decision. Two items 7a
+> filed are still open and belong to the panel that carries them: nested
+> interactive controls in `Overview.tsx` and a native `<select>` in
+> `MindTab.tsx`. The open IA question is still open.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

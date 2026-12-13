@@ -1,29 +1,21 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Activity as ActivityIcon, ScrollText, Anchor, Brain, Bot, Coins, Cpu, Wrench, Skull, Archive, Repeat, Gauge } from "lucide-react";
+import { Activity as ActivityIcon, Coins, Bot, Wrench, Skull, Archive, Repeat } from "lucide-react";
 import { postJSON } from "@/app/api";
-import { cn, fmtAgo } from "@/app/utils";
+import { cn } from "@/app/utils";
 import { money } from "@/app/format";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useUI } from "@/components/ui/feedback";
 import { type AgentProfile } from "@/features/agents/components/Roster";
-import { type FleetState } from "@/lib/fleet";
 import { type AgentConfigOverrideSummary } from "@/lib/agentdetail";
-import { type DetailTab, editableAgentProfile, tabCount } from "@/lib/agentdetailshared";
+import { editableAgentProfile } from "@/lib/agentdetailshared";
 
 // The row mirrors, the tab model, the `/api/agents/edit` payload and the tab
 // badge moved to `lib/agentdetailshared.ts` in V2-3e-7a (R2). What is left here
-// is the presentation the surface draws with.
-const TABS: { id: DetailTab; label: string; icon: typeof Bot }[] = [
-  { id: "overview", label: "Overview", icon: Bot },
-  { id: "activity", label: "Activity", icon: ActivityIcon },
-  { id: "wiring", label: "Wiring", icon: Anchor },
-  { id: "mind", label: "Mind", icon: Brain },
-  { id: "model", label: "Model", icon: Cpu },
-  { id: "diag", label: "Diagnostics", icon: Gauge },
-];
-
-const TAB_BY_ID = new Map(TABS.map((tab) => [tab.id, tab]));
+// is the presentation the surface draws with — and V2-3e-7b took the shell's
+// share of it: the tab strip (its label/icon table and its button), the state
+// pill and the Now panel moved to `components/v2/fleet/agent-detail.tsx` with
+// the shell that draws them. The eight components the six panels still use stay.
 
 export function DetailOptionPicker<T extends string>({
   label,
@@ -72,148 +64,6 @@ export function DetailOptionPicker<T extends string>({
 
 
 // ───────────────────────────── sub-views ─────────────────────────────
-
-export function StatePill({
-  state,
-  label,
-  running,
-}: {
-  state: FleetState;
-  label?: string;
-  running?: boolean;
-}) {
-  const cls =
-    running || state === "running"
-      ? "text-accent"
-      : state === "armed"
-        ? "text-good"
-        : state === "paused" || state === "retired"
-          ? "text-muted"
-          : "text-foreground/70";
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 text-xs uppercase tracking-normal",
-        cls,
-      )}
-    >
-      {(running || state === "running") && (
-        <span className="size-1.5 animate-pulse rounded-full bg-accent" />
-      )}
-      {label || state}
-    </span>
-  );
-}
-
-export function AgentDetailTabButton({
-  id,
-  active,
-  counts,
-  onSelect,
-}: {
-  id: DetailTab;
-  active: boolean;
-  counts: Parameters<typeof tabCount>[1];
-  onSelect: (tab: DetailTab) => void;
-}) {
-  const t = TAB_BY_ID.get(id);
-  if (!t) return null;
-  const count = tabCount(t.id, counts);
-  return (
-    <button
-      aria-pressed={active}
-      aria-current={active ? "page" : undefined}
-      onClick={() => onSelect(t.id)}
-      className={cn(
-        "flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-glow",
-        active ? "bg-card text-foreground shadow-e1" : "text-muted hover:bg-card/60 hover:text-foreground",
-      )}
-    >
-      <t.icon className="size-4" />
-      {t.label}
-      {count !== undefined && count > 0 && (
-        <span className={cn(
-          "ml-0.5 rounded bg-panel px-1 font-mono text-xs text-muted",
-        )}>
-          {count}
-        </span>
-      )}
-    </button>
-  );
-}
-
-export function AgentNowPanel({
-  phase,
-  detail,
-  correlationId,
-  tool,
-  model,
-  since,
-  last,
-  onInspect,
-}: {
-  phase: string;
-  detail: string;
-  correlationId?: string;
-  tool?: string;
-  model?: string;
-  since?: number;
-  last?: number;
-  onInspect?: () => void;
-}) {
-  return (
-    <div
-      title={detail}
-      className="grid min-h-[68px] grid-cols-[auto_1fr_auto] items-center gap-2 rounded-lg border border-accent/40 bg-accent/10 p-2"
-    >
-      <div className="grid size-10 place-items-center rounded-lg bg-accent/15 text-accent">
-        <ActivityIcon className="size-5" />
-      </div>
-      <div className="min-w-0">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-xs font-semibold uppercase tracking-normal text-accent">Now</span>
-          <span className="truncate text-sm font-semibold text-foreground">{phase}</span>
-          {correlationId && (
-            <span className="font-mono text-xs text-muted">{correlationId}</span>
-          )}
-        </div>
-        <div className="mt-0.5 truncate text-xs text-muted">{detail}</div>
-        {(tool || model) && (
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted">
-            {tool && (
-              <span className="rounded-md border border-border bg-card px-1.5 py-0.5">
-                tool <span className="font-mono text-foreground/80">{tool}</span>
-              </span>
-            )}
-            {model && (
-              <span className="rounded-md border border-border bg-card px-1.5 py-0.5">
-                model <span className="font-mono text-foreground/80">{model}</span>
-              </span>
-            )}
-          </div>
-        )}
-        {(since || last) && (
-          <div className="mt-0.5 truncate text-xs text-muted/85">
-            {since ? `since ${fmtAgo(since)}` : ""}
-            {since && last ? " · " : ""}
-            {last ? `last event ${fmtAgo(last)}` : ""}
-          </div>
-        )}
-      </div>
-      {onInspect && (
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={onInspect}
-          title="Inspect the active run in this agent"
-          aria-label="Inspect active run"
-        >
-          <ScrollText className="size-3.5" /> Inspect
-        </Button>
-      )}
-    </div>
-  );
-}
 
 export function Row({ label, value }: { label: string; value: React.ReactNode }) {
   if (value == null || value === "") return null;

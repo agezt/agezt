@@ -41,10 +41,11 @@ const LEDGER: Record<string, string> = {
   // ratchet counts a one-member coincidence because the console's own rows
   // are that small (the SSE token carries one member too).
   "components/apikeys/useApiKeySubmit.ts": "UseApiKeySubmitOptions",
-  // The V2 shell's tab strip: a tab is an id, a label and an icon — the same
-  // three member names the daemon's chat-suggestion row carries, and no more.
-  // It is not that row: the browser draws tabs, the daemon suggests prompts.
-  "components/ui/v2/tabs.tsx": "TabItem",
+  // `components/ui/v2/tabs.tsx:TabItem` was listed here until V2-3e-7b: a tab
+  // was an id, a label and an icon — the same three member names the daemon's
+  // chat-suggestion row carries. The AgentDetail shell gave the strip a fourth
+  // member (the count badge a tab may carry), so the type no longer names that
+  // row's whole vocabulary and the coincidence is gone. The entry left with it.
 };
 
 /** Every source file under src/: the module graph is the graph. */

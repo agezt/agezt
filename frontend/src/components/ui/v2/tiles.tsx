@@ -48,6 +48,12 @@ const PLATE_TONE: Record<StatTone, string> = {
  *
  * The value is a React node so a surface can print a number and its unit
  * ("$0.42", "12 runs") without the tile knowing about either.
+ *
+ * `sub`, `pulse` and `trend` are the three things a cockpit tile may say BEYOND
+ * the number, and they are what the legacy `MetricWidget` carried: the line
+ * under the number ("active 3m ago", "cap $5.00"), the live dot, and the
+ * sparkline. A surface that moves onto this tile must not lose them, so they
+ * live here — one tile, not a tile and a second tile for the same measurement.
  */
 export function StatTile({
   icon: Icon,
@@ -55,6 +61,9 @@ export function StatTile({
   value,
   tone = "muted",
   hint,
+  sub,
+  pulse = false,
+  trend,
   className,
 }: {
   icon?: React.ComponentType<{ className?: string }>;
@@ -63,6 +72,12 @@ export function StatTile({
   tone?: StatTone;
   /** The tooltip — what this measurement actually counts. */
   hint?: string;
+  /** The line under the number: when it was last seen, what its ceiling is. */
+  sub?: React.ReactNode;
+  /** A pulsing dot beside the label — the measurement is live right now. */
+  pulse?: boolean;
+  /** A sparkline of the same measurement over the recent past. */
+  trend?: number[];
   className?: string;
 }) {
   return (
@@ -85,6 +100,15 @@ export function StatTile({
           </span>
         )}
         <span className="truncate text-xs font-medium text-ink-muted">{label}</span>
+        {pulse && (
+          <span
+            className={cn("size-1.5 shrink-0 animate-pulse rounded-full bg-current", VALUE_TONE[tone])}
+            aria-hidden
+          />
+        )}
+        {trend && trend.length >= 2 && (
+          <TrendSparkline data={trend} tone={tone} className="ml-auto" />
+        )}
       </div>
       <span
         className={cn(
@@ -94,7 +118,60 @@ export function StatTile({
       >
         {value}
       </span>
+      {sub && <span className="truncate text-xs text-ink-muted">{sub}</span>}
     </div>
+  );
+}
+
+/**
+ * The sparkline — the same numbers, drawn.
+ *
+ * It is painted in `currentColor` and takes its colour from the tone class, so
+ * a theme that changes the tone changes the line too; the legacy widget spelled
+ * `var(--good)` and friends in the stroke and a theme could not move it.
+ */
+function TrendSparkline({
+  data,
+  tone,
+  className,
+}: {
+  data: number[];
+  tone: StatTone;
+  className?: string;
+}) {
+  const width = 64;
+  const height = 28;
+  const max = Math.max(...data, 1);
+  const min = Math.min(...data, 0);
+  const span = max - min || 1;
+  const stepX = width / (data.length - 1);
+  const pts = data.map((v, i) => {
+    const x = i * stepX;
+    const y = height - ((v - min) / span) * (height - 4) - 2;
+    return [x, y] as const;
+  });
+  const path = pts
+    .map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`)
+    .join(" ");
+  const area = `${path} L${width},${height} L0,${height} Z`;
+  return (
+    <svg
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      aria-hidden
+      className={cn("shrink-0 opacity-70", VALUE_TONE[tone], className)}
+    >
+      <path d={area} fill="currentColor" fillOpacity="0.1" />
+      <path
+        d={path}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+    </svg>
   );
 }
 

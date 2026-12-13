@@ -17,6 +17,11 @@
 // is presentation; the view id stays the address. So a bookmark, a deep link,
 // a help topic and a ⌘K entry all keep working unchanged, and moving from the
 // old strip to this one costs no address.
+//
+// A surface that swaps PANELS under one strip (the AgentDetail shell, V2-3e-7b)
+// passes `ViewTabPanel` children: the strip and its panels then share one Radix
+// root, so the trigger and the panel are paired the way a hand-rolled
+// `role="tablist"` never paired them.
 import * as React from "react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import { cn } from "@/app/utils";
@@ -27,6 +32,11 @@ export interface TabItem {
   id: string;
   label: string;
   icon?: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  /**
+   * A count the tab carries — "Wiring 3" says the row has something to look at
+   * before the operator opens it. Rendered inside the trigger, after the label.
+   */
+  badge?: React.ReactNode;
 }
 
 /**
@@ -35,6 +45,12 @@ export interface TabItem {
  * `value` is the active view id and `onValueChange` is the navigation — the
  * strip never owns the selection, so the address and the strip can never
  * disagree.
+ *
+ * `children` is for a surface that SWAPS PANELS under the same strip (the
+ * AgentDetail shell): each child is a `ViewTabPanel`, so Radix wires
+ * `role="tabpanel"` and `aria-controls`/`aria-labelledby` between the trigger
+ * and its panel — the pairing a hand-rolled `role="tablist"` does not have.
+ * A strip with no panels (the shell's nav rows) passes none and is unchanged.
  */
 export function ViewTabs({
   value,
@@ -42,6 +58,7 @@ export function ViewTabs({
   onValueChange,
   label,
   className,
+  children,
 }: {
   value: string;
   items: TabItem[];
@@ -49,8 +66,10 @@ export function ViewTabs({
   /** The accessible name of the strip — usually the row's label. */
   label: string;
   className?: string;
+  /** The panels, one `ViewTabPanel` per item. */
+  children?: React.ReactNode;
 }) {
-  if (items.length < 2) return null;
+  if (items.length < 2 && !children) return null;
   return (
     <Tabs value={value} onValueChange={onValueChange} className={className}>
       <TabsList
@@ -70,6 +89,7 @@ export function ViewTabs({
           >
             {item.icon && <item.icon className="size-3.5" aria-hidden />}
             {item.label}
+            {item.badge}
             <span
               aria-hidden
               className="absolute inset-x-inline -bottom-inline h-0.5 rounded-full bg-accent opacity-0 transition-opacity data-[state=active]:opacity-100"
@@ -77,6 +97,36 @@ export function ViewTabs({
           </TabsPrimitive.Trigger>
         ))}
       </TabsList>
+      {children}
     </Tabs>
+  );
+}
+
+/**
+ * One panel under a `ViewTabs` strip.
+ *
+ * Radix renders it only while its tab is active, so a panel that reads nothing
+ * costs nothing — and an inactive panel is not in the DOM at all, which is what
+ * the surface's own `tab === id && …` conditionals used to do by hand.
+ */
+export function ViewTabPanel({
+  value,
+  children,
+  className,
+}: {
+  value: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <TabsPrimitive.Content
+      value={value}
+      className={cn(
+        "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
+        className,
+      )}
+    >
+      {children}
+    </TabsPrimitive.Content>
   );
 }
