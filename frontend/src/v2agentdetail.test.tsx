@@ -227,6 +227,60 @@ describe("the AgentDetail shell's tab strip", () => {
     expect(screen.getByTestId("panel").textContent).toBe("panel:diag:ops");
   });
 
+  it("draws the Model panel itself, and never asks the caller for that slot", () => {
+    // V2-3e-7c closed this slot. The caller's panel must not be in the DOM for
+    // it, and the panel that IS there comes from this file's own import — a
+    // shell that still asked the caller would draw the legacy editor twice.
+    shell();
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Model/ }));
+
+    expect(screen.queryByTestId("panel")).toBeNull();
+    expect(screen.getByText("primary model")).toBeTruthy();
+    expect(screen.getByText("Routing & fallbacks")).toBeTruthy();
+  });
+
+  it("hands the Model panel the folds the shell made", async () => {
+    // The panel reads nothing about the agent: the routing rows and the task
+    // chain arrive from the shell's own reads, so a panel wired to anything
+    // else would be a second shell.
+    getJSON.mockImplementation(
+      daemon({
+        "/api/provider_log": {
+          events: [{ kind: "fallback", primary: "gpt-5", next: "gpt-4.1", ts_unix_ms: 1 }],
+        },
+        "/api/routing": { chains: { ops: ["gpt-5", "gpt-5-mini"] } },
+      }),
+    );
+    shell({ profile: { ...PROFILE, task_type: "ops" } });
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Model/ }));
+
+    await waitFor(() => expect(screen.getByText("fallback pressure")).toBeTruthy());
+    expect(screen.getByText("task chain (global)")).toBeTruthy();
+    expect(screen.getByText("gpt-5 → gpt-5-mini")).toBeTruthy();
+  });
+
+  it("hands the Model panel this agent's own profile", () => {
+    shell();
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Model/ }));
+
+    // The route row prints the agent's model — the header prints it too, so the
+    // assertion is read INSIDE the panel.
+    expect(within(screen.getByRole("tabpanel")).getByText("gpt-5")).toBeTruthy();
+  });
+
+  it("hands the Model panel the surface's manage hand-off", () => {
+    const onManage = vi.fn();
+    shell({ onManage });
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Model/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Edit routing chains/ }));
+
+    expect(onManage).toHaveBeenCalledWith("routing");
+  });
+
   it("carries the fold as a badge, and no badge when the fold is zero", async () => {
     getJSON.mockImplementation(
       daemon({
@@ -380,19 +434,25 @@ describe("the AgentDetail shell's header rail", () => {
 });
 
 describe("the shell and the surface that renders it", () => {
-  it("is opened by the legacy surface, which fills the six slots", () => {
+  it("is opened by the legacy surface, which fills the slots the shell does not own", () => {
     const src = readFileSync("src/features/agents/components/AgentDetail.tsx", "utf8");
     expect(src).toContain("AgentDetailShellV2");
     expect(src).toContain("renderPanel={renderPanel}");
     // The adapter draws the panels; it no longer owns the reads or the strip.
     expect(src).not.toContain('role="tablist"');
     expect(src).not.toContain("/api/memory");
+    // V2-3e-7c closed the model slot: the adapter's tab union is the shell's
+    // `OpenPanelTab`, so a sixth case would not compile, and the panel it used
+    // to draw is gone from the tree.
+    expect(src).toContain("OpenPanelTab");
+    expect(src).not.toContain("ModelTab");
   });
 
   it("imports no feature, so R2 holds without an allowance", () => {
     for (const file of [
       "src/components/v2/fleet/agent-detail.tsx",
       "src/components/v2/fleet/use-agent-detail.ts",
+      "src/components/v2/fleet/agent-model-panel.tsx",
     ]) {
       const src = readFileSync(file, "utf8");
       expect(src, file).not.toContain("@/features/");
@@ -534,6 +594,11 @@ describe("what the shell reads for itself", () => {
     shell({ profile: { ...PROFILE, model: "" } });
 
     expect(screen.getByText("routing default")).toBeTruthy();
+    // And the card's own trigger says what the picker would put back, so the
+    // surface's one editor names the choice it offers.
+    expect(
+      screen.getByRole("button", { name: "Edit model and fallback chain" }).textContent,
+    ).toContain("daemon default");
   });
 
   it("offers the live view only while the agent is running", () => {
@@ -706,6 +771,80 @@ describe("the header rail's own writes", () => {
     fireEvent.click(screen.getByRole("button", { name: "Revive ops" }));
 
     await waitFor(() => expect(toast).toHaveBeenCalledWith("ops revived (paused)", "success"));
+  });
+
+  it("clears the per-agent fallbacks when the model becomes a named chain", async () => {
+    // The rule the Model panel's own editor carried until V2-3e-7c: a chain is
+    // self-contained, so per-agent fallbacks are cleared rather than left to be
+    // read as a route that no longer runs.
+    getJSON.mockImplementation(
+      daemon({
+        "/api/catalog": { providers: [] },
+        "/api/chains": { chains: { fast: ["gpt-5"] } },
+      }),
+    );
+    shell({ profile: { ...PROFILE, fallbacks: ["gpt-4.1"] } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit model and fallback chain" }));
+    const listbox = await screen.findByRole("listbox");
+    fireEvent.click(within(listbox).getByRole("option", { name: /fast/ }));
+
+    await waitFor(() =>
+      expect(postJSON).toHaveBeenCalledWith("/api/agents/edit", {
+        ref: "ops",
+        profile: expect.objectContaining({ model: "@fast", fallbacks: [] }),
+      }),
+    );
+    expect(toast).toHaveBeenCalledWith("ops model set to chain @fast", "success");
+  });
+
+  it("keeps the per-agent fallbacks when the model is a plain id", async () => {
+    getJSON.mockImplementation(
+      daemon({
+        "/api/catalog": {
+          providers: [
+            {
+              id: "openai",
+              name: "OpenAI",
+              credentialed: true,
+              models: [{ id: "gpt-4.1", name: "GPT-4.1" }],
+            },
+          ],
+        },
+      }),
+    );
+    shell({ profile: { ...PROFILE, fallbacks: ["gpt-4o"] } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit model and fallback chain" }));
+    const listbox = await screen.findByRole("listbox");
+    fireEvent.click(within(listbox).getByRole("option", { name: /GPT-4.1/ }));
+
+    await waitFor(() =>
+      expect(postJSON).toHaveBeenCalledWith("/api/agents/edit", {
+        ref: "ops",
+        profile: expect.objectContaining({ model: "gpt-4.1", fallbacks: ["gpt-4o"] }),
+      }),
+    );
+    expect(toast).toHaveBeenCalledWith("ops model set to gpt-4.1", "success");
+  });
+
+  it("puts an agent back on the daemon's routing", async () => {
+    // The one thing the panel's editor could do that the card could not: the
+    // empty model is "no override", and only the legacy picker offered it.
+    getJSON.mockImplementation(daemon({ "/api/catalog": { providers: [] } }));
+    shell();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit model and fallback chain" }));
+    const listbox = await screen.findByRole("listbox");
+    fireEvent.click(within(listbox).getByRole("option", { name: /Daemon default/ }));
+
+    await waitFor(() =>
+      expect(postJSON).toHaveBeenCalledWith("/api/agents/edit", {
+        ref: "ops",
+        profile: expect.objectContaining({ model: "" }),
+      }),
+    );
+    expect(toast).toHaveBeenCalledWith("ops model reset to the daemon default", "success");
   });
 });
 

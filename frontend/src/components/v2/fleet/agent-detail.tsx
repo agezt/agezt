@@ -71,6 +71,7 @@ import { type FleetState, type FleetTrigger } from "@/lib/fleet";
 import { type RunLite } from "@/lib/agentdetail";
 import { type ApiOrder, type ApiSchedule } from "@/lib/fleet";
 import { useAgentDetail, type AgentDetailData } from "./use-agent-detail";
+import { AgentModelPanel } from "./agent-model-panel";
 
 /**
  * The six grouped tabs, in order.
@@ -204,6 +205,28 @@ export type AgentDetailPanelContext = AgentDetailData & {
   onManage: (view: string) => void;
 };
 
+/**
+ * The tabs the CALLER still fills.
+ *
+ * Each panel slice moves one panel into this file and takes its tab out of
+ * this union, so the adapter's switch stays exhaustive by construction: a
+ * panel that has moved cannot be drawn twice, and a slot nobody fills is a
+ * compile error rather than an empty tab.
+ */
+export type OpenPanelTab = Exclude<DetailTab, "model">;
+
+/**
+ * The panels that have moved into the V2 layer, by tab.
+ *
+ * V2-3e-7c closed the `model` slot. The five that are left arrive one per
+ * slice (7d … 7h), and the adapter goes when the last one does.
+ */
+const MOVED_PANELS: Partial<Record<DetailTab, (ctx: AgentDetailPanelContext) => ReactNode>> = {
+  model: (c) => (
+    <AgentModelPanel profile={c.profile} routing={c.routing} provLog={c.myProvLog} onManage={c.onManage} />
+  ),
+};
+
 export function AgentDetailShellV2({
   slug,
   profile,
@@ -240,8 +263,8 @@ export function AgentDetailShellV2({
   onManage: (view: string) => void;
   onLive?: () => void;
   onChanged?: () => void;
-  /** The six panels, drawn by the caller until each one moves here. */
-  renderPanel: (tab: DetailTab, ctx: AgentDetailPanelContext) => ReactNode;
+  /** The panels the caller still owns, drawn by the caller until each one moves here. */
+  renderPanel: (tab: OpenPanelTab, ctx: AgentDetailPanelContext) => ReactNode;
 }) {
   const d = useAgentDetail({ slug, profile, runs, orders, schedules, onChanged });
   const {
@@ -509,6 +532,8 @@ export function AgentDetailShellV2({
                 value={profile.model || ""}
                 onChange={d.saveModel}
                 allowChains
+                allowDefault
+                activeModel="daemon default"
                 label="Edit model and fallback chain"
               />
             </div>
@@ -558,11 +583,17 @@ export function AgentDetailShellV2({
         onValueChange={(id) => setTab(id as DetailTab)}
         label={`${slug} detail sections`}
       >
-        {PRIMARY_TABS.map((id) => (
-          <ViewTabPanel key={id} value={id}>
-            <div className="min-h-0 overflow-auto">{renderPanel(id, ctx)}</div>
-          </ViewTabPanel>
-        ))}
+        {PRIMARY_TABS.map((id) => {
+          const moved = MOVED_PANELS[id];
+          return (
+            <ViewTabPanel key={id} value={id}>
+              <div className="min-h-0 overflow-auto">
+                {/* A tab this file owns is drawn here; the rest are still a slot. */}
+                {moved ? moved(ctx) : renderPanel(id as OpenPanelTab, ctx)}
+              </div>
+            </ViewTabPanel>
+          );
+        })}
       </ViewTabs>
     </section>
   );

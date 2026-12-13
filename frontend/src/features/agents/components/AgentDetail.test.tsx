@@ -1772,7 +1772,7 @@ describe("AgentDetail capability control", () => {
     expect(postJSON).not.toHaveBeenCalledWith("/api/agents/repair", expect.anything());
   });
 
-  it("saves a model change without dropping lifecycle, tasklist, or policy fields", async () => {
+  it("saves a model change from the header card without dropping lifecycle, tasklist, or policy fields", async () => {
     const onChanged = vi.fn();
     render(
       withUI(
@@ -1819,10 +1819,12 @@ describe("AgentDetail capability control", () => {
       ),
     );
 
-    openTab(/Model/);
-    fireEvent.click(screen.getByTitle("Choose model"));
-    fireEvent.click(await screen.findByText("GPT-4.1"));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    // The header card is the surface's ONE model editor (V2-3e-7c moved the
+    // Model panel's own editor out), so this witness — that the write keeps
+    // every other field — now rides the card.
+    fireEvent.click(screen.getByRole("button", { name: "Edit model and fallback chain" }));
+    const listbox = await screen.findByRole("listbox");
+    fireEvent.click(within(listbox).getByRole("option", { name: /GPT-4.1/ }));
 
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/agents/edit", {
@@ -1856,6 +1858,35 @@ describe("AgentDetail capability control", () => {
       }),
     );
     expect(onChanged).toHaveBeenCalled();
+  });
+
+  it("leaves the Model tab with no editor of its own", () => {
+    render(
+      withUI(
+        <AgentDetail
+          slug="ops"
+          profile={{ id: "01", slug: "ops", enabled: true, soul: "Operate.", model: "gpt-5", fallbacks: ["gpt-4.1"] }}
+          runs={[]}
+          orders={[]}
+          triggers={[]}
+          state="manual"
+          schedules={[]}
+          onClose={() => {}}
+          onManage={() => {}}
+        />,
+      ),
+    );
+
+    openTab(/Model/);
+
+    // V2-3e-7c: the panel explains the route and writes nothing. The card in the
+    // header is the surface's one editor, so a second picker here would be a
+    // second payload for the same field.
+    expect(screen.queryByTitle("Choose model")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.getByText("primary model")).toBeTruthy();
+    expect(screen.getByText("fallback chain")).toBeTruthy();
+    expect(screen.getByText(/edited from the model card above this panel/)).toBeTruthy();
   });
 
   it("updates tool policy without dropping the existing profile identity", async () => {
