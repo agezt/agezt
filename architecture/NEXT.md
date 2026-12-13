@@ -1007,6 +1007,16 @@
 > for byte. Both numbers are in
 > [395-v2-3e7b-…](395-v2-3e7b-the-agentdetail-shell-moves-up-and-its-six-panels-become-a-slot-evidence.md).
 
+> **The first CI run was RED, and the reason is in the evidence.** `webui-e2e` was
+> missing from the local gate list — the Playwright suite that drives the committed
+> `go:embed` bundle in a headless browser against a real daemon — and
+> `webui.spec.ts` still asked the strip for `role="button"` when the strip is a
+> Radix `Tabs` root. Both are fixed, and the next slice should run
+> `scripts/webui-e2e.sh` locally before pushing. The one remaining e2e failure
+> (`v2-council.spec.ts:199`, the council seat editor's model picker not closing on
+> Escape) **fails identically against the base tree's own SPA** and is filed, not
+> fixed; CI masks it as a flaky retry.
+
 > **The next slice is V2-3e-7c — the first of the six panels.** The shell already
 > hands every panel its data through `AgentDetailPanelContext`, so a panel slice
 > is a presentation change and not a data change; each one closes one

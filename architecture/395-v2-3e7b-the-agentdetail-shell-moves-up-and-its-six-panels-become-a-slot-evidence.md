@@ -386,6 +386,7 @@ slice" means when it is checked instead of asserted.
 | `npm run deadcode` (knip) | `{"issues":[]}` |
 | the 10 gate files, targeted | **10 files / 132 tests**, all passing |
 | full vitest (`vitest run --maxWorkers=2`) | **207 files / 2,310 tests**, all passing |
+| `webui-e2e` (real daemon, committed bundle, headless chromium) | **133 of 134 passing**; the one failure is pre-existing on the base tree — §5.7 |
 | dist rebuild | all **155** files reproduced byte for byte |
 
 The full-suite count was **measured twice by two different readings of one
@@ -424,10 +425,68 @@ different questions with one number has not asked three questions. Without the
 baseline the whole-history scan reports the **23** findings the baseline already
 carries; with CI's command it reports none.
 
+### 5.7 The gate this slice MISSED, and the two failures it exposed
+
+**The first CI run of this slice was RED, and two separate mistakes let it get
+that far.** Both are recorded here rather than quietly repaired, because the
+second one is the kind that reports success.
+
+**1. `webui-e2e` was not in the local gate list.** Every other gate CI runs was
+asked locally before the push — the ten mutation gates, the full vitest suite,
+knip, typecheck, the dist rebuild, the fourteen Go-side gates and gitleaks — but
+not the Playwright suite that drives the committed `go:embed` bundle in a
+headless browser against a real daemon. A local gate list may not be a subset of
+the gates CI runs, and this one was.
+
+**2. The script that waited for CI reported a false GREEN.** It read
+`gh api … --paginate` straight into `$runs` without `ConvertFrom-Json`. `gh`
+writes JSON *text*, so `$page.check_runs` was `$null` and `$runs` became a
+one-element array holding `$null` — which the script printed as `total = 1` with
+an empty name and then concluded `ALL 1 CHECK RUNS ARE GREEN`, over a tree whose
+`webui-e2e` was **failing**. The independent check (the `check-runs` API plus the
+workflow-run list) showed the truth: **24 check runs, 23 green, 1 red**. The
+replacement refuses to conclude anything when the parse yields no check runs,
+cross-checks the count against the API's own `total_count`, and requires the
+workflow runs themselves to be completed.
+
+**The real failure was this slice's own, and it is fixed.** `webui.spec.ts`
+asked for `getByRole("button", { name: /Wiring/ })` — the role the legacy strip
+carried. V2-3e-7b made the strip a Radix `Tabs` root (D5), so its triggers carry
+`role="tab"`, and the locator timed out on all three retries. The assertion is
+**corrected, not weakened**: `role="tab"` is the role the facet strips in the
+same spec already assert, and asking for it claims the accessibility contract
+instead of merely claiming something clickable. `webui.spec.ts` passes on this
+slice's tree (6.3 s).
+
+**The second failure is NOT this slice's, and that is proven rather than
+assumed.** `v2-council.spec.ts:199` fails because the shared model picker dialog
+does not close on `Escape`. The same spec was run against **the base tree's own
+SPA** — binaries built from `e10609b0`, which embed the base
+`kernel/webui/dist` — and it fails **identically there**:
+
+| test | this slice's SPA | the base tree's SPA (`e10609b0`) |
+|---|---|---|
+| `webui.spec.ts:38` | **passes** | fails — the base strip has no `role="tab"` |
+| `v2-council.spec.ts:199` | fails | **fails, the same way** |
+
+The first row proves the fix belongs to this slice: the assertion this slice
+added cannot be satisfied by the base SPA. The second row proves the council
+failure does not belong to it: it is the same failure with or without this
+slice. CI reports that test as **flaky** — it passes on retry — which is why
+`webui-e2e` has been green on `main` while the test fails on a single attempt.
+
+**It is filed, not fixed.** The council seat editor's model picker is not part of
+this slice, and a slice whose promise is "the shell moved" does not repair an
+unrelated dialog's `Escape` handling on the way past.
+
 ## 6. What did not change
 
 - **The six panels did not move.** They are the next six slices (7c … 7h), and
   §5.5 measures that they are the same size they were.
+- **The council seat editor's model picker does not close on `Escape`**
+  (§5.7). Proven pre-existing — it fails identically against the base tree's
+  own SPA — and masked in CI by the retry that makes it read as flaky. It
+  belongs to the Council surface, not to this slice.
 - **`nav.tsx` is untouched** — the IA question from V2-3e-4 is still open.
 - **No CHANGELOG entry** — V2 slices have none in the current practice.
 - **No legacy primitive is imported by the V2 layer**, and
