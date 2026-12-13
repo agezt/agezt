@@ -7,8 +7,8 @@ import { useUI } from "@/components/ui/feedback";
 import { agentRemoveToast, agentRetireToast, agentReviveToast, type AgentProfile, type AgentRemoveResult, type AgentRetireResult, type AgentReviveResult } from "@/features/agents/components/Roster";
 import { type ApiSchedule } from "@/lib/fleet";
 import { type MemoryRecord, type SkillLite } from "@/lib/agentdetail";
-import { AgentImpactSummary, AgentLifecycleActionResultSummary, AgentLifecycleLedgerEntry, agentDetailRemovalCascadePreset, agentLifecycleActionResultSummary, agentLifecycleDecisionLedger, agentLifecycleInterventionSummary, agentRemovalPlanFromImpact, agentRemovalRiskLabel } from "@/features/agents/components/agentdetail/lifecycle";
-import { BoardMessage } from "@/features/agents/components/agentdetail/shared";
+import { type AgentImpactSummary, type AgentLifecycleActionResultSummary, type AgentLifecycleLedgerEntry, agentDetailRemovalCascadePreset, agentLifecycleActionResultSummary, agentLifecycleDecisionLedger, agentLifecycleInterventionSummary, agentRemovalPlanFromImpact, agentRemovalRiskLabel } from "@/lib/agentdetaillifecycle";
+import { type BoardMessage } from "@/lib/agentdetailshared";
 
 export function LifecycleInterventionPanel({
   slug,

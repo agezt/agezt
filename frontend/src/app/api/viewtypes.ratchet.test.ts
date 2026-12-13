@@ -61,7 +61,7 @@ import type {
   AgentPermissionsSnapshot,
   AgentWakeAccess,
   RoutingInfo,
-} from "@/features/agents/components/agentdetail/shared";
+} from "@/lib/agentdetailshared";
 import type {
   Wf,
   WfRun,

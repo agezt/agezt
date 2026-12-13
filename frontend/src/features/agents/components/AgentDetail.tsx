@@ -16,14 +16,16 @@ import { openAgent } from "@/lib/agentnav";
 import { agentEnableToast, agentRetireToast, agentReviveToast, agentSchedulePressurePassport, guardianQuietPolicyPayload, type AgentEnableResult, type AgentProfile, type AgentRetireResult, type AgentReviveResult } from "@/features/agents/components/Roster";
 import { scheduleAgentSlug, type FleetTrigger, type FleetState, type ApiOrder, type ApiSchedule } from "@/lib/fleet";
 import { agentCorrelations, agentRunTrend, filterByCorrelation, filterAgentMemory, filterAgentSkills, summarizeAgent, lastFailure, healthSnapshot, summarizeConfigOverrides, summarizeAutoRepair, summarizeAgentRuntimeStatus, summarizeEscalations, escalationOperationalTasks, type ReaperReport, type AgentEscalation, type AgentRepairStatus, type MemoryRecord, type SkillLite, type RunLite, type ProviderRoutingRow } from "@/lib/agentdetail";
-import { AgentDetailTabButton, AgentNowPanel, AgentPermissionsSnapshot, AgentWakeResult, ApprovalDecision, BoardMessage, DetailTab, EMPTY_BOARD_MESSAGES, PRIMARY_TABS, PolicyDecision, PolicyStats, RoutingInfo, StatePill, ToolCatalogRow, ToolInvocation, editableAgentProfile } from "@/features/agents/components/agentdetail/shared";
-import { CommsTab, agentBoardMessages, operatorWakeIssue } from "@/features/agents/components/agentdetail/comms";
+import { AgentDetailTabButton, AgentNowPanel, StatePill } from "@/features/agents/components/agentdetail/shared";
+import { type AgentPermissionsSnapshot, type AgentWakeResult, type ApprovalDecision, type BoardMessage, type DetailTab, EMPTY_BOARD_MESSAGES, PRIMARY_TABS, type PolicyDecision, type PolicyStats, type RoutingInfo, type ToolCatalogRow, type ToolInvocation, editableAgentProfile } from "@/lib/agentdetailshared";
+import { CommsTab } from "@/features/agents/components/agentdetail/comms";
+import { agentBoardMessages, operatorWakeIssue } from "@/lib/agentdetailcomms";
 import { DiagTab } from "@/features/agents/components/agentdetail/DiagTab";
 import { MindTab } from "@/features/agents/components/agentdetail/MindTab";
 import { ModelTab } from "@/features/agents/components/agentdetail/ModelTab";
 import { Overview } from "@/features/agents/components/agentdetail/Overview";
 import { TriggersTab } from "@/features/agents/components/agentdetail/TriggersTab";
-import { agentManagedSubagent, summarizeWakeAccess } from "@/features/agents/components/agentdetail/capability";
+import { agentManagedSubagent, summarizeWakeAccess } from "@/lib/agentdetailcapability";
 
 // AgentDetail (M953) — the per-agent Command Center: one screen that answers
 // "what is this agent, how is it triggered, what has it done, what does it know,

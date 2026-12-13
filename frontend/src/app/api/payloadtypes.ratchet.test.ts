@@ -71,7 +71,7 @@ import type {
   FleetLiveEvent,
   RootSummary,
 } from "@/features/agents/components/Agents";
-import type { EffectiveToolPermission } from "@/features/agents/components/agentdetail/capability";
+import type { EffectiveToolPermission } from "@/lib/agentdetailcapability";
 import type { AgentRemovalPlanInput } from "@/lib/rosterremoval";
 import type {
   AgentLivePatch,
@@ -235,7 +235,7 @@ type _pin_RootSummary = Expect<
   >
 >;
 
-// @pin features/agents/components/agentdetail/capability.tsx:EffectiveToolPermission | AgentCapabilitiesResponsePermissionsItem | pinned= | own=
+// @pin lib/agentdetailcapability.ts:EffectiveToolPermission | AgentCapabilitiesResponsePermissionsItem | pinned= | own=
 type _pin_EffectiveToolPermission = Expect<true>;
 
 // @pin lib/agentlive.ts:AgentLivePatch | AgentListResponseProfilesItem | pinned=enabled,retired,status | own=
@@ -591,11 +591,11 @@ type _pin_ToolCall = Expect<
 // ── the browser's own vocabulary ──────────────────────────────────────────
 // @own components/configcenter/page.tsx:QuickConfigAction | the browser's quick-action card (icon, counters, tone), not a daemon row
 // @own components/ui/tab-nav.tsx:TabDef | the browser's tab bar, not a daemon row
-// @own features/agents/components/agentdetail/capability.tsx:WorkflowToolAccessSummary | the browser's badge summary, not the daemon's next_action row
-// @own features/agents/components/agentdetail/comms.tsx:AgentInboxPrioritySummary | the browser's badge summary, not the daemon's next_action row
-// @own features/agents/components/agentdetail/lifecycle.tsx:AgentLifecycleActionResultSummary | the browser's badge summary, not the daemon's next_action row
-// @own features/agents/components/agentdetail/lifecycle.tsx:AgentLifecycleLedgerEntry | the browser's ledger entry, not the daemon's next_action row
-// @own features/agents/components/agentdetail/lifecycle.tsx:AgentRemovalCascade | the browser's boolean rollup of the daemon's impact row
+// @own lib/agentdetailcapability.ts:WorkflowToolAccessSummary | the browser's badge summary, not the daemon's next_action row
+// @own lib/agentdetailcomms.ts:AgentInboxPrioritySummary | the browser's badge summary, not the daemon's next_action row
+// @own lib/agentdetaillifecycle.ts:AgentLifecycleActionResultSummary | the browser's badge summary, not the daemon's next_action row
+// @own lib/agentdetaillifecycle.ts:AgentLifecycleLedgerEntry | the browser's ledger entry, not the daemon's next_action row
+// @own lib/agentdetaillifecycle.ts:AgentRemovalCascade | the browser's boolean rollup of the daemon's impact row
 // @own lib/rosterremoval.ts:AgentRemovalDecisionSummary | the browser's badge summary, not the daemon's next_action row
 // @own features/mcp/components/types.ts:CatalogEntry | the browser's MCP preset catalogue, not the daemon's server registry
 // @own lib/schedules.ts:ScheduleTargetCounts | the browser's own counts, not a daemon row

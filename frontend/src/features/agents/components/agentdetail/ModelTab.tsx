@@ -11,7 +11,8 @@ import { type AgentProfile } from "@/features/agents/components/Roster";
 import { summarizeProviderRoutingRow, type ProviderRoutingRow } from "@/lib/agentdetail";
 import { isChainRef, chainName, type ChainRegistry, type ChainsState } from "@/lib/chains";
 import { type ModelCatalog } from "@/lib/models";
-import { RoutingInfo, Row, editableAgentProfile } from "@/features/agents/components/agentdetail/shared";
+import { type RoutingInfo, editableAgentProfile } from "@/lib/agentdetailshared";
+import { Row } from "@/features/agents/components/agentdetail/shared";
 
 // ModelTab answers "which provider/model does this run on, and what happens when
 // it fails": the agent's primary model + fallback chain, the global per-task
