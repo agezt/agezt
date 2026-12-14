@@ -1,20 +1,17 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Activity as ActivityIcon, Bot, Wrench, Skull, Archive, Repeat } from "lucide-react";
-import { postJSON } from "@/app/api";
+import { type ReactNode } from "react";
+import { Bot } from "lucide-react";
 import { cn } from "@/app/utils";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { useUI } from "@/components/ui/feedback";
-import { type AgentProfile } from "@/features/agents/components/Roster";
-import { type AgentConfigOverrideSummary } from "@/lib/agentdetail";
-import { editableAgentProfile } from "@/lib/agentdetailshared";
 
 // The row mirrors, the tab model, the `/api/agents/edit` payload and the tab
 // badge moved to `lib/agentdetailshared.ts` in V2-3e-7a (R2). What is left here
 // is the presentation the surface draws with — and V2-3e-7b took the shell's
 // share of it: the tab strip (its label/icon table and its button), the state
 // pill and the Now panel moved to `components/v2/fleet/agent-detail.tsx` with
-// the shell that draws them. The eight components the six panels still use stay.
+// the shell that draws them. V2-3e-7e took the last two: `LifecycleConfigEditor`
+// and `ConfigOverrideBox` had exactly one caller — the Mind tab — so they moved
+// up into the panel that draws them. What stays is what `DiagTab`,
+// `CapabilityPanel` and `comms.tsx` still import.
 
 export function DetailOptionPicker<T extends string>({
   label,
@@ -64,126 +61,6 @@ export function DetailOptionPicker<T extends string>({
 
 // ───────────────────────────── sub-views ─────────────────────────────
 
-export function Row({ label, value }: { label: string; value: React.ReactNode }) {
-  if (value == null || value === "") return null;
-  return (
-    <div className="flex gap-2 text-xs">
-      <span className="w-28 shrink-0 text-muted">{label}</span>
-      <span className="min-w-0 flex-1 break-words">{value}</span>
-    </div>
-  );
-}
-
-export function LifecycleConfigEditor({
-  slug,
-  profile,
-  busy,
-  onChanged,
-}: {
-  slug: string;
-  profile: AgentProfile;
-  busy?: boolean;
-  onChanged: () => void;
-}) {
-  const ui = useUI();
-  const currentMode =
-    profile.lifecycle?.mode ||
-    (profile.lifecycle?.retire_on_complete ? "retire_on_complete" : "persistent");
-  const [mode, setMode] = useState<NonNullable<NonNullable<AgentProfile["lifecycle"]>["mode"]>>(currentMode);
-  const [maxCycles, setMaxCycles] = useState(
-    profile.lifecycle?.max_cycles ? String(profile.lifecycle.max_cycles) : "",
-  );
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    setMode(currentMode);
-    setMaxCycles(profile.lifecycle?.max_cycles ? String(profile.lifecycle.max_cycles) : "");
-  }, [currentMode, profile.lifecycle?.max_cycles]);
-
-  const parsedMax = Number.parseInt(maxCycles || "0", 10);
-  const validMax = maxCycles.trim() === "" || (Number.isFinite(parsedMax) && parsedMax >= 0);
-  const effectiveMode = mode === "persistent" && validMax && parsedMax > 0 ? "cycle" : mode;
-  const dirty =
-    effectiveMode !== currentMode ||
-    (validMax ? Math.max(0, parsedMax || 0) : 0) !== (profile.lifecycle?.max_cycles || 0);
-
-  async function saveLifecycle() {
-    if (!validMax) {
-      ui.toast("Max cycles must be a non-negative number", "error");
-      return;
-    }
-    const max = Math.max(0, parsedMax || 0);
-    setSaving(true);
-    try {
-      await postJSON("/api/agents/edit", {
-        ref: slug,
-        profile: editableAgentProfile(profile, {
-          lifecycle: {
-            mode: effectiveMode,
-            retire_on_complete: effectiveMode === "retire_on_complete",
-            max_cycles: effectiveMode === "retire_on_complete" ? 0 : max,
-            completed_cycles: profile.lifecycle?.completed_cycles || 0,
-          },
-        }),
-      });
-      ui.toast(`${slug} lifecycle updated`, "success");
-      onChanged();
-    } catch (e) {
-      ui.toast((e as Error).message, "error");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <div className="rounded-md border border-border bg-panel/40 p-2">
-      <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-normal text-muted">
-        <Skull className="size-3" /> lifecycle contract
-      </div>
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-[18rem] flex-1">
-          <DetailOptionPicker
-            label="Agent lifecycle mode"
-            value={mode}
-            onChange={(next) => {
-              setMode(next);
-              if (next === "retire_on_complete") setMaxCycles("");
-            }}
-            columns="sm:grid-cols-3"
-            options={[
-              { value: "persistent", label: "Persistent", detail: "stays alive", icon: <ActivityIcon className="size-3.5" /> },
-              { value: "cycle", label: "Cycle", detail: "repeat wakes", icon: <Repeat className="size-3.5" /> },
-              { value: "retire_on_complete", label: "One-shot", detail: "retire on done", icon: <Archive className="size-3.5" /> },
-            ]}
-          />
-        </div>
-        <label className="flex flex-col gap-1 text-[11px] text-muted">
-          Max cycles
-          <input
-            value={maxCycles}
-            onChange={(e) => setMaxCycles(e.target.value)}
-            aria-label="Agent max cycles"
-            inputMode="numeric"
-            disabled={mode === "retire_on_complete"}
-            placeholder="0 = unlimited"
-            className="w-28 rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground outline-none placeholder:text-muted/60 focus-visible:border-accent disabled:opacity-50"
-          />
-        </label>
-        <Button
-          type="button"
-          size="sm"
-          disabled={busy || saving || !dirty || !validMax}
-          onClick={saveLifecycle}
-        >
-          {saving ? <Wrench className="size-3.5 animate-spin" /> : <Skull className="size-3.5" />} Save lifecycle
-        </Button>
-        {!validMax && <span className="text-xs text-bad">invalid max cycles</span>}
-        {dirty && validMax && <span className="text-xs text-warn">unsaved</span>}
-      </div>
-    </div>
-  );
-}
-
 export function MiniPolicy({ label, allowed, note }: { label: string; allowed: boolean; note?: string }) {
   return (
     <div className="rounded-md border border-border bg-card/55 px-2 py-1.5">
@@ -228,63 +105,6 @@ export function RepairCommandCell({
       >
         {value}
       </div>
-    </div>
-  );
-}
-
-export function ConfigOverrideBox({
-  summary,
-}: {
-  summary: AgentConfigOverrideSummary;
-}) {
-  return (
-    <div className="rounded-lg border border-border bg-panel/30 p-2.5">
-      <div className="mb-1 text-xs uppercase tracking-normal text-muted">
-        agent config overrides
-      </div>
-      {summary.runtime.length > 0 && (
-        <div className="space-y-1">
-          <div className="text-xs uppercase tracking-normal text-muted">
-            runtime behavior
-          </div>
-          <ul className="space-y-1 text-[11px]">
-            {summary.runtime.map((row) => (
-              <li
-                key={row.key}
-                className="rounded-md border border-border bg-card/40 p-2"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-foreground/85">
-                    {row.key}={row.value}
-                  </span>
-                  <Badge variant={row.valid ? "accent" : "bad"}>
-                    {row.valid ? row.label : "invalid"}
-                  </Badge>
-                </div>
-                <div
-                  className={cn("mt-1 text-muted", !row.valid && "text-bad")}
-                >
-                  {row.valid ? row.effect : row.issue}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {summary.generic.length > 0 && (
-        <div className={cn("space-y-1", summary.runtime.length > 0 && "mt-2")}>
-          <div className="text-xs uppercase tracking-normal text-muted">
-            generic overlay
-          </div>
-          <ul className="space-y-1 font-mono text-[11px] text-foreground/85">
-            {summary.generic.map(({ key, value }) => (
-              <li key={key} className="break-all">
-                {key}={value}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </div>
   );
 }

@@ -28,6 +28,17 @@ import { UIProvider } from "@/components/ui/feedback";
 const withUI = (node: ReactNode) => <UIProvider>{node}</UIProvider>;
 
 function chooseDetailOption(group: string, name: RegExp | string) {
+  // Two shapes answer to the same gesture. The legacy `DetailOptionPicker`
+  // draws a `role="group"` of `aria-pressed` buttons; the V2 panels draw the
+  // Radix `ToggleGroup`, which is a `radiogroup` of radios — a picker that says
+  // "one of these" in the accessibility tree, not one that leaves the choice to
+  // a colour. V2-3e-7e moved the last AgentDetail picker onto the second shape,
+  // so the helper reads which one it was handed instead of assuming.
+  const radios = screen.queryByRole("radiogroup", { name: group });
+  if (radios) {
+    fireEvent.click(within(radios).getByRole("radio", { name }));
+    return;
+  }
   fireEvent.click(within(screen.getByRole("group", { name: group })).getByRole("button", { name }));
 }
 
@@ -2401,12 +2412,12 @@ describe("AgentDetail tasklist controls", () => {
     expect(screen.getByText("1 todo · 1 doing · 1 blocked")).toBeTruthy();
     expect(screen.getByText("1 done")).toBeTruthy();
     expect(screen.getByText("fix deploy")).toBeTruthy();
-    // The tone comes from the shared rule (`lib/agentdetailtasks.ts`, V2-3e-7d)
-    // and is drawn here in the legacy vocabulary: `blocked` is the row an
-    // operator is looking for. A board that painted every status alike would
-    // still print the same four words.
+    // The tone comes from the shared rule (`lib/agentdetailtasks.ts`) and is
+    // drawn here by the V2 panel (V2-3e-7e), so it wears the V2 vocabulary:
+    // `blocked` is the row an operator is looking for. A board that painted
+    // every status alike would still print the same four words.
     const blockedRow = screen.getByText("fix deploy").closest("li")!;
-    expect(within(blockedRow).getByText("blocked").className).toContain("text-bad");
+    expect(within(blockedRow).getByText("blocked").className).toContain("text-status-bad");
   });
 
   it("adds a new cycle task from the mind tab", async () => {

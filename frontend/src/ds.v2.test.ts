@@ -239,13 +239,18 @@ describe("primitive discipline", () => {
         offenders.push(`${r}: ${n} native <select>(s)`);
       }
     }
-    // The current debt is 6 native selects. This assertion records the
+    // The current debt is 5 native selects. This assertion records the
     // MEASURED number so it cannot silently grow; each V2-3 slice that
     // migrates a form lowers it, and the number here is lowered with it.
     // V2-3e-2b took it from 7 to 6: the execution-profiles page's three choice
     // controls were one `BackendSelect` component holding one `<select>`, and
     // they are now the shared dialog's Radix Selects.
-    expect(total, offenders.join("\n")).toBeLessThanOrEqual(6);
+    // V2-3e-7e took it from 6 to 5: `agentdetail/MindTab.tsx` held the last
+    // native select in the AgentDetail surface — the execution-isolation
+    // control — and the V2 Mind panel draws it with the shared Radix Select.
+    // The number is measured with `codeOnly`, so the sentence above does not
+    // count itself.
+    expect(total, offenders.join("\n")).toBeLessThanOrEqual(5);
   });
 });
 

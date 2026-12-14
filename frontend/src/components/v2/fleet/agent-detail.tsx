@@ -71,6 +71,7 @@ import { type FleetState, type FleetTrigger } from "@/lib/fleet";
 import { type RunLite } from "@/lib/agentdetail";
 import { type ApiOrder, type ApiSchedule } from "@/lib/fleet";
 import { useAgentDetail, type AgentDetailData } from "./use-agent-detail";
+import { AgentMindPanel } from "./agent-mind-panel";
 import { AgentModelPanel } from "./agent-model-panel";
 import { AgentOverviewPanel } from "./agent-overview-panel";
 
@@ -229,14 +230,14 @@ type AgentDetailPanelSlots = {
  * panel that has moved cannot be drawn twice, and a slot nobody fills is a
  * compile error rather than an empty tab.
  */
-export type OpenPanelTab = Exclude<DetailTab, "model" | "overview">;
+export type OpenPanelTab = Exclude<DetailTab, "model" | "overview" | "mind">;
 
 /**
  * The panels that have moved into the V2 layer, by tab.
  *
- * V2-3e-7c closed the `model` slot and V2-3e-7d closed `overview`. The four
- * that are left arrive one per slice (7e … 7h), and the adapter goes when the
- * last one does.
+ * V2-3e-7c closed the `model` slot, V2-3e-7d `overview` and V2-3e-7e `mind`.
+ * The three that are left arrive one per slice (7f … 7h), and the adapter goes
+ * when the last one does.
  */
 const MOVED_PANELS: Partial<
   Record<DetailTab, (ctx: AgentDetailPanelContext, slots: AgentDetailPanelSlots) => ReactNode>
@@ -261,6 +262,23 @@ const MOVED_PANELS: Partial<
   ),
   model: (c) => (
     <AgentModelPanel profile={c.profile} routing={c.routing} provLog={c.myProvLog} onManage={c.onManage} />
+  ),
+  mind: (c) => (
+    <AgentMindPanel
+      slug={c.slug}
+      profile={c.profile}
+      overrides={c.overrides}
+      memory={c.myMemory}
+      skills={c.mySkills}
+      busy={c.busy}
+      taskBusy={c.taskBusy}
+      onSaveExecProfile={c.saveExecProfile}
+      onMutateTask={c.mutateTask}
+      onAddTask={c.addTask}
+      onAction={c.action}
+      onChanged={c.refreshed}
+      onManage={c.onManage}
+    />
   ),
 };
 
