@@ -1,6 +1,5 @@
 import { type ReactNode } from "react";
 import { AgentActivity } from "@/features/agents/components/AgentActivity";
-import { AgentRepair } from "@/components/AgentRepair";
 import { Advanced } from "@/components/ui/disclosure";
 import {
   AgentDetailShellV2,
@@ -11,7 +10,6 @@ import { type AgentProfile } from "@/features/agents/components/Roster";
 import { type RunLite } from "@/lib/agentdetail";
 import { EMPTY_BOARD_MESSAGES } from "@/lib/agentdetailshared";
 import { type ApiOrder, type ApiSchedule, type FleetState, type FleetTrigger } from "@/lib/fleet";
-import { DiagTab } from "@/features/agents/components/agentdetail/DiagTab";
 import { LifecycleInterventionPanel } from "@/features/agents/components/agentdetail/LifecyclePanel";
 
 // AgentDetail (M953) — the per-agent Command Center: one screen that answers
@@ -113,8 +111,9 @@ function renderLifecycle(c: AgentDetailPanelContext): ReactNode {
  * the same answer. The panel props are the ones the surface always passed.
  *
  * The tab is `OpenPanelTab`: the shell draws `model` itself since V2-3e-7c,
- * `overview` since V2-3e-7d and `mind` since V2-3e-7e, so none of the three is
- * a slot any more and the type says so rather than a comment in this switch.
+ * `overview` since V2-3e-7d, `mind` since V2-3e-7e, `wiring` since V2-3e-7f and
+ * `diag` since V2-3e-7g, so none of the five is a slot any more and the type
+ * says so rather than a comment in this switch. Only `activity` is left.
  */
 function renderPanel(tab: OpenPanelTab, c: AgentDetailPanelContext): ReactNode {
   switch (tab) {
@@ -125,43 +124,6 @@ function renderPanel(tab: OpenPanelTab, c: AgentDetailPanelContext): ReactNode {
           initialOpenRun={c.activityFocusRun}
           initialTab="activity"
         />
-      );
-
-    case "diag":
-      return (
-        <div className="space-y-3">
-          <DiagTab
-            slug={c.slug}
-            profile={c.profile}
-            posture={c.posture}
-            askPolicy={c.askPolicy}
-            edictLevels={c.edictLevels}
-            toolCatalog={c.toolCatalog}
-            agentPermissions={c.agentPermissions}
-            wakePolicy={c.wakePolicy}
-            denials={c.myDenials}
-            approvals={c.myApprovals}
-            toolErrors={c.myToolErrors}
-            fail={c.fail}
-            health={c.health}
-            overrides={c.overrides}
-            repair={c.repair}
-            repairStatus={c.repairStatus}
-            busy={c.busy}
-            onChanged={c.refreshed}
-          />
-          <AgentRepair
-            slug={c.slug}
-            profile={c.profile}
-            fail={c.fail}
-            denials={c.myDenials}
-            toolErrors={c.myToolErrors}
-            runs={c.summary.runs}
-            configIssues={c.health.configIssues}
-            taskModelChain={c.repairTaskChain ?? undefined}
-            onApplied={c.refreshed}
-          />
-        </div>
       );
   }
 }

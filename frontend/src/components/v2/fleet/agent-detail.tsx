@@ -75,6 +75,7 @@ import { AgentMindPanel } from "./agent-mind-panel";
 import { AgentModelPanel } from "./agent-model-panel";
 import { AgentOverviewPanel } from "./agent-overview-panel";
 import { AgentWiringPanel } from "./agent-wiring-panel";
+import { AgentDiagPanel } from "./agent-diag-panel";
 
 /**
  * The six grouped tabs, in order.
@@ -231,14 +232,14 @@ type AgentDetailPanelSlots = {
  * panel that has moved cannot be drawn twice, and a slot nobody fills is a
  * compile error rather than an empty tab.
  */
-export type OpenPanelTab = Exclude<DetailTab, "model" | "overview" | "mind" | "wiring">;
+export type OpenPanelTab = Exclude<DetailTab, "model" | "overview" | "mind" | "wiring" | "diag">;
 
 /**
  * The panels that have moved into the V2 layer, by tab.
  *
- * V2-3e-7c closed the `model` slot, V2-3e-7d `overview`, V2-3e-7e `mind` and
- * V2-3e-7f `wiring`. The two that are left arrive one per slice (7g, 7h), and the
- * adapter goes when the last one does.
+ * V2-3e-7c closed the `model` slot, V2-3e-7d `overview`, V2-3e-7e `mind`,
+ * V2-3e-7f `wiring` and V2-3e-7g `diag`. One slot is left (`activity`) and it
+ * arrives in 7h; the adapter goes when it does.
  */
 const MOVED_PANELS: Partial<
   Record<DetailTab, (ctx: AgentDetailPanelContext, slots: AgentDetailPanelSlots) => ReactNode>
@@ -300,6 +301,30 @@ const MOVED_PANELS: Partial<
         c.setActivityFocusRun(id);
         c.setTab("activity");
       }}
+      onChanged={c.refreshed}
+    />
+  ),
+  diag: (c) => (
+    <AgentDiagPanel
+      slug={c.slug}
+      profile={c.profile}
+      posture={c.posture}
+      askPolicy={c.askPolicy}
+      edictLevels={c.edictLevels}
+      toolCatalog={c.toolCatalog}
+      agentPermissions={c.agentPermissions}
+      wakePolicy={c.wakePolicy}
+      denials={c.myDenials}
+      approvals={c.myApprovals}
+      toolErrors={c.myToolErrors}
+      fail={c.fail}
+      health={c.health}
+      overrides={c.overrides}
+      repair={c.repair}
+      repairStatus={c.repairStatus}
+      busy={c.busy}
+      runs={c.summary.runs}
+      taskModelChain={c.repairTaskChain ?? undefined}
       onChanged={c.refreshed}
     />
   ),
