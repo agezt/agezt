@@ -23,7 +23,7 @@
 // selection state and the keyboard.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import type { ReactNode } from "react";
 // The live nudge delivers the app's OWN event shape — `AgentEvent`, the
 // browser's view of the daemon's journal row, whose members are already taken
@@ -243,9 +243,9 @@ describe("the AgentDetail shell's tab strip", () => {
     expect(screen.queryByTestId("panel")).toBeNull();
     expect(screen.getByText("How does this run?")).toBeTruthy();
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Diagnostics/ }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Activity/ }));
     expect(screen.getAllByTestId("panel")).toHaveLength(1);
-    expect(screen.getByTestId("panel").textContent).toBe("panel:diag:ops");
+    expect(screen.getByTestId("panel").textContent).toBe("panel:activity:ops");
     // And the Overview panel went with the tab that owned it.
     expect(screen.queryByText("How does this run?")).toBeNull();
   });
@@ -261,11 +261,11 @@ describe("the AgentDetail shell's tab strip", () => {
     expect(screen.getByText("today's spend")).toBeTruthy();
     expect(screen.queryByTestId("panel")).toBeNull();
     // Every other tab is still the caller's: the shell closed one slot, not six.
-    // V2-3e-7e closed `mind` and V2-3e-7f `wiring` after it, so the tab that
-    // proves the hand-off is Diagnostics now — and the Mind and Wiring tabs are
-    // the shell's own panels (below).
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Diagnostics/ }));
-    expect(screen.getByTestId("panel").textContent).toBe("panel:diag:ops");
+    // V2-3e-7e closed `mind`, V2-3e-7f `wiring` and V2-3e-7g `diag` after them,
+    // so the tab that proves the hand-off is Activity now — the LAST slot — and
+    // Diagnostics is the shell's own panel (below).
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Activity/ }));
+    expect(screen.getByTestId("panel").textContent).toBe("panel:activity:ops");
   });
 
   it("draws the Mind panel itself, and never asks the caller for that slot", () => {
@@ -297,6 +297,21 @@ describe("the AgentDetail shell's tab strip", () => {
     // The mailbox half is mounted with the tab: with no messages read it says so
     // rather than drawing an empty list, and with messages it draws the composer.
     expect(screen.getByText(/reading the mailbox…|message this agent/)).toBeTruthy();
+  });
+
+  it("draws the Diagnostics panel itself, and never asks the caller for that slot", () => {
+    // V2-3e-7g closed this slot. The caller's stub must not answer for `diag`,
+    // and what IS there is the panel this file imports: the capability control,
+    // the calm health line and the self-repair workbench it still borrows from
+    // `components/AgentRepair.tsx`.
+    shell();
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Diagnostics/ }));
+
+    expect(screen.queryByTestId("panel")).toBeNull();
+    expect(screen.getByText("Capability control")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+    expect(screen.getByText("Health, policy & repair detail")).toBeTruthy();
   });
 
   it("hands the Overview panel the fold the shell made, and the lifecycle slot it still borrows", () => {
@@ -553,10 +568,18 @@ describe("the shell and the surface that renders it", () => {
     // survives in the surface that used to fill the slot.
     expect(src).not.toContain("agentdetail/TriggersTab");
     expect(src).not.toContain("CommsTab");
+    // V2-3e-7g closed the diag slot: the adapter's diag case drew `DiagTab` and
+    // the `AgentRepair` workbench, so neither name survives in the adapter —
+    // the workbench is imported by the V2 panel now, where it is still shared
+    // with the incident page.
+    expect(src).not.toContain("agentdetail/DiagTab");
+    expect(src).not.toContain("<DiagTab");
+    expect(src).not.toContain("AgentRepair");
     const shell = readFileSync("src/components/v2/fleet/agent-detail.tsx", "utf8");
-    expect(shell).toContain('Exclude<DetailTab, "model" | "overview" | "mind" | "wiring">');
+    expect(shell).toContain('Exclude<DetailTab, "model" | "overview" | "mind" | "wiring" | "diag">');
     expect(shell).toContain("<AgentMindPanel");
     expect(shell).toContain("<AgentWiringPanel");
+    expect(shell).toContain("<AgentDiagPanel");
   });
 
   it("imports no feature, so R2 holds without an allowance", () => {
@@ -573,6 +596,8 @@ describe("the shell and the surface that renders it", () => {
       "src/components/v2/fleet/agent-wiring-panel.tsx",
       "src/components/v2/fleet/agent-wiring-comms.tsx",
       "src/components/v2/fleet/agent-wiring-probes.tsx",
+      "src/components/v2/fleet/agent-diag-panel.tsx",
+      "src/components/v2/fleet/agent-diag-capability.tsx",
       "src/components/ui/v2/trigger-chip.tsx",
     ]) {
       const src = readFileSync(file, "utf8");
@@ -581,19 +606,36 @@ describe("the shell and the surface that renders it", () => {
   });
 
   it("left no second copy of the strip's pieces behind in the feature", () => {
-    const src = readFileSync("src/features/agents/components/agentdetail/shared.tsx", "utf8");
-    for (const moved of ["AgentDetailTabButton", "AgentNowPanel", "StatePill", "TAB_BY_ID"]) {
-      expect(src, moved).not.toContain(`export function ${moved}`);
+    // V2-3e-7b moved the strip's pieces into the shell; V2-3e-7e moved the four
+    // widgets whose ONLY caller was the Mind tab; V2-3e-7g moved the Diagnostics
+    // tab and retired `shared.tsx` itself, because its last importer was the
+    // capability panel under that tab. A widget that stays behind is a second
+    // copy of a surface a panel now draws, so the rule holds both halves: no
+    // file left under `agentdetail/` defines one of them, and the files that
+    // held them are gone from the tree.
+    const dir = "src/features/agents/components/agentdetail";
+    const left = readdirSync(dir).filter((f) => f.endsWith(".tsx") || f.endsWith(".ts"));
+    for (const file of left) {
+      const src = readFileSync(`${dir}/${file}`, "utf8");
+      for (const moved of [
+        "AgentDetailTabButton",
+        "AgentNowPanel",
+        "StatePill",
+        "TAB_BY_ID",
+        "LifecycleConfigEditor",
+        "ConfigOverrideBox",
+        "DetailOptionPicker",
+        "MiniPolicy",
+        "RepairCommandCell",
+        "DiagTab",
+        "CapabilityControlPanel",
+        "WorkflowToolAccessCard",
+      ]) {
+        expect(src, `${file}: ${moved}`).not.toContain(`export function ${moved}`);
+      }
+      expect(src, file).not.toContain("const TABS");
     }
-    expect(src).not.toContain("const TABS");
-    // V2-3e-7e moved the four widgets whose ONLY caller was the Mind tab, and
-    // deleted the three files that had nothing else in them. A widget that
-    // stays behind is a second copy of a surface the panel now draws, so the
-    // rule holds both halves: the definition is gone from the feature, and the
-    // files it lived in are gone from the tree.
-    for (const moved of ["LifecycleConfigEditor", "ConfigOverrideBox"]) {
-      expect(src, moved).not.toContain(`export function ${moved}`);
-    }
+    expect(left).toEqual(["LifecyclePanel.tsx"]);
     for (const gone of [
       "MindTab.tsx",
       "MemoryTab.tsx",
@@ -605,6 +647,13 @@ describe("the shell and the surface that renders it", () => {
       // each, so both moved and both are gone.
       "TriggersTab.tsx",
       "comms.tsx",
+      // V2-3e-7g moved the Diagnostics tab and the three files under it: the
+      // capability panel, the one card that file drew, and `shared.tsx` — whose
+      // last four helpers all belonged to this tab.
+      "DiagTab.tsx",
+      "CapabilityPanel.tsx",
+      "capability.tsx",
+      "shared.tsx",
     ]) {
       expect(
         existsSync(`src/features/agents/components/agentdetail/${gone}`),

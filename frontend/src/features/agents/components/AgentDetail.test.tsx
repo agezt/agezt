@@ -66,6 +66,17 @@ function openTab(name: RegExp | string) {
   fireEvent.mouseDown(screen.getByRole("tab", { name }));
 }
 
+/**
+ * Open the Diagnostics tab's folded detail.
+ *
+ * Since V2-3e-7g the health/wake/repair wall is a Radix `Accordion`, and a
+ * closed accordion panel is not mounted at all — so a test that asserts one of
+ * its rows opens the fold first (the legacy `Disclosure` kept them mounted).
+ */
+async function openDiagFold() {
+  fireEvent.click(await screen.findByRole("button", { name: /Health, policy & repair detail/ }));
+}
+
 afterEach(cleanup);
 beforeEach(() => {
   location.hash = "";
@@ -1679,6 +1690,7 @@ describe("AgentDetail capability control", () => {
     );
 
     openTab(/Diagnostics/);
+    await openDiagFold();
     expect((await screen.findAllByText(/doctor guardian-doctor/)).length).toBeGreaterThan(0);
     expect(screen.getByText("Repair operations")).toBeTruthy();
     expect(screen.getAllByText("repair failing").length).toBeGreaterThan(0);
@@ -1708,7 +1720,8 @@ describe("AgentDetail capability control", () => {
     );
 
     openTab(/Diagnostics/);
-    // The Diagnostics tab renders DiagTab's repair center first, then the
+    await openDiagFold();
+    // The Diagnostics tab renders the repair center first, then the
     // AgentRepair workbench stacked below — two "Repair now" entry points.
     const repairButtons = await screen.findAllByRole("button", { name: "Repair now" });
     expect(repairButtons.length).toBe(2);
@@ -1774,7 +1787,9 @@ describe("AgentDetail capability control", () => {
     );
 
     openTab(/Diagnostics/);
+    await openDiagFold();
     const repairButtons = await screen.findAllByRole("button", { name: "Repair now" }) as HTMLButtonElement[];
+    expect(repairButtons.length).toBe(2);
     for (const btn of repairButtons) {
       expect(btn.disabled).toBe(true);
       expect(btn.title).toContain("managed sub-agent; request repair through its parent/owner");
@@ -2367,6 +2382,7 @@ describe("AgentDetail capability control", () => {
     );
 
     openTab(/Diagnostics/);
+    await openDiagFold();
     expect((await screen.findAllByText("managed by lead")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("operator").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("schedule").length).toBeGreaterThanOrEqual(1);
