@@ -1125,6 +1125,60 @@
 > decision. One item 7a filed is still open and belongs to the panel that carries
 > it: a native `<select>` in `MindTab.tsx`. The open IA question is still open.
 
+> **V2-3e-7e has landed — the third of the six panels, and the second debt 7a
+> filed is paid.** The Mind tab moves up to
+> `components/v2/fleet/agent-mind-panel.tsx`, and the native `<select>` that tab
+> drew for the execution-isolation profile is the shared Radix `Select` — so the
+> app layer's native-select count is **5**, not 6.
+>
+> **The panel is one Radix root, and a facet that is not open is not in the DOM.**
+> The inner strip was `TabNav`, a legacy primitive a `components/v2/**` surface
+> may not import, so four facets under one `ViewTabs` root is not a preference —
+> it is the only shape available. The daemon stores "tool defaults" as the empty
+> string and a Radix `Select` cannot carry `""`, so the value travels as
+> `__tool-defaults` and maps back on the way out; the `aria-label` and the four
+> option words are the words the legacy tests query, which is why they still find
+> the control.
+>
+> **Four widgets moved UP as the panel's own, and one was DELETED.**
+> `AgentTaskList`, `ToolPolicyBox`, `LifecycleConfigEditor` and
+> `ConfigOverrideBox` each had this tab as their only caller, so they are the
+> panel's private components now — `MindTaskList`, `MindPolicy`,
+> `LifecycleContract`, `MindOverrides` — unexported and not named after the legacy
+> widgets, because a second name for the same widget is how a third one starts.
+> `agentdetail/tasks.tsx` is deleted with its two. `Row` went the other way: its
+> last caller was `FilesTab`, and after the move nothing called it — `knip` found
+> it.
+>
+> **The three lists are their own files** (`agent-mind-memory.tsx` ·
+> `agent-mind-skills.tsx` · `agent-mind-files.tsx`) over one shared
+> `agent-mind-loadmore.tsx`, which is the opposite rule from the widgets above and
+> for the same reason: a rule with two callers gets a home. `MindLoadMore` keeps
+> the legacy arithmetic and adds the sentence that says how much list is left,
+> which the legacy footer never printed.
+>
+> **The lifecycle contract rides this slice and the intervention does not.**
+> `LifecycleContract` writes the lifecycle fields through the same
+> `/api/agents/edit` the header card writes the model through — no confirmation,
+> no impact refetch — so it is a profile EDIT and not the decision surface 7b kept
+> out. One rule inside it: a persistent mode **with** a cycle budget is sent as
+> `cycle`, because the daemon has no "persistent up to N cycles" and a form that
+> sent the contradiction would be sending a mode the operator did not choose.
+>
+> **The one behaviour change is a fix.** `SkillsTab` coloured a skill's status
+> with the RUN-status rule (`statusVariant` knows `running`, `failed`, `paused` —
+> nothing about skills), so `quarantined` and `active` rendered as the same grey
+> word. The port reads `skillStatusTone` from `lib/skills.ts`, the rule the Skills
+> page already counts its rows with, and maps its name to the V2 tone.
+>
+> 60 mutations over 6 files, asked of the same 14 gates: runs B and C are byte-identical (SHA-256 `E3411FAD5D170931DFBFB244DA2F44431A196737052C13A7012E732A2757CF14`, 17,552 bytes, **0 of 60 lines differing**), and two residue scans found no residue.
+> Lines: 5,620 → 6,749 nonblank over the twenty-one files touched (+1,129, of which production code is **+178**), and the eleven files this slice did not touch are 4,706 → 4,706. Bundle: 155 → 156 files, 2,944,378 → 2,947,644 bytes (+3,266), and a second build reproduces all 156 byte for byte
+>
+> **The next slice is V2-3e-7f — the fourth of the six panels.** Three slots are
+> left (`activity · wiring · diag`) and the order is that slice's own decision.
+> Both debts 7a filed against a panel are paid. The open IA question is still
+> open.
+
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
 Five defects from a security-and-correctness pass sat uncommitted and
