@@ -261,10 +261,11 @@ describe("the AgentDetail shell's tab strip", () => {
     expect(screen.getByText("today's spend")).toBeTruthy();
     expect(screen.queryByTestId("panel")).toBeNull();
     // Every other tab is still the caller's: the shell closed one slot, not six.
-    // V2-3e-7e closed `mind` after it, so the tab that proves the hand-off is
-    // Wiring now, and the Mind tab is the shell's own panel (below).
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Wiring/ }));
-    expect(screen.getByTestId("panel").textContent).toBe("panel:wiring:ops");
+    // V2-3e-7e closed `mind` and V2-3e-7f `wiring` after it, so the tab that
+    // proves the hand-off is Diagnostics now — and the Mind and Wiring tabs are
+    // the shell's own panels (below).
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Diagnostics/ }));
+    expect(screen.getByTestId("panel").textContent).toBe("panel:diag:ops");
   });
 
   it("draws the Mind panel itself, and never asks the caller for that slot", () => {
@@ -281,6 +282,21 @@ describe("the AgentDetail shell's tab strip", () => {
     expect(screen.getByRole("tab", { name: /Memory/ })).toBeTruthy();
     expect(screen.getByRole("tab", { name: /Skills/ })).toBeTruthy();
     expect(screen.getByRole("tab", { name: /Files/ })).toBeTruthy();
+  });
+
+  it("draws the Wiring panel itself, and never asks the caller for that slot", () => {
+    // V2-3e-7f closed this slot. The caller's stub must not answer for `wiring`,
+    // and what IS there is the panel this file imports: the trigger band, the
+    // mailbox wake subjects and the mailbox composer the tab has always had.
+    shell();
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Wiring/ }));
+
+    expect(screen.queryByTestId("panel")).toBeNull();
+    expect(screen.getByText("how this agent is triggered")).toBeTruthy();
+    // The mailbox half is mounted with the tab: with no messages read it says so
+    // rather than drawing an empty list, and with messages it draws the composer.
+    expect(screen.getByText(/reading the mailbox…|message this agent/)).toBeTruthy();
   });
 
   it("hands the Overview panel the fold the shell made, and the lifecycle slot it still borrows", () => {
@@ -532,9 +548,15 @@ describe("the shell and the surface that renders it", () => {
     // `renderPanel`.
     expect(src).not.toContain("agentdetail/MindTab");
     expect(src).not.toContain("<MindTab");
+    // V2-3e-7f closed the wiring slot, and it took BOTH files with it: the
+    // adapter's wiring case drew `TriggersTab` and `CommsTab`, so neither name
+    // survives in the surface that used to fill the slot.
+    expect(src).not.toContain("agentdetail/TriggersTab");
+    expect(src).not.toContain("CommsTab");
     const shell = readFileSync("src/components/v2/fleet/agent-detail.tsx", "utf8");
-    expect(shell).toContain('Exclude<DetailTab, "model" | "overview" | "mind">');
+    expect(shell).toContain('Exclude<DetailTab, "model" | "overview" | "mind" | "wiring">');
     expect(shell).toContain("<AgentMindPanel");
+    expect(shell).toContain("<AgentWiringPanel");
   });
 
   it("imports no feature, so R2 holds without an allowance", () => {
@@ -548,6 +570,9 @@ describe("the shell and the surface that renders it", () => {
       "src/components/v2/fleet/agent-mind-skills.tsx",
       "src/components/v2/fleet/agent-mind-files.tsx",
       "src/components/v2/fleet/agent-mind-loadmore.tsx",
+      "src/components/v2/fleet/agent-wiring-panel.tsx",
+      "src/components/v2/fleet/agent-wiring-comms.tsx",
+      "src/components/v2/fleet/agent-wiring-probes.tsx",
       "src/components/ui/v2/trigger-chip.tsx",
     ]) {
       const src = readFileSync(file, "utf8");
@@ -575,6 +600,11 @@ describe("the shell and the surface that renders it", () => {
       "SkillsTab.tsx",
       "FilesTab.tsx",
       "tasks.tsx",
+      // V2-3e-7f moved the Wiring tab the same way, and it had TWO files: the
+      // triggers and the mailbox were drawn by separate files with one caller
+      // each, so both moved and both are gone.
+      "TriggersTab.tsx",
+      "comms.tsx",
     ]) {
       expect(
         existsSync(`src/features/agents/components/agentdetail/${gone}`),

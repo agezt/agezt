@@ -440,10 +440,10 @@ describe("one implementation, two shells", () => {
     )
       .map(rel)
       .sort();
-    expect(importers, "the card, the Wiring tab and the Overview panel draw the SAME chip").toEqual([
+    expect(importers, "the card, the Wiring panel and the Overview panel draw the SAME chip").toEqual([
       "components/v2/fleet/agent-overview-panel.tsx",
+      "components/v2/fleet/agent-wiring-panel.tsx",
       "features/agents/components/Fleet.tsx",
-      "features/agents/components/agentdetail/TriggersTab.tsx",
     ]);
   });
 });
