@@ -1207,13 +1207,44 @@
 > Lines: production 1,768 → 1,894 nonblank (**+126**) and tests 1,256 → 1,833 (**+577**) over the eleven files touched; the eleven files this slice did not touch are 3,760 → 3,760, and the 22-file total is 6,784 → 7,487 (+703).
 > Bundle: 156 → 156 files, 2,947,644 → 2,949,821 bytes (+2,177), two prefixes changed (`AgentDetail.js` +1,924 and `index.css` +253), and a second build reproduces all 156 byte for byte.
 >
-> **The next slice is V2-3e-7g — the fifth of the six panels.** Two slots are
-> left (`activity · diag`) and the order is that slice's own decision. `activity`
-> shares the Roster surface's live feed, so its slice must decide whether the
-> feed moves or is borrowed; `diag` is `DiagTab.tsx` (564) plus
-> `CapabilityPanel.tsx` (603) and the `AgentRepair` panel already in
-> `components/`, and it holds the last `Stat` caller, so it can retire
-> `agentdetail/shared.tsx` entirely. The open IA question is still open.
+> **V2-3e-7g has landed — the fifth of the six panels.** The Diagnostics tab
+> moves up as `components/v2/fleet/agent-diag-panel.tsx` +
+> `agent-diag-capability.tsx`; `agentdetail/DiagTab.tsx` (564),
+> `CapabilityPanel.tsx` (603), `capability.tsx` (25) and `shared.tsx` (159) are
+> deleted; `OpenPanelTab` has one slot left (`activity`).
+>
+> **One tab, four files, one slice.** `CapabilityPanel.tsx` had one caller — the
+> Diagnostics tab — so it rides along as the panel's own file, and
+> `capability.tsx` (one card) folds into it as a private component. `shared.tsx`'s
+> last four helpers all belonged to this tab, so the file is retired and the
+> helpers are re-drawn on the V2 primitives: the option picker is the Radix
+> `ToggleGroup`, the two toggles are the Radix `Switch`, and `Stat` the shared
+> `StatTile`.
+>
+> **`AgentRepair` did not move.** The incident page renders the same workbench,
+> so it keeps its shared home in `components/AgentRepair.tsx` and the V2 panel
+> imports it from there — the adapter loses its import.
+>
+> **The three folds are real accordions.** A closed fold is not in the DOM any
+> more (the legacy `Disclosure` kept its children mounted), so the fold's
+> controls exist in the accessibility tree only once it is open — the rule the
+> Mind tab took in 7e. The adapter's tests open the fold before they assert its
+> rows.
+>
+> **The wire did not move.** `/api/agents/repair`, `/api/agents/capabilities`,
+> `/api/configcenter/access`, the four presets, every payload and every toast are
+> the legacy ones verbatim.
+>
+> 116 mutations over 3 files, asked of the same 7 gates: runs B and C are byte-identical (SHA-256 `C89072FC7F0291D3597A16C482E568CC9D6BA2B72E542757DA244D70E4BBF265`, 45,362 bytes, **0 of 116 lines differing**), and two residue scans found no residue.
+> Lines: production 2,188 → 2,193 nonblank (**+5**) and tests 3,267 → 4,742 (**+1,475**) over the twelve files touched; the eleven files this slice did not touch are 3,482 → 3,482, and the 23-file total is 8,937 → 10,417 (+1,480).
+> Bundle: 156 → 156 files, 2,949,821 → 2,947,098 bytes (−2,723), three prefixes changed (`AgentDetail.js` −1,464, `index.css` −1,252 and `index.js` −7), and a second build reproduces all 156 byte for byte.
+>
+> **The next slice is V2-3e-7h — the sixth and LAST panel.** One slot is left:
+> `activity`, `AgentActivity.tsx` (602 nonblank), which shares the Roster
+> surface's live feed — its slice must decide whether the feed moves or is
+> borrowed. After 7h `agentdetail/` has no tab left, the adapter is a mount point
+> rather than a surface, and `OpenPanelTab` has no member. The open IA question
+> is still open.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
