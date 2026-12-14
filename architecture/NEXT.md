@@ -1075,6 +1075,56 @@
 > `Overview.tsx` and a native `<select>` in `MindTab.tsx`. The open IA question is
 > still open.
 
+> **V2-3e-7d has landed — the second of the six panels, and the debt 7a filed is
+> paid.** The Overview tab moves up to
+> `components/v2/fleet/agent-overview-panel.tsx` and stops being the one place a
+> `role="button"` span sat inside a `<button>` — twice. `ds.v2.test.ts` could not
+> see it because its interactive-role rule named `menu|listbox|switch|combobox`;
+> it names `button` now, and it can, because the tree has no such span left.
+>
+> **The debt is paid by SIBLINGS, not by re-labelling.** Turning the span into a
+> `<button>` keeps the nesting, and a `<button>` inside a `<button>` is HTML the
+> browser reshapes while jsdom renders it happily. So `AttentionStrip` and
+> `HeadlineStrip` are containers with sibling buttons, and Space/Enter are the
+> browser's job instead of an `onKeyDown` re-implementation.
+>
+> **Two exports are DELETED rather than moved.** `BudgetBar` and
+> `OperationalTaskList` each had this panel as their only caller: the rule
+> followed the caller up (`BudgetMeter`), and the widget belongs to its caller
+> (`TaskQueue`). `TaskGroup`'s `compact` prop went with it. `TriggerChip` went the
+> other way — three surfaces draw the seven modes — and moves WHOLE with
+> `TRIGGER_ICON` to `components/ui/v2/trigger-chip.tsx`, where `ds.v2.test.ts`
+> holds it to one file and exactly three importers.
+>
+> **The one behaviour change is a fix.** `taskGroupSummary` trimmed the status and
+> `taskStatusTone` did not, so a task stored as `" blocked "` was COUNTED as
+> blocked and PAINTED as a plain todo. Both fold through one private
+> `taskStatusWord` now, and the tone is a NAME (`neutral|accent|good|bad`) rather
+> than a legacy class string, so the V2 queue and the legacy mind board each speak
+> their own vocabulary. The rule lives in `lib/agentdetailtasks.ts`, held to one
+> home by `agentdetailrules.test.ts`.
+>
+> **The last fold is BORROWED, not moved.** `Advanced → Lifecycle intervention` is
+> `AgentDetailPanelSlots.lifecycle` — a `ReactNode` the caller builds from the same
+> `ctx` the panels are handed, because a decision surface and a destructive surface
+> (474 nonblank, its own `/api/agents/impact` refetch and its own confirmations) do
+> not ride the same slice. A thunk on the context was rejected: `ctx` would have
+> had to reference itself. The slice that moves the form deletes the slot, and a
+> slot nobody fills is a compile error.
+>
+> 56 mutations over 6 files, asked of the same 14 gates: runs B and C are
+> byte-identical (SHA-256
+> `EA2EFA5A2687ABC125C0D560761795610D855961DAE494246E779CD45011B6C2`, 20,202
+> bytes, **0 of 56 lines differing**), and three residue scans found no residue.
+> Lines: 6,450 → 7,319 nonblank over the thirty-four files measured (+869, of
+> which production code is **+266**). Bundle: 155 → 155 files, 2,944,049 →
+> 2,944,378 bytes (+329), and a second build reproduces all 155 byte for byte.
+>
+> **The next slice is V2-3e-7e — the third of the six panels.** Four slots are
+> left (`activity · wiring · mind · diag`) and the order is that slice's own
+> decision. One item 7a filed is still open and belongs to the panel that carries
+> it: a native `<select>` in `MindTab.tsx`. The open IA question is still open.
+
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
 Five defects from a security-and-correctness pass sat uncommitted and
