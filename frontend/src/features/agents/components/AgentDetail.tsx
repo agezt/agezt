@@ -11,10 +11,8 @@ import { type AgentProfile } from "@/features/agents/components/Roster";
 import { type RunLite } from "@/lib/agentdetail";
 import { EMPTY_BOARD_MESSAGES } from "@/lib/agentdetailshared";
 import { type ApiOrder, type ApiSchedule, type FleetState, type FleetTrigger } from "@/lib/fleet";
-import { CommsTab } from "@/features/agents/components/agentdetail/comms";
 import { DiagTab } from "@/features/agents/components/agentdetail/DiagTab";
 import { LifecycleInterventionPanel } from "@/features/agents/components/agentdetail/LifecyclePanel";
-import { TriggersTab } from "@/features/agents/components/agentdetail/TriggersTab";
 
 // AgentDetail (M953) — the per-agent Command Center: one screen that answers
 // "what is this agent, how is it triggered, what has it done, what does it know,
@@ -127,36 +125,6 @@ function renderPanel(tab: OpenPanelTab, c: AgentDetailPanelContext): ReactNode {
           initialOpenRun={c.activityFocusRun}
           initialTab="activity"
         />
-      );
-
-    case "wiring":
-      return (
-        <div className="space-y-3">
-          <TriggersTab
-            slug={c.slug}
-            profile={c.profile}
-            wakeAccess={c.wakeAccess}
-            orders={c.myOrders}
-            schedules={c.mySchedules}
-            triggers={c.triggers}
-            busy={c.busy}
-            onAction={c.action}
-            onCreateMailboxWake={c.createMailboxWake}
-            onManage={c.onManage}
-          />
-          <CommsTab
-            slug={c.slug}
-            messages={c.myComms}
-            escalations={c.escalations}
-            wokeMessages={c.profile.status?.mailbox_wakes}
-            onFocusRun={(correlationId) => {
-              c.setActivityFocusRun(correlationId);
-              c.setTab("activity");
-            }}
-            onManage={c.onManage}
-            onChanged={c.refreshed}
-          />
-        </div>
       );
 
     case "diag":

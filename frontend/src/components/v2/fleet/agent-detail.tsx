@@ -74,6 +74,7 @@ import { useAgentDetail, type AgentDetailData } from "./use-agent-detail";
 import { AgentMindPanel } from "./agent-mind-panel";
 import { AgentModelPanel } from "./agent-model-panel";
 import { AgentOverviewPanel } from "./agent-overview-panel";
+import { AgentWiringPanel } from "./agent-wiring-panel";
 
 /**
  * The six grouped tabs, in order.
@@ -230,14 +231,14 @@ type AgentDetailPanelSlots = {
  * panel that has moved cannot be drawn twice, and a slot nobody fills is a
  * compile error rather than an empty tab.
  */
-export type OpenPanelTab = Exclude<DetailTab, "model" | "overview" | "mind">;
+export type OpenPanelTab = Exclude<DetailTab, "model" | "overview" | "mind" | "wiring">;
 
 /**
  * The panels that have moved into the V2 layer, by tab.
  *
- * V2-3e-7c closed the `model` slot, V2-3e-7d `overview` and V2-3e-7e `mind`.
- * The three that are left arrive one per slice (7f … 7h), and the adapter goes
- * when the last one does.
+ * V2-3e-7c closed the `model` slot, V2-3e-7d `overview`, V2-3e-7e `mind` and
+ * V2-3e-7f `wiring`. The two that are left arrive one per slice (7g, 7h), and the
+ * adapter goes when the last one does.
  */
 const MOVED_PANELS: Partial<
   Record<DetailTab, (ctx: AgentDetailPanelContext, slots: AgentDetailPanelSlots) => ReactNode>
@@ -278,6 +279,28 @@ const MOVED_PANELS: Partial<
       onAction={c.action}
       onChanged={c.refreshed}
       onManage={c.onManage}
+    />
+  ),
+  wiring: (c) => (
+    <AgentWiringPanel
+      slug={c.slug}
+      profile={c.profile}
+      wakeAccess={c.wakeAccess}
+      orders={c.myOrders}
+      schedules={c.mySchedules}
+      triggers={c.triggers}
+      messages={c.myComms}
+      escalations={c.escalations}
+      wokeMessages={c.profile.status?.mailbox_wakes}
+      busy={c.busy}
+      onAction={c.action}
+      onCreateMailboxWake={c.createMailboxWake}
+      onManage={c.onManage}
+      onFocusRun={(id) => {
+        c.setActivityFocusRun(id);
+        c.setTab("activity");
+      }}
+      onChanged={c.refreshed}
     />
   ),
 };
