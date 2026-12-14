@@ -23,7 +23,7 @@
 // selection state and the keyboard.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import type { ReactNode } from "react";
 // The live nudge delivers the app's OWN event shape — `AgentEvent`, the
 // browser's view of the daemon's journal row, whose members are already taken
@@ -261,8 +261,26 @@ describe("the AgentDetail shell's tab strip", () => {
     expect(screen.getByText("today's spend")).toBeTruthy();
     expect(screen.queryByTestId("panel")).toBeNull();
     // Every other tab is still the caller's: the shell closed one slot, not six.
+    // V2-3e-7e closed `mind` after it, so the tab that proves the hand-off is
+    // Wiring now, and the Mind tab is the shell's own panel (below).
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Wiring/ }));
+    expect(screen.getByTestId("panel").textContent).toBe("panel:wiring:ops");
+  });
+
+  it("draws the Mind panel itself, and never asks the caller for that slot", () => {
+    // V2-3e-7e closed this slot. The caller's stub must not answer for `mind`,
+    // and what IS there is the panel this file imports: the soul, the durable
+    // tasklist and the four facets the tab has always had.
+    shell();
+
     fireEvent.mouseDown(screen.getByRole("tab", { name: /Mind/ }));
-    expect(screen.getByTestId("panel").textContent).toBe("panel:mind:ops");
+
+    expect(screen.queryByTestId("panel")).toBeNull();
+    expect(screen.getByLabelText("Mind facets")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Soul/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Memory/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Skills/ })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Files/ })).toBeTruthy();
   });
 
   it("hands the Overview panel the fold the shell made, and the lifecycle slot it still borrows", () => {
@@ -508,6 +526,15 @@ describe("the shell and the surface that renders it", () => {
     expect(src).not.toContain("agentdetail/Overview");
     expect(src).toContain("renderLifecycle");
     expect(src).toContain("<LifecycleInterventionPanel");
+    // V2-3e-7e closed the mind slot the same way, and it took the whole tab
+    // with it: the adapter draws no mind case, so the union is what proves the
+    // tab cannot come back — a `DetailTab` the shell draws cannot be handed to
+    // `renderPanel`.
+    expect(src).not.toContain("agentdetail/MindTab");
+    expect(src).not.toContain("<MindTab");
+    const shell = readFileSync("src/components/v2/fleet/agent-detail.tsx", "utf8");
+    expect(shell).toContain('Exclude<DetailTab, "model" | "overview" | "mind">');
+    expect(shell).toContain("<AgentMindPanel");
   });
 
   it("imports no feature, so R2 holds without an allowance", () => {
@@ -516,6 +543,11 @@ describe("the shell and the surface that renders it", () => {
       "src/components/v2/fleet/use-agent-detail.ts",
       "src/components/v2/fleet/agent-model-panel.tsx",
       "src/components/v2/fleet/agent-overview-panel.tsx",
+      "src/components/v2/fleet/agent-mind-panel.tsx",
+      "src/components/v2/fleet/agent-mind-memory.tsx",
+      "src/components/v2/fleet/agent-mind-skills.tsx",
+      "src/components/v2/fleet/agent-mind-files.tsx",
+      "src/components/v2/fleet/agent-mind-loadmore.tsx",
       "src/components/ui/v2/trigger-chip.tsx",
     ]) {
       const src = readFileSync(file, "utf8");
@@ -529,6 +561,26 @@ describe("the shell and the surface that renders it", () => {
       expect(src, moved).not.toContain(`export function ${moved}`);
     }
     expect(src).not.toContain("const TABS");
+    // V2-3e-7e moved the four widgets whose ONLY caller was the Mind tab, and
+    // deleted the three files that had nothing else in them. A widget that
+    // stays behind is a second copy of a surface the panel now draws, so the
+    // rule holds both halves: the definition is gone from the feature, and the
+    // files it lived in are gone from the tree.
+    for (const moved of ["LifecycleConfigEditor", "ConfigOverrideBox"]) {
+      expect(src, moved).not.toContain(`export function ${moved}`);
+    }
+    for (const gone of [
+      "MindTab.tsx",
+      "MemoryTab.tsx",
+      "SkillsTab.tsx",
+      "FilesTab.tsx",
+      "tasks.tsx",
+    ]) {
+      expect(
+        existsSync(`src/features/agents/components/agentdetail/${gone}`),
+        `${gone} came back`,
+      ).toBe(false);
+    }
   });
 });
 

@@ -14,7 +14,6 @@ import { type ApiOrder, type ApiSchedule, type FleetState, type FleetTrigger } f
 import { CommsTab } from "@/features/agents/components/agentdetail/comms";
 import { DiagTab } from "@/features/agents/components/agentdetail/DiagTab";
 import { LifecycleInterventionPanel } from "@/features/agents/components/agentdetail/LifecyclePanel";
-import { MindTab } from "@/features/agents/components/agentdetail/MindTab";
 import { TriggersTab } from "@/features/agents/components/agentdetail/TriggersTab";
 
 // AgentDetail (M953) — the per-agent Command Center: one screen that answers
@@ -115,9 +114,9 @@ function renderLifecycle(c: AgentDetailPanelContext): ReactNode {
  * reading its own feed — that is what keeps a tab badge and the list under it
  * the same answer. The panel props are the ones the surface always passed.
  *
- * The tab is `OpenPanelTab`: the shell draws `model` itself since V2-3e-7c and
- * `overview` since V2-3e-7d, so neither case is a slot any more and the type
- * says so rather than a comment in this switch.
+ * The tab is `OpenPanelTab`: the shell draws `model` itself since V2-3e-7c,
+ * `overview` since V2-3e-7d and `mind` since V2-3e-7e, so none of the three is
+ * a slot any more and the type says so rather than a comment in this switch.
  */
 function renderPanel(tab: OpenPanelTab, c: AgentDetailPanelContext): ReactNode {
   switch (tab) {
@@ -158,25 +157,6 @@ function renderPanel(tab: OpenPanelTab, c: AgentDetailPanelContext): ReactNode {
             onChanged={c.refreshed}
           />
         </div>
-      );
-
-    case "mind":
-      return (
-        <MindTab
-          slug={c.slug}
-          profile={c.profile}
-          overrides={c.overrides}
-          memory={c.myMemory}
-          skills={c.mySkills}
-          busy={c.busy}
-          taskBusy={c.taskBusy}
-          onSaveExecProfile={c.saveExecProfile}
-          onMutateTask={c.mutateTask}
-          onAddTask={c.addTask}
-          onAction={c.action}
-          onChanged={c.refreshed}
-          onManage={c.onManage}
-        />
       );
 
     case "diag":

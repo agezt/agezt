@@ -9,6 +9,9 @@
 // prints facts that way, so a copy per panel would be six copies of the same
 // rule about when a fact is worth printing.
 //
+// The original left the feature in V2-3e-7e: the Mind tab was its last caller,
+// and the file it lived in now holds only what `DiagTab` still imports.
+//
 // THE RULE THE ROW CARRIES
 //
 // An empty value is not printed: `null`, `undefined` and `""` all mean "the
