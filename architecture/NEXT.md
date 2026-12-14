@@ -1174,10 +1174,46 @@
 > 60 mutations over 6 files, asked of the same 14 gates: runs B and C are byte-identical (SHA-256 `E3411FAD5D170931DFBFB244DA2F44431A196737052C13A7012E732A2757CF14`, 17,552 bytes, **0 of 60 lines differing**), and two residue scans found no residue.
 > Lines: 5,620 → 6,749 nonblank over the twenty-one files touched (+1,129, of which production code is **+178**), and the eleven files this slice did not touch are 4,706 → 4,706. Bundle: 155 → 156 files, 2,944,378 → 2,947,644 bytes (+3,266), and a second build reproduces all 156 byte for byte
 >
-> **The next slice is V2-3e-7f — the fourth of the six panels.** Three slots are
-> left (`activity · wiring · diag`) and the order is that slice's own decision.
-> Both debts 7a filed against a panel are paid. The open IA question is still
-> open.
+> **V2-3e-7f has landed — the fourth of the six panels, and it took TWO files
+> with it.** The Wiring tab moves up as
+> `components/v2/fleet/agent-wiring-panel.tsx` + `-comms.tsx` + `-probes.tsx`;
+> `agentdetail/TriggersTab.tsx` (461 nonblank) and `agentdetail/comms.tsx` (462)
+> are deleted; `OpenPanelTab` has two slots left (`activity · diag`).
+>
+> **One tab, two files, one slice.** They were separate files because they grew
+> separately, not because they were separate surfaces: the strip has always drawn
+> ONE `Wiring` tab for both, and its badge already summed the three folds
+> (`orders + schedules + comms`). Each had exactly one caller — the adapter — so
+> neither could stay behind without keeping a legacy-primitive importer alive in
+> the feature.
+>
+> **The panel reads nothing.** `myOrders`, `mySchedules`, `triggers`,
+> `wakeAccess`, `myComms` and `escalations` all arrive folded from the shell
+> (7b), so the badge above a list and the list under it are one answer. Its own
+> two reads are probes fired by a row, and they live in one file because the rule
+> has two callers.
+>
+> **A failed forecast is not an error.** The two probes have deliberately
+> different third states: a failed history read is an `ErrorState`, while a dry
+> run that could not compute says "no upcoming runs" — the row already says the
+> binding is armed, and a healthy binding must not turn red because a forecast
+> failed.
+>
+> **The wire did not move.** `from` / `to` / `topic` / `text` / `reply_to` / `id` /
+> `by` / `enabled`, the `aria-label`s and both confirmations are the legacy
+> strings verbatim, and the tests assert the payload rather than the pixels.
+>
+> 69 mutations over 4 files, asked of the same 15 gates: runs B and C are byte-identical (SHA-256 `F1A6F887FD845D07CDBF6FEF720420F0AC2288184F0839538D37957372048880`, 19,146 bytes, **0 of 69 lines differing**), and two residue scans found no residue.
+> Lines: production 1,768 → 1,894 nonblank (**+126**) and tests 1,256 → 1,833 (**+577**) over the eleven files touched; the eleven files this slice did not touch are 3,760 → 3,760, and the 22-file total is 6,784 → 7,487 (+703).
+> Bundle: 156 → 156 files, 2,947,644 → 2,949,821 bytes (+2,177), two prefixes changed (`AgentDetail.js` +1,924 and `index.css` +253), and a second build reproduces all 156 byte for byte.
+>
+> **The next slice is V2-3e-7g — the fifth of the six panels.** Two slots are
+> left (`activity · diag`) and the order is that slice's own decision. `activity`
+> shares the Roster surface's live feed, so its slice must decide whether the
+> feed moves or is borrowed; `diag` is `DiagTab.tsx` (564) plus
+> `CapabilityPanel.tsx` (603) and the `AgentRepair` panel already in
+> `components/`, and it holds the last `Stat` caller, so it can retire
+> `agentdetail/shared.tsx` entirely. The open IA question is still open.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
