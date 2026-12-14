@@ -1,8 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Activity as ActivityIcon, Coins, Bot, Wrench, Skull, Archive, Repeat } from "lucide-react";
+import { Activity as ActivityIcon, Bot, Wrench, Skull, Archive, Repeat } from "lucide-react";
 import { postJSON } from "@/app/api";
 import { cn } from "@/app/utils";
-import { money } from "@/app/format";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useUI } from "@/components/ui/feedback";
@@ -341,44 +340,9 @@ export function Stat({
   );
 }
 
-// BudgetBar shows spend against a ceiling (microcents). No ceiling → just the
-// amount. Over budget → the bar goes red.
-export function BudgetBar({
-  label,
-  spentMc,
-  capMc,
-}: {
-  label: string;
-  spentMc: number;
-  capMc?: number;
-}) {
-  const pct = capMc && capMc > 0 ? Math.min(100, (spentMc / capMc) * 100) : 0;
-  const over = capMc != null && capMc > 0 && spentMc > capMc;
-  return (
-    <div className="rounded-xl border border-border/50 bg-panel/30 p-3 shadow-sm">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-normal text-muted">
-          <Coins className="size-3.5" /> {label}
-        </span>
-        <span className={cn(
-          "font-mono text-xs font-medium",
-          over ? "text-bad" : "text-foreground/80"
-        )}>
-          {money(spentMc)}
-          {capMc && capMc > 0 ? ` / ${money(capMc)}` : " uncapped"}
-        </span>
-      </div>
-      {capMc != null && capMc > 0 && (
-        <div className="h-2 overflow-hidden rounded-full bg-panel">
-          <div
-            className={cn(
-              "h-full rounded-full transition-all duration-500",
-              over ? "bg-gradient-to-r from-bad to-warn" : "bg-gradient-to-r from-accent to-good"
-            )}
-            style={{ width: `${Math.max(2, pct)}%` }}
-          />
-        </div>
-      )}
-    </div>
-  );
-}
+// `BudgetBar` used to live here: two provable corrections ago it was the only
+// spend-against-ceiling meter on the surface. V2-3e-7d moved the Overview panel
+// (its only caller) up into `components/v2/fleet/`, and the rule went with the
+// panel — written once, in the V2 vocabulary, on the V2 tokens. A second copy
+// left behind here would be a second answer to "is this agent over budget", and
+// `src/agentdetailrules.test.ts` holds the counting rules to one home.

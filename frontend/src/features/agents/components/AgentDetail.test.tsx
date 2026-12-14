@@ -2401,6 +2401,12 @@ describe("AgentDetail tasklist controls", () => {
     expect(screen.getByText("1 todo · 1 doing · 1 blocked")).toBeTruthy();
     expect(screen.getByText("1 done")).toBeTruthy();
     expect(screen.getByText("fix deploy")).toBeTruthy();
+    // The tone comes from the shared rule (`lib/agentdetailtasks.ts`, V2-3e-7d)
+    // and is drawn here in the legacy vocabulary: `blocked` is the row an
+    // operator is looking for. A board that painted every status alike would
+    // still print the same four words.
+    const blockedRow = screen.getByText("fix deploy").closest("li")!;
+    expect(within(blockedRow).getByText("blocked").className).toContain("text-bad");
   });
 
   it("adds a new cycle task from the mind tab", async () => {

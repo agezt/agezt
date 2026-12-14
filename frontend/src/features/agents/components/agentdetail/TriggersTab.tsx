@@ -8,7 +8,7 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty";
 import { ErrorText } from "@/components/JsonView";
 import { type ConfirmOptions } from "@/components/ui/feedback";
-import { TriggerChip } from "@/features/agents/components/Fleet";
+import { TriggerChip } from "@/components/ui/v2/trigger-chip";
 import { openAgent } from "@/lib/agentnav";
 import { type AgentProfile } from "@/features/agents/components/Roster";
 import { type FleetTrigger, type ApiOrder, type ApiSchedule } from "@/lib/fleet";

@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import { AgentActivity } from "@/features/agents/components/AgentActivity";
 import { AgentRepair } from "@/components/AgentRepair";
+import { Advanced } from "@/components/ui/disclosure";
 import {
   AgentDetailShellV2,
   type AgentDetailPanelContext,
@@ -12,8 +13,8 @@ import { EMPTY_BOARD_MESSAGES } from "@/lib/agentdetailshared";
 import { type ApiOrder, type ApiSchedule, type FleetState, type FleetTrigger } from "@/lib/fleet";
 import { CommsTab } from "@/features/agents/components/agentdetail/comms";
 import { DiagTab } from "@/features/agents/components/agentdetail/DiagTab";
+import { LifecycleInterventionPanel } from "@/features/agents/components/agentdetail/LifecyclePanel";
 import { MindTab } from "@/features/agents/components/agentdetail/MindTab";
-import { Overview } from "@/features/agents/components/agentdetail/Overview";
 import { TriggersTab } from "@/features/agents/components/agentdetail/TriggersTab";
 
 // AgentDetail (M953) — the per-agent Command Center: one screen that answers
@@ -76,7 +77,34 @@ export function AgentDetail({
       onLive={onLive}
       onChanged={onChanged}
       renderPanel={renderPanel}
+      renderLifecycle={renderLifecycle}
     />
+  );
+}
+
+/**
+ * The lifecycle fold the Overview panel still borrows.
+ *
+ * The panel moved up in V2-3e-7d; the destructive form inside it did not. It is
+ * still the same `Advanced` disclosure wrapping the same
+ * `LifecycleInterventionPanel`, built from the same fold, so the panel's last
+ * section is byte-identical to the one this file drew before the move — and the
+ * slice that moves the form (and its confirmations) takes this function away.
+ */
+function renderLifecycle(c: AgentDetailPanelContext): ReactNode {
+  return (
+    <Advanced label="Lifecycle intervention">
+      <LifecycleInterventionPanel
+        slug={c.slug}
+        profile={c.profile}
+        schedules={c.mySchedules}
+        memory={c.myMemory}
+        skills={c.mySkills}
+        mailboxMessages={c.myComms || EMPTY_BOARD_MESSAGES}
+        busy={c.busy}
+        onChanged={c.refreshed}
+      />
+    </Advanced>
   );
 }
 
@@ -87,37 +115,12 @@ export function AgentDetail({
  * reading its own feed — that is what keeps a tab badge and the list under it
  * the same answer. The panel props are the ones the surface always passed.
  *
- * The tab is `OpenPanelTab`: the shell draws `model` itself since V2-3e-7c, so
- * that case is not a slot any more and the type says so rather than a comment
- * in this switch.
+ * The tab is `OpenPanelTab`: the shell draws `model` itself since V2-3e-7c and
+ * `overview` since V2-3e-7d, so neither case is a slot any more and the type
+ * says so rather than a comment in this switch.
  */
 function renderPanel(tab: OpenPanelTab, c: AgentDetailPanelContext): ReactNode {
   switch (tab) {
-    case "overview":
-      return (
-        <Overview
-          slug={c.slug}
-          profile={c.profile}
-          triggers={c.triggers}
-          fail={c.fail}
-          health={c.health}
-          repair={c.repair}
-          repairStatus={c.repairStatus}
-          escalation={c.escalation}
-          escalationTasks={c.activeEscalationTasks}
-          todaySpentMc={c.todaySpentMc}
-          memory={c.myMemory}
-          skills={c.mySkills}
-          schedules={c.mySchedules}
-          mailboxMessages={c.myComms || EMPTY_BOARD_MESSAGES}
-          busy={c.busy}
-          onLifecycleChanged={c.refreshed}
-          onManage={c.onManage}
-          onView={c.setTab}
-          onFocusRun={c.setActivityFocusRun}
-        />
-      );
-
     case "activity":
       return (
         <AgentActivity
