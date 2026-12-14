@@ -82,6 +82,13 @@ const ONE_HOME: Record<string, string> = {
   // The two rules the whole surface writes through.
   editableAgentProfile: "lib/agentdetailshared.ts",
   tabCount: "lib/agentdetailshared.ts",
+  // V2-3e-7d moved the task-list rules out of
+  // `features/agents/components/agentdetail/tasks.tsx`: the V2 Overview panel
+  // prints the same summary line and the same status tones, and R2 forbids
+  // `components/` from importing a feature. A tone is a NAME now, not a class
+  // string, and each layer maps it to its own vocabulary beside its own markup.
+  taskGroupSummary: "lib/agentdetailtasks.ts",
+  taskStatusTone: "lib/agentdetailtasks.ts",
 };
 
 /** The file the rules moved out of. */

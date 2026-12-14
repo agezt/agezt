@@ -158,8 +158,25 @@ function buttonsPanel(buttons: Array<[string, (c: AgentDetailPanelContext) => vo
   );
 }
 
+/**
+ * A tab the CALLER still owns.
+ *
+ * V2-3e-7c closed the `model` slot and V2-3e-7d closed `overview`, so the tab
+ * the shell opens first draws one of its OWN panels now. A test that supplied a
+ * slot panel is reading the caller's answer, not the shell's work, so it steps
+ * onto one of the four tabs the adapter still fills — Activity, the cheapest one
+ * click away and never the tab under test.
+ */
+function openSlotTab() {
+  fireEvent.mouseDown(
+    within(screen.getByRole("tablist", { name: "ops detail sections" })).getByRole("tab", {
+      name: /Activity/,
+    }),
+  );
+}
+
 function shell(props: Partial<React.ComponentProps<typeof AgentDetailShellV2>> = {}) {
-  return render(
+  const view = render(
     <AgentDetailShellV2
       slug="ops"
       profile={PROFILE}
@@ -174,6 +191,8 @@ function shell(props: Partial<React.ComponentProps<typeof AgentDetailShellV2>> =
       {...props}
     />,
   );
+  if (props.renderPanel) openSlotTab();
+  return view;
 }
 
 describe("the AgentDetail shell's tab strip", () => {
@@ -219,12 +238,49 @@ describe("the AgentDetail shell's tab strip", () => {
   it("draws only the open panel — the other five are not in the DOM", () => {
     shell();
 
-    expect(screen.getAllByTestId("panel")).toHaveLength(1);
-    expect(screen.getByTestId("panel").textContent).toBe("panel:overview:ops");
+    // The shell draws `overview` itself since V2-3e-7d, so its first tab is a
+    // panel and not a slot — the caller's stub answers the four it still owns.
+    expect(screen.queryByTestId("panel")).toBeNull();
+    expect(screen.getByText("How does this run?")).toBeTruthy();
 
     fireEvent.mouseDown(screen.getByRole("tab", { name: /Diagnostics/ }));
     expect(screen.getAllByTestId("panel")).toHaveLength(1);
     expect(screen.getByTestId("panel").textContent).toBe("panel:diag:ops");
+    // And the Overview panel went with the tab that owned it.
+    expect(screen.queryByText("How does this run?")).toBeNull();
+  });
+
+  it("draws the Overview panel itself, and never asks the caller for that slot", () => {
+    // V2-3e-7d closed this slot. The caller's panel must not be in the DOM for
+    // it, and the panel that IS there comes from this file's own import — a
+    // shell that still asked the caller would draw the legacy panel twice.
+    shell();
+
+    expect(screen.getByText("How does this run?")).toBeTruthy();
+    expect(screen.getByText("identity")).toBeTruthy();
+    expect(screen.getByText("today's spend")).toBeTruthy();
+    expect(screen.queryByTestId("panel")).toBeNull();
+    // Every other tab is still the caller's: the shell closed one slot, not six.
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Mind/ }));
+    expect(screen.getByTestId("panel").textContent).toBe("panel:mind:ops");
+  });
+
+  it("hands the Overview panel the fold the shell made, and the lifecycle slot it still borrows", () => {
+    const renderLifecycle = vi.fn(() => <p data-testid="lifecycle">folding</p>);
+    shell({
+      renderLifecycle,
+      profile: { ...PROFILE, max_daily_mc: 2_000_000_000 },
+      triggers: [{ mode: "cron", label: "0 3 * * *" } as never],
+    });
+
+    // The panel is handed the SHELL's fold, not a read of its own: the ceiling
+    // the header drew and the ceiling the budget row draws are one number.
+    expect(renderLifecycle).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("0 3 * * *")).toBeTruthy();
+    // And the fold the caller drew is inside the Overview tab, where it was.
+    expect(screen.getByTestId("lifecycle")).toBeTruthy();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Model/ }));
+    expect(screen.queryByTestId("lifecycle")).toBeNull();
   });
 
   it("draws the Model panel itself, and never asks the caller for that slot", () => {
@@ -446,6 +502,12 @@ describe("the shell and the surface that renders it", () => {
     // to draw is gone from the tree.
     expect(src).toContain("OpenPanelTab");
     expect(src).not.toContain("ModelTab");
+    // V2-3e-7d closed the overview slot the same way, and the ONE thing the
+    // adapter still draws for that tab is the lifecycle fold — a destructive
+    // form whose own slice has not come.
+    expect(src).not.toContain("agentdetail/Overview");
+    expect(src).toContain("renderLifecycle");
+    expect(src).toContain("<LifecycleInterventionPanel");
   });
 
   it("imports no feature, so R2 holds without an allowance", () => {
@@ -453,6 +515,8 @@ describe("the shell and the surface that renders it", () => {
       "src/components/v2/fleet/agent-detail.tsx",
       "src/components/v2/fleet/use-agent-detail.ts",
       "src/components/v2/fleet/agent-model-panel.tsx",
+      "src/components/v2/fleet/agent-overview-panel.tsx",
+      "src/components/ui/v2/trigger-chip.tsx",
     ]) {
       const src = readFileSync(file, "utf8");
       expect(src, file).not.toContain("@/features/");

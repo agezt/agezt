@@ -11,11 +11,6 @@ import {
   GitFork,
   Cpu,
   Zap,
-  Timer,
-  Webhook,
-  Infinity as InfinityIcon,
-  MousePointerClick,
-  Share2,
   Clock,
   Coins,
   X,
@@ -55,6 +50,7 @@ import {
 } from "@/lib/fleet";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { Button } from "@/components/ui/button";
+import { TRIGGER_ICON } from "@/components/ui/v2/trigger-chip";
 import { cn, clip, fmtDateTime, fmtAgo } from "@/app/utils";
 import { money } from "@/app/format";
 import { summarizeAgentRuntimeStatus, fleetCardIssueSummary } from "@/lib/agentdetail";
@@ -65,6 +61,11 @@ import { postAction, postJSON } from "@/app/api";
 // to `lib/fleet.ts` (V2-3e-5): a `components/v2/**` surface may not import a
 // feature (`src/boundaries.test.ts`, R2), so the V2 Directory could not have
 // read them here. This file draws them; it no longer owns them.
+//
+// `TriggerChip` and the map of seven trigger icons did the same in V2-3e-7d: the
+// Overview panel up in `components/v2/fleet/` draws the same chip over the same
+// triggers, so both moved to `components/ui/v2/trigger-chip.tsx` WHOLE — the map
+// this card's drill-in draws from is the map the chip draws from.
 
 // Per-archetype identity: an icon and a hue so each kind has its own colour
 // (the owner wants the console colourful, not a grid of grey). The LABEL is a
@@ -76,16 +77,6 @@ const KIND_META: Record<FleetKind, { icon: LucideIcon; hue: number | null }> = {
   schedule: { icon: CalendarClock, hue: 35 },
   workflow: { icon: GitFork, hue: 280 },
   system: { icon: Cpu, hue: null }, // neutral
-};
-
-const TRIGGER_ICON: Record<TriggerMode, LucideIcon> = {
-  cron: CalendarClock,
-  event: Zap,
-  webhook: Webhook,
-  cadence: Timer,
-  continuous: InfinityIcon,
-  manual: MousePointerClick,
-  delegation: Share2,
 };
 
 function kindColor(kind: FleetKind): string | undefined {
@@ -139,19 +130,11 @@ function WakeStateBand({ e, trigger }: { e: FleetEntity; trigger?: { mode: Trigg
   );
 }
 
-// TriggerChip — the answer to "what makes this run", compact for cards.
-export function TriggerChip({ mode, label }: { mode: TriggerMode; label: string }) {
-  const Icon = TRIGGER_ICON[mode];
-  return (
-    <span
-      title={`${mode} · ${label}`}
-      className="inline-flex max-w-full items-center gap-1 rounded-md bg-panel/50 px-1.5 py-0.5 text-xs text-foreground/80"
-    >
-      <Icon className="size-2.5 shrink-0 text-muted" />
-      <span className="truncate font-mono">{label}</span>
-    </span>
-  );
-}
+// TriggerChip — the answer to "what makes this run", compact for cards. It (and
+// the icon map below it) moved to `components/ui/v2/trigger-chip.tsx` in
+// V2-3e-7d, and the surfaces that draw it import it from there:
+// `src/ds.v2.test.ts` holds the chip to existing exactly once, with the files
+// that render it named in one place.
 
 // FleetCard — one agent/automation, whatever its kind, at a glance: identity,
 // type, state, and how it gets triggered.

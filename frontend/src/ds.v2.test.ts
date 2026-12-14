@@ -329,6 +329,13 @@ describe("the V2 layers", () => {
     // own, but it is the picker every migrated surface that chooses a model
     // renders, so it is held to the same rule as the surfaces that use it.
     // `components/v2/fleet/` joined in V2-3e-1, with the Sandbox row.
+    //
+    // `button` joined the list in V2-3e-7d. The legacy Overview panel drew its
+    // escalation and repair strips as a `<button>` with a `role="button"`
+    // `<span>` INSIDE it — two controls, one inside the other, and the inner one
+    // unreachable once the outer took the activation. That panel moved up in
+    // 7d and its strips are containers with sibling buttons, so the debt is paid
+    // across the whole layer: the migrated surfaces hand-roll no button role.
     const MIGRATED = [
       "components/v2/talk/",
       "components/v2/observe/",
@@ -341,7 +348,7 @@ describe("the V2 layers", () => {
     for (const path of walkV2()) {
       const r = rel(path);
       if (!MIGRATED.some((dir) => r.startsWith(dir))) continue;
-      const n = count(readFileSync(path, "utf8"), /role="(menu|listbox|switch|combobox)"/g);
+      const n = count(readFileSync(path, "utf8"), /role="(menu|listbox|switch|combobox|button)"/g);
       if (n > 0) offenders.push(`${r}: ${n} hand-rolled interactive role(s)`);
     }
     expect(offenders, offenders.join("\n")).toEqual([]);
@@ -405,6 +412,33 @@ describe("one implementation, two shells", () => {
     expect(importers, "the legacy header and the V2 shell must render the SAME bell").toEqual([
       "components/AppNav.tsx",
       "components/v2/shell.tsx",
+    ]);
+  });
+
+  it("has exactly one trigger chip, and every surface that draws one renders that one", () => {
+    // The chip answers "what makes this run" on the fleet card, on the agent's
+    // Wiring tab and — since V2-3e-7d — on the V2 Overview panel. It was one
+    // component inside `features/agents/components/Fleet.tsx`, which R2 forbids
+    // a `components/` surface from importing, so it moved WHOLE in 7d: the chip
+    // and the map of seven icons it switches on. Three surfaces, one
+    // implementation — a second one would be a second answer to what a `cadence`
+    // looks like.
+    const chip = "components/ui/v2/trigger-chip";
+
+    const implementations = FILES.filter((p) => /trigger-chip\.tsx$/.test(p)).map(rel);
+    expect(implementations, `the chip must exist exactly once, at ${chip}.tsx`).toEqual([
+      `${chip}.tsx`,
+    ]);
+
+    const importers = FILES.filter((p) =>
+      new RegExp(`from "@/${chip}"`).test(readFileSync(p, "utf8")),
+    )
+      .map(rel)
+      .sort();
+    expect(importers, "the card, the Wiring tab and the Overview panel draw the SAME chip").toEqual([
+      "components/v2/fleet/agent-overview-panel.tsx",
+      "features/agents/components/Fleet.tsx",
+      "features/agents/components/agentdetail/TriggersTab.tsx",
     ]);
   });
 });

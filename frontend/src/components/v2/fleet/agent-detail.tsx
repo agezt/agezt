@@ -72,6 +72,7 @@ import { type RunLite } from "@/lib/agentdetail";
 import { type ApiOrder, type ApiSchedule } from "@/lib/fleet";
 import { useAgentDetail, type AgentDetailData } from "./use-agent-detail";
 import { AgentModelPanel } from "./agent-model-panel";
+import { AgentOverviewPanel } from "./agent-overview-panel";
 
 /**
  * The six grouped tabs, in order.
@@ -206,6 +207,21 @@ export type AgentDetailPanelContext = AgentDetailData & {
 };
 
 /**
+ * The folds a MOVED panel still borrows from the caller.
+ *
+ * A panel slice can move the panel and still not own every piece of it. The
+ * Overview panel's last fold is the lifecycle intervention form — 474 nonblank,
+ * its own reads and its own destructive confirmations — and V2-3e-7b's rule is
+ * that a decision surface and a destructive surface do not ride the same slice.
+ * So the caller keeps drawing it and hands it in here, built from the fold the
+ * shell just made; the slice that moves the form takes the slot away, and a
+ * slot nobody fills is a compile error rather than a missing fold.
+ */
+type AgentDetailPanelSlots = {
+  lifecycle?: ReactNode;
+};
+
+/**
  * The tabs the CALLER still fills.
  *
  * Each panel slice moves one panel into this file and takes its tab out of
@@ -213,15 +229,36 @@ export type AgentDetailPanelContext = AgentDetailData & {
  * panel that has moved cannot be drawn twice, and a slot nobody fills is a
  * compile error rather than an empty tab.
  */
-export type OpenPanelTab = Exclude<DetailTab, "model">;
+export type OpenPanelTab = Exclude<DetailTab, "model" | "overview">;
 
 /**
  * The panels that have moved into the V2 layer, by tab.
  *
- * V2-3e-7c closed the `model` slot. The five that are left arrive one per
- * slice (7d … 7h), and the adapter goes when the last one does.
+ * V2-3e-7c closed the `model` slot and V2-3e-7d closed `overview`. The four
+ * that are left arrive one per slice (7e … 7h), and the adapter goes when the
+ * last one does.
  */
-const MOVED_PANELS: Partial<Record<DetailTab, (ctx: AgentDetailPanelContext) => ReactNode>> = {
+const MOVED_PANELS: Partial<
+  Record<DetailTab, (ctx: AgentDetailPanelContext, slots: AgentDetailPanelSlots) => ReactNode>
+> = {
+  overview: (c, s) => (
+    <AgentOverviewPanel
+      slug={c.slug}
+      profile={c.profile}
+      triggers={c.triggers}
+      fail={c.fail}
+      health={c.health}
+      repair={c.repair}
+      repairStatus={c.repairStatus}
+      escalation={c.escalation}
+      tasks={c.activeEscalationTasks}
+      todaySpentMc={c.todaySpentMc}
+      lifecycle={s.lifecycle}
+      onManage={c.onManage}
+      onView={c.setTab}
+      onFocusRun={c.setActivityFocusRun}
+    />
+  ),
   model: (c) => (
     <AgentModelPanel profile={c.profile} routing={c.routing} provLog={c.myProvLog} onManage={c.onManage} />
   ),
@@ -241,6 +278,7 @@ export function AgentDetailShellV2({
   onLive,
   onChanged,
   renderPanel,
+  renderLifecycle,
 }: {
   slug: string;
   profile: AgentProfile;
@@ -265,6 +303,13 @@ export function AgentDetailShellV2({
   onChanged?: () => void;
   /** The panels the caller still owns, drawn by the caller until each one moves here. */
   renderPanel: (tab: OpenPanelTab, ctx: AgentDetailPanelContext) => ReactNode;
+  /**
+   * The folds a moved panel still borrows, drawn by the caller.
+   *
+   * Built from the same `ctx` the panels are handed, so the caller's fold and
+   * the shell's read stay one answer.
+   */
+  renderLifecycle?: (ctx: AgentDetailPanelContext) => ReactNode;
 }) {
   const d = useAgentDetail({ slug, profile, runs, orders, schedules, onChanged });
   const {
@@ -330,6 +375,9 @@ export function AgentDetailShellV2({
   });
 
   const ctx: AgentDetailPanelContext = { ...d, slug, profile, triggers, onManage };
+  // The slot is built HERE, from the context the panels get, so the fold and the
+  // panel that shows it are drawn from one read rather than two.
+  const slots: AgentDetailPanelSlots = { lifecycle: renderLifecycle?.(ctx) };
 
   return (
     <section className="flex min-h-0 flex-col gap-block rounded-control border border-line-subtle bg-surface-raised p-inline">
@@ -589,7 +637,7 @@ export function AgentDetailShellV2({
             <ViewTabPanel key={id} value={id}>
               <div className="min-h-0 overflow-auto">
                 {/* A tab this file owns is drawn here; the rest are still a slot. */}
-                {moved ? moved(ctx) : renderPanel(id as OpenPanelTab, ctx)}
+                {moved ? moved(ctx, slots) : renderPanel(id as OpenPanelTab, ctx)}
               </div>
             </ViewTabPanel>
           );

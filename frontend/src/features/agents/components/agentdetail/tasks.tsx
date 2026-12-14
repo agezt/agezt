@@ -3,8 +3,24 @@ import { Play, AlertTriangle, Wrench, CheckCheck, Archive, Trash2, Plus, Repeat 
 import { cn } from "@/app/utils";
 import { Button } from "@/components/ui/button";
 import { type AgentProfile } from "@/features/agents/components/Roster";
-import { type AgentOperationalTask } from "@/lib/agentdetail";
+import { taskGroupSummary, taskStatusTone, type TaskTone } from "@/lib/agentdetailtasks";
 import { DetailOptionPicker } from "@/features/agents/components/agentdetail/shared";
+
+/**
+ * The legacy class each task tone wears.
+ *
+ * The rule itself (`taskStatusTone`) moved to `lib/agentdetailtasks.ts` in
+ * V2-3e-7d, because the V2 Overview panel prints the same tones and R2 forbids
+ * `components/` from importing a feature. A tone is a NAME now, not a class
+ * string, so the legacy vocabulary is mapped here — beside the markup that
+ * speaks it — instead of inside the shared rule.
+ */
+const LEGACY_TASK_TONE: Record<TaskTone, string> = {
+  accent: "bg-accent/10 text-accent",
+  good: "bg-good/10 text-good",
+  bad: "bg-bad/10 text-bad",
+  neutral: "bg-card text-muted",
+};
 
 export function AgentTaskList({
   tasks,
@@ -86,22 +102,17 @@ function TaskComposer({
   );
 }
 
-export function OperationalTaskList({
-  tasks,
-  compact = false,
-}: {
-  tasks: AgentOperationalTask[];
-  compact?: boolean;
-}) {
-  return (
-    <TaskGroup title="operational queue" tasks={tasks} compact={compact} />
-  );
-}
-
+/**
+ * One named group of tasks, with its counted summary.
+ *
+ * The compact variant went with `OperationalTaskList` in V2-3e-7d: the only
+ * caller that wanted a read-only queue was the Overview panel, which now draws
+ * its own on the V2 primitives. This board is the one that edits, so every row
+ * carries its description and its five actions.
+ */
 function TaskGroup({
   title,
   tasks,
-  compact = false,
   busy,
   onAction,
 }: {
@@ -112,7 +123,6 @@ function TaskGroup({
     description?: string;
     status?: string;
   }>;
-  compact?: boolean;
   busy?: string | null;
   onAction?: (id: string, op: "update" | "remove", status?: string) => void;
 }) {
@@ -138,23 +148,20 @@ function TaskGroup({
           {tasks.map((t, i) => (
             <li
               key={t.id || `${t.title}-${i}`}
-              className={cn(
-                "flex gap-2",
-                !compact && t.description && "items-start",
-              )}
+              className={cn("flex gap-2", t.description && "items-start")}
             >
-              <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-xs uppercase", taskStatusTone(t.status))}>
+              <span className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-xs uppercase", LEGACY_TASK_TONE[taskStatusTone(t.status)])}>
                 {t.status || "todo"}
               </span>
               <span className="min-w-0">
                 <span>{t.title}</span>
-                {!compact && t.description && (
+                {t.description && (
                   <span className="mt-0.5 block text-[11px] text-muted">
                     {t.description}
                   </span>
                 )}
               </span>
-              {!compact && onAction && t.id && (
+              {onAction && t.id && (
                 <span className="ml-auto flex shrink-0 items-center gap-1">
                   <TaskAction
                     title="Mark doing"
@@ -200,32 +207,6 @@ function TaskGroup({
       )}
     </div>
   );
-}
-
-function taskGroupSummary(tasks: Array<{ status?: string }>): string {
-  if (tasks.length === 0) return "";
-  const counts = tasks.reduce<Record<string, number>>((acc, task) => {
-    const status = (task.status || "todo").trim().toLowerCase() || "todo";
-    acc[status] = (acc[status] || 0) + 1;
-    return acc;
-  }, {});
-  return ["todo", "doing", "blocked", "done"]
-    .map((status) => (counts[status] ? `${counts[status]} ${status}` : ""))
-    .filter(Boolean)
-    .join(" · ");
-}
-
-function taskStatusTone(status?: string): string {
-  switch ((status || "todo").toLowerCase()) {
-    case "doing":
-      return "bg-accent/10 text-accent";
-    case "done":
-      return "bg-good/10 text-good";
-    case "blocked":
-      return "bg-bad/10 text-bad";
-    default:
-      return "bg-card text-muted";
-  }
 }
 
 function TaskAction({
