@@ -15,7 +15,7 @@ import { Page } from "@/components/ui/page";
 import { ErrorText, KeyValue } from "@/components/JsonView";
 import { Disclosure } from "@/components/ui/disclosure";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { AgentActivity } from "@/features/agents/components/AgentActivity";
+import { AgentActivityPanel } from "@/components/v2/fleet/agent-activity-panel";
 import { summarizeConfigOverrides, summarizeAgentRuntimeStatus } from "@/lib/agentdetail";
 import { useEvents } from "@/app/events";
 import { applyAgentLivePatches, reduceAgentLivePatchMap, shouldReloadAgentCatalog, type AgentLivePatchMap } from "@/lib/agentlive";
@@ -1110,7 +1110,7 @@ export function Roster() {
             </div>
             {activityFor === p.slug && (
               <div className="border-t border-border/70 p-3">
-                <AgentActivity slug={p.slug} initialOpenRun={activityFocus[p.slug]} initialTab={activityFocus[p.slug] ? "runs" : "activity"} />
+                <AgentActivityPanel slug={p.slug} initialOpenRun={activityFocus[p.slug]} initialTab={activityFocus[p.slug] ? "runs" : "activity"} />
               </div>
             )}
           </li>

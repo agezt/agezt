@@ -1,10 +1,8 @@
 import { type ReactNode } from "react";
-import { AgentActivity } from "@/features/agents/components/AgentActivity";
 import { Advanced } from "@/components/ui/disclosure";
 import {
   AgentDetailShellV2,
   type AgentDetailPanelContext,
-  type OpenPanelTab,
 } from "@/components/v2/fleet/agent-detail";
 import { type AgentProfile } from "@/features/agents/components/Roster";
 import { type RunLite } from "@/lib/agentdetail";
@@ -21,10 +19,13 @@ import { LifecycleInterventionPanel } from "@/features/agents/components/agentde
 // V2-3e-7b: the SHELL — the header, the glance layer, the model card, the Now
 // panel, the tab strip, the fifteen reads and the writes — moved to
 // `components/v2/fleet/agent-detail.tsx`. What is left here is the adapter
-// both consoles reach through: it renders that shell and fills its six panel
-// slots. Each panel slice (V2-3e-7c…7h) moves one panel into the V2 layer and
-// removes one slot; when the last slot is gone this file is gone with it, and
-// the strangler retires the surface in V2-4.
+// both consoles reach through: it renders that shell and fills the one fold
+// the shell still borrows. Each panel slice (V2-3e-7c…7h) moved one panel
+// into the V2 layer and closed its slot; V2-3e-7h closed the last one
+// (`activity`), so all six panels are the shell's own now and this file is a
+// mount point — the lifecycle intervention form is the only slot a caller
+// still draws. When that fold's slice lands this file is gone with it, and the
+// strangler retires the surface in V2-4.
 export function AgentDetail({
   slug,
   profile,
@@ -71,7 +72,6 @@ export function AgentDetail({
       onManage={onManage}
       onLive={onLive}
       onChanged={onChanged}
-      renderPanel={renderPanel}
       renderLifecycle={renderLifecycle}
     />
   );
@@ -101,29 +101,4 @@ function renderLifecycle(c: AgentDetailPanelContext): ReactNode {
       />
     </Advanced>
   );
-}
-
-/**
- * The panels still in the feature, drawn from what the shell read.
- *
- * The shell owns the reads, so a panel is handed the fold (`c`) rather than
- * reading its own feed — that is what keeps a tab badge and the list under it
- * the same answer. The panel props are the ones the surface always passed.
- *
- * The tab is `OpenPanelTab`: the shell draws `model` itself since V2-3e-7c,
- * `overview` since V2-3e-7d, `mind` since V2-3e-7e, `wiring` since V2-3e-7f and
- * `diag` since V2-3e-7g, so none of the five is a slot any more and the type
- * says so rather than a comment in this switch. Only `activity` is left.
- */
-function renderPanel(tab: OpenPanelTab, c: AgentDetailPanelContext): ReactNode {
-  switch (tab) {
-    case "activity":
-      return (
-        <AgentActivity
-          slug={c.slug}
-          initialOpenRun={c.activityFocusRun}
-          initialTab="activity"
-        />
-      );
-  }
 }

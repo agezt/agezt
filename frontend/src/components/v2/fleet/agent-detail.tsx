@@ -13,11 +13,14 @@
 //
 // The shell owns the frame AND the data: the fifteen reads, the live nudge, the
 // derivations the tab badges are folded from, and the writes the header's action
-// rail performs (`use-agent-detail.ts`). The six panels are NOT imported here —
-// R2 (`src/boundaries.test.ts`) forbids `components/` → `features/`, and the
-// panels still live there. They arrive through `renderPanel`, which the legacy
-// `features/agents/components/AgentDetail.tsx` fills; each panel slice replaces
-// one slot with a panel this file can import directly.
+// rail performs (`use-agent-detail.ts`). When V2-3e-7b moved the shell, the six
+// panels still lived in `features/` and R2 (`src/boundaries.test.ts`) forbids
+// `components/` → `features/`, so the shell used to reach them through a
+// `renderPanel` slot the legacy adapter filled. Each panel slice (7c…7h) moved
+// one panel into this directory and closed its slot; V2-3e-7h closed the last
+// one (`activity`), so all six panels are imported here directly and the slot
+// is gone. The legacy adapter remains only as the mount point for the one fold
+// a caller still draws (`renderLifecycle`, the lifecycle intervention form).
 //
 // THE ACCESSIBILITY DEBT THIS SLICE PAYS
 //
@@ -76,6 +79,7 @@ import { AgentModelPanel } from "./agent-model-panel";
 import { AgentOverviewPanel } from "./agent-overview-panel";
 import { AgentWiringPanel } from "./agent-wiring-panel";
 import { AgentDiagPanel } from "./agent-diag-panel";
+import { AgentActivityPanel } from "./agent-activity-panel";
 
 /**
  * The six grouped tabs, in order.
@@ -225,25 +229,24 @@ type AgentDetailPanelSlots = {
 };
 
 /**
- * The tabs the CALLER still fills.
+ * The six panels the shell draws itself, by tab.
  *
- * Each panel slice moves one panel into this file and takes its tab out of
- * this union, so the adapter's switch stays exhaustive by construction: a
- * panel that has moved cannot be drawn twice, and a slot nobody fills is a
- * compile error rather than an empty tab.
+ * V2-3e-7c moved `model`, 7d `overview`, 7e `mind`, 7f `wiring`, 7g `diag` and
+ * 7h `activity` — the last one — so the record is complete: every `DetailTab`
+ * has a panel, and a tab that somehow lost one would be a compile error rather
+ * than an empty panel.
  */
-export type OpenPanelTab = Exclude<DetailTab, "model" | "overview" | "mind" | "wiring" | "diag">;
-
-/**
- * The panels that have moved into the V2 layer, by tab.
- *
- * V2-3e-7c closed the `model` slot, V2-3e-7d `overview`, V2-3e-7e `mind`,
- * V2-3e-7f `wiring` and V2-3e-7g `diag`. One slot is left (`activity`) and it
- * arrives in 7h; the adapter goes when it does.
- */
-const MOVED_PANELS: Partial<
-  Record<DetailTab, (ctx: AgentDetailPanelContext, slots: AgentDetailPanelSlots) => ReactNode>
+const MOVED_PANELS: Record<
+  DetailTab,
+  (ctx: AgentDetailPanelContext, slots: AgentDetailPanelSlots) => ReactNode
 > = {
+  activity: (c) => (
+    <AgentActivityPanel
+      slug={c.slug}
+      initialOpenRun={c.activityFocusRun}
+      initialTab="activity"
+    />
+  ),
   overview: (c, s) => (
     <AgentOverviewPanel
       slug={c.slug}
@@ -343,7 +346,6 @@ export function AgentDetailShellV2({
   onManage,
   onLive,
   onChanged,
-  renderPanel,
   renderLifecycle,
 }: {
   slug: string;
@@ -367,8 +369,6 @@ export function AgentDetailShellV2({
   onManage: (view: string) => void;
   onLive?: () => void;
   onChanged?: () => void;
-  /** The panels the caller still owns, drawn by the caller until each one moves here. */
-  renderPanel: (tab: OpenPanelTab, ctx: AgentDetailPanelContext) => ReactNode;
   /**
    * The folds a moved panel still borrows, drawn by the caller.
    *
@@ -697,17 +697,14 @@ export function AgentDetailShellV2({
         onValueChange={(id) => setTab(id as DetailTab)}
         label={`${slug} detail sections`}
       >
-        {PRIMARY_TABS.map((id) => {
-          const moved = MOVED_PANELS[id];
-          return (
-            <ViewTabPanel key={id} value={id}>
-              <div className="min-h-0 overflow-auto">
-                {/* A tab this file owns is drawn here; the rest are still a slot. */}
-                {moved ? moved(ctx, slots) : renderPanel(id as OpenPanelTab, ctx)}
-              </div>
-            </ViewTabPanel>
-          );
-        })}
+        {PRIMARY_TABS.map((id) => (
+          <ViewTabPanel key={id} value={id}>
+            <div className="min-h-0 overflow-auto">
+              {/* Every tab is this file's own panel since V2-3e-7h. */}
+              {MOVED_PANELS[id](ctx, slots)}
+            </div>
+          </ViewTabPanel>
+        ))}
       </ViewTabs>
     </section>
   );

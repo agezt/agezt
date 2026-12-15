@@ -62,7 +62,6 @@ vi.mock("@/components/ui/feedback", () => ({
 vi.mock("@/lib/agentnav", () => ({ openAgent: (...a: unknown[]) => openAgent(...a) }));
 
 import { AgentDetailShellV2, type AgentDetailPanelContext } from "@/components/v2/fleet/agent-detail";
-import { type DetailTab } from "@/lib/agentdetailshared";
 
 beforeAll(() => {
   // Radix measures and positions: jsdom has neither, and a missing helper must
@@ -125,29 +124,24 @@ beforeEach(() => {
 });
 
 /**
- * The slot: a panel that says which tab it was drawn for, so a test can prove
- * the shell opened the right one — and that the other five are not in the DOM.
- */
-function stubPanel(tab: DetailTab, c: AgentDetailPanelContext): ReactNode {
-  return <p data-testid="panel">{`panel:${tab}:${c.slug}`}</p>;
-}
-
-/**
- * A panel that PRINTS the fold it was handed.
+ * A probe in the LAST caller-drawn slot.
  *
- * A rule only the six panels consume is still the SHELL's rule — the shell is
- * what folds it — so the shell's own test pins it by reading what the slot was
- * given. A panel that read its own feed would be a second shell.
+ * V2-3e-7c…7g closed one panel slot per slice and V2-3e-7h closed the sixth and
+ * last (`activity`), so the shell no longer has a `renderPanel` slot at all:
+ * every tab is the shell's own panel now. The lifecycle fold is the one slot
+ * the caller still draws (`renderLifecycle`), and it is built from the SAME
+ * `ctx` the panels are handed — so a test that needs to PRINT a fold the shell
+ * made, or to ask for one of the shell's writes, does it through that slot.
  */
 function foldPanel(pick: (c: AgentDetailPanelContext) => unknown) {
-  return (_tab: DetailTab, c: AgentDetailPanelContext): ReactNode => (
+  return (c: AgentDetailPanelContext): ReactNode => (
     <p data-testid="fold">{JSON.stringify(pick(c))}</p>
   );
 }
 
-/** A panel with one control per write, so a write the panels ask for can be asked for. */
+/** The lifecycle probe with one control per write, so a write the shell owns can be asked for. */
 function buttonsPanel(buttons: Array<[string, (c: AgentDetailPanelContext) => void]>) {
-  return (_tab: DetailTab, c: AgentDetailPanelContext): ReactNode => (
+  return (c: AgentDetailPanelContext): ReactNode => (
     <>
       {buttons.map(([label, run]) => (
         <button key={label} type="button" onClick={() => run(c)}>
@@ -158,25 +152,15 @@ function buttonsPanel(buttons: Array<[string, (c: AgentDetailPanelContext) => vo
   );
 }
 
-/**
- * A tab the CALLER still owns.
- *
- * V2-3e-7c closed the `model` slot and V2-3e-7d closed `overview`, so the tab
- * the shell opens first draws one of its OWN panels now. A test that supplied a
- * slot panel is reading the caller's answer, not the shell's work, so it steps
- * onto one of the four tabs the adapter still fills — Activity, the cheapest one
- * click away and never the tab under test.
- */
-function openSlotTab() {
-  fireEvent.mouseDown(
-    within(screen.getByRole("tablist", { name: "ops detail sections" })).getByRole("tab", {
-      name: /Activity/,
-    }),
-  );
+/** One tab of the OUTER strip — the inner panels have their own tablists. */
+function outerTab(name: RegExp | string) {
+  return within(screen.getByRole("tablist", { name: "ops detail sections" })).getByRole("tab", {
+    name,
+  });
 }
 
 function shell(props: Partial<React.ComponentProps<typeof AgentDetailShellV2>> = {}) {
-  const view = render(
+  return render(
     <AgentDetailShellV2
       slug="ops"
       profile={PROFILE}
@@ -187,12 +171,9 @@ function shell(props: Partial<React.ComponentProps<typeof AgentDetailShellV2>> =
       schedules={[]}
       onClose={() => {}}
       onManage={() => {}}
-      renderPanel={stubPanel}
       {...props}
     />,
   );
-  if (props.renderPanel) openSlotTab();
-  return view;
 }
 
 describe("the AgentDetail shell's tab strip", () => {
@@ -232,49 +213,47 @@ describe("the AgentDetail shell's tab strip", () => {
     await waitFor(() =>
       expect(within(tablist).getAllByRole("tab")[1].getAttribute("aria-selected")).toBe("true"),
     );
-    expect(screen.getByTestId("panel").textContent).toBe("panel:activity:ops");
+    // The Activity panel — the shell's own since V2-3e-7h — is what opened.
+    expect(screen.getByRole("tablist", { name: "Activity views" })).toBeTruthy();
   });
 
   it("draws only the open panel — the other five are not in the DOM", () => {
     shell();
 
-    // The shell draws `overview` itself since V2-3e-7d, so its first tab is a
-    // panel and not a slot — the caller's stub answers the four it still owns.
-    expect(screen.queryByTestId("panel")).toBeNull();
     expect(screen.getByText("How does this run?")).toBeTruthy();
+    // The inner Activity strip belongs to the Activity panel, so it is absent
+    // while another tab is open.
+    expect(screen.queryByRole("tablist", { name: "Activity views" })).toBeNull();
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Activity/ }));
-    expect(screen.getAllByTestId("panel")).toHaveLength(1);
-    expect(screen.getByTestId("panel").textContent).toBe("panel:activity:ops");
+    fireEvent.mouseDown(outerTab(/Activity/));
+    expect(screen.getByRole("tablist", { name: "Activity views" })).toBeTruthy();
     // And the Overview panel went with the tab that owned it.
     expect(screen.queryByText("How does this run?")).toBeNull();
   });
 
   it("draws the Overview panel itself, and never asks the caller for that slot", () => {
-    // V2-3e-7d closed this slot. The caller's panel must not be in the DOM for
-    // it, and the panel that IS there comes from this file's own import — a
-    // shell that still asked the caller would draw the legacy panel twice.
+    // V2-3e-7d closed this slot. What IS there is the panel this file imports —
+    // a shell that still asked the caller would draw the legacy panel twice.
     shell();
 
     expect(screen.getByText("How does this run?")).toBeTruthy();
     expect(screen.getByText("identity")).toBeTruthy();
     expect(screen.getByText("today's spend")).toBeTruthy();
     expect(screen.queryByTestId("panel")).toBeNull();
-    // Every other tab is still the caller's: the shell closed one slot, not six.
-    // V2-3e-7e closed `mind`, V2-3e-7f `wiring` and V2-3e-7g `diag` after them,
-    // so the tab that proves the hand-off is Activity now — the LAST slot — and
-    // Diagnostics is the shell's own panel (below).
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Activity/ }));
-    expect(screen.getByTestId("panel").textContent).toBe("panel:activity:ops");
+    // V2-3e-7e closed `mind`, 7f `wiring`, 7g `diag` and 7h `activity` after it,
+    // so the slot the hand-off used to prove is gone: the shell draws every one
+    // of the six tabs itself.
+    fireEvent.mouseDown(outerTab(/Activity/));
+    expect(screen.getByRole("tablist", { name: "Activity views" })).toBeTruthy();
+    expect(screen.queryByTestId("panel")).toBeNull();
   });
 
   it("draws the Mind panel itself, and never asks the caller for that slot", () => {
-    // V2-3e-7e closed this slot. The caller's stub must not answer for `mind`,
-    // and what IS there is the panel this file imports: the soul, the durable
-    // tasklist and the four facets the tab has always had.
+    // V2-3e-7e closed this slot. What IS there is the panel this file imports:
+    // the soul, the durable tasklist and the four facets the tab has always had.
     shell();
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Mind/ }));
+    fireEvent.mouseDown(outerTab(/Mind/));
 
     expect(screen.queryByTestId("panel")).toBeNull();
     expect(screen.getByLabelText("Mind facets")).toBeTruthy();
@@ -285,12 +264,12 @@ describe("the AgentDetail shell's tab strip", () => {
   });
 
   it("draws the Wiring panel itself, and never asks the caller for that slot", () => {
-    // V2-3e-7f closed this slot. The caller's stub must not answer for `wiring`,
-    // and what IS there is the panel this file imports: the trigger band, the
-    // mailbox wake subjects and the mailbox composer the tab has always had.
+    // V2-3e-7f closed this slot. What IS there is the panel this file imports:
+    // the trigger band, the mailbox wake subjects and the mailbox composer the
+    // tab has always had.
     shell();
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Wiring/ }));
+    fireEvent.mouseDown(outerTab(/Wiring/));
 
     expect(screen.queryByTestId("panel")).toBeNull();
     expect(screen.getByText("how this agent is triggered")).toBeTruthy();
@@ -300,18 +279,46 @@ describe("the AgentDetail shell's tab strip", () => {
   });
 
   it("draws the Diagnostics panel itself, and never asks the caller for that slot", () => {
-    // V2-3e-7g closed this slot. The caller's stub must not answer for `diag`,
-    // and what IS there is the panel this file imports: the capability control,
-    // the calm health line and the self-repair workbench it still borrows from
-    // `components/AgentRepair.tsx`.
+    // V2-3e-7g closed this slot. What IS there is the panel this file imports:
+    // the capability control, the calm health line and the self-repair workbench
+    // it still borrows from `components/AgentRepair.tsx`.
     shell();
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Diagnostics/ }));
+    fireEvent.mouseDown(outerTab(/Diagnostics/));
 
     expect(screen.queryByTestId("panel")).toBeNull();
     expect(screen.getByText("Capability control")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
     expect(screen.getByText("Health, policy & repair detail")).toBeTruthy();
+  });
+
+  it("draws the Activity panel itself, and never asks the caller for that slot", async () => {
+    // V2-3e-7h closed the LAST slot. What IS there is the panel this file
+    // imports — the one the legacy `AgentActivity.tsx` drew, with the summary
+    // band, the three views and the focused-run panel — and the legacy Roster
+    // page renders that same file.
+    shell();
+
+    fireEvent.mouseDown(outerTab(/Activity/));
+
+    expect(screen.queryByTestId("panel")).toBeNull();
+    const strip = within(screen.getByRole("tablist", { name: "Activity views" }));
+    expect(strip.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+      "Activity",
+      "Runs",
+      "Logs",
+    ]);
+    expect(strip.getByRole("tab", { name: /Activity/ }).getAttribute("aria-selected")).toBe("true");
+    // Scope the summary reads to the panel: the shell's own header prints its
+    // state word too. The tablist sits inside the Radix root, which sits inside
+    // the panel's own wrapper (the summary band is its sibling).
+    const view = within(
+      screen.getByRole("tablist", { name: "Activity views" }).parentElement!.parentElement!,
+    );
+    // The daemon answers with empty feeds, so the view says so.
+    expect(await screen.findByText("no recorded activity yet")).toBeTruthy();
+    expect(view.getByText("sleeping")).toBeTruthy();
+    expect(view.getByText("quiet")).toBeTruthy();
   });
 
   it("hands the Overview panel the fold the shell made, and the lifecycle slot it still borrows", () => {
@@ -328,17 +335,16 @@ describe("the AgentDetail shell's tab strip", () => {
     expect(screen.getByText("0 3 * * *")).toBeTruthy();
     // And the fold the caller drew is inside the Overview tab, where it was.
     expect(screen.getByTestId("lifecycle")).toBeTruthy();
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Model/ }));
+    fireEvent.mouseDown(outerTab(/Model/));
     expect(screen.queryByTestId("lifecycle")).toBeNull();
   });
 
   it("draws the Model panel itself, and never asks the caller for that slot", () => {
-    // V2-3e-7c closed this slot. The caller's panel must not be in the DOM for
-    // it, and the panel that IS there comes from this file's own import — a
-    // shell that still asked the caller would draw the legacy editor twice.
+    // V2-3e-7c closed this slot. What IS there is the panel this file imports —
+    // a shell that still asked the caller would draw the legacy editor twice.
     shell();
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Model/ }));
+    fireEvent.mouseDown(outerTab(/Model/));
 
     expect(screen.queryByTestId("panel")).toBeNull();
     expect(screen.getByText("primary model")).toBeTruthy();
@@ -359,7 +365,7 @@ describe("the AgentDetail shell's tab strip", () => {
     );
     shell({ profile: { ...PROFILE, task_type: "ops" } });
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Model/ }));
+    fireEvent.mouseDown(outerTab(/Model/));
 
     await waitFor(() => expect(screen.getByText("fallback pressure")).toBeTruthy());
     expect(screen.getByText("task chain (global)")).toBeTruthy();
@@ -369,7 +375,7 @@ describe("the AgentDetail shell's tab strip", () => {
   it("hands the Model panel this agent's own profile", () => {
     shell();
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Model/ }));
+    fireEvent.mouseDown(outerTab(/Model/));
 
     // The route row prints the agent's model — the header prints it too, so the
     // assertion is read INSIDE the panel.
@@ -380,7 +386,7 @@ describe("the AgentDetail shell's tab strip", () => {
     const onManage = vi.fn();
     shell({ onManage });
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /Model/ }));
+    fireEvent.mouseDown(outerTab(/Model/));
     fireEvent.click(screen.getByRole("button", { name: /Edit routing chains/ }));
 
     expect(onManage).toHaveBeenCalledWith("routing");
@@ -485,8 +491,10 @@ describe("the AgentDetail shell's header rail", () => {
     // The wake's run is focused on the Activity tab, which is what the operator
     // asked for by waking it.
     await waitFor(() =>
-      expect(screen.getByTestId("panel").textContent).toBe("panel:activity:ops"),
+      expect(outerTab(/Activity/).getAttribute("aria-selected")).toBe("true"),
     );
+    await waitFor(() => expect(screen.getByText("focused run")).toBeTruthy());
+    expect(screen.getAllByText(/run-7/).length).toBeGreaterThan(0);
   });
 
   it("pauses and resumes through the daemon's own enable write", async () => {
@@ -539,17 +547,17 @@ describe("the AgentDetail shell's header rail", () => {
 });
 
 describe("the shell and the surface that renders it", () => {
-  it("is opened by the legacy surface, which fills the slots the shell does not own", () => {
+  it("is opened by the legacy surface, which keeps only the lifecycle fold", () => {
     const src = readFileSync("src/features/agents/components/AgentDetail.tsx", "utf8");
     expect(src).toContain("AgentDetailShellV2");
-    expect(src).toContain("renderPanel={renderPanel}");
-    // The adapter draws the panels; it no longer owns the reads or the strip.
+    // V2-3e-7h closed the last panel slot (`activity`), so the `renderPanel`
+    // prop and its switch are gone from the adapter: it fills no tab any more.
+    expect(src).not.toContain("renderPanel");
+    expect(src).not.toContain("OpenPanelTab");
+    expect(src).not.toContain("AgentActivity");
+    // The adapter draws no tabs; it no longer owns the reads or the strip.
     expect(src).not.toContain('role="tablist"');
     expect(src).not.toContain("/api/memory");
-    // V2-3e-7c closed the model slot: the adapter's tab union is the shell's
-    // `OpenPanelTab`, so a sixth case would not compile, and the panel it used
-    // to draw is gone from the tree.
-    expect(src).toContain("OpenPanelTab");
     expect(src).not.toContain("ModelTab");
     // V2-3e-7d closed the overview slot the same way, and the ONE thing the
     // adapter still draws for that tab is the lifecycle fold — a destructive
@@ -558,9 +566,7 @@ describe("the shell and the surface that renders it", () => {
     expect(src).toContain("renderLifecycle");
     expect(src).toContain("<LifecycleInterventionPanel");
     // V2-3e-7e closed the mind slot the same way, and it took the whole tab
-    // with it: the adapter draws no mind case, so the union is what proves the
-    // tab cannot come back — a `DetailTab` the shell draws cannot be handed to
-    // `renderPanel`.
+    // with it: the adapter draws no mind case.
     expect(src).not.toContain("agentdetail/MindTab");
     expect(src).not.toContain("<MindTab");
     // V2-3e-7f closed the wiring slot, and it took BOTH files with it: the
@@ -575,8 +581,18 @@ describe("the shell and the surface that renders it", () => {
     expect(src).not.toContain("agentdetail/DiagTab");
     expect(src).not.toContain("<DiagTab");
     expect(src).not.toContain("AgentRepair");
+    // V2-3e-7h closed the last slot: the activity case and its import are gone
+    // from the adapter, and the panel the shell draws is its own.
+    expect(src).not.toContain("<AgentActivity");
+    expect(src).not.toContain("features/agents/components/AgentActivity");
     const shell = readFileSync("src/components/v2/fleet/agent-detail.tsx", "utf8");
-    expect(shell).toContain('Exclude<DetailTab, "model" | "overview" | "mind" | "wiring" | "diag">');
+    // The slot prop is gone — no `renderPanel(` call and no `renderPanel:`
+    // type — and the panel table is COMPLETE instead of partial.
+    expect(shell).not.toContain("OpenPanelTab");
+    expect(shell).not.toContain("renderPanel(");
+    expect(shell).not.toContain("renderPanel:");
+    expect(shell).toContain("const MOVED_PANELS: Record<");
+    expect(shell).toContain("<AgentActivityPanel");
     expect(shell).toContain("<AgentMindPanel");
     expect(shell).toContain("<AgentWiringPanel");
     expect(shell).toContain("<AgentDiagPanel");
@@ -586,6 +602,7 @@ describe("the shell and the surface that renders it", () => {
     for (const file of [
       "src/components/v2/fleet/agent-detail.tsx",
       "src/components/v2/fleet/use-agent-detail.ts",
+      "src/components/v2/fleet/agent-activity-panel.tsx",
       "src/components/v2/fleet/agent-model-panel.tsx",
       "src/components/v2/fleet/agent-overview-panel.tsx",
       "src/components/v2/fleet/agent-mind-panel.tsx",
@@ -660,6 +677,16 @@ describe("the shell and the surface that renders it", () => {
         `${gone} came back`,
       ).toBe(false);
     }
+    // V2-3e-7h moved the Activity panel out of the feature too — it lived
+    // beside the Roster page rather than under `agentdetail/`. Its file and
+    // its test are gone, and the legacy Roster page imports the V2 panel that
+    // replaced it.
+    expect(existsSync("src/features/agents/components/AgentActivity.tsx")).toBe(false);
+    expect(existsSync("src/features/agents/components/AgentActivity.test.tsx")).toBe(false);
+    const rosterSrc = readFileSync("src/features/agents/components/Roster.tsx", "utf8");
+    expect(rosterSrc).toContain("@/components/v2/fleet/agent-activity-panel");
+    expect(rosterSrc).toContain("<AgentActivityPanel");
+    expect(rosterSrc).not.toContain("features/agents/components/AgentActivity");
   });
 });
 
@@ -676,7 +703,7 @@ describe("the fold the shell hands the panels", () => {
         },
       }),
     );
-    shell({ renderPanel: foldPanel((c) => c.myToolErrors?.map((t) => t.tool)) });
+    shell({ renderLifecycle: foldPanel((c) => c.myToolErrors?.map((t) => t.tool)) });
 
     const diag = await screen.findByRole("tab", { name: /Diagnostics/ });
     expect(diag.textContent).toContain("2");
@@ -688,7 +715,7 @@ describe("the fold the shell hands the panels", () => {
   it("folds a schedule that names this agent only in its legacy intent", async () => {
     shell({
       schedules: [{ id: "s1", enabled: true, intent: "nightly --agent=ops" } as never],
-      renderPanel: foldPanel((c) => c.mySchedules.map((s) => s.id)),
+      renderLifecycle: foldPanel((c) => c.mySchedules.map((s) => s.id)),
     });
 
     const wiring = await screen.findByRole("tab", { name: /Wiring/ });
@@ -707,7 +734,7 @@ describe("the fold the shell hands the panels", () => {
         },
       }),
     );
-    shell({ renderPanel: foldPanel((c) => c.myProvLog?.map((r) => r.kind)) });
+    shell({ renderLifecycle: foldPanel((c) => c.myProvLog?.map((r) => r.kind)) });
 
     await waitFor(() => expect(screen.getByTestId("fold").textContent).toBe('["fallback"]'));
   });
@@ -723,7 +750,7 @@ describe("the fold the shell hands the panels", () => {
         },
       }),
     );
-    shell({ renderPanel: foldPanel((c) => c.activeEscalationTasks.map((t) => t.id)) });
+    shell({ renderLifecycle: foldPanel((c) => c.activeEscalationTasks.map((t) => t.id)) });
 
     await waitFor(() => expect(screen.getByTestId("fold").textContent).toBe('["escalation:m1"]'));
   });
@@ -732,7 +759,7 @@ describe("the fold the shell hands the panels", () => {
     getJSON.mockImplementation((path: string) =>
       path === "/api/memory" ? Promise.reject(new Error("memory read failed")) : daemon()(path),
     );
-    shell({ renderPanel: foldPanel((c) => (c.myMemory === null ? "not loaded" : c.myMemory.length)) });
+    shell({ renderLifecycle: foldPanel((c) => (c.myMemory === null ? "not loaded" : c.myMemory.length)) });
 
     await waitFor(() => expect(screen.getByTestId("fold").textContent).toBe("0"));
   });
@@ -809,7 +836,7 @@ describe("what the shell reads for itself", () => {
 describe("the writes the panels ask the shell for", () => {
   it("refuses to mutate a task with no id", async () => {
     shell({
-      renderPanel: buttonsPanel([["mutate empty", (c) => void c.mutateTask("", "update", "doing")]]),
+      renderLifecycle: buttonsPanel([["mutate empty", (c) => void c.mutateTask("", "update", "doing")]]),
     });
 
     fireEvent.click(screen.getByRole("button", { name: "mutate empty" }));
@@ -819,7 +846,7 @@ describe("the writes the panels ask the shell for", () => {
 
   it("says which way a task changed", async () => {
     shell({
-      renderPanel: buttonsPanel([["mark doing", (c) => void c.mutateTask("t1", "update", "doing")]]),
+      renderLifecycle: buttonsPanel([["mark doing", (c) => void c.mutateTask("t1", "update", "doing")]]),
     });
 
     fireEvent.click(screen.getByRole("button", { name: "mark doing" }));
@@ -829,7 +856,7 @@ describe("the writes the panels ask the shell for", () => {
 
   it("trims a task title, and a blank one never reaches the daemon", async () => {
     shell({
-      renderPanel: buttonsPanel([
+      renderLifecycle: buttonsPanel([
         ["add padded", (c) => void c.addTask("  ship it  ", "cycle")],
         ["add blank", (c) => void c.addTask("   ", "cycle")],
       ]),
@@ -853,7 +880,7 @@ describe("the writes the panels ask the shell for", () => {
 
   it("reports a successful action as a success", async () => {
     shell({
-      renderPanel: buttonsPanel([
+      renderLifecycle: buttonsPanel([
         [
           "run action",
           (c) => void c.action("/api/schedule/enable", { id: "s1", enabled: "false" }, "schedule paused"),
@@ -869,7 +896,7 @@ describe("the writes the panels ask the shell for", () => {
   it("asks before a confirmed action, and writes nothing when the operator says no", async () => {
     confirm.mockResolvedValue(false);
     shell({
-      renderPanel: buttonsPanel([
+      renderLifecycle: buttonsPanel([
         [
           "confirmed write",
           (c) =>
@@ -891,7 +918,7 @@ describe("the writes the panels ask the shell for", () => {
   });
 
   it("writes the isolation profile it was given", async () => {
-    shell({ renderPanel: buttonsPanel([["save isolation", (c) => void c.saveExecProfile("strict")]]) });
+    shell({ renderLifecycle: buttonsPanel([["save isolation", (c) => void c.saveExecProfile("strict")]]) });
 
     fireEvent.click(screen.getByRole("button", { name: "save isolation" }));
 
@@ -905,7 +932,7 @@ describe("the writes the panels ask the shell for", () => {
 
   it("pauses each frequent schedule once, and ignores a blank id", async () => {
     shell({
-      renderPanel: buttonsPanel([
+      renderLifecycle: buttonsPanel([
         ["pause dupes", (c) => void c.pauseFrequentSchedules(["s1", "s1", ""])],
       ]),
     });
@@ -919,7 +946,7 @@ describe("the writes the panels ask the shell for", () => {
   });
 
   it("asks nothing when there is no frequent schedule to pause", async () => {
-    shell({ renderPanel: buttonsPanel([["pause none", (c) => void c.pauseFrequentSchedules([])]]) });
+    shell({ renderLifecycle: buttonsPanel([["pause none", (c) => void c.pauseFrequentSchedules([])]]) });
 
     fireEvent.click(screen.getByRole("button", { name: "pause none" }));
 
@@ -928,7 +955,7 @@ describe("the writes the panels ask the shell for", () => {
   });
 
   it("re-reads this agent's feeds when a panel says something changed", async () => {
-    shell({ renderPanel: buttonsPanel([["refresh", (c) => c.refreshed()]]) });
+    shell({ renderLifecycle: buttonsPanel([["refresh", (c) => c.refreshed()]]) });
     await waitFor(() => expect(getJSON).toHaveBeenCalled());
     const before = getJSON.mock.calls.length;
 
