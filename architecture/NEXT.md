@@ -1239,12 +1239,40 @@
 > Lines: production 2,188 → 2,193 nonblank (**+5**) and tests 3,267 → 4,742 (**+1,475**) over the twelve files touched; the eleven files this slice did not touch are 3,482 → 3,482, and the 23-file total is 8,937 → 10,417 (+1,480).
 > Bundle: 156 → 156 files, 2,949,821 → 2,947,098 bytes (−2,723), three prefixes changed (`AgentDetail.js` −1,464, `index.css` −1,252 and `index.js` −7), and a second build reproduces all 156 byte for byte.
 >
-> **The next slice is V2-3e-7h — the sixth and LAST panel.** One slot is left:
-> `activity`, `AgentActivity.tsx` (602 nonblank), which shares the Roster
-> surface's live feed — its slice must decide whether the feed moves or is
-> borrowed. After 7h `agentdetail/` has no tab left, the adapter is a mount point
-> rather than a surface, and `OpenPanelTab` has no member. The open IA question
-> is still open.
+> **V2-3e-7h has landed — the sixth and LAST panel, and the shell now draws all
+> six.** The Activity tab moves up as `components/v2/fleet/agent-activity-panel.tsx`; `features/agents/components/AgentActivity.tsx` (282 nonblank — the 602 in 7f and 7g's next-slice note was a mis-measurement) and its test are deleted; `OpenPanelTab` and the shell's `renderPanel` slot are GONE.
+>
+> **The feed was borrowed, not moved.** `activity` reads the same `useEvents` app
+> context the legacy file read, and the rules that fold it already lived in
+> `lib/agentactivity.ts` (V2-3e-4), so nothing else came up. The panel has TWO
+> callers — the shell imports it directly and the legacy Roster page imports it
+> from the V2 layer — which R2 allows (it forbids shared → feature, not
+> feature → shared).
+>
+> **`RunDetailLoader` and `IncidentBadges` did not move.** Both are root-shared
+> components with other callers, so the panel imports them from
+> `components/RunDetail.tsx` and `components/IncidentBadges.tsx` — the same
+> division 7g made for `AgentRepair`.
+>
+> **The debt this tab carried is paid.** The legacy hand-rolled strip of
+> `<button>`s is one Radix `ViewTabs` root (tabs paired with their panels, an
+> inactive view not in the DOM, arrow keys), a clickable row is a real
+> `<button aria-expanded>` instead of a `<div onClick>`, and the states are the V2
+> `LoadingState`/`EmptyState`/`ErrorState` and `Badge`.
+>
+> **The wire did not move.** `/api/agents/activity` (`{ ref, limit: "60" }`) and
+> `/api/runs`, the filter that drops other agents' runs, the 700 ms debounce, the
+> focus/inline contract and every sentence are the legacy ones verbatim.
+>
+> 120 mutations over 4 files, asked of the same 7 gates: runs B and C are byte-identical (SHA-256 `E7C6FD37AD5A7538DCD0C716E533A1591497AF9C0B2F538E8822A57B30A857F6`, 63,841 bytes, **0 of 120 lines differing**), and two residue scans found no residue.
+> Lines: production 3,083 → 3,175 nonblank (**+92**) and tests 995 → 1,696 (**+701**) over the nine files touched; the fifteen files this slice did not touch are 5,492 → 5,492, and the 24-file total is 9,570 → 10,363 (+793).
+> Bundle: 156 → 156 files, 2,947,098 → 2,947,220 bytes (+122), two prefixes changed (`Roster.js` +208 and `AgentDetail.js` −86), and a second build reproduces all 156 byte for byte.
+>
+> **The next slice is not another panel.** V2-3e's six panels are all shipped,
+> `OpenPanelTab` has no member, and the adapter is a mount point for the one fold
+> it still borrows (`renderLifecycle` → `LifecyclePanel.tsx`). The next surface
+> is **V2-3f** (Knowledge); the open IA question in `nav.tsx` is still open and is
+> not a panel's.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
