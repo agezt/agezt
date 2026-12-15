@@ -175,6 +175,19 @@ const FleetDirectoryV2 = lazy(() =>
 const RosterV2 = lazy(() =>
   import("@/components/v2/fleet/roster").then((m) => ({ default: m.RosterV2 })),
 );
+// The V2 Thinking Partners (V2-3f-1): the first slice of the Knowledge
+// section. Research asks the planner, Analyst reads the journal and Reflect
+// reads the memory audit with the journal — three small views over the rules
+// in `lib/knowledge.ts`, which the legacy pages read too (R2).
+const ResearchV2 = lazy(() =>
+  import("@/components/v2/knowledge/research").then((m) => ({ default: m.ResearchV2 })),
+);
+const AnalystV2 = lazy(() =>
+  import("@/components/v2/knowledge/analyst").then((m) => ({ default: m.AnalystV2 })),
+);
+const ReflectV2 = lazy(() =>
+  import("@/components/v2/knowledge/reflect").then((m) => ({ default: m.ReflectV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -760,6 +773,18 @@ export default function App() {
       <RosterV2 />
     ) : null;
 
+  // The V2 Knowledge surfaces (V2-3f-1): the first slice of the Knowledge
+  // section — the three Thinking Partners. The rest of the section keeps its
+  // legacy implementation until its own slice moves it.
+  const v2KnowledgeView =
+    v2 && active === "research" ? (
+      <ResearchV2 />
+    ) : v2 && active === "analyst" ? (
+      <AnalystV2 />
+    ) : v2 && active === "reflect" ? (
+      <ReflectV2 />
+    ) : null;
+
   // The view body — the shell owns the frame, the app owns the view. It is the
   // same element in both shells, so the `data-view-root` marker the e2e suite
   // asserts against means the same thing in either.
@@ -798,6 +823,8 @@ export default function App() {
           v2GovernView
         ) : v2FleetView ? (
           v2FleetView
+        ) : v2KnowledgeView ? (
+          v2KnowledgeView
         ) : (
           <View />
         )}

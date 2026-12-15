@@ -341,12 +341,15 @@ describe("the V2 layers", () => {
     // unreachable once the outer took the activation. That panel moved up in
     // 7d and its strips are containers with sibling buttons, so the debt is paid
     // across the whole layer: the migrated surfaces hand-roll no button role.
+    // `components/v2/knowledge/` joined in V2-3f-1, with the three Thinking
+    // Partners.
     const MIGRATED = [
       "components/v2/talk/",
       "components/v2/observe/",
       "components/v2/automate/",
       "components/v2/govern/",
       "components/v2/fleet/",
+      "components/v2/knowledge/",
       "components/v2/model-picker",
     ];
     const offenders: string[] = [];

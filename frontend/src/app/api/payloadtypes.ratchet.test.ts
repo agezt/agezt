@@ -81,11 +81,8 @@ import type { ChannelRow } from "@/features/channels/components/types";
 import type { Collection } from "@/features/data/components/page";
 import type {
   JournalEvent as AnalystJournalEvent,
-} from "@/features/knowledge/components/Analyst";
-import type {
-  JournalEvent as ReflectJournalEvent,
   MemoryEvent,
-} from "@/features/knowledge/components/Reflect";
+} from "@/lib/knowledge";
 import type { Provider } from "@/features/models/components/page";
 import type {
   Wf,
@@ -318,8 +315,8 @@ type _pin_ExecutionProfileInventory = Expect<
   >
 >;
 
-// @pin features/knowledge/components/Analyst.tsx:JournalEvent | JournalGrepResponseEventsItem | pinned=kind,actor,subject,correlation_id | own=
-type _pin_AnalystJournalEvent = Expect<
+// @pin lib/knowledge.ts:JournalEvent | JournalGrepResponseEventsItem | pinned=kind,actor,subject,correlation_id | own=
+type _pin_JournalEvent = Expect<
   AllTrue<
     FieldsComparable<
       Pick<JournalGrepResponseEventsItem, "kind" | "actor" | "subject" | "correlation_id">,
@@ -328,17 +325,7 @@ type _pin_AnalystJournalEvent = Expect<
   >
 >;
 
-// @pin features/knowledge/components/Reflect.tsx:JournalEvent | JournalGrepResponseEventsItem | pinned=kind,actor,subject | own=
-type _pin_ReflectJournalEvent = Expect<
-  AllTrue<
-    FieldsComparable<
-      Pick<JournalGrepResponseEventsItem, "kind" | "actor" | "subject">,
-      Pick<ReflectJournalEvent, "kind" | "actor" | "subject">
-    >
-  >
->;
-
-// @pin features/knowledge/components/Reflect.tsx:MemoryEvent | MemoryListResponseRecordsItem | pinned=id,subject,type,content,confidence,evidence,superseded_by | own=
+// @pin lib/knowledge.ts:MemoryEvent | MemoryListResponseRecordsItem | pinned=id,subject,type,content,confidence,evidence,superseded_by | own=
 type _pin_MemoryEvent = Expect<
   AllTrue<
     FieldsComparable<
