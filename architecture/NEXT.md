@@ -1268,11 +1268,42 @@
 > Lines: production 3,083 → 3,175 nonblank (**+92**) and tests 995 → 1,696 (**+701**) over the nine files touched; the fifteen files this slice did not touch are 5,492 → 5,492, and the 24-file total is 9,570 → 10,363 (+793).
 > Bundle: 156 → 156 files, 2,947,098 → 2,947,220 bytes (+122), two prefixes changed (`Roster.js` +208 and `AgentDetail.js` −86), and a second build reproduces all 156 byte for byte.
 >
-> **The next slice is not another panel.** V2-3e's six panels are all shipped,
-> `OpenPanelTab` has no member, and the adapter is a mount point for the one fold
-> it still borrows (`renderLifecycle` → `LifecyclePanel.tsx`). The next surface
-> is **V2-3f** (Knowledge); the open IA question in `nav.tsx` is still open and is
-> not a panel's.
+> **V2-3f-1 has landed — the Thinking Partners move to the V2 layer.** Research,
+> Analyst and Reflect land as `components/v2/knowledge/{research,analyst,reflect}.tsx`
+> and are wired into the App's V2 dispatch behind the flag; the rules and the
+> daemon-row views they each carried move UP to `src/lib/knowledge.ts` (R2), which
+> BOTH shells read.
+>
+> **The legacy pages stay.** The legacy console (no `?v2=1`) still renders
+> `features/knowledge/components/{Research,Analyst,Reflect}.tsx` — the e2e markers
+> point at them — so the V2 surfaces are new files under the flag, not a deletion.
+> The native `<select>` count is unchanged at five: the legacy Analyst keeps its
+> own select, and the V2 Analyst draws a Radix `Select`.
+>
+> **Three legacy defects stop here, and the states are the V2 ones.** Research
+> draws `LoadingState` while the planner is in flight and `EmptyState` before the
+> first answer. Analyst's failed read is an `ErrorState` with a retry instead of a
+> red banner over an empty table that pretended the journal was empty, and its
+> first load is `LoadingState`. Reflect reports each read's failure on its own
+> `ErrorState` while the other half still draws — the legacy `error` state was dead,
+> because both reads were wrapped in `.catch`es that swallowed the failure — and
+> its four cards take an explicit empty flag instead of sniffing their children.
+> The journal badge in the reflective list speaks the shared `journalKindTone`
+> NAME (the legacy list always painted accent), a small consistency change.
+>
+> **The wire did not move.** `/api/research/ask`, `/api/journal`
+> (`{ limit: "80" }` for Reflect, the clamped limit for Analyst) and
+> `/api/memory/audit`, every payload, bound, sentence and toast are the legacy ones
+> verbatim; the three `payloadtypes` ratchet pins became two
+> (`lib/knowledge.ts:JournalEvent`, `lib/knowledge.ts:MemoryEvent`).
+>
+> 197 mutations over 8 files, asked of the same 9 gates: runs B and C are byte-identical (SHA-256 `544E3CFDEAB8919EFF11EE621414617FB7406DD22F018AFF0992C08F36D9CB68`, 80,474 bytes, **0 of 197 lines differing**), and two residue scans found no residue.
+> Lines: production 1,814 → 2,939 nonblank (**+1,125**) and tests 1,212 → 2,305 (**+1,093**) over the twelve files touched; the five files this slice did not touch are 1,294 → 1,294, and the 17-file total is 4,320 → 6,538 (+2,218).
+> Bundle: 156 → 160 files, 2,947,220 → 2,969,260 bytes (+22,040), four new chunks (`research.js` +8,128, `reflect.js` +6,412, `analyst.js` +5,923, `knowledge.js` +2,115) and five existing prefixes changed (`Analyst.js` −760, `Reflect.js` −546, `index.js` +647, `index.css` +82, `Research.js` +39), and a second build reproduces all 160 byte for byte.
+>
+> **The next slice is the rest of V2-3f** — World, then Data, Artifacts and Memory
+> last (O12), because Memory is the section's only write surface and carries the
+> cursor pager.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

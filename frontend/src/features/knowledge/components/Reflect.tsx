@@ -12,38 +12,18 @@ import { Brain, ChevronRight, Lightbulb, RefreshCw, Repeat } from "lucide-react"
 import { getJSON } from "@/app/api";
 import { Button } from "@/components/ui/button";
 import { cn, fmtAgo } from "@/app/utils/utils";
-
-export interface MemoryEvent {
-  id?: string;
-  ts?: number;
-  subject?: string;
-  type?: string;
-  content?: string;
-  confidence?: number;
-  evidence?: string;
-  superseded_by?: string;
-  supersedes?: string;
-}
-
-export interface JournalEvent {
-  ts?: number;
-  kind?: string;
-  actor?: string;
-  subject?: string;
-  note?: string;
-}
-
-const REFLECTIVE_KINDS = new Set([
-  "memory.write",
-  "memory.supersede",
-  "policy.decision",
-  "run.fail",
-  "approval.request",
-  "approval.decide",
-]);
-
-const LESSON_RE = /(learned|lesson|next time|in future|remember|keep in mind|don't forget)/i;
-const CORRECTION_RE = /(mistake|wrong|reverted|rolled back|fixed|fixed-up)/i;
+import {
+  REFLECT_JOURNAL_LIMIT,
+  journalList,
+  memoryAuditList,
+  reflectCorrections,
+  reflectJournal,
+  reflectLessons,
+  reflectSubjects,
+  reflectSupersedes,
+  type JournalEvent,
+  type MemoryEvent,
+} from "@/lib/knowledge";
 
 export function Reflect() {
   const [memories, setMemories] = useState<MemoryEvent[]>([]);
@@ -59,14 +39,12 @@ export function Reflect() {
         getJSON(
           "/api/memory/audit",
         ).catch(() => ({ audit: [], memories: [] }) as any),
-        getJSON("/api/journal", { limit: "80" }).catch(
+        getJSON("/api/journal", { limit: REFLECT_JOURNAL_LIMIT }).catch(
           () => ({ events: [] }) as any,
         ),
       ]);
-      const memList = mem.audit || mem.memories || [];
-      const jourList = jour.events || [];
-      setMemories(memList);
-      setJournal(jourList);
+      setMemories(memoryAuditList(mem));
+      setJournal(journalList(jour));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -78,44 +56,18 @@ export function Reflect() {
     refresh();
   }, []);
 
-  const lessons = useMemo(
-    () =>
-      memories.filter((m) => m.content && LESSON_RE.test(m.content)),
-    [memories],
-  );
+  const lessons = useMemo(() => reflectLessons(memories), [memories]);
 
   const corrections = useMemo(
-    () => [
-      ...memories.filter((m) => m.content && CORRECTION_RE.test(m.content)),
-      ...journal.filter((j) => j.note && CORRECTION_RE.test(j.note)),
-    ],
+    () => reflectCorrections(memories, journal),
     [memories, journal],
   );
 
-  const supersedes = useMemo(
-    () => memories.filter((m) => m.superseded_by || m.supersedes),
-    [memories],
-  );
+  const supersedes = useMemo(() => reflectSupersedes(memories), [memories]);
 
-  const bySubject = useMemo(() => {
-    const counts = new Map<string, number>();
-    [...memories, ...journal].forEach((e) => {
-      const k = (e as any).subject;
-      if (!k) return;
-      counts.set(k, (counts.get(k) || 0) + 1);
-    });
-    return Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 10);
-  }, [memories, journal]);
+  const bySubject = useMemo(() => reflectSubjects(memories, journal), [memories, journal]);
 
-  const reflectiveJournal = useMemo(
-    () =>
-      journal
-        .filter((j) => j.kind && REFLECTIVE_KINDS.has(j.kind))
-        .slice(0, 30),
-    [journal],
-  );
+  const reflectiveJournal = useMemo(() => reflectJournal(journal), [journal]);
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-auto p-4">

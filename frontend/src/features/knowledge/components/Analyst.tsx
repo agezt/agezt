@@ -12,35 +12,29 @@ import { BarChart3, ChevronRight, Clock, Filter, Layers } from "lucide-react";
 import { getJSON } from "@/app/api";
 import { Button } from "@/components/ui/button";
 import { cn, fmtAgo, fmtTime } from "@/app/utils/utils";
+import {
+  JOURNAL_LIMIT,
+  boundedCount,
+  journalActors,
+  journalFilter,
+  journalKindTone,
+  journalKinds,
+  type JournalEvent,
+  type JournalTone,
+} from "@/lib/knowledge";
 
-export interface JournalEvent {
-  ts?: number;
-  kind?: string;
-  actor?: string;
-  subject?: string;
-  correlation_id?: string;
-  note?: string;
-  data?: Record<string, unknown>;
-}
-
-const KIND_COLORS: Record<string, string> = {
-  "policy.decision": "bg-warning/15 text-warning",
-  "provider.fallback": "bg-danger/15 text-danger",
-  "tool.invoke": "bg-accent/15 text-accent",
-  "tool.result": "bg-success/15 text-success",
-  "memory.write": "bg-info/15 text-info",
-  "memory.supersede": "bg-info/15 text-info",
-  "run.start": "bg-success/15 text-success",
-  "run.end": "bg-success/15 text-success",
-  "run.fail": "bg-danger/15 text-danger",
-  "approval.request": "bg-warning/15 text-warning",
-  "approval.decide": "bg-success/15 text-success",
-  "channel.message": "bg-fg/10 text-fg",
+/** The legacy pill's class per shared tone — the tone itself lives in `lib/knowledge.ts`. */
+const KIND_COLORS: Record<JournalTone, string> = {
+  neutral: "bg-fg/10 text-fg",
+  warn: "bg-warning/15 text-warning",
+  bad: "bg-danger/15 text-danger",
+  accent: "bg-accent/15 text-accent",
+  good: "bg-success/15 text-success",
+  info: "bg-info/15 text-info",
 };
 
 function kindColor(kind?: string) {
-  if (!kind) return "bg-fg/10 text-fg";
-  return KIND_COLORS[kind] || "bg-fg/10 text-fg";
+  return KIND_COLORS[journalKindTone(kind)];
 }
 
 export function Analyst() {
@@ -48,7 +42,7 @@ export function Analyst() {
   const [loading, setLoading] = useState(true);
   const [filterKind, setFilterKind] = useState<string>("all");
   const [filterText, setFilterText] = useState("");
-  const [limit, setLimit] = useState(50);
+  const [limit, setLimit] = useState<number>(JOURNAL_LIMIT.initial);
   const [error, setError] = useState<string | null>(null);
 
   async function refresh() {
@@ -71,43 +65,14 @@ export function Analyst() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const kinds = useMemo(() => {
-    const counts = new Map<string, number>();
-    events.forEach((e) => {
-      if (!e.kind) return;
-      counts.set(e.kind, (counts.get(e.kind) || 0) + 1);
-    });
-    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
-  }, [events]);
+  const kinds = useMemo(() => journalKinds(events), [events]);
 
-  const actors = useMemo(() => {
-    const counts = new Map<string, number>();
-    events.forEach((e) => {
-      if (!e.actor) return;
-      counts.set(e.actor, (counts.get(e.actor) || 0) + 1);
-    });
-    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
-  }, [events]);
+  const actors = useMemo(() => journalActors(events), [events]);
 
-  const filtered = useMemo(() => {
-    const txt = filterText.trim().toLowerCase();
-    return events.filter((e) => {
-      if (filterKind !== "all" && e.kind !== filterKind) return false;
-      if (!txt) return true;
-      const blob = [
-        e.kind,
-        e.actor,
-        e.subject,
-        e.correlation_id,
-        e.note,
-        JSON.stringify(e.data || {}),
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      return blob.includes(txt);
-    });
-  }, [events, filterKind, filterText]);
+  const filtered = useMemo(
+    () => journalFilter(events, filterKind, filterText),
+    [events, filterKind, filterText],
+  );
 
   return (
     <div className="flex h-full flex-col gap-4 p-4">
@@ -159,13 +124,12 @@ export function Analyst() {
             </span>
             <input
               type="number"
-              min={10}
-              max={500}
+              min={JOURNAL_LIMIT.min}
+              max={JOURNAL_LIMIT.max}
               value={limit}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                if (Number.isFinite(n)) setLimit(Math.max(10, Math.min(500, n)));
-              }}
+              onChange={(e) =>
+                setLimit(boundedCount(e.target.value, limit, JOURNAL_LIMIT.min, JOURNAL_LIMIT.max))
+              }
               className="w-28 rounded-md border border-border bg-bg px-2 py-1.5 text-sm text-fg focus:border-accent focus:outline-none"
             />
           </label>

@@ -13,38 +13,27 @@ import { Button } from "@/components/ui/button";
 import { postJSON } from "@/app/api";
 import { cn, fmtTime } from "@/app/utils/utils";
 import { useUI } from "@/components/ui/feedback";
-import type { ResearchAskResponse } from "@/app/api/types.generated";
-
-// ResearchResult is the browser's view of the daemon's answer to
-// /api/research/ask. The daemon names the answer `markdown`, sends the
-// sub-questions as plain strings, and gives every claim a verdict
-// (supported / refuted / uncertain). The panel used to read `answer`,
-// `sub_questions[].question` and `verified_claims[].verified` — none of which
-// the daemon sends, so every section of it rendered empty.
-interface ResearchResult {
-  markdown?: ResearchAskResponse["markdown"];
-  sub_questions?: ResearchAskResponse["sub_questions"];
-  sources?: ResearchAskResponse["sources"];
-  claims?: ResearchAskResponse["claims"];
-  notes?: ResearchAskResponse["notes"];
-  confidence?: ResearchAskResponse["confidence"];
-  cited_sources?: ResearchAskResponse["cited_sources"];
-  question?: ResearchAskResponse["question"];
-  verified?: ResearchAskResponse["verified"];
-  correlation_id?: ResearchAskResponse["correlation_id"];
-}
-
-const DEFAULT_RESULT: ResearchResult = {};
+import {
+  DEFAULT_RESEARCH_RESULT,
+  RESEARCH_CLAIMS,
+  RESEARCH_DEFAULTS,
+  RESEARCH_HISTORY_SIZE,
+  RESEARCH_SOURCES,
+  RESEARCH_SUB_QUESTIONS,
+  boundedCount,
+  researchHasResult,
+  type ResearchResult,
+} from "@/lib/knowledge";
 
 export function Research() {
   const ui = useUI();
   const [question, setQuestion] = useState("");
-  const [maxSub, setMaxSub] = useState(3);
-  const [maxSources, setMaxSources] = useState(5);
+  const [maxSub, setMaxSub] = useState<number>(RESEARCH_DEFAULTS.subQuestions);
+  const [maxSources, setMaxSources] = useState<number>(RESEARCH_DEFAULTS.sources);
   const [verify, setVerify] = useState(true);
-  const [maxClaims, setMaxClaims] = useState(5);
+  const [maxClaims, setMaxClaims] = useState<number>(RESEARCH_DEFAULTS.claims);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<ResearchResult>(DEFAULT_RESULT);
+  const [result, setResult] = useState<ResearchResult>(DEFAULT_RESEARCH_RESULT);
   const [history, setHistory] = useState<{ q: string; at: number; result: ResearchResult }[]>([]);
 
   async function ask() {
@@ -59,8 +48,13 @@ export function Research() {
         verify,
         max_verify_claims: maxClaims,
       });
-      setResult(r || DEFAULT_RESULT);
-      setHistory((h) => [{ q, at: Date.now(), result: r || DEFAULT_RESULT }, ...h].slice(0, 8));
+      setResult(r || DEFAULT_RESEARCH_RESULT);
+      setHistory((h) =>
+        [{ q, at: Date.now(), result: r || DEFAULT_RESEARCH_RESULT }, ...h].slice(
+          0,
+          RESEARCH_HISTORY_SIZE,
+        ),
+      );
     } catch (e) {
       ui.toast((e as Error).message, "error");
     } finally {
@@ -119,14 +113,26 @@ export function Research() {
             onChange={(e) => setQuestion(e.target.value)}
           />
           <div className="mt-3 grid gap-3 sm:grid-cols-4">
-            <NumberField label="Sub-questions" value={maxSub} onChange={setMaxSub} min={1} max={8} />
-            <NumberField label="Sources" value={maxSources} onChange={setMaxSources} min={1} max={20} />
+            <NumberField
+              label="Sub-questions"
+              value={maxSub}
+              onChange={setMaxSub}
+              min={RESEARCH_SUB_QUESTIONS.min}
+              max={RESEARCH_SUB_QUESTIONS.max}
+            />
+            <NumberField
+              label="Sources"
+              value={maxSources}
+              onChange={setMaxSources}
+              min={RESEARCH_SOURCES.min}
+              max={RESEARCH_SOURCES.max}
+            />
             <NumberField
               label="Claims to verify"
               value={maxClaims}
               onChange={setMaxClaims}
-              min={1}
-              max={20}
+              min={RESEARCH_CLAIMS.min}
+              max={RESEARCH_CLAIMS.max}
             />
             <label className="flex items-center gap-2 self-end rounded-md border border-border bg-bg px-3 py-2 text-sm text-fg">
               <input
@@ -172,11 +178,7 @@ function NumberField({
         value={value}
         min={min}
         max={max}
-        onChange={(e) => {
-          const n = Number(e.target.value);
-          if (!Number.isFinite(n)) return;
-          onChange(Math.max(min, Math.min(max, n)));
-        }}
+        onChange={(e) => onChange(boundedCount(e.target.value, value, min, max))}
         className="w-full rounded-md border border-border bg-bg px-2 py-1.5 text-sm text-fg focus:border-accent focus:outline-none"
       />
     </label>
@@ -195,7 +197,7 @@ function Result({ result, busy }: { result: ResearchResult; busy: boolean }) {
   const sources = result.sources || [];
   const claims = result.claims || [];
 
-  if (!result.markdown && subQuestions.length === 0 && sources.length === 0) {
+  if (!researchHasResult(result)) {
     return (
       <div className="flex h-64 items-center justify-center rounded-lg border border-dashed border-border bg-card">
         <p className="text-sm text-muted">
