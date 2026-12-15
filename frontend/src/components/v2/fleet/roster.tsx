@@ -33,9 +33,10 @@
 //
 // WHAT THIS SLICE DOES NOT MOVE
 //
-// The inline activity panel is not here: `AgentActivity` is a feature component
-// and the shared layer may not reach into a feature (R2), so a row opens the
-// identity page instead, which answers the same question with the same data.
+// The inline activity panel is not here: a row opens the identity page instead,
+// which answers the same question with the same data. The panel itself moved up
+// to `components/v2/fleet/agent-activity-panel.tsx` in V2-3e-7h, where the
+// identity shell and the legacy Roster page both render it.
 //
 // The create/edit FORM arrived in V2-3e-6b as `roster-form.tsx` — one Radix
 // dialog this row and the legacy page both open. The row's own part is two
