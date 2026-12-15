@@ -176,7 +176,7 @@ if it stops matching the code, so do not hand-edit the counts above.
 | **Knowledge** | Memory | `memory` |
 | | World | `world` |
 | | Data & Files | `data` · `artifacts` |
-| | Thinking Partners | `research` · `analyst` · `reflect` |
+| | Thinking Partners | `research` · `analyst` · `reflect` (V2: Research asks `/api/research/ask` — the question, three counts bounded by the shared rules, a Verify claims Checkbox and a sectioned answer with supported/unsupported claims and a transcript disclosure; Analyst is the journal as a V2 Table with kind and actor distributions, a Radix Select for the kind, a pattern filter and a clamped limit, and a failed read is an ErrorState with a retry; Reflect turns the memory audit and the journal into lessons, corrections, superseded memories, top subjects and reflective entries, with each failed read reported on its own ErrorState; the rules they share live in `lib/knowledge.ts`) |
 | **Connect** | Providers & Models | `models` |
 | | Routing | `chains` |
 | | Channels | `channels` |
