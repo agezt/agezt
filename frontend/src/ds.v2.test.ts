@@ -77,7 +77,11 @@ const LEDGER: Record<string, number> = {
   // the ledger in the same slice.
   "features/channels/components/page.tsx": 1,
   "features/chat/impl/context.tsx": 1,
-  "features/data/components/page.tsx": 1,
+  // `features/data/components/page.tsx` used to carry 1: its hand-rolled
+  // `RecordEditor`, the one write form (add/edit a record). V2-3f-3 deleted it
+  // and moved the form to `components/v2/knowledge/data-dialogs.tsx` — one
+  // Radix implementation the legacy page and the V2 row both open — so the
+  // entry went to zero and left the ledger in the same slice.
   "features/incidents/components/IncidentPage.tsx": 1,
   // `features/market/components/page.tsx` used to carry 1: its hand-rolled
   // `MarketModal`, drawn twice (the sources panel and the pack page). V2-3e-2a

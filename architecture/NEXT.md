@@ -1339,10 +1339,55 @@
 > Lines: production 1,788 → 2,703 nonblank (**+915**) and tests 725 → 2,144 (**+1,419**) over the eleven files touched; the three files this slice did not touch are 1,658 → 1,658, and the 14-file total is 4,171 → 6,505 (+2,334).
 > Bundle: 160 → 162 files, 2,969,260 → 2,982,196 bytes (+12,936), two new chunks (`world-dialogs.js` +13,464, `world.js` +11,224) and three existing prefixes changed (`World.js` −11,994, `index.js` +241, `index.css` +1), and a second build reproduces all 162 byte for byte.
 >
-> **The next slice is V2-3f-3 — Data** (the Data Lake collections and records,
-> windowed 60, with insert/update/delete and the per-agent attribution filter),
-> then Artifacts and Memory last (O12), because Memory is the section's only
-> write surface and carries the cursor pager.
+> **V2-3f-3 has landed — the Data Lake moves to the V2 layer, and its record
+> editor is written once.** `components/v2/knowledge/data.tsx` draws the Data
+> Lake behind the flag: a collection rail of real buttons (the active one marked
+> with `aria-current`), a records `Table` with a caption and real headers for the
+> default view, the seven bespoke views (expense, tasks, calendar, habits, notes,
+> bookmarks, contacts) on V2 primitives, a debounced search, the writer
+> `FilterChips` over per-agent attribution, a 60-row window with `Load N more
+> records` / `— end of records —`, and `LoadingState` / `EmptyState` /
+> `ErrorState` + retry for both reads.
+>
+> **One implementation, two shells.** The record editor — add or edit a record in
+> a collection — lives ONCE as a Radix dialog in
+> `components/v2/knowledge/data-dialogs.tsx`, and BOTH the V2 surface and the
+> legacy page open it. The legacy hand-rolled `role="dialog"` `RecordEditor` is
+> gone, and the `ds.v2` ledger entry for `features/data/components/page.tsx`
+> dropped with it; the legacy page keeps its own chrome for the legacy console
+> (no `?v2=1`).
+>
+> **The rules moved UP, and the date keys with them.** `src/lib/data.ts` (new)
+> holds the row views (`FieldDef`, `Collection`, `DataRecord`, indexed on the
+> generated catalogue), the window (`DATA_RECORD_WINDOW` 60, `windowSplit`), the
+> cell formatters, the provenance helpers, the field/form rules (the dialog
+> coerces every declared field type through the shared `coerceField`, so a
+> freehand `date` leaves the console canonical) and the bespoke-view rules;
+> `src/lib/datalakedate.ts` (moved from `features/data/lib/`, which is gone)
+> holds the lenient read keys and the strict write key.
+> `payloadtypes.ratchet.test.ts` moves its `Collection` pin to `lib/data.ts` in
+> the same slice.
+>
+> **The V2 surface carries the tighter states (the legacy page is flagged, not
+> repaired — the 3f-1 precedent).** The V2 row reports a failed collections read
+> and a failed records read on their own `ErrorState`s with their own retries, a
+> failed refresh beside the loaded collections, and a record delete asks the ONE
+> shared confirmation naming the record id. The legacy page keeps its own single
+> error line and its own chrome.
+>
+> **The wire did not move.** `/api/data/collections`, `/api/data/records`
+> (`{ collection, limit: "500" }`, `search` only when the trimmed query is
+> non-empty), `/api/data/{insert,update,delete}` and every sentence and toast
+> are the legacy ones verbatim; Data has no native `<select>`, so the count
+> stays at five.
+>
+> 230 mutations over 6 files, asked of the same 9 gates: runs B and C are byte-identical (SHA-256 `2836E8BA1C85DCD527B19C73368416F1CA40F73BDB9EED721B7095E435E8A1A9`, 140,547 bytes, **0 of 230 lines differing**), and two residue scans found no residue.
+> Lines: production 1,952 → 3,038 nonblank (**+1,086**) and tests 1,768 → 3,115 (**+1,347**) over the thirteen files touched; the two files this slice did not touch are 1,060 → 1,060, and the 15-file total is 4,780 → 7,213 (+2,433).
+> Bundle: 162 → 164 files, 2,982,196 → 3,001,182 bytes (+18,986), two new chunks (`data.js` +18,231, `data-dialogs.js` +6,559) and three existing prefixes changed (`Data.js` −6,061, `index.js` +253, `index.css` +4), and a second build reproduces all 164 byte for byte.
+>
+> **The next slice is V2-3f-4 — Artifacts** (the artifact gallery by category
+> and its workspace file-manager mode), then Memory last (O12), because Memory
+> is the section's only write surface and carries the cursor pager.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

@@ -1,8 +1,11 @@
-// page.tsx — data page + helpers + sub-components (extracted from Data.tsx). Day 23 god file split.
+// page.tsx — data page + sub-components (extracted from Data.tsx). Day 23 god file split.
 //
-// Still ~882 satır because the sub-components stay inline (the
-// page uses them; future slices can peel off nodes/panels/flow once the
-// cross-import graph is mapped out).
+// V2-3f-3 moved the rules and the wire views UP to `lib/data.ts` (R2 — the V2
+// layer may not import a feature), the date helpers to `lib/datalakedate.ts`,
+// and the record editor to `components/v2/knowledge/data-dialogs.tsx` — the
+// shared Radix dialog the V2 Data row opens too. What is left here is the
+// legacy page's chrome, which the legacy console still serves while the V2
+// flag is off.
 
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -12,7 +15,6 @@ import {
   Trash2,
   Pencil,
   Search,
-  X,
   Lock,
   Wallet,
   CheckCircle2,
@@ -25,11 +27,9 @@ import {
   Mail,
   Phone,
   ExternalLink,
-  Save,
 } from "lucide-react";
 import { getJSON, postJSON, postAction } from "@/app/api";
-import { canonicalDate, dayKey, localDayKey, localMonthKey, monthKey } from "../lib/datalakedate";
-import { cn, fmtTime } from "@/app/utils";
+import { cn } from "@/app/utils";
 import { safeHref } from "@/lib/markdown";
 import { Button } from "@/components/ui/button";
 import { Page } from "@/components/ui/page";
@@ -40,23 +40,30 @@ import { EmptyState } from "@/components/ui/empty";
 import { ErrorText } from "@/components/JsonView";
 import { useUI } from "@/components/ui/feedback";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
-import type { DataCollectionsResponseCollectionsItem, DataCollectionsResponseCollectionsItemFieldsItem, DataInsertResponseRecord } from "@/app/api/types.generated";
-
-// DATA_RECORD_WINDOW caps how many records each renderer lists at once. The
-// /api/data/records fetch is bounded at 500, but rendering all of them at
-// once balloons the DOM — the window grows client-side via the Load-more
-// footer below the active renderer. Aggregates (expense totals, task counts,
-// section headers) keep the FULL record set; only the listed rows are
-// windowed.
-const DATA_RECORD_WINDOW = 60;
-
-// windowSplit budgets a render window across two sections (pending/done,
-// upcoming/past): the first section draws from the window first, the second
-// gets whatever budget remains, so the total rendered never exceeds `limit`.
-function windowSplit<T>(first: T[], second: T[], limit: number): [T[], T[]] {
-  const a = first.slice(0, limit);
-  return [a, second.slice(0, Math.max(0, limit - a.length))];
-}
+import { DataRecordDialog } from "@/components/v2/knowledge/data-dialogs";
+import {
+  DATA_RECORD_WINDOW,
+  calendarAgenda,
+  contactRows,
+  dataDeleteConfirm,
+  dataLakeAgents,
+  dataRecordAttribution,
+  dataRecordEditTitle,
+  dataRecordWriter,
+  expenseSummary,
+  fieldDefsFor,
+  filterDataRecordsByAgent,
+  fmtCell,
+  fmtMoney,
+  habitRows,
+  num,
+  str,
+  tagList,
+  tasksSplit,
+  truthy,
+  windowSplit,
+} from "@/lib/data";
+import type { Collection, DataRecord } from "@/lib/data";
 
 // Data view (M836): the human window onto the Personal Data Lake (kernel/modules/artifacts/datalake,
 // M834/M835) — the structured collections agents build and fill via the `db` tool.
@@ -65,71 +72,6 @@ function windowSplit<T>(first: T[], second: T[], limit: number): [T[], T[]] {
 // mutates via /api/data/{insert,update,delete}. A generic table for now; bespoke
 // per-collection app views (expense/calendar/…) layer on top in a later milestone,
 // keyed off each schema's `view`.
-
-// FieldDef is a collection field as the page reads it.
-type FieldDef = {
-  name: DataCollectionsResponseCollectionsItemFieldsItem["name"];
-  type?: DataCollectionsResponseCollectionsItemFieldsItem["type"];
-  label?: DataCollectionsResponseCollectionsItemFieldsItem["label"];
-};
-
-export type Collection = {
-  name: DataCollectionsResponseCollectionsItem["name"];
-  title?: DataCollectionsResponseCollectionsItem["title"];
-  icon?: DataCollectionsResponseCollectionsItem["icon"];
-  view?: DataCollectionsResponseCollectionsItem["view"];
-  desc?: DataCollectionsResponseCollectionsItem["desc"];
-  fields?: FieldDef[] | null;
-  builtin?: DataCollectionsResponseCollectionsItem["builtin"];
-  system?: DataCollectionsResponseCollectionsItem["system"];
-  count?: DataCollectionsResponseCollectionsItem["count"];
-};
-
-type DataRecord = {
-  id: DataInsertResponseRecord["id"];
-  fields?: DataInsertResponseRecord["fields"];
-  created_ms?: DataInsertResponseRecord["created_ms"];
-  updated_ms?: DataInsertResponseRecord["updated_ms"];
-  created_by?: DataInsertResponseRecord["created_by"];
-  updated_by?: DataInsertResponseRecord["updated_by"];
-};
-
-function fmtCell(v: unknown): string {
-  if (v === null || v === undefined) return "";
-  if (typeof v === "boolean") return v ? "✓" : "✗";
-  if (Array.isArray(v)) return v.join(", ");
-  if (typeof v === "object") return JSON.stringify(v);
-  return String(v);
-}
-
-export function dataRecordWriter(r: Pick<DataRecord, "created_by" | "updated_by">): string {
-  return r.updated_by || r.created_by || "unknown";
-}
-
-export function dataLakeActorAgent(actor?: string): string {
-  const raw = (actor || "").trim();
-  if (!raw) return "";
-  const idx = raw.indexOf(":");
-  return idx > 0 ? raw.slice(0, idx) : raw;
-}
-
-export function dataRecordAttribution(r: Pick<DataRecord, "created_by" | "updated_by" | "created_ms" | "updated_ms">): string {
-  const created = r.created_by ? `created by ${r.created_by}${r.created_ms ? ` ${fmtTime(r.created_ms)}` : ""}` : "creator unknown";
-  const updated = r.updated_by ? `updated by ${r.updated_by}${r.updated_ms ? ` ${fmtTime(r.updated_ms)}` : ""}` : "";
-  return [created, updated].filter(Boolean).join(" · ");
-}
-
-export function dataLakeAgents(records: Pick<DataRecord, "created_by" | "updated_by">[]): string[] {
-  return Array.from(
-    new Set(records.flatMap((r) => [dataLakeActorAgent(r.created_by), dataLakeActorAgent(r.updated_by)]).filter((x) => x.trim() !== "")),
-  ).sort((a, b) => a.localeCompare(b));
-}
-
-export function filterDataRecordsByAgent(records: DataRecord[], agent: string): DataRecord[] {
-  const a = agent.trim();
-  if (!a) return records;
-  return records.filter((r) => dataLakeActorAgent(r.created_by) === a || dataLakeActorAgent(r.updated_by) === a);
-}
 
 export function Data() {
   const ui = useUI();
@@ -204,7 +146,7 @@ export function Data() {
 
   async function delRecord(r: DataRecord) {
     if (!active) return;
-    const ok = await ui.confirm({ title: "Delete record?", message: r.id, confirmLabel: "Delete", danger: true });
+    const ok = await ui.confirm(dataDeleteConfirm(r));
     if (!ok) return;
     try {
       await postAction("/api/data/delete", { collection: active, id: r.id });
@@ -230,10 +172,7 @@ export function Data() {
     }
   }
 
-  const fieldDefs: FieldDef[] = activeCol?.fields?.length
-    ? activeCol.fields
-    : // No schema fields → infer columns from the union of record keys.
-      Array.from(new Set(visibleRecords.flatMap((r) => Object.keys(r.fields ?? {})))).map((name) => ({ name }));
+  const fieldDefs = fieldDefsFor(activeCol, visibleRecords);
 
   return (
     <Page
@@ -391,7 +330,7 @@ export function Data() {
                             <button
                               onClick={() => setEditing(r)}
                               className="rounded p-1 text-muted transition-colors hover:bg-accent/10 hover:text-accent"
-                              title={`edit · added by ${r.created_by || "?"} ${fmtTime(r.created_ms)}${r.updated_by ? ` · updated by ${r.updated_by}` : ""}`}
+                              title={dataRecordEditTitle(r)}
                               aria-label="edit record"
                             >
                               <Pencil className="size-3.5" />
@@ -429,34 +368,18 @@ export function Data() {
       </div>
 
       {editing && activeCol && (
-        <RecordEditor
+        <DataRecordDialog
+          open={editing !== null}
           collection={activeCol}
           record={editing === "new" ? null : editing}
-          onClose={() => setEditing(null)}
-          onSave={saveRecord}
+          onOpenChange={(open) => {
+            if (!open) setEditing(null);
+          }}
+          onSave={(fields, id) => void saveRecord(fields, id)}
         />
       )}
     </Page>
   );
-}
-
-// truthy coerces a stored field (bool, "true"/"1"/"yes", number) to a boolean —
-// the data lake keeps whatever the agent/user wrote, so a "done" flag may arrive
-// in several shapes.
-function truthy(v: unknown): boolean {
-  if (typeof v === "boolean") return v;
-  if (typeof v === "number") return v !== 0;
-  if (typeof v === "string") return ["true", "1", "yes", "✓", "done"].includes(v.toLowerCase());
-  return false;
-}
-
-function num(v: unknown): number {
-  const n = typeof v === "number" ? v : Number(String(v ?? "").replace(/[^0-9.-]/g, ""));
-  return Number.isFinite(n) ? n : 0;
-}
-
-function fmtMoney(n: number): string {
-  return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 interface BespokeProps {
@@ -471,31 +394,11 @@ interface BespokeProps {
 // cards (total / this month / count), a by-category breakdown, and the recent
 // expenses list — instead of a raw table.
 function ExpenseView({ records, limit, onEdit, onDelete }: BespokeProps) {
-  const total = records.reduce((s, r) => s + num(r.fields?.amount), 0);
-  // Local frame, not toISOString(): a stored `date` is a bare LOCAL calendar
-  // day, so UTC-derived "this month" named the wrong month for a day either
-  // side of a month edge (see lib/datalakedate localMonthKey).
-  const ym = localMonthKey(new Date()); // YYYY-MM
-  // monthKey/dayKey, not the raw field: the lake stores `date` verbatim, so a
-  // legal "2026-9-5" would fail startsWith("2026-09") and drop out of this
-  // money total without a trace. See lib/datalakedate.
-  const thisMonth = records
-    .filter((r) => monthKey(r.fields?.date) === ym)
-    .reduce((s, r) => s + num(r.fields?.amount), 0);
-
-  const byCat = new Map<string, number>();
-  for (const r of records) {
-    const cat = String(r.fields?.category ?? "uncategorized") || "uncategorized";
-    byCat.set(cat, (byCat.get(cat) ?? 0) + num(r.fields?.amount));
-  }
-  const cats = [...byCat.entries()].sort((a, b) => b[1] - a[1]);
-  const maxCat = cats.length ? cats[0][1] : 0;
-
-  // dayKey first, then compare: a raw localeCompare over stored strings ranks
-  // "2026-9-5" above "2026-10-01" ('9' beats '1' at index 5), so September
-  // outranked October. Canonicalized to fixed-width YYYY-MM-DD the string order
-  // IS the chronological order; unreadable dates key to "" and sink to the end.
-  const recent = [...records].sort((a, b) => dayKey(b.fields?.date).localeCompare(dayKey(a.fields?.date)));
+  // The aggregates live in lib/data.ts so BOTH shells compute the same total,
+  // this-month frame and category bars (local month via localMonthKey, and
+  // canonical date keys because the lake stores fields verbatim).
+  const { total, thisMonth, categories, recent } = expenseSummary(records, new Date());
+  const maxCat = categories.length ? categories[0].amount : 0;
 
   return (
     <div className="min-h-0 flex-1 space-y-3 overflow-auto">
@@ -505,10 +408,10 @@ function ExpenseView({ records, limit, onEdit, onDelete }: BespokeProps) {
         <MetricWidget icon={Database} label="Records" value={records.length} tone="muted" />
       </MetricGrid>
 
-      {cats.length > 0 && (
+      {categories.length > 0 && (
         <div className="glass rounded-xl p-3">
           <ul className="space-y-1.5">
-            {cats.slice(0, 8).map(([cat, amt]) => (
+            {categories.slice(0, 8).map(({ category: cat, amount: amt }) => (
               <li key={cat} className="flex items-center gap-2 text-xs">
                 <span className="w-28 shrink-0 truncate text-foreground/85">{cat}</span>
                 <div className="h-2 flex-1 overflow-hidden rounded-full bg-panel">
@@ -541,8 +444,7 @@ function ExpenseView({ records, limit, onEdit, onDelete }: BespokeProps) {
 // TasksView is the app-like checklist for the "tasks" collection (M856): toggle a
 // task done by clicking its check, pending above done.
 function TasksView({ records, limit, onEdit, onDelete, onToggle }: BespokeProps & { onToggle: (r: DataRecord) => void }) {
-  const pending = records.filter((r) => !truthy(r.fields?.done));
-  const done = records.filter((r) => truthy(r.fields?.done));
+  const { pending, done } = tasksSplit(records);
   const [shownPending, shownDone] = windowSplit(pending, done, limit);
 
   const Row = (r: DataRecord) => {
@@ -576,32 +478,13 @@ function TasksView({ records, limit, onEdit, onDelete, onToggle }: BespokeProps 
   );
 }
 
-const str = (v: unknown): string => (v == null ? "" : String(v));
-function tagList(v: unknown): string[] {
-  if (Array.isArray(v)) return v.map(String);
-  if (typeof v === "string") return v.split(",").map((s) => s.trim()).filter(Boolean);
-  return [];
-}
-
 // CalendarView (M860): an agenda grouped by date, soonest first — upcoming events
 // above past ones.
 function CalendarView({ records, limit, onEdit, onDelete }: BespokeProps) {
-  // dayKey before ANY comparison: `date` is stored verbatim, so "2026-9-20" is
-  // legal. On the raw string, `"2026-9-20" >= "2026-10-05"` is true ('9' beats
-  // '1' at index 5), so a past event was filed as Upcoming, and ASC ordering
-  // ranked "2026-10-20" above "2026-10-9". Canonical fixed-width makes both
-  // comparisons chronological. An unreadable date keys to "" — below every real
-  // day, so it sorts first ascending and lands in Past rather than in the
-  // agenda's upcoming list (raw garbage like "xyz" used to outrank today).
-  const day = (r: DataRecord) => dayKey(r.fields?.date);
-  const sorted = [...records].sort((a, b) => day(a).localeCompare(day(b)));
-  // Same frame rule as the sort above: `today` must be the operator's LOCAL
-  // calendar day, because the stored dates are local days. Derived from UTC it
-  // was off by a day near a month edge, so yesterday's event read as upcoming
-  // (east of UTC) or today's own event fell into Past (west of UTC).
-  const today = localDayKey(new Date());
-  const upcoming = sorted.filter((r) => day(r) >= today);
-  const past = sorted.filter((r) => day(r) < today).reverse();
+  // The classification and ordering live in lib/data.ts (calendarAgenda):
+  // dayKey canonicalizes before any compare and `today` is the operator's
+  // local calendar day, so the legacy page and the V2 surface agree.
+  const { upcoming, past } = calendarAgenda(records, new Date());
   const [shownUpcoming, shownPast] = windowSplit(upcoming, past, limit);
   const Item = (r: DataRecord) => (
     <li key={r.id} className="group flex items-start gap-3 glass rounded-xl px-3 py-2 text-sm">
@@ -637,7 +520,7 @@ function CalendarView({ records, limit, onEdit, onDelete }: BespokeProps) {
 
 // HabitsView (M860): streak cards — biggest streak first.
 function HabitsView({ records, limit, onEdit, onDelete }: BespokeProps) {
-  const sorted = [...records].sort((a, b) => num(b.fields?.streak) - num(a.fields?.streak));
+  const sorted = habitRows(records);
   return (
     <div className="grid min-h-0 flex-1 grid-cols-2 gap-2 overflow-auto md:grid-cols-3">
       {sorted.slice(0, limit).map((r) => (
@@ -725,7 +608,7 @@ function BookmarksView({ records, limit, onEdit, onDelete }: BespokeProps) {
 
 // ContactsView (M860): a card grid (name + email + phone + company).
 function ContactsView({ records, limit, onEdit, onDelete }: BespokeProps) {
-  const sorted = [...records].sort((a, b) => str(a.fields?.name).localeCompare(str(b.fields?.name)));
+  const sorted = contactRows(records);
   return (
     <div className="grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-auto md:grid-cols-2 xl:grid-cols-3">
       {sorted.slice(0, limit).map((r) => (
@@ -771,122 +654,3 @@ function RowActions({ r, onEdit, onDelete }: { r: DataRecord; onEdit: (r: DataRe
   );
 }
 
-function RecordEditor({
-  collection,
-  record,
-  onClose,
-  onSave,
-}: {
-  collection: Collection;
-  record: DataRecord | null;
-  onClose: () => void;
-  onSave: (fields: Record<string, unknown>, id?: string) => void;
-}) {
-  const defs: FieldDef[] = collection.fields?.length
-    ? collection.fields
-    : Object.keys(record?.fields ?? {}).map((name) => ({ name }));
-  const [vals, setVals] = useState<Record<string, string>>(() => {
-    const init: Record<string, string> = {};
-    for (const f of defs) {
-      const v = record?.fields?.[f.name];
-      init[f.name] = v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
-    }
-    return init;
-  });
-
-  function coerce(def: FieldDef, raw: string): unknown {
-    const s = raw.trim();
-    if (s === "") return null;
-    if (def.type === "number" || def.type === "money") {
-      const n = Number(s);
-      return Number.isFinite(n) ? n : s;
-    }
-    if (def.type === "bool") return s === "true" || s === "1" || s === "yes" || s === "✓";
-    if (def.type === "tags") return s.split(",").map((x) => x.trim()).filter(Boolean);
-    // Stop non-canonical dates at the source: a freehand "2026-9-5" leaves the
-    // console already canonical, so the optimistic row and any offline reader
-    // see the spelling every comparison assumes. The kernel normalizes too
-    // (agents bypass this editor), but the UI must not depend on that.
-    if (def.type === "date") return canonicalDate(s);
-    return s;
-  }
-
-  function submit() {
-    const fields: Record<string, unknown> = {};
-    for (const f of defs) fields[f.name] = coerce(f, vals[f.name] ?? "");
-    onSave(fields, record?.id);
-  }
-
-  const titleId = `data-record-editor-title-${collection.name}`;
-  const mode = record ? "Edit" : "Add";
-
-  return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start gap-3 border-b border-border px-4 py-3">
-          <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-accent/10 text-accent">
-            <Database className="size-4" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div id={titleId} className="truncate text-sm font-semibold">
-              {mode} {collection.title || collection.name} record
-            </div>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
-              <Badge variant="default">{collection.view || "table"}</Badge>
-              <span>{defs.length} fields</span>
-              {record?.id && <span className="font-mono">id {record.id}</span>}
-            </div>
-          </div>
-          <button onClick={onClose} className="text-muted hover:text-foreground" aria-label="Close">
-            <X className="size-4" />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 space-y-2 overflow-auto p-4">
-          {defs.map((f) => {
-            const inputId = `data-field-${collection.name}-${f.name}`;
-            return (
-            <label key={f.name} htmlFor={inputId} className="grid gap-1 rounded-lg border border-border/70 bg-panel/50 p-2.5">
-              <span className="flex items-center gap-2 text-xs font-medium text-foreground/90">
-                <span className="min-w-0 flex-1 truncate">{f.label || f.name}</span>
-                {f.type && <span className="rounded bg-card px-1.5 py-0.5 font-mono text-[10px] text-muted">{f.type}</span>}
-              </span>
-              {f.type === "note" ? (
-                <textarea
-                  id={inputId}
-                  rows={3}
-                  value={vals[f.name] ?? ""}
-                  onChange={(e) => setVals((v) => ({ ...v, [f.name]: e.target.value }))}
-                  className="w-full resize-y rounded-md border border-border bg-card px-2 py-1.5 text-sm outline-none focus-visible:border-accent"
-                />
-              ) : (
-                <input
-                  id={inputId}
-                  value={vals[f.name] ?? ""}
-                  onChange={(e) => setVals((v) => ({ ...v, [f.name]: e.target.value }))}
-                  placeholder={f.type === "bool" ? "true / false" : f.type === "tags" ? "comma,separated" : ""}
-                  className="w-full rounded-md border border-border bg-card px-2 py-1.5 text-sm outline-none focus-visible:border-accent"
-                />
-              )}
-            </label>
-          );
-          })}
-        </div>
-        <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-2">
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button size="sm" onClick={submit}>
-            <Save className="size-3.5" />
-            {record ? "Save" : "Add"}
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-}
