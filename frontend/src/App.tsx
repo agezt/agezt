@@ -188,6 +188,12 @@ const AnalystV2 = lazy(() =>
 const ReflectV2 = lazy(() =>
   import("@/components/v2/knowledge/reflect").then((m) => ({ default: m.ReflectV2 })),
 );
+// The V2 World row (V2-3f-2): the second slice of the Knowledge section —
+// the entities, relations and operations log, with the three shared write
+// dialogs the legacy page opens too (`components/v2/knowledge/world-dialogs`).
+const WorldV2 = lazy(() =>
+  import("@/components/v2/knowledge/world").then((m) => ({ default: m.WorldV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -773,11 +779,13 @@ export default function App() {
       <RosterV2 />
     ) : null;
 
-  // The V2 Knowledge surfaces (V2-3f-1): the first slice of the Knowledge
-  // section — the three Thinking Partners. The rest of the section keeps its
-  // legacy implementation until its own slice moves it.
+  // The V2 Knowledge surfaces (V2-3f-1 and V2-3f-2): the three Thinking
+  // Partners and the World row. The rest of the section keeps its legacy
+  // implementation until its own slice moves it.
   const v2KnowledgeView =
-    v2 && active === "research" ? (
+    v2 && active === "world" ? (
+      <WorldV2 />
+    ) : v2 && active === "research" ? (
       <ResearchV2 />
     ) : v2 && active === "analyst" ? (
       <AnalystV2 />

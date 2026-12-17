@@ -1301,9 +1301,48 @@
 > Lines: production 1,814 → 2,939 nonblank (**+1,125**) and tests 1,212 → 2,305 (**+1,093**) over the twelve files touched; the five files this slice did not touch are 1,294 → 1,294, and the 17-file total is 4,320 → 6,538 (+2,218).
 > Bundle: 156 → 160 files, 2,947,220 → 2,969,260 bytes (+22,040), four new chunks (`research.js` +8,128, `reflect.js` +6,412, `analyst.js` +5,923, `knowledge.js` +2,115) and five existing prefixes changed (`Analyst.js` −760, `Reflect.js` −546, `index.js` +647, `index.css` +82, `Research.js` +39), and a second build reproduces all 160 byte for byte.
 >
-> **The next slice is the rest of V2-3f** — World, then Data, Artifacts and Memory
-> last (O12), because Memory is the section's only write surface and carries the
-> cursor pager.
+> **V2-3f-2 has landed — World moves to the V2 layer, and its three forms are
+> written once.** `components/v2/knowledge/world.tsx` draws the world model behind
+> the flag: entity and relation `Table`s with captions and real headers, a kind
+> `Breakdown` as FilterChips, a search box past four entities with a shown/total
+> count, a 60-row window with Load-more, the graph for two or more entities with
+> an id, and the operations log on the REAL daemon fields (`op` / `what` /
+> `label` / `ts_unix_ms`) over the cursor pager.
+>
+> **One implementation, two shells.** The three write forms — `WorldAddDialog`,
+> `WorldRelateDialog` and `WorldEditDialog` — live ONCE as Radix dialogs in
+> `components/v2/knowledge/world-dialogs.tsx`, and BOTH the V2 surface and the
+> legacy page open them. The legacy `WorldModal` and `WorldChipPicker` are gone
+> and `features/world/components/types.ts` is deleted; the legacy page keeps its
+> own chrome for the legacy console (no `?v2=1`).
+>
+> **The rules moved UP.** `src/lib/world.ts` (new) holds the row views
+> (`WorldEntity`, `WorldEdge`, `WorldLogOp`), the windows and vocabularies
+> (`WORLD_ROW_WINDOW`, `WORLD_KINDS`, `WORLD_VERBS`), `kindBreakdown`,
+> `entityMatches` / `filterEntities`, `parseWorldJSON` / `worldExportJSON`,
+> `worldEntityNames`, `worldRelationCount`, `worldEmptyMatch`, the confirm
+> sentences and the import rules; BOTH shells read the same copy (R2).
+>
+> **Two legacy defects stop here, and the states are the V2 ones.** The V2
+> operations log reads the fields the daemon actually sends — the legacy log
+> looked for `entity_type` / `field` and drew an empty row for every entry (the
+> legacy log panel is deliberately unchanged, the V2-3f-1 Reflect precedent) —
+> and the `/api/world` read now has `LoadingState` and an `ErrorState` with a
+> retry instead of a silent empty table. The dead `d.relations` fallback is gone
+> through `worldRelationCount`.
+>
+> **The wire did not move.** `/api/world`, `/api/world_log` and the four writes
+> `/api/world/{add,relate,forget,edit}` carry the legacy payloads verbatim, and
+> World has no native `<select>`, so the count stays at five.
+>
+> 243 mutations over 5 files, asked of the same 8 gates: runs B and C are byte-identical (SHA-256 `2762BFD2B8851FB6AA63D152BDABAE8AD20299A98F363BE0D0DE3EAC9871503F`, 127,306 bytes, **0 of 243 lines differing**), and two residue scans found no residue.
+> Lines: production 1,788 → 2,703 nonblank (**+915**) and tests 725 → 2,144 (**+1,419**) over the eleven files touched; the three files this slice did not touch are 1,658 → 1,658, and the 14-file total is 4,171 → 6,505 (+2,334).
+> Bundle: 160 → 162 files, 2,969,260 → 2,982,196 bytes (+12,936), two new chunks (`world-dialogs.js` +13,464, `world.js` +11,224) and three existing prefixes changed (`World.js` −11,994, `index.js` +241, `index.css` +1), and a second build reproduces all 162 byte for byte.
+>
+> **The next slice is V2-3f-3 — Data** (the Data Lake collections and records,
+> windowed 60, with insert/update/delete and the per-agent attribution filter),
+> then Artifacts and Memory last (O12), because Memory is the section's only
+> write surface and carries the cursor pager.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

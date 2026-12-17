@@ -91,7 +91,11 @@ const LEDGER: Record<string, number> = {
   // it and moved the form to `components/v2/fleet/skills-dialogs.tsx` — one
   // Radix implementation the legacy page and the V2 row both open — so the entry
   // went to zero and left the ledger in the same slice.
-  "features/world/components/page.tsx": 1,
+  // `features/world/components/page.tsx` used to carry 1: its hand-rolled
+  // `WorldModal`, drawn three times (add, relate, edit). V2-3f-2 deleted it and
+  // moved the three forms to `components/v2/knowledge/world-dialogs.tsx` — one
+  // Radix implementation the legacy page and the V2 row both open — so the entry
+  // went to zero and left the ledger in the same slice.
 };
 
 /** The V2 primitive layer — the replacement, so it is exempt. */
@@ -342,7 +346,8 @@ describe("the V2 layers", () => {
     // 7d and its strips are containers with sibling buttons, so the debt is paid
     // across the whole layer: the migrated surfaces hand-roll no button role.
     // `components/v2/knowledge/` joined in V2-3f-1, with the three Thinking
-    // Partners.
+    // Partners; V2-3f-2 added the World row and its shared dialogs under the
+    // same directory, so the rule already covers them.
     const MIGRATED = [
       "components/v2/talk/",
       "components/v2/observe/",
