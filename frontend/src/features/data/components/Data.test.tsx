@@ -199,10 +199,12 @@ describe("Data view writer filter", () => {
       // throws here instead of the money assertions passing vacuously.
       expect(screen.getByText("This month")).toBeTruthy();
 
-      expect(metricText("Total")).toContain(money(115));
+      // EXACT, not `toContain`: "115,00" contains "15,00", so a substring check
+      // lets the Total value satisfy the This-month card (m225 escaped on it).
+      expect(metricText("Total")).toBe("Total" + money(115));
       // Pre-fix: "2026-9-20".startsWith("2026-09") is false, row b was dropped,
       // and This month silently read 10 instead of 15.
-      expect(metricText("This month")).toContain(money(15));
+      expect(metricText("This month")).toBe("This month" + money(15));
     });
 
     it("orders the recent list chronologically, not by raw string", async () => {
@@ -336,8 +338,8 @@ describe("Data view writer filter", () => {
 
         // Pre-fix: ym came from toISOString() = "2026-09", so the total picked
         // the SEP record (5) and dropped the operator's whole current month.
-        expect(metricText("Total")).toContain(money(45));
-        expect(metricText("This month")).toContain(money(40));
+        expect(metricText("Total")).toBe("Total" + money(45));
+        expect(metricText("This month")).toBe("This month" + money(40));
       });
 
       it("treats yesterday-in-UTC as already past", async () => {
@@ -377,8 +379,8 @@ describe("Data view writer filter", () => {
         expect(screen.getByText("This month")).toBeTruthy();
 
         // Pre-fix: ym = "2026-10" counted the FUTURE record as spent this month.
-        expect(metricText("Total")).toContain(money(45));
-        expect(metricText("This month")).toContain(money(5));
+        expect(metricText("Total")).toBe("Total" + money(45));
+        expect(metricText("This month")).toBe("This month" + money(5));
       });
 
       it("lists today's own event as upcoming, not past", async () => {

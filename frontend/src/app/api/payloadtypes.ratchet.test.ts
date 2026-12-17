@@ -78,7 +78,7 @@ import type {
   AgentLiveTarget,
 } from "@/lib/agentlive";
 import type { ChannelRow } from "@/features/channels/components/types";
-import type { Collection } from "@/features/data/components/page";
+import type { Collection } from "@/lib/data";
 import type {
   JournalEvent as AnalystJournalEvent,
   MemoryEvent,
@@ -285,7 +285,7 @@ type _pin_CouncilRun = Expect<
   >
 >;
 
-// @pin features/data/components/page.tsx:Collection | DataCollectionsResponseCollectionsItem | pinned=fields | own=
+// @pin lib/data.ts:Collection | DataCollectionsResponseCollectionsItem | pinned=fields | own=
 type _pin_Collection = Expect<
   AllTrue<
     FieldsComparable<
