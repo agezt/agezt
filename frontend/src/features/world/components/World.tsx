@@ -1,23 +1,17 @@
-// World.tsx — re-exports the page + types from this package's
+// World.tsx — the public surface of the world feature.
+//
+// V2-3f-2 moved the rules and the wire views UP to `lib/world.ts` (R2 — the V2
+// layer may not import a feature) and the three write forms to
+// `components/v2/knowledge/world-dialogs.tsx` — the shared Radix dialogs the
+// V2 World row opens too. This barrel keeps the feature's import path stable
+// for the legacy console (nav.tsx lazy-imports the page) and for the legacy
+// tests, which read the same rules the V2 layer reads.
 
-// helpers + sub-components. Day 23 god file split carved the original
-
-// 1000+ satır file into types.ts + page.tsx + this re-export; the public
-
-// surface is preserved so consumers (features/world/index.ts, nav.tsx)
-
-// don't change.
-
+export { World } from "./page";
+export { kindBreakdown, filterEntities, parseWorldJSON, entityMatches } from "@/lib/world";
 export {
-  kindBreakdown,
-  filterEntities,
-  parseWorldJSON,
-  entityMatches,
-  World,
   WorldEditForm,
   WorldAddForm,
   WorldRelateForm,
-} from "./page";
-export type {
-  WorldEntity,
-} from "./types";
+} from "@/components/v2/knowledge/world-dialogs";
+export type { WorldEntity } from "@/lib/world";

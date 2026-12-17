@@ -6,11 +6,13 @@ import type { ReactNode } from "react";
 const getJSON = vi.fn();
 const postJSON = vi.fn();
 const postAction = vi.fn();
+const downloadText = vi.fn();
 vi.mock("@/app/api", () => ({
   getJSON: (...a: unknown[]) => getJSON(...a),
   postJSON: (...a: unknown[]) => postJSON(...a),
   postAction: (...a: unknown[]) => postAction(...a),
 }));
+vi.mock("@/app/export", () => ({ downloadText: (...a: unknown[]) => downloadText(...a) }));
 
 import {
   World,
@@ -22,6 +24,7 @@ import {
   filterEntities,
 } from "@/features/world/components/World";
 import { UIProvider } from "@/components/ui/feedback";
+import { worldExportJSON } from "@/lib/world";
 
 describe("kindBreakdown (M918)", () => {
   it("counts entities per kind, sorted by count then name, defaulting blank to 'entity'", () => {
@@ -73,6 +76,7 @@ beforeEach(() => {
   postJSON.mockResolvedValue({ id: "ent-1" });
   postAction.mockReset();
   postAction.mockResolvedValue({ id: "rel-1" });
+  downloadText.mockReset();
 });
 
 describe("World relations list (M766)", () => {
@@ -93,10 +97,16 @@ describe("World relations list (M766)", () => {
     // them); "owns" also appears in the relate-form dropdown, so assert via the list label.
     expect(screen.getAllByText("AGEZT").length).toBeGreaterThan(0);
 
+    // The relation row resolves both entity ids back to names.
+    const relRow = screen.getByText("owns").closest("div")!;
+    expect(relRow.textContent).toContain("Alice");
+    expect(relRow.textContent).toContain("AGEZT");
+
     // The relations list renders before the entity rows, so the first "forget" is the
     // relation's. Clicking it opens the confirm modal; confirming posts world/forget.
     fireEvent.click(screen.getAllByRole("button", { name: "forget" })[0]);
     await waitFor(() => expect(screen.getByRole("button", { name: "Forget" })).toBeTruthy());
+    expect(screen.getByText(/“Alice owns AGEZT” will be removed/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Forget" }));
     await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/world/forget", { id: "r1" }));
   });
@@ -191,12 +201,12 @@ describe("WorldRelateForm", () => {
 
   it("honours chosen from/verb/to", async () => {
     render(withUI(<WorldRelateForm names={["Ada", "agezt", "Acme"]} onRelated={() => {}} />));
-    fireEvent.click(within(screen.getByRole("group", { name: "Relation from" })).getByRole("button", { name: "Ada" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Relation from" })).getByRole("button", { name: "agezt" }));
     fireEvent.click(within(screen.getByRole("group", { name: "Relation verb" })).getByRole("button", { name: "owns" }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Relation to" })).getByRole("button", { name: "agezt" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Relation to" })).getByRole("button", { name: "Ada" }));
     fireEvent.click(screen.getByRole("button", { name: /Relate/ }));
     await waitFor(() =>
-      expect(postAction).toHaveBeenCalledWith("/api/world/relate", { from: "Ada", verb: "owns", to: "agezt" }),
+      expect(postAction).toHaveBeenCalledWith("/api/world/relate", { from: "agezt", verb: "owns", to: "Ada" }),
     );
   });
 
@@ -272,7 +282,7 @@ describe("World entity editing surface", () => {
     expect(screen.queryByLabelText("Entity name")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Add entity$/ }));
     expect(screen.getByRole("dialog", { name: "Add entity" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Close world modal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
     fireEvent.click(screen.getByRole("button", { name: /^Relate$/ }));
     expect(screen.getByRole("dialog", { name: "Relate entities" })).toBeTruthy();
@@ -334,7 +344,104 @@ describe("World entity search (M774)", () => {
     await waitFor(() => expect(screen.getByText("2/5")).toBeTruthy());
     // A non-matching query shows the empty hint and a 0/5 count.
     fireEvent.change(input, { target: { value: "zzz" } });
-    await waitFor(() => expect(screen.getByText(/no entities match/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("no entities match “zzz”")).toBeTruthy());
     expect(screen.getByText("0/5")).toBeTruthy();
+  });
+});
+
+// V2-3f-2 — the legacy page reads the shared rules and dialogs.
+function fakeFile(text: string): File {
+  const f = new File([text], "world.json", { type: "application/json" });
+  if (typeof f.text !== "function") {
+    Object.defineProperty(f, "text", { value: () => Promise.resolve(text) });
+  }
+  return f;
+}
+
+describe("World legacy page shares the V2 rules (V2-3f-2)", () => {
+  it("counts relations from the edge rows when the answer carries no relation_count", async () => {
+    getJSON.mockResolvedValue({
+      entities: [
+        { id: "e1", name: "Alice", kind: "person" },
+        { id: "e2", name: "AGEZT", kind: "project" },
+      ],
+      edges: [{ id: "r1", from: "e1", verb: "owns", to: "e2" }],
+    });
+    render(withUI(<World />));
+    await waitFor(() => expect(screen.getByText(/2 entities · 1 relations/)).toBeTruthy());
+  });
+
+  it("narrows the entity list through the kind Segmented row", async () => {
+    getJSON.mockResolvedValue({
+      entities: [
+        { id: "e1", name: "Ada", kind: "person" },
+        { id: "e2", name: "AGEZT", kind: "project" },
+        { id: "e3", name: "kernel", kind: "repo" },
+      ],
+      edges: [],
+      relation_count: 0,
+    });
+    render(withUI(<World />));
+    await waitFor(() => expect(screen.getByText("Ada")).toBeTruthy());
+
+    const group = screen.getByRole("radiogroup", { name: "Filter entities by kind" });
+    fireEvent.click(within(group).getByRole("radio", { name: /project/ }));
+    await waitFor(() => expect(screen.queryByText("Ada")).toBeNull());
+    expect(screen.getByText("AGEZT")).toBeTruthy();
+    expect(screen.queryByText("kernel")).toBeNull();
+  });
+
+  it("exports the shared world document", async () => {
+    const entities = [
+      { id: "e1", name: "Ada", kind: "person" },
+      { id: "e2", name: "AGEZT", kind: "project" },
+    ];
+    const edges = [{ id: "r1", from: "e1", verb: "owns", to: "e2" }];
+    getJSON.mockResolvedValue({ entities, edges, relation_count: 1 });
+    render(withUI(<World />));
+    await waitFor(() => expect(screen.getByText(/2 entities · 1 relations/)).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: /Export/ }));
+    expect(downloadText).toHaveBeenCalledTimes(1);
+    const [name, text, mime] = downloadText.mock.calls[0];
+    expect(name).toBe("agezt-world.json");
+    expect(mime).toBe("application/json");
+    expect(JSON.parse(text)).toEqual(JSON.parse(worldExportJSON(entities, edges)));
+  });
+
+  it("imports a world file through the shared rules and reloads", async () => {
+    getJSON.mockResolvedValue({ entities: [], edges: [], relation_count: 0 });
+    const { container } = render(withUI(<World />));
+    await waitFor(() => expect(screen.getByText(/0 entities · 0 relations/)).toBeTruthy());
+
+    const before = getJSON.mock.calls.length;
+    const file = fakeFile(
+      JSON.stringify({ entities: [{ name: "Ada", kind: "person" }], edges: [] }),
+    );
+    fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, {
+      target: { files: [file] },
+    });
+
+    await waitFor(() =>
+      expect(postJSON).toHaveBeenCalledWith("/api/world/add", { name: "Ada", kind: "person" }),
+    );
+    await waitFor(() => expect(getJSON.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it("asks the shared entity-forget confirmation from the entity row", async () => {
+    getJSON.mockResolvedValue({
+      entities: [{ id: "e1", name: "Ada", kind: "person" }],
+      edges: [],
+      relation_count: 0,
+    });
+    render(withUI(<World />));
+    await waitFor(() => expect(screen.getByText("Ada")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: "forget" }));
+    await waitFor(() =>
+      expect(screen.getByText(/“Ada” and its relations will be permanently removed/)).toBeTruthy(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Forget" }));
+    await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/world/forget", { id: "e1" }));
   });
 });
