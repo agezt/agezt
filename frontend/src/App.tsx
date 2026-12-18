@@ -200,6 +200,13 @@ const WorldV2 = lazy(() =>
 const DataV2 = lazy(() =>
   import("@/components/v2/knowledge/data").then((m) => ({ default: m.DataV2 })),
 );
+// The V2 Artifacts row (V2-3f-4): the fourth slice of the Knowledge section —
+// the artifact gallery by category and its 3-pane workspace mode, with the
+// shared preview dialog the legacy page opens too
+// (`components/v2/knowledge/artifacts-viewer`).
+const ArtifactsV2 = lazy(() =>
+  import("@/components/v2/knowledge/artifacts").then((m) => ({ default: m.ArtifactsV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -785,14 +792,17 @@ export default function App() {
       <RosterV2 />
     ) : null;
 
-  // The V2 Knowledge surfaces (V2-3f-1, V2-3f-2 and V2-3f-3): the three
-  // Thinking Partners, the World row and the Data Lake row. The rest of the
+  // The V2 Knowledge surfaces (V2-3f-1, V2-3f-2, V2-3f-3 and V2-3f-4): the
+  // three Thinking Partners, the World row, the Data Lake row and the
+  // Artifacts row (its gallery and its file-manager mode). The rest of the
   // section keeps its legacy implementation until its own slice moves it.
   const v2KnowledgeView =
     v2 && active === "world" ? (
       <WorldV2 />
     ) : v2 && active === "data" ? (
       <DataV2 />
+    ) : v2 && active === "artifacts" ? (
+      <ArtifactsV2 />
     ) : v2 && active === "research" ? (
       <ResearchV2 />
     ) : v2 && active === "analyst" ? (
