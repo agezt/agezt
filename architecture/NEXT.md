@@ -1385,9 +1385,48 @@
 > Lines: production 1,952 → 3,038 nonblank (**+1,086**) and tests 1,768 → 3,115 (**+1,347**) over the thirteen files touched; the two files this slice did not touch are 1,060 → 1,060, and the 15-file total is 4,780 → 7,213 (+2,433).
 > Bundle: 162 → 164 files, 2,982,196 → 3,001,182 bytes (+18,986), two new chunks (`data.js` +18,231, `data-dialogs.js` +6,559) and three existing prefixes changed (`Data.js` −6,061, `index.js` +253, `index.css` +4), and a second build reproduces all 164 byte for byte.
 >
-> **The next slice is V2-3f-4 — Artifacts** (the artifact gallery by category
-> and its workspace file-manager mode), then Memory last (O12), because Memory
-> is the section's only write surface and carries the cursor pager.
+> **V2-3f-4 has landed — the Artifacts row moves to the V2 layer, and its
+> preview dialog and file manager are written once.**
+> `components/v2/knowledge/artifacts.tsx` draws the gallery behind the flag:
+> the two-mode `ToggleGroup` (gallery / file manager), a `FilterChips` row with
+> live counts, a search over name/caption/source/sender, the run-outputs
+> toggle naming the hidden count, a 60-card window with `Load N more
+> artifacts` / `— end of artifacts —`, `LoadingState` / `EmptyState` (both
+> only-run-outputs variants) / `ErrorState` with a retry, and the Collect flow
+> (dry run → shared confirm → reap → toast → reload).
+>
+> **One implementation, two shells.** The preview dialog lives ONCE as a Radix
+> dialog in `components/v2/knowledge/artifacts-viewer.tsx` (metadata column,
+> fullscreen, download, delete, the fully-sandboxed HTML iframe with
+> `referrerPolicy="no-referrer"`, pretty JSON, Markdown, Monaco, image/svg/pdf,
+> the 2 MiB preview cap and the "file manager" jump for path-shaped refs) and
+> the 3-pane file manager lives ONCE as
+> `components/v2/knowledge/artifacts-workspace.tsx` (WAI-ARIA tree with roving
+> tabindex, breadcrumb, a scoped filter, the detail pane's pre- and post-flight
+> cap and Download fallback). BOTH shells open them; the legacy
+> `FileManagerWorkspace.tsx` is a re-export barrel and the `#files?path=` deep
+> link lands on a path.
+>
+> **The rules moved UP.** `src/lib/artifacts.ts` now also carries
+> `CATEGORY_META`, `groupByCategory`, `matchesQuery`, `ARTIFACT_CARD_WINDOW`
+> and `windowGroups`, `COLLECT_DAYS`, `fileManagerHash`, `looksLikePath`,
+> `prettyJSON`, `tooLargeReason` and the shared confirm/toast sentences (R2;
+> the V2 layer may not import a feature), and the legacy page reads the same
+> copy.
+>
+> **The wire did not move.** `/api/artifacts`, `/api/artifact/raw`,
+> `/api/artifact/{collect,delete}`, `/api/files/tree` and `/api/files/raw` keep
+> their parameters, bounds, sentences and toasts; no native `<select>` was
+> added, so the count stays at five.
+>
+> 267 mutations over 6 files, asked of the same 10 gates: runs B and C are byte-identical (SHA-256 `FE208F5B44D5FAB8795E5CFDDABEDF1C98F316F1D5D1DC3C1D2821CF9A39E845`, 153,045 bytes, **0 of 267 lines differing**), and two residue scans found no residue.
+> Lines: production 2,349 → 2,885 nonblank (**+536**) and tests 83 → 1,450 (**+1,367**) over the ten files touched; the five files this slice did not touch are 1,892 → 1,892, and the 15-file total is 4,324 → 6,227 (+1,903).
+> Bundle: 164 → 165 files, 3,001,182 → 3,009,147 bytes (+7,965), two new chunks (`artifacts.js` +7,086, `artifacts-workspace.js` +17,106), the legacy `Artifacts.js` chunk shrunk by −18,004, `controls.js` gone as its own prefix (−4,538), `index.js` +4,505, `BlobArtifact.js` +1,963 and `index.css` +563, and a second build reproduces all 165 byte for byte.
+>
+> **The next slice is V2-3f-5 — Memory** (the section's only write surface —
+> teach / revise / forget / prune / tidy / clean / promote / supersede /
+> bulk_forget — and its cursor pager), the last cut in O12; a wrong slice
+> there mutates durable memory.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
