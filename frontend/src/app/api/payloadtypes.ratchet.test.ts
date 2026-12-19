@@ -587,6 +587,7 @@ type _pin_ToolCall = Expect<
 // @own features/mcp/components/types.ts:CatalogEntry | the browser's MCP preset catalogue, not the daemon's server registry
 // @own lib/schedules.ts:ScheduleTargetCounts | the browser's own counts, not a daemon row
 // @own features/voice/components/VoiceSetup.test.tsx:TestProvider | a test fixture for the browser's voice catalogue
+// @own v2memory.test.tsx:ApiOpts | the V2 Memory test's mock-routing options, not a daemon row
 // @own features/voice/lib/voiceCatalog.ts:SpeechProvider | the browser's voice catalogue, not the daemon's model catalogue
 // @own lib/workflows.ts:WorkflowChainKind | the browser's chain vocabulary, not the daemon's next_action row
 // @own lib/agentdetail.ts:AgentOperationalTask | the browser's escalation task, not the daemon's tasklist row
