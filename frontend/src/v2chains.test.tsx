@@ -780,7 +780,7 @@ describe("ChainsV2 — the wiring and the one copy of the rules", () => {
     expect(app).toMatch(
       /import\("@\/components\/v2\/connect\/chains"\)\.then\(\(m\) => \(\{ default: m\.ChainsV2 \}\)\)/,
     );
-    expect(app).toMatch(/v2 && active === "chains" \? \(\s*<ChainsV2 \/>\s*\) : null;/);
+    expect(app).toMatch(/v2 && active === "chains" \? \(\s*<ChainsV2 \/>\s*\) :/);
     expect(app).toContain("v2ConnectView ?");
     expect(app).toMatch(/v2ConnectView \? \(\s*v2ConnectView\s*\) :/);
 

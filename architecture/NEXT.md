@@ -1532,9 +1532,44 @@
 > Lines: production 1,509 → 2,445 nonblank (**+936**) and tests 1,297 → 2,411 (**+1,114**) over the ten files this slice touched; the five files it did not touch are 2,061 → 2,061, and the 15-file total is 4,867 → 6,917 (+2,050).
 > Bundle: 170 → 172 files, 3,038,225 → 3,050,401 bytes (+12,176), the largest moves chains.js +10,852, chains-dialogs.js +3,173, Chains.js −2,180, index.js +239, index.css +91, and a second build reproduces all 172 byte for byte.
 >
-> **The next slice is V2-3g-3 — Connect › Channels** (`channels`), the next
-> surface in the section; V2-4 (the cut) still needs an explicit decision
-> before it happens.
+> **V2-3g-3 has landed — the Channels row moves to the V2
+> layer.** `components/v2/connect/channels.tsx` draws the Channels row behind
+> the flag: the census is the page subtitle; a fresh install leads with the
+> start-here chips for the five popular channels; the grid is a list of
+> sections ordered live → configured → popular → alphabetical with the status
+> and roundtrip badges, the account count when there is more than one, the
+> description, the transport and direction line, the media chips and the docs
+> link; the Manage / Connect action opens the inline account manager (edit,
+> remove with confirm, test send, Add account); `LoadingState` / `EmptyState`
+> / `ErrorState` with a retry; and the delivery log section with its pager,
+> Load 50 more, the end marker and the more-error line.
+>
+> **One implementation, two shells.** The connect form lives ONCE as the Radix
+> dialog `components/v2/connect/channels-dialogs.tsx` (fields, slug
+> validation, setup steps, the OAuth panel with its poll, the gateway QR and
+> probe panel) and BOTH shells open it; the legacy hand-rolled `ChannelModal`
+> is gone.
+>
+> **The rules moved UP.** `src/lib/channels.ts` now carries the row and
+> account view types (moved out of `features/channels/components/types.ts`,
+> which is deleted), `POPULAR_CHANNELS`, the Channels copy, the status /
+> roundtrip / ordering / census rules, the media views, the account seed and
+> slug rule, the field-write builder, the save / test / remove / OAuth /
+> gateway / QR rules and the delivery-log row (R2; the V2 layer may not import
+> a feature), and the legacy page reads the same copy.
+>
+> **The wire did not move.** `/api/channels`, `/api/channel/account/{set,remove}`,
+> `/api/channel/oauth/{start,status}`, `/api/whatsappgw/{status,qr}`, `/api/send`
+> and `/api/webhook_log` keep their parameters, bounds, sentences and toasts;
+> no native `<select>` was added, so the count stays at five.
+>
+> 216 mutations over 5 files, asked of the same 10 gates: runs B and C are byte-identical (SHA-256 `87AE4F1A1E7057E6928BF18CF680359908B5D9DEEFC862C2FED6DC6D366F56A8`, 123,429 bytes, **0 of 216 lines differing**), and two residue scans found no residue.
+> Lines: production 1,832 → 2,978 nonblank (**+1,146**) and tests 2,394 → 4,386 (**+1,992**) over the 14 files this slice touched; the 4 files it did not touch are 1,871 → 1,871, and the 18-file total is 6,097 → 9,235 (+3,138).
+> Bundle: 172 → 174 files, 3,050,401 → 3,062,491 bytes (+12,090), the largest moves channels-dialogs.js +14,285, Channels.js −11,435, channels.js +9,190, index.js +241, index.css −191, and a second build reproduces all 174 byte for byte.
+>
+> **The next slice is V2-3g-4 — Connect › Integrations** (`mcp` · `acp` ·
+> `connections`), the last surface of the section; V2-4 (the cut) still needs
+> an explicit decision before it happens.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

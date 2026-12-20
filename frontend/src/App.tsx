@@ -228,6 +228,13 @@ const ModelsV2 = lazy(() =>
 const ChainsV2 = lazy(() =>
   import("@/components/v2/connect/chains").then((m) => ({ default: m.ChainsV2 })),
 );
+// The V2 Channels row (V2-3g-3): the communication channels as a grid of
+// sections — status/roundtrip badges, transport/direction/media, the account
+// manager, the shared connect dialog the legacy page opens too
+// (`components/v2/connect/channels-dialogs`), and the delivery log.
+const ChannelsV2 = lazy(() =>
+  import("@/components/v2/connect/channels").then((m) => ({ default: m.ChannelsV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -835,15 +842,19 @@ export default function App() {
       <ReflectV2 />
     ) : null;
 
-  // The V2 Connect surfaces (V2-3g-1, V2-3g-2). Models & Keys is the provider
-  // catalog, its keyring and its models; Routing is the fallback chains, whose
-  // rename and delete dialogs are shared with the legacy page. The rest of the
-  // section keeps its legacy implementation until its own slice moves it.
+  // The V2 Connect surfaces (V2-3g-1, V2-3g-2, V2-3g-3). Models & Keys is the
+  // provider catalog, its keyring and its models; Routing is the fallback
+  // chains, whose rename and delete dialogs are shared with the legacy page;
+  // Channels is the channel grid, whose connect dialog is shared with the
+  // legacy page. The rest of the section keeps its legacy implementation until
+  // its own slice moves it.
   const v2ConnectView =
     v2 && active === "models" ? (
       <ModelsV2 />
     ) : v2 && active === "chains" ? (
       <ChainsV2 />
+    ) : v2 && active === "channels" ? (
+      <ChannelsV2 />
     ) : null;
 
   // The view body — the shell owns the frame, the app owns the view. It is the

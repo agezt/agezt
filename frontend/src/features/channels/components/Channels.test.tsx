@@ -106,6 +106,8 @@ describe("Channels", () => {
   it("lists channels with connected / needs-setup state", async () => {
     render(withUI(<Channels />));
     expect(await screen.findByText("Telegram")).toBeTruthy();
+    expect(getJSON).toHaveBeenCalledWith("/api/channels");
+    expect(screen.queryByText("Nothing connected yet — start with one of these:")).toBeNull();
     expect(screen.getByText("WhatsApp")).toBeTruthy();
     expect(screen.getByText("live")).toBeTruthy(); // telegram is running
     expect(screen.getByText("roundtrip ready")).toBeTruthy();
