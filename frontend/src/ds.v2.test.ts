@@ -75,7 +75,11 @@ const LEDGER: Record<string, number> = {
   // `components/v2/fleet/roster-dialogs.tsx` — one Radix implementation the
   // legacy page and the V2 row both open — so the entry went to zero and left
   // the ledger in the same slice.
-  "features/channels/components/page.tsx": 1,
+  // `features/channels/components/page.tsx` used to carry 1: its hand-rolled
+  // `ChannelModal`, wrapping the inline `ConnectForm`. V2-3g-3 deleted it and
+  // moved the form to `components/v2/connect/channels-dialogs.tsx` — one Radix
+  // implementation the legacy page and the V2 surface both open — so the entry
+  // went to zero and left the ledger in the same slice.
   "features/chat/impl/context.tsx": 1,
   // `features/data/components/page.tsx` used to carry 1: its hand-rolled
   // `RecordEditor`, the one write form (add/edit a record). V2-3f-3 deleted it

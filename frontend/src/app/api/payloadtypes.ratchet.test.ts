@@ -77,7 +77,7 @@ import type {
   AgentLivePatch,
   AgentLiveTarget,
 } from "@/lib/agentlive";
-import type { ChannelRow } from "@/features/channels/components/types";
+import type { ChannelRow } from "@/lib/channels";
 import type { Collection } from "@/lib/data";
 import type {
   JournalEvent as AnalystJournalEvent,
@@ -264,7 +264,7 @@ type _pin_AgentRemovalPlanInput = Expect<
   >
 >;
 
-// @pin features/channels/components/types.ts:ChannelRow | ChannelListResponseChannelsItem | pinned=media,probe,fields,accounts | own=
+// @pin lib/channels.ts:ChannelRow | ChannelListResponseChannelsItem | pinned=media,probe,fields,accounts | own=
 type _pin_ChannelRow = Expect<
   AllTrue<
     FieldsComparable<
@@ -585,6 +585,7 @@ type _pin_ToolCall = Expect<
 // @own lib/rosterremoval.ts:AgentRemovalDecisionSummary | the browser's badge summary, not the daemon's next_action row
 // @own features/mcp/components/types.ts:CatalogEntry | the browser's MCP preset catalogue, not the daemon's server registry
 // @own lib/schedules.ts:ScheduleTargetCounts | the browser's own counts, not a daemon row
+// @own lib/channels.ts:ChannelCounts | the browser's own census counts, not a daemon row
 // @own features/voice/components/VoiceSetup.test.tsx:TestProvider | a test fixture for the browser's voice catalogue
 // @own v2memory.test.tsx:ApiOpts | the V2 Memory test's mock-routing options, not a daemon row
 // @own features/voice/lib/voiceCatalog.ts:SpeechProvider | the browser's voice catalogue, not the daemon's model catalogue
