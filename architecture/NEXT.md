@@ -21211,3 +21211,37 @@ would close the last gap in "the console's HTTP surface has one home".
 daemon's: `kernel/runtime` is 180 files and roughly 17.9k lines, and the
 modules stopped *reaching* for it long ago — the remaining work there is the
 W3 programme's, not the port programme's.
+
+## Journal performance: an in-memory index, measured (W1.6b revisited)
+
+The "journal has no index" deferral at W1.6b was re-measured at current HEAD
+(go1.27, windows/amd64, i7-1185G7; new `kernel/journal/benchmark_test.go`
+suite at 10k/100k/1M events, datasets written directly as segments so setup
+carries no per-event fsync). The subset queries were the bottleneck, each a
+full scan + decode of the whole journal: at 100k events `Why` 353 ms,
+`Causes` 616 ms, `ParentOf` 343 ms, `FoldTools` 323 ms, `Tail(1)` 341 ms
+(it read the whole newest segment to keep one event); at 1M, seconds each.
+The trace operation (`kernel/app/journal/trace.go`) paid three of those
+scans per call, and `FoldTools` two per finished run.
+
+`kernel/journal` now builds an **in-memory** index during the recovery scan
+Open already ran — seq → (segment, offset, length), event id → seq,
+correlation → seqs, child correlation → parent — and maintains it in
+`Append` after the durable write. `Why`, `Causes`, `ParentOf`, `FoldTools`
+and `Tail` answer from it with targeted reads and fall back to the previous
+sequential scan when the index is incomplete, when the on-disk segment
+sizes diverge from what the index recorded, or when a fetched record's seq
+disagrees with it. `Range` and `Verify` are unchanged full scans. There is
+still **no persistent sidecar**: nothing on disk changed, torn-tail and
+quarantine recovery are untouched, and the index is rebuilt by the scan Open
+already paid for.
+
+Measured after (benchstat, same datasets): at 100k, `Why` 0.52 ms,
+`Causes` 0.50 ms, `ParentOf` 1.4 µs, `FoldTools` 0.47 ms, `Tail(1)`
+0.16 ms; at 1M, `Why` 3 981 ms → 1.1 ms, `Causes` 4 743 ms → 0.9 ms,
+`ParentOf` 4 055 ms → 4.7 µs, `FoldTools` 7 113 ms → 0.6 ms. `Append` is
+unchanged within noise (0.66 ms → 0.71 ms, fsync-dominated, p=0.2);
+`Open`'s allocated bytes rise ~5% from building the index. Retained memory
+measured directly: ~106 B/event at 100k events (≈106 MB at 1M) — the
+explicit trade for eliminating the scans, and the reason a sidecar remains
+unjustified until volumes make an rebuild-on-open scan itself the problem.
