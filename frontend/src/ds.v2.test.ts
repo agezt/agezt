@@ -89,7 +89,11 @@ const LEDGER: Record<string, number> = {
   // — one Radix implementation the legacy page and the V2 row both render — so
   // the entry went to zero and left the ledger in the same slice.
   "features/mcp/components/page.tsx": 1,
-  "features/memory/components/page.tsx": 1,
+  // `features/memory/components/page.tsx` used to carry 1: its hand-rolled
+  // `MemoryModal`, wrapping the teach/revise forms. V2-3f-5 deleted it and
+  // moved the two forms to `components/v2/knowledge/memory-dialogs.tsx` — one
+  // Radix implementation the legacy page and the V2 row both open — so the
+  // entry went to zero and left the ledger in the same slice.
   // `features/skills/components/page.tsx` used to carry 1: its hand-rolled
   // `SkillModal`, wrapping the author form in four disclosures. V2-3e-3 deleted
   // it and moved the form to `components/v2/fleet/skills-dialogs.tsx` — one

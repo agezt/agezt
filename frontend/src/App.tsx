@@ -207,6 +207,13 @@ const DataV2 = lazy(() =>
 const ArtifactsV2 = lazy(() =>
   import("@/components/v2/knowledge/artifacts").then((m) => ({ default: m.ArtifactsV2 })),
 );
+// The V2 Memory row (V2-3f-5): the fifth and last slice of the Knowledge
+// section — the record list, the operator profile, the hygiene tiles and the
+// write history, with the shared teach/revise dialogs the legacy page opens
+// too (`components/v2/knowledge/memory-dialogs`).
+const MemoryV2 = lazy(() =>
+  import("@/components/v2/knowledge/memory").then((m) => ({ default: m.MemoryV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -792,12 +799,15 @@ export default function App() {
       <RosterV2 />
     ) : null;
 
-  // The V2 Knowledge surfaces (V2-3f-1, V2-3f-2, V2-3f-3 and V2-3f-4): the
-  // three Thinking Partners, the World row, the Data Lake row and the
-  // Artifacts row (its gallery and its file-manager mode). The rest of the
-  // section keeps its legacy implementation until its own slice moves it.
+  // The V2 Knowledge surfaces (V2-3f-1, V2-3f-2, V2-3f-3, V2-3f-4 and
+  // V2-3f-5): the three Thinking Partners, the World row, the Data Lake row,
+  // the Artifacts row (its gallery and its file-manager mode) and the Memory
+  // row — the last surface of the section, so no Knowledge row is left on the
+  // legacy implementation while the V2 flag is on.
   const v2KnowledgeView =
-    v2 && active === "world" ? (
+    v2 && active === "memory" ? (
+      <MemoryV2 />
+    ) : v2 && active === "world" ? (
       <WorldV2 />
     ) : v2 && active === "data" ? (
       <DataV2 />

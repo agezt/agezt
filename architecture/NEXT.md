@@ -1423,10 +1423,47 @@
 > Lines: production 2,349 → 2,885 nonblank (**+536**) and tests 83 → 1,450 (**+1,367**) over the ten files touched; the five files this slice did not touch are 1,892 → 1,892, and the 15-file total is 4,324 → 6,227 (+1,903).
 > Bundle: 164 → 165 files, 3,001,182 → 3,009,147 bytes (+7,965), two new chunks (`artifacts.js` +7,086, `artifacts-workspace.js` +17,106), the legacy `Artifacts.js` chunk shrunk by −18,004, `controls.js` gone as its own prefix (−4,538), `index.js` +4,505, `BlobArtifact.js` +1,963 and `index.css` +563, and a second build reproduces all 165 byte for byte.
 >
-> **The next slice is V2-3f-5 — Memory** (the section's only write surface —
-> teach / revise / forget / prune / tidy / clean / promote / supersede /
-> bulk_forget — and its cursor pager), the last cut in O12; a wrong slice
-> there mutates durable memory.
+> **V2-3f-5 has landed — the Memory row moves to the V2 layer, and O12 is
+> complete: all five Knowledge surfaces are on the V2 layer behind the flag.**
+> `components/v2/knowledge/memory.tsx` draws Memory behind the flag: the
+> cursor pager's pages (100 at a time) with a search and scope `FilterChips`
+> over what is loaded, the Operator Profile card with Rebuild, the four
+> Hygiene `StatTile`s (hidden for a brand-new brain), the type breakdown,
+> select-all and the bulk-forget toolbar, the per-record promote/revise/forget
+> actions, the write history on the V2 primitives (the `/api/memory_log`
+> cursor pager), `LoadingState` / `EmptyState` / `ErrorState` with a retry, and
+> every confirm/toast from the shared lib.
+>
+> **One implementation, two shells.** The teach and revise (supersede) forms
+> live ONCE as Radix dialogs in `components/v2/knowledge/memory-dialogs.tsx`
+> (flat V2 fields, a pressed-button type picker, the payload builders from the
+> lib) and BOTH shells open them; the legacy `MemoryModal` and
+> `MemoryFormBlock` are deleted and the `ds.v2` ledger entry is paid.
+>
+> **The rules moved UP.** `src/lib/memory.ts` now carries the record and audit
+> views, `PROFILE_PREFIX`, `MEM_PAGE_SIZE` (100), `MEM_LOG_PAGE_SIZE` (50),
+> `MEMORY_EXPORT_LIMIT` / `MEMORY_EXPORT_FILE`, `PRUNE_DAYS` (30), `MEM_TYPES`
+> / `MEM_TYPE_META`, `parseMemoryJSON` / `memoryExportJSON`,
+> `memorySearchHaystack` (only DEFINED fields, so a subject-less record no
+> longer matches "undefined") / `memoryMatchesQuery`, `memoryProfile`,
+> `memoryVisibleRecords`, `memoryByType`, `memoryScopes`, the scope-chip
+> translation, `memoryBrandNew`, the payload builders and headings,
+> `memoryWriteRow`, every confirm and every toast (R2; the V2 layer may not
+> import a feature), and the legacy page reads the same copy.
+>
+> **The wire did not move.** `/api/memory`,
+> `/api/memory/{add,audit,forget,prune,tidy,clean,promote,bulk_forget,supersede}`,
+> `/api/profile/rebuild` and `/api/memory_log` keep their parameters, bounds,
+> sentences and toasts; no native `<select>` was added, so the count stays at
+> five.
+>
+> 270 mutations over 5 files, asked of the same 10 gates: runs B and C are byte-identical (SHA-256 `8904BC5178D51EE5EA0E28EB28F0B569091A36A6FE03B13400222CE52353FDB5`, 102,333 bytes, **0 of 270 lines differing**), and two residue scans found no residue.
+> Lines: production 2,069 → 3,352 nonblank (**+1,283**) and tests 1,212 → 2,506 (**+1,294**) over the ten files this slice touched; the two files it did not touch are 1,118 → 1,118, and the 12-file total is 4,399 → 6,976 (+2,577).
+> Bundle: 165 → 167 files, 3,009,147 → 3,027,534 bytes (+18,387), two new chunks (`memory.js` +16,402, `memory-dialogs.js` +12,455), the legacy `Memory.js` chunk shrunk by −10,699, `index.js` +243 and `index.css` −14, and a second build reproduces all 167 byte for byte.
+>
+> **The next slice is V2-3g — Connect** (Providers, Routing, Channels,
+> Integrations), the next section on the V2 layer; V2-4 (the cut) still needs
+> an explicit decision before it happens.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
