@@ -83,7 +83,7 @@ import type {
   JournalEvent as AnalystJournalEvent,
   MemoryEvent,
 } from "@/lib/knowledge";
-import type { Provider } from "@/features/models/components/page";
+import type { ModelOption, Provider } from "@/lib/models";
 import type {
   Wf,
   WfRun,
@@ -117,7 +117,6 @@ import type {
   IncidentResolutionRow,
 } from "@/lib/incidents";
 import type { LiveRunContext } from "@/lib/liveruncontext";
-import type { ModelOption } from "@/lib/models";
 import type { ToolCall } from "@/lib/rundetail";
 
 // ── the vocabulary of a pin ───────────────────────────────────────────────
@@ -335,7 +334,7 @@ type _pin_MemoryEvent = Expect<
   >
 >;
 
-// @pin features/models/components/page.tsx:Provider | CatalogListResponseProvidersItem | pinned=models | own=
+// @pin lib/models.ts:Provider | CatalogListResponseProvidersItem | pinned=models | own=
 type _pin_Provider = Expect<
   AllTrue<
     FieldsComparable<

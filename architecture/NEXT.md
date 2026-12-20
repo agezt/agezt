@@ -1461,9 +1461,43 @@
 > Lines: production 2,069 → 3,352 nonblank (**+1,283**) and tests 1,212 → 2,506 (**+1,294**) over the ten files this slice touched; the two files it did not touch are 1,118 → 1,118, and the 12-file total is 4,399 → 6,976 (+2,577).
 > Bundle: 165 → 167 files, 3,009,147 → 3,027,534 bytes (+18,387), two new chunks (`memory.js` +16,402, `memory-dialogs.js` +12,455), the legacy `Memory.js` chunk shrunk by −10,699, `index.js` +243 and `index.css` −14, and a second build reproduces all 167 byte for byte.
 >
-> **The next slice is V2-3g — Connect** (Providers, Routing, Channels,
-> Integrations), the next section on the V2 layer; V2-4 (the cut) still needs
-> an explicit decision before it happens.
+> **V2-3g-1 has landed — the Models & Keys row moves to the V2 layer, and
+> Connect is open.**
+> `components/v2/connect/models.tsx` draws Models & Keys behind the flag: the
+> catalog as a provider `Table` (keyed first, key badge, model count) whose
+> row expands into the keyring (`KeyListItem`, add / activate / remove through
+> the shared hook) and a nested model `Table` (context, input / output price
+> per Mtok, tools / reasoning badges), a search over model names that forces
+> matching providers open, `LoadingState` / `EmptyState` (empty catalog vs no
+> match) / `ErrorState` with a retry, the shared `ChatGPTSignInCard` above the
+> table, and the sync button with its toasts.
+>
+> **One implementation, two shells.** The add-key form lives ONCE as a Radix
+> dialog in `components/v2/connect/models-dialogs.tsx` (label, write-only
+> value with a reveal toggle, make-active checkbox, the payload builder from
+> the lib) and BOTH shells open it; the legacy `ModelsModal` is deleted.
+>
+> **The rules moved UP.** `src/lib/models.ts` now also carries the `Provider`
+> and `ModelsCatalog` views, `MODELS_TITLE` / `MODELS_DESCRIPTION_UNSYNCED`,
+> `modelsProviderKeyEnv`, `modelsSyncedMs`, `modelsContextLabel`,
+> `modelsCostLabel`, `modelsSortProviders`, `modelsProviderCount` /
+> `modelsProviderCountLabel`, `modelsTotalCount`, `modelsCensus`,
+> `modelsFilterProviders`, `modelsEmptyCopy`, the sync toasts,
+> `modelsAddKeyTitle` and `modelsAddKeyPayload` (R2; the V2 layer may not
+> import a feature), and the legacy page reads the same copy.
+>
+> **The wire did not move.** `/api/catalog`, `/api/catalog/sync`,
+> `/api/provider/keys` and `/api/provider/keys/{add,activate,remove}` keep
+> their parameters, bounds, sentences and toasts; no native `<select>` was
+> added, so the count stays at five.
+>
+> 126 mutations over 5 files, asked of the same 10 gates: runs B and C are byte-identical (SHA-256 `2146F5CA9D24A1775313246488C3B928796AA7558AD08A56202EE7C83CB56046`, 51,314 bytes, **0 of 126 lines differing**), and two residue scans found no residue.
+> Lines: production 1,861 → 2,605 nonblank (**+744**) and tests 1,565 → 2,555 (**+990**) over the eleven files this slice touched; the three files it did not touch are 1,018 → 1,018, and the 14-file total is 4,444 → 6,178 (+1,734).
+> Bundle: 167 → 170 files, 3,027,534 → 3,038,225 bytes (+10,691), the largest moves models.js +8,267, models-dialogs.js +3,432, Models.js −2,745, index.js +780, chains.js +754, and a second build reproduces all 170 byte for byte.
+>
+> **The next slice is V2-3g-2 — Connect › Routing** (`chains`), the next
+> surface in the section; V2-4 (the cut) still needs an explicit decision
+> before it happens.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
