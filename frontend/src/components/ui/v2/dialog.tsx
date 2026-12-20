@@ -40,7 +40,35 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/app/utils";
 
-const Dialog = DialogPrimitive.Root;
+/**
+ * What a panel needs to close ITSELF on Escape without going through Radix's
+ * layer stack. `Dialog` publishes its `onOpenChange` here; a `DialogContent`
+ * with no publisher (an uncontrolled root) falls back to Radix's own handling.
+ */
+const DialogCloseContext = React.createContext<(() => void) | null>(null);
+
+/**
+ * The root. A thin wrapper over Radix's: it remembers how to close the dialog
+ * so that `DialogContent` can answer Escape on its own (see the keydown effect
+ * there). Passing the same props through keeps `open`, `onOpenChange`, `modal`
+ * and `defaultOpen` behaving exactly as before.
+ */
+const Dialog = ({
+  onOpenChange,
+  ...props
+}: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Root>) => {
+  const requestClose = React.useMemo(
+    () => (onOpenChange ? () => onOpenChange(false) : null),
+    [onOpenChange],
+  );
+  return (
+    <DialogCloseContext.Provider value={requestClose}>
+      <DialogPrimitive.Root onOpenChange={onOpenChange} {...props} />
+    </DialogCloseContext.Provider>
+  );
+};
+Dialog.displayName = "Dialog";
+
 const DialogTrigger = DialogPrimitive.Trigger;
 const DialogClose = DialogPrimitive.Close;
 
@@ -87,12 +115,25 @@ const dialogSizes = {
  * Escape that lands in that window is answered by a panel that is NOT on top,
  * so closing a model picker takes the editor underneath it with it. CI's
  * `webui-e2e` saw exactly that on `v2-council.spec.ts:199` — three attempts out
- * of three — and this machine never reproduced it, not even under a 20× CPU
- * throttle.
+ * of three. Rebuilding the Models row shifted the timing enough to hit the
+ * mirror image on a developer machine: the panel underneath answered first,
+ * refused the key, and the picker stayed open for the whole ten-second wait.
  *
  * So the panel does not take Radix's word for it. It reads the document: a
- * dialog that is not the last open one refuses the dismissal, and the one on
- * top still closes — which is the only thing Escape was ever asked to do.
+ * dialog that is not the last open one ignores the Escape, and the one on top
+ * closes — which is the only thing Escape was ever asked to do.
+ *
+ * The guard had a second half of the same bug: while the new panel had no
+ * listener yet, the panel UNDER it answered, found itself not on top, and
+ * `preventDefault()`-ed the key — which stopped the panel on top from ever
+ * hearing it once its own listener arrived. On `v2-council.spec.ts:199` that
+ * showed up as the picker staying open for the whole ten-second wait. So the
+ * guard is not enough: Escape is answered by `DialogContent` itself, from a
+ * WINDOW-CAPTURE listener attached in a layout effect (commit-time, before
+ * any input can arrive), and Radix's per-layer Escape handling is disabled.
+ * The window phase runs before Radix's document listener, so the stale layer
+ * below cannot veto the panel above; and the listener closes only the panel
+ * that `isTopmostModal` names, so nothing below the top is taken along.
  *
  * `data-state` is what makes the query honest about WHICH panels it counts:
  * every Radix content writes it, and the console's hand-rolled `role="dialog"`
@@ -121,6 +162,7 @@ const DialogContent = React.forwardRef<
   DialogContentProps
 >(({ className, children, size = "md", hideClose, onEscapeKeyDown, ...props }, forwardedRef) => {
   const panelRef = React.useRef<HTMLDivElement | null>(null);
+  const requestClose = React.useContext(DialogCloseContext);
   const setRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       panelRef.current = node;
@@ -131,6 +173,32 @@ const DialogContent = React.forwardRef<
     },
     [forwardedRef],
   );
+  // Escape is answered HERE, not by Radix. A layout effect runs at commit,
+  // before the browser can deliver a keypress, so the panel on top always has
+  // its listener; the window CAPTURE phase runs before Radix's document
+  // listeners, so a layer below cannot veto it; and only the panel that
+  // isTopmostModal names closes — never the editor underneath it.
+  React.useLayoutEffect(() => {
+    // An uncontrolled root publishes no close: leave Escape to Radix there.
+    if (!requestClose) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      // The component is mounted even while its dialog is CLOSED — Radix's
+      // Portal unmounts only what is INSIDE it — so a listener without a panel
+      // must answer nothing. `isTopmostModal(null)` is true, and a closed
+      // dialog that ran the rest of this body would `preventDefault()` every
+      // Escape on the page (a Popover's, another dialog's) and swallow them.
+      const panel = panelRef.current;
+      if (!panel) return;
+      if (event.key !== "Escape") return;
+      if (!isTopmostModal(panel)) return;
+      onEscapeKeyDown?.(event);
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      requestClose();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [requestClose, onEscapeKeyDown]);
   return (
     <DialogPrimitive.Portal>
       <DialogOverlay />
@@ -138,10 +206,12 @@ const DialogContent = React.forwardRef<
         ref={setRef}
         // Radix omits it (see the header): the modal panel claims it here.
         aria-modal="true"
+        // Radix's layer stack still has its own Escape path when this panel is
+        // the highest layer; it must never dismiss — the effect above decides,
+        // and this keeps the guard from swallowing a key meant for a panel
+        // whose layer has not joined the stack yet.
         onEscapeKeyDown={(event) => {
-          onEscapeKeyDown?.(event);
-          // A panel under another open modal stays put; see isTopmostModal.
-          if (!isTopmostModal(panelRef.current)) event.preventDefault();
+          event.preventDefault();
         }}
         className={cn(
           // The panel sits on the SAME layer as the overlay (Radix's own

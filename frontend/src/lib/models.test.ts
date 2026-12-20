@@ -1,5 +1,32 @@
 import { describe, it, expect } from "vitest";
-import { flattenModels, filterModels, groupByProvider, pinnedOptions, fmtContext, findModelContext, modelHealth, type ModelCatalog } from "@/lib/models";
+import {
+  MODELS_DESCRIPTION_UNSYNCED,
+  MODELS_TITLE,
+  flattenModels,
+  filterModels,
+  groupByProvider,
+  pinnedOptions,
+  fmtContext,
+  findModelContext,
+  modelHealth,
+  modelsAddKeyPayload,
+  modelsAddKeyTitle,
+  modelsCensus,
+  modelsContextLabel,
+  modelsCostLabel,
+  modelsEmptyCopy,
+  modelsFilterProviders,
+  modelsProviderCount,
+  modelsProviderCountLabel,
+  modelsProviderKeyEnv,
+  modelsSortProviders,
+  modelsSyncedMs,
+  modelsSyncedToast,
+  modelsSyncFailedToast,
+  modelsTotalCount,
+  type ModelCatalog,
+  type Provider,
+} from "@/lib/models";
 import type {
   CatalogListResponseProvidersItem,
   CatalogListResponseProvidersItemModelsItem,
@@ -165,5 +192,289 @@ describe("modelHealth", () => {
       ],
     };
     expect(modelHealth(multi, "shared")).toBe("ok");
+  });
+});
+
+// ── Models & Keys page rules (V2-3g-1) ──────────────────────────────────────
+
+describe("modelsProviderKeyEnv", () => {
+  it("prefers an API_KEY / KEY / TOKEN env name over the first entry", () => {
+    expect(modelsProviderKeyEnv({ env: ["BASE_URL", "OPENAI_API_KEY"] })).toBe("OPENAI_API_KEY");
+    expect(modelsProviderKeyEnv({ env: ["BASE_URL", "MY_TOKEN"] })).toBe("MY_TOKEN");
+    expect(modelsProviderKeyEnv({ env: ["BASE_URL", "DEEPSEEK_KEY"] })).toBe("DEEPSEEK_KEY");
+  });
+
+  it("falls back to the first env when none looks like a key", () => {
+    expect(modelsProviderKeyEnv({ env: ["CUSTOM_AUTH", "OTHER"] })).toBe("CUSTOM_AUTH");
+  });
+
+  it("returns null for a provider with no credential env", () => {
+    expect(modelsProviderKeyEnv({ env: [] })).toBeNull();
+    expect(modelsProviderKeyEnv({})).toBeNull();
+    expect(modelsProviderKeyEnv({ env: null })).toBeNull();
+  });
+});
+
+describe("modelsSyncedMs", () => {
+  it("parses an RFC3339 timestamp to millis", () => {
+    expect(modelsSyncedMs("2026-06-01T12:00:00Z")).toBe(Date.UTC(2026, 5, 1, 12, 0, 0));
+  });
+
+  it("treats the Go zero time as never synced", () => {
+    expect(modelsSyncedMs("0001-01-01T00:00:00Z")).toBeNull();
+  });
+
+  it("returns null for absent or unparseable timestamps", () => {
+    expect(modelsSyncedMs(undefined)).toBeNull();
+    expect(modelsSyncedMs("")).toBeNull();
+    expect(modelsSyncedMs("not-a-date")).toBeNull();
+  });
+});
+
+describe("modelsContextLabel", () => {
+  it("renders the page's context label: k-rounded, raw under 1k, dash for none", () => {
+    expect(modelsContextLabel(64000)).toBe("64k");
+    expect(modelsContextLabel(128000)).toBe("128k");
+    expect(modelsContextLabel(999)).toBe("999");
+    expect(modelsContextLabel(0)).toBe("—");
+    expect(modelsContextLabel(undefined)).toBe("—");
+    expect(modelsContextLabel(null)).toBe("—");
+  });
+});
+
+describe("modelsCostLabel", () => {
+  it("renders a dollar price with two decimals, dash for none or zero", () => {
+    expect(modelsCostLabel(0.27)).toBe("$0.27");
+    expect(modelsCostLabel(5)).toBe("$5.00");
+    expect(modelsCostLabel(0)).toBe("—");
+    expect(modelsCostLabel(undefined)).toBe("—");
+    expect(modelsCostLabel(null)).toBe("—");
+  });
+});
+
+describe("modelsSortProviders", () => {
+  const providers: Provider[] = [
+    provider({ id: "zeta", name: "Zeta", credentialed: true }),
+    provider({ id: "alpha", name: "Alpha", credentialed: false }),
+    provider({ id: "mid", name: "Mid", credentialed: true }),
+    provider({ id: "beta", credentialed: false }),
+    provider({ id: "a-nameless", name: "", credentialed: false }),
+  ];
+
+  it("floats keyed providers first, then sorts by name (id when unnamed)", () => {
+    expect(modelsSortProviders(providers).map((p) => p.id)).toEqual([
+      "mid",
+      "zeta",
+      "a-nameless",
+      "alpha",
+      "beta",
+    ]);
+  });
+
+  it("does not mutate the array it is given", () => {
+    const input = [...providers];
+    const out = modelsSortProviders(input);
+    expect(input.map((p) => p.id)).toEqual(providers.map((p) => p.id));
+    expect(out).not.toBe(input);
+  });
+});
+
+describe("modelsProviderCount / modelsProviderCountLabel", () => {
+  it("prefers the loaded models over model_count", () => {
+    const p = provider({ model_count: 9, models: [model({ id: "a" }), model({ id: "b" })] });
+    expect(modelsProviderCount(p)).toBe(2);
+  });
+
+  it("falls back to model_count when no models are loaded", () => {
+    expect(modelsProviderCount(provider({ model_count: 4, models: [] }))).toBe(4);
+    expect(modelsProviderCount(provider({ model_count: 4, models: null }))).toBe(4);
+    expect(modelsProviderCount(provider({ model_count: 0, models: [] }))).toBe(0);
+  });
+
+  it("singularizes exactly one model", () => {
+    expect(modelsProviderCountLabel(provider({ models: [model({ id: "a" })] }))).toBe("1 model");
+    expect(
+      modelsProviderCountLabel(provider({ models: [model({ id: "a" }), model({ id: "b" })] })),
+    ).toBe("2 models");
+    expect(modelsProviderCountLabel(provider({ models: [] }))).toBe("0 models");
+  });
+});
+
+describe("modelsTotalCount", () => {
+  it("sums model_count when present and the loaded rows when the count is absent", () => {
+    const total = modelsTotalCount([
+      provider({ model_count: 5, models: [model({ id: "a" })] }),
+      { id: "no-count", models: [model({ id: "b" }), model({ id: "c" })] },
+    ]);
+    expect(total).toBe(7);
+  });
+
+  it("counts a provider with no count and no models as zero", () => {
+    expect(modelsTotalCount([{ id: "bare" }])).toBe(0);
+    expect(modelsTotalCount([])).toBe(0);
+  });
+});
+
+describe("modelsCensus", () => {
+  it("reads as a sentence with the sync recency", () => {
+    expect(modelsCensus(2, 2, Date.now())).toBe(
+      "2 providers · 2 models · synced just now from models.dev",
+    );
+  });
+
+  it("says never synced when the timestamp is absent", () => {
+    expect(modelsCensus(2, 2, null)).toBe("2 providers · 2 models · never synced from models.dev");
+  });
+
+  it("groups the model count with the locale separator", () => {
+    expect(modelsCensus(2, 2100, null)).toBe(
+      `2 providers · ${(2100).toLocaleString()} models · never synced from models.dev`,
+    );
+  });
+});
+
+describe("modelsFilterProviders", () => {
+  const list: Provider[] = [
+    provider({
+      id: "deepseek",
+      name: "DeepSeek",
+      credentialed: true,
+      models: [model({ id: "deepseek-chat", name: "DeepSeek Chat" })],
+    }),
+    provider({
+      id: "openai",
+      name: "OpenAI",
+      models: [
+        model({ id: "gpt-4o", name: "GPT-4o" }),
+        model({ id: "o3", name: "O3" }),
+      ],
+    }),
+  ];
+
+  it("returns the list unchanged for a blank query", () => {
+    expect(modelsFilterProviders(list, "   ")).toBe(list);
+  });
+
+  it("keeps a provider whole when its id or name matches", () => {
+    const byName = modelsFilterProviders(list, "deepseek");
+    expect(byName).toHaveLength(1);
+    expect(byName[0]).toBe(list[0]);
+    const byId = modelsFilterProviders(list, "OPEN");
+    expect(byId[0]).toBe(list[1]);
+    expect(byId[0].models).toHaveLength(2);
+  });
+
+  it("matches a provider by its display name even when the id does not", () => {
+    const renamed: Provider[] = [
+      provider({ id: "ds", name: "DeepSeek", models: [model({ id: "deepseek-chat" })] }),
+    ];
+    const out = modelsFilterProviders(renamed, "deepseek");
+    expect(out).toHaveLength(1);
+    expect(out[0]).toBe(renamed[0]);
+  });
+
+  it("matches a provider by its id even when the name does not", () => {
+    const company: Provider[] = [
+      provider({ id: "z-ai", name: "Zeta Labs", models: [model({ id: "z1" })] }),
+    ];
+    const out = modelsFilterProviders(company, "z-ai");
+    expect(out).toHaveLength(1);
+    expect(out[0]).toBe(company[0]);
+  });
+
+  it("keeps only the matching models when the provider itself does not match", () => {
+    const out = modelsFilterProviders(list, "gpt");
+    expect(out).toHaveLength(1);
+    expect(out[0].id).toBe("openai");
+    expect(out[0].models!.map((m) => m.id)).toEqual(["gpt-4o"]);
+    // A copy, not a mutation of the catalog row.
+    expect(list[1].models).toHaveLength(2);
+  });
+
+  it("matches a model's name as well as its id, case-insensitively", () => {
+    expect(modelsFilterProviders(list, "O3").map((p) => p.id)).toEqual(["openai"]);
+    expect(modelsFilterProviders(list, "chat")[0].models!.map((m) => m.id)).toEqual([
+      "deepseek-chat",
+    ]);
+    const named: Provider[] = [
+      provider({ id: "openai", name: "OpenAI", models: [model({ id: "alpha-1", name: "Frontier" })] }),
+    ];
+    expect(
+      modelsFilterProviders(named, "frontier").flatMap((p) => (p.models || []).map((m) => m.id)),
+    ).toEqual(["alpha-1"]);
+    const ids: Provider[] = [
+      provider({ id: "openai", name: "OpenAI", models: [model({ id: "abc-1", name: "Something Else" })] }),
+    ];
+    expect(
+      modelsFilterProviders(ids, "abc-1").flatMap((p) => (p.models || []).map((m) => m.id)),
+    ).toEqual(["abc-1"]);
+  });
+
+  it("trims the query before matching", () => {
+    expect(modelsFilterProviders(list, "  gpt  ").map((p) => p.id)).toEqual(["openai"]);
+  });
+
+  it("returns nothing when nothing matches", () => {
+    expect(modelsFilterProviders(list, "no-such-model")).toEqual([]);
+  });
+});
+
+describe("sync toasts", () => {
+  it("names the provider and model counts", () => {
+    expect(modelsSyncedToast(21, 210)).toBe("Synced 21 providers · 210 models");
+  });
+
+  it("reports zero for absent counts", () => {
+    expect(modelsSyncedToast(undefined, null)).toBe("Synced 0 providers · 0 models");
+  });
+
+  it("prefixes a failure with Sync failed:", () => {
+    expect(modelsSyncFailedToast("daemon unreachable")).toBe("Sync failed: daemon unreachable");
+  });
+});
+
+describe("modelsEmptyCopy", () => {
+  it("names the unmatched query while searching", () => {
+    expect(modelsEmptyCopy("gpt")).toEqual({
+      title: "No models match",
+      description: "Nothing matches “gpt”.",
+    });
+  });
+
+  it("points at Sync when the catalog is empty", () => {
+    expect(modelsEmptyCopy("")).toEqual({
+      title: "No providers in the catalog",
+      description: "Click “Sync models” to pull the catalog from models.dev.",
+    });
+  });
+});
+
+describe("modelsAddKeyTitle / modelsAddKeyPayload", () => {
+  it("names the dialog after the env var", () => {
+    expect(modelsAddKeyTitle("OPENAI_API_KEY")).toBe("Add OPENAI_API_KEY key");
+    expect(MODELS_TITLE).toBe("Models & Keys");
+    expect(MODELS_DESCRIPTION_UNSYNCED).toBe(
+      "Every provider and model the daemon knows, synced from models.dev",
+    );
+  });
+
+  it("trims label and value and carries the active flag", () => {
+    expect(modelsAddKeyPayload("  work ", " sk-secret ", true)).toEqual({
+      label: "work",
+      value: "sk-secret",
+      active: true,
+    });
+    expect(modelsAddKeyPayload("personal", "  sk-2  ", false)).toEqual({
+      label: "personal",
+      value: "sk-2",
+      active: false,
+    });
+  });
+
+  it("refuses a blank label or value", () => {
+    expect(modelsAddKeyPayload("", "sk-1", false)).toBeNull();
+    expect(modelsAddKeyPayload("   ", "sk-1", false)).toBeNull();
+    expect(modelsAddKeyPayload("work", "", false)).toBeNull();
+    expect(modelsAddKeyPayload("work", "   ", false)).toBeNull();
   });
 });

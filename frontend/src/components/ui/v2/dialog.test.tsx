@@ -169,16 +169,18 @@ describe("the V2 dialog and Escape", () => {
     await waitFor(() => expect(editor()).not.toBeNull());
   });
 
-  it("an Escape while the layer stack is stale must not take the editor with it", async () => {
+  it("an Escape while the layer stack is stale closes the panel on top and leaves the editor standing", async () => {
     renderStale(<Stack picker />);
     expect(editorAnywhere()).not.toBeNull();
     expect(picker()).not.toBeNull();
 
     fireEvent.keyDown(document, { key: "Escape" });
 
-    // The editor answered for itself while the stack still said it was the only
-    // layer in it. The guard reads the document instead, so the operator does
-    // not lose the editor they were still working in.
+    // While the stack is stale the editor still believes it is the only layer
+    // in it. The guard reads the document instead: the picker closes (it is
+    // the panel named on top) and the editor the operator was working in
+    // stays open — nothing is swallowed and nothing underneath is taken.
+    await waitFor(() => expect(picker()).toBeNull());
     await waitFor(() => expect(editorAnywhere()).not.toBeNull());
     expect(editorAnywhere()?.getAttribute("data-state")).toBe("open");
   });
@@ -192,6 +194,36 @@ describe("the V2 dialog and Escape", () => {
     fireEvent.keyDown(document, { key: "Escape" });
 
     await waitFor(() => expect(editor()).toBeNull());
+  });
+
+  it("a closed dialog mounted beside an open one does not swallow Escape", async () => {
+    function Pair() {
+      const [closed] = React.useState(false);
+      const [open, setOpen] = React.useState(true);
+      return (
+        <>
+          <Dialog open={closed} onOpenChange={() => {}}>
+            <DialogContent>
+              <DialogTitle>Closed</DialogTitle>
+              <DialogDescription>Not on screen.</DialogDescription>
+            </DialogContent>
+          </Dialog>
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogContent>
+              <DialogTitle>Open</DialogTitle>
+              <DialogDescription>On screen.</DialogDescription>
+            </DialogContent>
+          </Dialog>
+        </>
+      );
+    }
+    render(<Pair />);
+    expect(dialogTitled("Closed")).toBeNull();
+    expect(dialogTitled("Open")).not.toBeNull();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    await waitFor(() => expect(dialogTitled("Open")).toBeNull());
   });
 
   it("still runs a panel's own onEscapeKeyDown", async () => {

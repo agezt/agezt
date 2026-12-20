@@ -356,6 +356,8 @@ describe("the V2 layers", () => {
     // `components/v2/knowledge/` joined in V2-3f-1, with the three Thinking
     // Partners; V2-3f-2 added the World row and its shared dialogs under the
     // same directory, so the rule already covers them.
+    // `components/v2/connect/` joined in V2-3g-1, with the Models & Keys row
+    // and its shared add-key dialog.
     const MIGRATED = [
       "components/v2/talk/",
       "components/v2/observe/",
@@ -363,6 +365,7 @@ describe("the V2 layers", () => {
       "components/v2/govern/",
       "components/v2/fleet/",
       "components/v2/knowledge/",
+      "components/v2/connect/",
       "components/v2/model-picker",
     ];
     const offenders: string[] = [];
