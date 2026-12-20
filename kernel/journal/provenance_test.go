@@ -3,6 +3,11 @@
 package journal
 
 import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -186,5 +191,213 @@ func TestParentOf_ResolvesSpawnLink(t *testing.T) {
 	}
 	if got := j.ParentOf(""); got != "" {
 		t.Errorf("ParentOf(\"\") = %q want empty", got)
+	}
+}
+
+func reopenIdxJournal(t *testing.T, dir string) *Journal {
+	t.Helper()
+	n := 100
+	j, err := Open(dir, Options{
+		Now: func() time.Time { return time.UnixMilli(1_700_000_100_000) },
+		IDGen: func() string {
+			n++
+			return fmt.Sprintf("01HQRSTUVWXYZ0123456789%04d", n)
+		},
+	})
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	t.Cleanup(func() { j.Close() })
+	return j
+}
+
+func TestIndex_ReopenAndAppendUpdates(t *testing.T) {
+	j := newTestJournal(t, 0)
+	dir := j.dir
+	a := appendProv(t, j, event.KindTaskReceived, "idx-1", "")
+	b := appendProv(t, j, event.KindLLMToken, "idx-1", a.ID)
+	if _, err := j.Append(event.Spec{
+		Subject: "agent.x.spawn", Kind: event.KindSubAgentSpawned, Actor: "test",
+		CorrelationID: "idx-1",
+		Payload:       map[string]any{"child_correlation": "idx-child", "parent": "idx-1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := j.Why(b.ID); err != nil || len(got) != 3 {
+		t.Fatalf("Why before reopen = %d events, err=%v", len(got), err)
+	}
+	if got := j.ParentOf("idx-child"); got != "idx-1" {
+		t.Fatalf("ParentOf before reopen = %q", got)
+	}
+	if err := j.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	j = reopenIdxJournal(t, dir)
+	if got, err := j.Why(b.ID); err != nil || len(got) != 3 {
+		t.Fatalf("Why after reopen = %d events, err=%v", len(got), err)
+	}
+	if got := j.ParentOf("idx-child"); got != "idx-1" {
+		t.Fatalf("ParentOf after reopen = %q", got)
+	}
+	c := appendProv(t, j, event.KindTaskCompleted, "idx-1", b.ID)
+	if got, err := j.Why(c.ID); err != nil || len(got) != 4 {
+		t.Fatalf("Why after append = %d events, err=%v", len(got), err)
+	}
+	chain, err := j.Causes(c.ID)
+	if err != nil || len(chain) != 3 || chain[0].ID != a.ID || chain[2].ID != c.ID {
+		t.Fatalf("Causes after append = %v, err=%v", chain, err)
+	}
+	if _, err := j.Append(event.Spec{
+		Subject: "agent.x.tool", Kind: event.KindToolResult, Actor: "test",
+		CorrelationID: "idx-1", Payload: map[string]any{"tool": "shell"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	count, names := j.FoldTools("idx-1")
+	if count != 1 || len(names) != 1 || names[0] != "shell" {
+		t.Fatalf("FoldTools after append = %d %v", count, names)
+	}
+	if err := j.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	j = reopenIdxJournal(t, dir)
+	if got, err := j.Why(c.ID); err != nil || len(got) != 5 {
+		t.Fatalf("Why after second reopen = %d events, err=%v", len(got), err)
+	}
+	tail, err := j.Tail(1)
+	if err != nil || len(tail) != 1 || tail[0].Kind != event.KindToolResult {
+		t.Fatalf("Tail(1) after reopen = %v, err=%v", tail, err)
+	}
+}
+
+func TestIndex_ConcurrentAppendAndQueries(t *testing.T) {
+	j := newTestJournal(t, 0)
+	seed := appendProv(t, j, event.KindTaskReceived, "conc-1", "")
+	var wg sync.WaitGroup
+	for w := 0; w < 4; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 25; i++ {
+				kind := event.KindLLMToken
+				payload := map[string]any{"text": "x"}
+				if i%5 == 0 {
+					kind = event.KindToolResult
+					payload = map[string]any{"tool": "shell"}
+				}
+				if _, err := j.Append(event.Spec{
+					Subject: "test.conc", Kind: kind, Actor: "test",
+					CorrelationID: "conc-1", Payload: payload,
+				}); err != nil {
+					t.Error(err)
+					return
+				}
+			}
+		}()
+	}
+	for r := 0; r < 4; r++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 25; i++ {
+				if _, err := j.Why(seed.ID); err != nil {
+					t.Error(err)
+					return
+				}
+				if _, err := j.Tail(5); err != nil {
+					t.Error(err)
+					return
+				}
+				if _, err := j.Causes(seed.ID); err != nil {
+					t.Error(err)
+					return
+				}
+				j.FoldTools("conc-1")
+				j.ParentOf("conc-1")
+			}
+		}()
+	}
+	wg.Wait()
+
+	got, err := j.Why(seed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 101 {
+		t.Fatalf("Why after concurrent appends = %d events, want 101", len(got))
+	}
+	count, _ := j.FoldTools("conc-1")
+	if count != 20 {
+		t.Fatalf("FoldTools after concurrent appends = %d, want 20", count)
+	}
+}
+
+func TestIndexForeignSegmentFallsBackToScan(t *testing.T) {
+	j := newTestJournal(t, 0)
+	a := appendProv(t, j, event.KindTaskReceived, "foreign-1", "")
+	b := appendProv(t, j, event.KindLLMToken, "foreign-1", a.ID)
+	if _, err := j.Why(b.ID); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(j.dir, fmt.Sprintf("%0*d%s", segmentDigits, 2, segmentExt))
+	if err := os.WriteFile(path, []byte("not an event\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := j.Why(b.ID); err == nil {
+		t.Fatal("Why must fall back to a scan and report the undecodable segment")
+	}
+	if _, err := j.Causes(b.ID); err == nil {
+		t.Fatal("Causes must fall back to a scan and report the undecodable segment")
+	}
+	if _, err := j.Tail(1); err == nil {
+		t.Fatal("Tail must fall back to a scan and report the undecodable segment")
+	}
+}
+
+func TestCausesIndexedCycleTerminates(t *testing.T) {
+	dir := t.TempDir()
+	ids := []string{"cyc-a", "cyc-b"}
+	causes := []string{"cyc-b", "cyc-a"}
+	prev := event.GenesisHash
+	var lines [][]byte
+	for i, id := range ids {
+		ev, err := event.New(event.Spec{
+			Subject: "test.cycle", Kind: event.KindLLMToken, Actor: "test",
+			CorrelationID: "cyc", CausationID: causes[i],
+			Payload: map[string]any{"k": "v"},
+		}, id, int64(i), time.UnixMilli(1_700_000_000_000+int64(i)), prev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		line, err := json.Marshal(ev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, line)
+		prev = ev.Hash
+	}
+	path := filepath.Join(dir, fmt.Sprintf("%0*d%s", segmentDigits, 1, segmentExt))
+	content := ""
+	for _, l := range lines {
+		content += string(l) + "\n"
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	j := reopenIdxJournal(t, dir)
+	done := make(chan int, 1)
+	go func() {
+		chain, _ := j.Causes("cyc-a")
+		done <- len(chain)
+	}()
+	select {
+	case n := <-done:
+		if n != 2 {
+			t.Errorf("cycle Causes len = %d, want 2", n)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("indexed Causes did not terminate on a causation cycle")
 	}
 }

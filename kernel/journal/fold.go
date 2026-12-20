@@ -31,6 +31,34 @@ import (
 // tool-less payload still COUNTS (the run really did make that tool call) but
 // contributes no name.
 func (j *Journal) FoldTools(corr string) (int, []string) {
+	if corr != "" {
+		if seqs, ok := j.corrSeqs(corr); ok && j.indexUsable() {
+			if evs, err := j.fetchSeqs(seqs); err == nil {
+				var count int
+				var names []string
+				for _, e := range evs {
+					if e.CorrelationID != corr {
+						return j.foldToolsScan(corr)
+					}
+					if e.Kind != event.KindToolResult {
+						continue
+					}
+					count++
+					var p struct {
+						Tool string `json:"tool"`
+					}
+					if json.Unmarshal(e.Payload, &p) == nil && p.Tool != "" {
+						names = append(names, p.Tool)
+					}
+				}
+				return count, names
+			}
+		}
+	}
+	return j.foldToolsScan(corr)
+}
+
+func (j *Journal) foldToolsScan(corr string) (int, []string) {
 	var (
 		count int
 		names []string

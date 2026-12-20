@@ -18,6 +18,35 @@ import (
 // in seq order. It is the M0.5 form of `agt why` — useful to see what task
 // produced an event. A richer tree-form view lands later.
 func (j *Journal) Why(eventID string) ([]*event.Event, error) {
+	usable := j.indexUsable()
+	if seq, ok := j.lookupSeq(eventID); ok && usable {
+		if evs, err := j.fetchSeqs([]int64{seq}); err == nil && len(evs) == 1 {
+			target := evs[0]
+			if target.CorrelationID == "" {
+				return []*event.Event{target}, nil
+			}
+			if seqs, ok := j.corrSeqs(target.CorrelationID); ok {
+				if evs, err := j.fetchSeqs(seqs); err == nil {
+					valid := len(evs) == len(seqs)
+					for _, e := range evs {
+						if e.CorrelationID != target.CorrelationID {
+							valid = false
+							break
+						}
+					}
+					if valid {
+						return evs, nil
+					}
+				}
+			}
+		}
+	} else if usable {
+		return nil, fmt.Errorf("journal: event %s not found", eventID)
+	}
+	return j.whyScan(eventID)
+}
+
+func (j *Journal) whyScan(eventID string) ([]*event.Event, error) {
 	var (
 		target *event.Event
 		all    []*event.Event
@@ -65,6 +94,48 @@ func (j *Journal) Why(eventID string) ([]*event.Event, error) {
 // (causation_id == "") or a dangling link (the referenced parent is absent).
 // Returns the target alone when it has no causation parent.
 func (j *Journal) Causes(eventID string) ([]*event.Event, error) {
+	usable := j.indexUsable()
+	if seq, ok := j.lookupSeq(eventID); ok && usable {
+		chain, err := j.causesIndexed(seq)
+		if err == nil {
+			return chain, nil
+		}
+	} else if usable {
+		return nil, fmt.Errorf("journal: event %s not found", eventID)
+	}
+	return j.causesScan(eventID)
+}
+
+func (j *Journal) causesIndexed(start int64) ([]*event.Event, error) {
+	chain := make([]*event.Event, 0, 8)
+	seen := make(map[int64]struct{})
+	for cur := start; ; {
+		if _, dup := seen[cur]; dup {
+			break
+		}
+		seen[cur] = struct{}{}
+		evs, err := j.fetchSeqs([]int64{cur})
+		if err != nil || len(evs) != 1 {
+			return nil, errIndexStale
+		}
+		curEv := evs[0]
+		chain = append(chain, curEv)
+		if curEv.CausationID == "" {
+			break
+		}
+		next, ok := j.lookupSeq(curEv.CausationID)
+		if !ok {
+			break
+		}
+		cur = next
+	}
+	for i, k := 0, len(chain)-1; i < k; i, k = i+1, k-1 {
+		chain[i], chain[k] = chain[k], chain[i]
+	}
+	return chain, nil
+}
+
+func (j *Journal) causesScan(eventID string) ([]*event.Event, error) {
 	byID := make(map[string]*event.Event)
 	var target *event.Event
 	err := j.Range(func(e *event.Event) error {
@@ -112,6 +183,15 @@ func (j *Journal) ParentOf(childCorr string) string {
 	if childCorr == "" {
 		return ""
 	}
+	if j.indexUsable() {
+		j.mu.Lock()
+		defer j.mu.Unlock()
+		return j.idx.parent[childCorr]
+	}
+	return j.parentOfScan(childCorr)
+}
+
+func (j *Journal) parentOfScan(childCorr string) string {
 	parent := ""
 	_ = j.Range(func(e *event.Event) error {
 		if e.Kind != event.KindSubAgentSpawned {

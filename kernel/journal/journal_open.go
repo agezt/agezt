@@ -44,6 +44,7 @@ func Open(dir string, opt Options) (*Journal, error) {
 		now:      opt.Now,
 		idGen:    opt.IDGen,
 		head:     event.GenesisHash,
+		idx:      newJournalIndex(),
 	}
 	if j.segBytes <= 0 {
 		j.segBytes = DefaultSegmentBytes

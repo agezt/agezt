@@ -891,3 +891,80 @@ func TestOpen_FailOnCorruptionLeavesTheJournalAlone(t *testing.T) {
 		t.Fatalf("FailOnCorruption still modified the journal (%d entries)", len(entries))
 	}
 }
+
+func TestTailIndexedAcrossSegmentsAndReopen(t *testing.T) {
+	j := newTestJournal(t, 2_000)
+	dir := j.dir
+	payload := map[string]any{"text": strings.Repeat("x", 100)}
+	for i := 0; i < 30; i++ {
+		if _, err := j.Append(event.Spec{
+			Subject: "test.tail", Kind: event.KindLLMToken, Actor: "test",
+			CorrelationID: "tail-1", Payload: payload,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(j *Journal) {
+		t.Helper()
+		got, err := j.Tail(5)
+		if err != nil || len(got) != 5 {
+			t.Fatalf("Tail(5) = %d events, err=%v", len(got), err)
+		}
+		for i, e := range got {
+			if e.Seq != int64(25+i) {
+				t.Fatalf("Tail(5)[%d].Seq = %d, want %d", i, e.Seq, 25+i)
+			}
+		}
+		all, err := j.Tail(1000)
+		if err != nil || len(all) != 30 {
+			t.Fatalf("Tail(1000) = %d events, err=%v", len(all), err)
+		}
+	}
+	check(j)
+	if err := j.Close(); err != nil {
+		t.Fatal(err)
+	}
+	j = reopenIdxJournal(t, dir)
+	check(j)
+}
+
+func TestTailIndexedAfterTornTailTruncation(t *testing.T) {
+	j := newTestJournal(t, 0)
+	dir := j.dir
+	for i := 0; i < 3; i++ {
+		if _, err := j.Append(event.Spec{
+			Subject: "test.torn", Kind: event.KindLLMToken, Actor: "test",
+			CorrelationID: "torn-1", Payload: map[string]any{"text": "x"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := j.Close(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, fmt.Sprintf("%0*d%s", segmentDigits, 1, segmentExt))
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(`{"id":"torn-fragment-without-newline`); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	j = reopenIdxJournal(t, dir)
+	got, err := j.Tail(2)
+	if err != nil || len(got) != 2 || got[0].Seq != 1 || got[1].Seq != 2 {
+		t.Fatalf("Tail(2) after torn truncation = %v, err=%v", got, err)
+	}
+	if _, err := j.Append(event.Spec{
+		Subject: "test.torn", Kind: event.KindLLMToken, Actor: "test",
+		CorrelationID: "torn-1", Payload: map[string]any{"text": "y"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Verify(); err != nil {
+		t.Fatalf("Verify after torn-tail append: %v", err)
+	}
+}

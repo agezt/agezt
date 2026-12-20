@@ -20,6 +20,26 @@ func (j *Journal) Tail(n int) ([]*event.Event, error) {
 	if n <= 0 {
 		return nil, nil
 	}
+	if j.indexUsable() {
+		j.mu.Lock()
+		total := j.nextSeq
+		j.mu.Unlock()
+		start := total - int64(n)
+		if start < 0 {
+			start = 0
+		}
+		seqs := make([]int64, 0, total-start)
+		for s := start; s < total; s++ {
+			seqs = append(seqs, s)
+		}
+		if evs, err := j.fetchSeqs(seqs); err == nil {
+			return evs, nil
+		}
+	}
+	return j.tailScan(n)
+}
+
+func (j *Journal) tailScan(n int) ([]*event.Event, error) {
 	segs, err := listSegments(j.dir)
 	if err != nil {
 		return nil, err

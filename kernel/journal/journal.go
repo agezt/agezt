@@ -57,6 +57,8 @@ type Journal struct {
 
 	// recovery is set when Open quarantined a corrupt suffix (see Recovery).
 	recovery *Recovery
+
+	idx *journalIndex
 }
 
 // Permissions for the journal directory and its segments (EXPOSE-001,
@@ -121,11 +123,16 @@ func (j *Journal) Append(spec event.Spec) (*event.Event, error) {
 	}
 	line = append(line, '\n')
 
+	off := j.curBytes
+	seg := uint32(j.curIndex)
 	if err := j.writeAndSync(line); err != nil {
 		return nil, err
 	}
 	j.head = e.Hash
 	j.nextSeq++
+	if j.idx != nil {
+		j.idx.add(e, seg, off, len(line)-1)
+	}
 	return e, nil
 }
 

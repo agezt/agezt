@@ -65,6 +65,9 @@ func (j *Journal) scanSegment(s segment) (good int64, err error) {
 		if err := ev.VerifyHash(); err != nil {
 			return &CorruptionError{Path: s.path, Seq: j.nextSeq, Err: fmt.Errorf("%w: %w", ErrChainBreak, err)}
 		}
+		if j.idx != nil {
+			j.idx.add(ev, uint32(s.idx), good, len(line))
+		}
 		j.head = ev.Hash
 		j.nextSeq++
 		good += int64(len(line)) + 1
