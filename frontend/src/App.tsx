@@ -221,6 +221,13 @@ const MemoryV2 = lazy(() =>
 const ModelsV2 = lazy(() =>
   import("@/components/v2/connect/models").then((m) => ({ default: m.ModelsV2 })),
 );
+// The V2 Routing row (V2-3g-2): the named fallback chains as sections — each
+// ladder a table, the default star, the usage badges, and the shared rename
+// and delete dialogs the legacy page opens too
+// (`components/v2/connect/chains-dialogs`).
+const ChainsV2 = lazy(() =>
+  import("@/components/v2/connect/chains").then((m) => ({ default: m.ChainsV2 })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -828,12 +835,15 @@ export default function App() {
       <ReflectV2 />
     ) : null;
 
-  // The V2 Connect surfaces (V2-3g-1). Models & Keys is the first row of the
-  // section: the provider catalog, its keyring and its models. The rest of the
+  // The V2 Connect surfaces (V2-3g-1, V2-3g-2). Models & Keys is the provider
+  // catalog, its keyring and its models; Routing is the fallback chains, whose
+  // rename and delete dialogs are shared with the legacy page. The rest of the
   // section keeps its legacy implementation until its own slice moves it.
   const v2ConnectView =
     v2 && active === "models" ? (
       <ModelsV2 />
+    ) : v2 && active === "chains" ? (
+      <ChainsV2 />
     ) : null;
 
   // The view body — the shell owns the frame, the app owns the view. It is the

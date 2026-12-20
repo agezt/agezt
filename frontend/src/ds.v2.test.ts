@@ -357,7 +357,9 @@ describe("the V2 layers", () => {
     // Partners; V2-3f-2 added the World row and its shared dialogs under the
     // same directory, so the rule already covers them.
     // `components/v2/connect/` joined in V2-3g-1, with the Models & Keys row
-    // and its shared add-key dialog.
+    // and its shared add-key dialog; V2-3g-2 added the Routing row (`chains`)
+    // and its shared rename/delete dialogs under the same directory, so the
+    // rule already covers them.
     const MIGRATED = [
       "components/v2/talk/",
       "components/v2/observe/",
