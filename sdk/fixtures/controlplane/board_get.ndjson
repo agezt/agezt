@@ -1,0 +1,1 @@
+{"id":"golden-board_get","type":"result","result":{"message":{"acked_by":["agent-b"],"from":"agent-a","id":"m-1","text":"first message","to":"agent-b","topic":"dm","ts_unix_ms":1700000000000}}}
