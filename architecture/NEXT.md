@@ -1495,7 +1495,44 @@
 > Lines: production 1,861 → 2,605 nonblank (**+744**) and tests 1,565 → 2,555 (**+990**) over the eleven files this slice touched; the three files it did not touch are 1,018 → 1,018, and the 14-file total is 4,444 → 6,178 (+1,734).
 > Bundle: 167 → 170 files, 3,027,534 → 3,038,225 bytes (+10,691), the largest moves models.js +8,267, models-dialogs.js +3,432, Models.js −2,745, index.js +780, chains.js +754, and a second build reproduces all 170 byte for byte.
 >
-> **The next slice is V2-3g-2 — Connect › Routing** (`chains`), the next
+> **V2-3g-2 has landed — the Routing (Fallback Chains) row moves to the V2
+> layer.** `components/v2/connect/chains.tsx` draws the Routing row behind
+> the flag: every chain is a section with its `@name`, default badge, model
+> count and agent/task usage badges; the ladder is a `Table` (primary first,
+> then 1..n) with a catalog health `Badge` per model and move up/down/remove
+> row actions; a chain with no models says it cannot be saved that way; the
+> primary or all-bad health warnings; a dangling-reference notice naming every
+> undefined `@name`; adding a model is the shared V2 `ModelPicker` (only
+> runnable models are offered; no chain-of-chains here); `LoadingState` /
+> `EmptyState` / `ErrorState` with a retry; Save (enabled only when the draft
+> differs, with the validation and unknown-model toasts) and Reload.
+>
+> **One implementation, two shells.** The rename and delete asks live ONCE as
+> Radix dialogs in `components/v2/connect/chains-dialogs.tsx` (the rename
+> dialog validates the slug and then the collision and keeps the verdict
+> inline, the delete dialog names who still references the chain) and BOTH
+> shells open them; the legacy page's `prompt()` / `confirm()` pair is gone.
+>
+> **The rules moved UP.** `src/lib/chains.ts` now also carries the Routing
+> copy, the usage normaliser and readers, `chainsDangling` /
+> `chainsDanglingSentence`, `chainNames`, `chainsDirty`, `newChainName`,
+> `chainToggleDefault`, `chainsSaveProblem`, `chainsSaveToast`, `chainHasModel`
+> / `chainWithModel` / `chainDuplicateModelToast`, `chainRenameError`,
+> `chainRenameTitle`, `chainDeleteTitle`, `chainDeleteMessage`,
+> `chainUsageLabel`, `chainAgentsTitle` / `chainTasksTitle`,
+> `chainModelCountLabel`, `chainHealth` / `chainHealthWarning` /
+> `chainModelHealthLabel` / `chainModelHealthTitle` (R2; the V2 layer may not
+> import a feature), and the legacy page reads the same copy.
+>
+> **The wire did not move.** `/api/chains`, `/api/chains/set` and
+> `/api/catalog` keep their parameters, bounds, sentences and toasts; no
+> native `<select>` was added, so the count stays at five.
+>
+> 167 mutations over 5 files, asked of the same 10 gates: runs B and C are byte-identical (SHA-256 `C69E2E62CC73D1BE8B944C26BB161C3D605D6A7E681114863B8C33739E9BEAB5`, 75,544 bytes, **0 of 167 lines differing**), and two residue scans found no residue.
+> Lines: production 1,509 → 2,445 nonblank (**+936**) and tests 1,297 → 2,411 (**+1,114**) over the ten files this slice touched; the five files it did not touch are 2,061 → 2,061, and the 15-file total is 4,867 → 6,917 (+2,050).
+> Bundle: 170 → 172 files, 3,038,225 → 3,050,401 bytes (+12,176), the largest moves chains.js +10,852, chains-dialogs.js +3,173, Chains.js −2,180, index.js +239, index.css +91, and a second build reproduces all 172 byte for byte.
+>
+> **The next slice is V2-3g-3 — Connect › Channels** (`channels`), the next
 > surface in the section; V2-4 (the cut) still needs an explicit decision
 > before it happens.
 
