@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const { getJSON, postJSON } = vi.hoisted(() => ({
   getJSON: vi.fn(),
@@ -26,7 +26,7 @@ describe("Chains view", () => {
     postJSON.mockResolvedValue({});
     getJSON.mockImplementation(async (url: unknown) => {
       const u = String(url);
-      if (u === "/api/chains") return { chains: { fallback: ["alpha", "beta"] }, default_chain: "fallback" };
+      if (u === "/api/chains") return { chains: { fallback: ["alpha", "beta"] }, default: "fallback" };
       if (u === "/api/catalog") return { models: [{ id: "alpha" }, { id: "beta" }] };
       return {};
     });
@@ -56,7 +56,7 @@ describe("Chains view", () => {
   it("offers the empty state, and creates a chain from it", async () => {
     getJSON.mockImplementation(async (url: unknown) => {
       const u = String(url);
-      if (u === "/api/chains") return { chains: {}, default_chain: "" };
+      if (u === "/api/chains") return { chains: {}, default: "" };
       if (u === "/api/catalog") return { models: [] };
       return {};
     });
@@ -93,7 +93,7 @@ describe("Chains view", () => {
       if (u === "/api/chains") {
         return {
           chains: { fallback: ["alpha"] },
-          default_chain: "fallback",
+          default: "fallback",
           usage: { fallback: { agents: ["writer"], tasks: ["summarise"] } },
         };
       }
@@ -124,5 +124,74 @@ describe("Chains view", () => {
     const before = getJSON.mock.calls.length;
     fireEvent.click(screen.getByTitle("Reload"));
     await waitFor(() => expect(getJSON.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  // V2-3g-2: the rename and delete asks are the shared Radix dialogs, opened by
+  // the legacy page too — no more prompt()/confirm() through the old provider.
+  it("opens the shared rename dialog, refuses a bad name inline, and renames on confirm", async () => {
+    renderIt();
+    await waitFor(() => expect(screen.getByTitle("Rename chain")).toBeTruthy());
+    fireEvent.click(screen.getByTitle("Rename chain"));
+    const dialog = await screen.findByRole("dialog", { name: "Rename chain “fallback”" });
+    const input = within(dialog).getByLabelText("Chain name");
+    expect((input as HTMLInputElement).value).toBe("fallback");
+
+    fireEvent.change(input, { target: { value: "Fast" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
+    expect(within(dialog).getByRole("alert").textContent).toContain(
+      "use lower-case letters, digits, and dashes (e.g. fast-cheap)",
+    );
+
+    fireEvent.change(input, { target: { value: "quick" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByText("@quick")).toBeTruthy();
+    // The default followed the rename: the new name is the default, and Save
+    // would post it under the new name.
+    expect(screen.getByTitle("Unset as default chain")).toBeTruthy();
+    expect(screen.queryByTitle("Use as the default chain")).toBeNull();
+    expect((screen.getByTitle("Save chains") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByTitle("Save chains"));
+    await waitFor(() =>
+      expect(postJSON).toHaveBeenCalledWith("/api/chains/set", {
+        chains: { quick: ["alpha", "beta"] },
+        default: "quick",
+      }),
+    );
+  });
+
+  it("opens the shared delete dialog naming the referrers, and deletes on confirm", async () => {
+    getJSON.mockImplementation(async (url: unknown) => {
+      const u = String(url);
+      if (u === "/api/chains") {
+        return {
+          chains: { fallback: ["alpha"] },
+          default: "fallback",
+          usage: { fallback: { agents: ["writer"], tasks: ["summarise"] } },
+        };
+      }
+      if (u === "/api/catalog") return { models: [{ id: "alpha" }] };
+      return {};
+    });
+    renderIt();
+    await screen.findByTitle("Referenced by: writer");
+    fireEvent.click(screen.getByTitle("Delete chain"));
+
+    const dialog = await screen.findByRole("dialog", { name: "Delete chain “fallback”?" });
+    expect(
+      within(dialog).getByText(
+        "Still referenced by 1 agent (writer) and 1 task (summarise) — those will fall through to the default chain (or the daemon model).",
+      ),
+    ).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.queryByTitle("Delete chain")).toBeNull());
+    expect((screen.getByTitle("Save chains") as HTMLButtonElement).disabled).toBe(false);
+    // fallback was the default: the deletion clears it in what Save sends too.
+    fireEvent.click(screen.getByTitle("Save chains"));
+    await waitFor(() =>
+      expect(postJSON).toHaveBeenCalledWith("/api/chains/set", { chains: {}, default: "" }),
+    );
   });
 });

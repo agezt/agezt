@@ -1,3 +1,12 @@
+// V2-3g-2 moved the page's RULES to `lib/chains.ts` (the usage readers, the
+// ordering, the dirty test, the free new name, the default toggle, the save
+// validation and its toast sentences, the add/duplicate rule, the health
+// verdict and the copy) — the V2 Routing row (`components/v2/connect/
+// chains.tsx`) reads the same rules — and moved the rename and delete asks to
+// the shared Radix dialogs (`components/v2/connect/chains-dialogs.tsx`), which
+// the legacy page now opens instead of the old `prompt()`/`confirm()` pair.
+// The legacy surface keeps its own shell, swap-out primitives and visuals until
+// the V2 flag is on for everyone.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Waypoints, RefreshCw, Save, ArrowUp, ArrowDown, X, Plus, Zap, Star, Pencil, Trash2, Users, Route, AlertTriangle } from "lucide-react";
 import { getJSON, postJSON } from "@/app/api";
@@ -11,8 +20,41 @@ import { EmptyState } from "@/components/ui/empty";
 import { Badge } from "@/components/ui/badge";
 import { ModelPicker } from "@/components/ModelPicker";
 import { ModelChip } from "@/components/ModelChip";
-import { validateChainName, moveItem, removeAt, renameChain, deleteChain, type ChainRegistry } from "@/lib/chains";
-import { modelHealth, type ModelCatalog } from "@/lib/models";
+import { DeleteChainDialog, RenameChainDialog } from "@/components/v2/connect/chains-dialogs";
+import {
+  CHAINS_DESCRIPTION,
+  CHAINS_EMPTY_CHAIN_HINT,
+  CHAINS_EMPTY_HINT,
+  CHAINS_EMPTY_TITLE,
+  CHAINS_TITLE,
+  chainAgentsTitle,
+  chainDuplicateModelToast,
+  chainHasModel,
+  chainHealth,
+  chainHealthWarning,
+  chainModelCountLabel,
+  chainNames,
+  chainTasksTitle,
+  chainToggleDefault,
+  chainUsageFor,
+  chainUsageLabel,
+  chainWithModel,
+  chainsDangling,
+  chainsDanglingSentence,
+  chainsDirty,
+  chainsSaveProblem,
+  chainsSaveToast,
+  chainsUsageMap,
+  deleteChain,
+  moveItem,
+  newChainName,
+  removeAt,
+  renameChain,
+  type ChainRegistry,
+  type ChainUsage,
+  type ChainUsageMap,
+} from "@/lib/chains";
+import { type ModelCatalog } from "@/lib/models";
 
 // Chains is the registry of named, reusable fallback ladders (M963). A chain is
 // an ordered model list; anywhere a model is picked (agent, routing, chat) you
@@ -21,25 +63,19 @@ import { modelHealth, type ModelCatalog } from "@/lib/models";
 // picks up the change. One chain can be marked the DEFAULT, used by any run that
 // resolves to no chain of its own — so even a bare agent gets a fallback ladder.
 
-// ChainUsage is the per-chain reference map from the backend: which agents and
-// task types reference @name, and whether it is the default.
-export interface ChainUsage {
-  agents?: string[];
-  tasks?: string[];
-  default?: boolean;
-}
-
 export function Chains() {
-  const { toast, confirm, prompt } = useUI();
+  const { toast } = useUI();
   const [chains, setChains] = useState<ChainRegistry>({});
   const [savedChains, setSavedChains] = useState<ChainRegistry>({});
   const [def, setDef] = useState("");
   const [savedDef, setSavedDef] = useState("");
-  const [usage, setUsage] = useState<Record<string, ChainUsage | string[]>>({});
+  const [usage, setUsage] = useState<ChainUsageMap>({});
   const [cat, setCat] = useState<ModelCatalog | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -49,7 +85,7 @@ export function Chains() {
       setSavedChains(r.chains ?? {});
       setDef(r.default || "");
       setSavedDef(r.default || "");
-      setUsage(r.usage || {});
+      setUsage(chainsUsageMap(r.usage));
       setErr(null);
     } catch (e) {
       setErr((e as Error).message);
@@ -71,17 +107,10 @@ export function Chains() {
       });
   }, []);
 
-  const names = useMemo(() => Object.keys(chains).sort((a, b) => a.localeCompare(b)), [chains]);
-  const dangling = useMemo(() => (Array.isArray(usage.__dangling__) ? (usage.__dangling__ as string[]) : []), [usage]);
-  const usageFor = useCallback(
-    (name: string): ChainUsage => {
-      const u = usage[name];
-      return u && !Array.isArray(u) ? u : {};
-    },
-    [usage],
-  );
+  const names = useMemo(() => chainNames(chains), [chains]);
+  const dangling = useMemo(() => chainsDangling(usage), [usage]);
   const dirty = useMemo(
-    () => JSON.stringify(chains) !== JSON.stringify(savedChains) || def !== savedDef,
+    () => chainsDirty(chains, savedChains, def, savedDef),
     [chains, savedChains, def, savedDef],
   );
 
@@ -90,77 +119,22 @@ export function Chains() {
   }
   const addModel = (name: string, id: string) => {
     if (!id) return;
-    const cur = chains[name] || [];
-    if (cur.includes(id)) {
-      toast(`${id} is already in “${name}”`, "info");
+    if (chainHasModel(chains, name, id)) {
+      toast(chainDuplicateModelToast(name, id), "info");
       return;
     }
-    setChainModels(name, [...cur, id]);
+    setChains((c) => chainWithModel(c, name, id));
   };
 
   function addChain() {
-    // Find a free default name.
-    let n = "new-chain";
-    for (let i = 2; n in chains; i++) n = `new-chain-${i}`;
-    setChains((c) => ({ ...c, [n]: [] }));
-  }
-
-  async function rename(from: string) {
-    const raw = await prompt({
-      title: `Rename chain “${from}”`,
-      placeholder: "chain name",
-      initial: from,
-      confirmLabel: "Rename",
-    });
-    const to = raw?.trim();
-    if (!to || to === from) return;
-    const bad = validateChainName(to);
-    if (bad) {
-      toast(bad, "error");
-      return;
-    }
-    if (to in chains) {
-      toast(`A chain named “${to}” already exists`, "error");
-      return;
-    }
-    setChains((c) => renameChain(c, from, to));
-    if (def === from) setDef(to);
-  }
-
-  async function remove(name: string) {
-    const u = usageFor(name);
-    const refs: string[] = [];
-    if (u.agents?.length) refs.push(`${u.agents.length} agent${u.agents.length === 1 ? "" : "s"} (${u.agents.join(", ")})`);
-    if (u.tasks?.length) refs.push(`${u.tasks.length} task${u.tasks.length === 1 ? "" : "s"} (${u.tasks.join(", ")})`);
-    if (u.default) refs.push("the default chain");
-    const message = refs.length
-      ? `Still referenced by ${refs.join(" and ")} — those will fall through to the default chain (or the daemon model).`
-      : `References to @${name} will fall through to the default chain (or the daemon model).`;
-    if (
-      !(await confirm({
-        title: `Delete chain “${name}”?`,
-        message,
-        confirmLabel: "Delete",
-        danger: true,
-      }))
-    )
-      return;
-    setChains((c) => deleteChain(c, name));
-    if (def === name) setDef("");
+    setChains((c) => ({ ...c, [newChainName(c)]: [] }));
   }
 
   async function save() {
     // Validate every name and that no chain is empty before sending.
-    for (const name of Object.keys(chains)) {
-      const bad = validateChainName(name);
-      if (bad) {
-        toast(`“${name}”: ${bad}`, "error");
-        return;
-      }
-    }
-    const empties = Object.keys(chains).filter((n) => (chains[n] || []).length === 0);
-    if (empties.length) {
-      toast(`Add at least one model to: ${empties.join(", ")}`, "error");
+    const bad = chainsSaveProblem(chains);
+    if (bad) {
+      toast(bad, "error");
       return;
     }
     setSaving(true);
@@ -171,11 +145,8 @@ export function Chains() {
       });
       setSavedChains(chains);
       setSavedDef(def);
-      if (r.unknown_models?.length) {
-        toast(`Saved — but ${r.unknown_models.length} model(s) aren't in the catalog: ${r.unknown_models.join(", ")}`, "info");
-      } else {
-        toast(`Saved ${r.chain_count ?? 0} fallback chain${r.chain_count === 1 ? "" : "s"}`, "success");
-      }
+      const t = chainsSaveToast(r);
+      toast(t.message, t.kind);
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {
@@ -186,8 +157,8 @@ export function Chains() {
   return (
     <Page
       icon={Waypoints}
-      title="Fallback Chains"
-      description="Named model ladders — pick @name anywhere a model is chosen, edit it here once"
+      title={CHAINS_TITLE}
+      description={CHAINS_DESCRIPTION}
       width="readable"
       mode="scroll"
       actions={
@@ -207,12 +178,7 @@ export function Chains() {
       {dangling.length > 0 && (
         <div className="flex items-start gap-2 rounded-lg border border-warn/40 bg-warn/5 px-3 py-2 text-xs text-warn">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-          <span>
-            Dangling reference{dangling.length === 1 ? "" : "s"}:{" "}
-            <span className="font-mono">{dangling.map((d) => `@${d}`).join(", ")}</span> {dangling.length === 1 ? "is" : "are"} used
-            somewhere but no longer defined — those references fall through to the default chain. Create the chain{dangling.length === 1 ? "" : "s"} or
-            update the reference.
-          </span>
+          <span>{chainsDanglingSentence(dangling)}</span>
         </div>
       )}
 
@@ -223,8 +189,8 @@ export function Chains() {
       ) : names.length === 0 ? (
         <EmptyState
           icon={Waypoints}
-          title="No fallback chains yet"
-          hint="A chain is a reusable model ladder — define it once, pick @name anywhere a model is chosen."
+          title={CHAINS_EMPTY_TITLE}
+          hint={CHAINS_EMPTY_HINT}
           action={
             <Button variant="ghost" size="sm" onClick={addChain}>
               <Plus className="size-3.5" /> Create a chain
@@ -239,17 +205,49 @@ export function Chains() {
               name={name}
               models={chains[name] || []}
               isDefault={def === name}
-              usage={usageFor(name)}
+              usage={chainUsageFor(usage, name)}
               cat={cat}
               onAdd={(id) => addModel(name, id)}
               onRemove={(i) => setChainModels(name, removeAt(chains[name] || [], i))}
               onMove={(i, d) => setChainModels(name, moveItem(chains[name] || [], i, d))}
-              onRename={() => rename(name)}
-              onDelete={() => remove(name)}
-              onMakeDefault={() => setDef(def === name ? "" : name)}
+              onRename={() => setRenaming(name)}
+              onDelete={() => setDeleting(name)}
+              onMakeDefault={() => setDef((d) => chainToggleDefault(d, name))}
             />
           ))}
         </div>
+      )}
+
+      {renaming !== null && (
+        <RenameChainDialog
+          key={renaming}
+          open
+          from={renaming}
+          chains={chains}
+          onRename={(to) => {
+            setChains((c) => renameChain(c, renaming, to));
+            if (def === renaming) setDef(to);
+          }}
+          onOpenChange={(next) => {
+            if (!next) setRenaming(null);
+          }}
+        />
+      )}
+
+      {deleting !== null && (
+        <DeleteChainDialog
+          key={deleting}
+          open
+          name={deleting}
+          usage={chainUsageFor(usage, deleting)}
+          onDelete={() => {
+            setChains((c) => deleteChain(c, deleting));
+            if (def === deleting) setDef("");
+          }}
+          onOpenChange={(next) => {
+            if (!next) setDeleting(null);
+          }}
+        />
       )}
     </Page>
   );
@@ -280,12 +278,13 @@ function ChainCard({
   onDelete: () => void;
   onMakeDefault: () => void;
 }) {
-  const agentN = usage.agents?.length ?? 0;
-  const taskN = usage.tasks?.length ?? 0;
-  // A chain is unhealthy if its primary can't run, or if NO model in it can run.
-  const health = cat ? (id: string) => modelHealth(cat, id) : undefined;
-  const primaryBad = health && models.length > 0 && health(models[0]) !== "ok";
-  const allBad = health && models.length > 0 && models.every((m) => health(m) !== "ok");
+  const agents = usage.agents ?? [];
+  const tasks = usage.tasks ?? [];
+  const agentN = agents.length;
+  const taskN = tasks.length;
+  // Health is best-effort: a missing catalog hides the dots and the warnings.
+  const health = cat ? chainHealth(cat, models) : "ok";
+  const warning = chainHealthWarning(health);
   return (
     <div className={cn("glass rounded-xl p-3", isDefault && "glow-accent")}>
       <div className="mb-2 flex items-center gap-2">
@@ -295,23 +294,21 @@ function ChainCard({
             <Star className="size-2.5" /> default
           </span>
         )}
-        <span className="text-[11px] text-muted">
-          {models.length} model{models.length === 1 ? "" : "s"}
-        </span>
+        <span className="text-[11px] text-muted">{chainModelCountLabel(models)}</span>
         {agentN > 0 && (
           <span
             className="inline-flex items-center gap-1 rounded bg-panel px-1.5 py-0.5 text-xs text-muted"
-            title={`Referenced by: ${usage.agents!.join(", ")}`}
+            title={chainAgentsTitle(agents)}
           >
-            <Users className="size-2.5" /> {agentN} agent{agentN === 1 ? "" : "s"}
+            <Users className="size-2.5" /> {chainUsageLabel(agentN, "agent")}
           </span>
         )}
         {taskN > 0 && (
           <span
             className="inline-flex items-center gap-1 rounded bg-panel px-1.5 py-0.5 text-xs text-muted"
-            title={`Task types: ${usage.tasks!.join(", ")}`}
+            title={chainTasksTitle(tasks)}
           >
-            <Route className="size-2.5" /> {taskN} task{taskN === 1 ? "" : "s"}
+            <Route className="size-2.5" /> {chainUsageLabel(taskN, "task")}
           </span>
         )}
         <div className="ml-auto flex items-center gap-1">
@@ -363,20 +360,19 @@ function ChainCard({
         </ol>
       ) : (
         <div className="mb-2 rounded-md border border-dashed border-warn/40 bg-warn/5 px-2 py-1 text-[11px] text-warn">
-          Empty chain — add at least one model before saving.
+          {CHAINS_EMPTY_CHAIN_HINT}
         </div>
       )}
 
-      {allBad ? (
-        <div className="mb-2 flex items-center gap-1.5 rounded-md border border-bad/40 bg-bad/5 px-2 py-1 text-[11px] text-bad">
-          <AlertTriangle className="size-3 shrink-0" /> No model in this chain has a keyed provider — runs using it will fall through to the daemon default.
+      {warning && (
+        <div
+          className={cn(
+            "mb-2 flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px]",
+            health === "all" ? "border-bad/40 bg-bad/5 text-bad" : "border-warn/40 bg-warn/5 text-warn",
+          )}
+        >
+          <AlertTriangle className="size-3 shrink-0" /> {warning}
         </div>
-      ) : (
-        primaryBad && (
-          <div className="mb-2 flex items-center gap-1.5 rounded-md border border-warn/40 bg-warn/5 px-2 py-1 text-[11px] text-warn">
-            <AlertTriangle className="size-3 shrink-0" /> The primary model can't run (no keyed provider) — a fallback will be used first.
-          </div>
-        )
       )}
 
       <div className="flex items-center gap-1.5 text-[11px] text-muted">

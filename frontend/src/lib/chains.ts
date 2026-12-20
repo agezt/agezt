@@ -7,7 +7,12 @@
 // This module is pure (no fetch/DOM) so the reducer logic is unit-testable; the
 // Chains view and ModelPicker fetch /api/chains and call these helpers.
 
-import type { ChainsGetResponse, RoutingGetResponse } from "@/app/api/types.generated";
+import type {
+  ChainsGetResponse,
+  ChainsSetResponse,
+  RoutingGetResponse,
+} from "@/app/api/types.generated";
+import { modelHealth, type ModelCatalog, type ModelHealth } from "@/lib/models";
 
 const CHAIN_PREFIX = "@";
 
@@ -90,4 +95,254 @@ export function deleteChain(chains: ChainRegistry, name: string): ChainRegistry 
   const next = { ...chains };
   delete next[name];
   return next;
+}
+
+// ── Routing page rules (V2-3g-2) ─────────────────────────────────────────────
+//
+// The Fallback Chains view (`features/workflows/components/Chains.tsx`) and the
+// V2 Routing row (`components/v2/connect/chains.tsx`) are two shells over one
+// editor. Everything that decides what the editor SHOWS, SENDS or SAYS lives
+// here so both shells read one copy: the usage map normaliser and its readers,
+// the ordering, the dirty test, the save validation and its toast sentences,
+// the default toggle, the model-ladder add/duplicate rule, the health verdict
+// and the copy.
+
+/** The Routing page title. */
+export const CHAINS_TITLE = "Fallback Chains";
+
+/** The Routing page description. */
+export const CHAINS_DESCRIPTION =
+  "Named model ladders — pick @name anywhere a model is chosen, edit it here once";
+
+/** The empty-state title: no chain defined yet. */
+export const CHAINS_EMPTY_TITLE = "No fallback chains yet";
+
+/** The empty-state explanation. */
+export const CHAINS_EMPTY_HINT =
+  "A chain is a reusable model ladder — define it once, pick @name anywhere a model is chosen.";
+
+/** The warning under a chain with no models — it cannot be saved that way. */
+export const CHAINS_EMPTY_CHAIN_HINT = "Empty chain — add at least one model before saving.";
+
+// ChainUsage is what references one chain: the agents and task types that name
+// it in their routing, and whether it is the default. The daemon's usage map is
+// a free-form object that also carries, under "__dangling__", the sorted names
+// referenced but not defined.
+export interface ChainUsage {
+  agents?: string[];
+  tasks?: string[];
+  default?: boolean;
+}
+
+// ChainUsageMap is the browser's VIEW of the daemon's usage map: the
+// "__dangling__" list, or one ChainUsage per known chain.
+export type ChainUsageMap = Record<string, ChainUsage | string[]>;
+
+// chainsUsageMap normalises the daemon's nullable usage map at the fetch
+// boundary (a null map becomes an empty one), so a reader never tests null.
+export function chainsUsageMap(raw: ChainsGetResponse["usage"] | null | undefined): ChainUsageMap {
+  return (raw ?? {}) as ChainUsageMap;
+}
+
+// chainUsageFor returns one chain's usage entry, or an empty one when the chain
+// is unreferenced (or the entry is the "__dangling__" list, not a record).
+export function chainUsageFor(usage: ChainUsageMap, name: string): ChainUsage {
+  const u = usage[name];
+  return u && !Array.isArray(u) ? u : {};
+}
+
+// chainsDangling returns the names referenced by agents or task types but not
+// defined — the daemon sorts them under "__dangling__".
+export function chainsDangling(usage: ChainUsageMap): string[] {
+  const d = usage.__dangling__;
+  return Array.isArray(d) ? d : [];
+}
+
+// chainsDanglingSentence is the banner shown when references point at names
+// with no chain — the one sentence that says what they fall through to.
+export function chainsDanglingSentence(names: string[]): string {
+  const one = names.length === 1;
+  return `Dangling reference${one ? "" : "s"}: ${names.map((n) => `@${n}`).join(", ")} ${one ? "is" : "are"} used somewhere but no longer defined — those references fall through to the default chain. Create the chain${one ? "" : "s"} or update the reference.`;
+}
+
+// chainNames returns the chain names in display order (localeCompare).
+export function chainNames(chains: ChainRegistry): string[] {
+  return Object.keys(chains).sort((a, b) => a.localeCompare(b));
+}
+
+// chainsDirty reports whether the draft differs from the saved set — the Save
+// button is enabled exactly when this is true.
+export function chainsDirty(
+  chains: ChainRegistry,
+  savedChains: ChainRegistry,
+  def: string,
+  savedDef: string,
+): boolean {
+  return JSON.stringify(chains) !== JSON.stringify(savedChains) || def !== savedDef;
+}
+
+// newChainName finds a free default name for a new chain: "new-chain", then
+// "new-chain-2", "new-chain-3", …
+export function newChainName(chains: ChainRegistry): string {
+  let n = "new-chain";
+  for (let i = 2; n in chains; i++) n = `new-chain-${i}`;
+  return n;
+}
+
+// chainToggleDefault is the star's rule: tapping the default chain clears the
+// default; tapping any other chain makes it the default.
+export function chainToggleDefault(def: string, name: string): string {
+  return def === name ? "" : name;
+}
+
+// chainsSaveProblem validates the whole draft before it is sent: every name
+// must be a slug, and no chain may be empty. Returns the first problem as the
+// toast sentence, or null when the draft may be saved.
+export function chainsSaveProblem(chains: ChainRegistry): string | null {
+  for (const name of Object.keys(chains)) {
+    const bad = validateChainName(name);
+    if (bad) return `“${name}”: ${bad}`;
+  }
+  const empties = Object.keys(chains).filter((n) => (chains[n] || []).length === 0);
+  if (empties.length) return `Add at least one model to: ${empties.join(", ")}`;
+  return null;
+}
+
+// chainsSaveToast is the toast after `/api/chains/set` answers: an "info"
+// notice listing any unknown models when the daemon flagged some, otherwise a
+// "success" count of the chains saved.
+export function chainsSaveToast(
+  r: Pick<ChainsSetResponse, "chain_count" | "unknown_models">,
+): { message: string; kind: "success" | "info" } {
+  const unknown = r.unknown_models ?? [];
+  if (unknown.length) {
+    return {
+      message: `Saved — but ${unknown.length} model(s) aren't in the catalog: ${unknown.join(", ")}`,
+      kind: "info",
+    };
+  }
+  const n = r.chain_count ?? 0;
+  return {
+    message: `Saved ${n} fallback chain${n === 1 ? "" : "s"}`,
+    kind: "success",
+  };
+}
+
+// chainHasModel reports whether a model id is already in a chain's ladder.
+export function chainHasModel(chains: ChainRegistry, name: string, id: string): boolean {
+  return (chains[name] || []).includes(id);
+}
+
+// chainWithModel returns a new map with the model id appended to the chain —
+// a no-op when the id is empty or already in the ladder.
+export function chainWithModel(chains: ChainRegistry, name: string, id: string): ChainRegistry {
+  if (!id || chainHasModel(chains, name, id)) return chains;
+  return { ...chains, [name]: [...(chains[name] || []), id] };
+}
+
+// chainDuplicateModelToast is the info toast when the same model is added to a
+// ladder twice.
+export function chainDuplicateModelToast(name: string, id: string): string {
+  return `${id} is already in “${name}”`;
+}
+
+// chainRenameError validates a rename target: the slug rule first, then the
+// name collision. Returns the sentence to show, or null when the rename is
+// allowed.
+export function chainRenameError(chains: ChainRegistry, to: string): string | null {
+  const bad = validateChainName(to);
+  if (bad) return bad;
+  if (to in chains) return `A chain named “${to}” already exists`;
+  return null;
+}
+
+// chainRenameTitle is the rename dialog's heading.
+export function chainRenameTitle(from: string): string {
+  return `Rename chain “${from}”`;
+}
+
+// chainDeleteTitle is the delete dialog's heading.
+export function chainDeleteTitle(name: string): string {
+  return `Delete chain “${name}”?`;
+}
+
+// chainDeleteMessage says what still references the chain before it is
+// deleted, so the operator is not guessing what will break.
+export function chainDeleteMessage(name: string, usage: ChainUsage): string {
+  const refs: string[] = [];
+  if (usage.agents?.length) {
+    refs.push(`${chainUsageLabel(usage.agents.length, "agent")} (${usage.agents.join(", ")})`);
+  }
+  if (usage.tasks?.length) {
+    refs.push(`${chainUsageLabel(usage.tasks.length, "task")} (${usage.tasks.join(", ")})`);
+  }
+  if (usage.default) refs.push("the default chain");
+  return refs.length
+    ? `Still referenced by ${refs.join(" and ")} — those will fall through to the default chain (or the daemon model).`
+    : `References to @${name} will fall through to the default chain (or the daemon model).`;
+}
+
+// chainUsageLabel is the "N agent(s)" / "N task(s)" badge text.
+export function chainUsageLabel(count: number, kind: "agent" | "task"): string {
+  return `${count} ${kind}${count === 1 ? "" : "s"}`;
+}
+
+// chainAgentsTitle / chainTasksTitle are the hover titles that name the
+// referrers behind a usage badge.
+export function chainAgentsTitle(agents: string[]): string {
+  return `Referenced by: ${agents.join(", ")}`;
+}
+
+export function chainTasksTitle(tasks: string[]): string {
+  return `Task types: ${tasks.join(", ")}`;
+}
+
+// chainModelCountLabel is the "N model(s)" count beside a chain's name.
+export function chainModelCountLabel(models: string[]): string {
+  return `${models.length} model${models.length === 1 ? "" : "s"}`;
+}
+
+// ChainHealth is the one verdict drawn for a ladder against the catalog:
+// "ok" — the primary runs (or the catalog is unread); "primary" — the primary
+// cannot run but a later model can; "all" — no model in the chain has a keyed
+// provider.
+export type ChainHealth = "ok" | "primary" | "all";
+
+// chainHealth resolves a ladder against the catalog. Without a catalog the
+// verdict is "ok": health is best-effort and a missing catalog hides the
+// warnings rather than inventing them.
+export function chainHealth(
+  cat: ModelCatalog | null | undefined,
+  models: string[],
+): ChainHealth {
+  if (!cat || models.length === 0) return "ok";
+  if (models.every((m) => modelHealth(cat, m) !== "ok")) return "all";
+  if (modelHealth(cat, models[0]) !== "ok") return "primary";
+  return "ok";
+}
+
+// chainHealthWarning is the warning sentence for a verdict, or null when there
+// is nothing to warn about.
+export function chainHealthWarning(health: ChainHealth): string | null {
+  if (health === "all") {
+    return "No model in this chain has a keyed provider — runs using it will fall through to the daemon default.";
+  }
+  if (health === "primary") {
+    return "The primary model can't run (no keyed provider) — a fallback will be used first.";
+  }
+  return null;
+}
+
+// chainModelHealthLabel is the short badge word for one model's health in the
+// ladder — null when the model can run, so no badge is drawn.
+export function chainModelHealthLabel(health: ModelHealth): string | null {
+  if (health === "ok") return null;
+  return health === "nokey" ? "no key" : "unknown";
+}
+
+// chainModelHealthTitle explains a model's health on hover.
+export function chainModelHealthTitle(health: ModelHealth): string {
+  if (health === "ok") return "A keyed provider can run this model";
+  if (health === "nokey") return "No keyed provider — add an API key under Models";
+  return "Not in the catalog — check the model id";
 }

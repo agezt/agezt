@@ -654,7 +654,7 @@ describe("ModelsV2 — the wiring and the one copy of the rules", () => {
     expect(app).toMatch(
       /import\("@\/components\/v2\/connect\/models"\)\.then\(\(m\) => \(\{ default: m\.ModelsV2 \}\)\)/,
     );
-    expect(app).toMatch(/v2 && active === "models" \? \(\s*<ModelsV2 \/>\s*\) : null;/);
+    expect(app).toMatch(/v2 && active === "models" \? \(\s*<ModelsV2 \/>\s*\) :/);
     expect(app).toContain("v2ConnectView ?");
     expect(app).toMatch(/v2ConnectView \? \(\s*v2ConnectView\s*\) :/);
 
