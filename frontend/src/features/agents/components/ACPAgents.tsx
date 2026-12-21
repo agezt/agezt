@@ -12,7 +12,34 @@ import { ErrorText } from "@/components/JsonView";
 import { useUI } from "@/components/ui/feedback";
 import { Page } from "@/components/ui/page";
 import { Disclosure } from "@/components/ui/disclosure";
-import { acpCensus, acpUsageHint, type ACPInventory, type ACPAgentStatus } from "@/lib/acp";
+import {
+  ACP_COPY_COMMAND_TITLE,
+  ACP_COPY_INSTALL_TITLE,
+  ACP_DEFAULT_TITLE,
+  ACP_DESCRIPTION,
+  ACP_DOCS_LABEL,
+  ACP_DOCS_TITLE,
+  ACP_EMPTY_HINT,
+  ACP_EMPTY_TITLE,
+  ACP_HOST_DEFAULT_PREFIX,
+  ACP_HOST_HINT,
+  ACP_HOST_NO_DEFAULT_HINT,
+  ACP_INSTALLED_LABEL,
+  ACP_MISSING_LABEL,
+  ACP_REFRESH_TITLE,
+  ACP_STAT_CATALOG,
+  ACP_STAT_INSTALLED,
+  ACP_STAT_MISSING,
+  ACP_TITLE,
+  acpCensus,
+  acpCopiedToast,
+  acpHostSummary,
+  acpInstalledTone,
+  acpMissingTone,
+  acpUsageHint,
+  type ACPAgentStatus,
+  type ACPInventory,
+} from "@/lib/acp";
 
 // ACP Agents — discovery of the Agent Client Protocol coding agents installed on
 // this host (Gemini CLI, Claude Code's adapter, Codex, …). AGEZT can delegate a
@@ -47,20 +74,20 @@ export function ACPAgents() {
   return (
     <Page
       icon={Plug}
-      title="ACP Agents"
-      description="External coding agents that speak the Agent Client Protocol. Delegate work to any installed one via the acp_agent tool."
+      title={ACP_TITLE}
+      description={ACP_DESCRIPTION}
       width="wide"
       actions={
-        <Button variant="ghost" size="sm" onClick={reload} disabled={loading} title="Re-scan host">
+        <Button variant="ghost" size="sm" onClick={reload} disabled={loading} title={ACP_REFRESH_TITLE}>
           <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
         </Button>
       }
     >
       {inv && (
         <div className="grid grid-cols-3 gap-2">
-          <BigStat icon={Boxes} label="catalog" value={cen.total} tone="muted" />
-          <BigStat icon={PackageCheck} label="installed" value={cen.installed} tone={cen.installed > 0 ? "good" : "muted"} />
-          <BigStat icon={PackageX} label="missing" value={cen.missing} tone={cen.missing > 0 ? "bad" : "muted"} />
+          <BigStat icon={Boxes} label={ACP_STAT_CATALOG} value={cen.total} tone="muted" />
+          <BigStat icon={PackageCheck} label={ACP_STAT_INSTALLED} value={cen.installed} tone={acpInstalledTone(cen.installed)} />
+          <BigStat icon={PackageX} label={ACP_STAT_MISSING} value={cen.missing} tone={acpMissingTone(cen.missing)} />
         </div>
       )}
 
@@ -69,13 +96,13 @@ export function ACPAgents() {
       ) : !inv ? (
         <SkeletonList count={3} lines={2} />
       ) : agents.length === 0 ? (
-        <EmptyState icon={Plug} title="No ACP agents in the catalog" hint="The catalog is empty." />
+        <EmptyState icon={Plug} title={ACP_EMPTY_TITLE} hint={ACP_EMPTY_HINT} />
       ) : (
         <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
           {agents.map((a) => (
             <AgentCard key={a.slug} a={a} onCopy={(text, what) => {
               void navigator.clipboard?.writeText(text);
-              ui.toast(`${what} copied`, "success");
+              ui.toast(acpCopiedToast(what), "success");
             }} />
           ))}
         </div>
@@ -84,7 +111,7 @@ export function ACPAgents() {
       <Disclosure
         summary={
           <span className="text-xs font-semibold uppercase tracking-normal text-muted">
-            Host & usage{inv && !inv.active_command ? " · no default agent configured" : ""}
+            {acpHostSummary(inv)}
           </span>
         }
       >
@@ -96,20 +123,18 @@ export function ACPAgents() {
               </span>
               {inv.active_command ? (
                 <span className="inline-flex items-center gap-1 text-[11px] text-muted">
-                  default:{" "}
+                  {ACP_HOST_DEFAULT_PREFIX}
                   <code className="rounded bg-card px-1.5 py-0.5 font-mono text-xs text-accent">{inv.active_command}</code>
                 </span>
               ) : (
                 <span className="text-[11px] text-muted">
-                  no default configured (set AGEZT_ACP_AGENT_CMD, or pick an installed agent per call)
+                  {ACP_HOST_NO_DEFAULT_HINT}
                 </span>
               )}
             </div>
           )}
           <p className="text-[11px] text-muted">
-            Any ACP-speaking binary works even if it's not in this catalog — set{" "}
-            <code className="font-mono">AGEZT_ACP_AGENT_CMD</code> to its launch command. Installed catalog agents can be
-            selected per call with <code className="font-mono">acp_agent agent="&lt;slug&gt;"</code>.
+            {ACP_HOST_HINT}
           </p>
         </div>
       </Disclosure>
@@ -123,11 +148,11 @@ function AgentCard({ a, onCopy }: { a: ACPAgentStatus; onCopy: (text: string, wh
       <div className="flex items-center gap-2">
         <span className="text-sm font-semibold">{a.name}</span>
         {a.active && (
-          <span title="Configured default ACP agent" className="inline-flex items-center gap-0.5 text-accent2">
+          <span title={ACP_DEFAULT_TITLE} className="inline-flex items-center gap-0.5 text-accent2">
             <Star className="size-3.5 fill-current" />
           </span>
         )}
-        {a.installed ? <Badge variant="good">installed</Badge> : <Badge variant="default" className="text-muted">missing</Badge>}
+        {a.installed ? <Badge variant="good">{ACP_INSTALLED_LABEL}</Badge> : <Badge variant="default" className="text-muted">{ACP_MISSING_LABEL}</Badge>}
         <span className="ml-auto font-mono text-xs text-muted">{a.slug}</span>
       </div>
 
@@ -141,7 +166,7 @@ function AgentCard({ a, onCopy }: { a: ACPAgentStatus; onCopy: (text: string, wh
       {a.installed ? (
         <button
           onClick={() => onCopy(a.command, "command")}
-          title="Copy launch command"
+          title={ACP_COPY_COMMAND_TITLE}
           className="group flex items-center gap-1 truncate rounded bg-card px-1.5 py-1 text-left font-mono text-xs text-muted hover:text-accent"
         >
           <Copy className="size-3 shrink-0 opacity-0 group-hover:opacity-100" />
@@ -150,7 +175,7 @@ function AgentCard({ a, onCopy }: { a: ACPAgentStatus; onCopy: (text: string, wh
       ) : a.install ? (
         <button
           onClick={() => onCopy(a.install!, "install command")}
-          title="Copy install command"
+          title={ACP_COPY_INSTALL_TITLE}
           className="group flex items-center gap-1 truncate rounded bg-card px-1.5 py-1 text-left font-mono text-xs text-muted hover:text-accent"
         >
           <Copy className="size-3 shrink-0 opacity-0 group-hover:opacity-100" />
@@ -166,9 +191,9 @@ function AgentCard({ a, onCopy }: { a: ACPAgentStatus; onCopy: (text: string, wh
             target="_blank"
             rel="noreferrer"
             className="ml-auto inline-flex items-center gap-0.5 shrink-0 hover:text-accent"
-            title="Open docs"
+            title={ACP_DOCS_TITLE}
           >
-            docs <ExternalLink className="size-3" />
+            {ACP_DOCS_LABEL} <ExternalLink className="size-3" />
           </a>
         )}
       </div>

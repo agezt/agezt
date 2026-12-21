@@ -92,7 +92,11 @@ const LEDGER: Record<string, number> = {
   // deleted it and moved both dialogs to `components/v2/fleet/market-dialogs.tsx`
   // — one Radix implementation the legacy page and the V2 row both render — so
   // the entry went to zero and left the ledger in the same slice.
-  "features/mcp/components/page.tsx": 1,
+  // `features/mcp/components/page.tsx` used to carry 1: its hand-rolled
+  // `McpModal`, wrapping the inline `NewServerForm`. V2-3g-4 deleted it and
+  // moved the form to `components/v2/connect/mcp-dialogs.tsx` — one Radix
+  // implementation the legacy page and the V2 surface both open — so the entry
+  // went to zero and left the ledger in the same slice.
   // `features/memory/components/page.tsx` used to carry 1: its hand-rolled
   // `MemoryModal`, wrapping the teach/revise forms. V2-3f-5 deleted it and
   // moved the two forms to `components/v2/knowledge/memory-dialogs.tsx` — one

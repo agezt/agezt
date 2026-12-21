@@ -1567,9 +1567,56 @@
 > Lines: production 1,832 → 2,978 nonblank (**+1,146**) and tests 2,394 → 4,386 (**+1,992**) over the 14 files this slice touched; the 4 files it did not touch are 1,871 → 1,871, and the 18-file total is 6,097 → 9,235 (+3,138).
 > Bundle: 172 → 174 files, 3,050,401 → 3,062,491 bytes (+12,090), the largest moves channels-dialogs.js +14,285, Channels.js −11,435, channels.js +9,190, index.js +241, index.css −191, and a second build reproduces all 174 byte for byte.
 >
-> **The next slice is V2-3g-4 — Connect › Integrations** (`mcp` · `acp` ·
-> `connections`), the last surface of the section; V2-4 (the cut) still needs
-> an explicit decision before it happens.
+> **V2-3g-4 has landed — the Integrations rows move to the V2
+> layer.** `components/v2/connect/mcp.tsx`, `acp.tsx` and `connections.tsx`
+> draw the three rows behind the flag: MCP is a server table (state badges,
+> the transport badge, the launch line, the expanding details row, attach /
+> detach / enable / remove with their confirms and toasts) beside the preset
+> catalogue (category chips, search, added and remote badges, `Use`
+> prefill); ACP is a read-only inventory with three stat tiles, the agent
+> cards (default star, state badge, version, copyable launch command or
+> install hint, usage line, docs link) and the host disclosure; Connections
+> is a two-tab surface — Status reads the four sources in one `Promise.all`
+> and draws the four cards with their counts, the eight-item window and
+> their actions (a failed read is an `ErrorState` with a retry), Provider
+> Keys draws the keyless connect, the keyed rows (env and model
+> `Combobox`es, the default-brain `Checkbox`, Save disabled while in flight)
+> and the custom-provider card. All three draw `LoadingState` / `EmptyState`
+> / `ErrorState` with a retry.
+>
+> **One implementation, two shells.** The MCP register form lives ONCE as the
+> Radix dialog `components/v2/connect/mcp-dialogs.tsx` (transport group,
+> name / url / command / args / description fields, the advanced headers /
+> env / tool-allowlist / lazy section) and BOTH shells open it; the legacy
+> hand-rolled `McpModal` and inline `NewServerForm` are gone.
+>
+> **The rules moved UP.** `src/lib/mcp.ts` (new) carries the view types
+> moved out of `features/mcp/components/types.ts` (deleted), `CATALOG` and
+> `CATEGORY_LABELS`, the MCP copy, the validators and parsers, the catalogue
+> rules, the row views, the action rules and the register form's rules;
+> `src/lib/connections.ts` (new) carries the connection view types (with
+> `ConnectionCustomState` marked `@own`), the copy, the Status sections, the
+> eight-item window, the filter, the key form and payloads and the custom-card
+> rules; `src/lib/acp.ts` gains the ACP display rules (the copy,
+> `acpCopiedToast`, `acpHostSummary`, `acpInstalledTone`, `acpMissingTone`)
+> (R2; the V2 layer may not import a feature), and the legacy pages read the
+> same copy.
+>
+> **The wire did not move.** `/api/mcp`,
+> `/api/mcp/{add,attach,detach,enable,remove}`, `/api/acp/agents`,
+> `/api/catalog`, `/api/channels`, `/api/nodes`, `/api/provider/keys/add`,
+> `/api/config/set`, `/api/provider/reload` and `/api/provider/connect` keep
+> their parameters, bounds, sentences and toasts; no native `<select>` was
+> added, so the count stays at five (the V2 Connections surface uses
+> `Combobox` and `Checkbox`).
+>
+> 190 mutations over 11 files, asked of the same 14 gates: runs B and C are byte-identical (SHA-256 `EE68C254492DFEDFAE4E0A9DE08436F77BBEDFF6B810333630025532EF1BE671`, 78,391 bytes, **0 of 190 lines differing**), and two residue scans found no residue.
+> Lines: production 2,836 → 5,278 nonblank (**+2,442**) and tests 1,626 → 3,798 (**+2,172**) over the 21 files this slice touched; the 4 files it did not touch are 2,294 → 2,294, and the 25-file total is 6,756 → 11,370 (+4,614).
+> Bundle: 174 → 181 files, 3,062,491 → 3,096,302 bytes (+33,811), the largest moves mcp-dialogs.js +20,670, connections.js +19,113, Mcp.js −18,521, mcp.js +9,168, acp.js +6,859, and a second build reproduces all 181 byte for byte.
+>
+> **The next slice is V2-3h — Admin** (`setup` · `configcenter` · `backup`),
+> the last section before the cut; V2-4 (the cut) still needs an explicit
+> decision before it happens.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
