@@ -1,11 +1,11 @@
 // page.tsx — connections page + helpers + sub-components (extracted from Connections.tsx). Day 23 god file split.
 //
-// Still ~693 satır because the sub-components stay inline (the
-// page uses them; future slices can peel off nodes/panels/flow once the
-// cross-import graph is mapped out).
+// V2-3g-4 moved the page's rules, view types and payload builders UP to
+// `lib/connections.ts` (R2: the V2 layer may not import a feature). Both shells
+// read that one copy; this file is the legacy shell's markup.
 
 import { useEffect, useMemo, useState } from "react";
-import { Network, Plug, Radio, Boxes, ArrowRight, RefreshCw, CheckCircle2, AlertTriangle, Circle, KeyRound, Check, type LucideIcon } from "lucide-react";
+import { Network, Plug, Radio, Boxes, ArrowRight, RefreshCw, CheckCircle2, AlertTriangle, KeyRound, Check, type LucideIcon } from "lucide-react";
 import { getJSON, postJSON } from "@/app/api";
 import { cn } from "@/app/utils";
 import { Page } from "@/components/ui/page";
@@ -17,12 +17,72 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { useUI } from "@/components/ui/feedback";
 import { ApiKeyField } from "@/components/apikeys/index";
-import type {
-  CatalogListResponseProvidersItem ,
-  ChannelListResponseChannelsItem ,
-  McpListResponseServersItem ,
-  NodeRegistryResponseNodesItem,
-} from "@/app/api/types.generated";
+import {
+  CONNECTIONS_API_KEY_PLACEHOLDER,
+  CONNECTIONS_CUSTOM_COMPAT_LABEL,
+  CONNECTIONS_CUSTOM_CONNECT_ARIA,
+  CONNECTIONS_CUSTOM_ENV_LABEL,
+  CONNECTIONS_CUSTOM_FAMILY_ANTHROPIC,
+  CONNECTIONS_CUSTOM_FAMILY_OPENAI,
+  CONNECTIONS_CUSTOM_KEY_LABEL,
+  CONNECTIONS_CUSTOM_MODEL_LABEL,
+  CONNECTIONS_CUSTOM_NAME_LABEL,
+  CONNECTIONS_CUSTOM_SUBTITLE,
+  CONNECTIONS_CUSTOM_TITLE,
+  CONNECTIONS_CUSTOM_URL_LABEL,
+  CONNECTIONS_DEFAULT_BRAIN_LABEL,
+  CONNECTIONS_DEFAULT_MODEL_LABEL,
+  CONNECTIONS_DESCRIPTION,
+  CONNECTIONS_ENV_LABEL,
+  CONNECTIONS_FILTER_LABEL,
+  CONNECTIONS_FILTER_PLACEHOLDER,
+  CONNECTIONS_KEYS_PREAMBLE,
+  CONNECTIONS_KEYLESS_CONNECT,
+  CONNECTIONS_MODEL_PLACEHOLDER,
+  CONNECTIONS_REFRESH_LABEL,
+  CONNECTIONS_SECTION_CUSTOM,
+  CONNECTIONS_SECTION_KEYED,
+  CONNECTIONS_SECTION_KEYLESS,
+  CONNECTIONS_TABS_LABEL,
+  CONNECTIONS_TAB_KEYS,
+  CONNECTIONS_TAB_STATUS,
+  CONNECTIONS_TITLE,
+  connectionAttachPayload,
+  connectionAttachProblem,
+  connectionConnectedToast,
+  connectionCustomConnectPayload,
+  connectionCustomEnv,
+  connectionCustomId,
+  connectionCustomKeyPayload,
+  connectionCustomProblem,
+  connectionCustomSeed,
+  connectionDefaultForm,
+  connectionDefaultModelBody,
+  connectionDefaultProviderBody,
+  connectionEnvLabel,
+  connectionErrorToast,
+  connectionFilter,
+  connectionHasMore,
+  connectionKeyButtonLabel,
+  connectionKeyButtonTitle,
+  connectionKeyedProviders,
+  connectionKeyedToast,
+  connectionKeylessLabel,
+  connectionKeylessPayload,
+  connectionKeylessProviders,
+  connectionMoreLabel,
+  connectionRuntimeLine,
+  connectionSections,
+  connectionStripCounts,
+  connectionVisibleItems,
+  type ConnectionChannel,
+  type ConnectionCustomState,
+  type ConnectionKeyFormState,
+  type ConnectionMcp,
+  type ConnectionNode,
+  type ConnectionProvider,
+  type ConnectionSection,
+} from "@/lib/connections";
 
 // Connections — one cockpit for "what's actually wired up". Read-only on the
 // Status tab (AI providers, channels, MCP servers, peer nodes), and the
@@ -31,34 +91,6 @@ import type {
 // its own env-var names per preset, which drifted from models.dev and broke
 // the keyring → catalog lookup; the new flow sources env names from the
 // catalog itself so the wiring is canonical. (See providerPresets removal.)
-
-interface Provider {
-  id: CatalogListResponseProvidersItem["id"];
-  name?: CatalogListResponseProvidersItem["name"];
-  credentialed?: CatalogListResponseProvidersItem["credentialed"];
-  env?: CatalogListResponseProvidersItem["env"];
-  family?: CatalogListResponseProvidersItem["family"];
-  api?: CatalogListResponseProvidersItem["api"];
-  models?: CatalogListResponseProvidersItem["models"];
-  model_count?: CatalogListResponseProvidersItem["model_count"];
-}
-type ChannelRow = {
-  kind: ChannelListResponseChannelsItem["kind"];
-  display?: ChannelListResponseChannelsItem["display"];
-  live?: ChannelListResponseChannelsItem["live"];
-  configured?: ChannelListResponseChannelsItem["configured"];};
-interface MCPServer {
-  name: McpListResponseServersItem["name"];
-  enabled?: McpListResponseServersItem["enabled"];
-  attached?: McpListResponseServersItem["attached"];}
-type NodeRow = {
-  id?: NodeRegistryResponseNodesItem["id"];
-  name: NodeRegistryResponseNodesItem["name"];
-  local?: NodeRegistryResponseNodesItem["local"];
-  reachable?: NodeRegistryResponseNodesItem["reachable"];
-  url?: NodeRegistryResponseNodesItem["url"];
-  version?: NodeRegistryResponseNodesItem["version"];
-  status?: NodeRegistryResponseNodesItem["status"];};
 
 type Tab = "status" | "keys";
 
@@ -73,8 +105,8 @@ export function Connections() {
   return (
     <Page
       icon={Network}
-      title="Connections"
-      description="What's actually wired up — providers, channels, MCP servers, and peer nodes"
+      title={CONNECTIONS_TITLE}
+      description={CONNECTIONS_DESCRIPTION}
       width="wide"
       mode="scroll"
       actions={<TabStrip value={tab} onChange={setTab} />}
@@ -86,11 +118,11 @@ export function Connections() {
 
 function TabStrip({ value, onChange }: { value: Tab; onChange: (t: Tab) => void }) {
   const tabs: { id: Tab; label: string; icon: LucideIcon }[] = [
-    { id: "status", label: "Status", icon: Network },
-    { id: "keys", label: "Provider Keys", icon: KeyRound },
+    { id: "status", label: CONNECTIONS_TAB_STATUS, icon: Network },
+    { id: "keys", label: CONNECTIONS_TAB_KEYS, icon: KeyRound },
   ];
   return (
-    <div className="flex items-center gap-1 rounded-md border border-border bg-card/50 p-0.5" role="tablist" aria-label="Connections tabs">
+    <div className="flex items-center gap-1 rounded-md border border-border bg-card/50 p-0.5" role="tablist" aria-label={CONNECTIONS_TABS_LABEL}>
       {tabs.map((t) => {
         const active = value === t.id;
         return (
@@ -116,10 +148,10 @@ function TabStrip({ value, onChange }: { value: Tab; onChange: (t: Tab) => void 
 // ---------- Status tab (the original grid) ----------
 
 function StatusTab({ onSwitchToKeys }: { onSwitchToKeys: () => void }) {
-  const [providers, setProviders] = useState<Provider[] | null>(null);
-  const [channels, setChannels] = useState<ChannelRow[] | null>(null);
-  const [servers, setServers] = useState<MCPServer[] | null>(null);
-  const [nodes, setNodes] = useState<NodeRow[] | null>(null);
+  const [providers, setProviders] = useState<ConnectionProvider[] | null>(null);
+  const [channels, setChannels] = useState<ConnectionChannel[] | null>(null);
+  const [servers, setServers] = useState<ConnectionMcp[] | null>(null);
+  const [nodes, setNodes] = useState<ConnectionNode[] | null>(null);
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -147,79 +179,38 @@ function StatusTab({ onSwitchToKeys }: { onSwitchToKeys: () => void }) {
     load();
   }, []);
 
-  const keyed = useMemo(() => (providers || []).filter((p) => p.credentialed), [providers]);
-  const liveCh = useMemo(() => (channels || []).filter((c) => c.live), [channels]);
-  const configuredCh = useMemo(() => (channels || []).filter((c) => c.configured && !c.live), [channels]);
-  const attached = useMemo(() => (servers || []).filter((s) => s.attached), [servers]);
-  const enabledOnly = useMemo(() => (servers || []).filter((s) => s.enabled && !s.attached), [servers]);
-  const reachableNodes = useMemo(() => (nodes || []).filter((n) => n.reachable), [nodes]);
-  const unreachableNodes = useMemo(() => (nodes || []).filter((n) => !n.reachable), [nodes]);
+  const sections = useMemo(
+    () => connectionSections({ providers, channels, servers, nodes }),
+    [providers, channels, servers, nodes],
+  );
+
+  function onAction(s: ConnectionSection) {
+    if (s.target === "keys") onSwitchToKeys();
+    else if (s.target === "channels") go("channels")();
+    else if (s.target === "mcp") go("mcp")();
+    else go("config")();
+  }
 
   return (
     <>
       {err && <p className="text-sm text-bad">{err}</p>}
       <div className="flex justify-end">
         <Button variant="ghost" size="sm" onClick={load} disabled={loading}>
-          <RefreshCw className={cn("size-3.5", loading && "animate-spin")} /> Refresh
+          <RefreshCw className={cn("size-3.5", loading && "animate-spin")} /> {CONNECTIONS_REFRESH_LABEL}
         </Button>
       </div>
       {loading && !providers ? (
         <SkeletonList count={3} />
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-4">
-          <SectionCard
-            icon={Plug}
-            title="AI Providers"
-            connected={keyed.length}
-            total={(providers || []).length}
-            connectedLabel="keyed"
-            items={keyed.map((p) => ({ key: p.id, label: p.name || p.id, tone: "good" as const }))}
-            emptyHint="No provider connected"
-            actionLabel="Add provider"
-            onAction={() => onSwitchToKeys()}
-          />
-          <SectionCard
-            icon={Radio}
-            title="Channels"
-            connected={liveCh.length}
-            total={(channels || []).length}
-            connectedLabel="live"
-            items={[
-              ...liveCh.map((c) => ({ key: c.kind, label: c.display || c.kind, tone: "good" as const })),
-              ...configuredCh.map((c) => ({ key: c.kind, label: `${c.display || c.kind} (restart to start)`, tone: "warn" as const })),
-            ]}
-            emptyHint="No channel live"
-            actionLabel="Manage channels"
-            onAction={go("channels")}
-          />
-          <SectionCard
-            icon={Boxes}
-            title="MCP Servers"
-            connected={attached.length}
-            total={(servers || []).length}
-            connectedLabel="attached"
-            items={[
-              ...attached.map((s) => ({ key: s.name, label: s.name, tone: "good" as const })),
-              ...enabledOnly.map((s) => ({ key: s.name, label: `${s.name} (enabled)`, tone: "warn" as const })),
-            ]}
-            emptyHint="No MCP server attached"
-            actionLabel="Manage MCP"
-            onAction={go("mcp")}
-          />
-          <SectionCard
-            icon={Network}
-            title="Nodes"
-            connected={reachableNodes.length}
-            total={(nodes || []).length}
-            connectedLabel="reachable"
-            items={[
-              ...reachableNodes.map((n) => ({ key: n.id || n.name, label: `${n.name}${n.local ? " (local)" : ""}`, tone: "good" as const })),
-              ...unreachableNodes.map((n) => ({ key: n.id || n.name, label: `${n.name} (${n.status || "unreachable"})`, tone: "warn" as const })),
-            ]}
-            emptyHint="No peer nodes configured"
-            actionLabel="Manage nodes"
-            onAction={go("config")}
-          />
+          {sections.map((s) => (
+            <SectionCard
+              key={s.id}
+              icon={s.id === "providers" ? Plug : s.id === "channels" ? Radio : s.id === "mcp" ? Boxes : Network}
+              section={s}
+              onAction={() => onAction(s)}
+            />
+          ))}
         </div>
       )}
     </>
@@ -228,33 +219,13 @@ function StatusTab({ onSwitchToKeys }: { onSwitchToKeys: () => void }) {
 
 // ---------- Provider Keys tab (the replacement for Quick Connect) ----------
 
-interface ProviderFormState {
-  env: string;
-  key: string;
-  model: string;
-  makeDefault: boolean;
-  reveal: boolean;
-  saving: boolean;
-}
-
-function defaultFormFor(p: Provider): ProviderFormState {
-  return {
-    env: p.env?.[0] || "",
-    key: "",
-    model: p.models?.[0]?.id || "",
-    makeDefault: false,
-    reveal: false,
-    saving: false,
-  };
-}
-
 function ProviderKeysTab() {
   const ui = useUI();
-  const [providers, setProviders] = useState<Provider[] | null>(null);
+  const [providers, setProviders] = useState<ConnectionProvider[] | null>(null);
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("");
-  const [forms, setForms] = useState<Record<string, ProviderFormState>>({});
+  const [forms, setForms] = useState<Record<string, ConnectionKeyFormState>>({});
 
   async function refresh() {
     setLoading(true);
@@ -272,97 +243,84 @@ function ProviderKeysTab() {
     refresh();
   }, []);
 
-  function getForm(id: string, p: Provider): ProviderFormState {
-    return forms[id] || defaultFormFor(p);
+  function getForm(p: ConnectionProvider): ConnectionKeyFormState {
+    return forms[p.id] || connectionDefaultForm(p);
   }
-  function setForm(id: string, patch: Partial<ProviderFormState>) {
-    setForms((cur) => {
-      const prev = cur[id] || defaultFormFor(providers?.find((p) => p.id === id) as Provider);
-      return { ...cur, [id]: { ...prev, ...patch } };
-    });
+  function setForm(p: ConnectionProvider, patch: Partial<ConnectionKeyFormState>) {
+    setForms((cur) => ({
+      ...cur,
+      [p.id]: { ...(cur[p.id] || connectionDefaultForm(p)), ...patch },
+    }));
   }
 
-  async function attachKey(p: Provider) {
-    const f = getForm(p.id, p);
-    if (!p.env || p.env.length === 0) {
-      ui.toast(`${p.name || p.id} is keyless — nothing to attach`, "info");
+  async function attachKey(p: ConnectionProvider) {
+    const f = getForm(p);
+    const problem = connectionAttachProblem(p, f);
+    if (problem) {
+      ui.toast(problem.message, problem.kind);
       return;
     }
-    if (!f.env) {
-      ui.toast("Pick an env var", "error");
-      return;
-    }
-    if (!f.key.trim()) {
-      ui.toast("Paste a key first", "error");
-      return;
-    }
-    setForm(p.id, { saving: true });
+    const name = p.name || p.id;
+    setForm(p, { saving: true });
     try {
-      await postJSON("/api/provider/keys/add", { provider: p.id, env: f.env, label: "default", value: f.key.trim(), active: true });
+      await postJSON("/api/provider/keys/add", connectionAttachPayload(p, f.env, f.key));
       if (f.makeDefault && f.model) {
-        await postJSON("/api/config/set", { name: "AGEZT_PROVIDER", value: p.id });
-        await postJSON("/api/config/set", { name: "AGEZT_MODEL", value: f.model });
+        await postJSON("/api/config/set", connectionDefaultProviderBody(p.id));
+        await postJSON("/api/config/set", connectionDefaultModelBody(f.model));
         await postJSON("/api/provider/reload", {});
-        ui.toast(`Keyed ${p.name || p.id} — now the default brain`, "success");
+        ui.toast(connectionKeyedToast(name, true), "success");
       } else {
-        ui.toast(`Keyed ${p.name || p.id}`, "success");
+        ui.toast(connectionKeyedToast(name, false), "success");
       }
-      setForm(p.id, { key: "", reveal: false });
+      setForm(p, { key: "" });
       await refresh();
     } catch (e) {
-      ui.toast(`${p.name || p.id}: ${(e as Error).message}`, "error");
+      ui.toast(connectionErrorToast(name, (e as Error).message), "error");
     } finally {
-      setForm(p.id, { saving: false });
+      setForm(p, { saving: false });
     }
   }
 
-  async function connectKeyless(p: Provider) {
+  async function connectKeyless(p: ConnectionProvider) {
     // Keyless local runtime already in catalog — just make sure it's
     // registered. Catalog-aware connect is a no-op for an id that
     // already exists, so the call is safe either way.
-    setForm(p.id, { saving: true });
+    const name = p.name || p.id;
+    setForm(p, { saving: true });
     try {
-      await postJSON("/api/provider/connect", {
-        id: p.id, name: p.name || p.id, api: p.api || "", env: "", model: p.models?.[0]?.id || "default", npm: p.family === "anthropic" ? "@ai-sdk/anthropic" : "@ai-sdk/openai-compatible",
-      });
-      ui.toast(`Connected ${p.name || p.id}`, "success");
+      await postJSON("/api/provider/connect", connectionKeylessPayload(p));
+      ui.toast(connectionConnectedToast(name, false), "success");
       await refresh();
     } catch (e) {
-      ui.toast(`${p.name || p.id}: ${(e as Error).message}`, "error");
+      ui.toast(connectionErrorToast(name, (e as Error).message), "error");
     } finally {
-      setForm(p.id, { saving: false });
+      setForm(p, { saving: false });
     }
   }
 
-  const visible = useMemo(() => {
-    const list = providers || [];
-    if (!filter.trim()) return list;
-    const q = filter.toLowerCase();
-    return list.filter((p) => (p.name || p.id).toLowerCase().includes(q) || p.id.toLowerCase().includes(q));
-  }, [providers, filter]);
+  const visible = useMemo(() => connectionFilter(providers, filter), [providers, filter]);
 
   // Split: keyless first (one-click), then keyed. We rely on `env[]` length —
   // an empty list means "no credentials required" per the catalog convention
   // (see kernel/modules/providers/catalog/types.go HasCredentials).
-  const keyless = visible.filter((p) => !p.env || p.env.length === 0);
-  const keyed = visible.filter((p) => p.env && p.env.length > 0);
+  const keyless = connectionKeylessProviders(visible);
+  const keyed = connectionKeyedProviders(visible);
 
   return (
     <>
       <p className="text-xs text-muted">
-        Env var names are taken from the catalog (models.dev sync) — they are the same vars the Governor's credential lookup uses, so a key
-        attached here is a key the daemon can actually serve. Existing catalog entries are never overwritten.
+        {CONNECTIONS_KEYS_PREAMBLE}
       </p>
       <div className="flex items-center gap-2">
         <Input
-          aria-label="Filter providers"
-          placeholder="Filter providers…"
+          aria-label={CONNECTIONS_FILTER_LABEL}
+          placeholder={CONNECTIONS_FILTER_PLACEHOLDER}
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           className="h-8 max-w-xs text-xs"
         />
         <Button variant="ghost" size="sm" onClick={refresh} disabled={loading}>
-          <RefreshCw className={cn("size-3.5", loading && "animate-spin")} /> Refresh
+          <RefreshCw className={cn("size-3.5", loading && "animate-spin")} /> {CONNECTIONS_REFRESH_LABEL}
         </Button>
       </div>
       {err && <p className="text-sm text-bad">{err}</p>}
@@ -371,29 +329,29 @@ function ProviderKeysTab() {
       ) : (
         <div className="space-y-4">
           {keyless.length > 0 && (
-            <Section title="Keyless (local runtimes)">
+            <Section title={CONNECTIONS_SECTION_KEYLESS}>
               {keyless.map((p) => (
-                <KeylessRow key={p.id} provider={p} busy={getForm(p.id, p).saving} onConnect={() => connectKeyless(p)} />
+                <KeylessRow key={p.id} provider={p} busy={getForm(p).saving} onConnect={() => connectKeyless(p)} />
               ))}
             </Section>
           )}
           {keyed.length > 0 && (
-            <Section title="API-key providers">
+            <Section title={CONNECTIONS_SECTION_KEYED}>
               {keyed.map((p) => {
-                const f = getForm(p.id, p);
+                const f = getForm(p);
                 return (
                   <KeyedRow
                     key={p.id}
                     provider={p}
                     form={f}
-                    onChange={(patch) => setForm(p.id, patch)}
+                    onChange={(patch) => setForm(p, patch)}
                     onSave={() => attachKey(p)}
                   />
                 );
               })}
             </Section>
           )}
-          <Section title="Anything else">
+          <Section title={CONNECTIONS_SECTION_CUSTOM}>
             <CustomProviderCard onConnected={refresh} />
           </Section>
         </div>
@@ -417,16 +375,17 @@ function KeyedRow({
   onChange,
   onSave,
 }: {
-  provider: Provider;
-  form: ProviderFormState;
-  onChange: (patch: Partial<ProviderFormState>) => void;
+  provider: ConnectionProvider;
+  form: ConnectionKeyFormState;
+  onChange: (patch: Partial<ConnectionKeyFormState>) => void;
   onSave: () => void;
 }) {
   const isKeyed = provider.credentialed;
+  const name = provider.name || provider.id;
   return (
     <Card glass className="flex flex-col gap-3 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-semibold">{provider.name || provider.id}</span>
+        <span className="text-sm font-semibold">{name}</span>
         <span className="font-mono text-[10px] text-muted">{provider.id}</span>
         {isKeyed && (
           <span className="inline-flex items-center gap-1 rounded bg-good/15 px-1.5 py-0.5 text-[9px] font-medium uppercase text-good">
@@ -442,9 +401,9 @@ function KeyedRow({
       <div className="grid gap-2 sm:grid-cols-1">
         {provider.env && provider.env.length > 1 && (
           <label className="flex flex-col gap-1 text-[10px] text-muted">
-            <span>Env var</span>
+            <span>{CONNECTIONS_ENV_LABEL}</span>
             <select
-              aria-label={`${provider.name || provider.id} env`}
+              aria-label={`${name} env`}
               value={form.env}
               onChange={(e) => onChange({ env: e.target.value })}
               className="h-8 rounded-md border border-border bg-card px-2 font-mono text-[11px]"
@@ -454,23 +413,23 @@ function KeyedRow({
           </label>
         )}
         <ApiKeyField
-          env={form.env || "API_KEY"}
+          env={connectionEnvLabel(form.env)}
           value={form.key}
           onChange={(v) => onChange({ key: v })}
           onSubmit={onSave}
           isSet={isKeyed}
           busy={form.saving}
-          hint="Paste API key"
-          ariaLabel={`${provider.name || provider.id} key`}
+          hint={CONNECTIONS_API_KEY_PLACEHOLDER}
+          ariaLabel={`${name} key`}
         />
       </div>
 
       <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
         <label className="flex flex-col gap-1 text-[10px] text-muted">
-          <span>Default model</span>
+          <span>{CONNECTIONS_DEFAULT_MODEL_LABEL}</span>
           {provider.models && provider.models.length > 0 ? (
             <select
-              aria-label={`${provider.name || provider.id} default model`}
+              aria-label={`${name} default model`}
               value={form.model}
               onChange={(e) => onChange({ model: e.target.value, makeDefault: e.target.value ? form.makeDefault : false })}
               className="h-8 rounded-md border border-border bg-card px-2 font-mono text-[11px]"
@@ -481,8 +440,8 @@ function KeyedRow({
             <Input
               value={form.model}
               onChange={(e) => onChange({ model: e.target.value })}
-              placeholder="model id"
-              aria-label={`${provider.name || provider.id} default model`}
+              placeholder={CONNECTIONS_MODEL_PLACEHOLDER}
+              aria-label={`${name} default model`}
               className="h-8 font-mono text-[11px]"
             />
           )}
@@ -494,34 +453,35 @@ function KeyedRow({
             onChange={(e) => onChange({ makeDefault: e.target.checked })}
             disabled={!form.model}
             className="size-3.5 accent-accent"
-            aria-label={`Set ${provider.name || provider.id} as default brain`}
+            aria-label={`Set ${name} as default brain`}
           />
-          Set as default brain
+          {CONNECTIONS_DEFAULT_BRAIN_LABEL}
         </label>
-        <Button size="sm" disabled={form.saving} onClick={onSave} className="h-8" title={`${isKeyed ? "Replace" : "Save"} ${provider.name || provider.id} key`}>
+        <Button size="sm" disabled={form.saving} onClick={onSave} className="h-8" title={connectionKeyButtonTitle(name, isKeyed)}>
           {form.saving ? <RefreshCw className="size-3.5 animate-spin" /> : <KeyRound className="size-3.5" />}
-          {isKeyed ? "Replace key" : "Save key"}
+          {connectionKeyButtonLabel(isKeyed)}
         </Button>
       </div>
     </Card>
   );
 }
 
-function KeylessRow({ provider, busy, onConnect }: { provider: Provider; busy: boolean; onConnect: () => void }) {
+function KeylessRow({ provider, busy, onConnect }: { provider: ConnectionProvider; busy: boolean; onConnect: () => void }) {
+  const name = provider.name || provider.id;
   return (
     <Card glass className="flex items-center gap-3 p-3">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold">{provider.name || provider.id}</span>
+          <span className="text-sm font-semibold">{name}</span>
           <span className="font-mono text-[10px] text-muted">{provider.id}</span>
         </div>
         <div className="text-[10px] text-muted">
-          {provider.api ? <span className="font-mono">{provider.api}</span> : "local runtime · no key required"}
+          {provider.api ? <span className="font-mono">{connectionRuntimeLine(provider)}</span> : connectionRuntimeLine(provider)}
         </div>
       </div>
       <Button size="sm" disabled={busy} onClick={onConnect} variant={provider.credentialed ? "ghost" : "default"} className="h-8">
         {busy ? <RefreshCw className="size-3.5 animate-spin" /> : <Plug className="size-3.5" />}
-        {provider.credentialed ? "Reconnect" : "Connect"}
+        {connectionKeylessLabel(provider.credentialed)}
       </Button>
     </Card>
   );
@@ -529,50 +489,38 @@ function KeylessRow({ provider, busy, onConnect }: { provider: Provider; busy: b
 
 function CustomProviderCard({ onConnected }: { onConnected: () => void }) {
   const ui = useUI();
-  const [name, setName] = useState("");
-  const [api, setApi] = useState("");
-  const [env, setEnv] = useState("");
-  const [model, setModel] = useState("");
-  const [family, setFamily] = useState<"openai-compatible" | "anthropic">("openai-compatible");
-  const [key, setKey] = useState("");
-  const [makeDefault, setMakeDefault] = useState(false);
+  const [state, setState] = useState<ConnectionCustomState>(connectionCustomSeed);
   const [busy, setBusy] = useState(false);
+  const set = (patch: Partial<ConnectionCustomState>) => setState((cur) => ({ ...cur, ...patch }));
 
-  function slug(s: string) {
-    return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "custom-provider";
-  }
-  const id = slug(name);
-  const effectiveEnv = (env.trim() || `${id.toUpperCase().replace(/-/g, "_")}_API_KEY`);
+  const id = connectionCustomId(state.name);
+  const effectiveEnv = connectionCustomEnv(id, state.env);
 
   async function connect() {
-    if (!name.trim() || !api.trim() || !model.trim() || !key.trim()) {
-      ui.toast("Fill name, URL, model and key", "error");
+    const problem = connectionCustomProblem(state);
+    if (problem) {
+      ui.toast(problem, "error");
       return;
     }
-    if (!/^[A-Z][A-Z0-9_]*$/.test(effectiveEnv)) {
-      ui.toast("Key env must be UPPER_SNAKE (e.g. MYPROV_API_KEY)", "error");
-      return;
-    }
+    const name = state.name;
     setBusy(true);
     try {
       // /api/provider/connect is catalog-aware: existing ids are
       // preserved (no custom.json write); new ids get a minimal
       // partial entry. Either way, the key attaches on the separate
       // keys/add path.
-      await postJSON("/api/provider/connect", {
-        id, name: name.trim(), npm: family === "anthropic" ? "@ai-sdk/anthropic" : "@ai-sdk/openai-compatible", api: api.trim(), env: effectiveEnv, model: model.trim(),
-      });
-      await postJSON("/api/provider/keys/add", { provider: id, env: effectiveEnv, label: "default", value: key.trim(), active: true });
-      if (makeDefault) {
-        await postJSON("/api/config/set", { name: "AGEZT_PROVIDER", value: id });
-        await postJSON("/api/config/set", { name: "AGEZT_MODEL", value: model.trim() });
+      await postJSON("/api/provider/connect", connectionCustomConnectPayload(state));
+      await postJSON("/api/provider/keys/add", connectionCustomKeyPayload(state));
+      if (state.makeDefault) {
+        await postJSON("/api/config/set", connectionDefaultProviderBody(id));
+        await postJSON("/api/config/set", connectionDefaultModelBody(state.model.trim()));
         await postJSON("/api/provider/reload", {});
       }
-      ui.toast(makeDefault ? `Connected ${name} — now the default brain` : `Connected ${name}`, "success");
-      setName(""); setApi(""); setEnv(""); setModel(""); setKey(""); setMakeDefault(false);
+      ui.toast(connectionConnectedToast(name, state.makeDefault), "success");
+      setState(connectionCustomSeed());
       onConnected();
     } catch (e) {
-      ui.toast(`${name}: ${(e as Error).message}`, "error");
+      ui.toast(connectionErrorToast(name, (e as Error).message), "error");
     } finally {
       setBusy(false);
     }
@@ -581,52 +529,52 @@ function CustomProviderCard({ onConnected }: { onConnected: () => void }) {
   return (
     <Card glass className="flex flex-col gap-2 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-semibold">Custom provider</span>
-        <span className="text-[10px] text-muted">Any OpenAI- or Anthropic-compatible API</span>
+        <span className="text-sm font-semibold">{CONNECTIONS_CUSTOM_TITLE}</span>
+        <span className="text-[10px] text-muted">{CONNECTIONS_CUSTOM_SUBTITLE}</span>
         <span className="ml-auto font-mono text-[10px] text-muted">{id}</span>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
-        <Input aria-label="Provider name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} className="h-8 text-xs" />
-        <Input aria-label="Base URL" placeholder="https://…" value={api} onChange={(e) => setApi(e.target.value)} className="h-8 font-mono text-[11px]" />
-        <Input aria-label="Env var" placeholder={effectiveEnv} value={env} onChange={(e) => setEnv(e.target.value)} className="h-8 font-mono text-[11px]" />
-        <Input aria-label="Model" placeholder="model id" value={model} onChange={(e) => setModel(e.target.value)} className="h-8 font-mono text-[11px]" />
+        <Input aria-label={CONNECTIONS_CUSTOM_NAME_LABEL} placeholder="Name" value={state.name} onChange={(e) => set({ name: e.target.value })} className="h-8 text-xs" />
+        <Input aria-label={CONNECTIONS_CUSTOM_URL_LABEL} placeholder="https://…" value={state.api} onChange={(e) => set({ api: e.target.value })} className="h-8 font-mono text-[11px]" />
+        <Input aria-label={CONNECTIONS_CUSTOM_ENV_LABEL} placeholder={effectiveEnv} value={state.env} onChange={(e) => set({ env: e.target.value })} className="h-8 font-mono text-[11px]" />
+        <Input aria-label={CONNECTIONS_CUSTOM_MODEL_LABEL} placeholder={CONNECTIONS_MODEL_PLACEHOLDER} value={state.model} onChange={(e) => set({ model: e.target.value })} className="h-8 font-mono text-[11px]" />
         <ApiKeyField
           env={effectiveEnv}
-          value={key}
-          onChange={setKey}
+          value={state.key}
+          onChange={(v) => set({ key: v })}
           onSubmit={connect}
           busy={busy}
-          hint="API key"
-          ariaLabel="API key"
+          hint={CONNECTIONS_CUSTOM_KEY_LABEL}
+          ariaLabel={CONNECTIONS_CUSTOM_KEY_LABEL}
           className="sm:col-span-2"
         />
         <div className="flex items-center gap-2 sm:col-span-2">
-          <div className="inline-flex rounded-md border border-border bg-card p-0.5" role="group" aria-label="Compatibility">
+          <div className="inline-flex rounded-md border border-border bg-card p-0.5" role="group" aria-label={CONNECTIONS_CUSTOM_COMPAT_LABEL}>
             {(["openai-compatible", "anthropic"] as const).map((f) => (
               <button
                 key={f}
                 type="button"
-                aria-pressed={family === f}
-                onClick={() => setFamily(f)}
+                aria-pressed={state.family === f}
+                onClick={() => set({ family: f })}
                 className={cn(
                   "h-7 rounded px-2 text-[10px] font-medium transition-colors",
-                  family === f ? "bg-accent/15 text-accent" : "text-muted hover:text-foreground",
+                  state.family === f ? "bg-accent/15 text-accent" : "text-muted hover:text-foreground",
                 )}
               >
-                {f === "anthropic" ? "Anthropic" : "OpenAI"}
+                {f === "anthropic" ? CONNECTIONS_CUSTOM_FAMILY_ANTHROPIC : CONNECTIONS_CUSTOM_FAMILY_OPENAI}
               </button>
             ))}
           </div>
           <label className="ml-auto inline-flex items-center gap-1.5 text-[10px] text-muted">
-            <input type="checkbox" checked={makeDefault} onChange={(e) => setMakeDefault(e.target.checked)} disabled={!model.trim()} className="size-3.5 accent-accent" />
-            Set as default brain
+            <input type="checkbox" checked={state.makeDefault} onChange={(e) => set({ makeDefault: e.target.checked })} disabled={!state.model.trim()} className="size-3.5 accent-accent" />
+            {CONNECTIONS_DEFAULT_BRAIN_LABEL}
           </label>
         </div>
       </div>
       <div className="flex justify-end">
-        <Button size="sm" disabled={busy} onClick={connect} aria-label="Connect custom provider">
+        <Button size="sm" disabled={busy} onClick={connect} aria-label={CONNECTIONS_CUSTOM_CONNECT_ARIA}>
           {busy ? <RefreshCw className="size-3.5 animate-spin" /> : <Plug className="size-3.5" />}
-          Connect
+          {CONNECTIONS_KEYLESS_CONNECT}
         </Button>
       </div>
     </Card>
@@ -644,12 +592,7 @@ export function ConnectivityStrip() {
       getJSON("/api/mcp").catch(() => ({ servers: [] })),
       getJSON("/api/nodes").catch(() => ({ nodes: [] })),
     ]).then(([cat, ch, mcp, nodeRes]) =>
-      setS({
-        providers: (cat.providers || []).filter((p) => p.credentialed).length,
-        channels: (ch.channels || []).filter((c) => c.live).length,
-        mcp: (mcp.servers || []).filter((m) => m.attached).length,
-        nodes: (nodeRes.nodes || []).filter((n) => n.reachable).length,
-      }),
+      setS(connectionStripCounts(cat, ch, mcp, nodeRes)),
     );
   }, []);
   if (!s) return null;
@@ -674,52 +617,39 @@ export function ConnectivityStrip() {
 
 function SectionCard({
   icon: Icon,
-  title,
-  connected,
-  total,
-  connectedLabel,
-  items,
-  emptyHint,
-  actionLabel,
+  section,
   onAction,
 }: {
   icon: typeof Plug;
-  title: string;
-  connected: number;
-  total: number;
-  connectedLabel: string;
-  items: { key: string; label: string; tone: "good" | "warn" | "muted" }[];
-  emptyHint: string;
-  actionLabel: string;
+  section: ConnectionSection;
   onAction: () => void;
 }) {
   return (
     <Card glass className="flex flex-col gap-3 p-4">
       <div className="flex items-center gap-2">
         <Icon className="size-4 text-accent" />
-        <span className="text-sm font-semibold">{title}</span>
+        <span className="text-sm font-semibold">{section.title}</span>
         <span className="ml-auto text-[11px] text-muted">
-          <AnimatedNumber value={connected} className="font-semibold text-fg" /> {connectedLabel}
-          {total > 0 && <span className="text-muted"> / {total}</span>}
+          <AnimatedNumber value={section.connected} className="font-semibold text-fg" /> {section.connectedLabel}
+          {section.total > 0 && <span className="text-muted"> / {section.total}</span>}
         </span>
       </div>
       <div className="flex min-h-16 flex-col gap-1">
-        {items.length === 0 ? (
-          <p className="text-[11px] text-muted">{emptyHint}</p>
+        {section.items.length === 0 ? (
+          <p className="text-[11px] text-muted">{section.emptyHint}</p>
         ) : (
-          items.slice(0, 8).map((it) => (
+          connectionVisibleItems(section.items).map((it) => (
             <div key={it.key + it.label} className="flex items-center gap-2 text-xs">
               {it.tone === "good" && <Badge variant="good"><CheckCircle2 className="size-3" /></Badge>}
               {it.tone === "warn" && <Badge variant="warn"><AlertTriangle className="size-3" /></Badge>}
-              {it.tone === "muted" && <Badge variant="default"><Circle className="size-3" /></Badge>}
               <span className="truncate">{it.label}</span>
             </div>
           ))
         )}
-        {items.length > 8 && <span className="text-xs text-muted">+{items.length - 8} more</span>}
+        {connectionHasMore(section.items) && <span className="text-xs text-muted">{connectionMoreLabel(section.items)}</span>}
       </div>
       <Button variant="ghost" size="sm" onClick={onAction} className="mt-auto justify-start">
-        {actionLabel} <ArrowRight className="size-3.5" />
+        {section.actionLabel} <ArrowRight className="size-3.5" />
       </Button>
     </Card>
   );

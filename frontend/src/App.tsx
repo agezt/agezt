@@ -235,6 +235,21 @@ const ChainsV2 = lazy(() =>
 const ChannelsV2 = lazy(() =>
   import("@/components/v2/connect/channels").then((m) => ({ default: m.ChannelsV2 })),
 );
+// The V2 Integrations rows (V2-3g-4): the last surface of the Connect
+// section — MCP Servers (the server table, the preset catalogue and the shared
+// register dialog the legacy page opens too), ACP Agents (the inventory cards
+// and host disclosure), and Connections (the Status/Provider Keys cockpit).
+const McpV2 = lazy(() =>
+  import("@/components/v2/connect/mcp").then((m) => ({ default: m.McpV2 })),
+);
+const AcpV2 = lazy(() =>
+  import("@/components/v2/connect/acp").then((m) => ({ default: m.AcpV2 })),
+);
+const ConnectionsV2 = lazy(() =>
+  import("@/components/v2/connect/connections").then((m) => ({
+    default: m.ConnectionsV2,
+  })),
+);
 import {
   NAV,
   NAV_GROUPS,
@@ -842,12 +857,12 @@ export default function App() {
       <ReflectV2 />
     ) : null;
 
-  // The V2 Connect surfaces (V2-3g-1, V2-3g-2, V2-3g-3). Models & Keys is the
-  // provider catalog, its keyring and its models; Routing is the fallback
-  // chains, whose rename and delete dialogs are shared with the legacy page;
-  // Channels is the channel grid, whose connect dialog is shared with the
-  // legacy page. The rest of the section keeps its legacy implementation until
-  // its own slice moves it.
+  // The V2 Connect surfaces (V2-3g-1, V2-3g-2, V2-3g-3, V2-3g-4). Models & Keys
+  // is the provider catalog, its keyring and its models; Routing is the
+  // fallback chains, whose rename and delete dialogs are shared with the legacy
+  // page; Channels is the channel grid, whose connect dialog is shared with the
+  // legacy page; Integrations is MCP Servers, ACP Agents and Connections — the
+  // last surface of the section, which closes Connect.
   const v2ConnectView =
     v2 && active === "models" ? (
       <ModelsV2 />
@@ -855,6 +870,12 @@ export default function App() {
       <ChainsV2 />
     ) : v2 && active === "channels" ? (
       <ChannelsV2 />
+    ) : v2 && active === "mcp" ? (
+      <McpV2 />
+    ) : v2 && active === "acp" ? (
+      <AcpV2 />
+    ) : v2 && active === "connections" ? (
+      <ConnectionsV2 />
     ) : null;
 
   // The view body — the shell owns the frame, the app owns the view. It is the

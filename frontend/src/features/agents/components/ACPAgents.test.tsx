@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const getJSON = vi.fn();
 vi.mock("@/app/api", () => ({
@@ -52,9 +52,13 @@ describe("ACPAgents", () => {
     expect(screen.getByText("gemini")).toBeTruthy();
     expect(screen.getByText("codex-acp")).toBeTruthy();
 
-    // Installed badge vs missing badge
+    // Installed badge vs missing badge, on the right agent each
     expect(screen.getAllByText("installed").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("missing").length).toBeGreaterThanOrEqual(1);
+    const geminiRow = screen.getByText("Gemini CLI").parentElement!;
+    expect(within(geminiRow).getByText("installed")).toBeTruthy();
+    const codexRow = screen.getByText("Codex").parentElement!;
+    expect(within(codexRow).getByText("missing")).toBeTruthy();
 
     // Installed shows version
     expect(screen.getByText("0.50.0")).toBeTruthy();
@@ -69,6 +73,12 @@ describe("ACPAgents", () => {
     render(<UIProvider><ACPAgents /></UIProvider>);
     const btn = await screen.findByTitle("Copy launch command");
     expect(btn.textContent).toContain("gemini --acp");
+    fireEvent.click(btn);
+    expect(writeText).toHaveBeenCalledWith("gemini --acp");
+    const status = await screen.findByRole("status");
+    expect(status.textContent).toBe("command copied");
+    expect(status.textContent).not.toContain("install");
+    expect(status.className).toContain("border-good/40");
   });
 
   it("shows copyable install hint for missing agents", async () => {

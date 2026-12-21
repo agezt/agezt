@@ -583,7 +583,8 @@ type _pin_ToolCall = Expect<
 // @own lib/agentdetaillifecycle.ts:AgentLifecycleLedgerEntry | the browser's ledger entry, not the daemon's next_action row
 // @own lib/agentdetaillifecycle.ts:AgentRemovalCascade | the browser's boolean rollup of the daemon's impact row
 // @own lib/rosterremoval.ts:AgentRemovalDecisionSummary | the browser's badge summary, not the daemon's next_action row
-// @own features/mcp/components/types.ts:CatalogEntry | the browser's MCP preset catalogue, not the daemon's server registry
+// @own lib/mcp.ts:CatalogEntry | the browser's MCP preset catalogue, not the daemon's server registry
+// @own lib/connections.ts:ConnectionCustomState | the custom-provider form draft, not the daemon's provider catalog row
 // @own lib/schedules.ts:ScheduleTargetCounts | the browser's own counts, not a daemon row
 // @own lib/channels.ts:ChannelCounts | the browser's own census counts, not a daemon row
 // @own features/voice/components/VoiceSetup.test.tsx:TestProvider | a test fixture for the browser's voice catalogue
