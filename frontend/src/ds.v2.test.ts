@@ -68,7 +68,15 @@ const LEDGER: Record<string, number> = {
   "components/AttachPicker.tsx": 1,
   "components/HelpDrawer.tsx": 1,
   "components/ModelPicker.tsx": 1,
-  "components/configcenter/page.tsx": 1,
+  // `components/configcenter/page.tsx` used to carry 1: its hand-rolled
+  // `ConfigModal`, wrapping the quick-config card and the agent runtime key
+  // form. V2-3h deleted it and moved both forms to
+  // `components/v2/admin/configcenter-dialogs.tsx` — one Radix implementation
+  // the legacy page and the V2 surface both open — so the entry went to zero
+  // and left the ledger in the same slice. The setting row itself moved to the
+  // shared `components/v2/admin/configcenter-field.tsx` Radix dialog; the
+  // legacy `components/configcenter/types.ts` is gone (the view types live in
+  // `lib/configcenter.ts`).
   // `features/agents/components/Roster.tsx` used to carry 2: its retirement and
   // removal confirmations, drawn inline in the page body with no focus trap, no
   // Escape handling and no portal. V2-3e-6a deleted both and moved them to
@@ -376,6 +384,7 @@ describe("the V2 layers", () => {
       "components/v2/fleet/",
       "components/v2/knowledge/",
       "components/v2/connect/",
+      "components/v2/admin/",
       "components/v2/model-picker",
     ];
     const offenders: string[] = [];

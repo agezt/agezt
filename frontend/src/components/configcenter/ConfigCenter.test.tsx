@@ -202,13 +202,15 @@ describe("ConfigCenter view", () => {
 
   it("never shows a secret value — only presence", async () => {
     mockFetch();
-    const { container } = render(withUI(<ConfigCenter />));
+    render(withUI(<ConfigCenter />));
     await waitFor(() => expect(sectionCard("Telegram")).toBeTruthy());
-    const pw = container.querySelector('input[type="password"]') as HTMLInputElement;
+    // The edit form is a Radix dialog — it portals to document.body, outside
+    // the render container — so the password input is queried on the document.
+    const pw = document.querySelector('input[type="password"]') as HTMLInputElement;
     expect(pw).toBeNull();
     fireEvent.click(sectionCard("Telegram"));
     fireEvent.click(screen.getByRole("button", { name: "Edit Bot token" }));
-    const modalPw = container.querySelector('input[type="password"]') as HTMLInputElement;
+    const modalPw = document.querySelector('input[type="password"]') as HTMLInputElement;
     expect(modalPw).toBeTruthy();
     expect(modalPw.value).toBe("");
     expect(screen.getByText(/set — type a new value to replace/)).toBeTruthy();
@@ -300,6 +302,7 @@ describe("ConfigCenter view", () => {
     expect(screen.getByText(/secret values cannot be recovered/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(postJSON).not.toHaveBeenCalledWith("/api/configcenter/delete", expect.anything());
 
     fireEvent.click(screen.getByTitle("Delete agent config"));

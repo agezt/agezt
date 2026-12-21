@@ -54,7 +54,7 @@ import type {
   ExecutionProfileInventory,
 } from "@/lib/executionprofiles";
 import type { ModelCatalog } from "@/lib/models";
-import type { SetupCatalog, SetupModel, SetupProvider } from "@/features/setup/lib/setup";
+import type { SetupCatalog, SetupModel, SetupProvider } from "@/lib/setup";
 import type { ChannelRow } from "@/lib/channels";
 import type {
   AgentPermissionRow,

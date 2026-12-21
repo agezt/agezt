@@ -66,7 +66,7 @@ import type {
   RollbackCheckpoint,
   RunPhaseStep,
 } from "@/components/RunDetail";
-import type { Section } from "@/components/configcenter/page";
+import type { Section } from "@/lib/configcenter";
 import type {
   FleetLiveEvent,
   RootSummary,
@@ -201,7 +201,7 @@ type _pin_RunPhaseStep = Expect<
   >
 >;
 
-// @pin components/configcenter/page.tsx:Section | ConfigSchemaResponseSectionsItem | pinned=fields | own=
+// @pin lib/configcenter.ts:Section | ConfigSchemaResponseSectionsItem | pinned=fields | own=
 type _pin_Section = Expect<
   AllTrue<
     FieldsComparable<
@@ -575,7 +575,7 @@ type _pin_ToolCall = Expect<
 >;
 
 // ── the browser's own vocabulary ──────────────────────────────────────────
-// @own components/configcenter/page.tsx:QuickConfigAction | the browser's quick-action card (icon, counters, tone), not a daemon row
+// @own lib/configcenter.ts:QuickConfigAction | the browser's quick-action card (icon, counters, tone), not a daemon row
 // @own components/ui/tab-nav.tsx:TabDef | the browser's tab bar, not a daemon row
 // @own lib/agentdetailcapability.ts:WorkflowToolAccessSummary | the browser's badge summary, not the daemon's next_action row
 // @own lib/agentdetailcomms.ts:AgentInboxPrioritySummary | the browser's badge summary, not the daemon's next_action row

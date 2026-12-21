@@ -27,7 +27,7 @@ import { exportAppearance, parseAppearanceJSON, applyAppearanceBundle } from "@/
 import { parseConfigBundle, fetchConfigBundle, applyConfigBundle } from "@/lib/configbackup";
 import { downloadText } from "@/app/export";
 import { ConsoleName } from "@/components/ConsoleName";
-import { anyCredentialed, type SetupCatalog } from "@/features/setup/lib/setup";
+import { anyCredentialed, type SetupCatalog } from "@/lib/setup";
 import { SectionNav, Header, ViewTabs } from "@/components/AppNav";
 // The V2 shell — the redesigned frame, behind the `?v2=1` flag. The old shell
 // below keeps serving by default; the flag is the only difference between
@@ -249,6 +249,22 @@ const ConnectionsV2 = lazy(() =>
   import("@/components/v2/connect/connections").then((m) => ({
     default: m.ConnectionsV2,
   })),
+);
+// The V2 Admin rows (V2-3h): the last section before the cut — Setup (the
+// first-run wizard, also the overlay when the flag is on), Config Center (the
+// schema-driven settings, the quick deck and the agent runtime config) and
+// Backups (the rollback checkpoints and the shared restore dialog the legacy
+// page opens too).
+const SetupV2 = lazy(() =>
+  import("@/components/v2/admin/setup").then((m) => ({ default: m.SetupV2 })),
+);
+const ConfigCenterV2 = lazy(() =>
+  import("@/components/v2/admin/configcenter").then((m) => ({
+    default: m.ConfigCenterV2,
+  })),
+);
+const BackupsV2 = lazy(() =>
+  import("@/components/v2/admin/backup").then((m) => ({ default: m.BackupsV2 })),
 );
 import {
   NAV,
@@ -878,6 +894,19 @@ export default function App() {
       <ConnectionsV2 />
     ) : null;
 
+  // The V2 Admin surfaces (V2-3h): Setup (the wizard view and the first-run
+  // overlay), Config Center and Backups — the last section of the slice walk,
+  // so no Admin row is left on the legacy implementation while the V2 flag is
+  // on.
+  const v2AdminView =
+    v2 && active === "setup" ? (
+      <SetupV2 />
+    ) : v2 && active === "configcenter" ? (
+      <ConfigCenterV2 />
+    ) : v2 && active === "backup" ? (
+      <BackupsV2 />
+    ) : null;
+
   // The view body — the shell owns the frame, the app owns the view. It is the
   // same element in both shells, so the `data-view-root` marker the e2e suite
   // asserts against means the same thing in either.
@@ -918,6 +947,8 @@ export default function App() {
           v2FleetView
         ) : v2ConnectView ? (
           v2ConnectView
+        ) : v2AdminView ? (
+          v2AdminView
         ) : v2KnowledgeView ? (
           v2KnowledgeView
         ) : (
@@ -952,17 +983,31 @@ export default function App() {
       />
       {needsSetup && (
         <Suspense fallback={<RouteLoading label="Setup" />}>
-          <Setup
-            overlay
-            onDone={() => {
-              setNeedsSetup(false);
-              setMiniChatOpen(true);
-            }}
-            onSkip={() => {
-              localStorage.setItem("agezt.setup.skipped", "1");
-              setNeedsSetup(false);
-            }}
-          />
+          {v2 ? (
+            <SetupV2
+              overlay
+              onDone={() => {
+                setNeedsSetup(false);
+                setMiniChatOpen(true);
+              }}
+              onSkip={() => {
+                localStorage.setItem("agezt.setup.skipped", "1");
+                setNeedsSetup(false);
+              }}
+            />
+          ) : (
+            <Setup
+              overlay
+              onDone={() => {
+                setNeedsSetup(false);
+                setMiniChatOpen(true);
+              }}
+              onSkip={() => {
+                localStorage.setItem("agezt.setup.skipped", "1");
+                setNeedsSetup(false);
+              }}
+            />
+          )}
         </Suspense>
       )}
       <input
