@@ -1614,9 +1614,60 @@
 > Lines: production 2,836 → 5,278 nonblank (**+2,442**) and tests 1,626 → 3,798 (**+2,172**) over the 21 files this slice touched; the 4 files it did not touch are 2,294 → 2,294, and the 25-file total is 6,756 → 11,370 (+4,614).
 > Bundle: 174 → 181 files, 3,062,491 → 3,096,302 bytes (+33,811), the largest moves mcp-dialogs.js +20,670, connections.js +19,113, Mcp.js −18,521, mcp.js +9,168, acp.js +6,859, and a second build reproduces all 181 byte for byte.
 >
-> **The next slice is V2-3h — Admin** (`setup` · `configcenter` · `backup`),
-> the last section before the cut; V2-4 (the cut) still needs an explicit
-> decision before it happens.
+> **V2-3h has landed — the Admin rows move to the V2 layer.**
+> `components/v2/admin/setup.tsx`, `configcenter.tsx` and `backup.tsx` draw
+> the three Admin rows behind the flag: Setup is the six-step wizard
+> (Catalog, Access, Provider, Model, Routing, Telegram) with its step number,
+> title, detail and progress bar from `lib/setup.ts`, the ranked provider
+> list with keyed/local badges and search, the optional console password,
+> the key screen (a blank key blocks Use, a stored credential is reused
+> without asking again, a keyless/local provider finishes without claiming a
+> key was saved), the primary model, the routing modes with task chips and
+> fallback ladder, Telegram, the closing card, Back and Skip; Config Center
+> is the grouped, searchable schema editor with reload boundaries, the quick
+> deck, the shared field row, the Agent Runtime Config panel and the
+> effective-configuration accordion; Backups is the checkpoint table over
+> `/api/rollback/checkpoints` with the Run ID filter, the Kind `Select`, the
+> already-restored guard and the shared restore dialog. All three draw
+> `LoadingState` / `ErrorState` with a retry, and `EmptyState` where a list
+> can be empty.
+>
+> **One implementation, two shells.** The Config Center field row and the
+> field edit dialog live ONCE in `components/v2/admin/configcenter-field.tsx`,
+> the quick-config card and the agent runtime key form live ONCE in
+> `components/v2/admin/configcenter-dialogs.tsx`, and the restore confirmation
+> lives ONCE in `components/v2/admin/backup-dialogs.tsx` — Radix dialogs on
+> the V2 skin — and BOTH shells open them; the legacy hand-rolled
+> `ConfigModal`, `AgentConfigRatingPicker` and `Confirm` are gone.
+>
+> **The rules moved UP.** `src/lib/setup.ts` (new) carries the view types,
+> copy, six steps, step arithmetic, input checks, submit payloads and
+> routing plan moved out of `features/setup/lib/setup.ts` (deleted) and
+> `features/setup/components/page.tsx`, plus the `providerKeyEnv`,
+> `anyCredentialed`, `rankProviders` and chain helpers;
+> `src/lib/configcenter.ts` (new) carries the view types moved out of
+> `components/configcenter/types.ts` (deleted) and the page's rules (the
+> provenance, grouping, reload boundaries, search, quick deck, field
+> derivations and the agent runtime config store); `src/lib/backup.ts` (new)
+> carries the `BackupCheckpoint` view type, the copy, the row derivations, the
+> query, the filter and the restore ask (R2; the V2 layer may not import a
+> feature), and the legacy pages read the same copy.
+>
+> **The wire did not move.** `/api/catalog`, `/api/catalog/sync`, `/api/routing`,
+> `/api/routing/set`, `/api/chains`, `/api/chains/set`, `/api/config/set`,
+> `/api/provider/reload`, `/api/provider/keys/add`, `/api/channel/account/set`,
+> `/api/config/schema`, `/api/config/values`, `/api/configcenter/list`,
+> `/api/configcenter/set`, `/api/configcenter/delete`, `/api/rollback/checkpoints`
+> and `/api/rollback/apply` keep their parameters, bounds, sentences and
+> toasts; the native `<select>` count did not move (the V2 Backups kind filter
+> and the Config Center controls use the V2 primitives).
+>
+> 204 mutations over 13 files, asked of the same 13 gates: runs B and C are byte-identical (SHA-256 `9100BA2EE53928E6D13262D8BB98B3BF4490A627D7181A592E91FF790E63EEF4`, 72,300 bytes, **0 of 204 lines differing**), and two residue scans found no residue.
+> Lines: production 3,466 → 6,177 nonblank (**+2,711**) and tests 2,028 → 4,877 (**+2,849**) over the 26 files this slice touched; the 3 files it did not touch are 1,811 → 1,811, and the 29-file total is 7,305 → 12,865 (+5,560).
+> Bundle: 181 → 186 files, 3,096,302 → 3,139,247 bytes (+42,945), the largest moves setup.js +20,440, configcenter-dialogs.js +19,824, ConfigCenter.js −17,266, configcenter.js +11,927, backup.js +4,790, and a second build reproduces all 186 byte for byte.
+>
+> **The next slice is V2-4 (the cut)** — removing the legacy console — which
+> still needs an explicit decision before it happens.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

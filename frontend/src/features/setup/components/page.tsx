@@ -16,43 +16,58 @@ import {
   Waypoints,
   Route,
   Plus,
-  Database,
-  KeyRound,
-  BrainCircuit,
-  LockKeyhole,
-  MessageCircle,
   Send,
+  LockKeyhole,
   ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
 import { getJSON, postJSON, postAction } from "@/app/api";
-import type { ChainsGetResponse, RoutingGetResponse } from "@/app/api/types.generated";
 import { cn } from "@/app/utils";
 import { Button } from "@/components/ui/button";
 import { useUI } from "@/components/ui/feedback";
 import { Badge } from "@/components/ui/badge";
 import { ApiKeyField, ChatGPTSignInCard } from "@/components/apikeys/index";
 import {
+  DEFAULT_WEB_PASSWORD,
+  SETUP_CHATGPT_READY_TEXT,
+  SETUP_KEYLESS_READY_TEXT,
+  SETUP_KEY_SAVED_READY_TEXT,
+  SETUP_READY_TEXT,
+  SETUP_STEPS,
+  SETUP_STEP_ORDER,
+  SETUP_STORED_READY_TEXT,
   defaultSetupFallbacks,
-  mergeSetupTaskRouting,
   providerKeyEnv,
   rankProviders,
   setupFallbackCandidates,
+  setupKeyAddBody,
+  setupKeyProblem,
   setupModelChain,
+  setupModelConfigBody,
+  setupPasswordConfigBody,
+  setupPasswordProblem,
+  setupPreviousStep,
+  setupProviderConfigBody,
+  setupRoutingPlan,
+  setupRoutingProblem,
+  setupStepIndex,
   setupTaskSelection,
-  uniqueSetupChainName,
+  setupTelegramAccountBodies,
+  setupTelegramProblem,
   type SetupCatalog,
+  type SetupChainsResp,
   type SetupProvider,
-} from "../lib/setup";
-// Only SetupCatalog and SetupProvider are re-exported onward. The other eleven
-// names used to be listed here so consumers could reach them through this
-// module, but every real consumer imports them straight from ../lib/setup — the
-// App shell takes anyCredentialed from there — so the re-export block was a
-// dead hop in the middle of a chain that terminated in nobody.
+  type SetupRoutingMode,
+  type SetupRoutingResp,
+  type SetupStep,
+} from "@/lib/setup";
+// Only SetupCatalog and SetupProvider are re-exported onward. The other names
+// live in `@/lib/setup` — the one copy the V2 wizard
+// (`components/v2/admin/setup.tsx`) and this page both read.
 export {
   type SetupCatalog,
   type SetupProvider,
-} from "../lib/setup";
+} from "@/lib/setup";
 
 // First-run setup wizard (M816): guided onboarding that syncs the catalog, adds
 // a provider key, picks a model, configures fallback/routing, and optionally
@@ -60,34 +75,11 @@ export {
 // sequencing + UX, not new daemon behaviour.
 
 // ---- the wizard ---------------------------------------------------------------
+// The step list, the order, the arithmetic, the checks and the payloads live
+// in `@/lib/setup`; the V2 wizard reads the same copy.
 
-type Step = "catalog" | "access" | "provider" | "model" | "routing" | "telegram" | "done";
-type RoutingMode = "simple" | "default" | "tasks";
-
-type SetupRoutingResp = Pick<RoutingGetResponse, "task_types" | "chains">;
-
-type SetupChainsResp = Pick<ChainsGetResponse, "chains" | "default">;
-
-const SETUP_STEPS: { id: Exclude<Step, "done">; label: string; detail: string; icon: LucideIcon }[] = [
-  { id: "catalog", label: "Catalog", detail: "models.dev sync", icon: Database },
-  { id: "access", label: "Access", detail: "console password", icon: LockKeyhole },
-  { id: "provider", label: "Provider", detail: "scoped key", icon: KeyRound },
-  { id: "model", label: "Model", detail: "primary brain", icon: BrainCircuit },
-  { id: "routing", label: "Routing", detail: "fallback ladder", icon: Route },
-  { id: "telegram", label: "Telegram", detail: "operator channel", icon: MessageCircle },
-];
-
-const STEP_ORDER: Step[] = ["catalog", "access", "provider", "model", "routing", "telegram", "done"];
-const DEFAULT_WEB_PASSWORD = "agezt";
-// Only used when the daemon can't tell us what the backend serves (offline, or
-// discovery failed). The live default comes from the sign-in response, since
-// OpenAI retires Codex model ids on its own cadence.
-// (CHATGPT_FALLBACK_MODEL was removed as dead code; the sign-in card always
-// carries the live default.)
-
-function setupStepIndex(step: Step): number {
-  return step === "done" ? SETUP_STEPS.length : Math.max(0, SETUP_STEPS.findIndex((s) => s.id === step));
-}
+type Step = SetupStep;
+type RoutingMode = SetupRoutingMode;
 
 export function Setup({
   overlay = false,
@@ -114,7 +106,7 @@ export function Setup({
   const [routingInfo, setRoutingInfo] = useState<SetupRoutingResp | null>(null);
   const [chainsInfo, setChainsInfo] = useState<SetupChainsResp | null>(null);
   const [routingTasks, setRoutingTasks] = useState<string[]>([]);
-  const [providerReadyText, setProviderReadyText] = useState("Provider ready");
+  const [providerReadyText, setProviderReadyText] = useState(SETUP_READY_TEXT);
   const [telegramToken, setTelegramToken] = useState("");
   const [telegramChatID, setTelegramChatID] = useState("");
 
@@ -216,11 +208,11 @@ export function Setup({
       const fresh = await getJSON("/api/catalog").catch(() => null);
       if (fresh) {
         setCat(fresh);
-        const gpt = fresh.providers?.find((p) => p.id === "chatgpt");
+        const gpt = fresh.providers?.find((p: SetupProvider) => p.id === "chatgpt");
         if (gpt) setPicked(gpt);
       }
       setSelectedModel("");
-      setProviderReadyText("ChatGPT signed in");
+      setProviderReadyText(SETUP_CHATGPT_READY_TEXT);
       // Advance to model step so the operator can pick a model from the list.
       // This replaces the previous behaviour that skipped straight to routing
       // with a hardcoded model — which left the wizard out of sync with the
@@ -235,14 +227,15 @@ export function Setup({
     if (!picked) return;
     setBusy(true);
     try {
-      await postJSON("/api/config/set", { name: "AGEZT_PROVIDER", value: picked.id });
+      await postJSON("/api/config/set", setupProviderConfigBody(picked.id));
       await postJSON("/api/provider/reload", {});
       const fresh = await getJSON("/api/catalog").catch(() => null);
       if (fresh) {
         setCat(fresh);
-        setPicked(fresh.providers?.find((p) => p.id === picked.id) || picked);
+        setPicked(fresh.providers?.find((p: SetupProvider) => p.id === picked.id) || picked);
       }
-      setProviderReadyText(readyText);      setStep("model");
+      setProviderReadyText(readyText);
+      setStep("model");
     } catch (e) {
       ui.toast((e as Error).message, "error");
     } finally {
@@ -253,27 +246,28 @@ export function Setup({
   async function applyKey() {
     if (!picked) return;
     if (picked.credentialed) {
-      await activatePickedProvider("Stored provider credential reused");
+      await activatePickedProvider(SETUP_STORED_READY_TEXT);
       return;
     }
     const env = pickedKeyEnv;
     if (env) {
       const key = keyVal.trim();
-      if (!key) {
-        ui.toast("paste the API key first", "error");
+      const problem = setupKeyProblem(key);
+      if (problem) {
+        ui.toast(problem, "error");
         return;
       }
       setBusy(true);
       try {
-        await postJSON("/api/provider/keys/add", { provider: picked.id, env, label: "default", value: key, active: true });
-        await postJSON("/api/config/set", { name: "AGEZT_PROVIDER", value: picked.id });
+        await postJSON("/api/provider/keys/add", setupKeyAddBody(picked.id, env, key));
+        await postJSON("/api/config/set", setupProviderConfigBody(picked.id));
         await postJSON("/api/provider/reload", {});
         const fresh = await getJSON("/api/catalog").catch(() => null);
         if (fresh) {
           setCat(fresh);
-          setPicked(fresh.providers?.find((p) => p.id === picked.id) || picked);
+          setPicked(fresh.providers?.find((p: SetupProvider) => p.id === picked.id) || picked);
         }
-        setProviderReadyText("Provider API key saved");
+        setProviderReadyText(SETUP_KEY_SAVED_READY_TEXT);
         setKeyVal("");
         setStep("model");
       } catch (e) {
@@ -284,13 +278,13 @@ export function Setup({
       return;
     }
     // Keyless/local provider (e.g. Ollama): just pin it.
-    await activatePickedProvider("Local/keyless provider selected");
+    await activatePickedProvider(SETUP_KEYLESS_READY_TEXT);
   }
 
   async function applyModel(modelId: string) {
     setBusy(true);
     try {
-      await postJSON("/api/config/set", { name: "AGEZT_MODEL", value: modelId });
+      await postJSON("/api/config/set", setupModelConfigBody(modelId));
       setSelectedModel(modelId);
       setStep("routing");
     } catch (e) {
@@ -321,8 +315,9 @@ export function Setup({
       setStep("model");
       return;
     }
-    if (routingMode === "tasks" && effectiveRoutingTasks.length === 0) {
-      ui.toast("select at least one task type, or choose Simple", "error");
+    const problem = setupRoutingProblem(routingMode, effectiveRoutingTasks);
+    if (problem) {
+      ui.toast(problem, "error");
       return;
     }
     if (routingMode === "simple") {
@@ -332,16 +327,22 @@ export function Setup({
 
     setBusy(true);
     try {
-      const chainName = uniqueSetupChainName(chainsInfo?.chains, "main");
-      const nextChains = { ...(chainsInfo?.chains || {}), [chainName]: modelChain };
-      const nextDefault = routingMode === "default" ? chainName : chainsInfo?.default || "";
-      await postJSON("/api/chains/set", { chains: nextChains, default: nextDefault });
-      setChainsInfo({ chains: nextChains, default: nextDefault });
+      const plan = setupRoutingPlan(
+        chainsInfo,
+        routingInfo,
+        routingMode,
+        modelChain,
+        effectiveRoutingTasks,
+      );
+      await postJSON("/api/chains/set", plan.chainsBody);
+      setChainsInfo({ chains: plan.chainsBody.chains, default: plan.chainsBody.default });
 
-      if (routingMode === "tasks") {
-        const nextRouting = mergeSetupTaskRouting(routingInfo?.chains, effectiveRoutingTasks, `@${chainName}`);
-        await postJSON("/api/routing/set", { chains: nextRouting });
-        setRoutingInfo({ task_types: routingInfo?.task_types ?? null, chains: nextRouting });
+      if (plan.routingBody) {
+        await postJSON("/api/routing/set", plan.routingBody);
+        setRoutingInfo({
+          task_types: routingInfo?.task_types ?? null,
+          chains: plan.routingBody.chains,
+        });
       }
 
       setStep("telegram");
@@ -355,18 +356,14 @@ export function Setup({
   const [pwVal, setPwVal] = useState("");
   const [pwVal2, setPwVal2] = useState("");
   async function applyPassword() {
-    const pw = pwVal.trim();
-    if (!pw) {
-      ui.toast("type a password first (or Skip)", "error");
-      return;
-    }
-    if (pw !== pwVal2.trim()) {
-      ui.toast("passwords don't match", "error");
+    const problem = setupPasswordProblem(pwVal, pwVal2);
+    if (problem) {
+      ui.toast(problem, "error");
       return;
     }
     setBusy(true);
     try {
-      await postJSON("/api/config/set", { name: "AGEZT_WEB_PASSWORD", value: pw });
+      await postJSON("/api/config/set", setupPasswordConfigBody(pwVal.trim()));
       setPwVal("");
       setPwVal2("");
       setStep("provider");
@@ -398,14 +395,16 @@ export function Setup({
       setStep("done");
       return;
     }
-    if (!token || !chat) {
-      ui.toast("Telegram bot token and chat id are both required", "error");
+    const problem = setupTelegramProblem(telegramToken, telegramChatID);
+    if (problem) {
+      ui.toast(problem, "error");
       return;
     }
     setBusy(true);
     try {
-      await postJSON("/api/channel/account/set", { kind: "telegram", label: "", name: "AGEZT_TELEGRAM_TOKEN", value: token });
-      await postJSON("/api/channel/account/set", { kind: "telegram", label: "", name: "AGEZT_TELEGRAM_CHAT_ID", value: chat });
+      for (const body of setupTelegramAccountBodies(token, chat)) {
+        await postJSON("/api/channel/account/set", body);
+      }
       setTelegramToken("");
       setTelegramChatID("");
       setStep("done");
@@ -417,9 +416,8 @@ export function Setup({
   }
 
   function goBack() {
-    const at = STEP_ORDER.indexOf(step);
-    if (at <= 0) return;
-    setStep(STEP_ORDER[at - 1]);
+    const prev = setupPreviousStep(step);
+    if (prev) setStep(prev);
   }
 
   function finishSetup() {
@@ -839,12 +837,12 @@ export function Setup({
 }
 
 function Stepper({ step }: { step: Step }) {
-  const at = STEP_ORDER.indexOf(step);
+  const at = SETUP_STEP_ORDER.indexOf(step);
   return (
     <ol className="mt-4 grid gap-2 text-xs sm:grid-cols-5 lg:flex lg:flex-col">
       {SETUP_STEPS.map((s, i) => {
         const Icon = s.icon;
-        const done = STEP_ORDER.indexOf(s.id) < at;
+        const done = SETUP_STEP_ORDER.indexOf(s.id) < at;
         const cur = s.id === step;
         return (
           <li

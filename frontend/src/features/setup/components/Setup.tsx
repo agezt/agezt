@@ -1,12 +1,6 @@
 // Setup.tsx — re-exports the page + types from this package's
-
-// helpers + sub-components. Day 23 god file split carved the original
-
-// 1000+ satır file into types.ts + page.tsx + this re-export; the public
-
-// surface is preserved so consumers (features/setup/index.ts, nav.tsx)
-
-// don't change.
+// helpers + sub-components. The rules and view types live in `@/lib/setup`
+// (V2-3h); this barrel keeps every consumer's import path unchanged.
 
 export {
   Setup,
@@ -25,4 +19,4 @@ export {
   type SetupFallbackCandidate,
   type SetupModel,
   type SetupProvider,
-} from "../lib/setup";
+} from "@/lib/setup";

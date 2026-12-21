@@ -15,32 +15,35 @@
 // drifted so far that six of its nine members were fields the daemon never
 // sends, which left the Restore button permanently disabled.
 import { useEffect, useMemo, useState } from "react";
-import { Archive, ArrowDownToLine, Filter, RotateCcw, ShieldCheck } from "lucide-react";
+import { Archive, ArrowDownToLine, Filter } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getJSON, postJSON } from "@/app/api";
 import { useUI } from "@/components/ui/feedback";
-import { cn, fmtAgo, fmtTime } from "@/app/utils/utils";
-import type { RollbackCheckpointsResponse } from "@/app/api/types.generated";
+import { fmtAgo, fmtTime } from "@/app/utils/utils";
+import { BackupRestoreDialog } from "@/components/v2/admin/backup-dialogs";
+import {
+  BACKUP_ALREADY_RESTORED_TITLE,
+  BACKUP_ALL_KINDS,
+  BACKUP_DESCRIPTION,
+  BACKUP_KIND_LABEL,
+  BACKUP_LOADING,
+  BACKUP_REFRESHING_LABEL,
+  BACKUP_REFRESH_LABEL,
+  BACKUP_RESTORED_BADGE,
+  BACKUP_RUN_FILTER_LABEL,
+  BACKUP_RUN_FILTER_PLACEHOLDER,
+  backupAlreadyApplied,
+  backupFilter,
+  backupKinds,
+  backupRestoredPath,
+  backupRestoredToast,
+  backupRunQuery,
+  backupSubjectLabel,
+  type BackupCheckpoint,
+} from "@/lib/backup";
 
 // The daemon's checkpoint row, as the generated catalogue renders it.
-type Checkpoint = RollbackCheckpointsResponse["checkpoints"][number];
-
-/** The file a checkpoint restores, when the checkpoint is a file snapshot. */
-function restoredPath(cp: Checkpoint): string | null {
-  const before = cp.before as { abs_path?: unknown } | undefined;
-  const path = before?.abs_path;
-  return typeof path === "string" && path !== "" ? path : null;
-}
-
-/** The name of what the checkpoint rolls back. */
-function subjectLabel(cp: Checkpoint): string {
-  return cp.subject_name || cp.subject_id || cp.action || "—";
-}
-
-/** A checkpoint is already applied when the daemon says so — and it refuses it then. */
-function alreadyApplied(cp: Checkpoint): boolean {
-  return typeof cp.applied_ms === "number" && cp.applied_ms > 0;
-}
+type Checkpoint = BackupCheckpoint;
 
 export function Backups() {
   const ui = useUI();
@@ -56,11 +59,7 @@ export function Backups() {
     setLoading(true);
     setError(null);
     try {
-      const runId = runFilter.trim();
-      const r = await getJSON(
-        "/api/rollback/checkpoints",
-        runId ? { run_id: runId } : undefined,
-      );
+      const r = await getJSON("/api/rollback/checkpoints", backupRunQuery(runFilter));
       setCheckpoints(r.checkpoints || []);
     } catch (e) {
       setError((e as Error).message);
@@ -74,27 +73,18 @@ export function Backups() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const kinds = useMemo(() => {
-    const counts = new Map<string, number>();
-    checkpoints.forEach((c) => {
-      if (!c.kind) return;
-      counts.set(c.kind, (counts.get(c.kind) || 0) + 1);
-    });
-    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
-  }, [checkpoints]);
+  const kinds = useMemo(() => backupKinds(checkpoints), [checkpoints]);
 
-  const filtered = useMemo(() => {
-    return checkpoints.filter((c) => {
-      if (kindFilter !== "all" && c.kind !== kindFilter) return false;
-      return true;
-    });
-  }, [checkpoints, kindFilter]);
+  const filtered = useMemo(
+    () => backupFilter(checkpoints, kindFilter),
+    [checkpoints, kindFilter],
+  );
 
   async function apply(cp: Checkpoint) {
     setApplying(true);
     try {
       await postJSON("/api/rollback/apply", { id: cp.id });
-      ui.toast(`Restored checkpoint ${cp.id}`, "success");
+      ui.toast(backupRestoredToast(cp.id), "success");
       setPending(null);
       refresh();
     } catch (e) {
@@ -114,32 +104,29 @@ export function Backups() {
             Admin
           </span>
         </div>
-        <p className="mt-1 text-sm text-muted">
-          Rollback checkpoints the daemon keeps before mutating files. Pick a checkpoint and
-          restore the workspace to that point in time.
-        </p>
+        <p className="mt-1 text-sm text-muted">{BACKUP_DESCRIPTION}</p>
 
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <label className="flex flex-1 min-w-[180px] flex-col gap-1 text-xs font-medium text-muted">
             <span className="inline-flex items-center gap-1">
-              <Filter className="size-3" /> Run ID
+              <Filter className="size-3" /> {BACKUP_RUN_FILTER_LABEL}
             </span>
             <input
               type="text"
               value={runFilter}
               onChange={(e) => setRunFilter(e.target.value)}
-              placeholder="filter by run correlation id"
+              placeholder={BACKUP_RUN_FILTER_PLACEHOLDER}
               className="w-full rounded-md border border-border bg-bg px-2 py-1.5 text-sm text-fg focus:border-accent focus:outline-none"
             />
           </label>
           <label className="flex flex-col gap-1 text-xs font-medium text-muted">
-            <span>Kind</span>
+            <span>{BACKUP_KIND_LABEL}</span>
             <select
               value={kindFilter}
               onChange={(e) => setKindFilter(e.target.value)}
               className="rounded-md border border-border bg-bg px-2 py-1.5 text-sm text-fg focus:border-accent focus:outline-none"
             >
-              <option value="all">All kinds</option>
+              <option value="all">{BACKUP_ALL_KINDS}</option>
               {kinds.map(([k]) => (
                 <option key={k} value={k}>
                   {k}
@@ -148,7 +135,7 @@ export function Backups() {
             </select>
           </label>
           <Button onClick={refresh} disabled={loading}>
-            {loading ? "Refreshing…" : "Refresh"}
+            {loading ? BACKUP_REFRESHING_LABEL : BACKUP_REFRESH_LABEL}
           </Button>
         </div>
       </header>
@@ -176,7 +163,7 @@ export function Backups() {
             {loading && checkpoints.length === 0 ? (
               <tr>
                 <td colSpan={8} className="px-3 py-6 text-center text-sm text-muted">
-                  Loading checkpoints…
+                  {BACKUP_LOADING}
                 </td>
               </tr>
             ) : filtered.length === 0 ? (
@@ -203,15 +190,15 @@ export function Backups() {
                     </span>
                   </td>
                   <td className="px-3 py-2 text-xs text-fg/90">
-                    <div>{subjectLabel(cp)}</div>
-                    {restoredPath(cp) && (
-                      <div className="text-[10px] text-muted">{restoredPath(cp)}</div>
+                    <div>{backupSubjectLabel(cp)}</div>
+                    {backupRestoredPath(cp) && (
+                      <div className="text-[10px] text-muted">{backupRestoredPath(cp)}</div>
                     )}
                   </td>
                   <td className="px-3 py-2 text-xs text-fg/80">
-                    {alreadyApplied(cp) ? (
+                    {backupAlreadyApplied(cp) ? (
                       <span className="text-[10px] uppercase tracking-wide text-muted">
-                        restored
+                        {BACKUP_RESTORED_BADGE}
                       </span>
                     ) : (
                       (cp.before_status || "—")
@@ -221,10 +208,10 @@ export function Backups() {
                     <Button
                       variant="ghost"
                       onClick={() => setPending(cp)}
-                      disabled={alreadyApplied(cp)}
+                      disabled={backupAlreadyApplied(cp)}
                       title={
-                        alreadyApplied(cp)
-                          ? "This checkpoint has already been restored."
+                        backupAlreadyApplied(cp)
+                          ? BACKUP_ALREADY_RESTORED_TITLE
                           : undefined
                       }
                     >
@@ -240,7 +227,7 @@ export function Backups() {
       </main>
 
       {pending && (
-        <Confirm
+        <BackupRestoreDialog
           cp={pending}
           busy={applying}
           onCancel={() => setPending(null)}
@@ -251,55 +238,3 @@ export function Backups() {
   );
 }
 
-function Confirm({
-  cp,
-  busy,
-  onCancel,
-  onConfirm,
-}: {
-  cp: Checkpoint;
-  busy: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div
-        className={cn(
-          "w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-e2",
-        )}
-      >
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="size-5 text-warning" />
-          <h3 className="text-base font-semibold text-fg">Restore checkpoint?</h3>
-        </div>
-        <p className="mt-2 text-sm text-muted">
-          {restoredPath(cp) ? (
-            <>
-              The file{" "}
-              <code className="rounded bg-bg px-1 py-0.5 text-xs">{restoredPath(cp)}</code> will be
-              restored to its state at{" "}
-              <span className="font-medium text-fg">{fmtTime(cp.created_ms)}</span>.
-            </>
-          ) : (
-            <>
-              <code className="rounded bg-bg px-1 py-0.5 text-xs">{cp.id}</code> will be restored to
-              its state at{" "}
-              <span className="font-medium text-fg">{fmtTime(cp.created_ms)}</span>.
-            </>
-          )}{" "}
-          This action can't be undone from this screen.
-        </p>
-        <div className="mt-4 flex items-center justify-end gap-2">
-          <Button variant="ghost" onClick={onCancel} disabled={busy}>
-            Cancel
-          </Button>
-          <Button onClick={onConfirm} disabled={busy}>
-            <RotateCcw className="size-3.5" />
-            {busy ? "Restoring…" : "Restore"}
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-}

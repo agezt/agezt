@@ -272,6 +272,9 @@ describe("Setup wizard", () => {
     );
     expect(postJSON.mock.calls.some(([path]) => path === "/api/provider/keys/add")).toBe(false);
     await waitFor(() => expect(screen.getByRole("button", { name: "Use model MiniMax-M2" })).toBeTruthy());
+    // The stored-credential path returns before the key checks — it never falls
+    // through to the paste-a-key guard.
+    expect(screen.queryByText("paste the API key first")).toBeNull();
   });
 
   it("finishes keyless/local providers without saying an API key was saved", async () => {
