@@ -87,7 +87,7 @@ export function ApiKeyField({
     return (
       <div className={cn("space-y-1", className)}>
         <FieldHeader env={env} isSet={isSet} fingerprint={fingerprint} link={link} />
-        <div className="flex items-center gap-1.5 rounded-md border border-dashed border-border bg-card/50 px-2.5 py-1.5 text-xs text-muted">
+        <div className="flex items-center gap-1.5 rounded-md border border-dashed border-line-default bg-surface-raised/50 px-2.5 py-1.5 text-xs text-ink-muted">
           <Lock className="size-3" />
           Set from the environment.
         </div>
@@ -120,7 +120,7 @@ export function ApiKeyField({
             disabled={disabled}
             aria-label={reveal ? "Hide key" : "Reveal key"}
             title={reveal ? "Hide key" : "Reveal key"}
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted transition-colors hover:text-foreground disabled:opacity-50"
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 text-ink-muted transition-colors hover:text-ink-primary disabled:opacity-50"
           >
             {reveal ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
           </button>
@@ -151,11 +151,11 @@ function FieldHeader({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-xs">
-      <KeyRound className="size-3 text-muted" />
-      <span className="font-mono text-foreground/80">{env}</span>
-      {fingerprint && <span className="font-mono text-muted">{fingerprint}</span>}
+      <KeyRound className="size-3 text-ink-muted" />
+      <span className="font-mono text-ink-primary/80">{env}</span>
+      {fingerprint && <span className="font-mono text-ink-muted">{fingerprint}</span>}
       {isSet && (
-        <span className="inline-flex items-center gap-0.5 text-xs text-good">
+        <span className="inline-flex items-center gap-0.5 text-xs text-status-good">
           <Check className="size-3" /> set
         </span>
       )}

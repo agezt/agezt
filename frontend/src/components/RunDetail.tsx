@@ -205,9 +205,9 @@ function CopyRemoteArtifactCommand({ artifact }: { artifact: RemoteArtifact }) {
     <button
       onClick={copy}
       title={copied ? "Copied" : "Copy artifact-get command"}
-      className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-border text-muted transition-colors hover:border-accent hover:text-foreground"
+      className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-line-default text-ink-muted transition-colors hover:border-accent hover:text-ink-primary"
     >
-      <Copy className={cn("size-3.5", copied && "text-good")} />
+      <Copy className={cn("size-3.5", copied && "text-status-good")} />
     </button>
   );
 }
@@ -218,7 +218,7 @@ function RemoteArtifactsPanel({ arc }: { arc: AgentEvent[] }) {
   const visible = artifacts.slice(0, 12);
   return (
     <div>
-      <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-normal text-muted">
+      <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-normal text-ink-muted">
         <Download className="size-3.5 text-accent" />
         Remote artifacts ({artifacts.length})
       </div>
@@ -227,13 +227,13 @@ function RemoteArtifactsPanel({ arc }: { arc: AgentEvent[] }) {
           const label = a.name || a.id;
           const ref = a.ref.length > 12 ? a.ref.slice(0, 12) : a.ref;
           return (
-            <li key={`${a.peer}:${a.remoteCorrelation}:${a.id}`} className="rounded-md border border-border bg-panel px-2 py-1.5 text-xs">
+            <li key={`${a.peer}:${a.remoteCorrelation}:${a.id}`} className="rounded-md border border-line-default bg-surface-sunken px-2 py-1.5 text-xs">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="min-w-0 flex-1 truncate font-medium text-foreground">{label}</span>
+                <span className="min-w-0 flex-1 truncate font-medium text-ink-primary">{label}</span>
                 <Badge tone="accent">{a.peer || "peer"}</Badge>
                 <CopyRemoteArtifactCommand artifact={a} />
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted">
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-muted">
                 <span>{a.kind || "artifact"}</span>
                 <span>{artifactSize(a.size)}</span>
                 {a.mime && <span>{a.mime}</span>}
@@ -245,7 +245,7 @@ function RemoteArtifactsPanel({ arc }: { arc: AgentEvent[] }) {
         })}
       </ul>
       {artifacts.length > visible.length && (
-        <div className="mt-1 text-xs text-muted">{artifacts.length - visible.length} more remote artifact(s)</div>
+        <div className="mt-1 text-xs text-ink-muted">{artifacts.length - visible.length} more remote artifact(s)</div>
       )}
     </div>
   );
@@ -368,20 +368,20 @@ function RunPhaseTimeline({ arc }: { arc: AgentEvent[] }) {
   if (!steps.length) return null;
   const latest = steps[steps.length - 1];
   return (
-    <div className="rounded-lg border border-border bg-panel/50 p-2.5">
+    <div className="rounded-lg border border-line-default bg-surface-sunken/50 p-2.5">
       <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-        <span className="font-semibold uppercase tracking-normal text-muted">phase timeline</span>
+        <span className="font-semibold uppercase tracking-normal text-ink-muted">phase timeline</span>
         <Badge tone={latest.phase === "failed" ? "bad" : latest.phase === "completed" ? "good" : "accent"}>
           {latest.phase}
         </Badge>
-        {latest.detail && <span className="truncate text-muted">{latest.detail}</span>}
+        {latest.detail && <span className="truncate text-ink-muted">{latest.detail}</span>}
       </div>
       <ol className="space-y-1">
         {steps.slice(-8).map((s) => (
           <li key={s.key} className="flex items-start gap-2 text-xs">
-            <span className="w-16 shrink-0 font-mono text-xs text-muted">{fmtTime(s.ts)}</span>
-            <span className="w-24 shrink-0 text-foreground/85">{s.phase}</span>
-            <span className="min-w-0 flex-1 truncate text-muted">{s.detail || s.kind}</span>
+            <span className="w-16 shrink-0 font-mono text-xs text-ink-muted">{fmtTime(s.ts)}</span>
+            <span className="w-24 shrink-0 text-ink-primary/85">{s.phase}</span>
+            <span className="min-w-0 flex-1 truncate text-ink-muted">{s.detail || s.kind}</span>
           </li>
         ))}
       </ol>
@@ -404,12 +404,12 @@ export function ToolCallRow({ c }: { c: ToolCall }) {
       >
         {hasDetail ? (
           open ? (
-            <ChevronDown className="size-3.5 shrink-0 text-muted" />
+            <ChevronDown className="size-3.5 shrink-0 text-ink-muted" />
           ) : (
-            <ChevronRight className="size-3.5 shrink-0 text-muted" />
+            <ChevronRight className="size-3.5 shrink-0 text-ink-muted" />
           )
         ) : (
-          <Wrench className="size-3.5 shrink-0 text-muted" />
+          <Wrench className="size-3.5 shrink-0 text-ink-muted" />
         )}
         <span className="font-medium">{c.tool || "tool"}</span>
         {c.capability && <Badge tone="accent">{c.capability}</Badge>}
@@ -425,13 +425,13 @@ export function ToolCallRow({ c }: { c: ToolCall }) {
           </Badge>
         )}
         {c.error && <Badge tone="bad">error</Badge>}
-        {!open && c.output && <span className="truncate text-muted">{clip(c.output, 100)}</span>}
+        {!open && c.output && <span className="truncate text-ink-muted">{clip(c.output, 100)}</span>}
       </button>
       {open && hasDetail && (
-        <div className="mt-1 ml-5 rounded-md border border-border bg-panel/60">
+        <div className="mt-1 ml-5 rounded-md border border-line-default bg-surface-sunken/60">
           {c.input && (
             <div>
-              <div className="px-2.5 pt-1.5 text-xs font-semibold uppercase tracking-normal text-muted">
+              <div className="px-2.5 pt-1.5 text-xs font-semibold uppercase tracking-normal text-ink-muted">
                 Arguments
               </div>
               <ToolOutput text={c.input} />
@@ -439,7 +439,7 @@ export function ToolCallRow({ c }: { c: ToolCall }) {
           )}
           {c.output && (
             <div>
-              <div className="px-2.5 pt-1.5 text-xs font-semibold uppercase tracking-normal text-muted">
+              <div className="px-2.5 pt-1.5 text-xs font-semibold uppercase tracking-normal text-ink-muted">
                 {c.error ? "Error" : "Result"}
               </div>
               <ToolOutput text={c.output} />
@@ -501,7 +501,7 @@ export function RunDetailCards({
       />
 
       <div>
-        <div className="mb-1 text-xs font-semibold uppercase tracking-normal text-muted">
+        <div className="mb-1 text-xs font-semibold uppercase tracking-normal text-ink-muted">
           Tool calls ({d.toolCalls.length})
         </div>
         {d.toolCalls.length ? (
@@ -519,10 +519,10 @@ export function RunDetailCards({
 
       {d.answer && (
         <div>
-          <div className="mb-1 text-xs font-semibold uppercase tracking-normal text-muted">
+          <div className="mb-1 text-xs font-semibold uppercase tracking-normal text-ink-muted">
             {status === "failed" ? "Error" : "Final answer"}
           </div>
-          <p className="whitespace-pre-wrap break-words rounded-md border border-border bg-panel p-2 text-xs">
+          <p className="whitespace-pre-wrap break-words rounded-md border border-line-default bg-surface-sunken p-2 text-xs">
             {clip(d.answer, 600)}
           </p>
         </div>
@@ -598,7 +598,7 @@ export function SteerControls({ correlationId, arc }: { correlationId: string; a
       <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-normal text-accent">
         <Navigation className="size-3.5" /> Steer this run
         {paused && (
-          <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-bad/15 px-2 py-0.5 text-xs font-medium text-bad">
+          <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-status-bad/15 px-2 py-0.5 text-xs font-medium text-status-bad">
             <Pause className="size-3" /> paused
           </span>
         )}
@@ -608,7 +608,7 @@ export function SteerControls({ correlationId, arc }: { correlationId: string; a
           <button
             onClick={() => act("/api/run/resume")}
             disabled={busy}
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-good px-2 text-xs text-good transition-colors hover:bg-good hover:text-white disabled:opacity-50"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-status-good px-2 text-xs text-status-good transition-colors hover:bg-status-good hover:text-white disabled:opacity-50"
           >
             <Play className="size-3.5" /> Resume
           </button>
@@ -616,7 +616,7 @@ export function SteerControls({ correlationId, arc }: { correlationId: string; a
           <button
             onClick={() => act("/api/run/pause")}
             disabled={busy}
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2 text-xs transition-colors hover:border-accent disabled:opacity-50"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-line-default px-2 text-xs transition-colors hover:border-accent disabled:opacity-50"
           >
             <Pause className="size-3.5" /> Pause
           </button>
@@ -624,7 +624,7 @@ export function SteerControls({ correlationId, arc }: { correlationId: string; a
         <button
           onClick={() => act("/api/run/step")}
           disabled={busy}
-          className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2 text-xs transition-colors hover:border-accent disabled:opacity-50"
+          className="inline-flex h-7 items-center gap-1 rounded-md border border-line-default px-2 text-xs transition-colors hover:border-accent disabled:opacity-50"
           title="Run exactly one more iteration, then pause"
         >
           <StepForward className="size-3.5" /> Step
@@ -637,8 +637,8 @@ export function SteerControls({ correlationId, arc }: { correlationId: string; a
           className={cn(
             "ml-auto inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors disabled:opacity-50",
             confirmingCancel
-              ? "border-bad bg-bad text-white"
-              : "border-bad/60 text-bad hover:bg-bad hover:text-white",
+              ? "border-status-bad bg-status-bad text-white"
+              : "border-status-bad/60 text-status-bad hover:bg-status-bad hover:text-white",
           )}
         >
           <OctagonX className="size-3.5" /> {confirmingCancel ? "Confirm cancel" : "Cancel"}
@@ -651,7 +651,7 @@ export function SteerControls({ correlationId, arc }: { correlationId: string; a
           onKeyDown={(e) => e.key === "Enter" && send()}
           placeholder="Inject a directive — e.g. focus on the database schema"
           disabled={busy}
-          className="h-7 flex-1 rounded-md border border-border bg-panel px-2 text-xs outline-none focus:border-accent disabled:opacity-50"
+          className="h-7 flex-1 rounded-md border border-line-default bg-surface-sunken px-2 text-xs outline-none focus:border-accent disabled:opacity-50"
         />
         <button
           onClick={send}
@@ -664,7 +664,7 @@ export function SteerControls({ correlationId, arc }: { correlationId: string; a
           <Send className="size-3.5" /> Send
         </button>
       </div>
-      {err && <div className="mt-1.5 text-xs text-bad">{err}</div>}
+      {err && <div className="mt-1.5 text-xs text-status-bad">{err}</div>}
     </div>
   );
 }
@@ -745,19 +745,19 @@ export function RunRollbackDrawer({ correlationId }: { correlationId: string }) 
 
   const unapplied = checkpoints.filter((c) => !c.applied_ms).length;
   return (
-    <div className="rounded-lg border border-border bg-panel/40">
+    <div className="rounded-lg border border-line-default bg-surface-sunken/40">
       <button
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center gap-2 px-2.5 py-2 text-left text-xs"
       >
-        {open ? <ChevronDown className="size-3.5 text-muted" /> : <ChevronRight className="size-3.5 text-muted" />}
+        {open ? <ChevronDown className="size-3.5 text-ink-muted" /> : <ChevronRight className="size-3.5 text-ink-muted" />}
         <RotateCcw className="size-3.5 text-accent" />
-        <span className="font-semibold uppercase tracking-normal text-muted">rollback</span>
+        <span className="font-semibold uppercase tracking-normal text-ink-muted">rollback</span>
         <Badge tone={unapplied ? "accent" : "neutral"}>{unapplied}</Badge>
-        {loading && <span className="text-muted">loading...</span>}
+        {loading && <span className="text-ink-muted">loading...</span>}
       </button>
       {open && (
-        <div className="border-t border-border/60 px-2.5 py-2">
+        <div className="border-t border-line-default/60 px-2.5 py-2">
           {err ? (
             <ErrorText>{err}</ErrorText>
           ) : checkpoints.length === 0 ? (
@@ -768,9 +768,9 @@ export function RunRollbackDrawer({ correlationId }: { correlationId: string }) 
                 const auditReason = rollbackAuditReason(cp);
                 const applied = !!cp.applied_ms;
                 return (
-                  <li key={cp.id} className="rounded-md border border-border bg-card px-2.5 py-2 text-xs">
+                  <li key={cp.id} className="rounded-md border border-line-default bg-surface-raised px-2.5 py-2 text-xs">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <History className="size-3.5 text-muted" />
+                      <History className="size-3.5 text-ink-muted" />
                       <span className="min-w-0 flex-1 truncate font-medium">{rollbackSubject(cp)}</span>
                       <Badge tone={cp.kind === "file.snapshot" ? "good" : "accent"}>{cp.kind}</Badge>
                       {auditReason && (
@@ -786,17 +786,17 @@ export function RunRollbackDrawer({ correlationId }: { correlationId: string }) 
                         </Badge>
                       )}
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted">
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-muted">
                       <span>{cp.action || "checkpoint"}</span>
                       <span>{rollbackRestoreText(cp)}</span>
                       <span>{fmtTime(cp.created_ms)}</span>
-                      {auditReason && <span className="text-warn">{auditReason}</span>}
+                      {auditReason && <span className="text-status-warn">{auditReason}</span>}
                     </div>
                     <div className="mt-2 flex justify-end">
                       <button
                         onClick={() => void apply(cp)}
                         disabled={applied || !!auditReason || busyID === cp.id}
-                        className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2 text-xs transition-colors hover:border-accent disabled:opacity-50"
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-line-default px-2 text-xs transition-colors hover:border-accent disabled:opacity-50"
                       >
                         <RotateCcw className={cn("size-3.5", busyID === cp.id && "animate-spin")} />
                         Apply
@@ -862,7 +862,7 @@ export function RunDetailLoader({
       <RunDetailCards arc={arc} status={status} durationMs={durationMs} />
       <button
         onClick={() => setRawOpen((v) => !v)}
-        className="mt-2 flex items-center gap-1 text-xs text-muted hover:text-foreground"
+        className="mt-2 flex items-center gap-1 text-xs text-ink-muted hover:text-ink-primary"
       >
         {rawOpen ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
         raw events ({arc.length})
@@ -874,10 +874,10 @@ export function RunDetailLoader({
               .sort((a, b) => num(a.seq) - num(b.seq))
               .map((e, i) => (
                 <li key={e.id || i} className="flex gap-2">
-                  <span className="text-muted">{fmtTime(e.ts_unix_ms)}</span>
+                  <span className="text-ink-muted">{fmtTime(e.ts_unix_ms)}</span>
                   <span className="text-accent">{e.kind}</span>
                   {isIncidentFamilyEvent(e) && <IncidentBadges item={incidentBadgeItem(e)} mono />}
-                  <span className="truncate text-muted">
+                  <span className="truncate text-ink-muted">
                     {incidentEventSummary(e) || e.subject}
                   </span>
                 </li>

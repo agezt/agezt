@@ -106,7 +106,7 @@ export function SuggestionsBar({
       role="group"
       aria-label="Suggested next prompts"
     >
-      <span className="shrink-0 text-xs text-muted-foreground">
+      <span className="shrink-0 text-xs text-ink-muted">
         Next:
       </span>
       {suggestions.map((s) => {
@@ -138,7 +138,7 @@ export function SuggestionsBar({
       {/* Dismiss all */}
       <button
         onClick={() => setDismissed(true)}
-        className="shrink-0 rounded-full px-1.5 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+        className="shrink-0 rounded-full px-1.5 py-1 text-xs text-ink-muted hover:text-ink-primary transition-colors"
         title="Dismiss suggestions"
       >
         ✕

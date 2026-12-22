@@ -45,13 +45,13 @@ export function AgentAvatar({
     >
       {initials(name, slug)}
       {running && (
-        <span className="work-pulse absolute -right-0.5 -top-0.5 size-2 rounded-full bg-good ring-2 ring-card" />
+        <span className="work-pulse absolute -right-0.5 -top-0.5 size-2 rounded-full bg-status-good ring-2 ring-surface-raised" />
       )}
       {sleeping && (
-        <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-muted ring-2 ring-card" />
+        <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-ink-muted ring-2 ring-surface-raised" />
       )}
       {paused && (
-        <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-warn ring-2 ring-card" />
+        <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-status-warn ring-2 ring-surface-raised" />
       )}
     </span>
   );

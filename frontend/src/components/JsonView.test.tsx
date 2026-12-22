@@ -40,7 +40,7 @@ describe("Muted / ErrorText", () => {
         <ErrorText>boom</ErrorText>
       </>,
     );
-    expect(screen.getByText("quiet").className).toContain("text-muted");
-    expect(screen.getByText("boom").className).toContain("text-bad");
+    expect(screen.getByText("quiet").className).toContain("text-ink-muted");
+    expect(screen.getByText("boom").className).toContain("text-status-bad");
   });
 });

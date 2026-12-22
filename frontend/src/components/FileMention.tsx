@@ -22,7 +22,7 @@ export function FileMention({ path }: { path: string }) {
     // Unsafe paths render as inert, dimmed text — the parser already filtered
     // them but defence in depth: the chat input must never be an attack path.
     return (
-      <span className="cursor-not-allowed font-mono text-xs text-muted line-through" title={`unsafe path: ${path}`}>
+      <span className="cursor-not-allowed font-mono text-xs text-ink-muted line-through" title={`unsafe path: ${path}`}>
         {path}
       </span>
     );
@@ -35,7 +35,7 @@ export function FileMention({ path }: { path: string }) {
           e.stopPropagation();
           setOpen(true);
         }}
-        className="inline-flex items-center gap-1 rounded border border-border bg-panel/60 px-1.5 py-0.5 font-mono text-xs text-accent transition-colors hover:border-accent hover:text-foreground"
+        className="inline-flex items-center gap-1 rounded border border-line-default bg-surface-sunken/60 px-1.5 py-0.5 font-mono text-xs text-accent transition-colors hover:border-accent hover:text-ink-primary"
         title={`Open ${path} in the file viewer`}
       >
         <FileText className="size-3" /> {leaf}
@@ -127,54 +127,54 @@ export function FileDetail({ path, onClose }: { path: string; onClose: () => voi
     >
       <DialogContent size="lg" hideClose className="max-h-[85vh] w-full max-w-3xl">
         <DialogTitle className="sr-only">File detail</DialogTitle>
-      <div className="flex items-center gap-2 border-b border-border px-4 py-2">
+      <div className="flex items-center gap-2 border-b border-line-default px-4 py-2">
         <Badge tone="accent">file</Badge>
         <span className="min-w-0 flex-1 truncate font-mono text-xs" title={path}>
           {path}
         </span>
         <button
           onClick={openInFileManager}
-          className="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5 text-xs text-muted hover:text-foreground"
+          className="inline-flex items-center gap-1 rounded border border-line-default px-2 py-0.5 text-xs text-ink-muted hover:text-ink-primary"
           title="Open in the File Manager workspace"
         >
           file manager
         </button>
         <button
           onClick={download}
-          className="text-muted hover:text-accent"
+          className="text-ink-muted hover:text-accent"
           title="Download"
           aria-label="Download file"
         >
           <Download className="size-4" />
         </button>
-        <button onClick={onClose} className="text-muted hover:text-foreground" aria-label="Close detail">
+        <button onClick={onClose} className="text-ink-muted hover:text-ink-primary" aria-label="Close detail">
           <X className="size-4" />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto bg-panel/40 p-3">
+      <div className="min-h-0 flex-1 overflow-auto bg-surface-sunken/40 p-3">
         {loading && (
-          <p className="flex items-center justify-center gap-2 py-6 text-xs text-muted">
+          <p className="flex items-center justify-center gap-2 py-6 text-xs text-ink-muted">
             <Loader2 className="size-3.5 animate-spin" /> loading {leaf}…
           </p>
         )}
         {!loading && err === "not_found" && (
-          <p className="py-6 text-center text-xs text-muted">
+          <p className="py-6 text-center text-xs text-ink-muted">
             <span className="block">
               The file API isn't responding yet (route lands in a later release).
             </span>
             <button
               onClick={openInFileManager}
-              className="mt-2 inline-flex items-center gap-1 rounded border border-border px-2 py-0.5 text-xs text-accent hover:border-accent"
+              className="mt-2 inline-flex items-center gap-1 rounded border border-line-default px-2 py-0.5 text-xs text-accent hover:border-accent"
             >
               open the File Manager
             </button>
           </p>
         )}
         {!loading && err && err !== "not_found" && (
-          <p className="py-6 text-center text-xs text-muted">{err}</p>
+          <p className="py-6 text-center text-xs text-ink-muted">{err}</p>
         )}
         {!loading && !err && tooLarge && (
-          <p className="py-6 text-center text-xs text-muted">
+          <p className="py-6 text-center text-xs text-ink-muted">
             File is too large to preview inline — use Download.
           </p>
         )}

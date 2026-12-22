@@ -40,15 +40,15 @@ export function AlertBell() {
       title={has ? `${crit} critical · ${warn} warning — view Alerts` : "Alerts"}
       className={cn(
         "relative inline-flex size-8 items-center justify-center rounded-md border transition-colors",
-        has ? "border-border text-foreground hover:border-accent" : "border-border text-muted hover:text-foreground",
+        has ? "border-line-default text-ink-primary hover:border-accent" : "border-line-default text-ink-muted hover:text-ink-primary",
       )}
     >
-      <Bell className={cn("size-4", has && crit > 0 && "animate-pulse text-bad", has && crit === 0 && "text-warn")} />
+      <Bell className={cn("size-4", has && crit > 0 && "animate-pulse text-status-bad", has && crit === 0 && "text-status-warn")} />
       {has && (
         <span
           className={cn(
             "absolute -right-1.5 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full px-1 text-xs font-semibold text-white tabular-nums",
-            crit > 0 ? "bg-bad" : "bg-warn",
+            crit > 0 ? "bg-status-bad" : "bg-status-warn",
           )}
         >
           {total > 99 ? "99+" : total}

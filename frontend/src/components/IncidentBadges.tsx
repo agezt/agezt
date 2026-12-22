@@ -14,7 +14,7 @@ function incidentSourceBadgeClass(
   const weight = mono ? "font-mono" : "font-medium";
   return source === "operator"
     ? `rounded bg-accent/10 px-1.5 py-0.5 text-xs ${weight} text-accent`
-    : `rounded bg-warn/10 px-1.5 py-0.5 text-xs ${weight} text-warn`;
+    : `rounded bg-status-warn/10 px-1.5 py-0.5 text-xs ${weight} text-status-warn`;
 }
 
 export function incidentPhaseBadgeClass(
@@ -26,13 +26,13 @@ export function incidentPhaseBadgeClass(
     case "accent":
       return `rounded bg-accent/10 px-1.5 py-0.5 text-xs ${weight} text-accent`;
     case "warn":
-      return `rounded bg-warn/10 px-1.5 py-0.5 text-xs ${weight} text-warn`;
+      return `rounded bg-status-warn/10 px-1.5 py-0.5 text-xs ${weight} text-status-warn`;
     case "good":
-      return `rounded bg-good/10 px-1.5 py-0.5 text-xs ${weight} text-good`;
+      return `rounded bg-status-good/10 px-1.5 py-0.5 text-xs ${weight} text-status-good`;
     case "bad":
-      return `rounded bg-bad/10 px-1.5 py-0.5 text-xs ${weight} text-bad`;
+      return `rounded bg-status-bad/10 px-1.5 py-0.5 text-xs ${weight} text-status-bad`;
     default:
-      return `rounded bg-panel px-1.5 py-0.5 text-xs ${weight} text-muted`;
+      return `rounded bg-surface-sunken px-1.5 py-0.5 text-xs ${weight} text-ink-muted`;
   }
 }
 

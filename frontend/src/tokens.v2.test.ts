@@ -18,10 +18,10 @@
 //   2. EVERY colour token is mapped in `@theme inline`, so it is reachable as
 //      a utility (`bg-surface-overlay`). A token nobody can name is dead
 //      weight in the stylesheet.
-//   3. The V2 primitive layer names NO legacy flat colour. The old tokens
-//      stay (V2 is a strangler), but a NEW component must speak the new
-//      vocabulary — otherwise the scale starts as two vocabularies and stays
-//      two forever.
+//   3. The guarded surfaces name NO legacy flat colour. The old tokens stay
+//      (V2 is a strangler), but a NEW component — and every retained surface
+//      V2-5a retired — must speak the new vocabulary; otherwise the scale
+//      starts as two vocabularies and stays two forever.
 //   4. Every ink/status-on-surface pair clears WCAG AA (4.5:1), and every
 //      MEANINGFUL border clears the 3:1 floor of WCAG 1.4.11.
 //
@@ -43,7 +43,7 @@
 // Color 4 does — by reducing chroma until the colour is in gamut, keeping
 // lightness and hue. Clipping the channels instead produces a different
 // colour, and therefore a different ratio, than the browser paints.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -128,8 +128,31 @@ const LEGACY_COLOURS = [
   "bad",
 ] as const;
 
-/** The utility prefixes a colour can appear under. */
-const PREFIXES = ["bg", "text", "border", "ring", "from", "to", "via", "fill", "stroke", "outline", "decoration", "caret", "shadow"];
+/**
+ * The utility prefixes a colour can appear under.
+ *
+ * `divide-` and `ring-offset-` are here because V2-5a rewrote their instances
+ * (`divide-border/20`, `ring-offset-card`): a rule that cannot see a spelling
+ * cannot hold it. (`ring-offset` must precede `ring` — the alternation stops
+ * at the first match that works.)
+ */
+const PREFIXES = [
+  "bg",
+  "text",
+  "border",
+  "ring-offset",
+  "ring",
+  "divide",
+  "from",
+  "to",
+  "via",
+  "fill",
+  "stroke",
+  "outline",
+  "decoration",
+  "caret",
+  "shadow",
+];
 
 // --- OKLCH -> sRGB, with CSS Color 4 gamut mapping -------------------------
 
@@ -256,6 +279,68 @@ function walkLayer(dir: string): string[] {
     const p = join(dir, entry);
     if (statSync(p).isDirectory()) out.push(...walkLayer(p));
     else if (/\.tsx?$/.test(p) && !p.includes(".test.")) out.push(p);
+  }
+  return out;
+}
+
+/**
+ * The retained surfaces V2-5a moved off the flat vocabulary.
+ *
+ * The V2 layers above are the NEW components; these are the surfaces that
+ * were already there — the inspector, the run detail, the markdown view,
+ * the tone maps, the API-key fields — which still spoke `text-muted`,
+ * `bg-panel`, `border-border`. V2-5a rewrote them (and `lib/tone.ts`) onto
+ * the semantic tokens, and this list is what holds the rewrite: every file
+ * named here is walked by the rule below.
+ *
+ * The list is a CENSUS, not the destination: V2-5b deletes it and widens
+ * the walk to every production source file under src/, so the whole tree —
+ * not a hand-maintained list — is what the rule covers. Until then the
+ * stale tooth below makes a listed file that disappeared (a rename, a
+ * deletion) fail rather than silently widen the gap.
+ */
+const RETIRED_SURFACES = [
+  "components/AccentPicker.tsx",
+  "components/AgentAvatar.tsx",
+  "components/AgentRepair.tsx",
+  "components/AlertBell.tsx",
+  "components/AttachPicker.tsx",
+  "components/BlobArtifact.tsx",
+  "components/ChannelSessions.tsx",
+  "components/ConfigInventory.tsx",
+  "components/ConnectionChip.tsx",
+  "components/ConsoleName.tsx",
+  "components/DataView.tsx",
+  "components/DoctorIncidentTrees.tsx",
+  "components/FileMention.tsx",
+  "components/HelpDrawer.tsx",
+  "components/IncidentBadges.tsx",
+  "components/Inspector.tsx",
+  "components/JsonView.tsx",
+  "components/Markdown.tsx",
+  "components/ModelChip.tsx",
+  "components/MonacoView.tsx",
+  "components/NotifyToggle.tsx",
+  "components/RunDetail.tsx",
+  "components/SuggestionsBar.tsx",
+  "components/WorldGraph.tsx",
+  "components/apikeys/ApiKeyField.tsx",
+  "components/apikeys/ChatGPTSignInCard.tsx",
+  "components/apikeys/KeyListItem.tsx",
+  "components/feedback.tsx",
+  "lib/tone.ts",
+] as const;
+
+/** Every file the vocabulary rule governs, as { file, path } pairs. */
+function walkGuarded(): { file: string; path: string }[] {
+  const out: { file: string; path: string }[] = [];
+  for (const layer of V2_LAYERS) {
+    for (const path of walkLayer(layer)) {
+      out.push({ file: relative(SRC, path).replace(/\\/g, "/"), path });
+    }
+  }
+  for (const file of RETIRED_SURFACES) {
+    out.push({ file, path: join(SRC, file) });
   }
   return out;
 }
@@ -420,20 +505,36 @@ describe("the V2 token scale", () => {
   });
 });
 
-describe("the V2 layers speak only the new vocabulary", () => {
+describe("the guarded surfaces speak only the new vocabulary", () => {
+  it("lists retired surfaces that exist", () => {
+    // The other tooth: a listed file that no longer exists is a rule
+    // guarding the void. A rename must move the entry, not silently drop
+    // coverage.
+    const missing = RETIRED_SURFACES.filter((f) => !existsSync(join(SRC, f)));
+    expect(missing, missing.join("\n")).toEqual([]);
+    expect(new Set(RETIRED_SURFACES).size, "duplicate entry").toBe(RETIRED_SURFACES.length);
+  });
+
+  it("pins the census size", () => {
+    // V2-5a retired exactly these 29 files. A list that shrinks quietly is a
+    // hole nobody sees: every entry removed from it removes a file from the
+    // walk. The number moves when the next slice deletes the list and walks
+    // the whole tree, not one entry at a time.
+    expect(RETIRED_SURFACES.length).toBe(29);
+  });
+
   it("names no legacy flat colour", () => {
     // The old tokens stay — the strangler moves surfaces one at a time. But
-    // a NEW component must not start a third vocabulary: the V2 layers name
-    // no legacy flat colour.
+    // a NEW component must not start a third vocabulary: the V2 layers and
+    // the surfaces V2-5a retired name no legacy flat colour — as a utility
+    // class (`border-border`) or as a CSS variable (`var(--border)` in an
+    // inline style). Both are the same declaration by another route.
     const problems: string[] = [];
     for (const name of LEGACY_COLOURS) {
-      const re = new RegExp(`\\b(${PREFIXES.join("|")})-${name}\\b`);
-      for (const layer of V2_LAYERS) {
-        for (const path of walkLayer(layer)) {
-          const file = relative(layer, path).replace(/\\/g, "/");
-          const src = codeOnly(readFileSync(path, "utf8"));
-          if (re.test(src)) problems.push(`${file}: uses a legacy flat colour (${name})`);
-        }
+      const re = new RegExp(`\\b(${PREFIXES.join("|")})-${name}\\b|var\\(--${name}\\)`);
+      for (const { file, path } of walkGuarded()) {
+        const src = codeOnly(readFileSync(path, "utf8"));
+        if (re.test(src)) problems.push(`${file}: uses a legacy flat colour (${name})`);
       }
     }
     expect(problems, problems.join("\n")).toEqual([]);

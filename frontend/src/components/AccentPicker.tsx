@@ -31,7 +31,7 @@ export function AccentPicker() {
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-44 p-2" aria-label="Accent colour">
-        <div className="mb-1.5 px-1 text-xs font-semibold uppercase tracking-normal text-muted">Accent</div>
+        <div className="mb-1.5 px-1 text-xs font-semibold uppercase tracking-normal text-ink-muted">Accent</div>
         <div className="grid grid-cols-5 gap-1.5">
           {ACCENTS.map((a) => {
             const active = a.hue === hue;
@@ -42,7 +42,7 @@ export function AccentPicker() {
                 title={a.name}
                 aria-label={a.name}
                 aria-pressed={active}
-                className="flex size-6 items-center justify-center rounded-full ring-offset-1 ring-offset-card transition-transform hover:scale-110"
+                className="flex size-6 items-center justify-center rounded-full ring-offset-1 ring-offset-surface-raised transition-transform hover:scale-110"
                 style={{ backgroundColor: swatchColor(a.hue), boxShadow: active ? "0 0 0 2px var(--accent)" : undefined }}
               >
                 {active && <Check className="size-3.5 text-white" />}

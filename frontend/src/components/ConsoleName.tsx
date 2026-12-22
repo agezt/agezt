@@ -44,7 +44,7 @@ export function ConsoleName() {
             else if (e.key === "Escape") cancel();
           }}
           aria-label="Console name"
-          className="w-28 rounded border border-accent/40 bg-panel px-1 text-sm font-semibold text-accent outline-none"
+          className="w-28 rounded border border-accent/40 bg-surface-sunken px-1 text-sm font-semibold text-accent outline-none"
         />
       ) : (
         <button

@@ -65,4 +65,26 @@ describe("the scales", () => {
     // decided by stylesheet order.
     for (const t of TONES) expect(toneBg[t]).not.toMatch(/\btext-/);
   });
+
+  it("speaks the V2 vocabulary in every slot", () => {
+    // These maps are the one place a tone becomes a class: a legacy flat
+    // colour put back here would return the old vocabulary to every page
+    // that reads a tone at once — the inspector, the fleet, the workflows.
+    // V2-5a moved them onto the semantic tokens; this pins it.
+    const legacy =
+      /\b(?:bg|text|border|ring|from|to|via|fill|stroke|outline|decoration|caret|shadow)-(?:background|card|panel|foreground|muted|border|good|warn|bad)\b/;
+    for (const [name, map] of Object.entries({
+      toneText,
+      toneChip,
+      toneBg,
+      tonePlate,
+      toneSurface,
+      toneBorder,
+      toneBar,
+    })) {
+      for (const t of TONES) {
+        expect(map[t], `${name}.${t}`).not.toMatch(legacy);
+      }
+    }
+  });
 });

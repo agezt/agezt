@@ -131,8 +131,8 @@ export function UIProvider({ children }: { children: React.ReactNode }) {
 }
 
 const TOAST_STYLE: Record<ToastKind, { icon: typeof Info; ring: string; tint: string }> = {
-  success: { icon: CheckCircle2, ring: "border-good/40", tint: "text-good" },
-  error: { icon: XCircle, ring: "border-bad/40", tint: "text-bad" },
+  success: { icon: CheckCircle2, ring: "border-status-good/40", tint: "text-status-good" },
+  error: { icon: XCircle, ring: "border-status-bad/40", tint: "text-status-bad" },
   info: { icon: Info, ring: "border-accent/40", tint: "text-accent" },
 };
 
@@ -153,10 +153,10 @@ function Toaster({ toasts, onClose }: { toasts: Toast[]; onClose: (id: number) =
             role="status"
           >
             <Icon className={cn("mt-0.5 size-4 shrink-0", s.tint)} />
-            <span className="min-w-0 flex-1 break-words text-foreground">{t.text}</span>
+            <span className="min-w-0 flex-1 break-words text-ink-primary">{t.text}</span>
             <button
               onClick={() => onClose(t.id)}
-              className="shrink-0 text-muted transition-colors hover:text-foreground"
+              className="shrink-0 text-ink-muted transition-colors hover:text-ink-primary"
               title="Dismiss"
             >
               <X className="size-3.5" />
@@ -187,9 +187,9 @@ function PromptModal({ opts, onResult }: { opts: PromptOptions; onResult: (v: st
       }}
     >
       <DialogContent size="sm" hideClose className="p-4">
-        <DialogTitle className="text-sm font-semibold text-foreground">{opts.title}</DialogTitle>
+        <DialogTitle className="text-sm font-semibold text-ink-primary">{opts.title}</DialogTitle>
         <DialogDescription
-          className={opts.message ? "mt-1 text-sm text-muted" : "sr-only"}
+          className={opts.message ? "mt-1 text-sm text-ink-muted" : "sr-only"}
         >
           {opts.message || "Enter a value and confirm."}
         </DialogDescription>
@@ -201,12 +201,12 @@ function PromptModal({ opts, onResult }: { opts: PromptOptions; onResult: (v: st
             if (e.key === "Enter") onResult(value);
           }}
           placeholder={opts.placeholder}
-          className="mt-3 w-full rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground outline-none transition-colors focus:border-accent"
+          className="mt-3 w-full rounded-md border border-line-default bg-surface-canvas px-3 py-1.5 text-sm text-ink-primary outline-none transition-colors focus:border-accent"
         />
         <div className="mt-4 flex justify-end gap-2">
           <button
             onClick={() => onResult(null)}
-            className="rounded-md border border-border px-3 py-1.5 text-sm text-muted transition-colors hover:text-foreground"
+            className="rounded-md border border-line-default px-3 py-1.5 text-sm text-ink-muted transition-colors hover:text-ink-primary"
           >
             {opts.cancelLabel || "Cancel"}
           </button>
@@ -247,32 +247,32 @@ function ConfirmModal({ opts, onResult }: { opts: ConfirmOptions; onResult: (v: 
         }}
       >
         <div className="flex items-start gap-2.5">
-          {opts.danger && <AlertTriangle className="mt-0.5 size-5 shrink-0 text-bad" />}
+          {opts.danger && <AlertTriangle className="mt-0.5 size-5 shrink-0 text-status-bad" />}
           <div className="min-w-0">
-            <DialogTitle className="text-sm font-semibold text-foreground">{opts.title}</DialogTitle>
+            <DialogTitle className="text-sm font-semibold text-ink-primary">{opts.title}</DialogTitle>
             <DialogDescription
-              className={opts.message ? "mt-1 block text-sm text-muted" : "sr-only"}
+              className={opts.message ? "mt-1 block text-sm text-ink-muted" : "sr-only"}
             >
               {opts.message || "Confirm this action."}
             </DialogDescription>
             {(opts.target || opts.impact || opts.recovery) && (
-              <dl className="mt-3 space-y-2 rounded-lg border border-border/70 bg-background/45 p-2.5 text-xs">
+              <dl className="mt-3 space-y-2 rounded-lg border border-line-default/70 bg-surface-canvas/45 p-2.5 text-xs">
                 {opts.target && (
                   <div>
-                    <dt className="font-semibold uppercase tracking-normal text-muted">Target</dt>
-                    <dd className="mt-0.5 break-words text-foreground">{opts.target}</dd>
+                    <dt className="font-semibold uppercase tracking-normal text-ink-muted">Target</dt>
+                    <dd className="mt-0.5 break-words text-ink-primary">{opts.target}</dd>
                   </div>
                 )}
                 {opts.impact && (
                   <div>
-                    <dt className="font-semibold uppercase tracking-normal text-muted">Impact</dt>
-                    <dd className="mt-0.5 break-words text-foreground">{opts.impact}</dd>
+                    <dt className="font-semibold uppercase tracking-normal text-ink-muted">Impact</dt>
+                    <dd className="mt-0.5 break-words text-ink-primary">{opts.impact}</dd>
                   </div>
                 )}
                 {opts.recovery && (
                   <div>
-                    <dt className="font-semibold uppercase tracking-normal text-muted">Recovery</dt>
-                    <dd className="mt-0.5 break-words text-foreground">{opts.recovery}</dd>
+                    <dt className="font-semibold uppercase tracking-normal text-ink-muted">Recovery</dt>
+                    <dd className="mt-0.5 break-words text-ink-primary">{opts.recovery}</dd>
                   </div>
                 )}
               </dl>
@@ -282,7 +282,7 @@ function ConfirmModal({ opts, onResult }: { opts: ConfirmOptions; onResult: (v: 
         <div className="mt-4 flex justify-end gap-2">
           <button
             onClick={() => onResult(false)}
-            className="rounded-md border border-border px-3 py-1.5 text-sm text-muted transition-colors hover:text-foreground"
+            className="rounded-md border border-line-default px-3 py-1.5 text-sm text-ink-muted transition-colors hover:text-ink-primary"
           >
             {opts.cancelLabel || "Cancel"}
           </button>
@@ -292,7 +292,7 @@ function ConfirmModal({ opts, onResult }: { opts: ConfirmOptions; onResult: (v: 
             className={cn(
               "rounded-md px-3 py-1.5 text-sm font-medium text-white",
               opts.danger
-                ? "bg-bad transition-colors hover:bg-bad/85"
+                ? "bg-status-bad transition-colors hover:bg-status-bad/85"
                 : "bg-gradient-to-br from-accent to-accent2 transition-[filter] hover:brightness-110",
             )}
           >

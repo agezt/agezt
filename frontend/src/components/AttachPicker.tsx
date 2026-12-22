@@ -88,41 +88,41 @@ export function AttachPicker({
       >
         <DialogTitle className="sr-only">Attach from the workspace</DialogTitle>
         {/* Tabs */}
-        <div className="flex items-center gap-1 border-b border-border px-2 py-2">
+        <div className="flex items-center gap-1 border-b border-line-default px-2 py-2">
           {TABS.map((t) => (
             <button
               key={t.kind}
               onClick={() => setTab(t.kind)}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs transition-colors",
-                tab === t.kind ? "bg-accent/15 text-accent" : "text-muted hover:bg-panel",
+                tab === t.kind ? "bg-accent/15 text-accent" : "text-ink-muted hover:bg-surface-sunken",
               )}
             >
               <t.icon className="size-3.5" /> {t.label}
             </button>
           ))}
-          <button onClick={onClose} className="ml-auto rounded p-1 text-muted hover:text-foreground" title="Close">
+          <button onClick={onClose} className="ml-auto rounded p-1 text-ink-muted hover:text-ink-primary" title="Close">
             <X className="size-4" />
           </button>
         </div>
 
         {/* Search */}
-        <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-          <Search className="size-4 shrink-0 text-muted" />
+        <div className="flex items-center gap-2 border-b border-line-default px-3 py-2">
+          <Search className="size-4 shrink-0 text-ink-muted" />
           <input
             ref={inputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={`Search ${tab}…`}
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
+            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink-muted"
           />
         </div>
 
         <div className="min-h-0 flex-1 overflow-auto py-1">
           {loading[tab] ? (
-            <div className="px-3 py-6 text-center text-xs text-muted">loading…</div>
+            <div className="px-3 py-6 text-center text-xs text-ink-muted">loading…</div>
           ) : shown.length === 0 ? (
-            <div className="px-3 py-6 text-center text-xs text-muted">nothing to attach</div>
+            <div className="px-3 py-6 text-center text-xs text-ink-muted">nothing to attach</div>
           ) : (
             shown.map((r) => {
               const picked = selectedIds.has(r.id);
@@ -132,14 +132,14 @@ export function AttachPicker({
                   onClick={() => onPick(r)}
                   disabled={picked}
                   className={cn(
-                    "flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-panel disabled:opacity-50",
+                    "flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-surface-sunken disabled:opacity-50",
                     picked && "bg-accent/5",
                   )}
                 >
                   <Check className={cn("mt-0.5 size-4 shrink-0", picked ? "text-accent" : "text-transparent")} />
                   <div className="min-w-0">
                     <div className="truncate text-sm font-medium">{r.label}</div>
-                    <div className="line-clamp-2 text-xs text-muted">{r.content}</div>
+                    <div className="line-clamp-2 text-xs text-ink-muted">{r.content}</div>
                   </div>
                 </button>
               );
