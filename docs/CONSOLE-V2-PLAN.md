@@ -820,6 +820,14 @@ only `ui/v2/`); 37 views over 8 sections / 28 rows; `ds.v2`'s ledger and
 `tokens.v2`'s ledger are both empty; the bundle is in sync. Evidence:
 [../architecture/412-v2-4-the-cut-evidence.md](../architecture/412-v2-4-the-cut-evidence.md).
 
+**Measured on the V2-5a tree (2026-12-22):** the retained surfaces and
+`lib/tone.ts` speak the V2 vocabulary — 508 legacy literals over 29 files
+(501 utility tokens, 3 dead classes, 4 `var(--…)`) → **0**, and the gate
+walks the 29 retired surfaces. Still ahead: 222 legacy utilities in five
+`features/` files (V2-5b) and the nine flat token declarations in `index.css`
+(V2-5c). Evidence:
+[../architecture/413-v2-5a-the-shared-vocabulary-evidence.md](../architecture/413-v2-5a-the-shared-vocabulary-evidence.md).
+
 ---
 
 ## 9. How to re-measure this document

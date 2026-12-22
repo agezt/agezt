@@ -1681,8 +1681,25 @@
 > Lines: production 104,621 → 82,518 nonblank (**−22,103**) and tests 62,941 → 52,147 (**−10,794**) over the whole `frontend/src` tree — 158 files deleted (99 production, 59 tests), 136 modified, 7 added.
 > Bundle: 186 → 108 files, 3,139,247 → 2,615,072 bytes (−524,175), the largest additions assets/rosterremoval.js +18,279, assets/fleet.js +14,323, assets/configcenter-field.js +12,072 and the largest shrinks assets/AgentDetail.js −141,079, assets/roster-form.js −54,607, assets/Chat.js −46,610, assets/Roster.js −33,798, assets/Agents.js −31,819, assets/workflow-create.js −30,990, assets/schedule-form.js −28,115, assets/mcp-dialogs.js −20,670; a second build reproduces all 108 byte for byte.
 >
-> **The V2 programme is complete.** The console is the V2 console; see
-> [22-current-state.md](22-current-state.md) for the measured tree.
+> **V2-5a has landed — the shared vocabulary.** `lib/tone.ts` and the 28
+> retained components moved off the legacy flat colours (`text-muted`,
+> `bg-panel`, `border-border`, `text-good`, …) onto the V2 semantic
+> tokens — 508 literals over 29 files to zero (501 utility tokens, 3 dead
+> classes, 4 `var(--…)` in `WorldGraph.tsx`); `tokens.v2` now walks the
+> 29 retired surfaces with stale and census teeth, `divide-`/`ring-offset-`
+> prefixes and `var(--…)` beside utilities, and `lib/tone.test.ts` pins
+> the tone maps to the V2 vocabulary. Evidence: [413-v2-5a-…-evidence.md](413-v2-5a-the-shared-vocabulary-evidence.md).
+>
+> 35 mutations over 30 files, asked of the same 21 gates: runs B and C are byte-identical (SHA-256 `F5B89C6FF5AC494BA729058B10FC194BE799E6DA4BD7F22A351DF78BDC8F0D92`, 7,777 bytes, **0 of 35 lines differing**), and two residue scans found no residue.
+> Lines: production 82,518 → 82,518 nonblank (**0**) and tests 52,147 → 52,265 (**+118**) over the whole `frontend/src` tree — 33 files modified (29 production, 4 tests), 0 added, 0 deleted.
+> Bundle: 108 → 108 files, 2,615,072 → 2,617,895 bytes (+2,823), 15 prefix(es) changed size — the largest moves `assets/index.js` +784, `assets/AgentPage.js` +376, `assets/index.css` +337, `assets/AgentRepair.js` +299, `assets/Markdown.js` +266, `assets/surface.js` +212; a second build reproduces all 108 byte for byte.
+>
+> **V2-5 has two slices left**: 5b moves the five feature files (222
+> legacy utilities) and widens the gate to every production file (and
+> fixes `ds.v2`'s walk and the stale `owns()` exemptions); 5c deletes the
+> nine flat token declarations from `index.css`. The console is the V2
+> console; see [22-current-state.md](22-current-state.md) for the measured
+> tree.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 
