@@ -174,7 +174,7 @@ export function ChatGPTSignInCard({ onChanged, compact = false, pollTimeoutSec =
     <div className="glass rounded-xl p-3">
       <div className="flex flex-wrap items-center gap-2">
         <KeyRound className="size-4 text-accent" />
-        <span className="text-sm font-medium text-foreground">Sign in with ChatGPT</span>
+        <span className="text-sm font-medium text-ink-primary">Sign in with ChatGPT</span>
         {connected ? (
           <Badge tone="good">connected{email ? ` · ${email}` : ""}</Badge>
         ) : (
@@ -208,7 +208,7 @@ export function ChatGPTSignInCard({ onChanged, compact = false, pollTimeoutSec =
           )}
         </div>
       </div>
-      {!compact && status && <p className="mt-1.5 text-[11px] text-muted" aria-live="polite">{status}</p>}
+      {!compact && status && <p className="mt-1.5 text-[11px] text-ink-muted" aria-live="polite">{status}</p>}
     </div>
   );
 }

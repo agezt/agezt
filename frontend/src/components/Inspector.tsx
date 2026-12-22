@@ -142,9 +142,9 @@ export function Inspector({ open, onClose }: { open: boolean; onClose: () => voi
   if (!open) return null;
 
   return (
-    <div className="flex max-h-[45vh] shrink-0 flex-col overflow-hidden rounded-t-xl border border-border/60 bg-background/95 backdrop-blur-sm shadow-2xl">
+    <div className="flex max-h-[45vh] shrink-0 flex-col overflow-hidden rounded-t-xl border border-line-default/60 bg-surface-canvas/95 backdrop-blur-sm shadow-2xl">
       {/* Header bar */}
-      <div className="flex items-center gap-1.5 border-b border-border/40 px-2 py-1">
+      <div className="flex items-center gap-1.5 border-b border-line-default/40 px-2 py-1">
         {/* Tabs */}
         {TAB_META.map((t) => {
           const count =
@@ -161,12 +161,12 @@ export function Inspector({ open, onClose }: { open: boolean; onClose: () => voi
                 "flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-colors",
                 tab === t.id
                   ? "bg-accent/15 text-accent"
-                  : "text-muted hover:bg-panel hover:text-foreground",
+                  : "text-ink-muted hover:bg-surface-sunken hover:text-ink-primary",
               )}
             >
               <t.icon className="size-3.5" />
               {t.label}
-              <span className="rounded bg-panel/60 px-1 font-mono text-[10px] tabular-nums">
+              <span className="rounded bg-surface-sunken/60 px-1 font-mono text-[10px] tabular-nums">
                 {count}
               </span>
             </button>
@@ -188,7 +188,7 @@ export function Inspector({ open, onClose }: { open: boolean; onClose: () => voi
             setToolCalls([]);
             setEventLog([]);
           }}
-          className="ml-auto rounded px-1.5 py-0.5 text-[10px] text-muted hover:text-foreground"
+          className="ml-auto rounded px-1.5 py-0.5 text-[10px] text-ink-muted hover:text-ink-primary"
           title="Clear all logs"
         >
           Clear
@@ -197,7 +197,7 @@ export function Inspector({ open, onClose }: { open: boolean; onClose: () => voi
         {/* Close */}
         <button
           onClick={onClose}
-          className="rounded-md p-1 text-muted hover:bg-panel hover:text-foreground"
+          className="rounded-md p-1 text-ink-muted hover:bg-surface-sunken hover:text-ink-primary"
           title="Close inspector (Ctrl+Shift+I)"
         >
           <ChevronDown className="size-3.5" />
@@ -207,7 +207,7 @@ export function Inspector({ open, onClose }: { open: boolean; onClose: () => voi
       {/* Body */}
       <div ref={listRef} className="min-h-0 flex-1 overflow-auto font-mono text-[11px] leading-relaxed">
         {tab === "llm" && (
-          <div className="divide-y divide-border/20">
+          <div className="divide-y divide-line-default/20">
             {llmCalls.length === 0 ? (
               <EmptyInspector icon={Cpu} text="No LLM calls yet — start a chat or run a task." />
             ) : (
@@ -219,7 +219,7 @@ export function Inspector({ open, onClose }: { open: boolean; onClose: () => voi
         )}
 
         {tab === "tools" && (
-          <div className="divide-y divide-border/20">
+          <div className="divide-y divide-line-default/20">
             {toolCalls.length === 0 ? (
               <EmptyInspector icon={Terminal} text="No tool calls observed yet." />
             ) : (
@@ -231,7 +231,7 @@ export function Inspector({ open, onClose }: { open: boolean; onClose: () => voi
         )}
 
         {tab === "events" && (
-          <div className="divide-y divide-border/20">
+          <div className="divide-y divide-line-default/20">
             {eventLog.length === 0 ? (
               <EmptyInspector icon={Radio} text="Waiting for events…" />
             ) : (
@@ -254,24 +254,24 @@ function LLMEntry({ call, expanded, onToggle }: { call: LLMCall; expanded: boole
   const statusColor = call.status ? toneText[toneForStatus(call.status)] : "text-accent";
   return (
     <div>
-      <button onClick={onToggle} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-panel/50">
+      <button onClick={onToggle} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-surface-sunken/50">
         <StatusIcon className={cn("size-3 shrink-0", statusColor, call.status === "pending" && "animate-spin")} />
-        <span className="w-14 shrink-0 text-muted">{fmtTime(call.tsMs)}</span>
-        <span className="min-w-0 flex-1 truncate text-foreground/90">{call.model || "—"}</span>
-        {call.provider && <span className="hidden shrink-0 text-muted sm:inline">{call.provider}</span>}
+        <span className="w-14 shrink-0 text-ink-muted">{fmtTime(call.tsMs)}</span>
+        <span className="min-w-0 flex-1 truncate text-ink-primary/90">{call.model || "—"}</span>
+        {call.provider && <span className="hidden shrink-0 text-ink-muted sm:inline">{call.provider}</span>}
         {call.inputTokens != null && (
-          <span className="shrink-0 text-muted">↑{call.inputTokens}</span>
+          <span className="shrink-0 text-ink-muted">↑{call.inputTokens}</span>
         )}
         {call.outputTokens != null && (
-          <span className="shrink-0 text-muted">↓{call.outputTokens}</span>
+          <span className="shrink-0 text-ink-muted">↓{call.outputTokens}</span>
         )}
         {call.durationMs != null && (
-          <span className="shrink-0 text-muted">{call.durationMs > 1000 ? `${(call.durationMs / 1000).toFixed(1)}s` : `${call.durationMs}ms`}</span>
+          <span className="shrink-0 text-ink-muted">{call.durationMs > 1000 ? `${(call.durationMs / 1000).toFixed(1)}s` : `${call.durationMs}ms`}</span>
         )}
-        {expanded ? <ChevronUp className="size-3 text-muted" /> : <ChevronDown className="size-3 text-muted" />}
+        {expanded ? <ChevronUp className="size-3 text-ink-muted" /> : <ChevronDown className="size-3 text-ink-muted" />}
       </button>
       {expanded && (
-        <div className="space-y-1 border-t border-border/10 bg-panel/20 px-2.5 py-2">
+        <div className="space-y-1 border-t border-line-default/10 bg-surface-sunken/20 px-2.5 py-2">
           {call.correlationId && <DetailRow label="corr" value={call.correlationId} />}
           {call.provider && <DetailRow label="provider" value={call.provider} />}
           {call.model && <DetailRow label="model" value={call.model} />}
@@ -287,33 +287,33 @@ function LLMEntry({ call, expanded, onToggle }: { call: LLMCall; expanded: boole
 }
 
 function ToolEntry({ call, expanded, onToggle }: { call: ToolCall; expanded: boolean; onToggle: () => void }) {
-  const statusColor = call.error ? "text-bad" : call.allow === false ? "text-warn" : "text-foreground/90";
+  const statusColor = call.error ? "text-status-bad" : call.allow === false ? "text-status-warn" : "text-ink-primary/90";
   return (
     <div>
-      <button onClick={onToggle} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-panel/50">
+      <button onClick={onToggle} className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left hover:bg-surface-sunken/50">
         <Terminal className={cn("size-3 shrink-0", statusColor)} />
-        <span className="w-14 shrink-0 text-muted">{fmtTime(call.tsMs)}</span>
-        <span className="min-w-0 flex-1 truncate font-medium text-foreground/90">{call.tool}</span>
+        <span className="w-14 shrink-0 text-ink-muted">{fmtTime(call.tsMs)}</span>
+        <span className="min-w-0 flex-1 truncate font-medium text-ink-primary/90">{call.tool}</span>
         {call.durationMs != null && (
-          <span className="shrink-0 text-muted">{call.durationMs}ms</span>
+          <span className="shrink-0 text-ink-muted">{call.durationMs}ms</span>
         )}
-        {call.allow === false && <span className="shrink-0 text-xs text-warn">denied</span>}
-        {call.error && <span className="shrink-0 text-xs text-bad">error</span>}
-        {expanded ? <ChevronUp className="size-3 text-muted" /> : <ChevronDown className="size-3 text-muted" />}
+        {call.allow === false && <span className="shrink-0 text-xs text-status-warn">denied</span>}
+        {call.error && <span className="shrink-0 text-xs text-status-bad">error</span>}
+        {expanded ? <ChevronUp className="size-3 text-ink-muted" /> : <ChevronDown className="size-3 text-ink-muted" />}
       </button>
       {expanded && (
-        <div className="space-y-1 border-t border-border/10 bg-panel/20 px-2.5 py-2">
+        <div className="space-y-1 border-t border-line-default/10 bg-surface-sunken/20 px-2.5 py-2">
           {call.correlationId && <DetailRow label="corr" value={call.correlationId} />}
           {call.args && (
             <div>
-              <div className="text-[10px] text-muted">Args</div>
-              <pre className="mt-0.5 overflow-auto rounded bg-panel/50 p-1.5 text-[10px] text-foreground/80">{call.args}</pre>
+              <div className="text-[10px] text-ink-muted">Args</div>
+              <pre className="mt-0.5 overflow-auto rounded bg-surface-sunken/50 p-1.5 text-[10px] text-ink-primary/80">{call.args}</pre>
             </div>
           )}
           {call.result && (
             <div>
-              <div className="text-[10px] text-muted">Result</div>
-              <pre className="mt-0.5 overflow-auto rounded bg-panel/50 p-1.5 text-[10px] text-foreground/80">{call.result}</pre>
+              <div className="text-[10px] text-ink-muted">Result</div>
+              <pre className="mt-0.5 overflow-auto rounded bg-surface-sunken/50 p-1.5 text-[10px] text-ink-primary/80">{call.result}</pre>
             </div>
           )}
         </div>
@@ -326,14 +326,14 @@ function EventEntry({ ev }: { ev: AgentEvent }) {
   const [open, setOpen] = useState(false);
   return (
     <div>
-      <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-2.5 py-1 text-left hover:bg-panel/50">
-        <span className="w-14 shrink-0 text-muted">{ev.ts_unix_ms ? fmtTime(ev.ts_unix_ms) : "—"}</span>
+      <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-2.5 py-1 text-left hover:bg-surface-sunken/50">
+        <span className="w-14 shrink-0 text-ink-muted">{ev.ts_unix_ms ? fmtTime(ev.ts_unix_ms) : "—"}</span>
         <span className="w-28 shrink-0 truncate text-accent">{ev.kind || "—"}</span>
-        <span className="min-w-0 flex-1 truncate text-muted">{ev.subject || ev.correlation_id || ""}</span>
+        <span className="min-w-0 flex-1 truncate text-ink-muted">{ev.subject || ev.correlation_id || ""}</span>
       </button>
       {open && (
-        <div className="border-t border-border/10 bg-panel/20 px-2.5 py-2">
-          <pre className="overflow-auto text-[10px] text-foreground/70">{JSON.stringify(ev, null, 2)}</pre>
+        <div className="border-t border-line-default/10 bg-surface-sunken/20 px-2.5 py-2">
+          <pre className="overflow-auto text-[10px] text-ink-primary/70">{JSON.stringify(ev, null, 2)}</pre>
         </div>
       )}
     </div>
@@ -343,8 +343,8 @@ function EventEntry({ ev }: { ev: AgentEvent }) {
 function DetailRow({ label, value, tone }: { label: string; value: string; tone?: "good" | "bad" | "warn" }) {
   return (
     <div className="flex gap-2 text-[10px]">
-      <span className="w-20 shrink-0 text-muted">{label}</span>
-      <span className={cn("min-w-0 flex-1 break-all", tone === "bad" && "text-bad", tone === "warn" && "text-warn")}>{value}</span>
+      <span className="w-20 shrink-0 text-ink-muted">{label}</span>
+      <span className={cn("min-w-0 flex-1 break-all", tone === "bad" && "text-status-bad", tone === "warn" && "text-status-warn")}>{value}</span>
     </div>
   );
 }
@@ -352,8 +352,8 @@ function DetailRow({ label, value, tone }: { label: string; value: string; tone?
 function EmptyInspector({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
   return (
     <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
-      <Icon className="size-6 text-muted/40" />
-      <p className="text-xs text-muted/60">{text}</p>
+      <Icon className="size-6 text-ink-muted/40" />
+      <p className="text-xs text-ink-muted/60">{text}</p>
     </div>
   );
 }
@@ -371,7 +371,7 @@ export function InspectorClosedBar({
     <button
       onClick={onOpen}
       title="Open debug inspector (Ctrl+Shift+I)"
-      className="flex shrink-0 items-center gap-2 bg-panel/80 px-3 py-0.5 text-[11px] text-muted/70 backdrop-blur-sm transition-colors hover:bg-panel hover:text-muted"
+      className="flex shrink-0 items-center gap-2 bg-surface-sunken/80 px-3 py-0.5 text-[11px] text-ink-muted/70 backdrop-blur-sm transition-colors hover:bg-surface-sunken hover:text-ink-muted"
     >
       <Bug className="size-3" />
       <span>LLM calls</span>
@@ -381,9 +381,9 @@ export function InspectorClosedBar({
           {activeLlmCount} active
         </span>
       ) : (
-        <span className="text-muted/50">idle</span>
+        <span className="text-ink-muted/50">idle</span>
       )}
-      <span className="ml-auto text-[10px] text-muted/40">Ctrl+Shift+I</span>
+      <span className="ml-auto text-[10px] text-ink-muted/40">Ctrl+Shift+I</span>
     </button>
   );
 }

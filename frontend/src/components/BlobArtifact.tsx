@@ -31,10 +31,10 @@ export function BlobArtifact({ entry, kind, alt, title, className }: { entry: Ar
     };
   }, [entry]);
 
-  if (err) return <p className="py-6 text-center text-sm text-muted">{err}</p>;
+  if (err) return <p className="py-6 text-center text-sm text-ink-muted">{err}</p>;
   if (!href) {
     return (
-      <p className="flex items-center justify-center gap-2 py-6 text-sm text-muted">
+      <p className="flex items-center justify-center gap-2 py-6 text-sm text-ink-muted">
         <Loader2 className="size-4 animate-spin" /> loading preview…
       </p>
     );

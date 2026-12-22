@@ -92,10 +92,10 @@ export function NotifyToggle() {
       className={cn(
         "inline-flex size-8 items-center justify-center rounded-md border transition-colors",
         blocked
-          ? "border-border text-muted opacity-60"
+          ? "border-line-default text-ink-muted opacity-60"
           : on
             ? "border-accent text-accent"
-            : "border-border text-muted hover:text-foreground hover:border-accent",
+            : "border-line-default text-ink-muted hover:text-ink-primary hover:border-accent",
       )}
     >
       <Icon className="size-4" />

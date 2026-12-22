@@ -70,14 +70,14 @@ export function ChannelSessions() {
   if (sessions.length === 0) return null;
 
   return (
-    <div className="mt-2 shrink-0 border-t border-border pt-2">
+    <div className="mt-2 shrink-0 border-t border-line-default pt-2">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-normal text-muted hover:text-foreground"
+        className="flex w-full items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-normal text-ink-muted hover:text-ink-primary"
       >
         {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
         <Radio className="size-3" /> Channels
-        <span className="ml-auto rounded-full bg-panel px-1.5 text-xs">{sessions.length}</span>
+        <span className="ml-auto rounded-full bg-surface-sunken px-1.5 text-xs">{sessions.length}</span>
       </button>
       {open && (
         <div className="mt-1 max-h-44 space-y-0.5 overflow-auto">
@@ -85,15 +85,15 @@ export function ChannelSessions() {
             <button
               key={s.key}
               onClick={() => setSelectedKey(s.key)}
-              className="flex w-full flex-col items-start gap-0.5 rounded-md border border-transparent px-2 py-1 text-left hover:border-border hover:bg-panel/60"
+              className="flex w-full flex-col items-start gap-0.5 rounded-md border border-transparent px-2 py-1 text-left hover:border-line-default hover:bg-surface-sunken/60"
               title={`${s.channelKind} · ${s.sender || s.channelId}`}
             >
               <span className="flex w-full items-center gap-1.5">
                 <MessageCircle className="size-3 shrink-0 text-accent" />
                 <span className="min-w-0 flex-1 truncate text-xs font-medium">{s.title}</span>
-                <span className="shrink-0 text-[9px] uppercase text-muted">{s.channelKind}</span>
+                <span className="shrink-0 text-[9px] uppercase text-ink-muted">{s.channelKind}</span>
               </span>
-              <span className="w-full truncate pl-4 text-xs text-muted">{lastSnippet(s)}</span>
+              <span className="w-full truncate pl-4 text-xs text-ink-muted">{lastSnippet(s)}</span>
             </button>
           ))}
         </div>
@@ -153,26 +153,26 @@ function SessionPane({
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onClick={onClose}>
       <div
-        className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl"
+        className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-line-default bg-surface-raised shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
+        <div className="flex items-center gap-2 border-b border-line-default px-4 py-2.5">
           <Radio className="size-4 text-accent" />
           <span className="text-sm font-semibold">{session.title}</span>
           <Badge tone="neutral">{session.channelKind}</Badge>
-          <span className="inline-flex items-center gap-1 text-[11px] text-good">
-            <span className="size-1.5 animate-pulse rounded-full bg-good" /> following live
+          <span className="inline-flex items-center gap-1 text-[11px] text-status-good">
+            <span className="size-1.5 animate-pulse rounded-full bg-status-good" /> following live
           </span>
-          <button onClick={onClose} className="ml-auto text-muted hover:text-foreground" aria-label="Close session">
+          <button onClick={onClose} className="ml-auto text-ink-muted hover:text-ink-primary" aria-label="Close session">
             <X className="size-4" />
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-2 overflow-auto bg-panel/30 p-3">
+        <div className="min-h-0 flex-1 space-y-2 overflow-auto bg-surface-sunken/30 p-3">
           {olderCount > 0 && (
             <button
               onClick={() => setTail((t) => t + MESSAGE_TAIL)}
-              className="mx-auto block rounded-full border border-border px-3 py-1 text-xs text-muted transition-colors hover:border-accent hover:text-foreground"
+              className="mx-auto block rounded-full border border-line-default px-3 py-1 text-xs text-ink-muted transition-colors hover:border-accent hover:text-ink-primary"
             >
               Load {Math.min(MESSAGE_TAIL, olderCount)} earlier message{Math.min(MESSAGE_TAIL, olderCount) === 1 ? "" : "s"} ({olderCount} older)
             </button>
@@ -184,20 +184,20 @@ function SessionPane({
                 <div
                   className={cn(
                     "max-w-[80%] rounded-xl px-3 py-1.5 text-sm",
-                    out ? "bg-accent/15 text-foreground" : "bg-card border border-border",
+                    out ? "bg-accent/15 text-ink-primary" : "bg-surface-raised border border-line-default",
                   )}
                 >
-                  {!out && m.sender && <div className="mb-0.5 text-xs font-semibold text-muted">{m.sender}</div>}
+                  {!out && m.sender && <div className="mb-0.5 text-xs font-semibold text-ink-muted">{m.sender}</div>}
                   <Markdown source={m.text || ""} className="text-sm" />
-                  <div className="mt-0.5 text-right text-[9px] text-muted opacity-70">{fmtTime(m.ts_unix_ms)}</div>
+                  <div className="mt-0.5 text-right text-[9px] text-ink-muted opacity-70">{fmtTime(m.ts_unix_ms)}</div>
                 </div>
               </div>
             );
           })}
           {images.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 border-t border-border/60 pt-2">
+            <div className="flex flex-wrap gap-1.5 border-t border-line-default/60 pt-2">
               {images.map((e) => (
-                <div key={e.id} title={e.caption || e.name || "image"} className="block size-16 overflow-hidden rounded-md border border-border bg-panel">
+                <div key={e.id} title={e.caption || e.name || "image"} className="block size-16 overflow-hidden rounded-md border border-line-default bg-surface-sunken">
                   <BlobArtifact entry={e} kind="image" alt={e.caption || "image"} className="size-full object-cover" />
                 </div>
               ))}
@@ -205,7 +205,7 @@ function SessionPane({
           )}
         </div>
 
-        <div className="flex items-end gap-2 border-t border-border px-3 py-2">
+        <div className="flex items-end gap-2 border-t border-line-default px-3 py-2">
           <textarea
             value={reply}
             onChange={(e) => setReply(e.target.value)}
@@ -218,12 +218,12 @@ function SessionPane({
             rows={1}
             placeholder={`Reply on ${session.channelKind} to ${to}…`}
             aria-label="Reply"
-            className="min-h-8 flex-1 resize-none rounded-md border border-border bg-panel px-2 py-1.5 text-sm outline-none focus-visible:border-accent"
+            className="min-h-8 flex-1 resize-none rounded-md border border-line-default bg-surface-sunken px-2 py-1.5 text-sm outline-none focus-visible:border-accent"
           />
           <button
             onClick={() => void send()}
             disabled={sending || reply.trim() === ""}
-            className="inline-flex h-8 items-center gap-1 rounded-md bg-accent px-3 text-sm text-accent-foreground disabled:opacity-50"
+            className="inline-flex h-8 items-center gap-1 rounded-md bg-accent px-3 text-sm text-ink-inverted disabled:opacity-50"
           >
             <Send className="size-3.5" /> Send
           </button>

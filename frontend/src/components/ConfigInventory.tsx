@@ -119,14 +119,14 @@ function ConfigBody({ d }: { d: Record<string, any> }) {
                   return (
                     <section
                       key={sec}
-                      className="rounded-lg border border-border bg-panel/45 p-2"
+                      className="rounded-lg border border-line-default bg-surface-sunken/45 p-2"
                       aria-label={`Config group: ${sec}`}
                     >
                       <div className="mb-2 flex items-center gap-2">
                         <span className="grid size-7 place-items-center rounded-md border border-accent/30 bg-accent/10 text-accent">
                           <Icon className="size-3.5" />
                         </span>
-                        <span className="min-w-0 flex-1 truncate text-xs font-semibold uppercase tracking-normal text-foreground">
+                        <span className="min-w-0 flex-1 truncate text-xs font-semibold uppercase tracking-normal text-ink-primary">
                           {sec}
                         </span>
                         <Badge tone="neutral">{keys.length}</Badge>
@@ -135,14 +135,14 @@ function ConfigBody({ d }: { d: Record<string, any> }) {
                         {shown.map((k) => (
                           <span
                             key={k}
-                            className="rounded border border-border bg-panel px-1.5 py-0.5 font-mono text-xs text-foreground/80"
+                            className="rounded border border-line-default bg-surface-sunken px-1.5 py-0.5 font-mono text-xs text-ink-primary/80"
                             title={`AGEZT_${k}`}
                           >
                             {k}
                           </span>
                         ))}
                         {hidden > 0 && (
-                          <span className="rounded border border-border bg-card px-1.5 py-0.5 font-mono text-xs text-muted">
+                          <span className="rounded border border-line-default bg-surface-raised px-1.5 py-0.5 font-mono text-xs text-ink-muted">
                             +{hidden}
                           </span>
                         )}
@@ -154,30 +154,30 @@ function ConfigBody({ d }: { d: Record<string, any> }) {
             </div>
 
             {d.paths && (
-              <section className="rounded-lg border border-border bg-panel/45 p-2" aria-label="Config paths">
+              <section className="rounded-lg border border-line-default bg-surface-sunken/45 p-2" aria-label="Config paths">
                 <div className="mb-2 flex items-center gap-2">
                   <FolderOpen className="size-4 text-accent" />
                   <Count>paths · {objectCount(d.paths)} entries</Count>
                 </div>
                 <div className="grid gap-1 sm:grid-cols-2">
                   {Object.entries(d.paths as Record<string, unknown>).slice(0, 6).map(([k, v]) => (
-                    <div key={k} className="min-w-0 rounded-md border border-border/70 bg-card/50 px-2 py-1">
-                      <div className="truncate text-xs uppercase tracking-normal text-muted">{k}</div>
-                      <div className="truncate font-mono text-xs text-foreground" title={String(v)}>{String(v)}</div>
+                    <div key={k} className="min-w-0 rounded-md border border-line-default/70 bg-surface-raised/50 px-2 py-1">
+                      <div className="truncate text-xs uppercase tracking-normal text-ink-muted">{k}</div>
+                      <div className="truncate font-mono text-xs text-ink-primary" title={String(v)}>{String(v)}</div>
                     </div>
                   ))}
                 </div>
               </section>
             )}
             {d.routing && (
-              <section className="rounded-lg border border-border bg-panel/45 p-2" aria-label="Config routing">
+              <section className="rounded-lg border border-line-default bg-surface-sunken/45 p-2" aria-label="Config routing">
                 <div className="mb-2 flex items-center gap-2">
                   <Route className="size-4 text-accent" />
                   <Count>routing · {objectCount(d.routing)} entries</Count>
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {Object.keys(d.routing as Record<string, unknown>).slice(0, 10).map((k) => (
-                    <span key={k} className="rounded border border-border bg-card px-1.5 py-0.5 font-mono text-xs text-foreground/80">
+                    <span key={k} className="rounded border border-line-default bg-surface-raised px-1.5 py-0.5 font-mono text-xs text-ink-primary/80">
                       {k}
                     </span>
                   ))}

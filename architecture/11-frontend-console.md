@@ -76,6 +76,17 @@ All facts below were read from the working tree on 2026-10-02.
 > the Voice row into Chat, where `#voice` opens Chat in voice mode), and
 > every address still resolves. Evidence:
 > [412-v2-4-…-evidence.md](412-v2-4-the-cut-evidence.md).
+>
+> **V2-5a has landed — the shared vocabulary.** `lib/tone.ts` and the 28
+> retained components — the inspector, run detail, markdown view, feedback
+> provider, API-key fields, attachments — moved off the legacy flat colours
+> (`text-muted`, `bg-panel`, `border-border`, `text-good`, …) onto the V2
+> semantic tokens: 508 literals over 29 files to zero (501 utility tokens,
+> 3 dead classes, 4 `var(--…)` in `WorldGraph.tsx`). `tokens.v2` now walks
+> the 29 retired surfaces — census list pinned at 29, stale tooth,
+> `divide-`/`ring-offset-` prefixes, `var(--…)` read beside utilities — and
+> `lib/tone.test.ts` pins the tone maps to the V2 vocabulary. Evidence:
+> [413-v2-5a-…-evidence.md](413-v2-5a-the-shared-vocabulary-evidence.md).
 
 ---
 
@@ -353,10 +364,10 @@ Owner law: no list fetches/renders unbounded.
 ### 5.1 Tokens (`src/index.css`, Tailwind v4)
 
 - `@import "tailwindcss"` + React Flow CSS; `@source not` excludes tests and `e2e/` from class scanning; `@custom-variant dark (&:is(.dark *))` (dark = `.dark` class on `<html>`; `index.html` ships `class="dark"`).
-- `:root` (light) and `.dark` define OKLCH tokens: `--background --foreground --card --panel --muted --border --accent(oklch(L C var(--accent-hue,255))) --accent-2(hue 305) --good(150) --warn(80) --bad(25)` and elevation `--elev-1/2/3`. Only the accent **hue** is user-tunable (`lib/accent.ts` writes `--accent-hue`); lightness/chroma stay per theme.
+- `:root` (light) and `.dark` define OKLCH tokens: `--background --foreground --card --panel --muted --border --accent(oklch(L C var(--accent-hue,255))) --accent-2(hue 305) --good(150) --warn(80) --bad(25)` and elevation `--elev-1/2/3`. Only the accent **hue** is user-tunable (`lib/accent.ts` writes `--accent-hue`); lightness/chroma stay per theme. **V2-5a** moved the retained surfaces and `lib/tone.ts` onto the semantic tokens (`surface-*`, `ink-*`, `line-*`, `status-*`); these nine flat declarations stay until V2-5c deletes them.
 - `@theme inline` maps them to utilities: `bg-background … text-accent bg-accent2 text-good/warn/bad`, `shadow-e1/e2/e3`, `font-sans` (Inter Variable), `font-mono` (JetBrains Mono Variable), `font-display` (Space Grotesk Variable — all `h1–h6`), and a deliberately tight radius scale (2–4 px for every `rounded-*`).
 - Utility classes: `.glass` (theme-aware translucent card), `.text-gradient`, `.glow-accent`, `.accent-rule`, `.gradient-rule`, `.card-lift`, `.focus-glow`, `.pill-soft`, `.skeleton` shimmer, motion keyframes (`view-enter`, `stagger-in`, `msg-in`, `work-pulse`, `toast-in`, `modal-in`, `help-drawer-in`, `nav-drawer-in`, `breathe`, `think-dot`, `now-in`) — all disabled under `prefers-reduced-motion`. Dark body gets an aurora `::before` backdrop.
-- **Tone language** (`lib/tone.ts`): `Tone = good | warn | bad | accent | muted` (a meaning, not a colour) → `toneText/toneChip/toneBg/tonePlate/toneSurface/toneBorder/toneBar`, `toneForRate`, `toneForStatus`. Opacity scale: borders /30 /40 /60, tints /5 /10 /15 /20.
+- **Tone language** (`lib/tone.ts`): `Tone = good | warn | bad | accent | muted` (a meaning, not a colour) → `toneText/toneChip/toneBg/tonePlate/toneSurface/toneBorder/toneBar`, `toneForRate`, `toneForStatus`. Opacity scale: borders /30 /40 /60, tints /5 /10 /15 /20. Since V2-5a the maps speak the V2 vocabulary (`text-status-good`, `bg-surface-sunken`, `border-line-default`); `tone.test.ts` pins every slot against the old names.
 
 ### 5.2 Theming and appearance
 

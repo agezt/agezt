@@ -26,15 +26,15 @@ function unionKeys(rows: Record<string, unknown>[]): string[] {
 // Scalars render inline; nested objects/arrays render as a compact, depth-bounded
 // DataView so a table cell or value stays legible without unbounded recursion.
 function Cell({ value, depth }: { value: unknown; depth: number }) {
-  if (value === null || value === undefined) return <span className="text-muted/60">—</span>;
+  if (value === null || value === undefined) return <span className="text-ink-muted/60">—</span>;
   if (typeof value === "boolean") {
-    return <span className={value ? "text-good" : "text-muted"}>{value ? "true" : "false"}</span>;
+    return <span className={value ? "text-status-good" : "text-ink-muted"}>{value ? "true" : "false"}</span>;
   }
   if (typeof value === "number" || typeof value === "string") {
     return <span className="break-words">{String(value)}</span>;
   }
   if (depth >= 3) {
-    return <code className="break-all font-mono text-[11px] text-muted">{JSON.stringify(value)}</code>;
+    return <code className="break-all font-mono text-[11px] text-ink-muted">{JSON.stringify(value)}</code>;
   }
   return <DataView data={value} depth={depth + 1} />;
 }
@@ -51,13 +51,13 @@ export function ToolOutput({ text }: { text: string }) {
   }
   if (Array.isArray(data) || isPlainObject(data)) {
     return (
-      <div className="border-t border-border px-2.5 py-1.5">
+      <div className="border-t border-line-default px-2.5 py-1.5">
         <DataView data={data} />
       </div>
     );
   }
   return (
-    <pre className="overflow-auto border-t border-border px-2.5 py-1.5 font-mono text-[11px] leading-snug text-muted">
+    <pre className="overflow-auto border-t border-line-default px-2.5 py-1.5 font-mono text-[11px] leading-snug text-ink-muted">
       {text}
     </pre>
   );
@@ -69,12 +69,12 @@ export function DataView({ data, depth = 0 }: { data: unknown; depth?: number })
     const rows = data as Record<string, unknown>[];
     const cols = unionKeys(rows);
     return (
-      <div className="my-2 overflow-x-auto rounded-lg border border-border">
+      <div className="my-2 overflow-x-auto rounded-lg border border-line-default">
         <table className="w-full border-collapse text-xs">
           <thead>
-            <tr className="bg-panel/70">
+            <tr className="bg-surface-sunken/70">
               {cols.map((c) => (
-                <th key={c} className="border-b border-border px-2.5 py-1.5 text-left font-semibold text-foreground">
+                <th key={c} className="border-b border-line-default px-2.5 py-1.5 text-left font-semibold text-ink-primary">
                   {c}
                 </th>
               ))}
@@ -82,9 +82,9 @@ export function DataView({ data, depth = 0 }: { data: unknown; depth?: number })
           </thead>
           <tbody>
             {rows.map((row, r) => (
-              <tr key={r} className={r % 2 ? "bg-panel/20" : ""}>
+              <tr key={r} className={r % 2 ? "bg-surface-sunken/20" : ""}>
                 {cols.map((c) => (
-                  <td key={c} className="border-t border-border px-2.5 py-1.5 align-top">
+                  <td key={c} className="border-t border-line-default px-2.5 py-1.5 align-top">
                     <Cell value={row[c]} depth={depth} />
                   </td>
                 ))}
@@ -98,7 +98,7 @@ export function DataView({ data, depth = 0 }: { data: unknown; depth?: number })
 
   // Array of scalars (or mixed) → list.
   if (Array.isArray(data)) {
-    if (data.length === 0) return <span className="text-muted/60">(empty)</span>;
+    if (data.length === 0) return <span className="text-ink-muted/60">(empty)</span>;
     return (
       <ul className="my-1.5 list-disc space-y-0.5 pl-5 text-xs">
         {data.map((v, i) => (
@@ -113,12 +113,12 @@ export function DataView({ data, depth = 0 }: { data: unknown; depth?: number })
   // Object → key / value card.
   if (isPlainObject(data)) {
     const entries = Object.entries(data);
-    if (entries.length === 0) return <span className="text-muted/60">{"{}"}</span>;
+    if (entries.length === 0) return <span className="text-ink-muted/60">{"{}"}</span>;
     return (
-      <div className="my-2 overflow-hidden rounded-lg border border-border text-xs">
+      <div className="my-2 overflow-hidden rounded-lg border border-line-default text-xs">
         {entries.map(([k, v], i) => (
-          <div key={k} className={`flex gap-2 px-2.5 py-1.5 ${i ? "border-t border-border" : ""}`}>
-            <span className="w-32 shrink-0 font-medium text-muted">{k}</span>
+          <div key={k} className={`flex gap-2 px-2.5 py-1.5 ${i ? "border-t border-line-default" : ""}`}>
+            <span className="w-32 shrink-0 font-medium text-ink-muted">{k}</span>
             <span className="min-w-0 flex-1">
               <Cell value={v} depth={depth} />
             </span>

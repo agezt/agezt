@@ -27,17 +27,17 @@ export function ConnectionChip() {
 
   const dot =
     state === "live"
-      ? "bg-good shadow-[0_0_4px_currentColor] text-good"
+      ? "bg-status-good shadow-[0_0_4px_currentColor] text-status-good"
       : state === "stale"
-        ? "bg-warn/80 text-warn"
-        : "bg-bad/80 text-bad";
+        ? "bg-status-warn/80 text-status-warn"
+        : "bg-status-bad/80 text-status-bad";
   const Icon = state === "live" ? Activity : state === "stale" ? Loader2 : AlertTriangle;
   const tone =
     state === "live"
-      ? "border-good/30 bg-good/10 text-good"
+      ? "border-status-good/30 bg-status-good/10 text-status-good"
       : state === "stale"
-        ? "border-warn/30 bg-warn/10 text-warn"
-        : "border-bad/30 bg-bad/10 text-bad";
+        ? "border-status-warn/30 bg-status-warn/10 text-status-warn"
+        : "border-status-bad/30 bg-status-bad/10 text-status-bad";
 
   return (
     <span

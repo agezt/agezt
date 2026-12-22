@@ -16,64 +16,64 @@ export type Tone = "accent" | "good" | "warn" | "bad" | "muted";
 /** Foreground colour only — for text and icons sitting on a normal surface. */
 export const toneText: Record<Tone, string> = {
   accent: "text-accent",
-  good: "text-good",
-  warn: "text-warn",
-  bad: "text-bad",
-  muted: "text-muted",
+  good: "text-status-good",
+  warn: "text-status-warn",
+  bad: "text-status-bad",
+  muted: "text-ink-muted",
 };
 
 /** A tinted chip/plate: soft background + matching foreground. */
 export const toneChip: Record<Tone, string> = {
   accent: "bg-accent/10 text-accent",
-  good: "bg-good/10 text-good",
-  warn: "bg-warn/10 text-warn",
-  bad: "bg-bad/10 text-bad",
-  muted: "bg-panel text-muted",
+  good: "bg-status-good/10 text-status-good",
+  warn: "bg-status-warn/10 text-status-warn",
+  bad: "bg-status-bad/10 text-status-bad",
+  muted: "bg-surface-sunken text-ink-muted",
 };
 
 /** Background tint only — pair it with `toneText` when you need them separate. */
 export const toneBg: Record<Tone, string> = {
   accent: "bg-accent/10",
-  good: "bg-good/10",
-  warn: "bg-warn/10",
-  bad: "bg-bad/10",
-  muted: "bg-panel",
+  good: "bg-status-good/10",
+  warn: "bg-status-warn/10",
+  bad: "bg-status-bad/10",
+  muted: "bg-surface-sunken",
 };
 
 /** A bordered plate — the icon square at the head of a panel. */
 export const tonePlate: Record<Tone, string> = {
   accent: "border-accent/40 bg-accent/5 text-accent",
-  good: "border-good/40 bg-good/5 text-good",
-  warn: "border-warn/40 bg-warn/5 text-warn",
-  bad: "border-bad/40 bg-bad/5 text-bad",
-  muted: "border-border bg-panel text-muted",
+  good: "border-status-good/40 bg-status-good/5 text-status-good",
+  warn: "border-status-warn/40 bg-status-warn/5 text-status-warn",
+  bad: "border-status-bad/40 bg-status-bad/5 text-status-bad",
+  muted: "border-line-default bg-surface-sunken text-ink-muted",
 };
 
 /** A whole surface tinted by its state — callout cards, diagnostic banners. */
 export const toneSurface: Record<Tone, string> = {
   accent: "border-accent/40 bg-accent/5",
-  good: "border-good/40 bg-good/5",
-  warn: "border-warn/40 bg-warn/5",
-  bad: "border-bad/40 bg-bad/5",
-  muted: "border-border bg-panel/40",
+  good: "border-status-good/40 bg-status-good/5",
+  warn: "border-status-warn/40 bg-status-warn/5",
+  bad: "border-status-bad/40 bg-status-bad/5",
+  muted: "border-line-default bg-surface-sunken/40",
 };
 
 /** Border tint only — for a tile that carries its state in its edge. */
 export const toneBorder: Record<Tone, string> = {
   accent: "border-accent/30",
-  good: "border-good/30",
-  warn: "border-warn/30",
-  bad: "border-bad/30",
-  muted: "border-border",
+  good: "border-status-good/30",
+  warn: "border-status-warn/30",
+  bad: "border-status-bad/30",
+  muted: "border-line-default",
 };
 
 /** A solid bar segment — distribution bars, gauges. */
 export const toneBar: Record<Tone, string> = {
   accent: "bg-accent",
-  good: "bg-good",
-  warn: "bg-warn",
-  bad: "bg-bad",
-  muted: "bg-muted/40",
+  good: "bg-status-good",
+  warn: "bg-status-warn",
+  bad: "bg-status-bad",
+  muted: "bg-ink-muted/40",
 };
 
 /**

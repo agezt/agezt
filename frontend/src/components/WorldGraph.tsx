@@ -39,8 +39,8 @@ export function WorldGraph({ entities, edges }: { entities: Entity[]; edges: Wor
           padding: 6,
           borderRadius: 8,
           border: "1px solid var(--accent)",
-          background: "var(--card)",
-          color: "var(--foreground)",
+          background: "var(--surface-raised)",
+          color: "var(--ink-primary)",
           width: 150,
         },
       };
@@ -53,13 +53,13 @@ export function WorldGraph({ entities, edges }: { entities: Entity[]; edges: Wor
         target: ed.to,
         label: ed.verb,
         markerEnd: { type: MarkerType.ArrowClosed },
-        style: { stroke: "var(--border)" },
+        style: { stroke: "var(--line-default)" },
       }));
     return { nodes, rfEdges };
   }, [entities, edges]);
 
   if (nodes.length < 2) {
-    return <div className="flex h-full items-center justify-center text-muted">not enough entities to graph</div>;
+    return <div className="flex h-full items-center justify-center text-ink-muted">not enough entities to graph</div>;
   }
   return (
     <ReactFlow
@@ -71,7 +71,7 @@ export function WorldGraph({ entities, edges }: { entities: Entity[]; edges: Wor
       elementsSelectable={false}
       minZoom={0.1}
     >
-      <Background gap={16} color="var(--border)" />
+      <Background gap={16} color="var(--line-default)" />
       <Controls showInteractive={false} />
     </ReactFlow>
   );

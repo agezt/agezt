@@ -25,9 +25,9 @@ describe("AgentAvatar", () => {
 
   it("shows quieter markers for sleeping and paused agents", () => {
     const { container, rerender } = render(<AgentAvatar slug="a" status="sleeping" />);
-    expect(container.querySelector(".bg-muted")).toBeTruthy();
+    expect(container.querySelector(".bg-ink-muted")).toBeTruthy();
     rerender(<AgentAvatar slug="a" status="paused" />);
-    expect(container.querySelector(".bg-warn")).toBeTruthy();
+    expect(container.querySelector(".bg-status-warn")).toBeTruthy();
   });
 
   it("desaturates a retired agent", () => {

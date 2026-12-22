@@ -48,7 +48,7 @@ export function HelpDrawer({ open, viewId, group, title, icon: Icon, onClose, on
       >
         <DialogTitle className="sr-only">{title || topic.title}</DialogTitle>
         {/* Header band: accent-tinted gradient with a giant ghost icon for depth. */}
-        <header className="relative shrink-0 overflow-hidden border-b border-border bg-gradient-to-br from-accent/15 via-panel to-panel">
+        <header className="relative shrink-0 overflow-hidden border-b border-line-default bg-gradient-to-br from-accent/15 via-surface-sunken to-surface-sunken">
           {Icon && (
             <Icon
               aria-hidden
@@ -62,7 +62,7 @@ export function HelpDrawer({ open, viewId, group, title, icon: Icon, onClose, on
                   {group}
                 </span>
               )}
-              <span className="text-xs font-semibold uppercase tracking-normal text-muted/70">
+              <span className="text-xs font-semibold uppercase tracking-normal text-ink-muted/70">
                 Page guide
               </span>
             </div>
@@ -72,15 +72,15 @@ export function HelpDrawer({ open, viewId, group, title, icon: Icon, onClose, on
                   <Icon className="size-5" />
                 </span>
               )}
-              <h2 className="text-xl font-semibold tracking-normal text-foreground">{title || topic.title}</h2>
+              <h2 className="text-xl font-semibold tracking-normal text-ink-primary">{title || topic.title}</h2>
             </div>
-            <p className="mt-2.5 max-w-prose text-sm leading-relaxed text-muted">{topic.intro}</p>
+            <p className="mt-2.5 max-w-prose text-sm leading-relaxed text-ink-muted">{topic.intro}</p>
           </div>
           <button
             onClick={onClose}
             aria-label="Close help"
             title="Close (Esc)"
-            className="absolute right-3 top-3 rounded-md p-1.5 text-muted transition-colors hover:bg-panel hover:text-foreground"
+            className="absolute right-3 top-3 rounded-md p-1.5 text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink-primary"
           >
             <X className="size-4" />
           </button>
@@ -96,13 +96,13 @@ export function HelpDrawer({ open, viewId, group, title, icon: Icon, onClose, on
                   <span className="font-mono text-xs font-semibold text-accent">
                     {String(i + 1).padStart(2, "0")}
                   </span>
-                  <h3 className="text-sm font-semibold uppercase tracking-normal text-foreground">
+                  <h3 className="text-sm font-semibold uppercase tracking-normal text-ink-primary">
                     {s.heading}
                   </h3>
-                  <span className="h-px flex-1 self-center bg-border" />
+                  <span className="h-px flex-1 self-center bg-line-default" />
                 </div>
                 {s.paragraphs?.map((p) => (
-                  <p key={p.slice(0, 32)} className="mb-2.5 text-sm leading-relaxed text-muted">
+                  <p key={p.slice(0, 32)} className="mb-2.5 text-sm leading-relaxed text-ink-muted">
                     {p}
                   </p>
                 ))}
@@ -110,8 +110,8 @@ export function HelpDrawer({ open, viewId, group, title, icon: Icon, onClose, on
                   <dl className="space-y-3">
                     {s.items.map((it) => (
                       <div key={it.term} className="border-l-2 border-accent/30 pl-3">
-                        <dt className="text-sm font-medium text-foreground">{it.term}</dt>
-                        <dd className="mt-0.5 text-sm leading-relaxed text-muted">{it.desc}</dd>
+                        <dt className="text-sm font-medium text-ink-primary">{it.term}</dt>
+                        <dd className="mt-0.5 text-sm leading-relaxed text-ink-muted">{it.desc}</dd>
                       </div>
                     ))}
                   </dl>
@@ -127,7 +127,7 @@ export function HelpDrawer({ open, viewId, group, title, icon: Icon, onClose, on
                     className="flex items-start gap-2.5 rounded-lg border border-accent/30 bg-accent/10 p-3"
                   >
                     <Lightbulb className="mt-0.5 size-4 shrink-0 text-accent" />
-                    <p className="text-sm leading-relaxed text-foreground/90">{tip}</p>
+                    <p className="text-sm leading-relaxed text-ink-primary/90">{tip}</p>
                   </div>
                 ))}
               </section>
@@ -135,7 +135,7 @@ export function HelpDrawer({ open, viewId, group, title, icon: Icon, onClose, on
 
             {topic.related && topic.related.length > 0 && (
               <section>
-                <div className="mb-2 text-xs font-semibold uppercase tracking-normal text-muted/70">
+                <div className="mb-2 text-xs font-semibold uppercase tracking-normal text-ink-muted/70">
                   Keep exploring
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -143,7 +143,7 @@ export function HelpDrawer({ open, viewId, group, title, icon: Icon, onClose, on
                     <button
                       key={r.id}
                       onClick={() => onNavigate?.(r.id)}
-                      className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs text-muted transition-colors hover:border-accent hover:text-accent"
+                      className="inline-flex items-center gap-1 rounded-full border border-line-default px-2.5 py-1 text-xs text-ink-muted transition-colors hover:border-accent hover:text-accent"
                     >
                       {r.label}
                       <ArrowUpRight className="size-3" />
@@ -156,14 +156,14 @@ export function HelpDrawer({ open, viewId, group, title, icon: Icon, onClose, on
         </div>
 
         {/* Footer: keyboard affordances. */}
-        <footer className="flex shrink-0 items-center gap-3 border-t border-border bg-panel px-5 py-2 text-[11px] text-muted">
+        <footer className="flex shrink-0 items-center gap-3 border-t border-line-default bg-surface-sunken px-5 py-2 text-[11px] text-ink-muted">
           <span>
-            <kbd className="rounded border border-border bg-background px-1 font-mono">?</kbd> toggle help
+            <kbd className="rounded border border-line-default bg-surface-canvas px-1 font-mono">?</kbd> toggle help
           </span>
           <span>
-            <kbd className="rounded border border-border bg-background px-1 font-mono">Esc</kbd> close
+            <kbd className="rounded border border-line-default bg-surface-canvas px-1 font-mono">Esc</kbd> close
           </span>
-          <span className="ml-auto text-muted/60">Guide follows the page you're on</span>
+          <span className="ml-auto text-ink-muted/60">Guide follows the page you're on</span>
         </footer>
       </DialogContent>
     </Dialog>

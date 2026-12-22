@@ -20,14 +20,14 @@ export function Markdown({ source, className }: { source: string; className?: st
             return <DataView key={i} data={b.data} />;
           case "table":
             return (
-              <div key={i} className="my-2 overflow-x-auto rounded-lg border border-border">
+              <div key={i} className="my-2 overflow-x-auto rounded-lg border border-line-default">
                 <table className="w-full border-collapse text-xs">
                   <thead>
-                    <tr className="bg-panel/70">
+                    <tr className="bg-surface-sunken/70">
                       {b.header.map((h, j) => (
                         <th
                           key={j}
-                          className="border-b border-border px-2.5 py-1.5 text-left font-semibold text-foreground"
+                          className="border-b border-line-default px-2.5 py-1.5 text-left font-semibold text-ink-primary"
                         >
                           {renderInline(parseInline(h))}
                         </th>
@@ -36,9 +36,9 @@ export function Markdown({ source, className }: { source: string; className?: st
                   </thead>
                   <tbody>
                     {b.rows.map((row, r) => (
-                      <tr key={r} className={r % 2 ? "bg-panel/20" : ""}>
+                      <tr key={r} className={r % 2 ? "bg-surface-sunken/20" : ""}>
                         {row.map((c, j) => (
-                          <td key={j} className="border-t border-border px-2.5 py-1.5 align-top">
+                          <td key={j} className="border-t border-line-default px-2.5 py-1.5 align-top">
                             {renderInline(parseInline(c))}
                           </td>
                         ))}
@@ -52,7 +52,7 @@ export function Markdown({ source, className }: { source: string; className?: st
             return (
               <blockquote
                 key={i}
-                className="my-2 border-l-2 border-accent/40 pl-3 italic text-muted whitespace-pre-wrap break-words"
+                className="my-2 border-l-2 border-accent/40 pl-3 italic text-ink-muted whitespace-pre-wrap break-words"
               >
                 {renderInline(parseInline(b.v))}
               </blockquote>
@@ -128,14 +128,14 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
         height={Math.min(420, 60 + lineCount * 18)}
       />
       {lang && (
-        <div className="mt-1 flex items-center gap-2 text-[10px] uppercase tracking-normal text-muted/70">
+        <div className="mt-1 flex items-center gap-2 text-[10px] uppercase tracking-normal text-ink-muted/70">
           <span>lang: {lang}</span>
           <button
             onClick={copy}
-            className="rounded border border-border bg-card px-1.5 py-0.5 text-[10px] text-muted hover:text-foreground"
+            className="rounded border border-line-default bg-surface-raised px-1.5 py-0.5 text-[10px] text-ink-muted hover:text-ink-primary"
             title={copied ? "Copied" : "Copy"}
           >
-            {copied ? <Check className="size-3 text-good" /> : <Copy className="size-3" />}
+            {copied ? <Check className="size-3 text-status-good" /> : <Copy className="size-3" />}
             {copied ? "Copied" : "Copy"}
           </button>
         </div>
@@ -149,7 +149,7 @@ function renderInline(tokens: Inline[]) {
     switch (tok.t) {
       case "code":
         return (
-          <code key={i} className="rounded bg-panel/70 px-1 py-0.5 font-mono text-xs">
+          <code key={i} className="rounded bg-surface-sunken/70 px-1 py-0.5 font-mono text-xs">
             {tok.v}
           </code>
         );
@@ -158,7 +158,7 @@ function renderInline(tokens: Inline[]) {
       case "em":
         return <em key={i}>{tok.v}</em>;
       case "del":
-        return <del key={i} className="text-muted">{tok.v}</del>;
+        return <del key={i} className="text-ink-muted">{tok.v}</del>;
       case "link":
         return (
           <a

@@ -79,7 +79,7 @@ export function MonacoView({
   // instead.
   if (value === "") {
     return (
-      <div className={cn("flex items-center gap-2 rounded-md border border-border bg-card/40 px-3 py-2 text-xs text-muted", className)} data-testid={dataTestId}>
+      <div className={cn("flex items-center gap-2 rounded-md border border-line-default bg-surface-raised/40 px-3 py-2 text-xs text-ink-muted", className)} data-testid={dataTestId}>
         <FileText className="size-3.5" />
         <span>empty {path || "buffer"}</span>
       </div>
@@ -98,11 +98,11 @@ export function MonacoView({
   }, []);
 
   return (
-    <div className={cn("group relative overflow-hidden rounded-md border border-border", className)} data-testid={dataTestId}>
-      <div className="flex items-center gap-2 border-b border-border bg-panel/60 px-2 py-1 text-[11px] text-muted">
+    <div className={cn("group relative overflow-hidden rounded-md border border-line-default", className)} data-testid={dataTestId}>
+      <div className="flex items-center gap-2 border-b border-line-default bg-surface-sunken/60 px-2 py-1 text-[11px] text-ink-muted">
         <span className="font-mono">{lang}</span>
         {path && (
-          <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground/70" title={path}>
+          <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink-primary/70" title={path}>
             {path}
           </span>
         )}
@@ -117,14 +117,14 @@ export function MonacoView({
                 /* clipboard unavailable — silently no-op */
               }
             }}
-            className="rounded border border-border bg-card px-1.5 py-0.5 text-[11px] text-muted hover:text-foreground"
+            className="rounded border border-line-default bg-surface-raised px-1.5 py-0.5 text-[11px] text-ink-muted hover:text-ink-primary"
             title={copyOk ? "Copied" : "Copy"}
           >
             {copyOk ? "copied" : "copy"}
           </button>
           <button
             onClick={() => setExpanded((v) => !v)}
-            className="inline-flex items-center gap-1 rounded border border-border bg-card px-1.5 py-0.5 text-[11px] text-muted hover:text-foreground"
+            className="inline-flex items-center gap-1 rounded border border-line-default bg-surface-raised px-1.5 py-0.5 text-[11px] text-ink-muted hover:text-ink-primary"
             title={expanded ? "Collapse" : "Expand"}
             aria-label={expanded ? "Collapse code block" : "Expand code block"}
           >
@@ -142,7 +142,7 @@ export function MonacoView({
       {!mounted && (
         <pre
           data-testid="monaco-fallback"
-          className="overflow-auto whitespace-pre rounded-md bg-card p-3 font-mono text-[12px] leading-relaxed text-foreground/90"
+          className="overflow-auto whitespace-pre rounded-md bg-surface-raised p-3 font-mono text-[12px] leading-relaxed text-ink-primary/90"
           style={{ minHeight: editorHeight }}
         >
           {value}
@@ -150,7 +150,7 @@ export function MonacoView({
       )}
       <Suspense
         fallback={
-          <div className="flex items-center gap-2 p-3 text-xs text-muted">
+          <div className="flex items-center gap-2 p-3 text-xs text-ink-muted">
             <Loader2 className="size-3 animate-spin" /> loading editor (v{PINNED_MONACO_VERSION})…
           </div>
         }
