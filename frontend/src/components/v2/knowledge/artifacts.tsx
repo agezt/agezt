@@ -33,7 +33,7 @@ import { FolderTree, LayoutGrid, RefreshCw, Search, Shapes, Trash2 } from "lucid
 import { getJSON, postAction } from "@/app/api";
 import { cn } from "@/app/utils";
 import { BlobArtifact } from "@/components/BlobArtifact";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { Button } from "@/components/ui/v2/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/v2/controls";
 import { FilterChips } from "@/components/ui/v2/filter-chips";

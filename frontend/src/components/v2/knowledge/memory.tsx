@@ -54,7 +54,7 @@ import {
 import { getJSON, postAction, postJSON } from "@/app/api";
 import { downloadText } from "@/app/export";
 import { cn, fmtDateTime, fmtTime } from "@/app/utils";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { Badge, Button, type BadgeTone } from "@/components/ui/v2/button";
 import { Checkbox } from "@/components/ui/v2/controls";
 import { FilterChips } from "@/components/ui/v2/filter-chips";

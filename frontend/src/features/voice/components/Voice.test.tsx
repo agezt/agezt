@@ -36,7 +36,7 @@ vi.mock("@/features/voice/lib/voiceSession", () => ({
 }));
 
 import { Voice } from "@/features/voice/components/Voice";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 
 const withUI = (node: ReactNode) => <UIProvider>{node}</UIProvider>;
 
@@ -76,7 +76,7 @@ beforeEach(() => {
 describe("Voice view", () => {
   it("renders the header, orb prompt, and start control", async () => {
     render(withUI(<Voice />));
-    expect(screen.getByRole("heading", { name: "Voice", level: 2 })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Voice", level: 1 })).toBeTruthy();
     expect(screen.getByText(/hands-free conversation/i)).toBeTruthy();
     expect(await screen.findByRole("button", { name: /start talking/i })).toBeTruthy();
   });

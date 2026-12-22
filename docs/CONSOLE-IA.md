@@ -158,10 +158,10 @@ if it stops matching the code, so do not hand-edit the counts above.
 |---|---|---|
 | **Talk** | Jarvis | `jarvis` |
 | | Chat | `chat` |
-| | Voice | `voice` |
+| | Voice | `voice` (a **mode** of Chat in the V2 console: `#voice` opens Chat in voice mode and the shell folds the Voice row out of the sidebar) |
 | **Observe** | Monitor | `mission` · `feed` |
-| | Timeline | `timeline` (V2-only: `?v2=1`) |
-| | Runs | `runs` (the run's own page: `#runs/<correlation_id>`, V2-only) |
+| | Timeline | `timeline` |
+| | Runs | `runs` (the run's own page: `#runs/<correlation_id>`) |
 | **Automate** | Workflows | `workflows` (V2: the list is a table — status, workflow, trigger, size, last run — with the counts on the filter chips; a workflow has an **address** of its own, `#workflows/<name>`, which opens its canvas, and the table reads that address itself: `#workflows` is the table, `#workflows/<name>` is the canvas, `#workflows/_new` is the create flow. The panels **around** the canvas — the node form, the copilot, the run history, the create flow — are written once and rendered by both consoles: a listbox for a choice, a switch for a boolean, a real dialog for the copilot and the create flow, and the name rule's refusal **beside** the name field. The **graph** is written once too: the React Flow host, the node card (its type, its name and its one-line gist, wearing a tone rather than a hue), the palette and the editor around them) |
 | | Triggers | `schedules` (V2: a table, with the counts on the filter chips, and one shared create/edit form) · `standing` (V2: a table too — status, order, wake rule, autonomy, runs as, attention — with the life story and the stored fields under one row expansion, and one shared create/edit form that the legacy console page opens too) |
 | | Autonomy | `autonomy` (V2: the feed is a table — category, event, detail, when, lineage — with the counts on the filter chips and the bursts folded; the heartbeat console above it is written once and rendered by both consoles) |
@@ -373,6 +373,27 @@ component (different filters, same shape), and **Prompts** aliases Skills
 declare its first facet's title as one of the row label's root words, OR
 match the render exactly. Adding back any of the Day-28 retired rows by
 accident will fail that guard loudly.
+
+## V2-4 — the cut
+
+The V2 console is **the** console. `?v2=1`, the legacy App path and the legacy
+`components/ui/` primitives are deleted (158 files: 99 production, 59 tests), and
+the V2 surfaces drawn by V2-3a..h are the only rendering. `src/App.tsx` dispatches
+every view straight to its V2 surface; `src/nav.tsx` is **data only** (no
+`render`, no lazy bindings) and still measures 8 sections, 28 rows and 37 views.
+The IA law is unchanged — a section is a job, a row is a noun, a tab is a facet —
+and every address still resolves: the retired ids keep their `VIEW_ALIASES`, the
+detail routes (`#agent/<slug>`, `#incident/<id>`, `#runs/<correlation_id>`,
+`#workflows/<name>`) keep their hash prefixes, and `#voice` opens **Chat in voice
+mode** (`v2TalkMode` reads the hash; `v2RowsFor` folds the Voice row out of the
+sidebar, so the shell shows one row fewer over the same 37 view ids).
+
+Two primitives joined the V2 layer in this slice (`components/ui/v2/disclosure.tsx`
+and `components/ui/v2/input.tsx`), the feedback provider moved to
+`components/feedback.tsx`, and the V2 `Table` wraps itself in a positioned
+horizontal scroll frame so a wide table scrolls inside its card instead of
+widening the document on a phone. The evidence is
+[../architecture/412-v2-4-the-cut-evidence.md](../architecture/412-v2-4-the-cut-evidence.md).
 
 ## 5. Invariants to hold
 

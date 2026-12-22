@@ -14,9 +14,8 @@ import { test, expect, type Page } from "@playwright/test";
 //      visible before the operator opens the bucket.
 //   3. THE FORM IS A DIALOG: a Radix dialog with the trigger kind as a real
 //      radio group — the legacy hand-rolled `role="dialog"` modal is gone.
-//   4. BOTH SURFACES OPEN THE SAME FORM: the legacy console's "New order"
-//      opens this dialog too. A copy would be a second implementation of the
-//      same rules.
+//   4. ONE FORM, ONE COPY: the row's "New order" opens this dialog — a copy
+//      would be a second implementation of the same rules.
 //
 // The harness seeds one standing order (`agt standing add --name "e2e
 // standing" --cron "0 8 * * *"`), so the table has a row to render.
@@ -27,30 +26,16 @@ import { test, expect, type Page } from "@playwright/test";
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
-/** The V2 URL: the same console, with the shell flag on. */
-function v2Url(hash = "#/standing"): string {
-  const base = new globalThis.URL(WEBUI_URL!);
-  base.searchParams.set("v2", "1");
-  base.hash = hash;
-  return base.toString();
-}
-
-/** The legacy URL: the console as it is today. */
-function legacyUrl(hash = "#/standing"): string {
+/** The console URL: the view's address, as an operator would bookmark it. */
+function consoleUrl(hash = "#/standing"): string {
   const base = new globalThis.URL(WEBUI_URL!);
   base.hash = hash;
   return base.toString();
 }
 
-async function openV2(page: Page, hash = "#/standing") {
+async function openConsole(page: Page, hash = "#/standing") {
   await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(v2Url(hash), { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
-}
-
-async function openLegacy(page: Page, hash = "#/standing") {
-  await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(legacyUrl(hash), { waitUntil: "domcontentloaded" });
+  await page.goto(consoleUrl(hash), { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
 }
 
@@ -59,7 +44,7 @@ test.describe("Agezt Web UI — the V2 Standing orders row", () => {
 
   test("shows the Standing orders row as a real table", async ({ page }) => {
     expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
-    await openV2(page);
+    await openConsole(page);
 
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "standing");
 
@@ -82,7 +67,7 @@ test.describe("Agezt Web UI — the V2 Standing orders row", () => {
   });
 
   test("counts the standing orders on the filter chips", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
 
     const chips = page.getByRole("group", { name: "Filter standing orders" });
     await expect(chips).toBeVisible();
@@ -93,7 +78,7 @@ test.describe("Agezt Web UI — the V2 Standing orders row", () => {
   });
 
   test("keeps the Triggers row where it was", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
 
     const nav = page.getByRole("navigation");
     // The Triggers row is still a row — the migration moves a surface, it does
@@ -107,7 +92,7 @@ test.describe("Agezt Web UI — the V2 standing order form", () => {
 
   test("opens the form in a real dialog", async ({ page }) => {
     expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: /New order/ }).click();
     const dialog = page.getByRole("dialog");
@@ -119,7 +104,7 @@ test.describe("Agezt Web UI — the V2 standing order form", () => {
   });
 
   test("creates a standing order through the form, and the table shows it", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: /New order/ }).click();
     const dialog = page.getByRole("dialog");
@@ -134,13 +119,4 @@ test.describe("Agezt Web UI — the V2 standing order form", () => {
     await expect(table.getByText("v2 e2e standing").first()).toBeVisible({ timeout: 20_000 });
   });
 
-  test("the legacy console opens the same form", async ({ page }) => {
-    await openLegacy(page);
-
-    await page.getByRole("button", { name: /New order/ }).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("radio", { name: "schedule" })).toBeVisible();
-    await expect(dialog.getByRole("button", { name: /Create order/ })).toBeVisible();
-  });
 });

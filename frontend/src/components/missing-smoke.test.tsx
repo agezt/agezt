@@ -3,7 +3,6 @@ import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { AdvancedToggle } from "@/components/AdvancedToggle";
 import { ModelChip, HealthDot } from "@/components/ModelChip";
-import { Panel } from "@/components/Panel";
 import { Markdown } from "@/components/Markdown";
 import { setAdvanced } from "@/lib/advanced";
 
@@ -34,12 +33,6 @@ describe("previously untested component smoke coverage", () => {
     expect(screen.getByText("fast")).toBeTruthy();
     expect(screen.getByText("m1")).toBeTruthy();
     expect(screen.getAllByLabelText(/model health:/).length).toBeGreaterThanOrEqual(2);
-  });
-
-  it("Panel shows skeleton before async data resolves", () => {
-    render(<Panel title="Config" path="/api/config">{() => <span>loaded</span>}</Panel>);
-    expect(screen.getByText("Config")).toBeTruthy();
-    expect(screen.queryByText("loaded")).toBeNull();
   });
 
   it("Markdown escapes raw HTML and renders fenced code", () => {

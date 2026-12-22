@@ -43,7 +43,7 @@ import { clip } from "@/app/utils";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { EmptyState } from "@/components/ui/v2/page";
 import { TriggerChip } from "@/components/ui/v2/trigger-chip";
-import { type ConfirmOptions } from "@/components/ui/feedback";
+import { type ConfirmOptions } from "@/components/feedback";
 import { openAgent } from "@/lib/agentnav";
 import { type AgentProfile } from "@/lib/agentshared";
 import { type AgentEscalation, type MailboxWakeRef } from "@/lib/agentdetail";

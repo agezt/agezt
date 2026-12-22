@@ -47,8 +47,7 @@ vi.mock("@/app/events", () => ({
 
 import { PolicyV2 } from "@/components/v2/govern/policy";
 import { PolicyTestForm, RedactionCheckForm } from "@/components/v2/govern/policy-dialogs";
-import { Policy } from "@/features/policy/components/Policy";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 
 const withUI = (node: ReactNode) => <UIProvider>{node}</UIProvider>;
 
@@ -508,50 +507,3 @@ describe("the shared forms", () => {
   });
 });
 
-describe("one implementation, two surfaces", () => {
-  it("computes the SAME posture on the legacy page and the V2 surface", async () => {
-    // The legacy page folds the uniform majority behind a Disclosure and the V2
-    // surface behind an Accordion, but both fold the SAME rows: the same summary
-    // sentence, the same two exceptions, and the same three folded capabilities.
-    render(withUI(<Policy />));
-    const legacyFold = await screen.findByRole("button", { name: /3 more at L4 · allow/ });
-    expect(legacyFold.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.getByText("code_exec")).toBeTruthy();
-    expect(screen.getByText("http.fetch")).toBeTruthy();
-    // The legacy Disclosure keeps its children mounted while collapsed, so the
-    // folded SET is read out of the region it controls.
-    const folded = document.getElementById(legacyFold.getAttribute("aria-controls") || "");
-    expect(folded).not.toBeNull();
-    expect(within(folded as HTMLElement).getByText("fs.read")).toBeTruthy();
-    expect(within(folded as HTMLElement).getByText("fs.write")).toBeTruthy();
-    expect(within(folded as HTMLElement).getByText("shell.exec")).toBeTruthy();
-    expect(within(folded as HTMLElement).queryByText("code_exec")).toBeNull();
-    cleanup();
-
-    render(withUI(<PolicyV2 />));
-    const v2Fold = await screen.findByRole("button", { name: /3 more at L4 · allow/ });
-    expect(v2Fold.getAttribute("aria-expanded")).toBe("false");
-    const exceptions = screen.getByRole("table", { name: EXCEPTIONS_TABLE });
-    expect(within(exceptions).getByText("code_exec")).toBeTruthy();
-    expect(within(exceptions).getByText("http.fetch")).toBeTruthy();
-    // Radix Accordion unmounts its content while closed, so the fold is the
-    // ABSENCE of the table that would carry it.
-    expect(screen.queryByRole("table", { name: UNIFORM_TABLE })).toBeNull();
-  });
-
-  it("refuses the same deny rule on both surfaces", async () => {
-    render(withUI(<Policy />));
-    await waitFor(() => expect(screen.getByText("runtime0")).toBeTruthy());
-    // The legacy list draws its control from the shared rule, so there is ONE
-    // remove button — the one for the rule this console added. A rule it may
-    // not remove gets no control at all.
-    expect(screen.getAllByRole("button", { name: /Remove this runtime deny rule/ })).toHaveLength(1);
-    cleanup();
-
-    render(withUI(<PolicyV2 />));
-    const table = await screen.findByRole("table", { name: DENY_TABLE });
-    expect(within(table).queryByRole("button", { name: /floor-rm/ })).toBeNull();
-    expect(within(table).getByText("shipped by the daemon")).toBeTruthy();
-    expect(within(table).getAllByRole("button", { name: /Remove the deny rule/ })).toHaveLength(1);
-  });
-});

@@ -67,7 +67,7 @@ import type {
   WfRun,
   WfRunNodeEvent,
   WfTemplate,
-} from "@/features/workflows/components/types";
+} from "@/lib/workflows";
 
 /** Assignable says the daemon's type fits the browser's promise. */
 type Assignable<From, To> = [From] extends [To] ? true : false;

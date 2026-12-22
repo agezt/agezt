@@ -28,7 +28,7 @@ import * as React from "react";
 import { BookOpen, ChevronDown, ChevronRight, FileText, Sparkles } from "lucide-react";
 import { postJSON } from "@/app/api";
 import { cn, fmtTime } from "@/app/utils";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { Checkbox, Label } from "@/components/ui/v2/controls";
 import { Field, Form } from "@/components/ui/v2/field";

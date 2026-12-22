@@ -63,6 +63,19 @@ All facts below were read from the working tree on 2026-10-02.
 > `runs` view, exactly as `#agent/<slug>` and `#incident/<id>` sit under their
 > rows, so the nav surface count does not move (**O8**). Evidence:
 > [374-v2-3b2-…-evidence.md](374-v2-3b2-the-runs-table-and-the-run-s-own-address-evidence.md).
+>
+> **V2-4 has landed — the cut is made.** The console has **one shell**: the
+> `?v2=1` flag, the legacy App path and the legacy `components/ui/`
+> primitives are deleted (158 files: 99 production, 59 tests), and the V2
+> surfaces are the only rendering. `components/ui/` holds only `ui/v2/` (17
+> primitives: button, combobox, controls, dialog, disclosure, dropdown-menu,
+> field, filter-chips, input, json, page, rows, select, table, tabs, tiles,
+> trigger-chip), and the feedback provider lives at `components/feedback.tsx`.
+> `src/App.tsx` dispatches every view straight to its V2 surface,
+> `src/nav.tsx` is data-only (8 sections, 28 rows, 37 views — the shell folds
+> the Voice row into Chat, where `#voice` opens Chat in voice mode), and
+> every address still resolves. Evidence:
+> [412-v2-4-…-evidence.md](412-v2-4-the-cut-evidence.md).
 
 ---
 
@@ -148,53 +161,53 @@ serves /events SSE                      -> see 03-control-plane-and-http.md
 
 ---
 
-## 3. App shell (`src/App.tsx`, `src/components/AppNav.tsx`, `src/nav.tsx`)
+## 3. App shell (`src/App.tsx`, `src/components/v2/shell.tsx`, `src/nav.tsx`)
 
 ### 3.1 Layout
 
 ```
-┌ CommandPalette (⌘K overlay) · HelpDrawer (right sheet) · Setup overlay (first run) · MiniChat (floating) ┐
-│ Header: ☰(mobile) ConsoleName ConnectionChip ActivityChip … Chat NotifyToggle ApprovalsBellV2 AlertBell  │
-│         ⌘K Help Halt Resume Inspector(🐞 + live LLM count) AccentPicker AdvancedToggle ThemeToggle       │
-│ Vitals strip (running · spend today · schedules · skills · approvals · halted) — polls /api/status 5 s   │
-│ FleetNowBar (live runs ticker + activity sparkline, from SSE + GlobalActivity)                            │
+┌ CommandPaletteV2 (⌘K, Radix Dialog) · HelpDrawer (right sheet, Radix Dialog) · SetupV2 overlay (first run) ┐
+│ ShellHeader: ☰(mobile) ConsoleName ConnectionChip ActivityChip … Chat NotifyToggle ApprovalsBellV2 AlertBell  │
+│              ⌘K Help Halt Resume Inspector(🐞 + live LLM count) AccentPicker AdvancedToggle ThemeToggle       │
 ├──────────────┬───────────────────────────────────────────────────────────────────────────────────────┤
-│ SectionNav   │ <main overflow-auto>                                                                    │
-│  rail (8 big │   ViewTabs (row facets, only if row has >1 view)                                        │
-│  icons) +    │   <div data-view-root data-view=… key=hash class="view-enter">                         │
-│  row list    │      <Suspense> IncidentPage | AgentPage | NAV view </Suspense>                         │
-│  + build ftr │                                                                                         │
+│ SectionRail  │ <main overflow-auto>                                                                    │
+│  (8 icons) + │   ViewTabs (row facets, only if row has >1 view — Radix Tabs)                             │
+│  ItemList    │   <div data-view-root data-view=… key=hash class="view-enter">                           │
+│  + build ftr │      <Suspense fallback=LoadingState> AgentPage | IncidentPage | V2 surface </Suspense>  │
 ├──────────────┴───────────────────────────────────────────────────────────────────────────────────────┤
 │ Inspector (Ctrl+Shift+I) / InspectorClosedBar — bottom dock: LLM calls, tool traces, raw events        │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────┘
+  + the docked ChatPeek (O3) is a SIBLING of <main>, so opening it narrows the content instead of covering it
 ```
 
-- Below `lg` the sidebar is hidden; the hamburger opens a real modal drawer (focus moved in, Tab trapped, body scroll locked, Esc closes, focus restored).
-- Each section has a fixed OKLCH hue in `AppNav.tsx` `SECTION_HUE` (talk 255, observe 150, automate 55, govern 25, fleet 290, knowledge 195, connect 215, admin 230) used for rail tint, active row and tab underline.
-- Rail badges: Observe shows `unseenAlerts`; Govern shows `activeRunCount`; the "Oversight" row shows the active run count.
+- Below `lg` the sidebar is hidden; the hamburger opens a Radix Dialog drawer (focus trap, Escape, scroll lock and focus restore included).
+- Section hues are tokens (`--section-<id>-hue`); the V2 rail tints the active section and row from them.
+- Rail badges: Observe shows `unseenAlerts`; Govern shows `activeRunCount`; the active row shows the active run count.
+- **One shell.** V2-4 deleted `?v2=1`, the legacy App path, `AppNav`, `CommandPalette`, `MiniChat`, `Vitals` and `FleetNowBar`; `App.tsx` renders `AppShell` only.
 
 ### 3.2 Routing — hash router, view id is the permanent address
 
 | Hash | Resolution | Renders |
 |---|---|---|
-| `#<viewId>` (optionally `?query`) | `viewFromHash()` in `nav.tsx`: strips `#`/`#/`, drops `?…`, exact match in `NAV` | that view's `render` |
+| `#<viewId>` (optionally `?query`) | `viewFromHash()` in `nav.tsx`: strips `#`/`#/`, drops `?…`, exact match in `NAV`, then `v2ViewFor()` (`components/v2/talk/routing.ts`) folds `voice` into `chat` | that view's V2 surface, through the `src/App.tsx` dispatch |
 | `#<retiredId>` | `VIEW_ALIASES[id]` | the absorbing view (e.g. `#files`→`artifacts`, `#config`→`configcenter`, `#dashboard`/`#overview`→`mission`, `#health`/`#alerts`/`#activity`/`#replay`→`runs`, `#search`/`#taste`→`memory`, `#inbox`/`#messages`→`channels`, `#wizards`→`setup`, `#storage`→`artifacts`, `#prompts`→`skills`) |
-| `#<v2OnlyId>` | `isV2OnlyView(id)` in `nav.tsx` (the set is `timeline`) | in the V2 console, that view; in the **legacy** console, `"mission"` (Mission Control) — the id keeps the address and the legacy console has no surface for it, so it lands on the closest real thing instead of on nothing |
+| `#voice` | `v2ViewFor("voice")` → `"chat"` while the hash keeps `voice`; `v2TalkMode` reads the hash | Chat in **voice** mode — Voice is a mode of Chat (C2), and the id stays a real address |
 | unknown / empty | fallback | `"mission"` (Mission Control) |
-| `#agent/<slug>` | `agentSlugFromHash` (`features/agents/lib/agentnav.ts`, prefix `AGENT_HASH_PREFIX="agent/"`, URI-decoded) | full-page `AgentPage`; nav highlights `agents` |
-| `#incident/<id>` | `incidentIdFromHash` (`features/incidents/lib/incidentnav.ts`, prefix `incident/`) | full-page `IncidentPage`; nav highlights `autonomy` |
-| `#runs/<correlation_id>` | `runIdFromHash` (`lib/runnav.ts`, prefix `RUN_HASH_PREFIX="runs/"`, URI-decoded) | in the **V2** console, the run's own page (`components/v2/observe/run-detail.tsx`); in the **legacy** console, the Runs list — the legacy console has no such page, so the row stays the destination. Either way the nav highlights `runs` |
+| `#agent/<slug>` | `agentSlugFromHash` (`lib/agentnav.ts`, prefix `AGENT_HASH_PREFIX="agent/"`, URI-decoded) | full-page `AgentPage`; nav highlights `agents` |
+| `#incident/<id>` | `incidentIdFromHash` (`lib/incidentnav.ts`, prefix `incident/`) | full-page `IncidentPage`; nav highlights `autonomy` |
+| `#runs/<correlation_id>` | `runIdFromHash` (`lib/runnav.ts`, prefix `RUN_HASH_PREFIX="runs/"`, URI-decoded) | the run's own page (`components/v2/observe/run-detail.tsx`); nav highlights `runs` |
+| `#workflows/<name>` | `workflowNameFromHash` (`lib/workflownav.ts`) | the workflow canvas (`components/v2/automate/workflow-canvas.tsx`), and `#workflows/_new` the create flow; nav highlights `workflows` |
 
-- **Navigate verb:** `setActive(id)` in App resolves aliases *before* storing (so an in-app link to a retired id never flashes the fallback view), clears agent/incident routes, and calls `goToView` (`lib/nav.ts`), which normalises to a single leading `#` and no-ops when the hash is already current. External hash changes (`hashchange`: back/forward, `openAgent`, `openIncident`, manual edits) re-run `viewFromHash`.
-- **Remount per navigation:** the view wrapper is keyed by `incident/<id>` | `agent/<slug>` | full hash, so every navigation re-mounts and replays the `.view-enter` animation; query-string changes on the same view also remount.
-- **Lazy loading:** every view is `React.lazy` (`lazyNamed(loader, exportName)` for named exports; `lazy()` for `Chat`, `Jarvis`, `MissionControl`, `Approvals` which default-export); `RouteLoading` is the Suspense fallback.
-- **Cross-component deep links**: `focusRun(corr)` (`features/runs/lib/runfocus.ts`, module-level store) + `setActive("runs")` opens a run row; in the **V2** console the same ⌘K command calls `openRun(corr)` (`lib/runnav.ts`) instead, which addresses the run's own page `#runs/<correlation_id>`. Artifacts reads `#files?path=…` to open its file-manager mode.
+- **Navigate verb:** `setActive(id)` in App resolves aliases *before* storing (so an in-app link to a retired id never flashes the fallback view), clears agent/incident/run routes, resolves the active view through `v2ViewFor` (a folded id — `voice` — resolves to the view that owns it while the HASH keeps the id the operator asked for), and calls `goToView` (`lib/nav.ts`), which normalises to a single leading `#` and no-ops when the hash is already current. External hash changes (`hashchange`: back/forward, `openAgent`, `openIncident`, `openRun`, manual edits) re-run `viewFromHash`.
+- **Remount per navigation:** the view body wrapper is keyed by `incident/<id>` | `agent/<slug>` | full hash, so every navigation re-mounts and replays the `.view-enter` animation; query-string changes on the same view also remount. `data-view` is `incident`, `agent`, `run` (when `#runs/<id>` addresses a run) or the active view id.
+- **Lazy loading:** every surface is `React.lazy` (the Talk surfaces, `Voice`, and every `components/v2/**` surface is a chunk of its own); `LoadingState` is the Suspense fallback.
+- **Cross-component deep links:** ⌘K "Open run" calls `openRun(corr)` (`lib/runnav.ts`), which addresses the run's own page `#runs/<correlation_id>`; `openAgent` and `openIncident` address their detail routes. Artifacts reads `#files?path=…` to open its file-manager mode.
 
 ### 3.3 Navigation IA (verified against `nav.tsx` and `docs/CONSOLE-IA.md` §3)
 
-Law (nav.tsx comments + CONSOLE-IA §3): **a section is a job, a row is a noun, a tab is a facet**. `NavGroup{id,label,icon,rows}` → `NavRow{id,label,icon,views}` → `NavItem{id,label,icon,render,keywords}`. A row with one view navigates straight there; a row with several renders `ViewTabs` (each tab sets its own view hash, so folding costs no deep link). Derived maps: `ROWS`, `NAV` (flat views in sidebar order), `rowForView`, `groupForView` (view→section id), `sectionForView` (view→section label). Measured surface: **8 sections, 27 rows, 36 views** — matches CONSOLE-IA §3.1 "27 destinations, 36 views".
+Law (nav.tsx comments + CONSOLE-IA §3): **a section is a job, a row is a noun, a tab is a facet**. `NavGroup{id,label,icon,rows}` → `NavRow{id,label,icon,views}` → `NavItem{id,label,icon,keywords}`. `nav.tsx` is **data only** since V2-4 — no `render`, no lazy view bindings; `src/App.tsx` owns the dispatch. A row with one view navigates straight there; a row with several renders the Radix `ViewTabs` (each tab sets its own view hash, so folding costs no deep link); the shell folds the Voice row out of the sidebar (`v2RowsFor`, `components/v2/talk/routing.ts`) because Voice is a mode of Chat. Derived maps: `ROWS`, `NAV` (flat views in sidebar order), `rowForView`, `groupForView` (view→section id), `sectionForView` (view→section label). Measured surface: **8 sections, 28 rows, 37 views** (`NAV_GROUPS`; the shell folds the Voice row out of the sidebar because Voice is a mode of Chat) — matches CONSOLE-IA §3.1.
 
-`REMOVED_VIEW` placeholder + `REMOVED_VIEW_IDS` (board, messages, inbox, health, alerts, overview, insights, cache, tools, providers, budget, flow, workboard, okr, wizards, seats, conductor, search, taste, storage, persona, routing, catalog, toolbox, toolforge) document retired ids; **no live nav entry renders `REMOVED_VIEW`** (asserted by `nav.test.ts`).
+`REMOVED_VIEW_IDS` (board, messages, inbox, health, alerts, overview, insights, cache, tools, providers, budget, flow, workboard, okr, wizards, seats, conductor, search, taste, storage, persona, routing, catalog, toolbox, toolforge) documents the retired ids that have no successor surface; no live nav entry resolves to a placeholder (`nav.test.ts` asserts the set is non-empty and disjoint from live views). A view id with no arm in the `App.tsx` dispatch prints `No surface is wired for “<id>”.`
 
 ### 3.4 Complete view table
 
@@ -349,29 +362,32 @@ Owner law: no list fetches/renders unbounded.
 
 `lib/theme.ts` — module-level `current` + listener set + `useSyncExternalStore` so header toggle and ⌘K never desync; first run follows `prefers-color-scheme` (default dark), explicit toggles persist. Same pattern for `lib/advanced.ts` (`.advanced` class on `<html>`, calm by default), `lib/accent.ts` (`ACCENTS` presets), `lib/brand.ts` (console name → `document.title`). `lib/appearance.ts` bundles theme+accent+name for ⌘K export/import.
 
-### 5.3 `components/ui/` primitives
+### 5.3 `components/ui/v2/` primitives
+
+**V2-4 emptied the legacy `components/ui/` tree** — 17 primitives are deleted
+and `feedback.tsx` moved to `components/feedback.tsx`. `components/ui/` holds
+only `ui/v2/` now — 17 primitives, every one on the V2 tokens:
 
 | File | Exports | Contract |
 |---|---|---|
-| `page.tsx` | `Page`, `PageWidth`, `PageMode` | The scroll-safe scaffold: `mode="scroll"` (`min-h-full`, the app's single `<main overflow-auto>` scrolls) or `"fill"` (`h-full min-h-0`, inner panes scroll); `width` `readable`(max-w-5xl) / `wide`(110rem) / `full`; header drawn from `icon/title/description/actions` via `PageHeader`. |
-| `page-header.tsx` | `PageHeader` | Gradient-ringed icon, display title, one-line description, actions slot. |
-| `section-panel.tsx` | `SectionPanel` | One titled block: tone-tinted icon plate, title, one-line `status`, `actions`, body. Replaced 21 page-local `*Panel`s. |
-| `disclosure.tsx` | `Disclosure`, `Advanced` | Progressive disclosure (grid 0fr↔1fr animation, aria-expanded/controls, children stay mounted). Its `Advanced` is a collapsed "Advanced" Disclosure preset. |
-| `advanced.tsx` | `Advanced`, `Calm` | **Different** `Advanced`: renders children only when global Advanced mode is on (`Calm` = inverse). Only referenced by tests today. |
-| `metric-widget.tsx` | `MetricWidget`, `MetricGrid`, `StatTile` | KPI tile (number, label, icon, pulse, sparkline) and the one compact stat tile. |
-| `segmented.tsx` | `Segmented`, `ToggleChip`, `FilterToken` | Exclusive-choice pill row with radiogroup semantics + keyboard; toggle chip; filter token. |
-| `tab-nav.tsx` | `TabNav`, `TabDef` | Radix Tabs with icon/label/count — switches **panels** (must be controlled; an uncontrolled version once rendered blank panels). |
-| `load-more-footer.tsx` | `LoadMoreFooter` | See §4.5. |
-| `feedback.tsx` | `UIProvider`, `useUI`, `ConfirmOptions`, `PromptOptions` | `toast(text, kind)`, `confirm(opts) → Promise<boolean>`, `prompt(opts) → Promise<string|null>`; replaces every `alert/confirm/prompt`. |
-| `Modal.tsx` | `Modal`, `ModalProps` | Accessible modal: Esc, backdrop click, focus trap, restore focus. |
-| `skeleton.tsx` | `Skeleton`, `SkeletonCard`, `SkeletonList`, `SkeletonGrid` | Content-shaped loading placeholders. |
-| `empty.tsx` | `EmptyState` | Dashed friendly empty panel with hint/action. |
-| `workspace.tsx` | `Workspace`, `WorkspaceColumn` | 3-pane shell (240/320/420 widths) for fill-mode management pages. |
-| `card.tsx` | `Card`, `CardHeader`, `CardTitle`, `CardBody` | Lifted surface; `glass`, `interactive` variants. |
-| `button.tsx` | `Button` (cva variants; `accent` = brand gradient) | |
-| `badge.tsx` | `Badge`, `statusVariant` | Soft tinted status chip. |
-| `input.tsx` | `Input` | Styled text input. |
-| `tooltip.tsx` | `TooltipProvider` | Radix tooltip provider (App wraps once). |
+| `ui/v2/button.tsx` | `Button`, `ButtonLink`, `Badge`, `ButtonVariant`, `ButtonSize`, `BadgeTone` | Variants primary/secondary/ghost/danger; sizes sm/md/icon; `Badge` tones neutral/accent/good/warn/bad/info. |
+| `ui/v2/combobox.tsx` | `Combobox`, `ComboboxOption`, `filterOptions` | Searchable Radix Popover + listbox for large fixed choice sets. |
+| `ui/v2/controls.tsx` | `Popover*`, `Switch`, `Checkbox`, `RadioGroup*`, `ToggleGroup*`, `Accordion*`, `Label`, `Separator`, `VisuallyHidden` | The Radix form/toggle/accordion primitives, re-exported under one name. |
+| `ui/v2/dialog.tsx` | `Dialog*`, `DockedDialog*` | Radix Dialog wrapper (sizes, header/body/footer) plus the non-modal docked dialog for the chat peek (O3). |
+| `ui/v2/disclosure.tsx` | `Disclosure`, `Advanced` | **V2-4 (new):** progressive disclosure (grid 0fr↔1fr, `aria-expanded`/`aria-controls`, children stay mounted while collapsed); `Advanced` is the collapsed preset. |
+| `ui/v2/dropdown-menu.tsx` | `DropdownMenu*` | Radix DropdownMenu wrapper for action menus. |
+| `ui/v2/field.tsx` | `Field`, `Form`, `FieldProps`, `FormProps` | Label / hint / error wrapper and the form shell around a control. |
+| `ui/v2/filter-chips.tsx` | `FilterChips`, `FilterChip` | Facet chips with counts (`aria-pressed`). |
+| `ui/v2/input.tsx` | `Input` | **V2-4 (new):** the styled text control, `forwardRef` and props forwarded; callers pass `className`. |
+| `ui/v2/json.tsx` | `JsonView` | Formatted JSON block. |
+| `ui/v2/page.tsx` | `Page`, `PageHeader`, `EmptyState`, `LoadingState`, `ErrorState`, `PageWidth`, `PageMode` | The scroll-safe scaffold and the four state primitives. |
+| `ui/v2/rows.tsx` | `DetailRow` | Label/value row. |
+| `ui/v2/select.tsx` | `Select*` | Radix Select — the only choice control for a short list (native `<select>` is 0). |
+| `ui/v2/table.tsx` | `Table`, `TableHead`, `TableHeaderRow`, `TableHeaderCell`, `TableBody`, `TableRow`, `TableCell` | **V2-4:** `Table` wraps the `<table>` in a positioned `overflow-x-auto` frame (`relative min-w-0 overflow-x-auto`), and takes a `caption` with `scope="col"` header cells — so an absolutely-positioned `sr-only` label inside a cell is clipped and a phone-width page never scrolls sideways. |
+| `ui/v2/tabs.tsx` | `ViewTabs`, `ViewTabPanel`, `TabItem` | Radix Tabs for the row facets (controlled; arrow keys). |
+| `ui/v2/tiles.tsx` | `StatTile`, `StatGrid`, `StatRow`, `StatTone` | Census tiles. |
+| `ui/v2/trigger-chip.tsx` | `TriggerChip`, `TRIGGER_ICON` | Trigger-mode chip. |
+| `components/feedback.tsx` | `UIProvider`, `useUI`, `ConfirmOptions`, `PromptOptions` | `toast(text, kind)`, `confirm(opts) → Promise<boolean>`, `prompt(opts) → Promise<string|null>` on a Radix Dialog — **moved out of `ui/` in V2-4**. |
 
 Shared non-ui helpers views must reuse: `bytes()` / `money()` (microcents ÷ 1e9) / `pct()` / `fmtCount()` (`app/format`), `cn/clip/prettyJSON/fmtTime/fmtDateTime/fmtWhen/fmtAgo/fmtDue` (`app/utils`), `lib/tone`.
 
@@ -379,13 +395,20 @@ Shared non-ui helpers views must reuse: `bytes()` / `money()` (microcents ÷ 1e9
 
 ## 6. File-by-file reference (every non-test source file)
 
+**V2-4 (the cut)** deleted 99 production files and 59 test files — the legacy
+`components/ui/` primitives, the old shell (`AppNav`, `CommandPalette`,
+`MiniChat`, `Vitals`, `FleetNowBar`), the legacy views and their tests.
+[412-v2-4-the-cut-evidence.md](412-v2-4-the-cut-evidence.md) lists every path;
+the rows for files that no longer exist were removed from §6.3–§6.4, and the
+V2 surfaces live under `components/v2/**`.
+
 ### 6.1 Root of `src/` and config
 
 | File | What it does |
 |---|---|
 | `main.tsx` | Entry: imports fonts + `index.css`, applies theme/accent/title/advanced pre-paint, mounts the provider tree (§2). |
-| `App.tsx` | App shell: hash router state (`active`, `agentSlug`, `incidentId`, `hashKey`), alias-resolving `setActive`, keyboard shortcuts (⌘K, `?`, Ctrl+Shift+I), ⌘K command list, first-run Setup overlay (`/api/catalog` + `anyCredentialed`, `agezt.setup.skipped`), alert/LLM counters, layout (§3.1), mobile drawer with focus trap, appearance/config import inputs. |
-| `nav.tsx` | The IA: `NAV_GROUPS`, `ROWS`, `NAV`, `rowForView`, `groupForView`, `sectionForView`, `VIEW_ALIASES`, `viewFromHash`, `REMOVED_VIEW`, `REMOVED_VIEW_IDS`, lazy view bindings, exported lazy `Setup`/`AgentPage`/`IncidentPage`. |
+| `App.tsx` | The application layer and the single shell: hash router state (`active` resolved through `v2ViewFor`, `agentSlug`, `incidentId`, `runId`, `hashKey`), alias-resolving `setActive`, keyboard shortcuts (⌘K, `?`, Ctrl+Shift+I), ⌘K command list (views, actions, "Open agent", "Open run"), first-run Setup overlay (`SetupV2`, `/api/catalog` + `anyCredentialed`, `agezt.setup.skipped`), the V2 dispatch for every surface (each a lazy chunk), the docked `ChatPeek`, `HelpDrawer`, alert/LLM counters, appearance/config import inputs. **V2-4**: the legacy App path, the `?v2=1` flag, `AppNav`, `CommandPalette`, `MiniChat`, `Vitals` and `FleetNowBar` are gone. |
+| `nav.tsx` | The IA — **data only since V2-4**: `NAV_GROUPS`, `ROWS`, `NAV`, `rowForView`, `groupForView`, `sectionForView`, `VIEW_ALIASES`, `viewFromHash`, `REMOVED_VIEW_IDS`, view/row/group types. No `render`, no lazy view bindings (the App owns the dispatch). |
 | `index.css` | Tailwind v4 entry, design tokens, utilities, animations (§5.1). |
 | `vite-env.d.ts` | Vite client types + `@fontsource-variable/inter` module declaration. |
 | `@types/fontsource.d.ts` | Module declarations for the JetBrains Mono / Space Grotesk font packages. |
@@ -428,13 +451,8 @@ Shared non-ui helpers views must reuse: `bytes()` / `money()` (microcents ÷ 1e9
 
 | File | What it does |
 |---|---|
-| `AppNav.tsx` | `SectionNav` (rail + row list + build footer), `ViewTabs` (row facets as tablist), `Header` (header bar, halt/resume via `postAction`). |
-| `CommandPalette.tsx` | ⌘K overlay UI (§3.5). |
 | `HelpDrawer.tsx` | Page-aware help sheet (§3.6). |
 | `Inspector.tsx` | Bottom debug dock: folds `llm.request/response/token`, `tool.invoked/result` and raw events into LLM-call, tool-trace and event tabs; `InspectorClosedBar`. |
-| `MiniChat.tsx` | Floating chat panel bound to `ChatProvider`; controlled/uncontrolled modes. |
-| `Vitals.tsx` | Monitoring strip polling `/api/status` + `/api/budget` every 5 s; chips deep-link (running→`activity` alias, schedules, skills, approvals). |
-| `FleetNowBar.tsx` | Live-runs ticker: `liveRunsFromEvents`, `mergeLiveRunsWithActivity`, `fleetNowSummary`, activity sparkline buckets. |
 | `ActivityChip.tsx` | Header "something is working" spinner + count → Overseer. |
 | `ConnectionChip.tsx` | live/stale/disconnected chip with its own 1 s tick. |
 | `AlertBell.tsx` | Counts warning/critical alerts (`lib/alerts.classifyAlert`) from SSE; click resets and sets `#alerts` (alias → runs). |
@@ -443,31 +461,19 @@ Shared non-ui helpers views must reuse: `bytes()` / `money()` (microcents ÷ 1e9
 | `ConsoleName.tsx` | Inline-renamable header title (`lib/brand`). |
 | `ThemeToggle.tsx` / `AdvancedToggle.tsx` / `AccentPicker.tsx` | Appearance controls bound to `lib/theme` / `lib/advanced` / `lib/accent`. |
 | `AgentAvatar.tsx` | Deterministic-hue monogram with live status halo. |
-| `AgentPicker.tsx` | Chat's roster-agent selector (`/api/agents`); `agentDirectCallable`. |
-| `ModelPicker.tsx` | Grouped/searchable model picker with pinned routing chain first and `@chain` options (`/api/chains`, `/api/catalog`). |
 | `ModelChip.tsx` | `ModelChip` (model id or `@chain` with expanded tooltip), `HealthDot`. |
 | `AttachPicker.tsx` | Composer paperclip modal: attach a skill/memory/run as context (`lib/attach`). |
 | `SuggestionsBar.tsx` | Backend-provided prompt suggestions (`/api/suggestions`) with icon map. |
-| `MicButton.tsx` | Record → `/api/transcribe` → composer text; graceful degradation. |
 | `Markdown.tsx` | Renders `lib/markdown` AST as escaped React; file-mention chips; code via `MonacoView`. |
 | `MonacoView.tsx` | Lazy `@monaco-editor/react` wrapper with eager `<pre data-testid="monaco-fallback">` until mount. |
 | `DataView.tsx` | Shape-driven renderer for JSON/widget blocks (table/kv/list, raw fallback); `ToolOutput`. |
 | `JsonView.tsx` | `JsonView`, `KeyValue`, `Muted`, `ErrorText`. |
-| `Panel.tsx` | Fetch-and-render-prop shell (`Panel`, `Stats`, `Row`, `Count`); with `icon` it uses `Page`. |
-| `ActionButton.tsx` | POST an allowlisted command then reload, with optional confirm and toasts. |
-| `LogDetail.tsx` | Lazy "click for log" drill-down for `*_log` routes. |
-| `LogHistoryPanel.tsx` | Cursor-paged log list + `LoadMoreFooter`. |
 | `RunDetail.tsx` | Run detail cards: phase steps, `ToolCallRow` with policy verdict, `SteerControls` (steer/pause/step/resume/cancel), `RunRollbackDrawer`, `RunDetailLoader` (journal fetch + `lib/rundetail.deriveDetail`), `remoteArtifactsFromArc`. |
-| `DelegationGraph.tsx` | React Flow tidy tree of a run's sub-agent delegation (`lib/delegation`). |
 | `DoctorIncidentTrees.tsx` | Renders doctor incident trees (from `lib/autonomy`) with badges; opens incidents. |
-| `EventFeed.tsx` | Live Stream view (§3.4). |
 | `FileMention.tsx` | Chat file chip + `FileDetail` modal reading file bytes. |
 | `ConfigInventory.tsx` | Read-only effective `AGEZT_*` values by area (`/api/config`), folded into Config Center. |
-| `Sparkline.tsx` | Pure-SVG smoothed area/line (`sparkPaths`). |
-| `AnimatedNumber.tsx` | Eased count-up (reduced-motion aware; initial render = target, rAF-driven afterwards — does not settle under jsdom). |
-| `Widgets.tsx` | `BreakdownBar` SVG/CSS widget. |
 | `WorldGraph.tsx` | Circle-layout React Flow graph of world entities/relations. |
-| `ui/*` | See §5.3 (18 files: `Modal, badge, button, card, disclosure, empty, feedback, input, load-more-footer, metric-widget, page, page-header, section-panel, segmented, skeleton, tab-nav, tooltip, workspace`). |
+| `ui/v2/*` + `feedback.tsx` | See §5.3 — the V2 primitives (17 files under `ui/v2/`) and the feedback provider (`components/feedback.tsx`); the legacy `ui/*` primitives were deleted in V2-4. |
 | `AgentRepair.tsx` | Self-Repair/Iterate ×N (moved here from `features/agents`). |
 | `IncidentBadges.tsx` | Incident-family badge primitives (moved here from `features/incidents`). |
 | `ChannelSessions.tsx` | Live channel sessions (moved here from `features/channels`). |
@@ -520,9 +526,7 @@ Shared non-ui helpers views must reuse: `bytes()` / `money()` (microcents ÷ 1e9
 | `incidents.ts` | Incident wire model + folding (moved here from `features/incidents`). |
 | `conversations.ts` | Conversation `Store` model, persistence (`agezt.chat.store.v2`), per-thread persona/model/agent/profile/summary/queue accessors, rename/pin/filter/sort/start/delete. |
 | `models.ts` | Model catalog: flatten/filter/group-by-provider, pinned options, context formatting (moved here from `features/models`). **V2-3g-1** — the Models surface's rules moved UP out of `features/models/components/page.tsx` (R2): the `Provider` and `ModelsCatalog` views (narrowed from the generated catalogue), `MODELS_TITLE` / `MODELS_DESCRIPTION_UNSYNCED`, `modelsProviderKeyEnv`, `modelsSyncedMs`, `modelsContextLabel`, `modelsCostLabel`, `modelsSortProviders` (keyed first, then name), `modelsProviderCount` / `modelsProviderCountLabel`, `modelsTotalCount`, `modelsCensus`, `modelsFilterProviders` (model name or id), `modelsEmptyCopy`, the sync toasts (`modelsSyncedToast` / `modelsSyncFailedToast`), `modelsAddKeyTitle` and `modelsAddKeyPayload`. Read by the V2 surface, the shared dialog and the legacy page. |
-| `delegation.ts` | Tidy-tree layout of runs by `parent_correlation`. |
 | `rundetail.ts` | Run detail assembly: tool calls across `policy.decision`/`tool.invoked`/`tool.result` by `call_id`, `mergeEvents`, `deriveDetail` (moved here from `features/runs`). |
-| `eventmeta.ts` | Event kind → category + hue (`CATEGORIES`, `categoryOf`, `isErrorKind`). |
 | `runfocus.ts` | Cross-view "open this run" signal (moved here from `features/runs`). |
 | `runnav.ts` | `#runs/<correlation_id>` addressing — the run's own address (V2-3b2). |
 | `sandbox.ts` | **V2-3e-1** — the sandbox's rules, moved UP out of `features/sandbox` (R2): `isBuildNoise` (a directory segment **equal to or ending with** a noise word, or a file whose own extension is build output), `sandboxFileCounts`, `sandboxVisibleFiles` (the fold and the filter), `sandboxFileIsCode`, `sandboxProjectSentence` / `sandboxFileSentence`, `sandboxFilesEmptyReason` (empty project vs filter matched nothing vs all-noise), `sandboxCensus`, `sandboxExitOk` (an exit code the daemon never recorded is NOT a clean run), `sandboxDeleteConfirm` (ONE confirmation object, both surfaces), `downloadText`, and the one pair of window sizes `SANDBOX_PROJECT_WINDOW` / `SANDBOX_FILE_WINDOW`. Read by BOTH the V2 row and the legacy page. |
@@ -686,7 +690,7 @@ Pattern from the "Day 23 god-file split": a feature's nav entry is a small `<Nam
 
 **world**: `components/World.tsx` (barrel re-export) · `components/page.tsx` (the legacy view, now reading the shared rules and opening the shared dialogs; `components/types.ts` is gone — the type lives in `src/lib/world.ts`) · the V2 surface is `src/components/v2/knowledge/world.tsx` with the three shared dialogs in `world-dialogs.tsx` and the rules in `src/lib/world.ts` (**V2-3f-2**).
 
-### 6.6 Tests (189 files, grouped)
+### 6.6 Tests (185 files, grouped)
 
 - `src/lib/*.test.ts`, `src/app/**/*.test.ts`, `features/*/lib/*.test.ts` — pure-logic unit tests (node env).
 - `src/components/**/*.test.tsx`, `features/*/components/*.test.tsx` — jsdom component tests via Testing Library (one per view; `Runs.pager.test.tsx`, `chatStore.cancel.test.tsx`, `RunDetail.steer.test.tsx`, `files.treecache.test.ts`, `conductorStore.retention.test.ts` cover specific regressions).
@@ -722,12 +726,12 @@ Pattern from the "Day 23 god-file split": a feature's nav entry is a small `<Nam
 
 ## 8. Guard tests and e2e
 
-### 8.1 Vitest guards (all 43 assertions pass on the current tree)
+### 8.1 Vitest guards (all 45 assertions pass on the current tree)
 
 | Test | Enforces |
 |---|---|
-| `src/nav.test.ts` | 8 section labels in fixed order (Talk, Observe, Automate, Govern, Agents, Knowledge, Connect, Admin); view ids unique and NAV = flattened groups; **≤ 6 rows per section**; unique non-empty rows; `rowForView` consistent; representative view→section mappings; Agents and Roster stay separate rows; labels operators know; a multi-view row's label must match its first tab's render; every `VIEW_ALIASES` source is not live and its target is live; every view has >2 keyword synonyms beyond its label; real ⌘K queries resolve (§3.5); no live entry renders `REMOVED_VIEW`; `REMOVED_VIEW_IDS` non-empty; **no component rendered by two nav entries** (the rule that retired activity/replay/prompts). |
-| `src/nav-docs.test.ts` | Every "N sections / rows / destinations / sidebar entries / views / nav items" number in prose of `README.md`, `docs/CONSOLE-IA.md`, `docs/CONSOLE.md` equals what `nav.tsx` measures (8 / 27 / 36); fenced code blocks are exempt ("prose is normative, fences are illustrative"); asserts non-empty extraction first. Its header still says "currently RED by design" — stale; it is green. |
+| `src/nav.test.ts` | 8 section labels in fixed order (Talk, Observe, Automate, Govern, Agents, Knowledge, Connect, Admin); view ids unique and NAV = flattened groups; **≤ 6 rows per section**; unique non-empty rows; `rowForView` consistent; representative view→section mappings; Agents and Roster stay separate rows; labels operators know; a multi-view row's label must match its first tab's render; every `VIEW_ALIASES` source is not live and its target is live; every view has >2 keyword synonyms beyond its label; real ⌘K queries resolve (§3.5); `REMOVED_VIEW_IDS` non-empty and disjoint from live views; **every nav view is dispatched by `src/App.tsx`** (V2-4); **`voice` folds into `chat`** (V2-3a). |
+| `src/nav-docs.test.ts` | Every "N sections / rows / destinations / sidebar entries / views / nav items" number in prose of `README.md`, `docs/CONSOLE-IA.md`, `docs/CONSOLE.md` equals what `nav.tsx` measures (8 / 28 / 37); fenced code blocks are exempt ("prose is normative, fences are illustrative"); asserts non-empty extraction first. Its header still says "currently RED by design" — stale; it is green. |
 | `src/consoledoc.test.ts` | `docs/CONSOLE.md` "The views, at a glance" section names every section (bold), every row and every view label, and no stale section names (Converse, Monitor, Automation, Observe, Build — unless live). |
 | `src/designsystem.test.ts` | Over `src/components/**` **and `src/features/**`**: one titled-section primitive (no hand-rolled `grid size-8 … rounded-lg border` icon plate outside `ui/section-panel`); no private `*ToneCls = {` maps outside `lib/tone`; no local `Metric/Tile/Stat/StatCard` functions outside `ui/metric-widget`; no `humanSize/fmtBytes/formatBytes`; no hand-rolled pill toggle buttons outside `ui/segmented`; no stat tiles repeating ≥2 filter-chip labels; `<Page title>` must relate to the nav label; tone opacities snap to border 30/40/60 and bg 5/10/15/20; no `content: null` TabNav-as-filter; no own `text-gradient` `<h2>` inside `<Page>`. |
 | `src/boundaries.test.ts` | The module boundaries: **R1** a feature does not import another feature (`features/X` → `features/Y`); **R2** the shared layer (`components/`, `lib/`) does not import `features/`. The `ALLOWED` list is the debt ledger and it is **empty** — an unlisted crossing fails, and so does a listed crossing that no longer happens. |

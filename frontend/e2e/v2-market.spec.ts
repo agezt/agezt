@@ -1,7 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 Marketplace row, and the legacy page it shares every rule and both
-// dialogs with.
+// The V2 Marketplace row, its rules and its two dialogs.
 //
 // WHY THIS SPEC EXISTS
 //
@@ -10,7 +9,7 @@ import { test, expect, type Page } from "@playwright/test";
 // `lib/market.ts`, with BOTH dialogs on the V2 Radix skin. Four things have to
 // hold against a real browser, in a real page — not in jsdom:
 //
-//   1. THE ROW MOUNTS under the V2 flag, and the numbers it leads with are the
+//   1. THE ROW MOUNTS, and the numbers it leads with are the
 //      ones the operator came for: how many packs, how many are installed, how
 //      many are signed, and how many have an update waiting.
 //   2. THE PACK PAGE IS A REAL DIALOG. The legacy page hand-rolled one: a div
@@ -38,16 +37,8 @@ import { test, expect, type Page } from "@playwright/test";
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
-/** The V2 URL: the same console, with the shell flag on. */
-function v2Url(hash = "#/market"): string {
-  const base = new globalThis.URL(WEBUI_URL!);
-  base.searchParams.set("v2", "1");
-  base.hash = hash;
-  return base.toString();
-}
-
-/** The legacy URL: the console as it is today. */
-function legacyUrl(hash = "#/market"): string {
+/** The console URL: the view's address, as an operator would bookmark it. */
+function consoleUrl(hash = "#/market"): string {
   const base = new globalThis.URL(WEBUI_URL!);
   base.hash = hash;
   return base.toString();
@@ -161,19 +152,12 @@ async function seedCatalogue(page: Page): Promise<void> {
   );
 }
 
-async function openV2(page: Page) {
+async function openConsole(page: Page) {
   await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(v2Url(), { waitUntil: "domcontentloaded" });
+  await page.goto(consoleUrl(), { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
   // The row is lazy: the wrapper exists before the view does.
   await expect(page.getByRole("heading", { name: "Marketplace", level: 1 })).toBeVisible();
-}
-
-async function openLegacy(page: Page) {
-  await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(legacyUrl(), { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: "Marketplace", level: 2 })).toBeVisible();
 }
 
 test.beforeEach(() => {
@@ -186,7 +170,7 @@ test.describe("Agezt Web UI — the V2 Marketplace row", () => {
 
   test("mounts the row with its census and its pack table", async ({ page }) => {
     await seedCatalogue(page);
-    await openV2(page);
+    await openConsole(page);
 
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "market");
     await expect(
@@ -227,7 +211,7 @@ test.describe("Agezt Web UI — the V2 Marketplace row", () => {
 
   test("filters by search, by category chip and by the installed-only switch", async ({ page }) => {
     await seedCatalogue(page);
-    await openV2(page);
+    await openConsole(page);
 
     const packs = page.getByRole("table", { name: "The capability packs the catalogue lists" });
     await expect(packs.getByRole("row")).toHaveCount(3); // header + two packs
@@ -254,7 +238,7 @@ test.describe("Agezt Web UI — the V2 Marketplace row", () => {
 
   test("the pack page is a real dialog: it says what the pack is, and Escape closes it", async ({ page }) => {
     await seedCatalogue(page);
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByTitle("Open e2e-pack-alpha").click();
     const dialog = page.getByRole("dialog");
@@ -301,7 +285,7 @@ test.describe("Agezt Web UI — the V2 Marketplace row", () => {
               body: catalogueBody(),
             }),
     );
-    await openV2(page);
+    await openConsole(page);
 
     // Exactly ONE report — a page that blanked everything would be reporting a
     // failure the sources read did not have.
@@ -334,7 +318,7 @@ test.describe("Agezt Web UI — the V2 Marketplace row", () => {
             'data: {"kind":"done","result":{}}',
         }),
     );
-    await openV2(page);
+    await openConsole(page);
 
     const packs = page.getByRole("table", { name: "The capability packs the catalogue lists" });
     const beta = packs.getByRole("row").filter({ hasText: "e2e-pack-beta" });
@@ -368,7 +352,7 @@ test.describe("Agezt Web UI — the V2 Marketplace row", () => {
   test("reads the real daemon's own sources, with no route in the way", async ({ page }) => {
     // Nothing is routed here: whatever this daemon has wired, the row says it
     // in the daemon's own words rather than drawing an empty panel.
-    await openV2(page);
+    await openConsole(page);
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
 
     await page.getByRole("button", { name: /Sources/ }).click();
@@ -378,42 +362,3 @@ test.describe("Agezt Web UI — the V2 Marketplace row", () => {
   });
 });
 
-test.describe("Agezt Web UI — the legacy console asks the same question", () => {
-  test.setTimeout(5 * 60_000);
-
-  test("the legacy page opens the SAME pack page, and Escape closes it there too", async ({ page }) => {
-    await seedCatalogue(page);
-    await openLegacy(page);
-
-    // The legacy page is still its own surface: a featured strip and a card
-    // grid, not a table — and the same sentence about the catalogue.
-    await expect(page.getByText("2 packs · 1 installed")).toBeVisible();
-    // "Featured" also names the sort option in this page's own native select,
-    // so the strip is found by the section that carries it, not by the word.
-    const strip = page.locator("section").filter({ hasText: "Featured" });
-    await expect(strip).toHaveCount(1);
-    await expect(strip.getByText("Featured")).toBeVisible();
-    await expect(strip.getByText("e2e-pack-alpha")).toBeVisible();
-    // …and it curates: the pack that is not an editor's pick is not on it.
-    await expect(strip.getByText("e2e-pack-beta")).toHaveCount(0);
-    await expect(page.getByText("The rest of the library")).toBeVisible();
-
-    // …and its pack page is the V2 dialog, not the hand-rolled modal it used
-    // to carry: one implementation, two shells, so a fix reaches both.
-    //
-    // The strip's card is a clickable `div`, not a button — the legacy page's
-    // own shape, and NOT something this slice changed (it is flagged in the
-    // evidence document rather than fixed: the V2 row is the surface that
-    // replaces it). So the pack is opened by clicking its name inside the strip.
-    await strip.getByText("e2e-pack-alpha").click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toHaveAttribute("aria-modal", "true");
-    await expect(dialog.getByText("Security review")).toBeVisible();
-    await expect(dialog.getByText(/reads ~\/.ssh/)).toBeVisible();
-    await expect(dialog.getByText("Body text here.")).toBeVisible();
-
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-  });
-});

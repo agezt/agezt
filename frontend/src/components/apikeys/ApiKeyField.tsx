@@ -19,8 +19,8 @@
 
 import { Check, Eye, EyeOff, ExternalLink, KeyRound, Lock } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/v2/input";
+import { Button } from "@/components/ui/v2/button";
 import { cn } from "@/app/utils";
 
 export interface ApiKeyFieldProps {

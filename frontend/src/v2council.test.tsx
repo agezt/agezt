@@ -36,12 +36,11 @@ vi.mock("@/app/api", () => ({
   postJSON: (...a: unknown[]) => postJSON(...a),
 }));
 
-vi.mock("@/components/ui/feedback", () => ({
+vi.mock("@/components/feedback", () => ({
   useUI: () => ({ toast: (...a: unknown[]) => toast(...a), confirm: vi.fn() }),
 }));
 
 import { CouncilV2 } from "@/components/v2/govern/council";
-import { Council } from "@/features/council/components/Council";
 import { COUNCIL_ROUND_CHOICES } from "@/lib/council";
 import { hydrateCouncilRun, startCouncilRun } from "@/lib/councilStore";
 
@@ -441,77 +440,3 @@ describe("the shared deliberation view", () => {
   });
 });
 
-describe("one implementation, two surfaces", () => {
-  it("opens the SAME seats dialog from the legacy page and the V2 row", async () => {
-    mockReads();
-    render(
-      withUI(
-        <>
-          <Council />
-          <CouncilV2 />
-        </>,
-      ),
-    );
-
-    await waitFor(() => expect(screen.getAllByText(/Planner:/)).toHaveLength(1));
-
-    // The legacy action is "Edit"; the V2 one is "Edit seats" — two names, one
-    // dialog, so neither query may be a substring of the other. They are opened
-    // ONE AT A TIME: a Radix modal makes the rest of the page inert, so the
-    // second trigger is not reachable while the first dialog is up.
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    let dialog = screen.getByRole("dialog", { name: "Council seats" });
-    expect(within(dialog).getByRole("button", { name: "Choose the model for Planner" })).toBeTruthy();
-    expect(within(dialog).getByText("2 seats")).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-
-    fireEvent.click(screen.getByRole("button", { name: "Edit seats" }));
-    dialog = screen.getByRole("dialog", { name: "Council seats" });
-    expect(within(dialog).getByRole("button", { name: "Choose the model for Planner" })).toBeTruthy();
-    expect(within(dialog).getByText("2 seats")).toBeTruthy();
-  });
-
-  it("draws the SAME deliberation on the legacy page and the V2 row", async () => {
-    mockReads({ members: [PLANNER, CRITIC] });
-    const corr = "wc-both-1";
-    act(() => {
-      hydrateCouncilRun(corr, [
-        {
-          id: "a",
-          seq: 1,
-          kind: "council.convened",
-          correlation_id: corr,
-          payload: { question: "Ship it?", seats: [PLANNER, CRITIC], rounds: 0 },
-        },
-        {
-          id: "b",
-          seq: 2,
-          kind: "council.opinion",
-          correlation_id: corr,
-          payload: { seat: "Planner", model: "gpt-4o", round: 0, text: "Ship it." },
-        },
-        {
-          id: "c",
-          seq: 3,
-          kind: "council.consensus",
-          correlation_id: corr,
-          payload: { consensus: "Ship on Friday." },
-        },
-      ]);
-    });
-
-    render(
-      withUI(
-        <>
-          <Council />
-          <CouncilV2 />
-        </>,
-      ),
-    );
-
-    await waitFor(() => expect(screen.getAllByText("Ship on Friday.")).toHaveLength(2));
-    expect(screen.getAllByText("Verdict reached")).toHaveLength(2);
-    expect(screen.getAllByText("Opening positions")).toHaveLength(2);
-  });
-});

@@ -63,7 +63,7 @@ export function sortAgentRoster(profiles: AgentProfile[]): AgentProfile[] {
 
 export type RosterFilter = "all" | "attention" | "direct" | "subagents" | "system" | "repair" | "mailbox" | "graveyard" | "paused";
 
-export function agentNeedsAttention(
+function agentNeedsAttention(
   profile: AgentProfile,
   mailboxCounts: Record<string, number> = {},
   schedulePressure: Record<string, ReturnType<typeof agentSchedulePressurePassport>> = {},

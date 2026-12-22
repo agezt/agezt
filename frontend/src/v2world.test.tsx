@@ -19,9 +19,8 @@
 //   - the operations log: the daemon's REAL row fields (`op` · `what` ·
 //     `label` · `ts_unix_ms`) instead of the legacy `entity_type`/`field`
 //     names the daemon never sent, plus its cursor's load-more and errors;
-//   - the wiring: `App.tsx` renders WorldV2 under `?v2=1`, the legacy shell
-//     still imports the legacy page, and the legacy page reads the shared
-//     rules and the shared dialogs.
+//   - the wiring: `App.tsx` renders WorldV2, and it reads the shared rules and
+//     the shared dialogs.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { existsSync, readFileSync } from "node:fs";
@@ -52,7 +51,7 @@ vi.mock("@/app/api", () => ({
   postAction: (...a: unknown[]) => postAction(...a),
 }));
 
-vi.mock("@/components/ui/feedback", () => ({
+vi.mock("@/components/feedback", () => ({
   useUI: () => ({
     toast: (...a: unknown[]) => toast(...a),
     confirm: (...a: unknown[]) => confirm(...a),
@@ -984,23 +983,7 @@ describe("WorldV2 — the row windows", () => {
 
 // ─────────────── one copy of the rules, one copy of the dialogs ───────────────
 
-describe("the World row and the legacy page share one copy of the rules", () => {
-  it("removed the legacy page's own types file and modal", () => {
-    expect(existsSync("src/features/world/components/types.ts")).toBe(false);
-    const page = readFileSync("src/features/world/components/page.tsx", "utf8");
-    expect(page).toContain('from "@/lib/world"');
-    expect(page).toContain('from "@/components/v2/knowledge/world-dialogs"');
-    expect(page).not.toMatch(/function WorldModal\b/);
-    expect(page).not.toMatch(/function WorldChipPicker\b/);
-    expect(page).not.toContain('role="dialog"');
-  });
-
-  it("has the legacy barrel re-export the shared rules and dialogs", () => {
-    const barrel = readFileSync("src/features/world/components/World.tsx", "utf8");
-    expect(barrel).toContain('from "@/lib/world"');
-    expect(barrel).toContain('from "@/components/v2/knowledge/world-dialogs"');
-  });
-
+describe("the World row and its shared dialogs share one copy of the rules", () => {
   it("has the V2 surface and its dialogs read lib/world.ts and never a feature", () => {
     for (const file of ["world", "world-dialogs"]) {
       const src = readFileSync(`src/components/v2/knowledge/${file}.tsx`, "utf8");
@@ -1024,16 +1007,14 @@ describe("the World row and the legacy page share one copy of the rules", () => 
     expect(lib).toContain('from "@/app/api"');
   });
 
-  it("wires WorldV2 into the App's V2 dispatch beside the legacy shell's own", () => {
+  it("wires WorldV2 into the App's dispatch", () => {
     const app = readFileSync("src/App.tsx", "utf8");
     expect(app).toContain('import("@/components/v2/knowledge/world")');
     // the default export the lazy chunk hands the shell must be WorldV2 itself
     expect(app).toMatch(
       /import\("@\/components\/v2\/knowledge\/world"\)\.then\(\(m\) => \(\{ default: m\.WorldV2 \}\)\)/,
     );
-    expect(app).toMatch(/v2 && active === "world" \? \(\s*<WorldV2 \/>\s*\) :/);
+    expect(app).toMatch(/active === "world" \? \(\s*<WorldV2 \/>\s*\) :/);
 
-    const nav = readFileSync("src/nav.tsx", "utf8");
-    expect(nav).toContain('import("@/features/world/components/World")');
   });
 });

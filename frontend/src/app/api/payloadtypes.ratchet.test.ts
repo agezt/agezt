@@ -54,12 +54,7 @@ import type {
   WorkflowRunsResponseRunsItem,
   WorkflowTemplatesResponseTemplatesItem,
 } from "@/app/api/types.generated";
-import type { DelegationData } from "@/components/DelegationGraph";
 import type { TabItem } from "@/components/ui/v2/tabs";
-import type {
-  LiveRun,
-  PayloadIntent,
-} from "@/components/FleetNowBar";
 import type { LLMCall } from "@/components/Inspector";
 import type {
   RemoteArtifact,
@@ -67,10 +62,6 @@ import type {
   RunPhaseStep,
 } from "@/components/RunDetail";
 import type { Section } from "@/lib/configcenter";
-import type {
-  FleetLiveEvent,
-  RootSummary,
-} from "@/features/agents/components/Agents";
 import type { EffectiveToolPermission } from "@/lib/agentdetailcapability";
 import type { AgentRemovalPlanInput } from "@/lib/rosterremoval";
 import type {
@@ -84,11 +75,7 @@ import type {
   MemoryEvent,
 } from "@/lib/knowledge";
 import type { ModelOption, Provider } from "@/lib/models";
-import type {
-  Wf,
-  WfRun,
-  WfTemplate,
-} from "@/features/workflows/components/types";
+import type { Wf, WfRun, WfTemplate } from "@/lib/workflows";
 import type { ActiveRun } from "@/lib/activity";
 import type {
   AgentLastAutonomyRunbook,
@@ -105,7 +92,6 @@ import type {
 } from "@/lib/chat";
 import type { ConductorStep } from "@/lib/conductor";
 import type { CouncilRun } from "@/lib/council";
-import type { RunNode } from "@/lib/delegation";
 import type {
   ExecutionProfileHealthReport,
   ExecutionProfileInventory,
@@ -141,36 +127,6 @@ type AllTrue<T> = [T] extends [true] ? true : false;
 type Expect<T extends true> = T;
 
 // ── the pins ──────────────────────────────────────────────────────────────
-// @pin components/DelegationGraph.tsx:DelegationData | RunsListResponseRunsItem | pinned=status,model,iters | own=
-type _pin_DelegationData = Expect<
-  AllTrue<
-    FieldsComparable<
-      Pick<RunsListResponseRunsItem, "status" | "model" | "iters">,
-      Pick<DelegationData, "status" | "model" | "iters">
-    >
-  >
->;
-
-// @pin components/FleetNowBar.tsx:LiveRun | RunsListResponseRunsItem | pinned=agent,intent,phase,tool,model | own=
-type _pin_LiveRun = Expect<
-  AllTrue<
-    FieldsComparable<
-      Pick<RunsListResponseRunsItem, "agent" | "intent" | "phase" | "tool" | "model">,
-      Pick<LiveRun, "agent" | "intent" | "phase" | "tool" | "model">
-    >
-  >
->;
-
-// @pin components/FleetNowBar.tsx:PayloadIntent | RunsListResponseRunsItem | pinned=intent,agent,tool,model,phase,reason | own=
-type _pin_PayloadIntent = Expect<
-  AllTrue<
-    FieldsComparable<
-      Pick<RunsListResponseRunsItem, "intent" | "agent" | "tool" | "model" | "phase" | "reason">,
-      Pick<PayloadIntent, "intent" | "agent" | "tool" | "model" | "phase" | "reason">
-    >
-  >
->;
-
 // @pin components/Inspector.tsx:LLMCall | NodeRegistryResponseNodesItem | pinned=id,model,status,error | own=
 type _pin_LLMCall = Expect<
   AllTrue<
@@ -207,26 +163,6 @@ type _pin_Section = Expect<
     FieldsComparable<
       Pick<ConfigSchemaResponseSectionsItem, "fields">,
       Pick<Section, "fields">
-    >
-  >
->;
-
-// @pin features/agents/components/Agents.tsx:FleetLiveEvent | AttentionResponseItemsItem | pinned=id,kind,ts | own=
-type _pin_FleetLiveEvent = Expect<
-  AllTrue<
-    FieldsComparable<
-      Pick<AttentionResponseItemsItem, "id" | "kind" | "ts">,
-      Pick<FleetLiveEvent, "id" | "kind" | "ts">
-    >
-  >
->;
-
-// @pin features/agents/components/Agents.tsx:RootSummary | RunsListResponseRunsItem | pinned=intent,status,model,iters | own=
-type _pin_RootSummary = Expect<
-  AllTrue<
-    FieldsComparable<
-      Pick<RunsListResponseRunsItem, "intent" | "status" | "model" | "iters">,
-      Pick<RootSummary, "intent" | "status" | "model" | "iters">
     >
   >
 >;
@@ -494,16 +430,6 @@ type _pin_ConductorStep = Expect<
   >
 >;
 
-// @pin lib/delegation.ts:RunNode | RunsListResponseRunsItem | pinned=status,model,iters,intent | own=
-type _pin_RunNode = Expect<
-  AllTrue<
-    FieldsComparable<
-      Pick<RunsListResponseRunsItem, "status" | "model" | "iters" | "intent">,
-      Pick<RunNode, "status" | "model" | "iters" | "intent">
-    >
-  >
->;
-
 // @pin lib/fleet.ts:ApiProfile | AgentListResponseProfilesItem | pinned=status | own=
 type _pin_ApiProfile = Expect<
   AllTrue<
@@ -576,7 +502,6 @@ type _pin_ToolCall = Expect<
 
 // ── the browser's own vocabulary ──────────────────────────────────────────
 // @own lib/configcenter.ts:QuickConfigAction | the browser's quick-action card (icon, counters, tone), not a daemon row
-// @own components/ui/tab-nav.tsx:TabDef | the browser's tab bar, not a daemon row
 // @own lib/agentdetailcapability.ts:WorkflowToolAccessSummary | the browser's badge summary, not the daemon's next_action row
 // @own lib/agentdetailcomms.ts:AgentInboxPrioritySummary | the browser's badge summary, not the daemon's next_action row
 // @own lib/agentdetaillifecycle.ts:AgentLifecycleActionResultSummary | the browser's badge summary, not the daemon's next_action row

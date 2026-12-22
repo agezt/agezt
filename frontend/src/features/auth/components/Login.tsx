@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Eye, EyeOff, Lock, RefreshCw, ShieldCheck } from "lucide-react";
 import { getJSON, postJSON } from "@/app/api";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/ui/v2/button";
 
 // Password second factor (M817). The daemon's URL token gets the SPA shell to
 // load; when AGEZT_WEB_PASSWORD is set, every DATA route also needs a session
@@ -128,7 +128,7 @@ export function Login({ onAuthed }: { onAuthed: () => void }) {
               <span>{err}</span>
             </div>
           )}
-          <Button type="submit" variant="accent" className="mt-5 w-full" disabled={busy || !pw} aria-label="Unlock console">
+          <Button type="submit" variant="primary" className="mt-5 w-full" disabled={busy || !pw} aria-label="Unlock console">
             {busy ? "Checking…" : "Unlock"}
           </Button>
         </form>

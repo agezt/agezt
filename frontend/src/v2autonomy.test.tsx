@@ -41,8 +41,7 @@ vi.mock("@/app/events", () => ({
 
 import { AutonomyV2 } from "@/components/v2/automate/autonomy";
 import { PulseControlV2 } from "@/components/v2/automate/pulse";
-import { Autonomy } from "@/features/autonomy/components/Autonomy";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 
 const withUI = (node: ReactNode) => <UIProvider>{node}</UIProvider>;
 
@@ -440,18 +439,3 @@ describe("the V2 autonomy table", () => {
   });
 });
 
-describe("the two consoles share one pulse console", () => {
-  it("the legacy console page renders THIS pulse console", async () => {
-    getJSON.mockImplementation((url: string) => {
-      if (url === "/api/pulse") return Promise.resolve(pulse({ beats: 3 }));
-      if (url === "/api/autonomy") return Promise.resolve({ items: [], count: 0 });
-      return Promise.resolve({});
-    });
-    render(withUI(<Autonomy />));
-    // The same controls, with the same labels — not a copy of them.
-    await waitFor(() => expect(screen.getByText("Proactive heartbeat")).toBeTruthy());
-    expect(screen.getByLabelText("Heartbeat cadence")).toBeTruthy();
-    expect(screen.getByLabelText("Proactivity dial")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Beat now/ })).toBeTruthy();
-  });
-});

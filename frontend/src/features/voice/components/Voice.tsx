@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Mic, Square, Radio, Loader2, Volume2, Ear, Sparkles, Settings2, X, type LucideIcon } from "lucide-react";
-import { Page } from "@/components/ui/page";
-import { Card } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty";
-import { Button } from "@/components/ui/button";
-import { useUI } from "@/components/ui/feedback";
+import { Page, EmptyState, LoadingState } from "@/components/ui/v2/page";
+import { Button } from "@/components/ui/v2/button";
+import { useUI } from "@/components/feedback";
 import { getJSON } from "@/app/api";
 import { cn } from "@/app/utils";
 import { VoiceSession, createBrowserVoiceIO, type VoiceState } from "@/features/voice/lib/voiceSession";
@@ -173,7 +171,7 @@ export function Voice() {
               <Square className="size-4" /> Stop
             </Button>
           ) : (
-            <Button variant="accent" onClick={startSession} disabled={readiness === undefined}>
+            <Button variant="primary" onClick={startSession} disabled={readiness === undefined}>
               <Mic className="size-4" /> {readiness === undefined ? "Checking voice…" : readiness?.canListen ? "Start talking" : "Set up hearing"}
             </Button>
           )}
@@ -193,7 +191,7 @@ export function Voice() {
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         {/* Orb + controls */}
-        <Card glass className="flex flex-col items-center gap-6 p-8">
+        <div className="glass flex flex-col items-center gap-6 rounded-xl p-8">
           <div className="grid h-56 w-full place-items-center">
             <div
               className="grid place-items-center rounded-full transition-transform duration-100 ease-out"
@@ -265,17 +263,17 @@ export function Voice() {
               </div>
             </div>
           </div>
-        </Card>
+        </div>
 
         {/* Transcript */}
-        <Card glass className="flex max-h-[28rem] min-h-[16rem] flex-col overflow-hidden">
+        <div className="glass flex max-h-[28rem] min-h-[16rem] flex-col overflow-hidden rounded-xl">
           <div className="border-b border-border px-4 py-3 text-xs font-semibold uppercase tracking-normal text-muted">Conversation</div>
           <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto p-4">
             {lines.length === 0 ? (
               <EmptyState
                 icon={Mic}
                 title="Your conversation will appear here"
-                hint="Press Start talking, then just speak — AGEZT answers out loud and in text."
+                description="Press Start talking, then just speak — AGEZT answers out loud and in text."
               />
             ) : (
               lines.map((l, i) => (
@@ -292,7 +290,7 @@ export function Voice() {
               ))
             )}
           </div>
-        </Card>
+        </div>
       </div>
 
       {setupOpen && (

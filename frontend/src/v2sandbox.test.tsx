@@ -33,7 +33,7 @@ vi.mock("@/app/api", () => ({
   postAction: (...a: unknown[]) => postAction(...a),
 }));
 
-vi.mock("@/components/ui/feedback", () => ({
+vi.mock("@/components/feedback", () => ({
   useUI: () => ({
     toast: (...a: unknown[]) => toast(...a),
     confirm: (...a: unknown[]) => confirm(...a),
@@ -41,7 +41,6 @@ vi.mock("@/components/ui/feedback", () => ({
 }));
 
 import { SandboxV2 } from "@/components/v2/fleet/sandbox";
-import { Sandbox } from "@/features/sandbox/components/Sandbox";
 
 const withUI = (node: ReactNode) => <div>{node}</div>;
 
@@ -427,27 +426,3 @@ describe("the V2 sandbox row", () => {
   });
 });
 
-describe("the legacy sandbox page reads the same rules", () => {
-  it("still counts authored and generated files the way the V2 row does", async () => {
-    answer([NOISY]);
-    render(withUI(<Sandbox />));
-    await waitFor(() => expect(screen.getByText("repo")).toBeTruthy());
-    expect(screen.getByText("2")).toBeTruthy();
-    expect(screen.getByText(/3 generated/)).toBeTruthy();
-  });
-
-  it("still folds the generated files away until they are asked for", async () => {
-    answer([NOISY]);
-    render(withUI(<Sandbox />));
-    await waitFor(() => expect(screen.getByText("repo")).toBeTruthy());
-    fireEvent.click(screen.getByText("repo"));
-
-    await waitFor(() => expect(screen.getByText("main.py")).toBeTruthy());
-    expect(screen.queryByText(".git/config")).toBeNull();
-    expect(screen.getByText("2 of 5 files")).toBeTruthy();
-
-    fireEvent.click(screen.getByText(/Show generated files \(3\)/));
-    expect(screen.getByText(".git/config")).toBeTruthy();
-    expect(screen.getByText("5 of 5 files")).toBeTruthy();
-  });
-});

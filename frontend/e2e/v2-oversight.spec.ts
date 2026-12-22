@@ -1,6 +1,6 @@
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 
-// The V2 Overseer row, and the legacy page it shares every rule with.
+// The V2 Overseer row, and the rules it reads.
 //
 // WHY THIS SPEC EXISTS
 //
@@ -8,7 +8,7 @@ import { test, expect, type APIRequestContext, type Page } from "@playwright/tes
 // every rule it draws into `lib/oversight.ts`. Five things have to hold against
 // the REAL daemon, in a real browser — not in jsdom:
 //
-//   1. THE ROW MOUNTS under the V2 flag, with its four sections and its tiles.
+//   1. THE ROW MOUNTS, with its four sections and its tiles.
 //   2. A READ THAT FAILED IS REPORTED. The legacy page caught each rejection and
 //      rendered an empty list, which is how a dead `/api/board/help` read as
 //      "nobody needs help". The V2 row reads the three routes with `allSettled`
@@ -23,9 +23,8 @@ import { test, expect, type APIRequestContext, type Page } from "@playwright/tes
 //      agent lands in the graveyard bucket, and Revive takes it out again —
 //      PAUSED, because the daemon leaves a revived agent paused and a report
 //      that said otherwise would be false.
-//   5. THE TWO SHELLS ASK THE SAME QUESTION. A copy of the confirmation would be
-//      a second implementation of the rule that builds it; the legacy page has
-//      to open the SAME words — and declining them must change nothing.
+//   5. THE CONFIRMATION ASKS THE QUESTION. A copy would be a second
+//      implementation of the rule that builds it; declining must change nothing.
 //
 // WHAT THIS SPEC SEEDS, AND WHY
 //
@@ -40,16 +39,8 @@ import { test, expect, type APIRequestContext, type Page } from "@playwright/tes
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
-/** The V2 URL: the same console, with the shell flag on. */
-function v2Url(hash = "#/overseer"): string {
-  const base = new globalThis.URL(WEBUI_URL!);
-  base.searchParams.set("v2", "1");
-  base.hash = hash;
-  return base.toString();
-}
-
-/** The legacy URL: the console as it is today. */
-function legacyUrl(hash = "#/overseer"): string {
+/** The console URL: the view's address, as an operator would bookmark it. */
+function consoleUrl(hash = "#/overseer"): string {
   const base = new globalThis.URL(WEBUI_URL!);
   base.hash = hash;
   return base.toString();
@@ -84,19 +75,12 @@ async function removeAgent(request: APIRequestContext, slug: string) {
   await call(request, "/api/agents/remove", { ref: slug }).catch(() => undefined);
 }
 
-async function openV2(page: Page, hash = "#/overseer") {
+async function openConsole(page: Page, hash = "#/overseer") {
   await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(v2Url(hash), { waitUntil: "domcontentloaded" });
+  await page.goto(consoleUrl(hash), { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
   // The row is lazy: the wrapper exists before the view does.
   await expect(page.getByRole("heading", { name: "Overseer", level: 1 })).toBeVisible();
-}
-
-async function openLegacy(page: Page, hash = "#/overseer") {
-  await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(legacyUrl(hash), { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: "Overseer", level: 2 })).toBeVisible();
 }
 
 test.describe("Agezt Web UI — the V2 Overseer row", () => {
@@ -104,7 +88,7 @@ test.describe("Agezt Web UI — the V2 Overseer row", () => {
 
   test("mounts the row with its four sections and its tiles", async ({ page }) => {
     expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
-    await openV2(page);
+    await openConsole(page);
 
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "overseer");
     // `exact` matters: "Active runs" is both a tile label and a section heading,
@@ -129,7 +113,7 @@ test.describe("Agezt Web UI — the V2 Overseer row", () => {
   test("a read that failed is reported by its own section, and the others still answer", async ({ page }) => {
     const help = (url: URL) => url.pathname === "/api/board/help";
     await page.route(help, (route) => route.abort());
-    await openV2(page);
+    await openConsole(page);
 
     // The section that broke says so, and says what silence would have meant.
     await expect(page.getByText("The open help requests could not be read")).toBeVisible();
@@ -148,7 +132,7 @@ test.describe("Agezt Web UI — the V2 Overseer row", () => {
   });
 
   test("a call for help lands in Needs attention and in the live feed", async ({ page, request }) => {
-    await openV2(page);
+    await openConsole(page);
 
     const text = "the overseer e2e needs a human";
     const res = await call(request, "/api/board/send", {
@@ -187,7 +171,7 @@ test.describe("Agezt Web UI — the V2 Overseer row", () => {
     const slug = `e2e-oversight-${Date.now().toString(36)}`;
     await addAgent(request, slug);
     try {
-      await openV2(page);
+      await openConsole(page);
 
       const fleet = page.getByRole("table", {
         name: "The agents on the roster, with the quick actions this console offers",
@@ -256,7 +240,7 @@ test.describe("Agezt Web UI — the V2 Overseer row", () => {
     if (!shipped) await addAgent(request, "owner");
 
     try {
-      await openV2(page);
+      await openConsole(page);
 
       const fleet = page.getByRole("table", {
         name: "The agents on the roster, with the quick actions this console offers",
@@ -275,41 +259,3 @@ test.describe("Agezt Web UI — the V2 Overseer row", () => {
   });
 });
 
-test.describe("Agezt Web UI — the legacy console asks the same question", () => {
-  test.setTimeout(5 * 60_000);
-
-  test("the legacy page keeps its folds and opens the same confirmation", async ({ page, request }) => {
-    expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
-    const slug = `e2e-oversight-legacy-${Date.now().toString(36)}`;
-    await addAgent(request, slug);
-    try {
-      await openLegacy(page);
-
-      // The legacy page is still its own surface: its own tiles, and a fleet
-      // that stays behind a fold until it is asked for.
-      await expect(page.getByText("Agents (enabled / total)")).toBeVisible();
-      await page.getByRole("button", { name: /Agent fleet & quick actions/ }).click();
-
-      const row = page.getByRole("listitem").filter({ hasText: slug });
-      await expect(row).toBeVisible();
-      await row.getByRole("button", { name: "Retire agent" }).click();
-
-      // …but the words are the SAME object the V2 row sends, which is the point:
-      // one rule, two surfaces, no second copy to drift.
-      const dialog = page.getByRole("dialog");
-      await expect(dialog.getByRole("heading", { name: `Retire ${slug}?` })).toBeVisible();
-      await expect(dialog.getByText(`Agent ${slug}`)).toBeVisible();
-      await expect(
-        dialog.getByText("Stops new wakes and delegation, and pauses its standing orders and schedules."),
-      ).toBeVisible();
-      await expect(dialog.getByText(/identity and history are preserved/)).toBeVisible();
-
-      // Declining changes nothing.
-      await page.keyboard.press("Escape");
-      await expect(page.getByRole("dialog")).toHaveCount(0);
-      await expect(row.getByText("enabled", { exact: true })).toBeVisible();
-    } finally {
-      await removeAgent(request, slug);
-    }
-  });
-});

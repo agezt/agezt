@@ -17,14 +17,15 @@
 //      this one can.
 //   2. THE STORY: the Timeline groups the events into RUNS, in the order they
 //      happened, and names each run after what it was for.
-//   3. THE ROW: the Timeline is a V2-only row — the legacy console has no
-//      surface for it, so the legacy nav does not offer it and a legacy
-//      `#timeline` lands on Mission Control rather than on nothing.
+//   3. THE ROW: the Timeline is a row of its own beside the Live Stream, and
+//      the cut (V2-4) makes it a normal view of the one console — dispatched
+//      to the Timeline surface by the App.
 //   4. THE HONESTY: a read that fails keeps its last value and says so. A
 //      cockpit that shows zeroes after a blip looks healthy when it is not.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { NAV, NAV_GROUPS, isV2OnlyView } from "@/nav";
+import { readFileSync } from "node:fs";
+import { NAV, NAV_GROUPS } from "@/nav";
 import type { AgentEvent } from "@/app/events";
 
 // The daemon reads. Every surface in this file reads through `@/app/api`, so
@@ -318,19 +319,12 @@ describe("the Timeline row in the nav", () => {
     expect(NAV.some((n) => n.id === "timeline")).toBe(true);
     // A fresh id for a fresh surface: the retired `activity` keeps its own
     // meaning (it is still an alias for Runs).
-    expect(isV2OnlyView("timeline")).toBe(true);
-    expect(isV2OnlyView("runs")).toBe(false);
+    expect(NAV.find((n) => n.id === "timeline")?.id).toBe("timeline");
   });
 
-  it("is marked V2-only, so the legacy console does not offer it", () => {
-    const observe = NAV_GROUPS.find((g) => g.id === "observe");
-    const view = observe!.rows.find((r) => r.id === "timeline")!.views[0];
-    expect(view.v2Only).toBe(true);
-    // Every OTHER view is offered by both consoles.
-    for (const n of NAV) {
-      if (n.id === "timeline") continue;
-      expect(n.v2Only, n.id).toBeUndefined();
-    }
+  it("is a normal view of the one console, dispatched to the Timeline surface", () => {
+    const app = readFileSync("src/App.tsx", "utf8");
+    expect(app).toMatch(/active === "timeline" \? \(\s*<TimelineV2 \/>\s*\) :/);
   });
 
   it("sits beside the Live Stream, not instead of it (O4)", () => {

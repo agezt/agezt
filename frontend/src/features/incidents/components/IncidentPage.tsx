@@ -46,17 +46,15 @@ import {
   type AgentEscalation,
 } from "@/lib/agentdetail";
 import type { AgentProfile } from "@/lib/agentshared";
-import { Button } from "@/components/ui/button";
-import { SkeletonList } from "@/components/ui/skeleton";
-import { EmptyState } from "@/components/ui/empty";
+import { Button } from "@/components/ui/v2/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/v2/dialog";
 import { ErrorText, KeyValue } from "@/components/JsonView";
 import { DoctorIncidentTrees } from "@/components/DoctorIncidentTrees";
 import { IncidentBadges, incidentPhaseBadgeClass } from "@/components/IncidentBadges";
-import { Page } from "@/components/ui/page";
-import { PageHeader } from "@/components/ui/page-header";
-import { Disclosure } from "@/components/ui/disclosure";
+import { Page, PageHeader, EmptyState, LoadingState } from "@/components/ui/v2/page";
+import { Disclosure } from "@/components/ui/v2/disclosure";
 import { AgentRepair } from "@/components/AgentRepair";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { fmtTime } from "@/app/utils";
 
 interface IncidentAlert extends RankedAlert {}
@@ -85,24 +83,23 @@ function IncidentModal({
   children: ReactNode;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div
-        className="w-full max-w-3xl rounded-xl border border-border bg-panel shadow-2xl"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Dialog
+      open
+      onOpenChange={(o) => {
+        if (!o) onClose();
+      }}
+    >
+      <DialogContent size="lg" hideClose className="max-w-3xl p-0">
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
           <Icon className="size-4 text-accent" />
-          <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+          <DialogTitle className="text-sm font-semibold text-foreground">{title}</DialogTitle>
           <Button className="ml-auto" size="icon" variant="ghost" onClick={onClose} aria-label={`Close ${title}`}>
             <X className="size-4" />
           </Button>
         </div>
         <div className="max-h-[78vh] overflow-y-auto p-4">{children}</div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -588,7 +585,7 @@ export function IncidentPage({
     return (
       <div className="space-y-3">
         {back}
-        <SkeletonList count={5} lines={2} />
+        <LoadingState label="Incident" />
       </div>
     );
   }
@@ -607,7 +604,7 @@ export function IncidentPage({
         <EmptyState
           icon={LifeBuoy}
           title={`No incident “${incidentId}”`}
-          hint="This incident may have aged out of the current feed window."
+          description="This incident may have aged out of the current feed window."
         />
       </div>
     );
@@ -939,7 +936,7 @@ export function IncidentPage({
                   {ops.ownerSlug && (
                     <Button
                       size="sm"
-                      variant={ops.preferOwnerWake ? "accent" : "ghost"}
+                      variant={ops.preferOwnerWake ? "primary" : "ghost"}
                       disabled={busy === `wake:${ops.ownerSlug}` || !canWakeOwner}
                       onClick={() => void wakeAgent(ops.ownerSlug!)}
                     >
@@ -949,7 +946,7 @@ export function IncidentPage({
                   {ops.humanRequired && !rootProfile.retired && (
                     <Button
                       size="sm"
-                      variant={resolutionOpen ? "accent" : "ghost"}
+                      variant={resolutionOpen ? "primary" : "ghost"}
                       onClick={() => setResolutionOpen(true)}
                     >
                       <Send className="size-3.5" /> Resolve incident
@@ -957,7 +954,7 @@ export function IncidentPage({
                   )}
                   <Button
                     size="sm"
-                    variant={noteOpen ? "accent" : "ghost"}
+                    variant={noteOpen ? "primary" : "ghost"}
                     disabled={!noteTarget}
                     onClick={() => setNoteOpen(true)}
                   >
@@ -966,7 +963,7 @@ export function IncidentPage({
                   {!rootProfile.retired && (
                     <Button
                       size="sm"
-                      variant={showRepair ? "accent" : "ghost"}
+                      variant={showRepair ? "primary" : "ghost"}
                       onClick={() => setShowRepair(true)}
                     >
                       <Wrench className="size-3.5" /> {ops.policyKind === "routing_force_exhausted" ? "Routing console" : "Repair console"}

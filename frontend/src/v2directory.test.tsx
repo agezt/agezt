@@ -91,7 +91,7 @@ vi.mock("@/app/events", () => ({
   useEvents: () => ({ events: live.events, connected: true, subscribe: live.subscribe }),
 }));
 
-vi.mock("@/components/ui/feedback", () => ({
+vi.mock("@/components/feedback", () => ({
   useUI: () => ({ toast: (...a: unknown[]) => toast(...a), confirm: vi.fn() }),
 }));
 

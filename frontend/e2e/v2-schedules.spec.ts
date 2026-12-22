@@ -23,30 +23,16 @@ import { test, expect, type Page } from "@playwright/test";
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
-/** The V2 URL: the same console, with the shell flag on. */
-function v2Url(hash = "#/schedules"): string {
-  const base = new globalThis.URL(WEBUI_URL!);
-  base.searchParams.set("v2", "1");
-  base.hash = hash;
-  return base.toString();
-}
-
-/** The legacy URL: the console as it is today. */
-function legacyUrl(hash = "#/schedules"): string {
+/** The console URL: the view's address, as an operator would bookmark it. */
+function consoleUrl(hash = "#/schedules"): string {
   const base = new globalThis.URL(WEBUI_URL!);
   base.hash = hash;
   return base.toString();
 }
 
-async function openV2(page: Page, hash = "#/schedules") {
+async function openConsole(page: Page, hash = "#/schedules") {
   await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(v2Url(hash), { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
-}
-
-async function openLegacy(page: Page, hash = "#/schedules") {
-  await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(legacyUrl(hash), { waitUntil: "domcontentloaded" });
+  await page.goto(consoleUrl(hash), { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
 }
 
@@ -55,7 +41,7 @@ test.describe("Agezt Web UI — the V2 Schedules row", () => {
 
   test("shows the Schedules row as a real table", async ({ page }) => {
     expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
-    await openV2(page);
+    await openConsole(page);
 
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "schedules");
 
@@ -79,7 +65,7 @@ test.describe("Agezt Web UI — the V2 Schedules row", () => {
   });
 
   test("counts the schedules on the filter chips", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
 
     const chips = page.getByRole("group", { name: "Filter schedules by target" });
     await expect(chips).toBeVisible();
@@ -91,7 +77,7 @@ test.describe("Agezt Web UI — the V2 Schedules row", () => {
   });
 
   test("keeps the Triggers row where it was", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
 
     const nav = page.getByRole("navigation");
     // The Triggers row is still a row — the migration moves a surface, it does
@@ -103,15 +89,6 @@ test.describe("Agezt Web UI — the V2 Schedules row", () => {
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "schedules");
   });
 
-  test("leaves the legacy console on its own Schedules page", async ({ page }) => {
-    await openLegacy(page);
-    await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "schedules");
-
-    // The legacy view still creates schedules — the legacy page keeps
-    // serving the legacy console, and it now opens the SAME V2 form.
-    await expect(page.getByRole("button", { name: /New schedule/ })).toBeVisible();
-    await expect(page.getByText(/Catalog sync/).first()).toBeVisible();
-  });
 });
 
 // The V2 schedule form (V2-3c-2).
@@ -122,15 +99,14 @@ test.describe("Agezt Web UI — the V2 Schedules row", () => {
 //      group — the legacy hand-rolled `role="dialog"` div is gone.
 //   2. IT CREATES: the operator fills the form and the daemon holds a new
 //      schedule, which the table then prints.
-//   3. BOTH SURFACES OPEN THE SAME FORM: the legacy console's "New
-//      schedule" opens this dialog too. A copy would be a second
-//      implementation of the same rules.
+//   3. ONE FORM, ONE COPY: the row's "New schedule" opens this dialog — a
+//      copy would be a second implementation of the same rules.
 test.describe("Agezt Web UI — the V2 schedule form", () => {
   test.setTimeout(5 * 60_000);
 
   test("opens the form in a real dialog", async ({ page }) => {
     expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: /New schedule/ }).click();
     const dialog = page.getByRole("dialog");
@@ -142,7 +118,7 @@ test.describe("Agezt Web UI — the V2 schedule form", () => {
   });
 
   test("creates a schedule through the form, and the table shows it", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: /New schedule/ }).click();
     const dialog = page.getByRole("dialog");
@@ -156,13 +132,4 @@ test.describe("Agezt Web UI — the V2 schedule form", () => {
     await expect(table.getByText("v2 e2e brief").first()).toBeVisible({ timeout: 20_000 });
   });
 
-  test("the legacy console opens the same form", async ({ page }) => {
-    await openLegacy(page);
-
-    await page.getByRole("button", { name: /New schedule/ }).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("radio", { name: /Agent task/ })).toBeVisible();
-    await expect(dialog.getByRole("button", { name: /Create schedule/ })).toBeVisible();
-  });
 });

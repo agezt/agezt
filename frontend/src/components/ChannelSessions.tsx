@@ -3,9 +3,9 @@ import { Radio, ChevronDown, ChevronRight, X, MessageCircle, Send } from "lucide
 import { getJSON, postJSON } from "@/app/api";
 import { useEvents } from "@/app/events";
 import { cn, fmtTime } from "@/app/utils";
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/v2/button";
 import { Markdown } from "@/components/Markdown";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { BlobArtifact } from "@/components/BlobArtifact";
 import { type ArtifactEntry } from "@/lib/artifacts";
 import {
@@ -159,7 +159,7 @@ function SessionPane({
         <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
           <Radio className="size-4 text-accent" />
           <span className="text-sm font-semibold">{session.title}</span>
-          <Badge variant="default">{session.channelKind}</Badge>
+          <Badge tone="neutral">{session.channelKind}</Badge>
           <span className="inline-flex items-center gap-1 text-[11px] text-good">
             <span className="size-1.5 animate-pulse rounded-full bg-good" /> following live
           </span>

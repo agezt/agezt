@@ -15,8 +15,7 @@
 //
 // The four contracts held here:
 //
-//   1. the flag: only `?v2=1` selects the V2 shell;
-//   2. the nav: ONE `navigation` landmark, the section buttons first with the
+//   1. the nav: ONE `navigation` landmark, the section buttons first with the
 //      section label as the accessible name, then the row buttons with the row
 //      label as their text;
 //   3. the tabs: the strip is a real tablist with `aria-selected`, and the
@@ -25,7 +24,6 @@
 //      positioned overlay that happens to look like one.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { v2Enabled } from "@/lib/v2flag";
 
 // The grafted-in console widgets: they are the OLD components and they are
 // not what this suite is about. Stubbing them keeps the shell's own contract
@@ -45,7 +43,7 @@ vi.mock("@/components/Inspector", () => ({
   Inspector: () => <span data-testid="inspector" />,
   InspectorClosedBar: () => <span data-testid="inspector-bar" />,
 }));
-vi.mock("@/components/ui/feedback", () => ({
+vi.mock("@/components/feedback", () => ({
   useUI: () => ({ toast: () => {}, confirm: async () => true }),
 }));
 vi.mock("@/app/api", () => ({ postAction: async () => ({}) }));
@@ -66,31 +64,6 @@ const GROUP_LABELS = ["Talk", "Observe", "Automate", "Govern", "Agents", "Knowle
 function exactName(name: string): RegExp {
   return new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
 }
-
-describe("the V2 flag", () => {
-  it("turns the shell on only for the exact value", () => {
-    expect(v2Enabled("?v2=1")).toBe(true);
-    expect(v2Enabled("v2=1")).toBe(true);
-    expect(v2Enabled("?v2=1&other=2")).toBe(true);
-    expect(v2Enabled("?v2=0")).toBe(false);
-    expect(v2Enabled("?v2=true")).toBe(false);
-    expect(v2Enabled("?v2")).toBe(false);
-    expect(v2Enabled("")).toBe(false);
-    expect(v2Enabled("?other=1")).toBe(false);
-  });
-
-  it("is a QUERY parameter, so the hash keeps meaning the view", () => {
-    // The hash is the address of a view. A shell flag must not compete with it
-    // for the same slot: `location.search` carries the query and `location.hash`
-    // carries the view, and the flag reads only the first.
-    expect(v2Enabled("?v2=1")).toBe(true);
-    expect(v2Enabled("#/runs")).toBe(false);
-    // A search string that somehow carried the hash would make the value
-    // "1#/runs", which is NOT "1" — so the flag stays off. A browser never
-    // produces that string; the rule is here so the failure mode is defined.
-    expect(v2Enabled("?v2=1#/runs")).toBe(false);
-  });
-});
 
 describe("the V2 navigation", () => {
   const group = NAV_GROUPS[0];

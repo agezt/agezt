@@ -26,7 +26,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getJSON, postAction, postJSON, type NativeWritePath, type WritePath } from "@/app/api";
 import { useEvents } from "@/app/events";
-import { useUI, type ConfirmOptions } from "@/components/ui/feedback";
+import { useUI, type ConfirmOptions } from "@/components/feedback";
 import {
   agentEnableToast,
   agentRetireToast,

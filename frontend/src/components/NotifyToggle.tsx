@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Bell, BellOff, BellRing } from "lucide-react";
 import { useEvents } from "@/app/events";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { cn } from "@/app/utils";
 import {
   notifyEnabled,

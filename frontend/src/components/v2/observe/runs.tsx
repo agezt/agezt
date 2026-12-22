@@ -52,7 +52,7 @@ import { useCursorPager } from "@/app/cursor-pager";
 import { cn, fmtTime } from "@/app/utils";
 import { humanizeIntent } from "@/lib/intent";
 import { buildLiveRunContexts } from "@/lib/liveruncontext";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { Page, EmptyState, LoadingState } from "@/components/ui/v2/page";
 import { Button, Badge, type BadgeTone } from "@/components/ui/v2/button";
 import { FilterChips } from "@/components/ui/v2/filter-chips";

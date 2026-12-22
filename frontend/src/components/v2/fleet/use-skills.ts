@@ -31,7 +31,7 @@
 // borrow, and this is what it is borrowed for.
 import * as React from "react";
 import { getJSON, postAction } from "@/app/api";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import {
   SKILL_ACTIONS,
   diffSkillAgainstParent,

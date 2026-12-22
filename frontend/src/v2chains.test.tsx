@@ -25,9 +25,9 @@
 //   - the shared Radix dialogs: the rename dialog's slug and collision
 //     validation, the trim, the Enter commit, the no-op same-name close; the
 //     delete dialog's reference summary and the default clearing;
-//   - the wiring: `App.tsx` renders ChainsV2 under `?v2=1`, both shells open
-//     the one dialog pair and read the one copy of the rules, and `ds.v2`'s
-//     MIGRATED list covers `components/v2/connect/`.
+//   - the wiring: `App.tsx` renders ChainsV2, it opens the one dialog pair and
+//     reads the one copy of the rules, and `ds.v2`'s MIGRATED list covers
+//     `components/v2/connect/`.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
@@ -43,7 +43,7 @@ vi.mock("@/app/api", () => ({
   postJSON: (...a: unknown[]) => postJSON(...a),
 }));
 
-vi.mock("@/components/ui/feedback", () => ({
+vi.mock("@/components/feedback", () => ({
   useUI: () => ({
     toast: (...a: unknown[]) => toast(...a),
   }),
@@ -774,18 +774,16 @@ describe("the shared Routing dialogs on their own", () => {
 // ───────────────────────────── the wiring and the rules ─────────────────────────────
 
 describe("ChainsV2 — the wiring and the one copy of the rules", () => {
-  it("wires ChainsV2 into the App's V2 dispatch beside the legacy shell's own", () => {
+  it("wires ChainsV2 into the App's dispatch", () => {
     const app = readFileSync("src/App.tsx", "utf8");
     expect(app).toContain('import("@/components/v2/connect/chains")');
     expect(app).toMatch(
       /import\("@\/components\/v2\/connect\/chains"\)\.then\(\(m\) => \(\{ default: m\.ChainsV2 \}\)\)/,
     );
-    expect(app).toMatch(/v2 && active === "chains" \? \(\s*<ChainsV2 \/>\s*\) :/);
-    expect(app).toContain("v2ConnectView ?");
-    expect(app).toMatch(/v2ConnectView \? \(\s*v2ConnectView\s*\) :/);
+    expect(app).toMatch(/active === "chains" \? \(\s*<ChainsV2 \/>\s*\) :/);
+    expect(app).toContain("connectView ?");
+    expect(app).toMatch(/connectView \? \(\s*connectView\s*\) :/);
 
-    const nav = readFileSync("src/nav.tsx", "utf8");
-    expect(nav).toContain('import("@/features/workflows/components/Chains")');
   });
 
   it("keeps the rules in lib/chains.ts, free of features and components", () => {
@@ -841,10 +839,9 @@ describe("ChainsV2 — the wiring and the one copy of the rules", () => {
     expect(surface).toContain("allowChains={false}");
   });
 
-  it("writes the rename and delete dialogs once and both shells open them", () => {
+  it("writes the rename and delete dialogs once and the surface opens them", () => {
     const surface = readFileSync("src/components/v2/connect/chains.tsx", "utf8");
     const dialogs = readFileSync("src/components/v2/connect/chains-dialogs.tsx", "utf8");
-    const page = readFileSync("src/features/workflows/components/Chains.tsx", "utf8");
 
     expect(surface).toContain("RenameChainDialog");
     expect(surface).toContain("DeleteChainDialog");
@@ -853,35 +850,6 @@ describe("ChainsV2 — the wiring and the one copy of the rules", () => {
     expect(dialogs).toContain('from "@/components/ui/v2/dialog"');
     expect(dialogs).toContain("chainRenameError");
     expect(dialogs).toContain("chainDeleteMessage");
-
-    expect(page).toContain('from "@/components/v2/connect/chains-dialogs"');
-    expect(page).toContain("RenameChainDialog");
-    expect(page).toContain("DeleteChainDialog");
-    expect(page).toContain("const { toast } = useUI();");
-    expect(page).not.toMatch(
-      /^\s*(?:const|let|var)\s*\{[^}]*\b(?:prompt|confirm)\b[^}]*\}\s*=\s*useUI\(\)/m,
-    );
-  });
-
-  it("has the legacy page read the shared rules and keep its own shell", () => {
-    const page = readFileSync("src/features/workflows/components/Chains.tsx", "utf8");
-    expect(page).toContain('from "@/lib/chains"');
-    expect(page).not.toMatch(/^(?:export\s+)?interface ChainUsage\s*\{/m);
-    expect(page).toContain("chainNames(chains)");
-    expect(page).toContain("chainsDangling(usage)");
-    expect(page).toContain("chainsUsageMap(r.usage)");
-    expect(page).toContain("chainsDirty(chains, savedChains, def, savedDef)");
-    expect(page).toContain("newChainName(c)");
-    expect(page).toContain("chainToggleDefault(d, name)");
-    expect(page).toContain("chainsSaveProblem(chains)");
-    expect(page).toContain("chainsSaveToast(r)");
-    expect(page).toContain("chainWithModel(c, name, id)");
-    expect(page).toContain("chainUsageFor(usage, name)");
-    expect(page).toContain("chainHealth(cat, models)");
-    expect(page).toContain("chainsDanglingSentence(dangling)");
-    expect(page).toContain("title={CHAINS_TITLE}");
-    expect(page).toContain("hint={CHAINS_EMPTY_HINT}");
-    expect(page).toContain("ModelChip");
   });
 
   it("covers components/v2/connect/ in the ds.v2 MIGRATED list and leaves no ledger entry", () => {

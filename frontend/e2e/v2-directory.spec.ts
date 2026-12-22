@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 Directory row, and the legacy card it shares its rules with.
+// The V2 Directory row, and the rules it reads.
 //
 // WHY THIS SPEC EXISTS
 //
@@ -8,7 +8,7 @@ import { test, expect, type Page } from "@playwright/test";
 // every agent and automation, with the entity's own details under its row. Five
 // things have to hold against a real browser, in a real page — not in jsdom:
 //
-//   1. THE ROW MOUNTS under the V2 flag, and the numbers it leads with are the
+//   1. THE ROW MOUNTS, and the numbers it leads with are the
 //      ones the operator came for: how much exists, how much is roster, how much
 //      is running now, how much is armed to fire on its own, how much needs
 //      repair and how much is retired.
@@ -20,9 +20,8 @@ import { test, expect, type Page } from "@playwright/test";
 //      returns an `error` and the legacy page never destructured it.
 //   4. EVERY WINDOW THAT TRUNCATES SAYS WHAT IT HID — a row draws three triggers
 //      and names the rest.
-//   5. THE RULES ARE ONE COPY. The legacy card and this row print the same words
-//      for the same archetype and the same resting state, because both read
-//      `lib/fleet.ts`.
+//   5. THE RULES ARE ONE COPY. Every word this row prints comes from
+//      `lib/fleet.ts`, so the archetype and the resting state have one source.
 //
 // WHAT THIS SPEC SEEDS, AND WHY
 //
@@ -41,16 +40,8 @@ import { test, expect, type Page } from "@playwright/test";
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
-/** The V2 URL: the same console, with the shell flag on. */
-function v2Url(hash = "#/agents"): string {
-  const base = new globalThis.URL(WEBUI_URL!);
-  base.searchParams.set("v2", "1");
-  base.hash = hash;
-  return base.toString();
-}
-
-/** The legacy URL: the console as it is today. */
-function legacyUrl(hash = "#/agents"): string {
+/** The console URL: the view's address, as an operator would bookmark it. */
+function consoleUrl(hash = "#/agents"): string {
   const base = new globalThis.URL(WEBUI_URL!);
   base.hash = hash;
   return base.toString();
@@ -133,19 +124,12 @@ async function seed(page: Page): Promise<void> {
   );
 }
 
-async function openV2(page: Page) {
+async function openConsole(page: Page) {
   await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(v2Url(), { waitUntil: "domcontentloaded" });
+  await page.goto(consoleUrl(), { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
   // The row is lazy: the wrapper exists before the view does.
   await expect(page.getByRole("heading", { name: "Agents", level: 1 })).toBeVisible();
-}
-
-async function openLegacy(page: Page) {
-  await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(legacyUrl(), { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: "Agents", level: 2 })).toBeVisible();
 }
 
 test.beforeEach(() => {
@@ -157,7 +141,7 @@ test.describe("Agezt Web UI — the V2 Directory row", () => {
 
   test("mounts the row with its census, its table and an entity's own details", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "agents");
 
@@ -210,7 +194,7 @@ test.describe("Agezt Web UI — the V2 Directory row", () => {
       (route) =>
         route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "workflows unavailable" }) }),
     );
-    await openV2(page);
+    await openConsole(page);
 
     // Exactly ONE report — a page that blanked everything would be reporting a
     // failure the other reads did not have.
@@ -234,7 +218,7 @@ test.describe("Agezt Web UI — the V2 Directory row", () => {
       (route) =>
         route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "agents endpoint down" }) }),
     );
-    await openV2(page);
+    await openConsole(page);
 
     await expect(page.getByText("The roster could not be read")).toBeVisible();
     await expect(page.getByText(/agents endpoint down/)).toBeVisible();
@@ -243,7 +227,7 @@ test.describe("Agezt Web UI — the V2 Directory row", () => {
 
   test("counts every filter bucket, and a bucket filters the table", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     // The chip's accessible name is its label and its count. A real browser puts
     // a space between the two text runs, so the name is matched by shape rather
@@ -266,7 +250,7 @@ test.describe("Agezt Web UI — the V2 Directory row", () => {
 
   test("wakes an identity through the daemon", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     const table = page.getByRole("table", { name: TABLE });
     await table.getByRole("row").filter({ hasText: "Researcher" }).getByRole("button", { name: "Wake" }).click();
@@ -278,26 +262,10 @@ test.describe("Agezt Web UI — the V2 Directory row", () => {
   test("reads the real daemon's own answers, with no route in the way", async ({ page }) => {
     // Nothing is routed here: whatever this daemon knows about, the row says it
     // in the daemon's own words rather than drawing an empty census.
-    await openV2(page);
+    await openConsole(page);
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
     await expect(page.getByText("The census is incomplete")).toHaveCount(0);
     await expect(page.getByRole("table", { name: TABLE })).toBeVisible();
   });
 });
 
-test.describe("Agezt Web UI — the legacy console reads the same rules", () => {
-  test.setTimeout(5 * 60_000);
-
-  test("the legacy card prints the same words the V2 row prints", async ({ page }) => {
-    await seed(page);
-    await openLegacy(page);
-
-    // The legacy page is still its own surface — a wall of cards — but the
-    // archetype word and the resting-state word come from `lib/fleet.ts` now, so
-    // the two shells cannot drift apart.
-    const card = page.getByRole("button", { name: /Researcher[\s\S]*researcher/ });
-    await expect(card).toBeVisible();
-    await expect(card.getByText("Roster agent")).toBeVisible();
-    await expect(card.getByText("running", { exact: true })).toBeVisible();
-  });
-});

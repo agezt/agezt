@@ -227,7 +227,7 @@ vi.mock("@/app/api", () => ({
 
 import { RunsV2 } from "@/components/v2/observe/runs";
 import { RunDetailV2, runIsLive, runPaused, runSteps } from "@/components/v2/observe/run-detail";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 
 function withUI(node: ReactNode) {
   return <UIProvider>{node}</UIProvider>;

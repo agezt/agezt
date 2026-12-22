@@ -5,7 +5,7 @@ import { test, expect, type Page } from "@playwright/test";
 // WHY THIS SPEC EXISTS
 //
 // V2-3c-5 turns the Workflows LIST into a TABLE and gives the canvas an
-// ADDRESS (`#workflows/<name>`). Four things have to hold in a real browser,
+// ADDRESS (`#workflows/<name>`). Three things have to hold in a real browser,
 // not just in a unit test:
 //
 //   1. THE TABLE: the Workflows row is a real table — a caption, column
@@ -15,9 +15,6 @@ import { test, expect, type Page } from "@playwright/test";
 //   3. THE ADDRESS: opening a row navigates to `#workflows/<name>` and the
 //      canvas opens there. The hand-off is an address because the V2 layer may
 //      not import a feature (R2).
-//   4. THE LEGACY CONSOLE IS UNTOUCHED: the legacy console still renders its
-//      own list, and a bookmarked `#workflows/<name>` opens the same canvas
-//      there.
 //
 // The harness seeds one workflow (`agt workflow save --file`), so the table
 // has a row to render.
@@ -28,30 +25,16 @@ import { test, expect, type Page } from "@playwright/test";
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
-/** The V2 URL: the same console, with the shell flag on. */
-function v2Url(hash = "#/workflows"): string {
-  const base = new globalThis.URL(WEBUI_URL!);
-  base.searchParams.set("v2", "1");
-  base.hash = hash;
-  return base.toString();
-}
-
-/** The legacy URL: the console as it is today. */
-function legacyUrl(hash = "#/workflows"): string {
+/** The console URL: the view's address, as an operator would bookmark it. */
+function consoleUrl(hash = "#/workflows"): string {
   const base = new globalThis.URL(WEBUI_URL!);
   base.hash = hash;
   return base.toString();
 }
 
-async function openV2(page: Page, hash = "#/workflows") {
+async function openConsole(page: Page, hash = "#/workflows") {
   await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(v2Url(hash), { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
-}
-
-async function openLegacy(page: Page, hash = "#/workflows") {
-  await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(legacyUrl(hash), { waitUntil: "domcontentloaded" });
+  await page.goto(consoleUrl(hash), { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
 }
 
@@ -60,7 +43,7 @@ test.describe("Agezt Web UI — the V2 Workflows row", () => {
 
   test("shows the Workflows row as a real table", async ({ page }) => {
     expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
-    await openV2(page);
+    await openConsole(page);
 
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "workflows");
 
@@ -83,7 +66,7 @@ test.describe("Agezt Web UI — the V2 Workflows row", () => {
   });
 
   test("counts the buckets on the filter chips", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
 
     const chips = page.getByRole("group", {
       name: "Filter the workflows by how they start",
@@ -94,14 +77,14 @@ test.describe("Agezt Web UI — the V2 Workflows row", () => {
   });
 
   test("opens the canvas by ADDRESS", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
 
     const table = page.getByRole("table", { name: "The workflows the daemon holds" });
     await table.getByTitle("Open e2e-workflow on the canvas").click();
 
     // The address is the hand-off between the V2 table and the canvas.
     await expect(page).toHaveURL(/#workflows\/e2e-workflow/);
-    // And the canvas opens there: the same canvas the legacy console shows.
+    // And the canvas opens there.
     await expect(page.getByRole("button", { name: "Back to list" })).toBeVisible();
     await expect(page.getByText("1 node(s) · 0 edge(s)")).toBeVisible();
 
@@ -112,16 +95,9 @@ test.describe("Agezt Web UI — the V2 Workflows row", () => {
   });
 
   test("a bookmarked workflow opens the same canvas", async ({ page }) => {
-    await openV2(page, "#/workflows/e2e-workflow");
+    await openConsole(page, "#/workflows/e2e-workflow");
     await expect(page.getByRole("button", { name: "Back to list" })).toBeVisible();
     await expect(page.getByText("e2e-workflow")).toBeVisible();
   });
 
-  test("the legacy console still renders its own list", async ({ page }) => {
-    await openLegacy(page);
-    // The legacy list is not a table — it is the card list it has always
-    // been, and V2-3c-5 did not change it.
-    await expect(page.getByText("e2e-workflow")).toBeVisible();
-    await expect(page.getByRole("table", { name: "The workflows the daemon holds" })).toHaveCount(0);
-  });
 });

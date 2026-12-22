@@ -31,7 +31,7 @@ import * as React from "react";
 import { Globe, Pencil, Plus, RefreshCw, Save, SlidersHorizontal, Tags, X } from "lucide-react";
 import { postAction, postJSON } from "@/app/api";
 import { cn } from "@/app/utils";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { FilterChips } from "@/components/ui/v2/filter-chips";
 import { Field } from "@/components/ui/v2/field";
@@ -63,7 +63,7 @@ const INPUT_CLASS =
  * Name + kind post to `world_add`; the entity then participates in recall and
  * relations like any other. Name is required; Enter in the field adds it too.
  */
-export function WorldAddForm({ onAdded }: { onAdded: () => void }) {
+function WorldAddForm({ onAdded }: { onAdded: () => void }) {
   const { toast } = useUI();
   const [name, setName] = React.useState("");
   const [kind, setKind] = React.useState("person");
@@ -128,7 +128,7 @@ export function WorldAddForm({ onAdded }: { onAdded: () => void }) {
  * not just its nodes. from/verb/to post to `world_relate`; from and to may not
  * be the same entity (a self-edge is not a relation the model wants).
  */
-export function WorldRelateForm({ names, onRelated }: { names: string[]; onRelated: () => void }) {
+function WorldRelateForm({ names, onRelated }: { names: string[]; onRelated: () => void }) {
   const { toast } = useUI();
   const [from, setFrom] = React.useState(names[0] || "");
   const [verb, setVerb] = React.useState("relates_to");
@@ -201,7 +201,7 @@ export function WorldRelateForm({ names, onRelated }: { names: string[]; onRelat
  * (key/value rows, add/remove) are the full editable state and post to
  * `world_edit`, which REPLACES them (so removing one sticks, unlike a re-add).
  */
-export function WorldEditForm({ entity, onSaved }: { entity: WorldEntity; onSaved: () => void }) {
+function WorldEditForm({ entity, onSaved }: { entity: WorldEntity; onSaved: () => void }) {
   const { toast } = useUI();
   const [aliases, setAliases] = React.useState<string>((entity.aliases || []).join(", "));
   const [pairs, setPairs] = React.useState<{ k: string; v: string }[]>(

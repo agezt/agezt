@@ -16,11 +16,12 @@
 //      own.
 //   3. **The view body.** The keyed remount, the `data-view-root` marker and
 //      the Suspense boundary lived beside the chrome.
-//   4. **The flag.** There was no way to try a new shell without a build.
+//   4. **The flag.** It was reached by `?v2=1` while the old shell served by
+//      default; V2-4 removed both.
 //
-// This file is the shell as its own component, behind the `?v2=1` flag
-// (docs/CONSOLE-V2-PLAN.md §6). The old shell keeps serving by default, and
-// the flag is the only difference between them.
+// This file is the shell as its own component. It shipped behind the `?v2=1`
+// flag while the old shell kept serving; V2-4 (the cut) deleted the old shell and
+// the flag, so this is the one shell the console renders.
 //
 // WHAT IS NOT HERE
 //
@@ -37,7 +38,7 @@ import { postAction, type WritePath, type NativeWritePath } from "@/app/api";
 import { ConnectionChip } from "@/components/ConnectionChip";
 import { AlertBell } from "@/components/AlertBell";
 // The approvals bell MIGRATED (V2-3d-1): it is a Radix Popover on the V2 tokens
-// now, and the legacy shell renders the same widget.
+// now.
 import { ApprovalsBellV2 } from "@/components/v2/govern/approvals-bell";
 import { NotifyToggle } from "@/components/NotifyToggle";
 import { ActivityChip } from "@/components/ActivityChip";
@@ -45,7 +46,7 @@ import { AdvancedToggle } from "@/components/AdvancedToggle";
 import { AccentPicker } from "@/components/AccentPicker";
 import { ConsoleName } from "@/components/ConsoleName";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { useUI, type ConfirmOptions } from "@/components/ui/feedback";
+import { useUI, type ConfirmOptions } from "@/components/feedback";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/v2/dialog";
 import { ItemList, SectionRail } from "@/components/v2/nav";
 import { ViewTabs } from "@/components/ui/v2/tabs";

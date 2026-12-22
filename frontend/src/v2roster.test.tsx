@@ -62,7 +62,7 @@ vi.mock("@/app/events", () => ({
   useEvents: () => ({ events: [], connected: true, subscribe: live.subscribe }),
 }));
 
-vi.mock("@/components/ui/feedback", () => ({
+vi.mock("@/components/feedback", () => ({
   useUI: () => ({ toast: (...a: unknown[]) => toast(...a), confirm: (...a: unknown[]) => confirm(...a) }),
 }));
 
@@ -644,17 +644,6 @@ describe("the V2 Roster row", () => {
 // ────────────────────────────── the dialogs ─────────────────────────────
 
 describe("the roster dialogs are one implementation", () => {
-  it("the legacy page's ledger entry is gone: no file hand-rolls a dialog for the roster", async () => {
-    // The row above already proves the V2 shell opens Radix dialogs. What this
-    // pins is the OTHER shell: the legacy page renders the same two components,
-    // so its own `role="dialog"` count is zero.
-    const { readFileSync } = await import("node:fs");
-    const src = readFileSync("src/features/agents/components/Roster.tsx", "utf8");
-    expect(src).not.toContain('role="dialog"');
-    expect(src).toContain("RetireAgentDialog");
-    expect(src).toContain("RemoveAgentDialog");
-  });
-
   it("rebuilds the removal draft for a new identity", async () => {
     await open();
     fireEvent.click(within(rowFor("researcher")!).getByRole("button", { name: "Remove researcher" }));
@@ -880,16 +869,6 @@ describe("the roster form", () => {
     // one did not survive, and neither did the previous identity's soul.
     expect((within(dialog).getByLabelText("Agent name") as HTMLInputElement).value).toBe("Scribe");
     expect((within(dialog).getByLabelText("Agent soul") as HTMLTextAreaElement).value).toBe("");
-  });
-
-  it("the legacy page renders the same form, and no longer its own", async () => {
-    const { readFileSync } = await import("node:fs");
-    const src = readFileSync("src/features/agents/components/Roster.tsx", "utf8");
-    expect(src).toContain("AgentFormDialog");
-    expect(src).not.toContain("RosterModal");
-    expect(src).not.toContain("NewAgentForm");
-    expect(src).not.toContain("EditAgentForm");
-    expect(src).not.toContain('role="dialog"');
   });
 
   it("draws no fold the operator did not open", async () => {

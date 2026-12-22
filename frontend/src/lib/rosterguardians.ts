@@ -27,7 +27,7 @@ export function systemGuardianSafetySummary(profile: Pick<AgentProfile, "system"
   return "quiet, memory off, notify >= warning, cooldown >=8h, capped, trust <= L2";
 }
 
-export function systemGuardianSafetyIssues(profile: Pick<AgentProfile, "system" | "noise_policy" | "tool_deny" | "max_daily_mc" | "max_cost_mc" | "memory_scope" | "trust_ceiling"> & { slug?: string }): string[] {
+function systemGuardianSafetyIssues(profile: Pick<AgentProfile, "system" | "noise_policy" | "tool_deny" | "max_daily_mc" | "max_cost_mc" | "memory_scope" | "trust_ceiling"> & { slug?: string }): string[] {
   if (!profile.system) return [];
   const issues: string[] = [];
   const policy = profile.noise_policy;
@@ -94,37 +94,6 @@ export function systemGuardianRiskSummary(profiles: (Pick<AgentProfile, "system"
   const review = guardians.filter((p) => systemGuardianSafetySummary(p).startsWith("review:")).length;
   if (review > 0) return `${review}/${guardians.length} guardian review`;
   return `${guardians.length} guardian quiet`;
-}
-
-export function agentNoiseBudgetPassport(
-  profile: Pick<AgentProfile, "system" | "noise_policy" | "tool_deny" | "max_daily_mc" | "max_cost_mc" | "memory_scope" | "status" | "trust_ceiling"> & { slug?: string },
-): { detail: string; tone: "good" | "warn" | "muted" } {
-  const wakeSchedules = profile.status?.wake_schedule_count || 0;
-  if (profile.system) {
-    const safety = systemGuardianSafetySummary(profile);
-    if (safety.startsWith("review:")) {
-      const issues = safety.replace(/^review:\s*/, "");
-      return {
-        detail: `noise review: ${issues}${wakeSchedules > 1 ? ` · ${wakeSchedules} scheduled wakes` : ""}`,
-        tone: "warn",
-      };
-    }
-    return {
-      detail: `quiet budget · memory off · notify >= warning · ${wakeSchedules} schedule${wakeSchedules === 1 ? "" : "s"}`,
-      tone: "good",
-    };
-  }
-  const policy = agentNoisePolicySummary(profile);
-  if (policy) {
-    return {
-      detail: `${policy}${wakeSchedules > 0 ? ` · ${wakeSchedules} schedule${wakeSchedules === 1 ? "" : "s"}` : ""}`,
-      tone: "good",
-    };
-  }
-  return {
-    detail: wakeSchedules > 0 ? `default noise · ${wakeSchedules} schedule${wakeSchedules === 1 ? "" : "s"}` : "default noise",
-    tone: "muted",
-  };
 }
 
 export function agentSchedulePressurePassport(

@@ -42,7 +42,7 @@ vi.mock("@/lib/chat", async (importOriginal) => {
   return { ...actual, streamRun: (...a: unknown[]) => mocked.streamRun(...a) };
 });
 
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 import { AgentDiagPanel } from "@/components/v2/fleet/agent-diag-panel";
 import { clip, fmtDateTime, fmtTime } from "@/app/utils";
 import { type AgentProfile } from "@/lib/agentshared";

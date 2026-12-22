@@ -24,7 +24,7 @@ import * as React from "react";
 import { Archive, ArrowDownToLine, Filter, RefreshCw } from "lucide-react";
 import { getJSON, postJSON } from "@/app/api";
 import { fmtAgo, fmtTime } from "@/app/utils";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { Label } from "@/components/ui/v2/controls";
 import { Field } from "@/components/ui/v2/field";

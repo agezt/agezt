@@ -52,7 +52,7 @@ import {
   Zap,
 } from "lucide-react";
 import { getJSON, postJSON } from "@/app/api";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { EmptyState, ErrorState, LoadingState, Page } from "@/components/ui/v2/page";
 import {

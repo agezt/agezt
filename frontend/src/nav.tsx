@@ -1,4 +1,3 @@
-import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import {
   MessageSquare,
   Activity as ActivityIcon,
@@ -45,125 +44,17 @@ import {
   History,
   type LucideIcon,
 } from "lucide-react";
+
 import { agentSlugFromHash } from "@/lib/agentnav";
 import { incidentIdFromHash } from "@/lib/incidentnav";
 import { runIdFromHash } from "@/lib/runnav";
 import { workflowNameFromHash } from "@/lib/workflownav";
 
-type LazyView = LazyExoticComponent<ComponentType<any>>;
-type NavRender = ComponentType<any> | LazyView;
-
-function lazyNamed<T extends Record<string, unknown>>(loader: () => Promise<T>, key: keyof T): LazyView {
-  return lazy(async () => ({ default: (await loader())[key] as ComponentType<any> }));
-}
-
-// RemovedView is a placeholder for legacy @/views/ entries that were
-// consolidated into features/* during the Day 1-18 sprint. Most nav slots
-// below have been re-linked to a real replacement (see the `= SomeComponent`
-// lines further down); the few that genuinely have no good map stay as
-// `RemovedView` so their nav id (hash, ⌘K, help topic) keeps resolving instead
-// of 404'ing — and the body now tells the operator what to do.
-//
-// Exported as `REMOVED_VIEW` (not just `RemovedView`) so nav.test.ts can
-// reference-count how many nav rows still render this placeholder. If you
-// add a new view that intentionally stays removed, update the
-// REMOVED_VIEW_IDS set below AND bump the size assertion in nav.test.ts.
-export const REMOVED_VIEW: NavRender = () => (
-  <div className="m-6 rounded border border-dashed border-amber-500/40 bg-amber-500/5 p-4 text-sm text-amber-200">
-    <p className="font-semibold">This view was retired during the Day 23 cleanup.</p>
-    <p className="mt-1 text-amber-300/80">
-      The original screen no longer exists — the Day 1-18 sprint consolidated its concerns into <code className="rounded bg-amber-500/10 px-1 font-mono text-xs">features/*</code>, and this slot has no perfect replacement.
-    </p>
-    <p className="mt-3 text-amber-300/80">
-      <strong className="font-semibold text-amber-200">Press <kbd className="rounded border border-amber-500/40 bg-amber-500/10 px-1 font-mono text-xs">⌘K</kbd></strong> to open the command palette and search for what you need — that's the supported way to find any surface today.
-    </p>
-    <p className="mt-2 text-xs text-amber-300/60">
-      The nav id is intentionally kept so existing bookmarks, help topics and command-palette entries still resolve here instead of 404'ing.
-    </p>
-  </div>
-);
-
-// Lazy imports come first — re-linked views below bind to these.
-// Defining the lazy imports up top lets us point legacy @/views/* slots at
-// their closest live replacement without forward-reference runtime errors.
-const EventFeed = lazyNamed(() => import("@/components/EventFeed"), "EventFeed");
-// Day 25: Chat and Jarvis came back as first-class features/* modules, so
-// they sit next to Voice in the Talk section. Both export default, so we
-// wrap them in `lazy()` directly (lazyNamed wants a named export).
-const Chat = lazy(() => import("@/features/chat/components/Chat"));
-const Jarvis = lazy(() => import("@/features/jarvis/components/Jarvis"));
-const Voice = lazyNamed(() => import("@/features/voice/components/Voice"), "Voice");
-const ACPAgents = lazyNamed(() => import("@/features/agents/components/ACPAgents"), "ACPAgents");
-const Autonomy = lazyNamed(() => import("@/features/autonomy/components/Autonomy"), "Autonomy");
-const MissionControl = lazy(() => import("@/features/observe/components/MissionControl"));
-const Agents = lazyNamed(() => import("@/features/agents/components/Agents"), "Agents");
-const Roster = lazyNamed(() => import("@/features/agents/components/Roster"), "Roster");
-const Overseer = lazyNamed(() => import("@/features/overseer/components/Overseer"), "Overseer");
-const Mcp = lazyNamed(() => import("@/features/mcp/components/Mcp"), "Mcp");
-const Workflows = lazyNamed(() => import("@/features/workflows/components/Workflows"), "Workflows");
-const Runs = lazyNamed(() => import("@/features/runs/components/Runs"), "Runs");
-// The TIMELINE (V2-3b, O4/O5). It is a NEW surface with a NEW permanent id —
-// `timeline`, not the retired `activity` — and it sits BESIDE the Live Stream,
-// not instead of it: the Live Stream stays the raw diagnostic.
-//
-// The row is V2-ONLY: the legacy console has no Timeline surface, so the
-// legacy nav does not show the row and a legacy `#timeline` lands on Mission
-// Control (see `V2_ONLY_VIEW_IDS` below).
-const Timeline = lazy(() =>
-  import("@/components/v2/observe/timeline").then((m) => ({ default: m.TimelineV2 })),
-);
-const ConfigCenter = lazyNamed(() => import("@/components/configcenter/ConfigCenter"), "ConfigCenter");
-const Connections = lazyNamed(() => import("@/features/connections/components/Connections"), "Connections");
-const ExecutionProfiles = lazyNamed(() => import("@/features/execution-profiles/components/ExecutionProfiles"), "ExecutionProfiles");
-const Models = lazyNamed(() => import("@/features/models/components/Models"), "Models");
-const Chains = lazyNamed(() => import("@/features/workflows/components/Chains"), "Chains");
-const Market = lazyNamed(() => import("@/features/market/components/Market"), "Market");
-const Channels = lazyNamed(() => import("@/features/channels/components/Channels"), "Channels");
-const Data = lazyNamed(() => import("@/features/data/components/Data"), "Data");
-const Council = lazyNamed(() => import("@/features/council/components/Council"), "Council");
-const Policy = lazyNamed(() => import("@/features/policy/components/Policy"), "Policy");
-const Approvals = lazy(() => import("@/features/govern/components/Approvals"));
-const Schedules = lazyNamed(() => import("@/features/schedules/components/Schedules"), "Schedules");
-const World = lazyNamed(() => import("@/features/world/components/World"), "World");
-const Skills = lazyNamed(() => import("@/features/skills/components/Skills"), "Skills");
-const Standing = lazyNamed(() => import("@/features/standing/components/Standing"), "Standing");
-const Memory = lazyNamed(() => import("@/features/memory/components/Memory"), "Memory");
-const Sandbox = lazyNamed(() => import("@/features/sandbox/components/Sandbox"), "Sandbox");
-const Research = lazyNamed(() => import("@/features/knowledge/components/Research"), "Research");
-const Analyst = lazyNamed(() => import("@/features/knowledge/components/Analyst"), "Analyst");
-const Reflect = lazyNamed(() => import("@/features/knowledge/components/Reflect"), "Reflect");
-const Backup = lazyNamed(() => import("@/features/admin/components/Backups"), "Backups");
-export const Setup = lazyNamed(() => import("@/features/setup/components/Setup"), "Setup");
-export const AgentPage = lazyNamed(() => import("@/features/agents/components/AgentPage"), "AgentPage");
-export const IncidentPage = lazyNamed(() => import("@/features/incidents/components/IncidentPage"), "IncidentPage");
-
-// Legacy @/views/* slots re-linked to their closest live surface in
-// features/*. Only slots whose label genuinely describes what the target
-// component renders are re-linked — every other slot stays as `REMOVED_VIEW`
-// so the operator never lands on a page whose content doesn't match what the
-// nav label promised. A wrong-feeling "Tool usage" tab that opens the MCP
-// server page is worse than a clearly-marked placeholder that tells the
-// operator to use ⌘K.
-//
-// The set of intentionally-removed ids is documented in REMOVED_VIEW_IDS
-// below and asserted by nav.test.ts.
-//
-// Day 25: Chat and Jarvis came back as proper features/* modules — those
-// two bindings are now lazy imports at the top of this file, not aliases
-// pointing at REMOVED_VIEW.
-const Mission = MissionControl;
-//
-// Every other alias that used to hide content behind a misleading label was
-// removed on Day 28 (Health → Standing orders, Alerts → Standing orders,
-// Search → Data Lake, Storage → Data Lake, Taste → Memory verbatim,
-// Wizards → Schedules, Inbox → World, Overview/Dashboard → Standing orders).
-// Those rows are gone from NAV; the legacy ids stay in REMOVED_VIEW_IDS as
-// bookmark fallbacks.
-
 /**
- * View ids that intentionally still render `REMOVED_VIEW`. Every other view in
- * NAV must render a real `features/*` component — see nav.test.ts. If you add a
- * new view id here, also document why it has no replacement.
+ * View ids that were retired from NAV but stay documented so the alias table
+ * and the help topics keep resolving the old bookmarks. No view in NAV renders
+ * a placeholder — see nav.test.ts; if you add a new id here, also document why
+ * it has no replacement.
  *
  * Each entry groups under its nav row (Talk / Observe / Automate / Govern /
  * Agents / Knowledge / Connect / Admin) so the operator who lands on the
@@ -248,7 +139,8 @@ export const REMOVED_VIEW_IDS: ReadonlySet<string> = new Set([
   "toolbox",
   "toolforge",
 ]);
-const Artifacts = lazyNamed(() => import("@/features/artifacts/components/Artifacts"), "Artifacts");
+
+
 
 /**
  * NavItem is one VIEW — the addressable unit. Its `id` is the URL hash
@@ -266,18 +158,7 @@ export interface NavItem {
   id: string;
   label: string;
   icon: LucideIcon;
-  render: NavRender;
   keywords?: string;
-  /**
-   * A view that only exists in the V2 console.
-   *
-   * The legacy console has no surface for it, so the legacy nav does not show
-   * it and the legacy command palette does not offer it. The id still resolves
-   * — a bookmark to `#timeline` lands on Mission Control in the legacy console
-   * rather than on a blank page — because an address that 404s is worse than
-   * an address that lands on the closest real thing.
-   */
-  v2Only?: boolean;
 }
 
 /**
@@ -322,7 +203,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "jarvis",
           label: "Jarvis",
           icon: Sparkles,
-          render: Jarvis,
           keywords: "presence companion assistant pillars hears acts knows profile",
         },
       ]),
@@ -331,7 +211,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "chat",
           label: "Chat",
           icon: MessageSquare,
-          render: Chat,
           keywords: "conversation talk ask prompt sohbet message thread regenerate steer",
         },
       ]),
@@ -340,7 +219,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "voice",
           label: "Voice",
           icon: Mic,
-          render: Voice,
           keywords: "speak listen speech tts stt microphone hands-free wake word ses",
         },
       ]),
@@ -361,14 +239,12 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "mission",
           label: "Mission Control",
           icon: Radar,
-          render: Mission,
           keywords: "mission control realtime throughput events per second tokens spend sparkline attention",
         },
         {
           id: "feed",
           label: "Live Stream",
           icon: Radio,
-          render: EventFeed,
           keywords: "live stream firehose events sse tail log raw",
         },
       ]),
@@ -382,16 +258,14 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "timeline",
           label: "Timeline",
           icon: History,
-          render: Timeline,
           keywords:
             "story narrative what happened when order sequence thread trace run arc phases wake plan act guard outcome",
-          v2Only: true,
         },
       ]),
       row("runs", "Runs", ListTree, [
         // Day 28→2026-10-01: this row carried three tabs — Runs, Activity and
         // Replay — and all three rendered this one component. App renders the
-        // active view with no props (`const View = current.render`), so the
+        // active view with no props, so the
         // component cannot tell which tab it is being shown as, and clicking
         // Activity or Replay produced a byte-identical screen. Two tabs that
         // are decoration is the same defect as a row that aliases another
@@ -401,7 +275,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "runs",
           label: "Runs",
           icon: ListTree,
-          render: Runs,
           keywords:
             "history executions correlation cancel stop trace transcript koşu daemon recent activity log",
         },
@@ -418,7 +291,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "workflows",
           label: "Workflows",
           icon: GitFork,
-          render: Workflows,
           keywords: "automation nodes pipeline webhook trigger n8n retry test node dag",
         },
       ]),
@@ -427,14 +299,12 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "schedules",
           label: "Schedules",
           icon: CalendarClock,
-          render: Schedules,
           keywords: "cron timer recurring every day periodic job system tasks zamanlama",
         },
         {
           id: "standing",
           label: "Standing orders",
           icon: Anchor,
-          render: Standing,
           keywords: "rules always when this happens do that reactive orders why fire",
         },
       ]),
@@ -443,7 +313,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "autonomy",
           label: "Autonomy",
           icon: Waves,
-          render: Autonomy,
           keywords: "pulse heartbeat proactive initiative cadence dial quiet chatty pause beat observers",
         },
       ]),
@@ -459,7 +328,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "approvals",
           label: "Approvals",
           icon: CheckSquare,
-          render: Approvals,
           keywords: "human in the loop ask permission grant deny pending decision onay",
         },
       ]),
@@ -468,7 +336,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "policy",
           label: "Policy",
           icon: Shield,
-          render: Policy,
           keywords: "edict capability trust level allow ask deny hard deny rules redaction secrets test decision izin",
         },
       ]),
@@ -477,14 +344,12 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "overseer",
           label: "Overseer",
           icon: Eye,
-          render: Overseer,
           keywords: "supervision what is running who needs help live watch retire revive",
         },
         {
           id: "council",
           label: "Council",
           icon: Scale,
-          render: Council,
           keywords: "deliberation debate multiple models vote second opinion members",
         },
       ]),
@@ -504,7 +369,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "agents",
           label: "Agents",
           icon: Waypoints,
-          render: Agents,
           keywords: "everything that runs triggers automations census fleet multi agent overview ajanlar",
         },
       ]),
@@ -513,7 +377,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "roster",
           label: "Roster",
           icon: Users,
-          render: Roster,
           keywords: "create agent identity persona guardian system agents retire graveyard passport ajan kadro",
         },
       ]),
@@ -522,7 +385,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "skills",
           label: "Skills",
           icon: Sparkles,
-          render: Skills,
           keywords: "learned procedures bundles promote quarantine revert triggers hygiene yetenek",
         },
       ]),
@@ -531,14 +393,12 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "market",
           label: "Marketplace",
           icon: Store,
-          render: Market,
           keywords: "install packs bundles browse download capability store publish sign sources mağaza",
         },
         {
           id: "execution-profiles",
           label: "Execution Profiles",
           icon: Terminal,
-          render: ExecutionProfiles,
           keywords: "shell interpreter runtime environment command profile python node docker",
         },
       ]),
@@ -547,7 +407,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "sandbox",
           label: "Sandbox",
           icon: FlaskConical,
-          render: Sandbox,
           keywords: "code exec projects what agents built files scratch workspace",
         },
       ]),
@@ -563,7 +422,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "memory",
           label: "Memory",
           icon: Brain,
-          render: Memory,
           keywords: "facts remember forget distill prune promote shared brain profile hafıza",
         },
       ]),
@@ -572,7 +430,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "world",
           label: "World",
           icon: Network,
-          render: World,
           keywords: "entities relations graph knowledge model people places things dünya",
         },
       ]),
@@ -581,14 +438,12 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "data",
           label: "Data Lake",
           icon: Database,
-          render: Data,
           keywords: "collections records tables rows insert query structured store veri",
         },
         {
           id: "artifacts",
           label: "Artifacts & Files",
           icon: Shapes,
-          render: Artifacts,
           keywords:
             "outputs images html markdown pdf generated gallery preview çıktı file manager browse download delete attachments uploads tree dosya collect disk usage reclaim",
         },
@@ -598,7 +453,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "research",
           label: "Research",
           icon: BookOpen,
-          render: Research,
           keywords:
             "research plan sub-question source citation verify claim grounded multi-hop answer think partner araştır kaynak doğrula",
         },
@@ -606,7 +460,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "analyst",
           label: "Analyst",
           icon: BarChart3,
-          render: Analyst,
           keywords:
             "analyst journal audit log breakdown distribution pattern frequency actor kind count top entries analiz ne kadar kim ne yapmış",
         },
@@ -614,7 +467,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "reflect",
           label: "Reflect",
           icon: Brain,
-          render: Reflect,
           keywords:
             "reflect self-talk lesson correction supersede journal memory audit agent reflection düşün öğren kendini düzelt",
         },
@@ -631,7 +483,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "models",
           label: "Models & Keys",
           icon: Layers,
-          render: Models,
           keywords: "api key token credential keyring secret models.dev catalog sync oauth sign in llm anahtar",
         },
       ]),
@@ -640,7 +491,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "chains",
           label: "Fallback Chains",
           icon: Link2,
-          render: Chains,
           keywords: "fallback ladder retry another model chain health dots @name",
         },
       ]),
@@ -649,7 +499,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "channels",
           label: "Channels",
           icon: Radio,
-          render: Channels,
           keywords: "telegram slack discord email imap whatsapp sms irc accounts oauth qr connect kanal",
         },
       ]),
@@ -658,21 +507,18 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "mcp",
           label: "MCP Servers",
           icon: Plug,
-          render: Mcp,
           keywords: "model context protocol server stdio remote http attach catalog presets",
         },
         {
           id: "acp",
           label: "ACP Agents",
           icon: Blocks,
-          render: ACPAgents,
           keywords: "agent client protocol external agents peers",
         },
         {
           id: "connections",
           label: "Connections",
           icon: Network,
-          render: Connections,
           keywords: "connected am i connected status wired up providers channels mcp nodes health check bağlantı",
         },
       ]),
@@ -688,7 +534,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "setup",
           label: "Setup",
           icon: Wand2,
-          render: Setup,
           keywords: "first run onboarding wizard get started install configure kurulum",
         },
       ]),
@@ -697,7 +542,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "configcenter",
           label: "Config Center",
           icon: SlidersHorizontal,
-          render: ConfigCenter,
           keywords:
             "settings env vars options toggles password tunnel external access schema ayarlar raw dump effective configuration debug values",
         },
@@ -707,7 +551,6 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "backup",
           label: "Backups",
           icon: Archive,
-          render: Backup,
           keywords:
             "rollback restore checkpoint snapshot revert undo file mutation backup yedek geri al",
         },
@@ -739,26 +582,6 @@ export const groupForView: Record<string, string> = Object.fromEntries(
 export const sectionForView: Record<string, string> = Object.fromEntries(
   NAV_GROUPS.flatMap((g) => g.rows.flatMap((r) => r.views.map((v) => [v.id, g.label]))),
 );
-
-/**
- * The views that only exist in the V2 console.
- *
- * A V2-only view is a surface the legacy console does not have: the Timeline
- * (V2-3b). The legacy console therefore does not show its nav row and does
- * not offer it in ⌘K — offering a destination the console cannot render is
- * the same class of lie as a nav row whose label misrepresents its render.
- *
- * The ID still resolves. A bookmark to `#timeline` in the legacy console
- * lands on Mission Control instead of a blank page, and the hash keeps
- * saying `timeline` so the V2 console (where the same bookmark works) still
- * lands on the right thing.
- */
-const V2_ONLY_VIEW_IDS: ReadonlySet<string> = new Set(["timeline"]);
-
-/** Whether a view id belongs to the V2-only console. */
-export function isV2OnlyView(id: string): boolean {
-  return V2_ONLY_VIEW_IDS.has(id);
-}
 
 /**
  * VIEW_ALIASES keeps a retired view id addressable. When two views merge, the

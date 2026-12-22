@@ -35,8 +35,7 @@ vi.mock("@/app/export", () => ({ downloadText: vi.fn() }));
 
 import { StandingForm } from "@/components/v2/automate/standing-form";
 import { StandingV2 } from "@/components/v2/automate/standing";
-import { Standing } from "@/features/standing/components/Standing";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 import type { ReactNode } from "react";
 
 const withUI = (node: ReactNode) => <UIProvider>{node}</UIProvider>;
@@ -456,33 +455,3 @@ describe("the V2 standing table", () => {
   });
 });
 
-describe("the two consoles share ONE form", () => {
-  it("the legacy console page opens the V2 form, not a copy of it", async () => {
-    standingWith([
-      {
-        id: "so-9",
-        name: "Morning briefing",
-        enabled: true,
-        triggers: [{ type: "cron", schedule: "0 8 * * *" }],
-      },
-    ]);
-    render(withUI(<Standing />));
-    await waitFor(() => expect(screen.getByText("Morning briefing")).toBeTruthy());
-
-    fireEvent.click(screen.getByTitle("Edit"));
-    // A real dialog — the legacy hand-rolled `role="dialog"` modal is gone.
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(screen.getByLabelText("Order name")).toBeTruthy();
-    expect(screen.queryByLabelText("Edit order name")).toBeNull();
-  });
-
-  it("the legacy console page opens the V2 form for a NEW order too", async () => {
-    standingWith([]);
-    render(withUI(<Standing />));
-    await waitFor(() => expect(screen.getByText("No standing orders yet")).toBeTruthy());
-
-    fireEvent.click(screen.getByTitle("Create a standing order"));
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(screen.getByLabelText("Trigger value")).toBeTruthy();
-  });
-});

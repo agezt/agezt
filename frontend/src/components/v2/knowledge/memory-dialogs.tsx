@@ -101,7 +101,7 @@ function MemoryTypePicker({
 // TeachFactForm lets the owner teach the agent a durable fact or preference from
 // the UI (M718) — the write side of the knowledge browser. It posts to memory_add
 // (tagged source=operator) so the fact is recalled into future runs like any other.
-export function TeachFactForm({
+function TeachFactForm({
   onAdded,
   onError,
 }: {
@@ -185,7 +185,7 @@ export function TeachFactForm({
 // one's superseded_by points to it (history retained; recall uses the new one). The
 // form prefills the current subject/type/content; Save posts memory_supersede with
 // the old id. Revising to identical content is a backend no-op.
-export function ReviseFactForm({
+function ReviseFactForm({
   record,
   onRevised,
   onError,

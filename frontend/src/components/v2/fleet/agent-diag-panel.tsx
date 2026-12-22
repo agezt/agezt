@@ -43,7 +43,7 @@ import { Badge, Button } from "@/components/ui/v2/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/v2/controls";
 import { LoadingState } from "@/components/ui/v2/page";
 import { StatGrid, StatTile } from "@/components/ui/v2/tiles";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { AgentRepair } from "@/components/AgentRepair";
 import { openIncident } from "@/lib/incidentnav";
 import { type AgentProfile } from "@/lib/agentshared";

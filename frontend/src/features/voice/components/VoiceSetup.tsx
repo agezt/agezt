@@ -10,13 +10,14 @@ import {
   Sliders,
 } from "lucide-react";
 import { getJSON, postJSON } from "@/app/api";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { useUI } from "@/components/ui/feedback";
-import { Disclosure } from "@/components/ui/disclosure";
+import { Button } from "@/components/ui/v2/button";
+import { Badge } from "@/components/ui/v2/button";
+import { Input } from "@/components/ui/v2/input";
+import { useUI } from "@/components/feedback";
+import { Disclosure } from "@/components/ui/v2/disclosure";
 import { cn } from "@/app/utils";
-import { FieldRow, type Field, type ValueEntry } from "@/components/configcenter/ConfigCenter";
+import { FieldRow } from "@/components/v2/admin/configcenter-field";
+import type { Field, ValueEntry } from "@/lib/configcenter";
 import { ApiKeyField } from "@/components/apikeys/index";
 import type {
   ConfigSchemaResponse,
@@ -160,7 +161,7 @@ export function VoiceSetup() {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-semibold">Voice setup</h3>
-              <Badge variant={ready ? "good" : "default"}>{readyCount}/2 ready</Badge>
+              <Badge tone={ready ? "good" : "neutral"}>{readyCount}/2 ready</Badge>
             </div>
             <p className="mt-1 max-w-3xl text-xs leading-relaxed text-muted">
               {ready
@@ -288,7 +289,7 @@ function SpeechHalf({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h4 className="text-sm font-semibold text-foreground">{title}</h4>
-            <Badge variant={ready ? "good" : "warn"}>{ready ? "ready" : "not set up"}</Badge>
+            <Badge tone={ready ? "good" : "warn"}>{ready ? "ready" : "not set up"}</Badge>
           </div>
           <p className="text-xs text-muted">{subtitle}</p>
         </div>

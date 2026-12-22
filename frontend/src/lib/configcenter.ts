@@ -45,7 +45,6 @@ import type {
 
 // ── the view types (moved from components/configcenter/types.ts) ───────────
 
-export type FieldType = "text" | "password" | "number" | "bool" | "csv" | "select";
 export type ApplyMode = "live" | "restart";
 
 export type Field = {

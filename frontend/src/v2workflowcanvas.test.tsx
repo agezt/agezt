@@ -45,8 +45,7 @@ import {
 } from "@/components/v2/automate/workflow-copilot";
 import { WorkflowRunsPanel } from "@/components/v2/automate/workflow-runs";
 import { WorkflowCreateDialog } from "@/components/v2/automate/workflow-create";
-import { Workflows } from "@/features/workflows/components/Workflows";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 import type { WfTemplate } from "@/lib/workflows";
 
 const withUI = (node: ReactNode) => <UIProvider>{node}</UIProvider>;
@@ -401,13 +400,3 @@ describe("the V2 create flow", () => {
   });
 });
 
-describe("the two consoles share one panel", () => {
-  it("the legacy console's create flow is a real dialog now", async () => {
-    render(withUI(<Workflows />));
-    await waitFor(() => expect(screen.getByText("No workflows yet")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /New workflow/ }));
-    // The hand-rolled overlay is gone; what opens is a Radix dialog.
-    const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByLabelText("Workflow name")).toBeTruthy();
-  });
-});

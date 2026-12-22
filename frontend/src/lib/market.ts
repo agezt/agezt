@@ -22,7 +22,6 @@ import type {
   MarketAddSourceResponse,
   MarketListResponsePacksItem,
   MarketShowResponse,
-  MarketShowResponseVet,
 } from "@/app/api/types.generated";
 import { parseSSEChunk, type ChatFrame } from "@/lib/chat";
 
@@ -61,15 +60,6 @@ export type MarketSource = {
 
 /** The order the gallery can be read in. */
 export type SortKey = "featured" | "popular" | "name";
-
-/**
- * The pack's pre-install security review (kernel/market.VetReport). Purely
- * informational — installs are never blocked on it (default-allow posture).
- */
-export type VetReport = {
-  verdict: MarketShowResponseVet["verdict"];
-  findings?: MarketShowResponseVet["findings"];
-};
 
 /** A pack's readable contents, for the "What's inside" panel and the detail view. */
 export type PackDetails = {

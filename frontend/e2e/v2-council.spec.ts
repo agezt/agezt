@@ -1,6 +1,6 @@
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 
-// The V2 Council row, and the legacy page it shares every rule with.
+// The V2 Council row, and the rules it reads.
 //
 // WHY THIS SPEC EXISTS
 //
@@ -57,16 +57,8 @@ const TWO_SEATS = [
   { seat: "Beta", model: MODEL },
 ];
 
-/** The V2 URL: the same console, with the shell flag on. */
-function v2Url(hash = "#/council"): string {
-  const base = new globalThis.URL(WEBUI_URL!);
-  base.searchParams.set("v2", "1");
-  base.hash = hash;
-  return base.toString();
-}
-
-/** The legacy URL: the console as it is today. */
-function legacyUrl(hash = "#/council"): string {
+/** The console URL: the view's address, as an operator would bookmark it. */
+function consoleUrl(hash = "#/council"): string {
   const base = new globalThis.URL(WEBUI_URL!);
   base.hash = hash;
   return base.toString();
@@ -101,19 +93,12 @@ async function seedSeats(request: APIRequestContext, seats: { seat: string; mode
   expect(body.member_count).toBe(seats.length);
 }
 
-async function openV2(page: Page, hash = "#/council") {
+async function openConsole(page: Page, hash = "#/council") {
   await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(v2Url(hash), { waitUntil: "domcontentloaded" });
+  await page.goto(consoleUrl(hash), { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
   // The row is lazy: the wrapper exists before the view does.
   await expect(page.getByRole("heading", { name: "Council of Elders", level: 1 })).toBeVisible();
-}
-
-async function openLegacy(page: Page, hash = "#/council") {
-  await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(legacyUrl(hash), { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: "Council of Elders", level: 2 })).toBeVisible();
 }
 
 test.describe("Agezt Web UI — the V2 Council row", () => {
@@ -122,7 +107,7 @@ test.describe("Agezt Web UI — the V2 Council row", () => {
   test("mounts the row with its tiles, and prints the seats as a table", async ({ page, request }) => {
     expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
     await seedSeats(request, TWO_SEATS);
-    await openV2(page);
+    await openConsole(page);
 
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "council");
 
@@ -156,7 +141,7 @@ test.describe("Agezt Web UI — the V2 Council row", () => {
     await seedSeats(request, TWO_SEATS);
     const members = (url: URL) => url.pathname === "/api/council/members";
     await page.route(members, (route) => route.abort());
-    await openV2(page);
+    await openConsole(page);
 
     // The sentence is about the READ, and says what silence would have meant —
     // the legacy page printed "No keyed providers — add an API key…" here.
@@ -182,7 +167,7 @@ test.describe("Agezt Web UI — the V2 Council row", () => {
   }) => {
     await seedSeats(request, []);
     try {
-      await openV2(page);
+      await openConsole(page);
 
       await expect(page.getByText("No seats are configured")).toBeVisible();
       await expect(page.getByRole("button", { name: "Add a seat" })).toBeVisible();
@@ -201,7 +186,7 @@ test.describe("Agezt Web UI — the V2 Council row", () => {
     request,
   }) => {
     await seedSeats(request, TWO_SEATS);
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: "Edit seats" }).click();
 
@@ -258,7 +243,7 @@ test.describe("Agezt Web UI — the V2 Council row", () => {
     context,
   }) => {
     await seedSeats(request, TWO_SEATS);
-    await openV2(page);
+    await openConsole(page);
 
     const question = `Should the council ship on Friday? (${Date.now().toString(36)})`;
     await page.getByLabel("Council question").fill(question);
@@ -289,7 +274,7 @@ test.describe("Agezt Web UI — the V2 Council row", () => {
     // carrying the harness URL is a real second visit, not a locked one.
     const fresh = await context.newPage();
     try {
-      await openV2(fresh);
+      await openConsole(fresh);
       await expect(fresh.getByText("Verdict reached")).toHaveCount(0);
 
       const past = fresh.getByRole("table", {
@@ -310,33 +295,3 @@ test.describe("Agezt Web UI — the V2 Council row", () => {
   });
 });
 
-test.describe("Agezt Web UI — the legacy console asks the same question", () => {
-  test.setTimeout(5 * 60_000);
-
-  test("the legacy page keeps its own chrome and opens the same seat editor", async ({ page, request }) => {
-    expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
-    await seedSeats(request, TWO_SEATS);
-    await openLegacy(page);
-
-    // The legacy page is still its own surface: seat badges, not a table.
-    await expect(page.getByText(/Alpha:/)).toBeVisible();
-    await expect(page.getByText(/Beta:/)).toBeVisible();
-    await expect(
-      page.getByRole("table", { name: "The seats on the council and the model that speaks for each" }),
-    ).toHaveCount(0);
-
-    // …but the editor is the SAME object the V2 row sends, which is the point:
-    // one rule, two surfaces, no second copy to drift.
-    await page.getByRole("button", { name: /^Edit$/ }).click();
-    const dialog = page.getByRole("dialog", { name: "Council seats" });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Choose the model for Alpha" })).toContainText(MODEL);
-    await expect(dialog.getByRole("button", { name: "Add seat" })).toBeVisible();
-
-    // Declining changes nothing.
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
-    await expect(page.getByText(/Alpha:/)).toBeVisible();
-    await expect(page.getByText(/Beta:/)).toBeVisible();
-  });
-});

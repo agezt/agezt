@@ -32,11 +32,10 @@
 //   - the shared dialogs written once: `BackupRestoreDialog`,
 //     `QuickConfigDialog`, `AgentRuntimeKeyDialog` (incl. the rating that
 //     survives a save and the error that keeps the form);
-//   - the wiring: `App.tsx` renders all three under `?v2=1` (and SetupV2 as
-//     the first-run overlay), the legacy pages read the same rules and open
-//     the one dialog, the barrels and the ratchets point at the lib files,
-//     `types.ts` and `features/setup/lib/setup.ts` are gone and the ds.v2
-//     ledger entry is paid.
+//   - the wiring: `App.tsx` renders all three (and SetupV2 as the first-run
+//     overlay), the barrels and the ratchets point at the lib files, `types.ts`
+//     and `features/setup/lib/setup.ts` are gone and the ds.v2 ledger entry is
+//     paid.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { existsSync, readFileSync } from "node:fs";
@@ -58,7 +57,7 @@ vi.mock("@/app/api", () => ({
 // The mock UI value is a single stable object: SetupV2's catalog loader is a
 // useCallback keyed on `ui`, so a fresh object per render would re-fire the
 // load effect on every render (the real context value is stable too).
-vi.mock("@/components/ui/feedback", () => {
+vi.mock("@/components/feedback", () => {
   const ui = {
     toast: (...a: unknown[]) => toast(...a),
     confirm: (...a: unknown[]) => confirm(...a),
@@ -1562,7 +1561,7 @@ describe("QuickConfigDialog — written once, both shells", () => {
 // ═════════════════════ the wiring and the one copy ══════════════════════════
 
 describe("V2-3h — the wiring and the one copy of the rules", () => {
-  it("wires SetupV2, ConfigCenterV2 and BackupsV2 into the App's V2 dispatch and the overlay", () => {
+  it("wires SetupV2, ConfigCenterV2 and BackupsV2 into the App's dispatch and the overlay", () => {
     const app = readFileSync("src/App.tsx", "utf8");
     expect(app).toContain('import("@/components/v2/admin/setup")');
     expect(app).toContain('import("@/components/v2/admin/configcenter")');
@@ -1576,11 +1575,11 @@ describe("V2-3h — the wiring and the one copy of the rules", () => {
     expect(app).toMatch(
       /import\("@\/components\/v2\/admin\/backup"\)\.then\(\(m\) => \(\{ default: m\.BackupsV2 \}\)\)/,
     );
-    expect(app).toMatch(/v2 && active === "setup" \? \(\s*<SetupV2 \/>\s*\) :/);
-    expect(app).toMatch(/v2 && active === "configcenter" \? \(\s*<ConfigCenterV2 \/>\s*\) :/);
-    expect(app).toMatch(/v2 && active === "backup" \? \(\s*<BackupsV2 \/>\s*\) :/);
-    expect(app).toContain("v2AdminView ?");
-    expect(app).toMatch(/\{v2 \? \(\s*<SetupV2\s+overlay/);
+    expect(app).toMatch(/active === "setup" \? \(\s*<SetupV2 \/>\s*\) :/);
+    expect(app).toMatch(/active === "configcenter" \? \(\s*<ConfigCenterV2 \/>\s*\) :/);
+    expect(app).toMatch(/active === "backup" \? \(\s*<BackupsV2 \/>\s*\) :/);
+    expect(app).toContain("adminView ?");
+    expect(app).toMatch(/<SetupV2\s+overlay/);
     expect(app).toContain('from "@/lib/setup"');
   });
 
@@ -1716,19 +1715,6 @@ describe("V2-3h — the wiring and the one copy of the rules", () => {
     expect(dialogs).toContain("agentConfigFormBody(");
     expect(dialogs).toContain("agentConfigSaveReady(");
 
-    const page = readFileSync("src/components/configcenter/page.tsx", "utf8");
-    expect(page).toContain('from "@/components/v2/admin/configcenter-field"');
-    expect(page).toContain("FieldRow");
-    expect(page).toContain('from "@/components/v2/admin/configcenter-dialogs"');
-    expect(page).toContain("QuickConfigDialog");
-    expect(page).toContain("AgentRuntimeKeyDialog");
-    expect(page).toContain('from "@/lib/configcenter"');
-    expect(page).toContain("export type { Section };");
-    expect(page).not.toContain("ConfigModal");
-    expect(page).not.toContain('role="dialog"');
-    expect(page).not.toContain('from "./types"');
-    expect(page).not.toContain("AgentConfigRatingPicker");
-    expect(page).not.toContain("splitCSV");
 
     const cc = readFileSync("src/components/v2/admin/configcenter.tsx", "utf8");
     expect(cc).toContain('from "./configcenter-field"');
@@ -1747,33 +1733,10 @@ describe("V2-3h — the wiring and the one copy of the rules", () => {
     const surface = readFileSync("src/components/v2/admin/backup.tsx", "utf8");
     expect(surface).toContain('from "./backup-dialogs"');
     expect(surface).toContain("BackupRestoreDialog");
-
-    const legacy = readFileSync("src/features/admin/components/Backups.tsx", "utf8");
-    expect(legacy).toContain('from "@/components/v2/admin/backup-dialogs"');
-    expect(legacy).toContain("BackupRestoreDialog");
-    expect(legacy).toContain('from "@/lib/backup"');
-    expect(legacy).toContain("backupFilter(");
-    expect(legacy).toContain("backupKinds(");
-    expect(legacy).toContain("backupRunQuery(");
-    expect(legacy).toContain("backupRestoredToast(");
-    expect(legacy).not.toContain("function Confirm");
-    expect(legacy).not.toContain('role="dialog"');
   });
 
-  it("points the barrels and the ratchets at the lib files and deletes types.ts and the old setup lib", () => {
-    const setupBarrel = readFileSync("src/features/setup/components/Setup.tsx", "utf8");
-    expect(setupBarrel).toMatch(/export \{\s*Setup,?\s*\} from "\.\/page";/);
-    expect(setupBarrel).toContain('from "@/lib/setup"');
-    expect(setupBarrel).not.toContain("./lib/setup");
+  it("points the ratchets at the lib files and deletes the old setup lib", () => {
     expect(existsSync("src/features/setup/lib/setup.ts")).toBe(false);
-
-    const ccBarrel = readFileSync("src/components/configcenter/ConfigCenter.tsx", "utf8");
-    expect(ccBarrel).toContain('export { ConfigCenter } from "./page"');
-    expect(ccBarrel).toContain('from "@/lib/configcenter"');
-    expect(ccBarrel).toContain(
-      'export { FieldRow } from "@/components/v2/admin/configcenter-field"',
-    );
-    expect(ccBarrel).not.toContain("./types");
     expect(existsSync("src/components/configcenter/types.ts")).toBe(false);
 
     const payload = readFileSync("src/app/api/payloadtypes.ratchet.test.ts", "utf8");
@@ -1786,38 +1749,6 @@ describe("V2-3h — the wiring and the one copy of the rules", () => {
     const view = readFileSync("src/app/api/viewtypes.ratchet.test.ts", "utf8");
     expect(view).toContain('from "@/lib/setup"');
     expect(view).not.toContain("features/setup/lib/setup");
-  });
-
-  it("reads the shared copy in the legacy Config Center and Setup pages too", () => {
-    const cc = readFileSync("src/components/configcenter/page.tsx", "utf8");
-    expect(cc).toContain("configFilterSections(");
-    expect(cc).toContain("configGroupSections(");
-    expect(cc).toContain("buildQuickConfigActions(");
-    expect(cc).toContain("configSetCount(values)");
-    expect(cc).toContain("reloadBoundariesFromSections(");
-    expect(cc).toContain("summarizeReloadBoundaries(");
-    expect(cc).toContain("agentConfigRuntimeSummary(entries !== null, summary)");
-    expect(cc).toContain("agentConfigDeleteAsk(entry)");
-    expect(cc).toContain("configSectionSetCount(");
-
-    const setup = readFileSync("src/features/setup/components/page.tsx", "utf8");
-    expect(setup).toContain('from "@/lib/setup"');
-    expect(setup).not.toContain("features/setup/lib");
-    for (const fn of [
-      "setupProviderConfigBody(",
-      "setupKeyAddBody(",
-      "setupKeyProblem(",
-      "setupModelConfigBody(",
-      "setupPasswordProblem(",
-      "setupPasswordConfigBody(",
-      "setupTelegramProblem(",
-      "setupTelegramAccountBodies(",
-      "setupRoutingProblem(",
-      "setupRoutingPlan(",
-      "setupPreviousStep(",
-    ]) {
-      expect(setup).toContain(fn);
-    }
   });
 
   it("covers components/v2/admin/ in the ds.v2 MIGRATED list and pays the Config Center ledger entry", () => {

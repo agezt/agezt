@@ -43,7 +43,7 @@ import {
 } from "lucide-react";
 import { getJSON, postJSON } from "@/app/api";
 import { cn } from "@/app/utils";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { Badge, Button } from "@/components/ui/v2/button";
 import {
   Accordion,

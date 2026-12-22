@@ -34,7 +34,7 @@ import * as React from "react";
 import { getJSON, postAction, postJSON } from "@/app/api";
 import { useEvents } from "@/app/events";
 import { useAgentsPager } from "@/app/cursor-pager";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import {
   FLEET_ROSTER_PAGE_SIZE,
   FLEET_RUN_LIMIT,

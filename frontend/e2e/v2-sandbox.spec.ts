@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-// The V2 Sandbox row, and the legacy page it shares every rule with.
+// The V2 Sandbox row, and the rules it shares with the sandbox library.
 //
 // WHY THIS SPEC EXISTS
 //
@@ -11,7 +11,7 @@ import * as path from "node:path";
 // into `lib/sandbox.ts`. Four things have to hold against the REAL daemon, in a
 // real browser — not in jsdom:
 //
-//   1. THE ROW MOUNTS under the V2 flag, and the numbers it leads with are the
+//   1. THE ROW MOUNTS, and the numbers it leads with are the
 //      ones the operator came for: how many projects, how many files an agent
 //      WROTE, how many a tool left behind.
 //   2. THE FILE BROWSER KEEPS THE LEGACY CONTRACT EXACTLY — generated files
@@ -48,16 +48,8 @@ import * as path from "node:path";
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 const AGEZT_HOME = process.env.AGEZT_HOME;
 
-/** The V2 URL: the same console, with the shell flag on. */
-function v2Url(hash = "#/sandbox"): string {
-  const base = new globalThis.URL(WEBUI_URL!);
-  base.searchParams.set("v2", "1");
-  base.hash = hash;
-  return base.toString();
-}
-
-/** The legacy URL: the console as it is today. */
-function legacyUrl(hash = "#/sandbox"): string {
+/** The console URL: the view's address, as an operator would bookmark it. */
+function consoleUrl(hash = "#/sandbox"): string {
   const base = new globalThis.URL(WEBUI_URL!);
   base.hash = hash;
   return base.toString();
@@ -99,19 +91,12 @@ function fixtureFiles(): Record<string, string> {
   };
 }
 
-async function openV2(page: Page) {
+async function openConsole(page: Page) {
   await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(v2Url(), { waitUntil: "domcontentloaded" });
+  await page.goto(consoleUrl(), { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
   // The row is lazy: the wrapper exists before the view does.
   await expect(page.getByRole("heading", { name: "Sandbox", level: 1 })).toBeVisible();
-}
-
-async function openLegacy(page: Page) {
-  await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(legacyUrl(), { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: "Sandbox", level: 2 })).toBeVisible();
 }
 
 /** A project name that cannot collide with another test's, and is a legal path. */
@@ -132,7 +117,7 @@ test.describe("Agezt Web UI — the V2 Sandbox row", () => {
   test.setTimeout(5 * 60_000);
 
   test("mounts the row with its census, its project table and both journals", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
 
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "sandbox");
     await expect(page.getByText("1 project — what the agents built")).toBeVisible();
@@ -163,7 +148,7 @@ test.describe("Agezt Web UI — the V2 Sandbox row", () => {
   });
 
   test("the browser folds generated files away, filters, and reads a file", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
 
     const projects = page.getByRole("table", { name: "The sandbox projects the agents built" });
     await projects.getByTitle(`Browse ${project}`).click();
@@ -208,7 +193,7 @@ test.describe("Agezt Web UI — the V2 Sandbox row", () => {
         body: JSON.stringify({ error: "warden log unavailable" }),
       }),
     );
-    await openV2(page);
+    await openConsole(page);
 
     // Exactly ONE report: the read that failed says so, and the read that
     // answered does not borrow its failure.
@@ -224,7 +209,7 @@ test.describe("Agezt Web UI — the V2 Sandbox row", () => {
   });
 
   test("deleting a project names its blast radius, and declining changes nothing", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
 
     const projects = page.getByRole("table", { name: "The sandbox projects the agents built" });
     const row = projects.getByRole("row").filter({ hasText: project });
@@ -256,57 +241,3 @@ test.describe("Agezt Web UI — the V2 Sandbox row", () => {
   });
 });
 
-test.describe("Agezt Web UI — the legacy console asks the same question", () => {
-  test.setTimeout(5 * 60_000);
-
-  test("the legacy page folds the same files and opens the same confirmation", async ({ page }) => {
-    await openLegacy(page);
-
-    // The legacy page is still its own surface: cards, not a table — and the
-    // same authored/generated split the V2 tiles draw.
-    await expect(page.getByText("2 files · 2 generated")).toBeVisible();
-
-    await page.getByTitle(`Browse ${project}`).first().click();
-    await expect(page.getByText("2 of 4 files")).toBeVisible();
-    await expect(page.getByText("src/main.py")).toBeVisible();
-    await expect(page.getByText(".git/config")).toHaveCount(0);
-
-    // The legacy chip is a hand-rolled `role="switch"` (components/ui/segmented),
-    // which is exactly why the V2 row's Radix switch is the migrated form.
-    await page.getByRole("switch", { name: /Show generated files \(2\)/ }).click();
-    await expect(page.getByText("4 of 4 files")).toBeVisible();
-    await expect(page.getByText(".git/config")).toBeVisible();
-
-    // …but the words are the SAME object the V2 row sends, which is the point:
-    // one rule, two surfaces, no second copy to drift.
-    await page.getByRole("button", { name: "Delete project" }).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("heading", { name: `Delete project "${project}"?` })).toBeVisible();
-    await expect(
-      dialog.getByText(
-        "This permanently removes the project and its 4 files from the sandbox. This cannot be undone.",
-      ),
-    ).toBeVisible();
-
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    expect(fs.existsSync(path.join(projectsRoot(), project))).toBe(true);
-  });
-
-  test("the legacy page does not report a journal read that failed", async ({ page }) => {
-    const warden = (url: URL) => url.pathname === "/api/warden_log";
-    await page.route(warden, (route) =>
-      route.fulfill({
-        status: 503,
-        contentType: "application/json",
-        body: JSON.stringify({ error: "warden log unavailable" }),
-      }),
-    );
-    await openLegacy(page);
-
-    // This is the gap V2-3e-1 closes: the legacy panel draws the failed read as
-    // an empty log, so the operator is told "nothing ran" by a dead endpoint.
-    await expect(page.getByText("Sandbox executions")).toBeVisible();
-    await expect(page.getByText("warden log unavailable")).toHaveCount(0);
-  });
-});

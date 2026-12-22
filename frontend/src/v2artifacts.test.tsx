@@ -22,8 +22,8 @@
 //   - the shared 3-pane workspace: the WAI-ARIA tree, the folder list, the
 //     filter, the detail pane's fetch/cap/binary/unsafe branches and the
 //     download;
-//   - the wiring: `App.tsx` renders ArtifactsV2 under `?v2=1`, the legacy
-//     shell keeps its page, and both read the one copy of the rules.
+//   - the wiring: `App.tsx` renders ArtifactsV2, and it reads the one copy of
+//     the rules.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
@@ -64,7 +64,7 @@ vi.mock("@/app/api", () => ({
   },
 }));
 
-vi.mock("@/components/ui/feedback", () => ({
+vi.mock("@/components/feedback", () => ({
   useUI: () => ({
     toast: (...a: unknown[]) => toast(...a),
     confirm: (...a: unknown[]) => confirm(...a),
@@ -1229,7 +1229,7 @@ describe("ArtifactsWorkspace — the shared 3-pane file manager", () => {
 
 // ─────────────── one copy of the rules, one copy of the dialog + workspace ───────────────
 
-describe("the Artifacts row and the legacy page share one copy of the rules", () => {
+describe("the Artifacts row and its shared pieces share one copy of the rules", () => {
   it("has the V2 surface and its two shared pieces read lib/artifacts and never a feature", () => {
     for (const file of ["artifacts", "artifacts-viewer", "artifacts-workspace"]) {
       const src = readFileSync(`src/components/v2/knowledge/${file}.tsx`, "utf8");
@@ -1263,37 +1263,13 @@ describe("the Artifacts row and the legacy page share one copy of the rules", ()
     expect(lib).toContain("export function looksLikePath");
   });
 
-  it("has the legacy page read the shared rules and open the shared preview dialog", () => {
-    const page = readFileSync("src/features/artifacts/components/page.tsx", "utf8");
-    expect(page).toContain('from "@/lib/artifacts"');
-    expect(page).toContain('from "@/components/v2/knowledge/artifacts-viewer"');
-    expect(page).toContain("ArtifactViewerDialog");
-    expect(page).not.toContain('from "@/components/ui/Modal"');
-    expect(page).not.toContain('role="dialog"');
-    expect(page).not.toMatch(/function (groupByCategory|matchesQuery|fileManagerHash|looksLikePath|tooLargeReason)\b/);
-  });
-
-  it("has the legacy barrels re-export the moved rules and the shared workspace", () => {
-    const barrel = readFileSync("src/features/artifacts/components/Artifacts.tsx", "utf8");
-    expect(barrel).toContain('from "@/lib/artifacts"');
-    expect(barrel).toContain('export { Artifacts } from "./page"');
-
-    const fm = readFileSync("src/features/artifacts/components/FileManagerWorkspace.tsx", "utf8");
-    expect(fm).toContain(
-      'export { ArtifactsWorkspace as FileManagerWorkspace } from "@/components/v2/knowledge/artifacts-workspace"',
-    );
-    expect(fm).toContain('export { tooLargeReason } from "@/lib/artifacts"');
-  });
-
-  it("wires ArtifactsV2 into the App's V2 dispatch beside the legacy shell's own", () => {
+  it("wires ArtifactsV2 into the App's dispatch", () => {
     const app = readFileSync("src/App.tsx", "utf8");
     expect(app).toContain('import("@/components/v2/knowledge/artifacts")');
     expect(app).toMatch(
       /import\("@\/components\/v2\/knowledge\/artifacts"\)\.then\(\(m\) => \(\{ default: m\.ArtifactsV2 \}\)\)/,
     );
-    expect(app).toMatch(/v2 && active === "artifacts" \? \(\s*<ArtifactsV2 \/>\s*\) :/);
+    expect(app).toMatch(/active === "artifacts" \? \(\s*<ArtifactsV2 \/>\s*\) :/);
 
-    const nav = readFileSync("src/nav.tsx", "utf8");
-    expect(nav).toContain('import("@/features/artifacts/components/Artifacts")');
   });
 });

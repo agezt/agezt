@@ -35,7 +35,7 @@ import { cn, clip, fmtAgo } from "@/app/utils";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { EmptyState } from "@/components/ui/v2/page";
 import { StatGrid, StatTile } from "@/components/ui/v2/tiles";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { openIncident } from "@/lib/incidentnav";
 import {
   escalationCausalityLineage,

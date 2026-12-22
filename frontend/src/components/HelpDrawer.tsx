@@ -1,6 +1,6 @@
-import { useEffect } from "react";
 import { X, Lightbulb, ArrowUpRight, type LucideIcon } from "lucide-react";
 import { helpTopicFor } from "@/app/help";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/v2/dialog";
 
 // HelpDrawer — the in-app manual (M920). A right-hand sheet that slides in over
 // the current view (never squeezing it) and explains the page the operator is
@@ -30,31 +30,23 @@ export interface HelpDrawerProps {
 }
 
 export function HelpDrawer({ open, viewId, group, title, icon: Icon, onClose, onNavigate }: HelpDrawerProps) {
-  // Escape closes from anywhere while open.
-  useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
   if (!open) return null;
   const topic = helpTopicFor(viewId);
 
   return (
-    <div
-      className="modal-overlay fixed inset-0 z-[140] bg-black/40 backdrop-blur-[2px]"
-      onClick={onClose}
+    <Dialog
+      open
+      onOpenChange={(o) => {
+        if (!o) onClose();
+      }}
     >
-      <aside
-        role="dialog"
-        aria-modal="true"
+      <DialogContent
+        size="full"
+        hideClose
         aria-label={`Help: ${topic.title}`}
-        onClick={(e) => e.stopPropagation()}
-        className="help-drawer-in fixed inset-y-0 right-0 flex w-full flex-col border-l border-border bg-background shadow-2xl shadow-black/40 sm:w-[30rem] xl:w-[40vw]"
+        className="help-drawer fixed inset-y-0 right-0 left-auto top-0 h-full max-h-none w-full max-w-full translate-x-0 translate-y-0 flex-col rounded-none border-y-0 border-r-0 p-0 sm:w-[30rem] xl:w-[40vw]"
       >
+        <DialogTitle className="sr-only">{title || topic.title}</DialogTitle>
         {/* Header band: accent-tinted gradient with a giant ghost icon for depth. */}
         <header className="relative shrink-0 overflow-hidden border-b border-border bg-gradient-to-br from-accent/15 via-panel to-panel">
           {Icon && (
@@ -173,7 +165,7 @@ export function HelpDrawer({ open, viewId, group, title, icon: Icon, onClose, on
           </span>
           <span className="ml-auto text-muted/60">Guide follows the page you're on</span>
         </footer>
-      </aside>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -55,7 +55,7 @@ vi.mock("@/app/events", () => ({
 }));
 
 import { AgentActivityPanel } from "@/components/v2/fleet/agent-activity-panel";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 
 beforeAll(() => {
   // Radix measures and positions: jsdom has neither, and a missing helper must

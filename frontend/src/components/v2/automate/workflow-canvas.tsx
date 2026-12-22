@@ -30,7 +30,7 @@ import { ArrowLeft, History, Network, Play, Save, Sparkles } from "lucide-react"
 import { useEdgesState, useNodesState, type Edge as RFEdge } from "@xyflow/react";
 import { getJSON, postJSON } from "@/app/api";
 import { useEvents } from "@/app/events";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { Button } from "@/components/ui/v2/button";
 import { Page } from "@/components/ui/v2/page";
 import { WorkflowCopilotDialog } from "@/components/v2/automate/workflow-copilot";

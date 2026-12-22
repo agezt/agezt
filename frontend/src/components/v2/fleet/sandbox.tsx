@@ -51,7 +51,7 @@ import {
   useWardenLogPager,
   type CursorPagerResult,
 } from "@/app/cursor-pager";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { Page, EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { StatGrid, StatTile } from "@/components/ui/v2/tiles";

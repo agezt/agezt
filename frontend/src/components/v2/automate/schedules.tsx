@@ -54,7 +54,7 @@ import {
 import { getJSON, postAction, type WritePath, type NativeWritePath } from "@/app/api";
 import { useScheduleFiresPager } from "@/app/cursor-pager";
 import { cn, fmtDateTime } from "@/app/utils";
-import { useUI, type ConfirmOptions } from "@/components/ui/feedback";
+import { useUI, type ConfirmOptions } from "@/components/feedback";
 import { Page, EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
 import { Button, Badge, type BadgeTone } from "@/components/ui/v2/button";
 import { FilterChips } from "@/components/ui/v2/filter-chips";

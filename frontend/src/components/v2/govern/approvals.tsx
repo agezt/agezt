@@ -35,7 +35,7 @@ import { postAction } from "@/app/api";
 import { useCursorPager } from "@/app/cursor-pager";
 import { useEvents } from "@/app/events";
 import { clip, fmtAgo, fmtDateTime, fmtDue, fmtWhen, prettyJSON } from "@/app/utils";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { Page, EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
 import { Badge, Button, type BadgeTone } from "@/components/ui/v2/button";
 import { FilterChips } from "@/components/ui/v2/filter-chips";

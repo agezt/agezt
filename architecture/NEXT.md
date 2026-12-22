@@ -1666,8 +1666,23 @@
 > Lines: production 3,466 → 6,177 nonblank (**+2,711**) and tests 2,028 → 4,877 (**+2,849**) over the 26 files this slice touched; the 3 files it did not touch are 1,811 → 1,811, and the 29-file total is 7,305 → 12,865 (+5,560).
 > Bundle: 181 → 186 files, 3,096,302 → 3,139,247 bytes (+42,945), the largest moves setup.js +20,440, configcenter-dialogs.js +19,824, ConfigCenter.js −17,266, configcenter.js +11,927, backup.js +4,790, and a second build reproduces all 186 byte for byte.
 >
-> **The next slice is V2-4 (the cut)** — removing the legacy console — which
-> still needs an explicit decision before it happens.
+> **V2-4 has landed — the cut is made.**
+> The console has **one shell**: `?v2=1`, the legacy App path, the legacy
+> `components/ui/` primitives and the dead legacy views are deleted (158 files:
+> 99 production, 59 tests); `src/App.tsx` dispatches every nav view straight to
+> its V2 surface, `src/nav.tsx` is data only (8 sections, 28 rows, 37 views —
+> the Voice row is folded into Chat, where `#voice` opens Chat in voice mode),
+> and every address still resolves. `components/feedback.tsx` holds the Radix
+> Dialog provider; `components/ui/` holds only `ui/v2/` (17 primitives); the
+> V2 `Table` wraps itself in a positioned horizontal scroll frame. Evidence:
+> [412-v2-4-the-cut-evidence.md](412-v2-4-the-cut-evidence.md).
+>
+> 31 mutations over 14 files, asked of the same 20 gates: runs B and C are byte-identical (SHA-256 `8CDEDD768E3F3161FB3CB918CDA24141BC6E3BC2473258F8704C60E6AB9614E6`, 7,083 bytes, **0 of 31 lines differing**), and two residue scans found no residue.
+> Lines: production 104,621 → 82,518 nonblank (**−22,103**) and tests 62,941 → 52,147 (**−10,794**) over the whole `frontend/src` tree — 158 files deleted (99 production, 59 tests), 136 modified, 7 added.
+> Bundle: 186 → 108 files, 3,139,247 → 2,615,072 bytes (−524,175), the largest additions assets/rosterremoval.js +18,279, assets/fleet.js +14,323, assets/configcenter-field.js +12,072 and the largest shrinks assets/AgentDetail.js −141,079, assets/roster-form.js −54,607, assets/Chat.js −46,610, assets/Roster.js −33,798, assets/Agents.js −31,819, assets/workflow-create.js −30,990, assets/schedule-form.js −28,115, assets/mcp-dialogs.js −20,670; a second build reproduces all 108 byte for byte.
+>
+> **The V2 programme is complete.** The console is the V2 console; see
+> [22-current-state.md](22-current-state.md) for the measured tree.
 
 ## Current checkpoint — W5.48 the hardening batch closes five correctness holes, 2026-11-29
 

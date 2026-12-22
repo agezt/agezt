@@ -35,9 +35,8 @@ vi.mock("@/app/events", () => ({
 }));
 
 import { WorkflowsV2 } from "@/components/v2/automate/workflows";
-import { Workflows } from "@/features/workflows/components/Workflows";
 import { viewFromHash } from "@/nav";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 
 const withUI = (node: ReactNode) => <UIProvider>{node}</UIProvider>;
 
@@ -213,71 +212,6 @@ describe("the V2 workflows table — the actions", () => {
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/workflows/remove", { ref: "triage" }),
     );
-  });
-});
-
-describe("the two consoles share one canvas", () => {
-  it("the legacy canvas opens the workflow the address names", async () => {
-    // The address is read by the legacy page, so a bookmark opens the same
-    // graph in either console — and the V2 table's hand-off is real.
-    location.hash = "#workflows/nightly";
-    getJSON.mockImplementation((path: string) =>
-      path === "/api/workflows/show"
-        ? Promise.resolve({
-            workflow: {
-              id: "w1",
-              name: "nightly",
-              enabled: true,
-              trigger_kind: "cron",
-              node_count: 1,
-              edge_count: 0,
-              created_ms: 1,
-              updated_ms: 2,
-              nodes: [{ id: "start", type: "trigger" }],
-              edges: [],
-            },
-          })
-        : Promise.resolve({ workflows: [], count: 0 }),
-    );
-    render(withUI(<Workflows />));
-    await waitFor(() =>
-      expect(getJSON).toHaveBeenCalledWith("/api/workflows/show", { ref: "nightly" }),
-    );
-  });
-
-  it("the legacy canvas opens the CREATE flow the address names", async () => {
-    location.hash = "#workflows/_new";
-    getJSON.mockResolvedValue({ workflows: [], count: 0, templates: [] });
-    render(withUI(<Workflows />));
-    await waitFor(() => expect(screen.getByLabelText("Workflow name")).toBeTruthy());
-  });
-
-  it("leaving the canvas leaves the address too", async () => {
-    // The V2 table is what the address takes the operator back to — so the
-    // canvas must give the address up when it lets go of the graph.
-    location.hash = "#workflows/nightly";
-    getJSON.mockImplementation((path: string) =>
-      path === "/api/workflows/show"
-        ? Promise.resolve({
-            workflow: {
-              id: "w1",
-              name: "nightly",
-              enabled: true,
-              trigger_kind: "cron",
-              node_count: 1,
-              edge_count: 0,
-              created_ms: 1,
-              updated_ms: 2,
-              nodes: [{ id: "start", type: "trigger" }],
-              edges: [],
-            },
-          })
-        : Promise.resolve({ workflows: [], count: 0 }),
-    );
-    render(withUI(<Workflows />));
-    const back = await screen.findByRole("button", { name: "Back to list" });
-    fireEvent.click(back);
-    await waitFor(() => expect(location.hash).toBe("#workflows"));
   });
 });
 

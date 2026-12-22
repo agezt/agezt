@@ -52,81 +52,16 @@ const FILES = walk(SRC);
 /**
  * The hand-rolled dialog debt, file → occurrence count.
  *
- * `components/ui/**` is exempt: the shared primitives are where a hand-rolled
- * dialog legitimately lives until it is replaced by its Radix counterpart
- * (the V2 layer under `components/ui/v2/` is exempt by construction — it IS
- * the replacement).
- *
- * The counts are occurrences of `role="dialog"` in CODE. Comments are
- * stripped first: a file that merely *mentions* the attribute in prose has
- * not hand-rolled a dialog, and a gate that counts prose is a gate that
- * rots the first time someone writes a comment.
+ * V2-4 (the cut) paid the LAST entry. The mobile navigation drawer and the
+ * last hand-rolled modals moved onto the V2 Radix Dialog/Popover primitives,
+ * and the files that carried the old debt are gone. The ledger is EMPTY — and
+ * both teeth still hold: any new `role="dialog"` outside the V2 primitive
+ * layer fails, and a stale entry fails too.
  */
-const LEDGER: Record<string, number> = {
-  "App.tsx": 1,
-  "components/AccentPicker.tsx": 1,
-  "components/AttachPicker.tsx": 1,
-  "components/HelpDrawer.tsx": 1,
-  "components/ModelPicker.tsx": 1,
-  // `components/configcenter/page.tsx` used to carry 1: its hand-rolled
-  // `ConfigModal`, wrapping the quick-config card and the agent runtime key
-  // form. V2-3h deleted it and moved both forms to
-  // `components/v2/admin/configcenter-dialogs.tsx` — one Radix implementation
-  // the legacy page and the V2 surface both open — so the entry went to zero
-  // and left the ledger in the same slice. The setting row itself moved to the
-  // shared `components/v2/admin/configcenter-field.tsx` Radix dialog; the
-  // legacy `components/configcenter/types.ts` is gone (the view types live in
-  // `lib/configcenter.ts`).
-  // `features/agents/components/Roster.tsx` used to carry 2: its retirement and
-  // removal confirmations, drawn inline in the page body with no focus trap, no
-  // Escape handling and no portal. V2-3e-6a deleted both and moved them to
-  // `components/v2/fleet/roster-dialogs.tsx` — one Radix implementation the
-  // legacy page and the V2 row both open — so the entry went to zero and left
-  // the ledger in the same slice.
-  // `features/channels/components/page.tsx` used to carry 1: its hand-rolled
-  // `ChannelModal`, wrapping the inline `ConnectForm`. V2-3g-3 deleted it and
-  // moved the form to `components/v2/connect/channels-dialogs.tsx` — one Radix
-  // implementation the legacy page and the V2 surface both open — so the entry
-  // went to zero and left the ledger in the same slice.
-  "features/chat/impl/context.tsx": 1,
-  // `features/data/components/page.tsx` used to carry 1: its hand-rolled
-  // `RecordEditor`, the one write form (add/edit a record). V2-3f-3 deleted it
-  // and moved the form to `components/v2/knowledge/data-dialogs.tsx` — one
-  // Radix implementation the legacy page and the V2 row both open — so the
-  // entry went to zero and left the ledger in the same slice.
-  "features/incidents/components/IncidentPage.tsx": 1,
-  // `features/market/components/page.tsx` used to carry 1: its hand-rolled
-  // `MarketModal`, drawn twice (the sources panel and the pack page). V2-3e-2a
-  // deleted it and moved both dialogs to `components/v2/fleet/market-dialogs.tsx`
-  // — one Radix implementation the legacy page and the V2 row both render — so
-  // the entry went to zero and left the ledger in the same slice.
-  // `features/mcp/components/page.tsx` used to carry 1: its hand-rolled
-  // `McpModal`, wrapping the inline `NewServerForm`. V2-3g-4 deleted it and
-  // moved the form to `components/v2/connect/mcp-dialogs.tsx` — one Radix
-  // implementation the legacy page and the V2 surface both open — so the entry
-  // went to zero and left the ledger in the same slice.
-  // `features/memory/components/page.tsx` used to carry 1: its hand-rolled
-  // `MemoryModal`, wrapping the teach/revise forms. V2-3f-5 deleted it and
-  // moved the two forms to `components/v2/knowledge/memory-dialogs.tsx` — one
-  // Radix implementation the legacy page and the V2 row both open — so the
-  // entry went to zero and left the ledger in the same slice.
-  // `features/skills/components/page.tsx` used to carry 1: its hand-rolled
-  // `SkillModal`, wrapping the author form in four disclosures. V2-3e-3 deleted
-  // it and moved the form to `components/v2/fleet/skills-dialogs.tsx` — one
-  // Radix implementation the legacy page and the V2 row both open — so the entry
-  // went to zero and left the ledger in the same slice.
-  // `features/world/components/page.tsx` used to carry 1: its hand-rolled
-  // `WorldModal`, drawn three times (add, relate, edit). V2-3f-2 deleted it and
-  // moved the three forms to `components/v2/knowledge/world-dialogs.tsx` — one
-  // Radix implementation the legacy page and the V2 row both open — so the entry
-  // went to zero and left the ledger in the same slice.
-};
+const LEDGER: Record<string, number> = {};
 
 /** The V2 primitive layer — the replacement, so it is exempt. */
 const V2_LAYER = "components/ui/v2/";
-
-/** Files that may hand-roll a dialog: the shared primitives. */
-const EXEMPT = "components/ui/";
 
 /**
  * The V2 layers — the primitive layer and the surface layer.
@@ -142,18 +77,12 @@ const V2_LAYERS = ["components/ui/v2/", "components/v2/"];
 /**
  * The legacy primitive imports the V2 layers may still make.
  *
- * `feedback` is the toast/confirm PROVIDER — application state that every
- * surface needs, not a primitive component. Everything else under
- * `components/ui/` is a primitive: a V2 component that imports one is
- * borrowing the old vocabulary, which is the thing this gate exists to stop.
- *
- * The list is a ledger with two teeth: an import that is NOT on it fails,
- * and an entry that is no longer imported fails too.
+ * V2-4 (the cut) emptied this ledger. The toast/confirm provider moved UP to
+ * `components/feedback.tsx` — application state every surface needs, not a
+ * primitive component — and the legacy `components/ui/` layer is gone, so a
+ * V2 component that imports anything under it fails this gate.
  */
-const LEGACY_PRIMITIVE_ALLOWANCE: Record<string, number> = {
-  // components/ui/feedback.tsx — the toast + confirm provider.
-  "components/ui/feedback": 1,
-};
+const LEGACY_PRIMITIVE_ALLOWANCE: Record<string, number> = {};
 
 function rel(path: string): string {
   return relative(SRC, path).replace(/\\/g, "/");
@@ -200,13 +129,13 @@ describe("primitive discipline", () => {
     expect(FILES.length).toBeGreaterThan(100);
   });
 
-  it("does not hand-roll a dialog outside the shared primitives", () => {
+  it("does not hand-roll a dialog outside the V2 primitive layer", () => {
     const offenders: string[] = [];
     const actual: Record<string, number> = {};
 
     for (const path of FILES) {
       const r = rel(path);
-      if (r.startsWith(V2_LAYER) || r.startsWith(EXEMPT)) continue;
+      if (r.startsWith(V2_LAYER)) continue;
       const n = count(readFileSync(path, "utf8"), /role="dialog"/g);
       if (n > 0) {
         actual[r] = n;
@@ -252,7 +181,7 @@ describe("primitive discipline", () => {
     expect(stale, stale.join("\n")).toEqual([]);
   });
 
-  it("does not hand-roll a native select outside the shared primitives", () => {
+  it("does not hand-roll a native select outside the V2 primitive layer", () => {
     // The other half of the same story: a native `<select>` cannot show a
     // validation message beside the field it belongs to, so the app layer's
     // field contract needs a real listbox.
@@ -260,25 +189,18 @@ describe("primitive discipline", () => {
     let total = 0;
     for (const path of FILES) {
       const r = rel(path);
-      if (r.includes(V2_LAYER) || r.includes(EXEMPT)) continue;
+      if (r.includes(V2_LAYER)) continue;
       const n = count(readFileSync(path, "utf8"), /<select[\s>]/g);
       if (n > 0) {
         total += n;
         offenders.push(`${r}: ${n} native <select>(s)`);
       }
     }
-    // The current debt is 5 native selects. This assertion records the
-    // MEASURED number so it cannot silently grow; each V2-3 slice that
-    // migrates a form lowers it, and the number here is lowered with it.
-    // V2-3e-2b took it from 7 to 6: the execution-profiles page's three choice
-    // controls were one `BackendSelect` component holding one `<select>`, and
-    // they are now the shared dialog's Radix Selects.
-    // V2-3e-7e took it from 6 to 5: `agentdetail/MindTab.tsx` held the last
-    // native select in the AgentDetail surface — the execution-isolation
-    // control — and the V2 Mind panel draws it with the shared Radix Select.
-    // The number is measured with `codeOnly`, so the sentence above does not
-    // count itself.
-    expect(total, offenders.join("\n")).toBeLessThanOrEqual(5);
+    // The current debt is ZERO native selects. The V2-3 slices lowered the
+    // number slice by slice; V2-4 (the cut) removed the last legacy views that
+    // held the remaining five, so the ratchet closes here. A new native
+    // <select> outside the V2 primitive layer fails this gate outright.
+    expect(total, offenders.join("\n")).toBe(0);
   });
 });
 
@@ -386,6 +308,24 @@ describe("the V2 layers", () => {
       "components/v2/connect/",
       "components/v2/admin/",
       "components/v2/model-picker",
+      // V2-4 (the cut): the retained top-level components and the two feature
+      // surfaces the cut moved onto the V2 primitives.
+      "components/AccentPicker",
+      "components/AdvancedToggle",
+      "components/AgentRepair",
+      "components/AttachPicker",
+      "components/ChannelSessions",
+      "components/ConfigInventory",
+      "components/FileMention",
+      "components/HelpDrawer",
+      "components/RunDetail",
+      "components/ThemeToggle",
+      "components/feedback",
+      "components/apikeys/",
+      "features/agents/components/AgentPage.tsx",
+      "features/incidents/components/IncidentPage.tsx",
+      "features/auth/components/Login.tsx",
+      "features/voice/components/VoiceSetup.tsx",
     ];
     const offenders: string[] = [];
     for (const path of walkV2()) {
@@ -452,8 +392,7 @@ describe("one implementation, two shells", () => {
     )
       .map(rel)
       .sort();
-    expect(importers, "the legacy header and the V2 shell must render the SAME bell").toEqual([
-      "components/AppNav.tsx",
+    expect(importers, "the one shell must render the bell").toEqual([
       "components/v2/shell.tsx",
     ]);
   });
@@ -481,7 +420,6 @@ describe("one implementation, two shells", () => {
     expect(importers, "the card, the Wiring panel and the Overview panel draw the SAME chip").toEqual([
       "components/v2/fleet/agent-overview-panel.tsx",
       "components/v2/fleet/agent-wiring-panel.tsx",
-      "features/agents/components/Fleet.tsx",
     ]);
   });
 });

@@ -9,7 +9,7 @@ import type {
 
 import { useCallback, useState } from "react";
 import { postJSON, postAction } from "@/app/api";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 
 export type AddKeyInput = {
   provider?: ProviderKeyAddRequest["provider"];

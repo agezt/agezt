@@ -67,7 +67,7 @@ import { mergeEvents, num, type ToolCall } from "@/lib/rundetail";
 import { cn, clip, fmtTime } from "@/app/utils";
 import { money } from "@/app/format";
 import { humanizeIntent } from "@/lib/intent";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { Page, EmptyState, LoadingState } from "@/components/ui/v2/page";
 import { Button, Badge, ButtonLink, type BadgeTone } from "@/components/ui/v2/button";
 import { JsonView } from "@/components/ui/v2/json";

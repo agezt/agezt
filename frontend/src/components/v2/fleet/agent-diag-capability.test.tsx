@@ -24,7 +24,7 @@ vi.mock("@/app/api", () => ({
   getJSON: vi.fn(),
 }));
 
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 import { DiagCapabilityPanel } from "@/components/v2/fleet/agent-diag-capability";
 import { type AgentProfile } from "@/lib/agentshared";
 import {

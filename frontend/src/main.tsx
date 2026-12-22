@@ -21,7 +21,7 @@ applyConsoleTitle(loadConsoleName());
 applyAdvanced();
 import { EventsProvider } from "@/app/events";
 import { GlobalActivityProvider } from "@/lib/globalActivity";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 import { ChatProvider } from "@/lib/chatStore";
 import { AuthGate } from "@/features/auth/components/Login";
 
