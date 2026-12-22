@@ -21,9 +21,8 @@
 //     close button, and the revise dialog rendered only for a record;
 //   - the write history: the `/api/memory_log` cursor pager drawn on V2
 //     primitives, its empty/loading/error branches and the brand-new hide;
-//   - the wiring: `App.tsx` renders MemoryV2 under `?v2=1`, the legacy shell
-//     keeps its page, the ds.v2 ledger entry for the hand-rolled dialog is
-//     gone, and both shells read the one copy of the rules.
+//   - the wiring: `App.tsx` renders MemoryV2, the ds.v2 ledger entry for the
+//     hand-rolled dialog is gone, and it reads the one copy of the rules.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { existsSync, readFileSync } from "node:fs";
@@ -47,7 +46,7 @@ vi.mock("@/app/export", () => ({
   downloadText: (...a: unknown[]) => downloadText(...a),
 }));
 
-vi.mock("@/components/ui/feedback", () => ({
+vi.mock("@/components/feedback", () => ({
   useUI: () => ({
     toast: (...a: unknown[]) => toast(...a),
     confirm: (...a: unknown[]) => confirm(...a),
@@ -972,7 +971,7 @@ describe("MemoryV2 — write history", () => {
 
 // ─────────────── one copy of the rules, one copy of the dialogs ───────────────
 
-describe("the Memory row and the legacy page share one copy of the rules", () => {
+describe("the Memory row and its shared dialogs share one copy of the rules", () => {
   it("has the V2 surface and its two shared dialogs read lib/memory and never a feature", () => {
     for (const file of ["memory", "memory-dialogs"]) {
       const src = readFileSync(`src/components/v2/knowledge/${file}.tsx`, "utf8");
@@ -1011,46 +1010,20 @@ describe("the Memory row and the legacy page share one copy of the rules", () =>
     expect(lib).toContain('MemoryListResponseRecordsItem["id"]');
   });
 
-  it("has the legacy page read the shared rules and open the shared dialogs", () => {
-    const page = readFileSync("src/features/memory/components/page.tsx", "utf8");
-    expect(page).toContain('from "@/lib/memory"');
-    expect(page).toContain('from "@/components/v2/knowledge/memory-dialogs"');
-    expect(page).toContain("TeachFactDialog");
-    expect(page).toContain("ReviseFactDialog");
-    expect(page).not.toContain('role="dialog"');
-    expect(page).not.toContain("MemoryModal");
-    expect(page).not.toContain("MemoryFormBlock");
-    expect(page).not.toMatch(/function (parseMemoryJSON|TeachFactForm|ReviseFactForm|MemoryTypePicker)\b/);
-    expect(page).not.toContain("MEM_TYPES");
-    expect(page).not.toMatch(/const (PROFILE_PREFIX|MEM_PAGE_SIZE|PRUNE_DAYS)\b/);
-  });
-
-  it("has the legacy barrel re-export the shared rules and the two forms", () => {
-    const barrel = readFileSync("src/features/memory/components/Memory.tsx", "utf8");
-    expect(barrel).toContain('from "@/lib/memory"');
-    expect(barrel).toContain('from "@/components/v2/knowledge/memory-dialogs"');
-    expect(barrel).toContain('export { Memory } from "./page"');
-    expect(barrel).toContain("parseMemoryJSON");
-    expect(barrel).toContain("TeachFactForm");
-    expect(barrel).toContain("ReviseFactForm");
-  });
-
-  it("wires MemoryV2 into the App's V2 dispatch beside the legacy shell's own", () => {
+  it("wires MemoryV2 into the App's dispatch", () => {
     const app = readFileSync("src/App.tsx", "utf8");
     expect(app).toContain('import("@/components/v2/knowledge/memory")');
     expect(app).toMatch(
       /import\("@\/components\/v2\/knowledge\/memory"\)\.then\(\(m\) => \(\{ default: m\.MemoryV2 \}\)\)/,
     );
-    expect(app).toMatch(/v2 && active === "memory" \? \(\s*<MemoryV2 \/>\s*\) :/);
+    expect(app).toMatch(/active === "memory" \? \(\s*<MemoryV2 \/>\s*\) :/);
 
-    const nav = readFileSync("src/nav.tsx", "utf8");
-    expect(nav).toContain('import("@/features/memory/components/Memory")');
   });
 
   it("paid the hand-rolled dialog debt on the ds.v2 ledger and kept the payload pin", () => {
     const ds = readFileSync("src/ds.v2.test.ts", "utf8");
     expect(ds).not.toContain('"features/memory/components/page.tsx": 1');
-    expect(ds).toContain("V2-3f-5");
+    expect(ds).toContain("const LEDGER: Record<string, number> = {};");
 
     const pins = readFileSync("src/app/api/payloadtypes.ratchet.test.ts", "utf8");
     expect(pins).toContain("// @pin lib/knowledge.ts:MemoryEvent | MemoryListResponseRecordsItem");

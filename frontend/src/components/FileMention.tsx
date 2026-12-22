@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Download, FileText, Loader2, X } from "lucide-react";
 import { fetchFileBlob, isPathSafe, rawFileURL } from "@/lib/files";
-import { Badge } from "@/components/ui/badge";
-import { Modal } from "@/components/ui/Modal";
+import { Badge } from "@/components/ui/v2/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/v2/dialog";
 import { MonacoView } from "@/components/MonacoView";
 import { goToView } from "@/lib/nav";
 
@@ -119,9 +119,16 @@ export function FileDetail({ path, onClose }: { path: string; onClose: () => voi
   const leaf = path.slice(path.lastIndexOf("/") + 1) || path;
 
   return (
-    <Modal open onClose={onClose} ariaLabel={`File detail: ${path}`} panelClassName="max-h-[85vh] w-full max-w-3xl">
+    <Dialog
+      open
+      onOpenChange={(o) => {
+        if (!o) onClose();
+      }}
+    >
+      <DialogContent size="lg" hideClose className="max-h-[85vh] w-full max-w-3xl">
+        <DialogTitle className="sr-only">File detail</DialogTitle>
       <div className="flex items-center gap-2 border-b border-border px-4 py-2">
-        <Badge variant="accent">file</Badge>
+        <Badge tone="accent">file</Badge>
         <span className="min-w-0 flex-1 truncate font-mono text-xs" title={path}>
           {path}
         </span>
@@ -180,6 +187,7 @@ export function FileDetail({ path, onClose }: { path: string; onClose: () => voi
           />
         )}
       </div>
-    </Modal>
+      </DialogContent>
+    </Dialog>
   );
 }

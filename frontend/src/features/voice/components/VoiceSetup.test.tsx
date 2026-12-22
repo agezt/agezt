@@ -45,10 +45,11 @@ vi.mock("@/app/api", () => ({
   getJSON: (...args: unknown[]) => getJSON(...args),
   postJSON: (...args: unknown[]) => postJSON(...args),
 }));
-vi.mock("@/components/ui/feedback", () => ({ useUI: () => ({ toast }) }));
-vi.mock("@/components/configcenter/ConfigCenter", () => ({
+vi.mock("@/components/feedback", () => ({ useUI: () => ({ toast }) }));
+vi.mock("@/components/v2/admin/configcenter-field", () => ({
   FieldRow: ({ field, onSaved, toast: notify }: {
     field: { env: string };
+    entry?: { env_pinned?: boolean };
     onSaved: () => Promise<void>;
     toast: (text: string, kind?: "success") => void;
   }) => (

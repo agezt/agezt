@@ -31,8 +31,7 @@ vi.mock("@/app/api", () => ({
 }));
 
 import { ScheduleForm, ScheduleFormDialog } from "@/components/v2/automate/schedule-form";
-import { Schedules } from "@/features/schedules/components/Schedules";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 import type { ReactNode } from "react";
 
 const withUI = (node: ReactNode) => <UIProvider>{node}</UIProvider>;
@@ -657,28 +656,3 @@ describe("the V2 schedule form is a real dialog", () => {
   });
 });
 
-describe("the legacy console page shares the V2 form", () => {
-  it("opens the SAME form when the operator edits a schedule", async () => {
-    getJSON.mockImplementation((path: string) => {
-      if (path === "/api/schedules")
-        return Promise.resolve({
-          schedules: [{ id: "sch-legacy", intent: "legacy job", cadence: "every 2h", enabled: true }],
-        });
-      if (path === "/api/agents") return Promise.resolve({ profiles: [] });
-      if (path === "/api/workflows") return Promise.resolve({ workflows: [] });
-      if (path === "/api/tools_catalog") return Promise.resolve({ tools: [] });
-      if (path === "/api/schedule/system_tasks") return Promise.resolve({ system_tasks: ["catalog_sync"] });
-      return Promise.resolve({});
-    });
-
-    render(withUI(<Schedules />));
-    await waitFor(() => expect(screen.getByText("legacy job")).toBeTruthy());
-    fireEvent.click(screen.getByTitle("Edit"));
-
-    // The legacy page's Edit opens the V2 dialog — the same component the
-    // V2 table uses, not a second implementation.
-    const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByRole("button", { name: /Save changes/ })).toBeTruthy();
-    expect((within(dialog).getByLabelText("Agent task") as HTMLTextAreaElement).value).toBe("legacy job");
-  });
-});

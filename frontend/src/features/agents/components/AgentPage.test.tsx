@@ -16,7 +16,7 @@ vi.mock("@/app/events", () => ({
 }));
 
 import { AgentPage } from "@/features/agents/components/AgentPage";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 
 const withUI = (node: ReactNode) => <UIProvider>{node}</UIProvider>;
 

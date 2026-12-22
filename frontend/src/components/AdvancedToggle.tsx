@@ -1,5 +1,5 @@
 import { SlidersHorizontal } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/ui/v2/button";
 import { cn } from "@/app/utils";
 import { useAdvanced } from "@/lib/advanced";
 

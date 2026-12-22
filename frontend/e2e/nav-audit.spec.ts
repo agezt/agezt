@@ -37,6 +37,7 @@ const VIEWS: { section: string; row: string; id: string }[] = [
   { section: "Observe", row: "Monitor", id: "mission" },
   { section: "Observe", row: "Monitor", id: "feed" },
   { section: "Observe", row: "Runs", id: "runs" },
+  { section: "Observe", row: "Timeline", id: "timeline" },
   // Automate
   { section: "Automate", row: "Workflows", id: "workflows" },
   { section: "Automate", row: "Triggers", id: "schedules" },
@@ -79,8 +80,8 @@ const VIEWS: { section: string; row: string; id: string }[] = [
 // bookmark, a help chip or ⌘K history can still arrive on, so they get the same
 // "must render real content" treatment as a live view — plus an assertion that
 // they opened the surface the alias names, not merely something with text on
-// it. `title` is that surface's <Page title=...>, which is how the page
-// identifies itself to a reader and to a test.
+// it. `title` is that surface's <Page title=...> heading (an <h1> since V2-4),
+// which is how the page identifies itself to a reader and to a test.
 const ALIASED: { id: string; resolvesTo: string; title: string }[] = [
   { id: "activity", resolvesTo: "runs", title: "Runs" },
   { id: "replay", resolvesTo: "runs", title: "Runs" },
@@ -164,7 +165,7 @@ test.describe("nav audit — every visible view renders real content", () => {
       // <Page title=...> heading. This is also the assertion that matters: if an
       // alias pointed at the wrong surface, this is what would catch it — a
       // "some content appeared" check would not.
-      const heading = page.locator("main").getByRole("heading", { name: a.title, level: 2 }).first();
+      const heading = page.locator("main").getByRole("heading", { name: a.title, level: 1 }).first();
       try {
         await heading.waitFor({ state: "visible", timeout: 8000 });
       } catch {

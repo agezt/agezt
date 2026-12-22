@@ -18,12 +18,16 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     const nav = page.getByRole("navigation");
     await nav.getByRole("button", { name: "Talk", exact: true }).first().click();
     await nav.getByRole("button", { name: "Jarvis", exact: true }).last().click();
-    await expect(page.getByRole("heading", { level: 2, name: "Jarvis" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Jarvis" })).toBeVisible();
     await expect(page.getByText("Voice needs setup").first()).toBeVisible();
     await expect(page.getByText("provider not configured").first()).toBeVisible();
 
-    await nav.getByRole("button", { name: "Voice", exact: true }).last().click();
-    await expect(page.getByRole("heading", { level: 2, name: "Voice" })).toBeVisible();
+    // Voice is a MODE of Chat (docs/CONSOLE-V2-PLAN.md §4.2, C2), so `#voice`
+    // is the address that lands on it — no nav row of its own.
+    await page.evaluate(() => {
+      location.hash = "#/voice";
+    });
+    await expect(page.getByRole("heading", { level: 1, name: "Voice" })).toBeVisible();
     await expect(page.getByText("Hearing: setup required")).toBeVisible();
     const setup = page.getByRole("button", { name: "Set up hearing" });
     await expect(setup).toBeVisible();
@@ -124,7 +128,7 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     // Generous timeout: clicking + lazy-loaded chunk + journal-fetch under
     // WSL runner load can exceed the default 10s.
     await expect(
-      page.getByRole("heading", { level: 2, name: "Standing orders" }),
+      page.getByRole("heading", { level: 1, name: "Standing orders" }),
     ).toBeVisible({ timeout: 30_000 });
     // Real daemon state — the seeded fleet gives us the pulse.observer reaper
     // guardian + budget + routing guardians out of the box.
@@ -143,17 +147,20 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     ).toBeLessThanOrEqual(0);
     await page.setViewportSize({ width: 1280, height: 720 });
 
-    // --- Runs: the intent the harness submitted renders as a card -------
+    // --- Runs: the intent the harness submitted renders as a row --------
     await openView("Observe", "Runs");
     await expect(
-      page.getByRole("heading", { level: 2, name: "Runs" }),
+      page.getByRole("heading", { level: 1, name: "Runs" }),
     ).toBeVisible();
-    const run = page.getByRole("button", { name: /hello e2e/ });
+    const runRow = page.getByRole("row").filter({ hasText: /hello e2e/ }).first();
+    await expect(runRow).toBeVisible();
+    await expect(runRow).toContainText("completed");
+    const run = runRow.getByRole("link", { name: /hello e2e/ });
     await expect(run).toBeVisible();
-    await expect(run).toContainText("completed");
 
-    // Expanding the run derives the detail cards (M577/M580) from its journal
-    // arc — proving the journal → run-detail pipeline end to end in a browser.
+    // The row links to the run's own page, which derives the summary and the
+    // phases from the run's journal arc — the journal → run-detail pipeline
+    // end to end in a browser.
     await run.click();
     await expect(page.getByText("Final answer", { exact: true })).toBeVisible();
     await expect(page.getByText("[echo] hello e2e")).toBeVisible();
@@ -161,14 +168,14 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     // --- World: the React Flow panel mounts -----------------------------
     await openView("Knowledge", "World");
     await expect(
-      page.getByRole("heading", { level: 2, name: "World" }),
+      page.getByRole("heading", { level: 1, name: "World" }),
     ).toBeVisible();
 
     // --- Autonomy: the proactive-heartbeat controls render + work -------
     // (M743 pause/resume, M756 beat-now, M757 cadence, M758 dial, M761 flush).
     // Pulse is on by default in the demo daemon, so the steering controls render.
     await openView("Automate", "Autonomy");
-    await expect(page.getByRole("heading", { level: 2, name: "Autonomy" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Autonomy" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Beat now/ })).toBeVisible();
     await expect(page.getByLabel("Heartbeat cadence")).toBeVisible();
     await expect(page.getByLabel("Proactivity dial")).toBeVisible();
@@ -181,7 +188,7 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     // schedule typed daemon work such as syncing models.dev/api.json with no
     // LLM agent wake.
     await openView("Automate", "Schedules", "Triggers");
-    await expect(page.getByRole("heading", { level: 2, name: "Schedules" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Schedules" })).toBeVisible();
     await page.getByRole("button", { name: /New schedule/ }).click();
     await expect(page.getByText("Daemon cron presets")).toBeVisible();
     await page.getByRole("button", { name: /Catalog sync.*every 24 hours/ }).click();
@@ -200,7 +207,7 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     // --- Policy: the decision + secret-redaction testers mount ----------
     // (M753 policy dry-run, M754 redaction check).
     await openView("Govern", "Policy");
-    await expect(page.getByRole("heading", { level: 2, name: "Capability policy" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Policy" })).toBeVisible();
     // The dry-run testers live behind compact affordances now: a "Test
     // decision" button in the capabilities panel and a "Secret redaction" card.
     await expect(page.getByRole("button", { name: /Test decision/ })).toBeVisible();
@@ -222,10 +229,15 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     // surfaces. This clicks a real daemon-backed fleet card and proves those
     // panels mount in the browser.
     await openView("Agents", "Agents");
-    await expect(page.getByRole("heading", { level: 2, name: "Agents" })).toBeVisible();
-    const agentCard = page.getByRole("button", { name: /Guardian · Health[\s\S]*guardian-health/ });
-    await expect(agentCard).toBeVisible();
-    await agentCard.click();
+    await expect(page.getByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
+    const agentRow = page.getByRole("row").filter({ hasText: "Guardian · Health" }).first();
+    await expect(agentRow).toBeVisible();
+    // The directory's row opens its own details, and its identity page is the
+    // address `#agent/<slug>` — the full Command Center.
+    await agentRow.getByRole("button", { name: "Guardian · Health" }).click();
+    // The expanded detail is its own table row directly under the clicked one.
+    await page.getByRole("button", { name: "Open identity" }).click();
+    await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "agent");
     // Declutter law: the header is a glance layer of stat tiles, the six
     // grouped tabs carry everything else (no passport/ledger prose cards).
     await expect(page.getByText("Presence").first()).toBeVisible();

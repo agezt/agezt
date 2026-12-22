@@ -32,7 +32,7 @@ vi.mock("@/app/api", () => ({
 const postJSON = mocked.postJSON;
 
 import { AgentMindPanel } from "@/components/v2/fleet/agent-mind-panel";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 import { type AgentProfile } from "@/lib/agentshared";
 import {
   type AgentConfigOverrideSummary,

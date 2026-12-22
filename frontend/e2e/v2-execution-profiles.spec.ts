@@ -1,7 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 Execution Profiles row, and the legacy page it shares every rule, both
-// dialogs and the whole data machine with.
+// The V2 Execution Profiles row, its rules, its two dialogs and its data machine.
 //
 // WHY THIS SPEC EXISTS
 //
@@ -10,11 +9,11 @@ import { test, expect, type Page } from "@playwright/test";
 // problems, and two dialogs. Four things have to hold against a real browser, in
 // a real page — not in jsdom:
 //
-//   1. THE ROW MOUNTS under the V2 flag, and the numbers it leads with are the
+//   1. THE ROW MOUNTS, and the numbers it leads with are the
 //      ones the operator came for: how many profiles exist, how many a run may
 //      be routed to, how many are selectable, and how many checks are warning.
-//   2. THE TWO FORMS ARE REAL DIALOGS — one implementation both shells open —
-//      and Escape closes them. The 37 backend fields are not in the page's
+//   2. THE TWO FORMS ARE REAL DIALOGS — one implementation — and Escape
+//      closes them. The 37 backend fields are not in the page's
 //      scroll at all until a dialog is opened.
 //   3. EVERY CONTROL'S NAME RESOLVES TO ONE THING. A fold is a labelled region,
 //      so a fold and a field inside it sharing a name is a name that answers to
@@ -40,16 +39,8 @@ import { test, expect, type Page } from "@playwright/test";
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
-/** The V2 URL: the same console, with the shell flag on. */
-function v2Url(hash = "#/execution-profiles"): string {
-  const base = new globalThis.URL(WEBUI_URL!);
-  base.searchParams.set("v2", "1");
-  base.hash = hash;
-  return base.toString();
-}
-
-/** The legacy URL: the console as it is today. */
-function legacyUrl(hash = "#/execution-profiles"): string {
+/** The console URL: the view's address, as an operator would bookmark it. */
+function consoleUrl(hash = "#/execution-profiles"): string {
   const base = new globalThis.URL(WEBUI_URL!);
   base.hash = hash;
   return base.toString();
@@ -214,19 +205,12 @@ async function seed(page: Page): Promise<void> {
   );
 }
 
-async function openV2(page: Page) {
+async function openConsole(page: Page) {
   await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(v2Url(), { waitUntil: "domcontentloaded" });
+  await page.goto(consoleUrl(), { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
   // The row is lazy: the wrapper exists before the view does.
   await expect(page.getByRole("heading", { name: "Execution Profiles", level: 1 })).toBeVisible();
-}
-
-async function openLegacy(page: Page) {
-  await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(legacyUrl(), { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: "Execution Profiles", level: 2 })).toBeVisible();
 }
 
 test.beforeEach(() => {
@@ -240,7 +224,7 @@ test.describe("Agezt Web UI — the V2 Execution Profiles row", () => {
 
   test("mounts the row with its census, its profile table and its health section", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     await expect(page.locator("[data-view-root]")).toHaveAttribute(
       "data-view",
@@ -296,7 +280,7 @@ test.describe("Agezt Web UI — the V2 Execution Profiles row", () => {
 
   test("opens a profile's details, and closes them again", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: "Local host" }).click();
     await expect(page.getByText("host network")).toBeVisible();
@@ -310,7 +294,7 @@ test.describe("Agezt Web UI — the V2 Execution Profiles row", () => {
 
   test("keeps the 37 backend fields out of the page until the dialog is opened", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByLabel("SSH Target")).toHaveCount(0);
@@ -319,7 +303,7 @@ test.describe("Agezt Web UI — the V2 Execution Profiles row", () => {
 
   test("the backend dialog is a real modal, its folds follow the daemon, and every name resolves to one thing", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: "Backend config" }).click();
     const dialog = page.getByRole("dialog");
@@ -347,7 +331,7 @@ test.describe("Agezt Web UI — the V2 Execution Profiles row", () => {
 
   test("saves only the values that changed", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: "Run policy" }).click();
     const dialog = page.getByRole("dialog");
@@ -390,7 +374,7 @@ test.describe("Agezt Web UI — the V2 Execution Profiles row", () => {
       (url) => url.pathname === "/api/config/values",
       (route) => route.fulfill({ status: 200, contentType: "application/json", body: configBody() }),
     );
-    await openV2(page);
+    await openConsole(page);
 
     // Exactly ONE report — a page that blanked everything would be reporting a
     // failure the other reads did not have.
@@ -409,7 +393,7 @@ test.describe("Agezt Web UI — the V2 Execution Profiles row", () => {
   test("reads the real daemon's own answers, with no route in the way", async ({ page }) => {
     // Nothing is routed here: whatever this daemon advertises, the row says it
     // in the daemon's own words rather than drawing an empty panel.
-    await openV2(page);
+    await openConsole(page);
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
 
     // The two dialogs open against the real config, whatever it holds.
@@ -422,30 +406,3 @@ test.describe("Agezt Web UI — the V2 Execution Profiles row", () => {
   });
 });
 
-test.describe("Agezt Web UI — the legacy console asks the same question", () => {
-  test.setTimeout(5 * 60_000);
-
-  test("the legacy page opens the SAME dialogs, and Escape closes them there too", async ({ page }) => {
-    await seed(page);
-    await openLegacy(page);
-
-    // The legacy page is still its own surface: a card per profile beside the
-    // health checks — and the same host line.
-    await expect(page.getByText("linux/amd64")).toBeVisible();
-    await expect(page.getByText("Local host")).toBeVisible();
-    await expect(page.getByText("Health Checks")).toBeVisible();
-    await expect(page.getByText("1 warn")).toBeVisible();
-    // The 37 fields are not in this scroll either.
-    await expect(page.getByLabel("SSH Target")).toHaveCount(0);
-
-    await page.getByRole("button", { name: "Backend config" }).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toHaveAttribute("aria-modal", "true");
-    await expect(dialog.getByRole("region", { name: "Daytona", exact: true })).toBeVisible();
-    await expect(dialog.getByRole("textbox", { name: "Daytona Sandbox", exact: true })).toHaveCount(1);
-
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-  });
-});

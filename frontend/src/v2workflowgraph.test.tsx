@@ -45,8 +45,7 @@ import {
 } from "@/components/v2/automate/workflow-graph";
 import { WorkflowCanvasV2 } from "@/components/v2/automate/workflow-canvas";
 import { WorkflowsV2 } from "@/components/v2/automate/workflows";
-import { Workflows } from "@/features/workflows/components/Workflows";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 import type { Wf } from "@/lib/workflows";
 
 const withUI = (node: ReactNode) => <UIProvider>{node}</UIProvider>;
@@ -339,20 +338,6 @@ describe("the two consoles share one canvas", () => {
     // The table stands down and the canvas takes its place.
     await waitFor(() => expect(screen.getByRole("button", { name: "Back to list" })).toBeTruthy());
     expect(screen.queryByRole("table", { name: "The workflows the daemon holds" })).toBeNull();
-  });
-
-  it("the legacy console opens the SAME canvas", async () => {
-    location.hash = "#workflows/nightly";
-    getJSON.mockImplementation((path: string) =>
-      path === "/api/workflows/show"
-        ? Promise.resolve({ workflow: nightly() })
-        : Promise.resolve({ workflows: [], count: 0 }),
-    );
-    render(withUI(<Workflows />));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Back to list" })).toBeTruthy());
-    // The legacy list is gone while the canvas is open — the graph is one
-    // component now, not one per console.
-    expect(screen.queryByRole("button", { name: /New workflow/ })).toBeNull();
   });
 
   it("the create flow hands the canvas an UNSAVED graph", async () => {

@@ -10,9 +10,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { KeyRound, RefreshCw, X } from "lucide-react";
 import { postJSON } from "@/app/api";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { useUI } from "@/components/ui/feedback";
+import { Button } from "@/components/ui/v2/button";
+import { Badge } from "@/components/ui/v2/button";
+import { useUI } from "@/components/feedback";
 
 export interface ChatGPTSignInCardProps {
   /**
@@ -176,9 +176,9 @@ export function ChatGPTSignInCard({ onChanged, compact = false, pollTimeoutSec =
         <KeyRound className="size-4 text-accent" />
         <span className="text-sm font-medium text-foreground">Sign in with ChatGPT</span>
         {connected ? (
-          <Badge variant="good">connected{email ? ` · ${email}` : ""}</Badge>
+          <Badge tone="good">connected{email ? ` · ${email}` : ""}</Badge>
         ) : (
-          <Badge variant="default">not connected</Badge>
+          <Badge tone="neutral">not connected</Badge>
         )}
         <div className="ml-auto flex items-center gap-2">
           {connected ? (

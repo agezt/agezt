@@ -17,7 +17,7 @@ vi.mock("@/app/events", () => ({
 }));
 
 import { RunDetailLoader, RunRollbackDrawer } from "@/components/RunDetail";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 
 afterEach(cleanup);
 beforeEach(() => {

@@ -56,7 +56,7 @@ vi.mock("@/app/events", () => {
   };
   return { useEvents: () => ({ events: [], connected: true, subscribe }) };
 });
-vi.mock("@/components/ui/feedback", () => ({
+vi.mock("@/components/feedback", () => ({
   useUI: () => ({ toast: (...a: unknown[]) => toast(...a), confirm: (...a: unknown[]) => confirm(...a) }),
 }));
 vi.mock("@/lib/agentnav", () => ({ openAgent: (...a: unknown[]) => openAgent(...a) }));
@@ -683,10 +683,6 @@ describe("the shell and the surface that renders it", () => {
     // replaced it.
     expect(existsSync("src/features/agents/components/AgentActivity.tsx")).toBe(false);
     expect(existsSync("src/features/agents/components/AgentActivity.test.tsx")).toBe(false);
-    const rosterSrc = readFileSync("src/features/agents/components/Roster.tsx", "utf8");
-    expect(rosterSrc).toContain("@/components/v2/fleet/agent-activity-panel");
-    expect(rosterSrc).toContain("<AgentActivityPanel");
-    expect(rosterSrc).not.toContain("features/agents/components/AgentActivity");
   });
 });
 

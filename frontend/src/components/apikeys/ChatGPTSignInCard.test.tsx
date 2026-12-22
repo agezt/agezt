@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import * as React from "react";
 import { ChatGPTSignInCard } from "@/components/apikeys/ChatGPTSignInCard";
-import { UIProvider, useUI } from "@/components/ui/feedback";
+import { UIProvider, useUI } from "@/components/feedback";
 import { postJSON } from "@/app/api";
 
 vi.mock("@/app/api", () => ({

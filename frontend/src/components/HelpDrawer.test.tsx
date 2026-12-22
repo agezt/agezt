@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { MessageSquare } from "lucide-react";
 import { HelpDrawer } from "@/components/HelpDrawer";
 import { HELP } from "@/app/help";
@@ -12,6 +12,9 @@ describe("HelpDrawer", () => {
     const { container } = render(
       <HelpDrawer open={false} viewId="runs" onClose={() => {}} />,
     );
+    // The dialog portals into document.body, so the container alone is blind to
+    // a drawer that renders while closed — ask the document for a dialog too.
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(container.innerHTML).toBe("");
   });
 
@@ -38,15 +41,21 @@ describe("HelpDrawer", () => {
     for (const r of HELP.runs.related || []) expect(screen.getByText(r.label)).toBeTruthy();
   });
 
-  it("closes on Escape and on backdrop click, but not on a click inside", () => {
+  it("closes on Escape and on an outside pointer-down, but not on a click inside", async () => {
     const onClose = vi.fn();
-    const { container } = render(<HelpDrawer open viewId="runs" onClose={onClose} />);
+    render(<HelpDrawer open viewId="runs" onClose={onClose} />);
     fireEvent.click(screen.getByRole("dialog"));
     expect(onClose).not.toHaveBeenCalled();
-    fireEvent.click(container.firstChild as Element); // backdrop
-    expect(onClose).toHaveBeenCalledTimes(1);
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(onClose).toHaveBeenCalledTimes(2);
+    // The Radix layer dismisses on a pointer-down outside the dialog (the
+    // backdrop) and on Escape — never on a click that lands inside it.
+    // Radix arms its outside-pointer listener on a 0ms timer after mount.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    // Radix defers the dismissal to the click that completes the press.
+    fireEvent.pointerDown(document.body);
+    fireEvent.click(document.body);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2));
   });
 
   it("navigates via related chips without closing", () => {

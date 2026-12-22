@@ -38,7 +38,7 @@ vi.mock("@/app/api", () => ({
   authHeaders: (h?: HeadersInit) => new Headers(h),
 }));
 
-vi.mock("@/components/ui/feedback", () => ({
+vi.mock("@/components/feedback", () => ({
   useUI: () => ({
     toast: (...a: unknown[]) => toast(...a),
     confirm: (...a: unknown[]) => confirm(...a),
@@ -53,7 +53,6 @@ vi.mock("@/lib/market", async (importActual) => {
 });
 
 import { MarketV2 } from "@/components/v2/fleet/market";
-import { Market } from "@/features/market/components/Market";
 
 const withUI = (node: ReactNode) => <div>{node}</div>;
 
@@ -538,35 +537,3 @@ describe("the V2 marketplace row", () => {
   });
 });
 
-describe("the legacy marketplace page reads the same rules", () => {
-  it("still counts the catalogue in the same words", async () => {
-    answer([PACK_A, PACK_B]);
-    render(withUI(<Market />));
-    await waitFor(() => expect(screen.getByText(/2 packs · 1 installed/)).toBeTruthy());
-  });
-
-  it("still draws the front strip, and the grid below it does not repeat it", async () => {
-    answer([
-      { ...PACK_A, featured: true },
-      PACK_B,
-    ]);
-    render(withUI(<Market />));
-    await waitFor(() => expect(screen.getByText("Featured")).toBeTruthy());
-    expect(screen.getAllByText("pack-a")).toHaveLength(1);
-    expect(screen.getByText("The rest of the library")).toBeTruthy();
-    expect(screen.getByText("pack-b")).toBeTruthy();
-  });
-
-  it("opens the SAME pack page the V2 row opens", async () => {
-    // One implementation, two shells: the legacy page no longer carries a
-    // hand-rolled modal, so a fix to the dialog reaches both consoles.
-    answer([PACK_A]);
-    render(withUI(<Market />));
-    await waitFor(() => expect(screen.getByText("pack-a")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "pack-a" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(await within(dialog).findByText("Security review")).toBeTruthy();
-    expect(within(dialog).getByText(/reads ~\/.ssh/)).toBeTruthy();
-    expect(await within(dialog).findByText("Body text here.")).toBeTruthy();
-  });
-});

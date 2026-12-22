@@ -136,14 +136,6 @@ export const SYSTEM_TASK_QUICK_PRESETS = [
   { task: "graveyard_scan", label: "Scan graveyard retention" },
 ];
 
-// sourceTone colours the origin badge: an agent-scheduled run (the agent used
-// the `schedule` tool to arrange its own future work) is the notable one, so it
-// gets the accent; operator/env are muted.
-export function sourceTone(src?: string): string {
-  if (src === "agent") return "bg-accent/15 text-accent";
-  return "bg-panel text-muted";
-}
-
 // untilLabel renders a glanceable countdown to the next fire (M917): "now",
 // "in 45s", "in 12m", "in 3h", "in 2d", or "overdue" when it's in the past.
 // Pure + unit-tested; nowMs is injected so it's deterministic.
@@ -205,15 +197,6 @@ export function scheduleTargetCounts(items: Pick<Sched, "target">[]): ScheduleTa
     else counts.agent++;
   }
   return counts;
-}
-
-export function scheduleTargetMixLabel(counts: ScheduleTargetCounts): string {
-  return [
-    counts.agent > 0 ? `${counts.agent} agent` : "",
-    counts.workflow > 0 ? `${counts.workflow} workflow` : "",
-    counts.systemTask > 0 ? `${counts.systemTask} system` : "",
-    counts.tool > 0 ? `${counts.tool} tool` : "",
-  ].filter(Boolean).join(" / ") || "none";
 }
 
 export function scheduleSystemTaskPresetLabel(
@@ -298,96 +281,6 @@ export function systemTaskExecutionLabel(task?: Pick<ScheduleSystemTaskInfo, "ex
   return [executor, category, effectClass, llm].filter(Boolean).join(" · ");
 }
 
-// parseSchedulesJSON normalises an exported schedules file into a list of
-// re-addable `schedule_add` arg objects. Accepts a bare array or a {schedules:[…]}
-// wrapper (the list shape). For each entry it rebuilds the cadence args from the
-// stored mode — interval (interval_sec), continuous (cooldown_sec), daily
-// (at_minutes+days+tz), window (window_start/end+interval_sec+days+tz) or once
-// (once_at_unix) — dropping kernel identity/runtime fields
-// (id/source/enabled/fires/...). Agent-task schedules need a task;
-// workflow/system_task/tool schedules need their typed target plus a valid
-// cadence; throws on bad JSON / nothing valid.
-export function parseSchedulesJSON(text: string): Record<string, unknown>[] {
-  const data = JSON.parse(text);
-  const arr = Array.isArray(data)
-    ? data
-    : Array.isArray((data as { schedules?: unknown[] })?.schedules)
-      ? (data as { schedules: unknown[] }).schedules
-      : null;
-  if (!arr) throw new Error("expected an array of schedules (or a {schedules:[…]} wrapper)");
-  const out: Record<string, unknown>[] = [];
-  for (const raw of arr) {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
-    const s = raw as Record<string, unknown>;
-    const intent = typeof s.intent === "string" ? s.intent.trim() : "";
-    const target = typeof s.target === "string" ? s.target.trim() : "";
-    const workflow = typeof s.workflow === "string" ? s.workflow.trim() : "";
-    const systemTask = typeof s.system_task === "string" ? s.system_task.trim() : "";
-    const tool = typeof s.tool === "string" ? s.tool.trim() : "";
-    if (!intent && target !== "workflow" && target !== "system_task" && target !== "tool") continue;
-    const num = (k: string) => (typeof s[k] === "number" ? (s[k] as number) : undefined);
-    const mode = typeof s.mode === "string" ? s.mode : "";
-    const args: Record<string, unknown> = {};
-    if (intent) args.intent = intent;
-    if (typeof s.model === "string" && s.model) args.model = s.model;
-    if (typeof s.agent === "string" && s.agent) args.agent = s.agent;
-    if (target === "workflow") {
-      if (!workflow) continue;
-      args.target = "workflow";
-      args.workflow = workflow;
-      if ("payload" in s) args.payload = s.payload;
-    }
-    if (target === "system_task") {
-      if (!systemTask) continue;
-      args.target = "system_task";
-      args.system_task = systemTask;
-      delete args.agent;
-      delete args.model;
-    }
-    if (target === "tool") {
-      if (!tool) continue;
-      args.target = "tool";
-      args.tool = tool;
-      delete args.model;
-      if ("payload" in s) args.payload = s.payload;
-    }
-    if (mode === "once") {
-      const at = num("once_at_unix") ?? num("next_run_unix");
-      if (!at) continue; // a one-shot with no fire time can't be re-added
-      args.once_at_unix = at;
-    } else if (mode === "daily") {
-      const at = num("at_minutes");
-      if (at === undefined) continue;
-      args.at_minutes = at;
-      args.days = num("days") ?? 0;
-      if (typeof s.tz === "string" && s.tz) args.tz = s.tz;
-    } else if (mode === "window") {
-      const start = num("at_minutes");
-      const end = num("end_minutes");
-      const sec = num("interval_sec");
-      if (start === undefined || end === undefined || !sec) continue;
-      args.window_start = start;
-      args.window_end = end;
-      args.interval_sec = sec;
-      args.days = num("days") ?? 0;
-      if (typeof s.tz === "string" && s.tz) args.tz = s.tz;
-    } else if (mode === "continuous") {
-      const sec = num("interval_sec");
-      if (!sec || sec < 1) continue;
-      args.cooldown_sec = sec;
-    } else if (mode === "" || mode === "interval") {
-      const sec = num("interval_sec");
-      if (!sec || sec < 1) continue;
-      args.interval_sec = sec;
-    } else {
-      continue; // unknown mode
-    }
-    out.push(args);
-  }
-  if (out.length === 0) throw new Error("no re-addable schedules (each needs an agent task or typed target plus a valid cadence) found");
-  return out;
-}
-
 export function scheduleTargetLabel(s: Pick<Sched, "target" | "workflow" | "system_task" | "tool" | "agent">): string {
   if (s.target === "workflow") return "workflow";
   if (s.target === "system_task") return "system task";
@@ -403,11 +296,6 @@ export function scheduleActionTitle(s: Pick<Sched, "id" | "intent" | "target" | 
   if (s.intent) return s.intent;
   return s.id;
 }
-
-
-
-
-
 
 export function scheduleTargetHealthPassport(
   s: Pick<Sched, "target" | "agent" | "workflow" | "system_task" | "tool" | "target_status" | "target_error">,
@@ -478,7 +366,7 @@ export function scheduleTargetHealthPassport(
 }
 
 
-export function scheduleFrequencyIssue(
+function scheduleFrequencyIssue(
   s: Pick<Sched, "mode" | "interval_sec" | "target" | "system_task" | "agent" | "frequency_warning">,
   systemTasks: ScheduleSystemTaskInfo[] = FALLBACK_SYSTEM_TASK_INFO,
   agents: ScheduleAgent[] = [],
@@ -574,7 +462,7 @@ export function intervalParts(sec?: number): { amount: string; unit: "minutes" |
   return { amount: String(Math.max(1, Math.round(sec / 60))), unit: "minutes" };
 }
 
-export function scheduleAgentManaged(agent: Pick<ScheduleAgent, "kind" | "managed" | "direct_callable">): boolean {
+function scheduleAgentManaged(agent: Pick<ScheduleAgent, "kind" | "managed" | "direct_callable">): boolean {
   return agent.kind === "subagent" || !!agent.managed || agent.direct_callable === false;
 }
 

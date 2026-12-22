@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
 import { Wrench, Play, Square, RotateCcw, Undo2, AlertTriangle, CheckCircle2, Repeat } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { EmptyState } from "@/components/ui/empty";
+import { Button } from "@/components/ui/v2/button";
+import { Badge } from "@/components/ui/v2/button";
+import { EmptyState } from "@/components/ui/v2/page";
 import { ErrorText } from "@/components/JsonView";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { getJSON, postJSON } from "@/app/api";
 import { cn, clip, fmtTime } from "@/app/utils";
 import { newTurn, foldChatFrame, turnText, streamRun, type ChatTurn } from "@/lib/chat";
@@ -313,10 +313,10 @@ export function AgentRepair({
           </p>
         ) : (
           <div className="flex flex-wrap gap-1.5 text-[11px]">
-            {fail && <Badge variant="bad">last run failed</Badge>}
-            {(denials?.length || 0) > 0 && <Badge variant="default">{denials!.length} denial(s)</Badge>}
-            {(toolErrors?.length || 0) > 0 && <Badge variant="default">{toolErrors!.length} tool error(s)</Badge>}
-            {(configIssues?.length || 0) > 0 && <Badge variant="bad">{configIssues!.length} config issue(s)</Badge>}
+            {fail && <Badge tone="bad">last run failed</Badge>}
+            {(denials?.length || 0) > 0 && <Badge tone="neutral">{denials!.length} denial(s)</Badge>}
+            {(toolErrors?.length || 0) > 0 && <Badge tone="neutral">{toolErrors!.length} tool error(s)</Badge>}
+            {(configIssues?.length || 0) > 0 && <Badge tone="bad">{configIssues!.length} config issue(s)</Badge>}
           </div>
         )}
       </div>
@@ -387,7 +387,7 @@ export function AgentRepair({
       {turn && <RepairTranscript turn={turn} running={running} />}
 
       {!turn && !running && evidence === 0 && (
-        <EmptyState icon={Wrench} title="Nothing broken right now" hint="You can still run a repair pass to harden this agent proactively." />
+        <EmptyState icon={Wrench} title="Nothing broken right now" description="You can still run a repair pass to harden this agent proactively." />
       )}
     </div>
   );

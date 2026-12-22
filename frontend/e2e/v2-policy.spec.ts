@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 Policy row, and the shared Radix dialogs both shells open.
+// The V2 Policy row, and the shared Radix dialogs it opens.
 //
 // WHY THIS SPEC EXISTS
 //
@@ -9,7 +9,7 @@ import { test, expect, type Page } from "@playwright/test";
 // removed, and a paged decision log. Five things have to hold in a real browser,
 // not just in jsdom:
 //
-//   1. THE ROW MOUNTS under the V2 flag, with its four sections.
+//   1. THE ROW MOUNTS, with its four sections.
 //   2. THE DIALOGS ARE REAL DIALOGS: a Radix Dialog with a focus trap and Escape
 //      dismissal. The five hand-rolled `role="dialog"` divs they replaced had
 //      an Escape listener and a backdrop click and nothing else.
@@ -19,8 +19,8 @@ import { test, expect, type Page } from "@playwright/test";
 //      table with a Remove control, and removing it takes it away again. The
 //      rule is removed in the same test, so the throwaway daemon home is left
 //      as it was found.
-//   5. BOTH SHELLS OPEN THE SAME DIALOG — a copy would be a second
-//      implementation of the rule that builds a deny spec.
+//   5. ONE DIALOG, ONE COPY — a second implementation of the rule that
+//      builds a deny spec would be a second copy that drifts.
 //
 // WHAT THIS SPEC CANNOT SEED, AND WHY THAT IS NOT A GAP
 //
@@ -35,30 +35,16 @@ import { test, expect, type Page } from "@playwright/test";
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
-/** The V2 URL: the same console, with the shell flag on. */
-function v2Url(hash = "#/policy"): string {
-  const base = new globalThis.URL(WEBUI_URL!);
-  base.searchParams.set("v2", "1");
-  base.hash = hash;
-  return base.toString();
-}
-
-/** The legacy URL: the console as it is today. */
-function legacyUrl(hash = "#/policy"): string {
+/** The console URL: the view's address, as an operator would bookmark it. */
+function consoleUrl(hash = "#/policy"): string {
   const base = new globalThis.URL(WEBUI_URL!);
   base.hash = hash;
   return base.toString();
 }
 
-async function openV2(page: Page, hash = "#/policy") {
+async function openConsole(page: Page, hash = "#/policy") {
   await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(v2Url(hash), { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
-}
-
-async function openLegacy(page: Page, hash = "#/policy") {
-  await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(legacyUrl(hash), { waitUntil: "domcontentloaded" });
+  await page.goto(consoleUrl(hash), { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
 }
 
@@ -67,7 +53,7 @@ test.describe("Agezt Web UI — the V2 Policy row", () => {
 
   test("mounts the row with its sections", async ({ page }) => {
     expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
-    await openV2(page);
+    await openConsole(page);
 
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "policy");
     await expect(page.getByRole("heading", { name: "Policy", level: 1 })).toBeVisible();
@@ -80,7 +66,7 @@ test.describe("Agezt Web UI — the V2 Policy row", () => {
   });
 
   test("states the posture it actually has", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
 
     // The demo daemon governs a few dozen capabilities at ONE level, so the
     // real shape is the uniform posture: a sentence, and the whole list folded.
@@ -94,7 +80,7 @@ test.describe("Agezt Web UI — the V2 Policy row", () => {
   });
 
   test("the ask-mode chip never claims a mode it was not told", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
 
     // The chip is one of the four words the shared verdict can print. What it
     // must never be is a green "autonomous" while the read has not landed.
@@ -105,7 +91,7 @@ test.describe("Agezt Web UI — the V2 Policy row", () => {
   });
 
   test("the mode dialog is a real dialog that Escape closes", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: "Policy mode" }).click();
     const dialog = page.getByRole("dialog");
@@ -117,7 +103,7 @@ test.describe("Agezt Web UI — the V2 Policy row", () => {
   });
 
   test("the trust-level dialog is a radiogroup that Escape closes", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
 
     const change = page.getByRole("button", { name: /^Change the trust level of / }).first();
     if ((await change.count()) === 0) {
@@ -142,7 +128,7 @@ test.describe("Agezt Web UI — the V2 Policy row", () => {
   });
 
   test("the redaction probe really round-trips", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: "Probe" }).click();
     const dialog = page.getByRole("dialog");
@@ -174,7 +160,7 @@ test.describe("Agezt Web UI — the V2 Policy row", () => {
   });
 
   test("a deny rule round-trips through the table, and says why the floor stays", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
 
     // Add a runtime rule through the UI.
     await page.getByRole("button", { name: /Add deny rule/ }).click();
@@ -201,7 +187,7 @@ test.describe("Agezt Web UI — the V2 Policy row", () => {
   });
 
   test("the decision log pages on the daemon's cursor", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
 
     const log = page.getByRole("table", { name: "The policy decisions the engine already made" });
     const empty = page.getByText("No decisions on record yet");
@@ -211,30 +197,3 @@ test.describe("Agezt Web UI — the V2 Policy row", () => {
   });
 });
 
-test.describe("Agezt Web UI — the legacy console opens the same dialogs", () => {
-  test.setTimeout(5 * 60_000);
-
-  test("the legacy page keeps its cards and opens the shared Radix dialogs", async ({ page }) => {
-    expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
-    await openLegacy(page);
-
-    // The legacy page is still its own surface…
-    await expect(page.getByRole("heading", { name: "Capability policy" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Hard-deny rules" })).toBeVisible();
-
-    // …but its modals are the SAME Radix dialogs the V2 row opens, with the
-    // focus trap and the Escape dismissal the hand-rolled div never had.
-    await page.getByRole("button", { name: /Policy mode/ }).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("radiogroup", { name: "Ask mode" })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-
-    // The redaction probe is the same component on both surfaces.
-    await page.getByRole("button", { name: /Probe/ }).click();
-    await expect(page.getByRole("dialog").getByLabel("Redaction test text")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-  });
-});

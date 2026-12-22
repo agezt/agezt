@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { NAV, NAV_GROUPS, REMOVED_VIEW, REMOVED_VIEW_IDS, ROWS, VIEW_ALIASES, groupForView, rowForView, sectionForView } from "@/nav";
+import { NAV, NAV_GROUPS, REMOVED_VIEW_IDS, ROWS, VIEW_ALIASES, groupForView, rowForView, sectionForView } from "@/nav";
 
 describe("operator-job navigation", () => {
   it("uses the eight cockpit jobs in a stable order", () => {
@@ -230,16 +231,29 @@ describe("operator-job navigation", () => {
     expect(find("daemon")).toContain("runs"); // Day 28: Health retired from NAV; the closest live "is the daemon alive" surface is Runs (recent activity + errors).
   });
 
-  // The Day 23 cleanup briefly turned every legacy @/views/* slot into a
-  // "This view was removed" placeholder, which made the Web UI look completely
-  // broken to operators. The chosen fix is two-layered: NAV never shows a
-  // placeholder (every visible item points at a real component), but old
-  // bookmarks (`#chat`, `#jarvis`, …) still resolve to a clear notice rather
-  // than 404'ing, courtesy of REMOVED_VIEW_IDS in `nav.tsx` and the
-  // REMOVED_VIEW placeholder component itself.
-  it("never renders REMOVED_VIEW in the visible nav", () => {
-    const removed = NAV.filter((v) => v.render === REMOVED_VIEW);
-    expect(removed, `nav has RemovedView bindings: ${removed.map((v) => v.id).join(", ")}`).toEqual([]);
+  // V2-4 (the cut) made nav.tsx DATA-ONLY: a view is an address, a label, an
+  // icon and its keywords — no component hangs off the entry any more. The App
+  // owns the dispatch, so the invariant this test guards moved with it: every
+  // view must answer to exactly one `active === "<id>"` arm. The folded `voice`
+  // id is the one exception — it resolves to Chat and the hash selects the mode.
+  it("dispatches every nav view to a surface in the App", () => {
+    const app = readFileSync("src/App.tsx", "utf8");
+    const missing = NAV.map((v) => v.id).filter((id) => {
+      if (id === "voice") return false;
+      return !app.includes(`active === "${id}"`);
+    });
+    expect(missing, `nav views with no App dispatch: ${missing.join(", ")}`).toEqual([]);
+    // And no view is dispatched twice: one arm per id.
+    const arms = [...app.matchAll(/active === "([a-z-]+)"/g)].map((m) => m[1]);
+    const dupes = arms.filter((id, i) => arms.indexOf(id) !== i);
+    expect(dupes, `views dispatched more than once: ${[...new Set(dupes)].join(", ")}`).toEqual([]);
+  });
+
+  it("folds voice into chat, the one id with no arm of its own", () => {
+    const app = readFileSync("src/App.tsx", "utf8");
+    expect(NAV.some((v) => v.id === "voice")).toBe(true);
+    expect(app).not.toContain('active === "voice"');
+    expect(app).toContain('v2TalkMode(hashKey');
   });
 
   it("documents a non-empty REMOVED_VIEW_IDS set so old bookmarks don't 404", () => {
@@ -252,54 +266,4 @@ describe("operator-job navigation", () => {
       expect(id.length).toBeGreaterThan(0);
     }
   });
-
-  // 2026-10-01. Every other test in this file asks whether a row's LABEL
-  // matches the title its render would show. None of them asks whether two rows
-  // open the same page — and three did:
-  //
-  //   Observe › Runs › Activity  ─┐
-  //   Observe › Runs › Replay    ─┼─ all three rendered the Runs component
-  //   Observe › Runs             ─┘
-  //   Admin › Identity ─────────┬─ rendered the Skills component, which the
-  //   Agents › Skills ──────────┘   Skills row beside it also rendered
-  //
-  // App instantiates the active view as `const View = current.render`, with no
-  // props — so a component cannot tell which entry it was reached through, and
-  // every one of those clicks produced a byte-identical screen. The label gate
-  // above passed all of them, because "Activity" and "Skills" each shared a root
-  // word with their render's title.
-  //
-  // Reference equality catches the whole class: an alias and a duplicate render
-  // are the same object, whether it arrives as `const A = B` or as two entries
-  // naming one component.
-  it("never renders the same component from two nav entries", () => {
-    const seen = new Map<unknown, string[]>();
-    for (const group of NAV_GROUPS) {
-      for (const row of group.rows) {
-        for (const view of row.views) {
-          const key = `${row.id}/${view.id}`;
-          const prior = seen.get(view.render) ?? [];
-          prior.push(key);
-          seen.set(view.render, prior);
-        }
-      }
-    }
-    const duplicates = [...seen.entries()]
-      .filter(([, keys]) => keys.length > 1)
-      .map(([render, keys]) => `${keys.join(" and ")} (both ${nameOf(render)})`);
-    expect(
-      duplicates,
-      "two nav entries render one component. App passes the view no props, so the\n" +
-        "component cannot tell them apart and the clicks are indistinguishable.\n" +
-        "Retire one of them and alias its id (see VIEW_ALIASES), the way Day 28\n" +
-        "did for Health, Alerts, Wizards and Storage.",
-    ).toEqual([]);
-  });
 });
-
-// Named nameOf, not describe: a module-scope `describe` would shadow the vitest
-// import and silently register no suite at all.
-function nameOf(v: unknown): string {
-  const name = (v as { displayName?: string; name?: string })?.displayName || (v as { name?: string })?.name;
-  return typeof name === "string" && name ? name : "anonymous component";
-}

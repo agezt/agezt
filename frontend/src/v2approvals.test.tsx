@@ -45,8 +45,7 @@ vi.mock("@/app/events", () => ({
 
 import { ApprovalsV2 } from "@/components/v2/govern/approvals";
 import { ApprovalsBellV2 } from "@/components/v2/govern/approvals-bell";
-import Approvals from "@/features/govern/components/Approvals";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 
 const withUI = (node: ReactNode) => <UIProvider>{node}</UIProvider>;
 
@@ -362,27 +361,3 @@ describe("the V2 approvals bell", () => {
   });
 });
 
-describe("the legacy console page reads the same rules", () => {
-  it("prints the same label, the same tool line and the same history bucket", async () => {
-    mockQueue([PENDING], [decision({ reason: "install deps" })]);
-    render(withUI(<Approvals />));
-
-    await waitFor(() =>
-      expect(screen.getByText("file.delete — clean the build dir")).toBeTruthy(),
-    );
-    // The legacy markup keeps the tool name in its own element, so the line's
-    // own text is exactly "tool:".
-    expect(screen.getAllByText(/^tool:$/)).toHaveLength(1);
-
-    fireEvent.click(screen.getByRole("button", { name: "granted" }));
-    expect(await screen.findByText("install deps")).toBeTruthy();
-  });
-
-  it("refuses to call an unread queue empty", async () => {
-    getJSON.mockRejectedValue(new Error("daemon unreachable"));
-    render(withUI(<Approvals />));
-
-    expect(await screen.findByText("daemon unreachable")).toBeTruthy();
-    expect(screen.queryByText(/No agent is waiting on your eyes/)).toBeNull();
-  });
-});

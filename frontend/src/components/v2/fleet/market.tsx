@@ -47,7 +47,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { getJSON, postJSON } from "@/app/api";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { Page, EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { StatGrid, StatTile } from "@/components/ui/v2/tiles";

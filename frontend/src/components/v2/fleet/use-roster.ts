@@ -41,7 +41,7 @@
 import * as React from "react";
 import { getJSON, postAction, postJSON } from "@/app/api";
 import { useEvents } from "@/app/events";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import type { AgentImpactResponse } from "@/app/api/types.generated";
 import {
   agentEnableToast,

@@ -17,9 +17,8 @@
 //     state a failed, empty or windowed read lands on;
 //   - the seven bespoke views and the inferred default table;
 //   - the shared record editor: its fields, its coercion and its payloads;
-//   - the wiring: `App.tsx` renders DataV2 under `?v2=1`, the legacy shell
-//     still imports the legacy page, and the legacy page reads the shared
-//     rules and opens the shared dialog.
+//   - the wiring: `App.tsx` renders DataV2, and it reads the shared rules and
+//     opens the shared dialog.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { existsSync, readFileSync } from "node:fs";
@@ -38,7 +37,7 @@ vi.mock("@/app/api", () => ({
   postAction: (...a: unknown[]) => postAction(...a),
 }));
 
-vi.mock("@/components/ui/feedback", () => ({
+vi.mock("@/components/feedback", () => ({
   useUI: () => ({
     toast: (...a: unknown[]) => toast(...a),
     confirm: (...a: unknown[]) => confirm(...a),
@@ -1043,23 +1042,10 @@ describe("DataV2 — the 60-row window", () => {
 
 // ─────────────── one copy of the rules, one copy of the dialog ───────────────
 
-describe("the Data row and the legacy page share one copy of the rules", () => {
-  it("moved the date helpers to lib and the legacy page onto the shared rules and dialog", () => {
+describe("the Data row and its shared pieces share one copy of the rules", () => {
+  it("moved the date helpers to lib", () => {
     expect(existsSync("src/lib/datalakedate.ts")).toBe(true);
     expect(existsSync("src/features/data/lib/datalakedate.ts")).toBe(false);
-    const page = readFileSync("src/features/data/components/page.tsx", "utf8");
-    expect(page).toContain('from "@/lib/data"');
-    expect(page).toContain('from "@/components/v2/knowledge/data-dialogs"');
-    expect(page).not.toMatch(/function RecordEditor\b/);
-    expect(page).not.toContain('role="dialog"');
-    expect(page).not.toContain('from "../lib/datalakedate"');
-    expect(page).not.toMatch(/\b(localMonthKey|localDayKey|dayKey|monthKey|canonicalDate)\(/);
-  });
-
-  it("has the legacy barrel re-export the shared rules and dialog", () => {
-    const barrel = readFileSync("src/features/data/components/Data.tsx", "utf8");
-    expect(barrel).toContain('from "@/lib/data"');
-    expect(barrel).toContain('from "@/components/v2/knowledge/data-dialogs"');
   });
 
   it("has the V2 surface and its dialog read lib/data.ts and never a feature", () => {
@@ -1085,17 +1071,15 @@ describe("the Data row and the legacy page share one copy of the rules", () => {
     expect(lib).toContain('from "@/lib/datalakedate"');
   });
 
-  it("wires DataV2 into the App's V2 dispatch beside the legacy shell's own", () => {
+  it("wires DataV2 into the App's dispatch", () => {
     const app = readFileSync("src/App.tsx", "utf8");
     expect(app).toContain('import("@/components/v2/knowledge/data")');
     // the default export the lazy chunk hands the shell must be DataV2 itself
     expect(app).toMatch(
       /import\("@\/components\/v2\/knowledge\/data"\)\.then\(\(m\) => \(\{ default: m\.DataV2 \}\)\)/,
     );
-    expect(app).toMatch(/v2 && active === "data" \? \(\s*<DataV2 \/>\s*\) :/);
+    expect(app).toMatch(/active === "data" \? \(\s*<DataV2 \/>\s*\) :/);
 
-    const nav = readFileSync("src/nav.tsx", "utf8");
-    expect(nav).toContain('import("@/features/data/components/Data")');
 
     const pins = readFileSync("src/app/api/payloadtypes.ratchet.test.ts", "utf8");
     expect(pins).toContain("// @pin lib/data.ts:Collection | DataCollectionsResponseCollectionsItem | pinned=fields | own=");

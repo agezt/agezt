@@ -20,14 +20,14 @@ import {
 } from "lucide-react";
 import { getJSON, postAction, postJSON, type WritePath, type NativeWritePath } from "@/app/api";
 import type { RollbackCheckpointsResponseCheckpointsItem } from "@/app/api/types.generated";
-import { Badge, statusVariant } from "@/components/ui/badge";
+import { Badge, type BadgeTone } from "@/components/ui/v2/button";
 import { KeyValue, Muted, ErrorText } from "@/components/JsonView";
 import { ToolOutput } from "@/components/DataView";
-import { SkeletonList } from "@/components/ui/skeleton";
+import { LoadingState } from "@/components/ui/v2/page";
 import { cn } from "@/app/utils";
 import { fmtTime, clip } from "@/app/utils";
 import { money } from "@/app/format";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { deriveDetail, num, mergeEvents, type ToolCall } from "@/lib/rundetail";
 import { useEvents, type AgentEvent } from "@/app/events";
 import { IncidentBadges } from "@/components/IncidentBadges";
@@ -36,6 +36,19 @@ import {
   incidentEventSummary,
   isIncidentFamilyEvent,
 } from "@/lib/incidentevents";
+
+/**
+ * The status word's tone. The legacy `statusVariant` helper lived in the
+ * deleted `components/ui/badge.tsx`; this is the same mapping expressed in the
+ * V2 Badge tones (V2-4).
+ */
+function runStatusTone(status?: string): BadgeTone {
+  const s = (status || "").toLowerCase();
+  if (s === "completed") return "good";
+  if (s === "failed" || s === "abandoned") return "bad";
+  if (s === "running") return "accent";
+  return "neutral";
+}
 
 export interface RunPhaseStep {
   key: string;
@@ -217,7 +230,7 @@ function RemoteArtifactsPanel({ arc }: { arc: AgentEvent[] }) {
             <li key={`${a.peer}:${a.remoteCorrelation}:${a.id}`} className="rounded-md border border-border bg-panel px-2 py-1.5 text-xs">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="min-w-0 flex-1 truncate font-medium text-foreground">{label}</span>
-                <Badge variant="accent">{a.peer || "peer"}</Badge>
+                <Badge tone="accent">{a.peer || "peer"}</Badge>
                 <CopyRemoteArtifactCommand artifact={a} />
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted">
@@ -358,7 +371,7 @@ function RunPhaseTimeline({ arc }: { arc: AgentEvent[] }) {
     <div className="rounded-lg border border-border bg-panel/50 p-2.5">
       <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
         <span className="font-semibold uppercase tracking-normal text-muted">phase timeline</span>
-        <Badge variant={latest.phase === "failed" ? "bad" : latest.phase === "completed" ? "good" : "accent"}>
+        <Badge tone={latest.phase === "failed" ? "bad" : latest.phase === "completed" ? "good" : "accent"}>
           {latest.phase}
         </Badge>
         {latest.detail && <span className="truncate text-muted">{latest.detail}</span>}
@@ -399,19 +412,19 @@ export function ToolCallRow({ c }: { c: ToolCall }) {
           <Wrench className="size-3.5 shrink-0 text-muted" />
         )}
         <span className="font-medium">{c.tool || "tool"}</span>
-        {c.capability && <Badge variant="accent">{c.capability}</Badge>}
+        {c.capability && <Badge tone="accent">{c.capability}</Badge>}
         {c.allow === false ? (
-          <Badge variant="bad">
+          <Badge tone="bad">
             <ShieldX className="mr-1 size-3" />
             {c.hardDenied ? "hard-denied" : "denied"}
           </Badge>
         ) : (
-          <Badge variant="good">
+          <Badge tone="good">
             <ShieldCheck className="mr-1 size-3" />
             allowed
           </Badge>
         )}
-        {c.error && <Badge variant="bad">error</Badge>}
+        {c.error && <Badge tone="bad">error</Badge>}
         {!open && c.output && <span className="truncate text-muted">{clip(c.output, 100)}</span>}
       </button>
       {open && hasDetail && (
@@ -458,7 +471,7 @@ export function RunDetailCards({
     <div className="space-y-3">
       <KeyValue
         pairs={[
-          ["status", <Badge variant={statusVariant(status)}>{status || "?"}</Badge>],
+          ["status", <Badge tone={runStatusTone(status)}>{status || "?"}</Badge>],
           ["model", d.model || <Muted>—</Muted>],
           ["iterations", d.iterations || <Muted>—</Muted>],
           [
@@ -740,7 +753,7 @@ export function RunRollbackDrawer({ correlationId }: { correlationId: string }) 
         {open ? <ChevronDown className="size-3.5 text-muted" /> : <ChevronRight className="size-3.5 text-muted" />}
         <RotateCcw className="size-3.5 text-accent" />
         <span className="font-semibold uppercase tracking-normal text-muted">rollback</span>
-        <Badge variant={unapplied ? "accent" : "default"}>{unapplied}</Badge>
+        <Badge tone={unapplied ? "accent" : "neutral"}>{unapplied}</Badge>
         {loading && <span className="text-muted">loading...</span>}
       </button>
       {open && (
@@ -759,15 +772,15 @@ export function RunRollbackDrawer({ correlationId }: { correlationId: string }) 
                     <div className="flex flex-wrap items-center gap-1.5">
                       <History className="size-3.5 text-muted" />
                       <span className="min-w-0 flex-1 truncate font-medium">{rollbackSubject(cp)}</span>
-                      <Badge variant={cp.kind === "file.snapshot" ? "good" : "accent"}>{cp.kind}</Badge>
+                      <Badge tone={cp.kind === "file.snapshot" ? "good" : "accent"}>{cp.kind}</Badge>
                       {auditReason && (
-                        <Badge variant="warn">
+                        <Badge tone="warn">
                           <AlertTriangle className="mr-1 size-3" />
                           audit only
                         </Badge>
                       )}
                       {applied && (
-                        <Badge variant="good">
+                        <Badge tone="good">
                           <CheckCircle2 className="mr-1 size-3" />
                           applied
                         </Badge>
@@ -840,7 +853,7 @@ export function RunDetailLoader({
   }, [correlationId, subscribe]);
 
   if (err) return <ErrorText>{err}</ErrorText>;
-  if (!arc) return <SkeletonList count={2} lines={2} />;
+  if (!arc) return <LoadingState label="Run" />;
   return (
     <>
       {correlationId && runIsLive(arc) && <SteerControls correlationId={correlationId} arc={arc} />}

@@ -56,7 +56,7 @@ import {
   TableHeaderRow,
   TableRow,
 } from "@/components/ui/v2/table";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { type AgentProfile } from "@/lib/agentshared";
 import { type AgentConfigPermissionRow, type AgentPermissionsSnapshot, type ToolCatalogRow } from "@/lib/agentdetailshared";
 import {

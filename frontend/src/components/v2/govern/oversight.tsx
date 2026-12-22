@@ -54,7 +54,7 @@ import {
 import { getJSON, postAction } from "@/app/api";
 import { useEvents } from "@/app/events";
 import { fmtAgo, fmtTime } from "@/app/utils";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { Switch } from "@/components/ui/v2/controls";

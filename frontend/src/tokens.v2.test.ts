@@ -446,21 +446,11 @@ describe("no raw colour literal outside the token file", () => {
   // The debt is MEASURED (D10) and listed here; each slice that moves a
   // literal into a token lowers its number, and the number here lowers with
   // it — in the same slice.
-  const LEDGER: Record<string, number> = {
-    "components/AppNav.tsx": 14,
-    // `features/council/components/Council.tsx` used to carry 2: the two raw
-    // `oklch()` values every seat monogram was painted with (`oklch(0.6 0.14
-    // ${hue} / 0.18)` and `oklch(0.7 0.15 ${hue})`, `hue = 250 + i * 47`).
-    // V2-3d-4 moved the deliberation to `components/v2/govern/council-live.tsx`
-    // and gave the monogram a V2 TONE that says the seat's state — so the entry
-    // went to zero and left the ledger in the same slice.
-    // `features/workflows/components/page.tsx` used to carry 12: the six
-    // node-type hues of the canvas palette, each written twice (a border
-    // accent class and an inline colour). V2-3c-6a moved the node catalogue
-    // to `components/v2/automate/workflow-nodes.tsx` and gave the node types
-    // four V2 TONES instead of fourteen unthemeable hues — so the entry went
-    // to zero and left the ledger in the same slice.
-  };
+  const LEDGER: Record<string, number> = {};
+  // V2-4 (the cut) emptied this ledger. The last entry — the old AppNav's 14
+  // raw literals — went with the file; the legacy views that carried the rest
+  // are gone and every retained surface speaks the semantic tokens. Any raw
+  // literal in a production .tsx now fails outright.
 
   /** Every production `.tsx` under src/ — the surface the rule governs. */
   function walk(dir: string): string[] {

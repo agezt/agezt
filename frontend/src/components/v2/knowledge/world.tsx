@@ -39,7 +39,7 @@ import { getJSON, postAction } from "@/app/api";
 import { downloadText } from "@/app/export";
 import { cn, fmtDateTime } from "@/app/utils";
 import { useWorldLogPager, type CursorPagerResult, type LogRow } from "@/app/cursor-pager";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { FilterChips } from "@/components/ui/v2/filter-chips";
 import { Field } from "@/components/ui/v2/field";

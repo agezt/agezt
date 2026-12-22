@@ -1,7 +1,7 @@
+import type { ReactNode } from "react";
 import { Brain, Cable, FolderOpen, Gauge, Network, Puzzle, Route, Settings, ShieldCheck, type LucideIcon } from "lucide-react";
-import { Stats, Count } from "@/components/Panel";
-import { Badge } from "@/components/ui/badge";
-import { SkeletonList } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/v2/button";
+import { LoadingState } from "@/components/ui/v2/page";
 import { usePanel } from "@/lib/usePanel";
 import { ErrorText } from "@/components/JsonView";
 
@@ -56,8 +56,28 @@ function objectCount(value: unknown): number {
 export function ConfigInventory() {
   const { data, error } = usePanel<Record<string, any>>("/api/config");
   if (error) return <ErrorText>{error}</ErrorText>;
-  if (!data) return <SkeletonList count={3} lines={2} />;
+  if (!data) return <LoadingState label="Configuration" />;
   return <ConfigBody d={data} />;
+}
+
+// Stats renders a compact label/value metric grid. It lived in the deleted
+// Panel scaffold (`components/Panel.tsx`, V2-4); the config inventory is its
+// only surviving surface, so it lives here now on the V2 tokens.
+function Stats({ pairs }: { pairs: [string, ReactNode][] }) {
+  return (
+    <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+      {pairs.map(([k, v], i) => (
+        <div key={i} className="flex flex-col">
+          <span className="text-xs uppercase tracking-normal text-ink-muted">{k}</span>
+          <span className="tabular-nums">{v}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Count({ children }: { children: ReactNode }) {
+  return <div className="text-xs text-ink-muted">{children}</div>;
 }
 
 function ConfigBody({ d }: { d: Record<string, any> }) {
@@ -109,7 +129,7 @@ function ConfigBody({ d }: { d: Record<string, any> }) {
                         <span className="min-w-0 flex-1 truncate text-xs font-semibold uppercase tracking-normal text-foreground">
                           {sec}
                         </span>
-                        <Badge variant="default">{keys.length}</Badge>
+                        <Badge tone="neutral">{keys.length}</Badge>
                       </div>
                       <div className="flex flex-wrap gap-1">
                         {shown.map((k) => (

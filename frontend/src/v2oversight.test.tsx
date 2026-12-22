@@ -47,7 +47,7 @@ vi.mock("@/app/api", () => ({
   postAction: (...a: unknown[]) => postAction(...a),
 }));
 
-vi.mock("@/components/ui/feedback", () => ({
+vi.mock("@/components/feedback", () => ({
   useUI: () => ({
     toast: (...a: unknown[]) => toast(...a),
     confirm: (...a: unknown[]) => confirm(...a),
@@ -59,7 +59,6 @@ vi.mock("@/app/events", () => ({
 }));
 
 import { OverseerV2 } from "@/components/v2/govern/oversight";
-import { Overseer } from "@/features/overseer/components/Overseer";
 
 const withUI = (node: ReactNode) => <div>{node}</div>;
 
@@ -430,51 +429,3 @@ describe("the V2 Overseer row — the recent feed", () => {
   });
 });
 
-describe("one implementation, two surfaces", () => {
-  it("sends the SAME retirement confirmation from the legacy page and the V2 row", async () => {
-    mockReads({ agents: [BUILDER] });
-    render(
-      withUI(
-        <>
-          <Overseer />
-          <OverseerV2 />
-        </>,
-      ),
-    );
-
-    await waitFor(() => expect(screen.getByRole("button", { name: "Retire builder" })).toBeTruthy());
-    fireEvent.click(screen.getByTitle("Retire agent"));
-    fireEvent.click(screen.getByRole("button", { name: "Retire builder" }));
-
-    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(2));
-    expect(confirm.mock.calls[0][0]).toEqual(confirm.mock.calls[1][0]);
-  });
-
-  it("prints the SAME event line on the legacy page and the V2 row", async () => {
-    live.events = [
-      {
-        subject: "doctor.auto_repair",
-        kind: "info",
-        actor: "guardian-doctor",
-        ts_unix_ms: 400,
-        seq: 4,
-        payload: { agent: "builder", delegate_to: "lead", reason: "tool denied" },
-      },
-      { kind: "council.consensus", actor: "chair", ts_unix_ms: 300, seq: 3 },
-    ];
-    mockReads({});
-    render(
-      withUI(
-        <>
-          <Overseer />
-          <OverseerV2 />
-        </>,
-      ),
-    );
-
-    await waitFor(() =>
-      expect(screen.getAllByText("builder · to lead · tool denied · doctor.auto_repair")).toHaveLength(2),
-    );
-    expect(screen.getAllByText("Council reached consensus")).toHaveLength(2);
-  });
-});

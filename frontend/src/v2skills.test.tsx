@@ -40,7 +40,7 @@ vi.mock("@/app/api", () => ({
   authHeaders: (h?: HeadersInit) => new Headers(h),
 }));
 
-vi.mock("@/components/ui/feedback", () => ({
+vi.mock("@/components/feedback", () => ({
   useUI: () => ({ toast: (...a: unknown[]) => toast(...a), confirm: (...a: unknown[]) => confirm(...a) }),
 }));
 

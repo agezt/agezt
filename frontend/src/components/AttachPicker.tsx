@@ -2,12 +2,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, X, Sparkles, Brain, ListTree, Check } from "lucide-react";
 import { cn } from "@/app/utils";
 import { getJSON } from "@/app/api";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/v2/dialog";
 import { skillToRef, memoryToRef, runToRef, type AttachRef, type RefKind } from "@/lib/attach";
 
 // AttachPicker is the modal behind the composer's paperclip: pick an existing
 // skill, memory, or past run to hand the agent as context for your next message.
 // It loads the same list APIs the dedicated views use; selecting an item resolves
 // it to an AttachRef (label + content) the caller stacks above the textarea.
+//
+// V2-4: the modal is a Radix Dialog now (the hand-rolled overlay claimed a
+// dialog role and implemented its own Escape handling; the primitive ships
+// both plus the focus trap and the scroll lock).
 //
 // Each tab carries its own loader rather than a path: the three lists are a
 // parameterless read and two query reads, and naming the path inside the
@@ -35,12 +40,7 @@ export function AttachPicker({
 
   useEffect(() => {
     inputRef.current?.focus();
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   // Lazily load each tab's list the first time it's shown.
   useEffect(() => {
@@ -71,13 +71,22 @@ export function AttachPicker({
   }, [data, tab, q]);
 
   return (
-    <div className="modal-overlay fixed inset-0 z-[110] flex items-start justify-center bg-black/50 p-4 pt-[10vh]" onClick={onClose}>
-      <div
-        className="modal-in flex max-h-[70vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xl shadow-black/30"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
+    <Dialog
+      open
+      onOpenChange={(o) => {
+        if (!o) onClose();
+      }}
+    >
+      <DialogContent
+        size="md"
+        hideClose
+        className="max-h-[70vh] w-full max-w-lg flex-col p-0"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          inputRef.current?.focus();
+        }}
       >
+        <DialogTitle className="sr-only">Attach from the workspace</DialogTitle>
         {/* Tabs */}
         <div className="flex items-center gap-1 border-b border-border px-2 py-2">
           {TABS.map((t) => (
@@ -137,7 +146,7 @@ export function AttachPicker({
             })
           )}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

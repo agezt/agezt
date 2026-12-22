@@ -47,7 +47,7 @@ import {
 import { getJSON, postJSON } from "@/app/api";
 import type { AgentEvent } from "@/app/events";
 import { fmtWhen } from "@/app/utils";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/v2/controls";
 import { EmptyState, ErrorState, LoadingState, Page } from "@/components/ui/v2/page";

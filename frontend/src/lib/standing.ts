@@ -62,7 +62,7 @@ export const STANDING_ORDER_WINDOW = 60;
  * Below this, a journal event can wake the order so often that the order
  * becomes noise — the guard the frequency warning reports.
  */
-export const STANDING_COOLDOWN_GUARD_SEC = 15 * 60;
+const STANDING_COOLDOWN_GUARD_SEC = 15 * 60;
 
 /**
  * The initiative modes, as the operator reads them.
@@ -160,7 +160,7 @@ export function parseStandingJSON(text: string): Record<string, unknown>[] {
  * A managed sub-agent is owned by another agent: it has no soul of its own to
  * wake with, so a standing order bound to it can never fire.
  */
-export function standingAgentManaged(agent: StandingAgent): boolean {
+function standingAgentManaged(agent: StandingAgent): boolean {
   return agent.kind === "subagent" || !!agent.managed || agent.direct_callable === false;
 }
 
@@ -202,7 +202,7 @@ export function standingAttentionReasons(
 }
 
 /** Does this order want the operator's eyes? */
-export function standingNeedsAttention(
+function standingNeedsAttention(
   order: StandingOrder,
   agents: Map<string, StandingAgent> | null,
 ): boolean {
@@ -223,7 +223,7 @@ export function standingAttentionCount(
  * The backend's own warning wins. Otherwise an event trigger with a cooldown
  * under the guard, or a cron that fires every minute.
  */
-export function standingFrequencyIssue(
+function standingFrequencyIssue(
   order: Pick<StandingOrder, "triggers" | "cooldown_sec" | "frequency_warning">,
 ): string {
   if (order.frequency_warning) return order.frequency_warning;

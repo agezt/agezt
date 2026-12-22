@@ -56,7 +56,7 @@ import {
 import { getJSON, postAction, postJSON, type WritePath, type NativeWritePath } from "@/app/api";
 import { downloadText } from "@/app/export";
 import { cn, fmtTime } from "@/app/utils";
-import { useUI, type ConfirmOptions } from "@/components/ui/feedback";
+import { useUI, type ConfirmOptions } from "@/components/feedback";
 import { Page, EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
 import { Button, Badge, type BadgeTone } from "@/components/ui/v2/button";
 import { FilterChips } from "@/components/ui/v2/filter-chips";

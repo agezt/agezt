@@ -23,7 +23,7 @@ import * as React from "react";
 import { cn } from "@/app/utils";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
-export type ButtonSize = "sm" | "md";
+export type ButtonSize = "sm" | "md" | "icon";
 
 const VARIANT_CLASS: Record<ButtonVariant, string> = {
   // The filled accent with inverted ink: the one high-emphasis action on a
@@ -40,6 +40,10 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
 const SIZE_CLASS: Record<ButtonSize, string> = {
   sm: "h-7 px-row-gap text-xs",
   md: "h-control px-inline text-sm",
+  // An icon-only control: a square hit area with no horizontal padding. The
+  // legacy primitive had this size and the cut's surviving header widgets
+  // (accent, theme, advanced, refresh) are its only call sites.
+  icon: "size-8 p-0",
 };
 
 /**

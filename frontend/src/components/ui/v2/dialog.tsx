@@ -27,10 +27,9 @@
 //
 // WHAT IT DOES NOT DO
 //
-// It does not replace `components/ui/Modal.tsx`. V2 is a strangler: the old
-// primitive stays until every surface that uses it has migrated, and the
-// migration happens per surface (V2-3a..h), not all at once. See
-// docs/CONSOLE-V2-PLAN.md §6.
+// The old `components/ui/Modal.tsx` was deleted in V2-4 (the cut): every
+// surface that used it was migrated to this layer first, so this is the one
+// dialog primitive the console has (docs/CONSOLE-V2-PLAN.md §6).
 //
 // The old Modal's API is deliberately NOT mirrored. The point of the migration
 // is that surfaces stop hand-rolling dialogs; a drop-in clone would let the
@@ -136,11 +135,11 @@ const dialogSizes = {
  * that `isTopmostModal` names, so nothing below the top is taken along.
  *
  * `data-state` is what makes the query honest about WHICH panels it counts:
- * every Radix content writes it, and the console's hand-rolled `role="dialog"`
- * panels (the legacy `Modal`, the nav drawer, the feedback dialogs) do not, so
- * none of them can be mistaken for a layer above a V2 modal. A docked companion
- * panel IS counted, which is the answer Radix gives too — it is a real layer,
- * it just lives in the layout instead of a portal.
+ * every Radix content writes it, and a hand-rolled `role="dialog"` panel — which
+ * the primitive-discipline gate forbids anyway — does not, so none of them can
+ * be mistaken for a layer above a V2 modal. A docked companion panel IS counted,
+ * which is the answer Radix gives too — it is a real layer, it just lives in the
+ * layout instead of a portal.
  */
 function isTopmostModal(node: HTMLElement | null): boolean {
   if (!node) return true;

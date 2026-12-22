@@ -100,7 +100,7 @@ export type ApprovalTone = "good" | "bad" | "warn" | "neutral";
 export type ApprovalHistoryFilter = "all" | "granted" | "denied" | "timeout";
 
 /** How often the queue re-reads itself, under the live event refetch. */
-export const APPROVALS_POLL_MS = 15_000;
+const APPROVALS_POLL_MS = 15_000;
 
 /**
  * The one-line summary of a waiting request.

@@ -2,13 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, Bot } from "lucide-react";
 import { getJSON } from "@/app/api";
 import { useEvents } from "@/app/events";
-import { Page } from "@/components/ui/page";
-import { Button } from "@/components/ui/button";
-import { SkeletonList } from "@/components/ui/skeleton";
-import { EmptyState } from "@/components/ui/empty";
+import { Page, EmptyState, LoadingState } from "@/components/ui/v2/page";
+import { Button } from "@/components/ui/v2/button";
 import { ErrorText } from "@/components/JsonView";
 import { AgentDetail } from "@/features/agents/components/AgentDetail";
-import type { AgentProfile } from "@/features/agents/components/Roster";
+import type { AgentProfile } from "@/lib/agentshared";
 import {
   buildFleet,
   type ApiProfile,
@@ -95,7 +93,7 @@ export function AgentPage({ slug, onNavigate }: { slug: string; onNavigate: (vie
     return (
       <div className="space-y-3">
         {back}
-        <SkeletonList count={5} lines={2} />
+        <LoadingState label="Agent" />
       </div>
     );
   }
@@ -116,7 +114,7 @@ export function AgentPage({ slug, onNavigate }: { slug: string; onNavigate: (vie
         <EmptyState
           icon={Bot}
           title={`No agent "${slug}"`}
-          hint="This agent may have been removed or never existed. Open one from the Fleet."
+          description="This agent may have been removed or never existed. Open one from the Fleet."
         />
       </div>
     );

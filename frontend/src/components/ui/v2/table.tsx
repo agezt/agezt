@@ -52,12 +52,20 @@ export function Table({
   className?: string;
 }) {
   return (
-    <table
-      className={cn("w-full table-fixed border-collapse text-left text-sm", className)}
-    >
-      <caption className="sr-only">{caption}</caption>
-      {children}
-    </table>
+    // The table scrolls inside its own frame when the viewport is narrower
+    // than the sum of its column widths. The frame is `relative` on purpose:
+    // a cell's `sr-only` label is `position: absolute`, and without a
+    // positioned ancestor it would escape the card's `overflow-hidden` clip and
+    // push the DOCUMENT wider than the viewport (the 390px mobile regression
+    // guard caught exactly that on Standing orders' Actions column).
+    <div className="relative min-w-0 overflow-x-auto">
+      <table
+        className={cn("w-full table-fixed border-collapse text-left text-sm", className)}
+      >
+        <caption className="sr-only">{caption}</caption>
+        {children}
+      </table>
+    </div>
   );
 }
 

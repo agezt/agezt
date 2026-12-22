@@ -23,7 +23,7 @@ import {
   agentRemovalPlanFromImpact,
   agentRemovalRiskLabel,
 } from "@/lib/agentdetaillifecycle";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 
 const withUI = (node: ReactNode) => <UIProvider>{node}</UIProvider>;
 

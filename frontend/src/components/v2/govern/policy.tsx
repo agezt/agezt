@@ -50,7 +50,7 @@ import { postAction } from "@/app/api";
 import { useCursorPager } from "@/app/cursor-pager";
 import { pct } from "@/app/format";
 import { clip, fmtWhen } from "@/app/utils";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { Page, EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/v2/controls";

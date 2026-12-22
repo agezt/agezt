@@ -40,7 +40,7 @@ export type TimelineItem = { kind: "text"; text: string } | { kind: "tool"; call
 
 // One context.compacted event folded into the turn (M925): the agent loop
 // trimmed its own context to fit the budget by eliding old tool outputs.
-export interface TurnCompaction {
+interface TurnCompaction {
   elided: number; // how many tool outputs were stubbed out
   reclaimedChars: number;
   beforeChars: number;
@@ -292,7 +292,7 @@ export function turnText(t: ChatTurn): string {
 // CHARS_PER_TOKEN mirrors the loop's own budgeting heuristic
 // (agent.AutoContextBudgetChars): ~4 chars per token. Used only to estimate
 // token counts from the char-based role split; real totals come from Usage.
-export const CHARS_PER_TOKEN = 4;
+const CHARS_PER_TOKEN = 4;
 
 // contextTokensUsed is the best available measure of the context the model last
 // saw: the provider-reported prompt tokens when present (real), else a chars/4

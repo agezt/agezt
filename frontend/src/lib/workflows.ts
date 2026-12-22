@@ -52,7 +52,7 @@ export type WfSettings = {
 };
 
 // WfEdge is a workflow edge as the canvas reads it.
-export type WfEdge = {
+type WfEdge = {
   from: WorkflowDraftResponseWorkflowEdgesItem["from"];
   to: WorkflowDraftResponseWorkflowEdgesItem["to"];
   port?: WorkflowDraftResponseWorkflowEdgesItem["port"];

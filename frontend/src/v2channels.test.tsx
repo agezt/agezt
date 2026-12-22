@@ -32,9 +32,9 @@
 //   - the delivery log: the 50-row page size, loading / empty / filtered-empty
 //     states, rows with 2xx/other badges and time, Load 50 more, end marker
 //     and the more-error alert;
-//   - the wiring: `App.tsx` renders ChannelsV2 under `?v2=1`, the legacy page
-//     opens the same dialog and reads the same rules, the barrel and the view
-//     types now point at `lib/channels.ts`, and the ds.v2 ledger entry is gone.
+//   - the wiring: `App.tsx` renders ChannelsV2, it opens the one dialog and
+//     reads the same rules, the barrel and the view types now point at
+//     `lib/channels.ts`, and the ds.v2 ledger entry is gone.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { existsSync, readFileSync } from "node:fs";
@@ -60,7 +60,7 @@ vi.mock("@/app/api", () => ({
   postJSON: (...a: unknown[]) => postJSON(...a),
 }));
 
-vi.mock("@/components/ui/feedback", () => ({
+vi.mock("@/components/feedback", () => ({
   useUI: () => ({
     toast: (...a: unknown[]) => toast(...a),
     confirm: (...a: unknown[]) => confirm(...a),
@@ -1335,18 +1335,16 @@ describe("ChannelsV2 — the delivery log", () => {
 // ───────────────────────────── the wiring and the one copy of the rules ─────────────────────────────
 
 describe("ChannelsV2 — the wiring and the one copy of the rules", () => {
-  it("wires ChannelsV2 into the App's V2 dispatch beside the legacy shell's own", () => {
+  it("wires ChannelsV2 into the App's dispatch", () => {
     const app = readFileSync("src/App.tsx", "utf8");
     expect(app).toContain('import("@/components/v2/connect/channels")');
     expect(app).toMatch(
       /import\("@\/components\/v2\/connect\/channels"\)\.then\(\(m\) => \(\{ default: m\.ChannelsV2 \}\)\)/,
     );
-    expect(app).toMatch(/v2 && active === "channels" \? \(\s*<ChannelsV2 \/>\s*\) :/);
-    expect(app).toMatch(/v2 && active === "chains" \? \(\s*<ChainsV2 \/>\s*\) :/);
-    expect(app).toContain("v2ConnectView ?");
+    expect(app).toMatch(/active === "channels" \? \(\s*<ChannelsV2 \/>\s*\) :/);
+    expect(app).toMatch(/active === "chains" \? \(\s*<ChainsV2 \/>\s*\) :/);
+    expect(app).toContain("connectView ?");
 
-    const nav = readFileSync("src/nav.tsx", "utf8");
-    expect(nav).toContain('import("@/features/channels/components/Channels")');
   });
 
   it("keeps the rules and view types in lib/channels.ts, free of features and components", () => {
@@ -1438,10 +1436,9 @@ describe("ChannelsV2 — the wiring and the one copy of the rules", () => {
     expect(surface).toContain("useWebhookLogPager(CHANNELS_DELIVERY_PAGE)");
   });
 
-  it("writes the connect dialog once and both shells open it", () => {
+  it("writes the connect dialog once and the surface opens it", () => {
     const dialogs = readFileSync("src/components/v2/connect/channels-dialogs.tsx", "utf8");
     const surface = readFileSync("src/components/v2/connect/channels.tsx", "utf8");
-    const page = readFileSync("src/features/channels/components/page.tsx", "utf8");
 
     expect(dialogs).toContain("export function ChannelConnectDialog");
     expect(dialogs).toContain('from "@/components/ui/v2/dialog"');
@@ -1453,40 +1450,10 @@ describe("ChannelsV2 — the wiring and the one copy of the rules", () => {
     expect(dialogs).toContain("OAUTH_POLL_MS = 2000");
 
     expect(surface).toContain("ChannelConnectDialog");
-    expect(page).toContain('from "@/components/v2/connect/channels-dialogs"');
-    expect(page).toContain("ChannelConnectDialog");
-    expect(page).toContain('from "@/lib/channels"');
-    expect(page).toContain("channelAccounts(row)");
-    expect(page).toContain("channelGridOrder(rows || [])");
-    expect(page).toContain("channelCensus(rows)");
-    expect(page).toContain("channelRemoveConfirm(row.display, label)");
-    expect(page).toContain("channelRemovePayload(row.kind, label)");
-    expect(page).toContain("channelTestPayload(row.kind, label, testTo)");
-    expect(page).toContain("channelTestSentToast(row.display, label)");
-    expect(page).toContain("channelTestFailedToast(row.display, (e as Error).message)");
-    expect(page).toContain("channelNewAccount(row)");
-    expect(page).toContain("channelDeliveryRow(r)");
-    expect(page).toContain("const { toast, confirm } = useUI();");
-    // The hand-rolled modal, the inline form and the local rule copies are gone.
-    expect(page).not.toContain("role=\"dialog\"");
-    expect(page).not.toContain("ChannelModal");
-    expect(page).not.toContain("ConnectForm");
-    expect(page).not.toContain("function accountsOf");
-    expect(page).not.toContain("export const POPULAR_CHANNELS");
-    expect(page).not.toContain("/api/channel/oauth/start");
-    expect(page).not.toContain("/api/whatsappgw/status");
-    expect(page).not.toContain("/api/whatsappgw/qr");
-    expect(page).not.toContain("/^[a-z0-9][a-z0-9_-]{0,31}$/");
-    expect(page).not.toContain("from \"./types\"");
+
   });
 
-  it("points the barrel and the view-type ratchets at lib/channels.ts and deletes types.ts", () => {
-    const barrel = readFileSync("src/features/channels/components/Channels.tsx", "utf8");
-    expect(barrel).toContain('export { Channels } from "./page"');
-    expect(barrel).toContain('export { POPULAR_CHANNELS } from "@/lib/channels"');
-    expect(barrel).toContain('} from "@/lib/channels"');
-    expect(barrel).not.toContain("ConnectForm");
-    expect(barrel).not.toContain("./types");
+  it("points the view-type ratchets at lib/channels.ts and deletes types.ts", () => {
     expect(existsSync("src/features/channels/components/types.ts")).toBe(false);
 
     const payload = readFileSync("src/app/api/payloadtypes.ratchet.test.ts", "utf8");

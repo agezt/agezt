@@ -63,7 +63,7 @@ import { Field } from "@/components/ui/v2/field";
 import { DetailRow } from "@/components/ui/v2/rows";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/v2/select";
 import { ViewTabPanel, ViewTabs, type TabItem } from "@/components/ui/v2/tabs";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { agentScope, type AgentConfigOverrideSummary, type MemoryRecord, type SkillLite } from "@/lib/agentdetail";
 import { agentRetryPolicyDetail } from "@/lib/agentdetaillifecycle";
 import { editableAgentProfile } from "@/lib/agentdetailshared";

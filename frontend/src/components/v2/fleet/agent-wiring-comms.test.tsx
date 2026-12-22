@@ -19,7 +19,7 @@ vi.mock("@/app/api", () => ({
 }));
 vi.mock("@/lib/incidentnav", () => ({ openIncident: (...a: unknown[]) => mocked.openIncident(...a) }));
 
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 import { WiringComms } from "@/components/v2/fleet/agent-wiring-comms";
 import { type AgentEscalation } from "@/lib/agentdetail";
 import { type BoardMessage } from "@/lib/agentdetailshared";

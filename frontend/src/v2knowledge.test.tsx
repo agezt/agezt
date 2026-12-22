@@ -14,9 +14,8 @@
 //
 //   - the three V2 surfaces: what they read, what they draw, what they POST,
 //     and every state a failed or empty read lands on;
-//   - the wiring: `App.tsx` renders them under `?v2=1`, the legacy shell still
-//     imports the legacy pages, and each legacy page reads `lib/knowledge.ts`
-//     instead of carrying its own copy of the types.
+//   - the wiring: `App.tsx` renders them, and each surface reads
+//     `lib/knowledge.ts` instead of carrying its own copy of the types.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { existsSync, readFileSync } from "node:fs";
@@ -33,7 +32,7 @@ vi.mock("@/app/api", () => ({
   postJSON: (...a: unknown[]) => postJSON(...a),
 }));
 
-vi.mock("@/components/ui/feedback", () => ({
+vi.mock("@/components/feedback", () => ({
   useUI: () => ({ toast: (...a: unknown[]) => toast(...a), confirm: vi.fn() }),
 }));
 
@@ -897,18 +896,6 @@ describe("ReflectV2 — what the daemon has been telling itself", () => {
 // ── one copy of the rules, one copy of the views ────────────────────────────
 
 describe("the Thinking Partners share one copy of the rules", () => {
-  it("has the legacy pages read lib/knowledge.ts instead of carrying their own types", () => {
-    for (const file of ["Research", "Analyst", "Reflect"]) {
-      const path = `src/features/knowledge/components/${file}.tsx`;
-      expect(existsSync(path), `${path} still exists for the legacy shell`).toBe(true);
-      const src = readFileSync(path, "utf8");
-      expect(src, `${file} reads the shared lib`).toContain('from "@/lib/knowledge"');
-      expect(src, `${file} declares no journal/memory/answer view of its own`).not.toMatch(
-        /interface (JournalEvent|MemoryEvent|ResearchResult)/,
-      );
-    }
-  });
-
   it("has every V2 surface read lib/knowledge.ts and never a feature", () => {
     for (const file of ["research", "analyst", "reflect"]) {
       const src = readFileSync(`src/components/v2/knowledge/${file}.tsx`, "utf8");
@@ -918,20 +905,16 @@ describe("the Thinking Partners share one copy of the rules", () => {
     }
   });
 
-  it("wires the three V2 surfaces into the App's V2 dispatch, beside the legacy shell's own", () => {
+  it("wires the three V2 surfaces into the App's dispatch", () => {
     const app = readFileSync("src/App.tsx", "utf8");
     expect(app).toContain('import("@/components/v2/knowledge/research")');
     expect(app).toContain('import("@/components/v2/knowledge/analyst")');
     expect(app).toContain('import("@/components/v2/knowledge/reflect")');
     expect(app).toMatch(
-      /v2 && active === "research" \? \(\s*<ResearchV2 \/>\s*\) : v2 && active === "analyst" \? \(\s*<AnalystV2 \/>\s*\) : v2 && active === "reflect" \? \(\s*<ReflectV2 \/>\s*\) : null;/,
+      /active === "research" \? \(\s*<ResearchV2 \/>\s*\) : active === "analyst" \? \(\s*<AnalystV2 \/>\s*\) : active === "reflect" \? \(\s*<ReflectV2 \/>\s*\) : null;/,
     );
-    expect(app).toContain("v2KnowledgeView ?");
-    expect(app).toMatch(/v2KnowledgeView \? \(\s*v2KnowledgeView\s*\) : \(/);
+    expect(app).toContain("knowledgeView ?");
+    expect(app).toMatch(/knowledgeView \? \(\s*knowledgeView\s*\) : \(/);
 
-    const nav = readFileSync("src/nav.tsx", "utf8");
-    expect(nav).toContain('import("@/features/knowledge/components/Research")');
-    expect(nav).toContain('import("@/features/knowledge/components/Analyst")');
-    expect(nav).toContain('import("@/features/knowledge/components/Reflect")');
   });
 });

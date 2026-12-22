@@ -1,10 +1,10 @@
 import { type ReactNode } from "react";
-import { Advanced } from "@/components/ui/disclosure";
+import { Advanced } from "@/components/ui/v2/disclosure";
 import {
   AgentDetailShellV2,
   type AgentDetailPanelContext,
 } from "@/components/v2/fleet/agent-detail";
-import { type AgentProfile } from "@/features/agents/components/Roster";
+import { type AgentProfile } from "@/lib/agentshared";
 import { type RunLite } from "@/lib/agentdetail";
 import { EMPTY_BOARD_MESSAGES } from "@/lib/agentdetailshared";
 import { type ApiOrder, type ApiSchedule, type FleetState, type FleetTrigger } from "@/lib/fleet";

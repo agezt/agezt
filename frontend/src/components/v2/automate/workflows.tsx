@@ -56,7 +56,7 @@ import * as React from "react";
 import { Network, Pencil, Plus, Power, PowerOff, RefreshCw, Trash2 } from "lucide-react";
 import { getJSON, postAction } from "@/app/api";
 import { fmtWhen } from "@/app/utils";
-import { useUI, type ConfirmOptions } from "@/components/ui/feedback";
+import { useUI, type ConfirmOptions } from "@/components/feedback";
 import { Page, EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
 import { Badge, Button, type BadgeTone } from "@/components/ui/v2/button";
 import { FilterChips } from "@/components/ui/v2/filter-chips";

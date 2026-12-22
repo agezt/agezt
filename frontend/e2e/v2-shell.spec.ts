@@ -1,18 +1,17 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 shell — the redesigned frame, behind the `?v2=1` flag.
+// The V2 shell — the console's frame (V2-4 deleted the old shell and its flag).
 //
 // WHY THIS SPEC EXISTS
 //
-// The V2 shell is a SECOND shell. A second shell is only safe if it is
-// navigable in exactly the same way as the first one: the same navigation
-// landmark, the same section and row buttons, the same tab strip, the same
-// view addresses, the same deep links. If the V2 shell renders a prettier
-// frame that cannot be driven the way the console is driven, it is not a
-// redesign — it is a different application.
+// The shell is only safe if it is navigable: the same navigation landmark, the
+// same section and row buttons, the same tab strip, the same view addresses,
+// the same deep links. If the shell renders a prettier frame that cannot be
+// driven the way the console is driven, it is not a redesign — it is a
+// different application.
 //
-// So this spec drives the V2 shell through the SAME selectors the other
-// specs use, and checks the three things that make it the same console:
+// So this spec drives the shell through the SAME selectors the other specs use,
+// and checks the three things that make it the console:
 //
 //   1. the navigation landmark holds the section buttons and the row buttons,
 //      in that order, with the same accessible names;
@@ -20,7 +19,7 @@ import { test, expect, type Page } from "@playwright/test";
 //      with `data-view-root`;
 //   3. the command palette is a real dialog that answers ⌘K.
 //
-// It is deliberately SHORT: the exhaustive 36-view walk already exists in
+// It is deliberately SHORT: the exhaustive 37-view walk already exists in
 // nav-audit.spec.ts, and this spec is about the shell, not about the views.
 //
 // Run with `scripts/nav-audit.ps1` (boots a keyless demo daemon on :18799) or
@@ -31,17 +30,16 @@ const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
 const GROUP_LABELS = ["Talk", "Observe", "Automate", "Govern", "Agents", "Knowledge", "Connect", "Admin"];
 
-/** The V2 URL: the same console, with the shell flag on. */
-function v2Url(hash = "#/runs"): string {
+/** The console URL: the view's address, as an operator would bookmark it. */
+function consoleUrl(hash = "#/runs"): string {
   const base = new globalThis.URL(WEBUI_URL!);
-  base.searchParams.set("v2", "1");
   base.hash = hash;
   return base.toString();
 }
 
-async function openV2(page: Page, hash = "#/runs") {
+async function openConsole(page: Page, hash = "#/runs") {
   await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(v2Url(hash), { waitUntil: "domcontentloaded" });
+  await page.goto(consoleUrl(hash), { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
 }
 
@@ -50,7 +48,7 @@ test.describe("Agezt Web UI — the V2 shell", () => {
 
   test("has one navigation landmark holding the sections and the rows", async ({ page }) => {
     expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
-    await openV2(page);
+    await openConsole(page);
 
     const nav = page.getByRole("navigation");
     // Exactly ONE landmark: the specs read the nav without `.first()`, so a
@@ -69,7 +67,7 @@ test.describe("Agezt Web UI — the V2 shell", () => {
   });
 
   test("navigates between sections and rows", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
     const nav = page.getByRole("navigation");
 
     await nav.getByRole("button", { name: "Observe", exact: true }).first().click();
@@ -80,7 +78,7 @@ test.describe("Agezt Web UI — the V2 shell", () => {
   });
 
   test("keeps the deep link, the view marker and the tab strip", async ({ page }) => {
-    await openV2(page, "#/runs");
+    await openConsole(page, "#/runs");
     const root = page.locator("[data-view-root]");
     await expect(root).toHaveAttribute("data-view", "runs");
     await expect(root).not.toHaveText("");
@@ -94,7 +92,7 @@ test.describe("Agezt Web UI — the V2 shell", () => {
   });
 
   test("answers ⌘K with a real dialog", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
     await page.keyboard.press("ControlOrMeta+k");
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();

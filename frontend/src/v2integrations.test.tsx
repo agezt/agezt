@@ -30,10 +30,9 @@
 //     combobox / default-brain checkbox, the exact payloads and toasts, the
 //     custom provider card with its validation, family toggle, payloads and
 //     reset), and its error state;
-//   - the wiring: `App.tsx` renders all three under `?v2=1`, the legacy pages
-//     read the same rules and the MCP legacy page opens the one dialog, the
-//     barrel and the ratchets point at the lib files, `types.ts` is gone and
-//     the ds.v2 ledger entry is paid.
+//   - the wiring: `App.tsx` renders all three, the MCP row opens the one
+//     dialog, the barrel and the ratchets point at the lib files, `types.ts` is
+//     gone and the ds.v2 ledger entry is paid.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { existsSync, readFileSync } from "node:fs";
@@ -52,7 +51,7 @@ vi.mock("@/app/api", () => ({
   postAction: (...a: unknown[]) => postAction(...a),
 }));
 
-vi.mock("@/components/ui/feedback", () => ({
+vi.mock("@/components/feedback", () => ({
   useUI: () => ({
     toast: (...a: unknown[]) => toast(...a),
     confirm: (...a: unknown[]) => confirm(...a),
@@ -1257,10 +1256,10 @@ describe("V2-3g-4 — the wiring and the one copy of the rules", () => {
     expect(app).toMatch(
       /import\("@\/components\/v2\/connect\/connections"\)\.then\(\(m\) => \(\{\s*default: m\.ConnectionsV2,?\s*\}\)\)/,
     );
-    expect(app).toMatch(/v2 && active === "mcp" \? \(\s*<McpV2 \/>\s*\) :/);
-    expect(app).toMatch(/v2 && active === "acp" \? \(\s*<AcpV2 \/>\s*\) :/);
-    expect(app).toMatch(/v2 && active === "connections" \? \(\s*<ConnectionsV2 \/>\s*\) :/);
-    expect(app).toContain("v2ConnectView ?");
+    expect(app).toMatch(/active === "mcp" \? \(\s*<McpV2 \/>\s*\) :/);
+    expect(app).toMatch(/active === "acp" \? \(\s*<AcpV2 \/>\s*\) :/);
+    expect(app).toMatch(/active === "connections" \? \(\s*<ConnectionsV2 \/>\s*\) :/);
+    expect(app).toContain("connectView ?");
   });
 
   it("keeps the rules and view types in lib/{mcp,acp,connections}.ts, free of features and components", () => {
@@ -1328,10 +1327,9 @@ describe("V2-3g-4 — the wiring and the one copy of the rules", () => {
     expect(surfaces[0]).toContain("mcpCensus(servers)");
   });
 
-  it("writes the MCP register dialog once and both shells open it", () => {
+  it("writes the MCP register dialog once and the surface opens it", () => {
     const dialogs = readFileSync("src/components/v2/connect/mcp-dialogs.tsx", "utf8");
     const surface = readFileSync("src/components/v2/connect/mcp.tsx", "utf8");
-    const page = readFileSync("src/features/mcp/components/page.tsx", "utf8");
 
     expect(dialogs).toContain("export function McpRegisterDialog");
     expect(dialogs).toContain('from "@/components/ui/v2/dialog"');
@@ -1340,22 +1338,10 @@ describe("V2-3g-4 — the wiring and the one copy of the rules", () => {
     expect(surface).toContain("McpRegisterDialog");
     expect(surface).toContain("mcpCatalogPrefill");
 
-    expect(page).toContain('from "@/components/v2/connect/mcp-dialogs"');
-    expect(page).toContain("McpRegisterDialog");
-    expect(page).toContain('from "@/lib/mcp"');
-    expect(page).not.toContain("NewServerForm");
-    expect(page).not.toContain("McpModal");
-    expect(page).not.toContain('role="dialog"');
-    expect(page).not.toContain('from "./types"');
-    expect(page).toContain("mcpCreatedToast(name)");
+
   });
 
-  it("points the barrel and the ratchets at lib/mcp.ts and deletes types.ts", () => {
-    const barrel = readFileSync("src/features/mcp/components/Mcp.tsx", "utf8");
-    expect(barrel).toContain('export { Mcp } from "./page"');
-    expect(barrel).toContain("} from \"@/lib/mcp\"");
-    expect(barrel).not.toContain("NewServerForm");
-    expect(barrel).not.toContain("./types");
+  it("points the ratchets at lib/mcp.ts and deletes types.ts", () => {
     expect(existsSync("src/features/mcp/components/types.ts")).toBe(false);
 
     const payload = readFileSync("src/app/api/payloadtypes.ratchet.test.ts", "utf8");
@@ -1363,18 +1349,6 @@ describe("V2-3g-4 — the wiring and the one copy of the rules", () => {
       "// @own lib/mcp.ts:CatalogEntry | the browser's MCP preset catalogue, not the daemon's server registry",
     );
     expect(payload).not.toContain("@own features/mcp/components/types.ts");
-  });
-
-  it("reads the shared copy in the legacy ACP and Connections pages too", () => {
-    const acp = readFileSync("src/features/agents/components/ACPAgents.tsx", "utf8");
-    expect(acp).toContain('from "@/lib/acp"');
-    expect(acp).toContain("acpHostSummary(inv)");
-    expect(acp).toContain("acpCopiedToast(what)");
-    const conn = readFileSync("src/features/connections/components/page.tsx", "utf8");
-    expect(conn).toContain('from "@/lib/connections"');
-    expect(conn).toContain("connectionSections({ providers, channels, servers, nodes })");
-    expect(conn).toContain("connectionAttachPayload(p, f.env, f.key)");
-    expect(conn).toContain("connectionStripCounts(cat, ch, mcp, nodeRes)");
   });
 
   it("covers components/v2/connect/ in the ds.v2 MIGRATED list and pays the MCP ledger entry", () => {

@@ -53,7 +53,7 @@ test.describe("API key pages — shared primitives smoke test", () => {
     // --- Models & Keys (Connect › Providers & Models › Models & Keys) ----
     await openView("Connect", "Models & Keys", "Providers & Models");
     await expect(
-      page.getByRole("heading", { level: 2, name: /Models & Keys/i }),
+      page.getByRole("heading", { level: 1, name: /Models & Keys/i }),
     ).toBeVisible({ timeout: 30_000 });
     // ChatGPTSignInCard renders the "Sign in with ChatGPT" CTA — proves the
     // shared OAuth card mounts rather than the old bespoke inline flow.
@@ -62,19 +62,21 @@ test.describe("API key pages — shared primitives smoke test", () => {
     // --- Connections (Connect › Integrations › Connections) --------------
     await openView("Connect", "Connections", "Integrations");
     await expect(
-      page.getByRole("heading", { level: 2, name: /Connections/i }),
+      page.getByRole("heading", { level: 1, name: /Connections/i }),
     ).toBeVisible({ timeout: 30_000 });
 
     // --- Channels (Connect › Channels, direct row) -----------------------
     await openView("Connect", "Channels");
     await expect(
-      page.getByRole("heading", { level: 2, name: /Channels/i }),
+      page.getByRole("heading", { level: 1, name: /Channels/i }),
     ).toBeVisible({ timeout: 30_000 });
 
-    // --- Voice (Talk › Voice, direct row — STT/TTS key uses ApiKeyField) -
-    await openView("Talk", "Voice");
+    // --- Voice (`#voice` — a mode of Chat, STT/TTS key uses ApiKeyField) -
+    await page.evaluate(() => {
+      location.hash = "#/voice";
+    });
     await expect(
-      page.getByRole("heading", { level: 2, name: /Voice/i }),
+      page.getByRole("heading", { level: 1, name: /Voice/i }),
     ).toBeVisible({ timeout: 30_000 });
     // Open the hearing setup to surface the ApiKeyField under VoiceSetup.
     const hearing = page.getByRole("button", { name: /Set up hearing/i });
@@ -92,7 +94,7 @@ test.describe("API key pages — shared primitives smoke test", () => {
     //     the provider step rather than being embedded in the wizard) ----
     await openView("Admin", "Setup");
     await expect(
-      page.getByRole("heading", { level: 2, name: /Setup/i }),
+      page.getByRole("heading", { level: 1, name: /Setup/i }),
     ).toBeVisible({ timeout: 30_000 });
 
     expect(errors, `console errors:\n${errors.join("\n")}`).toEqual([]);

@@ -1,17 +1,17 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 Roster row, the form it opens, the two confirmations it shares with the
-// legacy page, and the rules underneath them.
+// The V2 Roster row, the form it opens, its two confirmations, and the rules
+// underneath them.
 //
 // WHY THIS SPEC EXISTS
 //
 // V2-3e-6a turns "which identities do I have, and what is each one bound to?"
 // into ONE table with the buckets as its filter row. V2-3e-6b gives that row the
 // one thing it could not do — create and edit an identity — through a single
-// Radix form both shells open. Five things have to hold in a real browser, in a
+// Radix form. Five things have to hold in a real browser, in a
 // real page — not in jsdom:
 //
-//   1. THE ROW MOUNTS under the V2 flag, and a row opens its OWN configuration
+//   1. THE ROW MOUNTS, and a row opens its OWN configuration
 //      and its soul.
 //   2. A CATALOGUE READ THAT FAILED IS NAMED. The legacy page answered a failed
 //      `/api/board`, `/api/skills` or `/api/schedules` with an empty list, so a
@@ -19,10 +19,9 @@ import { test, expect, type Page } from "@playwright/test";
 //      — indistinguishable from a roster that has none. The numbers it fed stay
 //      on screen and the failure is said out loud.
 //   3. A FAILED ROSTER READ IS AN ERROR, not an empty roster.
-//   4. THE TWO CONFIRMATIONS ARE ONE IMPLEMENTATION. The legacy page opens the
-//      same Radix dialogs the V2 row does, so Escape, the focus trap and the
-//      scroll lock are the same in both shells — a hand-rolled `role="dialog"`
-//      panel in the page flow owned none of that.
+//   4. THE TWO CONFIRMATIONS ARE ONE IMPLEMENTATION. Both are Radix dialogs,
+//      so Escape, the focus trap and the scroll lock are the library's — a
+//      hand-rolled `role="dialog"` panel in the page flow owns none of that.
 //   5. THE FORM WRITES WHAT THE OPERATOR AGREED TO. The task contract is on
 //      screen before the write, the slug is never editable, a fold the operator
 //      did not open is not in the DOM, Escape abandons the draft without
@@ -45,16 +44,8 @@ import { test, expect, type Page } from "@playwright/test";
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
-/** The V2 URL: the same console, with the shell flag on. */
-function v2Url(hash = "#/roster"): string {
-  const base = new globalThis.URL(WEBUI_URL!);
-  base.searchParams.set("v2", "1");
-  base.hash = hash;
-  return base.toString();
-}
-
-/** The legacy URL: the console as it is today. */
-function legacyUrl(hash = "#/roster"): string {
+/** The console URL: the view's address, as an operator would bookmark it. */
+function consoleUrl(hash = "#/roster"): string {
   const base = new globalThis.URL(WEBUI_URL!);
   base.hash = hash;
   return base.toString();
@@ -177,19 +168,12 @@ async function seed(page: Page): Promise<void> {
   );
 }
 
-async function openV2(page: Page) {
+async function openConsole(page: Page) {
   await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(v2Url(), { waitUntil: "domcontentloaded" });
+  await page.goto(consoleUrl(), { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
   // The row is lazy: the wrapper exists before the view does.
   await expect(page.getByRole("heading", { name: "Roster", level: 1 })).toBeVisible();
-}
-
-async function openLegacy(page: Page) {
-  await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(legacyUrl(), { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
-  await expect(page.getByRole("button", { name: "Remove researcher" })).toBeVisible();
 }
 
 test.beforeEach(() => {
@@ -201,7 +185,7 @@ test.describe("Agezt Web UI — the V2 Roster row", () => {
 
   test("mounts the row with its buckets, its table and an identity's own details", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "roster");
 
@@ -248,7 +232,7 @@ test.describe("Agezt Web UI — the V2 Roster row", () => {
       (route) =>
         route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "board unavailable" }) }),
     );
-    await openV2(page);
+    await openConsole(page);
 
     // Exactly ONE report — a page that blanked everything would be reporting a
     // failure the other reads did not have.
@@ -269,7 +253,7 @@ test.describe("Agezt Web UI — the V2 Roster row", () => {
       (route) =>
         route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "agents endpoint down" }) }),
     );
-    await openV2(page);
+    await openConsole(page);
 
     await expect(page.getByText("The roster could not be read")).toBeVisible();
     await expect(page.getByText(/agents endpoint down/)).toBeVisible();
@@ -279,7 +263,7 @@ test.describe("Agezt Web UI — the V2 Roster row", () => {
 
   test("filters the table by a bucket, and the chip's count is the number of rows it shows", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     const chips = page.getByRole("group", { name: "Filter the roster" });
     const table = page.getByRole("table", { name: TABLE });
@@ -293,7 +277,7 @@ test.describe("Agezt Web UI — the V2 Roster row", () => {
 
   test("retires an identity with the reason the operator typed, drawing only the groups it has", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: "Retire researcher" }).click();
     const dialog = page.getByRole("dialog");
@@ -316,7 +300,7 @@ test.describe("Agezt Web UI — the V2 Roster row", () => {
 
   test("removes an identity with the cascade the dialog built", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: "Remove researcher" }).click();
     const dialog = page.getByRole("dialog");
@@ -349,54 +333,11 @@ test.describe("Agezt Web UI — the V2 Roster row", () => {
   test("reads the real daemon's own answers, with no route in the way", async ({ page }) => {
     // Nothing is routed here: whatever this daemon knows about, the row says it
     // in the daemon's own words rather than drawing an empty roster.
-    await openV2(page);
+    await openConsole(page);
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
     await expect(page.getByText("The roster is incomplete")).toHaveCount(0);
     await expect(page.getByText("The roster could not be read")).toHaveCount(0);
     await expect(page.getByRole("table", { name: TABLE })).toBeVisible();
-  });
-});
-
-test.describe("Agezt Web UI — the legacy console opens the same dialogs", () => {
-  test.setTimeout(5 * 60_000);
-
-  test("the legacy roster's removal confirmation is the shared Radix dialog", async ({ page }) => {
-    await seed(page);
-    await openLegacy(page);
-
-    await page.getByRole("button", { name: "Remove researcher" }).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    // The words are the shared implementation's, not a second copy's.
-    await expect(dialog.getByText("remove with retained resources")).toBeVisible();
-    await expect(dialog.getByRole("checkbox", { name: "Standing orders" })).toBeVisible();
-
-    // And it behaves like a dialog: Escape closes it and the page is usable again.
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Remove researcher" })).toBeVisible();
-    expect(posted).toEqual([]);
-  });
-
-  test("the legacy roster's create form is the shared Radix dialog", async ({ page }) => {
-    await seed(page);
-    await openLegacy(page);
-
-    await page.getByRole("button", { name: "New agent" }).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    // The same sentence the V2 row prints, from the same implementation — the
-    // legacy page no longer carries a form of its own.
-    await expect(dialog.locator('[aria-label="Task contract preview"]')).toContainText(
-      "persistent agent · stays alive after runs · no durable tasks",
-    );
-    await expect(dialog.getByRole("button", { name: "Create agent" })).toBeDisabled();
-
-    // Escape abandons the draft without writing, and the page is usable again.
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "New agent" })).toBeVisible();
-    expect(posted).toEqual([]);
   });
 });
 
@@ -405,7 +346,7 @@ test.describe("Agezt Web UI — the roster form", () => {
 
   test("creates an identity from the row, and closes when the write has answered", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: "New agent" }).click();
     const dialog = page.getByRole("dialog");
@@ -443,7 +384,7 @@ test.describe("Agezt Web UI — the roster form", () => {
 
   test("edits an identity through the same dialog, and never offers its slug", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: "Edit researcher" }).click();
     const dialog = page.getByRole("dialog");
@@ -468,7 +409,7 @@ test.describe("Agezt Web UI — the roster form", () => {
 
   test("closes on Escape without writing, and draws no fold the operator did not open", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: "New agent" }).click();
     const dialog = page.getByRole("dialog");
@@ -490,7 +431,7 @@ test.describe("Agezt Web UI — the roster form", () => {
     await seed(page);
     await page.route((url) => url.pathname === "/api/catalog", (route) => route.fulfill(json(CATALOG)));
     await page.route((url) => url.pathname === "/api/chains", (route) => route.fulfill(json(CHAINS)));
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: "New agent" }).click();
     const form = page.getByRole("dialog");

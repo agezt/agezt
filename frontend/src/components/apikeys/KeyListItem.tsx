@@ -8,8 +8,8 @@ import type {
 } from "@/app/api/types.generated";
 
 import { Check, Trash2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/v2/button";
+import { Button } from "@/components/ui/v2/button";
 
 export type KeyInfo = {
   label: ProviderKeyListResponseKeysItem["label"];
@@ -27,7 +27,7 @@ export function KeyListItem({ keyInfo, busy = false, onActivate, onRemove }: Key
   return (
     <li className="flex items-center gap-2 rounded-md border border-border/60 bg-panel/40 px-2 py-1 text-xs">
       {keyInfo.active ? (
-        <Badge variant="good">
+        <Badge tone="good">
           <Check className="size-2.5 mr-1" /> active
         </Badge>
       ) : (

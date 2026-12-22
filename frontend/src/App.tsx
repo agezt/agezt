@@ -1,24 +1,17 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
-import { Bot, X, RefreshCw } from "lucide-react";
+import { Bot } from "lucide-react";
 import { postAction, getJSON } from "@/app/api";
 import { useEvents } from "@/app/events";
 import { ingestCouncilEvent } from "@/lib/councilStore";
 import { ingestConductorEvent } from "@/lib/conductorStore";
 import { attentionAlertCount } from "@/lib/alerts";
 import { useGlobalActivity } from "@/lib/globalActivity";
-import { CommandPalette } from "@/components/CommandPalette";
 import { HelpDrawer } from "@/components/HelpDrawer";
-import { Inspector, InspectorClosedBar } from "@/components/Inspector";
-import { MiniChat } from "@/components/MiniChat";
-import { Vitals } from "@/components/Vitals";
-import { FleetNowBar } from "@/components/FleetNowBar";
-import { useUI } from "@/components/ui/feedback";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { useUI } from "@/components/feedback";
 import type { CommandItem } from "@/lib/commands";
 import { toggleTheme } from "@/lib/theme";
 import { toggleAdvanced } from "@/lib/advanced";
 import { useChat } from "@/lib/chatStore";
-import { focusRun } from "@/lib/runfocus";
 import { agentSlugFromHash, openAgent } from "@/lib/agentnav";
 import { incidentIdFromHash } from "@/lib/incidentnav";
 import { runIdFromHash, openRun } from "@/lib/runnav";
@@ -26,26 +19,19 @@ import { goToView } from "@/lib/nav";
 import { exportAppearance, parseAppearanceJSON, applyAppearanceBundle } from "@/lib/appearance";
 import { parseConfigBundle, fetchConfigBundle, applyConfigBundle } from "@/lib/configbackup";
 import { downloadText } from "@/app/export";
-import { ConsoleName } from "@/components/ConsoleName";
-import { anyCredentialed, type SetupCatalog } from "@/lib/setup";
-import { SectionNav, Header, ViewTabs } from "@/components/AppNav";
-// The V2 shell — the redesigned frame, behind the `?v2=1` flag. The old shell
-// below keeps serving by default; the flag is the only difference between
-// them (docs/CONSOLE-V2-PLAN.md §6).
-import { v2Enabled } from "@/lib/v2flag";
+import { anyCredentialed } from "@/lib/setup";
 import { AppShell } from "@/components/v2/shell";
 import { CommandPalette as CommandPaletteV2 } from "@/components/v2/command-palette";
 import { LoadingState } from "@/components/ui/v2/page";
 // The V2 Talk surface — the Chat page, the docked chat peek and Jarvis. Voice
-// is a MODE of Chat in V2 (docs/CONSOLE-V2-PLAN.md §4.2, C2), so `voice`
-// resolves to Chat rather than to a destination of its own.
+// is a MODE of Chat (docs/CONSOLE-V2-PLAN.md §4.2, C2), so `voice` resolves
+// to Chat rather than to a destination of its own.
 import { v2TalkMode, v2ViewFor } from "@/components/v2/talk/routing";
 import { useChatSession } from "@/features/chat/impl/useChatSession";
 
-// The Voice cockpit is a LAZY chunk: the nav loads it on demand today, and a
-// static import here would pull the whole voice feature (the session, the
-// catalogue, the chunker) into the initial bundle for every operator — a
-// regression the legacy console does not have.
+// The Voice cockpit is a LAZY chunk: a static import here would pull the whole
+// voice feature (the session, the catalogue, the chunker) into the initial
+// bundle for every operator.
 const Voice = lazy(() =>
   import("@/features/voice/components/Voice").then((m) => ({ default: m.Voice })),
 );
@@ -62,37 +48,38 @@ const JarvisV2 = lazy(() =>
 );
 // The V2 Observe surfaces (V2-3b): the Mission Control cockpit, the Live
 // Stream and the Timeline. They are lazy chunks for the same reason the Talk
-// surfaces are: the legacy console still serves the old ones, so these must
-// not sit in the initial bundle.
+// surfaces are: no view belongs in the initial bundle.
 const MonitorV2 = lazy(() =>
   import("@/components/v2/observe/monitor").then((m) => ({ default: m.MonitorV2 })),
 );
 const LiveStreamV2 = lazy(() =>
   import("@/components/v2/observe/live-stream").then((m) => ({ default: m.LiveStreamV2 })),
 );
+// The Timeline (V2-3b, O4/O5): the NARRATIVE beside the raw firehose. It is a
+// view of its own (`timeline`) and sits BESIDE the Live Stream, not instead of
+// it: the Live Stream stays the raw diagnostic.
+const TimelineV2 = lazy(() =>
+  import("@/components/v2/observe/timeline").then((m) => ({ default: m.TimelineV2 })),
+);
 // The V2 Runs row and the run's own page (V2-3b2). Two lazy chunks: the
-// table and the detail are separate surfaces with separate addresses, and
-// neither belongs in the initial bundle while the legacy console still
-// serves the old Runs view.
+// table and the detail are separate surfaces with separate addresses.
 const RunsV2 = lazy(() =>
   import("@/components/v2/observe/runs").then((m) => ({ default: m.RunsV2 })),
 );
 const RunDetailV2 = lazy(() =>
   import("@/components/v2/observe/run-detail").then((m) => ({ default: m.RunDetailV2 })),
 );
-// The V2 Schedules row (V2-3c-1): the trigger fleet as a TABLE. A lazy chunk,
-// for the same reason as the Runs row — the legacy console still serves the
-// old Schedules view.
+// The V2 Schedules row (V2-3c-1): the trigger fleet as a TABLE.
 const SchedulesV2 = lazy(() =>
   import("@/components/v2/automate/schedules").then((m) => ({ default: m.SchedulesV2 })),
 );
 // The V2 Standing orders row (V2-3c-3): the durable wake rules as a TABLE,
-// with the create/edit form the legacy console page also opens.
+// with the create/edit form the create flow opens.
 const StandingV2 = lazy(() =>
   import("@/components/v2/automate/standing").then((m) => ({ default: m.StandingV2 })),
 );
 // The V2 Autonomy row (V2-3c-4): the daemon's own diary as a TABLE, above the
-// pulse console — the one the legacy console page renders too.
+// pulse console.
 const AutonomyV2 = lazy(() =>
   import("@/components/v2/automate/autonomy").then((m) => ({ default: m.AutonomyV2 })),
 );
@@ -106,49 +93,39 @@ const WorkflowsV2 = lazy(() =>
   import("@/components/v2/automate/workflows").then((m) => ({ default: m.WorkflowsV2 })),
 );
 // The V2 Approvals row (V2-3d-1): the human-in-the-loop queue as a TABLE of
-// what is waiting plus one of what was already decided, with the decision
-// context the legacy cards never showed. A lazy chunk, for the same reason as
-// the Automate rows — the legacy console still serves its own Approvals page.
+// what is waiting plus one of what was already decided.
 const ApprovalsV2 = lazy(() =>
   import("@/components/v2/govern/approvals").then((m) => ({ default: m.ApprovalsV2 })),
 );
 // The V2 Policy row (V2-3d-2): the trust ladder as a posture sentence plus the
-// exceptions that break it, the hard-deny floor as a table that says why a rule
-// cannot be removed, and the decision log as a paged table whose rows open the
-// run they came from. A lazy chunk for the same reason as the rows above.
+// exceptions that break it, the hard-deny floor as a table, and the decision
+// log as a paged table whose rows open the run they came from.
 const PolicyV2 = lazy(() =>
   import("@/components/v2/govern/policy").then((m) => ({ default: m.PolicyV2 })),
 );
 // The V2 Overseer row (V2-3d-3): the supervisory dashboard as tables — what is
-// running, who is asking for help, and the roster with the quick actions the
-// legacy page buried in a fold. A lazy chunk for the same reason as the rows
-// above.
+// running, who is asking for help, and the roster with the quick actions.
 const OverseerV2 = lazy(() =>
   import("@/components/v2/govern/oversight").then((m) => ({ default: m.OverseerV2 })),
 );
 // The V2 Council row (V2-3d-4): the seats as a table, a question box that says
-// what its round count means, and the deliberation the legacy page also renders
-// (one implementation, two shells). A lazy chunk for the same reason as the rows
-// above.
+// what its round count means, and the deliberation.
 const CouncilV2 = lazy(() =>
   import("@/components/v2/govern/council").then((m) => ({ default: m.CouncilV2 })),
 );
 // The V2 Sandbox row (V2-3e-1): what the agents built as a TABLE of projects,
-// with the census in tiles above it and one project's files below it. A lazy
-// chunk for the same reason as the rows above.
+// with the census in tiles above it and one project's files below it.
 const SandboxV2 = lazy(() =>
   import("@/components/v2/fleet/sandbox").then((m) => ({ default: m.SandboxV2 })),
 );
 // The V2 Marketplace row (V2-3e-2a): the catalogue as a TABLE, with the census
-// in tiles above it and the pack's own page in the shared dialog. A lazy chunk
-// for the same reason as the rows above.
+// in tiles above it and the pack's own page in the shared dialog.
 const MarketV2 = lazy(() =>
   import("@/components/v2/fleet/market").then((m) => ({ default: m.MarketV2 })),
 );
 // The V2 Execution Profiles row (V2-3e-2b): the profiles as a TABLE, the census
 // in tiles above it, the health checks in a section of their own, and the two
-// configuration forms in the shared dialogs. A lazy chunk for the same reason
-// as the rows above.
+// configuration forms in the shared dialogs.
 const ExecutionProfilesV2 = lazy(() =>
   import("@/components/v2/fleet/execution-profiles").then((m) => ({
     default: m.ExecutionProfilesV2,
@@ -156,29 +133,24 @@ const ExecutionProfilesV2 = lazy(() =>
 );
 // The V2 Skills row (V2-3e-3): the library as a TABLE, the census in tiles above
 // it, the workshop queue and the idle list as sections of their own, and the
-// author form in the shared dialog. A lazy chunk for the same reason as the rows
-// above.
+// author form in the shared dialog.
 const SkillsV2 = lazy(() =>
   import("@/components/v2/fleet/skills").then((m) => ({ default: m.SkillsV2 })),
 );
 // The V2 Directory row (V2-3e-5): every agent and automation the console knows
 // about as one TABLE, with the census in tiles above it and the entity's own
-// details in the expanding row. A lazy chunk for the same reason as the rows
-// above.
+// details in the expanding row.
 const FleetDirectoryV2 = lazy(() =>
   import("@/components/v2/fleet/directory").then((m) => ({ default: m.FleetDirectoryV2 })),
 );
 // The V2 Roster row (V2-3e-6a): the identities as one TABLE, the buckets as the
-// filter row, and the two confirmations in the shared dialogs. The create/edit
-// FORM is V2-3e-6b, so this row has no "New agent" and no "Edit" — the legacy
-// shell still carries them. A lazy chunk for the same reason as the rows above.
+// filter row, and the two confirmations in the shared dialogs.
 const RosterV2 = lazy(() =>
   import("@/components/v2/fleet/roster").then((m) => ({ default: m.RosterV2 })),
 );
-// The V2 Thinking Partners (V2-3f-1): the first slice of the Knowledge
-// section. Research asks the planner, Analyst reads the journal and Reflect
-// reads the memory audit with the journal — three small views over the rules
-// in `lib/knowledge.ts`, which the legacy pages read too (R2).
+// The V2 Thinking Partners (V2-3f-1): Research asks the planner, Analyst reads
+// the journal and Reflect reads the memory audit with the journal — three small
+// views over the rules in `lib/knowledge.ts`.
 const ResearchV2 = lazy(() =>
   import("@/components/v2/knowledge/research").then((m) => ({ default: m.ResearchV2 })),
 );
@@ -188,56 +160,49 @@ const AnalystV2 = lazy(() =>
 const ReflectV2 = lazy(() =>
   import("@/components/v2/knowledge/reflect").then((m) => ({ default: m.ReflectV2 })),
 );
-// The V2 World row (V2-3f-2): the second slice of the Knowledge section —
-// the entities, relations and operations log, with the three shared write
-// dialogs the legacy page opens too (`components/v2/knowledge/world-dialogs`).
+// The V2 World row (V2-3f-2): the entities, relations and operations log, with
+// the three shared write dialogs (`components/v2/knowledge/world-dialogs`).
 const WorldV2 = lazy(() =>
   import("@/components/v2/knowledge/world").then((m) => ({ default: m.WorldV2 })),
 );
-// The V2 Data Lake row (V2-3f-3): the third slice of the Knowledge section —
-// the collections and their records, with the shared record editor the legacy
-// page opens too (`components/v2/knowledge/data-dialogs`).
+// The V2 Data Lake row (V2-3f-3): the collections and their records, with the
+// shared record editor (`components/v2/knowledge/data-dialogs`).
 const DataV2 = lazy(() =>
   import("@/components/v2/knowledge/data").then((m) => ({ default: m.DataV2 })),
 );
-// The V2 Artifacts row (V2-3f-4): the fourth slice of the Knowledge section —
-// the artifact gallery by category and its 3-pane workspace mode, with the
-// shared preview dialog the legacy page opens too
+// The V2 Artifacts row (V2-3f-4): the artifact gallery by category and its
+// 3-pane workspace mode, with the shared preview dialog
 // (`components/v2/knowledge/artifacts-viewer`).
 const ArtifactsV2 = lazy(() =>
   import("@/components/v2/knowledge/artifacts").then((m) => ({ default: m.ArtifactsV2 })),
 );
-// The V2 Memory row (V2-3f-5): the fifth and last slice of the Knowledge
-// section — the record list, the operator profile, the hygiene tiles and the
-// write history, with the shared teach/revise dialogs the legacy page opens
-// too (`components/v2/knowledge/memory-dialogs`).
+// The V2 Memory row (V2-3f-5): the record list, the operator profile, the
+// hygiene tiles and the write history, with the shared teach/revise dialogs
+// (`components/v2/knowledge/memory-dialogs`).
 const MemoryV2 = lazy(() =>
   import("@/components/v2/knowledge/memory").then((m) => ({ default: m.MemoryV2 })),
 );
-// The V2 Models & Keys row (V2-3g-1): the first slice of the Connect section —
-// the provider catalog as a TABLE (keyed first), each row expanding its own
-// keyring and model table, with the shared add-key dialog the legacy page
-// opens too (`components/v2/connect/models-dialogs`).
+// The V2 Models & Keys row (V2-3g-1): the provider catalog as a TABLE (keyed
+// first), each row expanding its own keyring and model table, with the shared
+// add-key dialog (`components/v2/connect/models-dialogs`).
 const ModelsV2 = lazy(() =>
   import("@/components/v2/connect/models").then((m) => ({ default: m.ModelsV2 })),
 );
 // The V2 Routing row (V2-3g-2): the named fallback chains as sections — each
 // ladder a table, the default star, the usage badges, and the shared rename
-// and delete dialogs the legacy page opens too
-// (`components/v2/connect/chains-dialogs`).
+// and delete dialogs (`components/v2/connect/chains-dialogs`).
 const ChainsV2 = lazy(() =>
   import("@/components/v2/connect/chains").then((m) => ({ default: m.ChainsV2 })),
 );
 // The V2 Channels row (V2-3g-3): the communication channels as a grid of
 // sections — status/roundtrip badges, transport/direction/media, the account
-// manager, the shared connect dialog the legacy page opens too
-// (`components/v2/connect/channels-dialogs`), and the delivery log.
+// manager, the shared connect dialog (`components/v2/connect/channels-dialogs`),
+// and the delivery log.
 const ChannelsV2 = lazy(() =>
   import("@/components/v2/connect/channels").then((m) => ({ default: m.ChannelsV2 })),
 );
-// The V2 Integrations rows (V2-3g-4): the last surface of the Connect
-// section — MCP Servers (the server table, the preset catalogue and the shared
-// register dialog the legacy page opens too), ACP Agents (the inventory cards
+// The V2 Integrations rows (V2-3g-4): MCP Servers (the server table, the preset
+// catalogue and the shared register dialog), ACP Agents (the inventory cards
 // and host disclosure), and Connections (the Status/Provider Keys cockpit).
 const McpV2 = lazy(() =>
   import("@/components/v2/connect/mcp").then((m) => ({ default: m.McpV2 })),
@@ -250,11 +215,10 @@ const ConnectionsV2 = lazy(() =>
     default: m.ConnectionsV2,
   })),
 );
-// The V2 Admin rows (V2-3h): the last section before the cut — Setup (the
-// first-run wizard, also the overlay when the flag is on), Config Center (the
-// schema-driven settings, the quick deck and the agent runtime config) and
-// Backups (the rollback checkpoints and the shared restore dialog the legacy
-// page opens too).
+// The V2 Admin rows (V2-3h): Setup (the first-run wizard, also the overlay when
+// no provider is credentialed), Config Center (the schema-driven settings, the
+// quick deck and the agent runtime config) and Backups (the rollback
+// checkpoints and the shared restore dialog).
 const SetupV2 = lazy(() =>
   import("@/components/v2/admin/setup").then((m) => ({ default: m.SetupV2 })),
 );
@@ -266,45 +230,40 @@ const ConfigCenterV2 = lazy(() =>
 const BackupsV2 = lazy(() =>
   import("@/components/v2/admin/backup").then((m) => ({ default: m.BackupsV2 })),
 );
+// The two detail routes: `#agent/<slug>` renders the full-page AgentPage and
+// `#incident/<id>` the IncidentPage. Both stay lazy — neither is a nav view.
+const AgentPage = lazy(() =>
+  import("@/features/agents/components/AgentPage").then((m) => ({ default: m.AgentPage })),
+);
+const IncidentPage = lazy(() =>
+  import("@/features/incidents/components/IncidentPage").then((m) => ({ default: m.IncidentPage })),
+);
 import {
   NAV,
   NAV_GROUPS,
   VIEW_ALIASES,
   groupForView,
-  isV2OnlyView,
   rowForView,
   sectionForView,
   viewFromHash,
-  Setup,
-  AgentPage,
-  IncidentPage,
 } from "@/nav";
 
 /**
  * The view a hash resolves to.
  *
- * In V2 a folded id resolves to the view that owns it — `voice` is a MODE of
- * Chat, not a destination of its own (§4.2, C2). A V2-ONLY view (the
- * Timeline, V2-3b) has no surface in the legacy console, so without the flag
- * it lands on Mission Control: an address that lands on the closest real
- * thing beats an address that lands on nothing.
+ * A folded id resolves to the view that owns it — `voice` is a MODE of Chat,
+ * not a destination of its own (§4.2, C2). The hash itself keeps the id the
+ * operator asked for, so `#voice` stays a real address and the mode switch
+ * reads it.
  */
-function resolveActiveView(raw: string, v2: boolean): string {
-  const resolved = v2 ? v2ViewFor(raw) : raw;
-  return !v2 && isV2OnlyView(resolved) ? "mission" : resolved;
+function resolveActiveView(raw: string): string {
+  return v2ViewFor(raw);
 }
 
 export default function App() {
-  // The V2 shell is opt-in through `?v2=1`. The flag is a QUERY parameter, not
-  // a hash: the hash is the address of a view and must keep meaning the same
-  // thing in both shells.
-  const [v2] = useState(() => v2Enabled(location.search));
-  // The active view. In V2, a folded id resolves to the view that owns it —
-  // `voice` is a MODE of Chat, not a destination of its own (§4.2, C2).
-  const [active, setActiveRaw] = useState(() => {
-    const raw = viewFromHash();
-    return resolveActiveView(raw, v2Enabled(location.search));
-  });
+  // The active view. A folded id resolves to the view that owns it — `voice`
+  // is a MODE of Chat, not a destination of its own (§4.2, C2).
+  const [active, setActiveRaw] = useState(() => resolveActiveView(viewFromHash()));
   const [hashKey, setHashKey] = useState(() => location.hash);
   // The agent currently addressed by `#agent/<slug>` (M960), or null on a normal
   // view. When set, the main area renders the full-page AgentPage instead of the
@@ -318,14 +277,7 @@ export default function App() {
   const [runId, setRunId] = useState<string | null>(() => runIdFromHash(location.hash));
   const { newChat } = useChat();
   const [paletteOpen, setPaletteOpen] = useState(false);
-  // MiniChat is now a floating panel that opens on demand from the header,
-  // the Cmd+K "New chat" action, or the first-run setup wizard. It used to be
-  // tied to a "chat" nav view that has since been retired (Day 25 cleanup) —
-  // `setActive("chat")` would leave the operator on a wrong page. The new
-  // contract: MiniChat is an overlay, owned by this state, and the main view
-  // doesn't move when it opens.
-  //
-  // In V2 this state drives the DOCKED peek instead (O3): the same chat, in a
+  // The docked chat peek (O3): the same chat session as the Chat page, in a
   // column beside the content rather than a panel over it.
   const [miniChatOpen, setMiniChatOpen] = useState(false);
   // Page-aware help drawer (M920): one global toggle, content follows `active`.
@@ -346,57 +298,8 @@ export default function App() {
   // follows the active view's section, but a rail click can browse another
   // section without navigating yet.
   const [navSection, setNavSection] = useState<string>(() => groupForView[viewFromHash()] || NAV_GROUPS[0].id);
-  // Mobile nav drawer (below lg, where the two-level sidebar is hidden).
-  const [navDrawerOpen, setNavDrawerOpen] = useState(false);
-  const navDrawerRef = useRef<HTMLDivElement>(null);
-  // Make the drawer a real modal (it claims aria-modal): move focus in, trap Tab,
-  // lock background scroll, and restore focus to the opener on close.
-  //
-  // This is the OLD shell's drawer. The V2 shell draws its drawer with Radix,
-  // which ships the focus trap, the scroll lock and the focus restore — so
-  // this hand-rolled modal is not run when the V2 shell is on.
-  useEffect(() => {
-    if (!navDrawerOpen || v2) return;
-    const prevFocused = document.activeElement as HTMLElement | null;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const focusables = () =>
-      navDrawerRef.current
-        ? Array.from(
-            navDrawerRef.current.querySelectorAll<HTMLElement>(
-              'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-            ),
-          ).filter((el) => !el.hasAttribute("disabled") && el.offsetParent !== null)
-        : [];
-    focusables()[0]?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setNavDrawerOpen(false);
-        return;
-      }
-      if (e.key === "Tab") {
-        const items = focusables();
-        if (items.length === 0) return;
-        const first = items[0];
-        const last = items[items.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prevOverflow;
-      prevFocused?.focus?.();
-    };
-  }, [navDrawerOpen]);
   const { connected, events, subscribe } = useEvents();
-  const { state: activityState, summary: activitySummary } = useGlobalActivity();
+  const { summary: activitySummary } = useGlobalActivity();
   const ui = useUI();
 
   // Live LLM call counter for the inspector badge.
@@ -440,11 +343,9 @@ export default function App() {
   useEffect(() => {
     setNavSection(activeGroupId);
   }, [activeGroupId]);
-  const shownGroup = NAV_GROUPS.find((g) => g.id === navSection) || NAV_GROUPS[0];
 
-  // Unseen-alert badge on the Alerts nav item (M779): count the critical/warning alerts
-  // in the live buffer so the cockpit flags "something needs attention" from anywhere —
-  // not only when you happen to open the Alerts tab. Opening that tab marks them seen.
+  // Unseen-alert badge: count the critical/warning alerts in the live buffer so
+  // the cockpit flags "something needs attention" from anywhere.
   const liveAlertCount = useMemo(() => attentionAlertCount(events, { nowMs: Date.now() }), [events]);
   const [seenAlerts, setSeenAlerts] = useState(0);
   useEffect(() => {
@@ -457,7 +358,6 @@ export default function App() {
   const activeRunCount = activitySummary.running;
 
   const current = NAV.find((n) => n.id === active) || NAV[0];
-  const View = current.render;
 
   // First-run setup (M816): auto-open the full-screen wizard until the catalog
   // reports at least one usable provider. API-key providers become usable when a
@@ -515,10 +415,10 @@ export default function App() {
   // losing the page".
   const setActive = (id: string) => {
     const target = NAV.some((n) => n.id === id) ? id : VIEW_ALIASES[id] || id;
-    // In V2 a folded id resolves to the view that owns it (`voice` → Chat),
-    // but the HASH keeps the id the operator asked for — `#voice` stays a real
+    // A folded id resolves to the view that owns it (`voice` → Chat), but the
+    // HASH keeps the id the operator asked for — `#voice` stays a real
     // address, and the mode switch reads it.
-    setActiveRaw(resolveActiveView(target, v2));
+    setActiveRaw(resolveActiveView(target));
     setAgentSlug(null); // leaving any agent detail route for a normal nav view
     setIncidentId(null); // leaving any incident detail route for a normal nav view
     setRunId(null); // leaving the run's own page for a normal nav view
@@ -531,7 +431,7 @@ export default function App() {
   useEffect(() => {
     function onHash() {
       const raw = viewFromHash();
-      setActiveRaw(resolveActiveView(raw, v2));
+      setActiveRaw(resolveActiveView(raw));
       setAgentSlug(agentSlugFromHash(location.hash));
       setIncidentId(incidentIdFromHash(location.hash));
       setRunId(runIdFromHash(location.hash));
@@ -539,7 +439,7 @@ export default function App() {
     }
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, [v2]);
+  }, []);
 
   // ⌘K / Ctrl+K opens the command palette from anywhere; "?" toggles the help
   // drawer — but never while the operator is typing in a field.
@@ -589,12 +489,7 @@ export default function App() {
     // Views carry their nav-row label plus hand-written synonyms (nav.tsx) as
     // keywords, so ⌘K answers the question the operator actually types ("api
     // key", "cron", "deny") rather than only echoing words already on screen.
-    //
-    // A V2-ONLY view (the Timeline) is not offered in the LEGACY palette: the
-    // legacy console has no surface for it, and a command that opens a
-    // different page than its name is a worse lie than a missing command.
-    const paletteNav = v2 ? NAV : NAV.filter((n) => !n.v2Only);
-    const views: CommandItem[] = paletteNav.map((n) => ({
+    const views: CommandItem[] = NAV.map((n) => ({
       id: `view-${n.id}`,
       label: n.label,
       group: sectionForView[n.id] || "Go to",
@@ -695,23 +590,14 @@ export default function App() {
         run: () => configFileRef.current?.click(),
       },
     ];
-    // Recent runs → "Open run …" — jump straight to a run's detail from ⌘K.
+    // Recent runs → "Open run …" — jump straight to a run's own page from ⌘K,
+    // using the run's ADDRESS (`#runs/<correlation_id>`).
     const runCmds: CommandItem[] = recentRuns.map((r) => ({
       id: `run-${r.correlation_id}`,
       label: r.intent?.trim() || r.correlation_id || "run",
       group: "Open run",
       keywords: `run ${r.status || ""} ${r.correlation_id || ""}`,
-      run: () => {
-        // V2 has a run's own ADDRESS (`#runs/<correlation_id>`), so ⌘K opens
-        // that page. The legacy console has no such page — its run detail is
-        // an expanded row — so it keeps the expand-and-scroll signal.
-        if (v2) {
-          openRun(r.correlation_id!);
-          return;
-        }
-        focusRun(r.correlation_id!);
-        setActive("runs");
-      },
+      run: () => openRun(r.correlation_id!),
     }));
     // Roster agents → "Open agent …" — jump straight to any agent's identity
     // page from ⌘K (M967). Guardians and graveyard agents are tagged in keywords
@@ -725,9 +611,9 @@ export default function App() {
     }));
     return [...views, ...actions, ...agentCmds, ...runCmds];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ui, newChat, recentRuns, paletteAgents, v2]);
+  }, [ui, newChat, recentRuns, paletteAgents]);
 
-  // The Talk session: the chat engine the V2 Talk surface draws. It is created
+  // The Talk session: the chat engine the Talk surface draws. It is created
   // HERE — the application layer — because the shared V2 layer may not import
   // a feature (src/boundaries.test.ts, R2). One session, so the full page and
   // the docked peek are two windows onto the SAME conversation.
@@ -737,14 +623,9 @@ export default function App() {
   // C2 — one capability, one surface, one entry point).
   const talkMode = v2TalkMode(hashKey.replace(/^#\/?/, "").split("?")[0]);
 
-  // The V2 Talk surfaces. Chat and Jarvis are drawn by the V2 layer; every
-  // other view keeps its legacy implementation until it migrates (V2-3b..h).
-  //
-  // They are LAZY chunks: the Talk surface sits behind a flag and the peek is
-  // closed by default, so neither belongs in the initial bundle. (The legacy
-  // chat is lazy for the same reason — the nav loads it on demand.)
-  const v2TalkView =
-    v2 && active === "chat" ? (
+  // The Talk surfaces: Chat (text or voice mode) and Jarvis.
+  const talkView =
+    active === "chat" ? (
       <TalkSurface
         session={chatSession}
         variant="page"
@@ -756,216 +637,158 @@ export default function App() {
           </Suspense>
         }
       />
-    ) : v2 && active === "jarvis" ? (
+    ) : active === "jarvis" ? (
       <JarvisV2 />
     ) : null;
 
-  // The V2 Observe surfaces (V2-3b). Mission Control and the Live Stream are
-  // drawn by the V2 layer; the Runs row keeps its legacy implementation until
-  // V2-3b2 migrates it.
-  //
-  // The TIMELINE is not here: it is a NEW view with its own nav row, and its
-  // render comes from `nav.tsx` — so it renders through `<View />` like any
-  // other view, and the legacy console never reaches it (a V2-only id lands
-  // on Mission Control there).
-  const v2ObserveView =
-    v2 && active === "mission" ? (
+  // The Observe surfaces: Mission Control, the Live Stream and the Timeline.
+  const observeView =
+    active === "mission" ? (
       <MonitorV2 />
-    ) : v2 && active === "feed" ? (
+    ) : active === "feed" ? (
       <LiveStreamV2 />
+    ) : active === "timeline" ? (
+      <TimelineV2 />
     ) : null;
 
-  // The V2 Runs row (V2-3b2): a TABLE of runs, and — when the hash addresses
-  // one run — that run's own page. The two are separate surfaces with separate
-  // addresses: the list stays a list, and the run has an address of its own
-  // (`#runs/<correlation_id>`, see `lib/runnav.ts`).
-  const v2RunView =
-    v2 && active === "runs" ? (runId ? <RunDetailV2 runId={runId} /> : <RunsV2 />) : null;
+  // The Runs row: a TABLE of runs, and — when the hash addresses one run — that
+  // run's own page. The two are separate surfaces with separate addresses.
+  const runView = active === "runs" ? (runId ? <RunDetailV2 runId={runId} /> : <RunsV2 />) : null;
 
-  // The V2 Automate surfaces (V2-3c). The Schedules row is a TABLE of the
-  // trigger fleet (V2-3c-1) with its create/edit form (V2-3c-2), the
-  // Standing orders row is a TABLE of the durable wake rules with the same
-  // one-form discipline (V2-3c-3), and the Autonomy row is a TABLE of the
-  // daemon's own diary above the shared pulse console (V2-3c-4).
-  //
-  // The Workflows row (V2-3c-5) is a TABLE of the graphs, and it hands off to
-  // the canvas through an ADDRESS (`#workflows/<name>`). V2-3c-6b moved the
-  // GRAPH itself to the V2 layer, so the table now reads the address itself
-  // and switches between the table, the canvas and the create flow — the
-  // App no longer keeps a workflow address of its own.
-  const v2AutomateView =
-    v2 && active === "schedules" ? (
+  // The Automate surfaces: Schedules, Standing orders, Autonomy and Workflows.
+  const automateView =
+    active === "schedules" ? (
       <SchedulesV2 />
-    ) : v2 && active === "standing" ? (
+    ) : active === "standing" ? (
       <StandingV2 />
-    ) : v2 && active === "autonomy" ? (
+    ) : active === "autonomy" ? (
       <AutonomyV2 />
-    ) : v2 && active === "workflows" ? (
+    ) : active === "workflows" ? (
       <WorkflowsV2 />
     ) : null;
 
-  // The V2 Govern surfaces (V2-3d). The Approvals row is a TABLE of the
-  // requests waiting for a decision and one of the decisions already made
-  // (V2-3d-1); the Policy row is the trust ladder, the hard-deny floor and the
-  // decision log (V2-3d-2); the Overseer row is what is running, who is asking
-  // for help and the roster's quick actions (V2-3d-3); the Council row is the
-  // seats, the question and the deliberation (V2-3d-4). The approvals BELL is
-  // shared by both shells.
-  const v2GovernView =
-    v2 && active === "approvals" ? (
+  // The Govern surfaces: Approvals, Policy, Overseer and Council.
+  const governView =
+    active === "approvals" ? (
       <ApprovalsV2 />
-    ) : v2 && active === "policy" ? (
+    ) : active === "policy" ? (
       <PolicyV2 />
-    ) : v2 && active === "overseer" ? (
+    ) : active === "overseer" ? (
       <OverseerV2 />
-    ) : v2 && active === "council" ? (
+    ) : active === "council" ? (
       <CouncilV2 />
     ) : null;
 
-  // The V2 Fleet surfaces (V2-3e). The Sandbox row is a TABLE of the projects the
-  // agents built (V2-3e-1), the Marketplace row is a TABLE of the packs they
-  // can be given (V2-3e-2a), the Execution Profiles row is a TABLE of what
-  // they can run under (V2-3e-2b), the Skills row is a TABLE of what they
-  // have learned (V2-3e-3), the Agents row is the Directory — one TABLE of
-  // every agent and automation (V2-3e-5) — and the Roster row is the durable
-  // identities as one TABLE with the two confirmations in the shared dialogs
-  // (V2-3e-6a; the create/edit form is V2-3e-6b); the rest of the section keeps
-  // its legacy implementation until its own slice moves it.
-  //
-  // The legacy Agents page carries a second tab (Live: the run gallery and the
-  // delegation graph) that this slice does NOT move, so under `?v2=1` the Agents
-  // row is the Directory alone — the Runs row already answers "what is executing
-  // now". The legacy shell is untouched and still has both tabs.
-  const v2FleetView =
-    v2 && active === "sandbox" ? (
+  // The Fleet surfaces: Sandbox, Marketplace, Execution Profiles, Skills, the
+  // Agents Directory and the Roster.
+  const fleetView =
+    active === "sandbox" ? (
       <SandboxV2 />
-    ) : v2 && active === "market" ? (
+    ) : active === "market" ? (
       <MarketV2 />
-    ) : v2 && active === "execution-profiles" ? (
+    ) : active === "execution-profiles" ? (
       <ExecutionProfilesV2 />
-    ) : v2 && active === "skills" ? (
+    ) : active === "skills" ? (
       <SkillsV2 />
-    ) : v2 && active === "agents" ? (
+    ) : active === "agents" ? (
       <FleetDirectoryV2 />
-    ) : v2 && active === "roster" ? (
+    ) : active === "roster" ? (
       <RosterV2 />
     ) : null;
 
-  // The V2 Knowledge surfaces (V2-3f-1, V2-3f-2, V2-3f-3, V2-3f-4 and
-  // V2-3f-5): the three Thinking Partners, the World row, the Data Lake row,
-  // the Artifacts row (its gallery and its file-manager mode) and the Memory
-  // row — the last surface of the section, so no Knowledge row is left on the
-  // legacy implementation while the V2 flag is on.
-  const v2KnowledgeView =
-    v2 && active === "memory" ? (
+  // The Knowledge surfaces: Memory, World, Data Lake, Artifacts and the three
+  // Thinking Partners.
+  const knowledgeView =
+    active === "memory" ? (
       <MemoryV2 />
-    ) : v2 && active === "world" ? (
+    ) : active === "world" ? (
       <WorldV2 />
-    ) : v2 && active === "data" ? (
+    ) : active === "data" ? (
       <DataV2 />
-    ) : v2 && active === "artifacts" ? (
+    ) : active === "artifacts" ? (
       <ArtifactsV2 />
-    ) : v2 && active === "research" ? (
+    ) : active === "research" ? (
       <ResearchV2 />
-    ) : v2 && active === "analyst" ? (
+    ) : active === "analyst" ? (
       <AnalystV2 />
-    ) : v2 && active === "reflect" ? (
+    ) : active === "reflect" ? (
       <ReflectV2 />
     ) : null;
 
-  // The V2 Connect surfaces (V2-3g-1, V2-3g-2, V2-3g-3, V2-3g-4). Models & Keys
-  // is the provider catalog, its keyring and its models; Routing is the
-  // fallback chains, whose rename and delete dialogs are shared with the legacy
-  // page; Channels is the channel grid, whose connect dialog is shared with the
-  // legacy page; Integrations is MCP Servers, ACP Agents and Connections — the
-  // last surface of the section, which closes Connect.
-  const v2ConnectView =
-    v2 && active === "models" ? (
+  // The Connect surfaces: Models & Keys, Routing, Channels and Integrations
+  // (MCP Servers, ACP Agents and Connections).
+  const connectView =
+    active === "models" ? (
       <ModelsV2 />
-    ) : v2 && active === "chains" ? (
+    ) : active === "chains" ? (
       <ChainsV2 />
-    ) : v2 && active === "channels" ? (
+    ) : active === "channels" ? (
       <ChannelsV2 />
-    ) : v2 && active === "mcp" ? (
+    ) : active === "mcp" ? (
       <McpV2 />
-    ) : v2 && active === "acp" ? (
+    ) : active === "acp" ? (
       <AcpV2 />
-    ) : v2 && active === "connections" ? (
+    ) : active === "connections" ? (
       <ConnectionsV2 />
     ) : null;
 
-  // The V2 Admin surfaces (V2-3h): Setup (the wizard view and the first-run
-  // overlay), Config Center and Backups — the last section of the slice walk,
-  // so no Admin row is left on the legacy implementation while the V2 flag is
-  // on.
-  const v2AdminView =
-    v2 && active === "setup" ? (
+  // The Admin surfaces: Setup, Config Center and Backups.
+  const adminView =
+    active === "setup" ? (
       <SetupV2 />
-    ) : v2 && active === "configcenter" ? (
+    ) : active === "configcenter" ? (
       <ConfigCenterV2 />
-    ) : v2 && active === "backup" ? (
+    ) : active === "backup" ? (
       <BackupsV2 />
     ) : null;
 
-  // The view body — the shell owns the frame, the app owns the view. It is the
-  // same element in both shells, so the `data-view-root` marker the e2e suite
-  // asserts against means the same thing in either.
-  //
-  // The keyed remount makes each view fade + rise in on navigation, and the
-  // `#agent/<slug>` detail route (M960) takes over the main area.
+  // The view body — the shell owns the frame, the app owns the view. The
+  // keyed remount makes each view fade + rise in on navigation, and the
+  // `#agent/<slug>` and `#incident/<id>` detail routes take over the main area.
   const viewBody = (
     <div
       key={incidentId ? `incident/${incidentId}` : agentSlug ? `agent/${agentSlug}` : hashKey || active}
       data-view-root
-      data-view={incidentId ? "incident" : agentSlug ? "agent" : v2 && runId ? "run" : active}
+      data-view={incidentId ? "incident" : agentSlug ? "agent" : runId ? "run" : active}
       className="view-enter min-h-0 flex-1"
     >
       <Suspense
         fallback={
-          v2 ? (
-            <LoadingState label={incidentId ? "Incident" : agentSlug ? "Agent" : current.label} />
-          ) : (
-            <RouteLoading label={incidentId ? "Incident" : agentSlug ? "Agent" : current.label} />
-          )
+          <LoadingState label={incidentId ? "Incident" : agentSlug ? "Agent" : current.label} />
         }
       >
         {incidentId ? (
           <IncidentPage incidentId={incidentId} onNavigate={setActive} />
         ) : agentSlug ? (
           <AgentPage slug={agentSlug} onNavigate={setActive} />
-        ) : v2TalkView ? (
-          v2TalkView
-        ) : v2ObserveView ? (
-          v2ObserveView
-        ) : v2RunView ? (
-          v2RunView
-        ) : v2AutomateView ? (
-          v2AutomateView
-        ) : v2GovernView ? (
-          v2GovernView
-        ) : v2FleetView ? (
-          v2FleetView
-        ) : v2ConnectView ? (
-          v2ConnectView
-        ) : v2AdminView ? (
-          v2AdminView
-        ) : v2KnowledgeView ? (
-          v2KnowledgeView
+        ) : talkView ? (
+          talkView
+        ) : observeView ? (
+          observeView
+        ) : runView ? (
+          runView
+        ) : automateView ? (
+          automateView
+        ) : governView ? (
+          governView
+        ) : fleetView ? (
+          fleetView
+        ) : connectView ? (
+          connectView
+        ) : adminView ? (
+          adminView
+        ) : knowledgeView ? (
+          knowledgeView
         ) : (
-          <View />
+          <div className="p-4 text-sm text-ink-muted">No surface is wired for “{active}”.</div>
         )}
       </Suspense>
     </div>
   );
 
   return (
-    <TooltipProvider delayDuration={200}>
-    <div className="flex h-full flex-col relative">
-      {v2 ? (
-        <CommandPaletteV2 open={paletteOpen} onClose={() => setPaletteOpen(false)} items={commands} />
-      ) : (
-        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={commands} />
-      )}
+    <>
+      <CommandPaletteV2 open={paletteOpen} onClose={() => setPaletteOpen(false)} items={commands} />
       <HelpDrawer
         open={helpOpen}
         viewId={agentSlug ? "agent" : active}
@@ -982,32 +805,18 @@ export default function App() {
         onNavigate={setActive}
       />
       {needsSetup && (
-        <Suspense fallback={<RouteLoading label="Setup" />}>
-          {v2 ? (
-            <SetupV2
-              overlay
-              onDone={() => {
-                setNeedsSetup(false);
-                setMiniChatOpen(true);
-              }}
-              onSkip={() => {
-                localStorage.setItem("agezt.setup.skipped", "1");
-                setNeedsSetup(false);
-              }}
-            />
-          ) : (
-            <Setup
-              overlay
-              onDone={() => {
-                setNeedsSetup(false);
-                setMiniChatOpen(true);
-              }}
-              onSkip={() => {
-                localStorage.setItem("agezt.setup.skipped", "1");
-                setNeedsSetup(false);
-              }}
-            />
-          )}
+        <Suspense fallback={<LoadingState label="Setup" />}>
+          <SetupV2
+            overlay
+            onDone={() => {
+              setNeedsSetup(false);
+              setMiniChatOpen(true);
+            }}
+            onSkip={() => {
+              localStorage.setItem("agezt.setup.skipped", "1");
+              setNeedsSetup(false);
+            }}
+          />
         </Suspense>
       )}
       <input
@@ -1034,142 +843,36 @@ export default function App() {
           e.target.value = "";
         }}
       />
-      {!v2 && (
-        <MiniChat
-          controlledOpen={miniChatOpen}
-          onOpenChange={setMiniChatOpen}
-        />
-      )}
-      {v2 ? (
-        <AppShell
-          active={active}
-          onSelect={setActive}
-          navSection={navSection}
-          onNavSectionChange={setNavSection}
-          connected={connected}
-          chatActive={miniChatOpen}
-          activeRunCount={activeRunCount}
-          unseenAlerts={unseenAlerts}
-          inspectorOpen={inspectorOpen}
-          activeLlmCount={activeLlmCount}
-          build={build}
-          onOpenChat={() => setMiniChatOpen((v) => !v)}
-          onOpenPalette={() => setPaletteOpen(true)}
-          onOpenHelp={() => setHelpOpen(true)}
-          onToggleInspector={() => setInspectorOpen((v) => !v)}
-          peek={
-            <Suspense fallback={null}>
-              <ChatPeek
-                open={miniChatOpen}
-                onOpenChange={setMiniChatOpen}
-                session={chatSession}
-                mode={talkMode}
-                onModeChange={(m) => goToView(m === "voice" ? "voice" : "chat")}
-              />
-            </Suspense>
-          }
-        >
-          {viewBody}
-        </AppShell>
-      ) : (
-        <>
-      <Header
+      <AppShell
+        active={active}
+        onSelect={setActive}
+        navSection={navSection}
+        onNavSectionChange={setNavSection}
         connected={connected}
         chatActive={miniChatOpen}
         activeRunCount={activeRunCount}
+        unseenAlerts={unseenAlerts}
         inspectorOpen={inspectorOpen}
         activeLlmCount={activeLlmCount}
-        onNavigate={setActive}
-        onOpenNav={() => setNavDrawerOpen(true)}
-        onOpenChat={() => setMiniChatOpen(true)}
+        build={build}
+        onOpenChat={() => setMiniChatOpen((v) => !v)}
         onOpenPalette={() => setPaletteOpen(true)}
         onOpenHelp={() => setHelpOpen(true)}
         onToggleInspector={() => setInspectorOpen((v) => !v)}
-      />
-      <Vitals onNavigate={setActive} />
-      <FleetNowBar onNavigate={setActive} activityState={activityState} />
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        {/* Two-level nav (M974): a big-icon section RAIL then a secondary LIST
-            of that section's views. On lg+ it is a fixed sidebar; below lg it is
-            hidden and reached through the hamburger → drawer (M1002). */}
-        <nav className="hidden shrink-0 lg:flex lg:border-r lg:border-border">
-          <SectionNav
-            navSection={navSection}
-            setNavSection={setNavSection}
-            activeGroupId={activeGroupId}
-            shownGroup={shownGroup}
-            active={active}
-            onSelect={setActive}
-            unseenAlerts={unseenAlerts}
-            activeRunCount={activeRunCount}
-            build={build}
-          />
-        </nav>
-        <main className="flex min-h-0 flex-1 flex-col overflow-auto p-3 pb-7 sm:p-4 sm:pb-7">
-          {/* Row tabs (2026-09 IA): sibling views folded into one destination.
-              Rendered outside the keyed container so switching facets doesn't
-              re-animate the strip itself. */}
-          {!incidentId && !agentSlug && <ViewTabs active={active} onSelect={setActive} />}
-          {viewBody}
-        </main>
-      </div>
-        </>
-      )}
-    </div>
-    {/* Mobile nav drawer (below lg): slides in from the left over a fading
-        overlay; tapping a view navigates and closes it. The V2 shell draws its
-        own drawer with Radix, so this one belongs to the old shell only. */}
-    {!v2 && navDrawerOpen && (
-      <div className="fixed inset-0 z-[120] lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
-        <div className="modal-overlay absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={() => setNavDrawerOpen(false)} />
-        <div ref={navDrawerRef} className="nav-drawer-in absolute inset-y-0 left-0 flex max-w-[85vw] flex-col border-r border-border bg-background shadow-2xl shadow-black/40">
-          <div className="flex items-center justify-between border-b border-border px-3 py-2">
-            <ConsoleName />
-            <button
-              onClick={() => setNavDrawerOpen(false)}
-              className="inline-flex size-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-panel hover:text-foreground"
-              aria-label="Close navigation menu"
-            >
-              <X className="size-5" />
-            </button>
-          </div>
-          <SectionNav
-            navSection={navSection}
-            setNavSection={setNavSection}
-            activeGroupId={activeGroupId}
-            shownGroup={shownGroup}
-            active={active}
-            onSelect={(id) => {
-              setActive(id);
-              setNavDrawerOpen(false);
-            }}
-            unseenAlerts={unseenAlerts}
-            activeRunCount={activeRunCount}
-            build={build}
-          />
-        </div>
-      </div>
-    )}
-    {!v2 && (inspectorOpen ? (
-      <div className="absolute bottom-0 left-0 right-0 z-40 flex flex-col">
-        <Inspector open onClose={() => setInspectorOpen(false)} />
-      </div>
-    ) : (
-      <div className="absolute bottom-0 left-0 right-0 z-40">
-        <InspectorClosedBar onOpen={() => setInspectorOpen(true)} activeLlmCount={activeLlmCount} />
-      </div>
-    ))}
-    </TooltipProvider>
-  );
-}
-
-function RouteLoading({ label }: { label: string }) {
-  return (
-    <div className="flex h-full min-h-[240px] items-center justify-center">
-      <div className="inline-flex items-center gap-2 rounded-lg bg-card px-3 py-2 text-sm text-muted shadow-e1">
-        <RefreshCw className="size-4 animate-spin" />
-        Loading {label}...
-      </div>
-    </div>
+        peek={
+          <Suspense fallback={null}>
+            <ChatPeek
+              open={miniChatOpen}
+              onOpenChange={setMiniChatOpen}
+              session={chatSession}
+              mode={talkMode}
+              onModeChange={(m) => goToView(m === "voice" ? "voice" : "chat")}
+            />
+          </Suspense>
+        }
+      >
+        {viewBody}
+      </AppShell>
+    </>
   );
 }

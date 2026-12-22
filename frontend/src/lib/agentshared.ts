@@ -1,4 +1,3 @@
-import { fmtDue } from "@/app/utils";
 import type { AgentRuntimeStatus } from "@/lib/agentdetail";
 import type {
   AgentListResponseProfilesItem ,
@@ -172,10 +171,6 @@ export function agentIdentityKind(profile: Pick<AgentProfile, "system" | "kind" 
   if (profile.system || profile.kind === "system") return "system";
   if (profile.kind === "subagent" || profile.managed || profile.direct_callable === false) return "subagent";
   return "custom";
-}
-
-export function formatWakeDue(ms: number, now = Date.now()): string {
-  return fmtDue(ms, now);
 }
 
 // splitCsv reads a comma/newline list an operator typed into one trimmed,

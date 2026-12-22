@@ -177,7 +177,7 @@ vi.mock("@/app/api", () => ({
 }));
 
 import { SchedulesV2 } from "@/components/v2/automate/schedules";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 
 function withUI(node: ReactNode) {
   return <UIProvider>{node}</UIProvider>;

@@ -39,30 +39,16 @@ import { test, expect, type Page } from "@playwright/test";
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
-/** The legacy URL: the console as it is today, canvas and all. */
-function legacyUrl(hash = "#/workflows"): string {
+/** The console URL: the view's address, as an operator would bookmark it. */
+function consoleUrl(hash = "#/workflows"): string {
   const base = new globalThis.URL(WEBUI_URL!);
   base.hash = hash;
   return base.toString();
 }
 
-/** The V2 URL: the same console, with the shell flag on. */
-function v2Url(hash = "#/workflows"): string {
-  const base = new globalThis.URL(WEBUI_URL!);
-  base.searchParams.set("v2", "1");
-  base.hash = hash;
-  return base.toString();
-}
-
-async function openLegacy(page: Page, hash = "#/workflows") {
+async function openConsole(page: Page, hash = "#/workflows") {
   await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(legacyUrl(hash), { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
-}
-
-async function openV2(page: Page, hash = "#/workflows") {
-  await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(v2Url(hash), { waitUntil: "domcontentloaded" });
+  await page.goto(consoleUrl(hash), { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
 }
 
@@ -72,7 +58,7 @@ test.describe("Agezt Web UI — the V2 workflow canvas panels", () => {
   test("the create flow is a real dialog, and its refusal is beside the field", async ({
     page,
   }) => {
-    await openLegacy(page);
+    await openConsole(page);
     await page.getByRole("button", { name: /New workflow/ }).click();
 
     // A Radix dialog: it announces itself, and it owns the keyboard.
@@ -98,7 +84,7 @@ test.describe("Agezt Web UI — the V2 workflow canvas panels", () => {
   test("the node form is a real form: a listbox, a switch, and labelled fields", async ({
     page,
   }) => {
-    await openLegacy(page, "#/workflows/e2e-workflow");
+    await openConsole(page, "#/workflows/e2e-workflow");
     await expect(page.getByRole("button", { name: "Back to list" })).toBeVisible();
 
     // Select the seeded trigger node on the canvas.
@@ -124,7 +110,7 @@ test.describe("Agezt Web UI — the V2 workflow canvas panels", () => {
   });
 
   test("the copilot is a real dialog", async ({ page }) => {
-    await openLegacy(page, "#/workflows/e2e-workflow");
+    await openConsole(page, "#/workflows/e2e-workflow");
     await expect(page.getByRole("button", { name: "Back to list" })).toBeVisible();
 
     await page.getByRole("button", { name: "Toggle copilot" }).click();
@@ -143,7 +129,7 @@ test.describe("Agezt Web UI — the V2 workflow graph", () => {
   test.setTimeout(5 * 60_000);
 
   test("the canvas DRAWS the node card: its type, its name and its gist", async ({ page }) => {
-    await openV2(page, "#/workflows/e2e-workflow");
+    await openConsole(page, "#/workflows/e2e-workflow");
     await expect(page.getByRole("button", { name: "Back to list" })).toBeVisible();
 
     // React Flow measures its container before a node becomes visible — so
@@ -160,7 +146,7 @@ test.describe("Agezt Web UI — the V2 workflow graph", () => {
   });
 
   test("the palette adds a node to the canvas", async ({ page }) => {
-    await openV2(page, "#/workflows/e2e-workflow");
+    await openConsole(page, "#/workflows/e2e-workflow");
     await expect(page.getByText("1 node(s) · 0 edge(s)")).toBeVisible();
 
     await page.getByRole("button", { name: "Add Tool node" }).click();
@@ -172,17 +158,8 @@ test.describe("Agezt Web UI — the V2 workflow graph", () => {
     await expect(page.getByRole("button", { name: "Apply node config" })).toBeVisible();
   });
 
-  test("the legacy console draws the SAME graph", async ({ page }) => {
-    await openLegacy(page, "#/workflows/e2e-workflow");
-    await expect(page.getByRole("button", { name: "Back to list" })).toBeVisible();
-
-    const node = page.locator(".react-flow__node").first();
-    await expect(node).toBeVisible();
-    await expect(node.getByText("cron every 3600s")).toBeVisible();
-  });
-
   test("the address carries the operator from the table to the canvas", async ({ page }) => {
-    await openV2(page);
+    await openConsole(page);
     const table = page.getByRole("table", { name: "The workflows the daemon holds" });
     await table.getByTitle("Open e2e-workflow on the canvas").click();
 

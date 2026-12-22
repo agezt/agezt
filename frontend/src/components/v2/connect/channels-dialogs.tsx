@@ -41,7 +41,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/app/utils";
 import { postJSON } from "@/app/api";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { Button } from "@/components/ui/v2/button";
 import { Label } from "@/components/ui/v2/controls";
 import {

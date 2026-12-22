@@ -1,7 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 Skills row, and the legacy page it shares every rule, the author dialog
-// and the whole data machine with.
+// The V2 Skills row, its rules, the author dialog and its data machine.
 //
 // WHY THIS SPEC EXISTS
 //
@@ -10,15 +9,14 @@ import { test, expect, type Page } from "@playwright/test";
 // for a decision, and one dialog. Five things have to hold against a real
 // browser, in a real page — not in jsdom:
 //
-//   1. THE ROW MOUNTS under the V2 flag, and the numbers it leads with are the
+//   1. THE ROW MOUNTS, and the numbers it leads with are the
 //      ones the operator came for: how many skills exist, how many are active,
 //      how many are still being proven, how many are drafts, how many are
 //      quarantined, and how many the hygiene read calls stale.
 //   2. THE CENSUS DOES NOT LIE. A skill with no status is not a draft, and a
 //      status this console does not know is named rather than dropped — the
 //      legacy bar's segments did not add up to its total.
-//   3. THE FORM IS A REAL DIALOG — one implementation both shells open — and
-//      Escape closes it. Its six fields are flat: the legacy form folded them
+//   3. THE FORM IS A REAL DIALOG — one implementation — and Escape closes it. Its six fields are flat: the legacy form folded them
 //      behind four disclosures inside a dialog that was already the fold.
 //   4. EVERY WINDOW THAT TRUNCATES SAYS WHAT IT HID — the workshop queue, the
 //      scanner's finding codes, the trigger list and the diff preview.
@@ -44,16 +42,8 @@ import { test, expect, type Page } from "@playwright/test";
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
-/** The V2 URL: the same console, with the shell flag on. */
-function v2Url(hash = "#/skills"): string {
-  const base = new globalThis.URL(WEBUI_URL!);
-  base.searchParams.set("v2", "1");
-  base.hash = hash;
-  return base.toString();
-}
-
-/** The legacy URL: the console as it is today. */
-function legacyUrl(hash = "#/skills"): string {
+/** The console URL: the view's address, as an operator would bookmark it. */
+function consoleUrl(hash = "#/skills"): string {
   const base = new globalThis.URL(WEBUI_URL!);
   base.hash = hash;
   return base.toString();
@@ -142,19 +132,12 @@ async function seed(page: Page): Promise<void> {
   );
 }
 
-async function openV2(page: Page) {
+async function openConsole(page: Page) {
   await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(v2Url(), { waitUntil: "domcontentloaded" });
+  await page.goto(consoleUrl(), { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
   // The row is lazy: the wrapper exists before the view does.
   await expect(page.getByRole("heading", { name: "Skills", level: 1 })).toBeVisible();
-}
-
-async function openLegacy(page: Page) {
-  await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
-  await page.goto(legacyUrl(), { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: "Skills", level: 2 })).toBeVisible();
 }
 
 test.beforeEach(() => {
@@ -166,7 +149,7 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
 
   test("mounts the row with its census, its table and its two decision sections", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "skills");
 
@@ -196,7 +179,7 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
 
   test("does not call a skill with no status a draft, and names the statuses it does not know", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     // The census is only ever read against a library where every status is known
     // would pass a census that invented a draft.
@@ -208,7 +191,7 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
 
   test("opens a skill's own details, and closes them again", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: "deploy-release" }).click();
     await expect(page.getByText("step 1\nstep 2")).toBeVisible();
@@ -221,7 +204,7 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
 
   test("says how many finding codes the scan summary hid", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: "triage-bug" }).click();
     await expect(page.getByText("prompt-injection")).toBeVisible();
@@ -238,7 +221,7 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
       (url) => url.pathname === "/api/skills/hygiene",
       (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ idle: [] }) }),
     );
-    await openV2(page);
+    await openConsole(page);
 
     const table = page.getByRole("table", { name: "The skills this fleet has learned, and the state each one is in" });
     await table.getByRole("button", { name: "child" }).click();
@@ -250,7 +233,7 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
 
   test("the author form is a real modal with its six fields flat, and Escape closes it", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.getByRole("button", { name: /Author skill/ }).click();
@@ -279,7 +262,7 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
 
   test("posts only the fields the operator filled", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: /Author skill/ }).click();
     const dialog = page.getByRole("dialog");
@@ -297,7 +280,7 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
 
   test("advances a gate without asking, and asks before it rejects a proposal", async ({ page }) => {
     await seed(page);
-    await openV2(page);
+    await openConsole(page);
 
     await page.getByRole("button", { name: "Apply" }).first().click();
     await expect.poll(() => posted.map((p) => p.path)).toContain("/api/skill/promote");
@@ -328,7 +311,7 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
             })
           : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(HYGIENE) }),
     );
-    await openV2(page);
+    await openConsole(page);
 
     // Exactly ONE report — a page that blanked everything would be reporting a
     // failure the other read did not have.
@@ -361,7 +344,7 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
       (url) => url.pathname === "/api/skills/hygiene",
       (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(HYGIENE) }),
     );
-    await openV2(page);
+    await openConsole(page);
 
     await expect(page.getByText("skills unavailable")).toHaveCount(1);
     await expect(page.getByRole("button", { name: /Try again/ })).toBeVisible();
@@ -378,7 +361,7 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
   test("reads the real daemon's own answers, with no route in the way", async ({ page }) => {
     // Nothing is routed here: whatever this daemon has learned, the row says it
     // in the daemon's own words rather than drawing an empty panel.
-    await openV2(page);
+    await openConsole(page);
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
 
     await page.getByRole("button", { name: /Author skill/ }).click();
@@ -390,28 +373,3 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
   });
 });
 
-test.describe("Agezt Web UI — the legacy console asks the same question", () => {
-  test.setTimeout(5 * 60_000);
-
-  test("the legacy page opens the SAME dialog, and Escape closes it there too", async ({ page }) => {
-    await seed(page);
-    await openLegacy(page);
-
-    // The legacy page is still its own surface: a card per skill under the
-    // stacked lifecycle bar — and it says what the bar's unknown segment holds.
-    await expect(page.getByText("deploy-release")).toBeVisible();
-    await expect(
-      page.getByText("2 skills carry a status this console does not know: 1 retired, 1 (none)."),
-    ).toBeVisible();
-    await expect(page.getByText("Forge Workshop")).toBeVisible();
-
-    await page.getByRole("button", { name: /Author skill/ }).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toHaveAttribute("aria-modal", "true");
-    await expect(dialog.getByLabel("Skill name")).toBeVisible();
-
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-  });
-});

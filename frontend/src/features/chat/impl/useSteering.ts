@@ -1,4 +1,4 @@
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 
 interface UseSteeringParams {
   activeCorr: string | null;

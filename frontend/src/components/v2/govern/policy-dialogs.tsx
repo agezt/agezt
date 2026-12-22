@@ -210,7 +210,7 @@ export function PolicyLevelDialog({
  * The accessible names are the legacy contract: the scope box is
  * "Deny rule capability scope" and the text control is "Deny rule substring".
  */
-export function DenyAddForm({
+function DenyAddForm({
   capabilities,
   onAdded,
   onError,

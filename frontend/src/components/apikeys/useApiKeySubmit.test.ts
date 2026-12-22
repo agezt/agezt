@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import * as React from "react";
 import { useApiKeySubmit, type UseApiKeySubmitOptions } from "@/components/apikeys/useApiKeySubmit";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 import { postJSON, postAction } from "@/app/api";
 
 vi.mock("@/app/api", () => ({

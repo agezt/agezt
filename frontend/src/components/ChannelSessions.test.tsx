@@ -14,7 +14,7 @@ vi.mock("@/app/api", () => ({
 vi.mock("@/app/events", () => ({ useEvents: () => ({ events: [] }) }));
 
 import { ChannelSessions } from "@/components/ChannelSessions";
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 
 const withUI = (node: ReactNode) => <UIProvider>{node}</UIProvider>;
 

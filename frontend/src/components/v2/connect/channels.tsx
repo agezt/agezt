@@ -65,7 +65,7 @@ import {
 import { cn, fmtDateTime } from "@/app/utils";
 import { getJSON, postJSON } from "@/app/api";
 import { useWebhookLogPager } from "@/app/cursor-pager";
-import { useUI } from "@/components/ui/feedback";
+import { useUI } from "@/components/feedback";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { EmptyState, ErrorState, LoadingState, Page } from "@/components/ui/v2/page";
 import { ChannelConnectDialog } from "./channels-dialogs";

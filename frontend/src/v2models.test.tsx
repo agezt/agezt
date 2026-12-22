@@ -23,9 +23,9 @@
 //   - the shared Radix dialog: the dialog name, the write-only note, the
 //     reveal toggle, the make-active checkbox, the trimmed payload, the close
 //     and cancel paths, and the failure path that keeps the dialog open;
-//   - the wiring: `App.tsx` renders ModelsV2 under `?v2=1`, both shells open
-//     the one dialog and read the one copy of the rules, the V2 layer imports
-//     no feature and no legacy primitive, and the `ds.v2` MIGRATED list covers
+//   - the wiring: `App.tsx` renders ModelsV2, it opens the one dialog and
+//     reads the one copy of the rules, the V2 layer imports no feature and no
+//     legacy primitive, and the `ds.v2` MIGRATED list covers
 //     `components/v2/connect/`.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -45,7 +45,7 @@ vi.mock("@/app/api", () => ({
   postAction: (...a: unknown[]) => postAction(...a),
 }));
 
-vi.mock("@/components/ui/feedback", () => ({
+vi.mock("@/components/feedback", () => ({
   useUI: () => ({
     toast: (...a: unknown[]) => toast(...a),
     confirm: (...a: unknown[]) => confirm(...a),
@@ -648,18 +648,16 @@ describe("AddKeyDialog — the shared dialog on its own", () => {
 // ───────────────────────────── the wiring and the rules ─────────────────────────────
 
 describe("ModelsV2 — the wiring and the one copy of the rules", () => {
-  it("wires ModelsV2 into the App's V2 dispatch beside the legacy shell's own", () => {
+  it("wires ModelsV2 into the App's dispatch", () => {
     const app = readFileSync("src/App.tsx", "utf8");
     expect(app).toContain('import("@/components/v2/connect/models")');
     expect(app).toMatch(
       /import\("@\/components\/v2\/connect\/models"\)\.then\(\(m\) => \(\{ default: m\.ModelsV2 \}\)\)/,
     );
-    expect(app).toMatch(/v2 && active === "models" \? \(\s*<ModelsV2 \/>\s*\) :/);
-    expect(app).toContain("v2ConnectView ?");
-    expect(app).toMatch(/v2ConnectView \? \(\s*v2ConnectView\s*\) :/);
+    expect(app).toMatch(/active === "models" \? \(\s*<ModelsV2 \/>\s*\) :/);
+    expect(app).toContain("connectView ?");
+    expect(app).toMatch(/connectView \? \(\s*connectView\s*\) :/);
 
-    const nav = readFileSync("src/nav.tsx", "utf8");
-    expect(nav).toContain('import("@/features/models/components/Models")');
   });
 
   it("keeps the rules in lib/models.ts, free of features and components", () => {
@@ -706,10 +704,9 @@ describe("ModelsV2 — the wiring and the one copy of the rules", () => {
     expect(surface).toContain('from "@/components/apikeys/index"');
   });
 
-  it("writes the add-key form once and both shells open it", () => {
+  it("writes the add-key form once and the surface opens it", () => {
     const surface = readFileSync("src/components/v2/connect/models.tsx", "utf8");
     const dialogs = readFileSync("src/components/v2/connect/models-dialogs.tsx", "utf8");
-    const page = readFileSync("src/features/models/components/page.tsx", "utf8");
 
     expect(surface).toContain('from "./models-dialogs"');
     expect(surface).toContain("AddKeyDialog");
@@ -718,36 +715,7 @@ describe("ModelsV2 — the wiring and the one copy of the rules", () => {
     expect(dialogs).toContain("modelsAddKeyPayload");
     expect(dialogs).toContain("modelsAddKeyTitle");
 
-    expect(page).toContain('from "@/components/v2/connect/models-dialogs"');
-    expect(page).toContain("AddKeyDialog");
-    expect(page).not.toContain("ModelsModal");
-    expect(page).not.toContain('role="dialog"');
-  });
 
-  it("has the legacy page read the shared rules and keep its own shell", () => {
-    const page = readFileSync("src/features/models/components/page.tsx", "utf8");
-    expect(page).toContain('from "@/lib/models"');
-    expect(page).not.toContain("ApiKeyField");
-    expect(page).not.toMatch(/function (providerKeyEnv|syncedMs|fmtContext|fmtCost)\b/);
-    expect(page).not.toMatch(/^(?:export\s+)?type (Provider|CatalogResp)\s*=/m);
-    expect(page).toContain("modelsProviderKeyEnv(provider)");
-    expect(page).toContain("modelsSortProviders(data?.providers || [])");
-    expect(page).toContain("modelsTotalCount(providers)");
-    expect(page).toContain("modelsSyncedMs(data?.api_synced_at)");
-    expect(page).toContain("modelsCensus(providers.length, totalModels, syncedAt)");
-    expect(page).toContain("modelsFilterProviders(providers, query)");
-    expect(page).toContain("modelsSyncedToast(r.provider_count, r.model_count)");
-    expect(page).toContain("modelsSyncFailedToast((e as Error).message)");
-    expect(page).toContain("modelsEmptyCopy(query)");
-    expect(page).toContain("modelsProviderCountLabel(provider)");
-    expect(page).toContain("modelsContextLabel(m.context)");
-    expect(page).toContain("modelsCostLabel(m.cost_input_usd_per_mtok)");
-    expect(page).toContain("modelsCostLabel(m.cost_output_usd_per_mtok)");
-    expect(page).toContain("title={MODELS_TITLE}");
-    expect(page).toContain(": MODELS_DESCRIPTION_UNSYNCED");
-    expect(page).toContain("title={empty.title}");
-    expect(page).toContain("hint={empty.description}");
-    expect(page).toContain("KeyListItem");
   });
 
   it("covers components/v2/connect/ in the ds.v2 MIGRATED list and leaves no ledger entry", () => {

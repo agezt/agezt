@@ -21,7 +21,7 @@ vi.mock("@/app/api", () => ({
   postJSON: vi.fn(),
 }));
 
-import { UIProvider } from "@/components/ui/feedback";
+import { UIProvider } from "@/components/feedback";
 import { AgentWiringPanel } from "@/components/v2/fleet/agent-wiring-panel";
 import { fmtDateTime } from "@/app/utils";
 import { type AgentProfile } from "@/lib/agentshared";

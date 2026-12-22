@@ -14,12 +14,11 @@
 // view id: `#voice` resolves to Chat in voice mode, so an old bookmark, an old
 // ⌘K entry or an old help link still lands on the right thing.
 //
-// THE FOLD IS V2-ONLY
+// THE FOLD IS THE CONSOLE'S
 //
-// Without the flag the old console keeps its Voice row and its Voice page,
-// byte for byte. This module is only consulted when the V2 shell is on, so
-// the two consoles disagree about the IA on purpose — that is what the flag is
-// for.
+// V2-4 deleted the old shell and the `?v2=1` flag, so this module is the one
+// routing table the console reads: the nav rows and the App dispatch both ask
+// it, and no view can be reachable in the shell while missing from the App.
 import type { NavGroup, NavRow } from "@/nav";
 
 /**
