@@ -4409,8 +4409,11 @@ This file holds the active `[Unreleased]` working set.
 
 - **A later answer stays on the account its question came in on.** With several
   accounts of one channel, a scheduled answer went out on all of them. It now uses
-  that one account and its own allowlist. Google Chat and DingTalk post such
-  answers to a shared place, so there they are not sent.
+  that one account and its own allowlist. A schedule made before this version on
+  a channel with several accounts does not say which one it belongs to: make it
+  again to get its answers. Channels that post to one shared place (Google Chat,
+  DingTalk) or have no allowlist to check (Mattermost, QQ, WeChat, Nextcloud Talk,
+  Nostr, Zalo, iMessage) do not get later answers.
 
 - **`agezt watchdog` starts on Windows and honours `AGEZT_HOME`.**
 
