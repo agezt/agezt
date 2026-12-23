@@ -110,7 +110,14 @@ resumed_out=$("$AGT_BIN" run "after resume" -q 2>&1)
 echo "$resumed_out" | grep -q '\[echo\]' || fail "resume did not restore runs: $resumed_out"
 ok "halt → refuse → resume"
 
-# 9. graceful shutdown + panic scan
+# 9. state for the backup round trip in step 10
+"$AGT_BIN" memory add "smoke-memory" "survives a restore" >/dev/null 2>&1 || fail "memory add"
+"$AGT_BIN" agent add smoke-agent --soul "smoke" >/dev/null 2>&1 || fail "agent add"
+"$AGT_BIN" schedule add "smoke-schedule" --every 24h >/dev/null 2>&1 || fail "schedule add"
+"$AGT_BIN" workboard create --title "smoke-task" >/dev/null 2>&1 || fail "workboard create"
+"$AGT_BIN" okr create --title "smoke-okr" >/dev/null 2>&1 || fail "okr create"
+
+# graceful shutdown + panic scan
 "$AGT_BIN" shutdown >/dev/null 2>&1; sleep 1
 kill -0 "$DPID" 2>/dev/null && fail "daemon did not exit on shutdown"
 DPID=""
@@ -118,5 +125,22 @@ if grep -qiE 'panic|runtime error|nil pointer dereference' "$AGEZT_HOME/daemon.l
   grep -iE 'panic|runtime error|nil pointer' "$AGEZT_HOME/daemon.log" | head; fail "panic in daemon log"
 fi
 ok "graceful shutdown, 0 panics"
+
+# 10. backup → restore into a fresh home → the same state after a real boot.
+"$AGT_BIN" backup --home "$AGEZT_HOME" --out "$TMP/backup.tgz" >/dev/null || fail "backup"
+"$AGT_BIN" restore "$TMP/backup.tgz" --home "$TMP/restored" >/dev/null || fail "restore"
+export AGEZT_HOME="$TMP/restored"
+AGEZT_DEMO_ECHO=1 AGEZT_WEB_ADDR=off "$AGEZT_BIN" > "$TMP/restored.log" 2>&1 &
+DPID=$!
+for _ in $(seq 1 50); do grep -q 'daemon ready' "$TMP/restored.log" 2>/dev/null && break; sleep 0.3; done
+grep -q 'daemon ready' "$TMP/restored.log" || fail "restored home did not boot"
+survives() { "$AGT_BIN" $1 list 2>&1 | grep -q "$2" || fail "$2 was lost in backup/restore"; }
+survives memory smoke-memory
+survives agent smoke-agent
+survives schedule smoke-schedule
+survives workboard smoke-task
+survives okr smoke-okr
+"$AGT_BIN" shutdown >/dev/null 2>&1; sleep 1; DPID=""
+ok "backup → restore keeps memory, agents, schedules, tasks, objectives"
 
 echo "E2E SMOKE: PASS"

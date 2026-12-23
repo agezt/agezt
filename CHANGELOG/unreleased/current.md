@@ -2,6 +2,15 @@
 
 This file holds the active `[Unreleased]` working set.
 
+### Fixed
+
+- **`agt backup` saves the daemon's state, not only its journal.** Restoring a
+  bundle lost memory, agents, schedules, standing orders, workflows, tasks,
+  objectives, skills and settings, because those stores are not rebuilt from the
+  journal. They are now in the bundle (format v2); known secret fields are written
+  blank, and everything left out is listed. Bundles made earlier hold only the
+  journal and catalog: make a new backup.
+
 ### Security
 
 - **Agent resolutions are recorded in the operation audit.** Pausing, retiring,

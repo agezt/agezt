@@ -62,8 +62,8 @@ func cmdRestore(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "usage: %s restore <file> [--home <dir>]\n", brand.CLI)
 			fmt.Fprintf(stdout, "       %s restore --at <seq|RFC3339> --to <dir> [--home <src>]\n", brand.CLI)
 			fmt.Fprintf(stdout, "unpack a backup into an EMPTY home; re-provision credentials afterwards.\n")
-			fmt.Fprintf(stdout, "--at replays the source journal up to a point in time into a fresh --to home\n")
-			fmt.Fprintf(stdout, "(non-destructive: the source is untouched; the journal IS the time machine).\n")
+			fmt.Fprintf(stdout, "--at copies the source JOURNAL up to a point in time into a fresh --to home\n")
+			fmt.Fprintf(stdout, "(for reading history: memory, agents and schedules are not rebuilt from it).\n")
 			return 0
 		case strings.HasPrefix(a, "-"):
 			fmt.Fprintf(stderr, "%s restore: unexpected flag %q\n", brand.CLI, a)
@@ -104,9 +104,10 @@ func cmdRestore(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "%s restore: %v\n", brand.CLI, err)
 		return 1
 	}
-	// Refuse to clobber an existing journal.
-	if segs, _ := filepath.Glob(filepath.Join(home, "journal", "*.jsonl")); len(segs) > 0 {
-		fmt.Fprintf(stderr, "%s restore: %s already has a journal — restore only into an empty home\n", brand.CLI, home)
+	// Refuse to mix a bundle into a home that already has state. Credentials may
+	// be provisioned first: they are not in the bundle.
+	if existing, _, perr := planBackup(home); perr == nil && len(existing) > 0 {
+		fmt.Fprintf(stderr, "%s restore: %s already has %s — restore only into an empty home\n", brand.CLI, home, strings.Join(existing, ", "))
 		return 1
 	}
 
@@ -130,6 +131,13 @@ func cmdRestore(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "restored %s into %s\n", strings.Join(man.Includes, " + "), home)
 	fmt.Fprintf(stdout, "  journal head: seq=%d hash=%s\n", headSeq, shortHash(headHash))
+	if man.FormatVersion < 2 {
+		fmt.Fprintf(stdout, "  WARNING: this bundle is from an older version that saved only the journal and catalog.\n")
+		fmt.Fprintf(stdout, "           Memory, agents, schedules, workflows and settings are NOT in it.\n")
+	}
+	for _, r := range man.Redacted {
+		fmt.Fprintf(stdout, "  set this secret again: %s\n", r)
+	}
 	fmt.Fprintf(stdout, "  re-provision credentials (`%s vault`/provider setup), then start the daemon\n", brand.CLI)
 	return 0
 }
@@ -173,10 +181,10 @@ func restoreBackup(r io.Reader, destHome string) (backupManifest, error) {
 		if target != cleanDest && !strings.HasPrefix(target, cleanDest+string(os.PathSeparator)) {
 			return man, fmt.Errorf("refusing path-traversal entry %q", name)
 		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return man, err
 		}
-		out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if err != nil {
 			return man, fmt.Errorf("write %s: %w", name, err)
 		}

@@ -23,21 +23,12 @@ import (
 // TestAFailedBackupLeavesThePreviousArchiveIntact: the operator's last good
 // archive survives a failed backup.
 //
-// The failure here is a catalog entry that cannot be read — a symlink to a
-// path that does not exist. The walk Lstats it (the link itself exists), sees
-// it is not a directory, and then fails to READ it, mid-stream. The journal
-// is intact, so the backup gets all the way to the streaming write and fails
-// there.
-//
-// A symlink is the portable way to make a read fail: a permission trick
-// would not work, because the mode bits do not exist on Windows. Where
-// symlinks are not available the test says so instead of pretending.
+// The failure here is an MCP registry that does not parse: it cannot be checked
+// for secrets, so the backup refuses to archive it. The journal is written
+// first, so the failure lands in the middle of the streaming write.
 func TestAFailedBackupLeavesThePreviousArchiveIntact(t *testing.T) {
 	home := makeHomeWithJournal(t)
-	broken := filepath.Join(home, "catalog", "broken.json")
-	if err := os.Symlink(filepath.Join(home, "catalog", "does-not-exist.json"), broken); err != nil {
-		t.Skipf("symlinks are not available here: %v", err)
-	}
+	writeHomeFile(t, home, "mcp/servers.json", "{not json")
 
 	outPath := filepath.Join(t.TempDir(), "agezt-backup.tar.gz")
 	const previous = "the previous good archive"
