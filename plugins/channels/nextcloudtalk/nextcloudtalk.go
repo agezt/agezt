@@ -82,6 +82,8 @@ type Channel struct {
 	dmu  sync.Mutex
 	seen map[string]struct{}
 	ring []string
+	// work runs messages apart from the request or loop that received them.
+	work channel.Dispatcher
 }
 
 // New constructs a Nextcloud Talk channel, applying defaults.
@@ -126,6 +128,7 @@ func (c *Channel) Handler() http.Handler {
 // Start serves the inbound webhook on cfg.Addr until ctx is cancelled. An empty
 // Addr makes the channel outbound-only (blocks until ctx is done).
 func (c *Channel) Start(ctx context.Context) error {
+	defer c.work.Start(ctx)()
 	if c.addr == "" {
 		<-ctx.Done()
 		return nil
@@ -181,11 +184,12 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	}
 
 	m, ok := parseActivity(b)
-	w.WriteHeader(http.StatusOK)
 	if !ok {
+		w.WriteHeader(http.StatusOK)
 		return
 	}
-	channel.Guard(c.bus, "nextcloudtalk", func() { c.dispatch(r.Context(), m) })
+	taken := c.work.Do(r.Context(), channel.Job{Publisher: c.bus, Channel: c.Name(), Key: m.token + " " + m.sender, Known: c.allow.Allows(m.token), Run: func(ctx context.Context) { c.dispatch(ctx, m) }})
+	channel.Acknowledge(w, taken)
 }
 
 // inbound is one normalized inbound message.

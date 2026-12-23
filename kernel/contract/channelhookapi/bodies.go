@@ -26,7 +26,7 @@ const whatsappBody = `{"type":"object","additionalProperties":true,"properties":
 
 // LINE's webhook payload: the events, each with its source, its
 // message and the token that answers it without a reply endpoint.
-const lineBody = `{"type":"object","additionalProperties":true,"properties":{"events":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"type":{"type":"string"},"replyToken":{"type":"string"},"source":{"type":"object","additionalProperties":true,"properties":{"userId":{"type":"string"},"groupId":{"type":"string"}}},"message":{"type":"object","additionalProperties":true,"properties":{"type":{"type":"string"},"id":{"type":"string"},"text":{"type":"string"}}}}}}}}`
+const lineBody = `{"type":"object","additionalProperties":true,"properties":{"events":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"type":{"type":"string"},"replyToken":{"type":"string"},"source":{"type":"object","additionalProperties":true,"properties":{"userId":{"type":"string"},"groupId":{"type":"string"},"roomId":{"type":"string"}}},"message":{"type":"object","additionalProperties":true,"properties":{"type":{"type":"string"},"id":{"type":"string"},"text":{"type":"string"}}}}}}}}`
 
 // the BlueBubbles bridge's "new-message" webhook: the event's
 // type and the data it carries.
@@ -45,7 +45,7 @@ const chatwebhookBody = `{"type":"object","additionalProperties":true,"propertie
 
 // a DingTalk robot message: the message type, the text, who sent it,
 // the message id and the session webhook to answer on.
-const dingtalkBody = `{"type":"object","additionalProperties":true,"properties":{"msgtype":{"type":"string"},"text":{"type":"object","additionalProperties":true,"properties":{"content":{"type":"string"}}},"senderStaffId":{"type":"string"},"senderNick":{"type":"string"},"msgId":{"type":"string"},"sessionWebhook":{"type":"string"}}}`
+const dingtalkBody = `{"type":"object","additionalProperties":true,"properties":{"msgtype":{"type":"string"},"text":{"type":"object","additionalProperties":true,"properties":{"content":{"type":"string"}}},"senderStaffId":{"type":"string"},"senderNick":{"type":"string"},"msgId":{"type":"string"},"sessionWebhook":{"type":"string"},"conversationId":{"type":"string"},"conversationType":{"type":"string"}}}`
 
 // a Feishu event — and the URL-verification handshake that arrives on
 // the same route. The handshake carries the challenge and the token at the

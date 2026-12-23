@@ -95,6 +95,8 @@ type Channel struct {
 	smu  sync.Mutex
 	seen map[string]struct{}
 	ring []string
+	// work runs messages apart from the request or loop that received them.
+	work channel.Dispatcher
 }
 
 // New constructs an outbound email Channel.
@@ -156,6 +158,7 @@ func (c *Channel) Name() string { return "email" }
 // mail (two-way); otherwise it blocks until ctx is cancelled (outbound-only),
 // keeping the daemon's per-channel lifecycle uniform.
 func (c *Channel) Start(ctx context.Context) error {
+	defer c.work.Start(ctx)()
 	if c.startInbound(ctx) {
 		return nil
 	}
@@ -166,7 +169,7 @@ func (c *Channel) Start(ctx context.Context) error {
 // Send delivers an outbound message as an email to out.ChannelID (the recipient
 // address), subject to the Allowlist. Errors when the recipient isn't allowed,
 // no transport address is configured, or SMTP fails.
-func (c *Channel) Send(_ context.Context, out channel.Outbound) error {
+func (c *Channel) Send(ctx context.Context, out channel.Outbound) error {
 	to := strings.TrimSpace(out.ChannelID)
 	if to == "" {
 		return fmt.Errorf("email: recipient (channel_id) required")
@@ -181,7 +184,7 @@ func (c *Channel) Send(_ context.Context, out channel.Outbound) error {
 	if err := c.send(c.addr, c.auth, c.from, []string{to}, msg); err != nil {
 		return fmt.Errorf("email: send: %w", err)
 	}
-	c.emitOutbound(out)
+	c.emitOutbound(ctx, out)
 	return nil
 }
 
@@ -230,19 +233,24 @@ func subjectFor(out channel.Outbound) string {
 	return prefix + ": " + firstLine
 }
 
-func (c *Channel) emitOutbound(out channel.Outbound) {
+func (c *Channel) emitOutbound(ctx context.Context, out channel.Outbound) {
 	if c.bus == nil {
 		return
+	}
+	chat, corr := channel.ExchangeOf(ctx, out.ChannelID)
+	if corr == "" {
+		corr = "chan-" + ulid.New()
 	}
 	_, _ = c.bus.Publish(event.Spec{
 		Subject:       "channel.outbound.email",
 		Kind:          event.KindChannelOutbound,
 		Actor:         "channel-email",
-		CorrelationID: "chan-" + ulid.New(),
+		CorrelationID: corr,
 		Payload: map[string]any{
-			"channel_id": out.ChannelID,
-			"text":       out.Text,
-			"priority":   string(out.Priority),
+			"channel_kind": "email",
+			"channel_id":   chat,
+			"text":         out.Text,
+			"priority":     string(out.Priority),
 		},
 	})
 }

@@ -60,6 +60,8 @@ type Channel struct {
 	dmu  sync.Mutex
 	seen map[string]struct{}
 	ring []string
+	// work runs messages apart from the request or loop that received them.
+	work channel.Dispatcher
 }
 
 // New constructs a LINE channel, applying defaults.
@@ -96,6 +98,7 @@ func (c *Channel) Name() string { return "line" }
 // Start serves the inbound webhook when an Addr is set; otherwise blocks until
 // ctx is cancelled (outbound-only).
 func (c *Channel) Start(ctx context.Context) error {
+	defer c.work.Start(ctx)()
 	if c.cfg.Addr == "" {
 		<-ctx.Done()
 		return nil
@@ -131,6 +134,7 @@ func (c *Channel) Handler() http.Handler {
 // inbound is one normalized inbound LINE message.
 type inbound struct {
 	userID     string
+	group      string // the group or room it was written in, "" for a private chat
 	replyToken string
 	text       string
 	id         string
@@ -163,10 +167,11 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 		httpserver.RefuseJSONBody(w, err, "bad json")
 		return
 	}
-	w.WriteHeader(http.StatusOK)
+	taken := true
 	for _, m := range parseWebhook(wh) {
-		c.dispatch(r.Context(), m)
+		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.userID, Known: c.cfg.Allowlist.Allows(m.userID), Run: func(ctx context.Context) { c.dispatch(ctx, m) }}) && taken
 	}
+	channel.Acknowledge(w, taken)
 }
 
 func (c *Channel) dispatch(ctx context.Context, m inbound) {
@@ -179,6 +184,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	msg := channel.UnifiedMessage{
 		ChannelKind:  "line",
 		ChannelID:    m.userID,
+		ThreadID:     m.group, // private words are no context for a group
 		Sender:       m.userID,
 		Text:         m.text,
 		PlatformTSMS: time.Now().UnixMilli(),
@@ -200,6 +206,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if !allowed || c.cfg.Handler == nil {
 		return
 	}
+	ctx = channel.WithExchange(ctx, msg, corr)
 	rep, err := c.cfg.Handler(ctx, msg, corr)
 	if err != nil {
 		rep = channel.Reply{Text: "sorry — that failed: " + err.Error()}
@@ -208,12 +215,13 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if reply == "" {
 		return
 	}
-	// Prefer the free reply-token endpoint; fall back to push if it's missing.
-	if m.replyToken != "" {
-		_ = c.send(ctx, c.apiBase+"/v2/bot/message/reply", map[string]any{"replyToken": m.replyToken, "messages": textMessages(reply)})
-	} else {
-		_ = c.Send(ctx, channel.Outbound{ChannelID: m.userID, Text: reply, Priority: channel.PriorityNotify})
+	// Prefer the free reply-token endpoint. The token is good for about a minute,
+	// so a slow answer has to be pushed.
+	if m.replyToken != "" && c.send(ctx, c.apiBase+"/v2/bot/message/reply", map[string]any{"replyToken": m.replyToken, "messages": textMessages(reply)}) == nil {
+		c.emitOutbound(ctx, m.userID, reply)
+		return
 	}
+	_ = c.Send(ctx, channel.Outbound{ChannelID: m.userID, ThreadID: m.group, Text: reply, Priority: channel.PriorityNotify})
 }
 
 // Send pushes out.Text to out.ChannelID (a LINE userId/groupId) via the push API.

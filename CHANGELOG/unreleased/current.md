@@ -4410,6 +4410,22 @@ This file holds the active `[Unreleased]` working set.
   minutes for a ChatGPT sign-in). The console drops the half answer; API clients that
   stream, which cannot, still get an error once text has been sent.
 
+- **Slow answers arrive on the other channels too.** WhatsApp, LINE, SMS, Mattermost, Google
+  Chat, Feishu, DingTalk, WeCom, WeChat, QQ, Zalo, iMessage and Nextcloud Talk ran the
+  agent inside the request that delivered the message. The platform hangs up after a few
+  seconds, which cancelled the run, and its second attempt was dropped as already seen:
+  an answer that took longer was never sent. Signal, Matrix, IRC, Twitch, email,
+  Mastodon and Nostr read nothing else while the agent worked. Messages now run on
+  their own, in order for each person and at the same time for different people. A
+  late SMS answer goes out as its own message, a late LINE answer is pushed.
+
+- **The agent remembers its own answers on more channels.** Outside Telegram, Discord,
+  Slack, Matrix and Signal its replies were journaled without the channel or without
+  the question, so they were missing from the conversation. (On Mastodon each post is
+  still a conversation of its own.) A person's private messages
+  and what they write in a group (LINE, DingTalk) or in public (Nostr) are separate
+  conversations.
+
 - **A long history no longer slows the daemon down.** Every run, chat message and
   minute of idling read the whole journal, so they got slower every day. With 300 MB
   of history a run took 6.7 s before its answer and now takes 0.25 s, a chat message

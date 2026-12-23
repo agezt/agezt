@@ -50,7 +50,7 @@ func (c *Channel) startInbound(ctx context.Context) bool {
 				continue // transient; retry next tick
 			}
 			for _, m := range mails {
-				channel.Guard(c.bus, "email", func() { c.dispatchInbound(ctx, m) })
+				c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "email", Key: m.from, Known: c.allow.Allows(m.from), Run: func(ctx context.Context) { c.dispatchInbound(ctx, m) }})
 			}
 		}
 	}
@@ -104,6 +104,7 @@ func (c *Channel) dispatchInbound(ctx context.Context, m inboundMail) {
 	if !allowed {
 		return
 	}
+	ctx = channel.WithExchange(ctx, msg, corr)
 	rep, err := c.handler(ctx, msg, corr)
 	if err != nil {
 		rep = channel.Reply{Text: "sorry — that failed: " + err.Error()}

@@ -57,6 +57,8 @@ type Channel struct {
 	dmu  sync.Mutex
 	seen map[string]struct{}
 	ring []string
+	// work runs messages apart from the request or loop that received them.
+	work channel.Dispatcher
 }
 
 type relayConn struct {
@@ -100,6 +102,7 @@ func (c *Channel) Name() string { return "nostr" }
 // Start connects to each relay (one goroutine per relay, reconnecting with a gap)
 // and blocks until ctx is cancelled. With no relays it just blocks.
 func (c *Channel) Start(ctx context.Context) error {
+	defer c.work.Start(ctx)()
 	if len(c.relays) == 0 {
 		<-ctx.Done()
 		return nil
@@ -210,7 +213,7 @@ func (c *Channel) handleFrame(ctx context.Context, data []byte) {
 	if !ev.verify() {
 		return // forged or corrupt — never trust the relay's word for it
 	}
-	channel.Guard(c.bus, "nostr", func() { c.dispatch(ctx, ev) })
+	c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "nostr", Key: ev.Pubkey, Known: c.allow.Allows(ev.Pubkey), Run: func(ctx context.Context) { c.dispatch(ctx, ev) }})
 }
 
 func (c *Channel) dispatch(ctx context.Context, ev nostrEvent) {
@@ -243,6 +246,10 @@ func (c *Channel) dispatch(ctx context.Context, ev nostrEvent) {
 		Sender:       ev.Pubkey,
 		Text:         text,
 		PlatformTSMS: time.Now().UnixMilli(),
+	}
+	if isDM {
+		// What was said in private must not become context for a public reply.
+		msg.ThreadID = dmThread
 	}
 	corr := "chan-" + ulid.New()
 	allowed := c.allow.Allows(ev.Pubkey)

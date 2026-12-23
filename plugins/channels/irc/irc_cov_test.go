@@ -375,3 +375,56 @@ func TestSessionSurvivesAPanickingHandler(t *testing.T) {
 		t.Fatal("the message after a panicking one was not answered — the session died")
 	}
 }
+
+// A server drops a client that does not answer its PING. The read loop used to
+// wait for the agent, so an answer slower than the server's patience was lost
+// with the connection.
+func TestPingIsAnsweredWhileTheAgentWorks(t *testing.T) {
+	srv := newIRCServer(t)
+	think := make(chan struct{})
+	srv.serveOne(t, func(conn net.Conn) {
+		_, _ = conn.Write([]byte(":srv 001 bot :Welcome\r\n:alice!a@h PRIVMSG #room :think\r\nPING :still-there\r\n"))
+		<-think
+	})
+	ch := New(Config{Server: srv.addr(), Nick: "bot", Channels: []string{"#room"}, Allowlist: channel.NewAllowlist([]string{"#room"}), Bus: newBus(t),
+		Handler: func(context.Context, channel.UnifiedMessage, string) (channel.Reply, error) {
+			<-think
+			return channel.Reply{Text: "done thinking"}, nil
+		}})
+	ctx, stop := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	go func() { _ = ch.Start(ctx); close(ended) }()
+	defer func() { stop(); <-ended }()
+	pong := srv.waitFor(func(l string) bool { return l == "PONG :still-there" }, 5*time.Second)
+	close(think)
+	if !pong {
+		t.Fatal("the PING waited for the agent")
+	}
+	if !srv.waitFor(func(l string) bool { return l == "PRIVMSG #room :done thinking" }, 5*time.Second) {
+		t.Fatal("the answer never came")
+	}
+}
+
+// Someone who floods a public room must not hold up the PING replies either.
+func TestAFloodDoesNotHoldUpThePing(t *testing.T) {
+	srv := newIRCServer(t)
+	think := make(chan struct{})
+	srv.serveOne(t, func(conn net.Conn) {
+		_, _ = conn.Write([]byte(":srv 001 bot :Welcome\r\n" + strings.Repeat(":eve!e@h PRIVMSG #room :spam\r\n", 100) + "PING :still-there\r\n"))
+		<-think
+	})
+	ch := New(Config{Server: srv.addr(), Nick: "bot", Channels: []string{"#room"}, Allowlist: channel.NewAllowlist([]string{"#room"}), Bus: newBus(t),
+		Handler: func(ctx context.Context, _ channel.UnifiedMessage, _ string) (channel.Reply, error) {
+			<-ctx.Done()
+			return channel.Reply{}, nil
+		}})
+	ctx, stop := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	go func() { _ = ch.Start(ctx); close(ended) }()
+	defer func() { stop(); <-ended }()
+	pong := srv.waitFor(func(l string) bool { return l == "PONG :still-there" }, 5*time.Second)
+	close(think)
+	if !pong {
+		t.Fatal("the PING waited for the flood")
+	}
+}

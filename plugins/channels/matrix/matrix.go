@@ -63,6 +63,8 @@ type Channel struct {
 
 	userID string // the bot's own MXID, resolved at Start; own events are skipped
 	since  string // /sync next_batch cursor
+	// work runs messages apart from the request or loop that received them.
+	work channel.Dispatcher
 }
 
 // New builds a Channel from cfg.
@@ -127,6 +129,7 @@ type roomEvent struct {
 // long-poll /sync until ctx is cancelled. Per-iteration errors back off briefly
 // and retry; ctx cancellation ends the loop cleanly.
 func (c *Channel) Start(ctx context.Context) error {
+	defer c.work.Start(ctx)()
 	// Resolve own MXID so the bot never processes (and replies to) its own
 	// messages — without this an allowlisted room would loop forever.
 	if err := c.resolveWhoami(ctx); err != nil {
@@ -163,8 +166,7 @@ func (c *Channel) Start(ctx context.Context) error {
 				if !c.dispatchable(ev) {
 					continue
 				}
-				ev, roomID := ev, roomID
-				channel.Guard(c.bus, "matrix", func() { c.handleInbound(ctx, roomID, ev) })
+				c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "matrix", Key: roomID + " " + ev.Sender, Known: c.allow.Allows(roomID), Run: func(ctx context.Context) { c.handleInbound(ctx, roomID, ev) }})
 			}
 		}
 		c.since = batch.NextBatch

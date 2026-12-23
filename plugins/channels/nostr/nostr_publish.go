@@ -65,6 +65,16 @@ func (c *Channel) signAndBroadcast(ev nostrEvent, journalText, corr string) erro
 	if c.broadcast(frame) == 0 {
 		return fmt.Errorf("nostr: no connected relay to publish to")
 	}
-	c.emitOutbound(channel.Outbound{ChannelID: c.pubHex, Text: journalText, Priority: channel.PriorityNotify}, corr)
+	chat := c.pubHex // a note of our own
+	for _, t := range ev.Tags {
+		if len(t) > 1 && t[0] == "p" {
+			chat = t[1] // written to someone: the chat is that person
+		}
+	}
+	thread := ""
+	if ev.Kind == 4 {
+		thread = dmThread
+	}
+	c.emitOutbound(channel.Outbound{ChannelID: chat, ThreadID: thread, Text: journalText, Priority: channel.PriorityNotify}, corr)
 	return nil
 }

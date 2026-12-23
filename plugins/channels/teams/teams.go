@@ -140,9 +140,10 @@ func (c *Channel) emitOutbound(out channel.Outbound) {
 		Actor:         "channel-teams",
 		CorrelationID: "chan-" + ulid.New(),
 		Payload: map[string]any{
-			"channel_id": out.ChannelID,
-			"text":       out.Text,
-			"priority":   string(out.Priority),
+			"channel_kind": "teams",
+			"channel_id":   out.ChannelID,
+			"text":         out.Text,
+			"priority":     string(out.Priority),
 		},
 	})
 }

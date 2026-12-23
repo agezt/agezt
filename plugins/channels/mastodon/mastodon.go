@@ -60,6 +60,8 @@ type Channel struct {
 	pollSecs int
 
 	since string // notification id cursor
+	// work runs messages apart from the request or loop that received them.
+	work channel.Dispatcher
 }
 
 // New constructs a Mastodon channel, applying defaults.
@@ -90,6 +92,7 @@ func (c *Channel) Name() string { return "mastodon" }
 // mentions until ctx is cancelled. With no handler it still blocks so the
 // daemon's lifecycle is uniform (outbound-only).
 func (c *Channel) Start(ctx context.Context) error {
+	defer c.work.Start(ctx)()
 	if c.server == "" || c.token == "" || c.handler == nil {
 		<-ctx.Done()
 		return nil
@@ -130,7 +133,7 @@ func (c *Channel) poll(ctx context.Context) {
 		if n.ID > c.since {
 			c.since = n.ID
 		}
-		channel.Guard(c.bus, "mastodon", func() { c.dispatch(ctx, n) })
+		c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "mastodon", Key: n.Status.Account.Acct, Known: c.allow.Allows(strings.TrimSpace(n.Status.Account.Acct)), Run: func(ctx context.Context) { c.dispatch(ctx, n) }})
 	}
 }
 
@@ -284,9 +287,10 @@ func (c *Channel) emitOutbound(out channel.Outbound, corr string) {
 		Actor:         "channel-mastodon",
 		CorrelationID: corr,
 		Payload: map[string]any{
-			"channel_id": out.ChannelID,
-			"text":       out.Text,
-			"priority":   string(out.Priority),
+			"channel_kind": "mastodon",
+			"channel_id":   out.ChannelID,
+			"text":         out.Text,
+			"priority":     string(out.Priority),
 		},
 	})
 }

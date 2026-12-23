@@ -47,9 +47,11 @@ func (c *Channel) Send(ctx context.Context, out channel.Outbound) error {
 		}
 	}
 	if c.cfg.Bus != nil {
+		chat, corr := channel.ExchangeOf(ctx, target)
 		_, _ = c.cfg.Bus.Publish(event.Spec{
 			Subject: "channel.outbound.feishu", Kind: event.KindChannelOutbound, Actor: "channel-feishu",
-			Payload: map[string]any{"channel_kind": "feishu", "channel_id": target, "text": text},
+			CorrelationID: corr,
+			Payload:       map[string]any{"channel_kind": "feishu", "channel_id": chat, "text": text},
 		})
 	}
 	return nil

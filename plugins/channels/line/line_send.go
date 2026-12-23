@@ -11,6 +11,7 @@ package line
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -23,7 +24,8 @@ import (
 )
 
 func (c *Channel) Send(ctx context.Context, out channel.Outbound) error {
-	target := strings.TrimSpace(out.ChannelID)
+	// A group is a thread of the person who wrote in it.
+	target := cmp.Or(strings.TrimSpace(out.ThreadID), strings.TrimSpace(out.ChannelID))
 	text := strings.TrimSpace(out.Text)
 	if target == "" {
 		return fmt.Errorf("line: send requires a userId/groupId")
@@ -34,13 +36,19 @@ func (c *Channel) Send(ctx context.Context, out channel.Outbound) error {
 	if err := c.send(ctx, c.apiBase+"/v2/bot/message/push", map[string]any{"to": target, "messages": textMessages(text)}); err != nil {
 		return err
 	}
+	c.emitOutbound(ctx, target, text)
+	return nil
+}
+
+func (c *Channel) emitOutbound(ctx context.Context, target, text string) {
 	if c.cfg.Bus != nil {
+		chat, corr := channel.ExchangeOf(ctx, target)
 		_, _ = c.cfg.Bus.Publish(event.Spec{
 			Subject: "channel.outbound.line", Kind: event.KindChannelOutbound, Actor: "channel-line",
-			Payload: map[string]any{"channel_kind": "line", "channel_id": target, "text": text},
+			CorrelationID: corr,
+			Payload:       map[string]any{"channel_kind": "line", "channel_id": chat, "thread_id": channel.ExchangeThread(ctx), "text": text},
 		})
 	}
-	return nil
 }
 
 func (c *Channel) send(ctx context.Context, url string, payload map[string]any) error {

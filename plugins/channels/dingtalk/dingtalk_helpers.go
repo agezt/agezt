@@ -62,7 +62,7 @@ func (c *Channel) emitInbound(msg channel.UnifiedMessage, corr string, allowed b
 		Actor:         "channel-dingtalk",
 		CorrelationID: corr,
 		Payload: map[string]any{
-			"channel_kind": "dingtalk", "channel_id": msg.ChannelID,
+			"channel_kind": "dingtalk", "channel_id": msg.ChannelID, "thread_id": msg.ThreadID,
 			"sender": msg.Sender, "text": msg.Text, "allowed": allowed,
 		},
 	})
@@ -134,10 +134,12 @@ type dingtalkBody struct {
 	Text    struct {
 		Content string `json:"content"`
 	} `json:"text"`
-	SenderStaffID  string `json:"senderStaffId"`
-	SenderNick     string `json:"senderNick"`
-	MsgID          string `json:"msgId"`
-	SessionWebhook string `json:"sessionWebhook"`
+	SenderStaffID    string `json:"senderStaffId"`
+	SenderNick       string `json:"senderNick"`
+	MsgID            string `json:"msgId"`
+	SessionWebhook   string `json:"sessionWebhook"`
+	ConversationID   string `json:"conversationId"`
+	ConversationType string `json:"conversationType"` // "1" private, "2" group
 }
 
 // parseInbound reads a DingTalk robot message: {msgtype, text:{content},
@@ -153,7 +155,12 @@ func parseInbound(d dingtalkBody) (inbound, bool) {
 	if sender == "" {
 		sender = d.SenderNick
 	}
+	group := ""
+	if d.ConversationType == "2" {
+		group = d.ConversationID
+	}
 	return inbound{
+		group:    group,
 		sender:   sender,
 		text:     strings.TrimSpace(d.Text.Content),
 		id:       d.MsgID,

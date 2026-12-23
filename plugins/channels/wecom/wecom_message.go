@@ -81,10 +81,11 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	w.WriteHeader(http.StatusOK) // WeCom accepts an empty 200; reply goes via the API.
+	taken := true
 	if m, ok := parseMessage(plain); ok {
-		c.dispatch(r.Context(), m)
+		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.sender, Known: c.cfg.Allowlist.Allows(m.sender), Run: func(ctx context.Context) { c.dispatch(ctx, m) }})
 	}
+	channel.Acknowledge(w, taken)
 }
 
 func (c *Channel) dispatch(ctx context.Context, m inbound) {
@@ -118,6 +119,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if !allowed || c.cfg.Handler == nil {
 		return
 	}
+	ctx = channel.WithExchange(ctx, msg, corr)
 	rep, err := c.cfg.Handler(ctx, msg, corr)
 	if err != nil {
 		rep = channel.Reply{Text: "sorry — that failed: " + err.Error()}

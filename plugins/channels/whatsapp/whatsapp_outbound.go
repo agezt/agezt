@@ -283,9 +283,10 @@ func (c *Channel) emitOutbound(out channel.Outbound, corr string) {
 		Actor:         "channel-whatsapp",
 		CorrelationID: corr,
 		Payload: map[string]any{
-			"channel_id": out.ChannelID,
-			"text":       out.Text,
-			"priority":   string(out.Priority),
+			"channel_kind": "whatsapp",
+			"channel_id":   out.ChannelID,
+			"text":         out.Text,
+			"priority":     string(out.Priority),
 		},
 	})
 }

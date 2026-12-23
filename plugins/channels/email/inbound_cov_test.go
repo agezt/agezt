@@ -299,12 +299,12 @@ func TestDispatchInboundGuards(t *testing.T) {
 }
 
 func TestEmitOutboundNilBus(t *testing.T) {
-	New(Config{}).emitOutbound(channel.Outbound{ChannelID: "a@b.com", Text: "hi"})
+	New(Config{}).emitOutbound(context.Background(), channel.Outbound{ChannelID: "a@b.com", Text: "hi"})
 }
 
 func TestEmitOutboundWithBus(t *testing.T) {
 	c := New(Config{Bus: newBus(t)})
-	c.emitOutbound(channel.Outbound{ChannelID: "a@b.com", Text: "hi"})
+	c.emitOutbound(context.Background(), channel.Outbound{ChannelID: "a@b.com", Text: "hi"})
 }
 
 func TestEmitInboundWithBus(t *testing.T) {

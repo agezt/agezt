@@ -79,6 +79,8 @@ type Channel struct {
 	graphBase   string
 	client      *http.Client
 	dedup       *dedup
+	// work runs messages apart from the request or loop that received them.
+	work channel.Dispatcher
 }
 
 // New constructs a WhatsApp Channel from cfg.
@@ -130,6 +132,7 @@ func (c *Channel) Handler() http.Handler {
 // Start implements channel.Channel: serve the inbound endpoint on cfg.Addr until
 // ctx is cancelled. Empty Addr → outbound-only (blocks until ctx is done).
 func (c *Channel) Start(ctx context.Context) error {
+	defer c.work.Start(ctx)()
 	if c.addr == "" {
 		<-ctx.Done()
 		return nil
@@ -187,10 +190,11 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	}
 	// Acknowledge promptly (Meta retries on non-2xx / slow), then process each
 	// text message. The dedup guard makes a retried delivery a no-op.
+	taken := true
 	for _, msg := range wh.messages() {
-		c.dispatch(r.Context(), msg)
+		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.bus, Channel: c.Name(), Key: msg.from, Known: c.allow.Allows(msg.from), Run: func(ctx context.Context) { c.dispatch(ctx, msg) }}) && taken
 	}
-	w.WriteHeader(http.StatusOK)
+	channel.Acknowledge(w, taken)
 }
 
 // handleVerify answers Meta's GET subscription handshake: echo hub.challenge when
