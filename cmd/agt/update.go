@@ -145,7 +145,9 @@ func (u *updater) run(ctx context.Context, want string, check bool) error {
 		from = u.releases + "/download/v" + target
 	}
 	if target != "" {
-		if !updateNeeded(installed, target, want != "") {
+		if needed, err := updateNeeded(installed, target, want != ""); err != nil {
+			return err
+		} else if !needed {
 			fmt.Fprintf(u.out, "%s is up to date (%s).\n", brand.Binary, installed[programs[0]])
 			return nil
 		}
@@ -179,7 +181,9 @@ func (u *updater) run(ctx context.Context, want string, check bool) error {
 			return fmt.Errorf("the new %s says it is %s, not %s; nothing was changed", name, got, target)
 		}
 	}
-	if !updateNeeded(installed, target, want != "") {
+	if needed, err := updateNeeded(installed, target, want != ""); err != nil {
+		return err
+	} else if !needed {
 		fmt.Fprintf(u.out, "%s is up to date (%s).\n", brand.Binary, installed[programs[0]])
 		return nil
 	}
@@ -211,14 +215,25 @@ func (u *updater) announce(installed map[string]string, target string) {
 }
 
 // updateNeeded: a version the person named is installed even when it is older;
-// otherwise only a newer one is.
-func updateNeeded(installed map[string]string, target string, named bool) bool {
-	for _, have := range installed {
-		if have == "" || (named && have != target) || (!named && marketapi.CompareVersions(have, target) < 0) {
-			return true
+// otherwise only a newer one is. The two programs are replaced together, so when
+// one is older and the other newer, only a named version settles it.
+func updateNeeded(installed map[string]string, target string, named bool) (bool, error) {
+	needed, newer := false, ""
+	for name, have := range installed {
+		switch {
+		case have == "" || (named && have != target):
+			needed = true
+		case !named && marketapi.CompareVersions(have, target) < 0:
+			needed = true
+		case !named && marketapi.CompareVersions(have, target) > 0:
+			newer = name + " is " + have
 		}
 	}
-	return false
+	if needed && newer != "" {
+		return false, fmt.Errorf("%s, newer than %s, and the other program is older or does not run; to install %s anyway: %s update --version %s",
+			newer, target, target, brand.CLI, target)
+	}
+	return needed, nil
 }
 
 // latest reads the newest version from where the releases page's "latest"

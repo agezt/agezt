@@ -186,6 +186,20 @@ func TestUpdateRepairsAnUnevenPair(t *testing.T) {
 	}
 }
 
+// Both are replaced together, so the newer one would go back.
+func TestUpdateAsksWhenOneProgramIsNewer(t *testing.T) {
+	page := releasesPage(t, "1.2.0", "agezt-linux-amd64.tar.gz", packageOf(t, "linux", "agezt", "1.2.0", "agt", "1.2.0"), "").URL
+	u, _ := newUpdater(t, "linux", page, "1.1.0", "1.3.0")
+	if err := u.run(t.Context(), "", false); err == nil || !strings.Contains(err.Error(), "update --version 1.2.0") {
+		t.Errorf("error %v", err)
+	}
+	holds(t, u, "1.1.0", "1.3.0")
+	if err := u.run(t.Context(), "1.2.0", false); err != nil {
+		t.Fatal(err)
+	}
+	holds(t, u, "1.2.0", "1.2.0")
+}
+
 func TestSwapPutsTheFirstBackWhenTheSecondFails(t *testing.T) {
 	u, _ := newUpdater(t, "linux", "", "1.0.0", "1.0.0")
 	from := t.TempDir()
