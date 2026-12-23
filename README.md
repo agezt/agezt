@@ -1,15 +1,15 @@
 # Agezt
 
-> An open-source (MIT) **agentic operating system**: a stdlib-first Go core
-> that turns intent into auditable, reversible action; runs a fleet of durable
-> agents under a policy/trust system; proves its work before calling it done;
-> proactively informs you (Pulse); and extends via in-process or out-of-process
-> plugins.
-> **Autonomous, under your authority.**
+> **Your own assistant, on your own machine.** Write to it on Telegram, give it work
+> that repeats, and it reports back. Set up with `agt quickstart`, it asks before it
+> runs commands or changes things on the web. It stops at the spending limit you
+> set, and can show why it did every single thing.
+>
+> Open source (MIT): one Go daemon, any model provider, your data in your own folder.
 
 **Status:** `v1.1.0` (September 2026), active pre-release. This is a running Go
 daemon + CLI + embedded React console, not a design suite: durable agents, a
-typed workboard with OKR roll-up, schedules and standing orders, node-graph
+typed workboard, schedules and standing orders, node-graph
 workflows, memory/world/skills/taste, provider+catalog plumbing, policy, audit,
 budget, and recovery surfaces are implemented and being tightened against the
 autonomous-Jarvis acceptance bar. Any **OpenAI client or IDE** can drive it
@@ -49,25 +49,19 @@ correlation id.
 
 ## The CLI at a glance
 
-`agt help` is the full cheat sheet; `agt help <command>` (or `agt <command> -h`)
+`agt help` shows the everyday commands; `agt help <command>` (or `agt <command> -h`)
 is one command's usage. The command surface, by job:
 
 ```
-Getting started          quickstart · doctor · status · version · help
-Run & control            run · halt · resume · runs · why · conductor · research ·
-                         approvals · approve · deny · whoami
-Plans & automation       plan · schedule · standing · workflow · workboard · okr ·
-                         taste · seats · agent · toolforge · mcp · market
-Providers & models       catalog · provider · budget · tool · cache · tenant
-Memory & knowledge       memory · world · skill · reflect · state · artifact
-Journal & audit          journal · pulse · changelog · edict · warden · exec-profile ·
-                         redact · compare · netguard · ratelimit · webhook
-Console, config & data   config · web · configcenter · token · vault · backup ·
-                         restore · rollback · disk
-Channels & integrations  inbox · send · channel · ha · transcribe · listen · peers ·
-                         acp · overseer · plugin
-Daemon                   shutdown
+Getting started    quickstart · doctor · status
+Use it             run · runs · why · schedule · workflow · agent · memory · skill
+Stay in charge     approvals · approve · deny · halt · resume · budget · edict · journal
+Connect it         provider · catalog · channel · inbox · send · mcp · web · config
+Look after it      backup · restore · shutdown
 ```
+
+`agt help --all` lists every command, including the
+[advanced features](docs/ADVANCED.md): objectives, seats, tenants, peers and tunnels.
 
 Day to day:
 
@@ -286,18 +280,6 @@ on failure, and never loops:
 AGEZT_WEBHOOKS='https://hooks.example.com/agezt|agent.>|my-signing-secret' ./agezt
 ```
 
-**Public exposure, on demand.** `AGEZT_TUNNEL=cloudflare` opens an automatic
-`https://*.trycloudflare.com` Quick Tunnel; `ngrok`, `tailscale`,
-`tailscale-funnel`, and `AGEZT_TUNNEL_CMD=<command>` also work. The daemon
-targets the live console, adds the discovered public host to the allowlist,
-prints the public URL, and tears the tunnel down on exit. Set a console password
-before exposing anything.
-
-**Multi-tenancy.** With `AGEZT_MULTITENANT=on`, `agt tenant create/list/token/rm`
-manages isolated homes; a run routes with `agt run --tenant <id>` or the
-`X-Agezt-Tenant` header, authenticates with that tenant's own token, and is
-written to that tenant's own journal.
-
 ## Autonomy, and the proof that it worked
 
 Work is woken by **typed triggers**, not by re-prompting. A schedule says what to
@@ -323,8 +305,6 @@ Above that sits the durable work spine:
 
 - **Workboard** (`agt workboard`) — a restart-safe typed task queue with status, priority, assignee, tenant, idempotency key, comments, links, claims, dependencies, stale-claim reclaim, and journaled transitions. Not a chat log, and not an agent.
 - **Proof > vibes** — a task carries acceptance criteria; the **assure** loop runs it, verifies it, and retries with the verifier's gap fed back, bounded. A task reaches `done` only with a durable, checkable **proof** record attached.
-- **OKRs** (`agt okr`) — objectives own key results; key results link workboard tasks and roll their proven completion into a percentage, so fleet activity reads as progress toward goals instead of a flat queue.
-- **Seats** (`agt seats`) — task-facing presets for *how* a task runs (isolation surface, model tier, tool tier), layered on top of *who* runs it.
 - **Taste** (`agt taste`) — operator-authored "what good looks like" exemplars injected into runs before the model acts.
 - **Standing orders** (`agt standing`) — durable event/cron wake rules bound to an agent's governed task plan.
 - **Workflows** (`agt workflow`) — node-graph automation (trigger/tool/llm/condition/transform/delay/http/code/map/filter/switch/merge/approval/subworkflow) that users, agents, schedules, and webhooks all run from one saved graph.
