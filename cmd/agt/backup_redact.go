@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,14 +26,11 @@ var (
 	urlUserinfo = regexp.MustCompile(`(://)[^/\s@"]+@`)
 	urlParam    = regexp.MustCompile(`([?&#]([^=&#\s"]+)=)([^&#\s"]+)`)
 	urlScheme   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
-	urlTail     = regexp.MustCompile(`[?#].*$`)
+	urlOrigin   = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9+.-]*://)(?:[^/?#]*@)?([^/?#@]*)`)
 	identifier  = regexp.MustCompile(`^-{0,2}[A-Za-z_][A-Za-z0-9_.-]{0,40}$`)
-	// The MCP arguments a backup keeps: a flag without a value, and a plain
-	// word, package name or path.
-	bareFlag  = regexp.MustCompile(`^(-[A-Za-z]{1,2}|--[A-Za-z][A-Za-z0-9-]*)$`)
-	plainWord = regexp.MustCompile(`^([A-Za-z]:)?[A-Za-z0-9@._/\\~+-]+$`)
-	keyLike   = regexp.MustCompile(`[A-Za-z0-9_+-]{20,}`)
-	camelStep = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+	npmScoped   = regexp.MustCompile(`^@[a-z0-9._-]+/[a-z0-9._-]+(@[0-9][0-9A-Za-z.-]{0,20})?$`)
+	npmPlain    = regexp.MustCompile(`^[a-z][a-z._-]*(@[0-9][0-9A-Za-z.-]{0,20})?$`)
+	camelStep   = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 )
 
 // redactForBackup returns the bytes to archive for a file and a label per
@@ -109,63 +107,41 @@ func (s *backupScrubber) walk(where string, v any) {
 			s.walk(where, c)
 		}
 	case []any:
+		original := slices.Clone(t) // a blanked flag must still name its value
 		for i, c := range t {
 			str, ok := c.(string)
 			if !ok {
 				s.walk(where, c)
 				continue
 			}
-			t[i] = s.argument(where, previousString(t, i), str)
+			t[i] = s.argument(where, previousString(original, i), str)
 		}
 	}
-}
-
-// mcpArgumentIsPlain reports whether an MCP server's argument may be archived. These
-// are free-form and often carry the server's key, so this is an allowlist:
-// whatever is not plainly harmless is dropped whole and re-entered by hand.
-func mcpArgumentIsPlain(prev, val string) bool {
-	if bareFlag.MatchString(val) {
-		return true
-	}
-	if !plainWord.MatchString(val) || strings.HasPrefix(val, "-") {
-		return false
-	}
-	if strings.HasPrefix(prev, "-") {
-		switch prev { // switches: what follows is not their value
-		case "-y", "--yes", "-m", "-i", "--rm", "-q", "--quiet":
-		default:
-			return false
-		}
-	}
-	for _, run := range keyLike.FindAllString(val, -1) {
-		if strings.ContainsAny(run, "0123456789") {
-			return false
-		}
-	}
-	return true
 }
 
 // argument scrubs one item of a string list; prev is the item before it, whose
 // flag can name what this one holds (["--api-key", "value"]).
 func (s *backupScrubber) argument(where, prev, val string) string {
 	if s.allEnv {
-		if urlScheme.MatchString(val) && !strings.HasPrefix(prev, "-") {
-			return s.text(where, "argument", val)
-		}
-		if val == "" || mcpArgumentIsPlain(prev, val) && s.redactor.Redact(val) == val {
+		// An MCP server's arguments are free-form and often carry its key. Only
+		// what names the package to run is kept; guessing at the rest leaked.
+		afterYes := prev == "-y" || prev == "--yes"
+		if val == "" || val == "-y" || val == "--yes" || npmScoped.MatchString(val) || afterYes && npmPlain.MatchString(val) {
 			return val
 		}
-		s.blanked(where + ": argument" + labelName(prev))
+		s.blanked(where + ": argument")
 		return redact.Placeholder
 	}
 	if strings.HasPrefix(prev, "-") && secretArg(prev, val) {
 		s.blanked(where + ": argument" + labelName(prev))
 		return redact.Placeholder
 	}
-	if out := s.text(where, "argument", val); out != val || urlScheme.MatchString(val) {
-		return out
+	if urlScheme.MatchString(val) {
+		return s.text(where, "argument", val)
 	}
-	// NAME=value, Name: value and --env=NAME=value.
+	// NAME=value, Name: value and --env=NAME=value: judge the name, then the rest.
+	// A URL with userinfo and patterns that span the separator are caught first.
+	val = s.text(where, "argument", val)
 	i := strings.IndexAny(val, "=:")
 	if i < 0 {
 		return val
@@ -202,7 +178,10 @@ func (s *backupScrubber) text(where, key, val string) string {
 	}
 	out := s.redactor.Redact(val)
 	if s.allEnv && urlScheme.MatchString(out) {
-		out = urlTail.ReplaceAllString(out, "")
+		// Hosted MCP servers put the key in the path: keep the origin only.
+		if origin := urlOrigin.ReplaceAllString(urlOrigin.FindString(out), "${1}${2}"); strings.TrimSuffix(out, "/") != origin {
+			out = origin + "/" + redact.Placeholder
+		}
 	}
 	out = urlUserinfo.ReplaceAllString(out, "${1}")
 	out = urlParam.ReplaceAllStringFunc(out, func(m string) string {

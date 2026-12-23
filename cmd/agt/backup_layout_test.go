@@ -63,14 +63,12 @@ func TestBackupRoundTripsEveryIncludedEntry(t *testing.T) {
 func TestBackupBlanksKnownSecretsAndSaysSo(t *testing.T) {
 	home := makeHomeWithJournal(t)
 	writeHomeFile(t, home, "mcp/servers.json", `[{"name":"gh","env":{"TOKEN":"LEAK-env"},"headers":{"X-Custom":"LEAK-header"},
-		"args":["-y","@scope/KEEP-pkg@1.2.3","KEEP-word","C:\\KEEP-dir","--verbose",
-		"--api-key","LEAK-arg","--token=LEAK-flag","-e","PLAIN=LEAK-docker","-H","X-Any: LEAK-dash-h","--header=X-Any: LEAK-long-h",
-		"DB_PASS=LEAK-pair","-ePLAIN=LEAK-glued","-pLEAK-short","--//registry.npmjs.org/:_authToken=LEAK-npm","CERT=a\nLEAK-line2",
-		"{\"token\":\"LEAK-json\"}","LEAK-user:pw","-p","LEAK-after-flag","X-Api-Key:LEAK-nospace","LEAK-c2VjcmV0c2VjcmV0c2VjcmV0MTIz","LEAK-pad==",
-		"https://KEEP-url/x?u=LEAK-query"],"url":"https://me:LEAK-pw@host/mcp?access_token=LEAK-param&sig=LEAK-sig&page=KEEP-page#access_token=LEAK-fragment"}]`)
+		"args":["-y","@scope/keep-pkg@1.2.3","-y","keep-plain-pkg","LEAK-word","--LEAK-flag","--api_key","LEAK-arg","-token","LEAK-short",
+		"--token=LEAK-eq","-e","PLAIN=LEAK-docker","-H","X-Any: LEAK-h","-ePLAIN=LEAK-glued","{\"token\":\"LEAK-json\"}","LEAK-user:pw",
+		"LEAK-pad==","/srv/LEAK-path","https://host/LEAK-in-path"],"url":"https://me:LEAK-pw@keep-host/LEAK-url-path/mcp?access_token=LEAK-param&sig=LEAK-sig&page=KEEP-page#access_token=LEAK-fragment"}]`)
 	writeHomeFile(t, home, "workflows/workflows.json", `[{"name":"hook","nodes":[
 		{"id":"t","config":{"kind":"webhook","secret":"LEAK-webhook"}},
-		{"id":"h","config":{"url":"https://KEEP-host/x","headers":{"Authorization":"LEAK-bearer","Accept":"KEEP-accept","X-Token":"{{KEEP.template}}"},"apiKey":"LEAK-camel","apiKeys":"LEAK-plural","privateKeyPem":"LEAK-pem","token#2":"LEAK-hash","code":"KEEP-code","argv":["--env=API_KEY=LEAK-nested","--header=X-Api-Key:LEAK-nested-h","X-Api-Key:LEAK-list","--mode=KEEP-mode","/a:/KEEP-mount"],"key":"KEEP-key"}}]}]`)
+		{"id":"h","config":{"url":"https://KEEP-host/x","headers":{"Authorization":"LEAK-bearer","Accept":"KEEP-accept","X-Token":"{{KEEP.template}}"},"apiKey":"LEAK-camel","apiKeys":"LEAK-plural","privateKeyPem":"LEAK-pem","token#2":"LEAK-hash","code":"KEEP-code","argv":["-token","LEAK-argv","API_KEY=LEAK-first https://u:LEAK-second@KEEP-both/x","--env=API_KEY=LEAK-nested","--header=X-Api-Key:LEAK-nested-h","X-Api-Key:LEAK-list","--mode=KEEP-mode","/a:/KEEP-mount"],"key":"KEEP-key"}}]}]`)
 	writeHomeFile(t, home, "config.json", `{"primary":{"AGEZT_TEAMS_WEBHOOKS":"LEAK-teams","AGEZT_NEXTCLOUDTALK_TOKENS":"LEAK-talk","AGEZT_TEAMS_WEBHOOKS#work":"LEAK-labelled",
 		"AGEZT_MAX_TOKENS":"4096","AGEZT_MODEL":"KEEP-model"}}`)
 	writeHomeFile(t, home, "configcenter/entry_3.json", `{"key":"ssn","value":"LEAK-restricted","rating":"restricted"}`)
@@ -83,7 +81,7 @@ func TestBackupBlanksKnownSecretsAndSaysSo(t *testing.T) {
 
 	dest, _, output := backupAndRestore(t, home)
 	for name, keep := range map[string][]string{
-		"mcp/servers.json":         {"@scope/KEEP-pkg@1.2.3", "KEEP-word", "KEEP-dir", "https://KEEP-url/x", "https://host/mcp"},
+		"mcp/servers.json":         {"@scope/keep-pkg@1.2.3", "keep-plain-pkg", "https://keep-host/"},
 		"workflows/workflows.json": {"KEEP-host", "KEEP-accept", "KEEP.template", "--mode=KEEP-mode", "/a:/KEEP-mount", "KEEP-code", "KEEP-key"},
 		"config.json":              {"KEEP-model", "4096"},
 	} {

@@ -405,8 +405,8 @@ It leaves out, and prints a line for each one it finds:
 - `tenants/` — each tenant is a home of its own; back it up with `--home`
 
 In settings, MCP servers, workflows and the config center, credentials are
-written blank: MCP `env`, `headers`, URL parameters and every argument that is not
-a plain flag, word, package or path,
+written blank: MCP `env`, `headers`, URL paths and every argument except the npm
+package name,
 webhook secrets, fields and flags named
 like a key or token, passwords in URLs, and config entries not rated `public` or
 `internal`. Restore lists them so you can set them again.
