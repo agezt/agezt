@@ -348,7 +348,7 @@ func builtinSections() []Section {
 				{Env: "AGEZT_WHATSAPPGW_APPROVERS", Label: "Approvers", Type: TypeCSV, Apply: ApplyRestart, Help: "Numbers from the list above that may answer approval requests, by writing yes or no with the request's code. Blank = the only one in the list; with several, nobody."},
 				{Env: "AGEZT_WHATSAPPGW_ADDR", Label: "Inbound addr (optional)", Type: TypeText, Apply: ApplyRestart, Help: "host:port to serve the gateway's webhook (two-way); blank = outbound only"},
 				{Env: "AGEZT_WHATSAPPGW_PATH", Label: "Inbound path", Type: TypeText, Apply: ApplyRestart, Help: "webhook route (default /whatsappgw)"},
-				pw("AGEZT_WHATSAPPGW_SECRET", "Webhook secret (optional)", "if set, inbound must echo it in X-Webhook-Secret"),
+				pw("AGEZT_WHATSAPPGW_SECRET", "Webhook secret", "needed for two-way: the gateway must send it in X-Webhook-Secret; without one every incoming message is refused"),
 			},
 		},
 		{
@@ -361,7 +361,7 @@ func builtinSections() []Section {
 				{Env: "AGEZT_IMESSAGE_ADDRESSES", Label: "Allowed addresses", Type: TypeCSV, Apply: ApplyRestart, Help: "comma-separated phone/email allowed to drive the agent"},
 				{Env: "AGEZT_IMESSAGE_ADDR", Label: "Inbound addr (optional)", Type: TypeText, Apply: ApplyRestart, Help: "host:port to serve the BlueBubbles webhook (two-way); blank = outbound only"},
 				{Env: "AGEZT_IMESSAGE_PATH", Label: "Inbound path", Type: TypeText, Apply: ApplyRestart, Help: "webhook route (default /imessage)"},
-				pw("AGEZT_IMESSAGE_SECRET", "Webhook secret (optional)", "if set, inbound must echo it in X-Webhook-Secret"),
+				pw("AGEZT_IMESSAGE_SECRET", "Webhook secret", "needed for two-way: the gateway must send it in X-Webhook-Secret; without one every incoming message is refused"),
 			},
 		},
 		{

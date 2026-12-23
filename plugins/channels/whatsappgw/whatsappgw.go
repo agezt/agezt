@@ -181,8 +181,6 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 		httpserver.RefuseJSONBody(w, err, "bad json")
 		return
 	}
-	// Acknowledge promptly; process after (gateways may retry on non-2xx).
-	w.WriteHeader(http.StatusOK)
 
 	var msgs []inbound
 	if c.cfg.Backend == BackendEvolution {

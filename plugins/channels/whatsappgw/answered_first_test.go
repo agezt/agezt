@@ -4,6 +4,9 @@ package whatsappgw
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -44,5 +47,23 @@ func TestTheWebhookIsAnsweredBeforeTheAgentIsDone(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("the agent never ran")
+	}
+}
+
+// Without a secret anyone could write in the approver's name, so nothing gets in.
+func TestWithoutASecretNothingComesIn(t *testing.T) {
+	c := New(Config{Backend: BackendWAHA, Allowlist: channel.NewAllowlist([]string{"12345"}),
+		Handler: func(context.Context, channel.UnifiedMessage, string) (channel.Reply, error) {
+			t.Error("took a message nobody vouches for")
+			return channel.Reply{}, nil
+		}})
+	for _, header := range []string{"", doorSecret} {
+		req := httptest.NewRequest(http.MethodPost, DefaultPath, strings.NewReader(`{"event":"message","payload":{"from":"12345@c.us","body":"yes 1234","id":"AAA","fromMe":false}}`))
+		req.Header.Set("X-Webhook-Secret", header)
+		rec := httptest.NewRecorder()
+		c.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("status %d, want 403", rec.Code)
+		}
 	}
 }
