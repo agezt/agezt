@@ -15,12 +15,13 @@
 #
 # Useful overrides:
 #   AGEZT_REPO=https://github.com/agezt/agezt.git
-#   AGEZT_REF=v1.0.0
+#   AGEZT_REF=v1.1.0
 #   AGEZT_ALLOW_UNPINNED=1       # required for branch refs such as main
 #   AGEZT_ALLOW_REMOTE_INSTALL=1 # required before adding external package repos or running remote installers
 #   AGEZT_SRC=/opt/agezt/src
 #   AGEZT_HOME=/var/lib/agezt
-#   AGEZT_REST_ADDR=127.0.0.1:8787
+#   AGEZT_WEB_ADDR=127.0.0.1:8787    # web console
+#   AGEZT_REST_ADDR=127.0.0.1:8800   # REST API; must differ from the console
 #   GO_VERSION=1.26.4
 #   NODE_MAJOR=22
 
@@ -28,7 +29,7 @@ set -Eeuo pipefail
 
 SERVICE_NAME="agezt.service"
 AGEZT_REPO="${AGEZT_REPO:-https://github.com/agezt/agezt.git}"
-AGEZT_REF="${AGEZT_REF:-v1.0.0}"
+AGEZT_REF="${AGEZT_REF:-v1.1.0}"
 AGEZT_ALLOW_UNPINNED="${AGEZT_ALLOW_UNPINNED:-0}"
 AGEZT_ALLOW_REMOTE_INSTALL="${AGEZT_ALLOW_REMOTE_INSTALL:-0}"
 AGEZT_SRC="${AGEZT_SRC:-/opt/agezt/src}"
@@ -37,7 +38,8 @@ AGEZT_BIN_DIR="${AGEZT_BIN_DIR:-/usr/local/bin}"
 AGEZT_HOME="${AGEZT_HOME:-/var/lib/agezt}"
 AGEZT_CONFIG_DIR="${AGEZT_CONFIG_DIR:-/etc/agezt}"
 AGEZT_ENV_FILE="${AGEZT_ENV_FILE:-$AGEZT_CONFIG_DIR/agezt.env}"
-AGEZT_REST_ADDR="${AGEZT_REST_ADDR:-127.0.0.1:8787}"
+AGEZT_WEB_ADDR="${AGEZT_WEB_ADDR:-}"
+AGEZT_REST_ADDR="${AGEZT_REST_ADDR:-}"
 GO_VERSION="${GO_VERSION:-1.26.4}"
 NODE_MAJOR="${NODE_MAJOR:-22}"
 INSTALL_USER="${INSTALL_USER:-agezt}"
@@ -79,6 +81,28 @@ require_pinned_ref() {
 
 require_remote_install_opt_in() {
   [ "$AGEZT_ALLOW_REMOTE_INSTALL" = "1" ] || fail "external package repositories and remote installers require AGEZT_ALLOW_REMOTE_INSTALL=1; preinstall the dependency or opt in explicitly"
+}
+
+env_file_value() {
+  [ -r "$AGEZT_ENV_FILE" ] || return 0
+  sed -n "s/^$1=//p" "$AGEZT_ENV_FILE" | tail -n 1
+}
+
+# The console and the REST API are two listeners. The installer used to name
+# only the REST one, on the console's default port, so the console took the port
+# and REST stayed off. The env file wins, because it is what the service reads;
+# an install that has only the REST address keeps it (clients use it) and gets
+# its console next door.
+resolve_addrs() {
+  local web rest
+  web="$(env_file_value AGEZT_WEB_ADDR)"
+  rest="$(env_file_value AGEZT_REST_ADDR)"
+  AGEZT_REST_ADDR="${rest:-${AGEZT_REST_ADDR:-127.0.0.1:8800}}"
+  AGEZT_WEB_ADDR="${web:-${AGEZT_WEB_ADDR:-127.0.0.1:8787}}"
+  if [ "$AGEZT_WEB_ADDR" = "$AGEZT_REST_ADDR" ]; then
+    [ -z "$web" ] || fail "AGEZT_WEB_ADDR and AGEZT_REST_ADDR are both $AGEZT_WEB_ADDR in $AGEZT_ENV_FILE; give them different ports"
+    AGEZT_WEB_ADDR="127.0.0.1:8788"
+  fi
 }
 
 ensure_service_home_path() {
@@ -211,6 +235,7 @@ write_env() {
 # Keep service bindings loopback by default. Use ./install.sh expose <provider>
 # for controlled external access instead of binding directly to 0.0.0.0.
 AGEZT_HOME=$AGEZT_HOME
+AGEZT_WEB_ADDR=$AGEZT_WEB_ADDR
 AGEZT_REST_ADDR=$AGEZT_REST_ADDR
 # Optional tunnel/external access defaults. Prefer configuring these in the
 # Web UI Config Center after first boot; changes require restart.
@@ -228,6 +253,7 @@ EOF
     chmod 0640 "$AGEZT_ENV_FILE"
   else
     grep -q '^AGEZT_HOME=' "$AGEZT_ENV_FILE" || printf '\nAGEZT_HOME=%s\n' "$AGEZT_HOME" >> "$AGEZT_ENV_FILE"
+    grep -q '^AGEZT_WEB_ADDR=' "$AGEZT_ENV_FILE" || printf 'AGEZT_WEB_ADDR=%s\n' "$AGEZT_WEB_ADDR" >> "$AGEZT_ENV_FILE"
     grep -q '^AGEZT_REST_ADDR=' "$AGEZT_ENV_FILE" || printf 'AGEZT_REST_ADDR=%s\n' "$AGEZT_REST_ADDR" >> "$AGEZT_ENV_FILE"
   fi
   chown root:"$INSTALL_GROUP" "$AGEZT_ENV_FILE"
@@ -282,10 +308,12 @@ install_all() {
   status
   cat <<EOF
 
-REST/Web binding: http://$AGEZT_REST_ADDR
+Web console:       http://$AGEZT_WEB_ADDR
+Console password:  sudo cat $AGEZT_HOME/web-password
+REST API:          http://$AGEZT_REST_ADDR
 Bearer token file: $AGEZT_HOME/rest.token (created after daemon starts)
 
-Keep AGEZT_REST_ADDR on 127.0.0.1 for production. For external access, run one of:
+Keep both addresses on 127.0.0.1 for production. For external access, run one of:
   sudo ./install.sh expose tailscale
   sudo ./install.sh expose cloudflare
   sudo ./install.sh expose ngrok
@@ -302,7 +330,8 @@ status() {
     warn "REST token not found yet. Check journalctl -u $SERVICE_NAME -f"
   fi
   if have curl; then
-    curl -fsS "http://$AGEZT_REST_ADDR/healthz" >/dev/null && log "healthz OK at http://$AGEZT_REST_ADDR/healthz" || warn "healthz not reachable at http://$AGEZT_REST_ADDR/healthz"
+    # The console answers every path with a page, so only JSON proves REST is up.
+    curl -fsS "http://$AGEZT_REST_ADDR/healthz" | grep -q '^{' && log "healthz OK at http://$AGEZT_REST_ADDR/healthz" || warn "healthz not reachable at http://$AGEZT_REST_ADDR/healthz"
   fi
 }
 
@@ -311,6 +340,7 @@ update_all() {
   ensure_prereqs
   sync_source
   build_agezt
+  write_env
   systemctl restart "$SERVICE_NAME"
   log "AGEZT updated and restarted"
   status
@@ -321,7 +351,7 @@ run_foreground() {
   ensure_user
   write_env
   log "Running AGEZT in foreground as $INSTALL_USER. Press Ctrl+C to stop."
-  exec runuser -u "$INSTALL_USER" -- env AGEZT_HOME="$AGEZT_HOME" AGEZT_REST_ADDR="$AGEZT_REST_ADDR" "$AGEZT_PREFIX/current/agezt" daemon
+  exec runuser -u "$INSTALL_USER" -- env AGEZT_HOME="$AGEZT_HOME" AGEZT_WEB_ADDR="$AGEZT_WEB_ADDR" AGEZT_REST_ADDR="$AGEZT_REST_ADDR" "$AGEZT_PREFIX/current/agezt" daemon
 }
 
 install_cloudflared() {
@@ -346,7 +376,7 @@ Requires=$SERVICE_NAME
 Type=simple
 User=$INSTALL_USER
 Group=$INSTALL_GROUP
-ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate --url http://$AGEZT_REST_ADDR
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate --url http://$AGEZT_WEB_ADDR
 Restart=always
 RestartSec=10
 NoNewPrivileges=true
@@ -388,7 +418,7 @@ install_tailscale() {
 Tailscale installed.
 Controlled private access flow:
   1. tailscale up --ssh
-  2. tailscale serve --bg --http=8787 http://$AGEZT_REST_ADDR
+  2. tailscale serve --bg --http=8787 http://$AGEZT_WEB_ADDR
   3. Open http://<this-hostname>:8787 from devices in your tailnet.
 
 Optional public Funnel, only if your tailnet policy allows it:
@@ -409,7 +439,7 @@ install_ngrok() {
 ngrok installed.
 Controlled access flow:
   1. ngrok config add-authtoken <token-from-ngrok-dashboard>
-  2. ngrok http http://$AGEZT_REST_ADDR
+  2. ngrok http http://$AGEZT_WEB_ADDR
   3. Restrict access in the ngrok dashboard with OAuth/IP policies when available.
 EOF
 }
@@ -422,6 +452,8 @@ expose() {
     *) fail "usage: $0 expose cloudflare|tailscale|ngrok" ;;
   esac
 }
+
+resolve_addrs
 
 case "${1:-install}" in
   install) install_all ;;

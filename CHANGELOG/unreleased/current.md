@@ -7925,3 +7925,11 @@ This file holds the active `[Unreleased]` working set.
   catalogue entry bound to a hand-written operation name). The console answers
   at the same paths, with the same methods, allowlists and timeouts; the
   operation names and the wire protocol did not change.
+
+### Fixed
+
+- **The installers give the console and the REST API their own ports.** Both used
+  8787, so the console took it and REST stayed off while the installer's health
+  check passed on a console page. New installs use 8787 for the console and 8800
+  for REST. An existing install keeps its REST address and gets the console on
+  8788; `expose` now targets the console. The default version is v1.1.0, not v1.0.0.

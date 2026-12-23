@@ -666,7 +666,7 @@ scrape_configs:
   - job_name: agezt
     metrics_path: /metrics
     static_configs:
-      - targets: ["127.0.0.1:8787"]
+      - targets: ["127.0.0.1:8800"]   # AGEZT_REST_ADDR, not the console
 ```
 
 Pair `/metrics` with `/healthz` and `/readyz` probes. Keep auth/tunnel policy consistent with your deployment; do not expose daemon control surfaces publicly without the controls in `docs/THREAT-MODEL.md` and `docs/OPERATIONS.md`.

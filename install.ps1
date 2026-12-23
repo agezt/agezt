@@ -13,7 +13,7 @@ Usage:
   .\install.ps1 expose ngrok
 
 Useful overrides:
-  .\install.ps1 install -AgeztRef v1.0.0 -AgeztRestAddr 127.0.0.1:8787
+  .\install.ps1 install -AgeztRef v1.1.0 -AgeztWebAddr 127.0.0.1:8787 -AgeztRestAddr 127.0.0.1:8800
   .\install.ps1 install -AgeztRef main -AllowUnpinnedRef  # explicit branch opt-in
   .\install.ps1 expose tailscale -AllowRemoteInstall       # explicit third-party installer opt-in
   $env:OPENAI_API_KEY = '...'
@@ -21,7 +21,7 @@ Useful overrides:
 Notes:
   - This is production-oriented: it builds static release binaries plus the embedded Web UI.
   - For a managed Windows service, install NSSM first or let this script try winget/choco.
-  - Keep AGEZT_REST_ADDR on loopback; use expose providers for controlled access.
+  - Keep AGEZT_WEB_ADDR and AGEZT_REST_ADDR on loopback and on different ports; use expose providers for controlled access.
 #>
 
 [CmdletBinding()]
@@ -35,14 +35,15 @@ param(
   [string]$Provider = '',
 
   [string]$AgeztRepo = $(if ($env:AGEZT_REPO) { $env:AGEZT_REPO } else { 'https://github.com/agezt/agezt.git' }),
-  [string]$AgeztRef = $(if ($env:AGEZT_REF) { $env:AGEZT_REF } else { 'v1.0.0' }),
+  [string]$AgeztRef = $(if ($env:AGEZT_REF) { $env:AGEZT_REF } else { 'v1.1.0' }),
   [switch]$AllowUnpinnedRef,
   [switch]$AllowRemoteInstall,
   [string]$AgeztSrc = $(if ($env:AGEZT_SRC) { $env:AGEZT_SRC } else { 'C:\ProgramData\Agezt\src' }),
   [string]$AgeztPrefix = $(if ($env:AGEZT_PREFIX) { $env:AGEZT_PREFIX } else { 'C:\Program Files\Agezt' }),
   [string]$AgeztHome = $(if ($env:AGEZT_HOME) { $env:AGEZT_HOME } else { 'C:\ProgramData\Agezt\home' }),
   [string]$AgeztConfigDir = $(if ($env:AGEZT_CONFIG_DIR) { $env:AGEZT_CONFIG_DIR } else { 'C:\ProgramData\Agezt\config' }),
-  [string]$AgeztRestAddr = $(if ($env:AGEZT_REST_ADDR) { $env:AGEZT_REST_ADDR } else { '127.0.0.1:8787' }),
+  [string]$AgeztWebAddr = $env:AGEZT_WEB_ADDR,
+  [string]$AgeztRestAddr = $env:AGEZT_REST_ADDR,
   [string]$GoVersion = $(if ($env:GO_VERSION) { $env:GO_VERSION } else { '1.26.4' }),
   [int]$NodeMajor = $(if ($env:NODE_MAJOR) { [int]$env:NODE_MAJOR } else { 22 }),
   [string]$ServiceName = 'AGEZT'
@@ -57,6 +58,29 @@ $AgtExe = Join-Path $AgeztCurrentDir 'agt.exe'
 function Write-Step([string]$Message) { Write-Host "==> $Message" -ForegroundColor Green }
 function Write-Warn([string]$Message) { Write-Warning $Message }
 function Fail([string]$Message) { throw $Message }
+
+function Get-EnvFileValue([string]$Name) {
+  if (-not (Test-Path $EnvFile)) { return '' }
+  $line = Get-Content -Path $EnvFile | Where-Object { $_ -match "^$Name=" } | Select-Object -Last 1
+  if ($line) { return ($line -replace "^$Name=", '').Trim() }
+  return ''
+}
+
+# The console and the REST API are two listeners. The installer used to name
+# only the REST one, on the console's default port, so the console took the port
+# and REST stayed off. The env file wins, because it is what the service reads;
+# an install that has only the REST address keeps it (clients use it) and gets
+# its console next door.
+function Resolve-Addrs {
+  $web = Get-EnvFileValue 'AGEZT_WEB_ADDR'
+  $rest = Get-EnvFileValue 'AGEZT_REST_ADDR'
+  if ($rest) { $script:AgeztRestAddr = $rest } elseif (-not $script:AgeztRestAddr) { $script:AgeztRestAddr = '127.0.0.1:8800' }
+  if ($web) { $script:AgeztWebAddr = $web } elseif (-not $script:AgeztWebAddr) { $script:AgeztWebAddr = '127.0.0.1:8787' }
+  if ($script:AgeztWebAddr -eq $script:AgeztRestAddr) {
+    if ($web) { Fail "AGEZT_WEB_ADDR and AGEZT_REST_ADDR are both $web in $EnvFile; give them different ports" }
+    $script:AgeztWebAddr = '127.0.0.1:8788'
+  }
+}
 
 function Test-Admin {
   $id = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -250,6 +274,7 @@ function Write-EnvFile {
 # Keep service bindings loopback by default. Use .\install.ps1 expose <provider>
 # for controlled external access instead of binding directly to 0.0.0.0.
 AGEZT_HOME=$AgeztHome
+AGEZT_WEB_ADDR=$AgeztWebAddr
 AGEZT_REST_ADDR=$AgeztRestAddr
 # Optional tunnel/external access defaults. Prefer configuring these in the
 # Web UI Config Center after first boot; changes require restart.
@@ -268,6 +293,7 @@ AGEZT_REST_ADDR=$AgeztRestAddr
   }
   $content = Get-Content -Raw -Path $EnvFile
   if ($content -notmatch '(?m)^AGEZT_HOME=') { Add-Content -Path $EnvFile -Value "AGEZT_HOME=$AgeztHome" }
+  if ($content -notmatch '(?m)^AGEZT_WEB_ADDR=') { Add-Content -Path $EnvFile -Value "AGEZT_WEB_ADDR=$AgeztWebAddr" }
   if ($content -notmatch '(?m)^AGEZT_REST_ADDR=') { Add-Content -Path $EnvFile -Value "AGEZT_REST_ADDR=$AgeztRestAddr" }
 }
 
@@ -332,7 +358,9 @@ function Install-All {
   }
   Write-Step 'AGEZT installed'
   Show-Status
-  Write-Host "`nREST/Web binding: http://$AgeztRestAddr"
+  Write-Host "`nWeb console:       http://$AgeztWebAddr"
+  Write-Host "Console password:  Get-Content '$AgeztHome\web-password'"
+  Write-Host "REST API:          http://$AgeztRestAddr"
   Write-Host "Bearer token file: $AgeztHome\rest.token (created after daemon starts)"
   Write-Host "`nFor external access, prefer one of:"
   Write-Host "  .\install.ps1 expose tailscale"
@@ -353,7 +381,10 @@ function Update-All {
     if ($svc) { Start-Service -Name $ServiceName -ErrorAction SilentlyContinue }
     throw
   }
-  if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) { Start-Service -Name $ServiceName }
+  if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
+    Install-Service
+    Start-Service -Name $ServiceName
+  }
   Write-Step 'AGEZT updated'
   Show-Status
 }
@@ -361,6 +392,7 @@ function Update-All {
 function Run-Foreground {
   Write-EnvFile
   $env:AGEZT_HOME = $AgeztHome
+  $env:AGEZT_WEB_ADDR = $AgeztWebAddr
   $env:AGEZT_REST_ADDR = $AgeztRestAddr
   Write-Step 'Running AGEZT in foreground. Press Ctrl+C to stop.'
   & $AgeztExe daemon
@@ -370,7 +402,9 @@ function Show-Status {
   $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
   if ($svc) { $svc | Format-List Name,Status,StartType,ServiceType } else { Write-Warn "Service $ServiceName is not installed." }
   try {
-    Invoke-WebRequest -UseBasicParsing -Uri "http://$AgeztRestAddr/healthz" -TimeoutSec 3 | Out-Null
+    # The console answers every path with a page, so only JSON proves REST is up.
+    $health = Invoke-WebRequest -UseBasicParsing -Uri "http://$AgeztRestAddr/healthz" -TimeoutSec 3
+    if ("$($health.Headers['Content-Type'])" -notlike '*json*') { throw 'not the REST API' }
     Write-Step "healthz OK at http://$AgeztRestAddr/healthz"
   } catch {
     Write-Warn "healthz not reachable at http://$AgeztRestAddr/healthz"
@@ -397,7 +431,7 @@ function Install-Expose([string]$Name) {
 Tailscale installed.
 Controlled private access flow:
   1. tailscale up --ssh
-  2. tailscale serve --bg --http=8787 http://$AgeztRestAddr
+  2. tailscale serve --bg --http=8787 http://$AgeztWebAddr
   3. Open http://<this-hostname>:8787 from devices in your tailnet.
 
 Optional public Funnel, only if your tailnet policy allows it:
@@ -412,9 +446,9 @@ Optional public Funnel, only if your tailnet policy allows it:
       $existing = Get-Service -Name $tunnelService -ErrorAction SilentlyContinue
       if ($existing) {
         nssm set $tunnelService Application $cloudflared | Out-Null
-        nssm set $tunnelService AppParameters "tunnel --no-autoupdate --url http://$AgeztRestAddr" | Out-Null
+        nssm set $tunnelService AppParameters "tunnel --no-autoupdate --url http://$AgeztWebAddr" | Out-Null
       } else {
-        nssm install $tunnelService $cloudflared "tunnel --no-autoupdate --url http://$AgeztRestAddr" | Out-Null
+        nssm install $tunnelService $cloudflared "tunnel --no-autoupdate --url http://$AgeztWebAddr" | Out-Null
       }
       nssm set $tunnelService AppDirectory $AgeztHome | Out-Null
       nssm set $tunnelService Start SERVICE_AUTO_START | Out-Null
@@ -450,13 +484,15 @@ Cloudflare Tunnel and route your own domain.
 ngrok installed.
 Controlled access flow:
   1. ngrok config add-authtoken <token-from-ngrok-dashboard>
-  2. ngrok http http://$AgeztRestAddr
+  2. ngrok http http://$AgeztWebAddr
   3. Restrict access in the ngrok dashboard with OAuth/IP policies when available.
 "@
     }
     default { Fail 'Usage: .\install.ps1 expose tailscale|cloudflare|ngrok' }
   }
 }
+
+Resolve-Addrs
 
 switch ($Action) {
   'install' { Install-All }
