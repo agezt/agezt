@@ -144,7 +144,7 @@ func BuildKind(ctx context.Context, kind string, b *bus.Bus, handler channel.Inb
 		built := f(Deps{
 			Ctx:     ctx,
 			Bus:     b,
-			Handler: handler,
+			Handler: onInstance(handler, channel.InstanceKey(kind, label)),
 			Get:     settings.FieldGetter(label),
 			Label:   label,
 		})
@@ -169,6 +169,16 @@ func BuildKind(ctx context.Context, kind string, b *bus.Bus, handler channel.Inb
 		}
 	}
 	return out
+}
+
+// onInstance tells the shared handler which account a message came in on.
+func onInstance(h channel.InboundHandler, key string) channel.InboundHandler {
+	if h == nil {
+		return nil
+	}
+	return func(ctx context.Context, msg channel.UnifiedMessage, corr string) (channel.Reply, error) {
+		return h(channel.WithInstance(ctx, key), msg, corr)
+	}
 }
 
 // The manifest-vs-factory drift alarm — "a channel shipped a manifest but no

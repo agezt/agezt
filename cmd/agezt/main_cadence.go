@@ -20,6 +20,7 @@ import (
 	"github.com/agezt/agezt/kernel/contract/agentapi"
 	"github.com/agezt/agezt/kernel/contract/workflowapi"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/modules/runs/resume"
 	"github.com/agezt/agezt/kernel/modules/runs/runctx"
 	kernelruntime "github.com/agezt/agezt/kernel/runtime"
 )
@@ -29,7 +30,7 @@ import (
 // The store is the DAEMON's (W3.49): the daemon opened the library and handed
 // the kernel the contract's host port; the resident is built over this very
 // store, so the kernel's port and the resident read the same rows.
-func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.Store, stdout io.Writer, onAnswer func(ctx context.Context, id, answer string), reply scheduleReply) string {
+func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.Store, stdout io.Writer, onAnswer func(ctx context.Context, id, answer string), reply scheduleReply, cutOff *interruptedRuns) string {
 	if store == nil {
 		return ""
 	}
@@ -171,6 +172,7 @@ func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.S
 		// gets its task done rather than firing once and hoping.
 		if answersChat(ent) {
 			intent += scheduledChatNote
+			mctx = resume.WithAnswerTo(mctx, *ent.ReplyTo)
 		}
 		var ans string
 		var err error
@@ -212,6 +214,7 @@ func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.S
 		}
 	}
 	k.SetScheduleEngine(eng)
+	cutOff.hold(eng)
 	eng.Start(ctx)
 
 	entries := store.List()

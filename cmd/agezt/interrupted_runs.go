@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/agezt/agezt/kernel/cadence"
+	"github.com/agezt/agezt/kernel/modules/runs/resume"
+	kernelruntime "github.com/agezt/agezt/kernel/runtime"
+)
+
+// interruptedRuns are the runs the last daemon left unfinished, and what is
+// still owed when one of them ends. The caller that would have sent the answer,
+// or ticked off the schedule, went away with that daemon.
+type interruptedRuns struct {
+	tickets []*resume.Ticket
+	err     error
+
+	engine      *cadence.Engine
+	reply       scheduleReply
+	onScheduled func(ctx context.Context, id, answer string)
+	brief       func(ctx context.Context, standingID, answer string)
+}
+
+// findInterruptedRuns lists them. It must run before anything can start a run: a
+// message that arrives while the daemon boots has a ticket too, and must not be
+// taken for unfinished work.
+func findInterruptedRuns(k *kernelruntime.Kernel) *interruptedRuns {
+	c := &interruptedRuns{}
+	if store := k.ResumeStore(); store != nil {
+		c.tickets, c.err = store.List()
+	}
+	return c
+}
+
+// hold keeps the engine from firing the schedules whose last firing is about to
+// be resumed.
+func (c *interruptedRuns) hold(eng *cadence.Engine) {
+	if c == nil {
+		return
+	}
+	c.engine = eng
+	for _, t := range c.tickets {
+		if t.WakeScheduleID != "" {
+			eng.Hold(t.WakeScheduleID)
+		}
+	}
+}
+
+func (c *interruptedRuns) release(t *resume.Ticket, completed bool) {
+	if c.engine != nil && t.WakeScheduleID != "" {
+		c.engine.Release(t.WakeScheduleID, completed)
+	}
+}
+
+// bounded gives a resumed firing the deadline every firing has, so that a hung
+// one cannot hold its schedule for ever.
+func (c *interruptedRuns) bounded(ctx context.Context, t *resume.Ticket) (context.Context, context.CancelFunc) {
+	if c.engine != nil && t.WakeScheduleID != "" && c.engine.RunTimeout > 0 {
+		return context.WithTimeout(ctx, c.engine.RunTimeout)
+	}
+	return ctx, func() {}
+}
+
+// finished does what the original caller would have done with the result. ctx is
+// the daemon's: once it is done, the run was cut off again and stays owed.
+func (c *interruptedRuns) finished(ctx context.Context, t *resume.Ticket, answer string, err error) {
+	if err != nil && ctx.Err() != nil {
+		c.release(t, false)
+		return
+	}
+	defer c.release(t, true)
+	scheduled := t.WakeScheduleID != ""
+	switch {
+	case t.AnswerTo != nil && err != nil && scheduled:
+		c.reply.send(ctx, *t.AnswerTo, fmt.Sprintf("This scheduled task was interrupted by a restart, and failed when I went on with it: %s\n\n%v", taskLabel(t), err))
+	case t.AnswerTo != nil && err != nil:
+		c.reply.send(ctx, *t.AnswerTo, "sorry — that failed: "+err.Error())
+	case t.AnswerTo != nil && scheduled:
+		c.reply.send(ctx, *t.AnswerTo, scheduledAnswer(answer))
+	case t.AnswerTo != nil:
+		c.reply.send(ctx, *t.AnswerTo, strings.TrimSpace(answer))
+	case err != nil:
+	case scheduled && c.onScheduled != nil:
+		c.onScheduled(ctx, t.WakeScheduleID, answer)
+	case t.WakeStandingID != "" && c.brief != nil:
+		c.brief(ctx, t.WakeStandingID, answer)
+	}
+}
+
+// dropped ends a run that cannot be resumed. giveUp means it took the daemon
+// down with it too often; its schedule must not start it again either. Any other
+// one-shot fires again from the start, so there is nothing to say about it yet.
+func (c *interruptedRuns) dropped(ctx context.Context, t *resume.Ticket, giveUp bool) {
+	c.release(t, giveUp)
+	if t.AnswerTo == nil || (t.WakeScheduleID != "" && !giveUp) {
+		return
+	}
+	text := "A restart interrupted me before I could answer your last message, and I could not go on with it. Please ask again."
+	if t.WakeScheduleID != "" {
+		text = "I gave up on this scheduled task, because it was interrupted too many times: " + taskLabel(t)
+	}
+	c.reply.send(ctx, *t.AnswerTo, text)
+}
+
+// taskLabel is the task as its owner wrote it.
+func taskLabel(t *resume.Ticket) string {
+	return clipLabel(strings.TrimSuffix(t.Intent, scheduledChatNote))
+}

@@ -98,6 +98,25 @@ func (e *Engine) Wait() {
 	e.wg.Wait()
 }
 
+// Hold marks an entry as already running, so that no tick fires it. The boot
+// uses it for a firing that a restart cut off and that is being resumed: firing
+// it again beside the resumed run would do the work twice. Call Release after.
+func (e *Engine) Hold(id string) {
+	e.running.Store(id, struct{}{})
+}
+
+// Release ends a Hold. completed says whether the held firing ran to its end; if
+// so, a one-shot is removed just as if the engine had run it.
+func (e *Engine) Release(id string, completed bool) {
+	defer e.running.Delete(id)
+	if !completed {
+		return
+	}
+	if _, err := e.store.CompleteFiring(id, time.Now()); err != nil {
+		fmt.Fprintf(e.log, "schedule: completing %q failed: %v\n", id, err)
+	}
+}
+
 // RunningCount returns how many schedule firings are currently executing. It is
 // intentionally small and race-safe so doctor/UI surfaces can distinguish "the
 // engine is asleep" from "the engine has work in flight".
@@ -193,6 +212,11 @@ func (e *Engine) fireOne(ctx context.Context, ent Entry) {
 	}
 	if err := e.run(runCtx, ent.ID, ent.Intent, ent.Model); err != nil {
 		fmt.Fprintf(e.log, "schedule: %q failed: %v\n", short(ent.Intent), err)
+		// Cut off by the daemon stopping, not finished: a one-shot must still be
+		// there after the restart.
+		if ctx.Err() != nil {
+			return
+		}
 	}
 	// A one-shot is removed only after its run completes, so a crash mid-run leaves
 	// it in the store to re-fire on restart (M199). This runs before the deferred

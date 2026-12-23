@@ -4394,6 +4394,24 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **Work that a restart interrupts is finished properly.** The daemon already went
+  on with an interrupted run after a restart, but threw its result away: a question
+  in a chat never got its answer, and neither did scheduled work or a standing
+  order. The answer now goes where it was owed. A one-time scheduled task that was
+  interrupted ran twice (once resumed, once fired again) and now runs once; a normal
+  stop no longer reports it as failed. A message that arrives while the daemon is
+  starting is no longer mistaken for interrupted work.
+
+- **A later answer stays on the account its question came in on.** With several
+  accounts of one channel, a scheduled answer went out on all of them. It now uses
+  that one account and its own allowlist. A schedule made before this version on
+  a channel with several accounts does not say which one it belongs to: make it
+  again to get its answers. Channels that post to one shared place (Google Chat,
+  DingTalk) or have no allowlist to check (Mattermost, QQ, WeChat, Nextcloud Talk,
+  Nostr, Zalo, iMessage) do not get later answers.
+
+- **`agezt watchdog` starts on Windows and honours `AGEZT_HOME`.**
+
 - **The conductor's verifier no longer fails open (W5.48).** When the
   **verifier model itself** was unreachable, the critique returned
   `("pass", "verifier unavailable: …")` — so an answer **nobody verified** was

@@ -254,3 +254,6 @@ func (c *Channel) buildRequest(ctx context.Context, text string) (*http.Request,
 		return nil, fmt.Errorf("push: unknown provider %q", c.cfg.Kind)
 	}
 }
+
+// FixedTarget: a push goes to the one configured place, whatever chat it names.
+func (c *Channel) FixedTarget() bool { return true }

@@ -101,3 +101,19 @@ func TestEngine_Once_SurvivesCrashWindow(t *testing.T) {
 		t.Errorf("one-shot fired %d times, want exactly 1", rec.count())
 	}
 }
+
+// TestEngine_Once_SurvivesAStop: a run that fails because the daemon is stopping
+// has not been done. The one-shot stays for the next start.
+func TestEngine_Once_SurvivesAStop(t *testing.T) {
+	s := mustStore(t)
+	now := time.Date(2026, 5, 31, 8, 0, 0, 0, time.UTC)
+	at := now.Add(30 * time.Minute)
+	e, _ := s.AddOnce("send the mail", at, "", SourceOperator, now)
+
+	ctx, stop := context.WithCancel(context.Background())
+	eng := NewEngine(s, func(ctx context.Context, _, _, _ string) error { stop(); return ctx.Err() }, 0, nil)
+	eng.fireOne(ctx, e)
+	if s.Count() != 1 {
+		t.Fatal("a one-shot cut off by a stop was dropped")
+	}
+}

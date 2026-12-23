@@ -3,6 +3,7 @@
 package channel
 
 import (
+	"context"
 	"sort"
 	"strings"
 	"sync"
@@ -118,6 +119,20 @@ func InstanceKey(kind, label string) string {
 		return kind
 	}
 	return kind + "#" + label
+}
+
+type instanceCtxKey struct{}
+
+// WithInstance records which account a message came in on (see InstanceKey), for
+// the handler that has to answer on that same account.
+func WithInstance(ctx context.Context, key string) context.Context {
+	return context.WithValue(ctx, instanceCtxKey{}, key)
+}
+
+// InstanceFromContext returns the account recorded by WithInstance, or "".
+func InstanceFromContext(ctx context.Context) string {
+	key, _ := ctx.Value(instanceCtxKey{}).(string)
+	return key
 }
 
 // liveInstances is the set of running instance keys ("kind" for the default

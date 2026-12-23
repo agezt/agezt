@@ -581,6 +581,11 @@ agt shutdown
 Signals the daemon to drain and exit cleanly. Use this in CI and for planned
 restarts. The daemon waits for in-flight handlers to finish.
 
+Work that is not finished after that wait (`AGEZT_DRAIN_TIMEOUT`, 15s by default),
+or that a crash or a power cut interrupts, goes on when the daemon starts again. Its
+answer goes to the chat, the schedule or the standing order that asked for it.
+`AGEZT_RESUME=off` turns this off.
+
 ---
 
 ## 9. Live monitoring

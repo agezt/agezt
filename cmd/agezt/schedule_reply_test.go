@@ -14,6 +14,7 @@ import (
 	"github.com/agezt/agezt/kernel/channel"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/plugins/builtinchannels"
+	"github.com/agezt/agezt/plugins/channels/push"
 )
 
 type sentProbe struct {
@@ -26,6 +27,11 @@ func (p *sentProbe) Send(_ context.Context, o channel.Outbound) error {
 	return nil
 }
 
+// pushProbe is a channel in the shape of push.Channel.
+type pushProbe struct{ channel.Channel }
+
+func (pushProbe) FixedTarget() bool { return (*push.Channel)(nil).FixedTarget() }
+
 var ownerChat = toolapi.Conversation{Channel: "telegram", ChatID: "42", Thread: "7"}
 
 func newReply(t *testing.T) (scheduleReply, *sentProbe, *bytes.Buffer) {
@@ -33,12 +39,7 @@ func newReply(t *testing.T) (scheduleReply, *sentProbe, *bytes.Buffer) {
 	builtinchannels.RegisterAll()
 	t.Setenv("AGEZT_TELEGRAM_CHAT_ID", "41, 42")
 	p, warn := &sentProbe{}, &bytes.Buffer{}
-	return scheduleReply{stderr: warn, targets: func(kind string) []channel.Channel {
-		if kind != "telegram" {
-			return nil
-		}
-		return []channel.Channel{p}
-	}}, p, warn
+	return scheduleReply{stderr: warn, live: map[string]channel.Channel{"telegram": p}}, p, warn
 }
 
 func TestScheduledAnswerGoesToItsChatOnly(t *testing.T) {
@@ -62,10 +63,42 @@ func TestScheduledAnswerGoesToItsChatOnly(t *testing.T) {
 	if len(p.sent) != 1 || !strings.Contains(warn.String(), "no longer allowed") {
 		t.Fatalf("sent %d, warned %q", len(p.sent), warn.String())
 	}
+}
+
+// An answer goes out on the account its question came in on, under that
+// account's own allowlist.
+func TestAnswerStaysOnItsAccount(t *testing.T) {
+	r, main, warn := newReply(t)
+	work := &sentProbe{}
+	r.live["telegram#work"] = work
+	r.live["dingtalk"] = main
+	at := func(account, text string) {
+		to := ownerChat
+		to.Account = account
+		r.send(context.Background(), to, text)
+	}
+
+	at("telegram#work", "not allowed there")
 	t.Setenv("AGEZT_TELEGRAM_CHAT_ID#work", "42")
-	r.send(context.Background(), ownerChat, "second bot")
-	if len(p.sent) != 2 {
-		t.Error("a chat allowed on another account of the channel was refused")
+	at("telegram#work", "for work")
+	at("telegram", "for main")
+	at("telegram#gone", "account removed")
+	at("", "which one?")
+	if len(work.sent) != 1 || work.sent[0].Text != "for work" || len(main.sent) != 1 || main.sent[0].Text != "for main" {
+		t.Fatalf("work got %+v, main got %+v", work.sent, main.sent)
+	}
+	// DingTalk's Send posts to the group's robot, whoever asked.
+	t.Setenv("AGEZT_DINGTALK_USERS", "42")
+	r.send(context.Background(), toolapi.Conversation{Channel: "dingtalk", Account: "dingtalk", ChatID: "42"}, "private")
+	// So does WeCom once its inbound settings are gone and it runs as a push.
+	t.Setenv("AGEZT_WECOM_USERS", "42")
+	r.live["wecom"] = pushProbe{main}
+	r.send(context.Background(), toolapi.Conversation{Channel: "wecom", Account: "wecom", ChatID: "42"}, "private")
+	if len(main.sent) != 1 {
+		t.Error("a private answer went to a group")
+	}
+	if n := strings.Count(warn.String(), "WARNING"); n != 5 {
+		t.Errorf("%d warnings, want 5: %s", n, warn)
 	}
 }
 
@@ -95,6 +128,15 @@ func TestScheduleFailureIsToldOnceAndSoIsRecovery(t *testing.T) {
 	}
 	if len(p.sent) != 2 || !strings.Contains(p.sent[0].Text, "boom") || !strings.Contains(p.sent[0].Text, "check the shop") || !strings.Contains(p.sent[1].Text, "works again") {
 		t.Fatalf("sent = %+v", p.sent)
+	}
+
+	// A stop is not a failure: the run goes on after the restart.
+	stopping, stop := context.WithCancel(context.Background())
+	stop()
+	result = context.Canceled
+	_ = run(stopping, e.ID, e.Intent, "")
+	if len(p.sent) != 2 {
+		t.Fatalf("a stop was reported as a failure: %q", p.sent[2].Text)
 	}
 
 	// The chat survives a restart.

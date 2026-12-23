@@ -16,6 +16,7 @@ import (
 	"github.com/agezt/agezt/internal/brand"
 	"github.com/agezt/agezt/internal/strutil"
 	"github.com/agezt/agezt/kernel/contract/agentapi"
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/edict"
 	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/modules/runs/resume"
@@ -37,16 +38,16 @@ import (
 // (moved aside for postmortem) rather than re-dispatched, so a poison run can
 // never wedge boot. The attempt counter is incremented and fsynced BEFORE
 // dispatch, so a resume that hard-crashes the daemon still records the attempt.
-func buildResumer(ctx context.Context, k *kernelruntime.Kernel) string {
+func buildResumer(ctx context.Context, k *kernelruntime.Kernel, cutOff *interruptedRuns) string {
 	store := k.ResumeStore()
 	if store == nil {
 		return "disabled"
 	}
-	tickets, err := store.List()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "resume: list tickets: %v\n", err)
+	if cutOff.err != nil {
+		fmt.Fprintf(os.Stderr, "resume: list tickets: %v\n", cutOff.err)
 		return "error"
 	}
+	tickets := cutOff.tickets
 	if len(tickets) == 0 {
 		return "none pending"
 	}
@@ -57,8 +58,9 @@ func buildResumer(ctx context.Context, k *kernelruntime.Kernel) string {
 		}
 	}
 
-	quarantine := func(t *resume.Ticket, reason string) {
+	quarantine := func(t *resume.Ticket, reason string, giveUp bool) {
 		_ = store.Quarantine(t.Corr)
+		cutOff.dropped(ctx, t, giveUp)
 		_, _ = k.Bus().Publish(event.Spec{
 			Subject:       "run.resume.quarantined",
 			Kind:          event.KindAnomalyDetected,
@@ -71,11 +73,11 @@ func buildResumer(ctx context.Context, k *kernelruntime.Kernel) string {
 	resumed := 0
 	for _, t := range tickets {
 		if !t.Resumable {
-			quarantine(t, "non-resumable (per-run override cannot be reconstructed)")
+			quarantine(t, "non-resumable (per-run override cannot be reconstructed)", false)
 			continue
 		}
 		if t.Attempts >= maxAttempts {
-			quarantine(t, fmt.Sprintf("exceeded resume attempt cap (%d)", maxAttempts))
+			quarantine(t, fmt.Sprintf("exceeded resume attempt cap (%d)", maxAttempts), true)
 			continue
 		}
 		// Resolve the agent this run ran AS. If it named an agent that is now gone
@@ -85,7 +87,7 @@ func buildResumer(ctx context.Context, k *kernelruntime.Kernel) string {
 		if slug := strings.TrimSpace(t.AgentSlug); slug != "" {
 			p, ok := k.RosterGet(slug)
 			if !ok || p.Retired || !p.Enabled {
-				quarantine(t, "agent "+slug+" is gone, retired, or disabled")
+				quarantine(t, "agent "+slug+" is gone, retired, or disabled", false)
 				continue
 			}
 			prof = &p
@@ -94,6 +96,7 @@ func buildResumer(ctx context.Context, k *kernelruntime.Kernel) string {
 		// daemon must still have counted, or the crash-loop guard never trips.
 		if _, aerr := store.IncrementAttempt(t.Corr); aerr != nil {
 			fmt.Fprintf(os.Stderr, "resume: increment attempt for %s: %v\n", t.Corr, aerr)
+			cutOff.release(t, false)
 			continue
 		}
 
@@ -122,6 +125,10 @@ func buildResumer(ctx context.Context, k *kernelruntime.Kernel) string {
 		if t.RunTimeoutMs > 0 {
 			rctx = runctx.WithRunTimeout(rctx, time.Duration(t.RunTimeoutMs)*time.Millisecond)
 		}
+		// What the run schedules for "this chat" must still find the chat.
+		if t.AnswerTo != nil && t.WakeScheduleID == "" {
+			rctx = toolapi.WithConversation(rctx, *t.AnswerTo)
+		}
 		// Continue the interrupted conversation for a message-bearing run; assured/
 		// retry re-run from the top (cheap re-verification), so they carry no seed.
 		if t.Kind == resume.KindRun && len(t.Messages) > 0 {
@@ -141,9 +148,14 @@ func buildResumer(ctx context.Context, k *kernelruntime.Kernel) string {
 			defer func() {
 				if r := recover(); r != nil {
 					fmt.Fprintf(os.Stderr, "resume: run %s panicked: %v\n", t.Corr, r)
-					k.ResumeFinalize(t.Corr, fmt.Errorf("resume panic: %v", r))
+					perr := fmt.Errorf("resume panic: %v", r)
+					k.ResumeFinalize(t.Corr, perr)
+					cutOff.finished(ctx, t, "", perr)
 				}
 			}()
+			rctx, cancel := cutOff.bounded(rctx, t)
+			defer cancel()
+			var answer string
 			var rerr error
 			switch t.Kind {
 			case resume.KindAssured:
@@ -151,19 +163,20 @@ func buildResumer(ctx context.Context, k *kernelruntime.Kernel) string {
 				if budget <= 0 {
 					budget = 1
 				}
-				_, _, rerr = k.RunnerService().RunAssured(rctx, t.Corr, t.Intent, budget)
+				answer, _, rerr = k.RunnerService().RunAssured(rctx, t.Corr, t.Intent, budget)
 			case resume.KindRetry:
 				if prof != nil && prof.RetryPolicy != nil && prof.RetryPolicy.MaxAttempts > 1 {
-					_, rerr = k.RunnerService().RunWithRetry(rctx, t.Corr, t.Intent, *prof.RetryPolicy)
+					answer, rerr = k.RunnerService().RunWithRetry(rctx, t.Corr, t.Intent, *prof.RetryPolicy)
 				} else {
-					_, rerr = k.RunnerService().RunWith(rctx, t.Corr, t.Intent)
+					answer, rerr = k.RunnerService().RunWith(rctx, t.Corr, t.Intent)
 				}
 			default:
-				_, rerr = k.RunnerService().RunWith(rctx, t.Corr, t.Intent)
+				answer, rerr = k.RunnerService().RunWith(rctx, t.Corr, t.Intent)
 			}
 			// The resumer owns the ticket: clear it on a clean/failed terminal, keep
 			// it if a NEW shutdown interrupted the resumed run.
 			k.ResumeFinalize(t.Corr, rerr)
+			cutOff.finished(ctx, t, answer, rerr)
 		}()
 	}
 	quarantined := len(tickets) - resumed
