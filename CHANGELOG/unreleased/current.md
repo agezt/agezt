@@ -13,6 +13,12 @@ This file holds the active `[Unreleased]` working set.
   offers the same. Without the setting nothing changes: every capability stays on.
   The operator's `AGEZT_EDICT_DENY` rules now hold for tenants as well.
 
+- **`agt quickstart` sets everything up.** It asks for a provider, its key and a
+  model (the newest that can use tools, with prices), then links your Telegram: you
+  paste the bot token, open a link and press Start, and only your chat is allowed.
+  Everything is saved, so the daemon starts with no variables. In a home where no
+  daemon ever ran it also turns the guarded profile on.
+
 - **Approve from Telegram.** A waiting request arrives in the owner's private chat
   with buttons: approve once, for this task, always, or deny. Only approvers can
   press them: the single private chat in the allowlist, or the user ids in
