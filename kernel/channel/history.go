@@ -29,6 +29,10 @@ type EventRanger interface {
 // single huge message can't blow the token budget; longer text is truncated.
 const maxHistoryCharsPerMsg = 2000
 
+// maxLaterAnswers bounds the answers that came by themselves. A monitor that
+// writes every few minutes would otherwise push out all that the person said.
+const maxLaterAnswers = 3
+
 type histTurn struct {
 	role string // "user" | "assistant"
 	text string
@@ -74,6 +78,10 @@ func rangeBack(r EventRanger, text string, fn func(*event.Event) bool) {
 // messages never leak into another user's prompt. (sender == "" disables the
 // isolation, folding the whole channel; callers pass a real sender id.)
 //
+// What the agent sent later by itself (scheduled work, a run a restart had
+// interrupted) is part of the conversation too, for the person it was for: "do
+// the second one" may be a reply to it. Only the last few count.
+//
 // The current inbound message is already journaled by the time a handler runs,
 // so it appears as the final `user:` line — the agent replies to it with the
 // preceding turns as context.
@@ -85,7 +93,7 @@ func ConversationHistory(r EventRanger, kind, channelID, threadID, sender string
 	// whole history costs. A reply comes before its question here: it waits until
 	// the question shows whose it is.
 	var turns []histTurn
-	known, waiting := 0, 0
+	known, waiting, later := 0, 0, 0
 	settle := func(corr string, mine bool) {
 		for i := range turns {
 			if t := &turns[i]; t.waiting && t.corr == corr {
@@ -98,7 +106,14 @@ func ConversationHistory(r EventRanger, kind, channelID, threadID, sender string
 		}
 	}
 	rangeBack(r, channelID, func(e *event.Event) bool {
-		if e.Kind != event.KindChannelInbound && e.Kind != event.KindChannelOutbound {
+		switch e.Kind {
+		case event.KindChannelInbound, event.KindChannelOutbound:
+		case event.KindChannelAnswered:
+			// With no sender given, the channel.outbound beside it is in the fold.
+			if sender == "" || later == maxLaterAnswers {
+				return true
+			}
+		default:
 			return true
 		}
 		var p struct {
@@ -115,7 +130,13 @@ func ConversationHistory(r EventRanger, kind, channelID, threadID, sender string
 			return true
 		}
 		text := clip(p.Text, maxHistoryCharsPerMsg)
-		if e.Kind == event.KindChannelInbound {
+		if e.Kind == event.KindChannelAnswered {
+			if p.Sender == sender {
+				turns = append(turns, histTurn{role: "assistant", text: text})
+				known++
+				later++
+			}
+		} else if e.Kind == event.KindChannelInbound {
 			// Only this sender's own messages, and the replies to them (paired by
 			// correlation): the privacy boundary.
 			mine := sender == "" || p.Sender == sender

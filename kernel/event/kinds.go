@@ -302,6 +302,11 @@ const (
 	// UnifiedMessage; the Unified Inbox folds these by correlation.
 	KindChannelInbound  Kind = "channel.inbound"
 	KindChannelOutbound Kind = "channel.outbound"
+	// KindChannelAnswered records that a chat got an answer after the message it
+	// belongs to was done with: scheduled work, or a run that a restart
+	// interrupted. channel.outbound records the sending; this one names the
+	// person it was for, so that their next message is read with it in mind.
+	KindChannelAnswered Kind = "channel.answered"
 	// KindChannelError records a recovered panic in inbound-message handling, so a
 	// malformed message that trips a handler bug stays diagnosable (`agt journal`)
 	// rather than vanishing into a silent recover.

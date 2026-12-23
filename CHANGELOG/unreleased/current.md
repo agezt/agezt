@@ -4394,6 +4394,12 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **The agent remembers what it sent you later.** Answers of scheduled work, and of
+  runs that a restart had interrupted, were missing from the conversation, so a reply
+  such as "do the second one" made no sense to it. They are now part of it, for the
+  person they were for. Schedules made before this need to be set up again for that.
+  Such an answer is also sent again, twice, when the network fails.
+
 - **A long history no longer slows the daemon down.** Every run, chat message and
   minute of idling read the whole journal, so they got slower every day. With 300 MB
   of history a run took 6.7 s before its answer and now takes 0.25 s, a chat message

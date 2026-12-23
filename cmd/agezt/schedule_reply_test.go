@@ -13,6 +13,7 @@ import (
 	"github.com/agezt/agezt/kernel/cadence"
 	"github.com/agezt/agezt/kernel/channel"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
+	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/plugins/builtinchannels"
 	"github.com/agezt/agezt/plugins/channels/push"
 )
@@ -20,9 +21,14 @@ import (
 type sentProbe struct {
 	channel.Channel
 	sent []channel.Outbound
+	fail int // this many sends fail first
 }
 
 func (p *sentProbe) Send(_ context.Context, o channel.Outbound) error {
+	if p.fail > 0 {
+		p.fail--
+		return errors.New("network down")
+	}
 	p.sent = append(p.sent, o)
 	return nil
 }
@@ -40,6 +46,43 @@ func newReply(t *testing.T) (scheduleReply, *sentProbe, *bytes.Buffer) {
 	t.Setenv("AGEZT_TELEGRAM_CHAT_ID", "41, 42")
 	p, warn := &sentProbe{}, &bytes.Buffer{}
 	return scheduleReply{stderr: warn, live: map[string]channel.Channel{"telegram": p}}, p, warn
+}
+
+// An answer nobody is waiting for must survive a short network failure, and is
+// remembered as said only if it was.
+func TestALaterAnswerIsSentAgainAndRemembered(t *testing.T) {
+	defer func(old []time.Duration) { sendRetries = old }(sendRetries)
+	sendRetries = []time.Duration{time.Millisecond, time.Millisecond}
+	r, p, warn := newReply(t)
+	var said []event.Spec
+	r.remember = rememberAnswer(func(s event.Spec) (*event.Event, error) { said = append(said, s); return nil, nil })
+	ann := ownerChat
+	ann.Sender = "ann"
+
+	p.fail = 2
+	r.send(context.Background(), ann, "rain at noon")
+	if len(p.sent) != 1 || warn.Len() != 0 || len(said) != 1 {
+		t.Fatalf("sent %d, remembered %d, warned %q", len(p.sent), len(said), warn)
+	}
+	if got := said[0].Payload.(map[string]any); got["sender"] != "ann" || got["text"] != "rain at noon" || got["channel_id"] != "42" || got["thread_id"] != "7" {
+		t.Errorf("remembered %v", got)
+	}
+
+	p.fail = 3
+	r.send(context.Background(), ann, "lost")
+	if len(p.sent) != 1 || len(said) != 1 || !strings.Contains(warn.String(), "network down") {
+		t.Errorf("sent %d, remembered %d, warned %q; want the loss reported", len(p.sent), len(said), warn)
+	}
+
+	// A stop does not wait for the retries.
+	sendRetries = []time.Duration{time.Hour}
+	p.fail = 1
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	r.send(stopped, ann, "stopping")
+	if len(p.sent) != 1 {
+		t.Error("sent after the stop")
+	}
 }
 
 func TestScheduledAnswerGoesToItsChatOnly(t *testing.T) {
