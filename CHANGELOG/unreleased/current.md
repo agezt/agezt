@@ -4,6 +4,11 @@ This file holds the active `[Unreleased]` working set.
 
 ### Added
 
+- **Ready-made packages, installed with one line.** `get.sh` (Linux, macOS) and
+  `get.ps1` (Windows) download the newest release, check its SHA-256 and install
+  `agezt` and `agt` for the current user: no Go, no root. Running it again updates.
+  A release tag builds the packages, tries them on all three systems, signs their
+  origin and prepares a draft release.
 - **A guarded profile that asks before risky actions.** With
   `AGEZT_POLICY_PROFILE=guarded` the daemon asks before commands and code, web and
   smart-home changes, MCP tools, installing tools and changing its own settings.
