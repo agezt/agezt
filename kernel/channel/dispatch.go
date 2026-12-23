@@ -28,6 +28,7 @@ const maxBusyChats = 64
 type Dispatcher struct {
 	mu     sync.Mutex
 	base   context.Context
+	closed bool
 	queues map[string][]func() // a key is present while its worker runs
 	wg     sync.WaitGroup
 }
@@ -40,7 +41,8 @@ func (d *Dispatcher) Start(ctx context.Context) (wait func()) {
 	defer d.mu.Unlock()
 	d.base = ctx
 	return func() {
-		d.mu.Lock() // a Do that got past the check below has added itself
+		d.mu.Lock()
+		d.closed = true // work let in before this has been counted
 		d.mu.Unlock()
 		d.wg.Wait()
 	}
@@ -96,7 +98,7 @@ func (d *Dispatcher) try(ctx context.Context, j Job) (refused string) {
 		return ""
 	}
 	defer d.mu.Unlock()
-	if base.Err() != nil {
+	if d.closed || base.Err() != nil {
 		return "the channel is stopping"
 	}
 	key := j.Key
