@@ -14,7 +14,10 @@ type ApprovalPrompt struct {
 	Tool       string
 	Reason     string
 	Input      string // what the tool was called with
-	Actor      string
+	// InputHidden says Input is not the whole truth: the redactor replaced part
+	// of it. Such a request must not be granted from the channel.
+	InputHidden bool
+	Actor       string
 	// RunID is the run a person started, even when a sub-agent of it asks.
 	RunID string
 	// Rememberable says the grant may be kept for the run or for good.

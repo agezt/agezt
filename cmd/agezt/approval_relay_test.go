@@ -15,6 +15,7 @@ import (
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/channel"
 	"github.com/agezt/agezt/kernel/journal"
+	"github.com/agezt/agezt/kernel/redact"
 )
 
 type relayProbe struct {
@@ -54,6 +55,9 @@ func TestApprovalRelayCarriesRequestAndAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := bus.New(j)
+	red := redact.New()
+	red.SetSecrets([]string{"s3cr3t-literal-value"})
+	b.SetRedactor(red)
 	t.Cleanup(func() { b.Close(); j.Close() })
 	reg := approval.New(approval.Config{Bus: b})
 	var allowed []string
@@ -62,6 +66,7 @@ func TestApprovalRelayCarriesRequestAndAnswer(t *testing.T) {
 			allowed = append(allowed, c)
 			return nil
 		}),
+		pending:  reg.Get,
 		channels: map[string]channel.ApprovalChannel{},
 		stderr:   &bytes.Buffer{},
 	}
@@ -81,7 +86,7 @@ func TestApprovalRelayCarriesRequestAndAnswer(t *testing.T) {
 			CorrelationID: "child", RunID: "root", Rememberable: true})
 	}()
 	p := recv(t, probe.prompts)
-	if p.RunID != "root" || p.Capability != "shell" || p.Input != `{"command":"x"}` || !p.Rememberable || p.ExpiresUnix == 0 {
+	if p.RunID != "root" || p.Capability != "shell" || p.Input != `{"command":"x"}` || !p.Rememberable || p.InputHidden || p.ExpiresUnix == 0 {
 		t.Fatalf("prompt = %+v", p)
 	}
 	if err := probe.answer(ctx, channel.ApprovalAnswer{ID: p.ID, Grant: true, Remember: "always", By: "telegram:42"}); err != nil {
@@ -93,6 +98,19 @@ func TestApprovalRelayCarriesRequestAndAnswer(t *testing.T) {
 	if got := recv(t, probe.closed); !strings.HasPrefix(got, p.ID) || !strings.Contains(got, "telegram:42") {
 		t.Fatalf("closed = %q", got)
 	}
+
+	// What reaches the channel went through the redactor, and says so.
+	go func() {
+		out <- reg.Submit(ctx, approval.SubmitSpec{Capability: "shell", Input: `{"command":"curl -H s3cr3t-literal-value"}`})
+	}()
+	p = recv(t, probe.prompts)
+	if strings.Contains(p.Input, "s3cr3t") || !p.InputHidden {
+		t.Fatalf("a secret went out, or its absence was not marked: %+v", p)
+	}
+	if err := probe.answer(ctx, channel.ApprovalAnswer{ID: p.ID, By: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	recv(t, out)
 
 	// "For this run" covers a sub-agent's request of the same tree.
 	go func() {

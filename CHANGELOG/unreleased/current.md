@@ -35,6 +35,11 @@ This file holds the active `[Unreleased]` working set.
 
 ### Security
 
+- **A tool call can no longer hide what it does from policy.** The gate looked for
+  the exact key `method` or `op`, while the tools read their input without regard
+  to case. `{"method":"GET","Method":"POST"}` was allowed as a read and sent as a
+  POST. The gate now reads the input exactly as the tool does.
+
 - **Agent resolutions are recorded in the operation audit.** Pausing, retiring,
   delegating or forcing a routing chain through agent resolve now journals the
   operation and its outcome, including refused resolutions.
