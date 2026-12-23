@@ -113,7 +113,7 @@ func cmdProviderConnect(args []string, stdout, stderr io.Writer) int {
 	if added, _ := res["added"].(bool); added {
 		fmt.Fprintf(stdout, "registered provider %q (%s, model %s)\n", id, url, model)
 	} else {
-		fmt.Fprintf(stdout, "updated provider %q\n", id)
+		fmt.Fprintf(stdout, "provider %q is already registered; its saved address was kept\n", id)
 	}
 
 	// 2. Store the key (secret path), if given.
@@ -138,7 +138,10 @@ func cmdProviderConnect(args []string, stdout, stderr io.Writer) int {
 				return 1
 			}
 		}
-		_, _ = c.Call(ctx, opapi.ProviderReload, nil)
+		if _, err := c.Call(ctx, opapi.ProviderReload, nil); err != nil {
+			fmt.Fprintf(stderr, "%s: provider saved, but the daemon could not switch to it: %v\n", brand.CLI, err)
+			return 1
+		}
 		fmt.Fprintf(stdout, "set as the default brain (provider=%s, model=%s)\n", id, model)
 	}
 	return 0

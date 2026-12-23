@@ -176,10 +176,14 @@ func TestBuildFromCatalog_CrossProviderModelDoesNotFailBoot(t *testing.T) {
 		t.Errorf("valid model: got (%q, %v), want (minimax-m2, nil)", rm, err)
 	}
 
-	// A provider with no models at all is still a hard error (nothing to construct).
+	// A hand-registered provider lists no models: the named one is used. With no
+	// name either there is nothing to construct.
 	empty := &catalog.Provider{ID: "empty", NPM: "@ai-sdk/openai-compatible", API: "http://localhost:9/v1"}
-	if _, _, _, _, err := BuildFromCatalog(d, empty, "gpt-5.4"); err == nil {
-		t.Error("a provider with zero catalog models should still error")
+	if prov, _, rm, _, err := BuildFromCatalog(d, empty, "gpt-5.4"); err != nil || prov == nil || rm != "gpt-5.4" {
+		t.Errorf("hand-registered provider with a named model: got (%v, %q, %v)", prov, rm, err)
+	}
+	if _, _, _, _, err := BuildFromCatalog(d, empty, ""); err == nil {
+		t.Error("a provider with no models and no named model should still error")
 	}
 }
 
