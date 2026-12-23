@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "AGEZT Console API",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "The console's HTTP surface, derived from the daemon's operation registry and the console's route catalogue. The console's own endpoints (login, files, voice, rollback, the event feed) are not operation bindings and are not described here."
   },
   "paths": {

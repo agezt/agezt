@@ -15,7 +15,7 @@
 #
 # Useful overrides:
 #   AGEZT_REPO=https://github.com/agezt/agezt.git
-#   AGEZT_REF=v1.1.0
+#   AGEZT_REF=v1.2.0
 #   AGEZT_ALLOW_UNPINNED=1       # required for branch refs such as main
 #   AGEZT_ALLOW_REMOTE_INSTALL=1 # required before adding external package repos or running remote installers
 #   AGEZT_SRC=/opt/agezt/src
@@ -29,7 +29,7 @@ set -Eeuo pipefail
 
 SERVICE_NAME="agezt.service"
 AGEZT_REPO="${AGEZT_REPO:-https://github.com/agezt/agezt.git}"
-AGEZT_REF="${AGEZT_REF:-v1.1.0}"
+AGEZT_REF="${AGEZT_REF:-v1.2.0}"
 AGEZT_ALLOW_UNPINNED="${AGEZT_ALLOW_UNPINNED:-0}"
 AGEZT_ALLOW_REMOTE_INSTALL="${AGEZT_ALLOW_REMOTE_INSTALL:-0}"
 AGEZT_SRC="${AGEZT_SRC:-/opt/agezt/src}"
@@ -85,7 +85,7 @@ require_remote_install_opt_in() {
 
 env_file_value() {
   [ -r "$AGEZT_ENV_FILE" ] || return 0
-  sed -n "s/^$1=//p" "$AGEZT_ENV_FILE" | tail -n 1
+  sed -n "s/^[[:space:]]*$1=//p" "$AGEZT_ENV_FILE" | tail -n 1
 }
 
 # The console and the REST API are two listeners. The installer used to name
@@ -226,6 +226,18 @@ build_agezt() {
   ln -sf "$AGEZT_PREFIX/current/agt" "$AGEZT_BIN_DIR/agt"
 }
 
+# A new home starts guarded. A home that already has a journal belongs to a
+# running install whose env file was lost or moved: its posture is not ours to
+# change.
+policy_env() {
+  [ ! -d "$AGEZT_HOME/journal" ] || return 0
+  cat <<'EOF'
+# Ask before commands, web actions, installs and settings changes; approve from
+# the console, `agt approve` or Telegram. "open" allows everything. Needs v1.2.0.
+AGEZT_POLICY_PROFILE=guarded
+EOF
+}
+
 write_env() {
   log "Writing $AGEZT_ENV_FILE"
   install -d -m 0755 "$AGEZT_CONFIG_DIR"
@@ -237,6 +249,7 @@ write_env() {
 AGEZT_HOME=$AGEZT_HOME
 AGEZT_WEB_ADDR=$AGEZT_WEB_ADDR
 AGEZT_REST_ADDR=$AGEZT_REST_ADDR
+$(policy_env)
 # Optional tunnel/external access defaults. Prefer configuring these in the
 # Web UI Config Center after first boot; changes require restart.
 # AGEZT_TUNNEL=cloudflare
@@ -352,11 +365,16 @@ update_all() {
 }
 
 run_foreground() {
+  local policy
   need_root
   ensure_user
   write_env
+  # The env file wins, as it does for the service; without a value there, keep
+  # what the caller set.
+  policy="$(env_file_value AGEZT_POLICY_PROFILE)"
   log "Running AGEZT in foreground as $INSTALL_USER. Press Ctrl+C to stop."
-  exec runuser -u "$INSTALL_USER" -- env AGEZT_HOME="$AGEZT_HOME" AGEZT_WEB_ADDR="$AGEZT_WEB_ADDR" AGEZT_REST_ADDR="$AGEZT_REST_ADDR" "$AGEZT_PREFIX/current/agezt" daemon
+  exec runuser -u "$INSTALL_USER" -- env AGEZT_HOME="$AGEZT_HOME" AGEZT_WEB_ADDR="$AGEZT_WEB_ADDR" AGEZT_REST_ADDR="$AGEZT_REST_ADDR" \
+    AGEZT_POLICY_PROFILE="${policy:-${AGEZT_POLICY_PROFILE:-}}" "$AGEZT_PREFIX/current/agezt" daemon
 }
 
 install_cloudflared() {

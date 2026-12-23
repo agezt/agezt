@@ -7,15 +7,15 @@
 >
 > Open source (MIT): one Go daemon, any model provider, your data in your own folder.
 
-**Status:** `v1.1.0` (September 2026), active pre-release. This is a running Go
-daemon + CLI + embedded React console, not a design suite: durable agents, a
-typed workboard, schedules and standing orders, node-graph
-workflows, memory/world/skills/taste, provider+catalog plumbing, policy, audit,
-budget, and recovery surfaces are implemented and being tightened against the
-autonomous-Jarvis acceptance bar. Any **OpenAI client or IDE** can drive it
-through the OpenAI-compatible and ACP surfaces; peer, channel, and marketplace
-surfaces remain capability- and environment-dependent. See
-[CHANGELOG.md](CHANGELOG.md).
+```bash
+curl -fsSL https://raw.githubusercontent.com/agezt/agezt/main/get.sh | sh    # Linux, macOS
+irm https://raw.githubusercontent.com/agezt/agezt/main/get.ps1 | iex         # Windows PowerShell
+agt quickstart    # provider, model and Telegram
+agezt             # start it
+```
+
+**Status:** `v1.2.0` (December 2026), pre-release: it works, and details still
+change between versions. See [CHANGELOG.md](CHANGELOG.md).
 
 - **Docs index:** [docs/index.md](docs/index.md) — security, operations, API stability, SDK parity, runnable demos
 - **Positioning:** [docs/COMPARISON.md](docs/COMPARISON.md) — how AGEZT differs from generic agent frameworks, without unverifiable competitor claims
@@ -144,9 +144,15 @@ speech when they are unset.
 
 ## Quick start
 
-**The one-command path:** build, then run `agt quickstart`. It asks for a provider,
-its key and a model, links your Telegram bot to your own chat, and saves it all.
-After that `agezt` starts with no arguments. By hand:
+Install with the line for your system above: it checks the download's SHA-256 and
+needs no Go and no administrator. Run it again to update. The packages are on the
+[releases page](https://github.com/agezt/agezt/releases); `gh attestation verify
+<file> --repo agezt/agezt` proves they were built from this repository.
+
+`agt quickstart` asks for a provider, its key and a model, links your Telegram bot
+to your own chat, and saves it all. After that `agezt` starts with no arguments.
+
+From source, by hand:
 
 ```bash
 # 1. Build. `go build ./...` (what `make build` runs) compiles everything but
@@ -175,6 +181,8 @@ go build -o agt   ./cmd/agt
 #    omit it to keep the file tool sandboxed.
 AGEZT_PROVIDER=<provider-id> AGEZT_MODEL=<model-id> \
   AGEZT_WORKSPACE="$PWD" AGEZT_WEB_ADDR=127.0.0.1:8787 ./agezt
+#    Add AGEZT_POLICY_PROFILE=guarded to be asked before commands, web actions
+#    and installs. Without it every capability is on.
 
 # 5. In another terminal — verify, then use it:
 ./agt doctor              # preflight: daemon, journal integrity, tools, skew

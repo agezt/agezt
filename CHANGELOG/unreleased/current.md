@@ -2,63 +2,7 @@
 
 This file holds the active `[Unreleased]` working set.
 
-### Added
-
-- **Ready-made packages, installed with one line.** `get.sh` (Linux, macOS) and
-  `get.ps1` (Windows) download the newest release, check its SHA-256 and install
-  `agezt` and `agt` for the current user: no Go, no root. Running it again updates.
-  A release tag builds the packages, tries them on all three systems, signs their
-  origin and prepares a draft release.
-- **A guarded profile that asks before risky actions.** With
-  `AGEZT_POLICY_PROFILE=guarded` the daemon asks before commands and code, web and
-  smart-home changes, MCP tools, installing tools and changing its own settings.
-  Files in the workspace, memory, reading the web and schedules stay free. A
-  request can be granted once, for the rest of the run (`agt approve <id> --run`)
-  or for good (`--always`, kept across restarts); the console's Approvals page
-  offers the same. Without the setting nothing changes: every capability stays on.
-  The operator's `AGEZT_EDICT_DENY` rules now hold for tenants as well.
-
-- **Scheduled work answers in the chat it was set up in.** "Every morning, tell me
-  the weather" used to run on time and leave its answer in the journal. The answer
-  now goes to the chat that asked. A check with nothing to tell stays silent. The
-  chat hears once when a schedule starts to fail, and once when it works again.
-  Schedules made elsewhere, and loops, are unchanged; `AGEZT_SCHEDULE_NOTIFY` still
-  sends those to every configured chat.
-
-- **`agt quickstart` sets everything up.** It asks for a provider, its key and a
-  model (the newest that can use tools, with prices), then links your Telegram: you
-  paste the bot token, open a link and press Start, and only your chat is allowed.
-  Everything is saved, so the daemon starts with no variables. In a home where no
-  daemon ever ran it also turns the guarded profile on.
-
-- **Approve from Telegram.** A waiting request arrives in the owner's private chat
-  with buttons: approve once, for this task, always, or deny. Only approvers can
-  press them: the single private chat in the allowlist, or the user ids in
-  `AGEZT_TELEGRAM_APPROVERS`. The bot also no longer stops while a task waits:
-  chats are answered independently, and a task waiting for approval does not hold
-  back the next message.
-
-### Fixed
-
-- **A provider registered by hand works, also after a restart.** `agt provider
-  connect <id> --url … --model … --default` reported success, but runs then failed
-  with "no model configured" and the daemon refused its next start, because the
-  provider had no model list. The named model is now used, and the command says so
-  when the daemon cannot switch to the provider.
-
-- **`agt backup` saves the daemon's state, not only its journal.** Restoring a
-  bundle lost memory, agents, schedules, standing orders, workflows, tasks,
-  objectives, skills and settings, because those stores are not rebuilt from the
-  journal. They are now in the bundle (format v2); known secret fields are written
-  blank, and everything left out is listed. Bundles made earlier hold only the
-  journal and catalog: make a new backup.
-
 ### Security
-
-- **A tool call can no longer hide what it does from policy.** The gate looked for
-  the exact key `method` or `op`, while the tools read their input without regard
-  to case. `{"method":"GET","Method":"POST"}` was allowed as a read and sent as a
-  POST. The gate now reads the input exactly as the tool does.
 
 - **Agent resolutions are recorded in the operation audit.** Pausing, retiring,
   delegating or forcing a routing chain through agent resolve now journals the
