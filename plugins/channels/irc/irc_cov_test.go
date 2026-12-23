@@ -404,3 +404,27 @@ func TestPingIsAnsweredWhileTheAgentWorks(t *testing.T) {
 		t.Fatal("the answer never came")
 	}
 }
+
+// Someone who floods a public room must not hold up the PING replies either.
+func TestAFloodDoesNotHoldUpThePing(t *testing.T) {
+	srv := newIRCServer(t)
+	think := make(chan struct{})
+	srv.serveOne(t, func(conn net.Conn) {
+		_, _ = conn.Write([]byte(":srv 001 bot :Welcome\r\n" + strings.Repeat(":eve!e@h PRIVMSG #room :spam\r\n", 100) + "PING :still-there\r\n"))
+		<-think
+	})
+	ch := New(Config{Server: srv.addr(), Nick: "bot", Channels: []string{"#room"}, Allowlist: channel.NewAllowlist([]string{"#room"}), Bus: newBus(t),
+		Handler: func(ctx context.Context, _ channel.UnifiedMessage, _ string) (channel.Reply, error) {
+			<-ctx.Done()
+			return channel.Reply{}, nil
+		}})
+	ctx, stop := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	go func() { _ = ch.Start(ctx); close(ended) }()
+	defer func() { stop(); <-ended }()
+	pong := srv.waitFor(func(l string) bool { return l == "PONG :still-there" }, 5*time.Second)
+	close(think)
+	if !pong {
+		t.Fatal("the PING waited for the flood")
+	}
+}

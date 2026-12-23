@@ -159,7 +159,8 @@ func (c *Channel) handleLine(ctx context.Context, line string) {
 		}
 	case "PRIVMSG":
 		target, _, _ := splitPrivmsg(params)
-		c.work.Wait(ctx, channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: target + " " + nickOf(prefix), Known: c.cfg.Allowlist.Allows(replyTarget(target, nickOf(prefix))), Run: func(ctx context.Context) { c.handlePrivmsg(ctx, prefix, params) }})
+		// Not Wait: in a public room anyone could then hold up the PING replies.
+		c.work.Do(ctx, channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: target + " " + nickOf(prefix), Known: c.cfg.Allowlist.Allows(replyTarget(target, nickOf(prefix))), Run: func(ctx context.Context) { c.handlePrivmsg(ctx, prefix, params) }})
 	}
 }
 
