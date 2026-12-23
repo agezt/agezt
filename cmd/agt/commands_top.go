@@ -59,7 +59,7 @@ func init() {
 		{
 			name:    "quickstart",
 			group:   "Getting started",
-			summary: "interactive first-run: sync catalog, add a key, print the start command",
+			summary: "interactive first run: provider, model, key and Telegram",
 			detail: []string{
 				"quickstart",
 			},
