@@ -20,20 +20,6 @@ import (
 	"github.com/agezt/agezt/kernel/journal"
 )
 
-// isAllowedBackupPath reports whether a tar entry name is within a known include
-// subtree and free of traversal segments.
-func isAllowedBackupPath(name string) bool {
-	if strings.Contains(name, "..") || strings.HasPrefix(name, "/") || strings.HasPrefix(name, "\\") {
-		return false
-	}
-	for _, d := range backupIncludeDirs {
-		if strings.HasPrefix(name, d+"/") {
-			return true
-		}
-	}
-	return false
-}
-
 // parseAtSpec interprets a `--at` value as either a journal sequence (a plain
 // non-negative integer) or an RFC3339 timestamp. Returns whether it is a seq,
 // the seq, and the unix-ms cutoff for the timestamp case.
@@ -55,8 +41,9 @@ func parseAtSpec(at string) (isSeq bool, seq, tsMS int64, err error) {
 // pointInTimeRestore replays the source home's journal up to a point in time
 // (seq or timestamp) into a FRESH --to home (SPEC-09 §5). It is non-destructive:
 // the source journal is opened read-only and untouched; the result is a separate,
-// independently-bootable home holding the genesis→cutoff prefix — "branch a
-// recovered state". The journal is the time machine; no special backup needed.
+// independently-bootable home holding the genesis→cutoff prefix of the JOURNAL.
+// Stores that own their files (memory, roster, schedules, …) are not rebuilt from
+// it, so the branch is for reading history, not for recovering a lost home.
 func pointInTimeRestore(homeOverride, toDir, atSpec string, stdout, stderr io.Writer) int {
 	isSeq, wantSeq, wantMS, perr := parseAtSpec(atSpec)
 	if perr != nil {
@@ -128,8 +115,9 @@ func pointInTimeRestore(homeOverride, toDir, atSpec string, stdout, stderr io.Wr
 	if !isSeq {
 		cutoff = atSpec
 	}
-	fmt.Fprintf(stdout, "restored point-in-time state up to %s: %d event(s), head seq %d → %s\n",
+	fmt.Fprintf(stdout, "restored the journal up to %s: %d event(s), head seq %d → %s\n",
 		cutoff, len(prefix), outSeq, toDir)
-	fmt.Fprintf(stdout, "(source %s untouched; re-provision credentials before starting a daemon there)\n", srcHome)
+	fmt.Fprintf(stdout, "(source %s untouched)\n", srcHome)
+	fmt.Fprintf(stdout, "journal only: memory, agents, schedules and the other stores are not rebuilt from it — use `%s backup` for those\n", brand.CLI)
 	return 0
 }

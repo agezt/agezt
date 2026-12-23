@@ -29,21 +29,16 @@ type backupManifest struct {
 	Includes       []string `json:"includes"`
 	JournalHeadSeq int64    `json:"journal_head_seq"`
 	JournalHeadHsh string   `json:"journal_head_hash"`
+	// Skipped and Redacted (format v2) say what a restore will not bring back.
+	Skipped  []backupSkip `json:"skipped,omitempty"`
+	Redacted []string     `json:"redacted,omitempty"`
 }
 
 const backupManifestName = "backup-manifest.json"
 
-// backupIncludeDirs are the home subtrees a backup captures. CRITICAL: only
-// non-secret, hard-to-rebuild state is listed. The journal is the source of
-// truth; the catalog is network-synced and not in the journal. Secrets
-// (creds.json at the home root, runtime/control.token) live OUTSIDE these
-// subtrees, so they are excluded by construction — a backup can never leak them.
-var backupIncludeDirs = []string{"journal", "catalog"}
-
 // cmdBackup implements `agt backup [--home <dir>] [--out <file>]` (M113) — a
-// portable, secret-free snapshot of the home for node migration / archival.
-// Runs offline (no daemon). Captures journal/ + catalog/; projections rebuild
-// from the journal on the next boot.
+// portable home snapshot for node migration / archival, without credentials.
+// Runs offline (no daemon). What it captures and leaves out is backup_layout.go.
 func cmdBackup(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "inspect" {
 		return cmdBackupInspect(args[1:], stdout, stderr)
@@ -74,10 +69,10 @@ func cmdBackup(args []string, stdout, stderr io.Writer) int {
 		case a == "-h" || a == "--help":
 			fmt.Fprintf(stdout, "usage: %s backup [--home <dir>] [--out <file>]\n", brand.CLI)
 			fmt.Fprintf(stdout, "       %s backup inspect <file> [--json]\n", brand.CLI)
-			fmt.Fprintf(stdout, "write a portable, secret-free home snapshot (journal + catalog) for migration\n")
+			fmt.Fprintf(stdout, "write a portable home snapshot: journal, memory, agents, schedules, workflows, settings...\n")
 			fmt.Fprintf(stdout, "  --out <file>  archive path (default agezt-backup.tar.gz)\n")
 			fmt.Fprintf(stdout, "  inspect       show a bundle's manifest + contents without restoring it\n")
-			fmt.Fprintf(stdout, "secrets (creds, tokens) are never included; run with the daemon stopped\n")
+			fmt.Fprintf(stdout, "keys, tokens and passwords are left out; the workspace directory is not included\nrun with the daemon stopped\n")
 			return 0
 		default:
 			fmt.Fprintf(stderr, "%s backup: unexpected arg %q\n", brand.CLI, a)
@@ -117,6 +112,12 @@ func cmdBackup(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "backed up %s → %s\n", strings.Join(man.Includes, " + "), outPath)
 	fmt.Fprintf(stdout, "  journal head: seq=%d hash=%s\n", man.JournalHeadSeq, shortHash(man.JournalHeadHsh))
+	for _, s := range man.Skipped {
+		fmt.Fprintf(stdout, "  not included: %s (%s)\n", s.Name, s.Reason)
+	}
+	for _, r := range man.Redacted {
+		fmt.Fprintf(stdout, "  secret left blank: %s\n", r)
+	}
 	fmt.Fprintf(stdout, "  restore with: %s restore %s --home <fresh-dir>\n", brand.CLI, outPath)
 	return 0
 }

@@ -30,7 +30,7 @@ AGEZT as a resident process (server, VPS, or local workstation).
 | Policy decisions | `agt edict log [N] [--denied]` | recent allow/deny audit |
 | Policy stats | `agt edict stats [--since <dur>]` | denial rate + per-capability breakdown |
 | Agent authority | `agt agent authority <slug> [--json]` | effective runtime policy proof |
-| Backup | `agt backup [--out <file>]` | secret-free snapshot (journal + catalog) |
+| Backup | `agt backup [--out <file>]` | the daemon's state, without credentials or the workspace |
 | Backup inspect | `agt backup inspect <file>` | read bundle manifest without restoring |
 | Restore | `agt restore <file> [--home <dir>]` | restore a backup into a fresh home |
 | Vault | `agt vault encrypt` / `agt vault rotate` | at-rest encryption + key rotation |
@@ -371,9 +371,8 @@ agt journal tail 50 --json      # machine-readable
 
 ### Backing up
 
-`agt backup` writes a **secret-free** snapshot of the home directory (journal +
-catalog). It runs **offline** (daemon stopped) and never includes credentials
-or tokens.
+`agt backup` writes a snapshot of the daemon's state. It runs **offline** (daemon
+stopped).
 
 ```bash
 # Stop the daemon first for a consistent snapshot.
@@ -388,14 +387,31 @@ agt backup --out agezt-backup-$(date +%Y%m%d).tar.gz
 
 The backup captures:
 
-- `journal/` — the full event log (source of truth)
-- `catalog/` — the model catalog (network-synced, not journaled)
+- the journal and the model catalog
+- memory, the world model, taste, skills and forged tools
+- agents, seats, schedules, standing orders, workflows, tasks and objectives
+- the board, artifacts, data lake, marketplace state and MCP servers
+- settings, the config center and chat prompts
 
-It deliberately excludes:
+These stores own their files. The daemon does **not** rebuild them from the
+journal, so a bundle made before this list existed (format v1: journal and
+catalog only) cannot bring them back. Make a new one.
 
-- `creds.json` — provider credentials
-- `runtime/control.token` — the daemon admin token
-- Projections (rebuilt from the journal on next boot)
+It leaves out, and prints a line for each one it finds:
+
+- credentials and tokens (`creds.json`, console password, API tokens)
+- `workspace/` and `sandbox/` — copy these directories yourself
+- browser sessions, plugin executables, undo points and in-flight runs
+- `tenants/` — each tenant is a home of its own; back it up with `--home`
+
+In settings, MCP servers, workflows and the config center, credentials are
+written blank: MCP `env`, `headers`, URL paths and every argument except the npm
+package name,
+webhook secrets, fields and flags named
+like a key or token, passwords in URLs, and config entries not rated `public` or
+`internal`. Restore lists them so you can set them again.
+Other text is saved as it is: a key pasted into a memory, a prompt or an MCP
+argument is in the bundle. Treat the file as private.
 
 ### Inspecting a backup
 
@@ -414,9 +430,12 @@ onto a fresh host.
 agt restore agezt-backup-20260620.tar.gz --home /path/to/fresh-home
 ```
 
-Restore unpacks the journal and catalog into a fresh home. Projections rebuild
-from the journal on the next daemon boot. Secrets must be re-provisioned
-manually (they were never in the backup).
+Restore only a bundle you made or trust. It brings back MCP servers, forged tools
+and workflows, and the daemon runs those.
+
+Restore unpacks into a home that holds no state yet. Enter provider and channel
+keys again, and set the secrets the command lists. Schedules come back enabled:
+do not run the old and the restored daemon at the same time.
 
 ### Backup/restore drill
 
@@ -435,14 +454,17 @@ AGEZT_HOME=/tmp/drill-home ./bin/agezt &
 sleep 2
 AGEZT_HOME=/tmp/drill-home agt doctor
 AGEZT_HOME=/tmp/drill-home agt journal verify
+AGEZT_HOME=/tmp/drill-home agt memory list
+AGEZT_HOME=/tmp/drill-home agt agent list
+AGEZT_HOME=/tmp/drill-home agt schedule list
 
 # 4. Clean up.
 AGEZT_HOME=/tmp/drill-home agt shutdown
 rm -rf /tmp/drill-home /tmp/drill-backup.tar.gz
 ```
 
-If `doctor` and `journal verify` pass against the restored home, the backup is
-sound.
+The backup is sound when `doctor` and `journal verify` pass **and** your memory,
+agents and schedules are there.
 
 ---
 

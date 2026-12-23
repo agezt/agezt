@@ -63,54 +63,50 @@ func inspectBackup(r io.Reader) (backupManifest, []backupEntry, error) {
 	return man, entries, nil
 }
 
-// createBackup tars+gzips the include subtrees of home into w, prepending a
-// manifest. Returns the manifest. Pure enough to test (no daemon).
+// createBackup tars+gzips the included entries of home into w and returns the
+// manifest. The manifest goes last because it lists what was redacted on the
+// way; readers accept it at any position. Pure enough to test (no daemon).
 func createBackup(home string, w io.Writer, headSeq int64, headHash string, now time.Time) (backupManifest, error) {
-	gz := gzip.NewWriter(w)
-	tw := tar.NewWriter(gz)
-
-	var included []string
-	for _, d := range backupIncludeDirs {
-		full := filepath.Join(home, d)
-		if st, err := os.Stat(full); err != nil || !st.IsDir() {
-			continue // absent subtree (e.g. no catalog yet) is fine
-		}
-		included = append(included, d)
-	}
-
 	man := backupManifest{
-		Tool: brand.CLI, FormatVersion: 1, CreatedUnixMS: now.UnixMilli(),
-		Includes: included, JournalHeadSeq: headSeq, JournalHeadHsh: headHash,
+		Tool: brand.CLI, FormatVersion: 2, CreatedUnixMS: now.UnixMilli(),
+		JournalHeadSeq: headSeq, JournalHeadHsh: headHash,
 	}
-	manBytes, _ := json.MarshalIndent(man, "", "  ")
-	if err := writeTarFile(tw, backupManifestName, manBytes); err != nil {
+	var err error
+	if man.Includes, man.Skipped, err = planBackup(home); err != nil {
 		return man, err
 	}
-
-	for _, d := range included {
-		root := filepath.Join(home, d)
-		err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+	gz := gzip.NewWriter(w)
+	tw := tar.NewWriter(gz)
+	for _, name := range man.Includes {
+		err := filepath.WalkDir(filepath.Join(home, name), func(path string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() || isBackupNoise(d.Name()) {
+				return err
+			}
+			rel, err := filepath.Rel(home, path)
 			if err != nil {
 				return err
 			}
-			if info.IsDir() {
+			// Only regular files: a symlink could pull in anything on the host.
+			if !d.Type().IsRegular() {
+				man.Skipped = append(man.Skipped, backupSkip{Name: filepath.ToSlash(rel), Reason: "a link, not a file"})
 				return nil
 			}
-			rel, rerr := filepath.Rel(home, path)
-			if rerr != nil {
-				return rerr
-			}
-			data, rerr := os.ReadFile(path)
-			if rerr != nil {
-				return rerr
-			}
-			return writeTarFile(tw, filepath.ToSlash(rel), data)
+			redacted, err := archiveFile(tw, filepath.ToSlash(rel), path)
+			man.Redacted = append(man.Redacted, redacted...)
+			return err
 		})
 		if err != nil {
-			return man, fmt.Errorf("archive %s: %w", d, err)
+			return man, fmt.Errorf("archive %s: %w", name, err)
 		}
 	}
 
+	manBytes, err := json.MarshalIndent(man, "", "  ")
+	if err != nil {
+		return man, err
+	}
+	if err := writeTarFile(tw, backupManifestName, manBytes); err != nil {
+		return man, err
+	}
 	if err := tw.Close(); err != nil {
 		return man, err
 	}
@@ -120,8 +116,22 @@ func createBackup(home string, w io.Writer, headSeq int64, headHash string, now 
 	return man, nil
 }
 
+// archiveFile adds one file to the archive with its secrets blanked, and
+// returns the labels of the blanked values.
+func archiveFile(tw *tar.Writer, name, path string) ([]string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	data, redacted, err := redactForBackup(name, data)
+	if err != nil {
+		return nil, err
+	}
+	return redacted, writeTarFile(tw, name, data)
+}
+
 func writeTarFile(tw *tar.Writer, name string, data []byte) error {
-	hdr := &tar.Header{Name: name, Mode: 0o644, Size: int64(len(data)), Typeflag: tar.TypeReg}
+	hdr := &tar.Header{Name: name, Mode: 0o600, Size: int64(len(data)), Typeflag: tar.TypeReg}
 	if err := tw.WriteHeader(hdr); err != nil {
 		return err
 	}
