@@ -135,3 +135,7 @@ pnpm-lock.yaml
 /.wrongstack/*
 !/.wrongstack/project.json
 .temp_files/
+
+# Owner-facing reports that are not written in English. The repository is
+# English-only; these stay on the local machine.
+/local-reports/
