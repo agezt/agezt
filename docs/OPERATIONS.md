@@ -405,7 +405,8 @@ It leaves out, and prints a line for each one it finds:
 - `tenants/` — each tenant is a home of its own; back it up with `--home`
 
 In settings, MCP servers, workflows and the config center, credentials are
-written blank: MCP `env` and `headers`, webhook secrets, fields and flags named
+written blank: MCP `env`, `headers` and the value of every `name=value` argument,
+webhook secrets, fields and flags named
 like a key or token, passwords in URLs, and config entries not rated `public` or
 `internal`. Restore lists them so you can set them again.
 Other text is saved as it is: a key pasted into a memory, a prompt or an MCP

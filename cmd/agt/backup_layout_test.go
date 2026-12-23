@@ -64,10 +64,12 @@ func TestBackupBlanksKnownSecretsAndSaysSo(t *testing.T) {
 	home := makeHomeWithJournal(t)
 	writeHomeFile(t, home, "mcp/servers.json", `[{"name":"gh","env":{"TOKEN":"LEAK-env"},"headers":{"X-Custom":"LEAK-header"},
 		"args":["run","--api-key","LEAK-arg","--token=LEAK-flag","KEEP-arg","-e","PLAIN=LEAK-docker","-e","KEEP-passthrough",
-		"-H","X-Any: LEAK-dash-h","--header=X-Any: LEAK-long-h","DB_PASS=LEAK-pair","--mode=KEEP-mode","https://KEEP-url/x"],"url":"https://me:LEAK-pw@host/mcp?access_token=LEAK-param&sig=LEAK-sig&page=KEEP-page"}]`)
+		"-H","X-Any: LEAK-dash-h","--header=X-Any: LEAK-long-h","DB_PASS=LEAK-pair","--mode=LEAK-any-pair","-ePLAIN=LEAK-glued","-HX-Any: LEAK-glued-h",
+		"--//registry.npmjs.org/:_authToken=LEAK-npm","PASSWORD=//LEAK-slashes","CERT=a\nLEAK-line2","{\"token\":\"LEAK-json\"}",
+		"@scope/KEEP-pkg@1.2.3","C:\\KEEP-dir","/a:/KEEP-mount","https://KEEP-url/x"],"url":"https://me:LEAK-pw@host/mcp?access_token=LEAK-param&sig=LEAK-sig&page=KEEP-page#access_token=LEAK-fragment"}]`)
 	writeHomeFile(t, home, "workflows/workflows.json", `[{"name":"hook","nodes":[
 		{"id":"t","config":{"kind":"webhook","secret":"LEAK-webhook"}},
-		{"id":"h","config":{"url":"https://KEEP-host/x","headers":{"Authorization":"LEAK-bearer","Accept":"KEEP-accept","X-Token":"{{KEEP.template}}"},"apiKey":"LEAK-camel","code":"KEEP-code","key":"KEEP-key"}}]}]`)
+		{"id":"h","config":{"url":"https://KEEP-host/x","headers":{"Authorization":"LEAK-bearer","Accept":"KEEP-accept","X-Token":"{{KEEP.template}}"},"apiKey":"LEAK-camel","apiKeys":"LEAK-plural","privateKeyPem":"LEAK-pem","token#2":"LEAK-hash","code":"KEEP-code","key":"KEEP-key"}}]}]`)
 	writeHomeFile(t, home, "config.json", `{"primary":{"AGEZT_TEAMS_WEBHOOKS":"LEAK-teams","AGEZT_NEXTCLOUDTALK_TOKENS":"LEAK-talk","AGEZT_TEAMS_WEBHOOKS#work":"LEAK-labelled",
 		"AGEZT_MAX_TOKENS":"4096","AGEZT_MODEL":"KEEP-model"}}`)
 	writeHomeFile(t, home, "configcenter/entry_3.json", `{"key":"ssn","value":"LEAK-restricted","rating":"restricted"}`)
@@ -80,7 +82,7 @@ func TestBackupBlanksKnownSecretsAndSaysSo(t *testing.T) {
 
 	dest, _, output := backupAndRestore(t, home)
 	for name, keep := range map[string][]string{
-		"mcp/servers.json":         {"KEEP-arg", "KEEP-passthrough", "KEEP-mode", "https://KEEP-url/x", "page=KEEP-page", "https://host/mcp"},
+		"mcp/servers.json":         {"KEEP-arg", "KEEP-passthrough", "KEEP-pkg@1.2.3", "KEEP-dir", "KEEP-mount", "https://KEEP-url/x", "page=KEEP-page", "https://host/mcp"},
 		"workflows/workflows.json": {"KEEP-host", "KEEP-accept", "KEEP.template", "KEEP-code", "KEEP-key"},
 		"config.json":              {"KEEP-model", "4096"},
 	} {

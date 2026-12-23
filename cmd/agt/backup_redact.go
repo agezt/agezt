@@ -16,15 +16,18 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/agezt/agezt/internal/brand"
 	"github.com/agezt/agezt/kernel/redact"
 	"github.com/agezt/agezt/kernel/settings"
 )
 
 var (
 	urlUserinfo = regexp.MustCompile(`(://)[^/\s@"]+@`)
-	urlParam    = regexp.MustCompile(`([?&]([^=&\s"]+)=)([^&#\s"]+)`)
-	// --flag=value, NAME=value and "Header: value", as arguments spell them.
-	namedArg  = regexp.MustCompile(`^([^=:\s]+)(=|:\s*)(.+)$`)
+	urlParam    = regexp.MustCompile(`([?&#]([^=&#\s"]+)=)([^&#\s"]+)`)
+	urlScheme   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
+	// NAME=value up to the first "=", or a "Name: value" header.
+	pairArg   = regexp.MustCompile(`(?s)^([^=]+=)(.+)$`)
+	headerArg = regexp.MustCompile(`(?s)^([^:\s]+:\s+)(.+)$`)
 	camelStep = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 )
 
@@ -113,8 +116,10 @@ func (s *backupScrubber) walk(where string, v any) {
 	}
 }
 
-// argument scrubs one command-line argument. The flag before it can name what
-// it holds (["--api-key", "value"]).
+// argument scrubs one command-line argument. An MCP server's arguments are
+// free-form and often carry its key, so there every NAME=value, header and JSON
+// argument loses its value, whatever the name: the operator re-enters a harmless
+// one, but no spelling of a secret gets through. Elsewhere the name decides.
 func (s *backupScrubber) argument(where, prev, val string) string {
 	flag := ""
 	if strings.HasPrefix(prev, "-") && !strings.Contains(prev, "=") {
@@ -124,27 +129,26 @@ func (s *backupScrubber) argument(where, prev, val string) string {
 		s.blanked(where + ": argument " + flag)
 		return redact.Placeholder
 	}
-	// A URL has a colon too; text() handles those.
-	if p := namedArg.FindStringSubmatch(val); p != nil && !strings.HasPrefix(p[3], "//") {
-		name, sep, rest := p[1], p[2], p[3]
-		if carriesPair(name) { // --header=Name: value
-			return name + sep + s.argument(where, name, rest)
+	if urlScheme.MatchString(val) {
+		return s.text(where, "argument", val)
+	}
+	if s.allEnv && (strings.HasPrefix(val, "{") || strings.HasPrefix(val, "[")) ||
+		s.allEnv && strings.Contains(val, ":") && (flag == "-H" || flag == "--header" || strings.HasPrefix(val, "-H")) {
+		s.blanked(where + ": argument " + flag)
+		return redact.Placeholder
+	}
+	for _, shape := range []*regexp.Regexp{pairArg, headerArg} {
+		p := shape.FindStringSubmatch(val)
+		if p == nil {
+			continue
 		}
-		if secretArg(name, rest) || s.allEnv && carriesPair(flag) {
+		name := strings.TrimRight(p[1], "=: \t")
+		if s.allEnv || secretArg(name, p[2]) {
 			s.blanked(where + ": argument " + name)
-			return name + sep + redact.Placeholder
+			return p[1] + redact.Placeholder
 		}
 	}
 	return s.text(where, "argument", val)
-}
-
-// carriesPair reports whether a flag takes an environment variable or a header.
-func carriesPair(flag string) bool {
-	switch flag {
-	case "-e", "--env", "-H", "--header":
-		return true
-	}
-	return false
 }
 
 func previousString(list []any, i int) string {
@@ -188,8 +192,9 @@ func secretShaped(name, val string) bool {
 			return false
 		}
 	}
+	compact := strings.ReplaceAll(name, "_", "")
 	for _, frag := range []string{"TOKEN", "SECRET", "PASSWORD", "PASSWD", "PASSPHRASE", "CREDENTIAL", "APIKEY", "PRIVATEKEY", "ACCESSKEY", "AUTHORIZATION", "COOKIE", "SIGNATURE"} {
-		if strings.Contains(name, frag) {
+		if strings.Contains(compact, frag) {
 			return true
 		}
 	}
@@ -215,7 +220,9 @@ func secretArg(name, val string) bool {
 // normalizeName spells apiKey, api-key and API_KEY alike, and drops the account
 // label of a multi-account setting (AGEZT_TEAMS_WEBHOOKS#work).
 func normalizeName(name string) string {
-	name, _, _ = strings.Cut(name, settings.AccountSep)
+	if strings.HasPrefix(name, brand.EnvPrefix) {
+		name, _, _ = strings.Cut(name, settings.AccountSep)
+	}
 	name = camelStep.ReplaceAllString(name, "${1}_${2}")
 	return strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
 }
