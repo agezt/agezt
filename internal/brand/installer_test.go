@@ -28,10 +28,11 @@ func TestInstallersPinTheCurrentVersion(t *testing.T) {
 
 // Only a new home may be made guarded: an existing install whose env file is
 // gone still has its journal, and must keep the posture its owner runs.
+// Both ways the installers start the daemon, the service and "run", use it.
 func TestInstallersGuardNewHomesOnly(t *testing.T) {
 	for file, want := range map[string][]string{
-		"../../install.sh":  {`[ ! -d "$AGEZT_HOME/journal" ] || return 0`, "$(policy_env)"},
-		"../../install.ps1": {`if (Test-Path -LiteralPath (Join-Path $AgeztHome 'journal')) { return '' }`, "$(Get-PolicyEnv)"},
+		"../../install.sh":  {`[ ! -d "$AGEZT_HOME/journal" ] || return 0`, "$(policy_env)", `AGEZT_POLICY_PROFILE="$(env_file_value AGEZT_POLICY_PROFILE)"`},
+		"../../install.ps1": {`if (Test-Path -LiteralPath (Join-Path $AgeztHome 'journal')) { return '' }`, "$(Get-PolicyEnv)", `$env:AGEZT_POLICY_PROFILE = Get-EnvFileValue 'AGEZT_POLICY_PROFILE'`},
 	} {
 		src, err := os.ReadFile(file)
 		if err != nil {

@@ -415,6 +415,7 @@ function Run-Foreground {
   $env:AGEZT_HOME = $AgeztHome
   $env:AGEZT_WEB_ADDR = $AgeztWebAddr
   $env:AGEZT_REST_ADDR = $AgeztRestAddr
+  $env:AGEZT_POLICY_PROFILE = Get-EnvFileValue 'AGEZT_POLICY_PROFILE'
   Write-Step 'Running AGEZT in foreground. Press Ctrl+C to stop.'
   & $AgeztExe daemon
 }

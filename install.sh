@@ -369,7 +369,8 @@ run_foreground() {
   ensure_user
   write_env
   log "Running AGEZT in foreground as $INSTALL_USER. Press Ctrl+C to stop."
-  exec runuser -u "$INSTALL_USER" -- env AGEZT_HOME="$AGEZT_HOME" AGEZT_WEB_ADDR="$AGEZT_WEB_ADDR" AGEZT_REST_ADDR="$AGEZT_REST_ADDR" "$AGEZT_PREFIX/current/agezt" daemon
+  exec runuser -u "$INSTALL_USER" -- env AGEZT_HOME="$AGEZT_HOME" AGEZT_WEB_ADDR="$AGEZT_WEB_ADDR" AGEZT_REST_ADDR="$AGEZT_REST_ADDR" \
+    AGEZT_POLICY_PROFILE="$(env_file_value AGEZT_POLICY_PROFILE)" "$AGEZT_PREFIX/current/agezt" daemon
 }
 
 install_cloudflared() {
