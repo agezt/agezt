@@ -61,11 +61,11 @@ func (s *telegramSetup) call(ctx context.Context, method string, in, out any) er
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusUnauthorized, http.StatusNotFound:
-		return errors.New("Telegram does not know this token")
+		return errors.New("this token is not known to Telegram")
 	case http.StatusConflict:
 		return errTelegramConflict
 	default:
-		return fmt.Errorf("Telegram answered with status %d", resp.StatusCode)
+		return fmt.Errorf("unexpected status %d from Telegram", resp.StatusCode)
 	}
 	var env struct {
 		Result json.RawMessage `json:"result"`
