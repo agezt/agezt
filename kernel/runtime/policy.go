@@ -126,6 +126,14 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 	// stopped the call cannot be answered by a later one. The daemon keeps
 	// the doors: it reads the context, it publishes the events, and it
 	// submits the approval.
+	// Two more answers to the Ask axis, both only the operator's own: "allow for
+	// this run" on an earlier request of this run, and — in the guarded profile —
+	// a capability the operator set to L4. There the ceiling a standing order
+	// carries must not ask again about something already allowed for good, or
+	// every unattended run would stop at its first memory read.
+	autoApprove := runctx.AutoApproveCap(ctx, string(out.Capability)) ||
+		k.approvals.RunAllowed(runctx.CorrelationFromCtx(ctx), string(out.Capability)) ||
+		(k.cfg.GuardedPolicy && out.CeilingOnly)
 	outcome := guards.Evaluate(guards.Input{
 		Allow:                verdict.Allow,
 		AskRequired:          out.RequiresApproval,
@@ -140,7 +148,7 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 		EpistemicEscalation:  k.cfg.EpistemicEscalation,
 		IntentRegretGating:   k.cfg.IntentRegretGating,
 		PromptInjection:      k.cfg.PromptInjectionGuard,
-		AutoApprove:          runctx.AutoApproveCap(ctx, string(out.Capability)),
+		AutoApprove:          autoApprove,
 	})
 	requiresApproval := outcome.RequiresApproval
 	approvalReason := outcome.Reason
@@ -199,6 +207,10 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 		AmbiguityScore:        intentFrame.AmbiguityScore,
 		RegretAxes:            regretAxesPayload(regretAxes),
 		ConfirmationPrompt:    confirmationPrompt,
+		// A guard asked about THIS call; keeping that answer would switch the
+		// guard off. Outside the guarded profile a kept level is lost on restart
+		// unless durable policy is on, so "always" is not offered there.
+		Rememberable: k.cfg.GuardedPolicy && outcome.Guard == "",
 	})
 	switch res.Decision {
 	case approval.DecisionGrant:

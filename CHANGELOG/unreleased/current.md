@@ -2,6 +2,16 @@
 
 This file holds the active `[Unreleased]` working set.
 
+### Added
+
+- **A guarded profile that asks before risky actions.** With
+  `AGEZT_POLICY_PROFILE=guarded` the daemon asks before commands and code, web and
+  smart-home changes, MCP tools, installing tools and changing its own settings.
+  Files in the workspace, memory, reading the web and schedules stay free. A
+  request can be granted once, for the rest of the run (`agt approve <id> --run`)
+  or for good (`--always`, kept across restarts); the console's Approvals page
+  offers the same. Without the setting nothing changes: every capability stays on.
+
 ### Fixed
 
 - **`agt backup` saves the daemon's state, not only its journal.** Restoring a

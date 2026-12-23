@@ -104,6 +104,7 @@ func TestTheGuardIsJournaledAsAnAsk(t *testing.T) {
 		Edict:                edict.New(edict.Options{UnknownAllow: true}),
 		Approvals:            reg,
 		PromptInjectionGuard: runtime.PromptInjectionOn,
+		GuardedPolicy:        true,
 	})
 	if err != nil {
 		t.Fatalf("Open: %v", err)
@@ -116,6 +117,10 @@ func TestTheGuardIsJournaledAsAnAsk(t *testing.T) {
 		done <- err
 	}()
 	req := waitForPending(t, reg)
+	// "Always" on a guard's question would switch the guard off.
+	if req.Rememberable {
+		t.Error("a guard's request must be answered one call at a time")
+	}
 	if err := reg.Resolve(req.ID, approval.DecisionDeny, "external page attempted instruction injection", "operator"); err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}

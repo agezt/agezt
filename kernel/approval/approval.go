@@ -97,6 +97,8 @@ type Request struct {
 	RegretAxes map[string]float64
 	// ConfirmationPrompt is the targeted question the operator should answer.
 	ConfirmationPrompt string
+	// Rememberable says a grant may be kept for the run or for good.
+	Rememberable bool
 }
 
 // Outcome carries the decision plus a human reason for the journal.
@@ -124,6 +126,10 @@ type Registry struct {
 	entries map[string]*pending // ID → pending
 
 	timeout time.Duration
+
+	// runGrants holds the "allow for this run" answers: correlation id →
+	// what was granted and when. In memory only: a restart asks again.
+	runGrants map[string]*runGrant
 }
 
 // Config tunes a Registry.
@@ -152,6 +158,8 @@ func New(cfg Config) *Registry {
 		now:     now,
 		entries: map[string]*pending{},
 		timeout: timeout,
+
+		runGrants: map[string]*runGrant{},
 	}
 }
 

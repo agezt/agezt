@@ -9685,6 +9685,9 @@
                               "null"
                             ]
                           },
+                          "rememberable": {
+                            "type": "boolean"
+                          },
                           "rollback_notes": {
                             "type": "string"
                           },
@@ -9712,6 +9715,7 @@
                           "predicted_effects",
                           "reason",
                           "regret_axes",
+                          "rememberable",
                           "rollback_notes",
                           "timeout_unix",
                           "tool_name"
@@ -13753,7 +13757,7 @@
     "/api/decide": {
       "post": {
         "operationId": "decide",
-        "summary": "decide — POST /api/decide (forwards id, decision, reason)",
+        "summary": "decide — POST /api/decide (forwards id, decision, reason, remember)",
         "tags": [
           "decide"
         ],
@@ -13778,6 +13782,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "remember",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -13796,6 +13807,9 @@
                     },
                     "ok": {
                       "type": "boolean"
+                    },
+                    "remember": {
+                      "type": "string"
                     }
                   },
                   "required": [

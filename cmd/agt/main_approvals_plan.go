@@ -100,7 +100,7 @@ func cmdApprovals(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "  input      : %v\n", m["input"])
 		fmt.Fprintf(stdout, "  timeout    : unix %v\n", m["timeout_unix"])
 	}
-	fmt.Fprintf(stdout, "\nResolve with: %s approve <id> [reason]  |  %s deny <id> [reason]\n", brand.CLI, brand.CLI)
+	fmt.Fprintf(stdout, "\nResolve with: %s approve <id> [--run|--always] [reason]  |  %s deny <id> [reason]\n", brand.CLI, brand.CLI)
 	return 0
 }
 func cmdDecide(decision string, args []string, stdout, stderr io.Writer) int {
@@ -108,17 +108,22 @@ func cmdDecide(decision string, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "%s %s: id required\n", brand.CLI, decision)
 		return 2
 	}
-	id := args[0]
-	reason := strings.Join(args[1:], " ")
+	id, words, remember := args[0], args[1:], ""
+	if decision == "grant" && len(words) > 0 && (words[0] == "--run" || words[0] == "--always") {
+		remember, words = strings.TrimPrefix(words[0], "--"), words[1:]
+	}
+	reason := strings.Join(words, " ")
+	callArgs := map[string]any{"id": id, "decision": decision, "reason": reason}
+	if remember != "" {
+		callArgs["remember"] = remember
+	}
 	c := dialpkg.New(stderr)
 	if c == nil {
 		return 1
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	res, err := c.Call(ctx, opapi.Decide, map[string]any{
-		"id": id, "decision": decision, "reason": reason,
-	})
+	res, err := c.Call(ctx, opapi.Decide, callArgs)
 	if err != nil {
 		fmt.Fprintf(stderr, "%s %s: %v\n", brand.CLI, decision, err)
 		return 1

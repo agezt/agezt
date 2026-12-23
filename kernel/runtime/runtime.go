@@ -269,6 +269,11 @@ type Config struct {
 	// runtime is never policy-less.
 	Edict *edict.Engine
 
+	// GuardedPolicy says Edict was built from the guarded profile. Approvals can
+	// then be kept ("for this run", "always"), and a trust ceiling does not ask
+	// again about a capability the operator allowed for good.
+	GuardedPolicy bool
+
 	// ToolCapabilities maps tool names (as registered, i.e. prefixed for
 	// plugin tools) to a DECLARED Edict capability (M900) — the kernel-side
 	// half of the plugin capability manifest. A mapped tool is classified

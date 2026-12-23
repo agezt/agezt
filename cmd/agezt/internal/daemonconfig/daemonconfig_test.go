@@ -132,6 +132,25 @@ func TestLoad_KnowledgeSwitches(t *testing.T) {
 	}
 }
 
+func TestLoad_PolicyProfile(t *testing.T) {
+	for _, tc := range []struct {
+		profile, durable            string
+		guarded, wantDurable, warns bool
+	}{
+		{"", "", false, false, false},
+		{"open", "", false, false, false},
+		{"off", "", false, false, false},
+		{" Guarded ", "", true, true, false},
+		{"guarded", "off", true, false, false},
+		{"gaurded", "", true, true, true}, // a typo must not open the daemon
+	} {
+		c, warn := load(t, map[string]string{"AGEZT_POLICY_PROFILE": tc.profile, "AGEZT_EDICT_DURABLE": tc.durable})
+		if c.Policy.Guarded != tc.guarded || c.Policy.EdictDurable != tc.wantDurable || (warn != "") != tc.warns {
+			t.Errorf("profile=%q durable=%q: %+v warn=%q", tc.profile, tc.durable, c.Policy, warn)
+		}
+	}
+}
+
 func TestLoad_Policy(t *testing.T) {
 	c, _ := load(t, map[string]string{
 		"AGEZT_ALLOW_ALL":        "1",

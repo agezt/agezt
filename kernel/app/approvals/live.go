@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 
 	"github.com/agezt/agezt/kernel/app"
@@ -17,6 +18,8 @@ import (
 // Broker is the primary kernel's live approval registry.
 type Broker interface {
 	Pending() []approval.Request
+	Get(id string) (approval.Request, bool)
+	AllowForRun(correlationID, capability string)
 	Resolve(id string, decision approval.Decision, reason, resolvedBy string) error
 }
 
@@ -29,9 +32,28 @@ type Broker interface {
 var ErrNoBroker = errors.New("approvals not available on this daemon")
 
 // Live lists the waiting approval requests and resolves them.
-type Live struct{ broker Broker }
+type Live struct {
+	broker Broker
+	allow  Allow
+}
+
+// Allow sets one capability to "allow" for good, journaled as a policy change.
+type Allow func(ctx context.Context, capability string) error
 
 func NewLive(broker Broker) *Live { return &Live{broker: broker} }
+
+// WithAllow gives the service the policy write behind "always allow". Without
+// it that answer is refused.
+func (l *Live) WithAllow(allow Allow) *Live {
+	l.allow = allow
+	return l
+}
+
+// What a grant is remembered for.
+const (
+	RememberRun    = "run"    // the rest of the asking run
+	RememberAlways = "always" // for good, until the policy is changed back
+)
 
 // PendingRequest takes no arguments.
 type PendingRequest struct{}
@@ -56,6 +78,8 @@ type PendingRow struct {
 	AmbiguityScore        float64            `json:"ambiguity_score"`
 	RegretAxes            map[string]float64 `json:"regret_axes"`
 	ConfirmationPrompt    string             `json:"confirmation_prompt"`
+	// Rememberable says the grant may carry remember=run or remember=always.
+	Rememberable bool `json:"rememberable"`
 }
 
 type PendingOutput struct {
@@ -67,12 +91,15 @@ type DecideRequest struct {
 	ID       json.RawMessage `json:"id,omitempty"`
 	Decision json.RawMessage `json:"decision,omitempty"`
 	Reason   json.RawMessage `json:"reason,omitempty"`
+	Remember json.RawMessage `json:"remember,omitempty"`
 }
 
 type DecideOutput struct {
 	OK       bool   `json:"ok"`
 	ID       string `json:"id"`
 	Decision string `json:"decision"`
+	// Remember repeats what the grant was kept for; absent for a one-off.
+	Remember string `json:"remember,omitempty"`
 }
 
 // lenientString reads a JSON string; anything else is empty.
@@ -96,7 +123,7 @@ func (l *Live) Pending(context.Context, PendingRequest) (PendingOutput, error) {
 			EffectClass: p.EffectClass, PredictedEffects: p.PredictedEffects, AffectedResources: p.AffectedResources,
 			RollbackNotes: p.RollbackNotes, Confidence: p.Confidence, CanonicalIntent: p.CanonicalIntent,
 			HarmfulInterpretation: p.HarmfulInterpretation, AmbiguityScore: p.AmbiguityScore, RegretAxes: p.RegretAxes,
-			ConfirmationPrompt: p.ConfirmationPrompt,
+			ConfirmationPrompt: p.ConfirmationPrompt, Rememberable: p.Rememberable,
 		})
 	}
 	return out, nil
@@ -104,11 +131,31 @@ func (l *Live) Pending(context.Context, PendingRequest) (PendingOutput, error) {
 
 // Decide grants or denies one waiting request as the operator. The id, decision
 // and reason are read leniently; an empty id is checked before the decision.
-func (l *Live) Decide(_ context.Context, in DecideRequest) (DecideOutput, error) {
+//
+// remember is the exception: it is read strictly, because a misspelled scope
+// must not turn into a different answer than the one the operator gave.
+func (l *Live) Decide(ctx context.Context, in DecideRequest) (DecideOutput, error) {
+	remember := ""
+	if len(in.Remember) > 0 {
+		if err := json.Unmarshal(in.Remember, &remember); err != nil {
+			return DecideOutput{}, errBadRemember
+		}
+	}
+	return l.DecideAs(ctx, lenientString(in.ID), lenientString(in.Decision), lenientString(in.Reason), remember, "operator")
+}
+
+var (
+	errBadRemember    = errors.New(`args.remember must be "run" or "always"`)
+	errRememberDeny   = errors.New("args.remember only goes with a grant")
+	errNotRemembering = errors.New("this request can only be answered once: it asks about this one call, or the daemon does not run the guarded profile")
+)
+
+// DecideAs is Decide for a named resolver, such as a channel that carried the
+// operator's answer.
+func (l *Live) DecideAs(ctx context.Context, id, name, reason, remember, resolvedBy string) (DecideOutput, error) {
 	if l.broker == nil {
 		return DecideOutput{}, ErrNoBroker
 	}
-	id, name, reason := lenientString(in.ID), lenientString(in.Decision), lenientString(in.Reason)
 	if id == "" {
 		return DecideOutput{}, errors.New("args.id required")
 	}
@@ -121,10 +168,45 @@ func (l *Live) Decide(_ context.Context, in DecideRequest) (DecideOutput, error)
 	default:
 		return DecideOutput{}, errors.New(`args.decision must be "grant" or "deny"`)
 	}
-	if err := l.broker.Resolve(id, decision, reason, "operator"); err != nil {
+	out := DecideOutput{OK: true, ID: id, Decision: name, Remember: remember}
+	if remember == "" {
+		if err := l.broker.Resolve(id, decision, reason, resolvedBy); err != nil {
+			return DecideOutput{}, err
+		}
+		return out, nil
+	}
+	if remember != RememberRun && remember != RememberAlways {
+		return DecideOutput{}, errBadRemember
+	}
+	if decision != approval.DecisionGrant {
+		return DecideOutput{}, errRememberDeny
+	}
+	req, ok := l.broker.Get(id)
+	if !ok {
+		return DecideOutput{}, approval.ErrUnknownApproval
+	}
+	if !req.Rememberable || (remember == RememberRun && req.CorrelationID == "") || (remember == RememberAlways && l.allow == nil) {
+		return DecideOutput{}, errNotRemembering
+	}
+	// The request is resolved first, so an answer that came too late changes
+	// nothing.
+	if err := l.broker.Resolve(id, decision, reason, resolvedBy); err != nil {
 		return DecideOutput{}, err
 	}
-	return DecideOutput{OK: true, ID: id, Decision: name}, nil
+	if remember == RememberAlways {
+		if err := l.allow(ctx, req.Capability); err != nil {
+			return DecideOutput{}, fmt.Errorf("granted once, but not kept: %w", err)
+		}
+	} else {
+		l.broker.AllowForRun(req.CorrelationID, req.Capability)
+	}
+	// Calls already waiting on the same question have their answer too.
+	for _, p := range l.broker.Pending() {
+		if p.Rememberable && p.Capability == req.Capability && (remember == RememberAlways || p.CorrelationID == req.CorrelationID) {
+			_ = l.broker.Resolve(p.ID, approval.DecisionGrant, "covered by the answer to "+id, resolvedBy)
+		}
+	}
+	return out, nil
 }
 
 func bindPrimary[I, O any](ops *[]app.Operation, spec opapi.Spec, handler func(context.Context, I) (O, error)) error {
@@ -155,7 +237,7 @@ func LiveOperations(provider func(context.Context) *Live) ([]app.Operation, erro
 			})
 		},
 		func() error {
-			return bindPrimary(&ops, opapi.Spec{Name: opapi.Decide, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"},"decision":{"type":"string"},"reason":{"type":"string"}}}`)}, func(ctx context.Context, in DecideRequest) (DecideOutput, error) {
+			return bindPrimary(&ops, opapi.Spec{Name: opapi.Decide, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"id":{"type":"string"},"decision":{"type":"string"},"reason":{"type":"string"},"remember":{"type":"string"}}}`)}, func(ctx context.Context, in DecideRequest) (DecideOutput, error) {
 				return provider(ctx).Decide(ctx, in)
 			})
 		},

@@ -80,6 +80,9 @@ type Outcome struct {
 	// proceed. Decision is left as DecisionDeny in this case so that
 	// callers who ignore RequiresApproval still default-fail-closed.
 	RequiresApproval bool
+	// CeilingOnly is true when RequiresApproval comes only from the run's trust
+	// ceiling: the capability itself is set to L4.
+	CeilingOnly bool
 }
 
 // AskPolicy controls how the engine resolves Ask-class levels (L1..L3): fold

@@ -803,6 +803,7 @@ export interface ApprovalsResponsePendingItem {
   predicted_effects: string[] | null;
   reason: string;
   regret_axes: Record<string, number> | null;
+  rememberable: boolean;
   rollback_notes: string;
   timeout_unix: number;
   tool_name: string;
@@ -1551,6 +1552,7 @@ export interface DecideResponse {
   decision: string;
   id: string;
   ok: boolean;
+  remember?: string;
 }
 
 /** EdictDenyAddResponse */

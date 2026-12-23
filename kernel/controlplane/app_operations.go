@@ -460,7 +460,8 @@ var edictWriteOperations = func() []app.Operation {
 
 var approvalLiveOperations = func() []app.Operation {
 	ops, err := appapprovals.LiveOperations(func(ctx context.Context) *appapprovals.Live {
-		return appapprovals.NewLive(requestApprovalPorts(ctx).Broker())
+		writes := appedict.NewWrites(requestEdictPorts(ctx).WriteEngine(), func(spec event.Spec) { _, _ = requestBusPorts(ctx).Publish(spec) })
+		return appapprovals.NewLive(requestApprovalPorts(ctx).Broker()).WithAllow(writes.Allow)
 	})
 	if err != nil {
 		panic(err)

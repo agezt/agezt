@@ -200,7 +200,9 @@ func init() {
 			group:   "Run & control",
 			summary: "grant a pending approval",
 			detail: []string{
-				"approve <id> [reason]",
+				"approve <id> [--run|--always] [reason]",
+				"  --run                       also allow this capability for the rest of the run",
+				"  --always                    also allow it for good (undo: agt edict level <capability> ask-first)",
 			},
 			run: func(args []string, stdout io.Writer, stderr io.Writer) int {
 				return cmdDecide("grant", args, stdout, stderr)

@@ -139,6 +139,12 @@ func (w *Writes) SetLevel(_ context.Context, in opapi.EdictSetLevelRequest) (Set
 	return out, nil
 }
 
+// Allow sets one governed capability to L4, the write behind "always allow".
+func (w *Writes) Allow(ctx context.Context, capability string) error {
+	_, err := w.SetLevel(ctx, opapi.EdictSetLevelRequest{Capability: capability, Level: core.LevelAllow.String()})
+	return err
+}
+
 // SetMode sets the ask policy.
 func (w *Writes) SetMode(_ context.Context, in opapi.EdictSetModeRequest) (SetModeOutput, error) {
 	mode, err := core.ParseAskPolicy(in.Mode)

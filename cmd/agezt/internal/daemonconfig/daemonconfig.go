@@ -29,12 +29,18 @@ type Config struct {
 
 // Policy groups the Edict/approval settings (M611/M17/M20/M100).
 type Policy struct {
+	// Guarded is AGEZT_POLICY_PROFILE == "guarded": risky capabilities ask
+	// before they run. Unset, "open" and "off" keep the allow-by-default
+	// posture; an unknown value is read as guarded, with a warning, because a
+	// misspelled "guarded" must not open the daemon.
+	Guarded bool
 	// AllowAll is AGEZT_ALLOW_ALL == "1": every governed capability at L4.
 	AllowAll bool
 	// EdictDeny is the operator-extensible hard-deny extras parsed from
 	// AGEZT_EDICT_DENY (nil when unset). A malformed spec is a Load error.
 	EdictDeny []edict.HardDenyRule
-	// EdictDurable is AGEZT_EDICT_DURABLE == "on" at boot: replay journaled
+	// EdictDurable is AGEZT_EDICT_DURABLE at boot ("on"; in the guarded profile
+	// anything but "off"): replay journaled
 	// policy.changed events onto the fresh engine. The tenant lazy-open path
 	// re-reads the env live (see the package comment).
 	EdictDurable bool
