@@ -99,6 +99,9 @@ type envelope struct {
 		DataMessage struct {
 			Message   string `json:"message"`
 			Timestamp int64  `json:"timestamp"`
+			GroupInfo struct {
+				GroupID string `json:"groupId"`
+			} `json:"groupInfo"`
 		} `json:"dataMessage"`
 	} `json:"envelope"`
 }
@@ -174,7 +177,8 @@ func (c *Channel) handleInbound(ctx context.Context, ev envelope) {
 	sender := ev.Envelope.Source
 	msg := channel.UnifiedMessage{
 		ChannelKind:  "signal",
-		ChannelID:    sender, // reply goes back to the sender's number
+		ChannelID:    sender,                                    // reply goes back to the sender's number
+		ThreadID:     ev.Envelope.DataMessage.GroupInfo.GroupID, // what is written in a group is no private word
 		Sender:       sender,
 		Text:         ev.Envelope.DataMessage.Message,
 		PlatformTSMS: ev.Envelope.Timestamp,
@@ -200,7 +204,7 @@ func (c *Channel) handleInbound(ctx context.Context, ev envelope) {
 	if reply == "" {
 		return
 	}
-	_ = c.send(ctx, channel.Outbound{ChannelID: sender, Text: reply, Priority: channel.PriorityNotify}, corr)
+	_ = c.send(ctx, channel.Outbound{ChannelID: sender, ThreadID: msg.ThreadID, Text: reply, Priority: channel.PriorityNotify}, corr)
 }
 
 // Send implements channel.Channel (used by the Pulse→Signal sink and any

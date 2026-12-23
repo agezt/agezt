@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -93,20 +94,29 @@ func replyApprovals(in chanInstance) *channel.ReplyApprovals {
 	return channel.NewReplyApprovals(in.key, m.ApproversEnv != "", approvers, in.ch.Send)
 }
 
+var signalAccount = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
+
 // replyApprovers is who may answer: the people the operator named, or the only
 // one in the allowlist. Someone who may only chat must not approve their own
 // request, so with several people and nobody named there is no approver. A group
 // is no person, and someone who may not write cannot answer.
 func replyApprovers(kind string, allowed, named []string) []string {
+	phone := func(id string) bool { // a WhatsApp group's id is longer, or has a dash
+		n := strings.TrimPrefix(id, "+")
+		return n != "" && len(n) <= 15 && strings.Trim(n, "0123456789") == ""
+	}
 	person := func(id string) bool {
 		switch kind {
-		case "whatsappgw": // a group's id passes for a number, but is longer or has a dash
-			n := strings.TrimPrefix(id, "+")
-			return len(n) <= 15 && strings.Trim(n, "0123456789") == ""
+		case "whatsapp", "whatsappgw":
+			return phone(id)
+		case "signal": // a number, or an account id where the number is hidden
+			return phone(id) || signalAccount.MatchString(id)
 		case "line":
 			return strings.HasPrefix(id, "U")
+		case "wecom": // "@all" is everyone, "a|b" are several
+			return !strings.HasPrefix(id, "@") && !strings.Contains(id, "|")
 		}
-		return true
+		return false
 	}
 	clean := func(ids []string) (out []string) {
 		for _, id := range ids {

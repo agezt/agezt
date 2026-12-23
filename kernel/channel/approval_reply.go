@@ -140,12 +140,16 @@ func (a *ReplyApprovals) CloseApproval(ctx context.Context, id, outcome string) 
 		}
 	}
 	delete(a.open, code)
+	answeredBy := ""
+	if p != nil {
+		answeredBy = p.answeredBy
+	}
 	a.mu.Unlock()
 	if p == nil {
 		return
 	}
 	for _, who := range a.approvers {
-		if who != p.answeredBy { // they have their reply
+		if who != answeredBy { // they have their reply
 			_ = a.send(ctx, Outbound{ChannelID: who, Text: "Request " + code + ": " + outcome, Priority: PriorityNotify})
 		}
 	}
@@ -155,7 +159,7 @@ func (a *ReplyApprovals) CloseApproval(ctx context.Context, id, outcome string) 
 // is for the agent; a message in the form of an answer never is.
 func (a *ReplyApprovals) Reply(ctx context.Context, msg UnifiedMessage) (reply string, taken bool) {
 	grant, code, ok := parseApprovalReply(msg.Text)
-	if !ok || !a.private {
+	if !ok || len(a.approvers) == 0 {
 		return "", false
 	}
 	who := strings.TrimSpace(msg.Sender)

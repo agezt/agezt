@@ -25,6 +25,13 @@ func TestReplyApprovers(t *testing.T) {
 		"an old WhatsApp group":     {"whatsappgw", l("491511234567-1400000000"), nil, nil},
 		"a WhatsApp group is named": {"whatsappgw", l("4915112345678", "120363021234567890"), l("120363021234567890"), nil},
 		"a WhatsApp number":         {"whatsappgw", l("4915112345678"), nil, l("4915112345678")},
+		"a WhatsApp Cloud group":    {"whatsapp", l("120363021234567890"), nil, nil},
+		"a Signal group":            {"signal", l("group.aGVsbG8="), nil, nil},
+		"a Signal account id":       {"signal", l("0b7a1c1e-1111-2222-3333-444455556666"), nil, l("0b7a1c1e-1111-2222-3333-444455556666")},
+		"everyone on WeCom":         {"wecom", l("@all"), nil, nil},
+		"several in one on WeCom":   {"wecom", l("ann|bob"), nil, nil},
+		"a WeCom user":              {"wecom", l("ann"), nil, l("ann")},
+		"a channel without a rule":  {"irc", l("ann"), l("ann"), nil},
 		"a LINE group":              {"line", l("C123"), nil, nil},
 		"a LINE user, listed twice": {"line", l("U123", " U123 "), nil, l("U123")},
 	} {

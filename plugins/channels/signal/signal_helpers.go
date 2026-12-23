@@ -109,6 +109,7 @@ func (c *Channel) emitInbound(msg channel.UnifiedMessage, corr string, allowed b
 		Payload: map[string]any{
 			"channel_kind": msg.ChannelKind,
 			"channel_id":   msg.ChannelID,
+			"thread_id":    msg.ThreadID,
 			"sender":       msg.Sender,
 			"text":         msg.Text,
 			"allowed":      allowed,
@@ -128,6 +129,7 @@ func (c *Channel) emitOutbound(out channel.Outbound, corr string) {
 		Payload: map[string]any{
 			"channel_kind": "signal",
 			"channel_id":   out.ChannelID,
+			"thread_id":    out.ThreadID,
 			"text":         out.Text,
 			"priority":     string(out.Priority),
 		},

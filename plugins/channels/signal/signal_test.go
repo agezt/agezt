@@ -262,3 +262,23 @@ func TestSend_ErrorOnNon2xx(t *testing.T) {
 		t.Error("a non-2xx send must return an error")
 	}
 }
+
+// A group message comes from the same number as a private one. It is another
+// conversation, and no place to answer an approval request from.
+func TestAGroupIsNotThePrivateChat(t *testing.T) {
+	fa := &fakeAPI{}
+	srv := httptest.NewServer(fa.handler())
+	defer srv.Close()
+	c, j := newTestChannel(t, srv, "", channel.NewAllowlist([]string{"+1"}), func(_ context.Context, m channel.UnifiedMessage, _ string) (channel.Reply, error) {
+		return channel.Reply{Text: "re " + m.Text}, nil
+	})
+	c.handleInbound(context.Background(), textEnvelope("+1", "my secret"))
+	group := textEnvelope("+1", "hello all")
+	group.Envelope.DataMessage.GroupInfo.GroupID = "G1"
+	c.handleInbound(context.Background(), group)
+	c.handleInbound(context.Background(), group)
+	h := channel.ConversationHistory(j, "signal", "+1", "G1", "+1", 10)
+	if strings.Contains(h, "secret") || !strings.Contains(h, "assistant: re hello all") {
+		t.Errorf("group history:\n%s", h)
+	}
+}
