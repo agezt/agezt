@@ -253,7 +253,12 @@ EOF
     chmod 0640 "$AGEZT_ENV_FILE"
   else
     grep -q '^AGEZT_HOME=' "$AGEZT_ENV_FILE" || printf '\nAGEZT_HOME=%s\n' "$AGEZT_HOME" >> "$AGEZT_ENV_FILE"
-    grep -q '^AGEZT_WEB_ADDR=' "$AGEZT_ENV_FILE" || printf 'AGEZT_WEB_ADDR=%s\n' "$AGEZT_WEB_ADDR" >> "$AGEZT_ENV_FILE"
+    # The env file outranks the settings store, so touch the console address only
+    # to undo the port clash, and never over an address (or "off") set there.
+    if [ "$AGEZT_REST_ADDR" = "127.0.0.1:8787" ] && [ -z "$(env_file_value AGEZT_WEB_ADDR)" ] &&
+      ! grep -qs '"AGEZT_WEB_ADDR"' "$AGEZT_HOME/config.json"; then
+      printf 'AGEZT_WEB_ADDR=%s\n' "$AGEZT_WEB_ADDR" >> "$AGEZT_ENV_FILE"
+    fi
     grep -q '^AGEZT_REST_ADDR=' "$AGEZT_ENV_FILE" || printf 'AGEZT_REST_ADDR=%s\n' "$AGEZT_REST_ADDR" >> "$AGEZT_ENV_FILE"
   fi
   chown root:"$INSTALL_GROUP" "$AGEZT_ENV_FILE"

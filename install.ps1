@@ -82,6 +82,12 @@ function Resolve-Addrs {
   }
 }
 
+function Test-ConsolePortClash {
+  if ((Get-EnvFileValue 'AGEZT_REST_ADDR') -ne '127.0.0.1:8787' -or (Get-EnvFileValue 'AGEZT_WEB_ADDR')) { return $false }
+  $settings = Join-Path $AgeztHome 'config.json'
+  return -not ((Test-Path $settings) -and (Select-String -Quiet -SimpleMatch '"AGEZT_WEB_ADDR"' -Path $settings))
+}
+
 function Test-Admin {
   $id = [Security.Principal.WindowsIdentity]::GetCurrent()
   $principal = [Security.Principal.WindowsPrincipal]::new($id)
@@ -293,7 +299,9 @@ AGEZT_REST_ADDR=$AgeztRestAddr
   }
   $content = Get-Content -Raw -Path $EnvFile
   if ($content -notmatch '(?m)^AGEZT_HOME=') { Add-Content -Path $EnvFile -Value "AGEZT_HOME=$AgeztHome" }
-  if ($content -notmatch '(?m)^AGEZT_WEB_ADDR=') { Add-Content -Path $EnvFile -Value "AGEZT_WEB_ADDR=$AgeztWebAddr" }
+  # The env file outranks the settings store, so touch the console address only
+  # to undo the port clash, and never over an address (or "off") set there.
+  if (Test-ConsolePortClash) { Add-Content -Path $EnvFile -Value "AGEZT_WEB_ADDR=$AgeztWebAddr" }
   if ($content -notmatch '(?m)^AGEZT_REST_ADDR=') { Add-Content -Path $EnvFile -Value "AGEZT_REST_ADDR=$AgeztRestAddr" }
 }
 
@@ -381,9 +389,9 @@ function Update-All {
     if ($svc) { Start-Service -Name $ServiceName -ErrorAction SilentlyContinue }
     throw
   }
-  if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
-    Install-Service
-    Start-Service -Name $ServiceName
+  if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) { Start-Service -Name $ServiceName }
+  if (Test-ConsolePortClash) {
+    Write-Warn 'The console and the REST API share port 8787, so REST is off. Run .\install.ps1 install to move the console to 8788.'
   }
   Write-Step 'AGEZT updated'
   Show-Status
