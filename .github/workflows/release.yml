@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: MIT
+# Build the downloadable packages and try them on clean Linux, macOS and Windows
+# machines. Pull requests that touch the packaging, and manual runs, stop there.
+#
+# A pushed tag vX.Y.Z also signs the packages (keyless build provenance, checked
+# with `gh attestation verify <file> --repo agezt/agezt`) and makes a DRAFT
+# release. Publishing the draft is a person's decision: from then on get.sh and
+# get.ps1 install it, and publish-sdks.yml runs.
+name: Release packages
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/release.sh
+      - scripts/try-package.sh
+      - get.sh
+      - get.ps1
+      - internal/brand/brand.go
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go-safe
+      - name: The tag must be the version in the source
+        if: github.ref_type == 'tag'
+        run: |
+          version="$(sed -n 's/^var Version = "\(.*\)"$/\1/p' internal/brand/brand.go)"
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "tag $GITHUB_REF_NAME, source v$version"; exit 1; }
+      - run: bash scripts/release.sh dist/release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: dist/release
+          if-no-files-found: error
+
+  try:
+    name: try on ${{ matrix.os }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
+      - run: bash scripts/try-package.sh packages
+        shell: bash
+
+  draft:
+    name: draft release
+    if: github.ref_type == 'tag'
+    needs: [build, try]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write      # create the draft
+      id-token: write      # sign the provenance
+      attestations: write  # store it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: packages
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: packages/SHA256SUMS
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="CHANGELOG/$GITHUB_REF_NAME.md"
+          [ -f "$notes" ] || { echo "no $notes"; exit 1; }
+          # GitHub refuses notes over 125,000 characters.
+          [ "$(wc -m < "$notes")" -lt 125000 ] || { echo "$notes is too long for a release"; exit 1; }
+          gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" \
+            --draft --verify-tag --title "Agezt $GITHUB_REF_NAME" --notes-file "$notes"
