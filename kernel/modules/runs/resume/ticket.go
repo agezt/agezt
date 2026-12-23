@@ -7,7 +7,10 @@ package resume
 //             move into the runs module). The daemon reads the run's context;
 //             this package decides what the ticket records.
 
-import "github.com/agezt/agezt/kernel/contract/agentapi"
+import (
+	"github.com/agezt/agezt/kernel/contract/agentapi"
+	"github.com/agezt/agezt/kernel/contract/toolapi"
+)
 
 // Setting is one resolved dispatch value and WHERE it came from.
 //
@@ -77,6 +80,9 @@ type Facts struct {
 	// flattened into the ticket so the row stays a flat record.
 	Wake agentapi.WakeContext
 
+	// AnswerTo is the chat waiting for the run's answer, or nil.
+	AnswerTo *toolapi.Conversation
+
 	// System is the run's resolved system prompt.
 	System Setting
 
@@ -118,6 +124,8 @@ func Build(f Facts) *Ticket {
 		WakeStandingID:     f.Wake.StandingID,
 		WakeStandingName:   f.Wake.StandingName,
 		WakeTriggerSubject: f.Wake.TriggerSubject,
+
+		AnswerTo: f.AnswerTo,
 
 		Resumable: JudgeResumability(DispatchFacts{
 			AgentSlug:       f.AgentSlug,

@@ -176,6 +176,7 @@ func (s *Service) buildTicket(ctx context.Context, corr, intent, kind string, as
 		AgentSlug:    runctx.AgentSlugFromCtx(ctx),
 		MaxCostMc:    runctx.MaxCostFromCtx(ctx),
 		Wake:         runctx.WakeContextFromCtx(ctx),
+		AnswerTo:     AnswerToFromCtx(ctx),
 	}
 	if lvl, ok := runctx.TrustCeilingFromCtx(ctx); ok {
 		v := int(lvl)

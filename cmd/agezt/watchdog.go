@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/agezt/agezt/internal/brand"
+	"github.com/agezt/agezt/internal/paths"
 )
 
 // watchdogPolicy tunes the restart behaviour.
@@ -205,7 +206,7 @@ func runWatchdog(stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	baseDir, err := resolveBaseDir("")
+	baseDir, err := paths.BaseDir()
 	if err != nil {
 		fmt.Fprintf(stderr, "%s watchdog: %v\n", brand.Binary, err)
 		return 1
@@ -236,17 +237,4 @@ func runWatchdog(stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
-}
-
-// resolveBaseDir is the same base-dir resolution as the daemon uses so the
-// watchdog can find the sentinel file even if $AGEZT_HOME is not set.
-func resolveBaseDir(envHome string) (string, error) {
-	if envHome != "" {
-		return envHome, nil
-	}
-	home := os.Getenv("HOME")
-	if home == "" {
-		return "", fmt.Errorf("$HOME is empty")
-	}
-	return filepath.Join(home, ".agezt"), nil
 }

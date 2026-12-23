@@ -68,7 +68,7 @@ func TestBuildResumer_QuarantinesUnsafeProfileTickets(t *testing.T) {
 			if err := k.ResumeStore().Put(ticket); err != nil {
 				t.Fatal(err)
 			}
-			if result := buildResumer(context.Background(), k); result != "none resumable (1 quarantined)" {
+			if result := buildResumer(context.Background(), k, findInterruptedRuns(k)); result != "none resumable (1 quarantined)" {
 				t.Fatalf("boot resume=%q", result)
 			}
 			if prov.CallCount() != 0 {
@@ -164,7 +164,7 @@ func TestBuildResumer_ProfileRunSurvivesRestart(t *testing.T) {
 			if _, err := restarted.Roster().Update(profile.Slug, func(p *roster.Profile) { p.TrustCeiling = "L4" }); err != nil {
 				t.Fatal(err)
 			}
-			if result := buildResumer(context.Background(), restarted); result != "1 run(s) resumed" {
+			if result := buildResumer(context.Background(), restarted, findInterruptedRuns(restarted)); result != "1 run(s) resumed" {
 				t.Fatalf("boot resume = %q", result)
 			}
 			var obs observation

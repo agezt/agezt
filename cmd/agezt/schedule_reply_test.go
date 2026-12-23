@@ -97,6 +97,15 @@ func TestScheduleFailureIsToldOnceAndSoIsRecovery(t *testing.T) {
 		t.Fatalf("sent = %+v", p.sent)
 	}
 
+	// A stop is not a failure: the run goes on after the restart.
+	stopping, stop := context.WithCancel(context.Background())
+	stop()
+	result = context.Canceled
+	_ = run(stopping, e.ID, e.Intent, "")
+	if len(p.sent) != 2 {
+		t.Fatalf("a stop was reported as a failure: %q", p.sent[2].Text)
+	}
+
 	// The chat survives a restart.
 	got, ok := store.Get(e.ID)
 	if !ok || got.ReplyTo == nil || *got.ReplyTo != ownerChat || !answersChat(got) {

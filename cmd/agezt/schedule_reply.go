@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -75,6 +76,10 @@ func (r scheduleReply) reportFailures(store *cadence.Store, fire cadence.RunFunc
 		ent, ok := store.Get(id)
 		err := fire(ctx, id, intent, model)
 		if !ok || ent.ReplyTo == nil {
+			return err
+		}
+		// The daemon is stopping: the run goes on after the restart.
+		if err != nil && errors.Is(ctx.Err(), context.Canceled) {
 			return err
 		}
 		mu.Lock()

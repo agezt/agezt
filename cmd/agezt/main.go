@@ -836,6 +836,9 @@ func runDaemon(stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "%s: open runtime: %v\n", brand.Binary, openErr)
 		return 1
 	}
+	// Before any surface can start a run: what has a ticket now is unfinished
+	// work of the last daemon, and nothing else is.
+	cutOff := findInterruptedRuns(k)
 	// The agent gateway is the DAEMON's transport (W3.67) — the capability-
 	// scoped HTTP surface the agent SDK's subprocesses talk to. It is an
 	// ADAPTER, so the kernel may not hold one: the daemon builds it over the
@@ -1788,7 +1791,9 @@ func runDaemon(stdout, stderr io.Writer) int {
 			deliverScheduled(dctx, channelSend, notifyTargets, id, answer)
 		}
 	}
-	if schedDesc := buildCadence(ctx, k, schedStore, stdout, onScheduledAnswer, scheduleReply{targets: channelTargets, stderr: stderr}); schedDesc != "" {
+	chatReply := scheduleReply{targets: channelTargets, stderr: stderr}
+	cutOff.reply, cutOff.onScheduled = chatReply, onScheduledAnswer
+	if schedDesc := buildCadence(ctx, k, schedStore, stdout, onScheduledAnswer, chatReply, cutOff); schedDesc != "" {
 		fmt.Fprintf(stdout, "  schedule         : %s\n", schedDesc)
 	} else {
 		fmt.Fprintf(stdout, "  schedule         : disabled (set AGEZT_SCHEDULE, e.g. \"1h=summarise new commits\")\n")
@@ -1830,11 +1835,18 @@ func runDaemon(stdout, stderr io.Writer) int {
 	}
 	standingDesc, fireStandingNow := buildStandingRunner(ctx, k, standingStore, standingBrief)
 	standingRunner.set(fireStandingNow)
+	cutOff.brief = func(bctx context.Context, id, answer string) {
+		if o, ok := standingStore.Get(id); ok {
+			if text, ok := standing.BriefText(o, answer); ok {
+				standingBrief(bctx, o.BriefingChan, text)
+			}
+		}
+	}
 	fmt.Fprintf(stdout, "  standing orders  : %s\n", standingDesc)
 	// Resume interrupted runs (M1002): re-dispatch any run that a prior restart —
 	// stop/start, self-update, or hard kill — left mid-flight, so ongoing work
 	// survives the interruption. Runs the roster + run infra armed just above.
-	fmt.Fprintf(stdout, "  run resume       : %s\n", buildResumer(ctx, k))
+	fmt.Fprintf(stdout, "  run resume       : %s\n", buildResumer(ctx, k, cutOff))
 	// Self-repair posts to the board when it escalates. It takes the
 	// CONTRACT's port (W3.59), and the conversion happens HERE: a nil
 	// *board.Store handed to the Mailbox interface would be a NON-NIL

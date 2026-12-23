@@ -22,6 +22,7 @@ import (
 	"context"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 )
 
 // handshakeCtxKey keeps the handshake's two facts apart from every other
@@ -29,8 +30,9 @@ import (
 type handshakeCtxKey int
 
 const (
-	ctxKeyOwned handshakeCtxKey = iota // a resume ticket for this corr is already owned by an outer frame
-	ctxKeySeed                         // prior conversation + iter to seed a resumed run
+	ctxKeyOwned    handshakeCtxKey = iota // a resume ticket for this corr is already owned by an outer frame
+	ctxKeySeed                            // prior conversation + iter to seed a resumed run
+	ctxKeyAnswerTo                        // the chat waiting for the run's answer
 )
 
 // WithSeed carries a suspended run's prior conversation and iteration into a
@@ -74,4 +76,19 @@ func SeedFromCtx(ctx context.Context) ([]llm.Message, int, bool) {
 func OwnedKindFromCtx(ctx context.Context) (string, bool) {
 	kind, ok := ctx.Value(ctxKeyOwned).(string)
 	return kind, ok
+}
+
+// WithAnswerTo names the chat the caller will send the run's answer to. The
+// ticket records it, so that a restart does not lose the answer with the caller.
+func WithAnswerTo(ctx context.Context, to toolapi.Conversation) context.Context {
+	return context.WithValue(ctx, ctxKeyAnswerTo, to)
+}
+
+// AnswerToFromCtx returns the chat waiting for the run's answer, if any.
+func AnswerToFromCtx(ctx context.Context) *toolapi.Conversation {
+	to, ok := ctx.Value(ctxKeyAnswerTo).(toolapi.Conversation)
+	if !ok {
+		return nil
+	}
+	return &to
 }

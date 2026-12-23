@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 )
 
 // Kind classifies how the run was dispatched, so the resumer re-enters through
@@ -61,6 +62,10 @@ type Ticket struct {
 	WakeStandingID     string `json:"wake_standing_id,omitempty"`
 	WakeStandingName   string `json:"wake_standing_name,omitempty"`
 	WakeTriggerSubject string `json:"wake_trigger_subject,omitempty"`
+
+	// AnswerTo is the chat waiting for this run's answer. The caller that would
+	// have delivered it is gone after a restart, so the ticket has to know.
+	AnswerTo *toolapi.Conversation `json:"answer_to,omitempty"`
 
 	// Continuity snapshot. Messages is the loop's in-flight conversation as of
 	// Iter, captured at a safe boundary (a complete assistant→tool set). Dropped
