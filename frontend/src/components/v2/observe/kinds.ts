@@ -123,6 +123,7 @@ const ACT_KINDS = new Set([
   "llm.response",
   "llm.reasoning",
   "llm.token",
+  "llm.restarted",
   "subagent.spawned",
   "subagent.completed",
   "code.executed",

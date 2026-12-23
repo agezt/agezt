@@ -74,6 +74,9 @@ export interface ChatTurn {
   status: "streaming" | "done" | "error";
   streamedText: string; // accumulated llm.token deltas (real providers)
   reasoning: string; // accumulated llm.reasoning deltas (a reasoning model's chain of thought)
+  // Text lengths when the current model call began: llm.restarted cuts back to
+  // these, dropping the half answer a lost connection left behind.
+  callStart?: { text: number; reasoning: number };
   answer?: string; // authoritative final answer (task.completed / done)
   tools: ChatTool[];
   timeline?: TimelineItem[]; // chronological interleave of text runs + tool calls (absent on turns restored from older storage)
@@ -164,7 +167,25 @@ export function foldChatFrame(prev: ChatTurn, f: ChatFrame): ChatTurn {
       // streams its chain of thought separately from the answer content.
       if (p.text != null) t.reasoning += String(p.text);
       break;
+    case "llm.restarted": {
+      const from = t.callStart ?? { text: 0, reasoning: 0 };
+      // Text of one call is contiguous at the end of the timeline: tools only
+      // run once the call is over.
+      let drop = t.streamedText.length - from.text;
+      while (drop > 0) {
+        const last = line[line.length - 1];
+        if (!last || last.kind !== "text") break;
+        const cut = Math.min(drop, last.text.length);
+        last.text = last.text.slice(0, last.text.length - cut);
+        drop -= cut;
+        if (!last.text) line.pop();
+      }
+      t.streamedText = t.streamedText.slice(0, from.text);
+      t.reasoning = t.reasoning.slice(0, from.reasoning);
+      break;
+    }
     case "llm.request":
+      t.callStart = { text: t.streamedText.length, reasoning: t.reasoning.length };
       if (p.model) t.model = String(p.model);
       t.iters = Math.max(t.iters, num(p.iter) + 1);
       // Context observability (SPEC-10 §3.5): the loop reports the assembled

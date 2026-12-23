@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/agezt/agezt/kernel/bus"
+	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/httpserver"
 	"github.com/agezt/agezt/kernel/ulid"
 )
@@ -55,7 +56,7 @@ func (s *Server) streamResponses(w http.ResponseWriter, r *http.Request, eng Eng
 	}
 	done := make(chan result, 1)
 	go func() {
-		ans, err := eng.RunModel(r.Context(), corr, intent, model, images, jsonMode)
+		ans, err := eng.RunModel(llm.WithFinalStream(r.Context()), corr, intent, model, images, jsonMode)
 		done <- result{ans, err}
 	}()
 

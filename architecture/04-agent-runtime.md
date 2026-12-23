@@ -903,6 +903,7 @@ Subjects for loop events are `agent.<actor>.<suffix>`, with actor `agent-<corr>`
 | `context.compacted` | `agent.Run` | `.context` | `elided`, `reclaimed_chars`, `context_chars_before`, `context_chars_after`, `budget`, `skill_rescued_count`, `skill_rescued_chars` |
 | `llm.request` | `agent.Run` | `.llm` | `iter`, `messages`, `model`, `tools`, `context_chars`, `context_by_role`, `tool_discovery`, `tools_before_discovery` |
 | `llm.token` / `llm.reasoning` (ephemeral) | `callProvider` | `.llm` | `iter`, `text` |
+| `llm.restarted` (ephemeral: the answer starts over, drop the text shown since the last `llm.request`) | `callProvider` | `.llm` | `iter` |
 | `llm.response` | `agent.Run` | `.llm` | `iter`, `stop_reason`, `usage`, `text_chars`, `reasoning_chars`, `tool_calls` |
 | `policy.decision` | `gateToolCalls` (`.policy`); `toolexec.Run` (subject `policy`, 8 fields) | `.policy` | `tool, call_id, capability, allow, reason, would_ask, hard_denied, effect_class, affected_resources, epistemic_action, epistemic_reason, epistemic_signals, epistemic_confidence, failure_matches, weighted_failures, schema_hash, input_shape, temporal_sensitive, novel_tool, untrusted_observation, observation_sources, directive_like, directive_matches` |
 | `tool.invoked` | gate / toolexec | `.tool` | `tool`, `call_id`, `input` |
