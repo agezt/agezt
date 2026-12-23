@@ -61,6 +61,7 @@ func builtinSections() []Section {
 			Fields: []Field{
 				pw("AGEZT_TELEGRAM_TOKEN", "Bot token", "From @BotFather."),
 				{Env: "AGEZT_TELEGRAM_CHAT_ID", Label: "Allowed chat IDs", Type: TypeCSV, Apply: ApplyRestart, Help: "Comma-separated chat IDs allowed to talk to the agent and receive briefs."},
+				{Env: "AGEZT_TELEGRAM_APPROVERS", Label: "Approvers", Type: TypeCSV, Apply: ApplyRestart, Help: "User IDs that may answer approval requests, each in their private chat with the bot. Blank = the only private chat in the list above; with several, nobody."},
 				{Env: "AGEZT_TELEGRAM_API_BASE", Label: "API base (optional)", Type: TypeText, Apply: ApplyRestart},
 			},
 		},

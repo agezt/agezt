@@ -35,6 +35,9 @@ type SubmitSpec struct {
 	// good: the request is about the capability itself, not a one-off question
 	// a safety guard asked about this particular call.
 	Rememberable bool
+	// RunID is the run a person started: the root of the delegation tree when a
+	// sub-agent asks. Empty means CorrelationID.
+	RunID string
 }
 
 // Outcome is the registry's answer: the verdict, why it came out that way,

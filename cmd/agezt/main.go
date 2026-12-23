@@ -1313,14 +1313,20 @@ func runDaemon(stdout, stderr io.Writer) int {
 	// (M782) alert notifications share the same delivery surface. All
 	// channels are multi-account now: one brief sink per instance.
 	var allInsts [][]chanInstance
+	relay := newApprovalRelay(k, stderr)
 	for _, m := range channel.Manifests() {
 		insts := wireInstances(channelwire.BuildKind(ctx, m.Kind, k.Bus(), chanHandler))
+		relay.bind(insts)
 		label := m.BannerLabel
 		if label == "" {
 			label = m.Kind
 		}
 		startInstances(ctx, k.Bus(), stdout, stderr, m.Kind, label, m.DisabledHint, insts)
 		allInsts = append(allInsts, insts)
+	}
+	if err := relay.start(ctx, k.Bus()); err != nil {
+		fmt.Fprintf(stderr, "%s: approval relay: %v\n", brand.Binary, err)
+		return 1
 	}
 	channelSinks := combineSinks(instanceSinks(allInsts...)...)
 

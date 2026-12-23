@@ -19,7 +19,7 @@ import (
 type Broker interface {
 	Pending() []approval.Request
 	Get(id string) (approval.Request, bool)
-	AllowForRun(correlationID, capability string)
+	AllowForRun(runID, capability string)
 	Resolve(id string, decision approval.Decision, reason, resolvedBy string) error
 }
 
@@ -51,7 +51,7 @@ func (l *Live) WithAllow(allow Allow) *Live {
 
 // What a grant is remembered for.
 const (
-	RememberRun    = "run"    // the rest of the asking run
+	RememberRun    = "run"    // the rest of the asking run, sub-agents included
 	RememberAlways = "always" // for good, until the policy is changed back
 )
 
@@ -185,7 +185,7 @@ func (l *Live) DecideAs(ctx context.Context, id, name, reason, remember, resolve
 	if !ok {
 		return DecideOutput{}, approval.ErrUnknownApproval
 	}
-	if !req.Rememberable || (remember == RememberRun && req.CorrelationID == "") || (remember == RememberAlways && l.allow == nil) {
+	if !req.Rememberable || (remember == RememberRun && req.RunID == "") || (remember == RememberAlways && l.allow == nil) {
 		return DecideOutput{}, errNotRemembering
 	}
 	// The request is resolved first, so an answer that came too late changes
@@ -198,11 +198,11 @@ func (l *Live) DecideAs(ctx context.Context, id, name, reason, remember, resolve
 			return DecideOutput{}, fmt.Errorf("granted once, but not kept: %w", err)
 		}
 	} else {
-		l.broker.AllowForRun(req.CorrelationID, req.Capability)
+		l.broker.AllowForRun(req.RunID, req.Capability)
 	}
 	// Calls already waiting on the same question have their answer too.
 	for _, p := range l.broker.Pending() {
-		if p.Rememberable && p.Capability == req.Capability && (remember == RememberAlways || p.CorrelationID == req.CorrelationID) {
+		if p.Rememberable && p.Capability == req.Capability && (remember == RememberAlways || p.RunID == req.RunID) {
 			_ = l.broker.Resolve(p.ID, approval.DecisionGrant, "covered by the answer to "+id, resolvedBy)
 		}
 	}

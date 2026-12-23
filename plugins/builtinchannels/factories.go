@@ -7,6 +7,8 @@ package builtinchannels
 
 import (
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/agezt/agezt/internal/brand"
@@ -39,8 +41,10 @@ func buildTelegram(d channelwire.Deps) channelwire.Built {
 	}
 	chatIDs := splitNonEmpty(d.Get(brand.EnvPrefix + "TELEGRAM_CHAT_ID"))
 	allow := channel.NewAllowlist(chatIDs)
+	approvers := telegramApprovers(chatIDs, splitNonEmpty(d.Get(brand.EnvPrefix+"TELEGRAM_APPROVERS")))
 
 	ch := telegram.New(telegram.Config{
+		Approvers: approvers,
 		Token:     token,
 		BaseURL:   strings.TrimSpace(d.Get(brand.EnvPrefix + "TELEGRAM_API_BASE")), // empty → public Bot API
 		Allowlist: allow,
@@ -67,7 +71,36 @@ func buildTelegram(d channelwire.Deps) channelwire.Built {
 	if len(chatIDs) == 0 {
 		desc = "listening, NO allowlist (outbound-only; set AGEZT_TELEGRAM_CHAT_ID to allow commands)"
 	}
+	if len(approvers) == 0 {
+		desc += ", approvals off (set AGEZT_TELEGRAM_APPROVERS to your user id)"
+	} else {
+		desc += fmt.Sprintf(", %d approver(s)", len(approvers))
+	}
 	return channelwire.Built{Channels: []channel.Channel{ch}, Sink: sink, Desc: desc}
+}
+
+// telegramApprovers is who may answer approval requests: the ids the operator
+// named, or the single private chat in the allowlist. With several people
+// allowed and nobody named there is no telling who owns the daemon, and someone
+// who may only chat must not approve their own request. Group ids are negative
+// and never qualify.
+func telegramApprovers(chatIDs, named []string) []string {
+	private := func(ids []string) (out []string) {
+		for _, id := range ids {
+			if n, err := strconv.ParseInt(id, 10, 64); err == nil && n > 0 {
+				out = append(out, strconv.FormatInt(n, 10))
+			}
+		}
+		slices.Sort(out)
+		return slices.Compact(out)
+	}
+	if len(named) > 0 {
+		return private(named)
+	}
+	if ids := private(chatIDs); len(ids) == 1 {
+		return ids
+	}
+	return nil
 }
 func buildSlack(d channelwire.Deps) channelwire.Built {
 	token := strings.TrimSpace(d.Get(brand.EnvPrefix + "SLACK_TOKEN"))

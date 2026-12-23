@@ -102,11 +102,11 @@ func TestDecide(t *testing.T) {
 func TestDecideRemember(t *testing.T) {
 	ctx := context.Background()
 	waiting := []approval.Request{
-		{ID: "a1", Capability: "shell", CorrelationID: "c1", Rememberable: true},
-		{ID: "same-run", Capability: "shell", CorrelationID: "c1", Rememberable: true},
-		{ID: "other-run", Capability: "shell", CorrelationID: "c2", Rememberable: true},
-		{ID: "other-cap", Capability: "http.post", CorrelationID: "c1", Rememberable: true},
-		{ID: "guard", Capability: "shell", CorrelationID: "c1"},
+		{ID: "a1", Capability: "shell", RunID: "c1", Rememberable: true},
+		{ID: "same-run", Capability: "shell", RunID: "c1", Rememberable: true},
+		{ID: "other-run", Capability: "shell", RunID: "c2", Rememberable: true},
+		{ID: "other-cap", Capability: "http.post", RunID: "c1", Rememberable: true},
+		{ID: "guard", Capability: "shell", RunID: "c1"},
 	}
 	ids := func(b *fakeBroker) (out []string) {
 		for _, r := range b.resolved {

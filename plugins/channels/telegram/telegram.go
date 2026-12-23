@@ -11,6 +11,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/agezt/agezt/kernel/bus"
@@ -37,6 +38,9 @@ type Config struct {
 	Bus             *bus.Bus
 	Handler         channel.InboundHandler
 	PollTimeoutSecs int // long-poll seconds; default 25
+	// Approvers are the user ids that may answer approval requests, each in
+	// their own private chat with the bot. Empty means nobody can from here.
+	Approvers []string
 }
 
 // Channel is the Telegram channel.
@@ -50,6 +54,16 @@ type Channel struct {
 	pollSecs int
 
 	offset int64 // getUpdates offset (last processed update_id + 1)
+
+	approvers map[string]bool
+	answer    func(context.Context, channel.ApprovalAnswer) error
+
+	queues map[string]chan *tgMessage // per chat; only the poll loop touches it
+	wg     sync.WaitGroup             // chat workers and button presses
+
+	mu      sync.Mutex
+	running map[string]*runningMsg // run id → its unfinished message
+	prompts map[string]*openPrompt // approval id → what was sent
 }
 
 // New builds a Channel from cfg.
@@ -68,7 +82,16 @@ func New(cfg Config) *Channel {
 	if poll <= 0 {
 		poll = 25
 	}
+	approvers := map[string]bool{}
+	for _, id := range cfg.Approvers {
+		approvers[id] = true
+	}
 	return &Channel{
+		approvers: approvers,
+		queues:    map[string]chan *tgMessage{},
+		running:   map[string]*runningMsg{},
+		prompts:   map[string]*openPrompt{},
+
 		token:    cfg.Token,
 		base:     base,
 		client:   client,
@@ -85,8 +108,9 @@ func (c *Channel) Name() string { return "telegram" }
 // --- Bot API wire shapes (only the fields we use) -------------------------
 
 type tgUpdate struct {
-	UpdateID int64      `json:"update_id"`
-	Message  *tgMessage `json:"message"`
+	UpdateID int64       `json:"update_id"`
+	Message  *tgMessage  `json:"message"`
+	Callback *tgCallback `json:"callback_query"`
 }
 
 type tgMessage struct {
@@ -140,8 +164,10 @@ type getUpdatesResp struct {
 
 // Start implements channel.Channel: long-poll getUpdates until ctx is
 // cancelled. Per-iteration errors back off briefly and retry (a flaky network
-// shouldn't kill the channel); ctx cancellation ends the loop cleanly.
+// shouldn't kill the channel); ctx cancellation ends the loop cleanly, after the
+// messages in progress ended.
 func (c *Channel) Start(ctx context.Context) error {
+	defer c.wg.Wait()
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil
@@ -160,10 +186,15 @@ func (c *Channel) Start(ctx context.Context) error {
 		}
 		for _, u := range updates {
 			c.offset = u.UpdateID + 1
-			if !dispatchable(u.Message) {
+			if u.Callback != nil {
+				c.wg.Go(func() {
+					channel.Guard(c.bus, "telegram", func() { c.handleCallback(ctx, u.Callback) })
+				})
 				continue
 			}
-			channel.Guard(c.bus, "telegram", func() { c.handleInbound(ctx, u.Message) })
+			if dispatchable(u.Message) {
+				c.dispatch(ctx, u.Message)
+			}
 		}
 	}
 }

@@ -6,6 +6,7 @@ package runtime
 //             from policy.go during the Day-82 god-file split. Public API unchanged.
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 
@@ -129,11 +130,12 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 	// the doors: it reads the context, it publishes the events, and it
 	// submits the approval.
 	// Two more answers to the Ask axis. One is the operator's own "allow for this
-	// run" on an earlier request of this run; it never answers for a capped run.
+	// run" on an earlier request of its tree; it never answers for a capped run.
 	// The other lets a capped run in the guarded profile do what the profile
 	// leaves free, so an order does not stop at every memory read.
+	runID := cmp.Or(runctx.RootFromCtx(ctx), runctx.CorrelationFromCtx(ctx))
 	autoApprove := runctx.AutoApproveCap(ctx, string(out.Capability)) ||
-		(!capped && k.approvals.RunAllowed(runctx.CorrelationFromCtx(ctx), string(out.Capability))) ||
+		(!capped && k.approvals.RunAllowed(runID, string(out.Capability))) ||
 		(k.edict.Guarded() && out.CeilingOnly && edict.PassesCeiling(out.Capability, ceiling))
 	outcome := guards.Evaluate(guards.Input{
 		Allow:                verdict.Allow,
@@ -214,6 +216,7 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 		// guarded profile a kept level is lost on restart unless durable policy is
 		// on, so it is not offered there.
 		Rememberable: k.edict.Guarded() && outcome.Guard == "" && !capped,
+		RunID:        runID,
 	})
 	switch res.Decision {
 	case approval.DecisionGrant:

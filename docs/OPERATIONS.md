@@ -324,11 +324,21 @@ agt edict level shell ask-first   # take an "always" back
 
 `--run` and `--always` cover the whole capability, not one command: `--always` on
 a `shell` request allows every later shell command, including ones that change the
-daemon's own policy. A sub-agent is a run of its own. A standing order with a trust
+daemon's own policy. `--run` includes the run's sub-agents. A standing order with a trust
 ceiling keeps asking about the capabilities in the left column, even one allowed
 for good. With the initiative mode `ask` (or a ceiling of `L1`) it may only read,
 use its memory and message you without asking. Those requests, and the ones a
 safety guard raises, can only be answered one call at a time.
+
+With a Telegram bot configured, each request also arrives there with buttons to
+approve once, approve for this task, always allow, or deny. Only approvers can
+press them, in their own private chat with the bot, never in a group. The approver
+is the one private chat in `AGEZT_TELEGRAM_CHAT_ID`; if you allow several people,
+name the approvers' user ids in `AGEZT_TELEGRAM_APPROVERS`, otherwise Telegram
+approvals stay off. The request text, secrets redacted, goes through Telegram's
+servers. An input over 12,000 characters, or one with a secret in it, can only be
+denied there. While a task waits, the Telegram bot goes on answering other
+messages; other channels answer the next one after the task ends.
 
 A request waits 30 minutes (`AGEZT_APPROVAL_TIMEOUT`) and is then denied; the run
 goes on without that action. "Always" answers are journaled and survive a restart

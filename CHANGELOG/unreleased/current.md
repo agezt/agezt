@@ -13,6 +13,13 @@ This file holds the active `[Unreleased]` working set.
   offers the same. Without the setting nothing changes: every capability stays on.
   The operator's `AGEZT_EDICT_DENY` rules now hold for tenants as well.
 
+- **Approve from Telegram.** A waiting request arrives in the owner's private chat
+  with buttons: approve once, for this task, always, or deny. Only approvers can
+  press them: the single private chat in the allowlist, or the user ids in
+  `AGEZT_TELEGRAM_APPROVERS`. The bot also no longer stops while a task waits:
+  chats are answered independently, and a task waiting for approval does not hold
+  back the next message.
+
 ### Fixed
 
 - **`agt backup` saves the daemon's state, not only its journal.** Restoring a

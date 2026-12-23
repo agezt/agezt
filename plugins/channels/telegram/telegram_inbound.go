@@ -24,6 +24,8 @@ import (
 func (c *Channel) getUpdates(ctx context.Context) ([]tgUpdate, error) {
 	q := url.Values{}
 	q.Set("timeout", strconv.Itoa(c.pollSecs))
+	// Named, because Telegram otherwise keeps whatever the bot asked for last.
+	q.Set("allowed_updates", `["message","callback_query"]`)
 	if c.offset > 0 {
 		q.Set("offset", strconv.FormatInt(c.offset, 10))
 	}
@@ -51,6 +53,11 @@ func (c *Channel) getUpdates(ctx context.Context) ([]tgUpdate, error) {
 // handler, and replies. All steps journaled so `agt why`/`agt inbox` can
 // reconstruct the exchange.
 func (c *Channel) handleInbound(ctx context.Context, m *tgMessage) {
+	c.handleInboundAs(ctx, m, "chan-"+ulid.New())
+}
+
+// handleInboundAs is handleInbound for a run id the caller chose.
+func (c *Channel) handleInboundAs(ctx context.Context, m *tgMessage, corr string) {
 	chatID := strconv.FormatInt(m.Chat.ID, 10)
 	sender := chatID
 	if m.From != nil && m.From.Username != "" {
@@ -75,7 +82,6 @@ func (c *Channel) handleInbound(ctx context.Context, m *tgMessage) {
 		msg.ThreadID = strconv.FormatInt(m.MessageThreadID, 10)
 	}
 
-	corr := "chan-" + ulid.New()
 	allowed := c.allow.Allows(chatID)
 	// Inbound photo (M247): fetch the largest size as a data: URL so a vision
 	// model can see it. Only for allowlisted senders — never dereference a
