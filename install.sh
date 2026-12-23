@@ -226,6 +226,18 @@ build_agezt() {
   ln -sf "$AGEZT_PREFIX/current/agt" "$AGEZT_BIN_DIR/agt"
 }
 
+# A new home starts guarded. A home that already has a journal belongs to a
+# running install whose env file was lost or moved: its posture is not ours to
+# change.
+policy_env() {
+  [ ! -d "$AGEZT_HOME/journal" ] || return 0
+  cat <<'EOF'
+# Ask before commands, web actions, installs and settings changes; approve from
+# the console, `agt approve` or Telegram. "open" allows everything. Needs v1.2.0.
+AGEZT_POLICY_PROFILE=guarded
+EOF
+}
+
 write_env() {
   log "Writing $AGEZT_ENV_FILE"
   install -d -m 0755 "$AGEZT_CONFIG_DIR"
@@ -237,6 +249,7 @@ write_env() {
 AGEZT_HOME=$AGEZT_HOME
 AGEZT_WEB_ADDR=$AGEZT_WEB_ADDR
 AGEZT_REST_ADDR=$AGEZT_REST_ADDR
+$(policy_env)
 # Optional tunnel/external access defaults. Prefer configuring these in the
 # Web UI Config Center after first boot; changes require restart.
 # AGEZT_TUNNEL=cloudflare

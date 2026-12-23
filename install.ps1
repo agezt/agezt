@@ -270,6 +270,18 @@ function Publish-AgeztRelease([string]$ReleaseDir) {
   }
 }
 
+# A new home starts guarded. A home that already has a journal belongs to a
+# running install whose env file was lost or moved: its posture is not ours to
+# change.
+function Get-PolicyEnv {
+  if (Test-Path -LiteralPath (Join-Path $AgeztHome 'journal')) { return '' }
+  return @(
+    '# Ask before commands, web actions, installs and settings changes; approve from'
+    '# the console, "agt approve" or Telegram. "open" allows everything. Needs v1.2.0.'
+    'AGEZT_POLICY_PROFILE=guarded'
+  ) -join "`n"
+}
+
 function Write-EnvFile {
   Write-Step "Writing $EnvFile"
   Ensure-Dir $AgeztHome
@@ -282,6 +294,7 @@ function Write-EnvFile {
 AGEZT_HOME=$AgeztHome
 AGEZT_WEB_ADDR=$AgeztWebAddr
 AGEZT_REST_ADDR=$AgeztRestAddr
+$(Get-PolicyEnv)
 # Optional tunnel/external access defaults. Prefer configuring these in the
 # Web UI Config Center after first boot; changes require restart.
 # AGEZT_TUNNEL=cloudflare

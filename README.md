@@ -180,6 +180,8 @@ go build -o agt   ./cmd/agt
 #    omit it to keep the file tool sandboxed.
 AGEZT_PROVIDER=<provider-id> AGEZT_MODEL=<model-id> \
   AGEZT_WORKSPACE="$PWD" AGEZT_WEB_ADDR=127.0.0.1:8787 ./agezt
+#    Add AGEZT_POLICY_PROFILE=guarded to be asked before commands, web actions
+#    and installs. Without it every capability is on.
 
 # 5. In another terminal — verify, then use it:
 ./agt doctor              # preflight: daemon, journal integrity, tools, skew

@@ -13,6 +13,10 @@ This file holds the active `[Unreleased]` working set.
   offers the same. Without the setting nothing changes: every capability stays on.
   The operator's `AGEZT_EDICT_DENY` rules now hold for tenants as well.
 
+- **New installs start guarded.** `install.sh` and `install.ps1` write
+  `AGEZT_POLICY_PROFILE=guarded` when they set up a new home. An existing install,
+  including one whose env file is missing, keeps its posture.
+
 - **Approve from Telegram.** A waiting request arrives in the owner's private chat
   with buttons: approve once, for this task, always, or deny. Only approvers can
   press them: the single private chat in the allowlist, or the user ids in

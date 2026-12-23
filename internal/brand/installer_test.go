@@ -25,3 +25,22 @@ func TestInstallersPinTheCurrentVersion(t *testing.T) {
 		}
 	}
 }
+
+// Only a new home may be made guarded: an existing install whose env file is
+// gone still has its journal, and must keep the posture its owner runs.
+func TestInstallersGuardNewHomesOnly(t *testing.T) {
+	for file, want := range map[string][]string{
+		"../../install.sh":  {`[ ! -d "$AGEZT_HOME/journal" ] || return 0`, "$(policy_env)"},
+		"../../install.ps1": {`if (Test-Path -LiteralPath (Join-Path $AgeztHome 'journal')) { return '' }`, "$(Get-PolicyEnv)"},
+	} {
+		src, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range append(want, "AGEZT_POLICY_PROFILE=guarded") {
+			if strings.Count(string(src), w) != 1 {
+				t.Errorf("%s must contain %q exactly once", file, w)
+			}
+		}
+	}
+}

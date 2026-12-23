@@ -299,7 +299,8 @@ tests. They can be overridden via CLI or API like any other agent.
 
 `AGEZT_POLICY_PROFILE=guarded` makes the daemon ask before an agent acts outside
 its own workspace. Without the setting (or with `open`) every capability is on.
-Restart to apply.
+Restart to apply. The installers write it for a new install and leave an existing
+one as it is; a daemon you build and start yourself needs the setting.
 
 | Asks first | Stays free |
 |---|---|
