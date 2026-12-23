@@ -66,7 +66,7 @@ main() {
     *) echo "Add it to your PATH:  export PATH=\"$bin_dir:\$PATH\"" ;;
   esac
   echo "New here? Run:  agt quickstart"
-  echo "Updating? Restart agezt to use the new version."
+  echo "Updating? Restart agezt to use the new version. Next time: agt update"
 }
 
 main "$@"

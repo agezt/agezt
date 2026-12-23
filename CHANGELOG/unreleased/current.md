@@ -356,6 +356,14 @@ This file holds the active `[Unreleased]` working set.
 
 ### Added
 
+- **`agt update` installs the newest release.** It downloads this machine's
+  package from GitHub, checks it against `SHA256SUMS`, runs the new programs once
+  and then replaces `agezt` and `agt` together, or neither. `--check` only looks,
+  `--version 1.2.0` installs that release. It never goes to an older version
+  unasked, and leaves builds from source and service installs alone. Restart
+  `agezt` afterwards. `agezt update` no longer says "up to date" when the daemon
+  has no update source and nobody looked.
+
 - **Approve from Signal, WhatsApp, LINE and WeCom.** A request that waits for the
   owner arrives there with a code; `yes 1234` allows it once, `no 1234` denies it. The
   only person in the allowlist is the approver; with several, name them in

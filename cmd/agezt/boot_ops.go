@@ -34,12 +34,18 @@ func runUpdate(stdout, stderr io.Writer) int {
 	}
 	defer cl.Close()
 
+	check, err := cl.UpdateCheck(context.Background())
+	if err != nil {
+		fmt.Fprintf(stderr, "%s: update check: %v\n", brand.Binary, err)
+		return 1
+	}
+	if check.Disabled {
+		// Not "up to date": nobody looked.
+		fmt.Fprintf(stderr, "%s: this daemon has no update source of its own; run: %s update\n", brand.Binary, brand.CLI)
+		return 1
+	}
+
 	if apply {
-		check, err := cl.UpdateCheck(context.Background())
-		if err != nil {
-			fmt.Fprintf(stderr, "%s: update check: %v\n", brand.Binary, err)
-			return 1
-		}
 		if check.Update == nil {
 			fmt.Fprintf(stdout, "%s: already up to date (%s)\n", brand.Binary, check.Current)
 			return 0
@@ -58,11 +64,6 @@ func runUpdate(stdout, stderr io.Writer) int {
 		return 0
 	}
 
-	check, err := cl.UpdateCheck(context.Background())
-	if err != nil {
-		fmt.Fprintf(stderr, "%s: update check: %v\n", brand.Binary, err)
-		return 1
-	}
 	if check.Update == nil {
 		fmt.Fprintf(stdout, "%s: up to date (%s)\n", brand.Binary, check.Current)
 	} else {
