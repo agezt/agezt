@@ -77,6 +77,10 @@ func (r scheduleReply) account(to toolapi.Conversation) (string, error) {
 	if r.live[account] == nil {
 		return "", errors.New("the channel is not running")
 	}
+	// Without its inbound settings, a two-way channel runs as a plain push.
+	if f, ok := r.live[account].(interface{ FixedTarget() bool }); ok && f.FixedTarget() {
+		return "", errors.New("the channel cannot write to one chat")
+	}
 	return account, chatStillAllowed(to, account)
 }
 

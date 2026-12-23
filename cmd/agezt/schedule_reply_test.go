@@ -14,6 +14,7 @@ import (
 	"github.com/agezt/agezt/kernel/channel"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/plugins/builtinchannels"
+	"github.com/agezt/agezt/plugins/channels/push"
 )
 
 type sentProbe struct {
@@ -25,6 +26,11 @@ func (p *sentProbe) Send(_ context.Context, o channel.Outbound) error {
 	p.sent = append(p.sent, o)
 	return nil
 }
+
+// pushProbe is a channel in the shape of push.Channel.
+type pushProbe struct{ channel.Channel }
+
+func (pushProbe) FixedTarget() bool { return (*push.Channel)(nil).FixedTarget() }
 
 var ownerChat = toolapi.Conversation{Channel: "telegram", ChatID: "42", Thread: "7"}
 
@@ -84,11 +90,15 @@ func TestAnswerStaysOnItsAccount(t *testing.T) {
 	// DingTalk's Send posts to the group's robot, whoever asked.
 	t.Setenv("AGEZT_DINGTALK_USERS", "42")
 	r.send(context.Background(), toolapi.Conversation{Channel: "dingtalk", Account: "dingtalk", ChatID: "42"}, "private")
+	// So does WeCom once its inbound settings are gone and it runs as a push.
+	t.Setenv("AGEZT_WECOM_USERS", "42")
+	r.live["wecom"] = pushProbe{main}
+	r.send(context.Background(), toolapi.Conversation{Channel: "wecom", Account: "wecom", ChatID: "42"}, "private")
 	if len(main.sent) != 1 {
 		t.Error("a private answer went to a group")
 	}
-	if n := strings.Count(warn.String(), "WARNING"); n != 4 {
-		t.Errorf("%d warnings, want 4: %s", n, warn)
+	if n := strings.Count(warn.String(), "WARNING"); n != 5 {
+		t.Errorf("%d warnings, want 5: %s", n, warn)
 	}
 }
 
