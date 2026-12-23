@@ -110,7 +110,7 @@ All facts below were read from the working tree on 2026-10-02.
 | Build | `vite` ^8 (rolldown), `@vitejs/plugin-react`, `tailwindcss` ^4 + `@tailwindcss/vite`, `typescript` ^7 (`tsc --noEmit` only) |
 | Test | `vitest` ^4 (+ `@vitest/coverage-v8`), `jsdom`, `@testing-library/react`/`dom`, `@playwright/test` ^1.62 |
 | Hygiene | `knip` 6.34 (dead exports/deps) |
-| `overrides` | `dompurify` 3.4.16, `undici` 8.11.2 (transitive pins) |
+| `overrides` | `dompurify` 3.5.2, `undici` 8.11.2 (transitive pins) |
 
 No router library, no state library, no chart library, no data-fetching library: routing is a hash router in `App.tsx`, state is React state + a few module-level stores (`useSyncExternalStore`), charts are hand-written SVG (`Sparkline`, `Widgets`).
 
