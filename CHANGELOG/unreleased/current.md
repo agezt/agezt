@@ -4394,6 +4394,12 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **The agent remembers what it sent you later.** Answers of scheduled work, and of
+  runs that a restart had interrupted, were missing from the conversation, so a reply
+  such as "do the second one" made no sense to it. They are now part of it, for the
+  person they were for. Schedules made before this need to be set up again for that.
+  Such an answer is also sent again, twice, when the network fails.
+
 - **A model that hangs, or a connection that drops, no longer ends the work.** A
   provider that never answered was taken for the user cancelling, so the run failed
   without trying again and without using its fallback models. A connection lost

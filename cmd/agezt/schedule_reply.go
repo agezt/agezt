@@ -11,10 +11,12 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/agezt/agezt/kernel/cadence"
 	"github.com/agezt/agezt/kernel/channel"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
+	"github.com/agezt/agezt/kernel/event"
 )
 
 // nothingToReport is what a scheduled run answers when the chat should not hear
@@ -45,7 +47,14 @@ func scheduledAnswer(answer string) string {
 type scheduleReply struct {
 	live   map[string]channel.Channel // by account, see channel.InstanceKey
 	stderr io.Writer
+	// remember notes what a chat was told, for the conversation's history.
+	remember func(to toolapi.Conversation, text string)
 }
+
+// sendRetries are the waits before trying again. Nobody asks a second time for
+// an answer they do not know was lost, so a short network failure must not lose
+// it.
+var sendRetries = []time.Duration{3 * time.Second, 20 * time.Second}
 
 // send writes to that one chat on the account it belongs to, and nowhere else.
 func (r scheduleReply) send(ctx context.Context, to toolapi.Conversation, text string) {
@@ -54,10 +63,47 @@ func (r scheduleReply) send(ctx context.Context, to toolapi.Conversation, text s
 	}
 	account, err := r.account(to)
 	if err == nil {
-		err = r.live[account].Send(ctx, channel.Outbound{ChannelID: to.ChatID, ThreadID: to.Thread, Text: text, Priority: channel.PriorityNotify})
+		out := channel.Outbound{ChannelID: to.ChatID, ThreadID: to.Thread, Text: text, Priority: channel.PriorityNotify}
+		err = r.live[account].Send(ctx, out)
+		for _, wait := range sendRetries {
+			if err == nil || !sleep(ctx, wait) || chatStillAllowed(to, account) != nil {
+				break
+			}
+			err = r.live[account].Send(ctx, out)
+		}
+	}
+	if err == nil && r.remember != nil {
+		r.remember(to, text)
 	}
 	if err != nil {
 		fmt.Fprintf(r.stderr, "WARNING: an answer was not sent to %s: %v\n", to.Channel, err)
+	}
+}
+
+// sleep waits for d; false means ctx ended first.
+func sleep(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}
+
+// rememberAnswer journals an answer under the person it was for. Without a
+// sender (a schedule made before senders were kept) there is nobody to name.
+func rememberAnswer(publish func(event.Spec) (*event.Event, error)) func(toolapi.Conversation, string) {
+	return func(to toolapi.Conversation, text string) {
+		if to.Sender == "" {
+			return
+		}
+		payload := map[string]any{"channel_kind": to.Channel, "channel_id": to.ChatID, "sender": to.Sender, "text": text}
+		if to.Thread != "" {
+			payload["thread_id"] = to.Thread
+		}
+		_, _ = publish(event.Spec{Subject: "channel.answered." + to.Channel, Kind: event.KindChannelAnswered, Actor: "channel-" + to.Channel, Payload: payload})
 	}
 }
 

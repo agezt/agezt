@@ -88,6 +88,9 @@ type Conversation struct {
 	Account string `json:"account,omitempty"`
 	ChatID  string `json:"chat_id"`
 	Thread  string `json:"thread,omitempty"`
+	// Sender is who wrote there. In a shared chat, only this person's later
+	// messages are answered with the conversation in mind.
+	Sender string `json:"sender,omitempty"`
 }
 
 type conversationKey struct{}
