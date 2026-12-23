@@ -337,7 +337,8 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 //	max_iters   — the loop exhausted MaxIter without a final answer.
 //	cost_budget — the per-run cost cap (MaxRunCostMicrocents) was reached (M166).
 //	canceled    — the context was cancelled (operator halt / shutdown).
-//	timeout     — the context deadline elapsed (a per-run / daemon timeout).
+//	timeout     — the context deadline elapsed (a per-run / daemon timeout), or
+//	              the model never answered (llm.ErrNoAnswer).
 //	error       — anything else (provider error, publish failure, …).
 //
 // errors.Is is used so a wrapped provider error that ultimately carries
@@ -353,7 +354,7 @@ func failureReason(ctx context.Context, err error) string {
 		return "cost_budget"
 	case errors.Is(err, context.Canceled) || ctx.Err() == context.Canceled:
 		return "canceled"
-	case errors.Is(err, context.DeadlineExceeded) || ctx.Err() == context.DeadlineExceeded:
+	case errors.Is(err, context.DeadlineExceeded) || ctx.Err() == context.DeadlineExceeded || errors.Is(err, llm.ErrNoAnswer):
 		return "timeout"
 	default:
 		return "error"

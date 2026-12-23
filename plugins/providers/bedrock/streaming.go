@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
+	"github.com/agezt/agezt/plugins/providers/internal/retry"
 )
 
 type bedStreamState struct {
@@ -91,6 +92,9 @@ func parseEventStream(body io.Reader, model string, onChunk func(llm.Chunk) erro
 		default:
 			// Unknown message-type: skip rather than fail (forward-compat).
 		}
+	}
+	if st.stopReason == "" {
+		return nil, fmt.Errorf("bedrock: %w", retry.ErrCutShort)
 	}
 	return assembleBedrockResponse(&st, model), nil
 }

@@ -283,6 +283,8 @@ function defaultRun(opts: { agent?: string; model?: string }) {
       { intent, agent: opts.agent, model: opts.model },
       (f) => {
         if (f.kind === "llm.token" && f.payload && f.payload.text != null) onDelta(String(f.payload.text));
+        // Speech cannot be taken back: end the half sentence, then the answer starts over.
+        if (f.kind === "llm.restarted") onDelta("\n\n");
       },
       signal,
     );

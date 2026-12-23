@@ -228,9 +228,10 @@ func parseStream(body io.Reader, onChunk func(llm.Chunk) error) (*llm.Completion
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("anthropic: stream read: %w", err)
 	}
-	// EOF without message_stop is technically malformed, but assemble
-	// what we have so callers see partial output rather than a hard
-	// error swallowing already-streamed tokens.
+	// No message_stop and no stop reason: the connection was lost partway.
+	if st.stopReason == "" {
+		return nil, fmt.Errorf("anthropic: %w", retry.ErrCutShort)
+	}
 	return assembleResponse(&st), nil
 }
 

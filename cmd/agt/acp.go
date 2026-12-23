@@ -209,6 +209,10 @@ func (r controlPlaneRunner) Prompt(ctx context.Context, cwd, intent string, onCh
 			kind = acp.ChunkMessage
 		case event.KindLLMReasoning:
 			kind = acp.ChunkThought
+		case event.KindLLMRestarted:
+			// ACP cannot take text back; start the new answer on its own line.
+			onChunk(acp.ChunkMessage, "\n\n")
+			return
 		default:
 			return
 		}

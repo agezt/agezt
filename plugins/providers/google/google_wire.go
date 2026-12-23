@@ -245,6 +245,10 @@ type geminiFunctionDecl struct {
 type geminiResponse struct {
 	Candidates    []geminiCandidate    `json:"candidates"`
 	UsageMetadata *geminiUsageMetadata `json:"usageMetadata,omitempty"`
+	// PromptFeedback arrives instead of candidates when the prompt is refused.
+	PromptFeedback struct {
+		BlockReason string `json:"blockReason"`
+	} `json:"promptFeedback"`
 }
 
 type geminiCandidate struct {

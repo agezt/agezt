@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/agezt/agezt/kernel/bus"
+	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/contract/restapiapi"
 	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/httpserver"
@@ -149,7 +150,7 @@ func (s *Server) streamRun(w http.ResponseWriter, r *http.Request, eng Engine, b
 	}
 	done := make(chan result, 1)
 	go func() {
-		ans, err := eng.RunModel(r.Context(), corr, intent, model, nil, false)
+		ans, err := eng.RunModel(llm.WithFinalStream(r.Context()), corr, intent, model, nil, false)
 		done <- result{ans, err}
 	}()
 

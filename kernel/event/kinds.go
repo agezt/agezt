@@ -70,6 +70,10 @@ const (
 	KindLLMResponse  Kind = "llm.response"
 	KindLLMToken     Kind = "llm.token"
 	KindLLMReasoning Kind = "llm.reasoning" // ephemeral: a reasoning-model chain-of-thought delta (M317)
+	// ephemeral: the connection was lost partway through an answer and it is
+	// being asked for again; drop the llm.token / llm.reasoning text shown since
+	// the last llm.request.
+	KindLLMRestarted Kind = "llm.restarted"
 
 	// Control plane (P0-CTRL-*).
 	KindHalt   Kind = "halt"

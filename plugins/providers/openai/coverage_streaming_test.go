@@ -91,10 +91,10 @@ func TestOpenAIStreamingParseStreamErrorFromCallback(t *testing.T) {
 }
 
 func TestOpenAIStreamingParseStreamMissingDoneAndBadFrames(t *testing.T) {
-	// Bad frames are tolerated; EOF without [DONE] still assembles a response.
+	// Bad frames are tolerated; a finish reason stands in for a missing [DONE].
 	stream := strings.Join([]string{
 		`data: not-json`,
-		`data: {"choices":[{"index":0,"delta":{"content":"only text"}}]}`,
+		`data: {"choices":[{"index":0,"delta":{"content":"only text"},"finish_reason":"stop"}]}`,
 		``, // empty line ignored
 		// EOF (no [DONE])
 	}, "\n")

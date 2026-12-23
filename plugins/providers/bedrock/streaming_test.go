@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/plugins/providers/bedrock"
+	"github.com/agezt/agezt/plugins/providers/internal/retry"
 )
 
 // ---- event-stream framing helpers (synthesize what AWS would send) ----
@@ -347,10 +349,9 @@ func TestCompleteStream_SurfacesExceptionFrame(t *testing.T) {
 	}
 }
 
-func TestCompleteStream_ReturnsPartialOnEOF(t *testing.T) {
-	// Truncated stream — message_start + delta + EOF (no
-	// message_stop). The parser should not error; the caller sees
-	// whatever text already streamed.
+func TestCompleteStream_ACutStreamIsNotAnAnswer(t *testing.T) {
+	// Truncated stream — message_start + delta + EOF, with neither a stop
+	// reason nor message_stop: the connection was lost partway.
 	frames := [][]byte{
 		chunkFrame(t, `{"type":"message_start","message":{"id":"m1","model":"anthropic.claude-opus-4-7","usage":{"input_tokens":3,"output_tokens":0}}}`),
 		chunkFrame(t, `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`),
@@ -381,17 +382,11 @@ func TestCompleteStream_ReturnsPartialOnEOF(t *testing.T) {
 			return nil
 		},
 	)
-	if err != nil {
-		t.Fatalf("expected no error on EOF mid-stream, got %v", err)
+	if !errors.Is(err, retry.ErrCutShort) {
+		t.Fatalf("resp = %+v, err = %v; want ErrCutShort", resp, err)
 	}
 	if got.String() != "partial" {
 		t.Errorf("streamed text = %q, want %q", got.String(), "partial")
-	}
-	// Inner text block never closed → assembled Content stays empty
-	// (the open-block buffer is flushed only on content_block_stop).
-	// This is the same behaviour as the direct Anthropic adapter.
-	if resp.Message.Content != "" {
-		t.Errorf("assembled content = %q, want empty (block never closed)", resp.Message.Content)
 	}
 }
 

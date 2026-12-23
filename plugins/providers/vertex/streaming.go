@@ -170,6 +170,9 @@ func parseStream(body io.Reader, model string, onChunk func(llm.Chunk) error) (*
 			st.outputTokens = frame.UsageMetadata.CandidatesTokenCount
 			st.thoughtsTokens = frame.UsageMetadata.ThoughtsTokenCount
 		}
+		if reason := frame.PromptFeedback.BlockReason; reason != "" {
+			return nil, fmt.Errorf("vertex: the prompt was refused: %s", reason)
+		}
 		if len(frame.Candidates) == 0 {
 			continue
 		}
@@ -226,6 +229,9 @@ func parseStream(body io.Reader, model string, onChunk func(llm.Chunk) error) (*
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("vertex: stream read: %w", err)
+	}
+	if st.finishReason == "" {
+		return nil, fmt.Errorf("vertex: %w", retry.ErrCutShort)
 	}
 	return assembleResponse(st), nil
 }
