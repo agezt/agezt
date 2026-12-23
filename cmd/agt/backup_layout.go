@@ -10,9 +10,6 @@ package main
 // reported instead of dropped in silence.
 
 import (
-	"bytes"
-	"encoding/json"
-	"fmt"
 	"os"
 	"path"
 	"path/filepath"
@@ -126,94 +123,4 @@ func isAllowedBackupPath(name string) bool {
 		}
 	}
 	return false
-}
-
-// redactForBackup blanks the credential fields some stores keep in plaintext.
-// It returns the bytes to archive and a label per blanked value; data is
-// returned untouched when the file has none. A file that should be checked but
-// does not parse is an error: archiving it could leak what it holds.
-func redactForBackup(name string, data []byte) ([]byte, []string, error) {
-	var redact func(any) []string
-	switch {
-	case name == "mcp/servers.json":
-		redact = redactMCPServers
-	case strings.HasPrefix(name, "workflows/") && strings.HasSuffix(name, ".json"):
-		redact = redactWebhookSecrets
-	case strings.HasPrefix(name, "configcenter/") && strings.HasSuffix(name, ".json"):
-		redact = redactConfigEntry
-	default:
-		return data, nil, nil
-	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.UseNumber()
-	var doc any
-	if err := dec.Decode(&doc); err != nil {
-		return nil, nil, fmt.Errorf("%s is not valid JSON, so it cannot be checked for secrets; repair or move it: %w", name, err)
-	}
-	labels := redact(doc)
-	if len(labels) == 0 {
-		return data, nil, nil
-	}
-	sort.Strings(labels)
-	out, err := json.MarshalIndent(doc, "", "  ")
-	return out, labels, err
-}
-
-// eachObject visits every JSON object in v, depth first.
-func eachObject(v any, visit func(map[string]any)) {
-	switch t := v.(type) {
-	case map[string]any:
-		visit(t)
-		for _, c := range t {
-			eachObject(c, visit)
-		}
-	case []any:
-		for _, c := range t {
-			eachObject(c, visit)
-		}
-	}
-}
-
-func redactMCPServers(doc any) (labels []string) {
-	eachObject(doc, func(server map[string]any) {
-		for _, field := range []string{"env", "headers"} {
-			values, _ := server[field].(map[string]any)
-			for k, v := range values {
-				if v != "" {
-					values[k] = ""
-					labels = append(labels, fmt.Sprintf("MCP server %v: %s %s", server["name"], field, k))
-				}
-			}
-		}
-	})
-	return labels
-}
-
-func redactWebhookSecrets(doc any) (labels []string) {
-	eachObject(doc, func(workflow map[string]any) {
-		nodes, ok := workflow["nodes"].([]any)
-		if !ok {
-			return
-		}
-		eachObject(nodes, func(config map[string]any) {
-			if s, _ := config["secret"].(string); s != "" {
-				config["secret"] = ""
-				labels = append(labels, fmt.Sprintf("workflow %v: webhook secret", workflow["name"]))
-			}
-		})
-	})
-	return labels
-}
-
-func redactConfigEntry(doc any) (labels []string) {
-	entry, _ := doc.(map[string]any)
-	if entry["rating"] != "secret" {
-		return nil
-	}
-	if s, _ := entry["value"].(string); s == "" {
-		return nil
-	}
-	entry["value"] = ""
-	delete(entry, "value_hash")
-	return []string{fmt.Sprintf("config entry %v", entry["key"])}
 }

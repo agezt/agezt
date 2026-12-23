@@ -404,8 +404,10 @@ It leaves out, and prints a line for each one it finds:
 - browser sessions, plugin executables, undo points and in-flight runs
 - `tenants/` — each tenant is a home of its own; back it up with `--home`
 
-MCP `env` and `headers` values, webhook secrets and config entries rated
-`secret` are written blank, and restore lists them so you can set them again.
+In settings, MCP servers, workflows and the config center, credentials are
+written blank: MCP `env` and `headers`, webhook secrets, fields and flags named
+like a key or token, passwords in URLs, and config entries not rated `public` or
+`internal`. Restore lists them so you can set them again.
 Other text is saved as it is: a key pasted into a memory, a prompt or an MCP
 argument is in the bundle. Treat the file as private.
 
@@ -425,6 +427,9 @@ onto a fresh host.
 ```bash
 agt restore agezt-backup-20260620.tar.gz --home /path/to/fresh-home
 ```
+
+Restore only a bundle you made or trust. It brings back MCP servers, forged tools
+and workflows, and the daemon runs those.
 
 Restore unpacks into a home that holds no state yet. Enter provider and channel
 keys again, and set the secrets the command lists. Schedules come back enabled:

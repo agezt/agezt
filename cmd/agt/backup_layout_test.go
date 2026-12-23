@@ -62,8 +62,14 @@ func TestBackupRoundTripsEveryIncludedEntry(t *testing.T) {
 
 func TestBackupBlanksKnownSecretsAndSaysSo(t *testing.T) {
 	home := makeHomeWithJournal(t)
-	writeHomeFile(t, home, "mcp/servers.json", `[{"name":"gh","env":{"TOKEN":"LEAK-env"},"headers":{"Authorization":"LEAK-header"}}]`)
-	writeHomeFile(t, home, "workflows/workflows.json", `[{"name":"hook","nodes":[{"id":"t","config":{"kind":"webhook","secret":"LEAK-webhook"}}]}]`)
+	writeHomeFile(t, home, "mcp/servers.json", `[{"name":"gh","env":{"TOKEN":"LEAK-env"},"headers":{"X-Custom":"LEAK-header"},
+		"args":["run","--api-key","LEAK-arg","--token=LEAK-flag","KEEP-arg"],"url":"https://me:LEAK-pw@host/mcp?access_token=LEAK-param&page=KEEP-page"}]`)
+	writeHomeFile(t, home, "workflows/workflows.json", `[{"name":"hook","nodes":[
+		{"id":"t","config":{"kind":"webhook","secret":"LEAK-webhook"}},
+		{"id":"h","config":{"url":"https://KEEP-host/x","headers":{"Authorization":"LEAK-bearer","Accept":"KEEP-accept","X-Token":"{{KEEP.template}}"}}}]}]`)
+	writeHomeFile(t, home, "config.json", `{"primary":{"AGEZT_TEAMS_WEBHOOKS":"LEAK-teams","AGEZT_NEXTCLOUDTALK_TOKENS":"LEAK-talk",
+		"AGEZT_MAX_TOKENS":"4096","AGEZT_MODEL":"KEEP-model"}}`)
+	writeHomeFile(t, home, "configcenter/entry_3.json", `{"key":"ssn","value":"LEAK-restricted","rating":"restricted"}`)
 	writeHomeFile(t, home, "configcenter/entry_1.json", `{"key":"api","value":"LEAK-config","value_hash":"LEAK-hash","rating":"secret"}`)
 	writeHomeFile(t, home, "configcenter/entry_2.json", `{"key":"city","value":"Tallinn","rating":"public"}`)
 	for name := range backupExcludes {
@@ -72,6 +78,18 @@ func TestBackupBlanksKnownSecretsAndSaysSo(t *testing.T) {
 	writeHomeFile(t, home, "future-store/data.json", "{}")
 
 	dest, _, output := backupAndRestore(t, home)
+	for name, keep := range map[string][]string{
+		"mcp/servers.json":         {"KEEP-arg", "page=KEEP-page", "https://host/mcp"},
+		"workflows/workflows.json": {"KEEP-host", "KEEP-accept", "KEEP.template"},
+		"config.json":              {"KEEP-model", "4096"},
+	} {
+		got, _ := os.ReadFile(filepath.Join(dest, filepath.FromSlash(name)))
+		for _, k := range keep {
+			if !bytes.Contains(got, []byte(k)) {
+				t.Errorf("%s lost %q: %s", name, k, got)
+			}
+		}
+	}
 	err := filepath.WalkDir(dest, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -89,9 +107,9 @@ func TestBackupBlanksKnownSecretsAndSaysSo(t *testing.T) {
 		t.Errorf("a public config value was lost: %s", city)
 	}
 	for _, line := range []string{
-		"secret left blank: MCP server gh: env TOKEN",
-		"set this secret again: MCP server gh: headers Authorization",
-		"set this secret again: workflow hook: webhook secret",
+		"secret left blank: gh: env TOKEN",
+		"set this secret again: gh: headers X-Custom",
+		"set this secret again: hook: secret",
 		"set this secret again: config entry api",
 		"not included: future-store (not recognised",
 		"not included: workspace (your working files",

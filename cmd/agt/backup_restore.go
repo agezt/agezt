@@ -138,6 +138,7 @@ func cmdRestore(args []string, stdout, stderr io.Writer) int {
 	for _, r := range man.Redacted {
 		fmt.Fprintf(stdout, "  set this secret again: %s\n", r)
 	}
+	fmt.Fprintf(stdout, "  the bundle's MCP servers, forged tools and schedules run once the daemon starts\n")
 	fmt.Fprintf(stdout, "  re-provision credentials (`%s vault`/provider setup), then start the daemon\n", brand.CLI)
 	return 0
 }
