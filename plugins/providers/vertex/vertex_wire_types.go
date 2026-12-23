@@ -103,6 +103,10 @@ type vxFunctionDecl struct {
 type vxResponse struct {
 	Candidates    []vxCandidate    `json:"candidates"`
 	UsageMetadata *vxUsageMetadata `json:"usageMetadata,omitempty"`
+	// PromptFeedback arrives instead of candidates when the prompt is refused.
+	PromptFeedback struct {
+		BlockReason string `json:"blockReason"`
+	} `json:"promptFeedback"`
 }
 
 type vxCandidate struct {

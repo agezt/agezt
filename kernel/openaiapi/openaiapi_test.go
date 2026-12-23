@@ -6,12 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/agezt/agezt/kernel/bus"
+	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/httpserver"
 	"github.com/agezt/agezt/kernel/journal"
@@ -24,6 +26,8 @@ type fakeEngine struct {
 	answer      string
 	tokens      []string
 	reasoning   []string // llm.reasoning deltas to emit before the answer (M323)
+	restart     bool     // every reasoning delta after the first follows a restart of the call
+	ranFinal    bool     // the run was asked not to restart its text
 	model       string
 	models      []string
 	ranIntent   string
@@ -37,8 +41,9 @@ func (f *fakeEngine) NewCorrelation() string        { return "test-corr" }
 func (f *fakeEngine) SubjectForRun(c string) string { return "agent.agent-" + c + ".llm" }
 func (f *fakeEngine) DefaultModel() string          { return f.model }
 func (f *fakeEngine) ModelIDs() []string            { return f.models }
-func (f *fakeEngine) RunModel(_ context.Context, corr, intent, model string, images []string, jsonMode bool) (string, error) {
+func (f *fakeEngine) RunModel(ctx context.Context, corr, intent, model string, images []string, jsonMode bool) (string, error) {
 	f.ranIntent = intent
+	f.ranFinal = llm.FinalStream(ctx)
 	f.ranModel = model
 	f.ranImages = images
 	f.ranJSONMode = jsonMode
@@ -46,7 +51,10 @@ func (f *fakeEngine) RunModel(_ context.Context, corr, intent, model string, ima
 	if f.err != nil {
 		return "", f.err
 	}
-	for _, rt := range f.reasoning {
+	for i, rt := range f.reasoning {
+		if f.restart && i > 0 {
+			_, _ = f.b.PublishStreaming(event.Spec{Subject: f.SubjectForRun(corr), Kind: event.KindLLMRestarted, Actor: "agent-" + corr, CorrelationID: corr})
+		}
 		_, _ = f.b.PublishStreaming(event.Spec{
 			Subject:       f.SubjectForRun(corr),
 			Kind:          event.KindLLMReasoning,
@@ -437,6 +445,26 @@ func TestChatCompletionNonStreaming_ReasoningContent(t *testing.T) {
 	}
 	if out.Choices[0].Message.Content != "42" {
 		t.Errorf("content=%q (reasoning must not leak into the answer)", out.Choices[0].Message.Content)
+	}
+}
+
+// A call that starts over after a lost connection sends its reasoning again: the
+// first half must not stay in front of it.
+func TestChatCompletionNonStreaming_ARestartDropsTheHalfReasoning(t *testing.T) {
+	eng := &fakeEngine{model: "m", answer: "42", restart: true, reasoning: []string{"6*7 is", "6*7 = 42."}}
+	s := newAPIServer(t, eng, "secret")
+	for _, stream := range []bool{false, true} {
+		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(fmt.Sprintf(`{"model":"m","stream":%v,"messages":[{"role":"user","content":"6*7?"}]}`, stream)))
+		req.Header.Set("Authorization", "Bearer secret")
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		if !stream && !strings.Contains(rec.Body.String(), `"reasoning_content":"6*7 = 42."`) {
+			t.Errorf("want only the second reasoning, got %s", rec.Body.String())
+		}
+		// Text already sent to a client cannot be taken back.
+		if eng.ranFinal != stream {
+			t.Errorf("stream=%v: the run was told its text is final: %v", stream, eng.ranFinal)
+		}
 	}
 }
 

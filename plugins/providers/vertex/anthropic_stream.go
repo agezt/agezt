@@ -126,6 +126,9 @@ func parseAnthropicSSE(body io.Reader, model string, onChunk func(llm.Chunk) err
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("vertex: anthropic stream read: %w", err)
 	}
+	if st.stopReason == "" {
+		return nil, fmt.Errorf("vertex: %w", retry.ErrCutShort)
+	}
 	return assembleAnthropicResponse(st, model), nil
 }
 

@@ -276,6 +276,34 @@ type Chunk struct {
 	// Concatenating all ReasoningDelta values reconstructs the full reasoning.
 	// Empty for non-reasoning models and for tool/text chunks.
 	ReasoningDelta string
+
+	// Restart voids everything this call has streamed so far: the connection
+	// was lost partway and the answer is being asked for again, from its first
+	// word. Consumers drop what they showed for the call. Providers never set
+	// it; the governor does, and only when the caller did not ask for
+	// WithFinalStream.
+	Restart bool
+}
+
+// ErrNoAnswer marks a call the provider left unanswered: no reply, or a stream
+// that fell silent, for longer than the adapter waits. It never wraps
+// context.DeadlineExceeded, which means the caller's own time ran out — a
+// silent provider is a reason to try another one, an expired run is not.
+var ErrNoAnswer = errors.New("the model did not answer in time")
+
+type finalStreamKey struct{}
+
+// WithFinalStream marks a call whose streamed text cannot be taken back, such
+// as one relayed to an API client as it arrives. A failure after the first text
+// then ends the call instead of restarting it.
+func WithFinalStream(ctx context.Context) context.Context {
+	return context.WithValue(ctx, finalStreamKey{}, true)
+}
+
+// FinalStream reports whether WithFinalStream marked ctx.
+func FinalStream(ctx context.Context) bool {
+	final, _ := ctx.Value(finalStreamKey{}).(bool)
+	return final
 }
 
 // IsEmpty reports whether the chunk carries no signal. Stream
@@ -285,5 +313,6 @@ func (c Chunk) IsEmpty() bool {
 	return c.TextDelta == "" &&
 		c.ToolUseStart == nil &&
 		c.ToolInputJSONDelta == "" &&
-		c.ToolUseStop == ""
+		c.ToolUseStop == "" &&
+		!c.Restart
 }

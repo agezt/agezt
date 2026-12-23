@@ -21,6 +21,7 @@ import (
 
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/netguard"
+	"github.com/agezt/agezt/plugins/providers/internal/httpread"
 	"github.com/agezt/agezt/plugins/providers/internal/provopts"
 	"github.com/agezt/agezt/plugins/providers/internal/retry"
 	"github.com/agezt/agezt/plugins/providers/internal/toolname"
@@ -139,7 +140,7 @@ func (p *Provider) send(ctx context.Context, body []byte, force bool) ([]byte, i
 	// is surfaced as (body, status, nil) to preserve this method's contract —
 	// Complete's reactive 401-refresh branch keys on the status code.
 	first := true
-	raw, _, err := retry.DoHTTP(ctx, p.client(), func() (*http.Request, error) {
+	resp, err := retry.DoHTTPStream(ctx, p.client(), func() (*http.Request, error) {
 		access, accountID, err := p.Token(ctx, force && first)
 		first = false
 		if err != nil {
@@ -166,6 +167,11 @@ func (p *Provider) send(ctx context.Context, body []byte, force bool) ([]byte, i
 			return []byte(h.Body), h.StatusCode, nil
 		}
 		return nil, 0, err
+	}
+	defer resp.Body.Close()
+	raw, err := httpread.All(resp.Body, 16<<20)
+	if err != nil {
+		return nil, 0, fmt.Errorf("openairesponses: stream read: %w", err)
 	}
 	return raw, http.StatusOK, nil
 }

@@ -26,10 +26,9 @@ import (
 // reasoning delta as llm.reasoning so the CLI can render them live; the durable
 // llm.response is the caller's to publish once this returns.
 //
-// A streaming failure is NOT retried through Complete: the StreamingProvider
-// contract guarantees same-response semantics, so an error there is a real
-// upstream problem worth surfacing rather than papering over with a second
-// (billable) call.
+// A streaming failure is NOT retried here: the governor below has already
+// retried and fallen back where that made sense. When it starts an answer over,
+// llm.restarted tells live consumers to drop the half they have shown.
 func callProvider(ctx context.Context, cfg LoopConfig, req llm.CompletionRequest, iter int) (*llm.CompletionResponse, error) {
 	// streamEphemeral publishes one live-only event for this run. Failures are
 	// ignored by design: a dropped live frame must never fail a run whose
@@ -50,6 +49,9 @@ func callProvider(ctx context.Context, cfg LoopConfig, req llm.CompletionRequest
 			// Reasoning delta (M317): a reasoning model's chain of thought is
 			// visible live (agt pulse, the ACP relay) without bloating the
 			// hash-chained journal.
+			if c.Restart {
+				streamEphemeral(event.KindLLMRestarted, "")
+			}
 			if c.ReasoningDelta != "" {
 				streamEphemeral(event.KindLLMReasoning, c.ReasoningDelta)
 			}

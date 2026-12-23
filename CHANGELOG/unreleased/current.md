@@ -4394,6 +4394,16 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **A model that hangs, or a connection that drops, no longer ends the work.** A
+  provider that never answered was taken for the user cancelling, so the run failed
+  without trying again and without using its fallback models. A connection lost
+  halfway through an answer failed the run too, and an answer that broke off cleanly
+  was delivered, half finished, as if it were complete. The next fallback now takes
+  over; with none left, the same model is asked once more. The five-minute limit now
+  counts silence, so an answer that takes longer to write is no longer cut off (two
+  minutes for a ChatGPT sign-in). The console drops the half answer; API clients that
+  stream, which cannot, still get an error once text has been sent.
+
 - **A long history no longer slows the daemon down.** Every run, chat message and
   minute of idling read the whole journal, so they got slower every day. With 300 MB
   of history a run took 6.7 s before its answer and now takes 0.25 s, a chat message

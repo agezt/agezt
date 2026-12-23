@@ -4,8 +4,12 @@ package retry
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"io"
 	"net/http"
 
+	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/platform/netout"
 	"github.com/agezt/agezt/plugins/providers/internal/httpread"
 )
@@ -52,26 +56,46 @@ func DoHTTP(ctx context.Context, client *http.Client, build func() (*http.Reques
 	return out, hdr, nil
 }
 
+// ErrCutShort marks a stream that ended without its end marker or a finish
+// reason. Such an answer used to pass for a complete one, so a task could stop
+// halfway and be reported as done.
+var ErrCutShort = fmt.Errorf("the answer broke off before its end: %w", io.ErrUnexpectedEOF)
+
 // DoHTTPStream retries the stream SETUP only: it returns the first 2xx
 // response with its body still open (the caller consumes the stream and
 // closes it). A non-2xx attempt has its body read (bounded) both to classify
 // transient-vs-terminal and to free the connection. Failures AFTER a 2xx
 // begins are deliberately not retried — a partially delivered stream has
 // already surfaced tokens to the caller and must not be replayed.
+//
+// client.Timeout bounds SILENCE here, not the whole answer: a long answer may
+// stream for longer than one timeout, while a provider that stops sending is
+// given up on after it, with llm.ErrNoAnswer. maxStreamTimeouts timeouts in
+// all is the end even for a stream that only sends keep-alives.
 func DoHTTPStream(ctx context.Context, client *http.Client, build func() (*http.Request, error), maxErrBytes int64) (*http.Response, error) {
 	if client == nil {
 		client = netout.OperatorClient(0)
 	}
+	idle := client.Timeout
+	unbounded := *client
+	unbounded.Timeout = 0
 	var out *http.Response
 	err := Do(ctx, DefaultConfig, func() error {
 		req, err := build()
 		if err != nil {
 			return err
 		}
-		resp, err := client.Do(req)
+		w := watchSilence(req.Context(), idle)
+		resp, err := unbounded.Do(req.WithContext(w.ctx))
 		if err != nil {
+			w.stop()
+			if err = w.explain(err); errors.Is(err, llm.ErrNoAnswer) {
+				return err // it has cost a whole timeout: the governor picks what is next
+			}
 			return &TransientError{Err: err}
 		}
+		w.alive()
+		resp.Body = &watchedBody{ReadCloser: resp.Body, w: w}
 		if resp.StatusCode/100 != 2 {
 			body, _ := httpread.All(resp.Body, maxErrBytes)
 			resp.Body.Close()

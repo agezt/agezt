@@ -15,7 +15,7 @@ import (
 func TestGoogleStreamingParseStreamTextAndReasoning(t *testing.T) {
 	stream := strings.Join([]string{
 		`data: {"candidates":[{"content":{"parts":[{"text":"hello "}]}}]}`,
-		`data: {"candidates":[{"content":{"parts":[{"text":"world"}]}},{"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":4,"candidatesTokenCount":2,"cachedContentTokenCount":1,"thoughtsTokenCount":3}}`,
+		`data: {"candidates":[{"content":{"parts":[{"text":"world"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":4,"candidatesTokenCount":2,"cachedContentTokenCount":1,"thoughtsTokenCount":3}}`,
 	}, "\n")
 
 	var texts int
@@ -43,7 +43,7 @@ func TestGoogleStreamingParseStreamTextAndReasoning(t *testing.T) {
 }
 
 func TestGoogleStreamingParseStreamReasoningPart(t *testing.T) {
-	stream := `data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"reason"}]}}]}`
+	stream := `data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"reason"}]},"finishReason":"STOP"}]}`
 	resp, err := parseStream(strings.NewReader(stream), "gemini", func(c llm.Chunk) error { return nil })
 	if err != nil {
 		t.Fatalf("parseStream: %v", err)
@@ -57,7 +57,7 @@ func TestGoogleStreamingParseStreamReasoningPart(t *testing.T) {
 }
 
 func TestGoogleStreamingParseStreamFunctionCallWhole(t *testing.T) {
-	stream := `data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"lookup","args":{"q":1}}}]}},{"finishReason":"STOP"}]}`
+	stream := `data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"lookup","args":{"q":1}}}]},"finishReason":"STOP"}]}`
 	var starts, deltas, stops int
 	resp, err := parseStream(strings.NewReader(stream), "gemini", func(c llm.Chunk) error {
 		if c.ToolUseStart != nil {

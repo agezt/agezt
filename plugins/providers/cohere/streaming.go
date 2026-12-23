@@ -182,6 +182,9 @@ func parseStream(body io.Reader, model string, onChunk func(llm.Chunk) error) (*
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("cohere: stream read: %w", err)
 	}
+	if st.finishReason == "" {
+		return nil, fmt.Errorf("cohere: %w", retry.ErrCutShort)
+	}
 	return assembleResponse(st), nil
 }
 

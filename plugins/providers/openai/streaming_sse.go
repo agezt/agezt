@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
+	"github.com/agezt/agezt/plugins/providers/internal/retry"
 )
 
 func parseStream(body io.Reader, onChunk func(llm.Chunk) error) (*llm.CompletionResponse, error) {
@@ -44,8 +45,11 @@ func parseStream(body io.Reader, onChunk func(llm.Chunk) error) (*llm.Completion
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("openai: stream read: %w", err)
 	}
-	// EOF without [DONE] — assemble what we have rather than throwing
-	// away already-streamed tokens.
+	// Some compatible servers leave out [DONE]; a finish reason is as good. With
+	// neither, the connection was lost and this is not the whole answer.
+	if st.finishReason == "" {
+		return nil, fmt.Errorf("openai: %w", retry.ErrCutShort)
+	}
 	return assembleResponse(st), nil
 }
 
@@ -81,12 +85,17 @@ func dispatchSSEFrame(data string, st *streamState, onChunk func(llm.Chunk) erro
 			// DeepSeek's spelling of the cache-read count (M887); see oaResponse.
 			PromptCacheHitTokens int `json:"prompt_cache_hit_tokens"`
 		} `json:"usage"`
+		Error json.RawMessage `json:"error"`
 	}
 	if err := json.Unmarshal([]byte(data), &f); err != nil {
 		// Don't fail the whole stream on one unparseable frame —
 		// OpenAI proxies (and some openai-compatible vendors) have
 		// been seen to inject keepalive comments as malformed JSON.
 		return nil
+	}
+	// A gateway that has already answered 200 reports a failure in the stream.
+	if len(f.Error) > 0 && string(f.Error) != "null" {
+		return fmt.Errorf("openai: stream error: %s", f.Error)
 	}
 	if f.Model != "" {
 		st.model = f.Model

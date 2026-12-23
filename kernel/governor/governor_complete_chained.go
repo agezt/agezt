@@ -14,7 +14,7 @@ import (
 	"github.com/agezt/agezt/kernel/event"
 )
 
-func (g *Governor) completeChained(req llm.CompletionRequest, runOne func(llm.CompletionRequest) (*llm.CompletionResponse, error)) (*llm.CompletionResponse, error) {
+func (g *Governor) completeChained(req llm.CompletionRequest, runOne func(req llm.CompletionRequest, lastModel bool) (*llm.CompletionResponse, error)) (*llm.CompletionResponse, error) {
 	// A per-request chain (M787 — a named agent's own fallbacks) WINS over
 	// the task type's configured chain: the more specific identity beats the
 	// broader category. The fallback events stay distinguishable via scope.
@@ -43,7 +43,7 @@ func (g *Governor) completeChained(req llm.CompletionRequest, runOne func(llm.Co
 		if strings.TrimSpace(req.Model) == "" {
 			return nil, &ErrNoModelConfigured{TaskType: req.TaskType}
 		}
-		return runOne(req)
+		return runOne(req, true)
 	}
 	var lastErr error
 	for i, m := range models {
@@ -79,7 +79,7 @@ func (g *Governor) completeChained(req llm.CompletionRequest, runOne func(llm.Co
 		}
 		attempt := req
 		attempt.Model = m
-		resp, err := runOne(attempt)
+		resp, err := runOne(attempt, i == len(models)-1)
 		if err == nil {
 			return resp, nil
 		}
