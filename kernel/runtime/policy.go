@@ -57,7 +57,9 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 	def, _ := agent.PolicyToolDefFromContext(ctx)
 	cap := k.capabilityFor(tc, def)
 	var out edict.Outcome
-	if ceiling, ok := runctx.TrustCeilingFromCtx(ctx); ok {
+	ceiling, capped := runctx.TrustCeilingFromCtx(ctx)
+	capped = capped && ceiling < edict.LevelAllow
+	if capped {
 		out = k.edict.DecideWithCeiling(cap, string(tc.Input), ceiling) // SPEC-16 §4 initiative ceiling
 	} else {
 		out = k.edict.Decide(cap, string(tc.Input))
@@ -128,15 +130,13 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 	// the doors: it reads the context, it publishes the events, and it
 	// submits the approval.
 	// Two more answers to the Ask axis. One is the operator's own "allow for this
-	// run" on an earlier request of this run. The other is the guarded profile's
-	// free set: a standing order's ceiling would otherwise ask at every memory
-	// read. A capability the profile guards still asks under a ceiling, even one
-	// allowed for good: the ceiling was put on that order on purpose.
-	guardedAsk := edict.GuardedAsks(out.Capability)
+	// run" on an earlier request of its tree; it never answers for a capped run.
+	// The other lets a capped run in the guarded profile do what the profile
+	// leaves free, so an order does not stop at every memory read.
 	runID := cmp.Or(runctx.RootFromCtx(ctx), runctx.CorrelationFromCtx(ctx))
 	autoApprove := runctx.AutoApproveCap(ctx, string(out.Capability)) ||
-		k.approvals.RunAllowed(runID, string(out.Capability)) ||
-		(k.edict.Guarded() && out.CeilingOnly && !guardedAsk)
+		(!capped && k.approvals.RunAllowed(runID, string(out.Capability))) ||
+		(k.edict.Guarded() && out.CeilingOnly && edict.PassesCeiling(out.Capability, ceiling))
 	outcome := guards.Evaluate(guards.Input{
 		Allow:                verdict.Allow,
 		AskRequired:          out.RequiresApproval,
@@ -211,10 +211,11 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 		RegretAxes:            regretAxesPayload(regretAxes),
 		ConfirmationPrompt:    confirmationPrompt,
 		// A guard asked about THIS call; keeping that answer would switch the
-		// guard off. Under a ceiling an "always" would change nothing. Outside the
+		// guard off. A capped run is asked every time, so there it would change
+		// nothing. Outside the
 		// guarded profile a kept level is lost on restart unless durable policy is
 		// on, so it is not offered there.
-		Rememberable: k.edict.Guarded() && outcome.Guard == "" && !out.CeilingOnly,
+		Rememberable: k.edict.Guarded() && outcome.Guard == "" && !capped,
 		RunID:        runID,
 	})
 	switch res.Decision {

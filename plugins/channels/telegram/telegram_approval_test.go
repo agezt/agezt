@@ -242,6 +242,12 @@ func TestSettledRequestLosesItsButtons(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.CloseApproval(context.Background(), "appr-1", "Denied (operator)")
+	// No link preview: Telegram would open a link in the text before anyone agreed.
+	for _, m := range append(bot.find("sendMessage", ""), bot.find("editMessageText", "")...) {
+		if raw, _ := json.Marshal(m["link_preview_options"]); string(raw) != `{"is_disabled":true}` {
+			t.Errorf("preview not switched off: %v", m)
+		}
+	}
 	edits := bot.find("editMessageText", "Denied (operator)")
 	if len(edits) != 1 || !strings.Contains(edits[0]["text"].(string), "echo hi") {
 		t.Fatalf("edits = %+v", edits)
@@ -266,6 +272,12 @@ func TestPromptShowsWhatWillRun(t *testing.T) {
 	}
 	if raw, _ := json.Marshal(promptButtons(p, true)); strings.Contains(string(raw), "For this task") {
 		t.Error("a request without a run cannot be kept for one")
+	}
+
+	hidden := shellPrompt
+	hidden.InputHidden = true
+	if text, readable := promptText(hidden); readable || !strings.Contains(text, "hidden") {
+		t.Errorf("an input with a hidden part must not be grantable here: %q", text)
 	}
 
 	// Too long to judge here: the only button is Deny, and a forged press on

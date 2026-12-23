@@ -34,6 +34,29 @@ func GuardedLevels() map[Capability]TrustLevel {
 // GuardedAsks reports whether the guarded profile asks before c.
 func GuardedAsks(c Capability) bool { return slices.Contains(guardedAsk, c) }
 
+// quietUnderAsk is what a run may still do without a question when its order says
+// "ask about everything" (a ceiling of L1): look things up, use its own memory,
+// and reach the operator.
+var quietUnderAsk = []Capability{
+	CapFileRead, CapFileList, CapHTTPGet, CapWebSearch, CapResearch, CapBrowserRead,
+	CapHomeAssistantRead, CapProviderCall, CapMemory, CapWorld,
+	CapRunsRead, CapIntrospect, CapConfigRead, CapNotify,
+}
+
+// PassesCeiling reports whether, in the guarded profile, a run capped at
+// ceiling may use c without asking, given that c itself is set to allow. A
+// capability the profile guards never passes: the ceiling was put on that run on
+// purpose, so it holds even for something allowed for good.
+func PassesCeiling(c Capability, ceiling TrustLevel) bool {
+	switch {
+	case ceiling <= LevelDeny || GuardedAsks(c) || !KnownCapability(string(c)):
+		return false
+	case ceiling == LevelAsk:
+		return slices.Contains(quietUnderAsk, c)
+	}
+	return true
+}
+
 // profileGuarded tags the policy changes made while the guarded profile ran.
 const profileGuarded = "guarded"
 

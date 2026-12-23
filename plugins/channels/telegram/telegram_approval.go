@@ -23,6 +23,10 @@ import (
 // be judged on a phone, so it can only be denied here.
 const promptMaxInput = 12000
 
+// noPreview keeps Telegram from fetching a link in the text. Otherwise asking
+// about a request to some address would already send one there.
+var noPreview = map[string]any{"is_disabled": true}
+
 // Callback verbs. Telegram allows 64 bytes of callback data; "ap|x|" plus an
 // approval id is about 36.
 const (
@@ -85,7 +89,7 @@ func (c *Channel) PromptApproval(ctx context.Context, p channel.ApprovalPrompt) 
 		var sent sentPrompt
 		var err error
 		for i, chunk := range chunks {
-			fields := map[string]any{"chat_id": chatID, "text": chunk}
+			fields := map[string]any{"chat_id": chatID, "text": chunk, "link_preview_options": noPreview}
 			if i == len(chunks)-1 {
 				fields["reply_markup"] = promptButtons(p, readable)
 			}
@@ -130,7 +134,8 @@ func (c *Channel) finishMessage(ctx context.Context, chatID string, messageID in
 	}
 	_, _ = c.callMessage(ctx, "editMessageText", map[string]any{
 		"chat_id": chatID, "message_id": messageID, "text": text + "\n\n" + outcome,
-		"reply_markup": keyboard(),
+		"link_preview_options": noPreview,
+		"reply_markup":         keyboard(),
 	})
 }
 
@@ -249,10 +254,13 @@ func promptText(p channel.ApprovalPrompt) (text string, readable bool) {
 		fmt.Fprintf(&b, "Why it asks: %s\n", visible(clip(p.Reason, 400)))
 	}
 	input := visible(p.Input)
-	readable = utf8.RuneCountInString(input) <= promptMaxInput
-	if readable {
+	switch {
+	case p.InputHidden:
+		fmt.Fprintf(&b, "\n%s\n\nPart of this input is hidden because it looks like a secret. Read and approve it in the console, or deny it now.\n", clip(input, 1500))
+	case utf8.RuneCountInString(input) <= promptMaxInput:
+		readable = true
 		fmt.Fprintf(&b, "\n%s\n", input)
-	} else {
+	default:
 		fmt.Fprintf(&b, "\n%s…\n\nThis input is too long to show here. Read and approve it in the console, or deny it now.\n", clip(input, 1500))
 	}
 	if p.ExpiresUnix > 0 {

@@ -11,6 +11,7 @@ import (
 
 	appapprovals "github.com/agezt/agezt/kernel/app/approvals"
 	appedict "github.com/agezt/agezt/kernel/app/edict"
+	"github.com/agezt/agezt/kernel/approval"
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/channel"
 	"github.com/agezt/agezt/kernel/event"
@@ -21,6 +22,7 @@ import (
 // and the answers back.
 type approvalRelay struct {
 	live     *appapprovals.Live
+	pending  func(id string) (approval.Request, bool)
 	channels map[string]channel.ApprovalChannel
 	stderr   io.Writer
 }
@@ -29,6 +31,7 @@ func newApprovalRelay(k *kernelruntime.Kernel, stderr io.Writer) *approvalRelay 
 	allow := appedict.NewWrites(k.Edict(), func(s event.Spec) { _, _ = k.Bus().Publish(s) }).Allow
 	return &approvalRelay{
 		live:     appapprovals.NewLive(k.Approvals()).WithAllow(allow),
+		pending:  k.Approvals().Get,
 		channels: map[string]channel.ApprovalChannel{},
 		stderr:   stderr,
 	}
@@ -102,8 +105,16 @@ func (r *approvalRelay) deliver(ctx context.Context, key string, ch channel.Appr
 		ch.CloseApproval(ctx, p.ID, approvalOutcome(p.Decision, p.ResolvedBy))
 		return
 	}
+	// The approver must see what will run. A redactor can swallow more than the
+	// secret (a command appended to something key-shaped), so a request whose
+	// text was changed is shown, but can only be granted where it shows in full.
+	raw, waiting := r.pending(p.ID)
+	if !waiting {
+		return // settled before it could be shown
+	}
 	err := ch.PromptApproval(ctx, channel.ApprovalPrompt{
-		ID: p.ID, Capability: p.Capability, Tool: p.Tool, Reason: p.Reason, Input: p.Input,
+		InputHidden: raw.Input != p.Input,
+		ID:          p.ID, Capability: p.Capability, Tool: p.Tool, Reason: p.Reason, Input: p.Input,
 		Actor: ev.Actor, RunID: p.RunID, Rememberable: p.Rememberable, ExpiresUnix: p.TimeoutUnix,
 	})
 	if err != nil && !errors.Is(err, channel.ErrNoApprover) && ctx.Err() == nil {
