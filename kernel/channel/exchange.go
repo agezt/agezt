@@ -6,7 +6,7 @@ import "context"
 
 type exchangeKey struct{}
 
-type exchange struct{ chatID, corr string }
+type exchange struct{ chatID, threadID, corr string }
 
 // WithExchange marks ctx as answering msg under corr. A channel whose Send does
 // not know whether it carries a reply or a notice reads it back with
@@ -14,7 +14,7 @@ type exchange struct{ chatID, corr string }
 // Without that the agent forgets its own answers: ConversationHistory pairs a
 // reply with its question by correlation and chat.
 func WithExchange(ctx context.Context, msg UnifiedMessage, corr string) context.Context {
-	return context.WithValue(ctx, exchangeKey{}, exchange{msg.ChannelID, corr})
+	return context.WithValue(ctx, exchangeKey{}, exchange{msg.ChannelID, msg.ThreadID, corr})
 }
 
 // ExchangeOf is the chat and the correlation to journal a delivered message
@@ -25,4 +25,10 @@ func ExchangeOf(ctx context.Context, chatID string) (chat, corr string) {
 		return e.chatID, e.corr
 	}
 	return chatID, ""
+}
+
+// ExchangeThread is the thread of the message being answered, "" for none.
+func ExchangeThread(ctx context.Context) string {
+	e, _ := ctx.Value(exchangeKey{}).(exchange)
+	return e.threadID
 }

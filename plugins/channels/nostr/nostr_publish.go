@@ -71,6 +71,10 @@ func (c *Channel) signAndBroadcast(ev nostrEvent, journalText, corr string) erro
 			chat = t[1] // written to someone: the chat is that person
 		}
 	}
-	c.emitOutbound(channel.Outbound{ChannelID: chat, Text: journalText, Priority: channel.PriorityNotify}, corr)
+	thread := ""
+	if ev.Kind == 4 {
+		thread = dmThread
+	}
+	c.emitOutbound(channel.Outbound{ChannelID: chat, ThreadID: thread, Text: journalText, Priority: channel.PriorityNotify}, corr)
 	return nil
 }

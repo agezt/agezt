@@ -95,3 +95,36 @@ func TestASlowAnswerArrivesAndIsRemembered(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+// The same person in private and in a group: two conversations, and a late
+// answer to the group goes to the group.
+func TestPrivateWordsStayOutOfAGroup(t *testing.T) {
+	var last string
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		last = r.URL.Path + " " + string(b)
+	}))
+	defer api.Close()
+	j, err := journal.Open(t.TempDir(), journal.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := bus.New(j)
+	defer func() { b.Close(); j.Close() }()
+	c := New(Config{Secret: doorSecret, AccessToken: "tok", APIBase: api.URL, Bus: b, Allowlist: channel.NewAllowlist([]string{"U1"}),
+		Handler: func(_ context.Context, m channel.UnifiedMessage, _ string) (channel.Reply, error) {
+			return channel.Reply{Text: "re " + m.Text}, nil
+		}})
+	c.dispatch(context.Background(), inbound{userID: "U1", text: "my secret", id: "1"})
+	c.dispatch(context.Background(), inbound{userID: "U1", group: "G1", text: "hello all", id: "2"})
+	if !strings.Contains(last, "/push") || !strings.Contains(last, `"to":"G1"`) {
+		t.Errorf("the group's answer went out as %q", last)
+	}
+	group := channel.ConversationHistory(j, "line", "U1", "G1", "U1", 10)
+	if strings.Contains(group, "secret") || !strings.Contains(group, "assistant: re hello all") {
+		t.Errorf("group history:\n%s", group)
+	}
+	if h := channel.ConversationHistory(j, "line", "U1", "", "U1", 10); !strings.Contains(h, "assistant: re my secret") || strings.Contains(h, "hello all") {
+		t.Errorf("private history:\n%s", h)
+	}
+}

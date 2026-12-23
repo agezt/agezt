@@ -94,3 +94,19 @@ func TestDispatcher_AFloodIsRefusedAndAPanicContained(t *testing.T) {
 	}
 	<-done
 }
+
+func TestDispatcher_ManyChatsAtOnceAreCapped(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
+	var d Dispatcher
+	wait := d.Start(ctx)
+	defer wait()
+	defer stop()
+	for i := range maxBusyChats {
+		if !d.Do(ctx, nil, "x", string(rune('A'+i)), func(ctx context.Context) { <-ctx.Done() }) {
+			t.Fatal("refused below the limit")
+		}
+	}
+	if d.Do(ctx, nil, "x", "one more", func(context.Context) {}) {
+		t.Error("took more chats than the limit")
+	}
+}

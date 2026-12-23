@@ -121,12 +121,12 @@ func TestDispatchDMDecryptsAndReplies(t *testing.T) {
 	sender, _ := btcec.NewPrivateKey()
 	senderHex := hex.EncodeToString(schnorr.SerializePubKey(sender.PubKey()))
 
-	var seen string
+	var seen, thread string
 	c, err := New(Config{
 		PrivKeyHex: hex.EncodeToString(self.Serialize()),
 		Allowlist:  channel.NewAllowlist([]string{senderHex}),
 		Handler: func(_ context.Context, msg channel.UnifiedMessage, _ string) (channel.Reply, error) {
-			seen = msg.Text
+			seen, thread = msg.Text, msg.ThreadID
 			return channel.Reply{}, nil // empty → no publish (no relay in test)
 		},
 	})
@@ -153,5 +153,8 @@ func TestDispatchDMDecryptsAndReplies(t *testing.T) {
 	c.handleFrame(context.Background(), frame)
 	if seen != "private question" {
 		t.Fatalf("handler should see decrypted DM, got %q", seen)
+	}
+	if thread == "" {
+		t.Error("a DM shares its conversation with public mentions")
 	}
 }

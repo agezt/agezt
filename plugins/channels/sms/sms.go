@@ -217,7 +217,7 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	// there is a number to send it from.
 	var claimed atomic.Bool // by whoever is first: the answer, or giving up on it
 	ready := make(chan string, 1)
-	c.work.Do(r.Context(), c.bus, "sms", from, func(ctx context.Context) {
+	taken := c.work.Do(r.Context(), c.bus, "sms", from, func(ctx context.Context) {
 		defer close(ready)
 		reply, corr := c.answer(ctx, msg)
 		if reply == "" {
@@ -236,6 +236,10 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	})
+	if !taken {
+		writeTwiML(w, "")
+		return
+	}
 	var giveUp <-chan time.Time
 	if c.from != "" && c.sid != "" {
 		t := time.NewTimer(c.patience)
@@ -245,6 +249,9 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	select {
 	case reply := <-ready:
 		writeTwiML(w, reply)
+	case <-r.Context().Done():
+		// Twilio, or this server, has gone; the answer can only go out on its own.
+		claimed.Store(true)
 	case <-giveUp:
 		reply := ""
 		if !claimed.CompareAndSwap(false, true) {

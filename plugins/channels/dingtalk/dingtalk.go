@@ -123,6 +123,9 @@ type inbound struct {
 	text     string
 	id       string // msgId for dedup
 	replyURL string // sessionWebhook to reply to
+	// conversation is the chat it was written in: what a person says privately
+	// must not become context for a reply in a group.
+	conversation string
 }
 
 func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
@@ -170,6 +173,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	msg := channel.UnifiedMessage{
 		ChannelKind:  "dingtalk",
 		ChannelID:    m.sender,
+		ThreadID:     m.conversation,
 		Sender:       m.sender,
 		Text:         m.text,
 		PlatformTSMS: time.Now().UnixMilli(),
@@ -223,7 +227,7 @@ func (c *Channel) sendTo(ctx context.Context, url, chatID, text string) error {
 		_, _ = c.cfg.Bus.Publish(event.Spec{
 			Subject: "channel.outbound.dingtalk", Kind: event.KindChannelOutbound, Actor: "channel-dingtalk",
 			CorrelationID: corr,
-			Payload:       map[string]any{"channel_kind": "dingtalk", "channel_id": chat, "text": text},
+			Payload:       map[string]any{"channel_kind": "dingtalk", "channel_id": chat, "thread_id": channel.ExchangeThread(ctx), "text": text},
 		})
 	}
 	return nil

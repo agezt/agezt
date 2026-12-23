@@ -10,6 +10,10 @@ import (
 // chatQueueLen is how many messages one person may have waiting in one chat.
 const chatQueueLen = 32
 
+// maxBusyChats is how many chats one channel works for at the same time. A room
+// is allowed as a whole, so many people, or one with many names, can write.
+const maxBusyChats = 64
+
 // Dispatcher runs the messages of a channel apart from whatever received them:
 // a poll loop that must go on reading, or an HTTP request that must be answered
 // at once. A platform waits only seconds for its webhook to answer; a run tied
@@ -66,6 +70,13 @@ func (d *Dispatcher) Do(ctx context.Context, p Publisher, channelName, key strin
 			journalChannelError(p, channelName, "too many messages are waiting in one chat; one was not taken")
 		}
 		return !full
+	}
+	if len(d.queues) >= maxBusyChats {
+		d.mu.Unlock()
+		if p != nil {
+			journalChannelError(p, channelName, "too many chats are being answered at once; a message was not taken")
+		}
+		return false
 	}
 	if d.queues == nil {
 		d.queues = map[string][]func(){}

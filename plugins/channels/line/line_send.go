@@ -44,7 +44,7 @@ func (c *Channel) emitOutbound(ctx context.Context, target, text string) {
 		_, _ = c.cfg.Bus.Publish(event.Spec{
 			Subject: "channel.outbound.line", Kind: event.KindChannelOutbound, Actor: "channel-line",
 			CorrelationID: corr,
-			Payload:       map[string]any{"channel_kind": "line", "channel_id": chat, "text": text},
+			Payload:       map[string]any{"channel_kind": "line", "channel_id": chat, "thread_id": channel.ExchangeThread(ctx), "text": text},
 		})
 	}
 }

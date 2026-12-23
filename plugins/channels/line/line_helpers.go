@@ -11,6 +11,7 @@ package line
 // Public API unchanged.
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -34,7 +35,7 @@ func (c *Channel) emitInbound(msg channel.UnifiedMessage, corr string, allowed b
 		Actor:         "channel-line",
 		CorrelationID: corr,
 		Payload: map[string]any{
-			"channel_kind": "line", "channel_id": msg.ChannelID,
+			"channel_kind": "line", "channel_id": msg.ChannelID, "thread_id": msg.ThreadID,
 			"sender": msg.Sender, "text": msg.Text, "allowed": allowed,
 		},
 	})
@@ -136,6 +137,7 @@ type lineWebhook struct {
 		Source     struct {
 			UserID  string `json:"userId"`
 			GroupID string `json:"groupId"`
+			RoomID  string `json:"roomId"`
 		} `json:"source"`
 		Message struct {
 			Type string `json:"type"`
@@ -160,7 +162,8 @@ func parseWebhook(w lineWebhook) []inbound {
 		if from == "" {
 			from = e.Source.GroupID
 		}
-		in := inbound{userID: from, replyToken: e.ReplyToken, id: e.Message.ID}
+		group := cmp.Or(e.Source.GroupID, e.Source.RoomID)
+		in := inbound{userID: from, group: group, replyToken: e.ReplyToken, id: e.Message.ID}
 		switch e.Message.Type {
 		case "text":
 			in.text = e.Message.Text

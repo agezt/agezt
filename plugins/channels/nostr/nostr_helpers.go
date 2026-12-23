@@ -78,13 +78,17 @@ func (c *Channel) emitInbound(msg channel.UnifiedMessage, corr string, allowed b
 		CorrelationID: corr,
 		Payload: map[string]any{
 			"channel_kind": msg.ChannelKind,
-			"channel_id":   msg.ChannelID,
-			"sender":       msg.Sender,
-			"text":         msg.Text,
-			"allowed":      allowed,
+			"channel_id":   msg.ChannelID, "thread_id": msg.ThreadID,
+			"sender":  msg.Sender,
+			"text":    msg.Text,
+			"allowed": allowed,
 		},
 	})
 }
+
+// dmThread is the conversation of the encrypted messages with a person, apart
+// from what is said to them in public.
+const dmThread = "dm"
 
 func (c *Channel) emitOutbound(out channel.Outbound, corr string) {
 	if c.bus == nil {
@@ -98,6 +102,7 @@ func (c *Channel) emitOutbound(out channel.Outbound, corr string) {
 		Payload: map[string]any{
 			"channel_kind": "nostr",
 			"channel_id":   out.ChannelID,
+			"thread_id":    out.ThreadID,
 			"text":         out.Text,
 			"priority":     string(out.Priority),
 		},

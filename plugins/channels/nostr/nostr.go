@@ -247,6 +247,10 @@ func (c *Channel) dispatch(ctx context.Context, ev nostrEvent) {
 		Text:         text,
 		PlatformTSMS: time.Now().UnixMilli(),
 	}
+	if isDM {
+		// What was said in private must not become context for a public reply.
+		msg.ThreadID = dmThread
+	}
 	corr := "chan-" + ulid.New()
 	allowed := c.allow.Allows(ev.Pubkey)
 	c.emitInbound(msg, corr, allowed)

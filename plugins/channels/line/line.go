@@ -12,6 +12,7 @@
 package line
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"net/http"
@@ -134,6 +135,7 @@ func (c *Channel) Handler() http.Handler {
 // inbound is one normalized inbound LINE message.
 type inbound struct {
 	userID     string
+	group      string // the group or room it was written in, "" for a private chat
 	replyToken string
 	text       string
 	id         string
@@ -182,6 +184,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	msg := channel.UnifiedMessage{
 		ChannelKind:  "line",
 		ChannelID:    m.userID,
+		ThreadID:     m.group, // private words are no context for a group
 		Sender:       m.userID,
 		Text:         m.text,
 		PlatformTSMS: time.Now().UnixMilli(),
@@ -218,7 +221,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 		c.emitOutbound(ctx, m.userID, reply)
 		return
 	}
-	_ = c.Send(ctx, channel.Outbound{ChannelID: m.userID, Text: reply, Priority: channel.PriorityNotify})
+	_ = c.Send(ctx, channel.Outbound{ChannelID: cmp.Or(m.group, m.userID), Text: reply, Priority: channel.PriorityNotify})
 }
 
 // Send pushes out.Text to out.ChannelID (a LINE userId/groupId) via the push API.
