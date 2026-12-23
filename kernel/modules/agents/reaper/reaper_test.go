@@ -12,6 +12,7 @@ package reaper
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -640,11 +641,14 @@ func TestReaperScan_JudgesTheFleetTheHostGave(t *testing.T) {
 				{Slug: "dormant", Name: "Dormant", Enabled: true, CreatedMS: 1000},
 			}
 		},
-		Journal: func(fn func(*event.Event) error) error {
+		Journal: func(fn func(*event.Event) error, kinds ...event.Kind) error {
 			for _, e := range []*event.Event{
 				{Kind: event.KindTaskReceived, CorrelationID: "c-stale", TSUnixMS: 2000, Payload: []byte(`{"agent":"stale"}`)},
 				{Kind: event.KindTaskReceived, CorrelationID: "c-awake", TSUnixMS: 5000, Payload: []byte(`{"agent":"awake"}`)},
 			} {
+				if !slices.Contains(kinds, e.Kind) {
+					continue
+				}
 				if err := fn(e); err != nil {
 					return err
 				}

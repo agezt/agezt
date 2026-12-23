@@ -40,7 +40,8 @@ type Bus interface {
 // Journal is the narrow read port over the event log the failure analysis
 // scans.
 type Journal interface {
-	Range(fn func(*event.Event) error) error
+	// RangeRun reads one run's events, newest first, until fn returns false.
+	RangeRun(corr string, fn func(*event.Event) bool) error
 }
 
 // Selection is the prompt module's manifest publisher: the module knows what
@@ -114,15 +115,15 @@ func (p *Publisher) ContextFailureAnalysis(corr, actor string, runErr error) {
 		return
 	}
 	var latest *contextselect.Manifest
-	_ = p.journal.Range(func(e *event.Event) error {
-		if e.CorrelationID != corr || e.Kind != event.KindContextSelection {
-			return nil
+	_ = p.journal.RangeRun(corr, func(e *event.Event) bool {
+		if e.Kind != event.KindContextSelection {
+			return true
 		}
 		var m contextselect.Manifest
 		if json.Unmarshal(e.Payload, &m) == nil && m.Phase != "failure_analysis" {
 			latest = &m
 		}
-		return nil
+		return latest == nil
 	})
 	if latest == nil || len(latest.Rejected) == 0 {
 		return

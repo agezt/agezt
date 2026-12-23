@@ -11,6 +11,7 @@ package journal
 
 import (
 	"encoding/json"
+	"slices"
 
 	"github.com/agezt/agezt/kernel/event"
 )
@@ -35,9 +36,9 @@ func (j *Journal) FoldTools(corr string) (int, []string) {
 		count int
 		names []string
 	)
-	_ = j.Range(func(e *event.Event) error {
-		if e.CorrelationID != corr || e.Kind != event.KindToolResult {
-			return nil
+	_ = j.RangeRun(corr, func(e *event.Event) bool {
+		if e.Kind != event.KindToolResult {
+			return true
 		}
 		count++
 		var p struct {
@@ -46,7 +47,8 @@ func (j *Journal) FoldTools(corr string) (int, []string) {
 		if json.Unmarshal(e.Payload, &p) == nil && p.Tool != "" {
 			names = append(names, p.Tool)
 		}
-		return nil
+		return true
 	})
+	slices.Reverse(names) // read newest first
 	return count, names
 }

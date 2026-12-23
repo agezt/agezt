@@ -12,6 +12,7 @@ package publish_test
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/agezt/agezt/kernel/contextselect"
@@ -36,11 +37,11 @@ type stubJournal struct {
 	events []*event.Event
 }
 
-// Range walks the replayed events.
-func (j *stubJournal) Range(fn func(*event.Event) error) error {
-	for _, e := range j.events {
-		if err := fn(e); err != nil {
-			return err
+// RangeRun walks the replayed events of one run, newest first.
+func (j *stubJournal) RangeRun(corr string, fn func(*event.Event) bool) error {
+	for _, e := range slices.Backward(j.events) {
+		if e.CorrelationID == corr && !fn(e) {
+			return nil
 		}
 	}
 	return nil

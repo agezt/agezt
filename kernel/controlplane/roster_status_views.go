@@ -30,7 +30,7 @@ func (s *Server) collectRosterStatusSnapshot(profiles []agentapi.Profile, reaper
 // collection needs. The application owns what a row means; the host only
 // supplies the rows.
 func (s *Server) statusRunRows() ([]approster.RunRow, error) {
-	rows, err := appruns.Collect(s.journalPorts().Events.Range)
+	rows, err := appruns.CollectFrom(s.journalPorts().Events)
 	if err != nil {
 		return nil, err
 	}

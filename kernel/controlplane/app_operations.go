@@ -181,12 +181,7 @@ var runOperations = func() []app.Operation {
 		conn, _ := ctx.Value(appConnKey{}).(net.Conn)
 		ports := scope.RunPorts
 		ports.Run = func(corr string) (appruns.Run, bool, error) {
-			rows, err := s.runFold(scope)
-			if err != nil {
-				return appruns.Run{}, false, err
-			}
-			row, ok := rows[corr]
-			return row, ok, nil
+			return appruns.CollectOne(scope.JournalPorts.Events, corr)
 		}
 		ports.CancelOnDisconnect = s.cancelOnDisconnect
 		ports.Disconnect = func() <-chan struct{} { return disconnectSignal(conn) }

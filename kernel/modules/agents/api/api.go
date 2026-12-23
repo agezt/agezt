@@ -95,9 +95,9 @@ type Binding struct {
 // the module skips that finding (a fleet with no artifact index has no stale
 // artifacts to report).
 type ReaperPorts struct {
-	// Journal walks the durable journal once. The scan reads the task,
-	// retry, provider-fallback and doctor events it needs from it.
-	Journal func(func(*event.Event) error) error
+	// Journal walks the events of some kinds in the durable journal once. The
+	// scan runs on every beat, so it names the kinds it needs.
+	Journal func(fn func(*event.Event) error, kinds ...event.Kind) error
 	// Profiles lists the fleet the scan judges.
 	//
 	// The row is the CONTRACT's (agentapi.Profile): the reaper names the

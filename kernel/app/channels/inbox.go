@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 	"sort"
 	"strconv"
 	"strings"
@@ -109,7 +110,7 @@ func (s *Inbox) List(_ context.Context, in InboxInput) (InboxOutput, error) {
 		}
 	}
 
-	err := s.journal.Range(func(e *event.Event) error {
+	err := journal.RangeKinds(s.journal, func(e *event.Event) error {
 		switch e.Kind {
 		case event.KindChannelInbound:
 			add(e, "in")
@@ -117,7 +118,7 @@ func (s *Inbox) List(_ context.Context, in InboxInput) (InboxOutput, error) {
 			add(e, "out")
 		}
 		return nil
-	})
+	}, event.KindChannelInbound, event.KindChannelOutbound)
 	if err != nil {
 		return InboxOutput{}, err
 	}

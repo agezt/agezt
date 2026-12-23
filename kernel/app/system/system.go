@@ -76,10 +76,7 @@ func (s *Service) fallbackCounts() fallbackCounts {
 	if events == nil {
 		return fc
 	}
-	_ = events.Range(func(e *event.Event) error {
-		if e.Kind != event.KindProviderFallback {
-			return nil
-		}
+	_ = events.RangeKinds(func(e *event.Event) error {
 		var p struct {
 			Reason string `json:"reason"`
 			Scope  string `json:"scope"`
@@ -106,7 +103,7 @@ func (s *Service) fallbackCounts() fallbackCounts {
 			}
 		}
 		return nil
-	})
+	}, event.KindProviderFallback)
 	return fc
 }
 

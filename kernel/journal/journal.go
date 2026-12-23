@@ -133,6 +133,11 @@ func (j *Journal) Append(spec event.Spec) (*event.Event, error) {
 // stops at the first non-nil error returned by fn (returned to the caller)
 // or at the first parse error in a segment. Use Verify for chain integrity.
 func (j *Journal) Range(fn func(*event.Event) error) error {
+	return j.rangeLines(nil, fn)
+}
+
+// rangeLines is Range over the lines want accepts (nil accepts all).
+func (j *Journal) rangeLines(want func(line []byte) bool, fn func(*event.Event) error) error {
 	segs, err := listSegments(j.dir)
 	if err != nil {
 		return err
@@ -143,6 +148,9 @@ func (j *Journal) Range(fn func(*event.Event) error) error {
 			return fmt.Errorf("journal: open %s: %w", s.path, err)
 		}
 		err = rangeCompleteLines(s.path, f, func(line []byte) error {
+			if want != nil && !want(line) {
+				return nil
+			}
 			ev, err := event.Decode(line)
 			if err != nil {
 				return fmt.Errorf("journal: decode in %s: %w", s.path, err)
@@ -160,9 +168,8 @@ func (j *Journal) Range(fn func(*event.Event) error) error {
 	return nil
 }
 
-// Tail returns the last n events in seq order, reading from the newest segment
-// backwards and stopping as soon as it has enough — so `journal tail` (and any
-// "recent events" view) costs O(events read) ≈ the last segment, not O(total).
+// Tail returns the last n events in seq order. It reads backwards and stops as
+// soon as it has enough, so it costs the same however long the history is.
 // For n <= 0 it returns nil. Fewer than n total events returns them all.
 //
 // Concurrency matches Range: no lock is held, so a Tail runs alongside Append

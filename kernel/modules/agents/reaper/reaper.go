@@ -82,7 +82,7 @@ func (s *Scanner) Scan(agentIdleCutoffMs, artifactStaleCutoffMs int64) api.Reape
 				}
 			}
 			return nil
-		})
+		}, event.KindTaskReceived, event.KindTaskCompleted, event.KindTaskFailed)
 	}
 
 	var dead []api.ReaperAgent

@@ -14,54 +14,22 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 func (j *Journal) Tail(n int) ([]*event.Event, error) {
 	if n <= 0 {
 		return nil, nil
 	}
-	segs, err := listSegments(j.dir)
-	if err != nil {
-		return nil, err
-	}
-	// Read segments newest→oldest, prepending each so the result stays in seq
-	// order, until we've gathered at least n events (or run out of segments).
-	var collected []*event.Event
-	for i := len(segs) - 1; i >= 0; i-- {
-		evs, err := readSegment(segs[i])
-		if err != nil {
-			return nil, err
-		}
-		collected = append(evs, collected...)
-		if len(collected) >= n {
-			break
-		}
-	}
-	if len(collected) > n {
-		collected = collected[len(collected)-n:]
-	}
-	return collected, nil
-}
-
-// readSegment scans one segment file fully into a slice of events, in order.
-func readSegment(s segment) ([]*event.Event, error) {
-	f, err := os.Open(s.path)
-	if err != nil {
-		return nil, fmt.Errorf("journal: open %s: %w", s.path, err)
-	}
-	defer f.Close()
 	var out []*event.Event
-	err = rangeCompleteLines(s.path, f, func(line []byte) error {
-		ev, err := event.Decode(line)
-		if err != nil {
-			return fmt.Errorf("journal: decode in %s: %w", s.path, err)
-		}
-		out = append(out, ev)
-		return nil
+	err := j.RangeBack("", 0, func(e *event.Event) bool {
+		out = append(out, e)
+		return len(out) < n
 	})
 	if err != nil {
 		return nil, err
 	}
+	slices.Reverse(out)
 	return out, nil
 }
 

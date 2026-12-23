@@ -73,7 +73,7 @@ func (s *Scanner) routingPressureAgents(profiles []roster.Profile, cutoffMS int6
 				}
 			}
 			return nil
-		})
+		}, event.KindProviderFallback)
 	}
 	var out []api.RoutingPressureAgent
 	for slug, count := range counts {
@@ -181,7 +181,7 @@ func (s *Scanner) retryPressureAgents(profiles []roster.Profile, cutoffMS int64)
 				lastBySlug[slug] = cur
 			}
 			return nil
-		})
+		}, event.KindAgentRetry)
 	}
 	var out []api.RetryPressureAgent
 	for slug, count := range counts {

@@ -128,12 +128,12 @@ func (k *Kernel) ReaperPorts() api.ReaperPorts {
 }
 
 // reaperJournalRange walks the durable journal once for the reaper.
-func (k *Kernel) reaperJournalRange(fn func(*event.Event) error) error {
+func (k *Kernel) reaperJournalRange(fn func(*event.Event) error, kinds ...event.Kind) error {
 	j := k.Journal()
 	if j == nil {
 		return nil
 	}
-	return j.Range(fn)
+	return j.RangeKinds(fn, kinds...)
 }
 
 // currentTaskModelChain is the governor's live model chain for a task type:
