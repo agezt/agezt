@@ -65,9 +65,8 @@ func newGuardedHarness(t *testing.T, runs int) *guardedHarness {
 			"shell":  namedProbe{"shell", &h.shells},
 			"memory": namedProbe{"memory", &h.memories},
 		},
-		Edict:         edict.New(edict.Options{AskPolicy: edict.AskPrompt, Levels: edict.GuardedLevels()}),
-		GuardedPolicy: true,
-		Approvals:     h.reg,
+		Edict:     edict.New(edict.Options{AskPolicy: edict.AskPrompt, Guarded: true}),
+		Approvals: h.reg,
 	})
 	if err != nil {
 		t.Fatalf("Open: %v", err)
@@ -133,15 +132,14 @@ func TestGuardedProfileAllowForThisRunEndsWithTheRun(t *testing.T) {
 	}
 }
 
-func TestGuardedProfileAlwaysAllowIsJournaledAndCoversCeilings(t *testing.T) {
+func TestGuardedProfileAlwaysAllowIsJournaled(t *testing.T) {
 	h := newGuardedHarness(t, 2)
 	done := h.start(context.Background())
 	h.answer(t, "always")
 	finish(t, done)
 
-	// A standing order's ceiling does not ask again, neither about shell nor
-	// about the memory call that was always free.
-	finish(t, h.start(runctx.WithTrustCeiling(context.Background(), edict.LevelAskFirst)))
+	// The next run is not asked about shell again.
+	finish(t, h.start(context.Background()))
 	if h.shells != 4 || h.memories != 2 {
 		t.Errorf("shell ran %d times, memory %d; want 4 and 2", h.shells, h.memories)
 	}
@@ -160,8 +158,8 @@ func TestGuardedProfileAlwaysAllowIsJournaledAndCoversCeilings(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	rebooted := edict.New(edict.Options{AskPolicy: edict.AskPrompt, Levels: edict.GuardedLevels()})
-	rebooted.ApplyOverlay(edict.ProjectPolicyChanges(changes))
+	rebooted := edict.New(edict.Options{AskPolicy: edict.AskPrompt, Guarded: true})
+	rebooted.ApplyOverlay(edict.ProjectPolicyChanges(edict.GuardedChanges(changes)))
 	if out := rebooted.Decide(edict.CapShell, `{}`); out.Decision != edict.DecisionAllow {
 		t.Errorf("after a restart shell asks again: %+v", out)
 	}
@@ -175,5 +173,26 @@ func TestGuardedProfileDenyCeilingStillDenies(t *testing.T) {
 	finish(t, h.start(runctx.WithTrustCeiling(context.Background(), edict.LevelDeny)))
 	if h.shells != 0 || h.memories != 0 {
 		t.Errorf("a deny ceiling let calls through: shell %d, memory %d", h.shells, h.memories)
+	}
+}
+
+// A ceiling put on an order holds even for a capability allowed for good; it
+// does not stop the order at every memory read.
+func TestGuardedProfileCeilingStillAsksForGuardedCapabilities(t *testing.T) {
+	h := newGuardedHarness(t, 1)
+	h.k.Edict().SetLevel(edict.CapShell, edict.LevelAllow)
+	done := h.start(runctx.WithTrustCeiling(context.Background(), edict.LevelAskFirst))
+	for range 2 {
+		req := waitForPending(t, h.reg)
+		if req.Capability != string(edict.CapShell) || req.Rememberable {
+			t.Fatalf("asked about %+v, want a one-off shell request", req)
+		}
+		if _, err := h.live.DecideAs(context.Background(), req.ID, "grant", "", "", "operator"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	finish(t, done)
+	if h.shells != 2 || h.memories != 1 {
+		t.Errorf("shell ran %d times, memory %d; want 2 and 1", h.shells, h.memories)
 	}
 }

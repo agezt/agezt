@@ -11,6 +11,7 @@ This file holds the active `[Unreleased]` working set.
   request can be granted once, for the rest of the run (`agt approve <id> --run`)
   or for good (`--always`, kept across restarts); the console's Approvals page
   offers the same. Without the setting nothing changes: every capability stays on.
+  The operator's `AGEZT_EDICT_DENY` rules now hold for tenants as well.
 
 ### Fixed
 

@@ -126,14 +126,15 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 	// stopped the call cannot be answered by a later one. The daemon keeps
 	// the doors: it reads the context, it publishes the events, and it
 	// submits the approval.
-	// Two more answers to the Ask axis, both only the operator's own: "allow for
-	// this run" on an earlier request of this run, and — in the guarded profile —
-	// a capability the operator set to L4. There the ceiling a standing order
-	// carries must not ask again about something already allowed for good, or
-	// every unattended run would stop at its first memory read.
+	// Two more answers to the Ask axis. One is the operator's own "allow for this
+	// run" on an earlier request of this run. The other is the guarded profile's
+	// free set: a standing order's ceiling would otherwise ask at every memory
+	// read. A capability the profile guards still asks under a ceiling, even one
+	// allowed for good: the ceiling was put on that order on purpose.
+	guardedAsk := edict.GuardedAsks(out.Capability)
 	autoApprove := runctx.AutoApproveCap(ctx, string(out.Capability)) ||
 		k.approvals.RunAllowed(runctx.CorrelationFromCtx(ctx), string(out.Capability)) ||
-		(k.cfg.GuardedPolicy && out.CeilingOnly)
+		(k.edict.Guarded() && out.CeilingOnly && !guardedAsk)
 	outcome := guards.Evaluate(guards.Input{
 		Allow:                verdict.Allow,
 		AskRequired:          out.RequiresApproval,
@@ -208,9 +209,10 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 		RegretAxes:            regretAxesPayload(regretAxes),
 		ConfirmationPrompt:    confirmationPrompt,
 		// A guard asked about THIS call; keeping that answer would switch the
-		// guard off. Outside the guarded profile a kept level is lost on restart
-		// unless durable policy is on, so "always" is not offered there.
-		Rememberable: k.cfg.GuardedPolicy && outcome.Guard == "",
+		// guard off. Under a ceiling an "always" would change nothing. Outside the
+		// guarded profile a kept level is lost on restart unless durable policy is
+		// on, so it is not offered there.
+		Rememberable: k.edict.Guarded() && outcome.Guard == "" && !out.CeilingOnly,
 	})
 	switch res.Decision {
 	case approval.DecisionGrant:

@@ -324,13 +324,15 @@ agt edict level shell ask-first   # take an "always" back
 
 `--run` and `--always` cover the whole capability, not one command: `--always` on
 a `shell` request allows every later shell command, including ones that change the
-daemon's own policy. A sub-agent is a run of its own. An "always" also applies to
-standing orders that carry a trust ceiling, except a ceiling of `L0`. Requests
-raised by a safety guard can only be answered one call at a time.
+daemon's own policy. A sub-agent is a run of its own. A standing order with a trust
+ceiling keeps asking about the capabilities in the left column, even one allowed
+for good. Those requests, and the ones a safety guard raises, can only be answered
+one call at a time.
 
 A request waits 30 minutes (`AGEZT_APPROVAL_TIMEOUT`) and is then denied; the run
 goes on without that action. "Always" answers are journaled and survive a restart
-unless `AGEZT_EDICT_DURABLE=off`. In a multi-tenant setup each tenant starts
+unless `AGEZT_EDICT_DURABLE=off`. Switching an existing install to the profile does
+not bring back permissions given before the switch. In a multi-tenant setup each tenant starts
 guarded too, but its requests cannot be answered from the primary's queue, so set
 its levels with `agt edict level`.
 

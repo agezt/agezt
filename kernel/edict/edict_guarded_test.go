@@ -32,7 +32,7 @@ func TestGuardedProfileClassifiesEveryCapability(t *testing.T) {
 }
 
 func TestGuardedLevelsAskOnlyForTheGuardedSet(t *testing.T) {
-	e := New(Options{AskPolicy: AskPrompt, Levels: GuardedLevels()})
+	e := New(Options{AskPolicy: AskPrompt, Guarded: true})
 	for _, c := range AllCapabilities() {
 		out := e.Decide(c, `{}`)
 		if out.RequiresApproval != GuardedAsks(c) {
@@ -44,7 +44,7 @@ func TestGuardedLevelsAskOnlyForTheGuardedSet(t *testing.T) {
 // CeilingOnly separates "this capability is allowed, but the run is capped"
 // from "this capability itself asks".
 func TestCeilingOnlyNamesTheCeilingAsTheCause(t *testing.T) {
-	e := New(Options{AskPolicy: AskPrompt, Levels: GuardedLevels()})
+	e := New(Options{AskPolicy: AskPrompt, Guarded: true})
 	if out := e.DecideWithCeiling(CapMemory, `{}`, LevelAskFirst); !out.RequiresApproval || !out.CeilingOnly {
 		t.Errorf("memory under a ceiling: %+v", out)
 	}
@@ -56,5 +56,40 @@ func TestCeilingOnlyNamesTheCeilingAsTheCause(t *testing.T) {
 	}
 	if out := e.DecideWithCeiling(CapMemory, `{}`, LevelDeny); out.CeilingOnly || out.Decision != DecisionDeny {
 		t.Errorf("a deny ceiling is a denial, never an ask: %+v", out)
+	}
+}
+
+// Switching an open install to the guarded profile must not replay its old
+// permissions; what was tightened, and what was allowed under the profile, stays.
+func TestGuardedChangesDropsLooseningFromOpenDays(t *testing.T) {
+	history := []PolicyChange{
+		{Action: "mode.set", To: "allow"},
+		{Action: "level.set", Capability: "shell", To: "L4"},
+		{Action: "level.set", Capability: "file.write", To: "L1"},
+		{Action: "level.set", Capability: "made.up", To: "L4"},
+		{Action: "deny.add", Name: "r1", Substring: "git push"},
+		{Action: "level.set", Capability: "http.post", To: "L4", Profile: "guarded"},
+	}
+	for name, changes := range map[string][]PolicyChange{
+		"history":   history,
+		"compacted": ProjectPolicyChanges(history).ToChanges(),
+	} {
+		e := New(Options{AskPolicy: AskPrompt, Guarded: true})
+		e.ApplyOverlay(ProjectPolicyChanges(GuardedChanges(changes)))
+		if e.AskPolicy() != AskPrompt || !e.Decide(CapShell, `{}`).RequiresApproval {
+			t.Errorf("%s: an old permission opened the profile", name)
+		}
+		if !e.Decide(CapFileWrite, `{}`).RequiresApproval {
+			t.Errorf("%s: a tightened level was lost", name)
+		}
+		if e.Decide(CapHTTPPost, `{}`).Decision != DecisionAllow {
+			t.Errorf("%s: an always-allow given under the profile was lost", name)
+		}
+		if _, ok := e.Level("made.up"); ok {
+			t.Errorf("%s: an ungoverned capability was granted", name)
+		}
+		if !e.Decide(CapFileRead, `git push`).HardDenied {
+			t.Errorf("%s: a deny rule was lost", name)
+		}
 	}
 }

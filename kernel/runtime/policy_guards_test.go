@@ -101,10 +101,9 @@ func TestTheGuardIsJournaledAsAnAsk(t *testing.T) {
 		BaseDir:              t.TempDir(),
 		Provider:             prov,
 		Tools:                map[string]toolapi.Tool{"browser.read": untrustedReadTool{}, "approvalprobe": probeTool{invoked: &invoked}},
-		Edict:                edict.New(edict.Options{UnknownAllow: true}),
+		Edict:                edict.New(edict.Options{UnknownAllow: true, Guarded: true}),
 		Approvals:            reg,
 		PromptInjectionGuard: runtime.PromptInjectionOn,
-		GuardedPolicy:        true,
 	})
 	if err != nil {
 		t.Fatalf("Open: %v", err)

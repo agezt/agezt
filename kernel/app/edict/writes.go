@@ -17,6 +17,7 @@ import (
 
 // WriteEngine is the routed kernel's policy engine as the writes change it.
 type WriteEngine interface {
+	ProfileTag() string
 	HardDenyRules() []core.HardDenyRule
 	AskPolicy() core.AskPolicy
 	Level(core.Capability) (core.TrustLevel, bool)
@@ -73,6 +74,9 @@ func NewWrites(engine WriteEngine, publish Publish) *Writes {
 }
 
 func (w *Writes) changed(payload map[string]any) {
+	if tag := w.engine.ProfileTag(); tag != "" {
+		payload["profile"] = tag
+	}
 	w.publish(event.Spec{Subject: "kernel.policy", Kind: event.KindPolicyChanged, Actor: "operator", Payload: payload})
 }
 

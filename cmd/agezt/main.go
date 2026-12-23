@@ -269,7 +269,7 @@ func runDaemon(stdout, stderr io.Writer) int {
 		hardDeny = append(hardDeny, extra...)
 		askPolicyDesc += fmt.Sprintf("; +%d operator deny rule(s)", len(extra))
 	}
-	edictOpts := edict.Options{AskPolicy: policy.ask, HardDeny: hardDeny, Levels: policy.levels()}
+	edictOpts := edict.Options{AskPolicy: policy.ask, HardDeny: hardDeny, Guarded: policy.guarded}
 	// Master permissive switch (M611): AGEZT_ALLOW_ALL=1 sets EVERY governed
 	// capability to L4 (allow) so nothing is denied or prompts — a single-operator
 	// dev convenience ("default everything allowed, restrict later"). The built-in
@@ -508,7 +508,6 @@ func runDaemon(stdout, stderr io.Writer) int {
 		System:                     dcfg.Misc.SystemPrompt, // AGEZT_SYSTEM_PROMPT
 		Warden:                     ward,
 		Edict:                      edictEng,
-		GuardedPolicy:              policy.guarded,
 		AutoApproveCapabilities:    policy.autoApprove,
 		AutoPromoteScriptTools:     autoPromoteScriptTools,
 		Catalog:                    cat,
@@ -1122,12 +1121,12 @@ func runDaemon(stdout, stderr io.Writer) int {
 			}
 			tcfg := cfg // copy the primary config value
 			tcfg.BaseDir = tdir
-			tcfg.TenantID = id                 // stamp tenant identity onto every run's ctx (M219)
-			tcfg.Provider = tgov               // isolated spend ledger + per-tenant ceiling
-			tcfg.Warden = nil                  // fresh per-tenant warden (isolated HALT)
-			tcfg.Edict = policy.tenantEngine() // fresh per-tenant policy engine
-			tcfg.OnReload = nil                // no per-tenant reload wiring yet
-			tcfg.ConfigVault = nil             // never the primary's vault: keys would share its namespace
+			tcfg.TenantID = id                         // stamp tenant identity onto every run's ctx (M219)
+			tcfg.Provider = tgov                       // isolated spend ledger + per-tenant ceiling
+			tcfg.Warden = nil                          // fresh per-tenant warden (isolated HALT)
+			tcfg.Edict = policy.tenantEngine(hardDeny) // fresh per-tenant policy engine
+			tcfg.OnReload = nil                        // no per-tenant reload wiring yet
+			tcfg.ConfigVault = nil                     // never the primary's vault: keys would share its namespace
 			tk, oerr := openAppKernel(tcfg)
 			if oerr != nil {
 				return nil, oerr
@@ -1269,7 +1268,7 @@ func runDaemon(stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "  credentials      : %s\n", credDesc)
 	fmt.Fprintf(stdout, "  redaction        : %s\n", redactDesc)
 	fmt.Fprintf(stdout, "  tools            : %s\n", toolsDesc)
-	fmt.Fprintf(stdout, "  policy engine    : edict (%s; %s)\n", policy.banner(), askPolicyDesc)
+	fmt.Fprintf(stdout, "  policy engine    : edict (%s; %s)\n", policyBanner(k.Edict()), askPolicyDesc)
 	fmt.Fprintf(stdout, "  auto-approvals   : %s\n", policy.autoApproveDesc)
 	fmt.Fprintf(stdout, "  delegation       : %s\n", delegationBanner(k))
 	fmt.Fprintf(stdout, "  run timeout      : %s\n", runTimeoutDesc)

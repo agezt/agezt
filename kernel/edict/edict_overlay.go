@@ -18,6 +18,8 @@ type PolicyChange struct {
 	Name       string   `json:"name"`
 	Substring  string   `json:"substring"`
 	AppliesTo  []string `json:"applies_to"`
+	// Profile is "guarded" when the change was made under the guarded profile.
+	Profile string `json:"profile,omitempty"`
 }
 
 // PolicyOverlay is the net effect of a sequence of PolicyChanges: the
@@ -30,6 +32,11 @@ type PolicyOverlay struct {
 	// Mode, when non-nil, is the net runtime approval-mode override. A
 	// pointer so "no mode change in history" is distinct from AskAllow (0).
 	Mode *AskPolicy
+	// LevelProfiles and ModeProfile keep each surviving change's Profile, so a
+	// compacted overlay replays like the history it replaced. Nil and "" when
+	// nothing was tagged.
+	LevelProfiles map[Capability]string
+	ModeProfile   string
 }
 
 // IsEmpty reports whether the overlay carries no changes — lets a caller
@@ -54,11 +61,13 @@ func ProjectPolicyChanges(changes []PolicyChange) PolicyOverlay {
 	denyByName := map[string]HardDenyRule{}
 	var order []string // surviving deny names, in add order
 	var mode *AskPolicy
+	modeProfile := ""
+	profiles := map[Capability]string{}
 	for _, ch := range changes {
 		switch ch.Action {
 		case "mode.set":
 			if p, err := ParseAskPolicy(ch.To); err == nil {
-				mode = &p // last-wins
+				mode, modeProfile = &p, ch.Profile // last-wins
 			}
 		case "level.set":
 			if ch.Capability == "" {
@@ -69,6 +78,10 @@ func ProjectPolicyChanges(changes []PolicyChange) PolicyOverlay {
 				continue
 			}
 			levels[Capability(ch.Capability)] = lvl
+			delete(profiles, Capability(ch.Capability))
+			if ch.Profile != "" {
+				profiles[Capability(ch.Capability)] = ch.Profile
+			}
 		case "deny.add":
 			if ch.Name == "" || strings.TrimSpace(ch.Substring) == "" {
 				continue
@@ -95,7 +108,10 @@ func ProjectPolicyChanges(changes []PolicyChange) PolicyOverlay {
 			}
 		}
 	}
-	overlay := PolicyOverlay{Mode: mode}
+	overlay := PolicyOverlay{Mode: mode, ModeProfile: modeProfile}
+	if len(profiles) > 0 {
+		overlay.LevelProfiles = profiles
+	}
 	if len(levels) > 0 {
 		overlay.Levels = levels
 	}

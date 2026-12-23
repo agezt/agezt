@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -49,32 +50,26 @@ func selectBootPolicy(guarded bool) bootPolicy {
 	return p
 }
 
-// levels is the starting level map: nil means the engine's own default.
-func (p bootPolicy) levels() map[edict.Capability]edict.TrustLevel {
+// tenantEngine is the policy engine a lazily opened tenant starts with. Inside
+// the guarded profile a tenant must not be more permissive than the primary;
+// the operator's hard-deny rules hold for a tenant in every profile.
+func (p bootPolicy) tenantEngine(hardDeny []edict.HardDenyRule) *edict.Engine {
+	opts := edict.Options{HardDeny: slices.Clone(hardDeny)}
 	if p.guarded {
-		return edict.GuardedLevels()
+		opts.AskPolicy, opts.Guarded = p.ask, true
 	}
-	return nil
+	return edict.New(opts)
 }
 
-// tenantEngine is the policy engine a lazily opened tenant starts with. Outside
-// the guarded profile it is nil, and the kernel builds its default one. Inside
-// it a tenant must not be more permissive than the primary.
-func (p bootPolicy) tenantEngine() *edict.Engine {
-	if !p.guarded {
-		return nil
-	}
-	return edict.New(edict.Options{AskPolicy: p.ask, Levels: p.levels()})
-}
-
-// banner is the policy line's opening words.
-func (p bootPolicy) banner() string {
-	if !p.guarded {
+// policyBanner is the policy line's opening words. It reads the engine after
+// the durable changes were replayed, so it says what holds now.
+func policyBanner(e *edict.Engine) string {
+	if !e.Guarded() {
 		return "allow-by-default — every capability on unless you opt out"
 	}
 	var asks []string
 	for _, c := range edict.AllCapabilities() {
-		if edict.GuardedAsks(c) {
+		if lvl, _ := e.Level(c); lvl != edict.LevelAllow && lvl != edict.LevelDeny {
 			asks = append(asks, string(c))
 		}
 	}

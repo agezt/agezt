@@ -71,6 +71,9 @@ func replayPolicyOverlay(k *kernelruntime.Kernel) (edict.PolicyOverlay, error) {
 			changes = append(changes, sc.ch)
 		}
 	}
+	if k.Edict().Guarded() {
+		changes = edict.GuardedChanges(changes)
+	}
 	return edict.ProjectPolicyChanges(changes), nil
 }
 func overlaySnapshotPath(k *kernelruntime.Kernel) string {

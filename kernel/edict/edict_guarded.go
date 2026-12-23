@@ -33,3 +33,44 @@ func GuardedLevels() map[Capability]TrustLevel {
 
 // GuardedAsks reports whether the guarded profile asks before c.
 func GuardedAsks(c Capability) bool { return slices.Contains(guardedAsk, c) }
+
+// profileGuarded tags the policy changes made while the guarded profile ran.
+const profileGuarded = "guarded"
+
+// Guarded reports whether this engine runs the guarded profile.
+func (e *Engine) Guarded() bool { return e.guarded }
+
+// ProfileTag is what a policy change made on this engine is journaled with:
+// "guarded", or "" outside the profile.
+func (e *Engine) ProfileTag() string {
+	if e.guarded {
+		return profileGuarded
+	}
+	return ""
+}
+
+// GuardedChanges drops from a replay the changes that loosened policy while the
+// guarded profile was not running. An install that switches to the profile must
+// not have it opened again by an old "allow shell" from its open days. Changes
+// that tighten, and everything decided under the profile, stay.
+func GuardedChanges(changes []PolicyChange) []PolicyChange {
+	base := GuardedLevels()
+	out := make([]PolicyChange, 0, len(changes))
+	for _, ch := range changes {
+		if ch.Profile != profileGuarded {
+			switch ch.Action {
+			case "level.set":
+				lvl, err := ParseTrustLevel(ch.To)
+				if err != nil || lvl > base[Capability(ch.Capability)] {
+					continue
+				}
+			case "mode.set":
+				if mode, err := ParseAskPolicy(ch.To); err != nil || mode == AskAllow {
+					continue
+				}
+			}
+		}
+		out = append(out, ch)
+	}
+	return out
+}
