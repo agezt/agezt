@@ -125,6 +125,7 @@ type streamState struct {
 	toolCalls    []llm.ToolCall
 	model        string
 	doneReason   string
+	done         bool
 	inputTokens  int
 	outputTokens int
 }
@@ -197,6 +198,7 @@ func parseStream(body io.Reader, model string, onChunk func(llm.Chunk) error) (*
 		}
 
 		if frame.Done {
+			st.done = true
 			if frame.DoneReason != "" {
 				st.doneReason = frame.DoneReason
 			}
@@ -211,6 +213,9 @@ func parseStream(body io.Reader, model string, onChunk func(llm.Chunk) error) (*
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("ollama: stream read: %w", err)
+	}
+	if !st.done {
+		return nil, fmt.Errorf("ollama: %w", retry.ErrCutShort)
 	}
 	return assembleResponse(st), nil
 }

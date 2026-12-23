@@ -10,6 +10,7 @@ package governor
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"strings"
 	"time"
@@ -52,7 +53,7 @@ func (g *Governor) preflightAndRoute(req *llm.CompletionRequest) ([]*ProviderInf
 // actual provider call for one chain entry — Complete passes the non-streaming
 // call, CompleteStream the streaming one — so routing, fallback and usage
 // accounting are identical for both.
-func (g *Governor) runChain(ctx context.Context, req llm.CompletionRequest, chain []*ProviderInfo, callOne func(*ProviderInfo) (*llm.CompletionResponse, error)) (*llm.CompletionResponse, error) {
+func (g *Governor) runChain(ctx context.Context, req llm.CompletionRequest, chain []*ProviderInfo, lastModel bool, callOne func(*ProviderInfo) (*llm.CompletionResponse, error)) (*llm.CompletionResponse, error) {
 	// Skip providers whose circuit breaker is open, UNLESS that would skip the
 	// whole chain — then try them all rather than hard-fail (a possibly-recovered
 	// provider beats a guaranteed outage). M997.
@@ -64,7 +65,7 @@ func (g *Governor) runChain(ctx context.Context, req llm.CompletionRequest, chai
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		resp, err := g.callWithRetry(ctx, req, p, callOne)
+		resp, err := g.callWithRetry(ctx, req, p, lastModel && i == len(chain)-1, callOne)
 		if err == nil {
 			g.recordUsage(p, req, resp)
 			if g.breaker != nil && g.breaker.success(p.Name) {
@@ -152,8 +153,10 @@ func (g *Governor) ProviderHealth() map[string]string {
 // backoff + jitter on transient errors (M882) before the caller falls back to
 // the next provider. Terminal errors (cancel, budget, stream-interrupted) and
 // non-transient provider errors (auth, invalid request) return immediately —
-// retrying those wastes time at best and duplicates output at worst.
-func (g *Governor) callWithRetry(ctx context.Context, req llm.CompletionRequest, p *ProviderInfo, callOne func(*ProviderInfo) (*llm.CompletionResponse, error)) (*llm.CompletionResponse, error) {
+// retrying those wastes time at best and duplicates output at worst. A provider
+// that did not answer has already cost its whole timeout, so it is asked again
+// (once) only when it is the last resort: no provider or model comes after it.
+func (g *Governor) callWithRetry(ctx context.Context, req llm.CompletionRequest, p *ProviderInfo, last bool, callOne func(*ProviderInfo) (*llm.CompletionResponse, error)) (*llm.CompletionResponse, error) {
 	retries := g.cfg.ProviderRetries
 	if retries == 0 {
 		retries = DefaultProviderRetries
@@ -170,7 +173,11 @@ func (g *Governor) callWithRetry(ctx context.Context, req llm.CompletionRequest,
 		if err == nil {
 			return resp, nil
 		}
+		err = noAnswer(ctx, err)
 		if attempt >= retries || !shouldFallback(err) || !isTransient(err) {
+			return nil, err
+		}
+		if errors.Is(err, llm.ErrNoAnswer) && (!last || attempt > 0) {
 			return nil, err
 		}
 		delay := base << attempt // 0.5s, 1s, 2s, …
@@ -200,6 +207,17 @@ func (g *Governor) callWithRetry(ctx context.Context, req llm.CompletionRequest,
 	}
 }
 
+// noAnswer turns a provider's timeout into llm.ErrNoAnswer. net/http reports a
+// client timeout as context.DeadlineExceeded, which is also how the run's own
+// deadline looks; only ctx tells them apart. Taken for the latter, a silent
+// provider ended the run with no retry and no fallback.
+func noAnswer(ctx context.Context, err error) error {
+	if err == nil || ctx.Err() != nil || !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	return fmt.Errorf("%w: %v", llm.ErrNoAnswer, err)
+}
+
 // isTransient reports whether a provider error looks like a passing condition
 // worth retrying on the SAME provider: rate limiting, upstream overload/5xx,
 // or a network blip. Provider adapters surface upstream failures as wrapped
@@ -216,6 +234,9 @@ func (g *Governor) callWithRetry(ctx context.Context, req llm.CompletionRequest,
 func isTransient(err error) bool {
 	if err == nil {
 		return false
+	}
+	if errors.Is(err, llm.ErrNoAnswer) {
+		return true
 	}
 	msg := strings.ToLower(err.Error())
 	for _, marker := range []string{

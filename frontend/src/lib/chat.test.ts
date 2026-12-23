@@ -361,3 +361,26 @@ describe("parseSSEChunk", () => {
     expect(frames.map((f) => f.kind)).toEqual(["done"]);
   });
 });
+
+describe("llm.restarted", () => {
+  it("drops only the half answer of the interrupted call", () => {
+    const t = fold([
+      { kind: "llm.request", payload: { iter: 0 } },
+      { kind: "llm.token", payload: { text: "Let me check." } },
+      { kind: "tool.invoked", payload: { call_id: "c1", tool: "shell" } },
+      { kind: "llm.request", payload: { iter: 1 } },
+      { kind: "llm.reasoning", payload: { text: "hm" } },
+      { kind: "llm.token", payload: { text: "It is " } },
+      { kind: "llm.token", payload: { text: "4" } },
+      { kind: "llm.restarted", payload: { iter: 1 } },
+      { kind: "llm.token", payload: { text: "It is 42." } },
+    ]);
+    expect(t.streamedText).toBe("Let me check.It is 42.");
+    expect(t.reasoning).toBe("");
+    expect(t.timeline).toEqual([
+      { kind: "text", text: "Let me check." },
+      { kind: "tool", callId: "c1" },
+      { kind: "text", text: "It is 42." },
+    ]);
+  });
+});

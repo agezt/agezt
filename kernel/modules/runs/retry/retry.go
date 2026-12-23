@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/agentapi"
+	"github.com/agezt/agezt/kernel/contract/llm"
 )
 
 // Reason classifies a run failure for the retry policy: "halted",
@@ -39,7 +40,7 @@ func Reason(err error, halted error) string {
 		return "halted"
 	case errors.Is(err, context.Canceled):
 		return "canceled"
-	case errors.Is(err, context.DeadlineExceeded):
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, llm.ErrNoAnswer):
 		return "timeout"
 	default:
 		return "error"

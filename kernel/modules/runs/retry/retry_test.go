@@ -5,10 +5,12 @@ package retry
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/agentapi"
+	"github.com/agezt/agezt/kernel/contract/llm"
 )
 
 var errHalted = errors.New("runtime: kernel is halted")
@@ -22,6 +24,7 @@ func TestReason_ClassifiesTheFailures(t *testing.T) {
 		{"halted", errHalted, "halted"},
 		{"canceled", context.Canceled, "canceled"},
 		{"timeout", context.DeadlineExceeded, "timeout"},
+		{"model never answered", fmt.Errorf("agent: %w", llm.ErrNoAnswer), "timeout"},
 		{"error", errors.New("boom"), "error"},
 	}
 	for _, c := range cases {

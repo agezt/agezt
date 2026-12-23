@@ -13,6 +13,7 @@ import (
 
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
+	"github.com/agezt/agezt/plugins/providers/internal/retry"
 )
 
 func TestOpenAIResponsesCoverageBasicProviderBranches(t *testing.T) {
@@ -130,10 +131,22 @@ func TestOpenAIResponsesCoverageParseSSEFallbacksAndErrors(t *testing.T) {
 		t.Fatalf("fallback response = %+v", resp)
 	}
 
-	deltaOnly := []byte("data: {\"type\":\"response.output_text.delta\",\"delta\":\"hello\"}\n\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\" world\"}\n\n")
+	deltaOnly := []byte("data: {\"type\":\"response.output_text.delta\",\"delta\":\"hello\"}\n\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\" world\"}\n\ndata: {\"type\":\"response.completed\",\"response\":{}}\n\n")
 	resp, err = parseSSE(deltaOnly)
 	if err != nil || resp.Message.Content != "hello world" {
 		t.Fatalf("delta parse resp=%+v err=%v", resp, err)
+	}
+
+	// Without its closing event the answer is not whole.
+	cut := []byte("data: {\"type\":\"response.output_text.delta\",\"delta\":\"hel\"}\n\n")
+	if resp, err := parseSSE(cut); !errors.Is(err, retry.ErrCutShort) {
+		t.Fatalf("cut stream resp=%+v err=%v, want ErrCutShort", resp, err)
+	}
+	// The length limit is an end, not a lost connection.
+	limit := []byte("data: {\"type\":\"response.output_text.delta\",\"delta\":\"long\"}\n\ndata: {\"type\":\"response.incomplete\",\"response\":{\"incomplete_details\":{\"reason\":\"max_output_tokens\"}}}\n\n")
+	resp, err = parseSSE(limit)
+	if err != nil || resp.Message.Content != "long" || resp.StopReason != llm.StopMaxTokens {
+		t.Fatalf("length-limited resp=%+v err=%v", resp, err)
 	}
 
 	failed := []byte("data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"message\":\"bad things\"}}}\n\n")

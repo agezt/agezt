@@ -16,10 +16,10 @@ import (
 	"github.com/agezt/agezt/kernel/event"
 )
 
-// ErrStreamInterrupted marks a streaming call that failed AFTER chunks were
-// already delivered to the consumer (M882). Retrying or falling back would
-// replay the stream from the start and duplicate everything the user already
-// saw, so the governor treats it as terminal and surfaces the upstream error.
+// ErrStreamInterrupted marks a streaming call that ended after text reached a
+// consumer that cannot take it back (llm.WithFinalStream), or because the
+// consumer itself stopped it (M882). Retrying or falling back would replay the
+// text from the start, so the governor treats it as terminal.
 var ErrStreamInterrupted = errors.New("governor: stream interrupted after output started")
 
 // Complete implements llm.Provider: the full pre-call gate set, routing and
@@ -43,12 +43,12 @@ func (g *Governor) Complete(ctx context.Context, req llm.CompletionRequest) (*ll
 			return resp, nil
 		}
 	}
-	resp, err := g.completeChained(req, func(r llm.CompletionRequest) (*llm.CompletionResponse, error) {
+	resp, err := g.completeChained(req, func(r llm.CompletionRequest, lastModel bool) (*llm.CompletionResponse, error) {
 		chain, err := g.preflightAndRoute(&r)
 		if err != nil {
 			return nil, err
 		}
-		return g.runChain(ctx, r, chain, func(p *ProviderInfo) (*llm.CompletionResponse, error) {
+		return g.runChain(ctx, r, chain, lastModel, func(p *ProviderInfo) (*llm.CompletionResponse, error) {
 			// A provider returning (nil, nil) violates the contract and would
 			// panic every downstream resp.Message deref (and the governor's own
 			// usage accounting). Normalize it to an error at the provider
@@ -79,30 +79,40 @@ func (g *Governor) Complete(ctx context.Context, req llm.CompletionRequest) (*ll
 // called non-streaming and simply yields no deltas; the assembled response still
 // flows back unchanged.
 func (g *Governor) CompleteStream(ctx context.Context, req llm.CompletionRequest, onChunk func(llm.Chunk) error) (*llm.CompletionResponse, error) {
-	// Track whether any chunk has reached the consumer (M882). Until the first
-	// chunk, a streaming failure retries / falls back exactly like Complete —
-	// full parity. AFTER output has started flowing, a retry or fallback would
-	// replay the stream from the start and duplicate everything already shown
-	// (and journaled as llm.token events), so the failure becomes terminal.
-	// onChunk is called sequentially within one attempt and attempts are
-	// sequential, so a plain bool needs no lock.
-	emitted := false
-	wrapped := func(c llm.Chunk) error {
-		if !c.IsEmpty() || c.ReasoningDelta != "" {
-			emitted = true
-		}
-		return onChunk(c)
+	// A streaming failure retries / falls back exactly like Complete. If part of
+	// the answer was already out, the next attempt first tells the consumer to
+	// drop it (Chunk.Restart): losing a connection halfway through an answer
+	// must not cost the whole run. Two cases stay terminal: the consumer cannot
+	// take text back (WithFinalStream), and the consumer stopped the stream.
+	// Attempts and chunks are sequential, so plain variables need no lock.
+	final := llm.FinalStream(ctx)
+	var out, text bool // something, and answer text, reached the consumer
+	var stopped error  // onChunk's own error
+	deliver := func(c llm.Chunk) error {
+		stopped = onChunk(c)
+		return stopped
 	}
-	return g.completeChained(req, func(r llm.CompletionRequest) (*llm.CompletionResponse, error) {
+	wrapped := func(c llm.Chunk) error {
+		text = text || !c.IsEmpty()
+		out = out || text || c.ReasoningDelta != ""
+		return deliver(c)
+	}
+	return g.completeChained(req, func(r llm.CompletionRequest, lastModel bool) (*llm.CompletionResponse, error) {
 		chain, err := g.preflightAndRoute(&r)
 		if err != nil {
 			return nil, err
 		}
-		return g.runChain(ctx, r, chain, func(p *ProviderInfo) (*llm.CompletionResponse, error) {
+		return g.runChain(ctx, r, chain, lastModel, func(p *ProviderInfo) (*llm.CompletionResponse, error) {
+			if out {
+				out, text = false, false
+				if err := deliver(llm.Chunk{Restart: true}); err != nil {
+					return nil, fmt.Errorf("%w: %w", ErrStreamInterrupted, err)
+				}
+			}
 			if sp, ok := p.Provider.(llm.StreamingProvider); ok {
 				resp, err := sp.CompleteStream(ctx, r, wrapped)
-				if err != nil && emitted {
-					return nil, fmt.Errorf("%w: %w", ErrStreamInterrupted, err)
+				if err != nil && (stopped != nil || final && text) {
+					return nil, fmt.Errorf("%w: %w", ErrStreamInterrupted, noAnswer(ctx, err))
 				}
 				return resp, err
 			}

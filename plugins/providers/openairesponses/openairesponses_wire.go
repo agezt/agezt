@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
+	"github.com/agezt/agezt/plugins/providers/internal/retry"
 )
 
 type sseEvent struct {
@@ -58,7 +59,7 @@ func parseSSE(raw []byte) (*llm.CompletionResponse, error) {
 	var deltaBuf strings.Builder
 	var toolCalls []llm.ToolCall
 	var usage llm.Usage
-	var completed bool
+	var completed, limited bool
 	var failure string
 
 	addItem := func(it respItem) {
@@ -99,7 +100,9 @@ func parseSSE(raw []byte) (*llm.CompletionResponse, error) {
 			if json.Unmarshal(ev.Item, &it) == nil {
 				addItem(it)
 			}
-		case "response.completed":
+		case "response.completed", "response.incomplete":
+			// "incomplete" is the model reaching its output limit.
+			limited = ev.Type == "response.incomplete"
 			var r respObj
 			if json.Unmarshal(ev.Response, &r) == nil {
 				usage = llm.Usage{
@@ -123,8 +126,8 @@ func parseSSE(raw []byte) (*llm.CompletionResponse, error) {
 	if failure != "" {
 		return nil, fmt.Errorf("openairesponses: %s", failure)
 	}
-	if !completed && len(textParts) == 0 && len(toolCalls) == 0 && deltaBuf.Len() == 0 {
-		return nil, fmt.Errorf("openairesponses: empty/incomplete response stream")
+	if !completed {
+		return nil, fmt.Errorf("openairesponses: %w", retry.ErrCutShort)
 	}
 
 	text := strings.Join(textParts, "")
@@ -134,6 +137,8 @@ func parseSSE(raw []byte) (*llm.CompletionResponse, error) {
 	stop := llm.StopEndTurn
 	if len(toolCalls) > 0 {
 		stop = llm.StopToolUse
+	} else if limited {
+		stop = llm.StopMaxTokens
 	}
 	return &llm.CompletionResponse{
 		Message:    llm.Message{Role: llm.RoleAssistant, Content: text, ToolCalls: toolCalls},

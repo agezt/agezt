@@ -129,9 +129,9 @@ func (p *tornStreamProvider) CompleteStream(ctx context.Context, _ llm.Completio
 	return nil, errors.New("upstream 503 mid-stream")
 }
 
-// TestGovernor_StreamInterruptedIsTerminal (M882): once chunks have reached
-// the consumer, a streaming failure must NOT retry or fall back — that would
-// replay the stream and duplicate the output the user already saw.
+// TestGovernor_StreamInterruptedIsTerminal (M882): once text has reached a
+// consumer that cannot take it back, a streaming failure must NOT retry or fall
+// back — that would send the same text twice.
 func TestGovernor_StreamInterruptedIsTerminal(t *testing.T) {
 	b, _ := newBus(t)
 	primary := &tornStreamProvider{fakeProvider: fakeProvider{name: "p1"}}
@@ -146,7 +146,7 @@ func TestGovernor_StreamInterruptedIsTerminal(t *testing.T) {
 		t.Fatalf("New: %v", err)
 	}
 
-	_, err = g.CompleteStream(context.Background(), llm.CompletionRequest{Model: "m"}, func(llm.Chunk) error { return nil })
+	_, err = g.CompleteStream(llm.WithFinalStream(context.Background()), llm.CompletionRequest{Model: "m"}, func(llm.Chunk) error { return nil })
 	if err == nil {
 		t.Fatal("CompleteStream succeeded, want a terminal stream-interrupted error")
 	}

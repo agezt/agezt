@@ -116,9 +116,11 @@ describe("createBrowserVoiceIO", () => {
       cb({ kind: "meta", payload: { text: "ignore" } });
       cb({ kind: "llm.token", payload: null });
       cb({ kind: "llm.token", payload: { text: 42 } });
+      cb({ kind: "llm.restarted", payload: null });
     });
     await io.run("again", onDelta, new AbortController().signal);
-    expect(onDelta).toHaveBeenCalledWith("42");
+    // A restarted answer ends the half sentence, so the two are not spoken as one.
+    expect(onDelta.mock.calls).toEqual([["42"], ["\n\n"]]);
     expect(frameHandler).toBeTypeOf("function");
     await io.speak("reply");
     expect(deps.ttsSpeak).toHaveBeenCalledWith("reply");

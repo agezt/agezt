@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/agezt/agezt/kernel/bus"
+	"github.com/agezt/agezt/kernel/contract/llm"
+	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/httpserver"
 	"github.com/agezt/agezt/kernel/ulid"
 )
@@ -43,6 +45,21 @@ func (s *Server) runCapturingReasoning(r *http.Request, eng Engine, b *bus.Bus, 
 	}
 
 	var rb strings.Builder
+	settled := 0 // reasoning of the calls before the current one
+	collect := func(ev *event.Event) {
+		if ev == nil {
+			return
+		}
+		switch ev.Kind {
+		case event.KindLLMRequest:
+			settled = rb.Len()
+		case event.KindLLMRestarted: // the call starts over: forget its first half
+			kept := rb.String()[:settled]
+			rb.Reset()
+			rb.WriteString(kept)
+		}
+		rb.WriteString(reasoningText(ev))
+	}
 	var rr runRes
 capture:
 	for {
@@ -52,17 +69,13 @@ capture:
 				rr = <-done
 				break capture
 			}
-			if rt := reasoningText(ev); rt != "" {
-				rb.WriteString(rt)
-			}
+			collect(ev)
 		case rr = <-done:
 			// Drain any reasoning still queued before responding.
 			for drained := false; !drained; {
 				select {
 				case ev := <-sub.C:
-					if rt := reasoningText(ev); rt != "" {
-						rb.WriteString(rt)
-					}
+					collect(ev)
 				default:
 					drained = true
 				}
@@ -76,7 +89,8 @@ capture:
 // streamChat runs the intent and relays the kernel's llm.token events as
 // OpenAI chat.completion.chunk SSE frames. It subscribes to the run subject
 // BEFORE starting the run so no early token is missed (the same no-race pattern
-// the control plane's handleRun uses).
+// the control plane's handleRun uses). What is sent cannot be taken back, hence
+// WithFinalStream.
 
 func (s *Server) streamChat(w http.ResponseWriter, r *http.Request, eng Engine, b *bus.Bus, intent, model string, images []string, includeUsage, jsonMode bool) {
 	corr := eng.NewCorrelation()
@@ -138,7 +152,7 @@ func (s *Server) streamChat(w http.ResponseWriter, r *http.Request, eng Engine, 
 	}
 	done := make(chan res, 1)
 	go func() {
-		ans, err := eng.RunModel(r.Context(), corr, intent, model, images, jsonMode)
+		ans, err := eng.RunModel(llm.WithFinalStream(r.Context()), corr, intent, model, images, jsonMode)
 		done <- res{ans, err}
 	}()
 

@@ -167,7 +167,7 @@ func TestAnthropicStreamingCallbackErrorAbortsStream(t *testing.T) {
 }
 
 func TestAnthropicStreamingEOFFallback(t *testing.T) {
-	// Missing message_stop, but we still assemble what we have.
+	// Missing message_stop: the stop reason says the answer is whole.
 	stream := strings.Join([]string{
 		`event: message_start`,
 		`data: {"message":{"model":"x","usage":{"input_tokens":1}}}`,
@@ -177,6 +177,9 @@ func TestAnthropicStreamingEOFFallback(t *testing.T) {
 		``,
 		`event: content_block_stop`,
 		`data: {"index":0}`,
+		``,
+		`event: message_delta`,
+		`data: {"delta":{"stop_reason":"end_turn"}}`,
 		``,
 	}, "\n")
 	resp, err := parseStream(strings.NewReader(stream), func(llm.Chunk) error { return nil })
