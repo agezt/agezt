@@ -326,8 +326,9 @@ agt edict level shell ask-first   # take an "always" back
 a `shell` request allows every later shell command, including ones that change the
 daemon's own policy. A sub-agent is a run of its own. A standing order with a trust
 ceiling keeps asking about the capabilities in the left column, even one allowed
-for good. Those requests, and the ones a safety guard raises, can only be answered
-one call at a time.
+for good. With the initiative mode `ask` (or a ceiling of `L1`) it may only read,
+use its memory and message you without asking. Those requests, and the ones a
+safety guard raises, can only be answered one call at a time.
 
 A request waits 30 minutes (`AGEZT_APPROVAL_TIMEOUT`) and is then denied; the run
 goes on without that action. "Always" answers are journaled and survive a restart

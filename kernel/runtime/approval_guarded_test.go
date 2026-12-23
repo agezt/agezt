@@ -196,3 +196,48 @@ func TestGuardedProfileCeilingStillAsksForGuardedCapabilities(t *testing.T) {
 		t.Errorf("shell ran %d times, memory %d; want 2 and 1", h.shells, h.memories)
 	}
 }
+
+// A tool node, an HTTP node and a code node of a workflow, and a scheduled tool,
+// all end in RunTool. That path must ask like the agent loop does, whatever
+// spelling the arguments use.
+func TestGuardedProfileGatesToolsRunOutsideTheAgentLoop(t *testing.T) {
+	var runs int32
+	reg := approval.New(approval.Config{Timeout: 20 * time.Second})
+	tools := map[string]toolapi.Tool{}
+	for _, name := range []string{"shell", "http", "code_exec", "mcp_x_y"} {
+		tools[name] = namedProbe{name, &runs}
+	}
+	k, err := openKernelWithWorkflows(t, runtime.Config{NewToolInvoker: apptools.NewInvoker,
+		BaseDir: t.TempDir(), Provider: mock.New(), Tools: tools, Approvals: reg,
+		Edict: edict.New(edict.Options{AskPolicy: edict.AskPrompt, Guarded: true}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { k.Close() })
+	for _, call := range []struct{ tool, args string }{
+		{"shell", `{"command":"x"}`},
+		{"http", `{"method":"POST"}`},
+		{"http", `{"method":" pOsT "}`},
+		{"http", `{"method":"GET","Method":"POST"}`},
+		{"code_exec", `{}`},
+		{"mcp_x_y", `{}`},
+	} {
+		before := atomic.LoadInt32(&runs)
+		done := make(chan error, 1)
+		go func() {
+			_, err := k.RunTool(context.Background(), k.NewCorrelation(), "wf-1", call.tool, json.RawMessage(call.args))
+			done <- err
+		}()
+		req := waitForPending(t, reg)
+		if atomic.LoadInt32(&runs) != before {
+			t.Errorf("%s %s ran before it was approved", call.tool, call.args)
+		}
+		if err := reg.Resolve(req.ID, approval.DecisionDeny, "", "operator"); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err == nil || atomic.LoadInt32(&runs) != before {
+			t.Errorf("%s %s ran although it was denied (err=%v)", call.tool, call.args, err)
+		}
+	}
+}

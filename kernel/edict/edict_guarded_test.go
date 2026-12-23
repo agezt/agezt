@@ -59,6 +59,25 @@ func TestCeilingOnlyNamesTheCeilingAsTheCause(t *testing.T) {
 	}
 }
 
+func TestPassesCeiling(t *testing.T) {
+	for _, c := range AllCapabilities() {
+		if PassesCeiling(c, LevelDeny) {
+			t.Errorf("%q passes a deny ceiling", c)
+		}
+		if got := PassesCeiling(c, LevelAskFirst); got == GuardedAsks(c) {
+			t.Errorf("%q under ask-first: passes=%v", c, got)
+		}
+		if got := PassesCeiling(c, LevelAsk); got != slices.Contains(quietUnderAsk, c) {
+			t.Errorf("%q under ask: passes=%v", c, got)
+		}
+	}
+	for _, c := range []Capability{CapFileWrite, CapFileDelete, CapOversee, CapSchedule, CapStanding, CapWorkflow, CapSkill, CapDelegate, "made.up"} {
+		if PassesCeiling(c, LevelAsk) {
+			t.Errorf("%q acts, so an order that asks about everything must ask about it", c)
+		}
+	}
+}
+
 // Switching an open install to the guarded profile must not replay its old
 // permissions; what was tightened, and what was allowed under the profile, stays.
 func TestGuardedChangesDropsLooseningFromOpenDays(t *testing.T) {
