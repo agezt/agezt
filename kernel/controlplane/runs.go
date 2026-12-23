@@ -26,5 +26,5 @@ func (s *Server) runReads(scope binding.Scope) *appruns.Service {
 // run rows. The run operation enriches its terminal answer with the run's own
 // iters, spend and model from this fold.
 func (s *Server) runFold(scope binding.Scope) (map[string]appruns.Run, error) {
-	return appruns.Collect(scope.JournalPorts.Events.Range)
+	return appruns.CollectFrom(scope.JournalPorts.Events)
 }

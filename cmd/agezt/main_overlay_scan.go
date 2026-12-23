@@ -70,10 +70,10 @@ func (s *runScan) orphans() []orphanRun {
 }
 func reconcileOrphanRuns(k *kernelruntime.Kernel) (int, error) {
 	scan := newRunScan()
-	if err := k.Journal().Range(func(e *event.Event) error {
+	if err := k.Journal().RangeKinds(func(e *event.Event) error {
 		scan.observe(e)
 		return nil
-	}); err != nil {
+	}, event.KindTaskReceived, event.KindTaskCompleted, event.KindTaskFailed, event.KindTaskAbandoned); err != nil {
 		return 0, err
 	}
 	orphans := scan.orphans()

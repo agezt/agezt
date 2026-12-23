@@ -4,11 +4,46 @@ package runs
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	approster "github.com/agezt/agezt/kernel/app/roster"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 )
+
+// collected are the kinds Collect looks at.
+var collected = []event.Kind{
+	event.KindTaskReceived, event.KindTaskCompleted, event.KindTaskFailed, event.KindTaskAbandoned,
+	event.KindTaskContinued, event.KindSubAgentSpawned, event.KindBudgetConsumed,
+	event.KindLLMRequest, event.KindToolInvoked, event.KindToolResult,
+}
+
+// CollectFrom is Collect without decoding the events it has no use for.
+func CollectFrom(r journal.Ranger) (map[string]Run, error) {
+	return Collect(func(fn func(*event.Event) error) error {
+		return journal.RangeKinds(r, fn, collected...)
+	})
+}
+
+// CollectOne is the row Collect gives one run, read without the rest of the
+// history: a run asks for its own row each time it ends.
+func CollectOne(j *journal.Journal, corr string) (Run, bool, error) {
+	var evs []*event.Event
+	if err := j.RangeAboutRun(corr, func(e *event.Event) bool { evs = append(evs, e); return true }); err != nil {
+		return Run{}, false, err
+	}
+	rows, err := Collect(func(fn func(*event.Event) error) error {
+		for _, e := range slices.Backward(evs) {
+			if err := fn(e); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	row, ok := rows[corr]
+	return row, ok, err
+}
 
 // Collect folds a journal into the run rows: one row per correlation, with
 // the run's intent, its terminal markers, its spend, its model, its answer

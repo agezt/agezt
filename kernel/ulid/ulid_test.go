@@ -121,3 +121,16 @@ func TestEncode_NoMutate(t *testing.T) {
 		t.Errorf("encode mutated input: got %v want %v", in, orig)
 	}
 }
+
+func TestTime(t *testing.T) {
+	made := time.UnixMilli(1798049536123)
+	g := &Generator{nowFunc: func() time.Time { return made }}
+	if got, ok := Time(g.New()); !ok || !got.Equal(made) {
+		t.Fatalf("Time = %v, %v, want %v", got, ok, made)
+	}
+	for _, bad := range []string{"", "run-1", "ZZZZZZZZZZZZZZZZZZZZZZZZZZ", "01MAJ1HCB415RYE6D1XH3N66ZU"} {
+		if _, ok := Time(bad); ok {
+			t.Errorf("%q was read as a ULID", bad)
+		}
+	}
+}

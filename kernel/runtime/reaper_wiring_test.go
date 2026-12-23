@@ -69,7 +69,7 @@ func TestReaperPorts_HandTheHostItsOwnFacts(t *testing.T) {
 	_ = ports.Journal(func(e *event.Event) error {
 		seen++
 		return nil
-	})
+	}, event.KindInfo)
 	if seen == 0 {
 		t.Fatal("the journal port walked no events")
 	}

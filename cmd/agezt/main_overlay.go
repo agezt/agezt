@@ -37,7 +37,7 @@ func replayPolicyOverlay(k *kernelruntime.Kernel) (edict.PolicyOverlay, error) {
 	}
 	var all []seqChange
 	var journaledHash string // latest policy.compacted content hash
-	err := k.Journal().Range(func(ev *event.Event) error {
+	err := k.Journal().RangeKinds(func(ev *event.Event) error {
 		switch ev.Kind {
 		case event.KindPolicyChanged:
 			var ch edict.PolicyChange
@@ -55,7 +55,7 @@ func replayPolicyOverlay(k *kernelruntime.Kernel) (edict.PolicyOverlay, error) {
 			}
 		}
 		return nil
-	})
+	}, event.KindPolicyChanged, event.KindPolicyCompacted)
 	if err != nil {
 		return edict.PolicyOverlay{}, err
 	}

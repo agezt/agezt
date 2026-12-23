@@ -31,7 +31,7 @@ func (s *Server) scheduleLifecycle(ctx context.Context) *appschedule.Lifecycle {
 
 func (s *Server) scheduleFiringReads(scope binding.Scope) *appschedule.FiringService {
 	return appschedule.NewFiringService(scope.JournalPorts.Events, func() (map[string]appruns.Run, error) {
-		return appruns.Collect(scope.JournalPorts.Events.Range)
+		return appruns.CollectFrom(scope.JournalPorts.Events)
 	})
 }
 func (s *Server) scheduleReads() *appschedule.Service {

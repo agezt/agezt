@@ -63,7 +63,7 @@ func (s *Scanner) routingForcedProbationAgents(profiles []roster.Profile, routin
 				latestForced[key] = forcedRow{TSMS: e.TSUnixMS, TaskType: taskType, Chain: chain, AgentSlug: slug, Generation: gen}
 			}
 			return nil
-		})
+		}, event.KindInfo)
 	}
 	bySlug := make(map[string]roster.Profile, len(profiles))
 	for _, p := range profiles {
@@ -224,7 +224,7 @@ func (s *Scanner) routingUnstableAgents(profiles []roster.Profile, routing []api
 			}
 			counts[key] = cur
 			return nil
-		})
+		}, event.KindInfo)
 	}
 	bySlug := make(map[string]roster.Profile, len(profiles))
 	for _, p := range profiles {

@@ -23,7 +23,7 @@ func (s *Server) tenantService() *apptenants.Service {
 			return nil, err
 		}
 		return func() (map[string]appruns.Run, error) {
-			return appruns.Collect(scope.JournalPorts.Events.Range)
+			return appruns.CollectFrom(scope.JournalPorts.Events)
 		}, nil
 	}
 	return apptenants.New(registry, activity, time.Now)

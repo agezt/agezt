@@ -4,10 +4,13 @@ package channel
 
 import (
 	"encoding/json"
+	"fmt"
+	"math/rand/v2"
 	"strings"
 	"testing"
 
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 )
 
 // fakeRanger replays a fixed slice of events in order.
@@ -167,5 +170,88 @@ func TestConversationHistory_ThreadIsolation(t *testing.T) {
 	// single main-stream message means no PRIOR context → "".
 	if got := ConversationHistory(r, "slack", "C1", "", "", 10); got != "" {
 		t.Errorf("main stream folded thread turns in: %q", got)
+	}
+}
+
+// forwardHistory is the plain reading of the rules: walk everything forward.
+func forwardHistory(evs []*event.Event, kind, id, thread, sender string, limit int) string {
+	type turn struct{ role, text string }
+	var turns []turn
+	mine := map[string]bool{}
+	for _, e := range evs {
+		var p struct{ ChannelKind, ChannelID, ThreadID, Sender, Text string }
+		var raw map[string]string
+		_ = json.Unmarshal(e.Payload, &raw)
+		p.ChannelKind, p.ChannelID, p.ThreadID, p.Sender, p.Text = raw["channel_kind"], raw["channel_id"], raw["thread_id"], raw["sender"], raw["text"]
+		if p.ChannelKind != kind || p.ChannelID != id || p.ThreadID != thread {
+			continue
+		}
+		switch {
+		case e.Kind == event.KindChannelInbound && (sender == "" || p.Sender == sender):
+			mine[e.CorrelationID] = true
+			turns = append(turns, turn{"user", p.Text})
+		case e.Kind == event.KindChannelOutbound && (sender == "" || mine[e.CorrelationID]):
+			turns = append(turns, turn{"assistant", p.Text})
+		}
+	}
+	if len(turns) <= 1 {
+		return ""
+	}
+	turns = turns[max(0, len(turns)-limit):]
+	out := "[recent conversation, oldest first — reply to the latest user message]"
+	for _, t := range turns {
+		out += "\n" + t.role + ": " + t.text
+	}
+	return out
+}
+
+// Reading backwards must not change who sees what, with several people, threads
+// and slow answers mixed in one channel.
+func TestConversationHistory_SameAsAForwardRead(t *testing.T) {
+	for seed := range uint64(300) {
+		rnd := rand.New(rand.NewPCG(seed, 2))
+		var evs []*event.Event
+		type open struct{ corr, id, thread, sender string }
+		var asked []open
+		for n := range 40 {
+			text := fmt.Sprintf("m%d", n)
+			mk := func(kind event.Kind, o open, sender string) {
+				p, _ := json.Marshal(map[string]any{"channel_kind": "slack", "channel_id": o.id, "thread_id": o.thread, "sender": sender, "text": text})
+				evs = append(evs, &event.Event{Kind: kind, Payload: p, CorrelationID: o.corr})
+			}
+			switch {
+			case len(asked) > 0 && rnd.IntN(2) == 0:
+				mk(event.KindChannelOutbound, asked[rnd.IntN(len(asked))], "")
+			case rnd.IntN(8) == 0:
+				mk(event.KindChannelOutbound, open{id: "C1"}, "") // a notice nobody asked for
+			default:
+				o := open{fmt.Sprintf("c%d", n), []string{"C1", "C1", "C2"}[rnd.IntN(3)], []string{"", "", "t"}[rnd.IntN(3)], []string{"ann", "bob"}[rnd.IntN(2)]}
+				asked = append(asked, o)
+				mk(event.KindChannelInbound, o, o.sender)
+			}
+		}
+		var ranger EventRanger = &fakeRanger{evs}
+		if seed%30 == 0 { // the real journal reads backwards from disk
+			j, err := journal.Open(t.TempDir(), journal.Options{SegmentBytes: 3000})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range evs {
+				if _, err := j.Append(event.Spec{Subject: "s", Actor: "a", Kind: e.Kind, CorrelationID: e.CorrelationID, Payload: e.Payload}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			defer j.Close()
+			ranger = j
+		}
+		for _, sender := range []string{"ann", "bob", "zed", ""} {
+			for _, limit := range []int{1, 3, 10, 100} {
+				got := ConversationHistory(ranger, "slack", "C1", "", sender, limit)
+				want := forwardHistory(evs, "slack", "C1", "", sender, limit)
+				if got != want {
+					t.Fatalf("seed %d sender %q limit %d:\n%s\nwant\n%s", seed, sender, limit, got, want)
+				}
+			}
+		}
 	}
 }

@@ -4394,6 +4394,11 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **A long history no longer slows the daemon down.** Every run, chat message and
+  minute of idling read the whole journal, so they got slower every day. With 300 MB
+  of history a run took 6.7 s before its answer and now takes 0.25 s, a chat message
+  went from 5.2 s to 0.3 s, and the load of an idle daemon fell to an eighth.
+
 - **Work that a restart interrupts is finished properly.** The daemon already went
   on with an interrupted run after a restart, but threw its result away: a question
   in a chat never got its answer, and neither did scheduled work or a standing

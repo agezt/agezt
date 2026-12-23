@@ -12,6 +12,7 @@ package channel
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/agezt/agezt/internal/strutil"
@@ -31,6 +32,27 @@ const maxHistoryCharsPerMsg = 2000
 type histTurn struct {
 	role string // "user" | "assistant"
 	text string
+
+	corr             string
+	waiting, dropped bool // a reply whose question has not been seen yet, or is not ours
+}
+
+// rangeBack reads the events that mention text, newest first, until fn returns
+// false. The journal can do that without reading everything.
+func rangeBack(r EventRanger, text string, fn func(*event.Event) bool) {
+	if b, ok := r.(interface {
+		RangeBack(text string, sinceMS int64, fn func(*event.Event) bool) error
+	}); ok {
+		_ = b.RangeBack(text, 0, fn)
+		return
+	}
+	var all []*event.Event
+	_ = r.Range(func(e *event.Event) error { all = append(all, e); return nil })
+	for _, e := range slices.Backward(all) {
+		if !fn(e) {
+			return
+		}
+	}
 }
 
 // ConversationHistory returns a transcript of the last `limit` messages of the
@@ -59,9 +81,26 @@ func ConversationHistory(r EventRanger, kind, channelID, threadID, sender string
 	if r == nil || limit <= 0 || channelID == "" {
 		return ""
 	}
+	// Newest first, so that a chat costs what its last turns cost and not what the
+	// whole history costs. A reply comes before its question here: it waits until
+	// the question shows whose it is.
 	var turns []histTurn
-	mine := map[string]bool{} // correlation ids of this sender's runs
-	_ = r.Range(func(e *event.Event) error {
+	known, waiting := 0, 0
+	settle := func(corr string, mine bool) {
+		for i := range turns {
+			if t := &turns[i]; t.waiting && t.corr == corr {
+				t.waiting, t.dropped = false, !mine
+				waiting--
+				if mine {
+					known++
+				}
+			}
+		}
+	}
+	rangeBack(r, channelID, func(e *event.Event) bool {
+		if e.Kind != event.KindChannelInbound && e.Kind != event.KindChannelOutbound {
+			return true
+		}
 		var p struct {
 			ChannelKind string `json:"channel_kind"`
 			ChannelID   string `json:"channel_id"`
@@ -70,31 +109,32 @@ func ConversationHistory(r EventRanger, kind, channelID, threadID, sender string
 			Text        string `json:"text"`
 		}
 		if err := json.Unmarshal(e.Payload, &p); err != nil {
-			return nil
+			return true
 		}
 		if p.ChannelKind != kind || p.ChannelID != channelID || p.ThreadID != threadID || strings.TrimSpace(p.Text) == "" {
-			return nil
+			return true
 		}
-		switch e.Kind {
-		case event.KindChannelInbound:
-			// Only this sender's own inbound (the privacy boundary).
-			if sender != "" && p.Sender != sender {
-				return nil
+		text := clip(p.Text, maxHistoryCharsPerMsg)
+		if e.Kind == event.KindChannelInbound {
+			// Only this sender's own messages, and the replies to them (paired by
+			// correlation): the privacy boundary.
+			mine := sender == "" || p.Sender == sender
+			settle(e.CorrelationID, mine)
+			if mine {
+				turns = append(turns, histTurn{role: "user", text: text})
+				known++
 			}
-			if e.CorrelationID != "" {
-				mine[e.CorrelationID] = true
-			}
-			turns = append(turns, histTurn{role: "user", text: clip(p.Text, maxHistoryCharsPerMsg)})
-		case event.KindChannelOutbound:
-			// Only replies to this sender's runs (paired by correlation), so a
-			// reply meant for another user isn't folded in.
-			if sender != "" && !mine[e.CorrelationID] {
-				return nil
-			}
-			turns = append(turns, histTurn{role: "assistant", text: clip(p.Text, maxHistoryCharsPerMsg)})
+		} else if sender == "" {
+			turns = append(turns, histTurn{role: "assistant", text: text})
+			known++
+		} else if e.CorrelationID != "" {
+			turns = append(turns, histTurn{role: "assistant", text: text, corr: e.CorrelationID, waiting: true})
+			waiting++
 		}
-		return nil
+		return known < max(limit, 2) || waiting > 0 // two, because one alone is no context
 	})
+	turns = slices.DeleteFunc(turns, func(t histTurn) bool { return t.waiting || t.dropped })
+	slices.Reverse(turns)
 
 	if len(turns) <= 1 {
 		return "" // no prior context; caller uses the raw message

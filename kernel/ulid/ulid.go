@@ -15,6 +15,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 	"time"
 )
@@ -77,6 +78,24 @@ func (g *Generator) New() string {
 		panic(fmt.Errorf("ulid: rand: %w", err))
 	}
 	return encode(b)
+}
+
+// Time returns when an encoded ULID was made. ok is false when id is not one.
+func Time(id string) (made time.Time, ok bool) {
+	if len(id) != EncodedSize || id[0] > '7' {
+		return time.Time{}, false
+	}
+	var ms int64
+	for i := range len(id) {
+		v := strings.IndexByte(crockfordAlphabet, id[i])
+		if v < 0 {
+			return time.Time{}, false
+		}
+		if i < 10 {
+			ms = ms<<5 | int64(v)
+		}
+	}
+	return time.UnixMilli(ms), true
 }
 
 // encode converts 16 bytes to 26 Crockford base32 characters. The encoding
