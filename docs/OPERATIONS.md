@@ -602,6 +602,14 @@ agt runs stats                   # aggregate run statistics
 
 ---
 
+### Scheduled work and where its answers go
+
+A schedule made in a chat sends its answers back to that chat, as long as the chat
+is still in the channel's allowlist. It says so once when it starts to fail and once
+when it works again. A schedule made with `agt schedule add` or in the console has
+no chat: its answers are in the run, or go to every configured chat with
+`AGEZT_SCHEDULE_NOTIFY=on`. Continuous loops never send their answers.
+
 ## 10. Incident triage runbooks
 
 ### "An agent did something unexpected"

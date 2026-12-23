@@ -13,6 +13,13 @@ This file holds the active `[Unreleased]` working set.
   offers the same. Without the setting nothing changes: every capability stays on.
   The operator's `AGEZT_EDICT_DENY` rules now hold for tenants as well.
 
+- **Scheduled work answers in the chat it was set up in.** "Every morning, tell me
+  the weather" used to run on time and leave its answer in the journal. The answer
+  now goes to the chat that asked. A check with nothing to tell stays silent. The
+  chat hears once when a schedule starts to fail, and once when it works again.
+  Schedules made elsewhere, and loops, are unchanged; `AGEZT_SCHEDULE_NOTIFY` still
+  sends those to every configured chat.
+
 - **Approve from Telegram.** A waiting request arrives in the owner's private chat
   with buttons: approve once, for this task, always, or deny. Only approvers can
   press them: the single private chat in the allowlist, or the user ids in
