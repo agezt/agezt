@@ -62,6 +62,7 @@ func (r *Registry) publishRequested(req Request) {
 			"regret_axes":            req.RegretAxes,
 			"confirmation_prompt":    req.ConfirmationPrompt,
 			"rememberable":           req.Rememberable,
+			"run_id":                 req.RunID,
 		},
 	})
 }

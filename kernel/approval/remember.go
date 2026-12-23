@@ -25,36 +25,36 @@ func (r *Registry) Get(id string) (Request, bool) {
 	return cloneRequest(p.req), true
 }
 
-// AllowForRun keeps a grant of capability for the rest of one run. A request
-// with no correlation id names no run, so nothing is kept.
-func (r *Registry) AllowForRun(correlationID, capability string) {
-	if correlationID == "" || capability == "" {
+// AllowForRun keeps a grant of capability for the rest of one run and its
+// sub-agents. A request that names no run keeps nothing.
+func (r *Registry) AllowForRun(runID, capability string) {
+	if runID == "" || capability == "" {
 		return
 	}
 	now := r.now()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for corr, g := range r.runGrants {
+	for id, g := range r.runGrants {
 		if now.Sub(g.at) > runGrantTTL {
-			delete(r.runGrants, corr)
+			delete(r.runGrants, id)
 		}
 	}
-	g := r.runGrants[correlationID]
+	g := r.runGrants[runID]
 	if g == nil {
 		g = &runGrant{caps: map[string]bool{}}
-		r.runGrants[correlationID] = g
+		r.runGrants[runID] = g
 	}
 	g.at = now
 	g.caps[capability] = true
 }
 
 // RunAllowed reports whether capability was allowed for the rest of this run.
-func (r *Registry) RunAllowed(correlationID, capability string) bool {
-	if correlationID == "" {
+func (r *Registry) RunAllowed(runID, capability string) bool {
+	if runID == "" {
 		return false
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	g := r.runGrants[correlationID]
+	g := r.runGrants[runID]
 	return g != nil && r.now().Sub(g.at) <= runGrantTTL && g.caps[capability]
 }

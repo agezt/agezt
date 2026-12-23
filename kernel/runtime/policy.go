@@ -6,6 +6,7 @@ package runtime
 //             from policy.go during the Day-82 god-file split. Public API unchanged.
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 
@@ -132,8 +133,9 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 	// read. A capability the profile guards still asks under a ceiling, even one
 	// allowed for good: the ceiling was put on that order on purpose.
 	guardedAsk := edict.GuardedAsks(out.Capability)
+	runID := cmp.Or(runctx.RootFromCtx(ctx), runctx.CorrelationFromCtx(ctx))
 	autoApprove := runctx.AutoApproveCap(ctx, string(out.Capability)) ||
-		k.approvals.RunAllowed(runctx.CorrelationFromCtx(ctx), string(out.Capability)) ||
+		k.approvals.RunAllowed(runID, string(out.Capability)) ||
 		(k.edict.Guarded() && out.CeilingOnly && !guardedAsk)
 	outcome := guards.Evaluate(guards.Input{
 		Allow:                verdict.Allow,
@@ -213,6 +215,7 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 		// guarded profile a kept level is lost on restart unless durable policy is
 		// on, so it is not offered there.
 		Rememberable: k.edict.Guarded() && outcome.Guard == "" && !out.CeilingOnly,
+		RunID:        runID,
 	})
 	switch res.Decision {
 	case approval.DecisionGrant:

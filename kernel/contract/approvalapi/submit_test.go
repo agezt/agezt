@@ -40,6 +40,7 @@ func TestTheSubmitRowCarriesWhatTheOperatorMustSee(t *testing.T) {
 		"RegretAxes",
 		"ConfirmationPrompt",
 		"Rememberable",
+		"RunID",
 	}
 	if typ.NumField() != len(want) {
 		t.Fatalf("the submit row carries %d fields, want %d", typ.NumField(), len(want))

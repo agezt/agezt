@@ -9,6 +9,7 @@ package approval
 //             split. Public API unchanged.
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"sort"
@@ -45,6 +46,7 @@ func (r *Registry) Submit(ctx context.Context, spec SubmitSpec) Outcome {
 		RegretAxes:            cloneFloatMap(spec.RegretAxes),
 		ConfirmationPrompt:    spec.ConfirmationPrompt,
 		Rememberable:          spec.Rememberable,
+		RunID:                 cmp.Or(spec.RunID, spec.CorrelationID),
 	}
 	entry := &pending{req: req, done: make(chan Outcome, 1)}
 

@@ -99,6 +99,9 @@ type Request struct {
 	ConfirmationPrompt string
 	// Rememberable says a grant may be kept for the run or for good.
 	Rememberable bool
+	// RunID is the run a person started, even when a sub-agent of it asks. "For
+	// this run" covers that whole tree.
+	RunID string
 }
 
 // Outcome carries the decision plus a human reason for the journal.
@@ -127,7 +130,7 @@ type Registry struct {
 
 	timeout time.Duration
 
-	// runGrants holds the "allow for this run" answers: correlation id →
+	// runGrants holds the "allow for this run" answers: run id →
 	// what was granted and when. In memory only: a restart asks again.
 	runGrants map[string]*runGrant
 }
