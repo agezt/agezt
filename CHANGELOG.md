@@ -14,6 +14,10 @@ the hash-chained journal — `agt journal tail` / `agt why` (SPEC-08 §4.2).
 The active working set is maintained in `CHANGELOG/unreleased/current.md`;
 released notes are sliced into per-version files under `CHANGELOG/`.
 
+## [v1.2.0] — 2026-12-23
+
+The first release with ready-made packages. Notes: [CHANGELOG/v1.2.0.md](CHANGELOG/v1.2.0.md).
+
 ## [v1.1.0] — 2026-09-01
 
 ### Changed

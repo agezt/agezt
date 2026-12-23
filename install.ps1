@@ -13,7 +13,7 @@ Usage:
   .\install.ps1 expose ngrok
 
 Useful overrides:
-  .\install.ps1 install -AgeztRef v1.1.0 -AgeztWebAddr 127.0.0.1:8787 -AgeztRestAddr 127.0.0.1:8800
+  .\install.ps1 install -AgeztRef v1.2.0 -AgeztWebAddr 127.0.0.1:8787 -AgeztRestAddr 127.0.0.1:8800
   .\install.ps1 install -AgeztRef main -AllowUnpinnedRef  # explicit branch opt-in
   .\install.ps1 expose tailscale -AllowRemoteInstall       # explicit third-party installer opt-in
   $env:OPENAI_API_KEY = '...'
@@ -35,7 +35,7 @@ param(
   [string]$Provider = '',
 
   [string]$AgeztRepo = $(if ($env:AGEZT_REPO) { $env:AGEZT_REPO } else { 'https://github.com/agezt/agezt.git' }),
-  [string]$AgeztRef = $(if ($env:AGEZT_REF) { $env:AGEZT_REF } else { 'v1.1.0' }),
+  [string]$AgeztRef = $(if ($env:AGEZT_REF) { $env:AGEZT_REF } else { 'v1.2.0' }),
   [switch]$AllowUnpinnedRef,
   [switch]$AllowRemoteInstall,
   [string]$AgeztSrc = $(if ($env:AGEZT_SRC) { $env:AGEZT_SRC } else { 'C:\ProgramData\Agezt\src' }),
@@ -61,8 +61,8 @@ function Fail([string]$Message) { throw $Message }
 
 function Get-EnvFileValue([string]$Name) {
   if (-not (Test-Path $EnvFile)) { return '' }
-  $line = Get-Content -Path $EnvFile | Where-Object { $_ -match "^$Name=" } | Select-Object -Last 1
-  if ($line) { return ($line -replace "^$Name=", '').Trim() }
+  $line = Get-Content -Path $EnvFile | Where-Object { $_ -match "^\s*$Name=" } | Select-Object -Last 1
+  if ($line) { return ($line -replace "^\s*$Name=", '').Trim() }
   return ''
 }
 
@@ -270,6 +270,18 @@ function Publish-AgeztRelease([string]$ReleaseDir) {
   }
 }
 
+# A new home starts guarded. A home that already has a journal belongs to a
+# running install whose env file was lost or moved: its posture is not ours to
+# change.
+function Get-PolicyEnv {
+  if (Test-Path -LiteralPath (Join-Path $AgeztHome 'journal')) { return '' }
+  return @(
+    '# Ask before commands, web actions, installs and settings changes; approve from'
+    '# the console, "agt approve" or Telegram. "open" allows everything. Needs v1.2.0.'
+    'AGEZT_POLICY_PROFILE=guarded'
+  ) -join "`n"
+}
+
 function Write-EnvFile {
   Write-Step "Writing $EnvFile"
   Ensure-Dir $AgeztHome
@@ -282,6 +294,7 @@ function Write-EnvFile {
 AGEZT_HOME=$AgeztHome
 AGEZT_WEB_ADDR=$AgeztWebAddr
 AGEZT_REST_ADDR=$AgeztRestAddr
+$(Get-PolicyEnv)
 # Optional tunnel/external access defaults. Prefer configuring these in the
 # Web UI Config Center after first boot; changes require restart.
 # AGEZT_TUNNEL=cloudflare
@@ -402,6 +415,10 @@ function Run-Foreground {
   $env:AGEZT_HOME = $AgeztHome
   $env:AGEZT_WEB_ADDR = $AgeztWebAddr
   $env:AGEZT_REST_ADDR = $AgeztRestAddr
+  # The env file wins, as it does for the service; without a value there, keep
+  # what the caller set.
+  $policy = Get-EnvFileValue 'AGEZT_POLICY_PROFILE'
+  if ($policy) { $env:AGEZT_POLICY_PROFILE = $policy }
   Write-Step 'Running AGEZT in foreground. Press Ctrl+C to stop.'
   & $AgeztExe daemon
 }
