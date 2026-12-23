@@ -133,8 +133,11 @@ func clipLabel(s string) string {
 // access must not go on getting answers.
 func chatStillAllowed(to toolapi.Conversation, account string) error {
 	m, ok := channel.LookupManifest(to.Channel)
-	if !ok || m.AllowlistEnv == "" || m.FixedTarget {
+	if !ok || m.FixedTarget {
 		return errors.New("the channel cannot write to one chat")
+	}
+	if m.AllowlistEnv == "" {
+		return errors.New("the channel has no list of allowed chats to check")
 	}
 	name := m.AllowlistEnv
 	if _, label, named := strings.Cut(account, "#"); named {
