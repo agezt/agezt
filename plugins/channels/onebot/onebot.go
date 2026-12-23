@@ -64,6 +64,8 @@ type Channel struct {
 	dmu  sync.Mutex
 	seen map[string]struct{}
 	ring []string
+	// work runs messages apart from the request or loop that received them.
+	work channel.Dispatcher
 }
 
 // New constructs a OneBot channel, applying defaults.
@@ -100,6 +102,7 @@ func (c *Channel) Name() string { return c.cfg.Kind }
 
 // Start serves the inbound webhook when an Addr is set; otherwise blocks.
 func (c *Channel) Start(ctx context.Context) error {
+	defer c.work.Start(ctx)()
 	if c.cfg.Addr == "" {
 		<-ctx.Done()
 		return nil
@@ -175,7 +178,7 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusOK)
 	if m, ok := parseEvent(b); ok {
-		c.dispatch(r.Context(), m)
+		c.work.Do(r.Context(), c.cfg.Bus, c.Name(), m.target+" "+m.sender, func(ctx context.Context) { c.dispatch(ctx, m) })
 	}
 }
 
@@ -212,6 +215,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if !allowed || c.cfg.Handler == nil {
 		return
 	}
+	ctx = channel.WithExchange(ctx, msg, corr)
 	rep, err := c.cfg.Handler(ctx, msg, corr)
 	if err != nil {
 		rep = channel.Reply{Text: "sorry — that failed: " + err.Error()}
@@ -244,9 +248,11 @@ func (c *Channel) Send(ctx context.Context, out channel.Outbound) error {
 		}
 	}
 	if c.cfg.Bus != nil {
+		chat, corr := channel.ExchangeOf(ctx, target)
 		_, _ = c.cfg.Bus.Publish(event.Spec{
 			Subject: "channel.outbound." + c.cfg.Kind, Kind: event.KindChannelOutbound, Actor: "channel-" + c.cfg.Kind,
-			Payload: map[string]any{"channel_kind": c.cfg.Kind, "channel_id": target, "text": text},
+			CorrelationID: corr,
+			Payload:       map[string]any{"channel_kind": c.cfg.Kind, "channel_id": chat, "text": text},
 		})
 	}
 	return nil

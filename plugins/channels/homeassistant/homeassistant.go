@@ -138,9 +138,10 @@ func (c *Channel) emitOutbound(out channel.Outbound) {
 		Actor:         "channel-homeassistant",
 		CorrelationID: "chan-" + ulid.New(),
 		Payload: map[string]any{
-			"channel_id": out.ChannelID,
-			"text":       out.Text,
-			"priority":   string(out.Priority),
+			"channel_kind": "homeassistant",
+			"channel_id":   out.ChannelID,
+			"text":         out.Text,
+			"priority":     string(out.Priority),
 		},
 	})
 }

@@ -63,6 +63,8 @@ type Channel struct {
 	dmu  sync.Mutex
 	seen map[string]struct{}
 	ring []string
+	// work runs messages apart from the request or loop that received them.
+	work channel.Dispatcher
 }
 
 // New constructs a Feishu channel, applying defaults.
@@ -98,6 +100,7 @@ func (c *Channel) Name() string { return "feishu" }
 
 // Start serves the inbound webhook when an Addr is set; otherwise blocks.
 func (c *Channel) Start(ctx context.Context) error {
+	defer c.work.Start(ctx)()
 	if c.cfg.Addr == "" {
 		<-ctx.Done()
 		return nil
@@ -185,7 +188,7 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	m, _, ok := parseEvent(wh)
 	w.WriteHeader(http.StatusOK)
 	if ok {
-		c.dispatch(r.Context(), m)
+		c.work.Do(r.Context(), c.cfg.Bus, c.Name(), m.chatID+" "+m.sender, func(ctx context.Context) { c.dispatch(ctx, m) })
 	}
 }
 
@@ -231,6 +234,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if !allowed || c.cfg.Handler == nil {
 		return
 	}
+	ctx = channel.WithExchange(ctx, msg, corr)
 	rep, err := c.cfg.Handler(ctx, msg, corr)
 	if err != nil {
 		rep = channel.Reply{Text: "sorry — that failed: " + err.Error()}

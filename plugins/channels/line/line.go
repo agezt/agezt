@@ -60,6 +60,8 @@ type Channel struct {
 	dmu  sync.Mutex
 	seen map[string]struct{}
 	ring []string
+	// work runs messages apart from the request or loop that received them.
+	work channel.Dispatcher
 }
 
 // New constructs a LINE channel, applying defaults.
@@ -96,6 +98,7 @@ func (c *Channel) Name() string { return "line" }
 // Start serves the inbound webhook when an Addr is set; otherwise blocks until
 // ctx is cancelled (outbound-only).
 func (c *Channel) Start(ctx context.Context) error {
+	defer c.work.Start(ctx)()
 	if c.cfg.Addr == "" {
 		<-ctx.Done()
 		return nil
@@ -165,7 +168,7 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusOK)
 	for _, m := range parseWebhook(wh) {
-		c.dispatch(r.Context(), m)
+		c.work.Do(r.Context(), c.cfg.Bus, c.Name(), m.userID, func(ctx context.Context) { c.dispatch(ctx, m) })
 	}
 }
 
@@ -200,6 +203,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if !allowed || c.cfg.Handler == nil {
 		return
 	}
+	ctx = channel.WithExchange(ctx, msg, corr)
 	rep, err := c.cfg.Handler(ctx, msg, corr)
 	if err != nil {
 		rep = channel.Reply{Text: "sorry — that failed: " + err.Error()}
@@ -208,12 +212,13 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if reply == "" {
 		return
 	}
-	// Prefer the free reply-token endpoint; fall back to push if it's missing.
-	if m.replyToken != "" {
-		_ = c.send(ctx, c.apiBase+"/v2/bot/message/reply", map[string]any{"replyToken": m.replyToken, "messages": textMessages(reply)})
-	} else {
-		_ = c.Send(ctx, channel.Outbound{ChannelID: m.userID, Text: reply, Priority: channel.PriorityNotify})
+	// Prefer the free reply-token endpoint. The token is good for about a minute,
+	// so a slow answer has to be pushed.
+	if m.replyToken != "" && c.send(ctx, c.apiBase+"/v2/bot/message/reply", map[string]any{"replyToken": m.replyToken, "messages": textMessages(reply)}) == nil {
+		c.emitOutbound(ctx, m.userID, reply)
+		return
 	}
+	_ = c.Send(ctx, channel.Outbound{ChannelID: m.userID, Text: reply, Priority: channel.PriorityNotify})
 }
 
 // Send pushes out.Text to out.ChannelID (a LINE userId/groupId) via the push API.

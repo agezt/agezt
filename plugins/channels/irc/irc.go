@@ -46,6 +46,8 @@ type Channel struct {
 	cfg  Config
 	mu   sync.Mutex // guards conn for concurrent writes
 	conn net.Conn
+	// work runs messages apart from the request or loop that received them.
+	work channel.Dispatcher
 }
 
 // New constructs an IRC channel from cfg.
@@ -66,6 +68,7 @@ func (c *Channel) Name() string { return c.kind() }
 // Start connects, registers, joins, and runs the read loop, reconnecting with
 // backoff until ctx is cancelled.
 func (c *Channel) Start(ctx context.Context) error {
+	defer c.work.Start(ctx)()
 	backoff := time.Second
 	for {
 		if ctx.Err() != nil {
@@ -155,7 +158,8 @@ func (c *Channel) handleLine(ctx context.Context, line string) {
 			c.writeLine("JOIN " + ch)
 		}
 	case "PRIVMSG":
-		c.handlePrivmsg(ctx, prefix, params)
+		target, _, _ := splitPrivmsg(params)
+		c.work.Do(ctx, c.cfg.Bus, c.Name(), target+" "+nickOf(prefix), func(ctx context.Context) { c.handlePrivmsg(ctx, prefix, params) })
 	}
 }
 
@@ -186,6 +190,7 @@ func (c *Channel) handlePrivmsg(ctx context.Context, prefix string, params strin
 	if !allowed || c.cfg.Handler == nil {
 		return
 	}
+	ctx = channel.WithExchange(ctx, msg, corr)
 	rep, err := c.cfg.Handler(ctx, msg, corr)
 	if err != nil {
 		rep = channel.Reply{Text: "sorry — that failed: " + err.Error()}
@@ -217,9 +222,11 @@ func (c *Channel) Send(ctx context.Context, out channel.Outbound) error {
 		c.writeLine("PRIVMSG " + target + " :" + line)
 	}
 	if c.cfg.Bus != nil {
+		chat, corr := channel.ExchangeOf(ctx, target)
 		_, _ = c.cfg.Bus.Publish(event.Spec{
 			Subject: "channel.outbound." + c.kind(), Kind: event.KindChannelOutbound, Actor: "channel-" + c.kind(),
-			Payload: map[string]any{"channel_kind": c.kind(), "channel_id": target, "text": text},
+			CorrelationID: corr,
+			Payload:       map[string]any{"channel_kind": c.kind(), "channel_id": chat, "text": text},
 		})
 	}
 	return nil

@@ -50,13 +50,16 @@ func twilioSignature(token, fullURL string, form url.Values) string {
 // via the Twilio REST API, splitting long text. Errors when no From number or
 // credentials are configured.
 func (c *Channel) Send(ctx context.Context, out channel.Outbound) error {
+	return c.send(ctx, out, "chan-"+ulid.New())
+}
+
+func (c *Channel) send(ctx context.Context, out channel.Outbound, corr string) error {
 	if strings.TrimSpace(out.Text) == "" {
 		return nil
 	}
 	if c.from == "" || c.sid == "" || c.token == "" {
 		return fmt.Errorf("sms: outbound not configured (set AccountSID, AuthToken, From)")
 	}
-	corr := "chan-" + ulid.New()
 	for _, chunk := range channel.SplitText(out.Text, smsMaxChars) {
 		if err := c.sendOne(ctx, out.ChannelID, chunk); err != nil {
 			return err
@@ -121,9 +124,10 @@ func (c *Channel) emitOutbound(out channel.Outbound, corr string) {
 		Actor:         "channel-sms",
 		CorrelationID: corr,
 		Payload: map[string]any{
-			"channel_id": out.ChannelID,
-			"text":       out.Text,
-			"priority":   string(out.Priority),
+			"channel_kind": "sms",
+			"channel_id":   out.ChannelID,
+			"text":         out.Text,
+			"priority":     string(out.Priority),
 		},
 	})
 }

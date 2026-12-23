@@ -63,6 +63,8 @@ type Channel struct {
 	dmu  sync.Mutex
 	seen map[string]struct{}
 	ring []string
+	// work runs messages apart from the request or loop that received them.
+	work channel.Dispatcher
 }
 
 // New constructs a WeCom channel, applying defaults. AESKey decode errors leave
@@ -107,6 +109,7 @@ func (c *Channel) Name() string { return "wecom" }
 
 // Start serves the inbound callback when an Addr is set; otherwise blocks.
 func (c *Channel) Start(ctx context.Context) error {
+	defer c.work.Start(ctx)()
 	if c.cfg.Addr == "" {
 		<-ctx.Done()
 		return nil

@@ -57,6 +57,8 @@ type Channel struct {
 	bus      *bus.Bus
 	handler  channel.InboundHandler
 	pollSecs int
+	// work runs messages apart from the request or loop that received them.
+	work channel.Dispatcher
 }
 
 // New builds a Channel from cfg.
@@ -106,6 +108,7 @@ type envelope struct {
 // ends the loop cleanly. signal-cli-rest-api drains the queue on each receive, so
 // no cursor is needed — every message is returned exactly once.
 func (c *Channel) Start(ctx context.Context) error {
+	defer c.work.Start(ctx)()
 	for {
 		if ctx.Err() != nil {
 			return nil
@@ -127,8 +130,7 @@ func (c *Channel) Start(ctx context.Context) error {
 			if !c.dispatchable(ev) {
 				continue
 			}
-			ev := ev
-			channel.Guard(c.bus, "signal", func() { c.handleInbound(ctx, ev) })
+			c.work.Do(ctx, c.bus, "signal", ev.Envelope.Source, func(ctx context.Context) { c.handleInbound(ctx, ev) })
 		}
 		// If the server returned an empty batch faster than the floor (i.e. it
 		// did not honour ?timeout), pace the next poll so we never busy-spin.

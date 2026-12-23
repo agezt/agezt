@@ -14,11 +14,13 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/channel"
 	"github.com/agezt/agezt/kernel/contract/channelhookapi"
+	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/platform/netout"
 	"github.com/agezt/agezt/kernel/ulid"
 )
@@ -83,6 +85,10 @@ type Channel struct {
 	apiBase   string
 	client    *http.Client
 	dedup     *dedup
+	// work runs messages apart from the request that received them.
+	work channel.Dispatcher
+	// patience is how long a webhook request waits for its answer.
+	patience time.Duration
 }
 
 // New constructs an SMS Channel from cfg.
@@ -119,6 +125,7 @@ func New(cfg Config) *Channel {
 		apiBase:   apiBase,
 		client:    client,
 		dedup:     newDedup(dedupCapacity),
+		patience:  10 * time.Second,
 	}
 }
 
@@ -137,6 +144,7 @@ func (c *Channel) Handler() http.Handler {
 // ctx is cancelled. Empty Addr → outbound-only (blocks until ctx is done so the
 // daemon's lifecycle is uniform).
 func (c *Channel) Start(ctx context.Context) error {
+	defer c.work.Start(ctx)()
 	if c.addr == "" {
 		<-ctx.Done()
 		return nil
@@ -204,28 +212,62 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 		Sender:      from,
 		Text:        text,
 	}
-	corr := "chan-" + ulid.New()
-	allowed := c.allow.Allows(from)
+	// Twilio drops the request after 15 seconds. An answer that is ready by then
+	// goes back as the response; a later one is sent as a message of its own, if
+	// there is a number to send it from.
+	var claimed atomic.Bool // by whoever is first: the answer, or giving up on it
+	ready := make(chan string, 1)
+	c.work.Do(r.Context(), c.bus, "sms", from, func(ctx context.Context) {
+		defer close(ready)
+		reply, corr := c.answer(ctx, msg)
+		if reply == "" {
+			return
+		}
+		out := channel.Outbound{ChannelID: from, Text: reply, Priority: channel.PriorityNotify}
+		if claimed.CompareAndSwap(false, true) {
+			c.emitOutbound(out, corr)
+			ready <- reply
+			return
+		}
+		if err := c.send(ctx, out, corr); err != nil && c.bus != nil {
+			_, _ = c.bus.Publish(event.Spec{
+				Subject: "channel.sms.error", Kind: event.KindChannelError, Actor: "channel-sms", CorrelationID: corr,
+				Payload: map[string]any{"channel": "sms", "error": err.Error(), "channel_id": from},
+			})
+		}
+	})
+	var giveUp <-chan time.Time
+	if c.from != "" && c.sid != "" {
+		t := time.NewTimer(c.patience)
+		defer t.Stop()
+		giveUp = t.C
+	}
+	select {
+	case reply := <-ready:
+		writeTwiML(w, reply)
+	case <-giveUp:
+		reply := ""
+		if !claimed.CompareAndSwap(false, true) {
+			reply = <-ready
+		}
+		writeTwiML(w, reply)
+	}
+}
+
+// answer runs the agent for one message. An empty reply means there is nothing
+// to say: a refused number gets silence, and the refusal is in the journal.
+func (c *Channel) answer(ctx context.Context, msg channel.UnifiedMessage) (reply, corr string) {
+	corr = "chan-" + ulid.New()
+	allowed := c.allow.Allows(msg.Sender)
 	c.emitInbound(msg, corr, allowed)
-	if !allowed {
-		// Fail closed: no agent run, no reply (empty TwiML, 200 so Twilio doesn't
-		// retry). The refusal is journaled via the allowed=false inbound event.
-		writeTwiML(w, "")
-		return
+	if !allowed || c.handler == nil {
+		return "", corr
 	}
-	if c.handler == nil {
-		writeTwiML(w, "")
-		return
-	}
-	rep, err := c.handler(r.Context(), msg, corr)
+	rep, err := c.handler(ctx, msg, corr)
 	if err != nil {
-		rep = channel.Reply{Text: "sorry — that failed: " + err.Error()}
+		return "sorry — that failed: " + err.Error(), corr
 	}
-	reply := rep.Text
-	if reply != "" {
-		c.emitOutbound(channel.Outbound{ChannelID: from, Text: reply, Priority: channel.PriorityNotify}, corr)
-	}
-	writeTwiML(w, reply)
+	return rep.Text, corr
 }
 
 // verify authenticates an inbound request with the X-Twilio-Signature header:

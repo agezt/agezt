@@ -83,7 +83,7 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusOK) // WeCom accepts an empty 200; reply goes via the API.
 	if m, ok := parseMessage(plain); ok {
-		c.dispatch(r.Context(), m)
+		c.work.Do(r.Context(), c.cfg.Bus, c.Name(), m.sender, func(ctx context.Context) { c.dispatch(ctx, m) })
 	}
 }
 
@@ -118,6 +118,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if !allowed || c.cfg.Handler == nil {
 		return
 	}
+	ctx = channel.WithExchange(ctx, msg, corr)
 	rep, err := c.cfg.Handler(ctx, msg, corr)
 	if err != nil {
 		rep = channel.Reply{Text: "sorry — that failed: " + err.Error()}

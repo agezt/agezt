@@ -79,6 +79,8 @@ type Channel struct {
 	graphBase   string
 	client      *http.Client
 	dedup       *dedup
+	// work runs messages apart from the request or loop that received them.
+	work channel.Dispatcher
 }
 
 // New constructs a WhatsApp Channel from cfg.
@@ -130,6 +132,7 @@ func (c *Channel) Handler() http.Handler {
 // Start implements channel.Channel: serve the inbound endpoint on cfg.Addr until
 // ctx is cancelled. Empty Addr → outbound-only (blocks until ctx is done).
 func (c *Channel) Start(ctx context.Context) error {
+	defer c.work.Start(ctx)()
 	if c.addr == "" {
 		<-ctx.Done()
 		return nil
@@ -188,7 +191,7 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	// Acknowledge promptly (Meta retries on non-2xx / slow), then process each
 	// text message. The dedup guard makes a retried delivery a no-op.
 	for _, msg := range wh.messages() {
-		c.dispatch(r.Context(), msg)
+		c.work.Do(r.Context(), c.bus, c.Name(), msg.from, func(ctx context.Context) { c.dispatch(ctx, msg) })
 	}
 	w.WriteHeader(http.StatusOK)
 }

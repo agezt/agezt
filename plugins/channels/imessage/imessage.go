@@ -61,6 +61,8 @@ type Channel struct {
 	dmu  sync.Mutex
 	seen map[string]struct{}
 	ring []string
+	// work runs messages apart from the request or loop that received them.
+	work channel.Dispatcher
 }
 
 // New constructs an iMessage channel, applying defaults.
@@ -97,6 +99,7 @@ func (c *Channel) Name() string { return "imessage" }
 // Start serves the inbound webhook when an Addr is set; otherwise it blocks until
 // ctx is cancelled (outbound-only).
 func (c *Channel) Start(ctx context.Context) error {
+	defer c.work.Start(ctx)()
 	if c.cfg.Addr == "" {
 		<-ctx.Done()
 		return nil
@@ -175,7 +178,7 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	// Acknowledge promptly; process after (the server may retry on non-2xx).
 	w.WriteHeader(http.StatusOK)
 	if m, ok := parseWebhook(wh); ok {
-		c.dispatch(r.Context(), m)
+		c.work.Do(r.Context(), c.cfg.Bus, c.Name(), m.chatGUID+" "+m.sender, func(ctx context.Context) { c.dispatch(ctx, m) })
 	}
 }
 
@@ -232,6 +235,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if !allowed || c.cfg.Handler == nil {
 		return
 	}
+	ctx = channel.WithExchange(ctx, msg, corr)
 	rep, err := c.cfg.Handler(ctx, msg, corr)
 	if err != nil {
 		rep = channel.Reply{Text: "sorry — that failed: " + err.Error()}
@@ -271,9 +275,11 @@ func (c *Channel) Send(ctx context.Context, out channel.Outbound) error {
 		}
 	}
 	if c.cfg.Bus != nil {
+		chat, corr := channel.ExchangeOf(ctx, target)
 		_, _ = c.cfg.Bus.Publish(event.Spec{
 			Subject: "channel.outbound.imessage", Kind: event.KindChannelOutbound, Actor: "channel-imessage",
-			Payload: map[string]any{"channel_kind": "imessage", "channel_id": target, "text": text},
+			CorrelationID: corr,
+			Payload:       map[string]any{"channel_kind": "imessage", "channel_id": chat, "text": text},
 		})
 	}
 	return nil

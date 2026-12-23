@@ -52,6 +52,8 @@ type Channel struct {
 	dmu  sync.Mutex
 	seen map[string]struct{}
 	ring []string
+	// work runs messages apart from the request or loop that received them.
+	work channel.Dispatcher
 }
 
 // New constructs a DingTalk channel, applying defaults.
@@ -82,6 +84,7 @@ func (c *Channel) Name() string { return "dingtalk" }
 
 // Start serves the inbound webhook when an Addr is set; otherwise blocks.
 func (c *Channel) Start(ctx context.Context) error {
+	defer c.work.Start(ctx)()
 	if c.cfg.Addr == "" {
 		<-ctx.Done()
 		return nil
@@ -153,7 +156,7 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusOK)
 	if m, ok := parseInbound(b); ok {
-		c.dispatch(r.Context(), m)
+		c.work.Do(r.Context(), c.cfg.Bus, c.Name(), m.sender, func(ctx context.Context) { c.dispatch(ctx, m) })
 	}
 }
 
@@ -177,6 +180,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if !allowed || c.cfg.Handler == nil {
 		return
 	}
+	ctx = channel.WithExchange(ctx, msg, corr)
 	rep, err := c.cfg.Handler(ctx, msg, corr)
 	if err != nil {
 		rep = channel.Reply{Text: "sorry — that failed: " + err.Error()}
@@ -192,9 +196,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if safeReplyURL(m.replyURL) {
 		target = m.replyURL
 	}
-	for _, chunk := range channel.SplitText(reply, dtMaxChars) {
-		_ = c.post(ctx, target, chunk)
-	}
+	_ = c.sendTo(ctx, target, m.sender, reply)
 }
 
 // Send posts out.Text to the custom-robot webhook (proactive briefs / agt send).
@@ -206,15 +208,22 @@ func (c *Channel) Send(ctx context.Context, out channel.Outbound) error {
 	if c.cfg.WebhookURL == "" {
 		return fmt.Errorf("dingtalk: robot webhook URL not configured")
 	}
+	return c.sendTo(ctx, c.cfg.WebhookURL, out.ChannelID, text)
+}
+
+// sendTo posts text to one webhook URL and journals it under chatID.
+func (c *Channel) sendTo(ctx context.Context, url, chatID, text string) error {
 	for _, chunk := range channel.SplitText(text, dtMaxChars) {
-		if err := c.post(ctx, c.cfg.WebhookURL, chunk); err != nil {
+		if err := c.post(ctx, url, chunk); err != nil {
 			return err
 		}
 	}
 	if c.cfg.Bus != nil {
+		chat, corr := channel.ExchangeOf(ctx, chatID)
 		_, _ = c.cfg.Bus.Publish(event.Spec{
 			Subject: "channel.outbound.dingtalk", Kind: event.KindChannelOutbound, Actor: "channel-dingtalk",
-			Payload: map[string]any{"channel_kind": "dingtalk", "channel_id": out.ChannelID, "text": text},
+			CorrelationID: corr,
+			Payload:       map[string]any{"channel_kind": "dingtalk", "channel_id": chat, "text": text},
 		})
 	}
 	return nil
