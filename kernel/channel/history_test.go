@@ -178,6 +178,14 @@ func forwardHistory(evs []*event.Event, kind, id, thread, sender string, limit i
 	type turn struct{ role, text string }
 	var turns []turn
 	mine := map[string]bool{}
+	later := 0 // answers that came by themselves, for this person
+	for _, e := range evs {
+		var raw map[string]string
+		_ = json.Unmarshal(e.Payload, &raw)
+		if e.Kind == event.KindChannelAnswered && raw["channel_kind"] == kind && raw["channel_id"] == id && raw["thread_id"] == thread && raw["sender"] == sender {
+			later++
+		}
+	}
 	for _, e := range evs {
 		var p struct{ ChannelKind, ChannelID, ThreadID, Sender, Text string }
 		var raw map[string]string
@@ -192,6 +200,11 @@ func forwardHistory(evs []*event.Event, kind, id, thread, sender string, limit i
 			turns = append(turns, turn{"user", p.Text})
 		case e.Kind == event.KindChannelOutbound && (sender == "" || mine[e.CorrelationID]):
 			turns = append(turns, turn{"assistant", p.Text})
+		case e.Kind == event.KindChannelAnswered && sender != "" && p.Sender == sender:
+			if later <= 3 { // the last three
+				turns = append(turns, turn{"assistant", p.Text})
+			}
+			later--
 		}
 	}
 	if len(turns) <= 1 {
@@ -224,6 +237,10 @@ func TestConversationHistory_SameAsAForwardRead(t *testing.T) {
 				mk(event.KindChannelOutbound, asked[rnd.IntN(len(asked))], "")
 			case rnd.IntN(8) == 0:
 				mk(event.KindChannelOutbound, open{id: "C1"}, "") // a notice nobody asked for
+			case len(asked) > 0 && rnd.IntN(4) == 0:
+				o := asked[rnd.IntN(len(asked))]
+				o.corr = ""
+				mk(event.KindChannelAnswered, o, o.sender)
 			default:
 				o := open{fmt.Sprintf("c%d", n), []string{"C1", "C1", "C2"}[rnd.IntN(3)], []string{"", "", "t"}[rnd.IntN(3)], []string{"ann", "bob"}[rnd.IntN(2)]}
 				asked = append(asked, o)
@@ -253,5 +270,24 @@ func TestConversationHistory_SameAsAForwardRead(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// "Do the second one", said under an answer that scheduled work had sent.
+func TestConversationHistory_KnowsWhatWasSentLater(t *testing.T) {
+	r := &fakeRanger{[]*event.Event{
+		evFull(event.KindChannelInbound, "slack", "C1", "ann", "every morning, list my open bills", "c1"),
+		evFull(event.KindChannelOutbound, "slack", "C1", "", "Will do.", "c1"),
+		evFull(event.KindChannelOutbound, "slack", "C1", "", "1. rent 2. power", ""), // the sending itself
+		evFull(event.KindChannelAnswered, "slack", "C1", "ann", "1. rent 2. power", ""),
+		evFull(event.KindChannelInbound, "slack", "C1", "ann", "pay the second one", "c2"),
+		evFull(event.KindChannelInbound, "slack", "C1", "bob", "hello", "c3"),
+		evFull(event.KindChannelInbound, "slack", "C1", "bob", "anyone?", "c4"),
+	}}
+	if got := ConversationHistory(r, "slack", "C1", "", "ann", 10); strings.Count(got, "assistant: 1. rent 2. power\nuser: pay the second one") != 1 || strings.Count(got, "rent") != 1 {
+		t.Errorf("history does not lead up to the reply:\n%s", got)
+	}
+	if got := ConversationHistory(r, "slack", "C1", "", "bob", 10); strings.Contains(got, "rent") {
+		t.Errorf("bob was shown an answer for ann:\n%s", got)
 	}
 }
