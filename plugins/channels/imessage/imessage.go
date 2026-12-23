@@ -5,6 +5,7 @@ package imessage
 //             the Day-202 god-file split. Public API unchanged.
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -176,10 +177,11 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Acknowledge promptly; process after (the server may retry on non-2xx).
-	w.WriteHeader(http.StatusOK)
+	taken := true
 	if m, ok := parseWebhook(wh); ok {
-		c.work.Do(r.Context(), c.cfg.Bus, c.Name(), m.chatGUID+" "+m.sender, func(ctx context.Context) { c.dispatch(ctx, m) })
+		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.chatGUID + " " + m.sender, Known: c.cfg.Allowlist.Allows(cmp.Or(m.sender, m.chatGUID)), Run: func(ctx context.Context) { c.dispatch(ctx, m) }})
 	}
+	channel.Acknowledge(w, taken)
 }
 
 // verify constant-time compares the X-Webhook-Secret header against the

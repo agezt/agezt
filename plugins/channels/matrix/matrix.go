@@ -166,7 +166,7 @@ func (c *Channel) Start(ctx context.Context) error {
 				if !c.dispatchable(ev) {
 					continue
 				}
-				c.work.Do(ctx, c.bus, "matrix", roomID+" "+ev.Sender, func(ctx context.Context) { c.handleInbound(ctx, roomID, ev) })
+				c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "matrix", Key: roomID + " " + ev.Sender, Known: c.allow.Allows(roomID), Run: func(ctx context.Context) { c.handleInbound(ctx, roomID, ev) }})
 			}
 		}
 		c.since = batch.NextBatch

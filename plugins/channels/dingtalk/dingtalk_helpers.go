@@ -134,11 +134,12 @@ type dingtalkBody struct {
 	Text    struct {
 		Content string `json:"content"`
 	} `json:"text"`
-	SenderStaffID  string `json:"senderStaffId"`
-	SenderNick     string `json:"senderNick"`
-	MsgID          string `json:"msgId"`
-	SessionWebhook string `json:"sessionWebhook"`
-	ConversationID string `json:"conversationId"`
+	SenderStaffID    string `json:"senderStaffId"`
+	SenderNick       string `json:"senderNick"`
+	MsgID            string `json:"msgId"`
+	SessionWebhook   string `json:"sessionWebhook"`
+	ConversationID   string `json:"conversationId"`
+	ConversationType string `json:"conversationType"` // "1" private, "2" group
 }
 
 // parseInbound reads a DingTalk robot message: {msgtype, text:{content},
@@ -154,11 +155,15 @@ func parseInbound(d dingtalkBody) (inbound, bool) {
 	if sender == "" {
 		sender = d.SenderNick
 	}
+	group := ""
+	if d.ConversationType == "2" {
+		group = d.ConversationID
+	}
 	return inbound{
-		conversation: d.ConversationID,
-		sender:       sender,
-		text:         strings.TrimSpace(d.Text.Content),
-		id:           d.MsgID,
-		replyURL:     d.SessionWebhook,
+		group:    group,
+		sender:   sender,
+		text:     strings.TrimSpace(d.Text.Content),
+		id:       d.MsgID,
+		replyURL: d.SessionWebhook,
 	}, true
 }

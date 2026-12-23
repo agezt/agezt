@@ -190,10 +190,11 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	}
 	// Acknowledge promptly (Meta retries on non-2xx / slow), then process each
 	// text message. The dedup guard makes a retried delivery a no-op.
+	taken := true
 	for _, msg := range wh.messages() {
-		c.work.Do(r.Context(), c.bus, c.Name(), msg.from, func(ctx context.Context) { c.dispatch(ctx, msg) })
+		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.bus, Channel: c.Name(), Key: msg.from, Known: c.allow.Allows(msg.from), Run: func(ctx context.Context) { c.dispatch(ctx, msg) }}) && taken
 	}
-	w.WriteHeader(http.StatusOK)
+	channel.Acknowledge(w, taken)
 }
 
 // handleVerify answers Meta's GET subscription handshake: echo hub.challenge when

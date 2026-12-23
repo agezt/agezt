@@ -159,8 +159,17 @@ func (c *Channel) handleLine(ctx context.Context, line string) {
 		}
 	case "PRIVMSG":
 		target, _, _ := splitPrivmsg(params)
-		c.work.Do(ctx, c.cfg.Bus, c.Name(), target+" "+nickOf(prefix), func(ctx context.Context) { c.handlePrivmsg(ctx, prefix, params) })
+		c.work.Wait(ctx, channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: target + " " + nickOf(prefix), Known: c.cfg.Allowlist.Allows(replyTarget(target, nickOf(prefix))), Run: func(ctx context.Context) { c.handlePrivmsg(ctx, prefix, params) }})
 	}
+}
+
+// replyTarget is where a message is answered, and what the allowlist names: the
+// room, or the person who wrote privately.
+func replyTarget(target, sender string) string {
+	if strings.HasPrefix(target, "#") {
+		return target
+	}
+	return sender
 }
 
 // handlePrivmsg turns an inbound PRIVMSG into a UnifiedMessage, gates it on the
@@ -173,10 +182,7 @@ func (c *Channel) handlePrivmsg(ctx context.Context, prefix string, params strin
 	sender := nickOf(prefix)
 	// A channel message replies to the channel; a DM (target == our nick)
 	// replies to the sender. The allowlist + history key is that reply target.
-	replyTo := target
-	if !strings.HasPrefix(target, "#") {
-		replyTo = sender
-	}
+	replyTo := replyTarget(target, sender)
 	msg := channel.UnifiedMessage{
 		ChannelKind:  c.kind(),
 		ChannelID:    replyTo,

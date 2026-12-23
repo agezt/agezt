@@ -12,7 +12,6 @@
 package line
 
 import (
-	"cmp"
 	"context"
 	"io"
 	"net/http"
@@ -168,10 +167,11 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 		httpserver.RefuseJSONBody(w, err, "bad json")
 		return
 	}
-	w.WriteHeader(http.StatusOK)
+	taken := true
 	for _, m := range parseWebhook(wh) {
-		c.work.Do(r.Context(), c.cfg.Bus, c.Name(), m.userID, func(ctx context.Context) { c.dispatch(ctx, m) })
+		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.userID, Known: c.cfg.Allowlist.Allows(m.userID), Run: func(ctx context.Context) { c.dispatch(ctx, m) }}) && taken
 	}
+	channel.Acknowledge(w, taken)
 }
 
 func (c *Channel) dispatch(ctx context.Context, m inbound) {
@@ -221,7 +221,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 		c.emitOutbound(ctx, m.userID, reply)
 		return
 	}
-	_ = c.Send(ctx, channel.Outbound{ChannelID: cmp.Or(m.group, m.userID), Text: reply, Priority: channel.PriorityNotify})
+	_ = c.Send(ctx, channel.Outbound{ChannelID: m.userID, ThreadID: m.group, Text: reply, Priority: channel.PriorityNotify})
 }
 
 // Send pushes out.Text to out.ChannelID (a LINE userId/groupId) via the push API.

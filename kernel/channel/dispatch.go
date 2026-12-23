@@ -4,7 +4,9 @@ package channel
 
 import (
 	"context"
+	"net/http"
 	"sync"
+	"time"
 )
 
 // chatQueueLen is how many messages one person may have waiting in one chat.
@@ -44,47 +46,80 @@ func (d *Dispatcher) Start(ctx context.Context) (wait func()) {
 	}
 }
 
-// Do runs fn after what key already has waiting. ctx is used only before Start.
-// It reports false when the message was not taken.
-func (d *Dispatcher) Do(ctx context.Context, p Publisher, channelName, key string, fn func(context.Context)) bool {
+// Job is one message to work on.
+type Job struct {
+	Publisher Publisher // journals a panic or a refusal; may be nil
+	Channel   string    // the channel's name, for the journal
+	Key       string    // the conversation: jobs with the same key run in order
+	// Known says the sender is allowed. All others share one conversation, so
+	// that strangers cannot take the room of people who may write.
+	Known bool
+	Run   func(context.Context)
+}
+
+const strangers = "\x00strangers"
+
+// Do takes a job from a request that must be answered at once. ctx is used only
+// before Start. False means there was no room and the platform should be told to
+// deliver the message again; a stranger's is dropped instead.
+func (d *Dispatcher) Do(ctx context.Context, j Job) bool {
+	refused := d.try(ctx, j)
+	if refused == "" || !j.Known {
+		return true
+	}
+	if j.Publisher != nil {
+		journalChannelError(j.Publisher, j.Channel, refused)
+	}
+	return false
+}
+
+// Wait takes a job from a loop that has already moved past the message, and so
+// must not lose it: when there is no room it waits for some. A stranger's
+// message is dropped instead.
+func (d *Dispatcher) Wait(ctx context.Context, j Job) {
+	for d.try(ctx, j) != "" && j.Known {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+// try starts or queues j. It returns why it could not, or "".
+func (d *Dispatcher) try(ctx context.Context, j Job) (refused string) {
 	d.mu.Lock()
 	base := d.base
 	if base == nil {
 		d.mu.Unlock()
-		Guard(p, channelName, func() { fn(ctx) })
-		return true
+		Guard(j.Publisher, j.Channel, func() { j.Run(ctx) })
+		return ""
 	}
+	defer d.mu.Unlock()
 	if base.Err() != nil {
-		d.mu.Unlock()
-		return false
+		return "the channel is stopping"
 	}
-	run := func() { Guard(p, channelName, func() { fn(base) }) }
-	waiting, busy := d.queues[key]
-	if busy {
-		full := len(waiting) >= chatQueueLen
-		if !full {
-			d.queues[key] = append(waiting, run)
-		}
-		d.mu.Unlock()
-		if full && p != nil {
-			journalChannelError(p, channelName, "too many messages are waiting in one chat; one was not taken")
-		}
-		return !full
+	key := j.Key
+	if !j.Known {
+		key = strangers
 	}
-	if len(d.queues) >= maxBusyChats {
-		d.mu.Unlock()
-		if p != nil {
-			journalChannelError(p, channelName, "too many chats are being answered at once; a message was not taken")
+	run := func() { Guard(j.Publisher, j.Channel, func() { j.Run(base) }) }
+	if waiting, busy := d.queues[key]; busy {
+		if len(waiting) >= chatQueueLen {
+			return "too many messages are waiting in one chat; one was not taken"
 		}
-		return false
+		d.queues[key] = append(waiting, run)
+		return ""
+	}
+	if j.Known && len(d.queues) >= maxBusyChats {
+		return "too many chats are being answered at once; a message was not taken"
 	}
 	if d.queues == nil {
 		d.queues = map[string][]func(){}
 	}
 	d.queues[key] = nil
 	d.wg.Go(func() { d.serve(key, run) })
-	d.mu.Unlock()
-	return true
+	return ""
 }
 
 // serve runs one key's work until none is left.
@@ -101,4 +136,15 @@ func (d *Dispatcher) serve(key string, run func()) {
 		run, d.queues[key] = waiting[0], waiting[1:]
 		d.mu.Unlock()
 	}
+}
+
+// Acknowledge answers a webhook: 200 once its messages are taken, 503 when one
+// was not, so that the platform delivers them again. Messages taken the first
+// time are recognised and skipped.
+func Acknowledge(w http.ResponseWriter, taken bool) {
+	if !taken {
+		http.Error(w, "busy, try again", http.StatusServiceUnavailable)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
 }

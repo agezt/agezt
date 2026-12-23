@@ -123,9 +123,9 @@ type inbound struct {
 	text     string
 	id       string // msgId for dedup
 	replyURL string // sessionWebhook to reply to
-	// conversation is the chat it was written in: what a person says privately
+	// group is the group it was written in, "" for a private chat: what a person says privately
 	// must not become context for a reply in a group.
-	conversation string
+	group string
 }
 
 func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
@@ -157,10 +157,11 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 		httpserver.RefuseJSONBody(w, err, "bad json")
 		return
 	}
-	w.WriteHeader(http.StatusOK)
+	taken := true
 	if m, ok := parseInbound(b); ok {
-		c.work.Do(r.Context(), c.cfg.Bus, c.Name(), m.sender, func(ctx context.Context) { c.dispatch(ctx, m) })
+		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.sender, Known: c.cfg.Allowlist.Allows(m.sender), Run: func(ctx context.Context) { c.dispatch(ctx, m) }})
 	}
+	channel.Acknowledge(w, taken)
 }
 
 func (c *Channel) dispatch(ctx context.Context, m inbound) {
@@ -173,7 +174,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	msg := channel.UnifiedMessage{
 		ChannelKind:  "dingtalk",
 		ChannelID:    m.sender,
-		ThreadID:     m.conversation,
+		ThreadID:     m.group,
 		Sender:       m.sender,
 		Text:         m.text,
 		PlatformTSMS: time.Now().UnixMilli(),

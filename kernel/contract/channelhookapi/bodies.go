@@ -45,7 +45,7 @@ const chatwebhookBody = `{"type":"object","additionalProperties":true,"propertie
 
 // a DingTalk robot message: the message type, the text, who sent it,
 // the message id and the session webhook to answer on.
-const dingtalkBody = `{"type":"object","additionalProperties":true,"properties":{"msgtype":{"type":"string"},"text":{"type":"object","additionalProperties":true,"properties":{"content":{"type":"string"}}},"senderStaffId":{"type":"string"},"senderNick":{"type":"string"},"msgId":{"type":"string"},"sessionWebhook":{"type":"string"},"conversationId":{"type":"string"}}}`
+const dingtalkBody = `{"type":"object","additionalProperties":true,"properties":{"msgtype":{"type":"string"},"text":{"type":"object","additionalProperties":true,"properties":{"content":{"type":"string"}}},"senderStaffId":{"type":"string"},"senderNick":{"type":"string"},"msgId":{"type":"string"},"sessionWebhook":{"type":"string"},"conversationId":{"type":"string"},"conversationType":{"type":"string"}}}`
 
 // a Feishu event — and the URL-verification handshake that arrives on
 // the same route. The handshake carries the challenge and the token at the

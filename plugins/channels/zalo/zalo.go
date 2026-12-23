@@ -180,10 +180,11 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m, _, ok := parseEvent(wh)
-	w.WriteHeader(http.StatusOK)
+	taken := true
 	if ok {
-		c.work.Do(r.Context(), c.cfg.Bus, c.Name(), m.sender, func(ctx context.Context) { c.dispatch(ctx, m) })
+		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.sender, Known: c.cfg.Allowlist.Allows(m.sender), Run: func(ctx context.Context) { c.dispatch(ctx, m) }})
 	}
+	channel.Acknowledge(w, taken)
 }
 
 func (c *Channel) dispatch(ctx context.Context, m inbound) {

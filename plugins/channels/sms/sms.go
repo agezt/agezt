@@ -212,12 +212,17 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 		Sender:      from,
 		Text:        text,
 	}
+	if !c.allow.Allows(from) {
+		_, _ = c.answer(r.Context(), msg) // journals the refusal, runs nothing
+		writeTwiML(w, "")
+		return
+	}
 	// Twilio drops the request after 15 seconds. An answer that is ready by then
 	// goes back as the response; a later one is sent as a message of its own, if
 	// there is a number to send it from.
 	var claimed atomic.Bool // by whoever is first: the answer, or giving up on it
 	ready := make(chan string, 1)
-	taken := c.work.Do(r.Context(), c.bus, "sms", from, func(ctx context.Context) {
+	taken := c.work.Do(r.Context(), channel.Job{Publisher: c.bus, Channel: "sms", Key: from, Known: true, Run: func(ctx context.Context) {
 		defer close(ready)
 		reply, corr := c.answer(ctx, msg)
 		if reply == "" {
@@ -235,9 +240,9 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 				Payload: map[string]any{"channel": "sms", "error": err.Error(), "channel_id": from},
 			})
 		}
-	})
+	}})
 	if !taken {
-		writeTwiML(w, "")
+		channel.Acknowledge(w, false)
 		return
 	}
 	var giveUp <-chan time.Time
@@ -249,16 +254,15 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	select {
 	case reply := <-ready:
 		writeTwiML(w, reply)
-	case <-r.Context().Done():
-		// Twilio, or this server, has gone; the answer can only go out on its own.
-		claimed.Store(true)
+		return
+	case <-r.Context().Done(): // Twilio, or this server, has gone
 	case <-giveUp:
-		reply := ""
-		if !claimed.CompareAndSwap(false, true) {
-			reply = <-ready
-		}
-		writeTwiML(w, reply)
 	}
+	reply := ""
+	if !claimed.CompareAndSwap(false, true) {
+		reply = <-ready // it was just coming
+	}
+	writeTwiML(w, reply)
 }
 
 // answer runs the agent for one message. An empty reply means there is nothing

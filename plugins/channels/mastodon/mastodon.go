@@ -133,7 +133,7 @@ func (c *Channel) poll(ctx context.Context) {
 		if n.ID > c.since {
 			c.since = n.ID
 		}
-		c.work.Do(ctx, c.bus, "mastodon", n.Status.Account.Acct, func(ctx context.Context) { c.dispatch(ctx, n) })
+		c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "mastodon", Key: n.Status.Account.Acct, Known: c.allow.Allows(strings.TrimSpace(n.Status.Account.Acct)), Run: func(ctx context.Context) { c.dispatch(ctx, n) }})
 	}
 }
 

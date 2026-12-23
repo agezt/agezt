@@ -50,7 +50,7 @@ func (c *Channel) startInbound(ctx context.Context) bool {
 				continue // transient; retry next tick
 			}
 			for _, m := range mails {
-				c.work.Do(ctx, c.bus, "email", m.from, func(ctx context.Context) { c.dispatchInbound(ctx, m) })
+				c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "email", Key: m.from, Known: c.allow.Allows(m.from), Run: func(ctx context.Context) { c.dispatchInbound(ctx, m) }})
 			}
 		}
 	}

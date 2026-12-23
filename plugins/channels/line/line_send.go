@@ -11,6 +11,7 @@ package line
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -23,7 +24,8 @@ import (
 )
 
 func (c *Channel) Send(ctx context.Context, out channel.Outbound) error {
-	target := strings.TrimSpace(out.ChannelID)
+	// A group is a thread of the person who wrote in it.
+	target := cmp.Or(strings.TrimSpace(out.ThreadID), strings.TrimSpace(out.ChannelID))
 	text := strings.TrimSpace(out.Text)
 	if target == "" {
 		return fmt.Errorf("line: send requires a userId/groupId")

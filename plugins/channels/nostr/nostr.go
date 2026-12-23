@@ -213,7 +213,7 @@ func (c *Channel) handleFrame(ctx context.Context, data []byte) {
 	if !ev.verify() {
 		return // forged or corrupt — never trust the relay's word for it
 	}
-	c.work.Do(ctx, c.bus, "nostr", ev.Pubkey, func(ctx context.Context) { c.dispatch(ctx, ev) })
+	c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "nostr", Key: ev.Pubkey, Known: c.allow.Allows(ev.Pubkey), Run: func(ctx context.Context) { c.dispatch(ctx, ev) }})
 }
 
 func (c *Channel) dispatch(ctx context.Context, ev nostrEvent) {

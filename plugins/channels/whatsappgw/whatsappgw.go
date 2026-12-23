@@ -190,9 +190,11 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	} else {
 		msgs = parseWAHA(b)
 	}
+	taken := true
 	for _, m := range msgs {
-		c.work.Do(r.Context(), c.cfg.Bus, c.Name(), m.from, func(ctx context.Context) { c.dispatch(ctx, m) })
+		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.from, Known: c.cfg.Allowlist.Allows(m.from), Run: func(ctx context.Context) { c.dispatch(ctx, m) }}) && taken
 	}
+	channel.Acknowledge(w, taken)
 }
 
 // verify constant-time compares the X-Webhook-Secret header against the

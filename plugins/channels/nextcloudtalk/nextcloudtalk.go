@@ -184,11 +184,12 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	}
 
 	m, ok := parseActivity(b)
-	w.WriteHeader(http.StatusOK)
 	if !ok {
+		w.WriteHeader(http.StatusOK)
 		return
 	}
-	c.work.Do(r.Context(), c.bus, c.Name(), m.token+" "+m.sender, func(ctx context.Context) { c.dispatch(ctx, m) })
+	taken := c.work.Do(r.Context(), channel.Job{Publisher: c.bus, Channel: c.Name(), Key: m.token + " " + m.sender, Known: c.allow.Allows(m.token), Run: func(ctx context.Context) { c.dispatch(ctx, m) }})
+	channel.Acknowledge(w, taken)
 }
 
 // inbound is one normalized inbound message.
