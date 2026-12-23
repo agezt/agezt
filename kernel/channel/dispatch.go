@@ -16,6 +16,9 @@ const chatQueueLen = 32
 // is allowed as a whole, so many people, or one with many names, can write.
 const maxBusyChats = 64
 
+// maxUrgent bounds the answers handled at the same time; more of them queue.
+const maxUrgent = 8
+
 // Dispatcher runs the messages of a channel apart from whatever received them:
 // a poll loop that must go on reading, or an HTTP request that must be answered
 // at once. A platform waits only seconds for its webhook to answer; a run tied
@@ -29,6 +32,7 @@ type Dispatcher struct {
 	mu     sync.Mutex
 	base   context.Context
 	closed bool
+	urgent int                 // approval answers being handled outside the queues
 	queues map[string][]func() // a key is present while its worker runs
 	wg     sync.WaitGroup
 }
@@ -56,7 +60,11 @@ type Job struct {
 	// Known says the sender is allowed. All others share one conversation, so
 	// that strangers cannot take the room of people who may write.
 	Known bool
-	Run   func(context.Context)
+	// Text is what was written, where the channel takes approvals by reply. An
+	// answer to a request does not queue: the run it would wait for may be the one
+	// that is waiting for it.
+	Text string
+	Run  func(context.Context)
 }
 
 const strangers = "\x00strangers"
@@ -105,7 +113,15 @@ func (d *Dispatcher) try(ctx context.Context, j Job) (refused string) {
 	if !j.Known {
 		key = strangers
 	}
-	run := func() { Guard(j.Publisher, j.Channel, func() { j.Run(base) }) }
+	if _, _, answers := parseApprovalReply(j.Text); answers && j.Known && d.urgent < maxUrgent {
+		d.urgent++
+		d.wg.Go(func() {
+			defer func() { d.mu.Lock(); d.urgent--; d.mu.Unlock() }()
+			Guard(j.Publisher, j.Channel, func() { j.Run(base) })
+		})
+		return ""
+	}
+	run := func() { d.untilReleased(base, j) }
 	if waiting, busy := d.queues[key]; busy {
 		if len(waiting) >= chatQueueLen {
 			return "too many messages are waiting in one chat; one was not taken"
@@ -137,6 +153,31 @@ func (d *Dispatcher) serve(key string, run func()) {
 		}
 		run, d.queues[key] = waiting[0], waiting[1:]
 		d.mu.Unlock()
+	}
+}
+
+type releaseKey struct{}
+
+// untilReleased runs j and returns when it is done, or when it lets go of its
+// chat by calling ReleaseChat; it then finishes, and replies, on its own.
+func (d *Dispatcher) untilReleased(base context.Context, j Job) {
+	done, released := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(released) })
+	d.wg.Go(func() {
+		defer close(done)
+		Guard(j.Publisher, j.Channel, func() { j.Run(context.WithValue(base, releaseKey{}, release)) })
+	})
+	select {
+	case <-done:
+	case <-released:
+	}
+}
+
+// ReleaseChat lets the next message of this chat start although the work ctx
+// belongs to goes on: it waits for a person.
+func ReleaseChat(ctx context.Context) {
+	if release, ok := ctx.Value(releaseKey{}).(func()); ok {
+		release()
 	}
 }
 

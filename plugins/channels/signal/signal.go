@@ -130,7 +130,7 @@ func (c *Channel) Start(ctx context.Context) error {
 			if !c.dispatchable(ev) {
 				continue
 			}
-			c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "signal", Key: ev.Envelope.Source, Known: c.allow.Allows(ev.Envelope.Source), Run: func(ctx context.Context) { c.handleInbound(ctx, ev) }})
+			c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "signal", Key: ev.Envelope.Source, Known: c.allow.Allows(ev.Envelope.Source), Text: ev.Envelope.DataMessage.Message, Run: func(ctx context.Context) { c.handleInbound(ctx, ev) }})
 		}
 		// If the server returned an empty batch faster than the floor (i.e. it
 		// did not honour ?timeout), pace the next poll so we never busy-spin.

@@ -356,6 +356,12 @@ This file holds the active `[Unreleased]` working set.
 
 ### Added
 
+- **Approve from Signal, WhatsApp, LINE and WeCom.** A request that waits for the
+  owner arrives there with a code; `yes 1234` allows it once, `no 1234` denies it. The
+  only person in the allowlist is the approver; with several, name them in
+  `AGEZT_SIGNAL_APPROVERS` and its siblings. While a task waits, the person who asked
+  can go on writing, on every channel but Slack and Discord, where that already worked.
+
 - **The Rust SDK joins the generated catalog.** `tools/sdkgen` now renders the
   REST contract into `sdk/rust/src/generated.rs`: the path constants (plus
   `paths::ALL`) and one flat struct per wire row, each with `from_value` and

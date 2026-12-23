@@ -266,7 +266,7 @@ func TestSettledRequestLosesItsButtons(t *testing.T) {
 func TestPromptShowsWhatWillRun(t *testing.T) {
 	p := shellPrompt
 	p.Input = "rm x\u202e\u200b\r#"
-	text, readable := promptText(p)
+	text, readable := channel.ApprovalText(p)
 	if !readable || !strings.Contains(text, `rm x\u{202e}\u{200b}\u{d}#`) {
 		t.Fatalf("hidden characters must be spelled out: %q", text)
 	}
@@ -276,14 +276,14 @@ func TestPromptShowsWhatWillRun(t *testing.T) {
 
 	hidden := shellPrompt
 	hidden.InputHidden = true
-	if text, readable := promptText(hidden); readable || !strings.Contains(text, "hidden") {
+	if text, readable := channel.ApprovalText(hidden); readable || !strings.Contains(text, "hidden") {
 		t.Errorf("an input with a hidden part must not be grantable here: %q", text)
 	}
 
 	// Too long to judge here: the only button is Deny, and a forged press on
 	// another verb is refused.
-	p.Input = strings.Repeat("a", promptMaxInput+1)
-	_, readable = promptText(p)
+	p.Input = strings.Repeat("a", 12000+1)
+	_, readable = channel.ApprovalText(p)
 	raw, _ := json.Marshal(promptButtons(p, readable))
 	if readable || strings.Contains(string(raw), "ap|o|") || !strings.Contains(string(raw), "ap|d|") {
 		t.Fatalf("buttons = %s", raw)

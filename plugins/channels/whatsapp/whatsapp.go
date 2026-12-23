@@ -192,7 +192,7 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	// text message. The dedup guard makes a retried delivery a no-op.
 	taken := true
 	for _, msg := range wh.messages() {
-		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.bus, Channel: c.Name(), Key: msg.from, Known: c.allow.Allows(msg.from), Run: func(ctx context.Context) { c.dispatch(ctx, msg) }}) && taken
+		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.bus, Channel: c.Name(), Key: msg.from, Known: c.allow.Allows(msg.from), Text: msg.text, Run: func(ctx context.Context) { c.dispatch(ctx, msg) }}) && taken
 	}
 	channel.Acknowledge(w, taken)
 }

@@ -8,6 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"slices"
+	"strings"
+	"sync"
 
 	appapprovals "github.com/agezt/agezt/kernel/app/approvals"
 	appedict "github.com/agezt/agezt/kernel/app/edict"
@@ -25,6 +29,9 @@ type approvalRelay struct {
 	pending  func(id string) (approval.Request, bool)
 	channels map[string]channel.ApprovalChannel
 	stderr   io.Writer
+
+	mu      sync.Mutex // channels already run while later ones are bound
+	byReply map[string]*channel.ReplyApprovals
 }
 
 func newApprovalRelay(k *kernelruntime.Kernel, stderr io.Writer) *approvalRelay {
@@ -33,6 +40,7 @@ func newApprovalRelay(k *kernelruntime.Kernel, stderr io.Writer) *approvalRelay 
 		live:     appapprovals.NewLive(k.Approvals()).WithAllow(allow),
 		pending:  k.Approvals().Get,
 		channels: map[string]channel.ApprovalChannel{},
+		byReply:  map[string]*channel.ReplyApprovals{},
 		stderr:   stderr,
 	}
 }
@@ -40,11 +48,95 @@ func newApprovalRelay(k *kernelruntime.Kernel, stderr io.Writer) *approvalRelay 
 // bind connects every instance that can carry approvals. It must run before the
 // instances start.
 func (r *approvalRelay) bind(insts []chanInstance) {
-	for _, in := range insts {
-		if ch, ok := in.ch.(channel.ApprovalChannel); ok {
-			ch.BindApprovals(r.answer)
-			r.channels[in.key] = ch
+	for i, in := range insts {
+		ch, ok := in.ch.(channel.ApprovalChannel)
+		if !ok {
+			by := replyApprovals(in)
+			if by == nil {
+				continue
+			}
+			r.mu.Lock()
+			r.byReply[in.key] = by
+			r.mu.Unlock()
+			if n := by.Approvers(); n > 0 {
+				insts[i].desc += fmt.Sprintf(", %d approver(s)", n)
+			}
+			ch = by
 		}
+		ch.BindApprovals(r.answer)
+		r.channels[in.key] = ch
+	}
+}
+
+// replyApprovals serves an account without buttons, or is nil for one that
+// nobody can write to.
+func replyApprovals(in chanInstance) *channel.ReplyApprovals {
+	kind, label, named := strings.Cut(in.key, "#")
+	m, ok := channel.LookupManifest(kind)
+	if !ok || !m.Duplex {
+		return nil
+	}
+	// Without its inbound settings, a two-way channel runs as a plain push.
+	if f, ok := in.ch.(interface{ FixedTarget() bool }); ok && f.FixedTarget() {
+		return nil
+	}
+	env := func(name string) []string {
+		if named {
+			name += "#" + label
+		}
+		return splitNonEmpty(os.Getenv(name))
+	}
+	var approvers []string
+	if m.ApproversEnv != "" {
+		approvers = replyApprovers(kind, env(m.AllowlistEnv), env(m.ApproversEnv))
+	}
+	return channel.NewReplyApprovals(in.key, m.ApproversEnv != "", approvers, in.ch.Send)
+}
+
+// replyApprovers is who may answer: the people the operator named, or the only
+// one in the allowlist. Someone who may only chat must not approve their own
+// request, so with several people and nobody named there is no approver. A group
+// is no person, and someone who may not write cannot answer.
+func replyApprovers(kind string, allowed, named []string) []string {
+	person := func(id string) bool {
+		switch kind {
+		case "whatsappgw": // a group's id passes for a number, but is longer or has a dash
+			n := strings.TrimPrefix(id, "+")
+			return len(n) <= 15 && strings.Trim(n, "0123456789") == ""
+		case "line":
+			return strings.HasPrefix(id, "U")
+		}
+		return true
+	}
+	clean := func(ids []string) (out []string) {
+		for _, id := range ids {
+			if id = strings.TrimSpace(id); id != "" && !slices.Contains(out, id) {
+				out = append(out, id)
+			}
+		}
+		return out
+	}
+	allowed, named = clean(allowed), clean(named)
+	if len(named) == 0 && len(allowed) == 1 {
+		named = allowed
+	}
+	return slices.DeleteFunc(named, func(id string) bool { return !person(id) || !slices.Contains(allowed, id) })
+}
+
+// handle puts the approval answers written in a chat before the agent.
+func (r *approvalRelay) handle(next channel.InboundHandler) channel.InboundHandler {
+	return func(ctx context.Context, msg channel.UnifiedMessage, corr string) (channel.Reply, error) {
+		r.mu.Lock()
+		by := r.byReply[channel.InstanceFromContext(ctx)]
+		r.mu.Unlock()
+		if by == nil {
+			return next(ctx, msg, corr)
+		}
+		if reply, taken := by.Reply(ctx, msg); taken {
+			return channel.Reply{Text: reply}, nil
+		}
+		defer by.Running(ctx, msg, corr)()
+		return next(ctx, msg, corr)
 	}
 }
 
