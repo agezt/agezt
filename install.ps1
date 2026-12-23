@@ -61,8 +61,8 @@ function Fail([string]$Message) { throw $Message }
 
 function Get-EnvFileValue([string]$Name) {
   if (-not (Test-Path $EnvFile)) { return '' }
-  $line = Get-Content -Path $EnvFile | Where-Object { $_ -match "^$Name=" } | Select-Object -Last 1
-  if ($line) { return ($line -replace "^$Name=", '').Trim() }
+  $line = Get-Content -Path $EnvFile | Where-Object { $_ -match "^\s*$Name=" } | Select-Object -Last 1
+  if ($line) { return ($line -replace "^\s*$Name=", '').Trim() }
   return ''
 }
 
@@ -415,7 +415,10 @@ function Run-Foreground {
   $env:AGEZT_HOME = $AgeztHome
   $env:AGEZT_WEB_ADDR = $AgeztWebAddr
   $env:AGEZT_REST_ADDR = $AgeztRestAddr
-  $env:AGEZT_POLICY_PROFILE = Get-EnvFileValue 'AGEZT_POLICY_PROFILE'
+  # The env file wins, as it does for the service; without a value there, keep
+  # what the caller set.
+  $policy = Get-EnvFileValue 'AGEZT_POLICY_PROFILE'
+  if ($policy) { $env:AGEZT_POLICY_PROFILE = $policy }
   Write-Step 'Running AGEZT in foreground. Press Ctrl+C to stop.'
   & $AgeztExe daemon
 }

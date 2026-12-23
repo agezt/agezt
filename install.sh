@@ -85,7 +85,7 @@ require_remote_install_opt_in() {
 
 env_file_value() {
   [ -r "$AGEZT_ENV_FILE" ] || return 0
-  sed -n "s/^$1=//p" "$AGEZT_ENV_FILE" | tail -n 1
+  sed -n "s/^[[:space:]]*$1=//p" "$AGEZT_ENV_FILE" | tail -n 1
 }
 
 # The console and the REST API are two listeners. The installer used to name
@@ -365,12 +365,16 @@ update_all() {
 }
 
 run_foreground() {
+  local policy
   need_root
   ensure_user
   write_env
+  # The env file wins, as it does for the service; without a value there, keep
+  # what the caller set.
+  policy="$(env_file_value AGEZT_POLICY_PROFILE)"
   log "Running AGEZT in foreground as $INSTALL_USER. Press Ctrl+C to stop."
   exec runuser -u "$INSTALL_USER" -- env AGEZT_HOME="$AGEZT_HOME" AGEZT_WEB_ADDR="$AGEZT_WEB_ADDR" AGEZT_REST_ADDR="$AGEZT_REST_ADDR" \
-    AGEZT_POLICY_PROFILE="$(env_file_value AGEZT_POLICY_PROFILE)" "$AGEZT_PREFIX/current/agezt" daemon
+    AGEZT_POLICY_PROFILE="${policy:-${AGEZT_POLICY_PROFILE:-}}" "$AGEZT_PREFIX/current/agezt" daemon
 }
 
 install_cloudflared() {

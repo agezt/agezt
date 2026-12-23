@@ -31,8 +31,8 @@ func TestInstallersPinTheCurrentVersion(t *testing.T) {
 // Both ways the installers start the daemon, the service and "run", use it.
 func TestInstallersGuardNewHomesOnly(t *testing.T) {
 	for file, want := range map[string][]string{
-		"../../install.sh":  {`[ ! -d "$AGEZT_HOME/journal" ] || return 0`, "$(policy_env)", `AGEZT_POLICY_PROFILE="$(env_file_value AGEZT_POLICY_PROFILE)"`},
-		"../../install.ps1": {`if (Test-Path -LiteralPath (Join-Path $AgeztHome 'journal')) { return '' }`, "$(Get-PolicyEnv)", `$env:AGEZT_POLICY_PROFILE = Get-EnvFileValue 'AGEZT_POLICY_PROFILE'`},
+		"../../install.sh":  {`[ ! -d "$AGEZT_HOME/journal" ] || return 0`, "$(policy_env)", `policy="$(env_file_value AGEZT_POLICY_PROFILE)"`, `AGEZT_POLICY_PROFILE="${policy:-${AGEZT_POLICY_PROFILE:-}}"`},
+		"../../install.ps1": {`if (Test-Path -LiteralPath (Join-Path $AgeztHome 'journal')) { return '' }`, "$(Get-PolicyEnv)", `if ($policy) { $env:AGEZT_POLICY_PROFILE = $policy }`},
 	} {
 		src, err := os.ReadFile(file)
 		if err != nil {
