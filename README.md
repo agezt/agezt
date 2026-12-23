@@ -150,8 +150,9 @@ speech when they are unset.
 
 ## Quick start
 
-**The one-command path:** build, then run `agt quickstart` — it syncs the
-catalog, prompts for a provider key, and prints your exact start command.
+**The one-command path:** build, then run `agt quickstart`. It asks for a provider,
+its key and a model, links your Telegram bot to your own chat, and saves it all.
+After that `agezt` starts with no arguments. By hand:
 
 ```bash
 # 1. Build. `go build ./...` (what `make build` runs) compiles everything but

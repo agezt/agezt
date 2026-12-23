@@ -3,10 +3,8 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
 	"io"
-	"os"
 	"sort"
 	"strings"
 
@@ -163,13 +161,7 @@ func providerCredentialStored(store *creds.Store, duplicateEnv map[string]bool, 
 
 func promptProviderCredential(store *creds.Store, providerID, env string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "value for %s/%s: ", providerID, env)
-	reader := bufio.NewReader(os.Stdin)
-	line, err := reader.ReadString('\n')
-	if err != nil && err != io.EOF {
-		fmt.Fprintf(stderr, "%s: read stdin: %v\n", brand.CLI, err)
-		return 1
-	}
-	value := strings.TrimRight(line, "\r\n")
+	value := readLine(stdin())
 	if strings.TrimSpace(value) == "" {
 		fmt.Fprintf(stderr, "%s: value is empty\n", brand.CLI)
 		return 2
@@ -184,7 +176,6 @@ func promptProviderCredential(store *creds.Store, providerID, env string, stdout
 		return 1
 	}
 	fmt.Fprintf(stdout, "stored %s for %s = %s in %s\n", env, providerID, creds.MaskValue(value), store.Path)
-	fmt.Fprintf(stdout, "run `%s provider reload` to apply (or restart the daemon)\n", brand.CLI)
 	return 0
 }
 
