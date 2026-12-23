@@ -72,6 +72,15 @@ func BuildFromCatalog(d Deps, entry *catalog.Provider, modelOverride string) (ll
 	// placeholder for CONSTRUCTION while keeping runModel as the override — the
 	// governor still resolves the real model per run (or fails that one run with
 	// an actionable error), instead of the whole daemon refusing to start.
+	//
+	// A provider that lists no models at all is one the operator registered by
+	// hand (`agt provider connect` writes no model list). There the named model
+	// is all anyone knows about it, so it is the one to use.
+	if modelOverride != "" && len(entry.Models) == 0 {
+		named := *entry
+		named.Models = map[string]*catalog.Model{modelOverride: {ID: modelOverride, Name: modelOverride, ToolCall: true}}
+		entry = &named
+	}
 	if modelOverride != "" {
 		if _, ok := entry.Models[modelOverride]; !ok {
 			placeholder := ports.FirstModelID(entry)

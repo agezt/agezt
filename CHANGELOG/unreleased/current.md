@@ -22,6 +22,12 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **A provider registered by hand works, also after a restart.** `agt provider
+  connect <id> --url … --model … --default` reported success, but runs then failed
+  with "no model configured" and the daemon refused its next start, because the
+  provider had no model list. The named model is now used, and the command says so
+  when the daemon cannot switch to the provider.
+
 - **`agt backup` saves the daemon's state, not only its journal.** Restoring a
   bundle lost memory, agents, schedules, standing orders, workflows, tasks,
   objectives, skills and settings, because those stores are not rebuilt from the
