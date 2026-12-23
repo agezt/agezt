@@ -57,6 +57,9 @@ func New(opt Options) *Engine {
 	defaults := DefaultLevels()
 	levels := make(map[Capability]TrustLevel, len(defaults)+len(opt.Levels))
 	maps.Copy(levels, defaults)
+	if opt.Guarded {
+		maps.Copy(levels, GuardedLevels())
+	}
 	maps.Copy(levels, opt.Levels)
 	hd := opt.HardDeny
 	if hd == nil {
@@ -67,6 +70,7 @@ func New(opt Options) *Engine {
 		hardDeny:     hd,
 		askPolicy:    opt.AskPolicy,
 		unknownAllow: opt.UnknownAllow,
+		guarded:      opt.Guarded,
 	}
 }
 func (e *Engine) SetLevel(cap Capability, lvl TrustLevel) {

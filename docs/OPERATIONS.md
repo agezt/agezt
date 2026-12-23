@@ -295,6 +295,48 @@ tests. They can be overridden via CLI or API like any other agent.
 
 ## 4. Policy and governance triage
 
+### Guarded profile
+
+`AGEZT_POLICY_PROFILE=guarded` makes the daemon ask before an agent acts outside
+its own workspace. Without the setting (or with `open`) every capability is on.
+Restart to apply.
+
+| Asks first | Stays free |
+|---|---|
+| shell commands and code (`shell`, `code.exec`, `coding`, `acp_agent`, `remote_run`) | files inside the workspace |
+| changing something on the web or at home (`http.post`, `browser.action`, `homeassistant.call`) | reading the web and searching |
+| MCP tools and installing tools (`mcp.call`, `mcp.install`, `market.install`, `tool.forge`) | memory, notes, tasks and schedules |
+| the daemon's settings (`config.write`) | messages to your own configured recipients |
+
+Runs that a schedule, a standing order or a sub-agent starts ask in the same way.
+Money has no approval of its own: the spend ceiling in section 3 is the limit.
+
+Answer a request on the console's Approvals page or with `agt`:
+
+```bash
+agt approvals                     # what is waiting
+agt approve <id>                  # this call only
+agt approve <id> --run            # this capability, for the rest of the run
+agt approve <id> --always         # this capability, for good
+agt deny <id>
+agt edict level shell ask-first   # take an "always" back
+```
+
+`--run` and `--always` cover the whole capability, not one command: `--always` on
+a `shell` request allows every later shell command, including ones that change the
+daemon's own policy. A sub-agent is a run of its own. A standing order with a trust
+ceiling keeps asking about the capabilities in the left column, even one allowed
+for good. With the initiative mode `ask` (or a ceiling of `L1`) it may only read,
+use its memory and message you without asking. Those requests, and the ones a
+safety guard raises, can only be answered one call at a time.
+
+A request waits 30 minutes (`AGEZT_APPROVAL_TIMEOUT`) and is then denied; the run
+goes on without that action. "Always" answers are journaled and survive a restart
+unless `AGEZT_EDICT_DURABLE=off`. Switching an existing install to the profile does
+not bring back permissions given before the switch. In a multi-tenant setup each tenant starts
+guarded too, but its requests cannot be answered from the primary's queue, so set
+its levels with `agt edict level`.
+
 ### Denial audit
 
 When an agent's tool call is refused, the decision is journaled as a

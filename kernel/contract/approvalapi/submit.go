@@ -31,6 +31,10 @@ type SubmitSpec struct {
 	AmbiguityScore        float64
 	RegretAxes            map[string]float64
 	ConfirmationPrompt    string
+	// Rememberable says a grant may be kept, for the rest of the run or for
+	// good: the request is about the capability itself, not a one-off question
+	// a safety guard asked about this particular call.
+	Rememberable bool
 }
 
 // Outcome is the registry's answer: the verdict, why it came out that way,

@@ -68,6 +68,7 @@ export type PendingApproval = {
   ambiguity_score?: ApprovalsResponsePendingItem["ambiguity_score"];
   regret_axes?: ApprovalsResponsePendingItem["regret_axes"];
   confirmation_prompt?: ApprovalsResponsePendingItem["confirmation_prompt"];
+  rememberable?: ApprovalsResponsePendingItem["rememberable"];
 };
 
 /**
@@ -92,6 +93,18 @@ export type ApprovalHistoryRow = {
 
 /** What the operator can do with a waiting request. */
 export type ApprovalDecision = "grant" | "deny";
+
+/** What a grant is kept for. Absent = this one call only. */
+export type ApprovalRemember = "run" | "always";
+
+/** The `/api/decide` body: `remember` is sent only when the operator chose it. */
+export function decideBody(
+  id: string,
+  decision: ApprovalDecision,
+  remember?: ApprovalRemember,
+): Record<string, string> {
+  return remember ? { id, decision, remember } : { id, decision };
+}
 
 /** How a measurement reads at a glance — the V2 tone vocabulary. */
 export type ApprovalTone = "good" | "bad" | "warn" | "neutral";

@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +21,19 @@ type fakeBroker struct {
 	pending  []approval.Request
 	err      error
 	resolved []string
+	forRun   []string
+}
+
+func (f *fakeBroker) Get(id string) (approval.Request, bool) {
+	for _, r := range f.pending {
+		if r.ID == id {
+			return r, true
+		}
+	}
+	return approval.Request{}, false
+}
+func (f *fakeBroker) AllowForRun(corr, capability string) {
+	f.forRun = append(f.forRun, corr+"|"+capability)
 }
 
 func (f *fakeBroker) Pending() []approval.Request { return f.pending }
@@ -43,7 +58,7 @@ func TestPending(t *testing.T) {
 		t.Fatalf("%+v %v", out, err)
 	}
 	raw, _ := json.Marshal(out.Pending[1])
-	if want := `{"id":"a2","capability":"","tool_name":"","input":"","reason":"","actor":"","correlation_id":"","created_unix":` + jsonInt(time.Time{}.Unix()) + `,"timeout_unix":` + jsonInt(time.Time{}.Unix()) + `,"effect_class":"","predicted_effects":null,"affected_resources":null,"rollback_notes":"","confidence":0,"canonical_intent":"","harmful_interpretation":"","ambiguity_score":0,"regret_axes":null,"confirmation_prompt":""}`; string(raw) != want {
+	if want := `{"id":"a2","capability":"","tool_name":"","input":"","reason":"","actor":"","correlation_id":"","created_unix":` + jsonInt(time.Time{}.Unix()) + `,"timeout_unix":` + jsonInt(time.Time{}.Unix()) + `,"effect_class":"","predicted_effects":null,"affected_resources":null,"rollback_notes":"","confidence":0,"canonical_intent":"","harmful_interpretation":"","ambiguity_score":0,"regret_axes":null,"confirmation_prompt":"","rememberable":false}`; string(raw) != want {
 		t.Fatal("unset metadata stays null", string(raw))
 	}
 	empty, _ := NewLive(&fakeBroker{}).Pending(context.Background(), PendingRequest{})
@@ -81,6 +96,71 @@ func TestDecide(t *testing.T) {
 	boom := approval.ErrUnknownApproval
 	if _, err := NewLive(&fakeBroker{err: boom}).Decide(ctx, decode[DecideRequest](t, `{"id":"gone","decision":"deny"}`)); !errors.Is(err, boom) {
 		t.Fatal(err)
+	}
+}
+
+func TestDecideRemember(t *testing.T) {
+	ctx := context.Background()
+	waiting := []approval.Request{
+		{ID: "a1", Capability: "shell", CorrelationID: "c1", Rememberable: true},
+		{ID: "same-run", Capability: "shell", CorrelationID: "c1", Rememberable: true},
+		{ID: "other-run", Capability: "shell", CorrelationID: "c2", Rememberable: true},
+		{ID: "other-cap", Capability: "http.post", CorrelationID: "c1", Rememberable: true},
+		{ID: "guard", Capability: "shell", CorrelationID: "c1"},
+	}
+	ids := func(b *fakeBroker) (out []string) {
+		for _, r := range b.resolved {
+			id, _, _ := strings.Cut(r, "|")
+			out = append(out, id)
+		}
+		slices.Sort(out)
+		return slices.Compact(out)
+	}
+	var allowed []string
+	allow := func(_ context.Context, c string) error { allowed = append(allowed, c); return nil }
+
+	b := &fakeBroker{pending: waiting}
+	out, err := NewLive(b).WithAllow(allow).Decide(ctx, decode[DecideRequest](t, `{"id":"a1","decision":"grant","remember":"run"}`))
+	if err != nil || out.Remember != "run" || !reflect.DeepEqual(b.forRun, []string{"c1|shell"}) || allowed != nil {
+		t.Fatal(out, err, b.forRun, allowed)
+	}
+	if got := ids(b); !reflect.DeepEqual(got, []string{"a1", "same-run"}) {
+		t.Fatal("run covers the same capability in the same run only", got)
+	}
+
+	b = &fakeBroker{pending: waiting}
+	if _, err := NewLive(b).WithAllow(allow).DecideAs(ctx, "a1", "grant", "", "always", "telegram:7"); err != nil || !reflect.DeepEqual(allowed, []string{"shell"}) || b.forRun != nil {
+		t.Fatal(err, allowed, b.forRun)
+	}
+	if got := ids(b); !reflect.DeepEqual(got, []string{"a1", "other-run", "same-run"}) {
+		t.Fatal("always covers the capability in every run, never a guard's own question", got)
+	}
+	if !strings.HasSuffix(b.resolved[0], "|telegram:7") {
+		t.Fatal("the resolver is recorded", b.resolved)
+	}
+
+	// Nothing below may resolve, keep or allow anything.
+	for name, tc := range map[string]struct {
+		raw   string
+		allow Allow
+	}{
+		"misspelled":       {`{"id":"a1","decision":"grant","remember":"allways"}`, allow},
+		"not a string":     {`{"id":"a1","decision":"grant","remember":true}`, allow},
+		"with a deny":      {`{"id":"a1","decision":"deny","remember":"always"}`, allow},
+		"a guard's own":    {`{"id":"guard","decision":"grant","remember":"always"}`, allow},
+		"no policy writer": {`{"id":"a1","decision":"grant","remember":"always"}`, nil},
+		"gone":             {`{"id":"zz","decision":"grant","remember":"always"}`, allow},
+	} {
+		allowed = nil
+		b := &fakeBroker{pending: waiting}
+		if _, err := NewLive(b).WithAllow(tc.allow).Decide(ctx, decode[DecideRequest](t, tc.raw)); err == nil || b.resolved != nil || b.forRun != nil || allowed != nil {
+			t.Errorf("%s: err=%v resolved=%v run=%v allowed=%v", name, err, b.resolved, b.forRun, allowed)
+		}
+	}
+	// An answer that lost the race with the timeout keeps nothing.
+	b = &fakeBroker{pending: waiting, err: approval.ErrUnknownApproval}
+	if _, err := NewLive(b).WithAllow(allow).DecideAs(ctx, "a1", "grant", "", "always", "x"); !errors.Is(err, approval.ErrUnknownApproval) || allowed != nil {
+		t.Fatal(err, allowed)
 	}
 }
 

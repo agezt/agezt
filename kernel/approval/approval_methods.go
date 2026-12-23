@@ -44,6 +44,7 @@ func (r *Registry) Submit(ctx context.Context, spec SubmitSpec) Outcome {
 		AmbiguityScore:        spec.AmbiguityScore,
 		RegretAxes:            cloneFloatMap(spec.RegretAxes),
 		ConfirmationPrompt:    spec.ConfirmationPrompt,
+		Rememberable:          spec.Rememberable,
 	}
 	entry := &pending{req: req, done: make(chan Outcome, 1)}
 

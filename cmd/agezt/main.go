@@ -256,7 +256,11 @@ func runDaemon(stdout, stderr io.Writer) int {
 
 	// Edict policy mode: AGEZT_APPROVAL_MODE=allow|deny|prompt
 	// (M1.a default: allow; M1.d adds prompt for live HITL).
-	askPolicy, askPolicyDesc := selectAskPolicy()
+	// AGEZT_POLICY_PROFILE=guarded starts from levels that ask before risky
+	// capabilities; unset keeps the allow-by-default posture. ALLOW_ALL below is
+	// the louder switch and wins.
+	policy := selectBootPolicy(dcfg.Policy.Guarded && !dcfg.Policy.AllowAll)
+	askPolicyDesc := policy.askDesc
 	// Operator-extensible hard-deny rules (M17): AGEZT_EDICT_DENY appends
 	// site-specific rules to the built-in set (e.g. "git push;shell:/etc/shadow").
 	// Parsed (and rejected when malformed) by daemonconfig.Load above.
@@ -265,7 +269,7 @@ func runDaemon(stdout, stderr io.Writer) int {
 		hardDeny = append(hardDeny, extra...)
 		askPolicyDesc += fmt.Sprintf("; +%d operator deny rule(s)", len(extra))
 	}
-	edictOpts := edict.Options{AskPolicy: askPolicy, HardDeny: hardDeny}
+	edictOpts := edict.Options{AskPolicy: policy.ask, HardDeny: hardDeny, Guarded: policy.guarded}
 	// Master permissive switch (M611): AGEZT_ALLOW_ALL=1 sets EVERY governed
 	// capability to L4 (allow) so nothing is denied or prompts — a single-operator
 	// dev convenience ("default everything allowed, restrict later"). The built-in
@@ -424,7 +428,6 @@ func runDaemon(stdout, stderr io.Writer) int {
 	epistemicEscalation := dcfg.Guards.EpistemicEscalation
 	intentRegretGating := dcfg.Guards.IntentRegretGating
 	promptInjectionMode := kernelruntime.ParsePromptInjectionMode(dcfg.Guards.PromptInjectionGuard)
-	autoApproveCaps, autoApproveDesc := selectAutoApproveCapabilities()
 	autoPromoteScriptTools := dcfg.Misc.ToolforgeAutoPromote
 	disableHeuristicBypass := dcfg.Guards.DisableHeuristicBypass
 
@@ -505,7 +508,7 @@ func runDaemon(stdout, stderr io.Writer) int {
 		System:                     dcfg.Misc.SystemPrompt, // AGEZT_SYSTEM_PROMPT
 		Warden:                     ward,
 		Edict:                      edictEng,
-		AutoApproveCapabilities:    autoApproveCaps,
+		AutoApproveCapabilities:    policy.autoApprove,
 		AutoPromoteScriptTools:     autoPromoteScriptTools,
 		Catalog:                    cat,
 		CatalogStore:               catStore,
@@ -633,6 +636,9 @@ func runDaemon(stdout, stderr io.Writer) int {
 	if d := dcfg.Policy.ApprovalTimeout; d > 0 {
 		cfg.ApprovalTimeout = d
 		approvalTimeoutDesc = fmt.Sprintf("%s per HITL approval (auto-deny on overrun)", d)
+	} else if policy.guarded {
+		cfg.ApprovalTimeout = guardedApprovalTimeout
+		approvalTimeoutDesc = fmt.Sprintf("%s per HITL approval (guarded profile; set %sAPPROVAL_TIMEOUT to change)", guardedApprovalTimeout, brand.EnvPrefix)
 	}
 	// Secret redaction (M15 / SPEC-06): scrub secrets from every durably-published
 	// event before it enters the hash-chained (permanent) journal. On by default;
@@ -1115,12 +1121,12 @@ func runDaemon(stdout, stderr io.Writer) int {
 			}
 			tcfg := cfg // copy the primary config value
 			tcfg.BaseDir = tdir
-			tcfg.TenantID = id     // stamp tenant identity onto every run's ctx (M219)
-			tcfg.Provider = tgov   // isolated spend ledger + per-tenant ceiling
-			tcfg.Warden = nil      // fresh per-tenant warden (isolated HALT)
-			tcfg.Edict = nil       // fresh per-tenant policy engine
-			tcfg.OnReload = nil    // no per-tenant reload wiring yet
-			tcfg.ConfigVault = nil // never the primary's vault: keys would share its namespace
+			tcfg.TenantID = id                         // stamp tenant identity onto every run's ctx (M219)
+			tcfg.Provider = tgov                       // isolated spend ledger + per-tenant ceiling
+			tcfg.Warden = nil                          // fresh per-tenant warden (isolated HALT)
+			tcfg.Edict = policy.tenantEngine(hardDeny) // fresh per-tenant policy engine
+			tcfg.OnReload = nil                        // no per-tenant reload wiring yet
+			tcfg.ConfigVault = nil                     // never the primary's vault: keys would share its namespace
 			tk, oerr := openAppKernel(tcfg)
 			if oerr != nil {
 				return nil, oerr
@@ -1138,7 +1144,7 @@ func runDaemon(stdout, stderr io.Writer) int {
 			// deliberately a LIVE env read (not daemonconfig.Load): this closure
 			// runs at lazy tenant-open time, and the Config Center live-applies
 			// edits via os.Setenv.
-			if strings.EqualFold(os.Getenv(brand.EnvPrefix+"EDICT_DURABLE"), "on") {
+			if daemonconfig.EdictDurable(os.Getenv(brand.EnvPrefix+"EDICT_DURABLE"), policy.guarded) {
 				if overlay, rerr := replayPolicyOverlay(tk); rerr == nil {
 					tk.Edict().ApplyOverlay(overlay)
 				}
@@ -1262,8 +1268,8 @@ func runDaemon(stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "  credentials      : %s\n", credDesc)
 	fmt.Fprintf(stdout, "  redaction        : %s\n", redactDesc)
 	fmt.Fprintf(stdout, "  tools            : %s\n", toolsDesc)
-	fmt.Fprintf(stdout, "  policy engine    : edict (allow-by-default — every capability on unless you opt out; %s)\n", askPolicyDesc)
-	fmt.Fprintf(stdout, "  auto-approvals   : %s\n", autoApproveDesc)
+	fmt.Fprintf(stdout, "  policy engine    : edict (%s; %s)\n", policyBanner(k.Edict()), askPolicyDesc)
+	fmt.Fprintf(stdout, "  auto-approvals   : %s\n", policy.autoApproveDesc)
 	fmt.Fprintf(stdout, "  delegation       : %s\n", delegationBanner(k))
 	fmt.Fprintf(stdout, "  run timeout      : %s\n", runTimeoutDesc)
 	fmt.Fprintf(stdout, "  max iterations   : %s\n", maxIterDesc)

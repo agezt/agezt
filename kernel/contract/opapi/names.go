@@ -31,7 +31,7 @@ const (
 	// denied / timeout / pending, grant rate, denied-by-capability. Args:
 	// since_ms (optional window).
 	ApprovalsStats = "approvals_stats"
-	Decide         = "decide" // resolve one (args: id, decision="grant|deny", reason)
+	Decide         = "decide" // resolve one (args: id, decision="grant|deny", reason, remember?="run|always")
 	// DAG scheduler.
 	Plan = "plan" // run a pre-built Plan (args: plan_json — see scheduler/PlanSpec)
 	// Provider / model catalog (SPEC-15 §1; TASKS P1-CONDUIT-04).

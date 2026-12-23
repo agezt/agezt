@@ -39,6 +39,7 @@ func TestTheSubmitRowCarriesWhatTheOperatorMustSee(t *testing.T) {
 		"AmbiguityScore",
 		"RegretAxes",
 		"ConfirmationPrompt",
+		"Rememberable",
 	}
 	if typ.NumField() != len(want) {
 		t.Fatalf("the submit row carries %d fields, want %d", typ.NumField(), len(want))

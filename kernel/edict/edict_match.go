@@ -154,6 +154,9 @@ type Options struct {
 	// including ones a future plugin tool introduces — not just the known set.
 	// Hard-deny rules still apply first, so the catastrophe rails hold.
 	UnknownAllow bool
+	// Guarded starts from GuardedLevels instead of DefaultLevels. Fixed for the
+	// engine's life; Levels still overrides per capability.
+	Guarded bool
 }
 
 // Engine is the policy decision engine. Safe for concurrent use.
@@ -163,6 +166,7 @@ type Engine struct {
 	hardDeny     []HardDenyRule
 	askPolicy    AskPolicy
 	unknownAllow bool // M613: treat unconfigured capabilities as allow, not deny
+	guarded      bool // built from the guarded profile
 	rtSeq        int  // monotonic counter naming runtime-added hard-deny rules
 }
 

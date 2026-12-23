@@ -17,6 +17,7 @@ import (
 
 // WriteEngine is the routed kernel's policy engine as the writes change it.
 type WriteEngine interface {
+	ProfileTag() string
 	HardDenyRules() []core.HardDenyRule
 	AskPolicy() core.AskPolicy
 	Level(core.Capability) (core.TrustLevel, bool)
@@ -73,6 +74,9 @@ func NewWrites(engine WriteEngine, publish Publish) *Writes {
 }
 
 func (w *Writes) changed(payload map[string]any) {
+	if tag := w.engine.ProfileTag(); tag != "" {
+		payload["profile"] = tag
+	}
 	w.publish(event.Spec{Subject: "kernel.policy", Kind: event.KindPolicyChanged, Actor: "operator", Payload: payload})
 }
 
@@ -137,6 +141,12 @@ func (w *Writes) SetLevel(_ context.Context, in opapi.EdictSetLevelRequest) (Set
 	w.engine.SetLevel(capability, level)
 	w.changed(map[string]any{"action": "level.set", "capability": out.Capability, "from": out.From, "to": out.To})
 	return out, nil
+}
+
+// Allow sets one governed capability to L4, the write behind "always allow".
+func (w *Writes) Allow(ctx context.Context, capability string) error {
+	_, err := w.SetLevel(ctx, opapi.EdictSetLevelRequest{Capability: capability, Level: core.LevelAllow.String()})
+	return err
 }
 
 // SetMode sets the ask policy.

@@ -44,7 +44,7 @@ type OverlaySnapshot struct {
 func (o PolicyOverlay) ToChanges() []PolicyChange {
 	var out []PolicyChange
 	if o.Mode != nil {
-		out = append(out, PolicyChange{Action: "mode.set", To: o.Mode.String()})
+		out = append(out, PolicyChange{Action: "mode.set", To: o.Mode.String(), Profile: o.ModeProfile})
 	}
 	caps := make([]string, 0, len(o.Levels))
 	for c := range o.Levels {
@@ -52,7 +52,7 @@ func (o PolicyOverlay) ToChanges() []PolicyChange {
 	}
 	sort.Strings(caps)
 	for _, c := range caps {
-		out = append(out, PolicyChange{Action: "level.set", Capability: c, To: o.Levels[Capability(c)].String()})
+		out = append(out, PolicyChange{Action: "level.set", Capability: c, To: o.Levels[Capability(c)].String(), Profile: o.LevelProfiles[Capability(c)]})
 	}
 	for _, r := range o.DenyRules {
 		applies := make([]string, 0, len(r.AppliesTo))

@@ -18,6 +18,7 @@ import (
 )
 
 type fakeWriteEngine struct {
+	tag       string
 	rules     []core.HardDenyRule
 	policy    core.AskPolicy
 	levels    map[core.Capability]core.TrustLevel
@@ -266,5 +267,21 @@ func TestWriteOperations(t *testing.T) {
 	cancel()
 	if _, err := d.Dispatch(ctx, opapi.Caller{Tenant: "acme"}, "edict_set_mode", json.RawMessage(`{"mode":"`+mode+`"}`), nil); !errors.Is(err, context.Canceled) || len(audit.begins) != 1 || len(e.calls) != 1 {
 		t.Fatal("a canceled write neither audits nor changes policy", err)
+	}
+}
+
+func (e *fakeWriteEngine) ProfileTag() string { return e.tag }
+
+// The profile a change was made under is what a later replay decides on.
+func TestWritesCarryTheProfileTheyWereMadeUnder(t *testing.T) {
+	for _, tag := range []string{"", "guarded"} {
+		rec := &recorder{}
+		if err := NewWrites(&fakeWriteEngine{tag: tag}, rec.publish).Allow(context.Background(), string(core.CapShell)); err != nil {
+			t.Fatal(err)
+		}
+		payload, _ := rec.specs[0].Payload.(map[string]any)
+		if got, present := payload["profile"]; present != (tag != "") || (present && got != tag) || payload["to"] != core.LevelAllow.String() {
+			t.Errorf("tag %q: payload %v", tag, payload)
+		}
 	}
 }

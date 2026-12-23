@@ -513,6 +513,7 @@ func builtinSections() []Section {
 			ID: "security", Name: "Security & Policy",
 			Help: "Autonomy posture. Restart to apply.",
 			Fields: []Field{
+				{Env: "AGEZT_POLICY_PROFILE", Label: "Policy profile", Type: TypeSelect, Apply: ApplyRestart, Options: []string{"", "open", "guarded"}, Help: "guarded = ask before commands, code, web actions, installed tools and settings changes, and remember what you allow for good. Empty/open = every capability on."},
 				{Env: "AGEZT_APPROVAL_MODE", Label: "Approval mode", Type: TypeSelect, Apply: ApplyRestart, Options: []string{"", "allow", "deny", "prompt", "ask"}, Help: "How Ask-class capability decisions resolve by default. Empty = allow; ask is an alias for prompt."},
 				{Env: "AGEZT_AUTO_APPROVE_CAPS", Label: "Auto-approved capabilities", Type: TypeText, Apply: ApplyRestart, Help: "Empty/all = auto-grant all known HITL capability prompts; off = disable; or provide a comma-separated capability list."},
 				{Env: "AGEZT_TOOLFORGE_AUTO_PROMOTE", Label: "Tool Forge auto-promote", Type: TypeBool, Apply: ApplyRestart, Help: "on/default = tested agent-forged tools go live when the agent requests promotion; off = require operator promotion."},

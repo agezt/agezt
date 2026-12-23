@@ -279,7 +279,7 @@ var consoleRoutes = []HTTPRoute{
 	{Op: RunResume, Method: "POST", Path: "/api/run/resume", Kind: HTTPRouteWrite, Args: []string{"correlation"}},
 	{Op: RunStep, Method: "POST", Path: "/api/run/step", Kind: HTTPRouteWrite, Args: []string{"correlation"}},
 	{Op: RunSteer, Method: "POST", Path: "/api/run/steer", Kind: HTTPRouteWrite, Args: []string{"correlation", "directive", "mode"}},
-	{Op: Decide, Method: "POST", Path: "/api/decide", Kind: HTTPRouteWrite, Args: []string{"id", "decision", "reason"}},
+	{Op: Decide, Method: "POST", Path: "/api/decide", Kind: HTTPRouteWrite, Args: []string{"id", "decision", "reason", "remember"}},
 	{Op: MemoryForget, Method: "POST", Path: "/api/memory/forget", Kind: HTTPRouteWrite, Args: []string{"id"}},
 	// Bulk soft-delete: the Memory view's multi-select "forget N records" path.
 	// ids is a JSON array; idempotent (already-tombstoned ids count as forgotten).

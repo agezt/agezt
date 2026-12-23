@@ -2,6 +2,17 @@
 
 This file holds the active `[Unreleased]` working set.
 
+### Added
+
+- **A guarded profile that asks before risky actions.** With
+  `AGEZT_POLICY_PROFILE=guarded` the daemon asks before commands and code, web and
+  smart-home changes, MCP tools, installing tools and changing its own settings.
+  Files in the workspace, memory, reading the web and schedules stay free. A
+  request can be granted once, for the rest of the run (`agt approve <id> --run`)
+  or for good (`--always`, kept across restarts); the console's Approvals page
+  offers the same. Without the setting nothing changes: every capability stays on.
+  The operator's `AGEZT_EDICT_DENY` rules now hold for tenants as well.
+
 ### Fixed
 
 - **`agt backup` saves the daemon's state, not only its journal.** Restoring a
@@ -12,6 +23,11 @@ This file holds the active `[Unreleased]` working set.
   journal and catalog: make a new backup.
 
 ### Security
+
+- **A tool call can no longer hide what it does from policy.** The gate looked for
+  the exact key `method` or `op`, while the tools read their input without regard
+  to case. `{"method":"GET","Method":"POST"}` was allowed as a read and sent as a
+  POST. The gate now reads the input exactly as the tool does.
 
 - **Agent resolutions are recorded in the operation audit.** Pausing, retiring,
   delegating or forcing a routing chain through agent resolve now journals the

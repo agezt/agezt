@@ -64,10 +64,12 @@ import {
   approvalStatusTone,
   approvalTimeoutMs,
   approvalToolLine,
+  decideBody,
   useApprovalsQueue,
   type ApprovalDecision,
   type ApprovalHistoryFilter,
   type ApprovalHistoryRow,
+  type ApprovalRemember,
   type ApprovalTone,
 } from "@/lib/approvals";
 
@@ -136,11 +138,20 @@ export function ApprovalsV2() {
     reloadHistory();
   }
 
-  async function decide(id: string, decision: ApprovalDecision) {
+  async function decide(id: string, decision: ApprovalDecision, remember?: ApprovalRemember) {
     setBusy(id);
     try {
-      await postAction("/api/decide", { id, decision });
-      ui.toast(decision === "grant" ? "Granted" : "Denied", "success");
+      await postAction("/api/decide", decideBody(id, decision, remember));
+      ui.toast(
+        remember === "always"
+          ? "Granted, and allowed from now on"
+          : remember === "run"
+            ? "Granted for the rest of this run"
+            : decision === "grant"
+              ? "Granted"
+              : "Denied",
+        "success",
+      );
       reloadAll();
     } catch (e) {
       // A decision that did not land is not a decision: the row stays and the
@@ -324,6 +335,35 @@ export function ApprovalsV2() {
                       <TableRow>
                         <TableCell colSpan={7} className="bg-surface-sunken">
                           <div className="grid gap-block">
+                            {a.rememberable && id && (
+                              <div>
+                                <h3 className="text-xs font-medium text-ink-primary">
+                                  Stop asking about {a.capability}
+                                </h3>
+                                <p className="mt-0.5 text-sm text-ink-secondary">
+                                  Both answers cover every {a.capability} action, not only this one.
+                                  Undo “always” on the Policy page.
+                                </p>
+                                <div className="mt-1 flex flex-wrap gap-field-gap">
+                                  {a.correlation_id && (
+                                    <Button
+                                      size="sm"
+                                      onClick={() => void decide(id, "grant", "run")}
+                                      disabled={busy === id}
+                                    >
+                                      Allow for this run
+                                    </Button>
+                                  )}
+                                  <Button
+                                    size="sm"
+                                    onClick={() => void decide(id, "grant", "always")}
+                                    disabled={busy === id}
+                                  >
+                                    Always allow {a.capability}
+                                  </Button>
+                                </div>
+                              </div>
+                            )}
                             {a.confirmation_prompt && (
                               <div>
                                 <h3 className="text-xs font-medium text-ink-primary">

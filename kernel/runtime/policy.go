@@ -56,7 +56,9 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 	def, _ := agent.PolicyToolDefFromContext(ctx)
 	cap := k.capabilityFor(tc, def)
 	var out edict.Outcome
-	if ceiling, ok := runctx.TrustCeilingFromCtx(ctx); ok {
+	ceiling, capped := runctx.TrustCeilingFromCtx(ctx)
+	capped = capped && ceiling < edict.LevelAllow
+	if capped {
 		out = k.edict.DecideWithCeiling(cap, string(tc.Input), ceiling) // SPEC-16 §4 initiative ceiling
 	} else {
 		out = k.edict.Decide(cap, string(tc.Input))
@@ -126,6 +128,13 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 	// stopped the call cannot be answered by a later one. The daemon keeps
 	// the doors: it reads the context, it publishes the events, and it
 	// submits the approval.
+	// Two more answers to the Ask axis. One is the operator's own "allow for this
+	// run" on an earlier request of this run; it never answers for a capped run.
+	// The other lets a capped run in the guarded profile do what the profile
+	// leaves free, so an order does not stop at every memory read.
+	autoApprove := runctx.AutoApproveCap(ctx, string(out.Capability)) ||
+		(!capped && k.approvals.RunAllowed(runctx.CorrelationFromCtx(ctx), string(out.Capability))) ||
+		(k.edict.Guarded() && out.CeilingOnly && edict.PassesCeiling(out.Capability, ceiling))
 	outcome := guards.Evaluate(guards.Input{
 		Allow:                verdict.Allow,
 		AskRequired:          out.RequiresApproval,
@@ -140,7 +149,7 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 		EpistemicEscalation:  k.cfg.EpistemicEscalation,
 		IntentRegretGating:   k.cfg.IntentRegretGating,
 		PromptInjection:      k.cfg.PromptInjectionGuard,
-		AutoApprove:          runctx.AutoApproveCap(ctx, string(out.Capability)),
+		AutoApprove:          autoApprove,
 	})
 	requiresApproval := outcome.RequiresApproval
 	approvalReason := outcome.Reason
@@ -199,6 +208,12 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 		AmbiguityScore:        intentFrame.AmbiguityScore,
 		RegretAxes:            regretAxesPayload(regretAxes),
 		ConfirmationPrompt:    confirmationPrompt,
+		// A guard asked about THIS call; keeping that answer would switch the
+		// guard off. A capped run is asked every time, so there it would change
+		// nothing. Outside the
+		// guarded profile a kept level is lost on restart unless durable policy is
+		// on, so it is not offered there.
+		Rememberable: k.edict.Guarded() && outcome.Guard == "" && !capped,
 	})
 	switch res.Decision {
 	case approval.DecisionGrant:

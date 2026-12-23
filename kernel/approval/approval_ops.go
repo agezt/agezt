@@ -61,6 +61,7 @@ func (r *Registry) publishRequested(req Request) {
 			"ambiguity_score":        req.AmbiguityScore,
 			"regret_axes":            req.RegretAxes,
 			"confirmation_prompt":    req.ConfirmationPrompt,
+			"rememberable":           req.Rememberable,
 		},
 	})
 }

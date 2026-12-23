@@ -15,6 +15,8 @@ package toolapi
 import (
 	"context"
 	"encoding/json"
+	"reflect"
+	"strconv"
 	"strings"
 )
 
@@ -84,18 +86,23 @@ func (c ToolCapability) For(input json.RawMessage) string {
 	if c.Field == "" || len(c.ByValue) == 0 {
 		return c.Name
 	}
-	var probe map[string]any
-	if err := json.Unmarshal(input, &probe); err != nil {
-		return c.Name
-	}
-	raw, ok := probe[c.Field].(string)
-	if !ok {
-		return c.Name
-	}
-	if cap, ok := c.ByValue[strings.ToLower(strings.TrimSpace(raw))]; ok {
+	if cap, ok := c.ByValue[strings.ToLower(strings.TrimSpace(stringField(input, c.Field)))]; ok {
 		return cap
 	}
 	return c.Name
+}
+
+// stringField reads one top-level string the way the tool itself will: into a
+// struct field. encoding/json matches struct keys without regard to case and
+// lets the last one win, so looking the exact key up in a map would gate
+// {"method":"GET","Method":"POST"} as a read and then run the POST. A value of
+// the wrong type leaves whatever another spelling of the key had set.
+func stringField(input json.RawMessage, name string) string {
+	probe := reflect.New(reflect.StructOf([]reflect.StructField{{
+		Name: "Value", Type: reflect.TypeFor[string](), Tag: reflect.StructTag("json:" + strconv.Quote(name)),
+	}}))
+	_ = json.Unmarshal(input, probe.Interface())
+	return probe.Elem().Field(0).String()
 }
 
 // EffectClass classifies a tool call by operational reversibility. It is

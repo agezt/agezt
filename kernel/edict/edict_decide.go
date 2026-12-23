@@ -71,6 +71,7 @@ func (e *Engine) DecideWithCeiling(cap Capability, input string, ceiling TrustLe
 	// 2b. Clamp to the per-call ceiling (SPEC-16 §4): autonomy within this context
 	// can be capped below the capability's configured level. Only ever tightens.
 	ceilNote := ""
+	configured := lvl
 	if ceiling < lvl {
 		lvl = ceiling
 		ceilNote = fmt.Sprintf(" (clamped to ceiling %s)", ceiling)
@@ -112,6 +113,7 @@ func (e *Engine) DecideWithCeiling(cap Capability, input string, ceiling TrustLe
 				Reason:           fmt.Sprintf("level %s; AskPolicy=AskPrompt → operator approval required", lvl) + ceilNote,
 				WouldAsk:         true,
 				RequiresApproval: true,
+				CeilingOnly:      configured == LevelAllow,
 			}
 		default: // AskAllow
 			return Outcome{

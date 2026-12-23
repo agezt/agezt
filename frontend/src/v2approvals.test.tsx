@@ -165,6 +165,42 @@ describe("the V2 approvals row — what is waiting", () => {
     expect((await screen.findByRole("status")).textContent).toContain("Granted");
   });
 
+  it("keeps a grant for the run or for good, only when the daemon offers it", async () => {
+    mockQueue([{ ...PENDING, correlation_id: "run-1", rememberable: true }]);
+    render(withUI(<ApprovalsV2 />));
+    fireEvent.click(await screen.findByRole("button", { name: /Details for file\.delete/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Allow for this run" }));
+    await waitFor(() =>
+      expect(postAction).toHaveBeenCalledWith("/api/decide", {
+        id: "a1",
+        decision: "grant",
+        remember: "run",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "Always allow file.delete" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Always allow file.delete" }));
+    await waitFor(() =>
+      expect(postAction).toHaveBeenCalledWith("/api/decide", {
+        id: "a1",
+        decision: "grant",
+        remember: "always",
+      }),
+    );
+  });
+
+  it("does not offer to keep a grant the daemon says is one-off", async () => {
+    mockQueue([PENDING]);
+    render(withUI(<ApprovalsV2 />));
+    fireEvent.click(await screen.findByRole("button", { name: /Details for file\.delete/ }));
+    expect(screen.queryByRole("button", { name: /Always allow/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Allow for this run" })).toBeNull();
+  });
+
   it("denies through /api/decide and says so", async () => {
     mockQueue([PENDING]);
     render(withUI(<ApprovalsV2 />));
