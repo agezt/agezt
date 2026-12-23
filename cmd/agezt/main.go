@@ -1791,7 +1791,7 @@ func runDaemon(stdout, stderr io.Writer) int {
 			deliverScheduled(dctx, channelSend, notifyTargets, id, answer)
 		}
 	}
-	chatReply := scheduleReply{targets: channelTargets, stderr: stderr}
+	chatReply := scheduleReply{live: liveChannels, stderr: stderr}
 	cutOff.reply, cutOff.onScheduled = chatReply, onScheduledAnswer
 	if schedDesc := buildCadence(ctx, k, schedStore, stdout, onScheduledAnswer, chatReply, cutOff); schedDesc != "" {
 		fmt.Fprintf(stdout, "  schedule         : %s\n", schedDesc)

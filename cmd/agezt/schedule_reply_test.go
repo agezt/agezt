@@ -33,12 +33,7 @@ func newReply(t *testing.T) (scheduleReply, *sentProbe, *bytes.Buffer) {
 	builtinchannels.RegisterAll()
 	t.Setenv("AGEZT_TELEGRAM_CHAT_ID", "41, 42")
 	p, warn := &sentProbe{}, &bytes.Buffer{}
-	return scheduleReply{stderr: warn, targets: func(kind string) []channel.Channel {
-		if kind != "telegram" {
-			return nil
-		}
-		return []channel.Channel{p}
-	}}, p, warn
+	return scheduleReply{stderr: warn, live: map[string]channel.Channel{"telegram": p}}, p, warn
 }
 
 func TestScheduledAnswerGoesToItsChatOnly(t *testing.T) {
@@ -62,10 +57,38 @@ func TestScheduledAnswerGoesToItsChatOnly(t *testing.T) {
 	if len(p.sent) != 1 || !strings.Contains(warn.String(), "no longer allowed") {
 		t.Fatalf("sent %d, warned %q", len(p.sent), warn.String())
 	}
+}
+
+// An answer goes out on the account its question came in on, under that
+// account's own allowlist.
+func TestAnswerStaysOnItsAccount(t *testing.T) {
+	r, main, warn := newReply(t)
+	work := &sentProbe{}
+	r.live["telegram#work"] = work
+	r.live["dingtalk"] = main
+	at := func(account, text string) {
+		to := ownerChat
+		to.Account = account
+		r.send(context.Background(), to, text)
+	}
+
+	at("telegram#work", "not allowed there")
 	t.Setenv("AGEZT_TELEGRAM_CHAT_ID#work", "42")
-	r.send(context.Background(), ownerChat, "second bot")
-	if len(p.sent) != 2 {
-		t.Error("a chat allowed on another account of the channel was refused")
+	at("telegram#work", "for work")
+	at("telegram", "for main")
+	at("telegram#gone", "account removed")
+	at("", "which one?")
+	if len(work.sent) != 1 || work.sent[0].Text != "for work" || len(main.sent) != 1 || main.sent[0].Text != "for main" {
+		t.Fatalf("work got %+v, main got %+v", work.sent, main.sent)
+	}
+	// DingTalk's Send posts to the group's robot, whoever asked.
+	t.Setenv("AGEZT_DINGTALK_USERS", "42")
+	r.send(context.Background(), toolapi.Conversation{Channel: "dingtalk", Account: "dingtalk", ChatID: "42"}, "private")
+	if len(main.sent) != 1 {
+		t.Error("a private answer went to a group")
+	}
+	if n := strings.Count(warn.String(), "WARNING"); n != 4 {
+		t.Errorf("%d warnings, want 4: %s", n, warn)
 	}
 }
 

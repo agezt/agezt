@@ -218,6 +218,7 @@ var manifests = []channel.Manifest{
 	{
 		Kind: "googlechat", Display: "Google Chat", Transport: "webhook", Duplex: true,
 		BannerLabel:   "googlechat (2way)",
+		FixedTarget:   true,
 		Description:   "Google Chat — outbound via an Incoming Webhook, and two-way (app event webhook in) with an inbound addr.",
 		ConfigSection: "googlechat", RequiredEnv: []string{"AGEZT_GOOGLECHAT_WEBHOOK"},
 		DocsURL: "https://developers.google.com/chat/how-tos/webhooks",
@@ -270,6 +271,7 @@ var manifests = []channel.Manifest{
 	{
 		Kind: "dingtalk", Display: "DingTalk", Transport: "webhook", Duplex: true,
 		BannerLabel:   "dingtalk (2way)",
+		FixedTarget:   true,
 		Description:   "DingTalk — outbound via a custom robot, and two-way (enterprise robot outgoing webhook → sessionWebhook reply) with an inbound addr.",
 		ConfigSection: "dingtalk", RequiredEnv: []string{"AGEZT_DINGTALK_WEBHOOK"},
 		AddrEnv: "AGEZT_DINGTALK_ADDR", AllowlistEnv: "AGEZT_DINGTALK_USERS", InboundEnv: []string{"AGEZT_DINGTALK_ADDR"},

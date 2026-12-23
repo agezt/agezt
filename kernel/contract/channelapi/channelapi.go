@@ -139,6 +139,9 @@ type Manifest struct {
 	// Duplex channels; empty means inbound whenever configured.
 	InboundEnv []string `json:"inbound_env,omitempty"`
 
+	// FixedTarget says that Send posts to one configured place and cannot reach
+	// the chat a message came from. An answer for one person must not go there.
+	FixedTarget bool `json:"-"`
 	// BannerLabel is the short label the daemon's boot banner prints for this
 	// channel (e.g. "webhook channel", "ntfy push"). Empty → Kind is used.
 	BannerLabel string `json:"banner_label,omitempty"`

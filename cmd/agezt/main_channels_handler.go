@@ -24,7 +24,7 @@ func makeChannelHandler(k *kernelruntime.Kernel) channel.InboundHandler {
 	limit := channelHistoryLimit()
 	return func(hctx context.Context, msg channel.UnifiedMessage, corr string) (channel.Reply, error) {
 		intent := msg.Text
-		chat := toolapi.Conversation{Channel: msg.ChannelKind, ChatID: msg.ChannelID, Thread: msg.ThreadID}
+		chat := toolapi.Conversation{Channel: msg.ChannelKind, Account: channel.InstanceFromContext(hctx), ChatID: msg.ChannelID, Thread: msg.ThreadID}
 		hctx = resume.WithAnswerTo(toolapi.WithConversation(hctx, chat), chat)
 		if h := channel.ConversationHistory(k.Journal(), msg.ChannelKind, msg.ChannelID, msg.ThreadID, msg.Sender, limit); h != "" {
 			intent = h

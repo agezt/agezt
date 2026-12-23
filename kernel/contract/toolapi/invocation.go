@@ -83,6 +83,9 @@ func AgentFromContext(ctx context.Context) string {
 // the topic when the chat has threads.
 type Conversation struct {
 	Channel string `json:"channel"`
+	// Account is the account of the channel the chat belongs to: "telegram" for
+	// the default one, "telegram#work" for a named one.
+	Account string `json:"account,omitempty"`
 	ChatID  string `json:"chat_id"`
 	Thread  string `json:"thread,omitempty"`
 }

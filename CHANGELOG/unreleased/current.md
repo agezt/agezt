@@ -4402,6 +4402,11 @@ This file holds the active `[Unreleased]` working set.
   stop no longer reports it as failed. A message that arrives while the daemon is
   starting is no longer mistaken for interrupted work.
 
+- **A later answer stays on the account its question came in on.** With several
+  accounts of one channel, a scheduled answer went out on all of them. It now uses
+  that one account and its own allowlist. Google Chat and DingTalk post such
+  answers to a shared place, so there they are not sent.
+
 - **`agezt watchdog` starts on Windows and honours `AGEZT_HOME`.**
 
 - **The conductor's verifier no longer fails open (W5.48).** When the

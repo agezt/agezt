@@ -138,7 +138,7 @@ func TestChatAnswerSurvivesARestart(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := makeChannelHandler(first)(ctx, channel.UnifiedMessage{ChannelKind: "telegram", ChannelID: "42", ThreadID: "7", Sender: "o", Text: "how is it going?"}, "chan-1")
+		_, err := makeChannelHandler(first)(channel.WithInstance(ctx, "telegram"), channel.UnifiedMessage{ChannelKind: "telegram", ChannelID: "42", ThreadID: "7", Sender: "o", Text: "how is it going?"}, "chan-1")
 		done <- err
 	}()
 	<-prov.started
@@ -156,7 +156,7 @@ func TestChatAnswerSurvivesARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := chanSender{sent: make(chan channel.Outbound, 2)}
-	reply.targets = func(string) []channel.Channel { return []channel.Channel{out} }
+	reply.live["telegram"] = out
 	cut.reply = reply
 	if got := buildResumer(context.Background(), second, cut); got != "1 run(s) resumed" {
 		t.Fatalf("resumer: %s", got)

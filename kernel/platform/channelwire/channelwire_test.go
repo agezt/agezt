@@ -119,13 +119,22 @@ func TestBuildKindHandsOverTheAccountLabel(t *testing.T) {
 	var seen []string
 	Register("telegram", func(d Deps) Built {
 		seen = append(seen, d.Label)
+		_, _ = d.Handler(context.Background(), channel.UnifiedMessage{}, "")
 		return Built{
 			Channels: []channel.Channel{fakeChannel{name: "telegram"}},
 			Desc:     "1 chat allowed",
 		}
 	})
 
-	insts := BuildKind(context.Background(), "telegram", nil, nil)
+	// The one handler that all accounts share has to know which one is asking.
+	var cameInOn []string
+	insts := BuildKind(context.Background(), "telegram", nil, func(ctx context.Context, _ channel.UnifiedMessage, _ string) (channel.Reply, error) {
+		cameInOn = append(cameInOn, channel.InstanceFromContext(ctx))
+		return channel.Reply{}, nil
+	})
+	if len(cameInOn) != 2 || cameInOn[0] != "telegram" || cameInOn[1] != "telegram#bot2" {
+		t.Errorf("messages came in on %q", cameInOn)
+	}
 	if len(insts) != 2 {
 		t.Fatalf("want the default instance and the labelled one, got %d: %+v", len(insts), insts)
 	}

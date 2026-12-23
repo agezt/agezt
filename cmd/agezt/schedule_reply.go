@@ -43,27 +43,41 @@ func scheduledAnswer(answer string) string {
 
 // scheduleReply writes to the chat a schedule was made in.
 type scheduleReply struct {
-	targets func(kind string) []channel.Channel
-	stderr  io.Writer
+	live   map[string]channel.Channel // by account, see channel.InstanceKey
+	stderr io.Writer
 }
 
+// send writes to that one chat on the account it belongs to, and nowhere else.
 func (r scheduleReply) send(ctx context.Context, to toolapi.Conversation, text string) {
-	if text == "" || r.targets == nil {
+	if text == "" || r.live == nil {
 		return
 	}
-	if !chatStillAllowed(to) {
-		fmt.Fprintf(r.stderr, "WARNING: a scheduled answer was not sent: chat %s is no longer allowed on %s\n", to.ChatID, to.Channel)
-		return
+	account, err := r.account(to)
+	if err == nil {
+		err = r.live[account].Send(ctx, channel.Outbound{ChannelID: to.ChatID, ThreadID: to.Thread, Text: text, Priority: channel.PriorityNotify})
 	}
-	chs := r.targets(to.Channel)
-	if len(chs) == 0 {
-		fmt.Fprintf(r.stderr, "WARNING: a scheduled answer was not sent: %s is not running\n", to.Channel)
+	if err != nil {
+		fmt.Fprintf(r.stderr, "WARNING: an answer was not sent to %s: %v\n", to.Channel, err)
 	}
-	for _, ch := range chs {
-		if err := ch.Send(ctx, channel.Outbound{ChannelID: to.ChatID, ThreadID: to.Thread, Text: text, Priority: channel.PriorityNotify}); err != nil {
-			fmt.Fprintf(r.stderr, "WARNING: a scheduled answer was not sent on %s: %v\n", to.Channel, err)
+}
+
+// account is the running account the chat belongs to, if the chat may still be
+// written to.
+func (r scheduleReply) account(to toolapi.Conversation) (string, error) {
+	account := to.Account
+	if account == "" { // recorded before accounts were: clear only if there is one
+		keys := instanceMatch(liveChannelKeys(r.live), to.Channel)
+		if len(keys) > 1 {
+			return "", fmt.Errorf("chat %s could be on any of %d accounts", to.ChatID, len(keys))
+		}
+		if len(keys) == 1 {
+			account = keys[0]
 		}
 	}
+	if r.live[account] == nil {
+		return "", errors.New("the channel is not running")
+	}
+	return account, chatStillAllowed(to, account)
 }
 
 // reportFailures tells the chat when its schedule stops working: once when it
@@ -111,20 +125,19 @@ func clipLabel(s string) string {
 	return strings.TrimSpace(s)
 }
 
-// chatStillAllowed checks the allowlist as it is now, over all accounts of the
-// channel: a chat that lost access must not go on getting answers.
-func chatStillAllowed(to toolapi.Conversation) bool {
+// chatStillAllowed checks the account's allowlist as it is now: a chat that lost
+// access must not go on getting answers.
+func chatStillAllowed(to toolapi.Conversation, account string) error {
 	m, ok := channel.LookupManifest(to.Channel)
-	if !ok || m.AllowlistEnv == "" {
-		return false
+	if !ok || m.AllowlistEnv == "" || m.FixedTarget {
+		return errors.New("the channel cannot write to one chat")
 	}
-	for _, kv := range os.Environ() {
-		name, value, _ := strings.Cut(kv, "=")
-		if base, _, _ := strings.Cut(name, "#"); base == m.AllowlistEnv && slices.ContainsFunc(splitNonEmpty(value), func(id string) bool {
-			return strings.EqualFold(id, to.ChatID)
-		}) {
-			return true
-		}
+	name := m.AllowlistEnv
+	if _, label, named := strings.Cut(account, "#"); named {
+		name += "#" + label
 	}
-	return false
+	if !slices.ContainsFunc(splitNonEmpty(os.Getenv(name)), func(id string) bool { return strings.EqualFold(id, to.ChatID) }) {
+		return fmt.Errorf("chat %s is no longer allowed", to.ChatID)
+	}
+	return nil
 }
