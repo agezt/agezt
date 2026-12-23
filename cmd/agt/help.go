@@ -32,17 +32,44 @@ type helpGroup struct {
 	commands []commandHelp
 }
 
-func printHelp(w io.Writer) {
+// everydayCommands is what the plain overview shows: setting up, using, watching
+// and undoing. The rest works the same and is one flag away; showing all of it at
+// once hid the few commands a new user needs.
+var everydayCommands = map[string]bool{
+	"quickstart": true, "doctor": true, "status": true, "help": true,
+	"run": true, "runs": true, "why": true, "halt": true, "resume": true,
+	"approvals": true, "approve": true, "deny": true,
+	"schedule": true, "workflow": true, "agent": true, "mcp": true,
+	"provider": true, "catalog": true, "budget": true,
+	"memory": true, "skill": true,
+	"journal": true, "edict": true,
+	"config": true, "web": true, "backup": true, "restore": true,
+	"channel": true, "inbox": true, "send": true,
+	"shutdown": true,
+}
+
+func printHelp(w io.Writer, all bool) {
 	fmt.Fprintf(w, "usage: %s <command> [args...]\n", brand.CLI)
 	fmt.Fprintf(w, "       %s help <command>   full usage for one command (also: %s <command> -h)\n", brand.CLI, brand.CLI)
 	fmt.Fprintf(w, "\n")
-	fmt.Fprintf(w, "New here? Run `%s quickstart` — it syncs the catalog, adds a provider\n", brand.CLI)
-	fmt.Fprintf(w, "key, and prints the exact command to start the daemon.\n")
+	fmt.Fprintf(w, "New here? Run `%s quickstart`: provider, model and Telegram in one go.\n", brand.CLI)
+	hidden := 0
 	for _, g := range helpGroups() {
-		fmt.Fprintf(w, "\n%s:\n", g.title)
+		titled := false
 		for _, c := range g.commands {
+			if !all && !everydayCommands[c.name] {
+				hidden++
+				continue
+			}
+			if !titled {
+				fmt.Fprintf(w, "\n%s:\n", g.title)
+				titled = true
+			}
 			fmt.Fprintf(w, "  %-12s %s\n", c.name, c.summary)
 		}
+	}
+	if hidden > 0 {
+		fmt.Fprintf(w, "\n%d more commands: %s help --all\n", hidden, brand.CLI)
 	}
 }
 
@@ -59,12 +86,12 @@ func helpHas(name string) bool {
 	return false
 }
 
-// cmdHelp implements `agt help [<command>]`: the overview without an argument,
+// cmdHelp implements `agt help [--all|<command>]`: the overview without an argument,
 // one command's detail block with one. Reads only the table — it never runs
 // the command, so `agt help halt` can't halt anything.
 func cmdHelp(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		printHelp(stdout)
+	if len(args) == 0 || (len(args) == 1 && args[0] == "--all") {
+		printHelp(stdout, len(args) == 1)
 		return 0
 	}
 	want := strings.TrimSpace(args[0])

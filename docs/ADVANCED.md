@@ -1,0 +1,36 @@
+# Advanced features
+
+These work and are tested, but one person running one assistant does not need them.
+None of them does anything until you use it. `agt help --all` lists the commands.
+
+## Objectives (`agt okr`)
+
+Objectives own key results. Key results link workboard tasks and turn their proven
+completion into a percentage, so fleet activity reads as progress toward a goal.
+
+## Seats (`agt seats`)
+
+Presets for how a workboard task runs (isolation, model tier, tool tier), on top of
+who runs it.
+
+## Tenants (`agt tenant`)
+
+`AGEZT_MULTITENANT=on` keeps several isolated homes in one daemon. Create and list
+them with `agt tenant create/list/token/rm`. A run goes to one with
+`agt run --tenant <id>` or the `X-Agezt-Tenant` header, authenticates with that
+tenant's own token, and is written to that tenant's own journal. With the guarded
+profile a tenant's approval requests cannot be answered from the primary's queue;
+see [OPERATIONS.md](OPERATIONS.md).
+
+## Peers (`agt peers`)
+
+`AGEZT_PEERS` names other AGEZT daemons. The agent then gets the `remote_run` tool
+and can hand a task to a peer over its REST API.
+
+## Tunnels
+
+`AGEZT_TUNNEL=cloudflare` opens a `https://*.trycloudflare.com` Quick Tunnel to the
+console. `ngrok`, `tailscale`, `tailscale-funnel` and `AGEZT_TUNNEL_CMD=<command>`
+also work. The daemon adds the public host to its allowlist, prints the address and
+closes the tunnel on exit. Set a console password first. To reach your assistant
+from a phone you do not need a tunnel: use Telegram.

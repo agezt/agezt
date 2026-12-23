@@ -29,6 +29,7 @@ operation guides, the policies and the evidence.
 | Document | Use when you need to... |
 |---|---|
 | [OPERATIONS.md](OPERATIONS.md) | run day-2 operations: health, metrics, cost, policy triage, backup/restore, incident runbooks |
+| [ADVANCED.md](ADVANCED.md) | use objectives, seats, tenants, peers or tunnels |
 | [../Install.md](../Install.md) | bootstrap, verify, and build the repo with repeatable commands |
 | [GRAVEYARD-POLICY.md](GRAVEYARD-POLICY.md) | understand retired-agent retention posture and the bar for any future destructive automation |
 | [CONNECT.md](CONNECT.md) | connect providers and messaging channels, including OAuth and multiple accounts |

@@ -37,7 +37,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		printHelp(stdout)
+		printHelp(stdout, false)
 		return 0
 	}
 	// Uniform `-h` (M936): `agt <cmd> -h|--help` answers from the help table

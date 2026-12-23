@@ -132,9 +132,34 @@ func TestCmdHelp_OverviewAndDetail(t *testing.T) {
 	if code := cmdHelp(nil, &out, &errOut); code != 0 {
 		t.Fatalf("overview: code=%d", code)
 	}
-	for _, want := range []string{"Run & control", "Journal & audit", "run ", "journal", "vault"} {
+	for _, want := range []string{"Run & control", "Journal & audit", "run ", "journal", "help --all"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("overview missing %q", want)
+		}
+	}
+	for _, advanced := range []string{"\n  okr ", "\n  seats ", "\n  tenant ", "\n  peers "} {
+		if strings.Contains(out.String(), advanced) {
+			t.Errorf("the plain overview shows the advanced command %q", advanced)
+		}
+	}
+
+	// --all shows every command there is, and points nowhere else.
+	out.Reset()
+	if code := cmdHelp([]string{"--all"}, &out, &errOut); code != 0 {
+		t.Fatalf("help --all: code=%d", code)
+	}
+	names := helpNames()
+	for name := range names {
+		if !strings.Contains(out.String(), "\n  "+name+" ") {
+			t.Errorf("help --all does not list %q", name)
+		}
+	}
+	if strings.Contains(out.String(), "more commands") {
+		t.Error("help --all still points at more")
+	}
+	for name := range everydayCommands {
+		if !names[name] {
+			t.Errorf("everydayCommands names %q, which is not a command", name)
 		}
 	}
 
@@ -166,7 +191,7 @@ func TestCmdHelp_OverviewAndDetail(t *testing.T) {
 
 func TestHelp_AgentAutomationLanguage(t *testing.T) {
 	var out, errOut bytes.Buffer
-	if code := cmdHelp(nil, &out, &errOut); code != 0 {
+	if code := cmdHelp([]string{"--all"}, &out, &errOut); code != 0 {
 		t.Fatalf("overview: code=%d stderr=%s", code, errOut.String())
 	}
 	overview := out.String()
