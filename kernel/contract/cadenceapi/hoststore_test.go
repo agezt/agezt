@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// TestTheHostStoreCarriesTheTwentyVerbs: the host's port over the schedule
+// TestTheHostStoreCarriesItsVerbs: the host's port over the schedule
 // library is TWENTY verbs wide — the tool's eleven plus the nine the host
 // drives on its own (the control plane retires a schedule, the guardians
 // re-arm one, the app layer edits its cadence).
@@ -18,14 +18,14 @@ import (
 // and every holder of it answers these exact verbs. A port that lost a verb
 // would leave a holder compiling against a shape that no longer exists; a
 // port that grew one would let a holder reach past the host's business.
-func TestTheHostStoreCarriesTheTwentyVerbs(t *testing.T) {
+func TestTheHostStoreCarriesItsVerbs(t *testing.T) {
 	port := reflect.TypeOf((*HostStore)(nil)).Elem()
-	if port.NumMethod() != 20 {
-		t.Fatalf("the host port has %d verbs, want 20", port.NumMethod())
+	if port.NumMethod() != 21 {
+		t.Fatalf("the host port has %d verbs, want 21", port.NumMethod())
 	}
 	want := []string{
 		// the tool's surface (Store)
-		"Add", "AddDaily", "AddOnce", "AddContinuous", "SetAssure", "SetAgent",
+		"Add", "AddDaily", "AddOnce", "AddContinuous", "SetAssure", "SetReplyTo", "SetAgent",
 		"SetWorkflowTarget", "SetSystemTaskTarget", "SetToolTarget", "Remove", "List",
 		// the host's own surface
 		"AddWindow", "Get", "Count", "SetEnabled", "SetIntent", "SetModel",
@@ -48,8 +48,8 @@ func TestTheHostStoreCarriesTheTwentyVerbs(t *testing.T) {
 func TestTheHostPortIsWiderThanTheToolPort(t *testing.T) {
 	host := reflect.TypeOf((*HostStore)(nil)).Elem()
 	tool := reflect.TypeOf((*Store)(nil)).Elem()
-	if tool.NumMethod() != 11 {
-		t.Fatalf("the tool port has %d verbs, want 11", tool.NumMethod())
+	if tool.NumMethod() != 12 {
+		t.Fatalf("the tool port has %d verbs, want 12", tool.NumMethod())
 	}
 	for i := 0; i < tool.NumMethod(); i++ {
 		m := tool.Method(i)

@@ -29,7 +29,7 @@ import (
 // The store is the DAEMON's (W3.49): the daemon opened the library and handed
 // the kernel the contract's host port; the resident is built over this very
 // store, so the kernel's port and the resident read the same rows.
-func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.Store, stdout io.Writer, onAnswer func(ctx context.Context, id, answer string)) string {
+func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.Store, stdout io.Writer, onAnswer func(ctx context.Context, id, answer string), reply scheduleReply) string {
 	if store == nil {
 		return ""
 	}
@@ -48,7 +48,7 @@ func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.S
 	}
 	// The engine always runs (so operator-added schedules fire even with no env
 	// spec). With no entries it simply ticks idly.
-	run := func(runCtx context.Context, id, intent, model string) error {
+	fire := func(runCtx context.Context, id, intent, model string) error {
 		corr := k.NewCorrelation()
 		ent, ok := store.Get(id)
 		if !ok {
@@ -169,6 +169,9 @@ func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.S
 		// each firing runs-verifies-retries until the task is judged complete (or
 		// the budget is spent), so an unattended schedule/continuous loop actually
 		// gets its task done rather than firing once and hoping.
+		if answersChat(ent) {
+			intent += scheduledChatNote
+		}
 		var ans string
 		var err error
 		if ent.Assure > 0 {
@@ -182,11 +185,16 @@ func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.S
 		// AGEZT_SCHEDULE_NOTIFY is on (M152): a proactive morning digest reaches
 		// you instead of sitting silently in the journal. Only on success with a
 		// non-empty answer; off entirely when onAnswer is nil.
-		if err == nil && onAnswer != nil {
+		switch {
+		case err != nil:
+		case answersChat(ent):
+			reply.send(runCtx, *ent.ReplyTo, scheduledAnswer(ans))
+		case onAnswer != nil:
 			onAnswer(runCtx, id, ans)
 		}
 		return err
 	}
+	run := reply.reportFailures(store, fire)
 	eng := cadence.NewEngine(store, run, 0, stdout)
 	// Injection tripwire (M886): a suspicious scheduled intent journals an
 	// anomaly.detected warning on every firing (it still fires — default-allow).

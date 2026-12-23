@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"encoding/json"
+
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 )
 
 // MinInterval guards against a busy-loop from a misconfigured tiny interval.
@@ -118,6 +120,9 @@ type Entry struct {
 	// up to this many attempts (M654). 0 = a single pass (the default). The fire
 	// path (cmd/agezt) reads this to choose RunAssured vs RunWith.
 	Assure int `json:"assure,omitempty"`
+	// ReplyTo is the chat the schedule was made in. Its answers, and the news
+	// that it stopped working, go back there.
+	ReplyTo *toolapi.Conversation `json:"reply_to,omitempty"`
 }
 
 // Validate checks that the entry's target-type fields are internally consistent:

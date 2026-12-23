@@ -79,6 +79,27 @@ func AgentFromContext(ctx context.Context) string {
 	return ""
 }
 
+// Conversation is the chat a run answers: which channel, which chat in it, and
+// the topic when the chat has threads.
+type Conversation struct {
+	Channel string `json:"channel"`
+	ChatID  string `json:"chat_id"`
+	Thread  string `json:"thread,omitempty"`
+}
+
+type conversationKey struct{}
+
+// WithConversation marks a run as started from a chat. Sub-agents inherit it.
+func WithConversation(ctx context.Context, c Conversation) context.Context {
+	return context.WithValue(ctx, conversationKey{}, c)
+}
+
+// ConversationFromContext returns the chat the run was started from, if any.
+func ConversationFromContext(ctx context.Context) (Conversation, bool) {
+	c, ok := ctx.Value(conversationKey{}).(Conversation)
+	return c, ok && c.Channel != "" && c.ChatID != ""
+}
+
 // workdirKey carries the run's per-agent working directory (M792): a
 // workspace-RELATIVE subdirectory the file and shell tools operate inside
 // when a run executes AS a named agent whose profile names one.

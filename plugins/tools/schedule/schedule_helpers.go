@@ -104,7 +104,7 @@ func finalizeEntry(ctx context.Context, st cadenceapi.Store, e cadenceapi.Entry,
 		_, _ = st.Remove(e.ID)
 		return res
 	}
-	return okEntry(msg, applyAssure(st, e, in.Assure))
+	return okEntry(msg, applyReplyTo(ctx, st, applyAssure(st, e, in.Assure)))
 }
 
 // Invoke implements toolapi.Tool.
