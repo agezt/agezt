@@ -181,8 +181,6 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 		httpserver.RefuseJSONBody(w, err, "bad json")
 		return
 	}
-	// Acknowledge promptly; process after (gateways may retry on non-2xx).
-	w.WriteHeader(http.StatusOK)
 
 	var msgs []inbound
 	if c.cfg.Backend == BackendEvolution {
@@ -192,7 +190,7 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	}
 	taken := true
 	for _, m := range msgs {
-		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.from, Known: c.cfg.Allowlist.Allows(m.from), Run: func(ctx context.Context) { c.dispatch(ctx, m) }}) && taken
+		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.from, Known: c.cfg.Allowlist.Allows(m.from), Text: m.text, Run: func(ctx context.Context) { c.dispatch(ctx, m) }}) && taken
 	}
 	channel.Acknowledge(w, taken)
 }

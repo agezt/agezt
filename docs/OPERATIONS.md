@@ -338,8 +338,18 @@ is the one private chat in `AGEZT_TELEGRAM_CHAT_ID`; if you allow several people
 name the approvers' user ids in `AGEZT_TELEGRAM_APPROVERS`, otherwise Telegram
 approvals stay off. The request text, secrets redacted, goes through Telegram's
 servers. An input over 12,000 characters, or one with a secret in it, can only be
-denied there. While a task waits, the Telegram bot goes on answering other
-messages; other channels answer the next one after the task ends.
+denied there. While a task waits, the bot goes on answering other messages.
+
+Signal, WhatsApp (Cloud API and gateway), LINE and WeCom carry requests too. The
+approver gets the request with a code and writes `yes 1234` to allow it once or
+`no 1234` to deny it; a bare "yes" goes to the agent and approves nothing. The rules
+are the same: the only person in the channel's allowlist is the approver, with
+several people name them in `AGEZT_SIGNAL_APPROVERS`, `AGEZT_WHATSAPP_APPROVERS`,
+`AGEZT_WHATSAPPGW_APPROVERS`, `AGEZT_LINE_APPROVERS` or `AGEZT_WECOM_APPROVERS`, and
+nobody can answer from a group. For the task or for good can only be allowed in the
+console, with `agt`, or on Telegram. Other channels carry no requests, because the
+sender could be forged or the message would be public. WhatsApp's Cloud API delivers
+a request only within 24 hours of the approver's last message.
 
 A request waits 30 minutes (`AGEZT_APPROVAL_TIMEOUT`) and is then denied; the run
 goes on without that action. "Always" answers are journaled and survive a restart

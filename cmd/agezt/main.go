@@ -1302,7 +1302,8 @@ func runDaemon(stdout, stderr io.Writer) int {
 
 	// The shared inbound handler, built ONCE for every factory-migrated channel
 	// (Phase 2.1): channelwire factories receive it through Deps.Handler.
-	chanHandler := makeChannelHandler(k)
+	relay := newApprovalRelay(k, stderr)
+	chanHandler := relay.handle(makeChannelHandler(k))
 
 	// Every channel kind, built and started from its registered manifest
 	// (Phase 2.1 PR 8): one uniform loop replaces the 34 hand-written
@@ -1316,7 +1317,6 @@ func runDaemon(stdout, stderr io.Writer) int {
 	// (M782) alert notifications share the same delivery surface. All
 	// channels are multi-account now: one brief sink per instance.
 	var allInsts [][]chanInstance
-	relay := newApprovalRelay(k, stderr)
 	for _, m := range channel.Manifests() {
 		insts := wireInstances(channelwire.BuildKind(ctx, m.Kind, k.Bus(), chanHandler))
 		relay.bind(insts)

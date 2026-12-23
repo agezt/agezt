@@ -99,6 +99,9 @@ type envelope struct {
 		DataMessage struct {
 			Message   string `json:"message"`
 			Timestamp int64  `json:"timestamp"`
+			GroupInfo struct {
+				GroupID string `json:"groupId"`
+			} `json:"groupInfo"`
 		} `json:"dataMessage"`
 	} `json:"envelope"`
 }
@@ -130,7 +133,7 @@ func (c *Channel) Start(ctx context.Context) error {
 			if !c.dispatchable(ev) {
 				continue
 			}
-			c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "signal", Key: ev.Envelope.Source, Known: c.allow.Allows(ev.Envelope.Source), Run: func(ctx context.Context) { c.handleInbound(ctx, ev) }})
+			c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "signal", Key: ev.Envelope.Source, Known: c.allow.Allows(ev.Envelope.Source), Text: ev.Envelope.DataMessage.Message, Run: func(ctx context.Context) { c.handleInbound(ctx, ev) }})
 		}
 		// If the server returned an empty batch faster than the floor (i.e. it
 		// did not honour ?timeout), pace the next poll so we never busy-spin.
@@ -174,7 +177,8 @@ func (c *Channel) handleInbound(ctx context.Context, ev envelope) {
 	sender := ev.Envelope.Source
 	msg := channel.UnifiedMessage{
 		ChannelKind:  "signal",
-		ChannelID:    sender, // reply goes back to the sender's number
+		ChannelID:    sender,                                    // reply goes back to the sender's number
+		ThreadID:     ev.Envelope.DataMessage.GroupInfo.GroupID, // what is written in a group is no private word
 		Sender:       sender,
 		Text:         ev.Envelope.DataMessage.Message,
 		PlatformTSMS: ev.Envelope.Timestamp,
@@ -200,7 +204,7 @@ func (c *Channel) handleInbound(ctx context.Context, ev envelope) {
 	if reply == "" {
 		return
 	}
-	_ = c.send(ctx, channel.Outbound{ChannelID: sender, Text: reply, Priority: channel.PriorityNotify}, corr)
+	_ = c.send(ctx, channel.Outbound{ChannelID: sender, ThreadID: msg.ThreadID, Text: reply, Priority: channel.PriorityNotify}, corr)
 }
 
 // Send implements channel.Channel (used by the Pulse→Signal sink and any

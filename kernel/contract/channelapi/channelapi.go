@@ -139,6 +139,11 @@ type Manifest struct {
 	// Duplex channels; empty means inbound whenever configured.
 	InboundEnv []string `json:"inbound_env,omitempty"`
 
+	// ApproversEnv names the env var with the people who may answer approval
+	// requests by reply. Only for channels where Send reaches exactly the person it
+	// names and the platform vouches for who wrote a message.
+	ApproversEnv string `json:"-"`
+
 	// FixedTarget says that Send posts to one configured place and cannot reach
 	// the chat a message came from. An answer for one person must not go there.
 	FixedTarget bool `json:"-"`

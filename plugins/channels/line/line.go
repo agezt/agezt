@@ -169,7 +169,7 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	}
 	taken := true
 	for _, m := range parseWebhook(wh) {
-		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.userID, Known: c.cfg.Allowlist.Allows(m.userID), Run: func(ctx context.Context) { c.dispatch(ctx, m) }}) && taken
+		taken = c.work.Do(r.Context(), channel.Job{Publisher: c.cfg.Bus, Channel: c.Name(), Key: m.userID, Known: c.cfg.Allowlist.Allows(m.userID), Text: m.text, Run: func(ctx context.Context) { c.dispatch(ctx, m) }}) && taken
 	}
 	channel.Acknowledge(w, taken)
 }

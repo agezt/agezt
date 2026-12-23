@@ -12,16 +12,9 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/agezt/agezt/kernel/channel"
 )
-
-// promptMaxInput is the longest tool input shown in full. A longer one cannot
-// be judged on a phone, so it can only be denied here.
-const promptMaxInput = 12000
 
 // noPreview keeps Telegram from fetching a link in the text. Otherwise asking
 // about a request to some address would already send one there.
@@ -82,7 +75,7 @@ func (c *Channel) PromptApproval(ctx context.Context, p channel.ApprovalPrompt) 
 	c.prompts[p.ID] = &openPrompt{prompt: p}
 	c.mu.Unlock()
 
-	body, readable := promptText(p)
+	body, readable := channel.ApprovalText(p)
 	chunks := channel.SplitText(body, telegramMaxChars)
 	var errs []error
 	for chatID := range c.approvers {
@@ -181,11 +174,11 @@ func (c *Channel) handleCallback(ctx context.Context, q *tgCallback) {
 		return
 	case verbBack:
 		reply("")
-		_, readable := promptText(prompt)
+		_, readable := channel.ApprovalText(prompt)
 		c.setKeyboard(ctx, from, q.Message.MessageID, promptButtons(prompt, readable))
 		return
 	case verbOnce, verbRun, verbAlways:
-		if _, readable := promptText(prompt); !readable {
+		if _, readable := channel.ApprovalText(prompt); !readable {
 			reply("Read the full input in the console first")
 			return
 		}
@@ -236,49 +229,6 @@ func promptButtons(p channel.ApprovalPrompt, readable bool) map[string]any {
 		rows = append(rows, append(more, tgButton{"Always…", callbackData(verbAskAlways, p.ID)}))
 	}
 	return keyboard(rows...)
-}
-
-// promptText is the message an approver reads. It is sent as plain text, and
-// characters that would not show, or would reorder what does, are spelled out:
-// the approver must see what will really run.
-func promptText(p channel.ApprovalPrompt) (text string, readable bool) {
-	var b strings.Builder
-	fmt.Fprintf(&b, "Approval needed: %s\n", visible(p.Capability))
-	if p.Tool != "" && p.Tool != p.Capability {
-		fmt.Fprintf(&b, "Tool: %s\n", visible(p.Tool))
-	}
-	if p.Actor != "" && !strings.HasPrefix(p.Actor, "agent-") { // "agent-<run id>" names nobody
-		fmt.Fprintf(&b, "Asked by: %s\n", visible(clip(p.Actor, 100)))
-	}
-	if p.Reason != "" && !p.Rememberable { // a plain policy ask only repeats the first line
-		fmt.Fprintf(&b, "Why it asks: %s\n", visible(clip(p.Reason, 400)))
-	}
-	input := visible(p.Input)
-	switch {
-	case p.InputHidden:
-		fmt.Fprintf(&b, "\n%s\n\nPart of this input is hidden because it looks like a secret. Read and approve it in the console, or deny it now.\n", clip(input, 1500))
-	case utf8.RuneCountInString(input) <= promptMaxInput:
-		readable = true
-		fmt.Fprintf(&b, "\n%s\n", input)
-	default:
-		fmt.Fprintf(&b, "\n%s…\n\nThis input is too long to show here. Read and approve it in the console, or deny it now.\n", clip(input, 1500))
-	}
-	if p.ExpiresUnix > 0 {
-		fmt.Fprintf(&b, "\nIf nobody answers, it is denied at %s.", time.Unix(p.ExpiresUnix, 0).Format("15:04"))
-	}
-	return b.String(), readable
-}
-
-func visible(s string) string {
-	var b strings.Builder
-	for _, r := range s {
-		if r == '\n' || r == ' ' || unicode.IsPrint(r) {
-			b.WriteRune(r)
-		} else {
-			fmt.Fprintf(&b, "\\u{%x}", r)
-		}
-	}
-	return b.String()
 }
 
 func clip(s string, max int) string {
