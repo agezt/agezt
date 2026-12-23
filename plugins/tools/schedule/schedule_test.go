@@ -25,6 +25,7 @@ type fakeStore struct {
 	removed             string
 	removeOK            bool
 	entries             []cadenceapi.Entry
+	replyTo             []toolapi.Conversation
 	lastAssureID        string
 	lastAssureN         int
 	lastAgentID         string
@@ -73,6 +74,11 @@ func (f *fakeStore) Remove(id string) (bool, error) {
 	return f.removeOK, nil
 }
 func (f *fakeStore) List() []cadenceapi.Entry { return f.entries }
+
+func (f *fakeStore) SetReplyTo(id string, to toolapi.Conversation) (bool, error) {
+	f.replyTo = append(f.replyTo, to)
+	return true, nil
+}
 
 func (f *fakeStore) SetAssure(id string, n int) (bool, error) {
 	f.lastAssureID, f.lastAssureN = id, n
@@ -591,5 +597,31 @@ func TestUnboundStoreIsSafe(t *testing.T) {
 	}
 	if !res.IsError {
 		t.Error("an unbound tool should return an error result, not succeed")
+	}
+}
+
+// A schedule made in a chat remembers the chat; one made elsewhere has none.
+func TestScheduleRemembersTheChatItWasMadeIn(t *testing.T) {
+	chat := toolapi.Conversation{Channel: "telegram", ChatID: "42", Thread: "7"}
+	for _, args := range []string{
+		`{"op":"in","delay":"30m","intent":"x"}`,
+		`{"op":"every","interval":"1h","intent":"x"}`,
+		`{"op":"daily","at":"08:00","intent":"x"}`,
+		`{"op":"continuous","cooldown":"5m","intent":"x"}`,
+	} {
+		f := &fakeStore{}
+		tool := New()
+		tool.Bind(f)
+		if res, err := tool.Invoke(toolapi.WithConversation(context.Background(), chat), json.RawMessage(args)); err != nil || res.IsError {
+			t.Fatal(args, err, res.Output)
+		}
+		if len(f.replyTo) != 1 || f.replyTo[0] != chat {
+			t.Errorf("%s: reply to %+v", args, f.replyTo)
+		}
+		f = &fakeStore{}
+		tool.Bind(f)
+		if _, err := tool.Invoke(context.Background(), json.RawMessage(args)); err != nil || f.replyTo != nil {
+			t.Errorf("%s: a schedule with no chat got one: %+v %v", args, f.replyTo, err)
+		}
 	}
 }

@@ -17,6 +17,8 @@ package cadenceapi
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 )
 
 // Store is the schedule-store port the agent-facing schedule tool drives. The
@@ -33,6 +35,8 @@ type Store interface {
 	AddOnce(intent string, at time.Time, model, source string, now time.Time) (Entry, error)
 	// AddContinuous records a never-ending loop, re-anchored after each run.
 	AddContinuous(intent string, cooldown time.Duration, model, source string, now time.Time) (Entry, error)
+	// SetReplyTo records the chat an entry's answers go to.
+	SetReplyTo(id string, to toolapi.Conversation) (bool, error)
 	// SetAssure stamps the do-it-for-sure budget onto an existing entry.
 	SetAssure(id string, n int) (bool, error)
 	// SetAgent binds the entry to the roster slug it fires as.

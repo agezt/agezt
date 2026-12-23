@@ -9,6 +9,8 @@ package cadence
 import (
 	"sort"
 	"time"
+
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 )
 
 func (s *Store) Remove(id string) (bool, error) {
@@ -161,6 +163,20 @@ func (s *Store) SetAssure(id string, n int) (bool, error) {
 		}
 		s.entries[i].Assure = n
 		return true, s.save()
+	}
+	return false, nil
+}
+
+// SetReplyTo records the chat an entry's answers go to. Returns whether an entry
+// with that id existed.
+func (s *Store) SetReplyTo(id string, to toolapi.Conversation) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.entries {
+		if s.entries[i].ID == id {
+			s.entries[i].ReplyTo = &to
+			return true, s.save()
+		}
 	}
 	return false, nil
 }

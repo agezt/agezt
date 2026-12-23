@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/agezt/agezt/kernel/channel"
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/modules/artifacts/artifact"
 	"github.com/agezt/agezt/kernel/modules/runs/runctx"
 	kernelruntime "github.com/agezt/agezt/kernel/runtime"
@@ -22,6 +23,7 @@ func makeChannelHandler(k *kernelruntime.Kernel) channel.InboundHandler {
 	limit := channelHistoryLimit()
 	return func(hctx context.Context, msg channel.UnifiedMessage, corr string) (channel.Reply, error) {
 		intent := msg.Text
+		hctx = toolapi.WithConversation(hctx, toolapi.Conversation{Channel: msg.ChannelKind, ChatID: msg.ChannelID, Thread: msg.ThreadID})
 		if h := channel.ConversationHistory(k.Journal(), msg.ChannelKind, msg.ChannelID, msg.ThreadID, msg.Sender, limit); h != "" {
 			intent = h
 		}

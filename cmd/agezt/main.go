@@ -1788,7 +1788,7 @@ func runDaemon(stdout, stderr io.Writer) int {
 			deliverScheduled(dctx, channelSend, notifyTargets, id, answer)
 		}
 	}
-	if schedDesc := buildCadence(ctx, k, schedStore, stdout, onScheduledAnswer); schedDesc != "" {
+	if schedDesc := buildCadence(ctx, k, schedStore, stdout, onScheduledAnswer, scheduleReply{targets: channelTargets, stderr: stderr}); schedDesc != "" {
 		fmt.Fprintf(stdout, "  schedule         : %s\n", schedDesc)
 	} else {
 		fmt.Fprintf(stdout, "  schedule         : disabled (set AGEZT_SCHEDULE, e.g. \"1h=summarise new commits\")\n")

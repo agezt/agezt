@@ -13,6 +13,13 @@ This file holds the active `[Unreleased]` working set.
   offers the same. Without the setting nothing changes: every capability stays on.
   The operator's `AGEZT_EDICT_DENY` rules now hold for tenants as well.
 
+- **Scheduled work answers in the chat it was set up in.** "Every morning, tell me
+  the weather" used to run on time and leave its answer in the journal. The answer
+  now goes to the chat that asked. A check with nothing to tell stays silent. The
+  chat hears once when a schedule starts to fail, and once when it works again.
+  Schedules made elsewhere, and loops, are unchanged; `AGEZT_SCHEDULE_NOTIFY` still
+  sends those to every configured chat.
+
 - **`agt quickstart` sets everything up.** It asks for a provider, its key and a
   model (the newest that can use tools, with prices), then links your Telegram: you
   paste the bot token, open a link and press Start, and only your chat is allowed.
@@ -57,20 +64,17 @@ This file holds the active `[Unreleased]` working set.
   prevents graph changes. World log retains tenant journal isolation and the
   other graph commands remain primary-only, with five unaudited reads.
 
-
 - **Memory mutations require successful operation audit before effects.** Add,
   revise, forget, promote, bulk forget, prune, tidy, clean, consolidate and profile
   rebuild now use the shared typed dispatcher. Unavailable audit prevents service
   effects; audit/clean/log keep tenant isolation and six read operations remain
   unaudited. Native schemas retain legacy dry-run, day/log and ID normalization.
 
-
 - **Provider OAuth RPC changes require operation audit before effects.** Login
   start, token import and logout now use the shared typed dispatcher; unavailable
   preflight audit prevents OAuth state/listener/vault/reload effects. Status
   remains a read-only operation and preserves the account's reported model
   surface, including an empty catalog; tokens remain outside responses/audit.
-
 
 - **Provider catalog/key changes now require audit before mutation.** Connect,
   reload, key add, activation and removal run through the shared typed dispatcher.
@@ -79,13 +83,11 @@ This file holds the active `[Unreleased]` working set.
   only labels, active flags and last-four fingerprints; key values remain outside
   responses and operation audit.
 
-
 - **Catalog refresh now requires operation audit before fetching or writing.**
   Sync and local discovery run through the shared typed operation dispatcher;
   unavailable preflight audit prevents fetch, persistence and provider reload.
   Catalog success/failure events share the operation's correlation. The list
   remains read-only, and invalid known argument types fail before effects.
-
 
 - **Security: file snapshot rollback now obeys file policy and leaves audit records.**
   The console sends a checkpoint ID to a primary-only operation; the daemon reads
@@ -1195,7 +1197,6 @@ This file holds the active `[Unreleased]` working set.
   prove it. The daemon's behaviour did not change — the board's page sizes,
   defaults, cap and refusals are the same.
 
-
 - **The workflow family has one request row per operation, and the shared
   schema is retired.** The family's thirteen operations shared **two**
   hand-written declarations — one fourteen-field JSON Schema literal and one
@@ -1224,7 +1225,6 @@ This file holds the active `[Unreleased]` working set.
   shared request struct **1 → 0**; request fields the family declares **170 →
   25**. **Five** reverted mutations prove it.
 
-
 - **The console's ten operations take their request row from the contract, and
   the schema is derived from that row.** The ten operations the console calls
   had their request shape written **twice** — as a JSON Schema literal in the
@@ -1250,7 +1250,6 @@ This file holds the active `[Unreleased]` working set.
   whose input schema is written by hand in the app layer **9 → 0**. **Five**
   reverted mutations prove it. The daemon's behaviour did not change; the
   published document's `config_set` body is now the row it always meant.
-
 
 - **The console's operation arguments are checked against the registry's
   declared request rows: the catalogue says what it forwards, the console says
@@ -2806,7 +2805,6 @@ This file holds the active `[Unreleased]` working set.
   JSON are unchanged; the three plugin-reach edges this removes are gone from
   the architecture ratchet.
 
-
 - **The provider bootstrap engine has a home in the providers module.** The
   daemon's provider selection, alternate registration and hot reload move out
   of the `providerboot` plugin into `kernel/modules/providers/boot`. The wire
@@ -2825,7 +2823,6 @@ This file holds the active `[Unreleased]` working set.
   middlewares it builds; the provider boot engine asks for it through its
   port instead of importing the agent runtime. The knobs and their meaning
   are unchanged.
-
 
 - **Chat history summaries use a typed application operation.** The briefing
   call, its routing, input cap and errors are unchanged; it stays live, audited
@@ -3518,423 +3515,337 @@ This file holds the active `[Unreleased]` working set.
   secret presence, empty public values and probe summaries are preserved.
   Already-canceled requests stop before inventory storage preparation.
 
-
 - **ACP inventory uses the shared typed operation dispatcher.** Already-canceled
   requests stop before catalog discovery, and native integer fields retain their
   exact values. Primary-only access and the read-only HTTP route are preserved.
-
 
 - **Architecture: ACP agent inventory uses an application service.**
   Active command selection, cached catalog discovery and inventory results
   retain their existing behavior.
 
-
 - **Architecture: operator channel sends use an application service.**
   Channel selection, sender errors, timeout and response-time cleanup retain
   their existing behavior.
-
 
 - **Architecture: the unified inbox uses an application service.**
   Journal-backed conversation grouping, channel filters, ordering, page limits
   and cursor results retain their existing behavior.
 
-
 - **Architecture: WhatsApp gateway status and QR use application services.**
   WAHA/Evolution endpoint selection, API-key headers, status results and QR
   rendering retain their existing behavior behind the guarded HTTP adapter.
-
 
 - **Architecture: channel OAuth state and token exchange move into the application.**
   Each server selects one isolated OAuth service; connection URLs, status snapshots,
   expiry boundaries and token persistence retain their existing behavior.
 
-
 - **Architecture: channel OAuth use cases use selected application ports.**
   Connect URLs, callback timeouts, account vault persistence and status polling
   retain their existing behavior.
-
 
 - **Architecture: channel account writes use selected application ports.**
   Validation, labelled config/vault persistence, removal counts and restart-only
   behavior retain their existing semantics.
 
-
 - **Architecture: channel inventory presentation uses selected application ports.**
   Account discovery, setting presence, secret handling and probe/media totals keep
   their existing behavior.
-
 
 - **Architecture: configcenter operations use typed application dispatch.**
   Existing response fields, masking, validation and access lists remain compatible.
   Closed-journal writes and calls canceled before admission now stop before effects;
   audit failures after persistence are reported without rolling back the change.
 
-
 - **Architecture: configcenter writes use the selected application service.**
   Set/delete, rating overrides and access lists preserve validation, persistence,
   audit records and secret masking in responses.
-
 
 - **Architecture: configcenter read presentation uses selected application ports.**
   Secret masking, field shapes, access/audit log filters, health checks and core
   agent access policy retain their existing behavior.
 
-
 - **Architecture: settings native migration is complete locally.**
   Direct CLI tests preserve schema/value rendering, secret presence, set apply modes,
   schema registration/removal and pre-mutation rollback checkpoints.
-
 
 - **Architecture: five settings operations use typed application dispatch.**
   Field/result compatibility and native schema ordering remain; canceled calls
   and unavailable mandatory audit reject before settings effects.
 
-
 - **Architecture: settings mutations use selected application write ports.**
   Validation, saved values, environment-pinned edits, live/restart decisions and
   schema registry behavior retain their existing order and response shapes.
-
 
 - **Architecture: settings schema and values presentation use app/settings read ports.**
   Secret presence, non-secret environment/store priority, field shapes and reload
   boundaries retain their existing behavior.
 
-
 - **Architecture: config inventory native migration is complete locally.**
   Direct CLI protocol tests preserve paths, routing, JSON output, presence-only
   environment/prompt display, default fields and error handling.
-
 
 - **Architecture: config inventory uses a typed operation and shared dispatcher.**
   Required fields, optional routing and boolean environment presence stay compatible;
   canceled native requests stop before inventory access.
 
-
 - **Architecture: config inventory presentation uses app/config read ports.**
   Resolved paths, live fields, effective routing and environment presence keep
   their existing wire shapes; secret values and prompt content stay out of output.
-
 
 - **Architecture: plugin inventory native migration is complete locally.**
   Direct CLI protocol tests preserve table/JSON rendering, empty inventories,
   allowlist semantics and error handling.
 
-
 - **Architecture: plugin inventory uses a typed operation and shared dispatcher.**
   Required output fields and primary read policy remain consistent; canceled native
   requests stop before inventory access.
 
-
 - **Architecture: plugin inventory presentation uses a selected manifest read port.**
   Prefix order, args arrays, optional allowlist null/empty semantics and manifest
   ownership are preserved; process loading and enforcement stay with the daemon.
-
 
 - **Marketplace writes require successful audit admission and honor stream failures.**
   Canceled calls stop before effects; operation identities join materialization/domain
   events. Failed progress stops subsequent work; already applied effects remain applied.
   Native write timestamps retain integer precision and publication failures propagate.
 
-
 - **Architecture: marketplace write/stream presentation shares an app service.**
   Core materialization, provenance and sync ownership stay intact; existing progress,
   partial-sync results and publication order are preserved.
-
 
 - **Marketplace reads use typed operation contracts and owned snapshots.**
   Large catalogue/source/manifest integer fields retain native wire precision;
   canceled reads stop before lookup, and detail tool lists no longer alias the reader.
 
-
 - **Architecture: marketplace catalogue/detail/source presentation shares an app service.**
   Existing read shapes, informational reviews and core manager ownership are preserved.
-
 
 - **Architecture: MCP native operation migration has exit coverage.**
   All six operations share typed primary policies; actual tenant socket denials
   preserve registration, attachment and audit state.
 
-
 - **MCP lifecycle commands require successful audit admission before effects.**
   Canceled calls stop before store or peer changes; attach retains caller deadlines,
   and lifecycle events share the operation identity. Native wrappers are removed.
 
-
 - **Architecture: MCP lifecycle actions share an application service.**
   Registration and peer ownership stay in runtime; public replies retain redacted fields.
-
 
 - **Architecture: MCP inventory uses a typed public registration model and operation.**
   Large timestamps retain integer precision; canceled reads stop before catalog lookup,
   and environment/header values stay outside the response model.
 
-
 - **Architecture: MCP registration inventory moves to the application layer.**
   Environment and header values remain hidden while key names and attachment views preserve existing behavior.
 
-
 - **Architecture: toolbox native migration verified across discovery and streaming install.**
   Final policy/schema, compatibility, audit, cancellation and delivery-error checks close the three operations.
-
 
 - **Architecture: toolbox installation uses a typed streaming operation.**
   Audit failure and canceled admission stop before install attempts; broken progress
   delivery and lifecycle publication errors stop later items. Lifecycle events share the operation identity.
 
-
 - **Architecture: toolbox install orchestration moves to the application layer.**
   Per-tool progress and installed, failed and skipped summaries preserve existing order and fields.
-
 
 - **Architecture: toolbox detection reads use typed application operations.**
   Existing snapshots and fields are preserved; already-canceled calls stop before host discovery.
 
-
 - **Architecture: host toolbox inventory reads move to the application layer.**
   Detection snapshots and outdated-tool membership preserve existing fields and behavior.
 
-
 - **Architecture: native script-tool migration verified across all eight operations.**
   Final registry/schema, compatibility, audit, cancellation and tenant checks complete the native exit.
-
 
 - **Architecture: script-tool lifecycle commands use typed application operations.**
   Failed audit admission and canceled calls stop before mutations. Lifecycle events
   share the operation identity, and script tests inherit the caller context.
 
-
 - **Architecture: script-tool lifecycle services move to the application layer.**
   Existing edit rules, test-first promotion and kernel-owned durable events are preserved.
-
 
 - **Architecture: script tool reads use typed application operations.**
   Large timestamps now retain their integer precision on the native wire;
   already-canceled reads stop before the script-tool store is accessed.
 
-
 - **Architecture: script tool inventory reads move to the application layer.**
   Listing and detail views preserve ordering, fields and primary operator access.
 
-
 - **Architecture: native tool inventory, logs and statistics migration verified.**
   Final compatibility and tenant-isolation checks close the three read operations.
-
 
 - **Architecture: tool logs and statistics use typed tenant-scoped operations.**
   Existing filters, pagination, provenance and latency fields are preserved;
   calls already canceled at admission now stop before journal lookup.
 
-
 - **Architecture: tool journal logs and statistics move to application services.**
   Existing correlation-scoped joins, skipped-call latency rules, pagination and
   provenance remain; run, plan and tool statistics share one percentile helper.
-
 
 - **Architecture: tool inventory uses typed operations and row schemas.**
   Existing metadata is preserved; calls already canceled at operation admission
   now stop before reading definitions.
 
-
 - **Architecture: tool inventory rendering moves into an application service.**
   Inventory rows and agent permission views retain their existing representative
   capability and rollback metadata.
-
 
 - **Architecture: autonomy feed uses typed operations and row contracts.**
   Native limits and response fields are preserved; calls already canceled at
   operation admission now stop before reading the feed.
 
-
 - **Architecture: autonomy timeline rendering moves to an application service.**
   The existing journal window, curated events, doctor details and native response
   shape are preserved.
-
 
 - **Architecture: pulse subscriptions use the typed operation pipeline.**
   Native subscriptions retain event-only framing and disconnect handling; calls
   already canceled at admission now stop before replaying historical events.
 
-
 - **Architecture: resident pulse controls use typed operations and mandatory audit.**
   Changes to pulse state, watches and settings stop before taking effect when the
   operation journal is unavailable. Read commands retain their current behavior.
-
 
 - **Architecture: pulse live stream orchestration moves into typed app services.**
   Replay transition, durable deduplication, drop notices and subscription cleanup
   preserve the existing event-only native stream.
 
-
 - **Architecture: pulse historical replay moves into a typed app service.**
   Journal filters, replay boundaries, successful checkpoints and cancellation-aware
   rate waits retain their existing event framing.
-
 
 - **Architecture: resident pulse controls move into typed app services.** Engine
   status, live retuning, asks and observer management retain their existing
   behavior through controller, observer and settings ports.
 
-
 - **Architecture: workflow native migration evidence is complete.** The13-command
   typed contract, audit admission, tenant boundary, caller cancellation and joined
   domain identity are verified.
-
 
 - **Workflow operations preserve caller cancellation and audit identity.** Blocking
   work honors caller deadlines and cancellation; lifecycle, copilot and execution
   events join the operation audit. Accepted detached work keeps caller values
   while retaining its independent execution deadline.
 
-
 - **Architecture: workflow commands use typed app dispatch.** All13 commands
   are primary-only; the nine modifying/executing operations require durable audit
   before graph changes, provider calls or detached execution.
-
 
 - **Architecture: workflow execution orchestration moves into typed app services.**
   Manual runs, node probes and authenticated webhooks preserve governed runtime
   execution, deadlines, result shapes and detached panic reporting.
 
-
 - **Architecture: workflow copilot orchestration moves into typed app services.**
   Draft and refinement keep graph selection, bounded requests, correlation and
   unsaved results through the existing runtime designer.
-
 
 - **Architecture: workflow run history moves into the typed app service.**
   Journal grouping, node-event fields, ordering and limits keep their existing
   native behavior through graph and journal ports.
 
-
 - **Architecture: workflow lifecycle moves into typed app services.** Save,
   restore, enable and remove preserve runtime identity, checkpoint restoration
   and journal publication through the existing facade.
-
 
 - **Architecture: workflow read projections move into the app service.** List,
   show and template gallery retain graph and latest-run wire behavior through
   typed store, journal and gallery ports.
 
-
 - **Architecture: standing native migration evidence is complete.** The seven-command
   contract, primary-only admission and mandatory mutation audit are verified.
-
 
 - **Architecture: standing commands use typed app dispatch.** Five modifying
   commands require durable audit before state changes or manual fire callbacks;
   list and history remain primary-only reads with their existing wire behavior.
 
-
 - **Architecture: standing history and manual fire move into the app service.**
   History filters/projections and fire availability, lookup and agent checks
   retain their existing behavior through typed journal and callback ports.
-
 
 - **Architecture: standing order CRUD moves into the app service.** Lists,
   creation, edits, enablement and removal retain their native projections,
   validation, lifecycle events and store behavior through typed ports.
 
-
 - **Architecture: schedule native migration has exit evidence.** Ten typed
   commands retain their scope and wire contracts, with source, journal, audit,
   tenant and registry regression coverage recorded for review.
-
 
 - **Architecture: schedule commands use typed app dispatch.** All ten schedule
   commands retain their native inputs and results through app-owned specs.
   Mutations require a writable audit journal before changing cadence; enable
   operator events share the operation audit correlation.
 
-
 - **Architecture: schedule firing views move into the app service.** Firing
   history, statistics and last-firing annotations retain their filters, paging,
   outcomes and tenant journal joins through typed read ports.
-
 
 - **Architecture: schedule editing moves into the app service.** Field and
   target changes, cadence rescheduling and final record projection retain their
   existing results and error order through typed store, host and clock ports.
 
-
 - **Architecture: schedule edit cadence checks move into the app service.**
   Timezone, future time, interval and window validation retain their existing
   order, numeric conversions and errors before schedule mutations.
-
 
 - **Architecture: schedule edit target admission moves into the app service.**
   Field presence, inherited bindings, target conflicts and payload/tool policy
   keep their existing validation order before schedule mutations.
 
-
 - **Architecture: schedule creation moves into the app service.** Cadence
   creation, target binding and rollback preserve existing results, errors and
   persisted fields through typed store and clock ports.
-
 
 - **Architecture: schedule creation target admission moves into the app service.**
   Target conflicts, workflow and agent resolution, payload handling and tool
   policy keep their existing behavior before cadence parsing and creation.
 
-
 - **Architecture: schedule admission rules move into the app service.** Live
   target and agent checks, tool allow/deny policy and frequency warnings retain
   their existing order, messages and thresholds through selected host ports.
-
 
 - **Architecture: schedule lifecycle moves into the app service.** Remove, run
   now, pause and resume preserve their validation, results and operator events
   through typed cadence and host ports.
 
-
 - **Architecture: schedule reads move into the app service.** Schedule lists,
   system-task metadata and forecast previews retain native fields and annotations
   while using typed cadence, host and clock ports.
-
 
 - **Architecture: storage/artifact native migration is complete locally.** Five
   commands share typed services, audited artifact mutations and explicit metadata
   failure handling, with aggregate exit evidence; protected delivery is pending.
 
-
 - **Artifact deletion and collection require a durable audit before effects.**
   Storage/blob/metadata reads use typed app operations and remain read-only;
   existing string, day and dry-run admission behavior is retained.
-
 
 - **Architecture: artifact use cases move into the app service.** Blob reads,
   metadata listing, deletion and collection use typed store/index ports while
   retaining native wire shapes, integrity errors and dry-run behavior.
 
-
 - **Architecture: storage inventory moves into the app service.** Directory
   totals, root files, labels, ordering and disk-space diagnostics use typed host
   ports while retaining native best-effort inventory behavior.
-
 
 - **Architecture: OKR native migration is complete locally.** Seven commands
   share typed app services, live rollup, audited mutations and aggregate exit
   evidence; protected delivery remains pending.
 
-
 - **Architecture: OKR native commands use typed app operations.** Five mutations
   require durable audit before effects; two reads remain unary snapshots. Default
   domain/audit identity joins while explicit inbound correlation remains.
-
 
 - **Architecture: OKR lifecycle moves into the app service.** Objective and
   key-result mutations use typed kernel ports while retaining journaling, live
   progress and native response behavior.
 
-
 - **Architecture: OKR reads move into the app service.** Objective lists and
   detail views retain live linked-task progress, durable objective fields and
   native filtering while using typed store and rollup ports.
 
-
 - **Architecture: workboard native migration is complete locally.** Twenty-one
   commands share typed app use cases, audited mutations and explicit read errors,
   with aggregate registry tests and exit evidence; protected delivery is pending.
-
 
 - **Architecture: workboard native commands use typed app operations.** All
   seventeen mutations require a durable operation audit before task, seat or
@@ -3942,154 +3853,128 @@ This file holds the active `[Unreleased]` working set.
   share the operation correlation, and existing explicit correlation and fresh
   dispatch run identity remain.
 
-
 - **Architecture: workboard background execution moves into the app service.**
   Execution seat selection, retry settlement and proof/review use typed host
   ports while retaining agent context, fallback behavior and task ownership.
 
-
 - **Architecture: workboard dispatch admission moves into the app service.**
   Dependency and agent checks precede task claim, run linking, publication and
   background launch; native response and existing execution behavior remain.
-
 
 - **Architecture: workboard watch snapshots move into the app service.** Run
   selection, journal event fold and blocked-dependency views return typed rows
   while retaining chronological tail, correlation filtering, payload presence
   and the native single-snapshot/best-effort behavior.
 
-
 - **Architecture: workboard relations and maintenance move into the app service.**
   Links, retry policy, dependencies and stale-claim reclaim/sweep return typed
   results while retaining policy validation, cycle rules, duration/default/cap
   behavior, kernel journaling and native correlation/error contracts.
-
 
 - **Architecture: workboard lifecycle moves into the app service.** Creation,
   claiming, heartbeat, comments, state transitions, proof, seat and archive
   return typed results while preserving kernel journaling, idempotence/retry
   decisions, correlation, prove context and native error behavior.
 
-
 - **Architecture: workboard reads move into the app service.** Task lists,
   assignee lanes and lookup return typed results with the existing computed
   counts, proof/retry fields and lane order. Remaining native task outputs share
   the same projection; admission and lifecycle behavior retain their contracts.
-
 
 - **Architecture: board native migration is complete.** Seven messaging commands
   share typed app use cases, selected shared-store ownership and mandatory
   mutation audit. Aggregate registry coverage and exit evidence retain native
   paging, routing and explicit inbound notifier correlation; workboard follows.
 
-
 - **Architecture: board messaging moves into the app service.** Reads, help,
   inbox, replies, lookup, sending and acknowledgements return typed results
   while preserving paging, routing, notification correlation and shared-store
   ownership. Native admission and access rules retain their existing behavior.
-
 
 - **Architecture: skill native migration is complete.** Fourteen skill commands
   share typed app use cases, primary-only host selection, mandatory mutation
   audit and trusted domain identity. Aggregate registry coverage and exit
   evidence document native contracts and repairs; board migration follows.
 
-
 - **Architecture: skill observations move into the app service.** History,
   bundle listing/reading and hygiene return typed results while preserving
   lifecycle filtering, disk/manifest behavior, byte counts, usage projection
   and native access rules. History retains its existing best-effort fold.
-
 
 - **Architecture: skill curation moves into the app service.** Sharing, agent
   reassignment and portable import return typed results while retaining roster
   admission, new-draft creation, existing-content ownership/status, bundle
   contents and original errors. Native access rules remain unchanged.
 
-
 - **Architecture: skill lifecycle moves into the app service.** Promotion,
   quarantine, archive, revert and status restoration return typed results while
   retaining transition rules, lineage restoration, reasons and original errors.
   Native admission and access rules remain unchanged.
-
 
 - **Architecture: skill reads move into the app service.** Listing and lookup
   now return typed skill projections while retaining lifecycle counts, metric
   fields, optional content/provenance and missing/empty wire results. Native
   access rules remain unchanged; remaining skill services follow.
 
-
 - **Architecture: taste native migration is complete.** Three exemplar commands
   share typed app operations, primary-only host selection and mandatory mutation
   audit. Aggregate registry coverage and exit evidence retain native contracts;
   skill migration follows.
-
 
 - **Architecture: taste curation moves into the app service.** Exemplar list,
   creation and deletion return typed results while preserving store filtering,
   field presence, validation and persistence errors. Native lenient admission
   and audit remain until operation binding.
 
-
 - **Architecture: world native migration is complete.** Nine graph/history
   commands share typed app operations and the native host. Aggregate registry
   regression and exit evidence retain audit/tenant boundaries, graph contracts
   and shared event identity. Taste/skill migration follows separately.
-
 
 - **Architecture: world history moves into the app service.** Typed entity,
   relation and forget rows preserve labels, filters, cursor/window boundaries
   and native field presence through the shared journal projection. Native tenant
   selection and argument admission remain until operation binding.
 
-
 - **Architecture: world graph business moves into the app service.** Eight
   graph operations now return typed results while retaining native identity,
   alias/attribute replacement, relation direction, quiet resolve and field
   presence. Native admission and audit remain until operation binding.
-
 
 - **Architecture: memory native migration is complete.** All 16 memory/profile
   commands share typed app operations and the native host. Aggregate registry
   regression and exit evidence retain audit/tenant, shared identity and caller
   context guarantees. Remaining domain migration follows in roadmap order.
 
-
 - **Architecture: memory history moves into the app service.** Typed lifecycle
   rows preserve operation aliases, subjects, cursor/window behavior and native
   field presence through the shared journal projection. Native tenant selection
   and lenient argument admission remain until operation binding.
-
 
 - **Architecture: memory list paging moves into the app service.** Native
   record fields, ordering, cursor boundaries, counts and empty results remain
   compatible; the duplicate control-plane projection is removed. Active reads
   retain their original position before native argument admission.
 
-
 - **Architecture: memory distillation moves into the app service.** Consolidate
   and profile rebuild retain their existing correlation, bounded background
   lifetime, report fields and halted errors while returning typed results through
   native wrappers. Caller-context and operation binding follow separately.
-
 
 - **Architecture: memory maintenance moves into the app service.** Prune, tidy,
   audit and clean return typed reports while retaining age limits, dry-run
   behavior, curated records and native count fields. Native tenant and argument
   admission remain during the business move.
 
-
 - **Architecture: memory curation moves into the app service.** Add, revise,
   forget, promote and bulk forget retain operator provenance, source tags,
   same-content revisions, batch limits/counts and native field presence while
   returning typed results. Native admission and audit remain during the move.
 
-
 - **Architecture: memory reads move into a transport-independent service.**
   Get, search and find-related return typed records while preserving native
   lifecycle/provenance fields, empty results, limit defaults and seed exclusion.
   Native argument admission and registration remain until operation binding.
-
 
 - **Architecture: catalog/provider native migration is complete.** All 17 RPCs
   share typed app operations, native adapter metadata and tenant/audit admission.
@@ -4097,60 +3982,49 @@ This file holds the active `[Unreleased]` working set.
   session persistence and caller cancellation contracts. Broader adapters and
   remaining domain migration follow separately.
 
-
 - **Architecture: OAuth token fetch and persistence have separate entry points.**
   Candidate fetching leaves current manager/vault tokens unchanged. Existing
   ExchangeCode and callback flows still fetch then store with their original
   form, account derivation and error behavior; session admission follows.
 
-
 - **Architecture: OAuth callback listeners use a prepared platform adapter.**
   TCP/mux/server setup moves out of app. Login ownership is published before
   serving; existing callback address, header budget and close/expiry flow remain.
-
 
 - **Architecture: OAuth browser callbacks use a platform presentation adapter.**
   Query fields, request context, existing HTML/escaping and cleanup dispatch after
   rendering remain. Login business and listener lifetime stay in their owners.
 
-
 - **Architecture: OAuth callback business is independent of HTTP rendering.**
   Existing admission, exchange budget, login state and reload/model hook order
   remain. The browser wrapper renders the result and retains delayed close.
-
 
 - **Architecture: provider probes use a typed primary-only operation.** Existing
   success/failure JSON fields and POST route remain. URL/key types validate before
   endpoint requests; tenant credentials remain denied and checks stay read-only.
 
-
 - **Architecture: provider endpoint checks move into an app service.** Existing
   reachability, authorization, model counts and failure responses remain behind
   the bounded guarded transport; native access remains primary-only and read-only.
 
-
 - **Architecture: provider and WhatsApp checks share a platform HTTP helper.**
   Existing guarded GET, timeout, headers, redirects and bounded response reads
   retain their behavior; native handlers and primary-only access remain in place.
-
 
 - **Architecture: provider observations use typed tenant-routed operations.**
   Log, stats and capability rejections bind through the shared dispatcher with
   read-only metadata. Existing limits, cursor behavior, relative windows and
   present-empty fields remain; invalid known argument types fail before reads.
 
-
 - **Architecture: provider observation folds move into an app service.** Provider
   log, stats and capability rejections retain their filtering, pagination,
   ordering and JSON results. Socket adapters retain tenant selection and legacy
   argument admission; typed observation operation binding follows separately.
 
-
 - **Architecture: journal log projections share a platform engine.** Existing
   cutoff, cursor pagination, sequence ordering and cross-event decoder state
   are preserved. Control-plane adapters retain page-size admission, tenant
   selection and native response framing; provider observation migration follows.
-
 
 - **Architecture: root and delegated agent tools use the per-kernel invocation
   service.** All five phases now enter the same app-bound service as direct tools.
@@ -5469,12 +5343,10 @@ This file holds the active `[Unreleased]` working set.
   and mixed results while a callback updates the flow. Socket writes occur after
   releasing the state lock.
 
-
 - **Channel accounts: remove registered configuration fields.**
   Removing a labelled account now uses the same merged schema as account setup,
   deletes registered public and secret fields, and no longer leaves the account
   listed with its persisted keys. Other and default accounts remain intact.
-
 
 - **Configcenter CLI: dates, audit rows and filter flags.**
   Entry and log dates now interpret native Unix seconds correctly. Nonempty audit
@@ -5482,72 +5354,59 @@ This file holds the active `[Unreleased]` working set.
   Access-log and audit filters accept their flag values; missing values for those
   filters and rating flags fail before contacting the daemon.
 
-
 - **CLI marketplace install/uninstall drain progress before reading the result.**
   The commands no longer fail on the first streamed event; terminal errors still
   return failure, and normal human/JSON summaries are preserved.
-
 
 - **Control-plane: typed native replies preserve large integer values.**
   The terminal writer no longer rounds sequence, timestamp or other numeric
   output while converting typed results into the native response object.
 
-
 - **Artifact metadata deletion failures preserve data.** A failed metadata
   removal returns its cause before the index entry or blob is removed; collection
   counts only successful deletions and retains failed candidates.
 
-
 - **Workboard watch rejects failed reads.** Journal and dependency read failures
   return their original errors instead of a successful empty or partial snapshot.
-
 
 - **Board: unavailable audit now blocks send and acknowledgement effects.**
   Both mutations require successful journal admission before shared-store writes;
   failed send admission also prevents notifier calls. Five reads retain their
   existing availability, and explicit inbound notification correlation is kept.
 
-
 - **Skill: lifecycle and ownership history retain operation provenance.** All
   eight mutation use cases carry the admitted operation identity into domain
   journal events. Shared and reassigned events now appear in skill history with
   their original event IDs, correlation and chronological order.
-
 
 - **Skill history: journal read failures no longer look like successful history.**
   A failed Range read now returns its original error instead of completing an
   empty or partial history result. Valid history rows and filtering retain
   their existing wire shape.
 
-
 - **Skill: unavailable audit now blocks lifecycle and curation mutations.**
   Promotion, quarantine, archive, revert, restore, share, reassignment and import
   require successful journal admission before state changes. Six read commands
   remain available without mutation audit; primary-only access is preserved.
 
-
 - **Taste: unavailable audit now blocks exemplar mutations.** Creation and
   deletion require successful journal admission before store effects. Listing
   remains unaudited; native arguments and primary-only access retain behavior.
-
 
 - **Tests: Nostr signature-tamper fixtures always change the signature.** A
   zero-prefix signature previously made corruption a no-op and randomly failed
   the round-trip/dispatch checks. Both fixtures now flip a bit and retain a
   deterministic zero-prefix regression. Production verification is unchanged.
 
-
 - **World graph effects share their operation audit identity.** Add, edit,
   relate and forget domain events, including new relation endpoints, now retain
   the admitted correlation so invocation, graph effects and completion can be
   followed together. Context-free calls retain their existing behavior.
 
-
 - **Memory consolidate/profile rebuild honor caller context.** Caller
   cancellation, deadlines and model context now reach the runtime port under the
   existing five-minute ceiling. Already-canceled calls stop before service
   effects; owned cleanup and operation identity remain.
-
 
 - **Memory effects share their operation audit correlation.** Store mutations
   previously emitted unjoined domain events, and distillation created a second
@@ -5555,36 +5414,30 @@ This file holds the active `[Unreleased]` working set.
   effects and completion can be followed together. Context-free calls retain
   their existing identity behavior.
 
-
 - **Provider probes honor caller cancellation and deadlines.** Typed probe requests
   previously continued under a background HTTP timeout; canceled response bodies
   could appear successful. Context now reaches the guarded transport and canceled
   bodies return an error. Legacy context-free GET/caller behavior remains.
-
 
 - **Retired OAuth callbacks cannot restore tokens after logout or replacement.**
   Candidate persistence now checks current login, pending state, cancellation and
   timer ownership under the same mutex as logout. Retired post-exchange results
   skip completion/model effects; current-session success remains compatible.
 
-
 - **Stopped OAuth logins release their expiry workers.** Repeated login/stop cycles
   previously retained five-minute sleepers. Each login now owns cancellable timer
   cleanup; stop and callback close end the worker, while normal timeout behavior
   remains and retired timers cannot change a replacement login's state.
-
 
 - **Successful provider logout closes a pending OAuth callback listener.** Token
   cleanup previously left the login/port available until expiry. Logout now drops
   ownership and releases the callback port after vault cleanup succeeds; vault
   failure retains the pending login and returns the existing error.
 
-
 - **OAuth callback cleanup releases a prepared port before serving begins.**
   Closing the HTTP server alone left the bound socket open during startup races.
   Cleanup now closes both owned resources, supports repeated close and preserves
   nonterminal cleanup errors; concurrent Serve/Close permits immediate port reuse.
-
 
 - **Named agents can resume after a daemon restart even when their profile sets
   a soul or model.** New runs distinguish profile defaults from per-run overrides,

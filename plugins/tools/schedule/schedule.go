@@ -144,6 +144,16 @@ func applyActingAgent(ctx context.Context, st cadenceapi.Store, e cadenceapi.Ent
 	return e
 }
 
+// applyReplyTo sends the schedule's answers back to the chat it was made in.
+func applyReplyTo(ctx context.Context, st cadenceapi.Store, e cadenceapi.Entry) cadenceapi.Entry {
+	if to, ok := toolapi.ConversationFromContext(ctx); ok {
+		if _, err := st.SetReplyTo(e.ID, to); err == nil {
+			e.ReplyTo = &to
+		}
+	}
+	return e
+}
+
 func scheduleBindsActingAgent(in input) bool {
 	target := strings.TrimSpace(in.Target)
 	if target == "" {
