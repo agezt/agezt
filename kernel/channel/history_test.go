@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 )
 
 // fakeRanger replays a fixed slice of events in order.
@@ -229,9 +230,23 @@ func TestConversationHistory_SameAsAForwardRead(t *testing.T) {
 				mk(event.KindChannelInbound, o, o.sender)
 			}
 		}
+		var ranger EventRanger = &fakeRanger{evs}
+		if seed%30 == 0 { // the real journal reads backwards from disk
+			j, err := journal.Open(t.TempDir(), journal.Options{SegmentBytes: 3000})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range evs {
+				if _, err := j.Append(event.Spec{Subject: "s", Actor: "a", Kind: e.Kind, CorrelationID: e.CorrelationID, Payload: e.Payload}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			defer j.Close()
+			ranger = j
+		}
 		for _, sender := range []string{"ann", "bob", "zed", ""} {
 			for _, limit := range []int{1, 3, 10, 100} {
-				got := ConversationHistory(&fakeRanger{evs}, "slack", "C1", "", sender, limit)
+				got := ConversationHistory(ranger, "slack", "C1", "", sender, limit)
 				want := forwardHistory(evs, "slack", "C1", "", sender, limit)
 				if got != want {
 					t.Fatalf("seed %d sender %q limit %d:\n%s\nwant\n%s", seed, sender, limit, got, want)

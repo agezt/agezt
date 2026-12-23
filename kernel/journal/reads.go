@@ -180,12 +180,19 @@ func (j *Journal) RangeRun(corr string, fn func(*event.Event) bool) error {
 // RangeAboutRun is RangeRun with the events of other runs that name this one,
 // such as the parent's record of having started it.
 func (j *Journal) RangeAboutRun(corr string, fn func(*event.Event) bool) error {
-	return j.RangeBack(corr, runSince(corr), fn)
+	since, found := runSince(corr), false
+	err := j.RangeBack(corr, since, func(e *event.Event) bool { found = true; return fn(e) })
+	if err == nil && !found && since > 0 {
+		// Nothing at all: the id may come from a clock that was ahead of ours.
+		return j.RangeBack(corr, 0, fn)
+	}
+	return err
 }
 
-// runSince is a time before which a run cannot have events: its id says when it
-// was made. The hour allows for a clock that was set back since. An id of
-// another shape says nothing, and gives 0.
+// runSince is a time before which a run has no events: its id says when it was
+// made. The hour allows for a clock that was set back since; one set back further
+// in the middle of a run hides the part before that. An id of another shape says
+// nothing, and gives 0.
 func runSince(corr string) int64 {
 	if len(corr) < ulid.EncodedSize {
 		return 0

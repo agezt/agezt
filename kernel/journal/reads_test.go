@@ -138,3 +138,23 @@ func TestARunIsReadWithoutTheHistoryBeforeIt(t *testing.T) {
 		t.Fatal("the damage does not show, so this test proves nothing")
 	}
 }
+
+// An id made by a clock far ahead must not hide its run.
+func TestARunWithAnIDFromTheFutureIsFound(t *testing.T) {
+	defer func(b int64) { backBlock = b }(backBlock)
+	backBlock = 100
+	corr := "run-" + ulid.New()
+	j, err := Open(t.TempDir(), Options{Now: func() time.Time { return time.Now().Add(-24 * time.Hour) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	for _, c := range []string{corr, corr, "x", "x", "x"} {
+		if _, err := j.Append(event.Spec{Subject: "s", Actor: "a", Kind: event.KindToolResult, CorrelationID: c, Payload: map[string]any{"tool": "shell"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, _ := j.FoldTools(corr); n != 2 {
+		t.Errorf("counted %d tools, want 2", n)
+	}
+}
