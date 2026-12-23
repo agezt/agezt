@@ -25,9 +25,13 @@ var (
 	urlUserinfo = regexp.MustCompile(`(://)[^/\s@"]+@`)
 	urlParam    = regexp.MustCompile(`([?&#]([^=&#\s"]+)=)([^&#\s"]+)`)
 	urlScheme   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
-	// NAME=value up to the first "=", or a "Name: value" header.
-	pairArg   = regexp.MustCompile(`(?s)^([^=]+=)(.+)$`)
-	headerArg = regexp.MustCompile(`(?s)^([^:\s]+:\s+)(.+)$`)
+	urlTail     = regexp.MustCompile(`[?#].*$`)
+	identifier  = regexp.MustCompile(`^-{0,2}[A-Za-z_][A-Za-z0-9_.-]{0,40}$`)
+	// The MCP arguments a backup keeps: a flag without a value, and a plain
+	// word, package name or path.
+	bareFlag  = regexp.MustCompile(`^(-[A-Za-z]{1,2}|--[A-Za-z][A-Za-z0-9-]*)$`)
+	plainWord = regexp.MustCompile(`^([A-Za-z]:)?[A-Za-z0-9@._/\\~+-]+$`)
+	keyLike   = regexp.MustCompile(`[A-Za-z0-9_+-]{20,}`)
 	camelStep = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 )
 
@@ -116,39 +120,71 @@ func (s *backupScrubber) walk(where string, v any) {
 	}
 }
 
-// argument scrubs one command-line argument. An MCP server's arguments are
-// free-form and often carry its key, so there every NAME=value, header and JSON
-// argument loses its value, whatever the name: the operator re-enters a harmless
-// one, but no spelling of a secret gets through. Elsewhere the name decides.
+// mcpArgumentIsPlain reports whether an MCP server's argument may be archived. These
+// are free-form and often carry the server's key, so this is an allowlist:
+// whatever is not plainly harmless is dropped whole and re-entered by hand.
+func mcpArgumentIsPlain(prev, val string) bool {
+	if bareFlag.MatchString(val) {
+		return true
+	}
+	if !plainWord.MatchString(val) || strings.HasPrefix(val, "-") {
+		return false
+	}
+	if strings.HasPrefix(prev, "-") {
+		switch prev { // switches: what follows is not their value
+		case "-y", "--yes", "-m", "-i", "--rm", "-q", "--quiet":
+		default:
+			return false
+		}
+	}
+	for _, run := range keyLike.FindAllString(val, -1) {
+		if strings.ContainsAny(run, "0123456789") {
+			return false
+		}
+	}
+	return true
+}
+
+// argument scrubs one item of a string list; prev is the item before it, whose
+// flag can name what this one holds (["--api-key", "value"]).
 func (s *backupScrubber) argument(where, prev, val string) string {
-	flag := ""
-	if strings.HasPrefix(prev, "-") && !strings.Contains(prev, "=") {
-		flag = prev
-	}
-	if secretArg(flag, val) {
-		s.blanked(where + ": argument " + flag)
+	if s.allEnv {
+		if urlScheme.MatchString(val) && !strings.HasPrefix(prev, "-") {
+			return s.text(where, "argument", val)
+		}
+		if val == "" || mcpArgumentIsPlain(prev, val) && s.redactor.Redact(val) == val {
+			return val
+		}
+		s.blanked(where + ": argument" + labelName(prev))
 		return redact.Placeholder
 	}
-	if urlScheme.MatchString(val) {
-		return s.text(where, "argument", val)
-	}
-	if s.allEnv && (strings.HasPrefix(val, "{") || strings.HasPrefix(val, "[")) ||
-		s.allEnv && strings.Contains(val, ":") && (flag == "-H" || flag == "--header" || strings.HasPrefix(val, "-H")) {
-		s.blanked(where + ": argument " + flag)
+	if strings.HasPrefix(prev, "-") && secretArg(prev, val) {
+		s.blanked(where + ": argument" + labelName(prev))
 		return redact.Placeholder
 	}
-	for _, shape := range []*regexp.Regexp{pairArg, headerArg} {
-		p := shape.FindStringSubmatch(val)
-		if p == nil {
-			continue
-		}
-		name := strings.TrimRight(p[1], "=: \t")
-		if s.allEnv || secretArg(name, p[2]) {
-			s.blanked(where + ": argument " + name)
-			return p[1] + redact.Placeholder
-		}
+	if out := s.text(where, "argument", val); out != val || urlScheme.MatchString(val) {
+		return out
 	}
-	return s.text(where, "argument", val)
+	// NAME=value, Name: value and --env=NAME=value.
+	i := strings.IndexAny(val, "=:")
+	if i < 0 {
+		return val
+	}
+	name, rest := val[:i], strings.TrimLeft(val[i+1:], " \t")
+	if secretArg(name, rest) {
+		s.blanked(where + ": argument" + labelName(name))
+		return val[:i+1] + redact.Placeholder
+	}
+	return val[:len(val)-len(rest)] + s.argument(where, "", rest)
+}
+
+// labelName renders a flag or variable name for the operator, and nothing when
+// the text is not one: a label must not print what it reports as blanked.
+func labelName(name string) string {
+	if !identifier.MatchString(name) {
+		return ""
+	}
+	return " " + name
 }
 
 func previousString(list []any, i int) string {
@@ -165,6 +201,9 @@ func (s *backupScrubber) text(where, key, val string) string {
 		return ""
 	}
 	out := s.redactor.Redact(val)
+	if s.allEnv && urlScheme.MatchString(out) {
+		out = urlTail.ReplaceAllString(out, "")
+	}
 	out = urlUserinfo.ReplaceAllString(out, "${1}")
 	out = urlParam.ReplaceAllStringFunc(out, func(m string) string {
 		p := urlParam.FindStringSubmatch(m)
