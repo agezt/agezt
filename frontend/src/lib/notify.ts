@@ -126,11 +126,12 @@ export function notifyEventClassify(e: AgentEvent): DesktopNotice | null {
     case "task.failed":
       return {
         title: "Run failed",
-        body: str(p.reason) || str(p.error) || "A run failed.",
+        body: str(p.error) || str(p.reason) || "A run failed.",
         tag: "fail-" + (str(e.correlation_id) || str(e.id)),
         hash: "runs",
       };
     case "halt":
+      if (p.shutdown === true) return null; // how every orderly stop ends
       return {
         title: "Daemon halted",
         body: str(p.reason) || "The kernel was halted.",

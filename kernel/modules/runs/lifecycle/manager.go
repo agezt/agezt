@@ -59,7 +59,14 @@ func (m *Manager) Halt() { m.HaltWith("") }
 // journaled on the kernel.halt event so postmortems can answer
 // "why was the daemon halted at 14:32?". Empty reason is fine and
 // rendered as omitted in the payload.
-func (m *Manager) HaltWith(reason string) {
+func (m *Manager) HaltWith(reason string) { m.halt(reason, false) }
+
+// HaltForShutdown is the halt every orderly stop ends with. The journal says so in
+// a field of its own, which no caller of HaltWith can set: such a halt is no alert,
+// and nobody should be able to pass a real one off as it.
+func (m *Manager) HaltForShutdown() { m.halt("", true) }
+
+func (m *Manager) halt(reason string, shutdown bool) {
 	if m == nil {
 		return
 	}
@@ -78,6 +85,9 @@ func (m *Manager) HaltWith(reason string) {
 		c()
 	}
 	payload := map[string]any{"cancelled_runs": len(cancels)}
+	if shutdown {
+		payload["shutdown"] = true
+	}
 	if reason != "" {
 		payload["reason"] = reason
 	}
@@ -104,7 +114,9 @@ func (m *Manager) DrainAndHalt(timeout time.Duration) (timedOut bool, activeRuns
 		return false, 0
 	}
 	m.host.Suspend("drain") // M1002: classify in-flight runs as resumable BEFORE cancelling them
-	m.Halt()                // cancel and mark halted; no-op if already halted
+	// Not HaltForShutdown: an update that fails after this leaves the daemon halted,
+	// and that has to be an alert.
+	m.Halt() // cancel and mark halted; no-op if already halted
 	m.reg.Lock()
 	activeRuns = m.reg.Count()
 	m.reg.Unlock()

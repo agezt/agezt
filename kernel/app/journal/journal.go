@@ -24,6 +24,7 @@ type Journal interface {
 	Head() (seq int64, hash string)
 	Tail(n int) ([]*event.Event, error)
 	Range(func(*event.Event) error) error
+	RangeBackAny(texts []string, sinceMS int64, fn func(*event.Event) bool) error
 }
 
 // Disk measures the journal's on-disk footprint, best-effort.
@@ -139,6 +140,8 @@ func bind[I, O any](ops *[]app.Operation, spec opapi.Spec, handler func(context.
 	switch shape {
 	case reflect.TypeFor[EventsOutput]():
 		shape = reflect.TypeFor[wireEvents]()
+	case reflect.TypeFor[AlertsOutput]():
+		shape = reflect.TypeFor[wireAlerts]()
 	case reflect.TypeFor[ExportOutput]():
 		shape = reflect.TypeFor[wireExport]()
 	case reflect.TypeFor[WhyOutput]():
@@ -158,8 +161,8 @@ func bind[I, O any](ops *[]app.Operation, spec opapi.Spec, handler func(context.
 	return nil
 }
 
-// Operations declares the seven unaudited journal reads. Head, tail, grep and
-// export read the primary journal; stats and the changelog follow an
+// Operations declares the eight unaudited journal reads. Head, tail, grep,
+// alerts and export read the primary journal; stats and the changelog follow an
 // operator-named tenant; the cache statistics also serve a tenant its own.
 //
 // The family's request shapes live in the contract: every operation reads its
@@ -183,6 +186,11 @@ func Operations(provider func(context.Context) *Service) ([]app.Operation, error
 		func() error {
 			return bind(&ops, opapi.Spec{Name: opapi.JournalGrep, Tenancy: opapi.Primary}, func(ctx context.Context, in opapi.JournalGrepRequest) (EventsOutput, error) {
 				return provider(ctx).Grep(ctx, in)
+			})
+		},
+		func() error {
+			return bind(&ops, opapi.Spec{Name: opapi.Alerts, Tenancy: opapi.Primary}, func(ctx context.Context, in opapi.JournalReadRequest) (AlertsOutput, error) {
+				return provider(ctx).Alerts(ctx, in)
 			})
 		},
 		func() error {

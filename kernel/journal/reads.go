@@ -65,19 +65,31 @@ func RangeKinds(r Ranger, fn func(*event.Event) error, kinds ...event.Kind) erro
 // fn still has to check the field it means; "" matches every event. With sinceMS
 // > 0 the scan ends soon after it has passed that time.
 func (j *Journal) RangeBack(text string, sinceMS int64, fn func(*event.Event) bool) error {
-	var needle []byte
-	if text != "" {
+	if text == "" {
+		return j.rangeBack([][]byte{nil}, sinceMS, fn)
+	}
+	return j.RangeBackAny([]string{text}, sinceMS, fn)
+}
+
+// RangeBackAny is RangeBack for the events that contain any of texts.
+func (j *Journal) RangeBackAny(texts []string, sinceMS int64, fn func(*event.Event) bool) error {
+	needles := make([][]byte, len(texts))
+	for i, text := range texts {
 		var err error
-		if needle, err = json.Marshal(text); err != nil {
+		if needles[i], err = json.Marshal(text); err != nil {
 			return err
 		}
 	}
+	return j.rangeBack(needles, sinceMS, fn)
+}
+
+func (j *Journal) rangeBack(needles [][]byte, sinceMS int64, fn func(*event.Event) bool) error {
 	segs, err := listSegments(j.dir)
 	if err != nil {
 		return err
 	}
 	for _, s := range slices.Backward(segs) {
-		more, err := segmentBack(s.path, needle, sinceMS, fn)
+		more, err := segmentBack(s.path, needles, sinceMS, fn)
 		if err != nil || !more {
 			return err
 		}
@@ -88,7 +100,7 @@ func (j *Journal) RangeBack(text string, sinceMS int64, fn func(*event.Event) bo
 // backBlock is how much of a segment is read at a time.
 var backBlock int64 = 1 << 20
 
-func segmentBack(path string, needle []byte, sinceMS int64, fn func(*event.Event) bool) (more bool, err error) {
+func segmentBack(path string, needles [][]byte, sinceMS int64, fn func(*event.Event) bool) (more bool, err error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return false, fmt.Errorf("journal: open %s: %w", path, err)
@@ -104,6 +116,10 @@ func segmentBack(path string, needle []byte, sinceMS int64, fn func(*event.Event
 			return nil, fmt.Errorf("journal: decode in %s: %w", path, err)
 		}
 		return e, nil
+	}
+
+	wanted := func(b []byte) bool {
+		return slices.ContainsFunc(needles, func(needle []byte) bool { return bytes.Contains(b, needle) })
 	}
 
 	pos, block := info.Size(), backBlock
@@ -136,7 +152,7 @@ func segmentBack(path string, needle []byte, sinceMS int64, fn func(*event.Event
 			head, lines = buf[:nl], buf[nl+1:]
 		}
 		oldest, _, _ := bytes.Cut(lines, []byte{'\n'})
-		if bytes.Contains(lines, needle) {
+		if wanted(lines) {
 			for rest := lines; rest != nil; {
 				line := rest
 				if nl := bytes.LastIndexByte(rest, '\n'); nl >= 0 {
@@ -144,7 +160,7 @@ func segmentBack(path string, needle []byte, sinceMS int64, fn func(*event.Event
 				} else {
 					rest = nil
 				}
-				if len(line) == 0 || !bytes.Contains(line, needle) {
+				if len(line) == 0 || !wanted(line) {
 					continue
 				}
 				e, err := decode(line)

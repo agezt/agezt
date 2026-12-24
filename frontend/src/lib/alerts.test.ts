@@ -3,7 +3,6 @@ import {
   classifyAlert,
   isAlert,
   LEVEL_ORDER,
-  attentionAlertCount,
   recentAttentionAlerts,
   daemonHalted,
 } from "@/lib/alerts";
@@ -181,20 +180,6 @@ describe("classifyAlert", () => {
   });
 });
 
-describe("attentionAlertCount (M779)", () => {
-  it("counts warning/critical alerts and ignores info-level and non-alert events", () => {
-    const events: AgentEvent[] = [
-      ev("task.failed", { reason: "boom" }), // warning
-      ev("budget.exceeded", {}), // critical
-      ev("capability.rejected", { capability: "shell" }), // info → not counted
-      ev("tool.result", {}), // not an alert
-      ev("netguard.blocked", { ip: "1.2.3.4" }), // warning
-    ];
-    expect(attentionAlertCount(events)).toBe(3);
-    expect(attentionAlertCount([])).toBe(0);
-  });
-});
-
 describe("recentAttentionAlerts (M780)", () => {
   it("returns warning/critical alerts newest-first, deduped, capped, with title+detail", () => {
     const mk = (id: string, kind: string, ts: number, payload: any = {}) => ({
@@ -233,6 +218,13 @@ describe("recentAttentionAlerts (M780)", () => {
   });
 });
 
+it("a normal stop is no alert, and a failed run says why", () => {
+  expect(classifyAlert(ev("halt", { shutdown: true }))).toBeNull();
+  // The word alone is what anybody may write as a reason.
+  expect(classifyAlert(ev("halt", { reason: "shutdown" }))).not.toBeNull();
+  expect(classifyAlert(ev("task.failed", { reason: "error", error: "status 500" }))!.detail).toBe("status 500");
+});
+
 describe("daemonHalted (M913)", () => {
   const at = (kind: string, ts: number) => ({ ...ev(kind), ts_unix_ms: ts });
   it("is true only when the latest halt/resume transition is a halt", () => {
@@ -256,7 +248,6 @@ describe("attention de-staling (M913)", () => {
       at("r", "resume", 20),
     ];
     expect(recentAttentionAlerts(events).map((a) => a.id)).not.toContain("h");
-    expect(attentionAlertCount(events)).toBe(0);
   });
 
   it("keeps a halt that is still in effect (no resume after it)", () => {
@@ -265,7 +256,6 @@ describe("attention de-staling (M913)", () => {
       at("r", "resume", 10),
     ];
     expect(recentAttentionAlerts(events).map((a) => a.id)).toContain("h");
-    expect(attentionAlertCount(events)).toBe(1);
   });
 
   it("live halted=false overrides an event-derived halt (daemon restarted)", () => {
@@ -274,9 +264,7 @@ describe("attention de-staling (M913)", () => {
     // flag must win over event archaeology.
     const events = [at("h", "halt", 30, { reason: "manual" })];
     expect(recentAttentionAlerts(events, { halted: false }).map((a) => a.id)).not.toContain("h");
-    expect(attentionAlertCount(events, { halted: false })).toBe(0);
     // And an explicit true keeps it, matching the derived behavior.
-    expect(attentionAlertCount(events, { halted: true })).toBe(1);
   });
 
   it("ages out alerts older than the recency window when nowMs is given", () => {
@@ -285,9 +273,7 @@ describe("attention de-staling (M913)", () => {
     const stale = at("stale", "task.failed", now - 3 * 24 * 60 * 60 * 1000); // 3 days ago
     const out = recentAttentionAlerts([fresh, stale], { nowMs: now });
     expect(out.map((a) => a.id)).toEqual(["fresh"]);
-    expect(attentionAlertCount([fresh, stale], { nowMs: now })).toBe(1);
     // Without nowMs the window is off — both still count (legacy behavior).
-    expect(attentionAlertCount([fresh, stale])).toBe(2);
   });
 });
 
@@ -322,10 +308,6 @@ describe("attention dedup key — events carrying neither an id nor a seq", () =
     expect(new Set(out.map((a) => a.id)).size).toBe(2);
   });
 
-  it("attentionAlertCount counts both distinct failures", () => {
-    expect(attentionAlertCount([runA, runB])).toBe(2);
-  });
-
   it("still dedups a genuine repeat and still treats seq 0 as a present identity", () => {
     // The counter-direction pin: a fix that keyed off truthiness (`if (e.id ||
     // e.seq)`) would read seq 0 — the first journaled event — as "no identity"
@@ -337,7 +319,6 @@ describe("attention dedup key — events carrying neither an id nor a seq", () =
       ts_unix_ms: 10,
       payload: { reason: "boom" },
     };
-    expect(attentionAlertCount([live, { ...live }])).toBe(1);
     expect(recentAttentionAlerts([live, { ...live }], 5)).toHaveLength(1);
   });
 });

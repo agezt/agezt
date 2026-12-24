@@ -85,7 +85,7 @@ export function AppShell({
   connected: boolean;
   chatActive: boolean;
   activeRunCount: number;
-  unseenAlerts: number;
+  unseenAlerts: { warning: number; critical: number };
   inspectorOpen: boolean;
   activeLlmCount: number;
   build: { version?: string; revision?: string; built?: string; build_modified?: boolean } | null;
@@ -134,14 +134,14 @@ export function AppShell({
         activeGroupId={activeGroupId}
         navSection={navSection}
         onSectionChange={onNavSectionChange}
-        unseenAlerts={unseenAlerts}
+        unseenAlerts={unseenAlerts.warning + unseenAlerts.critical}
         activeRunCount={activeRunCount}
       />
       <ItemList
         group={shownGroup}
         active={active}
         onSelect={onSelect}
-        unseenAlerts={unseenAlerts}
+        unseenAlerts={unseenAlerts.warning + unseenAlerts.critical}
         activeRunCount={activeRunCount}
         footer={buildFooter}
       />
@@ -156,6 +156,7 @@ export function AppShell({
         activeRunCount={activeRunCount}
         inspectorOpen={inspectorOpen}
         activeLlmCount={activeLlmCount}
+        unseenAlerts={unseenAlerts}
         onNavigate={onSelect}
         onOpenNav={() => setDrawerOpen(true)}
         onOpenChat={onOpenChat}
@@ -202,7 +203,7 @@ export function AppShell({
                 activeGroupId={activeGroupId}
                 navSection={navSection}
                 onSectionChange={onNavSectionChange}
-                unseenAlerts={unseenAlerts}
+                unseenAlerts={unseenAlerts.warning + unseenAlerts.critical}
                 activeRunCount={activeRunCount}
               />
               <ItemList
@@ -212,7 +213,7 @@ export function AppShell({
                   onSelect(id);
                   setDrawerOpen(false);
                 }}
-                unseenAlerts={unseenAlerts}
+                unseenAlerts={unseenAlerts.warning + unseenAlerts.critical}
                 activeRunCount={activeRunCount}
                 footer={buildFooter}
               />
@@ -246,6 +247,7 @@ function ShellHeader({
   activeRunCount,
   inspectorOpen,
   activeLlmCount,
+  unseenAlerts,
   onNavigate,
   onOpenNav,
   onOpenChat,
@@ -258,6 +260,7 @@ function ShellHeader({
   activeRunCount: number;
   inspectorOpen: boolean;
   activeLlmCount: number;
+  unseenAlerts: { warning: number; critical: number };
   onNavigate: (id: string) => void;
   onOpenNav: () => void;
   onOpenChat: () => void;
@@ -325,7 +328,7 @@ function ShellHeader({
         </button>
         <NotifyToggle />
         <ApprovalsBellV2 />
-        <AlertBell />
+        <AlertBell unseen={unseenAlerts} />
         <button type="button" onClick={onOpenPalette} className={cn(chip, "hidden sm:inline-flex")} title="Command palette">
           <Search className="size-3.5" />
           <kbd className="rounded-control border border-line-default px-field-gap">⌘K</kbd>

@@ -4,7 +4,7 @@ import { postAction, getJSON } from "@/app/api";
 import { useEvents } from "@/app/events";
 import { ingestCouncilEvent } from "@/lib/councilStore";
 import { ingestConductorEvent } from "@/lib/conductorStore";
-import { attentionAlertCount } from "@/lib/alerts";
+import { useAlertFeed } from "@/app/alerts";
 import { useGlobalActivity } from "@/lib/globalActivity";
 import { HelpDrawer } from "@/components/HelpDrawer";
 import { useUI } from "@/components/feedback";
@@ -51,6 +51,9 @@ const JarvisV2 = lazy(() =>
 // surfaces are: no view belongs in the initial bundle.
 const MonitorV2 = lazy(() =>
   import("@/components/v2/observe/monitor").then((m) => ({ default: m.MonitorV2 })),
+);
+const AlertsV2 = lazy(() =>
+  import("@/components/v2/observe/alerts").then((m) => ({ default: m.AlertsV2 })),
 );
 const LiveStreamV2 = lazy(() =>
   import("@/components/v2/observe/live-stream").then((m) => ({ default: m.LiveStreamV2 })),
@@ -344,14 +347,8 @@ export default function App() {
     setNavSection(activeGroupId);
   }, [activeGroupId]);
 
-  // Unseen-alert badge: count the critical/warning alerts in the live buffer so
-  // the cockpit flags "something needs attention" from anywhere.
-  const liveAlertCount = useMemo(() => attentionAlertCount(events, { nowMs: Date.now() }), [events]);
-  const [seenAlerts, setSeenAlerts] = useState(0);
-  useEffect(() => {
-    if (active === "alerts") setSeenAlerts(liveAlertCount);
-  }, [active, liveAlertCount]);
-  const unseenAlerts = Math.max(0, liveAlertCount - seenAlerts);
+  // The alerts not looked at yet, for the bell and the badges of every view.
+  const alertFeed = useAlertFeed();
 
   // The global badge is seeded from the daemon before SSE folding, so work that
   // began before this browser opened is still visible from every view.
@@ -641,10 +638,12 @@ export default function App() {
       <JarvisV2 />
     ) : null;
 
-  // The Observe surfaces: Mission Control, the Live Stream and the Timeline.
+  // The Observe surfaces: Mission Control, Alerts, the Live Stream and the Timeline.
   const observeView =
     active === "mission" ? (
       <MonitorV2 />
+    ) : active === "alerts" ? (
+      <AlertsV2 feed={alertFeed} />
     ) : active === "feed" ? (
       <LiveStreamV2 />
     ) : active === "timeline" ? (
@@ -851,7 +850,7 @@ export default function App() {
         connected={connected}
         chatActive={miniChatOpen}
         activeRunCount={activeRunCount}
-        unseenAlerts={unseenAlerts}
+        unseenAlerts={alertFeed.unseen}
         inspectorOpen={inspectorOpen}
         activeLlmCount={activeLlmCount}
         build={build}

@@ -262,7 +262,7 @@ describe("the V2 shell", () => {
     connected: true,
     chatActive: false,
     activeRunCount: 0,
-    unseenAlerts: 0,
+    unseenAlerts: { warning: 0, critical: 0 },
     inspectorOpen: false,
     activeLlmCount: 0,
     build: null,

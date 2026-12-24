@@ -356,6 +356,12 @@ This file holds the active `[Unreleased]` working set.
 
 ### Added
 
+- **An Alerts page in the console.** It lists the last seven days' problems with a
+  link to where each can be fixed, a repeated one once with its count. The bell opens
+  it, also counts what happened while the console was closed, and is cleared by
+  looking. A provider that keeps failing and a channel that stopped are alerts now,
+  also in the alert messages to your channels, if those are on.
+
 - **The daily spending limit is in the console.** Mission Control shows today's spend
   against the limit and changes the limit; `agt budget set` does the same. A changed
   limit is now kept across restarts. At 80 % you are warned once a day, for the day's

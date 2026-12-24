@@ -1,54 +1,32 @@
-import { useEffect, useState } from "react";
 import { Bell } from "lucide-react";
-import { useEvents } from "@/app/events";
-import { classifyAlert } from "@/lib/alerts";
 import { cn } from "@/app/utils";
 
-// AlertBell is the global proactive-signal indicator: it lives in the header on
-// EVERY view and counts the daemon's warning/critical alerts (self-health
-// degradations, failures, halts, …) as they stream in — so a problem is visible
-// no matter which panel you're on, not just on the Alerts tab. Clicking it jumps
-// to Alerts and clears the count (an acknowledge).
-export function AlertBell() {
-  const { subscribe } = useEvents();
-  const [warn, setWarn] = useState(0);
-  const [crit, setCrit] = useState(0);
-
-  useEffect(
-    () =>
-      subscribe((e) => {
-        const a = classifyAlert(e);
-        if (!a) return;
-        if (a.level === "critical") setCrit((n) => n + 1);
-        else if (a.level === "warning") setWarn((n) => n + 1);
-      }),
-    [subscribe],
-  );
-
-  const total = warn + crit;
-  const has = total > 0;
-
-  function open() {
-    setWarn(0);
-    setCrit(0);
-    if (location.hash.replace(/^#\/?/, "") !== "alerts") location.hash = "alerts";
-  }
-
+// AlertBell is in the header of every view and counts the problems the person has
+// not looked at yet. It opens the Alerts page, which marks them seen.
+export function AlertBell({ unseen }: { unseen: { warning: number; critical: number } }) {
+  const { warning, critical } = unseen;
+  const total = warning + critical;
   return (
     <button
-      onClick={open}
-      title={has ? `${crit} critical · ${warn} warning — view Alerts` : "Alerts"}
+      type="button"
+      onClick={() => {
+        location.hash = "alerts";
+      }}
+      title={total > 0 ? `${critical} critical · ${warning} warning — open Alerts` : "Alerts"}
+      aria-label={total > 0 ? `Alerts, ${total} new` : "Alerts"}
       className={cn(
-        "relative inline-flex size-8 items-center justify-center rounded-md border transition-colors",
-        has ? "border-line-default text-ink-primary hover:border-accent" : "border-line-default text-ink-muted hover:text-ink-primary",
+        "relative inline-flex size-8 items-center justify-center rounded-md border border-line-default transition-colors",
+        total > 0 ? "text-ink-primary hover:border-accent" : "text-ink-muted hover:text-ink-primary",
       )}
     >
-      <Bell className={cn("size-4", has && crit > 0 && "animate-pulse text-status-bad", has && crit === 0 && "text-status-warn")} />
-      {has && (
+      <Bell
+        className={cn("size-4", critical > 0 ? "animate-pulse text-status-bad" : warning > 0 && "text-status-warn")}
+      />
+      {total > 0 && (
         <span
           className={cn(
             "absolute -right-1.5 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full px-1 text-xs font-semibold text-white tabular-nums",
-            crit > 0 ? "bg-status-bad" : "bg-status-warn",
+            critical > 0 ? "bg-status-bad" : "bg-status-warn",
           )}
         >
           {total > 99 ? "99+" : total}

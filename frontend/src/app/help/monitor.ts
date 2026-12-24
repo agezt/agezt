@@ -120,6 +120,31 @@ export const Monitor: Record<string, HelpTopic> = {
     ],
   },
 
+  alerts: {
+    title: "Alerts",
+    intro:
+      "What went wrong in the last seven days, the latest first: failed runs, a budget that is used up or nearly so, providers and channels that stopped working, blocked connections, halts. The bell in the header counts what you have not looked at yet; opening this page clears it.",
+    sections: [
+      {
+        heading: "Reading a row",
+        items: [
+          { term: "The dot", desc: "Red is critical: work stopped. Yellow is a warning." },
+          { term: "N times", desc: "The same problem repeated. The time is the latest one; hover the count for the first." },
+          { term: "new", desc: "It happened, or happened again, since you last opened this page in this browser." },
+          { term: "The link", desc: "Where to act on it: the run, the spending limit, the providers, the channels." },
+        ],
+      },
+    ],
+    tips: [
+      "To get alerts on Telegram or another channel, turn on Alert Notifications in the Config Center.",
+    ],
+    related: [
+      { id: "mission", label: "Mission Control" },
+      { id: "runs", label: "Runs" },
+      { id: "configcenter", label: "Config Center" },
+    ],
+  },
+
   feed: {
     title: "Live Stream",
     intro:

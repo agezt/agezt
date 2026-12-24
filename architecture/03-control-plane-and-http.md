@@ -264,6 +264,7 @@ Web UI. Generated from source (registry funcs × `Cmd*` constants × handler def
 | `edict_log` | tenant |  | `handleAppOperation` → app/edict.Decisions.Log | `/api/policy_log` |
 | `edict_stats` | tenant |  | `handleAppOperation` → app/edict.Decisions.Stats | `/api/policy` |
 | `journal_export` | primary |  | `handleAppOperation` → app/journal.Service.Export |  |
+| `alerts` | primary |  | `handleAppOperation` → app/journal.Service.Alerts | `/api/alerts` |
 | `journal_grep` | primary |  | `handleAppOperation` → app/journal.Service.Grep | `/api/journal` |
 | `journal_head` | primary |  | `handleAppOperation` → app/journal.Service.Head |  |
 | `journal_stats` | primary, tenant-routed |  | `handleAppOperation` → app/journal.Service.Stats |  |

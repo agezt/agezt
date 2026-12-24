@@ -15,6 +15,7 @@ import {
   Radio,
   BookOpen,
   Archive,
+  Bell,
   Settings,
   Database,
   Cpu,
@@ -76,12 +77,12 @@ export const REMOVED_VIEW_IDS: ReadonlySet<string> = new Set([
   // Day 28 IA pass: the "Health" and "Alerts" rows lived as aliases to the
   // Standing component — clicking either tab stood up "Standing orders",
   // with no health metrics / no flagged-alerts surface of its own. Dropped
-  // both rows; their ids are bookmark fallbacks now. The Monitor row also
+  // both rows. "alerts" is a real page again, a tab of Monitor; "health" is a
+  // bookmark fallback. The Monitor row also
   // dropped its alias "Overview" tab (was the same Standing alias); "overview"
   // stays as a no-equivalent id pointing at Monitor's first tab via the
   // VIEW_ALIASES table.
   "health",
-  "alerts",
   "overview",
   // Observe › Runs › Insights — merged into the main Runs view (Insights
   // showed run analytics; the Runs page already shows them).
@@ -240,6 +241,12 @@ export const NAV_GROUPS: NavGroup[] = [
           label: "Mission Control",
           icon: Radar,
           keywords: "mission control realtime throughput events per second tokens spend sparkline attention budget daily limit ceiling cost money",
+        },
+        {
+          id: "alerts",
+          label: "Alerts",
+          icon: Bell,
+          keywords: "warning critical problem error failed wrong notification bell attention uyarı hata sorun",
         },
         {
           id: "feed",
@@ -603,7 +610,6 @@ export const VIEW_ALIASES: Record<string, string> = {
   // closest live surface so the operator doesn't end up on a misleading page.
   budget: "mission", // Mission Control shows today's spend and changes the daily limit
   health: "runs", // was Observe › Health (alias to Standing orders); Runs shows recent activity
-  alerts: "runs", // was Observe › Alerts (alias to Standing orders); Runs shows what to look at
   search: "memory", // was Knowledge › Search (alias to Data Lake); Memory shows the journal search substitute
   inbox: "channels", // was Talk › Messages → Inbox (alias to World graph); Channels owns message routing
   messages: "channels", // was Talk › Messages row label

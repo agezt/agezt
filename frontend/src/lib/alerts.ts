@@ -126,7 +126,8 @@ export function classifyAlert(e: AgentEvent): Alert | null {
       return {
         level: "warning",
         title: "run failed",
-        detail: str(p.reason) || str(p.error),
+        // The reason is a word such as "error"; the error says what happened.
+        detail: str(p.error) || str(p.reason),
         source: "run",
       };
     case "netguard.blocked":
@@ -157,7 +158,22 @@ export function classifyAlert(e: AgentEvent): Alert | null {
         detail: str(p.provider),
         source: "provider",
       };
+    case "provider.breaker_open":
+      return {
+        level: "warning",
+        title: "provider keeps failing",
+        detail: [str(p.provider), str(p.reason)].filter(Boolean).join(" — "),
+        source: "provider",
+      };
+    case "channel.error":
+      return {
+        level: "warning",
+        title: "channel problem",
+        detail: [str(p.channel), str(p.error)].filter(Boolean).join(" — "),
+        source: "channel",
+      };
     case "halt":
+      if (p.shutdown === true) return null; // how every orderly stop ends
       return {
         level: "critical",
         title: "daemon halted",
@@ -230,7 +246,7 @@ export interface AttentionOpts {
 
 // attentionFilter drops an alert that no longer needs attention: a "daemon
 // halted" already cleared by a later resume, or one older than the recency
-// window. Shared by the cockpit strip and the nav badge so they always agree.
+// window.
 function attentionFilter(
   e: AgentEvent,
   halted: boolean,
@@ -289,33 +305,4 @@ export function recentAttentionAlerts(
   }
   out.sort((x, y) => (y.tsMs ?? 0) - (x.tsMs ?? 0));
   return out.slice(0, limit);
-}
-
-// attentionAlertCount counts the events that classify as a warning- or critical-level
-// alert — the ones worth a badge (M779). Info-level signals (e.g. a rejected capability)
-// are real alerts but don't demand attention, so they're excluded from the count. Applies
-// the same resolved-halt + recency filtering as the cockpit strip (M913) so the badge and
-// the strip never disagree. Pass nowMs to enable the recency window.
-export function attentionAlertCount(
-  events: AgentEvent[],
-  opts: AttentionOpts = {},
-): number {
-  const { nowMs, windowMs } = opts;
-  const halted = opts.halted ?? daemonHalted(events);
-  const seen = new Set<string>();
-  let n = 0;
-  for (const e of events) {
-    const a = classifyAlert(e);
-    if (!a || a.level === "info") continue;
-    if (!attentionFilter(e, halted, nowMs, windowMs)) continue;
-    // Same identity rule as recentAttentionAlerts so the badge and the strip
-    // count the same rows — an unidentifiable event is counted, not merged.
-    const key = eventDedupKey(e);
-    if (key) {
-      if (seen.has(key)) continue; // dedupe so the badge matches the strip's count
-      seen.add(key);
-    }
-    n++;
-  }
-  return n;
 }

@@ -1827,6 +1827,7 @@ var RequestRows = []RequestRow{
 	// window, the changelog for its page and window, the cache statistics for
 	// their window alone, and the trace for the event it explains.
 	{Operation: JournalHead, Row: JournalReadRequest{}},
+	{Operation: Alerts, Row: JournalReadRequest{}},
 	{Operation: JournalTail, Row: JournalTailRequest{}},
 	{Operation: JournalGrep, Row: JournalGrepRequest{}},
 	{Operation: JournalExport, Row: JournalExportRequest{}},
