@@ -1081,18 +1081,7 @@ func runDaemon(stdout, stderr io.Writer) int {
 	// beyond localhost, gated only by a token. Built from the configured addrs
 	// (env-only, so it can run here in the pre-construction deps region, Phase 2.6);
 	// the per-server boot banner already warns once, this makes it persistent.
-	var httpBindings []controlplane.HTTPBinding
-	for _, b := range []struct{ name, env string }{
-		{"web ui", "WEB_ADDR"},
-		{"rest api", "REST_ADDR"},
-		{"openai api", "API_ADDR"},
-	} {
-		if addr := strings.TrimSpace(os.Getenv(brand.EnvPrefix + b.env)); addr != "" {
-			httpBindings = append(httpBindings, controlplane.HTTPBinding{
-				Name: b.name, Addr: addr, Loopback: isLoopback(addr),
-			})
-		}
-	}
+	httpBindings := httpBindingsFromEnv()
 	// Multi-tenant registry (ROADMAP P6-MULTI), opt-in via AGEZT_MULTITENANT.
 	// Each tenant gets its own isolated base dir under <baseDir>/tenants/<id>
 	// and its own kernel — opened with the same provider/tools/model as the

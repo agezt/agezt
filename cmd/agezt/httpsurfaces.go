@@ -59,7 +59,7 @@ func buildWebUI(ctx context.Context, k *kernelruntime.Kernel, baseDir string, st
 	case envDisabled(addr):
 		return webUISurface{}
 	case addr == "":
-		addr = "127.0.0.1:8787"
+		addr = defaultWebAddr
 		defaulted = true
 	}
 	// Fresh random token, minted like the control plane's (crypto/rand → hex).
