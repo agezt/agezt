@@ -25,6 +25,9 @@ type appHostKey struct{}
 // goes away, instead of spending into a closed connection.
 type appConnKey struct{}
 
+// appCallerKey carries who asked into an operation that runs others for them.
+type appCallerKey struct{}
+
 // The transport request's id lives in the context under the app layer's key:
 // an operation that runs a governed tool uses it as the tool call's id, as
 // the native handlers did, and an operation that names a run after the call

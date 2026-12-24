@@ -201,7 +201,7 @@ serves /events SSE                      -> see 03-control-plane-and-http.md
 | Hash | Resolution | Renders |
 |---|---|---|
 | `#<viewId>` (optionally `?query`) | `viewFromHash()` in `nav.tsx`: strips `#`/`#/`, drops `?…`, exact match in `NAV`, then `v2ViewFor()` (`components/v2/talk/routing.ts`) folds `voice` into `chat` | that view's V2 surface, through the `src/App.tsx` dispatch |
-| `#<retiredId>` | `VIEW_ALIASES[id]` | the absorbing view (e.g. `#files`→`artifacts`, `#config`→`configcenter`, `#dashboard`/`#overview`→`mission`, `#health`/`#alerts`/`#activity`/`#replay`→`runs`, `#search`/`#taste`→`memory`, `#inbox`/`#messages`→`channels`, `#wizards`→`setup`, `#storage`→`artifacts`, `#prompts`→`skills`) |
+| `#<retiredId>` | `VIEW_ALIASES[id]` | the absorbing view (e.g. `#files`→`artifacts`, `#config`→`configcenter`, `#dashboard`/`#overview`→`mission`, `#activity`/`#replay`→`runs`, `#search`/`#taste`→`memory`, `#inbox`/`#messages`→`channels`, `#wizards`→`setup`, `#storage`→`artifacts`, `#prompts`→`skills`) |
 | `#voice` | `v2ViewFor("voice")` → `"chat"` while the hash keeps `voice`; `v2TalkMode` reads the hash | Chat in **voice** mode — Voice is a mode of Chat (C2), and the id stays a real address |
 | unknown / empty | fallback | `"mission"` (Mission Control) |
 | `#agent/<slug>` | `agentSlugFromHash` (`lib/agentnav.ts`, prefix `AGENT_HASH_PREFIX="agent/"`, URI-decoded) | full-page `AgentPage`; nav highlights `agents` |

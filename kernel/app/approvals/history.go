@@ -221,7 +221,8 @@ func (h *History) Stats(_ context.Context, in StatsRequest) (StatsOutput, error)
 		}
 		return a
 	}
-	if err := h.journal.Range(func(e *event.Event) error {
+	// An answer comes after its request, so the window's requests have theirs in it.
+	if err := journal.RangeSince(h.journal, cutoff, func(e *event.Event) error {
 		if e.Kind == event.KindApprovalRequested {
 			var p struct {
 				ApprovalID string `json:"approval_id"`
@@ -247,7 +248,7 @@ func (h *History) Stats(_ context.Context, in StatsRequest) (StatsOutput, error)
 			get(p.ApprovalID).status = status
 		}
 		return nil
-	}); err != nil {
+	}, event.KindApprovalRequested, event.KindApprovalGranted, event.KindApprovalDenied, event.KindApprovalTimeout); err != nil {
 		return StatsOutput{}, err
 	}
 	out := StatsOutput{DeniedByCapability: map[string]int{}, WindowMS: since}

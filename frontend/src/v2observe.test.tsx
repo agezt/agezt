@@ -346,7 +346,7 @@ describe("the Timeline row in the nav", () => {
   it("sits beside the Live Stream, not instead of it (O4)", () => {
     const observe = NAV_GROUPS.find((g) => g.id === "observe")!;
     const monitor = observe.rows.find((r) => r.id === "overview")!;
-    expect(monitor.views.map((v) => v.id)).toEqual(["mission", "alerts", "feed"]);
+    expect(monitor.views.map((v) => v.id)).toEqual(["mission", "alerts", "health", "feed"]);
     // The Live Stream keeps its own id and its own row.
     expect(observe.rows.map((r) => r.id)).toContain("timeline");
     expect(observe.rows.map((r) => r.id)).toContain("overview");

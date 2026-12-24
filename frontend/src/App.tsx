@@ -55,6 +55,9 @@ const MonitorV2 = lazy(() =>
 const AlertsV2 = lazy(() =>
   import("@/components/v2/observe/alerts").then((m) => ({ default: m.AlertsV2 })),
 );
+const HealthV2 = lazy(() =>
+  import("@/components/v2/observe/health").then((m) => ({ default: m.HealthV2 })),
+);
 const LiveStreamV2 = lazy(() =>
   import("@/components/v2/observe/live-stream").then((m) => ({ default: m.LiveStreamV2 })),
 );
@@ -638,12 +641,14 @@ export default function App() {
       <JarvisV2 />
     ) : null;
 
-  // The Observe surfaces: Mission Control, Alerts, the Live Stream and the Timeline.
+  // The Observe surfaces: Mission Control, Alerts, Health, the Live Stream and the Timeline.
   const observeView =
     active === "mission" ? (
       <MonitorV2 />
     ) : active === "alerts" ? (
       <AlertsV2 feed={alertFeed} />
+    ) : active === "health" ? (
+      <HealthV2 />
     ) : active === "feed" ? (
       <LiveStreamV2 />
     ) : active === "timeline" ? (

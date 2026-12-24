@@ -120,6 +120,29 @@ export const Monitor: Record<string, HelpTopic> = {
     ],
   },
 
+  health: {
+    title: "Health",
+    intro:
+      "The daemon's own checks: is a model provider set up, is the disk filling, do schedules and messages get through. What needs you comes first. `agt doctor` in a terminal shows the same list, and also verifies the whole journal.",
+    sections: [
+      {
+        heading: "Reading a row",
+        items: [
+          { term: "The dot", desc: "Red: it stops work, or soon will. Yellow: worth a look." },
+          { term: "The second line", desc: "What to do about it. Commands are for a terminal." },
+          { term: "The link", desc: "Where to act on it in this console." },
+          { term: "Last 24 hours", desc: "Checks of past events look back one day, so an old problem does not warn for ever." },
+          { term: "Could not be checked", desc: "The check failed or took too long. It says nothing about the thing itself." },
+        ],
+      },
+    ],
+    tips: ["`agt doctor --repair` pauses schedules that fire too often or cannot run."],
+    related: [
+      { id: "alerts", label: "Alerts" },
+      { id: "mission", label: "Mission Control" },
+    ],
+  },
+
   alerts: {
     title: "Alerts",
     intro:

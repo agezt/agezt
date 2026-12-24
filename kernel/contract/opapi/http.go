@@ -204,6 +204,7 @@ var consoleRoutes = []HTTPRoute{
 	// ("5m"/"1h"/"24h") filters pulse asks; approvals ignore it. limit caps the
 	// result (default 8, hard cap 50 enforced server-side). Read-only.
 	{Op: Alerts, Method: "GET", Path: "/api/alerts", Kind: HTTPRouteRead},
+	{Op: HealthCheck, Method: "GET", Path: "/api/health", Kind: HTTPRouteRead},
 	{Op: Attention, Method: "GET", Path: "/api/attention", Kind: HTTPRouteReadArgs, Args: []string{"window", "limit"}},
 	{Op: PlanHistory, Method: "GET", Path: "/api/plan_history", Kind: HTTPRouteReadArgs, Args: []string{"limit", "cursor", "status"}},
 	// Provider keyring list (M700): labels + active + last-4 for one provider/env.

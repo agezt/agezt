@@ -34,6 +34,7 @@ export type ReadPath =
   | "/api/edict_show"
   | "/api/execution_profile_check"
   | "/api/execution_profiles"
+  | "/api/health"
   | "/api/mcp"
   | "/api/memory/audit"
   | "/api/nodes"

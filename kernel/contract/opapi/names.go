@@ -183,6 +183,10 @@ const (
 	// Alerts is what went wrong in the last week, newest first: the journal events
 	// behind the console's bell and its Alerts page.
 	Alerts = "alerts"
+
+	// HealthCheck is the daemon's own checks, each with a verdict and what to do
+	// about it: the list behind `agt doctor` and the console's Health page.
+	HealthCheck = "health_check"
 	// ToolList returns the in-process tool inventory the agent
 	// loop will advertise to the model. Sister command to
 	// CatalogList (providers) — operators frequently want to

@@ -5,28 +5,12 @@ package format
 import (
 	"fmt"
 	"time"
+
+	"github.com/agezt/agezt/internal/strutil"
 )
 
-// DiskWarnPct is the journal-disk fill percentage at which `agt doctor`
-// escalates from "ok" to "warn" (with a hint pointing at `agt backup`).
-// 10% is intentionally generous — the journal only grows, so by the
-// time it eats a tenth of a disk the operator has already lost most of
-// their runway.
-const DiskWarnPct = 10.0
-
 // Bytes renders a byte count as B/KB/MB/GB/TB with one decimal (M131).
-func Bytes(n int64) string {
-	const unit = 1024
-	if n < unit {
-		return fmt.Sprintf("%d B", n)
-	}
-	div, exp := int64(unit), 0
-	for x := n / unit; x >= unit; x /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGTPE"[exp])
-}
+func Bytes(n int64) string { return strutil.Bytes(n) }
 
 // Percent returns an integer-percent string ("47") for spent / cap.
 // "—" when cap is zero so the caller doesn't need a separate

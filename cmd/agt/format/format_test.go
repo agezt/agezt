@@ -160,9 +160,3 @@ func TestParseDuration(t *testing.T) {
 		t.Errorf("ParseDuration(nope) = %v", got)
 	}
 }
-
-func TestDiskWarnPct(t *testing.T) {
-	if DiskWarnPct <= 0 || DiskWarnPct > 100 {
-		t.Errorf("DiskWarnPct = %v, want a sane percentage in (0,100]", DiskWarnPct)
-	}
-}

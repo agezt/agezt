@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 	"github.com/agezt/agezt/kernel/platform/journalview"
 )
 
@@ -29,10 +30,7 @@ func (s *Observations) Stats(in ObservationInput) (ObservationStatsOutput, error
 	var routed, fallbacks int
 	byPrimary := map[string]int{}        // routing.decision primary → count
 	fallbackByFailed := map[string]int{} // provider.fallback failed → count
-	if err := s.journal.Range(func(e *event.Event) error {
-		if in.CutoffMS > 0 && e.TSUnixMS < in.CutoffMS {
-			return nil
-		}
+	if err := journal.RangeSince(s.journal, in.CutoffMS, func(e *event.Event) error {
 		switch e.Kind {
 		case event.KindRoutingDecision:
 			var p struct {
@@ -61,7 +59,7 @@ func (s *Observations) Stats(in ObservationInput) (ObservationStatsOutput, error
 			}
 		}
 		return nil
-	}); err != nil {
+	}, event.KindRoutingDecision, event.KindProviderFallback); err != nil {
 		return ObservationStatsOutput{}, err
 	}
 

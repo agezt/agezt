@@ -9,8 +9,10 @@ import (
 	"time"
 
 	dialpkg "github.com/agezt/agezt/cmd/agt/dial"
+	"github.com/agezt/agezt/cmd/agt/format"
 	"github.com/agezt/agezt/cmd/agt/jsonout"
 	"github.com/agezt/agezt/internal/brand"
+	"github.com/agezt/agezt/kernel/app/health"
 	"github.com/agezt/agezt/kernel/contract/opapi"
 )
 
@@ -59,7 +61,7 @@ func cmdDisk(args []string, stdout, stderr io.Writer) int {
 		total := intOfStatus(res["disk_total_bytes"])
 		pct, _ := res["disk_free_pct"].(float64)
 		fmt.Fprintf(stdout, "disk     : %s free of %s (%.1f%%)\n", humanBytes(free), humanBytes(total), pct)
-		if pct < diskWarnPct {
+		if pct < health.DiskWarnPct {
 			fmt.Fprintf(stdout, "  ⚠ low free space — the journal grows append-only (full retention); archive with `%s backup` and plan a larger disk (`%s journal stats` shows what's filling it)\n", brand.CLI, brand.CLI)
 		}
 	} else {
@@ -67,3 +69,5 @@ func cmdDisk(args []string, stdout, stderr io.Writer) int {
 	}
 	return 0
 }
+
+func humanBytes(n int64) string { return format.Bytes(n) }

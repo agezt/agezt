@@ -24,6 +24,10 @@ import (
 	"github.com/agezt/agezt/kernel/modules/providers/catalog"
 )
 
+// UnconfiguredName is the name of the stand-in provider a daemon registers while
+// no real one is set up.
+const UnconfiguredName = "unconfigured"
+
 // ModelInfo is the module's own model row — the subset of a discovered model
 // entry the module routes and describes with. The JSON tags match the Codex
 // CLI's models_cache.json, which is the same reply the backend serves, so the

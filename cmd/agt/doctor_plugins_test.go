@@ -5,6 +5,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/agezt/agezt/kernel/app/health"
 )
 
 // validPin is a syntactically valid BLAKE3-256 pin (64 lowercase hex).
@@ -22,16 +24,16 @@ func setPluginEnv(t *testing.T, plugins, pins, tools string) {
 func TestCheckPlugins_NotConfigured(t *testing.T) {
 	setPluginEnv(t, "", "", "")
 	c := checkPlugins()
-	if c.Status != statusOK {
-		t.Fatalf("no plugins should be OK, got %s: %s", c.Status.label(), c.Detail)
+	if c.Status != health.StatusOK {
+		t.Fatalf("no plugins should be OK, got %s: %s", c.Status, c.Detail)
 	}
 }
 
 func TestCheckPlugins_Valid(t *testing.T) {
 	setPluginEnv(t, "search=/bin/x,scrape=/bin/y -v", "", "")
 	c := checkPlugins()
-	if c.Status != statusOK {
-		t.Fatalf("valid spec should be OK, got %s: %s", c.Status.label(), c.Detail)
+	if c.Status != health.StatusOK {
+		t.Fatalf("valid spec should be OK, got %s: %s", c.Status, c.Detail)
 	}
 	if !strings.Contains(c.Detail, "2 plugin(s)") {
 		t.Errorf("detail = %q, want a 2-plugin count", c.Detail)
@@ -42,8 +44,8 @@ func TestCheckPlugins_QuotedSpacedPath(t *testing.T) {
 	// Ties M224 quoting into the pre-flight: a quoted Windows path is valid.
 	setPluginEnv(t, `win="C:/Program Files/agezt-tool.exe" --verbose`, "", "")
 	c := checkPlugins()
-	if c.Status != statusOK {
-		t.Fatalf("quoted spaced path should be OK, got %s: %s", c.Status.label(), c.Detail)
+	if c.Status != health.StatusOK {
+		t.Fatalf("quoted spaced path should be OK, got %s: %s", c.Status, c.Detail)
 	}
 }
 
@@ -58,8 +60,8 @@ func TestCheckPlugins_MalformedSpecFails(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			setPluginEnv(t, tc.plugins, tc.pins, tc.tools)
 			c := checkPlugins()
-			if c.Status != statusFail {
-				t.Fatalf("expected FAIL, got %s: %s", c.Status.label(), c.Detail)
+			if c.Status != health.StatusFail {
+				t.Fatalf("expected FAIL, got %s: %s", c.Status, c.Detail)
 			}
 			if c.Hint == "" {
 				t.Error("a FAIL should carry a fix hint")
@@ -72,8 +74,8 @@ func TestCheckPlugins_StalePinWarns(t *testing.T) {
 	// A pin for a prefix that no configured plugin uses.
 	setPluginEnv(t, "search=/bin/x", "ghost="+validPin, "")
 	c := checkPlugins()
-	if c.Status != statusWarn {
-		t.Fatalf("stale pin should WARN, got %s: %s", c.Status.label(), c.Detail)
+	if c.Status != health.StatusWarn {
+		t.Fatalf("stale pin should WARN, got %s: %s", c.Status, c.Detail)
 	}
 	if !strings.Contains(c.Detail, "pin:ghost") {
 		t.Errorf("detail = %q, want it to name pin:ghost", c.Detail)
@@ -83,8 +85,8 @@ func TestCheckPlugins_StalePinWarns(t *testing.T) {
 func TestCheckPlugins_StaleToolWarns(t *testing.T) {
 	setPluginEnv(t, "search=/bin/x", "", "ghost=foo+bar")
 	c := checkPlugins()
-	if c.Status != statusWarn {
-		t.Fatalf("stale tool allowlist should WARN, got %s: %s", c.Status.label(), c.Detail)
+	if c.Status != health.StatusWarn {
+		t.Fatalf("stale tool allowlist should WARN, got %s: %s", c.Status, c.Detail)
 	}
 	if !strings.Contains(c.Detail, "tools:ghost") {
 		t.Errorf("detail = %q, want it to name tools:ghost", c.Detail)
@@ -94,8 +96,8 @@ func TestCheckPlugins_StaleToolWarns(t *testing.T) {
 func TestCheckPlugins_ValidWithPinsAndTools(t *testing.T) {
 	setPluginEnv(t, "search=/bin/x", "search="+validPin, "search=query+index")
 	c := checkPlugins()
-	if c.Status != statusOK {
-		t.Fatalf("valid pinned+allowlisted plugin should be OK, got %s: %s", c.Status.label(), c.Detail)
+	if c.Status != health.StatusOK {
+		t.Fatalf("valid pinned+allowlisted plugin should be OK, got %s: %s", c.Status, c.Detail)
 	}
 	if !strings.Contains(c.Detail, "1 pinned") || !strings.Contains(c.Detail, "1 allow-listed") {
 		t.Errorf("detail = %q, want pinned + allow-listed annotations", c.Detail)
@@ -105,7 +107,7 @@ func TestCheckPlugins_ValidWithPinsAndTools(t *testing.T) {
 func TestCheckPlugins_MalformedEnvGrantFails(t *testing.T) {
 	t.Setenv("AGEZT_PLUGINS", "gh=/usr/local/bin/gh-plugin")
 	t.Setenv("AGEZT_PLUGIN_ENV", "missing-equals")
-	if c := checkPlugins(); c.Status != statusFail || !strings.Contains(c.Detail, "AGEZT_PLUGIN_ENV") {
+	if c := checkPlugins(); c.Status != health.StatusFail || !strings.Contains(c.Detail, "AGEZT_PLUGIN_ENV") {
 		t.Fatalf("check = %+v, want a fail naming AGEZT_PLUGIN_ENV", c)
 	}
 }
@@ -113,7 +115,7 @@ func TestCheckPlugins_MalformedEnvGrantFails(t *testing.T) {
 func TestCheckPlugins_StaleEnvGrantWarns(t *testing.T) {
 	t.Setenv("AGEZT_PLUGINS", "gh=/usr/local/bin/gh-plugin")
 	t.Setenv("AGEZT_PLUGIN_ENV", "jira=JIRA_TOKEN")
-	if c := checkPlugins(); c.Status != statusWarn || !strings.Contains(c.Detail, "env:jira") {
+	if c := checkPlugins(); c.Status != health.StatusWarn || !strings.Contains(c.Detail, "env:jira") {
 		t.Fatalf("check = %+v, want a warning naming env:jira", c)
 	}
 }

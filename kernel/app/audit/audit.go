@@ -12,6 +12,7 @@ import (
 	"github.com/agezt/agezt/kernel/app"
 	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 	"github.com/agezt/agezt/kernel/platform/journalview"
 	"github.com/agezt/agezt/kernel/platform/schema"
 )
@@ -195,24 +196,22 @@ func (s *Service) RateLimitLog(_ context.Context, in PageRequest) (ThrottlesOutp
 	return ThrottlesOutput{Throttles: out.Rows, Count: out.Count, NextCursor: out.NextCursor}, nil
 }
 
-// RateLimitStats counts the throttles in the window, the last positive limit
-// seen in journal order and the worst usage.
+// RateLimitStats counts the throttles in the window, the latest positive limit
+// and the worst usage.
 func (s *Service) RateLimitStats(_ context.Context, in WindowRequest) (RateLimitStatsOutput, error) {
 	cutoff := s.cutoff(in.SinceMS)
 	out := RateLimitStatsOutput{WindowMS: lenientInt64(in.SinceMS)}
-	if err := s.journal.Range(func(e *event.Event) error {
-		if e.Kind != event.KindRateLimited || cutoff > 0 && e.TSUnixMS < cutoff {
-			return nil
-		}
+	limitSeq := int64(-1)
+	if err := journal.RangeSince(s.journal, cutoff, func(e *event.Event) error {
 		var p throttle
 		decode(e, &p)
 		out.Throttled++
-		if p.LimitPerMin > 0 {
-			out.LimitPerMin = p.LimitPerMin
+		if p.LimitPerMin > 0 && e.Seq > limitSeq {
+			out.LimitPerMin, limitSeq = p.LimitPerMin, e.Seq
 		}
 		out.WorstUsed = max(out.WorstUsed, p.Used)
 		return nil
-	}); err != nil {
+	}, event.KindRateLimited); err != nil {
 		return RateLimitStatsOutput{}, err
 	}
 	return out, nil
@@ -275,10 +274,7 @@ func (s *Service) WardenLog(_ context.Context, in WardenLogRequest) (ExecutionsO
 func (s *Service) WardenStats(_ context.Context, in WindowRequest) (WardenStatsOutput, error) {
 	cutoff := s.cutoff(in.SinceMS)
 	out := WardenStatsOutput{ByProfile: map[string]int{}, WindowMS: lenientInt64(in.SinceMS)}
-	if err := s.journal.Range(func(e *event.Event) error {
-		if cutoff > 0 && e.TSUnixMS < cutoff {
-			return nil
-		}
+	if err := journal.RangeSince(s.journal, cutoff, func(e *event.Event) error {
 		switch e.Kind {
 		case event.KindWardenExecuted:
 			var p struct {
@@ -303,7 +299,7 @@ func (s *Service) WardenStats(_ context.Context, in WindowRequest) (WardenStatsO
 			out.LimitBreaches++
 		}
 		return nil
-	}); err != nil {
+	}, event.KindWardenExecuted, event.KindWardenLimitExceeded); err != nil {
 		return WardenStatsOutput{}, err
 	}
 	if out.Executions > 0 {

@@ -18,6 +18,9 @@ type fakeHost struct {
 	dailies   []cadenceapi.Entry
 }
 
+// usd is one US dollar in the kernel's spend unit (microcents).
+const usd int64 = 1_000_000_000
+
 func (h *fakeHost) Agents() []agentapi.Profile { return h.agents }
 func (h *fakeHost) AddAgent(p agentapi.Profile) (agentapi.Profile, error) {
 	p.Enabled = true

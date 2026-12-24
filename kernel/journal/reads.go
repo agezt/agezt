@@ -9,6 +9,7 @@ package journal
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -58,6 +59,33 @@ func RangeKinds(r Ranger, fn func(*event.Event) error, kinds ...event.Kind) erro
 		}
 		return fn(e)
 	})
+}
+
+// RangeSince reads the events of some kinds from sinceMS on; 0 reads them all. The
+// order is not the journal's: a real journal is read from its end, so that a short
+// window of a long history is cheap.
+func RangeSince(r Ranger, sinceMS int64, fn func(*event.Event) error, kinds ...event.Kind) error {
+	j, ok := r.(*Journal)
+	if !ok || sinceMS <= 0 {
+		return RangeKinds(r, func(e *event.Event) error {
+			if e.TSUnixMS < sinceMS {
+				return nil
+			}
+			return fn(e)
+		}, kinds...)
+	}
+	texts := make([]string, len(kinds))
+	for i, k := range kinds {
+		texts[i] = string(k)
+	}
+	var failed error
+	err := j.RangeBackAny(texts, sinceMS, func(e *event.Event) bool {
+		if e.TSUnixMS >= sinceMS && slices.Contains(kinds, e.Kind) {
+			failed = fn(e)
+		}
+		return failed == nil
+	})
+	return errors.Join(failed, err)
 }
 
 // RangeBack calls fn for the events that contain text, newest first, until fn

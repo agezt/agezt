@@ -15,13 +15,14 @@ import (
 
 	"github.com/agezt/agezt/internal/brand"
 	"github.com/agezt/agezt/kernel/contract/llm"
+	"github.com/agezt/agezt/kernel/modules/providers/api"
 )
 
 // UnconfiguredName is the Name() of the sentinel primary registered when no
 // LLM provider is configured. The reload path keys off it to swap in a real
 // provider once the operator configures one, and the daemon's first-run nudge
 // compares Result.Primary against it.
-const UnconfiguredName = "unconfigured"
+const UnconfiguredName = api.UnconfiguredName
 
 // unconfiguredProvider is the daemon's primary when NO LLM provider is
 // configured (AGEZT_PROVIDER unset). The daemon ships with no default provider

@@ -16,6 +16,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/agezt/agezt/internal/brand"
@@ -119,7 +120,7 @@ type RegistryOutput struct {
 }
 
 // Registry lists the local daemon, then each configured peer in name order,
-// probed one at a time.
+// probed at the same time.
 func (s *Service) Registry(_ context.Context, _ RegistryRequest) (RegistryOutput, error) {
 	version, model := brand.Version, s.ports.Model()
 	local := Node{ID: "local", Name: "local", Local: true, Reachable: true, Status: "ok", Version: &version, Model: &model, Capabilities: []string{
@@ -136,9 +137,13 @@ func (s *Service) Registry(_ context.Context, _ RegistryRequest) (RegistryOutput
 		return RegistryOutput{Nodes: nodes, Count: len(nodes), PeerCount: 0, Error: err.Error()}, nil
 	}
 	sort.Slice(peers, func(i, j int) bool { return peers[i].Name < peers[j].Name })
-	for _, p := range peers {
-		nodes = append(nodes, probe(s.ports.Client(), p))
+	rows := make([]Node, len(peers))
+	var wg sync.WaitGroup
+	for i, p := range peers {
+		wg.Go(func() { rows[i] = probe(s.ports.Client(), p) })
 	}
+	wg.Wait()
+	nodes = append(nodes, rows...)
 	_, registered := s.ports.RemoteRun()
 	return RegistryOutput{Nodes: nodes, Count: len(nodes), PeerCount: len(peers), RemoteRunRegistered: &registered}, nil
 }

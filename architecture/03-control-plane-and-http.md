@@ -253,7 +253,7 @@ Web UI. Generated from source (registry funcs × `Cmd*` constants × handler def
 | `update_apply` | primary |  | `Service.Apply` → app/update/service.go (typed shared binding/after-write ownership) |  |
 | `update_check` | primary |  | `Service.Check` → app/update/service.go (typed shared binding/terminal cleanup) |  |
 
-#### Journal reads and journal-folded audit logs — typed app reads plus native folds, 27 ops
+#### Journal reads and journal-folded audit logs — typed app reads plus native folds, 29 ops
 
 | op | auth | stream | handler → file | Web UI route(s) |
 |---|---|---|---|---|
@@ -264,6 +264,7 @@ Web UI. Generated from source (registry funcs × `Cmd*` constants × handler def
 | `edict_log` | tenant |  | `handleAppOperation` → app/edict.Decisions.Log | `/api/policy_log` |
 | `edict_stats` | tenant |  | `handleAppOperation` → app/edict.Decisions.Stats | `/api/policy` |
 | `journal_export` | primary |  | `handleAppOperation` → app/journal.Service.Export |  |
+| `health_check` | primary |  | `handleAppOperation` → app/health.Service.Checks | `/api/health` |
 | `alerts` | primary |  | `handleAppOperation` → app/journal.Service.Alerts | `/api/alerts` |
 | `journal_grep` | primary |  | `handleAppOperation` → app/journal.Service.Grep | `/api/journal` |
 | `journal_head` | primary |  | `handleAppOperation` → app/journal.Service.Head |  |

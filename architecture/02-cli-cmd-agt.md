@@ -173,7 +173,7 @@ Op names are `controlplane.Cmd*` constants with their wire string in parentheses
 | Command | Subcommands / flags | Files | Ops / endpoints |
 |---|---|---|---|
 | `quickstart` | interactive | quickstart.go (+ catalog_sync.go, provider_setup.go reuse) | (local catalog + vault); `CmdConfigSet` for `AGEZT_PROVIDER`/`AGEZT_MODEL` if daemon up |
-| `doctor` | `[--json] [--strict] [--repair]` | doctor.go, doctor_daemon.go, doctor_mesh.go, doctor_mesh_loop.go, doctor_mesh_plugins.go, doctor_ops.go, doctor_ops_env.go, doctor_ops_state.go | `controlplane.ProbeExisting`, `CmdStatus`, `CmdJournalVerify`, `CmdBudget`, `CmdCatalogList`, `CmdProviderStats`, `CmdApprovalsStats`, `CmdWardenStats`, `CmdWebhookStats`, `CmdScheduleList`, `CmdStandingList`, `CmdAgentList`, `CmdReaperScan`, `CmdDiskStats`, `CmdNetguardLog`, `CmdRateLimitStats`, `CmdJournalStats`; repair: `CmdScheduleEnable`, `CmdStandingSetEnabled`, `CmdAgentCapabilities` (guardian quiet patch) |
+| `doctor` | `[--json] [--strict] [--repair]` | doctor.go, doctor_local.go | `controlplane.ProbeExisting`, `status`, `journal_verify`, `health_check` (the daemon's own checks, `kernel/app/health`); repair: `schedule_list`/`schedule_enable`, `standing_list`/`standing_set_enabled`, `agent_list`/`agent_capabilities` through `health.Repair` |
 | `status` | `[--json]` | status.go, status_helpers.go, status_mesh.go | `CmdStatus` (+ local `AGEZT_PEERS` mesh summary) |
 | `version` | — | main.go | (local) |
 | `help` | `[<command>]` | help.go, help_data.go | (local) |
@@ -310,8 +310,7 @@ Op names are `controlplane.Cmd*` constants with their wire string in parentheses
 
 ### cmd/agt/format (format.go, doc.go)
 - `Bytes`, `Percent(spent, cap)` ("—" when cap≤0), `Time` (zero time → "never"), `Duration(ms)`, `Uptime(secs)`,
-  `Number(any) int`, `Str(any) string`, `ParseDuration(s)` (Go duration or bare seconds), const `DiskWarnPct = 10.0`
-  (consumed by `doctor_ops.go` as the free-space warn threshold; `diskCritPct = 3.0` is doctor-local).
+  `Number(any) int`, `Str(any) string`, `ParseDuration(s)` (Go duration or bare seconds).
 - Pure: no I/O, no globals.
 
 ### cmd/agt/haltresume (haltresume.go, doc.go)
@@ -613,13 +612,7 @@ Op names are `controlplane.Cmd*` constants with their wire string in parentheses
 | `status_helpers.go` | `intOfStatus`, `fmtUptime`. |
 | `status_mesh.go` | `meshSummary`, `scheduleStatusLine`. |
 | `doctor.go` | `cmdDoctor`, check types/helpers, `runDoctorChecks` orchestrator, text/JSON renderers, exit code (`--strict`). |
-| `doctor_daemon.go` | Daemon-backed checks: sandbox, provider, catalog, approvals, webhooks, agent health (reaper), guardian noise (+repair), schedules (+repair), standing (+repair). |
-| `doctor_mesh.go` | `checkMemoryStoreFile` (offline, `--repair` rewrites `memory/memory.json`), mesh auth, hop limit. |
-| `doctor_mesh_loop.go` | Mesh loop refusals, provider fallbacks, tenant peers. |
-| `doctor_mesh_plugins.go` | Plugin pin/config check, mesh check. |
-| `doctor_ops.go` | netguard, ratelimit, disk checks + `humanBytes`, thresholds. |
-| `doctor_ops_env.go` | base dir, version skew, tools, halt. |
-| `doctor_ops_state.go` | exposure, budget, journal, credentials, channels, model readiness. |
+| `doctor_local.go` | The checks that need no daemon: base dir, memory file (`--repair` rewrites it), plugin and tenant-peer specs, version skew. |
 
 ### Test files (95 `*_test.go`, grouped)
 - `coverage_server_test.go`: `startCoverageServer` boots a real `runtime.Kernel` (mock provider) + `controlplane.Server`

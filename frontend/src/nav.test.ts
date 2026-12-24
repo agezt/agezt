@@ -60,14 +60,12 @@ describe("operator-job navigation", () => {
     // They were retired entirely in the Day 25 nav cleanup. Day 28 followed
     // by retiring the Health row itself — its alias pointed at Standing
     // orders, which is monitoring-but-not-telemetry and the operator asked
-    // for it back. Health is now a no-equivalent id; the IA rule that
-    // survives is "the provider manager itself lives in Connect, where the
-    // operator adds an API key".
+    // for it back. Health is a page of its own again, the daemon's checks; the
+    // IA rule that survives is "the provider manager itself lives in Connect,
+    // where the operator adds an API key".
     expect(rowForView.models.id).toBe("providers-models");
     expect(groupForView.models).toBe("connect");
-    // No row in NAV promises "Health". The retired id is a bookmark
-    // fallback only — assert that explicitly so adding it back fails loudly.
-    expect(NAV.find((v) => v.id === "health")).toBeUndefined();
+    expect(rowForView.health.label).toBe("Monitor");
   });
 
   it("keeps Agents and Roster as their own destinations", () => {
@@ -198,9 +196,6 @@ describe("operator-job navigation", () => {
     }
     expect(VIEW_ALIASES.files).toBe("artifacts");
     expect(VIEW_ALIASES.config).toBe("configcenter");
-    // Day 28: the Health row is gone — the legacy `system: health` alias is
-    // retired too. Stand in for it with the closest live target.
-    expect(VIEW_ALIASES.health).toBe("runs");
     // A rename retires an id just as surely as a merge does.
     expect(VIEW_ALIASES.dashboard).toBe("mission");
   });
@@ -228,7 +223,7 @@ describe("operator-job navigation", () => {
     // The merged surfaces must still answer for what they absorbed.
     expect(find("file manager")).toContain("artifacts");
     expect(find("raw")).toContain("configcenter");
-    expect(find("daemon")).toContain("runs"); // Day 28: Health retired from NAV; the closest live "is the daemon alive" surface is Runs (recent activity + errors).
+    expect(find("daemon")).toEqual(expect.arrayContaining(["runs", "health"]));
   });
 
   // V2-4 (the cut) made nav.tsx DATA-ONLY: a view is an address, a label, an

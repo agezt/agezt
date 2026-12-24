@@ -3,6 +3,7 @@
 package journal
 
 import (
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"os"
@@ -156,5 +157,50 @@ func TestARunWithAnIDFromTheFutureIsFound(t *testing.T) {
 	}
 	if n, _ := j.FoldTools(corr); n != 2 {
 		t.Errorf("counted %d tools, want 2", n)
+	}
+}
+
+// RangeSince gives the events Range gives, in the window and of the kinds asked for.
+func TestRangeSinceAgreesWithAFullScan(t *testing.T) {
+	j, err := Open(t.TempDir(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	var middle int64
+	for i := range 40 {
+		if i == 20 {
+			time.Sleep(20 * time.Millisecond)
+		}
+		e, err := j.Append(event.Spec{Subject: "s", Actor: "a", Kind: []event.Kind{"a", "b", "c"}[i%3], Payload: map[string]any{"note": "b"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 20 {
+			middle = e.TSUnixMS
+		}
+	}
+	for _, since := range []int64{0, 1, middle, middle + 60_000} {
+		var want, got []int64
+		_ = j.Range(func(e *event.Event) error {
+			if e.TSUnixMS >= since && (e.Kind == "a" || e.Kind == "b") {
+				want = append(want, e.Seq)
+			}
+			return nil
+		})
+		for _, r := range []Ranger{j, struct{ Ranger }{j}} { // the journal, and a reader that is not one
+			got = nil
+			if err := RangeSince(r, since, func(e *event.Event) error { got = append(got, e.Seq); return nil }, "a", "b"); err != nil {
+				t.Fatal(err)
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, want) {
+				t.Errorf("since %d: %v, want %v", since, got, want)
+			}
+		}
+	}
+	stop := errors.New("stop")
+	if err := RangeSince(j, 1, func(*event.Event) error { return stop }, "a"); !errors.Is(err, stop) {
+		t.Errorf("the callback's error is lost: %v", err)
 	}
 }
