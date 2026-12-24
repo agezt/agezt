@@ -51,6 +51,12 @@ func (g *Governor) recordUsage(p *ProviderInfo, req llm.CompletionRequest, resp 
 		writeTok = inTok - cachedTok
 	}
 	cost := costMicrocentsCached(model, inTok, cachedTok, writeTok, outTok)
+	unpriced := model != "" && !modelIsPriced(model)
+	if unpriced && p.AuthMode == AuthLocal {
+		// A provider that takes no key bills nobody: a model on the owner's own
+		// machine the catalog has not heard of is free, not of unknown price.
+		cost, unpriced = 0, false
+	}
 
 	g.mu.Lock()
 	g.rolloverIfNeededLocked()
@@ -77,7 +83,7 @@ func (g *Governor) recordUsage(p *ProviderInfo, req llm.CompletionRequest, resp 
 	// way to see that — and to fix it with `agt catalog sync` or a table entry —
 	// is for the daemon to say so each time. Emitted before budget.consumed so a
 	// journal fold reads the explanation ahead of the charge.
-	if model != "" && !modelIsPriced(model) {
+	if unpriced {
 		g.publish(event.Spec{
 			Subject:       "governor.budget",
 			Kind:          event.KindBudgetUnpriced,

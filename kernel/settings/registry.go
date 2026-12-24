@@ -43,7 +43,18 @@ func NewRegistry(baseDir string) *Registry {
 	return &Registry{dir: filepath.Join(baseDir, SchemaDir)}
 }
 
-// builtinEnvSet returns the set of env-var names owned by the built-in schema.
+// ownerOnly names spending limits. They are no field of any section, built-in or
+// registered: an agent can register sections and write their fields, and must not
+// raise what it may spend.
+var ownerOnly = []string{
+	"AGEZT_DAILY_CEILING",
+	"AGEZT_TENANT_DAILY_CEILING",
+	"AGEZT_TASK_BUDGETS",
+	"AGEZT_SUBAGENT_SPEND_CAP",
+}
+
+// builtinEnvSet returns the set of env-var names owned by the built-in schema,
+// and those only the owner may set.
 // Registered fields may not shadow these.
 func builtinEnvSet() map[string]bool {
 	set := map[string]bool{}
@@ -51,6 +62,9 @@ func builtinEnvSet() map[string]bool {
 		for _, f := range sec.Fields {
 			set[f.Env] = true
 		}
+	}
+	for _, name := range ownerOnly {
+		set[name] = true
 	}
 	return set
 }

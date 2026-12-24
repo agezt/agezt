@@ -239,7 +239,7 @@ export const NAV_GROUPS: NavGroup[] = [
           id: "mission",
           label: "Mission Control",
           icon: Radar,
-          keywords: "mission control realtime throughput events per second tokens spend sparkline attention",
+          keywords: "mission control realtime throughput events per second tokens spend sparkline attention budget daily limit ceiling cost money",
         },
         {
           id: "feed",
@@ -601,6 +601,7 @@ export const VIEW_ALIASES: Record<string, string> = {
   // Day 28: the eight legacy ids whose rows had a misleading label are gone from
   // NAV entirely. Each alias sends bookmarks / help-chips / ⌘K history to the
   // closest live surface so the operator doesn't end up on a misleading page.
+  budget: "mission", // Mission Control shows today's spend and changes the daily limit
   health: "runs", // was Observe › Health (alias to Standing orders); Runs shows recent activity
   alerts: "runs", // was Observe › Alerts (alias to Standing orders); Runs shows what to look at
   search: "memory", // was Knowledge › Search (alias to Data Lake); Memory shows the journal search substitute

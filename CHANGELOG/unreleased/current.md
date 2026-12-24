@@ -4418,8 +4418,9 @@ This file holds the active `[Unreleased]` working set.
   could spend the limit several times a day.
 - **The built-in price table was ten times too low.** It prices models the synced
   catalog does not know, so their spend was undercounted and a $20 limit let $200
-  through. Such models, unknown local ones included, now reach the limit sooner;
-  `agt catalog sync` or a higher limit helps.
+  through. Such models now reach the limit sooner; `agt catalog sync` or a higher
+  limit helps. Unknown models of a provider without a key, such as a local Ollama,
+  now count as free.
 - **Mission Control showed spend a thousand times too high,** and showed $0 when it
   could not be read. The message at the limit now speaks in dollars.
 
