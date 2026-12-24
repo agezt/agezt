@@ -14,7 +14,7 @@ agt quickstart    # provider, model and Telegram
 agezt             # start it
 ```
 
-**Status:** `v1.2.0` (December 2026), pre-release: it works, and details still
+**Status:** `v1.3.0` (December 2026), pre-release: it works, and details still
 change between versions. See [CHANGELOG.md](CHANGELOG.md).
 
 - **Docs index:** [docs/index.md](docs/index.md) — security, operations, API stability, SDK parity, runnable demos
