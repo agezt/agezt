@@ -59,8 +59,8 @@ func sameSchema(a, b json.RawMessage) bool {
 // rules stay in the family.
 func TestTheJournalRowsCarryTheFamiliesOwnRules(t *testing.T) {
 	operations := journalFamily(t)
-	if len(operations) != 8 {
-		t.Fatalf("the family declares %d operations, want 8", len(operations))
+	if len(operations) != 9 {
+		t.Fatalf("the family declares %d operations, want 9", len(operations))
 	}
 	rows := map[string]any{}
 	for _, binding := range opapi.RequestRows {
@@ -82,11 +82,11 @@ func TestTheJournalRowsCarryTheFamiliesOwnRules(t *testing.T) {
 		}
 		rowTypes[reflect.TypeOf(row).String()] = true
 	}
-	// Seven rows serve the family's eight operations: the head and the
-	// statistics ask for nothing at all, and the six reads that do ask each
+	// Seven rows serve the family's nine operations: the head, the alerts
+	// and the statistics ask for nothing at all, and the six reads that do ask each
 	// ask for their own shape.
 	if len(rowTypes) != 7 {
-		t.Fatalf("the family's eight operations read %d rows, want 7", len(rowTypes))
+		t.Fatalf("the family's nine operations read %d rows, want 7", len(rowTypes))
 	}
 	if !sameSchema(doorOf(t, operations, opapi.JournalHead), doorOf(t, operations, opapi.JournalStats)) {
 		t.Fatal("the two plain reads must share their row")

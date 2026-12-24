@@ -28,6 +28,8 @@ type LifecycleService interface {
 	Halt()
 	// HaltWith is Halt plus a free-text reason recorded on kernel.halt.
 	HaltWith(reason string)
+	// HaltForShutdown is the halt every orderly stop ends with.
+	HaltForShutdown()
 	// DrainAndHalt cancels the runs in flight and waits for them to unwind,
 	// bounded by timeout. It reports whether the wait timed out and how many
 	// runs were still active.

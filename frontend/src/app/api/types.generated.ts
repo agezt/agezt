@@ -785,6 +785,28 @@ export interface AgentWakeRequest {
   root_incident_id?: string;
 }
 
+/** AlertsResponseEventsItem */
+export interface AlertsResponseEventsItem {
+  actor: string;
+  causation_id?: string;
+  correlation_id?: string;
+  hash?: string;
+  id: string;
+  kind: string;
+  payload?: any;
+  prev_hash: string;
+  seq: number;
+  subject: string;
+  tags?: Record<string, string>;
+  ts_unix_ms: number;
+}
+
+/** AlertsResponse */
+export interface AlertsResponse {
+  events: AlertsResponseEventsItem[] | null;
+  more: boolean;
+}
+
 /** ApprovalsResponsePendingItem */
 export interface ApprovalsResponsePendingItem {
   actor: string;
@@ -1715,26 +1737,10 @@ export interface InboxResponse {
   total: number;
 }
 
-/** JournalGrepResponseEventsItem */
-export interface JournalGrepResponseEventsItem {
-  actor: string;
-  causation_id?: string;
-  correlation_id?: string;
-  hash?: string;
-  id: string;
-  kind: string;
-  payload?: any;
-  prev_hash: string;
-  seq: number;
-  subject: string;
-  tags?: Record<string, string>;
-  ts_unix_ms: number;
-}
-
 /** JournalGrepResponse */
 export interface JournalGrepResponse {
   count: number;
-  events: JournalGrepResponseEventsItem[] | null;
+  events: AlertsResponseEventsItem[] | null;
   head: number;
 }
 
@@ -4096,6 +4102,9 @@ export type DataUpdateResponseRecord = DataInsertResponseRecord;
 /** DataUpdateResponse is the same shape as DataInsertResponse. */
 export type DataUpdateResponse = DataInsertResponse;
 
+/** JournalGrepResponseEventsItem is the same shape as AlertsResponseEventsItem. */
+export type JournalGrepResponseEventsItem = AlertsResponseEventsItem;
+
 /** MarketRemoveSourceRequest is the same shape as MarketAddSourceRequest. */
 export type MarketRemoveSourceRequest = MarketAddSourceRequest;
 
@@ -4300,6 +4309,7 @@ export interface OperationResponseMap {
   "/api/agents/revive": AgentReviveResponse;
   "/api/agents/task": AgentTaskUpdateResponse;
   "/api/agents/wake": AgentWakeResponse;
+  "/api/alerts": AlertsResponse;
   "/api/approvals": ApprovalsResponse;
   "/api/approvals_log": ApprovalsLogResponse;
   "/api/artifact/collect": ArtifactCollectResponse;

@@ -231,3 +231,24 @@ func TestNewCorrelationAndSubject(t *testing.T) {
 		t.Errorf("SubjectForRun = %q, want %q", got, want)
 	}
 }
+
+// Alerts leave out the halt of an orderly stop. Only the stop itself may say it is
+// one: a reason is free text, which an agent can write too.
+func TestOnlyAShutdownMarksItsHalt(t *testing.T) {
+	for name, c := range map[string]struct {
+		halt func(*Manager)
+		want bool
+	}{
+		"shutdown":           {(*Manager).HaltForShutdown, true},
+		"halt":               {(*Manager).Halt, false},
+		"drain, for updates": {func(m *Manager) { m.DrainAndHalt(0) }, false},
+		"reason of its name": {func(m *Manager) { m.HaltWith("shutdown") }, false},
+	} {
+		m, _, host := newFixture()
+		c.halt(m)
+		_, marked := host.bus.published[0].Payload.(map[string]any)["shutdown"]
+		if marked != c.want || !m.IsHalted() {
+			t.Errorf("%s: marked %v, want %v", name, marked, c.want)
+		}
+	}
+}

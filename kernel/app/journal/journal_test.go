@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/agezt/agezt/kernel/contract/opapi"
@@ -38,6 +39,16 @@ func (f *fakeJournal) Tail(n int) ([]*event.Event, error) {
 		return nil, nil
 	}
 	return f.events[max(len(f.events)-n, 0):], nil
+}
+
+// RangeBackAny gives every event, as the real one may give more than was asked.
+func (f *fakeJournal) RangeBackAny(_ []string, _ int64, fn func(*event.Event) bool) error {
+	for _, e := range slices.Backward(f.events) {
+		if !fn(e) {
+			break
+		}
+	}
+	return f.err
 }
 
 func (f *fakeJournal) Range(fn func(*event.Event) error) error {
@@ -134,7 +145,7 @@ func TestOperations(t *testing.T) {
 		t.Fatal("nil provider")
 	}
 	ops, err := Operations(func(context.Context) *Service { return New(&fakeJournal{}, nil, nil) })
-	if err != nil || len(ops) != 7 {
+	if err != nil || len(ops) != 8 {
 		t.Fatal(ops, err)
 	}
 	for i, w := range []struct {
@@ -146,6 +157,7 @@ func TestOperations(t *testing.T) {
 		{"journal_head", opapi.Primary, reflect.TypeFor[HeadOutput](), opapi.PrimaryOnly},
 		{"journal_tail", opapi.Primary, reflect.TypeFor[EventsOutput](), opapi.PrimaryOnly},
 		{"journal_grep", opapi.Primary, reflect.TypeFor[EventsOutput](), opapi.PrimaryOnly},
+		{"alerts", opapi.Primary, reflect.TypeFor[AlertsOutput](), opapi.PrimaryOnly},
 		{"journal_export", opapi.Primary, reflect.TypeFor[ExportOutput](), opapi.PrimaryOnly},
 		{"changelog", opapi.CallerTenant, reflect.TypeFor[ChangelogOutput](), opapi.PrimaryOnly},
 		{"cache_stats", opapi.CallerTenant, reflect.TypeFor[CacheStatsOutput](), opapi.OwnTenant},
@@ -166,7 +178,7 @@ func TestOperations(t *testing.T) {
 	if err := schema.ValidateJSON(ops[1].Spec().OutputSchema, raw); err != nil {
 		t.Fatal("the tail schema accepts every journaled payload shape", err, string(raw))
 	}
-	for i, v := range map[int]any{0: HeadOutput{Head: 1}, 2: EventsOutput{Events: tail.Events}, 3: ExportOutput{Events: tail.Events, FirstSeq: 1, LastSeq: 4, Truncated: true}, 4: ChangelogOutput{Entries: []ChangelogEntry{{Kind: "k"}}, Count: 1}, 5: CacheStatsOutput{Calls: 1}, 6: StatsOutput{ByKind: map[string]int64{"k": 1}}} {
+	for i, v := range map[int]any{0: HeadOutput{Head: 1}, 2: EventsOutput{Events: tail.Events}, 4: ExportOutput{Events: tail.Events, FirstSeq: 1, LastSeq: 4, Truncated: true}, 5: ChangelogOutput{Entries: []ChangelogEntry{{Kind: "k"}}, Count: 1}, 6: CacheStatsOutput{Calls: 1}, 7: StatsOutput{ByKind: map[string]int64{"k": 1}}} {
 		raw, _ := json.Marshal(v)
 		if err := schema.ValidateJSON(ops[i].Spec().OutputSchema, raw); err != nil {
 			t.Fatal(i, err)

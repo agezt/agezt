@@ -179,6 +179,10 @@ const (
 	//     "count": <int> }
 	// Read-only.
 	Attention = "attention"
+
+	// Alerts is what went wrong in the last week, newest first: the journal events
+	// behind the console's bell and its Alerts page.
+	Alerts = "alerts"
 	// ToolList returns the in-process tool inventory the agent
 	// loop will advertise to the model. Sister command to
 	// CatalogList (providers) — operators frequently want to

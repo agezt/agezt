@@ -13,7 +13,7 @@
 > **The next IA is [CONSOLE-V2-PLAN.md](CONSOLE-V2-PLAN.md)** — a measured
 > blank-slate plan for the console redesign (token scale, Radix primitive
 > inventory, the new section/row/view map, the slice order). It does not
-> change this document's law; it *extends* it, and every one of the 37 view ids
+> change this document's law; it *extends* it, and every one of the 38 view ids
 > it plans around survives unchanged.
 >
 > It answers "what is where, and why couldn't I find it?" — sections 1 and 2
@@ -148,7 +148,7 @@ Three principles:
    *how it is addressed* — and a view that is genuinely merged away keeps its
    hash through `VIEW_ALIASES`.
 
-### 3.1 The nav as shipped (28 destinations, 37 views, 0 lost addresses)
+### 3.1 The nav as shipped (28 destinations, 38 views, 0 lost addresses)
 
 Measured from `NAV_GROUPS` in `frontend/src/nav.tsx`. This table is the
 canonical current-state map; `frontend/src/nav-docs.test.ts` fails the build
@@ -159,7 +159,7 @@ if it stops matching the code, so do not hand-edit the counts above.
 | **Talk** | Jarvis | `jarvis` |
 | | Chat | `chat` |
 | | Voice | `voice` (a **mode** of Chat in the V2 console: `#voice` opens Chat in voice mode and the shell folds the Voice row out of the sidebar) |
-| **Observe** | Monitor | `mission` · `feed` |
+| **Observe** | Monitor | `mission` · `alerts` · `feed` |
 | | Timeline | `timeline` |
 | | Runs | `runs` (the run's own page: `#runs/<correlation_id>`) |
 | **Automate** | Workflows | `workflows` (V2: the list is a table — status, workflow, trigger, size, last run — with the counts on the filter chips; a workflow has an **address** of its own, `#workflows/<name>`, which opens its canvas, and the table reads that address itself: `#workflows` is the table, `#workflows/<name>` is the canvas, `#workflows/_new` is the create flow. The panels **around** the canvas — the node form, the copilot, the run history, the create flow — are written once and rendered by both consoles: a listbox for a choice, a switch for a boolean, a real dialog for the copilot and the create flow, and the name rule's refusal **beside** the name field. The **graph** is written once too: the React Flow host, the node card (its type, its name and its one-line gist, wearing a tone rather than a hue), the palette and the editor around them) |
@@ -243,11 +243,11 @@ handlers are untouched and the CLI still drives all of them
 surface is a matter of adding the nav row and its route registrations back;
 `git log` carries the original implementations.
 
-Twenty-five destinations were folded away. Their ids stay in
+Twenty-four destinations were folded away. Their ids stay in
 `REMOVED_VIEW_IDS` so old bookmarks and the ⌘K palette still resolve to a
 tombstone rather than a dead hash:
 
-`board` · `messages` · `inbox` · `health` · `alerts` · `overview` ·
+`board` · `messages` · `inbox` · `health` · `overview` ·
 `insights` · `cache` · `tools` · `providers` · `budget` · `flow` ·
 `workboard` · `okr` · `wizards` · `seats` · `conductor` · `search` ·
 `taste` · `storage` · `persona` · `routing` · `catalog` · `toolbox` ·
@@ -358,7 +358,7 @@ Day 28 retired every one of those rows (Aliases collapsed, rows removed from
 `NAV_GROUPS`, ids stay in `REMOVED_VIEW_IDS` so legacy bookmarks still resolve
 through `VIEW_ALIASES` to the closest live surface — `#health → Runs`,
 `#search → Memory`, `#inbox → Channels`, `#wizards → Setup`, `#dashboard →
-Mission Control`, etc.). The `Observe › Overview` row was renamed to
+Mission Control`, etc.); `alerts` came back in 2026-12 as a page of its own. The `Observe › Overview` row was renamed to
 **Monitor** to match what its real tabs (Mission Control + Live Stream) have
 always been about; the `Taste` tab collapsed into Memory because the alias
 was a verbatim duplicate with no distinct surface, and reproducing that alias
@@ -380,13 +380,13 @@ The V2 console is **the** console. `?v2=1`, the legacy App path and the legacy
 `components/ui/` primitives are deleted (158 files: 99 production, 59 tests), and
 the V2 surfaces drawn by V2-3a..h are the only rendering. `src/App.tsx` dispatches
 every view straight to its V2 surface; `src/nav.tsx` is **data only** (no
-`render`, no lazy bindings) and still measures 8 sections, 28 rows and 37 views.
+`render`, no lazy bindings) and still measures 8 sections, 28 rows and 38 views.
 The IA law is unchanged — a section is a job, a row is a noun, a tab is a facet —
 and every address still resolves: the retired ids keep their `VIEW_ALIASES`, the
 detail routes (`#agent/<slug>`, `#incident/<id>`, `#runs/<correlation_id>`,
 `#workflows/<name>`) keep their hash prefixes, and `#voice` opens **Chat in voice
 mode** (`v2TalkMode` reads the hash; `v2RowsFor` folds the Voice row out of the
-sidebar, so the shell shows one row fewer over the same 37 view ids).
+sidebar, so the shell shows one row fewer over the same 38 view ids).
 
 Two primitives joined the V2 layer in this slice (`components/ui/v2/disclosure.tsx`
 and `components/ui/v2/input.tsx`), the feedback provider moved to

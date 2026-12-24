@@ -19,6 +19,7 @@ import type { RequestOf, ResponseOf } from "./types.generated";
 /** A parameterless read: one GET, one operation, no arguments. */
 export type ReadPath =
   | "/api/acp/agents"
+  | "/api/alerts"
   | "/api/approvals"
   | "/api/board/help"
   | "/api/budget"

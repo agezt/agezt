@@ -207,7 +207,7 @@ function ItemRow({
       {isOn && <span className="absolute inset-y-1 left-0 w-[3px] rounded-r-full bg-accent" />}
       <row.icon className="size-4 shrink-0" />
       <span className="truncate">{row.label}</span>
-      {row.id === "alerts" && unseenAlerts > 0 && (
+      {row.id === "overview" && unseenAlerts > 0 && (
         <span
           className="ml-auto inline-flex min-w-4 items-center justify-center rounded-full bg-status-bad px-1 text-xs font-semibold leading-4 text-ink-inverted"
           title={`${unseenAlerts} new alert${unseenAlerts === 1 ? "" : "s"} — the agent flagged something`}

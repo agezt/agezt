@@ -9597,6 +9597,98 @@
         }
       }
     },
+    "/api/alerts": {
+      "get": {
+        "operationId": "alerts",
+        "summary": "alerts — GET /api/alerts",
+        "tags": [
+          "alerts"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "events": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "actor": {
+                            "type": "string"
+                          },
+                          "causation_id": {
+                            "type": "string"
+                          },
+                          "correlation_id": {
+                            "type": "string"
+                          },
+                          "hash": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "payload": {},
+                          "prev_hash": {
+                            "type": "string"
+                          },
+                          "seq": {
+                            "type": "integer"
+                          },
+                          "subject": {
+                            "type": "string"
+                          },
+                          "tags": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": [
+                              "object",
+                              "null"
+                            ]
+                          },
+                          "ts_unix_ms": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "actor",
+                          "id",
+                          "kind",
+                          "prev_hash",
+                          "seq",
+                          "subject",
+                          "ts_unix_ms"
+                        ],
+                        "type": "object"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "more": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "events",
+                    "more"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/approvals": {
       "get": {
         "operationId": "approvals",

@@ -49,7 +49,7 @@ strip at the top of the page — the tabs are ordinary views with their own
 [CONSOLE-IA.md](CONSOLE-IA.md) for why it is shaped this way.
 
 - **Talk** — Jarvis (the presence surface), Chat, Voice.
-- **Observe** — Monitor (*Mission Control* · *Live Stream*), Timeline (*Timeline* —
+- **Observe** — Monitor (*Mission Control* · *Alerts* · *Live Stream*), Timeline (*Timeline* —
   new in the V2 console, `?v2=1`), Runs (*Runs* — a table in the V2 console, with
   every run's own page at `#runs/<correlation_id>`).
 - **Automate** — Workflows (a table in the V2 console, with the filter counts on the
@@ -93,7 +93,7 @@ strip at the top of the page — the tabs are ordinary views with their own
 Four legacy hashes are aliases for the surfaces that absorbed them: `#files` opens
 Artifacts & Files in its file-manager mode, `#config` opens Config Center (the
 effective-configuration fold), `#dashboard` opens Mission Control, and any of
-`#health / #alerts / #search / #storage / #wizards / #overview / #taste / #inbox`
+`#health / #search / #storage / #wizards / #overview / #taste / #inbox`
 open the closest live surface so legacy bookmarks don't land on a misleading
 page.
 

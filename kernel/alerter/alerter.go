@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/agezt/agezt/internal/strutil"
 	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/pulse"
 )
@@ -108,7 +109,7 @@ func Classify(ev *event.Event) (Alert, bool) {
 	switch ev.Kind {
 	case event.KindTaskFailed:
 		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "run failed",
-			Detail: firstStr(p, "reason", "error"), Source: "run"}, true
+			Detail: strutil.Ellipsis(firstStr(p, "error", "reason"), 300, "…"), Source: "run"}, true
 	case event.KindNetguardBlocked:
 		src := str(p, "tool")
 		if src == "" {
@@ -125,7 +126,16 @@ func Classify(ev *event.Event) (Alert, bool) {
 	case event.KindRateLimited:
 		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "provider rate-limited",
 			Detail: str(p, "provider"), Source: "provider"}, true
+	case event.KindProviderBreakerOpen:
+		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "provider keeps failing",
+			Detail: joinNonEmpty(" — ", str(p, "provider"), strutil.Ellipsis(str(p, "reason"), 300, "…")), Source: "provider"}, true
+	case event.KindChannelError:
+		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "channel problem",
+			Detail: joinNonEmpty(" — ", str(p, "channel"), strutil.Ellipsis(str(p, "error"), 300, "…")), Source: "channel"}, true
 	case event.KindHalt:
+		if stopping, _ := p["shutdown"].(bool); stopping { // how every orderly stop ends
+			return Alert{}, false
+		}
 		return Alert{Kind: ev.Kind, Level: LevelCritical, Title: "daemon halted",
 			Detail: str(p, "reason"), Source: "kernel"}, true
 	case event.KindApprovalRequested:

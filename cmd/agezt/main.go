@@ -1967,7 +1967,7 @@ func runDaemon(stdout, stderr io.Writer) int {
 	// Give any still-in-flight runs a moment to react to halt.
 	deadline := time.Now().Add(2 * time.Second)
 	for k != nil && !k.LifecycleService().IsHalted() && time.Now().Before(deadline) {
-		k.LifecycleService().Halt()
+		k.LifecycleService().HaltForShutdown()
 		time.Sleep(50 * time.Millisecond)
 	}
 	return 0
