@@ -57,6 +57,9 @@ type Journal struct {
 
 	// recovery is set when Open quarantined a corrupt suffix (see Recovery).
 	recovery *Recovery
+
+	// follows holds what Follow keeps, by the fold's name.
+	follows sync.Map
 }
 
 // Permissions for the journal directory and its segments (EXPOSE-001,
@@ -143,29 +146,29 @@ func (j *Journal) rangeLines(want func(line []byte) bool, fn func(*event.Event) 
 		return err
 	}
 	for _, s := range segs {
-		f, err := os.Open(s.path)
-		if err != nil {
-			return fmt.Errorf("journal: open %s: %w", s.path, err)
-		}
-		err = rangeCompleteLines(s.path, f, func(line []byte) error {
-			if want != nil && !want(line) {
-				return nil
-			}
-			ev, err := event.Decode(line)
-			if err != nil {
-				return fmt.Errorf("journal: decode in %s: %w", s.path, err)
-			}
-			if err := fn(ev); err != nil {
-				return err
-			}
-			return nil
-		})
-		f.Close()
-		if err != nil {
+		if err := segmentLines(s.path, want, fn); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func segmentLines(path string, want func(line []byte) bool, fn func(*event.Event) error) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("journal: open %s: %w", path, err)
+	}
+	defer f.Close() // also when fn panics
+	return rangeCompleteLines(path, f, func(line []byte) error {
+		if want != nil && !want(line) {
+			return nil
+		}
+		ev, err := event.Decode(line)
+		if err != nil {
+			return fmt.Errorf("journal: decode in %s: %w", path, err)
+		}
+		return fn(ev)
+	})
 }
 
 // Tail returns the last n events in seq order. It reads backwards and stops as

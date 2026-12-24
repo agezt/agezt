@@ -94,7 +94,7 @@ func RangeSince(r Ranger, sinceMS int64, fn func(*event.Event) error, kinds ...e
 // > 0 the scan ends soon after it has passed that time.
 func (j *Journal) RangeBack(text string, sinceMS int64, fn func(*event.Event) bool) error {
 	if text == "" {
-		return j.rangeBack([][]byte{nil}, sinceMS, fn)
+		return j.rangeBack([][]byte{nil}, before(sinceMS), fn)
 	}
 	return j.RangeBackAny([]string{text}, sinceMS, fn)
 }
@@ -108,16 +108,27 @@ func (j *Journal) RangeBackAny(texts []string, sinceMS int64, fn func(*event.Eve
 			return err
 		}
 	}
-	return j.rangeBack(needles, sinceMS, fn)
+	return j.rangeBack(needles, before(sinceMS), fn)
 }
 
-func (j *Journal) rangeBack(needles [][]byte, sinceMS int64, fn func(*event.Event) bool) error {
+// before tells rangeBack to end at a time; 0 has no end.
+func before(sinceMS int64) func(*event.Event) bool {
+	if sinceMS <= 0 {
+		return nil
+	}
+	return func(oldest *event.Event) bool { return oldest.TSUnixMS < sinceMS }
+}
+
+// rangeBack reads the lines that hold one of needles, newest first, until fn returns
+// false. Every block it asks past, with the oldest event so far, whether to end.
+
+func (j *Journal) rangeBack(needles [][]byte, past func(*event.Event) bool, fn func(*event.Event) bool) error {
 	segs, err := listSegments(j.dir)
 	if err != nil {
 		return err
 	}
 	for _, s := range slices.Backward(segs) {
-		more, err := segmentBack(s.path, needles, sinceMS, fn)
+		more, err := segmentBack(s.path, needles, past, fn)
 		if err != nil || !more {
 			return err
 		}
@@ -128,7 +139,7 @@ func (j *Journal) rangeBack(needles [][]byte, sinceMS int64, fn func(*event.Even
 // backBlock is how much of a segment is read at a time.
 var backBlock int64 = 1 << 20
 
-func segmentBack(path string, needles [][]byte, sinceMS int64, fn func(*event.Event) bool) (more bool, err error) {
+func segmentBack(path string, needles [][]byte, past func(*event.Event) bool, fn func(*event.Event) bool) (more bool, err error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return false, fmt.Errorf("journal: open %s: %w", path, err)
@@ -200,12 +211,12 @@ func segmentBack(path string, needles [][]byte, sinceMS int64, fn func(*event.Ev
 				}
 			}
 		}
-		if sinceMS > 0 && len(oldest) > 0 {
+		if past != nil && len(oldest) > 0 {
 			e, err := decode(oldest)
 			if err != nil {
 				return false, err
 			}
-			if e.TSUnixMS < sinceMS {
+			if past(e) {
 				return false, nil
 			}
 		}

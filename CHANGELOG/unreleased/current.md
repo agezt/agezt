@@ -4432,6 +4432,11 @@ This file holds the active `[Unreleased]` working set.
 - **An agent allowed only the memory tool no longer gets every tool** when writing to
   memory is turned off for it. `agt doctor --repair` lowers a guardian's trust, spending
   and tools, and leaves tighter settings alone.
+- **The agent, run and schedule lists stay quick on a large journal.** Each was added up
+  from the whole history every time it was shown. With a 313 MB journal the agent list
+  took 12 s, more than the console waits, so its pages stayed empty. The daemon now
+  keeps these and adds only what is new: 0.7 s for the agents, some milliseconds for
+  runs and schedules, and 4 s for the first time after a start.
 - **Statistics of a recent window are quick on a large journal**: `agt provider stats`,
   `approvals stats`, `webhook stats`, `warden stats` and `ratelimit stats` with
   `--since` read only that window.

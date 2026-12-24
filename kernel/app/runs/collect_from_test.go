@@ -49,6 +49,29 @@ func TestCollectFromSkipsOnlyWhatCollectIgnores(t *testing.T) {
 	}
 }
 
+// The rows kept with a journal follow it, and a caller may change what it got.
+func TestCollectFromFollowsTheJournal(t *testing.T) {
+	j, err := journal.Open(t.TempDir(), journal.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	for i := range 30 {
+		kind := []event.Kind{event.KindTaskReceived, event.KindBudgetConsumed, event.KindToolInvoked, event.KindTaskCompleted}[i/3%4]
+		if _, err := j.Append(event.Spec{Subject: "s", Actor: "a", Kind: kind, CorrelationID: []string{"x", "y", "z"}[i%3], Payload: map[string]any{"cost_microcents": 1, "tool": "t"}}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := CollectFrom(j)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want, _ := Collect(j.Range); !reflect.DeepEqual(got, want) {
+			t.Fatalf("after %d events: %+v, want %+v", i+1, got, want)
+		}
+		clear(got)
+	}
+}
+
 // One run's row must be the row it has among all runs, its parent included.
 func TestCollectOneIsTheSameRow(t *testing.T) {
 	j, err := journal.Open(t.TempDir(), journal.Options{})

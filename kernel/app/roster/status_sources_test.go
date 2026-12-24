@@ -7,19 +7,22 @@ import (
 	"testing"
 
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 	core "github.com/agezt/agezt/kernel/modules/agents/roster"
 )
 
 // journalOf returns a journal port over a fixed event list.
-func journalOf(events ...*event.Event) func(func(*event.Event) error) error {
-	return func(visit func(*event.Event) error) error {
-		for _, e := range events {
-			if err := visit(e); err != nil {
-				return err
-			}
+func journalOf(events ...*event.Event) journal.Ranger { return eventList(events) }
+
+type eventList []*event.Event
+
+func (l eventList) Range(visit func(*event.Event) error) error {
+	for _, e := range l {
+		if err := visit(e); err != nil {
+			return err
 		}
-		return nil
 	}
+	return nil
 }
 
 // ev builds one event for the collection.
