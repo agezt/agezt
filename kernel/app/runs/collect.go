@@ -4,6 +4,7 @@ package runs
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 
@@ -19,11 +20,16 @@ var collected = []event.Kind{
 	event.KindLLMRequest, event.KindToolInvoked, event.KindToolResult,
 }
 
-// CollectFrom is Collect without decoding the events it has no use for.
+// allRuns is one row per run, kept up to date with the journal.
+var allRuns = journal.Fold[map[string]Run]{
+	Name: "runs", Kinds: collected, New: func() map[string]Run { return map[string]Run{} }, Add: addToRuns,
+}
+
+// CollectFrom is Collect without reading the history again each time.
 func CollectFrom(r journal.Ranger) (map[string]Run, error) {
-	return Collect(func(fn func(*event.Event) error) error {
-		return journal.RangeKinds(r, fn, collected...)
-	})
+	var out map[string]Run
+	err := journal.Follow(r, allRuns, "", func(runs map[string]Run) { out = maps.Clone(runs) })
+	return out, err
 }
 
 // CollectOne is the row Collect gives one run, read without the rest of the
@@ -56,131 +62,131 @@ func CollectOne(j *journal.Journal, corr string) (Run, bool, error) {
 // events interleave with others under concurrency).
 func Collect(journal func(func(*event.Event) error) error) (map[string]Run, error) {
 	runs := map[string]Run{}
-	err := journal(func(e *event.Event) error {
-		switch e.Kind {
-		case event.KindTaskReceived:
-			entry := runs[e.CorrelationID]
-			entry.CorrelationID = e.CorrelationID
-			entry.StartedUnixMS = e.TSUnixMS
-			entry.StartedSeq = e.Seq
-			if entry.Phase == "" {
-				entry.Phase = "starting"
-			}
-			// The intent rides on the task.received payload.
-			if intent := extractIntent(e.Payload); intent != "" {
-				entry.Intent = intent
-			}
-			// The agent slug rides on it too, when the run was started as a
-			// named roster agent.
-			if agent := extractAgent(e.Payload); agent != "" {
-				entry.Agent = agent
-			}
-			runs[e.CorrelationID] = entry
-		case event.KindTaskCompleted:
-			entry := runs[e.CorrelationID]
-			entry.CorrelationID = e.CorrelationID
-			entry.CompletedUnixMS = e.TSUnixMS
-			entry.Completed = true
-			if iters := extractIters(e.Payload); iters > 0 {
-				entry.Iters = iters
-			}
-			if prev := extractAnswerPreview(e.Payload); prev != "" {
-				entry.AnswerPreview = prev
-			}
-			runs[e.CorrelationID] = entry
-		case event.KindTaskFailed:
-			entry := runs[e.CorrelationID]
-			entry.CorrelationID = e.CorrelationID
-			entry.Failed = true
-			entry.FailedUnixMS = e.TSUnixMS
-			entry.FailReason = extractReason(e.Payload)
-			runs[e.CorrelationID] = entry
-		case event.KindTaskAbandoned:
-			entry := runs[e.CorrelationID]
-			entry.CorrelationID = e.CorrelationID
-			entry.Abandoned = true
-			runs[e.CorrelationID] = entry
-		case event.KindSubAgentSpawned:
-			// The spawn event lives under the PARENT correlation; its payload
-			// names the CHILD. The parent link goes on the child's row (created
-			// if the spawn is seen before the child's task.received), so a
-			// sub-agent run knows its lead.
-			child, parent := extractSpawnLink(e.Payload)
-			if child != "" && parent != "" {
-				entry := runs[child]
-				entry.CorrelationID = child
-				entry.ParentCorrelation = parent
-				runs[child] = entry
-			}
-		case event.KindBudgetConsumed:
-			// Attribute spend to its run. The governor stamps each
-			// budget.consumed with the spending run's correlation; fold its
-			// cost into the EXISTING row only — a budget event for an unknown
-			// correlation (an out-of-run governor call) must not conjure a
-			// phantom run that would then count as "running" in the stats.
-			// task.received always precedes a run's spend, so the row exists by
-			// the time we see its budget events.
-			if e.CorrelationID == "" {
-				return nil
-			}
-			entry, ok := runs[e.CorrelationID]
-			if !ok {
-				return nil
-			}
-			entry.SpentMicrocents += extractCostMicrocents(e.Payload)
-			// The model is first-wins: the model the run was initially routed
-			// to. A later fallback to another model does not overwrite it.
-			if entry.Model == "" {
-				if m := extractModel(e.Payload); m != "" {
-					entry.Model = m
-				}
-			}
-			runs[e.CorrelationID] = entry
-		// Activity phase (last-wins forward, so the final value is the run's
-		// CURRENT phase). Guarded on an existing row — a lifecycle event for
-		// an unknown correlation must not conjure a phantom run, exactly as
-		// budget.consumed above. Only surfaced for still-running runs.
-		case event.KindLLMRequest:
-			entry, ok := runs[e.CorrelationID]
-			if !ok {
-				return nil
-			}
-			entry.Phase = "thinking"
-			runs[e.CorrelationID] = entry
-		case event.KindToolInvoked:
-			entry, ok := runs[e.CorrelationID]
-			if !ok {
-				return nil
-			}
-			entry.Phase = "using tool"
-			if t := extractTool(e.Payload); t != "" {
-				entry.Tool = t
-			}
-			runs[e.CorrelationID] = entry
-		case event.KindToolResult:
-			entry, ok := runs[e.CorrelationID]
-			if !ok {
-				return nil
-			}
-			entry.Phase = "observing tool"
-			if t := extractTool(e.Payload); t != "" {
-				entry.Tool = t
-			}
-			runs[e.CorrelationID] = entry
-		case event.KindTaskContinued:
-			entry, ok := runs[e.CorrelationID]
-			if !ok {
-				return nil
-			}
-			entry.Phase = "continuing"
-			runs[e.CorrelationID] = entry
-		}
-		return nil
-	})
-	if err != nil {
+	if err := journal(func(e *event.Event) error { addToRuns(runs, e); return nil }); err != nil {
 		return nil, err
 	}
 	return runs, nil
+}
+
+func addToRuns(runs map[string]Run, e *event.Event) {
+	switch e.Kind {
+	case event.KindTaskReceived:
+		entry := runs[e.CorrelationID]
+		entry.CorrelationID = e.CorrelationID
+		entry.StartedUnixMS = e.TSUnixMS
+		entry.StartedSeq = e.Seq
+		if entry.Phase == "" {
+			entry.Phase = "starting"
+		}
+		// The intent rides on the task.received payload.
+		if intent := extractIntent(e.Payload); intent != "" {
+			entry.Intent = intent
+		}
+		// The agent slug rides on it too, when the run was started as a
+		// named roster agent.
+		if agent := extractAgent(e.Payload); agent != "" {
+			entry.Agent = agent
+		}
+		runs[e.CorrelationID] = entry
+	case event.KindTaskCompleted:
+		entry := runs[e.CorrelationID]
+		entry.CorrelationID = e.CorrelationID
+		entry.CompletedUnixMS = e.TSUnixMS
+		entry.Completed = true
+		if iters := extractIters(e.Payload); iters > 0 {
+			entry.Iters = iters
+		}
+		if prev := extractAnswerPreview(e.Payload); prev != "" {
+			entry.AnswerPreview = prev
+		}
+		runs[e.CorrelationID] = entry
+	case event.KindTaskFailed:
+		entry := runs[e.CorrelationID]
+		entry.CorrelationID = e.CorrelationID
+		entry.Failed = true
+		entry.FailedUnixMS = e.TSUnixMS
+		entry.FailReason = extractReason(e.Payload)
+		runs[e.CorrelationID] = entry
+	case event.KindTaskAbandoned:
+		entry := runs[e.CorrelationID]
+		entry.CorrelationID = e.CorrelationID
+		entry.Abandoned = true
+		runs[e.CorrelationID] = entry
+	case event.KindSubAgentSpawned:
+		// The spawn event lives under the PARENT correlation; its payload
+		// names the CHILD. The parent link goes on the child's row (created
+		// if the spawn is seen before the child's task.received), so a
+		// sub-agent run knows its lead.
+		child, parent := extractSpawnLink(e.Payload)
+		if child != "" && parent != "" {
+			entry := runs[child]
+			entry.CorrelationID = child
+			entry.ParentCorrelation = parent
+			runs[child] = entry
+		}
+	case event.KindBudgetConsumed:
+		// Attribute spend to its run. The governor stamps each
+		// budget.consumed with the spending run's correlation; fold its
+		// cost into the EXISTING row only — a budget event for an unknown
+		// correlation (an out-of-run governor call) must not conjure a
+		// phantom run that would then count as "running" in the stats.
+		// task.received always precedes a run's spend, so the row exists by
+		// the time we see its budget events.
+		if e.CorrelationID == "" {
+			return
+		}
+		entry, ok := runs[e.CorrelationID]
+		if !ok {
+			return
+		}
+		entry.SpentMicrocents += extractCostMicrocents(e.Payload)
+		// The model is first-wins: the model the run was initially routed
+		// to. A later fallback to another model does not overwrite it.
+		if entry.Model == "" {
+			if m := extractModel(e.Payload); m != "" {
+				entry.Model = m
+			}
+		}
+		runs[e.CorrelationID] = entry
+	// Activity phase (last-wins forward, so the final value is the run's
+	// CURRENT phase). Guarded on an existing row — a lifecycle event for
+	// an unknown correlation must not conjure a phantom run, exactly as
+	// budget.consumed above. Only surfaced for still-running runs.
+	case event.KindLLMRequest:
+		entry, ok := runs[e.CorrelationID]
+		if !ok {
+			return
+		}
+		entry.Phase = "thinking"
+		runs[e.CorrelationID] = entry
+	case event.KindToolInvoked:
+		entry, ok := runs[e.CorrelationID]
+		if !ok {
+			return
+		}
+		entry.Phase = "using tool"
+		if t := extractTool(e.Payload); t != "" {
+			entry.Tool = t
+		}
+		runs[e.CorrelationID] = entry
+	case event.KindToolResult:
+		entry, ok := runs[e.CorrelationID]
+		if !ok {
+			return
+		}
+		entry.Phase = "observing tool"
+		if t := extractTool(e.Payload); t != "" {
+			entry.Tool = t
+		}
+		runs[e.CorrelationID] = entry
+	case event.KindTaskContinued:
+		entry, ok := runs[e.CorrelationID]
+		if !ok {
+			return
+		}
+		entry.Phase = "continuing"
+		runs[e.CorrelationID] = entry
+	}
 }
 
 // RunRows converts the folded runs into the roster status' run rows. The

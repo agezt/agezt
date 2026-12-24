@@ -4,6 +4,8 @@ package roster
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/agezt/agezt/kernel/contract/boardapi"
 	"github.com/agezt/agezt/kernel/contract/standingapi"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 	agentsapi "github.com/agezt/agezt/kernel/modules/agents/api"
 )
 
@@ -50,9 +53,8 @@ func (r RunRow) Status() string {
 
 // StatusSources are the host's data sources for the roster status.
 type StatusSources struct {
-	// Journal walks the durable journal once. The collection dispatches every
-	// event into every accumulator in that single walk.
-	Journal func(func(*event.Event) error) error
+	// Journal is the durable journal.
+	Journal journal.Ranger
 	// Runs returns the folded run rows.
 	Runs func() ([]RunRow, error)
 	// Schedules lists the cadence entries that can wake an agent.
@@ -68,98 +70,365 @@ type StatusSources struct {
 	RepairCooldown func() time.Duration
 }
 
-// statusAccums holds the per-agent state that the journal-derivable helpers
-// accumulate. Collecting every accumulator in a SINGLE journal walk turns what
-// used to be O(journalSize) per helper (and 11x that across all helpers) into
-// one O(journalSize) walk. Large, busy journals were reliably tripping the
-// control-plane connection's read deadline under the previous 11-Range design
-// (each Range does a callback-driven O(n) walk over every durable event, with
-// JSON-unmarshal + map lookups per event). The single-pass dispatch below is
-// behavior-preserving: each accumulator's key-set and "latest wins" semantics
-// match the original per-helper implementations.
-//
-// Trade-offs: liveStatuses requires a precomputed run map; for the roster path
-// we keep the small lookup inside the same walk by threading runAgent through
-// the closure. Repair summaries and wake/escalation views use external
-// stores, so they remain separate helpers and don't participate in this
-// single pass.
-type statusAccums struct {
-	liveStatuses     map[string]LiveStatus
+// statusHistory is what the roster status takes from the whole journal: per agent the
+// latest or the count of something. It is kept and added to, see journal.Follow, so
+// that a list that is asked for all the time does not read the history all the time.
+type statusHistory struct {
+	known    map[string]bool // the agents looked at
+	cooldown time.Duration
+
 	lastActivities   map[string]LastActivity
 	autonomyRunbooks map[string]map[string]any
 	mailboxWakes     map[string]map[string]any
 	policyDenials    map[string]PolicyDenials
-	routingCounts    map[string]RoutingPressure
 	retryCounts      map[string]RetryPressure
 	// The doctor's own repair events: the latest per agent, and the latest
 	// per fingerprint (an in-flight repair is one fingerprint's row).
 	repairRows          map[string]RepairRow
 	repairByFingerprint map[string]map[string]RepairRow
-	routingCut          int64
+	// fallbacks are the model-chain fallbacks since the last cut.
+	fallbacks []chainFallback
+	// runAgent is the agent of each run: agent.retry and policy.decision do not
+	// always carry one.
+	runAgent map[string]string
+}
+
+type chainFallback struct {
+	ts                             int64
+	failed, next, reason, taskType string
+}
+
+// historyKinds are the events that statusHistory.add looks at.
+var historyKinds = []event.Kind{
+	event.KindInfo, event.KindTaskReceived, event.KindScheduleFired, event.KindStandingFired,
+	event.KindSubAgentSpawned, event.KindPolicyDecision, event.KindProviderFallback, event.KindAgentRetry,
+	event.KindMemoryWritten, event.KindBoardPosted, event.KindRosterUpdated,
 }
 
 // CollectJournalStatus fills the snapshot's journal-derived fields: the live
 // run statuses, the last activity per agent, the last autonomy runbook, the
 // mailbox wakes, the policy denials, the routing/retry pressure and the
 // repair summaries.
-//
-// The journal is walked ONCE, dispatching every event into every relevant
-// per-agent accumulator. Callers reading the snapshot later see the same
-// final maps the previous 11-Range implementation produced; only the number of
-// journal walks is reduced (11 -> 1), and the doctor's repair events now
-// share that walk instead of taking one of their own.
 func CollectJournalStatus(src StatusSources, profiles []agentapi.Profile, routingCut int64, snap *StatusSnapshot) {
-	acc := fillStatusAccums(src, profiles, routingCut)
-	snap.Live = acc.liveStatuses
-	snap.LastActivities = acc.lastActivities
-	snap.Runbooks = acc.autonomyRunbooks
-	snap.MailboxWakes = acc.mailboxWakes
-	snap.PolicyDenials = acc.policyDenials
-	snap.RoutingCounts = acc.routingCounts
-	snap.RetryCounts = acc.retryCounts
-	snap.Repairs = repairSummaries(acc)
-}
-
-// fillStatusAccums walks the journal ONCE, dispatching every event into every
-// relevant per-agent accumulator.
-func fillStatusAccums(src StatusSources, profiles []agentapi.Profile, routingCut int64) statusAccums {
-	var acc statusAccums
-	acc.routingCut = routingCut
-	acc.liveStatuses = make(map[string]LiveStatus)
-	acc.lastActivities = make(map[string]LastActivity, len(profiles))
-	acc.autonomyRunbooks = map[string]map[string]any{}
-	acc.mailboxWakes = map[string]map[string]any{}
-	acc.policyDenials = make(map[string]PolicyDenials, len(profiles))
-	acc.routingCounts = make(map[string]RoutingPressure, len(profiles))
-	acc.retryCounts = make(map[string]RetryPressure, len(profiles))
-	acc.repairRows = map[string]RepairRow{}
-	acc.repairByFingerprint = map[string]map[string]RepairRow{}
-	cooldown := repairCooldown(src)
-
 	known := make(map[string]bool, len(profiles))
 	for _, p := range profiles {
 		known[p.Slug] = true
 	}
+	snap.Live = liveStatuses(src, known)
+	snap.RoutingCounts = map[string]RoutingPressure{}
+	if src.Journal == nil {
+		return
+	}
+	cooldown := repairCooldown(src)
+	fold := journal.Fold[*statusHistory]{
+		Name: "roster.status", Kinds: historyKinds, Add: (*statusHistory).add,
+		New: func() *statusHistory {
+			return &statusHistory{
+				known: known, cooldown: cooldown,
+				lastActivities: map[string]LastActivity{}, autonomyRunbooks: map[string]map[string]any{},
+				mailboxWakes: map[string]map[string]any{}, policyDenials: map[string]PolicyDenials{},
+				retryCounts: map[string]RetryPressure{}, repairRows: map[string]RepairRow{},
+				repairByFingerprint: map[string]map[string]RepairRow{}, runAgent: map[string]string{},
+			}
+		},
+	}
+	// Another set of agents, or another cooldown, needs the history again.
+	version := cooldown.String() + " " + strings.Join(slices.Sorted(maps.Keys(known)), " ")
+	_ = journal.Follow(src.Journal, fold, version, func(h *statusHistory) {
+		snap.LastActivities = maps.Clone(h.lastActivities)
+		snap.Runbooks = cloneEach(h.autonomyRunbooks)
+		snap.MailboxWakes = cloneEach(h.mailboxWakes)
+		snap.PolicyDenials = maps.Clone(h.policyDenials)
+		snap.RetryCounts = maps.Clone(h.retryCounts)
+		snap.Repairs = repairSummaries(h)
+		h.fallbacks = slices.DeleteFunc(h.fallbacks, func(f chainFallback) bool { return f.ts < routingCut })
+		snap.RoutingCounts = routingPressure(h.fallbacks, profiles)
+	})
+}
 
-	// Latest per-correlation -> slug for agent.retry attribution (since
-	// agent.retry payloads don't always carry an agent slug).
-	runAgent := map[string]string{}
+func cloneEach(m map[string]map[string]any) map[string]map[string]any {
+	out := make(map[string]map[string]any, len(m))
+	for k, v := range m {
+		out[k] = maps.Clone(v)
+	}
+	return out
+}
 
-	// LiveStatus: only consider currently-running rows so the runAgent map
-	// stays small and the correlation lookup is fast.
+// routingPressure counts the model-chain fallbacks of each agent.
+func routingPressure(fallbacks []chainFallback, profiles []agentapi.Profile) map[string]RoutingPressure {
+	out := map[string]RoutingPressure{}
+	for _, f := range fallbacks {
+		for _, p := range profiles {
+			if !routingMatchesProfile(p, f.taskType, f.failed, f.next) {
+				continue
+			}
+			row := out[p.Slug]
+			row.Count++
+			if f.ts >= row.LastTSMS {
+				row.LastReason, row.LastFailed, row.LastNext, row.LastTSMS = f.reason, f.failed, f.next, f.ts
+			}
+			out[p.Slug] = row
+		}
+	}
+	return out
+}
+
+// add folds one event into every part it belongs to.
+func (h *statusHistory) add(e *event.Event) {
+	// repairRows — the doctor's own repair events, the latest per agent
+	// and the latest per fingerprint.
+	if e.Subject == "doctor.auto_repair" && e.Kind == event.KindInfo {
+		var pl map[string]any
+		if json.Unmarshal(e.Payload, &pl) == nil {
+			if slug := plString(pl, "agent"); strings.TrimSpace(slug) != "" {
+				row := repairRow(e, pl, h.cooldown)
+				if cur, ok := h.repairRows[slug]; !ok || row.Seq > cur.Seq {
+					h.repairRows[slug] = row
+				}
+				if row.Fingerprint != "" {
+					if h.repairByFingerprint[slug] == nil {
+						h.repairByFingerprint[slug] = map[string]RepairRow{}
+					}
+					if cur, ok := h.repairByFingerprint[slug][row.Fingerprint]; !ok || row.Seq > cur.Seq {
+						h.repairByFingerprint[slug][row.Fingerprint] = row
+					}
+				}
+			}
+		}
+	}
+
+	// lastActivities: mirror the activity summary contract. An event is about the
+	// agents its payload names.
+	{
+		var pl map[string]any
+		_ = json.Unmarshal(e.Payload, &pl)
+		for _, slug := range namedAgents(pl) {
+			if !h.known[slug] {
+				continue
+			}
+			summary, ok := ActivitySummary(e, pl, slug, nil)
+			if ok && e.TSUnixMS >= h.lastActivities[slug].TSUnixMS {
+				h.lastActivities[slug] = LastActivity{
+					TSUnixMS: e.TSUnixMS, Kind: string(e.Kind), CorrelationID: e.CorrelationID, Summary: summary,
+				}
+			}
+		}
+	}
+
+	// autonomyRunbooks — the wake the agent last received.
+	if (e.Subject == "agent.wake" && e.Kind == event.KindInfo) || e.Kind == event.KindScheduleFired || e.Kind == event.KindStandingFired || e.Kind == event.KindSubAgentSpawned || (e.Subject == "doctor.auto_repair" && e.Kind == event.KindInfo) {
+		var pl map[string]any
+		if json.Unmarshal(e.Payload, &pl) == nil {
+			isDoctorWake := e.Subject == "doctor.auto_repair" && e.Kind == event.KindInfo
+			slug := plString(pl, "agent")
+			if isDoctorWake {
+				slug = plString(pl, "target_agent")
+			}
+			if h.known[slug] {
+				if raw, ok := pl["autonomy_runbook"].(map[string]any); ok && len(raw) > 0 {
+					cp := map[string]any{}
+					for k, v := range raw {
+						cp[k] = v
+					}
+					phase := plString(pl, "phase")
+					switch {
+					case phase == "" && e.Kind == event.KindScheduleFired:
+						phase = "schedule_fired"
+					case phase == "" && e.Kind == event.KindStandingFired:
+						phase = "standing_fired"
+					case phase == "" && e.Kind == event.KindSubAgentSpawned:
+						phase = "delegated_wake"
+					}
+					cp["phase"] = phase
+					switch {
+					case e.Kind == event.KindScheduleFired:
+						cp["source"] = "schedule"
+						cp["schedule_id"] = plString(pl, "schedule_id")
+					case e.Kind == event.KindStandingFired:
+						cp["source"] = "standing"
+						cp["standing_id"] = firstNonEmpty(plString(pl, "standing_id"), plString(pl, "id"))
+						if name := firstNonEmpty(plString(pl, "standing_name"), plString(pl, "name")); name != "" {
+							cp["standing_name"] = name
+						}
+						subj := plString(pl, "trigger_subject")
+						if subj != "" {
+							cp["trigger_subject"] = subj
+						}
+						if IsMailboxWakeSubject(subj) {
+							cp["wake_via"] = "mailbox"
+							if tp, _ := pl["trigger_payload"].(map[string]any); tp != nil {
+								if id := plString(tp, "id"); id != "" {
+									cp["mailbox_message_id"] = id
+								}
+								if from := plString(tp, "from"); from != "" {
+									cp["mailbox_from"] = from
+								}
+								if to := plString(tp, "to"); to != "" {
+									cp["mailbox_to"] = to
+								}
+								if rt := plString(tp, "reply_to"); rt != "" {
+									cp["mailbox_reply_to"] = rt
+								}
+								if help, ok := tp["help"].(bool); ok && help {
+									cp["mailbox_help"] = true
+								}
+							}
+						}
+					case e.Kind == event.KindSubAgentSpawned:
+						cp["source"] = "delegated"
+						if by := plString(pl, "delegated_by"); by != "" {
+							cp["delegated_by"] = by
+						}
+						if pc := firstNonEmpty(plString(pl, "parent_correlation_id"), plString(pl, "parent")); pc != "" {
+							cp["parent_correlation_id"] = pc
+						}
+					case isDoctorWake:
+						cp["source"] = "doctor"
+						if forAgent := plString(pl, "agent"); forAgent != "" {
+							cp["doctor_for"] = forAgent
+						}
+						if mode := plString(pl, "mode"); mode != "" {
+							cp["doctor_mode"] = mode
+						}
+						if inc := plString(pl, "incident_id"); inc != "" {
+							cp["incident_id"] = inc
+						}
+						if by := plString(pl, "delegated_by"); by != "" {
+							cp["delegated_by"] = by
+						}
+					}
+					corrID := e.CorrelationID
+					if e.Kind == event.KindSubAgentSpawned {
+						if child := plString(pl, "child_correlation"); child != "" {
+							corrID = child
+						}
+					}
+					cp["correlation_id"] = corrID
+					cp["ts_unix_ms"] = e.TSUnixMS
+					h.autonomyRunbooks[slug] = cp
+				}
+			}
+		}
+	}
+
+	// mailboxWakes — the messages the agent was woken for.
+	if e.Kind == event.KindStandingFired {
+		var pl map[string]any
+		if json.Unmarshal(e.Payload, &pl) == nil {
+			slug := plString(pl, "agent")
+			if h.known[slug] && IsMailboxWakeSubject(plString(pl, "trigger_subject")) {
+				if tp, _ := pl["trigger_payload"].(map[string]any); tp != nil {
+					msgID := plString(tp, "id")
+					if msgID != "" {
+						byMsg := h.mailboxWakes[slug]
+						if byMsg == nil {
+							byMsg = map[string]any{}
+							h.mailboxWakes[slug] = byMsg
+						}
+						byMsg[msgID] = map[string]any{
+							"correlation_id":  e.CorrelationID,
+							"ts_unix_ms":      e.TSUnixMS,
+							"trigger_subject": plString(pl, "trigger_subject"),
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// policyDenials — the tool calls the policy refused. task.received
+	// also feeds the retry runAgent below.
+	if e.Kind == event.KindTaskReceived {
+		var pl map[string]any
+		if json.Unmarshal(e.Payload, &pl) == nil {
+			if slug := plString(pl, "agent"); slug != "" && h.known[slug] && e.CorrelationID != "" {
+				h.runAgent[e.CorrelationID] = slug
+			}
+		}
+	} else if e.Kind == event.KindPolicyDecision {
+		var pl map[string]any
+		if json.Unmarshal(e.Payload, &pl) == nil {
+			if allow, ok := pl["allow"].(bool); !ok || allow {
+				// pass
+			} else if slug := h.runAgent[e.CorrelationID]; slug != "" {
+				d := h.policyDenials[slug]
+				d.Count++
+				d.LastTool = plString(pl, "tool")
+				d.LastReason = plString(pl, "reason")
+				d.LastCapability = plString(pl, "capability")
+				d.LastHard, _ = pl["hard_denied"].(bool)
+				d.LastTSMS = e.TSUnixMS
+				h.policyDenials[slug] = d
+			}
+		}
+	}
+
+	// The model's chain fallbacks.
+	if e.Kind == event.KindProviderFallback {
+		var pl struct {
+			FailedModel string `json:"failed_model"`
+			NextModel   string `json:"next_model"`
+			Reason      string `json:"reason"`
+			Scope       string `json:"scope"`
+			TaskType    string `json:"task_type"`
+		}
+		if json.Unmarshal(e.Payload, &pl) == nil && strings.TrimSpace(pl.Scope) == "model-chain" {
+			h.fallbacks = append(h.fallbacks, chainFallback{
+				ts: e.TSUnixMS, failed: strings.TrimSpace(pl.FailedModel), next: strings.TrimSpace(pl.NextModel),
+				reason: strings.TrimSpace(pl.Reason), taskType: pl.TaskType,
+			})
+		}
+	}
+
+	// retryCounts — the agent's own retries. task.received is handled
+	// above; this branch only fires on agent.retry.
+	if e.Kind == event.KindAgentRetry {
+		var pl map[string]any
+		_ = json.Unmarshal(e.Payload, &pl)
+		slug := plString(pl, "agent")
+		if slug == "" {
+			slug = h.runAgent[e.CorrelationID]
+		}
+		if h.known[slug] {
+			row := h.retryCounts[slug]
+			row.Count++
+			if e.TSUnixMS >= row.LastTSMS {
+				row.LastReason = firstNonEmpty(plString(pl, "reason"), plString(pl, "error"))
+				row.LastTSMS = e.TSUnixMS
+				row.NextAttempt = plInt(pl, "next_attempt")
+				row.MaxAttempts = plInt(pl, "max_attempts")
+			}
+			h.retryCounts[slug] = row
+		}
+	}
+}
+
+// namedAgents are the agents that ActivitySummary can find an event to be about.
+func namedAgents(pl map[string]any) []string {
+	var out []string
+	for _, key := range []string{"agent", "target_agent", "actor", "from", "slug"} {
+		if slug := plString(pl, key); slug != "" && !slices.Contains(out, slug) {
+			out = append(out, slug)
+		}
+	}
+	return out
+}
+
+// liveStatuses reads what the running runs are doing: the latest run of each agent, and
+// its own events.
+func liveStatuses(src StatusSources, known map[string]bool) map[string]LiveStatus {
+	out := map[string]LiveStatus{}
 	var rows []RunRow
 	if src.Runs != nil {
 		if folded, err := src.Runs(); err == nil {
 			rows = folded
 		}
 	}
-	runAgent4Live := map[string]string{}
 	for _, r := range rows {
 		if r.Status() != "running" || strings.TrimSpace(r.Agent) == "" || !known[r.Agent] {
 			continue
 		}
-		runAgent4Live[r.CorrelationID] = r.Agent
-		row := acc.liveStatuses[r.Agent]
+		row := out[r.Agent]
 		row.ActiveRuns++
 		if row.ActiveStartedMS == 0 || r.StartedUnixMS > row.ActiveStartedMS {
 			row.ActiveCorrelationID = r.CorrelationID
@@ -172,291 +441,33 @@ func fillStatusAccums(src StatusSources, profiles []agentapi.Profile, routingCut
 			row.ActiveLastEventKind = string(event.KindTaskReceived)
 			row.ActiveParentCorrelation = r.ParentCorrelation
 		}
-		acc.liveStatuses[r.Agent] = row
+		out[r.Agent] = row
 	}
-	// If no runs are active the liveStatus inner Range is a no-op anyway, but
-	// skipping it entirely saves the entire walk on the common idle-roster
-	// case (matters most when most of the agent list is idle).
-	hasActiveRuns := len(runAgent4Live) > 0
-
 	if src.Journal == nil {
-		return acc
+		return out
 	}
-	_ = src.Journal(func(e *event.Event) error {
-		// repairRows — the doctor's own repair events, the latest per agent
-		// and the latest per fingerprint.
-		if e.Subject == "doctor.auto_repair" && e.Kind == event.KindInfo {
-			var pl map[string]any
-			if json.Unmarshal(e.Payload, &pl) == nil {
-				if slug := plString(pl, "agent"); strings.TrimSpace(slug) != "" {
-					row := repairRow(e, pl, cooldown)
-					if cur, ok := acc.repairRows[slug]; !ok || row.Seq > cur.Seq {
-						acc.repairRows[slug] = row
-					}
-					if row.Fingerprint != "" {
-						if acc.repairByFingerprint[slug] == nil {
-							acc.repairByFingerprint[slug] = map[string]RepairRow{}
-						}
-						if cur, ok := acc.repairByFingerprint[slug][row.Fingerprint]; !ok || row.Seq > cur.Seq {
-							acc.repairByFingerprint[slug][row.Fingerprint] = row
-						}
-					}
-				}
-			}
+	for slug, row := range out {
+		events, err := journal.RunEvents(src.Journal, row.ActiveCorrelationID)
+		if err != nil {
+			continue
 		}
-
-		// lastActivities: full pass, mirror the activity summary contract.
-		{
+		for _, e := range events {
 			var pl map[string]any
 			_ = json.Unmarshal(e.Payload, &pl)
-			for slug := range known {
-				summary, ok := ActivitySummary(e, pl, slug, nil)
-				if !ok {
-					continue
-				}
-				cur := acc.lastActivities[slug]
-				if e.TSUnixMS >= cur.TSUnixMS {
-					acc.lastActivities[slug] = LastActivity{
-						TSUnixMS:      e.TSUnixMS,
-						Kind:          string(e.Kind),
-						CorrelationID: e.CorrelationID,
-						Summary:       summary,
-					}
-				}
+			row = applyActiveWakeContext(row, e.Kind, pl)
+			if e.TSUnixMS < row.ActiveLastEventMS {
+				continue
 			}
+			phase, detail, tool, iter := liveEventSummary(e.Kind, pl)
+			if phase == "" {
+				continue
+			}
+			row.ActivePhase, row.ActiveDetail, row.ActiveTool, row.ActiveIter = phase, detail, tool, iter
+			row.ActiveLastEventMS, row.ActiveLastEventKind = e.TSUnixMS, string(e.Kind)
 		}
-
-		// autonomyRunbooks — the wake the agent last received.
-		if (e.Subject == "agent.wake" && e.Kind == event.KindInfo) || e.Kind == event.KindScheduleFired || e.Kind == event.KindStandingFired || e.Kind == event.KindSubAgentSpawned || (e.Subject == "doctor.auto_repair" && e.Kind == event.KindInfo) {
-			var pl map[string]any
-			if json.Unmarshal(e.Payload, &pl) == nil {
-				isDoctorWake := e.Subject == "doctor.auto_repair" && e.Kind == event.KindInfo
-				slug := plString(pl, "agent")
-				if isDoctorWake {
-					slug = plString(pl, "target_agent")
-				}
-				if known[slug] {
-					if raw, ok := pl["autonomy_runbook"].(map[string]any); ok && len(raw) > 0 {
-						cp := map[string]any{}
-						for k, v := range raw {
-							cp[k] = v
-						}
-						phase := plString(pl, "phase")
-						switch {
-						case phase == "" && e.Kind == event.KindScheduleFired:
-							phase = "schedule_fired"
-						case phase == "" && e.Kind == event.KindStandingFired:
-							phase = "standing_fired"
-						case phase == "" && e.Kind == event.KindSubAgentSpawned:
-							phase = "delegated_wake"
-						}
-						cp["phase"] = phase
-						switch {
-						case e.Kind == event.KindScheduleFired:
-							cp["source"] = "schedule"
-							cp["schedule_id"] = plString(pl, "schedule_id")
-						case e.Kind == event.KindStandingFired:
-							cp["source"] = "standing"
-							cp["standing_id"] = firstNonEmpty(plString(pl, "standing_id"), plString(pl, "id"))
-							if name := firstNonEmpty(plString(pl, "standing_name"), plString(pl, "name")); name != "" {
-								cp["standing_name"] = name
-							}
-							subj := plString(pl, "trigger_subject")
-							if subj != "" {
-								cp["trigger_subject"] = subj
-							}
-							if IsMailboxWakeSubject(subj) {
-								cp["wake_via"] = "mailbox"
-								if tp, _ := pl["trigger_payload"].(map[string]any); tp != nil {
-									if id := plString(tp, "id"); id != "" {
-										cp["mailbox_message_id"] = id
-									}
-									if from := plString(tp, "from"); from != "" {
-										cp["mailbox_from"] = from
-									}
-									if to := plString(tp, "to"); to != "" {
-										cp["mailbox_to"] = to
-									}
-									if rt := plString(tp, "reply_to"); rt != "" {
-										cp["mailbox_reply_to"] = rt
-									}
-									if help, ok := tp["help"].(bool); ok && help {
-										cp["mailbox_help"] = true
-									}
-								}
-							}
-						case e.Kind == event.KindSubAgentSpawned:
-							cp["source"] = "delegated"
-							if by := plString(pl, "delegated_by"); by != "" {
-								cp["delegated_by"] = by
-							}
-							if pc := firstNonEmpty(plString(pl, "parent_correlation_id"), plString(pl, "parent")); pc != "" {
-								cp["parent_correlation_id"] = pc
-							}
-						case isDoctorWake:
-							cp["source"] = "doctor"
-							if forAgent := plString(pl, "agent"); forAgent != "" {
-								cp["doctor_for"] = forAgent
-							}
-							if mode := plString(pl, "mode"); mode != "" {
-								cp["doctor_mode"] = mode
-							}
-							if inc := plString(pl, "incident_id"); inc != "" {
-								cp["incident_id"] = inc
-							}
-							if by := plString(pl, "delegated_by"); by != "" {
-								cp["delegated_by"] = by
-							}
-						}
-						corrID := e.CorrelationID
-						if e.Kind == event.KindSubAgentSpawned {
-							if child := plString(pl, "child_correlation"); child != "" {
-								corrID = child
-							}
-						}
-						cp["correlation_id"] = corrID
-						cp["ts_unix_ms"] = e.TSUnixMS
-						acc.autonomyRunbooks[slug] = cp
-					}
-				}
-			}
-		}
-
-		// mailboxWakes — the messages the agent was woken for.
-		if e.Kind == event.KindStandingFired {
-			var pl map[string]any
-			if json.Unmarshal(e.Payload, &pl) == nil {
-				slug := plString(pl, "agent")
-				if known[slug] && IsMailboxWakeSubject(plString(pl, "trigger_subject")) {
-					if tp, _ := pl["trigger_payload"].(map[string]any); tp != nil {
-						msgID := plString(tp, "id")
-						if msgID != "" {
-							byMsg := acc.mailboxWakes[slug]
-							if byMsg == nil {
-								byMsg = map[string]any{}
-								acc.mailboxWakes[slug] = byMsg
-							}
-							byMsg[msgID] = map[string]any{
-								"correlation_id":  e.CorrelationID,
-								"ts_unix_ms":      e.TSUnixMS,
-								"trigger_subject": plString(pl, "trigger_subject"),
-							}
-						}
-					}
-				}
-			}
-		}
-
-		// policyDenials — the tool calls the policy refused. task.received
-		// also feeds the retry runAgent below.
-		if e.Kind == event.KindTaskReceived {
-			var pl map[string]any
-			if json.Unmarshal(e.Payload, &pl) == nil {
-				if slug := plString(pl, "agent"); slug != "" && known[slug] && e.CorrelationID != "" {
-					runAgent[e.CorrelationID] = slug
-				}
-			}
-		} else if e.Kind == event.KindPolicyDecision {
-			var pl map[string]any
-			if json.Unmarshal(e.Payload, &pl) == nil {
-				if allow, ok := pl["allow"].(bool); !ok || allow {
-					// pass
-				} else if slug := runAgent[e.CorrelationID]; slug != "" {
-					d := acc.policyDenials[slug]
-					d.Count++
-					d.LastTool = plString(pl, "tool")
-					d.LastReason = plString(pl, "reason")
-					d.LastCapability = plString(pl, "capability")
-					d.LastHard, _ = pl["hard_denied"].(bool)
-					d.LastTSMS = e.TSUnixMS
-					acc.policyDenials[slug] = d
-				}
-			}
-		}
-
-		// routingCounts — the model's chain fallbacks.
-		if e.Kind == event.KindProviderFallback && e.TSUnixMS >= routingCut {
-			var pl struct {
-				FailedModel string `json:"failed_model"`
-				NextModel   string `json:"next_model"`
-				Reason      string `json:"reason"`
-				Scope       string `json:"scope"`
-				TaskType    string `json:"task_type"`
-			}
-			if json.Unmarshal(e.Payload, &pl) == nil && strings.TrimSpace(pl.Scope) == "model-chain" {
-				for _, p := range profiles {
-					if !routingMatchesProfile(p, pl.TaskType, pl.FailedModel, pl.NextModel) {
-						continue
-					}
-					row := acc.routingCounts[p.Slug]
-					row.Count++
-					if e.TSUnixMS >= row.LastTSMS {
-						row.LastReason = strings.TrimSpace(pl.Reason)
-						row.LastFailed = strings.TrimSpace(pl.FailedModel)
-						row.LastNext = strings.TrimSpace(pl.NextModel)
-						row.LastTSMS = e.TSUnixMS
-					}
-					acc.routingCounts[p.Slug] = row
-				}
-			}
-		}
-
-		// retryCounts — the agent's own retries. task.received is handled
-		// above; this branch only fires on agent.retry.
-		if e.Kind == event.KindAgentRetry {
-			var pl map[string]any
-			_ = json.Unmarshal(e.Payload, &pl)
-			slug := plString(pl, "agent")
-			if slug == "" {
-				slug = runAgent[e.CorrelationID]
-			}
-			if known[slug] {
-				row := acc.retryCounts[slug]
-				row.Count++
-				if e.TSUnixMS >= row.LastTSMS {
-					row.LastReason = firstNonEmpty(plString(pl, "reason"), plString(pl, "error"))
-					row.LastTSMS = e.TSUnixMS
-					row.NextAttempt = plInt(pl, "next_attempt")
-					row.MaxAttempts = plInt(pl, "max_attempts")
-				}
-				acc.retryCounts[slug] = row
-			}
-		}
-
-		// liveStatuses wake-context propagation — only if we have active runs.
-		if hasActiveRuns {
-			if agentSlug, ok := runAgent4Live[e.CorrelationID]; ok {
-				row := acc.liveStatuses[agentSlug]
-				if row.ActiveCorrelationID != e.CorrelationID {
-					// skip — but we still need to return; restructure below.
-					return nil
-				}
-				var pl map[string]any
-				_ = json.Unmarshal(e.Payload, &pl)
-				row = applyActiveWakeContext(row, e.Kind, pl)
-				if e.TSUnixMS < row.ActiveLastEventMS {
-					acc.liveStatuses[agentSlug] = row
-					return nil
-				}
-				phase, detail, tool, iter := liveEventSummary(e.Kind, pl)
-				if phase == "" {
-					acc.liveStatuses[agentSlug] = row
-					return nil
-				}
-				row.ActivePhase = phase
-				row.ActiveDetail = detail
-				row.ActiveTool = tool
-				row.ActiveIter = iter
-				row.ActiveLastEventMS = e.TSUnixMS
-				row.ActiveLastEventKind = string(e.Kind)
-				acc.liveStatuses[agentSlug] = row
-			}
-		}
-
-		return nil
-	})
-
-	return acc
+		out[slug] = row
+	}
+	return out
 }
 
 // applyActiveWakeContext folds the wake that started a live run into its row.

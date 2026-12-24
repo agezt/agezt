@@ -186,7 +186,7 @@ func collectReaperStatus(src StatusSources, reaperCut int64, snap *StatusSnapsho
 
 // repairSummaries folds the doctor's repair events into one summary per
 // agent: the latest repair, and how many distinct repairs are still in flight.
-func repairSummaries(acc statusAccums) map[string]RepairSummary {
+func repairSummaries(acc *statusHistory) map[string]RepairSummary {
 	out := map[string]RepairSummary{}
 	for slug, latest := range acc.repairRows {
 		sum := RepairSummary{Latest: latest, HasLatest: true}

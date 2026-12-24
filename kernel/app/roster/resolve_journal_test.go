@@ -28,7 +28,7 @@ func TestLatestOperatorForceGeneration(t *testing.T) {
 			"routing_task_type": "code", "routing_force_generation": 5,
 		}),
 	}
-	got := LatestOperatorForceGeneration(journalOf(events...), "ops", "code")
+	got := LatestOperatorForceGeneration(journalOf(events...).Range, "ops", "code")
 	if got != 5 {
 		t.Errorf("force generation = %d, want the latest applied one", got)
 	}
@@ -57,7 +57,7 @@ func TestLatestOperatorForceGeneration_IgnoresOtherAgentsAndTaskTypes(t *testing
 			"routing_task_type": "code", "routing_force_generation": 4,
 		}),
 	}
-	if got := LatestOperatorForceGeneration(journalOf(events...), "ops", "code"); got != 0 {
+	if got := LatestOperatorForceGeneration(journalOf(events...).Range, "ops", "code"); got != 0 {
 		t.Errorf("force generation = %d, want none", got)
 	}
 }
@@ -72,10 +72,10 @@ func TestLatestOperatorForceGeneration_EmptyInputs(t *testing.T) {
 	if got := LatestOperatorForceGeneration(nil, "ops", "code"); got != 0 {
 		t.Errorf("no journal = %d, want none", got)
 	}
-	if got := LatestOperatorForceGeneration(journalOf(events...), "", "code"); got != 0 {
+	if got := LatestOperatorForceGeneration(journalOf(events...).Range, "", "code"); got != 0 {
 		t.Errorf("no agent = %d, want none", got)
 	}
-	if got := LatestOperatorForceGeneration(journalOf(events...), "ops", ""); got != 0 {
+	if got := LatestOperatorForceGeneration(journalOf(events...).Range, "ops", ""); got != 0 {
 		t.Errorf("no task type = %d, want none", got)
 	}
 }
@@ -93,16 +93,16 @@ func TestLatestExhaustedRoutingChain(t *testing.T) {
 			"routing_task_model_chain": []any{"c"},
 		}),
 	}
-	chain := LatestExhaustedRoutingChain(journalOf(events...), "ops", IncidentLineage{IncidentID: "i-2"}, "code")
+	chain := LatestExhaustedRoutingChain(journalOf(events...).Range, "ops", IncidentLineage{IncidentID: "i-2"}, "code")
 	if len(chain) != 1 || chain[0] != "c" {
 		t.Errorf("chain = %v, want the latest one for the incident", chain)
 	}
 	// The lineage match is case-insensitive and matches any of the three ids.
-	chain = LatestExhaustedRoutingChain(journalOf(events...), "ops", IncidentLineage{RootIncidentID: "I-1"}, "code")
+	chain = LatestExhaustedRoutingChain(journalOf(events...).Range, "ops", IncidentLineage{RootIncidentID: "I-1"}, "code")
 	if len(chain) != 2 || chain[0] != "a" {
 		t.Errorf("chain = %v, want the root-incident match", chain)
 	}
-	chain = LatestExhaustedRoutingChain(journalOf(events...), "ops", IncidentLineage{ParentIncidentID: "i-1"}, "code")
+	chain = LatestExhaustedRoutingChain(journalOf(events...).Range, "ops", IncidentLineage{ParentIncidentID: "i-1"}, "code")
 	if len(chain) != 2 || chain[0] != "a" {
 		t.Errorf("chain = %v, want the parent-incident match", chain)
 	}
@@ -116,11 +116,11 @@ func TestLatestExhaustedRoutingChain_IgnoresOtherIncidents(t *testing.T) {
 			"routing_task_model_chain": []any{"a"},
 		}),
 	}
-	if chain := LatestExhaustedRoutingChain(journalOf(events...), "ops", IncidentLineage{IncidentID: "other"}, "code"); chain != nil {
+	if chain := LatestExhaustedRoutingChain(journalOf(events...).Range, "ops", IncidentLineage{IncidentID: "other"}, "code"); chain != nil {
 		t.Errorf("chain = %v, want none for another incident", chain)
 	}
 	// A lineage with no incident at all matches nothing.
-	if chain := LatestExhaustedRoutingChain(journalOf(events...), "ops", IncidentLineage{}, "code"); chain != nil {
+	if chain := LatestExhaustedRoutingChain(journalOf(events...).Range, "ops", IncidentLineage{}, "code"); chain != nil {
 		t.Errorf("chain = %v, want none without a lineage", chain)
 	}
 }
@@ -143,7 +143,7 @@ func TestLatestExhaustedRoutingChain_IgnoresOtherPhasesAgentsAndTaskTypes(t *tes
 			"routing_task_model_chain": []any{"c"},
 		}),
 	}
-	if chain := LatestExhaustedRoutingChain(journalOf(events...), "ops", IncidentLineage{IncidentID: "i"}, "code"); chain != nil {
+	if chain := LatestExhaustedRoutingChain(journalOf(events...).Range, "ops", IncidentLineage{IncidentID: "i"}, "code"); chain != nil {
 		t.Errorf("chain = %v, want none", chain)
 	}
 }
@@ -159,10 +159,10 @@ func TestLatestExhaustedRoutingChain_EmptyInputs(t *testing.T) {
 	if chain := LatestExhaustedRoutingChain(nil, "ops", IncidentLineage{IncidentID: "i"}, "code"); chain != nil {
 		t.Errorf("no journal = %v, want none", chain)
 	}
-	if chain := LatestExhaustedRoutingChain(journalOf(events...), "", IncidentLineage{IncidentID: "i"}, "code"); chain != nil {
+	if chain := LatestExhaustedRoutingChain(journalOf(events...).Range, "", IncidentLineage{IncidentID: "i"}, "code"); chain != nil {
 		t.Errorf("no agent = %v, want none", chain)
 	}
-	if chain := LatestExhaustedRoutingChain(journalOf(events...), "ops", IncidentLineage{IncidentID: "i"}, ""); chain != nil {
+	if chain := LatestExhaustedRoutingChain(journalOf(events...).Range, "ops", IncidentLineage{IncidentID: "i"}, ""); chain != nil {
 		t.Errorf("no task type = %v, want none", chain)
 	}
 }

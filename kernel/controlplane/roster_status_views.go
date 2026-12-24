@@ -17,7 +17,7 @@ func (s *Server) agentStatusViews(profiles []agentapi.Profile) map[string]map[st
 // standing orders, the board's open help requests and the reaper scan.
 func (s *Server) collectRosterStatusSnapshot(profiles []agentapi.Profile, reaperCut, routingCut int64) approster.StatusSnapshot {
 	return approster.CollectStatus(approster.StatusSources{
-		Journal:   s.journalPorts().Events.Range,
+		Journal:   s.journalPorts().Events,
 		Runs:      s.statusRunRows,
 		Schedules: s.scoped().SchedulePorts.Entries,
 		Standing:  s.scoped().StandingPorts.Orders,
