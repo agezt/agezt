@@ -152,3 +152,18 @@ func TestRunsCheck(t *testing.T) {
 		}
 	}
 }
+
+// The repair only takes away: a tighter trust level stays, and a list of allowed tools
+// never becomes empty, which would allow them all.
+func TestQuietPatchDoesNotWiden(t *testing.T) {
+	patch := guardianQuietPatch(map[string]any{"slug": "g", "trust_ceiling": "L1", "tool_allow": []any{"memory"}})
+	if patch["trust_ceiling"] != "L1" {
+		t.Errorf("trust = %v, want L1 kept", patch["trust_ceiling"])
+	}
+	if allow, _ := patch["tool_allow"].([]any); len(allow) != 1 || allow[0] != "memory" {
+		t.Errorf("tool_allow = %v, want it to stay restricted", patch["tool_allow"])
+	}
+	if deny, _ := patch["tool_deny"].([]any); len(deny) != 1 || deny[0] != "memory" {
+		t.Errorf("tool_deny = %v, want memory", patch["tool_deny"])
+	}
+}

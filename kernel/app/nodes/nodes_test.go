@@ -25,15 +25,15 @@ func TestParsePeers(t *testing.T) {
 		t.Fatal(peers, err)
 	}
 	for spec, want := range map[string]string{
-		"nodeB":                   `peer "nodeB": expected name=url|token`,
-		"a=":                      `peer "a=": name and url are required`,
-		"=http://x":               `peer "=http://x": name and url are required`,
-		"a=|tok":                  `peer "a=|tok": name and url are required`,
-		"a=http://x,a=http://y":   `duplicate peer "a"`,
-		"a=ftp://x":               `peer "a": url must be http(s)`,
-		"a=http://":               `peer "a": url must be http(s)`,
-		"a=http://x,b=:bad":       `peer "b": url must be http(s)`,
-		"ok=http://x, broken one": `peer "broken one": expected name=url|token`,
+		"nodeB":                   `peer entry 1: expected name=url|token`,
+		"a=":                      `peer entry 1: name and url are required`,
+		"=http://x":               `peer entry 1: name and url are required`,
+		"a=|tok":                  `peer entry 1: name and url are required`,
+		"a=http://x,a=http://y":   `peer entry 2: its name is used twice`,
+		"a=ftp://x":               `peer entry 1: url must be http(s)`,
+		"a=http://":               `peer entry 1: url must be http(s)`,
+		"a=http://x,b=:bad":       `peer entry 2: url must be http(s)`,
+		"ok=http://x, broken one": `peer entry 2: expected name=url|token`,
 	} {
 		if _, err := ParsePeers(spec); err == nil || err.Error() != want {
 			t.Fatalf("%s: %v, want %s", spec, err, want)
@@ -103,7 +103,7 @@ func TestRegistry(t *testing.T) {
 	ports.RemoteRun = func() (bool, bool) { return false, false }
 	ports.PeerSpec = func() string { return "a=http://x,a=http://y" }
 	ports.Model = func() string { return "" }
-	if got := registry(t, ports); got != `{"nodes":[{"id":"local","name":"local","local":true,"reachable":true,"status":"ok","version":"`+brand.Version+`","model":"","capabilities":["controlplane","webui","agent-runtime"]}],"count":1,"peer_count":0,"error":"duplicate peer \"a\""}` {
+	if got := registry(t, ports); got != `{"nodes":[{"id":"local","name":"local","local":true,"reachable":true,"status":"ok","version":"`+brand.Version+`","model":"","capabilities":["controlplane","webui","agent-runtime"]}],"count":1,"peer_count":0,"error":"peer entry 2: its name is used twice"}` {
 		t.Fatal(got)
 	}
 	ports.PeerSpec = func() string { return "" }

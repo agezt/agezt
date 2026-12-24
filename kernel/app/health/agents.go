@@ -193,6 +193,7 @@ func notifySeverityRank(severity string) int {
 	}
 }
 
+// guardianQuietPatch only ever takes away: a tighter setting that someone chose stays.
 func guardianQuietPatch(p map[string]any) map[string]any {
 	slug := text(p["slug"])
 	policy, _ := p["noise_policy"].(map[string]any)
@@ -222,12 +223,20 @@ func guardianQuietPatch(p map[string]any) map[string]any {
 		}
 		toolAllow = append(toolAllow, raw)
 	}
+	if len(toolAllow) == 0 {
+		// An empty list allows every tool. The deny list keeps memory out by itself.
+		toolAllow = append(toolAllow, list(p["tool_allow"])...)
+	}
+	trust := text(p["trust_ceiling"])
+	if guardianTrustRank(trust) > guardianTrustRank("L2") {
+		trust = "L2"
+	}
 	return map[string]any{
 		"ref":           slug,
 		"memory_scope":  "system/" + slug,
 		"max_cost_mc":   capped(p["max_cost_mc"], guardianapi.MaxCostMc),
 		"max_daily_mc":  capped(p["max_daily_mc"], guardianapi.MaxDailyMc),
-		"trust_ceiling": "L2",
+		"trust_ceiling": trust,
 		"tool_allow":    toolAllow,
 		"tool_deny":     toolDeny,
 		"noise_policy": map[string]any{

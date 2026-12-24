@@ -45,14 +45,17 @@ func ParsePeers(spec string) ([]Peer, error) {
 	}
 	seen := map[string]bool{}
 	var out []Peer
-	for _, part := range strings.Split(spec, ",") {
+	for i, part := range strings.Split(spec, ",") {
+		// An entry holds a token, and a token with a comma or "=" in it is cut into
+		// what looks like one: errors say where, not what.
+		i++
 		part = strings.TrimSpace(part)
 		if part == "" {
 			continue
 		}
 		name, rest, ok := strings.Cut(part, "=")
 		if !ok {
-			return nil, fmt.Errorf("peer %q: expected name=url|token", part)
+			return nil, fmt.Errorf("peer entry %d: expected name=url|token", i)
 		}
 		name = strings.TrimSpace(name)
 		rest = strings.TrimSpace(rest)
@@ -60,14 +63,14 @@ func ParsePeers(spec string) ([]Peer, error) {
 		urlStr = strings.TrimSpace(urlStr)
 		token = strings.TrimSpace(token)
 		if name == "" || urlStr == "" {
-			return nil, fmt.Errorf("peer %q: name and url are required", part)
+			return nil, fmt.Errorf("peer entry %d: name and url are required", i)
 		}
 		if seen[name] {
-			return nil, fmt.Errorf("duplicate peer %q", name)
+			return nil, fmt.Errorf("peer entry %d: its name is used twice", i)
 		}
 		u, err := url.Parse(urlStr)
 		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
-			return nil, fmt.Errorf("peer %q: url must be http(s)", name)
+			return nil, fmt.Errorf("peer entry %d: url must be http(s)", i)
 		}
 		seen[name] = true
 		out = append(out, Peer{Name: name, URL: strings.TrimRight(urlStr, "/"), Token: token})
