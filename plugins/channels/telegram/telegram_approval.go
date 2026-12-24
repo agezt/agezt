@@ -76,7 +76,7 @@ func (c *Channel) PromptApproval(ctx context.Context, p channel.ApprovalPrompt) 
 	c.mu.Unlock()
 
 	body, readable := channel.ApprovalText(p)
-	chunks := channel.SplitText(body, telegramMaxChars)
+	chunks := channel.ApprovalPieces(body, telegramMaxChars)
 	var errs []error
 	for chatID := range c.approvers {
 		var sent sentPrompt

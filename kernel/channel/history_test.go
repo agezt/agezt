@@ -57,6 +57,19 @@ func TestConversationHistory_BuildsTranscript(t *testing.T) {
 	}
 }
 
+func TestConversationHistory_LeavesOutApprovalAnswers(t *testing.T) {
+	r := &fakeRanger{events: []*event.Event{
+		evFull(event.KindChannelInbound, "slack", "D9", "U1", "clean up", "c1"),
+		evFull(event.KindChannelInbound, "slack", "D9", "U1", "yes 1234", "c2"),
+		evFull(event.KindChannelOutbound, "slack", "D9", "", "Approved.", "c2"),
+		evFull(event.KindChannelOutbound, "slack", "D9", "", "all clean", "c1"),
+	}}
+	got := ConversationHistory(r, "slack", "D9", "", "U1", 10)
+	if strings.Contains(got, "1234") || strings.Contains(got, "Approved") || !strings.Contains(got, "all clean") {
+		t.Error(got)
+	}
+}
+
 func TestConversationHistory_NoPriorContextIsEmpty(t *testing.T) {
 	// Only the just-received message exists → no prior context → "".
 	r := &fakeRanger{events: []*event.Event{

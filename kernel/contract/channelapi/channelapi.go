@@ -36,6 +36,9 @@ type UnifiedMessage struct {
 	Audio        []string          `json:"audio,omitempty"`          // inbound audio attachments (voice notes) as data: URLs — auto-transcribed when STT is configured
 	PlatformTSMS int64             `json:"platform_ts_ms,omitempty"` // platform timestamp
 	PlatformMeta map[string]string `json:"platform_meta,omitempty"`  // preserved extras
+	// Public says that others read this chat too, on platforms where ChannelID and
+	// ThreadID do not tell.
+	Public bool `json:"-"`
 }
 
 // Priority lets the Briefing composer drive delivery urgency (SPEC-04 §1.5).
@@ -140,7 +143,7 @@ type Manifest struct {
 	InboundEnv []string `json:"inbound_env,omitempty"`
 
 	// ApproversEnv names the env var with the people who may answer approval
-	// requests by reply. Only for channels where Send reaches exactly the person it
+	// requests in a private chat. Only for channels where Send reaches exactly the person it
 	// names and the platform vouches for who wrote a message.
 	ApproversEnv string `json:"-"`
 

@@ -119,8 +119,13 @@ func (c *Channel) postMessage(ctx context.Context, channelID, threadTS, text str
 	if threadTS != "" {
 		fields["thread_ts"] = threadTS // M885: reply inside the originating thread
 	}
+	return c.callAPI(ctx, "chat.postMessage", fields, nil)
+}
+
+// callAPI POSTs one Web API method and reads its answer into out, if any.
+func (c *Channel) callAPI(ctx context.Context, method string, fields map[string]any, out any) error {
 	body, _ := json.Marshal(fields)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/chat.postMessage", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/"+method, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -132,20 +137,27 @@ func (c *Channel) postMessage(ctx context.Context, channelID, threadTS, text str
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("slack chat.postMessage: status %d", resp.StatusCode)
+		return fmt.Errorf("slack %s: status %d", method, resp.StatusCode)
 	}
 	var pm postMessageResp
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(&pm); err != nil {
-		return fmt.Errorf("slack chat.postMessage: decode response: %w", err)
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	if err == nil {
+		err = json.Unmarshal(raw, &pm)
+	}
+	if err != nil {
+		return fmt.Errorf("slack %s: decode response: %w", method, err)
 	}
 	if !pm.OK {
 		reason := pm.Error
 		if reason == "" {
 			reason = "ok=false"
 		}
-		return fmt.Errorf("slack chat.postMessage: %s", reason)
+		return fmt.Errorf("slack %s: %s", method, reason)
 	}
-	return nil
+	if out == nil {
+		return nil
+	}
+	return json.Unmarshal(raw, out)
 }
 
 // --- journaling ------------------------------------------------------------

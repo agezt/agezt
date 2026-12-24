@@ -317,7 +317,8 @@ func TestLongInputArrivesWholeWithOneSetOfButtons(t *testing.T) {
 		if _, has := m["reply_markup"]; has != (i == len(sent)-1) {
 			t.Errorf("message %d: buttons=%v", i, has)
 		}
-		all += text
+		_, part, _ := strings.Cut(text, "\n") // "[part 1 of 3]"
+		all += part
 	}
 	if len(sent) < 3 || !strings.Contains(all, p.Input) {
 		t.Fatalf("the input did not arrive whole (%d messages)", len(sent))

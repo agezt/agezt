@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/agezt/agezt/kernel/channel"
@@ -30,15 +31,16 @@ type slackEnvelope struct {
 }
 
 type slackEvent struct {
-	Type     string      `json:"type"`    // "message"
-	Channel  string      `json:"channel"` // C…
-	User     string      `json:"user"`    // U…
-	Text     string      `json:"text"`
-	TS       string      `json:"ts"`
-	ThreadTS string      `json:"thread_ts"` // set when the message lives in a thread (M885)
-	BotID    string      `json:"bot_id"`    // set when the message is from a bot
-	Subtype  string      `json:"subtype"`   // set for edits/joins/bot_message/etc.
-	Files    []slackFile `json:"files"`     // shared-file attachments
+	Type        string      `json:"type"`         // "message"
+	Channel     string      `json:"channel"`      // C…
+	ChannelType string      `json:"channel_type"` // "im" for a direct message
+	User        string      `json:"user"`         // U…
+	Text        string      `json:"text"`
+	TS          string      `json:"ts"`
+	ThreadTS    string      `json:"thread_ts"` // set when the message lives in a thread (M885)
+	BotID       string      `json:"bot_id"`    // set when the message is from a bot
+	Subtype     string      `json:"subtype"`   // set for edits/joins/bot_message/etc.
+	Files       []slackFile `json:"files"`     // shared-file attachments
 }
 
 // slackFile is an inbound file attachment. url_private requires the bot token in
@@ -123,9 +125,14 @@ func (c *Channel) process(ctx context.Context, ev slackEvent) {
 		Text:         ev.Text,
 		PlatformTSMS: slackTSMillis(ev.TS),
 		PlatformMeta: map[string]string{"ts": ev.TS},
+		Public:       ev.ChannelType != "im",
 	}
 	corr := "chan-" + ulid.New()
 	allowed := c.allow.Allows(ev.Channel)
+	if !msg.Public && channel.IsApprovalAnswer(ev.Text) && slices.Contains(c.approvers, ev.User) {
+		allowed = true
+		msg.ThreadID = "" // answering under the request is as private as below it
+	}
 	// Inbound image files (M248): fetch each shared image as a data: URL so a
 	// vision model can see it. Only for allowlisted senders — never download a
 	// file referenced by an unauthorized sender.
@@ -164,7 +171,7 @@ func (c *Channel) process(ctx context.Context, ev slackEvent) {
 	if reply == "" && len(rep.Attachments) == 0 {
 		return
 	}
-	_ = c.send(ctx, channel.Outbound{ChannelID: ev.Channel, ThreadID: msg.ThreadID, Text: reply, Attachments: rep.Attachments, Priority: channel.PriorityNotify}, corr)
+	_ = c.send(ctx, channel.Outbound{ChannelID: ev.Channel, ThreadID: ev.ThreadTS, Text: reply, Attachments: rep.Attachments, Priority: channel.PriorityNotify}, corr)
 }
 
 // verify checks Slack's request signature: v0=HMAC-SHA256(secret, "v0:ts:body"),

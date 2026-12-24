@@ -62,8 +62,10 @@ type Channel struct {
 	allow   channel.Allowlist
 	bus     *bus.Bus
 	handler channel.InboundHandler
-	now     func() time.Time // injectable clock for signature freshness (tests)
-	dedup   *dedup           // replay guard: recently-processed message keys
+	// approvers may answer requests in a direct message, which is in no allowlist.
+	approvers []string
+	now       func() time.Time // injectable clock for signature freshness (tests)
+	dedup     *dedup           // replay guard: recently-processed message keys
 	// baseCtx is the daemon-lifetime context: async inbound runs detach from the
 	// short-lived HTTP request context (the handler returns immediately) but stay
 	// tied to baseCtx so a clean shutdown cancels them after the drain window

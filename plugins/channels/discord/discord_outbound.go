@@ -96,7 +96,12 @@ func (c *Channel) fetchAttachmentDataURL(ctx context.Context, att discordAttachm
 	return "data:" + att.ContentType + ";base64," + base64.StdEncoding.EncodeToString(data), nil
 }
 
+// followUpWindow is how long an answer may use the interaction's token. Discord
+// takes it for 15 minutes; a run that waits for an approval can last longer.
+const followUpWindow = 14 * time.Minute
+
 func (c *Channel) runAndFollowUp(ctx context.Context, in discordInteraction, msg channel.UnifiedMessage, corr string) {
+	started := c.now()
 	// Inbound image attachments (M249): fetch them now (after the fast ACK, so
 	// the download never risks the 3s interaction deadline) and attach as data:
 	// URLs so a vision model can see them. The allowlist was already enforced
@@ -121,7 +126,11 @@ func (c *Channel) runAndFollowUp(ctx context.Context, in discordInteraction, msg
 	if reply == "" && len(rep.Attachments) == 0 {
 		reply = "(no output)"
 	}
-	_ = c.followUp(ctx, in.Token, in.ChannelID, reply, rep.Attachments, corr)
+	token := in.Token
+	if c.now().Sub(started) > followUpWindow {
+		token = "" // expired: write to the channel as the bot
+	}
+	_ = c.followUp(ctx, token, in.ChannelID, reply, rep.Attachments, corr)
 }
 
 // verify checks Discord's Ed25519 request signature over (timestamp || body),
@@ -196,7 +205,10 @@ func (c *Channel) followUp(ctx context.Context, token, channelID, content string
 	if strings.TrimSpace(content) == "" && len(atts) == 0 {
 		return nil
 	}
-	url := c.base + "/webhooks/" + c.appID + "/" + token
+	url, bot := c.base+"/webhooks/"+c.appID+"/"+token, ""
+	if token == "" {
+		url, bot = c.base+"/channels/"+channelID+"/messages", "Bot "+c.token
+	}
 	for _, chunk := range channel.SplitText(content, discordMaxChars) {
 		if strings.TrimSpace(chunk) == "" {
 			continue
@@ -207,6 +219,9 @@ func (c *Channel) followUp(ctx context.Context, token, channelID, content string
 			return err
 		}
 		req.Header.Set("Content-Type", "application/json")
+		if bot != "" {
+			req.Header.Set("Authorization", bot)
+		}
 		if err := c.do(req); err != nil {
 			return err
 		}
@@ -214,7 +229,7 @@ func (c *Channel) followUp(ctx context.Context, token, channelID, content string
 	// Outbound media: each attachment is a multipart follow-up message
 	// (voice clip, image, file) — Discord renders voice/images inline.
 	for _, att := range atts {
-		if err := c.followUpMedia(ctx, url, att); err != nil {
+		if err := c.followUpMedia(ctx, url, bot, att); err != nil {
 			return err
 		}
 	}
@@ -224,7 +239,7 @@ func (c *Channel) followUp(ctx context.Context, token, channelID, content string
 
 // followUpMedia posts one attachment to the interaction follow-up webhook as
 // multipart/form-data (payload_json + files[0]).
-func (c *Channel) followUpMedia(ctx context.Context, url string, att channel.Attachment) error {
+func (c *Channel) followUpMedia(ctx context.Context, url, bot string, att channel.Attachment) error {
 	if len(att.Data) == 0 {
 		return nil
 	}
@@ -250,6 +265,9 @@ func (c *Channel) followUpMedia(ctx context.Context, url string, att channel.Att
 		return err
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
+	if bot != "" {
+		req.Header.Set("Authorization", bot)
+	}
 	return c.do(req)
 }
 

@@ -139,7 +139,8 @@ func ConversationHistory(r EventRanger, kind, channelID, threadID, sender string
 		} else if e.Kind == event.KindChannelInbound {
 			// Only this sender's own messages, and the replies to them (paired by
 			// correlation): the privacy boundary.
-			mine := sender == "" || p.Sender == sender
+			// An answer to an approval request was said to the daemon, not the agent.
+			mine := (sender == "" || p.Sender == sender) && !IsApprovalAnswer(p.Text)
 			settle(e.CorrelationID, mine)
 			if mine {
 				turns = append(turns, histTurn{role: "user", text: text})

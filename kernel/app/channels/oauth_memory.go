@@ -9,7 +9,7 @@ import (
 const OAuthFlowTTL = 15 * time.Minute
 
 var oauthProviders = map[string]OAuthProvider{
-	"slack":    {AuthURL: "https://slack.com/oauth/v2/authorize", TokenURL: "https://slack.com/api/oauth.v2.access", Scopes: "chat:write,channels:read", TokenEnv: "AGEZT_SLACK_TOKEN"},
+	"slack":    {AuthURL: "https://slack.com/oauth/v2/authorize", TokenURL: "https://slack.com/api/oauth.v2.access", Scopes: "chat:write,channels:read,im:write,im:history", TokenEnv: "AGEZT_SLACK_TOKEN"},
 	"mastodon": {InstanceBased: true, Scopes: "read write", TokenEnv: "AGEZT_MASTODON_TOKEN"},
 }
 
