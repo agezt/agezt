@@ -158,6 +158,6 @@ func printJournalGrepHelp(w io.Writer) {
 	fmt.Fprintf(w, "  --subject <s>         exact-match Event.Subject\n")
 	fmt.Fprintf(w, "  --actor <a>           exact-match Event.Actor\n")
 	fmt.Fprintf(w, "  --correlation <c>     exact-match Event.CorrelationID\n")
-	fmt.Fprintf(w, "  --limit N             max matches (default 100, max 10000)\n")
+	fmt.Fprintf(w, "  --limit N             the newest N matches (default 100, max 10000)\n")
 	fmt.Fprintf(w, "  --json                emit full match array (pipe to jq)\n")
 }

@@ -148,6 +148,18 @@ describe("the V2 Council row — the table of seats", () => {
     expect(past.textContent).toContain("1");
   });
 
+  it("lists the past convenings newest first, though the journal sends the oldest first", async () => {
+    mockReads({ past: [convened("wc-old", "The old one?", 1), convened("wc-new", "The new one?", 2)] });
+    render(withUI(<CouncilV2 />));
+
+    const table = await screen.findByRole("table", { name: /council convenings the journal still holds/ });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringContaining("The new one?"),
+      expect.stringContaining("The old one?"),
+    ]);
+  });
+
   it("reports a failed membership read instead of telling the operator to buy a key", async () => {
     mockReads({ membersError: new Error("daemon unreachable") });
     render(withUI(<CouncilV2 />));

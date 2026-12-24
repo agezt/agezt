@@ -23,7 +23,7 @@
 //     V2 `Table` with a caption and real column headers;
 //   - the kind pill's colour is the shared `journalKindTone` NAME, so the
 //     legacy pill maps the same tone to its own classes and the two cannot
-//     disagree about what `run.fail` looks like;
+//     disagree about what `task.failed` looks like;
 //   - the two distributions and the row filter come from `lib/knowledge.ts`
 //     (R2), which the legacy page reads too.
 import * as React from "react";
@@ -49,6 +49,7 @@ import {
   TableHeaderRow,
   TableRow,
 } from "@/components/ui/v2/table";
+import { journalRows } from "@/components/v2/knowledge/journal-rows";
 import {
   JOURNAL_LIMIT,
   boundedCount,
@@ -74,7 +75,7 @@ export function AnalystV2() {
       const r = await getJSON("/api/journal", {
         limit: String(limit),
       });
-      setEvents(r.events || []);
+      setEvents(journalRows(r));
     } catch (e) {
       setError((e as Error).message);
     } finally {

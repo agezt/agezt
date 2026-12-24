@@ -51,6 +51,16 @@ func (f *fakeJournal) RangeBackAny(_ []string, _ int64, fn func(*event.Event) bo
 	return f.err
 }
 
+func (f *fakeJournal) RangeBack(_ string, since int64, fn func(*event.Event) bool) error {
+	f.calls = append(f.calls, "back")
+	return f.RangeBackAny(nil, since, fn)
+}
+
+func (f *fakeJournal) RangeRun(corr string, fn func(*event.Event) bool) error {
+	f.calls = append(f.calls, "run")
+	return f.RangeBackAny(nil, 0, func(e *event.Event) bool { return e.CorrelationID != corr || fn(e) })
+}
+
 func (f *fakeJournal) Range(fn func(*event.Event) error) error {
 	f.calls = append(f.calls, "range")
 	if f.err != nil {

@@ -337,51 +337,48 @@ describe("ResearchV2 — the question and the answer", () => {
 
 const EVENTS = [
   {
-    ts: Date.now() - 1000,
+    ts_unix_ms: Date.now() - 1000,
     kind: "policy.decision",
     actor: "governor",
     subject: "warden",
     correlation_id: "corr-1",
-    note: "trust raised",
+    payload: { capability: "deploy", allow: false },
   },
   {
-    ts: Date.now() - 2000,
+    ts_unix_ms: Date.now() - 2000,
     kind: "provider.fallback",
     actor: "router",
     correlation_id: "corr-2",
-    note: "fallback",
   },
   {
-    ts: Date.now() - 3000,
-    kind: "tool.invoke",
+    ts_unix_ms: Date.now() - 3000,
+    kind: "tool.invoked",
     actor: "agent",
     subject: "fs.read",
     correlation_id: "corr-3",
-    note: "read",
-    data: { tool: "fs" },
+    payload: { tool: "fs" },
   },
   {
-    ts: Date.now() - 4000,
-    kind: "tool.invoke",
+    ts_unix_ms: Date.now() - 4000,
+    kind: "tool.invoked",
     actor: "agent",
     subject: "fs.write",
     correlation_id: "corr-4",
-    note: "write",
   },
   {
-    ts: Date.now() - 5000,
-    kind: "memory.write",
+    ts_unix_ms: Date.now() - 5000,
+    kind: "memory.written",
     actor: "agent",
     subject: "world",
     correlation_id: "corr-5",
   },
   {
-    ts: Date.now() - 6000,
-    kind: "run.fail",
+    ts_unix_ms: Date.now() - 6000,
+    kind: "task.failed",
   },
 ];
 
-function mockJournal(events: unknown[] = EVENTS) {
+function mockJournal(events: unknown[] = [...EVENTS].reverse()) {
   getJSON.mockImplementation(async (path: string) => {
     if (path === "/api/journal") return { events };
     throw new Error(`unexpected read: ${path}`);
@@ -421,11 +418,11 @@ describe("AnalystV2 — the journal as a table", () => {
     expect(within(t).getAllByRole("row")).toHaveLength(7);
     expect(within(t).getByText("warden")).toBeTruthy();
     expect(within(t).getByText("governor")).toBeTruthy();
-    expect(within(t).getByText("trust raised")).toBeTruthy();
+    expect(within(t).getByText("denied deploy")).toBeTruthy();
 
     // a missing subject falls back to the correlation id; a missing note is a dash
     expect(within(t).getByText("corr-2")).toBeTruthy();
-    expect(within(t).getAllByText("—").length).toBeGreaterThanOrEqual(4);
+    expect(within(t).getAllByText("—").length).toBeGreaterThanOrEqual(3);
 
     // every kind badge speaks the shared tone NAME
     expect(within(t).getByText("policy.decision").closest("span")!.className).toContain(
@@ -434,11 +431,11 @@ describe("AnalystV2 — the journal as a table", () => {
     expect(within(t).getByText("provider.fallback").closest("span")!.className).toContain(
       "text-status-bad",
     );
-    expect(within(t).getAllByText("tool.invoke")[0].closest("span")!.className).toContain(
+    expect(within(t).getAllByText("tool.invoked")[0].closest("span")!.className).toContain(
       "text-accent",
     );
-    expect(within(t).getByText("run.fail").closest("span")!.className).toContain("text-status-bad");
-    expect(within(t).getByText("memory.write").closest("span")!.className).toContain(
+    expect(within(t).getByText("task.failed").closest("span")!.className).toContain("text-status-bad");
+    expect(within(t).getByText("memory.written").closest("span")!.className).toContain(
       "text-status-info",
     );
 
@@ -458,7 +455,7 @@ describe("AnalystV2 — the journal as a table", () => {
 
     const kindRows = within(kindsCard).getAllByRole("listitem");
     expect(kindRows).toHaveLength(5);
-    expect(within(kindRows[0]).getByText("tool.invoke")).toBeTruthy();
+    expect(within(kindRows[0]).getByText("tool.invoked")).toBeTruthy();
     expect(within(kindRows[0]).getByText("2")).toBeTruthy();
 
     const actorRows = within(actorsCard).getAllByRole("listitem");
@@ -479,10 +476,10 @@ describe("AnalystV2 — the journal as a table", () => {
     const t = await table();
 
     fireEvent.click(screen.getByRole("combobox", { name: /Kind/ }));
-    fireEvent.click(screen.getByRole("option", { name: "tool.invoke" }));
+    fireEvent.click(screen.getByRole("option", { name: "tool.invoked" }));
 
     await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(3));
-    expect(within(t).getAllByText("tool.invoke")).toHaveLength(2);
+    expect(within(t).getAllByText("tool.invoked")).toHaveLength(2);
     expect(within(t).queryByText("policy.decision")).toBeNull();
 
     fireEvent.click(screen.getByRole("combobox", { name: /Kind/ }));
@@ -543,7 +540,7 @@ describe("AnalystV2 — the journal as a table", () => {
 
   it("names the read that failed and retries on demand", async () => {
     getJSON.mockRejectedValueOnce(new Error("journal down"));
-    getJSON.mockImplementation(async () => ({ events: EVENTS }));
+    getJSON.mockImplementation(async () => ({ events: [...EVENTS].reverse() }));
     render(<AnalystV2 />);
 
     expect(await screen.findByText("The journal could not be read")).toBeTruthy();
@@ -591,72 +588,75 @@ describe("AnalystV2 — the journal as a table", () => {
 // ── Reflect ─────────────────────────────────────────────────────────────────
 
 const REFLECT_MEM = {
-  audit: [
+  records: [
     {
       id: "m-1",
-      ts: Date.now() - 1000,
+      last_seen_ms: Date.now() - 1000,
       subject: "world",
       content: "I learned that the agent prefers plain JSON responses.",
     },
     {
       id: "m-2",
-      ts: Date.now() - 2000,
+      last_seen_ms: Date.now() - 2000,
       subject: "world",
       content: "Mistake — we should never write to /tmp directly.",
     },
     {
       id: "m-3",
-      ts: Date.now() - 3000,
+      last_seen_ms: Date.now() - 3000,
       subject: "ops",
       content: "Nightly prune keeps things tidy.",
-      superseded_by: "m-4",
     },
     {
       id: "m-4",
-      ts: Date.now() - 4000,
+      last_seen_ms: Date.now() - 4000,
       subject: "ops",
       content: "Daily prune is enough.",
-      supersedes: "m-3",
     },
   ],
 };
 
 const REFLECT_JOUR = {
   events: [
-    { ts: Date.now() - 1000, kind: "memory.write", actor: "agent", subject: "world" },
-    { ts: Date.now() - 2000, kind: "policy.decision", actor: "governor", subject: "warden" },
+    { ts_unix_ms: Date.now() - 1000, kind: "memory.written", actor: "agent", subject: "world" },
+    { ts_unix_ms: Date.now() - 2000, kind: "policy.decision", actor: "governor", subject: "warden" },
     {
-      ts: Date.now() - 3000,
-      kind: "run.fail",
+      ts_unix_ms: Date.now() - 3000,
+      kind: "task.failed",
       actor: "agent",
       subject: "sched-1",
-      note: "rolled back due to auth failure",
+      payload: { error: "rolled back due to auth failure" },
     },
     {
-      ts: Date.now() - 4000,
-      kind: "channel.message",
+      ts_unix_ms: Date.now() - 4000,
+      kind: "channel.inbound",
       actor: "agent",
       subject: "world",
-      note: "hello there",
     },
   ],
+};
+
+const REFLECT_REPLACED = {
+  events: [{ ts_unix_ms: Date.now(), kind: "memory.superseded", payload: { old_id: "m-3", new_id: "m-4" } }],
 };
 
 interface ReflectReads {
   mem?: unknown;
   jour?: unknown;
+  replaced?: unknown;
   memError?: unknown;
   journalError?: unknown;
 }
 
 function mockReflectReads(reads: ReflectReads = {}) {
-  getJSON.mockImplementation(async (path: string) => {
-    if (path === "/api/memory/audit") {
+  getJSON.mockImplementation(async (path: string, params?: Record<string, string>) => {
+    if (path === "/api/memory") {
       if (reads.memError !== undefined) throw reads.memError;
       return reads.mem ?? REFLECT_MEM;
     }
     if (path === "/api/journal") {
       if (reads.journalError !== undefined) throw reads.journalError;
+      if (params?.kind === "memory.superseded") return reads.replaced ?? REFLECT_REPLACED;
       return reads.jour ?? REFLECT_JOUR;
     }
     throw new Error(`unexpected read: ${path}`);
@@ -680,8 +680,8 @@ describe("ReflectV2 — what the daemon has been telling itself", () => {
     // `loading` is false. Asking synchronously here made this assertion race a
     // mutation that lets the cards render before the reads resolve (m151).
     expect(await screen.findByRole("button", { name: "Refresh" })).toBeTruthy();
-    expect(getJSON).toHaveBeenCalledWith("/api/memory/audit");
-    expect(getJSON).toHaveBeenCalledWith("/api/journal", { limit: "80" });
+    expect(getJSON).toHaveBeenCalledWith("/api/memory", { limit: "500" });
+    expect(getJSON).toHaveBeenCalledWith("/api/journal", { limit: "500" });
   });
 
   it("draws the four cards and the reflective journal list with their rows", async () => {
@@ -697,11 +697,11 @@ describe("ReflectV2 — what the daemon has been telling itself", () => {
     expect(
       within(corrections).getByText("Mistake — we should never write to /tmp directly."),
     ).toBeTruthy();
-    expect(within(corrections).getByText("rolled back due to auth failure")).toBeTruthy();
+    expect(within(corrections).getByText("failed — rolled back due to auth failure")).toBeTruthy();
     expect(within(corrections).getByText("sched-1")).toBeTruthy();
 
     const superseded = card("Superseded memories");
-    expect(within(superseded).getByText("→ replaced by m-4")).toBeTruthy();
+    expect(within(superseded).getByText("Daily prune is enough.")).toBeTruthy();
     expect(within(superseded).getByText("← replaces m-3")).toBeTruthy();
 
     const subjects = card("Top subjects");
@@ -715,31 +715,19 @@ describe("ReflectV2 — what the daemon has been telling itself", () => {
     const journalCard = card("Reflective journal entries");
     const entries = within(journalCard).getAllByRole("listitem");
     expect(entries).toHaveLength(3);
-    expect(within(journalCard).getByText("memory.write")).toBeTruthy();
+    expect(within(journalCard).getByText("memory.written")).toBeTruthy();
     expect(within(journalCard).getByText("policy.decision")).toBeTruthy();
-    expect(within(journalCard).getByText("run.fail")).toBeTruthy();
-    expect(within(journalCard).queryByText("channel.message")).toBeNull();
+    expect(within(journalCard).getByText("task.failed")).toBeTruthy();
+    expect(within(journalCard).queryByText("channel.inbound")).toBeNull();
     expect(within(journalCard).getByText("governor")).toBeTruthy();
     // the kind badge speaks the shared tone
-    expect(within(journalCard).getByText("run.fail").closest("span")!.className).toContain(
+    expect(within(journalCard).getByText("task.failed").closest("span")!.className).toContain(
       "text-status-bad",
     );
   });
 
-  it("reads memories.memories when audit is absent", async () => {
-    mockReflectReads({
-      mem: { memories: [{ id: "m-9", subject: "world", content: "I learned it from memories." }] },
-      jour: { events: [] },
-    });
-    render(<ReflectV2 />);
-    expect(await screen.findByText("I learned it from memories.")).toBeTruthy();
-    expect(
-      screen.getByRole("heading", { name: "Reflective journal entries" }),
-    ).toBeTruthy();
-  });
-
   it("shows every card's empty sentence when both reads answer nothing", async () => {
-    mockReflectReads({ mem: { audit: [] }, jour: { events: [] } });
+    mockReflectReads({ mem: { records: [] }, jour: { events: [] }, replaced: { events: [] } });
     render(<ReflectV2 />);
     await screen.findByText("Lessons written");
 
@@ -758,7 +746,7 @@ describe("ReflectV2 — what the daemon has been telling itself", () => {
     mockReflectReads({ memError: new Error("memory down") });
     render(<ReflectV2 />);
 
-    expect(await screen.findByText("The memory audit could not be read")).toBeTruthy();
+    expect(await screen.findByText("The memories could not be read")).toBeTruthy();
     expect(
       screen.getByText("memory down — the memory cards below are empty because the read failed."),
     ).toBeTruthy();
@@ -766,7 +754,7 @@ describe("ReflectV2 — what the daemon has been telling itself", () => {
 
     const journalCard = card("Reflective journal entries");
     expect(
-      within(journalCard).getByText("rolled back due to auth failure"),
+      within(journalCard).getByText("failed — rolled back due to auth failure"),
     ).toBeTruthy();
     expect(screen.getByText("No explicit lessons captured yet.")).toBeTruthy();
   });
@@ -779,7 +767,7 @@ describe("ReflectV2 — what the daemon has been telling itself", () => {
     expect(
       screen.getByText("journal down — the journal list below is empty because the read failed."),
     ).toBeTruthy();
-    expect(screen.queryByText("The memory audit could not be read")).toBeNull();
+    expect(screen.queryByText("The memories could not be read")).toBeNull();
     expect(screen.getByText("I learned that the agent prefers plain JSON responses.")).toBeTruthy();
     expect(
       screen.getByText(
@@ -792,13 +780,13 @@ describe("ReflectV2 — what the daemon has been telling itself", () => {
     let healthy = false;
     getJSON.mockImplementation(async (path: string) => {
       if (!healthy) throw new Error("down");
-      if (path === "/api/memory/audit") return REFLECT_MEM;
+      if (path === "/api/memory") return REFLECT_MEM;
       if (path === "/api/journal") return REFLECT_JOUR;
       throw new Error(`unexpected read: ${path}`);
     });
     render(<ReflectV2 />);
 
-    expect(await screen.findByText("The memory audit could not be read")).toBeTruthy();
+    expect(await screen.findByText("The memories could not be read")).toBeTruthy();
     expect(screen.getByText("The journal could not be read")).toBeTruthy();
 
     healthy = true;
@@ -806,17 +794,17 @@ describe("ReflectV2 — what the daemon has been telling itself", () => {
     expect(
       await screen.findByText("I learned that the agent prefers plain JSON responses."),
     ).toBeTruthy();
-    expect(screen.queryByText("The memory audit could not be read")).toBeNull();
+    expect(screen.queryByText("The memories could not be read")).toBeNull();
     expect(screen.queryByText("The journal could not be read")).toBeNull();
-    expect(getJSON).toHaveBeenCalledTimes(4);
+    expect(getJSON).toHaveBeenCalledTimes(6);
 
     const nextMem = {
-      audit: [{ id: "m-7", subject: "world", content: "I learned the refresh landed." }],
+      records: [{ id: "m-7", subject: "world", content: "I learned the refresh landed." }],
     };
     mockReflectReads({ mem: nextMem, jour: { events: [] } });
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(await screen.findByText("I learned the refresh landed.")).toBeTruthy();
-    expect(getJSON).toHaveBeenCalledTimes(6);
+    expect(getJSON).toHaveBeenCalledTimes(9);
   });
 
   it("shows LoadingState until the first read settles and Refreshing during a later one", async () => {
@@ -827,8 +815,10 @@ describe("ReflectV2 — what the daemon has been telling itself", () => {
     getJSON
       .mockReturnValueOnce(mem1.promise)
       .mockReturnValueOnce(jour1.promise)
+      .mockResolvedValueOnce({ events: [] })
       .mockReturnValueOnce(mem2.promise)
-      .mockReturnValueOnce(jour2.promise);
+      .mockReturnValueOnce(jour2.promise)
+      .mockResolvedValueOnce({ events: [] });
     render(<ReflectV2 />);
 
     expect(screen.getByText("Loading Reflect…")).toBeTruthy();
@@ -850,7 +840,7 @@ describe("ReflectV2 — what the daemon has been telling itself", () => {
     expect(screen.queryByText("Loading Reflect…")).toBeNull();
 
     await act(async () => {
-      mem2.resolve({ audit: [] });
+      mem2.resolve({ records: [] });
       jour2.resolve({ events: [] });
     });
     expect(await screen.findByText("No explicit lessons captured yet.")).toBeTruthy();
@@ -860,32 +850,32 @@ describe("ReflectV2 — what the daemon has been telling itself", () => {
   it("keeps only the reflective journal kinds and caps the list at thirty", async () => {
     const events = [
       ...Array.from({ length: 34 }, (_, i) => ({
-        ts: Date.now() - i,
-        kind: "memory.write",
+        ts_unix_ms: Date.now() - i,
+        kind: "memory.written",
         actor: "agent",
         subject: "world",
       })),
-      { ts: Date.now(), kind: "channel.message", actor: "agent", subject: "world", note: "hi" },
-      { ts: Date.now(), kind: "run.start", actor: "agent", subject: "world" },
+      { ts_unix_ms: Date.now(), kind: "channel.inbound", actor: "agent", subject: "world", note: "hi" },
+      { ts_unix_ms: Date.now(), kind: "task.received", actor: "agent", subject: "world" },
     ];
-    mockReflectReads({ mem: { audit: [] }, jour: { events } });
+    mockReflectReads({ mem: { records: [] }, jour: { events } });
     render(<ReflectV2 />);
     await screen.findByText("Reflective journal entries");
 
     const journalCard = card("Reflective journal entries");
     expect(within(journalCard).getAllByRole("listitem")).toHaveLength(30);
-    expect(within(journalCard).queryByText("channel.message")).toBeNull();
-    expect(within(journalCard).queryByText("run.start")).toBeNull();
+    expect(within(journalCard).queryByText("channel.inbound")).toBeNull();
+    expect(within(journalCard).queryByText("task.received")).toBeNull();
   });
 
   it("caps the top subjects at ten", async () => {
     const audit = Array.from({ length: 12 }, (_, i) => ({
       id: `m-${i}`,
-      ts: Date.now() - i,
+      ts_unix_ms: Date.now() - i,
       subject: `subject-${i}`,
       content: "plain fact",
     }));
-    mockReflectReads({ mem: { audit }, jour: { events: [] } });
+    mockReflectReads({ mem: { records: audit }, jour: { events: [] } });
     render(<ReflectV2 />);
     await screen.findByText("Top subjects");
 

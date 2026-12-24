@@ -28,7 +28,7 @@ import { cn } from "@/app/utils";
 import { fmtTime, clip } from "@/app/utils";
 import { money } from "@/app/format";
 import { useUI } from "@/components/feedback";
-import { deriveDetail, num, mergeEvents, type ToolCall } from "@/lib/rundetail";
+import { RUN_EVENTS_LIMIT, deriveDetail, num, mergeEvents, type ToolCall } from "@/lib/rundetail";
 import { useEvents, type AgentEvent } from "@/app/events";
 import { IncidentBadges } from "@/components/IncidentBadges";
 import {
@@ -838,7 +838,7 @@ export function RunDetailLoader({
   useEffect(() => {
     if (fetched.current || !correlationId) return;
     fetched.current = true;
-    getJSON("/api/journal", { correlation_id: correlationId, limit: "500" })
+    getJSON("/api/journal", { correlation_id: correlationId, limit: RUN_EVENTS_LIMIT })
       .then((dat) => setArc((prev) => mergeEvents(prev || [], dat.events || [])))
       .catch((e) => setErr((e as Error).message));
   }, [correlationId]);

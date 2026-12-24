@@ -2,8 +2,8 @@
 //
 // WHY THIS EXISTS
 //
-// Reflect reads what the daemon has been telling itself: the memory audit
-// records and the journal, grouped so a lesson, a correction, a superseded
+// Reflect reads what the daemon has been telling itself: the memories in use
+// and the journal, grouped so a lesson, a correction, a superseded
 // memory and a reflective entry each land where the operator can see them.
 //
 // The legacy page already did that, but two things in it were wrong rather
@@ -28,16 +28,14 @@ import { getJSON } from "@/app/api";
 import { cn, fmtAgo } from "@/app/utils";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { ErrorState, LoadingState, Page } from "@/components/ui/v2/page";
+import { journalRows, memoryRows, supersededRows } from "@/components/v2/knowledge/journal-rows";
 import {
   REFLECT_JOURNAL_LIMIT,
-  journalList,
   journalKindTone,
-  memoryAuditList,
   reflectCorrections,
   reflectJournal,
   reflectLessons,
   reflectSubjects,
-  reflectSupersedes,
   type JournalEvent,
   type MemoryEvent,
 } from "@/lib/knowledge";
@@ -55,6 +53,7 @@ function isMemoryEntry(m: MemoryEvent | JournalEvent): m is MemoryEvent {
 export function ReflectV2() {
   const [memories, setMemories] = React.useState<MemoryEvent[]>([]);
   const [journal, setJournal] = React.useState<JournalEvent[]>([]);
+  const [replaced, setReplaced] = React.useState<JournalEvent[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [loaded, setLoaded] = React.useState(false);
   const [memError, setMemError] = React.useState<string | null>(null);
@@ -67,19 +66,24 @@ export function ReflectV2() {
     // The two reads settle independently: one failing must not hide the other,
     // and each failure is reported where its own cards are.
     const [mem, jour] = await Promise.all([
-      getJSON("/api/memory/audit").then(
+      getJSON("/api/memory", { limit: "500" }).then(
         (r) => ({ ok: true as const, r }),
         (e: unknown) => ({ ok: false as const, error: reasonOf(e) }),
       ),
-      getJSON("/api/journal", { limit: REFLECT_JOURNAL_LIMIT }).then(
-        (r) => ({ ok: true as const, r }),
+      Promise.all([
+        getJSON("/api/journal", { limit: REFLECT_JOURNAL_LIMIT }),
+        getJSON("/api/journal", { kind: "memory.superseded", limit: "50" }),
+      ]).then(
+        ([recent, superseded]) => ({ ok: true as const, recent, superseded }),
         (e: unknown) => ({ ok: false as const, error: reasonOf(e) }),
       ),
     ]);
-    if (mem.ok) setMemories(memoryAuditList(mem.r));
+    if (mem.ok) setMemories(memoryRows(mem.r));
     else setMemError(mem.error);
-    if (jour.ok) setJournal(journalList(jour.r));
-    else setJournalError(jour.error);
+    if (jour.ok) {
+      setJournal(journalRows(jour.recent));
+      setReplaced(journalRows(jour.superseded));
+    } else setJournalError(jour.error);
     setLoading(false);
     setLoaded(true);
   }, []);
@@ -93,7 +97,7 @@ export function ReflectV2() {
     () => reflectCorrections(memories, journal),
     [memories, journal],
   );
-  const supersedes = React.useMemo(() => reflectSupersedes(memories), [memories]);
+  const supersedes = React.useMemo(() => supersededRows(replaced, memories), [replaced, memories]);
   const bySubject = React.useMemo(() => reflectSubjects(memories, journal), [memories, journal]);
   const reflectiveJournal = React.useMemo(() => reflectJournal(journal), [journal]);
 
@@ -116,7 +120,7 @@ export function ReflectV2() {
       <div className="flex flex-col gap-block px-gutter pb-section">
         {memError && (
           <ErrorState
-            title="The memory audit could not be read"
+            title="The memories could not be read"
             message={`${memError} — the memory cards below are empty because the read failed.`}
             onRetry={() => void refresh()}
           />
@@ -199,9 +203,7 @@ export function ReflectV2() {
                       </div>
                       <p className="mt-1 leading-relaxed text-ink-primary">{m.content}</p>
                       <p className="mt-1 text-[10px] text-ink-muted">
-                        {m.superseded_by
-                          ? `→ replaced by ${m.superseded_by}`
-                          : `← replaces ${m.supersedes}`}
+                        ← replaces {m.supersedes}
                       </p>
                     </li>
                   ))}

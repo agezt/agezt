@@ -456,7 +456,7 @@ describe("the activity timeline", () => {
     await waitFor(() =>
       expect(h.getJSON).toHaveBeenCalledWith("/api/journal", {
         correlation_id: "corr-1",
-        limit: "500",
+        limit: "5000",
       }),
     );
     expect(await screen.findByText("phase timeline")).toBeTruthy();
@@ -538,7 +538,7 @@ describe("the focused run panel", () => {
     await waitFor(() =>
       expect(h.getJSON).toHaveBeenCalledWith("/api/journal", {
         correlation_id: "corr-2",
-        limit: "500",
+        limit: "5000",
       }),
     );
     // The inline detail the first render opened is gone: only the focused one
@@ -626,7 +626,7 @@ describe("the runs view", () => {
     await waitFor(() =>
       expect(h.getJSON).toHaveBeenCalledWith("/api/journal", {
         correlation_id: "corr-2",
-        limit: "500",
+        limit: "5000",
       }),
     );
     expect(await screen.findByText("phase timeline")).toBeTruthy();

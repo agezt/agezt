@@ -76,6 +76,7 @@ import {
   startCouncilRun,
   useCouncilStore,
 } from "@/lib/councilStore";
+import { RUN_EVENTS_LIMIT } from "@/lib/rundetail";
 
 /** The section heading every block on this page wears. */
 const SECTION_TITLE = "text-xs font-semibold uppercase tracking-wider text-ink-muted";
@@ -128,7 +129,7 @@ export function CouncilV2() {
   const loadPast = React.useCallback(async () => {
     try {
       const d = await getJSON("/api/journal", { kind: "council.convened", limit: "20" });
-      setPast(d.events || []);
+      setPast([...(d.events || [])].reverse());
     } catch {
       // The history strip is an extra: a journal that cannot be read must not
       // take the page down with it.
@@ -150,7 +151,7 @@ export function CouncilV2() {
     if (!id || replaying) return;
     setReplaying(id);
     try {
-      const d = await getJSON("/api/journal", { correlation_id: id, limit: "400" });
+      const d = await getJSON("/api/journal", { correlation_id: id, limit: RUN_EVENTS_LIMIT });
       hydrateCouncilRun(id, d.events || []);
       setCorr(id);
     } catch (e) {

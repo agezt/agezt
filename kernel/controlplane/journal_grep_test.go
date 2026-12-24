@@ -148,6 +148,12 @@ func TestJournalGrep_LimitClampsResults(t *testing.T) {
 	if got := intOf(res["count"]); got != 2 {
 		t.Errorf("count = %d; want exactly 2 (limit-clamped)", got)
 	}
+	// The newest two, still in the journal's order.
+	for i, want := range []int{4, 5} {
+		if got := intOf(res["events"].([]any)[i].(map[string]any)["seq"]); got != want {
+			t.Errorf("event %d has seq %d; want %d", i, got, want)
+		}
+	}
 }
 
 // TestJournalGrep_HeadIsReported — clients need head for "we
