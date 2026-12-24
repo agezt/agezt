@@ -193,10 +193,10 @@ export function AnalystV2() {
               <Table caption="Journal events matching the current filter">
                 <TableHead>
                   <TableHeaderRow>
-                    <TableHeaderCell className="w-28">When</TableHeaderCell>
-                    <TableHeaderCell className="w-44">Kind</TableHeaderCell>
-                    <TableHeaderCell className="w-32">Actor</TableHeaderCell>
-                    <TableHeaderCell className="w-40">Subject</TableHeaderCell>
+                    <TableHeaderCell className="w-20">When</TableHeaderCell>
+                    <TableHeaderCell className="w-40">Kind</TableHeaderCell>
+                    <TableHeaderCell className="w-28">Actor</TableHeaderCell>
+                    <TableHeaderCell className="w-28">Subject</TableHeaderCell>
                     <TableHeaderCell>Note</TableHeaderCell>
                   </TableHeaderRow>
                 </TableHead>
@@ -216,12 +216,18 @@ export function AnalystV2() {
                         <TableCell>
                           <Badge tone={journalKindTone(e.kind)}>{e.kind || "—"}</Badge>
                         </TableCell>
-                        <TableCell className="text-xs text-ink-primary">{e.actor || "—"}</TableCell>
                         <TableCell className="truncate text-xs text-ink-primary">
-                          {e.subject || e.correlation_id || "—"}
+                          <span title={e.actor}>{e.actor || "—"}</span>
+                        </TableCell>
+                        <TableCell className="truncate text-xs text-ink-primary">
+                          <span title={e.subject || e.correlation_id}>
+                            {e.subject || e.correlation_id || "—"}
+                          </span>
                         </TableCell>
                         <TableCell className="text-xs text-ink-secondary">
-                          {e.note || "—"}
+                          <span className="line-clamp-2 break-words" title={e.note}>
+                            {e.note || "—"}
+                          </span>
                         </TableCell>
                       </TableRow>
                     ))
