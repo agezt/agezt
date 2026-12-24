@@ -57,6 +57,9 @@ func (c *Channel) SetApprovers(ids []string) { c.approvers = ids }
 
 // AskApproval implements channel.ApprovalAsker with buttons in a direct message.
 func (c *Channel) AskApproval(ctx context.Context, who, text, code string, mayGrant bool) error {
+	c.mu.Lock()
+	delete(c.asked, askedOf{who, code}) // the code may have been used before
+	c.mu.Unlock()
 	var dm discordSent
 	if err := c.call(ctx, http.MethodPost, "/users/@me/channels", map[string]any{"recipient_id": who}, &dm); err != nil {
 		return err
@@ -67,7 +70,7 @@ func (c *Channel) AskApproval(ctx context.Context, who, text, code string, mayGr
 	}
 	// In a code block Discord shows everything as it is. Only backquotes could end
 	// it, so an invisible character keeps them apart.
-	pieces := channel.SplitText(strings.ReplaceAll(text, "`", "`\u200b"), pieceMax)
+	pieces := channel.ApprovalPieces(strings.ReplaceAll(text, "`", "`\u200b"), pieceMax)
 	for i, piece := range pieces {
 		fields := map[string]any{
 			"content": "```\n" + piece + "\n```", "flags": noEmbeds,
@@ -114,9 +117,14 @@ func (c *Channel) handlePress(w http.ResponseWriter, in discordInteraction) {
 	_, code, _ := strings.Cut(in.Data.CustomID, " ")
 	key := askedOf{in.User.ID, code}
 	c.mu.Lock()
-	open := c.asked[key].messageID == in.Message.ID
+	asked, waiting := c.asked[key]
 	c.mu.Unlock()
-	if !open {
+	if !waiting {
+		// Settled, from before a restart, or pressed before the request was noted.
+		writeJSON(w, ephemeral("This request is not waiting for you. If it was only just sent, press again."))
+		return
+	}
+	if asked.messageID != in.Message.ID {
 		update(w, in, "No longer waiting")
 		return
 	}

@@ -82,7 +82,7 @@ func TestAnApproverPressesAButton(t *testing.T) {
 		}
 		shown += m.Content
 	}
-	if n < 2 || strings.Count(shown, "0123456789") != 300 {
+	if n < 2 || strings.Count(shown, "0123456789") < 300-n || !strings.Contains(shown, "[part 2 of ") {
 		t.Errorf("not all of the input is shown, in %d messages", n)
 	}
 	_, rest, _ := strings.Cut(last, `"custom_id":"yes `)
@@ -112,7 +112,7 @@ func TestAnApproverPressesAButton(t *testing.T) {
 	if a := <-answers; !a.Grant || a.ID != "ap-1" || a.By != "discord:"+ann {
 		t.Errorf("answer %+v", a)
 	}
-	if got := press(ann, "user", message, yes); !strings.Contains(got, "No longer waiting") {
+	if got := press(ann, "user", message, yes); !strings.Contains(got, "not waiting for you") {
 		t.Errorf("a second press: %s", got)
 	}
 }

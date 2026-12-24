@@ -23,7 +23,7 @@ func (c *Channel) AskApproval(ctx context.Context, who, text, code string, mayGr
 	if err != nil {
 		return err
 	}
-	for _, piece := range channel.SplitText(text, pieceMax) {
+	for _, piece := range channel.ApprovalPieces(text, pieceMax) {
 		err := c.callAPI(ctx, "chat.postMessage", map[string]any{
 			"channel": dm, "text": "Approval needed", // for the notification
 			"unfurl_links": false, "unfurl_media": false,

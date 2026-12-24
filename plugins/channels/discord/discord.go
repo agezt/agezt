@@ -250,7 +250,7 @@ func (c *Channel) handleCommand(w http.ResponseWriter, in discordInteraction) {
 		Sender:       in.senderID(),
 		Text:         in.text(),
 		PlatformMeta: map[string]string{"interaction_id": in.ID},
-		Public:       in.Member != nil,
+		Public:       true, // a request is answered with its buttons, not with a command
 	}
 	corr := "chan-" + ulid.New()
 	allowed := c.allow.Allows(in.ChannelID)

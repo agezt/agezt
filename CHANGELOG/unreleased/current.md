@@ -4399,6 +4399,10 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **Approval requests in a chat hide less.** A long request is sent in numbered parts that
+  say where a line was cut, invisible characters are spelled out, and `yes 1234` is no
+  longer part of what the agent remembers of the chat.
+
 - **A Discord answer that takes longer than 15 minutes arrives.** Discord refuses the
   reply after that time; the bot now writes it in the channel instead.
 
