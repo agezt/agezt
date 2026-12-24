@@ -117,7 +117,9 @@ const (
 	KindProviderBreakerOpen   Kind = "provider.breaker_open"
 	KindProviderBreakerClosed Kind = "provider.breaker_closed"
 	KindBudgetExceeded        Kind = "budget.exceeded"
-	KindRateLimited           Kind = "rate.limited"
+	// The day's spend passed 80 % of a daily ceiling, once per day and scope.
+	KindBudgetNearLimit Kind = "budget.near_limit"
+	KindRateLimited     Kind = "rate.limited"
 	// KindBudgetCapInert records that a per-run cost cap (--max-cost / M166) was
 	// set on a run whose effective model has no known pricing, so the cap can never
 	// trip (spend computes as $0). An advisory at run submission (M169) — the

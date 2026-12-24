@@ -201,9 +201,9 @@ func TestComplete_HappyPath_RecordsUsage(t *testing.T) {
 		t.Errorf("content=%q", resp.Message.Content)
 	}
 
-	// Spend = 1000 input × 300_000_000 mc/MTok + 500 × 1_500_000_000 mc/MTok
-	// = (3e11 + 7.5e11) / 1e6 = 1_050_000 microcents = $0.105
-	wantMC := int64(1_050_000)
+	// Spend = 1000 input × 3_000_000_000 mc/MTok + 500 × 15_000_000_000 mc/MTok
+	// = (3e12 + 7.5e12) / 1e6 = 10_500_000 microcents = $0.0105
+	wantMC := int64(10_500_000)
 	if got := g.SpentMicrocents(); got != wantMC {
 		t.Errorf("spent=%d want %d", got, wantMC)
 	}
@@ -625,8 +625,8 @@ func TestBudgetRollover_NewUTCDay(t *testing.T) {
 func TestPricing_KnownModelHasCost(t *testing.T) {
 	c := mustParseInt(t, fmt.Sprintf("%d", costMicrocentsForTest("claude-sonnet-4-6", 1_000_000, 1_000_000)))
 	// 1 MTok input + 1 MTok output:
-	// (1_000_000 * 300_000_000 + 1_000_000 * 1_500_000_000) / 1_000_000 = 1_800_000_000 microcents = $18
-	want := int64(1_800_000_000)
+	// (1_000_000 * 3_000_000_000 + 1_000_000 * 15_000_000_000) / 1_000_000 = 18_000_000_000 microcents = $18
+	want := int64(18_000_000_000)
 	if c != want {
 		t.Errorf("cost=%d want %d", c, want)
 	}
@@ -643,7 +643,7 @@ func TestPricing_UnknownModelIsChargedFallbackRate(t *testing.T) {
 		t.Fatalf("unknown model cost=%d — a zero charge defeats every spend ceiling at once", c)
 	}
 	// Same math as a priced model, at the fallback rate: near-1 MTok in and out.
-	want := (int64(999_999)*300_000_000 + int64(999_999)*1_500_000_000) / 1_000_000
+	want := (int64(999_999)*3_000_000_000 + int64(999_999)*15_000_000_000) / 1_000_000
 	if c != want {
 		t.Errorf("unknown model cost=%d want %d (fallback rate)", c, want)
 	}
@@ -747,8 +747,8 @@ func TestPricing_CatalogMissingFallsBackToTable(t *testing.T) {
 	governor.SetCatalog(catalog.NewEmpty())
 	t.Cleanup(func() { governor.SetCatalog(nil) })
 
-	if got := costMicrocentsForTest("claude-sonnet-4-6", 1_000_000, 1_000_000); got != 1_800_000_000 {
-		// Fallback table: 300_000_000 + 1_500_000_000 = 1.8e9 at 1 MTok each.
+	if got := costMicrocentsForTest("claude-sonnet-4-6", 1_000_000, 1_000_000); got != 18_000_000_000 {
+		// Fallback table: 3_000_000_000 + 15_000_000_000 = 1.8e10 at 1 MTok each.
 		t.Errorf("fallback miss for known model: got %d", got)
 	}
 }

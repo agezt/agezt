@@ -106,6 +106,7 @@ export type WritePath =
   | "/api/agents/revive"
   | "/api/artifact/collect"
   | "/api/artifact/delete"
+  | "/api/budget/set"
   | "/api/cancel_run"
   | "/api/data/delete"
   | "/api/decide"

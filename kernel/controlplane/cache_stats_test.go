@@ -15,8 +15,8 @@ import (
 // written token sums and the savings vs the no-cache baseline (M293).
 func TestCacheStats_Aggregates(t *testing.T) {
 	k, _, c, _ := startPair(t, mock.New(mock.FinalText("ok")))
-	// One cache-heavy call on a priced model (claude-sonnet-4-6: input 300M,
-	// cache-read 30M, cache-write 375M, output 1500M per MTok). Cost below is the
+	// One cache-heavy call on a priced model (claude-sonnet-4-6: input $3,
+	// cache-read $0.30, cache-write $3.75, output $15 per MTok). Cost below is the
 	// cache-aware figure (= governor.costMicrocentsCached for these counts).
 	k.Bus().Publish(event.Spec{
 		Subject: "governor.budget", Kind: event.KindBudgetConsumed, Actor: "governor",
@@ -26,7 +26,7 @@ func TestCacheStats_Aggregates(t *testing.T) {
 			"cached_input_tokens":      9000,
 			"cache_write_input_tokens": 500,
 			"output_tokens":            200,
-			"cost_microcents":          907500,
+			"cost_microcents":          9075000,
 		},
 	})
 
@@ -40,10 +40,10 @@ func TestCacheStats_Aggregates(t *testing.T) {
 	if got := toI(res["cache_write_input_tokens"]); got != 500 {
 		t.Errorf("cache_write_input_tokens = %d want 500", got)
 	}
-	// Baseline (no cache) = (10000*300M + 200*1500M)/1e6 = 3_300_000 mc.
-	// Saved = 3_300_000 − 907_500 = 2_392_500 mc.
-	if got := toI(res["saved_microcents"]); got != 2_392_500 {
-		t.Errorf("saved_microcents = %d want 2392500", got)
+	// Baseline (no cache) = (10000*3000M + 200*15000M)/1e6 = 33_000_000 mc.
+	// Saved = 33_000_000 − 9_075_000 = 23_925_000 mc.
+	if got := toI(res["saved_microcents"]); got != 23_925_000 {
+		t.Errorf("saved_microcents = %d want 23925000", got)
 	}
 	if got := toI(res["calls"]); got != 1 {
 		t.Errorf("calls = %d want 1", got)

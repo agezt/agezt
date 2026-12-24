@@ -51,16 +51,16 @@ func encode(t *testing.T, out Output) string {
 
 func TestGet(t *testing.T) {
 	ctx := context.Background()
-	if _, err := New(nil).Get(ctx, GetRequest{}); err == nil || err.Error() != "budget: daemon's provider is not a governor (likely a test or future provider variant); no budget state to report" {
+	if _, err := New(nil, nil).Get(ctx, GetRequest{}); err == nil || err.Error() != "budget: daemon's provider is not a governor (likely a test or future provider variant); no budget state to report" {
 		t.Fatal("no governor", err)
 	}
 	gov := &fakeGovernor{snap: Snapshot{UTCDate: "2026-05-29", SpentMicrocents: 7, CeilingMicrocents: 1_000_000_000, StrictPricing: true}}
-	out, err := New(gov).Get(ctx, GetRequest{})
+	out, err := New(gov, nil).Get(ctx, GetRequest{})
 	if got := encode(t, out); err != nil || got != `{"utc_date":"2026-05-29","spent_mc":7,"ceiling_mc":1000000000,"per_task":[],"strict_pricing":true}` {
 		t.Fatal("no per-task caps is an empty array", got, err)
 	}
 	gov.snap.PerTask = []TaskSnapshot{{TaskType: "plan", SpentMicrocents: 3, CapMicrocents: 100}, {TaskType: "code", SpentMicrocents: 0, CapMicrocents: 500}, {TaskType: "chat", SpentMicrocents: 9, CapMicrocents: 0}}
-	out, err = New(gov).Get(ctx, GetRequest{})
+	out, err = New(gov, nil).Get(ctx, GetRequest{})
 	if got := encode(t, out); err != nil || got != `{"utc_date":"2026-05-29","spent_mc":7,"ceiling_mc":1000000000,"per_task":[{"task_type":"chat","spent_mc":9,"ceiling_mc":0},{"task_type":"code","spent_mc":0,"ceiling_mc":500},{"task_type":"plan","spent_mc":3,"ceiling_mc":100}],"strict_pricing":true}` {
 		t.Fatal("per-task rows sorted by task type", got, err)
 	}
@@ -71,7 +71,7 @@ func TestGet(t *testing.T) {
 
 func TestSetRefusals(t *testing.T) {
 	ctx := context.Background()
-	if _, err := New(nil).Set(ctx, setRequest(t, `{}`)); err == nil || err.Error() != "budget_set: daemon's provider is not a governor; cannot adjust the ceiling" {
+	if _, err := New(nil, nil).Set(ctx, setRequest(t, `{}`)); err == nil || err.Error() != "budget_set: daemon's provider is not a governor; cannot adjust the ceiling" {
 		t.Fatal("no governor is refused before the argument", err)
 	}
 	gov := &fakeGovernor{snap: Snapshot{CeilingMicrocents: 11}}
@@ -88,7 +88,7 @@ func TestSetRefusals(t *testing.T) {
 		`{"ceiling_mc":""}`:                     `args.ceiling_mc: not an integer: ""`,
 		`{"ceiling_mc":"99999999999999999999"}`: `args.ceiling_mc: not an integer: "99999999999999999999"`,
 	} {
-		if _, err := New(gov).Set(ctx, setRequest(t, raw)); err == nil || err.Error() != want {
+		if _, err := New(gov, nil).Set(ctx, setRequest(t, raw)); err == nil || err.Error() != want {
 			t.Fatalf("%s: %v, want %q", raw, err, want)
 		}
 	}
@@ -100,7 +100,7 @@ func TestSetRefusals(t *testing.T) {
 func TestSet(t *testing.T) {
 	ctx := context.Background()
 	gov := &fakeGovernor{snap: Snapshot{UTCDate: "2026-05-29", SpentMicrocents: 5, CeilingMicrocents: 1, PerTask: []TaskSnapshot{{TaskType: "plan", CapMicrocents: 2}, {TaskType: "code", CapMicrocents: 3}}}}
-	out, err := New(gov).Set(ctx, setRequest(t, `{"ceiling_mc":2500000000,"tenant":"x"}`))
+	out, err := New(gov, nil).Set(ctx, setRequest(t, `{"ceiling_mc":2500000000,"tenant":"x"}`))
 	if got := encode(t, out); err != nil || got != `{"utc_date":"2026-05-29","spent_mc":5,"ceiling_mc":2500000000,"per_task":[{"task_type":"code","spent_mc":0,"ceiling_mc":3},{"task_type":"plan","spent_mc":0,"ceiling_mc":2}],"strict_pricing":false}` {
 		t.Fatal("the post-set snapshot is returned", got, err)
 	}
@@ -113,11 +113,11 @@ func TestSet(t *testing.T) {
 		`{"ceiling_mc":-0}`:            0,
 	} {
 		gov.sets = nil
-		if _, err := New(gov).Set(ctx, setRequest(t, raw)); err != nil || len(gov.sets) != 1 || gov.sets[0] != want {
+		if _, err := New(gov, nil).Set(ctx, setRequest(t, raw)); err != nil || len(gov.sets) != 1 || gov.sets[0] != want {
 			t.Fatalf("%s: set %v, want %d (%v)", raw, gov.sets, want, err)
 		}
 	}
-	if out, _ := New(gov).Set(ctx, setRequest(t, `{"ceiling_mc":-9}`)); out.CeilingMC != 0 {
+	if out, _ := New(gov, nil).Set(ctx, setRequest(t, `{"ceiling_mc":-9}`)); out.CeilingMC != 0 {
 		t.Fatal("the snapshot reports the governor's clamp", out.CeilingMC)
 	}
 }
@@ -126,7 +126,7 @@ func TestOperations(t *testing.T) {
 	if _, err := Operations(nil); err == nil {
 		t.Fatal("provider is required")
 	}
-	ops, err := Operations(func(context.Context) *Service { return New(nil) })
+	ops, err := Operations(func(context.Context) *Service { return New(nil, nil) })
 	if err != nil || len(ops) != 2 {
 		t.Fatal(len(ops), err)
 	}

@@ -90,6 +90,10 @@ func boardSubjectSlug(topic string) string {
 }
 func injectConfig(baseDir string, vault *creds.Store, stdout io.Writer) map[string]bool {
 	pinned := map[string]bool{}
+	// The daily limit is no field below, but `agt budget set` stores it.
+	if name := brand.EnvPrefix + "DAILY_CEILING"; os.Getenv(name) != "" {
+		pinned[name] = true
+	}
 	// Pin across the FULL merged surface (built-in + registered) so a skill's
 	// registered field is also marked read-only when the operator pins it in .env.
 	for _, sec := range settings.NewRegistry(baseDir).Sections() {

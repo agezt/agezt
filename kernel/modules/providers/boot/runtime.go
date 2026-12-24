@@ -5,6 +5,7 @@ package boot
 import (
 	"fmt"
 
+	"github.com/agezt/agezt/internal/brand"
 	"github.com/agezt/agezt/kernel/governor"
 	"github.com/agezt/agezt/kernel/modules/providers/catalog"
 )
@@ -53,7 +54,12 @@ func Boot(d Deps) (*Result, error) {
 	// serves the request, the governor surfaces the real error.
 	fallbackDesc := ""
 
-	ceiling := governor.DefaultDailyCeilingMicrocents
+	// A limit that cannot be read must neither stop the daemon nor lift the limit.
+	ceiling, cerr := governor.ParseDailyCeiling(d.get(brand.EnvPrefix + "DAILY_CEILING"))
+	if cerr != nil {
+		ceiling = governor.DefaultDailyCeilingMicrocents
+		fmt.Fprintf(d.stderr(), "agezt: AGEZT_DAILY_CEILING: %v; using $%s\n", cerr, governor.FormatDailyCeiling(ceiling))
+	}
 
 	ec, err := governorConfigFromEnv(d.Get)
 	if err != nil {

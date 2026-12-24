@@ -77,13 +77,13 @@ func SetCatalog(c *catalogapi.Catalog) {
 var modelPriceTable = map[string]modelPrice{
 	// Anthropic Claude (USD list per MTok, ×10^9 → microcents). Cache-read is
 	// Anthropic's 0.1× input, cache-write 1.25× input list price (M289/M291).
-	"claude-opus-4-7":           {InputMicrocentsPerMTok: 1_500_000_000, OutputMicrocentsPerMTok: 7_500_000_000, CacheReadMicrocentsPerMTok: 150_000_000, CacheWriteMicrocentsPerMTok: 1_875_000_000},
-	"claude-opus-4-7[1m]":       {InputMicrocentsPerMTok: 1_500_000_000, OutputMicrocentsPerMTok: 7_500_000_000, CacheReadMicrocentsPerMTok: 150_000_000, CacheWriteMicrocentsPerMTok: 1_875_000_000},
-	"claude-opus-4-6":           {InputMicrocentsPerMTok: 1_500_000_000, OutputMicrocentsPerMTok: 7_500_000_000, CacheReadMicrocentsPerMTok: 150_000_000, CacheWriteMicrocentsPerMTok: 1_875_000_000},
-	"claude-sonnet-4-6":         {InputMicrocentsPerMTok: 300_000_000, OutputMicrocentsPerMTok: 1_500_000_000, CacheReadMicrocentsPerMTok: 30_000_000, CacheWriteMicrocentsPerMTok: 375_000_000},
-	"claude-sonnet-4-5":         {InputMicrocentsPerMTok: 300_000_000, OutputMicrocentsPerMTok: 1_500_000_000, CacheReadMicrocentsPerMTok: 30_000_000, CacheWriteMicrocentsPerMTok: 375_000_000},
-	"claude-haiku-4-5":          {InputMicrocentsPerMTok: 80_000_000, OutputMicrocentsPerMTok: 400_000_000, CacheReadMicrocentsPerMTok: 8_000_000, CacheWriteMicrocentsPerMTok: 100_000_000},
-	"claude-haiku-4-5-20251001": {InputMicrocentsPerMTok: 80_000_000, OutputMicrocentsPerMTok: 400_000_000, CacheReadMicrocentsPerMTok: 8_000_000, CacheWriteMicrocentsPerMTok: 100_000_000},
+	"claude-opus-4-7":           {InputMicrocentsPerMTok: 15_000_000_000, OutputMicrocentsPerMTok: 75_000_000_000, CacheReadMicrocentsPerMTok: 1_500_000_000, CacheWriteMicrocentsPerMTok: 18_750_000_000},
+	"claude-opus-4-7[1m]":       {InputMicrocentsPerMTok: 15_000_000_000, OutputMicrocentsPerMTok: 75_000_000_000, CacheReadMicrocentsPerMTok: 1_500_000_000, CacheWriteMicrocentsPerMTok: 18_750_000_000},
+	"claude-opus-4-6":           {InputMicrocentsPerMTok: 15_000_000_000, OutputMicrocentsPerMTok: 75_000_000_000, CacheReadMicrocentsPerMTok: 1_500_000_000, CacheWriteMicrocentsPerMTok: 18_750_000_000},
+	"claude-sonnet-4-6":         {InputMicrocentsPerMTok: 3_000_000_000, OutputMicrocentsPerMTok: 15_000_000_000, CacheReadMicrocentsPerMTok: 300_000_000, CacheWriteMicrocentsPerMTok: 3_750_000_000},
+	"claude-sonnet-4-5":         {InputMicrocentsPerMTok: 3_000_000_000, OutputMicrocentsPerMTok: 15_000_000_000, CacheReadMicrocentsPerMTok: 300_000_000, CacheWriteMicrocentsPerMTok: 3_750_000_000},
+	"claude-haiku-4-5":          {InputMicrocentsPerMTok: 800_000_000, OutputMicrocentsPerMTok: 4_000_000_000, CacheReadMicrocentsPerMTok: 80_000_000, CacheWriteMicrocentsPerMTok: 1_000_000_000},
+	"claude-haiku-4-5-20251001": {InputMicrocentsPerMTok: 800_000_000, OutputMicrocentsPerMTok: 4_000_000_000, CacheReadMicrocentsPerMTok: 80_000_000, CacheWriteMicrocentsPerMTok: 1_000_000_000},
 
 	// Ollama / local models — always free.
 	"llama3.2": {},
@@ -144,8 +144,8 @@ func init() {
 // Operators who want unpriced models refused outright rather than estimated
 // still have AGEZT_PRICING_STRICT=on, which is checked before the call.
 var unpricedFallbackPrice = modelPrice{
-	InputMicrocentsPerMTok:  300_000_000,
-	OutputMicrocentsPerMTok: 1_500_000_000,
+	InputMicrocentsPerMTok:  3_000_000_000,
+	OutputMicrocentsPerMTok: 15_000_000_000,
 }
 
 // priceFor looks up a model's price for BILLING.

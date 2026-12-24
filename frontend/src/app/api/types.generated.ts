@@ -999,6 +999,7 @@ export interface BudgetResponsePerTaskItem {
 /** BudgetResponse */
 export interface BudgetResponse {
   ceiling_mc: number;
+  note?: string;
   per_task: BudgetResponsePerTaskItem[] | null;
   spent_mc: number;
   strict_pricing: boolean;
@@ -4044,6 +4045,12 @@ export type BoardHelpResponseOpenHelpItem = BoardReadResponseMessagesItem;
 /** BoardSendResponseSent is the same shape as BoardReadResponseMessagesItem. */
 export type BoardSendResponseSent = BoardReadResponseMessagesItem;
 
+/** BudgetSetResponsePerTaskItem is the same shape as BudgetResponsePerTaskItem. */
+export type BudgetSetResponsePerTaskItem = BudgetResponsePerTaskItem;
+
+/** BudgetSetResponse is the same shape as BudgetResponse. */
+export type BudgetSetResponse = BudgetResponse;
+
 /** ChannelListResponseChannelsItemFieldsItem is the same shape as ChannelListResponseChannelsItemAccountsItemFieldsItem. */
 export type ChannelListResponseChannelsItemFieldsItem = ChannelListResponseChannelsItemAccountsItemFieldsItem;
 
@@ -4305,6 +4312,7 @@ export interface OperationResponseMap {
   "/api/board/help": BoardHelpResponse;
   "/api/board/send": BoardSendResponse;
   "/api/budget": BudgetResponse;
+  "/api/budget/set": BudgetSetResponse;
   "/api/cancel_run": CancelRunResponse;
   "/api/catalog": CatalogListResponse;
   "/api/catalog/sync": CatalogSyncResponse;

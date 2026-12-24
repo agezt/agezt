@@ -179,6 +179,9 @@ func cmdBudgetSet(args []string, stdout, stderr io.Writer) int {
 	} else {
 		fmt.Fprintf(stdout, "daily ceiling removed — unlimited spend (spent %s today)\n", fmtUSD(spent))
 	}
+	if note, _ := res["note"].(string); note != "" {
+		fmt.Fprintf(stdout, "note: %s\n", note)
+	}
 	return 0
 }
 

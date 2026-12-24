@@ -12,6 +12,7 @@ import (
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/governor"
 	"github.com/agezt/agezt/kernel/runtime"
+	"github.com/agezt/agezt/kernel/settings"
 	"github.com/agezt/agezt/plugins/providers/mock"
 )
 
@@ -49,10 +50,10 @@ func TestBudgetBindsTheGovernor(t *testing.T) {
 		return string(raw)
 	}
 	date := gov.Snapshot().UTCDate
-	if got := result(opapi.Budget, nil); got != `{"ceiling_mc":1000000000,"per_task":[{"ceiling_mc":500000000,"spent_mc":1050000,"task_type":"code"},{"ceiling_mc":100000000,"spent_mc":0,"task_type":"plan"}],"spent_mc":1050000,"strict_pricing":true,"utc_date":"`+date+`"}` {
+	if got := result(opapi.Budget, nil); got != `{"ceiling_mc":1000000000,"per_task":[{"ceiling_mc":500000000,"spent_mc":10500000,"task_type":"code"},{"ceiling_mc":100000000,"spent_mc":0,"task_type":"plan"}],"spent_mc":10500000,"strict_pricing":true,"utc_date":"`+date+`"}` {
 		t.Fatal(got)
 	}
-	if got := result(opapi.BudgetSet, map[string]any{"ceiling_mc": "-7"}); got != `{"ceiling_mc":0,"per_task":[{"ceiling_mc":500000000,"spent_mc":1050000,"task_type":"code"},{"ceiling_mc":100000000,"spent_mc":0,"task_type":"plan"}],"spent_mc":1050000,"strict_pricing":true,"utc_date":"`+date+`"}` {
+	if got := result(opapi.BudgetSet, map[string]any{"ceiling_mc": "-7"}); got != `{"ceiling_mc":0,"per_task":[{"ceiling_mc":500000000,"spent_mc":10500000,"task_type":"code"},{"ceiling_mc":100000000,"spent_mc":0,"task_type":"plan"}],"spent_mc":10500000,"strict_pricing":true,"utc_date":"`+date+`"}` {
 		t.Fatal("a negative ceiling is clamped to unlimited", got)
 	}
 	if gov.DailyCeilingMicrocents() != 0 {
@@ -62,5 +63,28 @@ func TestBudgetBindsTheGovernor(t *testing.T) {
 		if wire, exists := commandRegistry[cmd]; !exists || !wire.AppOwned || wire.ReadOnly != read || wire.TenantAllowed || wire.TenantRouted || wire.Streaming != StreamNone {
 			t.Fatalf("%s native wire %+v", cmd, wire)
 		}
+	}
+}
+
+// A limit set once is read by the next start, unless the environment has its own.
+func TestBudgetSetIsKept(t *testing.T) {
+	s := &Server{baseDir: t.TempDir()}
+	stored := func() string {
+		store := settings.NewStore(s.baseDir)
+		if err := store.Load(); err != nil {
+			t.Fatal(err)
+		}
+		v, _ := store.Get("AGEZT_DAILY_CEILING")
+		return v
+	}
+	for mc, want := range map[int64]string{7_500_000_000: "7.5", 0: "0"} {
+		if note, err := s.keepDailyCeiling(mc); note != "" || err != nil || stored() != want {
+			t.Errorf("%d is kept as %q (%q, %v), want %q", mc, stored(), note, err, want)
+		}
+	}
+	before := stored()
+	s.configEnvPinned = map[string]bool{"AGEZT_DAILY_CEILING": true}
+	if note, err := s.keepDailyCeiling(1_000_000_000); note == "" || err != nil || stored() != before {
+		t.Errorf("a pinned limit: note %q, %v, stored %q", note, err, stored())
 	}
 }

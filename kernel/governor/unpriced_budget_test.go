@@ -146,13 +146,13 @@ func TestKnownModelsBillUnchanged(t *testing.T) {
 
 	t.Run("priced model bills its own rate", func(t *testing.T) {
 		// claude-sonnet-4-6 and the unpriced fallback share an input rate, so
-		// use the OUTPUT side, where they differ (1500M vs the haiku entry's
-		// 400M), to prove the real price is still the one applied.
+		// use the OUTPUT side, where they differ ($15 vs the haiku entry's
+		// $4), to prove the real price is still the one applied.
 		g, j := newUnpricedGov(t, governor.Config{}, "claude-haiku-4-5", 0, 1_000_000)
 		if _, err := g.Complete(context.Background(), llm.CompletionRequest{Model: "claude-haiku-4-5"}); err != nil {
 			t.Fatalf("priced model refused: %v", err)
 		}
-		const want = int64(400_000_000) // 1 MTok output at the haiku rate
+		const want = int64(4_000_000_000) // 1 MTok output at the haiku rate
 		if got := g.SpentMicrocents(); got != want {
 			t.Errorf("spent=%d want %d (the model's own price, not the fallback)", got, want)
 		}

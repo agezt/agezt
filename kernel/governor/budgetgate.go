@@ -62,7 +62,7 @@ var budgetScopes = []budgetScope{
 			return spent, ceiling, ceiling > 0
 		},
 		Err: func(_ *llm.CompletionRequest, spent, ceiling int64) error {
-			return fmt.Errorf("%w (spent=%d, ceiling=%d microcents)", ErrBudgetExceeded, spent, ceiling)
+			return fmt.Errorf("%w (%s; the limit can be changed in Mission Control or with `agt budget set`)", ErrBudgetExceeded, ofLimit(spent, ceiling))
 		},
 	},
 	{
@@ -83,8 +83,7 @@ var budgetScopes = []budgetScope{
 		},
 		Detail: func(req *llm.CompletionRequest) (string, string) { return "task_type", req.TaskType },
 		Err: func(req *llm.CompletionRequest, spent, ceiling int64) error {
-			return fmt.Errorf("%w (task=%s, spent=%d, ceiling=%d microcents)",
-				ErrTaskBudgetExceeded, req.TaskType, spent, ceiling)
+			return fmt.Errorf("%w (task %s: %s)", ErrTaskBudgetExceeded, req.TaskType, ofLimit(spent, ceiling))
 		},
 	},
 	{
@@ -101,10 +100,14 @@ var budgetScopes = []budgetScope{
 		},
 		Detail: func(req *llm.CompletionRequest) (string, string) { return "agent", req.Agent },
 		Err: func(req *llm.CompletionRequest, spent, ceiling int64) error {
-			return fmt.Errorf("%w (agent=%s, spent=%d, ceiling=%d microcents)",
-				ErrAgentBudgetExceeded, req.Agent, spent, ceiling)
+			return fmt.Errorf("%w (agent %s: %s)", ErrAgentBudgetExceeded, req.Agent, ofLimit(spent, ceiling))
 		},
 	},
+}
+
+// ofLimit is what the person whose work stopped reads.
+func ofLimit(spent, ceiling int64) string {
+	return fmt.Sprintf("$%.2f of $%.2f spent today, starts over at midnight UTC", float64(spent)/microcentsPerDollar, float64(ceiling)/microcentsPerDollar)
 }
 
 // evalBudgetScope is the single evaluation path for one ceiling: apply the

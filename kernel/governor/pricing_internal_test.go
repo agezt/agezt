@@ -37,7 +37,7 @@ func TestPriceFor_LongestPrefixWinsDeterministically(t *testing.T) {
 func TestCostMicrocentsCached(t *testing.T) {
 	const (
 		oneMTok = 1_000_000
-		// claude-sonnet-4-6 fallback: input 300M, cache-read 30M, output 1500M /MTok.
+		// claude-sonnet-4-6 fallback: input 3000M ($3), cache-read 300M, output 15000M /MTok.
 		sonnet = "claude-sonnet-4-6"
 	)
 
@@ -52,8 +52,8 @@ func TestCostMicrocentsCached(t *testing.T) {
 	t.Run("cached tokens bill at cache-read rate", func(t *testing.T) {
 		// 1 MTok input, 90% cached, no writes, no output.
 		got := costMicrocentsCached(sonnet, oneMTok, 900_000, 0, 0)
-		// (100_000*300M + 900_000*30M) / 1e6 = 57_000_000 microcents.
-		const want = (100_000*int64(300_000_000) + 900_000*int64(30_000_000)) / 1_000_000
+		// (100_000*3000M + 900_000*300M) / 1e6 = 570_000_000 microcents.
+		const want = (100_000*int64(3_000_000_000) + 900_000*int64(300_000_000)) / 1_000_000
 		if got != want {
 			t.Fatalf("cached cost = %d, want %d", got, want)
 		}
@@ -66,8 +66,8 @@ func TestCostMicrocentsCached(t *testing.T) {
 	t.Run("write tokens bill at cache-write rate", func(t *testing.T) {
 		// 1 MTok input, all cache-creation (write), no output.
 		got := costMicrocentsCached(sonnet, oneMTok, 0, oneMTok, 0)
-		// 1 MTok at the 375M write rate = 375_000_000 microcents.
-		const want = int64(375_000_000)
+		// 1 MTok at the 3750M write rate = 3_750_000_000 microcents.
+		const want = int64(3_750_000_000)
 		if got != want {
 			t.Fatalf("write cost = %d, want %d", got, want)
 		}

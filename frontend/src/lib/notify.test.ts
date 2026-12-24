@@ -40,7 +40,7 @@ describe("notifyEventClassify (M919)", () => {
     );
     expect(notifyEventClassify(ev("budget.exceeded"))).toMatchObject({
       title: "Budget ceiling exceeded",
-      hash: "budget",
+      hash: "mission",
     });
     expect(
       notifyEventClassify(

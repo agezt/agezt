@@ -118,7 +118,10 @@ func Classify(ev *event.Event) (Alert, bool) {
 			Detail: joinNonEmpty(" — ", str(p, "ip"), str(p, "reason")), Source: src}, true
 	case event.KindBudgetExceeded:
 		return Alert{Kind: ev.Kind, Level: LevelCritical, Title: "budget ceiling exceeded",
-			Source: "budget"}, true
+			Detail: budgetDetail(p), Source: "budget"}, true
+	case event.KindBudgetNearLimit:
+		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "daily budget almost used",
+			Detail: budgetDetail(p), Source: "budget"}, true
 	case event.KindRateLimited:
 		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "provider rate-limited",
 			Detail: str(p, "provider"), Source: "provider"}, true
@@ -133,6 +136,16 @@ func Classify(ev *event.Event) (Alert, bool) {
 			Detail: joinNonEmpty(" — ", firstStr(p, "capability", "tool_name"), str(p, "reason")), Source: "approval"}, true
 	}
 	return Alert{}, false
+}
+
+// budgetDetail says whose limit it is and how much of it is spent.
+func budgetDetail(p map[string]any) string {
+	spent, _ := p["spent_microcents"].(float64)
+	ceiling, _ := p["ceiling_microcents"].(float64)
+	if ceiling <= 0 {
+		return ""
+	}
+	return joinNonEmpty(" — ", firstStr(p, "agent", "task_type"), fmt.Sprintf("$%.2f of $%.2f today", spent/1e9, ceiling/1e9))
 }
 
 func doctorIncidentBits(p map[string]any) string {

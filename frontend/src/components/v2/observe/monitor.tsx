@@ -48,7 +48,7 @@ import { useEvents } from "@/app/events";
 import { cn, fmtTime } from "@/app/utils";
 import { Page } from "@/components/ui/v2/page";
 import { StatGrid, StatRow, StatTile } from "@/components/ui/v2/tiles";
-import { microcentsToUsd } from "./kinds";
+import { SpendingLimit, spendSub, spendTone, spentText } from "./spending-limit";
 import { usePolled } from "./poll";
 
 /** How often the cockpit re-reads the daemon. */
@@ -67,7 +67,7 @@ export function MonitorV2() {
   const agents = usePolled("agents", () => getJSON("/api/agents", {}), PULSE_MS);
   const approvals = usePolled("approvals", () => getJSON("/api/approvals"), PULSE_MS);
   const version = usePolled("version", () => getJSON("/api/version"), 60_000);
-  const spend = usePolled("spend", () => getJSON("/api/spend/today"), SPEND_MS);
+  const spend = usePolled("spend", () => getJSON("/api/budget"), SPEND_MS);
   const attention = usePolled(
     "attention",
     () => getJSON("/api/attention", { window: ATTENTION_WINDOW }),
@@ -92,13 +92,14 @@ export function MonitorV2() {
   const awaiting = approvals.data?.count ?? 0;
   const agentCount = agents.data?.profiles?.length ?? agents.data?.total ?? 0;
 
-  // The cockpit's own health. Any of the four reads failing is worth saying
+  // The cockpit's own health. Any of these reads failing is worth saying
   // out loud — the tile values stay at their last good reading.
   const failures = [
     runs.error && "the run list",
     approvals.error && "the approval queue",
     agents.error && "the agent roster",
     version.error && "the daemon version",
+    spend.error && "today's spend",
   ].filter(Boolean) as string[];
 
   return (
@@ -163,9 +164,10 @@ export function MonitorV2() {
         <StatTile
           icon={CircleDollarSign}
           label="Spend today"
-          value={microcentsToUsd(spend.data?.total ?? 0)}
-          tone="muted"
-          hint="what the daemon has spent today"
+          value={spend.data ? spentText(spend.data.spent_mc) : "—"}
+          tone={spendTone(spend.data)}
+          hint="what the daemon has spent today, against its daily limit"
+          sub={spendSub(spend.data)}
         />
       </StatGrid>
 
@@ -196,6 +198,8 @@ export function MonitorV2() {
               <StatRow icon={Waves} label="Live events" value={`${recent.length}/60s`} />
             </dl>
           </section>
+
+          <SpendingLimit budget={spend.data} onChange={spend.reload} />
 
           <section className="rounded-control border border-line-subtle bg-surface-raised p-inline">
             <h2 className="flex items-center gap-field-gap text-xs font-semibold uppercase tracking-wider text-ink-muted">

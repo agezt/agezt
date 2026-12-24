@@ -96,7 +96,7 @@ func TestMissionControlNativeBindings(t *testing.T) {
 		}
 		return string(line)
 	}
-	if line := call(opapi.SpendToday, nil); !strings.Contains(line, `"result":{"total":1050000}`) {
+	if line := call(opapi.SpendToday, nil); !strings.Contains(line, `"result":{"total":10500000}`) {
 		t.Fatal("the tile reads the governor's spend", line)
 	}
 	if line := call(opapi.Attention, nil); !strings.Contains(line, `"count":1`) || !strings.Contains(line, `"summary":"shell — risky"`) {

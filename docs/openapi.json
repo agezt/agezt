@@ -10718,6 +10718,90 @@
                     "ceiling_mc": {
                       "type": "integer"
                     },
+                    "note": {
+                      "type": "string"
+                    },
+                    "per_task": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "ceiling_mc": {
+                            "type": "integer"
+                          },
+                          "spent_mc": {
+                            "type": "integer"
+                          },
+                          "task_type": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "ceiling_mc",
+                          "spent_mc",
+                          "task_type"
+                        ],
+                        "type": "object"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "spent_mc": {
+                      "type": "integer"
+                    },
+                    "strict_pricing": {
+                      "type": "boolean"
+                    },
+                    "utc_date": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ceiling_mc",
+                    "per_task",
+                    "spent_mc",
+                    "strict_pricing",
+                    "utc_date"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/budget/set": {
+      "post": {
+        "operationId": "budget_set",
+        "summary": "budget_set — POST /api/budget/set (forwards ceiling_mc)",
+        "tags": [
+          "budget"
+        ],
+        "parameters": [
+          {
+            "name": "ceiling_mc",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ceiling_mc": {
+                      "type": "integer"
+                    },
+                    "note": {
+                      "type": "string"
+                    },
                     "per_task": {
                       "items": {
                         "additionalProperties": false,

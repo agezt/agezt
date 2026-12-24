@@ -54,6 +54,7 @@
 //
 // The lane names are the console's own words, in English, because they are
 // printed in the UI.
+import { money } from "@/app/format";
 import type { AgentEvent } from "@/app/events";
 
 /** The six lanes of a run's arc. */
@@ -147,6 +148,7 @@ const GUARD_KINDS = new Set([
   "mesh.loop_refused",
   "budget.consumed",
   "budget.exceeded",
+  "budget.near_limit",
   "budget.cap_inert",
   "budget.unpriced",
   "budget.ceiling_set",
@@ -286,11 +288,6 @@ function num(p: Record<string, unknown> | undefined, key: string): number {
   return Number.isFinite(v) ? v : 0;
 }
 
-/** Microcents to a dollar string with four decimals — the console's own unit. */
-export function microcentsToUsd(mc: number): string {
-  return `$${(mc / 1_000_000).toFixed(4)}`;
-}
-
 /**
  * One line an operator can read without opening the payload.
  *
@@ -369,11 +366,13 @@ export function summarize(e: AgentEvent): string {
       return "the approval timed out";
     case "budget.consumed": {
       const cost = num(p, "cost_microcents");
-      if (cost > 0) return `spent ${microcentsToUsd(cost)}`;
+      if (cost > 0) return `spent ${money(cost)}`;
       return "budget consumed";
     }
     case "budget.exceeded":
       return "the budget ceiling was exceeded";
+    case "budget.near_limit":
+      return "80 % of the daily budget is spent";
     case "rate.limited":
       return "rate limited";
     case "schedule.fired": {

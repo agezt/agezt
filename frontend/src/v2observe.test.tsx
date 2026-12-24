@@ -130,6 +130,17 @@ const EVENTS: AgentEvent[] = [
   },
 ];
 
+// $16.50 of a $20 limit.
+const BUDGET = {
+  utc_date: "2026-05-29",
+  spent_mc: 16_500_000_000,
+  ceiling_mc: 20_000_000_000,
+  per_task: [],
+  strict_pricing: false,
+};
+let budgetFails = false;
+const postAction = vi.fn(async (_path: string, _params?: Record<string, string>) => ({ ...BUDGET }));
+
 vi.mock("@/app/events", () => ({
   useEvents: () => ({
     events: EVENTS,
@@ -149,7 +160,10 @@ vi.mock("@/app/api", () => ({
     if (path === "/api/agents") return { profiles: [], count: 0, total: 0, enabled_count: 0 };
     if (path === "/api/approvals") return { pending: [], count: 0 };
     if (path === "/api/version") return { agezt: "1.2.3", revision: "abcdef1234", built: "", protocol_version: 1, build_modified: false };
-    if (path === "/api/spend/today") return { total: 42_000 };
+    if (path === "/api/budget") {
+      if (budgetFails) throw new Error("down");
+      return BUDGET;
+    }
     if (path === "/api/attention") return { items: [], count: 0 };
     if (path === "/api/journal") {
       // The focused run's arc from the journal — one event that scrolled out
@@ -176,10 +190,12 @@ vi.mock("@/app/api", () => ({
     }
     return {};
   },
-  postAction: async () => ({}),
+  postAction: (path: string, params?: Record<string, string>) => postAction(path, params),
 }));
 
 import { MonitorV2 } from "@/components/v2/observe/monitor";
+import { spendSub, spendTone } from "@/components/v2/observe/spending-limit";
+import { UIProvider } from "@/components/feedback";
 import { LiveStreamV2 } from "@/components/v2/observe/live-stream";
 import { TimelineV2 } from "@/components/v2/observe/timeline";
 import { LANES, laneCounts, laneOf, shortRunId, summarize, toneOf } from "@/components/v2/observe/kinds";
@@ -337,9 +353,17 @@ describe("the Timeline row in the nav", () => {
   });
 });
 
+function monitor() {
+  render(
+    <UIProvider>
+      <MonitorV2 />
+    </UIProvider>,
+  );
+}
+
 describe("the V2 Monitor", () => {
   it("answers the four questions the cockpit asks", async () => {
-    render(<MonitorV2 />);
+    monitor();
     expect(await screen.findByText("Mission Control")).toBeTruthy();
     expect(screen.getByText("Events/sec")).toBeTruthy();
     expect(screen.getByText("Runs in flight")).toBeTruthy();
@@ -349,16 +373,59 @@ describe("the V2 Monitor", () => {
     const inFlight = screen.getByText("Runs in flight").parentElement?.parentElement;
     expect(inFlight?.textContent).toContain("1");
     // The spend tile reads in dollars, not microcents.
-    expect(screen.getByText("$0.0420")).toBeTruthy();
+    expect(screen.getByText("$16.50")).toBeTruthy();
+    expect(screen.getByText(/^of \$20 · starts over at /)).toBeTruthy();
+  });
+
+  it("does not call unread spend zero", async () => {
+    budgetFails = true;
+    try {
+      monitor();
+      expect((await screen.findByRole("alert")).textContent).toContain("today's spend");
+      expect(screen.queryByText("$0.0000")).toBeNull();
+    } finally {
+      budgetFails = false;
+    }
+  });
+
+  it("changes the daily limit, and never lifts it by accident", async () => {
+    postAction.mockClear();
+    monitor();
+    const field = (await screen.findByLabelText("New limit per day, in dollars")) as HTMLInputElement;
+    for (const typed of ["", "0", "-5", "ten"]) {
+      fireEvent.change(field, { target: { value: typed } });
+      fireEvent.click(screen.getByRole("button", { name: "Save limit" }));
+      expect(screen.getByText(/Enter an amount above 0/)).toBeTruthy();
+    }
+    expect(postAction).not.toHaveBeenCalled();
+
+    fireEvent.change(field, { target: { value: "$7.50" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save limit" }));
+    expect(postAction).toHaveBeenCalledWith("/api/budget/set", { ceiling_mc: "7500000000" });
+    expect(await screen.findByText("The daily limit is $7.50.")).toBeTruthy();
+
+    postAction.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Remove limit" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(postAction).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove limit" }));
+    await vi.waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/budget/set", { ceiling_mc: "0" }));
+  });
+
+  it("warns where the daemon warns", () => {
+    const at = (spent_mc: number, ceiling_mc = 20e9) => spendTone({ ...BUDGET, spent_mc, ceiling_mc });
+    expect([at(15e9), at(16e9), at(20e9), at(99e9, 0)]).toEqual(["muted", "warn", "bad", "muted"]);
+    expect(spendSub({ ...BUDGET, ceiling_mc: 0 })).toBe("no daily limit");
+    expect(spendSub({ ...BUDGET, spent_mc: 21e9 })).toContain("limit reached");
   });
 
   it("names the run that is in flight", async () => {
-    render(<MonitorV2 />);
+    monitor();
     expect(await screen.findByText("delete the temp files")).toBeTruthy();
   });
 
   it("says where to look next", async () => {
-    render(<MonitorV2 />);
+    monitor();
     await screen.findByText("Mission Control");
     expect(screen.getByRole("link", { name: /Timeline/ })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Runs/ })).toBeTruthy();

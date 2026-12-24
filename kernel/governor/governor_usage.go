@@ -62,6 +62,7 @@ func (g *Governor) recordUsage(p *ProviderInfo, req llm.CompletionRequest, resp 
 		g.spentByAgentToday[req.Agent] += cost // per-identity ledger (M793)
 	}
 	spent := g.spentToday.Load()
+	agentSpent := g.spentByAgentToday[req.Agent]
 	ceiling := g.effectiveCeilingLocked()
 	g.mu.Unlock()
 
@@ -112,8 +113,17 @@ func (g *Governor) recordUsage(p *ProviderInfo, req llm.CompletionRequest, resp 
 			"spent_today_mc":           spent,
 			"ceiling_mc":               ceiling,
 			"correlation_id":           req.CorrelationID,
+			// Whose limits this counts against, for RestoreSpend.
+			"agent":     req.Agent,
+			"task_type": req.TaskType,
 		},
 	})
+	if nearLimit(spent, cost, ceiling) {
+		g.warnNearLimit(req, "global", spent, ceiling)
+	}
+	if req.Agent != "" && nearLimit(agentSpent, cost, req.AgentDailyCeilingMc) {
+		g.warnNearLimit(req, "agent", agentSpent, req.AgentDailyCeilingMc)
+	}
 }
 
 // indexUsageTokens adds one call's token usage to the bounded best-effort
