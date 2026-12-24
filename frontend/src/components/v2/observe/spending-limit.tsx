@@ -10,10 +10,10 @@ import { Input } from "@/components/ui/v2/input";
 import type { StatTone } from "@/components/ui/v2/tiles";
 import { usdToMc } from "@/lib/agentshared";
 
-export type Budget = ResponseOf<"/api/budget">;
+type Budget = ResponseOf<"/api/budget">;
 
 /** dollars prints a limit the way it was typed: "$20", "$1.50". */
-export function dollars(mc: number): string {
+function dollars(mc: number): string {
   const v = mc / 1e9;
   if (v > 0 && v < 0.01) return money(mc);
   return `$${Number.isInteger(v) ? v : v.toFixed(2)}`;
@@ -32,7 +32,7 @@ export function spendTone(b: Budget | null): StatTone {
 }
 
 /** When the day ends for the limit. It ends at midnight UTC, shown in local time. */
-export function resetTime(utcDate: string): string {
+function resetTime(utcDate: string): string {
   const start = Date.parse(`${utcDate}T00:00:00Z`);
   return Number.isNaN(start) ? "midnight UTC" : new Date(start + 24 * 60 * 60 * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
