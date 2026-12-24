@@ -128,7 +128,7 @@ func daemonChecks(call health.Caller) []health.Check {
 	const name = "daemon checks"
 	res, err := call(context.Background(), opapi.HealthCheck, nil)
 	if err != nil {
-		if strings.Contains(err.Error(), opapi.HealthCheck) {
+		if msg := err.Error(); strings.Contains(msg, "unknown") && strings.Contains(msg, opapi.HealthCheck) {
 			// It does not know the operation: `agt` was updated and it was not restarted.
 			return []health.Check{health.Warn(name, "the running daemon is older than this "+brand.CLI+" and cannot check itself",
 				fmt.Sprintf("restart it: `%s shutdown`, then `%s`", brand.CLI, brand.Binary))}

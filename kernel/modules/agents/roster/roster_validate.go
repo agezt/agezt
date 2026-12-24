@@ -69,6 +69,9 @@ func Validate(p Profile) error {
 	}
 	for _, name := range p.ToolDeny {
 		if trimmed := strings.ToLower(strings.TrimSpace(name)); trimmed != "" && allow[trimmed] {
+			if trimmed == "memory" && p.NoisePolicy != nil && p.NoisePolicy.DisableMemoryWrites {
+				continue // how "nothing is left to use" is kept: see enforceNoiseToolDeny
+			}
 			return fmt.Errorf("roster: tool %q cannot be both allowed and denied", strings.TrimSpace(name))
 		}
 	}

@@ -211,12 +211,13 @@ func (h *History) Stats(_ context.Context, in StatsRequest) (StatsOutput, error)
 	type approval struct {
 		ts                 int64
 		capability, status string
+		statusSeq          int64
 	}
 	byID := map[string]*approval{}
 	get := func(id string) *approval {
 		a := byID[id]
 		if a == nil {
-			a = &approval{status: "pending"}
+			a = &approval{status: "pending", statusSeq: -1}
 			byID[id] = a
 		}
 		return a
@@ -245,7 +246,10 @@ func (h *History) Stats(_ context.Context, in StatsRequest) (StatsOutput, error)
 		}
 		_ = json.Unmarshal(e.Payload, &p)
 		if p.ApprovalID != "" {
-			get(p.ApprovalID).status = status
+			// The last answer counts, in whatever order they are read.
+			if a := get(p.ApprovalID); e.Seq > a.statusSeq {
+				a.status, a.statusSeq = status, e.Seq
+			}
 		}
 		return nil
 	}, event.KindApprovalRequested, event.KindApprovalGranted, event.KindApprovalDenied, event.KindApprovalTimeout); err != nil {

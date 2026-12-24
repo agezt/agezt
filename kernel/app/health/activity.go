@@ -173,7 +173,7 @@ func runsCheck(ends []runEnd) Check {
 		return Pass(name, fmt.Sprintf("%d run(s) ended in the last 24h, %d failed after the last success", len(ends), failed))
 	}
 	return Warn(name, fmt.Sprintf("the last %d run(s) all failed: %s", failed, strutil.Ellipsis(ends[0].err, 300, "…")),
-		"check the model provider's key, balance and address; `agt runs` lists the runs")
+		"see what the error names, often the model provider's key, balance or address; `agt runs` lists the runs")
 }
 
 // netguardCheck takes the refusals newest first.

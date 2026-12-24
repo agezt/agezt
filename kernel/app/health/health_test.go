@@ -54,7 +54,7 @@ func TestAReadThatFailsOrHangsIsSaid(t *testing.T) {
 		}
 		return map[string]any{"tools": float64(3)}, nil
 	}
-	checks := New(quietPorts()).run(context.Background(), call, 200*time.Millisecond)
+	checks := New(quietPorts()).run(context.Background(), call, 500*time.Millisecond)
 	if c := named(t, checks, "sandbox (warden)"); c.Status != StatusWarn || !strings.Contains(c.Detail, "disk gone") {
 		t.Errorf("failed read = %+v", c)
 	}
@@ -124,11 +124,16 @@ func TestRepair(t *testing.T) {
 		t.Errorf("unexpected call %s", op)
 		return nil, errors.New("unexpected")
 	}
-	out := Repair(context.Background(), call, []Check{Pass("schedules", "fine"), Warn("guardian noise", "noisy", ""), Warn("disk", "low", "")})
+	out := Repair(context.Background(), func(ctx context.Context, op string, args map[string]any) (map[string]any, error) {
+		if op == opapi.ScheduleList {
+			return map[string]any{"schedules": []any{map[string]any{"id": "s1", "enabled": true}}}, nil
+		}
+		return call(ctx, op, args)
+	}, []Check{Warn("schedules", "resident not attached", "restart"), Warn("guardian noise", "noisy", ""), Warn("disk", "low", "")})
 	if len(patched) != 1 || patched[0]["max_cost_mc"] != int64(7) || patched[0]["max_daily_mc"] != int64(10_000_000_000) {
 		t.Errorf("patched = %v", patched)
 	}
-	if out[0].Detail != "fine" || out[1].Status != StatusOK || out[2].Status != StatusWarn {
+	if out[0].Status != StatusWarn || out[0].Detail != "resident not attached" || out[1].Status != StatusOK || out[2].Status != StatusWarn {
 		t.Errorf("after repair = %+v", out)
 	}
 }

@@ -12,29 +12,26 @@ import (
 
 // Repair fixes what can be fixed without a decision: it pauses schedules and
 // standing orders that fire too often or cannot run, and quiets noisy guardians.
-// It returns the outcome of each problem in checks that it took on, by name.
+// It returns checks with the outcome of what it did; a problem that it could do
+// nothing about stays as it was.
 func Repair(ctx context.Context, call Caller, checks []Check) []Check {
-	repairs := map[string]func(context.Context, Caller) Check{
+	repairs := map[string]func(context.Context, Caller, Check) Check{
 		"schedules": repairSchedules, "standing": repairStanding, "guardian noise": repairGuardians,
 	}
 	out := make([]Check, len(checks))
 	for i, c := range checks {
 		out[i] = c
 		if repair := repairs[c.Name]; repair != nil && c.Status == StatusWarn {
-			out[i] = repair(ctx, call)
+			out[i] = repair(ctx, call, c)
 		}
 	}
 	return out
 }
 
-func repairSchedules(ctx context.Context, call Caller) Check {
+func repairSchedules(ctx context.Context, call Caller, check Check) Check {
 	res, err := call(ctx, opapi.ScheduleList, nil)
 	if err != nil {
 		return Warn("schedules", "could not be repaired: "+err.Error(), "")
-	}
-	check := schedulesCheckFromList(res, nil)
-	if check.Status != StatusWarn {
-		return check
 	}
 	ids := scheduleAttentionIDs(res)
 	if len(ids) == 0 {
@@ -55,14 +52,10 @@ func repairSchedules(ctx context.Context, call Caller) Check {
 	return Pass("schedules", fmt.Sprintf("paused %d attention schedule(s) with unsafe cadence or blocked targets", paused))
 }
 
-func repairStanding(ctx context.Context, call Caller) Check {
+func repairStanding(ctx context.Context, call Caller, check Check) Check {
 	res, err := call(ctx, opapi.StandingList, nil)
 	if err != nil {
 		return Warn("standing", "could not be repaired: "+err.Error(), "")
-	}
-	check := standingCheckFromList(res)
-	if check.Status != StatusWarn {
-		return check
 	}
 	ids := standingAttentionIDs(res)
 	if len(ids) == 0 {
@@ -83,17 +76,16 @@ func repairStanding(ctx context.Context, call Caller) Check {
 	return Pass("standing", fmt.Sprintf("paused %d attention standing order(s) with unsafe cadence or blocked targets", paused))
 }
 
-func repairGuardians(ctx context.Context, call Caller) Check {
+func repairGuardians(ctx context.Context, call Caller, check Check) Check {
 	res, err := call(ctx, opapi.AgentList, nil)
 	if err != nil {
 		return Warn("guardian noise", "could not be repaired: "+err.Error(), "")
 	}
-	check := guardianNoiseCheckFromList(res)
-	if check.Status != StatusWarn {
-		return check
-	}
 	profiles, _ := res["profiles"].([]any)
 	targets := noisyGuardianProfiles(profiles)
+	if len(targets) == 0 {
+		return check
+	}
 	repaired := 0
 	for _, p := range targets {
 		slug := text(p["slug"])
