@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -617,5 +618,17 @@ func TestSetRetired_GraveyardLifecycle(t *testing.T) {
 	}
 	if rev.Retired || rev.RetiredMS != 0 || rev.RetiredReason != "" {
 		t.Errorf("revive should clear the graveyard state: %+v", rev)
+	}
+}
+
+// Turning memory writes off takes memory away. It must not empty the list of allowed
+// tools: an empty list allows every tool.
+func TestMemoryWritesOffKeepsTheAgentRestricted(t *testing.T) {
+	p := Profile{Slug: "x", ToolAllow: []string{"Memory"}, NoisePolicy: &NoisePolicy{DisableMemoryWrites: true}}
+	if !enforceNoiseToolDeny(&p) || !reflect.DeepEqual(p.ToolAllow, []string{"memory"}) || !reflect.DeepEqual(p.ToolDeny, []string{"memory"}) {
+		t.Errorf("allow=%v deny=%v, want memory in both: nothing is left to use", p.ToolAllow, p.ToolDeny)
+	}
+	if enforceNoiseToolDeny(&p) {
+		t.Error("a second pass changed it again")
 	}
 }

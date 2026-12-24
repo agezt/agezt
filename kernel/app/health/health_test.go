@@ -160,6 +160,11 @@ func TestQuietPatchDoesNotWiden(t *testing.T) {
 	if patch["trust_ceiling"] != "L1" {
 		t.Errorf("trust = %v, want L1 kept", patch["trust_ceiling"])
 	}
+	for level, want := range map[string]string{"deny": "deny", "ask": "ask", "allow": "L2", "": "L2", "odd": "L2"} {
+		if got := guardianQuietPatch(map[string]any{"slug": "g", "trust_ceiling": level})["trust_ceiling"]; got != want {
+			t.Errorf("trust %q becomes %v, want %q", level, got, want)
+		}
+	}
 	if allow, _ := patch["tool_allow"].([]any); len(allow) != 1 || allow[0] != "memory" {
 		t.Errorf("tool_allow = %v, want it to stay restricted", patch["tool_allow"])
 	}

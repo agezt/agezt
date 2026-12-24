@@ -4429,6 +4429,9 @@ This file holds the active `[Unreleased]` working set.
   install, warns when no model provider is set up, and looks at the last 24 hours, so
   an old problem does not warn for ever. A verification that ran out of time is not
   called tampering any more.
+- **An agent allowed only the memory tool no longer gets every tool** when writing to
+  memory is turned off for it. `agt doctor --repair` lowers a guardian's trust, spending
+  and tools, and leaves tighter settings alone.
 - **Statistics of a recent window are quick on a large journal**: `agt provider stats`,
   `approvals stats`, `webhook stats`, `warden stats` and `ratelimit stats` with
   `--since` read only that window.

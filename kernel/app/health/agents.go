@@ -8,6 +8,7 @@ import (
 
 	"github.com/agezt/agezt/internal/brand"
 	"github.com/agezt/agezt/kernel/contract/guardianapi"
+	"github.com/agezt/agezt/kernel/edict"
 )
 
 // guardianNotifyCooldownSec is the least time between two notices of a guardian.
@@ -172,12 +173,13 @@ func guardianToolDenyHasMemory(p map[string]any) bool {
 	return false
 }
 
+// guardianTrustRank orders trust levels, 4 being no limit, as nothing set is.
 func guardianTrustRank(level string) int {
-	level = strings.TrimSpace(strings.ToUpper(level))
-	if len(level) == 2 && level[0] == 'L' && level[1] >= '0' && level[1] <= '4' {
-		return int(level[1] - '0')
+	l, err := edict.ParseTrustLevel(level)
+	if err != nil {
+		return int(edict.LevelAllow)
 	}
-	return 4
+	return int(l)
 }
 
 func notifySeverityRank(severity string) int {
