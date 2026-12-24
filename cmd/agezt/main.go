@@ -105,7 +105,7 @@ func printHelp(w io.Writer) {
 	fmt.Fprintf(w, "  (none)    run the daemon (default)\n")
 	fmt.Fprintf(w, "  daemon    run the daemon, explicit\n")
 	fmt.Fprintf(w, "  watchdog  supervise the daemon, restarting it if it exits (self-healing)\n")
-	fmt.Fprintf(w, "  update    check for updates or apply a new version (M860)\n")
+	fmt.Fprintf(w, "  update    update from the daemon's own source (AGEZT_UPDATE_*); most people want: %s update\n", brand.CLI)
 	fmt.Fprintf(w, "  version   show version and exit\n")
 	fmt.Fprintf(w, "  help      show this help\n")
 	fmt.Fprintf(w, "\n")

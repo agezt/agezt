@@ -63,5 +63,5 @@
     if (($env:Path -split ';') -notcontains $binDir) { $env:Path += ";$binDir" }
   }
   Write-Host 'New here? Run:  agt quickstart'
-  Write-Host 'Updating? Restart agezt to use the new version.'
+  Write-Host 'Updating? Restart agezt to use the new version. Next time: agt update'
 }

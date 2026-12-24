@@ -145,7 +145,8 @@ speech when they are unset.
 ## Quick start
 
 Install with the line for your system above: it checks the download's SHA-256 and
-needs no Go and no administrator. Run it again to update. The packages are on the
+needs no Go and no administrator. Later, `agt update` installs the newest release
+the same way; restart `agezt` afterwards. The packages are on the
 [releases page](https://github.com/agezt/agezt/releases); `gh attestation verify
 <file> --repo agezt/agezt` proves they were built from this repository.
 

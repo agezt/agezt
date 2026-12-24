@@ -30,6 +30,7 @@ AGEZT as a resident process (server, VPS, or local workstation).
 | Policy decisions | `agt edict log [N] [--denied]` | recent allow/deny audit |
 | Policy stats | `agt edict stats [--since <dur>]` | denial rate + per-capability breakdown |
 | Agent authority | `agt agent authority <slug> [--json]` | effective runtime policy proof |
+| Update | `agt update [--check]` | replaces `agezt` and `agt` with the newest release; restart `agezt` afterwards |
 | Backup | `agt backup [--out <file>]` | the daemon's state, without credentials or the workspace |
 | Backup inspect | `agt backup inspect <file>` | read bundle manifest without restoring |
 | Restore | `agt restore <file> [--home <dir>]` | restore a backup into a fresh home |

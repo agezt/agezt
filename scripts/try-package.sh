@@ -58,6 +58,17 @@ curl -fsS "http://127.0.0.1:18787/" | grep -qi "<html" || { cat "$work/daemon.lo
 echo "== update while it runs"
 install_it pwsh
 
+echo "== agt update: nothing to do, then both programs replaced"
+ext=""
+[ ! -e "$work/bin/agt.exe" ] || ext=.exe
+"$work/bin/agt" update | grep -q "up to date"
+# An agezt that does not run is what an update has to replace; agt itself runs.
+mv "$work/bin/agezt$ext" "$work/bin/agezt$ext.old-1"
+echo broken > "$work/bin/agezt$ext"
+"$work/bin/agt" update
+"$work/bin/agezt" version
+"$work/bin/agt" update --check | grep -q "up to date"
+
 echo "== stop"
 "$work/bin/agt" shutdown
 wait "$daemon" || { cat "$work/daemon.log"; exit 1; }

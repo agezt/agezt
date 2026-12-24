@@ -95,6 +95,17 @@ func init() {
 			run: cmdVersion,
 		},
 		{
+			name:    "update",
+			group:   "Getting started",
+			summary: "install the newest release over this one",
+			detail: []string{
+				"update                    replace agezt and agt; restart agezt afterwards",
+				"update --check            only say whether a newer release is out",
+				"update --version <x.y.z>  install that release, also an older one",
+			},
+			run: cmdUpdate,
+		},
+		{
 			name:    "help",
 			aliases: []string{"-h", "--help"},
 			group:   "Getting started",
