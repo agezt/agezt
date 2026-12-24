@@ -32,6 +32,10 @@ func (c *countingJournal) Range(fn func(*event.Event) error) error {
 	return nil
 }
 
+func (c *countingJournal) RangeBack(text string, since int64, fn func(*event.Event) bool) error {
+	return c.fakeJournal.RangeBack(text, since, func(e *event.Event) bool { c.visited++; return fn(e) })
+}
+
 func searchEvents() []*event.Event {
 	return []*event.Event{
 		{Seq: 0, TSUnixMS: 1_000, Kind: "kernel.boot", Subject: "kernel", Actor: "kernel"},
@@ -68,22 +72,28 @@ func TestGrep(t *testing.T) {
 		`{"pattern":"c2"}`:                            "3",
 		`{"pattern":"kernel.BOOT"}`:                   "0",
 		`{"pattern":"agent.a","correlation_id":"c1"}`: "1,2,4",
-		`{"limit":2}`:                                 "0,1",
-		`{"limit":0}`:                                 "0",
-		`{"limit":-1}`:                                "0",
-		`{"limit":2.8}`:                               "0,1",
+		`{"limit":2}`:                                 "3,4",
+		`{"limit":0}`:                                 "4",
+		`{"limit":-1}`:                                "4",
+		`{"limit":2.8}`:                               "3,4",
+		`{"kind":"task.received","limit":1}`:          "3",
+		`{"correlation_id":"c1","limit":2}`:           "2,4",
 	} {
 		j := &countingJournal{fakeJournal: fakeJournal{seq: 4, events: searchEvents()}}
 		out, err := New(j, nil, nil).Grep(ctx, decode[opapi.JournalGrepRequest](t, raw))
 		if err != nil || seqs(out.Events) != want || out.Count != len(out.Events) || out.Head != 4 {
 			t.Fatal(raw, seqs(out.Events), err)
 		}
-		if !reflect.DeepEqual(j.calls, []string{"head", "range"}) {
+		walk := "back"
+		if strings.Contains(raw, "correlation_id") {
+			walk = "run"
+		}
+		if !reflect.DeepEqual(j.calls, []string{"head", walk}) {
 			t.Fatal("the head checkpoint precedes the walk", j.calls)
 		}
 	}
 	j := &countingJournal{fakeJournal: fakeJournal{events: searchEvents()}}
-	if _, err := New(j, nil, nil).Grep(ctx, decode[opapi.JournalGrepRequest](t, `{"actor":"agent-a","limit":1}`)); err != nil || j.visited != 2 {
+	if _, err := New(j, nil, nil).Grep(ctx, decode[opapi.JournalGrepRequest](t, `{"actor":"agent-b","limit":1}`)); err != nil || j.visited != 2 {
 		t.Fatal("the walk stops at the limit", j.visited, err)
 	}
 	var many []*event.Event

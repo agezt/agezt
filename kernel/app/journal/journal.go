@@ -25,6 +25,8 @@ type Journal interface {
 	Tail(n int) ([]*event.Event, error)
 	Range(func(*event.Event) error) error
 	RangeBackAny(texts []string, sinceMS int64, fn func(*event.Event) bool) error
+	RangeBack(text string, sinceMS int64, fn func(*event.Event) bool) error
+	RangeRun(corr string, fn func(*event.Event) bool) error
 }
 
 // Disk measures the journal's on-disk footprint, best-effort.

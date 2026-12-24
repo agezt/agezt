@@ -581,7 +581,7 @@ describe("AgentDetail lifecycle intervention", () => {
     await waitFor(() => expect(screen.getByText(/focused run/)).toBeTruthy());
     expect(getJSON).toHaveBeenCalledWith("/api/journal", {
       correlation_id: "wake-1",
-      limit: "500",
+      limit: "5000",
     });
   });
 
@@ -916,7 +916,7 @@ describe("AgentDetail lifecycle intervention", () => {
     await waitFor(() =>
       expect(getJSON).toHaveBeenCalledWith("/api/journal", {
         correlation_id: "corr-1",
-        limit: "500",
+        limit: "5000",
       }),
     );
   });

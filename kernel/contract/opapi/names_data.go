@@ -68,8 +68,7 @@ const (
 	//   - actor          : exact match on Event.Actor.
 	//   - correlation_id : exact match on Event.CorrelationID.
 	//   - limit          : int (optional; default 100, clamped to 1..10000) —
-	//                      maximum matches returned. Walking stops once
-	//                      the limit is reached (oldest→newest order).
+	//                      maximum matches returned: the newest ones.
 	//
 	// Returns the same shape as JournalTail so renderers reuse:
 	//   - events : [*event.Event, ...] in seq order

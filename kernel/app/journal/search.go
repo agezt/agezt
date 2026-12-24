@@ -3,8 +3,10 @@
 package journal
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/agezt/agezt/kernel/contract/opapi"
@@ -57,31 +59,36 @@ func matchesPattern(e *event.Event, pattern string) bool {
 	return len(e.Payload) > 0 && strings.Contains(strings.ToLower(string(e.Payload)), pattern)
 }
 
-// Grep walks the journal from the oldest event and keeps those matching every
-// given filter: exact kind, subject, actor and correlation, plus a
-// case-insensitive pattern. The walk stops once limit matches accumulate.
+// Grep gives the newest events that match every given filter, in the journal's order:
+// exact kind, subject, actor and correlation, plus a case-insensitive pattern. It
+// reads backwards and stops once limit matches accumulate.
 func (s *Service) Grep(_ context.Context, in opapi.JournalGrepRequest) (EventsOutput, error) {
 	pattern, kind, subject, actor, corr := strings.ToLower(in.Pattern), in.Kind, in.Subject, in.Actor, in.CorrelationID
 	limit := min(max(opapi.LimitValue(in.Limit, defaultGrepLimit), 1), maxGrepLimit)
 	head, _ := s.head()
 	matches := make([]*event.Event, 0, limit)
-	err := s.journal.Range(func(e *event.Event) error {
+	match := func(e *event.Event) bool {
 		if kind != "" && string(e.Kind) != kind ||
 			subject != "" && e.Subject != subject ||
 			actor != "" && e.Actor != actor ||
 			corr != "" && e.CorrelationID != corr ||
 			pattern != "" && !matchesPattern(e, pattern) {
-			return nil
+			return true
 		}
 		matches = append(matches, e)
-		if len(matches) >= limit {
-			return errStopWalk
-		}
-		return nil
-	})
-	if err != nil && !errors.Is(err, errStopWalk) {
+		return len(matches) < limit
+	}
+	var err error
+	if corr != "" {
+		err = s.journal.RangeRun(corr, match)
+	} else {
+		// Any exact filter lets the reader skip the other events undecoded.
+		err = s.journal.RangeBack(cmp.Or(subject, actor, kind), 0, match)
+	}
+	if err != nil {
 		return EventsOutput{}, err
 	}
+	slices.Reverse(matches)
 	return EventsOutput{Events: matches, Count: len(matches), Head: head}, nil
 }
 

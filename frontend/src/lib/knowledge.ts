@@ -4,7 +4,7 @@
 // WHY THIS EXISTS
 //
 // Research, Analyst and Reflect are three small surfaces over the same two
-// daemon streams — `/api/journal` and `/api/memory/audit` — plus one planner
+// daemon streams — `/api/journal` and `/api/memory` — plus one planner
 // call, `/api/research/ask`. The legacy pages each declared their own copy of
 // the journal and memory row and their own filter/count rules; the V2 layer
 // may not import a feature (`src/boundaries.test.ts`, R2), so the rules and
@@ -18,7 +18,7 @@
 // Nothing here fetches, renders or knows about React.
 import type { ResearchAskResponse } from "@/app/api/types.generated";
 
-/** One journal event, as `/api/journal` answers it. */
+/** One journal event as a row; `journalRows` makes it from the daemon's answer. */
 export interface JournalEvent {
   ts?: number;
   kind?: string;
@@ -29,7 +29,7 @@ export interface JournalEvent {
   data?: Record<string, unknown>;
 }
 
-/** One memory audit record, as `/api/memory/audit` answers it. */
+/** One memory as a row; `memoryRows` makes it from the daemon's answer. */
 export interface MemoryEvent {
   id?: string;
   ts?: number;
@@ -84,18 +84,22 @@ export const JOURNAL_LIMIT = { min: 10, max: 500, initial: 50 } as const;
 export const JOURNAL_TOP_ACTORS = 8;
 
 /** Reflect reads this many journal rows, names this many subjects, shows these many entries. */
-export const REFLECT_JOURNAL_LIMIT = "80";
+export const REFLECT_JOURNAL_LIMIT = "500";
 export const REFLECT_TOP_SUBJECTS = 10;
 export const REFLECT_JOURNAL_ENTRIES = 30;
 
 /** The journal kinds that are the daemon reasoning about itself. */
 export const REFLECTIVE_KINDS: ReadonlySet<string> = new Set([
-  "memory.write",
-  "memory.supersede",
+  "memory.written",
+  "memory.superseded",
+  "memory.consolidated",
+  "memory.forgotten",
+  "reflection.completed",
   "policy.decision",
-  "run.fail",
-  "approval.request",
-  "approval.decide",
+  "task.failed",
+  "approval.requested",
+  "approval.granted",
+  "approval.denied",
 ]);
 
 /** What a lesson sounds like, and what a correction sounds like. */
@@ -111,16 +115,16 @@ export type JournalTone = "neutral" | "accent" | "good" | "warn" | "bad" | "info
 const KIND_TONE: Record<string, JournalTone> = {
   "policy.decision": "warn",
   "provider.fallback": "bad",
-  "tool.invoke": "accent",
+  "tool.invoked": "accent",
   "tool.result": "good",
-  "memory.write": "info",
-  "memory.supersede": "info",
-  "run.start": "good",
-  "run.end": "good",
-  "run.fail": "bad",
-  "approval.request": "warn",
-  "approval.decide": "good",
-  "channel.message": "neutral",
+  "memory.written": "info",
+  "memory.superseded": "info",
+  "task.received": "good",
+  "task.completed": "good",
+  "task.failed": "bad",
+  "approval.requested": "warn",
+  "approval.granted": "good",
+  "approval.denied": "bad",
 };
 
 /** The tone of one journal kind; an unknown kind is neutral, never an error. */
@@ -204,18 +208,6 @@ export function researchHasResult(result: ResearchResult): boolean {
   );
 }
 
-/** The memory rows a reflection is built from — `audit` first, then `memories`. */
-export function memoryAuditList(mem: unknown): MemoryEvent[] {
-  const m = (mem ?? {}) as { audit?: MemoryEvent[] | null; memories?: MemoryEvent[] | null };
-  return m.audit || m.memories || [];
-}
-
-/** The journal rows a reflection is built from. */
-export function journalList(jour: unknown): JournalEvent[] {
-  const j = (jour ?? {}) as { events?: JournalEvent[] | null };
-  return j.events || [];
-}
-
 /** The lessons the daemon wrote for itself. */
 export function reflectLessons(memories: readonly MemoryEvent[]): MemoryEvent[] {
   return memories.filter((m) => !!m.content && LESSON_RE.test(m.content));
@@ -230,11 +222,6 @@ export function reflectCorrections(
     ...memories.filter((m) => !!m.content && CORRECTION_RE.test(m.content)),
     ...journal.filter((j) => !!j.note && CORRECTION_RE.test(j.note)),
   ];
-}
-
-/** The memories that replaced, or were replaced by, another record. */
-export function reflectSupersedes(memories: readonly MemoryEvent[]): MemoryEvent[] {
-  return memories.filter((m) => !!m.superseded_by || !!m.supersedes);
 }
 
 /** The subjects reflected about most, across memory and journal. */
@@ -253,7 +240,7 @@ export function reflectSubjects(
     .slice(0, limit);
 }
 
-/** The reflective journal entries, newest first as the daemon sent them, capped. */
+/** The reflective journal entries, in the order given, capped. */
 export function reflectJournal(
   journal: readonly JournalEvent[],
   limit = REFLECT_JOURNAL_ENTRIES,

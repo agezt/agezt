@@ -23,13 +23,10 @@ import {
   journalFilter,
   journalKindTone,
   journalKinds,
-  journalList,
-  memoryAuditList,
   reflectCorrections,
   reflectJournal,
   reflectLessons,
   reflectSubjects,
-  reflectSupersedes,
   researchHasResult,
   type JournalEvent,
   type MemoryEvent,
@@ -48,16 +45,20 @@ describe("the bounds and defaults the forms draw from", () => {
   it("pins the journal and reflection windows", () => {
     expect(JOURNAL_LIMIT).toEqual({ min: 10, max: 500, initial: 50 });
     expect(JOURNAL_TOP_ACTORS).toBe(8);
-    expect(REFLECT_JOURNAL_LIMIT).toBe("80");
+    expect(REFLECT_JOURNAL_LIMIT).toBe("500");
     expect(REFLECT_TOP_SUBJECTS).toBe(10);
     expect(REFLECT_JOURNAL_ENTRIES).toBe(30);
     expect(Array.from(REFLECTIVE_KINDS).sort()).toEqual([
-      "approval.decide",
-      "approval.request",
-      "memory.supersede",
-      "memory.write",
+      "approval.denied",
+      "approval.granted",
+      "approval.requested",
+      "memory.consolidated",
+      "memory.forgotten",
+      "memory.superseded",
+      "memory.written",
       "policy.decision",
-      "run.fail",
+      "reflection.completed",
+      "task.failed",
     ]);
   });
 });
@@ -66,16 +67,16 @@ describe("journalKindTone — one tone per kind", () => {
   it("maps every known kind to its tone name", () => {
     expect(journalKindTone("policy.decision")).toBe("warn");
     expect(journalKindTone("provider.fallback")).toBe("bad");
-    expect(journalKindTone("tool.invoke")).toBe("accent");
+    expect(journalKindTone("tool.invoked")).toBe("accent");
     expect(journalKindTone("tool.result")).toBe("good");
-    expect(journalKindTone("memory.write")).toBe("info");
-    expect(journalKindTone("memory.supersede")).toBe("info");
-    expect(journalKindTone("run.start")).toBe("good");
-    expect(journalKindTone("run.end")).toBe("good");
-    expect(journalKindTone("run.fail")).toBe("bad");
-    expect(journalKindTone("approval.request")).toBe("warn");
-    expect(journalKindTone("approval.decide")).toBe("good");
-    expect(journalKindTone("channel.message")).toBe("neutral");
+    expect(journalKindTone("memory.written")).toBe("info");
+    expect(journalKindTone("memory.superseded")).toBe("info");
+    expect(journalKindTone("task.received")).toBe("good");
+    expect(journalKindTone("task.completed")).toBe("good");
+    expect(journalKindTone("task.failed")).toBe("bad");
+    expect(journalKindTone("approval.requested")).toBe("warn");
+    expect(journalKindTone("approval.granted")).toBe("good");
+    expect(journalKindTone("channel.inbound")).toBe("neutral");
   });
 
   it("falls back to neutral for a missing or unknown kind", () => {
@@ -108,20 +109,20 @@ describe("boundedCount — clamping a typed number", () => {
 
 describe("journalKinds and journalActors — the two distributions", () => {
   const events: JournalEvent[] = [
-    { kind: "tool.invoke", actor: "agent" },
+    { kind: "tool.invoked", actor: "agent" },
     { kind: "policy.decision", actor: "governor" },
-    { kind: "tool.invoke", actor: "agent" },
-    { kind: "tool.invoke", actor: "router" },
-    { kind: "run.fail", actor: "agent" },
+    { kind: "tool.invoked", actor: "agent" },
+    { kind: "tool.invoked", actor: "router" },
+    { kind: "task.failed", actor: "agent" },
     { actor: "ghost" },
     { kind: "tool.result" },
   ];
 
   it("counts every kind, most frequent first, and ignores a missing kind", () => {
     expect(journalKinds(events)).toEqual([
-      ["tool.invoke", 3],
+      ["tool.invoked", 3],
       ["policy.decision", 1],
-      ["run.fail", 1],
+      ["task.failed", 1],
       ["tool.result", 1],
     ]);
   });
@@ -140,7 +141,7 @@ describe("journalKinds and journalActors — the two distributions", () => {
   it("caps the actors at the limit and defaults it to eight", () => {
     const many: JournalEvent[] = Array.from({ length: 11 }, (_, i) => ({
       actor: `actor-${i}`,
-      kind: "tool.invoke",
+      kind: "tool.invoked",
     }));
     expect(journalActors(many)).toHaveLength(JOURNAL_TOP_ACTORS);
     expect(journalActors(many)[0][0]).toBe("actor-0");
@@ -161,7 +162,7 @@ describe("journalFilter — the kind and pattern filters", () => {
     },
     {
       ts: 2,
-      kind: "tool.invoke",
+      kind: "tool.invoked",
       actor: "agent",
       subject: "fs.read",
       correlation_id: "corr-beta",
@@ -170,7 +171,7 @@ describe("journalFilter — the kind and pattern filters", () => {
     },
     {
       ts: 3,
-      kind: "run.fail",
+      kind: "task.failed",
       actor: "agent",
       subject: "sched-1",
       note: "rolled back due to auth failure",
@@ -183,13 +184,13 @@ describe("journalFilter — the kind and pattern filters", () => {
   });
 
   it("keeps only the chosen kind", () => {
-    expect(journalFilter(events, "tool.invoke", "").map((e) => e.subject)).toEqual(["fs.read"]);
+    expect(journalFilter(events, "tool.invoked", "").map((e) => e.subject)).toEqual(["fs.read"]);
     expect(journalFilter(events, "no.such.kind", "")).toEqual([]);
   });
 
   it("matches the pattern against actor, subject, correlation id, note and data", () => {
     expect(journalFilter(events, "all", "GOVERNOR").map((e) => e.subject)).toEqual(["warden"]);
-    expect(journalFilter(events, "all", "sched-1").map((e) => e.kind)).toEqual(["run.fail"]);
+    expect(journalFilter(events, "all", "sched-1").map((e) => e.kind)).toEqual(["task.failed"]);
     expect(journalFilter(events, "all", "corr-beta").map((e) => e.subject)).toEqual(["fs.read"]);
     expect(journalFilter(events, "all", "rolled back").map((e) => e.subject)).toEqual(["sched-1"]);
     expect(journalFilter(events, "all", "deploy").map((e) => e.subject)).toEqual(["warden"]);
@@ -199,7 +200,7 @@ describe("journalFilter — the kind and pattern filters", () => {
   });
 
   it("combines the kind and the pattern", () => {
-    expect(journalFilter(events, "tool.invoke", "agent").map((e) => e.subject)).toEqual(["fs.read"]);
+    expect(journalFilter(events, "tool.invoked", "agent").map((e) => e.subject)).toEqual(["fs.read"]);
     expect(journalFilter(events, "policy.decision", "agent")).toEqual([]);
   });
 
@@ -225,26 +226,6 @@ describe("researchHasResult — whether there is an answer to show", () => {
   });
 });
 
-describe("memoryAuditList and journalList — reading a daemon answer", () => {
-  it("prefers memories.audit and falls back to memories.memories", () => {
-    const a: MemoryEvent = { id: "m-1", content: "one" };
-    const b: MemoryEvent = { id: "m-2", content: "two" };
-    expect(memoryAuditList({ audit: [a] })).toEqual([a]);
-    expect(memoryAuditList({ memories: [b] })).toEqual([b]);
-    expect(memoryAuditList({ audit: [a], memories: [b] })).toEqual([a]);
-  });
-
-  it("answers an empty list for a missing or malformed answer", () => {
-    expect(memoryAuditList(null)).toEqual([]);
-    expect(memoryAuditList(undefined)).toEqual([]);
-    expect(memoryAuditList({})).toEqual([]);
-    expect(journalList(null)).toEqual([]);
-    expect(journalList({})).toEqual([]);
-    const e: JournalEvent = { kind: "run.start" };
-    expect(journalList({ events: [e] })).toEqual([e]);
-  });
-});
-
 describe("the reflection rules", () => {
   const memories: MemoryEvent[] = [
     { id: "m-1", ts: 1, subject: "world", content: "I learned that the agent prefers plain JSON." },
@@ -256,11 +237,11 @@ describe("the reflection rules", () => {
     { id: "m-7", ts: 7, subject: "quiet" },
   ];
   const journal: JournalEvent[] = [
-    { ts: 10, kind: "run.fail", actor: "agent", subject: "sched-1", note: "rolled back due to auth failure" },
+    { ts: 10, kind: "task.failed", actor: "agent", subject: "sched-1", note: "rolled back due to auth failure" },
     { ts: 11, kind: "policy.decision", actor: "governor", subject: "warden" },
-    { ts: 12, kind: "memory.write", actor: "agent", subject: "world" },
-    { ts: 13, kind: "channel.message", actor: "agent", subject: "world", note: "a message in the channel" },
-    { ts: 14, kind: "run.start", actor: "agent", subject: "sched-2" },
+    { ts: 12, kind: "memory.written", actor: "agent", subject: "world" },
+    { ts: 13, kind: "channel.inbound", actor: "agent", subject: "world", note: "a message in the channel" },
+    { ts: 14, kind: "task.received", actor: "agent", subject: "sched-2" },
   ];
 
   it("collects the lessons by their wording, skipping empty content", () => {
@@ -277,11 +258,6 @@ describe("the reflection rules", () => {
 
   it("ignores a memory with no content and a journal row with no correction wording", () => {
     expect(reflectCorrections([{ id: "x" }], [{ kind: "policy.decision", note: "all good" }])).toEqual([]);
-  });
-
-  it("collects the memories that replaced or were replaced", () => {
-    expect(reflectSupersedes(memories).map((m) => m.id)).toEqual(["m-3", "m-4"]);
-    expect(reflectSupersedes([{ id: "plain", content: "no links" }])).toEqual([]);
   });
 
   it("counts subjects across memory and journal, most frequent first", () => {
@@ -306,17 +282,17 @@ describe("the reflection rules", () => {
 
   it("keeps only the reflective journal kinds, in order, capped at thirty", () => {
     expect(reflectJournal(journal).map((j) => j.kind)).toEqual([
-      "run.fail",
+      "task.failed",
       "policy.decision",
-      "memory.write",
+      "memory.written",
     ]);
     const many: JournalEvent[] = Array.from({ length: 70 }, (_, i) => ({
-      kind: i % 2 === 0 ? "memory.write" : "run.start",
+      kind: i % 2 === 0 ? "memory.written" : "task.received",
       ts: i,
     }));
     const out = reflectJournal(many);
     expect(out).toHaveLength(REFLECT_JOURNAL_ENTRIES);
-    expect(out.every((j) => j.kind === "memory.write")).toBe(true);
+    expect(out.every((j) => j.kind === "memory.written")).toBe(true);
     expect(reflectJournal(many, 3)).toHaveLength(3);
   });
 });

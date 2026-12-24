@@ -129,7 +129,7 @@ describe("RunDetailLoader raw events", () => {
     await waitFor(() =>
       expect(getJSON).toHaveBeenCalledWith("/api/journal", {
         correlation_id: "run-1",
-        limit: "500",
+        limit: "5000",
       }),
     );
     expect(screen.getByText("phase timeline")).toBeTruthy();

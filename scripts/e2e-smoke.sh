@@ -56,8 +56,12 @@ echo "$out" | grep -q '\[echo\]' || fail "agt run did not echo: $out"
 ok "agt run (control-plane loop)"
 
 # 2. doctor + journal chain
-"$AGT_BIN" doctor 2>&1 | grep -q 'hash chain verified' || fail "doctor journal chain"
-"$AGT_BIN" journal verify 2>&1 | grep -q '"ok": true' || fail "journal verify"
+# The output is captured first: grep -q leaves at its match, and the pipe that closes
+# then ends a command still printing, which pipefail reads as a failure.
+out=$("$AGT_BIN" doctor 2>&1) || fail "doctor: $out"
+echo "$out" | grep -q 'hash chain verified' || fail "doctor journal chain: $out"
+out=$("$AGT_BIN" journal verify 2>&1) || fail "journal verify: $out"
+echo "$out" | grep -q '"ok": true' || fail "journal verify: $out"
 ok "doctor + journal chain verified"
 
 # 3. OpenAI chat (non-stream)
@@ -134,7 +138,7 @@ AGEZT_DEMO_ECHO=1 AGEZT_WEB_ADDR=off "$AGEZT_BIN" > "$TMP/restored.log" 2>&1 &
 DPID=$!
 for _ in $(seq 1 50); do grep -q 'daemon ready' "$TMP/restored.log" 2>/dev/null && break; sleep 0.3; done
 grep -q 'daemon ready' "$TMP/restored.log" || fail "restored home did not boot"
-survives() { "$AGT_BIN" $1 list 2>&1 | grep -q "$2" || fail "$2 was lost in backup/restore"; }
+survives() { local got; got=$("$AGT_BIN" $1 list 2>&1); echo "$got" | grep -q "$2" || fail "$2 was lost in backup/restore: $got"; }
 survives memory smoke-memory
 survives agent smoke-agent
 survives schedule smoke-schedule

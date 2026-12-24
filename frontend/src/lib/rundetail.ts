@@ -1,5 +1,8 @@
 import type { AgentEvent } from "@/app/events";
 
+/** How many of a run's events its pages read: the newest ones, so only a very long run loses its start. */
+export const RUN_EVENTS_LIMIT = "5000";
+
 // One tool call, assembled across the policy.decision / tool.invoked /
 // tool.result events that share a call_id.
 export interface ToolCall {

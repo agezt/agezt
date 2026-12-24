@@ -23,7 +23,7 @@
 //     V2 `Table` with a caption and real column headers;
 //   - the kind pill's colour is the shared `journalKindTone` NAME, so the
 //     legacy pill maps the same tone to its own classes and the two cannot
-//     disagree about what `run.fail` looks like;
+//     disagree about what `task.failed` looks like;
 //   - the two distributions and the row filter come from `lib/knowledge.ts`
 //     (R2), which the legacy page reads too.
 import * as React from "react";
@@ -49,6 +49,7 @@ import {
   TableHeaderRow,
   TableRow,
 } from "@/components/ui/v2/table";
+import { journalRows } from "@/components/v2/knowledge/journal-rows";
 import {
   JOURNAL_LIMIT,
   boundedCount,
@@ -74,7 +75,7 @@ export function AnalystV2() {
       const r = await getJSON("/api/journal", {
         limit: String(limit),
       });
-      setEvents(r.events || []);
+      setEvents(journalRows(r));
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -192,10 +193,10 @@ export function AnalystV2() {
               <Table caption="Journal events matching the current filter">
                 <TableHead>
                   <TableHeaderRow>
-                    <TableHeaderCell className="w-28">When</TableHeaderCell>
-                    <TableHeaderCell className="w-44">Kind</TableHeaderCell>
-                    <TableHeaderCell className="w-32">Actor</TableHeaderCell>
-                    <TableHeaderCell className="w-40">Subject</TableHeaderCell>
+                    <TableHeaderCell className="w-20">When</TableHeaderCell>
+                    <TableHeaderCell className="w-40">Kind</TableHeaderCell>
+                    <TableHeaderCell className="w-28">Actor</TableHeaderCell>
+                    <TableHeaderCell className="w-28">Subject</TableHeaderCell>
                     <TableHeaderCell>Note</TableHeaderCell>
                   </TableHeaderRow>
                 </TableHead>
@@ -215,12 +216,18 @@ export function AnalystV2() {
                         <TableCell>
                           <Badge tone={journalKindTone(e.kind)}>{e.kind || "—"}</Badge>
                         </TableCell>
-                        <TableCell className="text-xs text-ink-primary">{e.actor || "—"}</TableCell>
                         <TableCell className="truncate text-xs text-ink-primary">
-                          {e.subject || e.correlation_id || "—"}
+                          <span title={e.actor}>{e.actor || "—"}</span>
+                        </TableCell>
+                        <TableCell className="truncate text-xs text-ink-primary">
+                          <span title={e.subject || e.correlation_id}>
+                            {e.subject || e.correlation_id || "—"}
+                          </span>
                         </TableCell>
                         <TableCell className="text-xs text-ink-secondary">
-                          {e.note || "—"}
+                          <span className="line-clamp-2 break-words" title={e.note}>
+                            {e.note || "—"}
+                          </span>
                         </TableCell>
                       </TableRow>
                     ))

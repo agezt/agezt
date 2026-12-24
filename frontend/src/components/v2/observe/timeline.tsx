@@ -41,7 +41,7 @@ import * as React from "react";
 import { History } from "lucide-react";
 import { getJSON } from "@/app/api";
 import { useEvents, type AgentEvent } from "@/app/events";
-import { mergeEvents } from "@/lib/rundetail";
+import { RUN_EVENTS_LIMIT, mergeEvents } from "@/lib/rundetail";
 import { cn, fmtTime } from "@/app/utils";
 import { Page, EmptyState } from "@/components/ui/v2/page";
 import { LANES, laneOf, shortRunId, summarize, toneOf } from "./kinds";
@@ -103,7 +103,7 @@ export function TimelineV2() {
     }
     let stopped = false;
     setArc(null);
-    getJSON("/api/journal", { correlation_id: corr, limit: "500" })
+    getJSON("/api/journal", { correlation_id: corr, limit: RUN_EVENTS_LIMIT })
       .then((d) => {
         if (stopped) return;
         setArc(d.events ?? []);

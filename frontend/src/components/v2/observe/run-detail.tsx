@@ -63,7 +63,7 @@ import {
 } from "lucide-react";
 import { getJSON, postAction, postJSON } from "@/app/api";
 import { useEvents, type AgentEvent } from "@/app/events";
-import { mergeEvents, num, type ToolCall } from "@/lib/rundetail";
+import { RUN_EVENTS_LIMIT, mergeEvents, num, type ToolCall } from "@/lib/rundetail";
 import { cn, clip, fmtTime } from "@/app/utils";
 import { money } from "@/app/format";
 import { humanizeIntent } from "@/lib/intent";
@@ -414,7 +414,7 @@ export function RunDetailV2({ runId }: { runId: string }) {
   React.useEffect(() => {
     if (fetched.current || !runId) return;
     fetched.current = true;
-    getJSON("/api/journal", { correlation_id: runId, limit: "500" })
+    getJSON("/api/journal", { correlation_id: runId, limit: RUN_EVENTS_LIMIT })
       .then((d) => {
         setArc((prev) => mergeEvents(prev || [], d.events || []));
         setError(null);
