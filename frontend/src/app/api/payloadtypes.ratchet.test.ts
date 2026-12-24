@@ -43,7 +43,7 @@ import type {
   ExecutionProfileCheckResponse,
   ExecutionProfilesResponse,
   InboxResponseThreadsItem,
-  JournalGrepResponseEventsItem,
+  AlertsResponseEventsItem,
   MemoryListResponseRecordsItem,
   NodeRegistryResponseNodesItem,
   ReaperScanResponse,
@@ -250,11 +250,11 @@ type _pin_ExecutionProfileInventory = Expect<
   >
 >;
 
-// @pin lib/knowledge.ts:JournalEvent | JournalGrepResponseEventsItem | pinned=kind,actor,subject,correlation_id | own=
+// @pin lib/knowledge.ts:JournalEvent | AlertsResponseEventsItem | pinned=kind,actor,subject,correlation_id | own=
 type _pin_JournalEvent = Expect<
   AllTrue<
     FieldsComparable<
-      Pick<JournalGrepResponseEventsItem, "kind" | "actor" | "subject" | "correlation_id">,
+      Pick<AlertsResponseEventsItem, "kind" | "actor" | "subject" | "correlation_id">,
       Pick<AnalystJournalEvent, "kind" | "actor" | "subject" | "correlation_id">
     >
   >
@@ -380,11 +380,11 @@ type _pin_InboxThread = Expect<
   >
 >;
 
-// @pin lib/chat.ts:ChatFrame | JournalGrepResponseEventsItem | pinned=kind,subject,payload,correlation_id | own=
+// @pin lib/chat.ts:ChatFrame | AlertsResponseEventsItem | pinned=kind,subject,payload,correlation_id | own=
 type _pin_ChatFrame = Expect<
   AllTrue<
     FieldsComparable<
-      Pick<JournalGrepResponseEventsItem, "kind" | "subject" | "payload" | "correlation_id">,
+      Pick<AlertsResponseEventsItem, "kind" | "subject" | "payload" | "correlation_id">,
       Pick<ChatFrame, "kind" | "subject" | "payload" | "correlation_id">
     >
   >
