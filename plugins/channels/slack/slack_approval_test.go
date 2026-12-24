@@ -34,7 +34,7 @@ func approvalDesk(t *testing.T) (c *Channel, posted chan string, answers chan ch
 	}))
 	t.Cleanup(api.Close)
 	c = New(Config{SigningSecret: secret, Token: "t", BaseURL: api.URL, HTTPClient: api.Client(),
-		Allowlist: channel.NewAllowlist([]string{"C1"}), Approvers: []string{"U1ANN"},
+		Allowlist: channel.NewAllowlist([]string{"C1"}),
 		Handler: func(ctx context.Context, m channel.UnifiedMessage, _ string) (channel.Reply, error) {
 			if reply, taken := desk.Reply(ctx, m); taken {
 				return channel.Reply{Text: reply}, nil
@@ -118,6 +118,17 @@ func TestAnApproverAnswersInTheDirectMessage(t *testing.T) {
 	}
 	if a := <-answers; !a.Grant || a.ID != "ap-1" || a.By != "slack:U1ANN" {
 		t.Errorf("answer %+v", a)
+	}
+}
+
+// Without an approver nothing opens the way past the allowlist to the agent.
+func TestNobodyAnswersWhereNobodyIsNamed(t *testing.T) {
+	c, posted, _, _ := approvalDesk(t)
+	channel.NewReplyApprovals("slack", true, nil, c.Send).AskWith(c)
+	body := `{"type":"event_callback","event":{"type":"message","channel":"D9","channel_type":"im","user":"U1ANN","text":"yes 1234","ts":"1.1"}}`
+	postEvent(t, c, []byte(body), false, "")
+	if got := next(t, posted); !strings.Contains(got, "not authorized") {
+		t.Error(got)
 	}
 }
 

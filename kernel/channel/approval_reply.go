@@ -36,6 +36,8 @@ type ReplyApprovals struct {
 // because plain Send would change its text or cannot reach a person by name. The
 // answer comes back as the message "yes <code>" or "no <code>".
 type ApprovalAsker interface {
+	// SetApprovers names who may answer. Called before Start.
+	SetApprovers(ids []string)
 	// AskApproval shows text exactly as it is to one approver. Without mayGrant
 	// the request can only be denied.
 	AskApproval(ctx context.Context, who, text, code string, mayGrant bool) error
@@ -82,7 +84,10 @@ func NewReplyApprovals(account string, private bool, approvers []string, send fu
 }
 
 // AskWith makes the requests go through the channel's own way to show them.
-func (a *ReplyApprovals) AskWith(asker ApprovalAsker) { a.asker = asker }
+func (a *ReplyApprovals) AskWith(asker ApprovalAsker) {
+	a.asker = asker
+	asker.SetApprovers(a.approvers)
+}
 
 // Approvers is how many people may answer.
 func (a *ReplyApprovals) Approvers() int { return len(a.approvers) }

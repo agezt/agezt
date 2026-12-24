@@ -46,7 +46,6 @@ type Config struct {
 	Allowlist     channel.Allowlist
 	Bus           *bus.Bus
 	Handler       channel.InboundHandler
-	Approvers     []string // member ids whose approval answers are read in a direct message
 }
 
 // dedupCapacity bounds the replay-guard set (recent message keys). Slack events
@@ -126,18 +125,17 @@ func New(cfg Config) *Channel {
 		client = netout.OperatorClient(30 * time.Second)
 	}
 	return &Channel{
-		token:     cfg.Token,
-		secret:    cfg.SigningSecret,
-		addr:      cfg.Addr,
-		base:      base,
-		client:    client,
-		allow:     cfg.Allowlist,
-		bus:       cfg.Bus,
-		handler:   cfg.Handler,
-		approvers: cfg.Approvers,
-		now:       time.Now,
-		dedup:     newDedup(dedupCapacity),
-		baseCtx:   context.Background(),
+		token:   cfg.Token,
+		secret:  cfg.SigningSecret,
+		addr:    cfg.Addr,
+		base:    base,
+		client:  client,
+		allow:   cfg.Allowlist,
+		bus:     cfg.Bus,
+		handler: cfg.Handler,
+		now:     time.Now,
+		dedup:   newDedup(dedupCapacity),
+		baseCtx: context.Background(),
 	}
 }
 

@@ -365,9 +365,8 @@ are the same: the only person in the channel's allowlist is the approver, with
 several people name them in `AGEZT_SIGNAL_APPROVERS`, `AGEZT_WHATSAPP_APPROVERS`,
 `AGEZT_WHATSAPPGW_APPROVERS`, `AGEZT_LINE_APPROVERS` or `AGEZT_WECOM_APPROVERS`, and
 nobody can answer from a group. For the task or for good can only be allowed in the
-console, with `agt`, or on Telegram. Other channels carry no requests, because the
-sender could be forged or the message would be public. WhatsApp's Cloud API delivers
-a request only within 24 hours of the approver's last message.
+console, with `agt`, or on Telegram. WhatsApp's Cloud API delivers a
+request only within 24 hours of the approver's last message.
 
 On Discord the bot sends the request to the approver as a direct message with buttons
 to approve once or deny; on Slack the app writes it in their direct message and they
@@ -375,7 +374,11 @@ answer `yes 1234` or `no 1234` there. Both allow whole channels rather than peop
 approver must be named: your user id in `AGEZT_DISCORD_APPROVERS`, your member id (`U…`)
 in `AGEZT_SLACK_APPROVERS`. Two-way messages must be set up. Discord needs a server you
 share with the bot and direct messages allowed from it. The Slack app needs the scopes
-`im:write` and `im:history`, the event `message.im` and its Messages tab turned on.
+`im:write` and `im:history`, the event `message.im` and its Messages tab turned on; an app
+that is already installed must be installed or connected again to get the scopes.
+
+The remaining channels carry no requests, because the sender could be forged or the
+message would be public.
 
 A request waits 30 minutes (`AGEZT_APPROVAL_TIMEOUT`) and is then denied; the run
 goes on without that action. "Always" answers are journaled and survive a restart

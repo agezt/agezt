@@ -40,7 +40,7 @@ func approvalDesk(t *testing.T) (press func(who, member, message, id string) str
 	}))
 	t.Cleanup(api.Close)
 	c := New(Config{PublicKey: pub, Token: "t", BaseURL: api.URL, HTTPClient: api.Client(),
-		Allowlist: channel.NewAllowlist([]string{"C1"}), Approvers: []string{ann},
+		Allowlist: channel.NewAllowlist([]string{"C1"}),
 		Handler: func(ctx context.Context, m channel.UnifiedMessage, _ string) (channel.Reply, error) {
 			reply, taken := desk.Reply(ctx, m)
 			if !taken {

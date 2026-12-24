@@ -64,7 +64,7 @@ func TestChannelOAuthMemoryProviderTTLValueSnapshotsAndLegacyRetention(t *testin
 	p := NewOAuthMemory(nil, nil)
 	now := time.Now()
 	slack, ok := p.Provider("slack")
-	if !ok || !reflect.DeepEqual(slack, OAuthProvider{AuthURL: "https://slack.com/oauth/v2/authorize", TokenURL: "https://slack.com/api/oauth.v2.access", Scopes: "chat:write,channels:read", TokenEnv: "AGEZT_SLACK_TOKEN"}) {
+	if !ok || !reflect.DeepEqual(slack, OAuthProvider{AuthURL: "https://slack.com/oauth/v2/authorize", TokenURL: "https://slack.com/api/oauth.v2.access", Scopes: "chat:write,channels:read,im:write,im:history", TokenEnv: "AGEZT_SLACK_TOKEN"}) {
 		t.Fatal(slack, ok)
 	}
 	if mastodon, ok := p.Provider("mastodon"); !ok || !mastodon.InstanceBased || mastodon.TokenEnv != "AGEZT_MASTODON_TOKEN" || mastodon.Scopes != "read write" {

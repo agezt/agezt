@@ -84,7 +84,6 @@ type Config struct {
 	Allowlist     channel.Allowlist
 	Bus           *bus.Bus
 	Handler       channel.InboundHandler
-	Approvers     []string // user ids who may press the buttons of a request
 }
 
 // Channel is the Discord channel.
@@ -148,7 +147,6 @@ func New(cfg Config) *Channel {
 		now:         time.Now,
 		baseCtx:     context.Background(),
 		attachURLOK: validDiscordAttachmentURL,
-		approvers:   cfg.Approvers,
 		asked:       map[askedOf]askedIn{},
 	}
 }

@@ -52,6 +52,9 @@ func settled(outcome string) []any {
 	return buttons(button(styleGray, outcome, "settled", true))
 }
 
+// SetApprovers implements channel.ApprovalAsker.
+func (c *Channel) SetApprovers(ids []string) { c.approvers = ids }
+
 // AskApproval implements channel.ApprovalAsker with buttons in a direct message.
 func (c *Channel) AskApproval(ctx context.Context, who, text, code string, mayGrant bool) error {
 	var dm discordSent

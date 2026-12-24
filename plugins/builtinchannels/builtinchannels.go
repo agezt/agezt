@@ -100,7 +100,7 @@ var manifests = []channel.Manifest{
 			"Add a chat:write bot scope, and the redirect URL shown on the Connect page.",
 			"Copy the app's Client ID + Client Secret here, then Connect with Slack.",
 			"Or install manually and paste the Bot User OAuth Token (xoxb-…) instead.",
-			"To approve actions from Slack: add the im:write and im:history scopes and the message.im event, turn on the app's Messages tab, and put your member ID in Approvers.",
+			"To approve actions from Slack: add the im:write and im:history bot scopes and the message.im event, turn on the app's Messages tab, install or connect the app again, and put your member ID in Approvers.",
 		},
 		DocsURL: "https://api.slack.com/apps",
 	},

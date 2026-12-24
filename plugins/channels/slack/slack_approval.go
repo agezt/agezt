@@ -12,6 +12,9 @@ import (
 // a block without saying where for this one, and gives 3000 for others.
 const pieceMax = 2900
 
+// SetApprovers implements channel.ApprovalAsker.
+func (c *Channel) SetApprovers(ids []string) { c.approvers = ids }
+
 // AskApproval implements channel.ApprovalAsker. The text goes in a preformatted
 // block, which Slack shows as it is written; in ordinary text it would turn some
 // of it into links, names and pictures.

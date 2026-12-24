@@ -119,7 +119,6 @@ func buildSlack(d channelwire.Deps) channelwire.Built {
 		Allowlist:     channel.NewAllowlist(channelIDs),
 		Bus:           d.Bus,
 		Handler:       d.Handler,
-		Approvers:     splitNonEmpty(d.Get(brand.EnvPrefix + "SLACK_APPROVERS")),
 	})
 
 	var sink pulseapi.BriefSink
