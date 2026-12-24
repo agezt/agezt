@@ -44,9 +44,16 @@ type Governor interface {
 }
 
 // Service reads and adjusts one governor; a nil governor means none is wired.
-type Service struct{ gov Governor }
+type Service struct {
+	gov  Governor
+	keep Keep
+}
 
-func New(gov Governor) *Service { return &Service{gov: gov} }
+// Keep stores the ceiling for the next start. It returns a note when it cannot,
+// for a reason that does not stop the change from applying now.
+type Keep func(microcents int64) (note string, err error)
+
+func New(gov Governor, keep Keep) *Service { return &Service{gov: gov, keep: keep} }
 
 type TaskRow struct {
 	TaskType  string `json:"task_type"`
@@ -62,6 +69,8 @@ type Output struct {
 	CeilingMC     int64     `json:"ceiling_mc"`
 	PerTask       []TaskRow `json:"per_task"`
 	StrictPricing bool      `json:"strict_pricing"`
+	// Note says what a change does not do, such as last past the next start.
+	Note string `json:"note,omitempty"`
 }
 
 func output(snap Snapshot) Output {
@@ -112,7 +121,8 @@ func wholeNumber(raw json.RawMessage) (int64, error) {
 }
 
 // Set replaces the global daily ceiling in microcents (0 is unlimited; the
-// governor clamps a negative value to 0) and returns the post-set snapshot.
+// governor clamps a negative value to 0), keeps it for the next start and
+// returns the post-set snapshot.
 func (s *Service) Set(_ context.Context, in SetRequest) (Output, error) {
 	if s.gov == nil {
 		return Output{}, errors.New("budget_set: daemon's provider is not a governor; cannot adjust the ceiling")
@@ -124,12 +134,21 @@ func (s *Service) Set(_ context.Context, in SetRequest) (Output, error) {
 	if err != nil {
 		return Output{}, errors.New("args.ceiling_mc: " + err.Error())
 	}
+	note := ""
+	if s.keep != nil {
+		// First, so that a limit that could not be kept is not half set.
+		if note, err = s.keep(max(mc, 0)); err != nil {
+			return Output{}, fmt.Errorf("the limit was not changed: %w", err)
+		}
+	}
 	s.gov.SetDailyCeiling(mc)
-	return output(s.gov.Snapshot()), nil
+	out := output(s.gov.Snapshot())
+	out.Note = note
+	return out, nil
 }
 
-// Operations declares the read-only snapshot on its Web UI route and the
-// audited ceiling write, which has no Web UI route; both are operator-only.
+// Operations declares the read-only snapshot and the audited ceiling write; both
+// are operator-only.
 func Operations(provider func(context.Context) *Service) ([]app.Operation, error) {
 	if provider == nil {
 		return nil, errors.New("budget provider required")

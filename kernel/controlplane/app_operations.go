@@ -118,7 +118,7 @@ var sandboxOperations = func() []app.Operation {
 var budgetOperations = func() []app.Operation {
 	ops, err := appbudget.Operations(func(ctx context.Context) *appbudget.Service {
 		s := ctx.Value(systemHostKey{}).(*Server)
-		return appbudget.New(appbudget.GovernorFrom(s.providerPorts().Budget()))
+		return appbudget.New(appbudget.GovernorFrom(s.providerPorts().Budget()), s.keepDailyCeiling)
 	})
 	if err != nil {
 		panic(err)

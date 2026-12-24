@@ -273,8 +273,8 @@ var consoleRoutes = []HTTPRoute{
 	// from the body (W5.1) — a query-string route would drop them silently.
 	{Op: Send, Method: "POST", Path: "/api/send", Kind: HTTPRouteJSON, Args: []string{"channel", "to", "text"}},
 	{Op: CancelRun, Method: "POST", Path: "/api/cancel_run", Kind: HTTPRouteWrite, Args: []string{"correlation"}},
-	// /api/budget_set went un-wired (TOPOLOGY-AUDIT-DAY28-VERIFY.md §2);
-	// reachable via opapi.BudgetSet when an operator needs to adjust the ceiling.
+	// The daily spending limit, in microcents; 0 is no limit.
+	{Op: BudgetSet, Method: "POST", Path: "/api/budget/set", Kind: HTTPRouteWrite, Args: []string{"ceiling_mc"}},
 	{Op: RunPause, Method: "POST", Path: "/api/run/pause", Kind: HTTPRouteWrite, Args: []string{"correlation"}},
 	{Op: RunResume, Method: "POST", Path: "/api/run/resume", Kind: HTTPRouteWrite, Args: []string{"correlation"}},
 	{Op: RunStep, Method: "POST", Path: "/api/run/step", Kind: HTTPRouteWrite, Args: []string{"correlation"}},

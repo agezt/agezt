@@ -356,6 +356,11 @@ This file holds the active `[Unreleased]` working set.
 
 ### Added
 
+- **The daily spending limit is in the console.** Mission Control shows today's spend
+  against the limit and changes the limit; `agt budget set` does the same. A changed
+  limit is now kept across restarts. At 80 % you are warned once a day, for the day's
+  limit and for each agent with its own.
+
 - **`agt update` installs the newest release.** It downloads this machine's
   package from GitHub, checks it against `SHA256SUMS`, runs the new programs once
   and then replaces `agezt` and `agt` together, or neither. `--check` only looks,
@@ -4407,6 +4412,17 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
+
+- **A restart no longer starts the day's spending over.** The daily limit, and those of
+  agents and task types, counted from $0 after every start, so a daemon that restarted
+  could spend the limit several times a day.
+- **The built-in price table was ten times too low.** It prices models the synced
+  catalog does not know, so their spend was undercounted and a $20 limit let $200
+  through. Such models now reach the limit sooner; `agt catalog sync` or a higher
+  limit helps. Unknown models of a provider without a key, such as a local Ollama,
+  now count as free.
+- **Mission Control showed spend a thousand times too high,** and showed $0 when it
+  could not be read. The message at the limit now speaks in dollars.
 
 - **The agent remembers what it sent you later.** Answers of scheduled work, and of
   runs that a restart had interrupted, were missing from the conversation, so a reply

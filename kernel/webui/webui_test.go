@@ -910,12 +910,20 @@ func TestCancelRunForwardsCorrelation(t *testing.T) {
 	}
 }
 
-// The Budget view's runtime ceiling control (M607): POST /api/budget_set
-// forwards the allowlisted ceiling_mc and nothing else.
-// TestBudgetSetForwardsCeiling was removed in the Day 28+
-// orphan-singletons prune (TOPOLOGY-AUDIT-DAY28-VERIFY.md §2):
-// /api/budget_set went un-wired. The opapi.BudgetSet command remains
-// registered for CLI/operator use.
+// The daily limit reaches the daemon, and nothing else does.
+func TestBudgetSetForwardsTheLimit(t *testing.T) {
+	fc := &fakeCaller{result: map[string]any{"ok": true}}
+	s, _ := newServer(t, fc, "secret")
+	req := httptest.NewRequest(http.MethodPost, "/api/budget/set?token=secret&ceiling_mc=5000000000&evil=1", nil)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || len(fc.calls) != 1 || fc.calls[0] != "budget_set" {
+		t.Fatalf("status %d, calls %v", rec.Code, fc.calls)
+	}
+	if fc.lastArgs["ceiling_mc"] != "5000000000" || len(fc.lastArgs) != 1 {
+		t.Errorf("args %v", fc.lastArgs)
+	}
+}
 
 // Policy control center (M610): the edict mutation routes forward only their
 // allowlisted args and map to the right command, so an operator can grant/deny

@@ -19,7 +19,7 @@ AGEZT as a resident process (server, VPS, or local workstation).
 | Readiness probe | `GET /readyz` | unauthenticated; can serve work (not halted) |
 | Metrics | `GET /metrics` (token-authed) | Prometheus text format; `agezt_` prefix |
 | Spend tracking | `agt budget [--json]` | global + per-task-type caps, strict-pricing posture |
-| Budget control | `agt budget set <amount\|0\|off>` | adjust global daily ceiling at runtime |
+| Budget control | `agt budget set <amount\|0\|off>` | change the daily limit, now and for later starts |
 | Budget check | `agt budget check [--task-type <t>]` | headroom before a run; exit 3 if exhausted |
 | Agent budget (per-run) | `agt agent add\|set --max-cost <usd>` | per-run spend cap per roster agent (0 = unlimited) |
 | Agent budget (per-day) | `agt agent add\|set --max-daily <usd>` | per-day spend cap per roster agent (0 = unlimited) |
@@ -148,10 +148,13 @@ agt budget --json       # machine-readable
 The budget view shows:
 
 - **global** spend vs daily ceiling (percentage)
-- **pricing posture** — strict (unpriced models refused) or lax (charged $0)
+- **pricing posture** — strict (unpriced models refused) or lax (charged a mid-tier rate)
 - **per task type** — spend vs cap for each configured task type
 
-### Adjusting the ceiling at runtime
+### Changing the daily limit
+
+The limit is $20 until you change it. Mission Control in the console shows and
+changes it too.
 
 ```bash
 agt budget set 25       # set daily ceiling to $25
@@ -159,7 +162,16 @@ agt budget set 0        # remove ceiling (unlimited)
 agt budget set off      # same as 0
 ```
 
-This requires the admin token; tenant tokens cannot change the budget.
+It applies at once and is kept for later starts. `AGEZT_DAILY_CEILING` (dollars) set
+in the environment wins over the kept value at a start.
+
+At 80 % of the limit the daemon journals `budget.near_limit`, a warning in the
+console and, with `AGEZT_ALERT_NOTIFY=on`, on your channels. At 100 % runs stop until
+midnight UTC. A restart does not start the day over: today's spend is read back from
+the journal. Spend from before this version counts for the day, not for single agents.
+
+This requires the admin token; tenant tokens cannot change the budget. The agent's
+config tool cannot write the limit.
 
 ### Pre-run headroom check
 

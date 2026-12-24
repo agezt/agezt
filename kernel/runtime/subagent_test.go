@@ -55,16 +55,16 @@ func openSpendKernel(t *testing.T, prov llm.Provider, spendCapMC int64) *runtime
 }
 
 // withUsage stamps synthetic token usage on a response so the governor prices a
-// non-zero cost. 2000/1000 tokens on claude-sonnet-4-6 = 2_100_000 microcents
-// ($0.0021) per call.
+// non-zero cost. 2000/1000 tokens on claude-sonnet-4-6 = 21_000_000 microcents
+// ($0.021) per call.
 func withUsage(r llm.CompletionResponse) llm.CompletionResponse {
 	return testWithUsage(r, llm.Usage{InputTokens: 2000, OutputTokens: 1000, Model: "claude-sonnet-4-6"})
 }
 
 func TestSubAgent_SpendGuard(t *testing.T) {
-	// Each sub-agent call costs $0.0021. With a $0.0030 cap the first delegation
-	// (descendant spend $0) and the second ($0.0021 < $0.0030) are admitted, but
-	// by the third the sub-agents have spent $0.0042 ≥ $0.0030, so it's refused —
+	// Each sub-agent call costs $0.021. With a $0.030 cap the first delegation
+	// (descendant spend $0) and the second ($0.021 < $0.030) are admitted, but
+	// by the third the sub-agents have spent $0.042 ≥ $0.030, so it's refused —
 	// the cost analogue of the fan-out guard. Two spawns; the lead still finishes.
 	prov := mock.New(
 		withUsage(testToolUse("c1", "delegate", map[string]any{"task": "t1"})), // lead r1
@@ -74,7 +74,7 @@ func TestSubAgent_SpendGuard(t *testing.T) {
 		withUsage(testToolUse("c3", "delegate", map[string]any{"task": "t3"})), // lead r3 — refused on spend
 		withUsage(mock.FinalText("lead done")),                                 // lead final
 	)
-	k := openSpendKernel(t, prov, 3_000_000) // $0.0030
+	k := openSpendKernel(t, prov, 30_000_000) // $0.030
 	col := &collector{}
 	col.watch(k)
 
@@ -797,14 +797,14 @@ func openSpendKernelDepth(t *testing.T, prov llm.Provider, spendCapMC int64, dep
 // TestSubAgent_SpendGuardCountsTransitiveDescendants proves the M48 spend cap
 // sums spend over the FULL descendant tree, not just direct children — so the
 // cap can't be evaded by nesting delegation one level deeper. Structure (depth
-// 2): lead → child → grandchild. Each LLM call costs $0.0021.
+// 2): lead → child → grandchild. Each LLM call costs $0.021.
 //
-//	child:      delegate-decision + final  = 2 calls = $0.0042
-//	grandchild: final                       = 1 call  = $0.0021
+//	child:      delegate-decision + final  = 2 calls = $0.042
+//	grandchild: final                       = 1 call  = $0.021
 //	lead's descendant total at its 2nd delegate = $0.0063
 //
 // With a $0.0050 cap the lead's 2nd delegation is REFUSED because the transitive
-// total ($0.0063) ≥ cap. A buggy direct-children-only sum ($0.0042 < $0.0050)
+// total ($0.0063) ≥ cap. A buggy direct-children-only sum ($0.042 < $0.0050)
 // would have ADMITTED it — so the spawn count distinguishes correct from buggy:
 // correct → 2 spawns (child + grandchild), buggy → 3.
 func TestSubAgent_SpendGuardCountsTransitiveDescendants(t *testing.T) {

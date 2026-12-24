@@ -154,6 +154,9 @@ describe("classifyAlert", () => {
     ).toBe("warning");
     expect(classifyAlert(ev("budget.exceeded"))!.level).toBe("critical");
     expect(
+      classifyAlert(ev("budget.near_limit", { scope: "agent", agent: "ada", spent_microcents: 1.6e9, ceiling_microcents: 2e9 })),
+    ).toMatchObject({ level: "warning", detail: "ada — $1.60 of $2.00 today" });
+    expect(
       classifyAlert(ev("rate.limited", { provider: "deepseek" }))!.level,
     ).toBe("warning");
     expect(classifyAlert(ev("halt", { reason: "operator" }))!.level).toBe(

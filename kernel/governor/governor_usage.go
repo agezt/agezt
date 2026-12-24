@@ -51,6 +51,12 @@ func (g *Governor) recordUsage(p *ProviderInfo, req llm.CompletionRequest, resp 
 		writeTok = inTok - cachedTok
 	}
 	cost := costMicrocentsCached(model, inTok, cachedTok, writeTok, outTok)
+	unpriced := model != "" && !modelIsPriced(model)
+	if unpriced && p.AuthMode == AuthLocal {
+		// A provider that takes no key bills nobody: a model on the owner's own
+		// machine the catalog has not heard of is free, not of unknown price.
+		cost, unpriced = 0, false
+	}
 
 	g.mu.Lock()
 	g.rolloverIfNeededLocked()
@@ -62,6 +68,7 @@ func (g *Governor) recordUsage(p *ProviderInfo, req llm.CompletionRequest, resp 
 		g.spentByAgentToday[req.Agent] += cost // per-identity ledger (M793)
 	}
 	spent := g.spentToday.Load()
+	agentSpent := g.spentByAgentToday[req.Agent]
 	ceiling := g.effectiveCeilingLocked()
 	g.mu.Unlock()
 
@@ -76,7 +83,7 @@ func (g *Governor) recordUsage(p *ProviderInfo, req llm.CompletionRequest, resp 
 	// way to see that — and to fix it with `agt catalog sync` or a table entry —
 	// is for the daemon to say so each time. Emitted before budget.consumed so a
 	// journal fold reads the explanation ahead of the charge.
-	if model != "" && !modelIsPriced(model) {
+	if unpriced {
 		g.publish(event.Spec{
 			Subject:       "governor.budget",
 			Kind:          event.KindBudgetUnpriced,
@@ -112,8 +119,17 @@ func (g *Governor) recordUsage(p *ProviderInfo, req llm.CompletionRequest, resp 
 			"spent_today_mc":           spent,
 			"ceiling_mc":               ceiling,
 			"correlation_id":           req.CorrelationID,
+			// Whose limits this counts against, for RestoreSpend.
+			"agent":     req.Agent,
+			"task_type": req.TaskType,
 		},
 	})
+	if nearLimit(spent, cost, ceiling) {
+		g.warnNearLimit(req, "global", spent, ceiling)
+	}
+	if req.Agent != "" && nearLimit(agentSpent, cost, req.AgentDailyCeilingMc) {
+		g.warnNearLimit(req, "agent", agentSpent, req.AgentDailyCeilingMc)
+	}
 }
 
 // indexUsageTokens adds one call's token usage to the bounded best-effort

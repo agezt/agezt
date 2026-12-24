@@ -288,7 +288,7 @@ Web UI. Generated from source (registry funcs × `Cmd*` constants × handler def
 | op | auth | stream | handler → file | Web UI route(s) |
 |---|---|---|---|---|
 | `budget` | primary |  | `handleAppOperation` → app/budget.Service.Get | `/api/budget` |
-| `budget_set` | primary |  | `handleAppOperation` → app/budget.Service.Set |  |
+| `budget_set` | primary |  | `handleAppOperation` → app/budget.Service.Set | `/api/budget/set` |
 | `chains_get` | primary |  | `handleAppOperation` → app/routing.Service.Chains | `/api/chains` |
 | `chains_set` | primary |  | `handleAppOperation` → app/routing.Service.SetChains | `/api/chains/set` |
 | `config` | primary | read | `Service.Show` → app/config/show.go (typed app spec; selected runtime/env adapters) | `/api/config` |

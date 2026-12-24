@@ -142,7 +142,14 @@ export function notifyEventClassify(e: AgentEvent): DesktopNotice | null {
         title: "Budget ceiling exceeded",
         body: "Spending hit the configured ceiling.",
         tag: "budget",
-        hash: "budget",
+        hash: "mission",
+      };
+    case "budget.near_limit":
+      return {
+        title: "Daily budget almost used",
+        body: "80 % of the daily limit is spent.",
+        tag: "budget-near",
+        hash: "mission",
       };
     default:
       return null;

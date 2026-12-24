@@ -31,8 +31,8 @@ func TestCostMicrocents_ClampsAndSaturates(t *testing.T) {
 		t.Errorf("double-overflow cost = %d, want positive saturated", c)
 	}
 	// Normal range is unchanged.
-	if c := costMicrocentsForTest("claude-sonnet-4-6", 1_000_000, 0); c != 300_000_000 {
-		t.Errorf("normal cost = %d, want 300000000 ($0.30)", c)
+	if c := costMicrocentsForTest("claude-sonnet-4-6", 1_000_000, 0); c != 3_000_000_000 {
+		t.Errorf("normal cost = %d, want 3000000000 ($3)", c)
 	}
 }
 

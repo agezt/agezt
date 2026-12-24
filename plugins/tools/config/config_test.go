@@ -6,11 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/agezt/agezt/kernel/contract/agentapi"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
+	"github.com/agezt/agezt/kernel/settings"
 )
 
 func invoke(t *testing.T, tool *Tool, args map[string]any) (string, bool) {
@@ -239,5 +242,42 @@ func TestConfigTool_AgentScopedOverrides(t *testing.T) {
 	got, _ = port.profiles["researcher"]
 	if _, ok := got.ConfigOverrides["AGEZT_MODEL"]; ok {
 		t.Fatalf("profile override should be cleared: %+v", got.ConfigOverrides)
+	}
+}
+
+// An agent must not raise what it may spend: not by setting the limit, not by
+// making it a field of a section of its own, not through a file it left behind.
+func TestConfigTool_SpendingLimitsAreTheOwners(t *testing.T) {
+	dir := t.TempDir()
+	tool := New(dir)
+	field := `{"id":"mine","name":"Mine","fields":[{"env":"AGEZT_DAILY_CEILING","label":"Limit","type":"text"}]}`
+	refused := func(what string, args map[string]any) {
+		t.Helper()
+		if out, isErr := invoke(t, tool, args); !isErr {
+			t.Errorf("%s went through: %s", what, out)
+		}
+	}
+	set := map[string]any{"op": "set", "name": "AGEZT_DAILY_CEILING", "value": "0"}
+	refused("set", set)
+	var section map[string]any
+	if err := json.Unmarshal([]byte(field), &section); err != nil {
+		t.Fatal(err)
+	}
+	refused("register", map[string]any{"op": "register", "section": section})
+
+	if err := os.MkdirAll(filepath.Join(dir, "schemas"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "schemas", "mine.json"), []byte(field), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	refused("set after the file was written by hand", set)
+
+	store := settings.NewStore(dir)
+	if err := store.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := store.Get("AGEZT_DAILY_CEILING"); ok {
+		t.Errorf("the limit is now %q", v)
 	}
 }

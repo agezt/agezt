@@ -38,6 +38,17 @@ function incidentBits(p: any): string {
   return bits.join(" · ");
 }
 
+// budgetBits says whose limit it is and how much of it is spent.
+function budgetBits(p: any): string {
+  const spent = Number(p.spent_microcents);
+  const ceiling = Number(p.ceiling_microcents);
+  if (!(ceiling > 0) || !(spent >= 0)) return "";
+  const usd = (mc: number) => `$${(mc / 1e9).toFixed(2)}`;
+  return [str(p.agent) || str(p.task_type), `${usd(spent)} of ${usd(ceiling)} today`]
+    .filter(Boolean)
+    .join(" — ");
+}
+
 // classifyAlert maps an event to an Alert, or null when the event is not a
 // proactive signal worth surfacing. Kept deliberately narrow: the Alerts view is
 // "what should I look at", not the whole stream.
@@ -129,7 +140,14 @@ export function classifyAlert(e: AgentEvent): Alert | null {
       return {
         level: "critical",
         title: "budget ceiling exceeded",
-        detail: "",
+        detail: budgetBits(p),
+        source: "budget",
+      };
+    case "budget.near_limit":
+      return {
+        level: "warning",
+        title: "daily budget almost used",
+        detail: budgetBits(p),
         source: "budget",
       };
     case "rate.limited":

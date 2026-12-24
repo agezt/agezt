@@ -878,6 +878,9 @@ func runDaemon(stdout, stderr io.Writer) int {
 	// Wire the bus into the Governor and the Warden so their events
 	// land in the journal. MUST happen before any Run is dispatched.
 	gov.SetBus(k.Bus())
+	if err := gov.RestoreSpend(k.Journal().RangeBack); err != nil {
+		fmt.Fprintf(stderr, "%s: today's spend could not be read back, so its limits start at $0: %v\n", brand.Binary, err)
+	}
 	ward.SetBus(k.Bus())
 	// Skill auto-quarantine (SPEC-05 §5): on by default — an active skill that
 	// repeatedly fails in production is pulled automatically (journaled, reversible
@@ -1135,6 +1138,9 @@ func runDaemon(stdout, stderr io.Writer) int {
 				return nil, oerr
 			}
 			tgov.SetBus(tk.Bus()) // budget events land in the tenant's journal
+			if err := tgov.RestoreSpend(tk.Journal().RangeBack); err != nil {
+				fmt.Fprintf(stderr, "%s: tenant %q: today's spend could not be read back: %v\n", brand.Binary, id, err)
+			}
 			if redactor != nil {
 				tk.Bus().SetRedactor(redactor) // same scrub on the tenant's journal
 			}
