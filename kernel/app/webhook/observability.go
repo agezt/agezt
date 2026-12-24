@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 	"github.com/agezt/agezt/kernel/platform/journalview"
 )
 
@@ -89,7 +90,7 @@ func (s *Observability) Log(_ context.Context, in LogInput) (LogOutput, error) {
 		}
 		_ = json.Unmarshal(e.Payload, &payload)
 		row := Delivery{Attempts: payload.Attempts, EventKind: payload.EventKind, OK: delivered, Seq: e.Seq, TSUnixMS: e.TSUnixMS, URL: payload.URL}
-		if delivered {
+		if e.Kind == event.KindWebhookDelivered {
 			row.Status = &payload.Status
 		} else {
 			row.Error = &payload.Error
@@ -105,17 +106,13 @@ func (s *Observability) Log(_ context.Context, in LogInput) (LogOutput, error) {
 func (s *Observability) Stats(_ context.Context, since int64) (StatsOutput, error) {
 	cutoff := s.cutoff(since)
 	out := StatsOutput{ByURL: map[string]URLCounts{}, WindowMS: since}
-	if err := s.journal.Range(func(e *event.Event) error {
-		delivered, failed := e.Kind == event.KindWebhookDelivered, e.Kind == event.KindWebhookFailed
-		if !delivered && !failed || cutoff > 0 && e.TSUnixMS < cutoff {
-			return nil
-		}
+	if err := journal.RangeSince(s.journal, cutoff, func(e *event.Event) error {
 		var payload struct {
 			URL string `json:"url"`
 		}
 		_ = json.Unmarshal(e.Payload, &payload)
 		count := out.ByURL[payload.URL]
-		if delivered {
+		if e.Kind == event.KindWebhookDelivered {
 			out.Delivered++
 			count.Delivered++
 		} else {
@@ -124,7 +121,7 @@ func (s *Observability) Stats(_ context.Context, since int64) (StatsOutput, erro
 		}
 		out.ByURL[payload.URL] = count
 		return nil
-	}); err != nil {
+	}, event.KindWebhookDelivered, event.KindWebhookFailed); err != nil {
 		return StatsOutput{}, err
 	}
 	out.Total = out.Delivered + out.Failed

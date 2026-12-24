@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/agezt/agezt/kernel/app/health"
 	"github.com/agezt/agezt/kernel/modules/knowledge/memory"
 )
 
@@ -29,9 +30,8 @@ import (
 // This is the property that matters: the CLI's repair is not "some JSON the
 // CLI likes", it is a store the daemon can take over.
 func TestTheDoctorRepairWritesTheStoreTheDaemonOpens(t *testing.T) {
-	base := t.TempDir()
-
-	if c := checkMemoryStoreFile(base, true); c.Status != statusOK {
+	base := emptyStore(t)
+	if c := checkMemoryStoreFile(base, true); c.Status != health.StatusOK {
 		t.Fatalf("the repair should report OK, got %+v", c)
 	}
 
@@ -57,8 +57,8 @@ func TestTheDoctorRepairWritesTheStoreTheDaemonOpens(t *testing.T) {
 // mutation and the CLI's repair turns into a no-op — or a diff the operator
 // cannot explain. One file, one format, one writer.
 func TestTheDoctorRepairWritesTheBytesTheDaemonWrites(t *testing.T) {
-	base := t.TempDir()
-	if c := checkMemoryStoreFile(base, true); c.Status != statusOK {
+	base := emptyStore(t)
+	if c := checkMemoryStoreFile(base, true); c.Status != health.StatusOK {
 		t.Fatalf("the repair should report OK, got %+v", c)
 	}
 	cliBytes, err := os.ReadFile(filepath.Join(base, "memory", "memory.json"))
@@ -108,7 +108,7 @@ func TestTheDoctorBOMRepairKeepsTheRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if c := checkMemoryStoreFile(base, true); c.Status != statusOK || !strings.Contains(c.Detail, "BOM removed") {
+	if c := checkMemoryStoreFile(base, true); c.Status != health.StatusOK || !strings.Contains(c.Detail, "BOM removed") {
 		t.Fatalf("the BOM repair should report OK, got %+v", c)
 	}
 
@@ -145,8 +145,8 @@ func TestTheDoctorBOMRepairKeepsTheRecords(t *testing.T) {
 // writer's own promise: a repair never leaves a scratch file next to the
 // store it just wrote.
 func TestTheDoctorRepairLeavesNoTempFileBehind(t *testing.T) {
-	base := t.TempDir()
-	if c := checkMemoryStoreFile(base, true); c.Status != statusOK {
+	base := emptyStore(t)
+	if c := checkMemoryStoreFile(base, true); c.Status != health.StatusOK {
 		t.Fatalf("the repair should report OK, got %+v", c)
 	}
 
@@ -165,5 +165,26 @@ func TestTheDoctorRepairLeavesNoTempFileBehind(t *testing.T) {
 		if strings.Contains(n, ".tmp") {
 			t.Errorf("the atomic writer left %q behind", n)
 		}
+	}
+}
+
+// emptyStore is a home whose memory file was cut to nothing.
+func emptyStore(t *testing.T) string {
+	t.Helper()
+	base := t.TempDir()
+	path := filepath.Join(base, "memory", "memory.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return base
+}
+
+// The file is written with the first memory: not having it is how every new home starts.
+func TestAHomeWithoutMemoriesIsFine(t *testing.T) {
+	if c := checkMemoryStoreFile(t.TempDir(), false); c.Status != health.StatusOK {
+		t.Errorf("no memory file = %+v, want OK", c)
 	}
 }

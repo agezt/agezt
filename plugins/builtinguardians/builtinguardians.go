@@ -30,9 +30,6 @@ import (
 	"github.com/agezt/agezt/kernel/contract/standingapi"
 )
 
-// USD is one US dollar in the kernel's spend unit (microcents): $1 = 1e9.
-const usd int64 = 1_000_000_000
-
 // Host is the narrow slice of the live daemon the seeder needs — the
 // contract's port (kernel/contract/guardianapi), so the package stays
 // testable with a fake and never pulls the kernel runtime. The implementation
@@ -59,8 +56,8 @@ type guardian struct {
 }
 
 const (
-	maxCostMc                = 5 * usd  // $5 per run — sufficient for health checks and diagnostics
-	maxDailyMc               = 10 * usd // $10/day per guardian — quiet by default but can act
+	maxCostMc                = guardianapi.MaxCostMc
+	maxDailyMc               = guardianapi.MaxDailyMc
 	minNotifyIntervalSec     = 8 * 3600
 	defaultMinNotifySeverity = "warning"
 	defaultTrustCeiling      = "L2"

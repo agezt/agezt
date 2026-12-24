@@ -12,6 +12,4 @@
 //     function from primitives to strings.
 //   - Render-only — do not couple to the wire protocol, brand strings,
 //     or i18n. The agt CLI is single-locale by design (B0 spirit).
-//   - DiskWarnPct is the only exported constant. It is a tunable used
-//     by `agt doctor`'s disk-pressure check.
 package format

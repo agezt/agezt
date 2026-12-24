@@ -211,17 +211,19 @@ func (h *History) Stats(_ context.Context, in StatsRequest) (StatsOutput, error)
 	type approval struct {
 		ts                 int64
 		capability, status string
+		statusSeq          int64
 	}
 	byID := map[string]*approval{}
 	get := func(id string) *approval {
 		a := byID[id]
 		if a == nil {
-			a = &approval{status: "pending"}
+			a = &approval{status: "pending", statusSeq: -1}
 			byID[id] = a
 		}
 		return a
 	}
-	if err := h.journal.Range(func(e *event.Event) error {
+	// An answer comes after its request, so the window's requests have theirs in it.
+	if err := journal.RangeSince(h.journal, cutoff, func(e *event.Event) error {
 		if e.Kind == event.KindApprovalRequested {
 			var p struct {
 				ApprovalID string `json:"approval_id"`
@@ -244,10 +246,13 @@ func (h *History) Stats(_ context.Context, in StatsRequest) (StatsOutput, error)
 		}
 		_ = json.Unmarshal(e.Payload, &p)
 		if p.ApprovalID != "" {
-			get(p.ApprovalID).status = status
+			// The last answer counts, in whatever order they are read.
+			if a := get(p.ApprovalID); e.Seq > a.statusSeq {
+				a.status, a.statusSeq = status, e.Seq
+			}
 		}
 		return nil
-	}); err != nil {
+	}, event.KindApprovalRequested, event.KindApprovalGranted, event.KindApprovalDenied, event.KindApprovalTimeout); err != nil {
 		return StatsOutput{}, err
 	}
 	out := StatsOutput{DeniedByCapability: map[string]int{}, WindowMS: since}

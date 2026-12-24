@@ -5,6 +5,7 @@ package schedule
 import (
 	"context"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 )
 
 func (s *FiringService) Latest(_ context.Context) (map[string]LastFiring, error) {
@@ -13,10 +14,7 @@ func (s *FiringService) Latest(_ context.Context) (map[string]LastFiring, error)
 		return nil, err
 	}
 	latest := map[string]LastFiring{}
-	err = s.journal.Range(func(e *event.Event) error {
-		if e.Kind != event.KindScheduleFired {
-			return nil
-		}
+	err = journal.RangeKinds(s.journal, func(e *event.Event) error {
 		id := extractScheduleFired(e.Payload).ScheduleID
 		if id == "" {
 			return nil
@@ -38,7 +36,7 @@ func (s *FiringService) Latest(_ context.Context) (map[string]LastFiring, error)
 		}
 		latest[id] = lf
 		return nil
-	})
+	}, event.KindScheduleFired)
 	if err != nil {
 		return nil, err
 	}

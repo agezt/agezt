@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/agezt/agezt/kernel/app/health"
 )
 
 // The doctor's writability probe writes a file into the daemon's home
@@ -28,8 +30,8 @@ import (
 func TestTheDoctorProbeLeavesNothingBehind(t *testing.T) {
 	dir := t.TempDir()
 	c := checkBaseDir(dir, nil)
-	if c.Status != statusOK {
-		t.Fatalf("writable dir should be OK, got %s: %s", c.Status.label(), c.Detail)
+	if c.Status != health.StatusOK {
+		t.Fatalf("writable dir should be OK, got %s: %s", c.Status, c.Detail)
 	}
 
 	ents, err := os.ReadDir(dir)
@@ -58,8 +60,8 @@ func TestTheDoctorProbeFailsWhenTheTargetIsBlocked(t *testing.T) {
 	}
 
 	c := checkBaseDir(dir, nil)
-	if c.Status != statusFail {
-		t.Fatalf("a blocked probe should FAIL, got %s: %s", c.Status.label(), c.Detail)
+	if c.Status != health.StatusFail {
+		t.Fatalf("a blocked probe should FAIL, got %s: %s", c.Status, c.Detail)
 	}
 	if !strings.Contains(c.Detail, "not writable") {
 		t.Errorf("detail = %q, want it to name the unwritable directory", c.Detail)

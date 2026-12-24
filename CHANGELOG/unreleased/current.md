@@ -356,6 +356,10 @@ This file holds the active `[Unreleased]` working set.
 
 ### Added
 
+- **A Health page in the console.** It shows the checks of `agt doctor`, what needs you
+  first, with what to do and a link to where. Both now read one list that the daemon
+  makes, so they cannot differ.
+
 - **An Alerts page in the console.** It lists the last seven days' problems with a
   link to where each can be fixed, a repeated one once with its count. The bell opens
   it, also counts what happened while the console was closed, and is cleared by
@@ -4418,6 +4422,19 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
+
+- **`agt doctor` says when it could not look.** With a large journal, checking the hash
+  chain used up the time of all later checks, and they were then printed as OK. It no
+  longer warns about a missing memory file and about the shipped guardians on a new
+  install, warns when no model provider is set up, and looks at the last 24 hours, so
+  an old problem does not warn for ever. A verification that ran out of time is not
+  called tampering any more.
+- **An agent allowed only the memory tool no longer gets every tool** when writing to
+  memory is turned off for it. `agt doctor --repair` lowers a guardian's trust, spending
+  and tools, and leaves tighter settings alone.
+- **Statistics of a recent window are quick on a large journal**: `agt provider stats`,
+  `approvals stats`, `webhook stats`, `warden stats` and `ratelimit stats` with
+  `--since` read only that window.
 
 - **A restart no longer starts the day's spending over.** The daily limit, and those of
   agents and task types, counted from $0 after every start, so a daemon that restarted

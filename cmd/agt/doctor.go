@@ -1,14 +1,11 @@
-package main
+// SPDX-License-Identifier: MIT
 
-// Provenance: SPDX-License-Identifier: MIT cmd/agt doctor entry: cmdDoctor
-//             dispatcher + types (doctorOptions, checkStatus, doctorCheck) + helpers
-//             (ok, warn, fail, doctorExitCode, label) + runDoctorChecks orchestrator
-//             + renderDoctorText + renderDoctorJSON. Split from doctor.go during Day
-//             211 god-file refactor (#40). Public API unchanged.
+package main
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -17,10 +14,9 @@ import (
 
 	"github.com/agezt/agezt/internal/brand"
 	"github.com/agezt/agezt/internal/paths"
+	"github.com/agezt/agezt/kernel/app/health"
 	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/controlplane"
-	"github.com/agezt/agezt/kernel/meshctx"
-	"github.com/agezt/agezt/plugins/tools/peer"
 )
 
 func cmdDoctor(args []string, stdout, stderr io.Writer) int {
@@ -55,186 +51,133 @@ func cmdDoctor(args []string, stdout, stderr io.Writer) int {
 	return renderDoctorText(checks, strict, stdout)
 }
 
-type doctorOptions struct {
-	Repair bool
-}
-
 // doctorExitCode maps the worst check status to a process exit code. A FAIL is
 // always non-zero; a WARN is non-zero only under --strict (warnings are advisories
 // by default, but a monitoring/CI caller can opt into treating them as actionable).
-func doctorExitCode(worst checkStatus, strict bool) int {
-	if worst == statusFail || (strict && worst == statusWarn) {
+func doctorExitCode(worst health.Status, strict bool) int {
+	if worst == health.StatusFail || (strict && worst == health.StatusWarn) {
 		return 1
 	}
 	return 0
 }
 
-// checkStatus is a tri-state result. Order matters: worst wins in a summary.
-type checkStatus int
-
-const (
-	statusOK checkStatus = iota
-	statusWarn
-	statusFail
-)
-
-func (s checkStatus) label() string {
-	switch s {
-	case statusWarn:
-		return "WARN"
-	case statusFail:
-		return "FAIL"
-	default:
-		return "OK"
-	}
+type doctorOptions struct {
+	Repair bool
 }
 
-// doctorCheck is one line of the report.
-type doctorCheck struct {
-	Name   string      `json:"name"`
-	Status checkStatus `json:"-"`
-	State  string      `json:"status"` // string form for JSON ("OK"/"WARN"/"FAIL")
-	Detail string      `json:"detail"`
-	Hint   string      `json:"hint,omitempty"`
-}
+// journalVerifyTimeout is long: the whole journal is read.
+const journalVerifyTimeout = 5 * time.Minute
 
-func ok(name, detail string) doctorCheck {
-	return doctorCheck{Name: name, Status: statusOK, State: "OK", Detail: detail}
-}
-func warn(name, detail, hint string) doctorCheck {
-	return doctorCheck{Name: name, Status: statusWarn, State: "WARN", Detail: detail, Hint: hint}
-}
-func fail(name, detail, hint string) doctorCheck {
-	return doctorCheck{Name: name, Status: statusFail, State: "FAIL", Detail: detail, Hint: hint}
-}
-
-// runDoctorChecks performs the diagnostics and returns them in display order.
-
-func runDoctorChecks(opts doctorOptions) []doctorCheck {
-	var checks []doctorCheck
-
+// runDoctorChecks makes the checks and returns them in display order: what this
+// side can see, then the daemon's own list, which the console shows too.
+func runDoctorChecks(opts doctorOptions) []health.Check {
 	base, baseErr := paths.BaseDir()
-	checks = append(checks, checkBaseDir(base, baseErr))
-	if baseErr == nil {
-		checks = append(checks, checkMemoryStoreFile(base, opts.Repair))
+	checks := []health.Check{checkBaseDir(base, baseErr)}
+	if baseErr != nil {
+		return append(checks, health.Fail("daemon", "cannot resolve base dir", "fix the base dir error above"))
+	}
+	checks = append(checks, checkMemoryStoreFile(base, opts.Repair), checkPlugins())
+	if c, show := checkTenantPeers(strings.TrimSpace(os.Getenv(brand.EnvPrefix + "TENANT_PEERS"))); show {
+		checks = append(checks, c)
 	}
 
-	// Daemon-dependent checks need a client. If we can't build one (no
-	// addr/token files), the daemon isn't running — report that one FAIL and
-	// skip the rest (they'd all just say "daemon unreachable").
-	if baseErr != nil {
-		checks = append(checks, fail("daemon", "cannot resolve base dir", "fix the base dir error above"))
-		return checks
-	}
 	// Probe the recorded control-plane address. This surfaces *which* daemon
 	// the CLI reaches (so a stray second instance is visible) and tells a
 	// stale socket (recorded, dead) apart from no socket at all.
 	addr, alive := controlplane.ProbeExisting(base)
 	switch {
 	case addr == "":
-		checks = append(checks, fail("daemon", "not running (no control-plane socket recorded)",
+		return append(checks, health.Fail("daemon", "not running (no control-plane socket recorded)",
 			fmt.Sprintf("start it: %s", brand.Binary)))
-		return checks
 	case !alive:
-		checks = append(checks, fail("daemon", "recorded at "+addr+" but not responding (stale socket)",
+		return append(checks, health.Fail("daemon", "recorded at "+addr+" but not responding (stale socket)",
 			fmt.Sprintf("a daemon crashed or was killed; start a fresh one: %s", brand.Binary)))
-		return checks
 	}
-
 	client, err := controlplane.NewClient(base)
 	if err != nil {
-		checks = append(checks, fail("daemon", "socket recorded but client build failed: "+err.Error(),
+		return append(checks, health.Fail("daemon", "socket recorded but client build failed: "+err.Error(),
 			fmt.Sprintf("start it: %s", brand.Binary)))
-		return checks
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	status, err := client.Call(ctx, opapi.Status, nil)
+	status, err := callWithin(client, 5*time.Second)(context.Background(), opapi.Status, nil)
 	if err != nil {
-		checks = append(checks, fail("daemon", "control-plane call failed: "+err.Error(),
+		return append(checks, health.Fail("daemon", "control-plane call failed: "+err.Error(),
 			fmt.Sprintf("is the daemon healthy? try `%s status`", brand.CLI)))
-		return checks
 	}
-	checks = append(checks, ok("daemon", "running at "+addr))
-	checks = append(checks, checkVersionSkew(status))
-	checks = append(checks, checkJournal(ctx, client, status))
-	checks = append(checks, checkTools(status))
-	// Model readiness (M26): is the running model fit for the tool-driven
-	// agent loop? Best-effort — the catalog is read from disk (the same one
-	// the daemon loaded); a missing catalog or unlisted model yields an
-	// informational OK, never a false alarm.
-	cat, _ := loadCatalogIfAny(io.Discard)
-	checks = append(checks, checkModelReadiness(status, cat))
-	checks = append(checks, checkSandbox(ctx, client))
-	checks = append(checks, checkProvider(ctx, client))
-	checks = append(checks, checkApprovals(ctx, client))
-	checks = append(checks, checkBudget(ctx, client))
-	checks = append(checks, checkCatalog(ctx, client))
-	checks = append(checks, checkWebhooks(ctx, client))
-	checks = append(checks, checkSchedules(ctx, client, status, opts.Repair))
-	checks = append(checks, checkStanding(ctx, client, opts.Repair))
-	checks = append(checks, checkAgentHealth(ctx, client))
-	checks = append(checks, checkGuardianNoise(ctx, client, opts.Repair))
-	checks = append(checks, checkDisk(ctx, client))
-	checks = append(checks, checkExposure(status))
-	checks = append(checks, checkNetguard(ctx, client))
-	checks = append(checks, checkRateLimit(ctx, client))
-	checks = append(checks, checkChannels(status))
-	checks = append(checks, checkCredentials(status))
-	checks = append(checks, checkPlugins())
-	checks = append(checks, checkMesh())
-	// Mesh auth posture (M214): only when peers are configured. Flags a peer reached
-	// without a token — an unauthenticated cross-node delegation.
-	if peers, err := peer.ParsePeers(os.Getenv(brand.EnvPrefix + "PEERS")); err == nil && len(peers) > 0 {
-		checks = append(checks, checkMeshAuth(peers))
-	}
-	// Mesh hop-limit config (M213): only surfaced when AGEZT_MESH_MAX_HOPS is set, so
-	// single-node operators see no noise. Flags a typo that would silently fall back.
-	if _, raw, _ := meshctx.MaxHopsConfig(); raw != "" {
-		checks = append(checks, checkMeshHopLimit())
-	}
-	// Mesh loop-guard activity (M226): surfaced only when the local node has
-	// actually refused a delegation loop, so healthy/single-node output stays
-	// quiet. A non-zero count is a real signal worth investigating.
-	if c, show := checkMeshLoops(ctx, client); show {
-		checks = append(checks, c)
-	}
-	// Provider fallbacks (M280): a primary provider that errors on every request
-	// is masked by the always-on mock fallback — invisible without a journal dig
-	// (this is how the M279 dotted-tool-name 400 hid). Surface it here so a
-	// silently-degraded provider is caught at preflight.
-	if c, show := checkProviderFallbacks(ctx, client); show {
-		checks = append(checks, c)
-	}
-	// Per-tenant peer overrides (M227): only when AGEZT_TENANT_PEERS is set —
-	// validates the spec the daemon hard-fails on, so a typo is caught here
-	// rather than by a daemon that won't restart.
-	if c, show := checkTenantPeers(strings.TrimSpace(os.Getenv(brand.EnvPrefix + "TENANT_PEERS"))); show {
-		checks = append(checks, c)
-	}
-	checks = append(checks, checkHalt(status))
+	checks = append(checks, health.Pass("daemon", "running at "+addr), checkVersionSkew(status))
 
-	return checks
+	journal := make(chan health.Check, 1)
+	go func() { journal <- checkJournal(callWithin(client, journalVerifyTimeout), status) }()
+	theirs := daemonChecks(callWithin(client, 15*time.Second))
+	if opts.Repair {
+		theirs = health.Repair(context.Background(), callWithin(client, 2*time.Minute), theirs)
+	}
+	return append(append(checks, <-journal), theirs...)
 }
 
-func renderDoctorText(checks []doctorCheck, strict bool, stdout io.Writer) int {
-	worst := statusOK
+// callWithin gives each call its own time: a slow one must not use up the others'.
+func callWithin(client *controlplane.Client, limit time.Duration) health.Caller {
+	return func(ctx context.Context, op string, args map[string]any) (map[string]any, error) {
+		ctx, cancel := context.WithTimeout(ctx, limit)
+		defer cancel()
+		return client.Call(ctx, op, args)
+	}
+}
+
+// daemonChecks asks the daemon for its own checks.
+func daemonChecks(call health.Caller) []health.Check {
+	const name = "daemon checks"
+	res, err := call(context.Background(), opapi.HealthCheck, nil)
+	if err != nil {
+		if msg := err.Error(); strings.Contains(msg, "unknown") && strings.Contains(msg, opapi.HealthCheck) {
+			// It does not know the operation: `agt` was updated and it was not restarted.
+			return []health.Check{health.Warn(name, "the running daemon is older than this "+brand.CLI+" and cannot check itself",
+				fmt.Sprintf("restart it: `%s shutdown`, then `%s`", brand.CLI, brand.Binary))}
+		}
+		return []health.Check{health.Fail(name, "could not be made: "+err.Error(), fmt.Sprintf("is the daemon healthy? try `%s status`", brand.CLI))}
+	}
+	var out health.Output
+	raw, err := json.Marshal(res)
+	if err == nil {
+		err = json.Unmarshal(raw, &out)
+	}
+	if err != nil {
+		return []health.Check{health.Fail(name, "could not be read: "+err.Error(), "")}
+	}
+	return out.Checks
+}
+
+func checkJournal(call health.Caller, status map[string]any) health.Check {
+	const name = "journal"
+	_, err := call(context.Background(), opapi.JournalVerify, nil)
+	switch {
+	case err == nil:
+		return health.Pass(name, fmt.Sprintf("BLAKE3 hash chain verified (head seq=%d)", intOfStatus(status["journal_head"])))
+	case errors.Is(err, context.DeadlineExceeded) || errors.Is(err, os.ErrDeadlineExceeded):
+		return health.Warn(name, "hash chain could not be verified in time", fmt.Sprintf("run `%s journal verify` when the daemon is less busy", brand.CLI))
+	default:
+		return health.Fail(name, "hash chain verification failed: "+err.Error(),
+			"the audit log may be tampered or truncated — investigate before trusting it")
+	}
+}
+
+func renderDoctorText(checks []health.Check, strict bool, stdout io.Writer) int {
+	worst := health.StatusOK
 	var nOK, nWarn, nFail int
 	fmt.Fprintf(stdout, "%s doctor:\n", brand.CLI)
 	for _, c := range checks {
-		fmt.Fprintf(stdout, "  [%-4s] %-16s : %s\n", c.Status.label(), c.Name, c.Detail)
-		if c.Hint != "" && c.Status != statusOK {
+		fmt.Fprintf(stdout, "  [%-4s] %-16s : %s\n", c.Status, c.Name, c.Detail)
+		if c.Hint != "" && c.Status != health.StatusOK {
 			fmt.Fprintf(stdout, "           ↳ %s\n", c.Hint)
 		}
 		switch c.Status {
-		case statusOK:
+		case health.StatusOK:
 			nOK++
-		case statusWarn:
+		case health.StatusWarn:
 			nWarn++
-		case statusFail:
+		case health.StatusFail:
 			nFail++
 		}
-		if c.Status > worst {
+		if c.Status.Worse(worst) {
 			worst = c.Status
 		}
 	}
@@ -242,24 +185,24 @@ func renderDoctorText(checks []doctorCheck, strict bool, stdout io.Writer) int {
 		nOK, nWarn, plural(nWarn, "warning", "warnings"), nFail)
 	// Under --strict, point out that the warnings are what produced the non-zero
 	// exit, so the operator isn't left wondering why a warning-only run "failed".
-	if strict && worst == statusWarn {
+	if strict && worst == health.StatusWarn {
 		fmt.Fprintf(stdout, "strict: warnings treated as failures (exit 1)\n")
 	}
 	return doctorExitCode(worst, strict)
 }
 
-func renderDoctorJSON(checks []doctorCheck, strict bool, stdout io.Writer) int {
-	worst := statusOK
+func renderDoctorJSON(checks []health.Check, strict bool, stdout io.Writer) int {
+	worst := health.StatusOK
 	for _, c := range checks {
-		if c.Status > worst {
+		if c.Status.Worse(worst) {
 			worst = c.Status
 		}
 	}
 	exit := doctorExitCode(worst, strict)
 	out := map[string]any{
 		"checks":  checks,
-		"healthy": worst != statusFail,
-		"worst":   worst.label(),
+		"healthy": worst != health.StatusFail,
+		"worst":   worst,
 		"strict":  strict,
 		// ok reflects the exit verdict under the chosen mode: false when this run
 		// will exit non-zero (a FAIL, or a WARN under --strict).

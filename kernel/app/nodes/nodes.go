@@ -16,6 +16,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/agezt/agezt/internal/brand"
@@ -44,14 +45,17 @@ func ParsePeers(spec string) ([]Peer, error) {
 	}
 	seen := map[string]bool{}
 	var out []Peer
-	for _, part := range strings.Split(spec, ",") {
+	for i, part := range strings.Split(spec, ",") {
+		// An entry holds a token, and a token with a comma or "=" in it is cut into
+		// what looks like one: errors say where, not what.
+		i++
 		part = strings.TrimSpace(part)
 		if part == "" {
 			continue
 		}
 		name, rest, ok := strings.Cut(part, "=")
 		if !ok {
-			return nil, fmt.Errorf("peer %q: expected name=url|token", part)
+			return nil, fmt.Errorf("peer entry %d: expected name=url|token", i)
 		}
 		name = strings.TrimSpace(name)
 		rest = strings.TrimSpace(rest)
@@ -59,14 +63,14 @@ func ParsePeers(spec string) ([]Peer, error) {
 		urlStr = strings.TrimSpace(urlStr)
 		token = strings.TrimSpace(token)
 		if name == "" || urlStr == "" {
-			return nil, fmt.Errorf("peer %q: name and url are required", part)
+			return nil, fmt.Errorf("peer entry %d: name and url are required", i)
 		}
 		if seen[name] {
-			return nil, fmt.Errorf("duplicate peer %q", name)
+			return nil, fmt.Errorf("peer entry %d: its name is used twice", i)
 		}
 		u, err := url.Parse(urlStr)
 		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
-			return nil, fmt.Errorf("peer %q: url must be http(s)", name)
+			return nil, fmt.Errorf("peer entry %d: url must be http(s)", i)
 		}
 		seen[name] = true
 		out = append(out, Peer{Name: name, URL: strings.TrimRight(urlStr, "/"), Token: token})
@@ -119,7 +123,7 @@ type RegistryOutput struct {
 }
 
 // Registry lists the local daemon, then each configured peer in name order,
-// probed one at a time.
+// probed at the same time.
 func (s *Service) Registry(_ context.Context, _ RegistryRequest) (RegistryOutput, error) {
 	version, model := brand.Version, s.ports.Model()
 	local := Node{ID: "local", Name: "local", Local: true, Reachable: true, Status: "ok", Version: &version, Model: &model, Capabilities: []string{
@@ -136,9 +140,13 @@ func (s *Service) Registry(_ context.Context, _ RegistryRequest) (RegistryOutput
 		return RegistryOutput{Nodes: nodes, Count: len(nodes), PeerCount: 0, Error: err.Error()}, nil
 	}
 	sort.Slice(peers, func(i, j int) bool { return peers[i].Name < peers[j].Name })
-	for _, p := range peers {
-		nodes = append(nodes, probe(s.ports.Client(), p))
+	rows := make([]Node, len(peers))
+	var wg sync.WaitGroup
+	for i, p := range peers {
+		wg.Go(func() { rows[i] = probe(s.ports.Client(), p) })
 	}
+	wg.Wait()
+	nodes = append(nodes, rows...)
 	_, registered := s.ports.RemoteRun()
 	return RegistryOutput{Nodes: nodes, Count: len(nodes), PeerCount: len(peers), RemoteRunRegistered: &registered}, nil
 }

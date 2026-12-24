@@ -56,15 +56,20 @@ agt doctor --strict    # exit non-zero on warnings too (CI/monitoring)
 agt doctor --json      # machine-readable for automation
 ```
 
-It checks:
+It checks on this side:
 
 - **base dir** — resolvable, writable
 - **memory store** — not corrupt
+- **plugins** and **tenant peers** — settings that keep a daemon from starting
 - **daemon reachability** — control-plane socket recorded and responding
 - **version skew** — CLI and daemon protocol versions match
 - **journal integrity** — BLAKE3 hash chain verifies
-- **tools** — registered tools are loadable
-- **halt state** — whether the daemon is halted
+
+The daemon then checks itself: a model provider is set up, tools, channels, budget,
+disk, schedules, standing orders, agents, peers, whether the latest runs all failed, and in the last 24 hours the provider
+fallbacks, approvals nobody answered, webhook failures and blocked connections. The
+console's **Monitor → Health** page shows the same list. A check that could not be made
+is a warning that says so.
 
 Exit codes:
 

@@ -7,6 +7,7 @@ import (
 	"github.com/agezt/agezt/kernel/app"
 	"github.com/agezt/agezt/kernel/app/binding"
 	appchannels "github.com/agezt/agezt/kernel/app/channels"
+	apphealth "github.com/agezt/agezt/kernel/app/health"
 	approster "github.com/agezt/agezt/kernel/app/roster"
 	"github.com/agezt/agezt/kernel/app/system"
 	appupdate "github.com/agezt/agezt/kernel/app/update"
@@ -60,6 +61,10 @@ type Server struct {
 	// One application-owned list/cache service per primary Server.
 	rosterListOnce sync.Once
 	rosterList     *approster.ListService
+
+	// One health service, so that callers at the same time share a run.
+	healthOnce sync.Once
+	health     *apphealth.Service
 
 	// standingFireProvider asks for the standing-order runner's callback
 	// (M765). The daemon publishes it (it closes over the daemon's fire path

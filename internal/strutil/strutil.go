@@ -7,6 +7,7 @@
 package strutil
 
 import (
+	"fmt"
 	"strings"
 	"unicode/utf8"
 )
@@ -52,4 +53,18 @@ func FirstNonEmptySlice(primary, fallback []string) []string {
 		return primary
 	}
 	return fallback
+}
+
+// Bytes renders a byte count as B/KB/MB/GB/TB with one decimal.
+func Bytes(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(unit), 0
+	for x := n / unit; x >= unit; x /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGTPE"[exp])
 }

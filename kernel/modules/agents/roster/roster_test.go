@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -617,5 +618,47 @@ func TestSetRetired_GraveyardLifecycle(t *testing.T) {
 	}
 	if rev.Retired || rev.RetiredMS != 0 || rev.RetiredReason != "" {
 		t.Errorf("revive should clear the graveyard state: %+v", rev)
+	}
+}
+
+// Turning memory writes off takes memory away. It must not empty the list of allowed
+// tools: an empty list allows every tool.
+func TestMemoryWritesOffKeepsTheAgentRestricted(t *testing.T) {
+	p := Profile{Slug: "x", ToolAllow: []string{"Memory"}, NoisePolicy: &NoisePolicy{DisableMemoryWrites: true}}
+	if !enforceNoiseToolDeny(&p) || !reflect.DeepEqual(p.ToolAllow, []string{"memory"}) || !reflect.DeepEqual(p.ToolDeny, []string{"memory"}) {
+		t.Errorf("allow=%v deny=%v, want memory in both: nothing is left to use", p.ToolAllow, p.ToolDeny)
+	}
+	if enforceNoiseToolDeny(&p) {
+		t.Error("a second pass changed it again")
+	}
+}
+
+// The store takes and keeps that state, for a new profile and for a changed one.
+func TestTheStoreKeepsAnAgentThatMayUseNothing(t *testing.T) {
+	for _, system := range []bool{false, true} {
+		s, err := Open(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		quiet := &NoisePolicy{DisableMemoryWrites: true}
+		added, err := s.Add(Profile{Slug: "a", System: system, ToolAllow: []string{"memory"}, NoisePolicy: quiet})
+		if err != nil {
+			t.Fatalf("add (system=%v): %v", system, err)
+		}
+		if _, err := s.Add(Profile{Slug: "b", System: system}); err != nil {
+			t.Fatal(err)
+		}
+		changed, err := s.Update("b", func(p *Profile) { p.ToolAllow, p.NoisePolicy = []string{"memory"}, quiet })
+		if err != nil {
+			t.Fatalf("update (system=%v): %v", system, err)
+		}
+		for _, p := range []Profile{added, changed} {
+			if !reflect.DeepEqual(p.ToolAllow, []string{"memory"}) || !reflect.DeepEqual(p.ToolDeny, []string{"memory"}) {
+				t.Errorf("%s (system=%v): allow=%v deny=%v", p.Slug, system, p.ToolAllow, p.ToolDeny)
+			}
+		}
+	}
+	if err := Validate(Profile{Slug: "x", ToolAllow: []string{"shell"}, ToolDeny: []string{"shell"}}); err == nil {
+		t.Error("any other tool in both lists must still be refused")
 	}
 }

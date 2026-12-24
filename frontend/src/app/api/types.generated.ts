@@ -1710,6 +1710,19 @@ export interface HaltResponse {
   reason: string;
 }
 
+/** HealthCheckResponseChecksItem */
+export interface HealthCheckResponseChecksItem {
+  detail: string;
+  hint?: string;
+  name: string;
+  status: string;
+}
+
+/** HealthCheckResponse */
+export interface HealthCheckResponse {
+  checks: HealthCheckResponseChecksItem[] | null;
+}
+
 /** InboxResponseThreadsItemMessagesItem */
 export interface InboxResponseThreadsItemMessagesItem {
   direction: string;
@@ -4363,6 +4376,7 @@ export interface OperationResponseMap {
   "/api/execution_profile_check": ExecutionProfileCheckResponse;
   "/api/execution_profiles": ExecutionProfilesResponse;
   "/api/halt": HaltResponse;
+  "/api/health": HealthCheckResponse;
   "/api/inbox": InboxResponse;
   "/api/journal": JournalGrepResponse;
   "/api/market": MarketListResponse;

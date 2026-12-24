@@ -8,6 +8,7 @@ package roster
 //             Day-211 god-file split. Public API unchanged.
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -19,10 +20,17 @@ func enforceNoiseToolDeny(p *Profile) bool {
 	allow := make([]string, 0, len(p.ToolAllow))
 	for _, tool := range p.ToolAllow {
 		if strings.EqualFold(strings.TrimSpace(tool), "memory") {
-			changed = true
 			continue
 		}
 		allow = append(allow, tool)
+	}
+	if len(allow) == 0 && len(p.ToolAllow) > 0 {
+		// Memory was all it could use. An empty list would allow every tool; this one,
+		// with the deny list below, allows none.
+		allow = append(allow, "memory")
+	}
+	if !slices.Equal(allow, p.ToolAllow) {
+		changed = true
 	}
 	deny := make([]string, 0, len(p.ToolDeny)+1)
 	hasMemory := false

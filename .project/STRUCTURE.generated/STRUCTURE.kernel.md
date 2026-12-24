@@ -2,7 +2,7 @@
 
 > Do not edit by hand. Re-run `make structure-md` to refresh.
 
-238 package(s):
+239 package(s):
 
 - **`kernel/acp`** — Package acp implements an Agent Client Protocol server (SPEC-15 §3): Agezt as an agent backend that IDEs (Zed, and other ACP clients) drive over JSON-RPC 2.0 on stdio.
 - **`kernel/agentgw`** — Package agentgw provides a secure gateway for AI agent subprocess code to communicate with the AGEZT kernel.
@@ -32,6 +32,7 @@
 - **`kernel/app/execprofile`** — Package execprofile reports the execution profiles a kernel can route work to: the inventory, one profile, and the health check of each profile and policy, built from the kernel's tools and warden and the host's remote backend configuration.
 - **`kernel/app/files`** — Package files applies console file mutations through the host's governed tool invocation port.
 - **`kernel/app/guardians`** — Package guardians is the app-layer adapter that lets the guardian seeder — a plugin — reach the live daemon without naming the runtime.
+- **`kernel/app/health`** — Package health answers "is this daemon all right?": one list of checks, each with a verdict and what to do about it.
 - **`kernel/app/introspect`** — —
 - **`kernel/app/journal`** — Package journal owns the operator's journal reads: the head checkpoint, the last-N tail and the journal's size and shape statistics.
 - **`kernel/app/lifecycle`** — Package lifecycle owns the daemon's lifecycle: draining the runs in flight, waiting for them, and halting the daemon.

@@ -3,8 +3,11 @@
 package provider
 
 import (
+	"slices"
+
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/governor"
+	"github.com/agezt/agezt/kernel/modules/providers/api"
 	"github.com/agezt/agezt/kernel/runtime"
 )
 
@@ -78,6 +81,21 @@ type Budget interface {
 // it stands for, or the adapter that asks the port would be seen reaching for
 // the kernel's own verb.
 func (p Ports) Live() llm.Provider { return p.provider }
+
+// Ready reports whether a real model provider is set up. A provider that does not
+// list what it holds is taken at its word.
+func (p Ports) Ready() bool {
+	if p.provider == nil {
+		return false
+	}
+	g, ok := p.provider.(interface {
+		Providers() []*governor.ProviderInfo
+	})
+	if !ok {
+		return true
+	}
+	return slices.ContainsFunc(g.Providers(), func(i *governor.ProviderInfo) bool { return i.Name != api.UnconfiguredName })
+}
 
 // chains returns the provider's routing tables, if it carries them.
 func (p Ports) chains() (Chains, bool) {

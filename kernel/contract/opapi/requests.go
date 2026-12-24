@@ -1828,6 +1828,7 @@ var RequestRows = []RequestRow{
 	// their window alone, and the trace for the event it explains.
 	{Operation: JournalHead, Row: JournalReadRequest{}},
 	{Operation: Alerts, Row: JournalReadRequest{}},
+	{Operation: HealthCheck, Row: JournalReadRequest{}},
 	{Operation: JournalTail, Row: JournalTailRequest{}},
 	{Operation: JournalGrep, Row: JournalGrepRequest{}},
 	{Operation: JournalExport, Row: JournalExportRequest{}},

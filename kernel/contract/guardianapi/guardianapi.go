@@ -28,6 +28,13 @@ import (
 	"github.com/agezt/agezt/kernel/contract/standingapi"
 )
 
+// The most a shipped guardian may spend, in microcents ($1 = 1e9): the seeder
+// lowers a guardian to these at boot, and the health check looks for one above.
+const (
+	MaxCostMc  int64 = 5_000_000_000  // $5 a run
+	MaxDailyMc int64 = 10_000_000_000 // $10 a day
+)
+
 // Host is the live daemon's surface for the guardian seeder: the agents it
 // may create and reconcile, the standing orders it may bind and the
 // schedules it may plant.
