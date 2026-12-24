@@ -92,7 +92,7 @@ var manifests = []channel.Manifest{
 		BannerLabel: "slack", DisabledHint: "disabled (set AGEZT_SLACK_TOKEN)",
 		Description:   "Slack bot — slash/events with signed inbound verification.",
 		ConfigSection: "slack", RequiredEnv: []string{"AGEZT_SLACK_TOKEN"},
-		AddrEnv: "AGEZT_SLACK_ADDR", AllowlistEnv: "AGEZT_SLACK_CHANNELS", InboundEnv: []string{"AGEZT_SLACK_ADDR", "AGEZT_SLACK_SIGNING_SECRET"},
+		AddrEnv: "AGEZT_SLACK_ADDR", AllowlistEnv: "AGEZT_SLACK_CHANNELS", ApproversEnv: "AGEZT_SLACK_APPROVERS", InboundEnv: []string{"AGEZT_SLACK_ADDR", "AGEZT_SLACK_SIGNING_SECRET"},
 		Media:         channel.MediaCaps{ImageIn: true, VoiceIn: true, ImageOut: true, VoiceOut: true},
 		ConnectMethod: "oauth",
 		SetupSteps: []string{
@@ -100,6 +100,7 @@ var manifests = []channel.Manifest{
 			"Add a chat:write bot scope, and the redirect URL shown on the Connect page.",
 			"Copy the app's Client ID + Client Secret here, then Connect with Slack.",
 			"Or install manually and paste the Bot User OAuth Token (xoxb-…) instead.",
+			"To approve actions from Slack: add the im:write and im:history scopes and the message.im event, turn on the app's Messages tab, and put your member ID in Approvers.",
 		},
 		DocsURL: "https://api.slack.com/apps",
 	},
@@ -108,7 +109,7 @@ var manifests = []channel.Manifest{
 		BannerLabel: "discord", DisabledHint: "disabled (set AGEZT_DISCORD_TOKEN)",
 		Description:   "Discord bot — interactions via Ed25519-verified webhook.",
 		ConfigSection: "discord", RequiredEnv: []string{"AGEZT_DISCORD_TOKEN"},
-		AddrEnv: "AGEZT_DISCORD_ADDR", AllowlistEnv: "AGEZT_DISCORD_CHANNELS", InboundEnv: []string{"AGEZT_DISCORD_ADDR", "AGEZT_DISCORD_PUBLIC_KEY"},
+		AddrEnv: "AGEZT_DISCORD_ADDR", AllowlistEnv: "AGEZT_DISCORD_CHANNELS", ApproversEnv: "AGEZT_DISCORD_APPROVERS", InboundEnv: []string{"AGEZT_DISCORD_ADDR", "AGEZT_DISCORD_PUBLIC_KEY"},
 		Media:         channel.MediaCaps{ImageIn: true, VoiceIn: true, ImageOut: true, VoiceOut: true},
 		ConnectMethod: "token",
 		SetupSteps: []string{
@@ -116,6 +117,7 @@ var manifests = []channel.Manifest{
 			"Copy the Bot token into the token field.",
 			"Invite the bot to your server with the bot scope and message permissions.",
 			"Add the channel IDs the agent may post to in Allowed channels.",
+			"To approve actions from Discord: put your user ID in Approvers, and allow direct messages from members of a server the bot is in.",
 		},
 		DocsURL: "https://discord.com/developers/docs",
 	},

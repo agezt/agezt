@@ -22,12 +22,20 @@ type discordInteraction struct {
 	Token     string         `json:"token"` // follow-up webhook token
 	ChannelID string         `json:"channel_id"`
 	Data      *discordData   `json:"data"`
-	Member    *discordMember `json:"member"` // present in a guild
-	User      *discordUser   `json:"user"`   // present in a DM
+	Message   *discordSent   `json:"message"` // the one whose button was pressed
+	Member    *discordMember `json:"member"`  // present in a guild
+	User      *discordUser   `json:"user"`    // present in a DM
+}
+
+// discordSent is a message as Discord answers with it.
+type discordSent struct {
+	ID      string `json:"id"`
+	Content string `json:"content"`
 }
 
 type discordData struct {
 	Name     string           `json:"name"`
+	CustomID string           `json:"custom_id"` // of a button
 	Options  []discordOption  `json:"options"`
 	Resolved *discordResolved `json:"resolved"`
 }

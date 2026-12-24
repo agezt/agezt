@@ -88,18 +88,27 @@ func replyApprovals(in chanInstance) *channel.ReplyApprovals {
 		return splitNonEmpty(os.Getenv(name))
 	}
 	var approvers []string
-	if m.ApproversEnv != "" {
+	if m.ApproversEnv != "" && !slices.ContainsFunc(m.InboundEnv, func(name string) bool { return len(env(name)) == 0 }) {
 		approvers = replyApprovers(kind, env(m.AllowlistEnv), env(m.ApproversEnv))
 	}
-	return channel.NewReplyApprovals(in.key, m.ApproversEnv != "", approvers, in.ch.Send)
+	by := channel.NewReplyApprovals(in.key, m.ApproversEnv != "", approvers, in.ch.Send)
+	if asker, ok := in.ch.(channel.ApprovalAsker); ok {
+		by.AskWith(asker)
+	}
+	return by
 }
 
-var signalAccount = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
+var (
+	signalAccount = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
+	slackUser     = regexp.MustCompile(`^[UW][A-Z0-9]{5,}$`)
+	discordUser   = regexp.MustCompile(`^[0-9]{15,20}$`)
+)
 
 // replyApprovers is who may answer: the people the operator named, or the only
 // one in the allowlist. Someone who may only chat must not approve their own
 // request, so with several people and nobody named there is no approver. A group
-// is no person, and someone who may not write cannot answer.
+// is no person, and someone who may not write cannot answer. Slack and Discord
+// allow whole channels, not people, so there an approver is always named.
 func replyApprovers(kind string, allowed, named []string) []string {
 	phone := func(id string) bool { // a WhatsApp group's id is longer, or has a dash
 		n := strings.TrimPrefix(id, "+")
@@ -115,6 +124,10 @@ func replyApprovers(kind string, allowed, named []string) []string {
 			return strings.HasPrefix(id, "U")
 		case "wecom": // "@all" is everyone, "a|b" are several
 			return !strings.HasPrefix(id, "@") && !strings.Contains(id, "|")
+		case "slack":
+			return slackUser.MatchString(id)
+		case "discord":
+			return discordUser.MatchString(id)
 		}
 		return false
 	}
@@ -127,7 +140,9 @@ func replyApprovers(kind string, allowed, named []string) []string {
 		return out
 	}
 	allowed, named = clean(allowed), clean(named)
-	if len(named) == 0 && len(allowed) == 1 {
+	if kind == "slack" || kind == "discord" {
+		allowed = named
+	} else if len(named) == 0 && len(allowed) == 1 {
 		named = allowed
 	}
 	return slices.DeleteFunc(named, func(id string) bool { return !person(id) || !slices.Contains(allowed, id) })

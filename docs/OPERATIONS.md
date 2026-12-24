@@ -369,6 +369,14 @@ console, with `agt`, or on Telegram. Other channels carry no requests, because t
 sender could be forged or the message would be public. WhatsApp's Cloud API delivers
 a request only within 24 hours of the approver's last message.
 
+On Discord the bot sends the request to the approver as a direct message with buttons
+to approve once or deny; on Slack the app writes it in their direct message and they
+answer `yes 1234` or `no 1234` there. Both allow whole channels rather than people, so an
+approver must be named: your user id in `AGEZT_DISCORD_APPROVERS`, your member id (`U…`)
+in `AGEZT_SLACK_APPROVERS`. Two-way messages must be set up. Discord needs a server you
+share with the bot and direct messages allowed from it. The Slack app needs the scopes
+`im:write` and `im:history`, the event `message.im` and its Messages tab turned on.
+
 A request waits 30 minutes (`AGEZT_APPROVAL_TIMEOUT`) and is then denied; the run
 goes on without that action. "Always" answers are journaled and survive a restart
 unless `AGEZT_EDICT_DURABLE=off`. Switching an existing install to the profile does

@@ -46,6 +46,7 @@ type Config struct {
 	Allowlist     channel.Allowlist
 	Bus           *bus.Bus
 	Handler       channel.InboundHandler
+	Approvers     []string // member ids whose approval answers are read in a direct message
 }
 
 // dedupCapacity bounds the replay-guard set (recent message keys). Slack events
@@ -62,8 +63,10 @@ type Channel struct {
 	allow   channel.Allowlist
 	bus     *bus.Bus
 	handler channel.InboundHandler
-	now     func() time.Time // injectable clock for signature freshness (tests)
-	dedup   *dedup           // replay guard: recently-processed message keys
+	// approvers may answer requests in a direct message, which is in no allowlist.
+	approvers []string
+	now       func() time.Time // injectable clock for signature freshness (tests)
+	dedup     *dedup           // replay guard: recently-processed message keys
 	// baseCtx is the daemon-lifetime context: async inbound runs detach from the
 	// short-lived HTTP request context (the handler returns immediately) but stay
 	// tied to baseCtx so a clean shutdown cancels them after the drain window
@@ -123,17 +126,18 @@ func New(cfg Config) *Channel {
 		client = netout.OperatorClient(30 * time.Second)
 	}
 	return &Channel{
-		token:   cfg.Token,
-		secret:  cfg.SigningSecret,
-		addr:    cfg.Addr,
-		base:    base,
-		client:  client,
-		allow:   cfg.Allowlist,
-		bus:     cfg.Bus,
-		handler: cfg.Handler,
-		now:     time.Now,
-		dedup:   newDedup(dedupCapacity),
-		baseCtx: context.Background(),
+		token:     cfg.Token,
+		secret:    cfg.SigningSecret,
+		addr:      cfg.Addr,
+		base:      base,
+		client:    client,
+		allow:     cfg.Allowlist,
+		bus:       cfg.Bus,
+		handler:   cfg.Handler,
+		approvers: cfg.Approvers,
+		now:       time.Now,
+		dedup:     newDedup(dedupCapacity),
+		baseCtx:   context.Background(),
 	}
 }
 

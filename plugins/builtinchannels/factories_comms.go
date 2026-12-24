@@ -101,6 +101,7 @@ func buildDiscord(d channelwire.Deps) channelwire.Built {
 		Allowlist:     channel.NewAllowlist(channelIDs),
 		Bus:           d.Bus,
 		Handler:       d.Handler,
+		Approvers:     splitNonEmpty(d.Get(brand.EnvPrefix + "DISCORD_APPROVERS")),
 	})
 
 	var sink pulseapi.BriefSink

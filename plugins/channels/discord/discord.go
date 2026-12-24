@@ -32,6 +32,7 @@ import (
 	"io"
 	"net/http"
 	"reflect"
+	"sync"
 	"time"
 
 	"github.com/agezt/agezt/kernel/bus"
@@ -60,6 +61,7 @@ const signatureWindow = 5 * time.Minute
 const (
 	interactionPing    = 1 // Discord verifying the endpoint
 	interactionCommand = 2 // APPLICATION_COMMAND (a slash command)
+	interactionPress   = 3 // MESSAGE_COMPONENT (a button)
 )
 
 // Discord interaction-response types.
@@ -67,6 +69,7 @@ const (
 	responsePong     = 1  // reply to a PING
 	responseMessage  = 4  // CHANNEL_MESSAGE_WITH_SOURCE (immediate)
 	responseDeferred = 5  // DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE ("thinking…")
+	responseUpdate   = 7  // UPDATE_MESSAGE (the one with the button)
 	flagEphemeral    = 64 // message visible only to the invoking user
 )
 
@@ -81,6 +84,7 @@ type Config struct {
 	Allowlist     channel.Allowlist
 	Bus           *bus.Bus
 	Handler       channel.InboundHandler
+	Approvers     []string // user ids who may press the buttons of a request
 }
 
 // Channel is the Discord channel.
@@ -104,6 +108,10 @@ type Channel struct {
 	// cancels them after the drain window instead of leaving them to be killed by
 	// process exit. Start sets it; New defaults it to context.Background.
 	baseCtx context.Context
+
+	approvers []string
+	mu        sync.Mutex
+	asked     map[askedOf]askedIn // open approval requests
 }
 
 // New builds a Channel from cfg. An unparseable/short public key leaves
@@ -140,6 +148,8 @@ func New(cfg Config) *Channel {
 		now:         time.Now,
 		baseCtx:     context.Background(),
 		attachURLOK: validDiscordAttachmentURL,
+		approvers:   cfg.Approvers,
+		asked:       map[askedOf]askedIn{},
 	}
 }
 
@@ -225,6 +235,8 @@ func (c *Channel) handleInteractions(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"type": responsePong})
 	case interactionCommand:
 		c.handleCommand(w, in)
+	case interactionPress:
+		c.handlePress(w, in)
 	default:
 		writeJSON(w, ephemeral("unsupported interaction"))
 	}
@@ -240,6 +252,7 @@ func (c *Channel) handleCommand(w http.ResponseWriter, in discordInteraction) {
 		Sender:       in.senderID(),
 		Text:         in.text(),
 		PlatformMeta: map[string]string{"interaction_id": in.ID},
+		Public:       in.Member != nil,
 	}
 	corr := "chan-" + ulid.New()
 	allowed := c.allow.Allows(in.ChannelID)

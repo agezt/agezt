@@ -32,6 +32,11 @@ func TestReplyApprovers(t *testing.T) {
 		"several in one on WeCom":   {"wecom", l("ann|bob"), nil, nil},
 		"a WeCom user":              {"wecom", l("ann"), nil, l("ann")},
 		"a channel without a rule":  {"irc", l("ann"), l("ann"), nil},
+		"Slack, nobody named":       {"slack", l("C0123456"), nil, nil},
+		"Slack, a member named":     {"slack", l("C0123456"), l("U0123456"), l("U0123456")},
+		"Slack, a channel named":    {"slack", l("C0123456"), l("C0123456"), nil},
+		"Discord, nobody named":     {"discord", l("100000000000000009"), nil, nil},
+		"Discord, a user named":     {"discord", nil, l("100000000000000001", "@ann"), l("100000000000000001")},
 		"a LINE group":              {"line", l("C123"), nil, nil},
 		"a LINE user, listed twice": {"line", l("U123", " U123 "), nil, l("U123")},
 	} {
@@ -45,7 +50,7 @@ func TestReplyApprovers(t *testing.T) {
 // vouches for, may carry approvals.
 func TestWhichChannelsTakeApprovalsByReply(t *testing.T) {
 	builtinchannels.RegisterAll()
-	want := []string{"line", "signal", "wecom", "whatsapp", "whatsappgw"}
+	want := []string{"discord", "line", "signal", "slack", "wecom", "whatsapp", "whatsappgw"}
 	var got []string
 	for _, m := range channel.Manifests() {
 		if m.ApproversEnv != "" {

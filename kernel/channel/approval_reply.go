@@ -23,6 +23,7 @@ type ReplyApprovals struct {
 	approvers []string
 	private   bool
 	send      func(context.Context, Outbound) error
+	asker     ApprovalAsker // nil: plain messages
 	answer    func(context.Context, ApprovalAnswer) error
 
 	mu      sync.Mutex
@@ -30,6 +31,23 @@ type ReplyApprovals struct {
 	open    map[string]*replyPrompt // by code
 	running map[string]*replyRun    // by correlation
 }
+
+// ApprovalAsker is implemented by channels that show a request in their own way,
+// because plain Send would change its text or cannot reach a person by name. The
+// answer comes back as the message "yes <code>" or "no <code>".
+type ApprovalAsker interface {
+	// AskApproval shows text exactly as it is to one approver. Without mayGrant
+	// the request can only be denied.
+	AskApproval(ctx context.Context, who, text, code string, mayGrant bool) error
+	// EndApproval tells an approver who did not answer how the request ended.
+	EndApproval(ctx context.Context, who, code, outcome string) error
+}
+
+// What Reply says when an answer was taken.
+const (
+	ApprovalGranted = "Approved."
+	ApprovalDenied  = "Denied."
+)
 
 type replyPrompt struct {
 	id         string
@@ -62,6 +80,9 @@ func NewReplyApprovals(account string, private bool, approvers []string, send fu
 		next: rand.IntN(codeCount), open: map[string]*replyPrompt{}, running: map[string]*replyRun{},
 	}
 }
+
+// AskWith makes the requests go through the channel's own way to show them.
+func (a *ReplyApprovals) AskWith(asker ApprovalAsker) { a.asker = asker }
 
 // Approvers is how many people may answer.
 func (a *ReplyApprovals) Approvers() int { return len(a.approvers) }
@@ -97,16 +118,24 @@ func (a *ReplyApprovals) PromptApproval(ctx context.Context, p ApprovalPrompt) e
 	a.open[code] = &replyPrompt{id: p.ID, readable: readable}
 	a.mu.Unlock()
 
-	how := "\n\nTo allow it once, write: yes " + code
-	if !readable {
-		how = "\n"
-	}
-	how += "\nTo deny it, write: no " + code
 	var errs []error
 	for _, who := range a.approvers {
-		errs = append(errs, a.send(ctx, Outbound{ChannelID: who, Text: text + how, Priority: PriorityNotify}))
+		if a.asker != nil {
+			errs = append(errs, a.asker.AskApproval(ctx, who, text, code, readable))
+			continue
+		}
+		errs = append(errs, a.send(ctx, Outbound{ChannelID: who, Text: text + ApprovalHow(code, readable), Priority: PriorityNotify}))
 	}
 	return errors.Join(errs...)
+}
+
+// ApprovalHow says, under a request's text, how to answer it in writing.
+func ApprovalHow(code string, mayGrant bool) string {
+	how := "\n"
+	if mayGrant {
+		how = "\n\nTo allow it once, write: yes " + code
+	}
+	return how + "\nTo deny it, write: no " + code
 }
 
 // park lets the person behind a run go on writing while it waits, and tells them
@@ -149,7 +178,11 @@ func (a *ReplyApprovals) CloseApproval(ctx context.Context, id, outcome string) 
 		return
 	}
 	for _, who := range a.approvers {
-		if who != answeredBy { // they have their reply
+		switch {
+		case who == answeredBy: // they have their reply
+		case a.asker != nil:
+			_ = a.asker.EndApproval(ctx, who, code, outcome)
+		default:
 			_ = a.send(ctx, Outbound{ChannelID: who, Text: "Request " + code + ": " + outcome, Priority: PriorityNotify})
 		}
 	}
@@ -163,7 +196,7 @@ func (a *ReplyApprovals) Reply(ctx context.Context, msg UnifiedMessage) (reply s
 		return "", false
 	}
 	who := strings.TrimSpace(msg.Sender)
-	if msg.ThreadID != "" || !slices.Contains(a.approvers, who) || a.answer == nil {
+	if msg.Public || msg.ThreadID != "" || !slices.Contains(a.approvers, who) || a.answer == nil {
 		return "Only an approver can answer a request, in a private chat with me.", true
 	}
 	a.mu.Lock()
@@ -185,9 +218,15 @@ func (a *ReplyApprovals) Reply(ctx context.Context, msg UnifiedMessage) (reply s
 		return "That did not work: " + firstRunes(err.Error(), 300), true
 	}
 	if grant {
-		return "Approved.", true
+		return ApprovalGranted, true
 	}
-	return "Denied.", true
+	return ApprovalDenied, true
+}
+
+// IsApprovalAnswer says whether text has the form of an answer to a request.
+func IsApprovalAnswer(text string) bool {
+	_, _, ok := parseApprovalReply(text)
+	return ok
 }
 
 // parseApprovalReply reads "yes 1234" and "no 1234". Anything more, or less, is

@@ -356,6 +356,11 @@ This file holds the active `[Unreleased]` working set.
 
 ### Added
 
+- **Approve from Discord and Slack.** The approver gets the request in a direct message:
+  with buttons on Discord, to answer with `yes 1234` or `no 1234` on Slack. Name them in
+  `AGEZT_DISCORD_APPROVERS` or `AGEZT_SLACK_APPROVERS`; without a name nobody can approve
+  there. See `docs/OPERATIONS.md` for what the apps need.
+
 - **The Rust SDK joins the generated catalog.** `tools/sdkgen` now renders the
   REST contract into `sdk/rust/src/generated.rs`: the path constants (plus
   `paths::ALL`) and one flat struct per wire row, each with `from_value` and
@@ -4393,6 +4398,9 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
+
+- **A Discord answer that takes longer than 15 minutes arrives.** Discord refuses the
+  reply after that time; the bot now writes it in the channel instead.
 
 - **Journal searches give the newest matches.** `agt journal grep` and the console's
   history pages gave the oldest ones, so on an install with some history they never
