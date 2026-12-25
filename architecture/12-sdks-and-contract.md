@@ -55,6 +55,7 @@ Import graph (from `internal-deps.txt`): `sdk -> internal/paths kernel/controlpl
   `board_replies`, `board_read`, `board_get`, `pulse_subscribe` (open-ended, `StreamUntilCancel`).
 - `docs/API-STABILITY.md` labels this protocol **internal** while labelling the Go SDK built on it **beta** — the doc itself calls the Go SDK
   "transitional" (Known gaps #1).
+- The wire shapes are pinned by server-produced golden fixtures in `sdk/fixtures/controlplane/` (§8.4), consumed by the Go SDK's own tests.
 
 ### 2.2 REST `/api/v1` (Python / TypeScript / Rust `Client`)
 
@@ -381,6 +382,8 @@ generated path constants and the server's path templates are **one set** — so 
 
 The mailbox **watch** has no fixture: it is an open-ended SSE stream, and a recorded frame would be a snapshot of a race rather
 than a contract. Every SDK's own suite covers the stream format.
+
+**The Go SDK's NDJSON fixtures (the control-plane twin).** `sdk/fixtures/controlplane/` holds the daemon's own NDJSON answers for every command the Go SDK sends, recorded by `kernel/controlplane`'s golden test (`TestTheGoldenNDJSONFixturesAreInSync`, regenerate with `AGEZT_UPDATE_GOLDEN=1 go test ./kernel/controlplane/ -run TestUpdateTheGoldenNDJSONFixtures`). The recorder drives the real `handleConn` dispatch over a deterministic kernel — mock provider, a board seeded at fixed timestamps, one submitted approval — and writes one `.ndjson` file per case: the verbatim response lines for `run` (streamed events plus the terminal result), `runs_list`, `approvals`, `decide` (success and error), `board_send`, `board_inbox`, `board_ack`, `board_replies`, `board_read` and `board_get`. Only volatile values are normalized (ULID ids, the run correlation suffix, event ids and hashes, wall-clock timestamps, the measured run duration); field names and all other values are the daemon's bytes. Its `manifest.json` names, per case, the command, the exact request args and the file. The consumer is `TestGoldenNDJSON*` in `sdk/client_call_test.go`: a replay server writes the recorded lines verbatim, and the test asserts both that the SDK sends the manifest's args and that it parses the recorded bytes into its typed rows. `pulse_subscribe` has no fixture — an open-ended stream, the same exclusion as the REST watch; `TestWatchMail_*` covers it.
 
 **The Rust SDK (W5.2c).** The Rust SDK has **no runtime dependency at all** — standard library only, with its own HTTP/1.1 client
 and its own JSON codec — so the generated Rust cannot lean on serde. It leans on the crate's own `json::Value` instead: every

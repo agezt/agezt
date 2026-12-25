@@ -1,0 +1,1 @@
+{"id":"golden-runs_list","type":"result","result":{"count":1,"next_cursor":"","runs":[{"agent":"","answer_preview":"golden answer","completed_unix_ms":1700000000003,"correlation_id":"run-golden","duration_ms":3,"intent":"golden intent","iters":1,"model":"","parent_correlation":"","reason":"","spent_mc":0,"started_unix_ms":1700000000000,"status":"completed"}]}}

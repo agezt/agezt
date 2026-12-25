@@ -7,9 +7,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -41,12 +44,19 @@ type fakeCP struct {
 	// values) for a given request. If it returns keepOpen, the server does not
 	// close the connection after writing — used to exercise StreamUntilCancel.
 	handler func(req controlplane.Request) (lines []controlplane.Response, keepOpen bool)
+
+	rawByCmd map[string][][]byte
 }
 
 // startFakeCP boots the fake server, writes the runtime addr/token files under
 // a temp baseDir, and returns the harness. The listener and any accept loop are
 // torn down via t.Cleanup.
 func startFakeCP(t *testing.T, handler func(controlplane.Request) ([]controlplane.Response, bool)) *fakeCP {
+	t.Helper()
+	return startFakeCPMode(t, handler, nil)
+}
+
+func startFakeCPMode(t *testing.T, handler func(controlplane.Request) ([]controlplane.Response, bool), rawByCmd map[string][][]byte) *fakeCP {
 	t.Helper()
 
 	// Make sure no stray AGEZT_TOKEN in the environment shadows the on-disk
@@ -73,7 +83,7 @@ func startFakeCP(t *testing.T, handler func(controlplane.Request) ([]controlplan
 		t.Fatalf("write token: %v", err)
 	}
 
-	cp := &fakeCP{ln: ln, baseDir: base, handler: handler}
+	cp := &fakeCP{ln: ln, baseDir: base, handler: handler, rawByCmd: rawByCmd}
 	go cp.serve()
 	t.Cleanup(func() { _ = ln.Close() })
 	return cp
@@ -102,6 +112,19 @@ func (f *fakeCP) handleConn(conn net.Conn) {
 	}
 	f.mu.Lock()
 	f.requests = append(f.requests, req)
+	if f.rawByCmd != nil {
+		queue := f.rawByCmd[req.Cmd]
+		var raw []byte
+		if len(queue) > 0 {
+			raw = queue[0]
+			f.rawByCmd[req.Cmd] = queue[1:]
+		}
+		f.mu.Unlock()
+		if len(raw) > 0 {
+			_, _ = conn.Write(raw)
+		}
+		return
+	}
 	f.mu.Unlock()
 
 	lines, keepOpen := f.handler(req)
@@ -745,4 +768,215 @@ func TestRunStream_ServerError(t *testing.T) {
 	if _, err := c.Run(ctx(t), "go"); err == nil {
 		t.Fatal("Run should surface a server error")
 	}
+}
+
+type goldenNDJSONEntry struct {
+	ID      string         `json:"id"`
+	Cmd     string         `json:"cmd"`
+	Request map[string]any `json:"request"`
+	File    string         `json:"file"`
+	Note    string         `json:"note"`
+}
+
+func goldenNDJSONManifest(t *testing.T) []goldenNDJSONEntry {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("fixtures", "controlplane", "manifest.json"))
+	if err != nil {
+		t.Fatalf("read golden manifest: %v", err)
+	}
+	var man struct {
+		Fixtures []goldenNDJSONEntry `json:"fixtures"`
+	}
+	if err := json.Unmarshal(raw, &man); err != nil {
+		t.Fatalf("parse golden manifest: %v", err)
+	}
+	return man.Fixtures
+}
+
+func goldenNDJSONClient(t *testing.T) (*Client, *fakeCP, map[string]goldenNDJSONEntry) {
+	t.Helper()
+	entries := map[string]goldenNDJSONEntry{}
+	rawByCmd := map[string][][]byte{}
+	for _, e := range goldenNDJSONManifest(t) {
+		entries[e.ID] = e
+		if e.File == "" {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join("fixtures", "controlplane", e.File))
+		if err != nil {
+			t.Fatalf("read golden fixture %s: %v", e.File, err)
+		}
+		rawByCmd[e.Cmd] = append(rawByCmd[e.Cmd], raw)
+	}
+	f := startFakeCPMode(t, nil, rawByCmd)
+	return dialFake(t, f), f, entries
+}
+
+func goldenNDJSONAssertRequest(t *testing.T, f *fakeCP, e goldenNDJSONEntry) {
+	t.Helper()
+	req := f.lastRequest(t)
+	if req.Cmd != e.Cmd {
+		t.Fatalf("cmd = %q, want golden cmd %q", req.Cmd, e.Cmd)
+	}
+	if req.ID == "" {
+		t.Error("request id must be sent")
+	}
+	if req.Token != "test-token" {
+		t.Errorf("token = %q, want the token Dial read from disk", req.Token)
+	}
+	if !reflect.DeepEqual(req.Args, e.Request) {
+		t.Errorf("request args = %v, want golden request %v", req.Args, e.Request)
+	}
+}
+
+func TestGoldenNDJSONManifestCoversEverySDKCommand(t *testing.T) {
+	_, _, entries := goldenNDJSONClient(t)
+	want := map[string]string{
+		"approvals": opapi.Approvals, "board_ack": opapi.BoardAck, "board_get": opapi.BoardGet,
+		"board_inbox": opapi.BoardInbox, "board_read": opapi.BoardRead, "board_replies": opapi.BoardReplies,
+		"board_send": opapi.BoardSend, "decide": opapi.Decide, "decide_error": opapi.Decide,
+		"pulse_subscribe": opapi.PulseSubscribe, "run": opapi.Run, "runs_list": opapi.RunsList,
+	}
+	if len(entries) != len(want) {
+		t.Fatalf("manifest has %d entries, want %d", len(entries), len(want))
+	}
+	for id, cmd := range want {
+		e, ok := entries[id]
+		if !ok || e.Cmd != cmd {
+			t.Errorf("manifest entry %q = %+v, want cmd %q", id, e, cmd)
+		}
+	}
+	if pulse := entries["pulse_subscribe"]; pulse.File != "" || pulse.Note == "" {
+		t.Errorf("pulse_subscribe must carry its stream note and no file: %+v", pulse)
+	}
+}
+
+func TestGoldenNDJSONBoard(t *testing.T) {
+	c, f, entries := goldenNDJSONClient(t)
+
+	msgs, err := c.MailMessages(ctx(t), "dm", 5)
+	if err != nil {
+		t.Fatalf("MailMessages: %v", err)
+	}
+	goldenNDJSONAssertRequest(t, f, entries["board_read"])
+	if len(msgs) != 1 || msgs[0].ID != "m-1" || msgs[0].Topic != "dm" || msgs[0].From != "agent-a" || msgs[0].To != "agent-b" || msgs[0].Text != "first message" {
+		t.Errorf("board_read decoded wrong: %+v", msgs)
+	}
+	if msgs[0].At.UnixMilli() != 1700000000000 {
+		t.Errorf("board_read ts_unix_ms = %d, want 1700000000000", msgs[0].At.UnixMilli())
+	}
+
+	waiting, err := c.Inbox(ctx(t), "agent-b", true, 5)
+	if err != nil {
+		t.Fatalf("Inbox: %v", err)
+	}
+	goldenNDJSONAssertRequest(t, f, entries["board_inbox"])
+	if len(waiting) != 2 || waiting[0].ID != "m-2" || waiting[0].To != "*" || waiting[1].ID != "m-1" {
+		t.Errorf("board_inbox decoded wrong: %+v", waiting)
+	}
+
+	sent, err := c.SendMail(ctx(t), MailDraft{From: "agent-a", To: "agent-b", Topic: "dm", Text: "golden message"})
+	if err != nil {
+		t.Fatalf("SendMail: %v", err)
+	}
+	goldenNDJSONAssertRequest(t, f, entries["board_send"])
+	if sent.ID != "m-3" || sent.Text != "golden message" || sent.At.UnixMilli() != 1700000000002 {
+		t.Errorf("board_send decoded wrong: %+v", sent)
+	}
+
+	if err := c.AckMail(ctx(t), "m-1", "agent-b"); err != nil {
+		t.Fatalf("AckMail: %v", err)
+	}
+	goldenNDJSONAssertRequest(t, f, entries["board_ack"])
+
+	replies, err := c.MailReplies(ctx(t), "m-1", 5)
+	if err != nil {
+		t.Fatalf("MailReplies: %v", err)
+	}
+	goldenNDJSONAssertRequest(t, f, entries["board_replies"])
+	if len(replies) != 0 {
+		t.Errorf("board_replies decoded wrong: %+v", replies)
+	}
+
+	got, err := c.cp.Call(ctx(t), opapi.BoardGet, map[string]any{"id": "m-1"})
+	if err != nil {
+		t.Fatalf("board_get: %v", err)
+	}
+	goldenNDJSONAssertRequest(t, f, entries["board_get"])
+	view, _ := got["message"].(map[string]any)
+	mail := parseMail(view)
+	if mail.ID != "m-1" || mail.Text != "first message" || fmt.Sprint(view["acked_by"]) != "[agent-b]" {
+		t.Errorf("board_get decoded wrong: %+v acked_by=%v", mail, view["acked_by"])
+	}
+}
+
+func TestGoldenNDJSONRunStreamAndRunsList(t *testing.T) {
+	c, f, entries := goldenNDJSONClient(t)
+
+	var kinds []string
+	res, err := c.RunStream(ctx(t), "golden intent", func(ev *Event) {
+		kinds = append(kinds, string(ev.Kind))
+	}, WithModel("model-a"))
+	if err != nil {
+		t.Fatalf("RunStream: %v", err)
+	}
+	goldenNDJSONAssertRequest(t, f, entries["run"])
+	wantKinds := []string{"task.received", "llm.request", "llm.response", "task.completed"}
+	if !reflect.DeepEqual(kinds, wantKinds) {
+		t.Errorf("streamed event kinds = %v, want %v", kinds, wantKinds)
+	}
+	if res.Answer != "golden answer" || res.CorrelationID != "run-golden" || res.Iterations != 1 || res.CostUSD != 0 || res.Model != "" {
+		t.Errorf("run result decoded wrong: %+v", res)
+	}
+
+	runs, err := c.Runs(ctx(t), 5)
+	if err != nil {
+		t.Fatalf("Runs: %v", err)
+	}
+	goldenNDJSONAssertRequest(t, f, entries["runs_list"])
+	if len(runs) != 1 {
+		t.Fatalf("runs_list decoded wrong: %+v", runs)
+	}
+	r := runs[0]
+	if r.CorrelationID != "run-golden" || r.Intent != "golden intent" || r.Status != "completed" || r.Iterations != 1 {
+		t.Errorf("runs_list row decoded wrong: %+v", r)
+	}
+	if r.Started.UnixMilli() != 1700000000000 || r.Duration != 3*time.Millisecond {
+		t.Errorf("runs_list times decoded wrong: started=%d duration=%v", r.Started.UnixMilli(), r.Duration)
+	}
+}
+
+func TestGoldenNDJSONApprovalsDecideAndError(t *testing.T) {
+	c, f, entries := goldenNDJSONClient(t)
+
+	pending, err := c.PendingApprovals(ctx(t))
+	if err != nil {
+		t.Fatalf("PendingApprovals: %v", err)
+	}
+	goldenNDJSONAssertRequest(t, f, entries["approvals"])
+	if len(pending) != 1 {
+		t.Fatalf("approvals decoded wrong: %+v", pending)
+	}
+	a := pending[0]
+	if a.ID != "ap-golden" || a.Capability != "shell.exec" || a.Tool != "shell" || a.Reason != "needs the operator" || a.Actor != "agent-a" || a.Input != "ls" {
+		t.Errorf("approval row decoded wrong: %+v", a)
+	}
+	if a.Timeout.Unix() != 1700000300 {
+		t.Errorf("approval timeout_unix decoded = %d, want 1700000300", a.Timeout.Unix())
+	}
+
+	if err := c.Deny(ctx(t), "ap-golden", "golden no"); err != nil {
+		t.Fatalf("Deny: %v", err)
+	}
+	goldenNDJSONAssertRequest(t, f, entries["decide"])
+
+	err = c.Approve(ctx(t), "golden-unknown", "")
+	if err == nil || !strings.Contains(err.Error(), "unknown or already-resolved") {
+		t.Fatalf("Approve on the golden error fixture = %v", err)
+	}
+	var serr *controlplane.ErrServerError
+	if !errors.As(err, &serr) {
+		t.Errorf("golden error decoded as %T, want *controlplane.ErrServerError", err)
+	}
+	goldenNDJSONAssertRequest(t, f, entries["decide_error"])
 }

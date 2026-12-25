@@ -21386,7 +21386,7 @@ the generated browser client), W5.2a–c (the `/api/v1` surface, the golden
 fixtures, the Rust SDK), W5.3 (the frontend's boundaries, lint-enforced) and
 **W5.4** (both ratchets at zero, the codemap current, the stale `docs/`
 documents archived). There is no next roadmap row in this wave, so the next
-slice is carried by the **open ends** — and there are three worth carrying,
+slice is carried by the **open ends** — and there are two worth carrying,
 in the order they bite:
 
 - the **frontend's payload types are still hand-written**: about 160 frontend
@@ -21400,9 +21400,6 @@ in the order they bite:
   layer's board projection name the same fields. A ratchet ties them, but one
   is a copy; the honest end state moves the client-visible row down into
   `boardapi`;
-- the **Go SDK's control plane** (NDJSON) has no golden fixture yet — the
-  REST surface is covered, the control plane is not.
-
 Two smaller ends ride along: `docs/openapi.json` carries the daemon's version,
 so a version bump makes it stale and the `-check` gate fails (intended — the
 release step regenerates it), and the console's native endpoints are **named**
@@ -21413,3 +21410,25 @@ would close the last gap in "the console's HTTP surface has one home".
 daemon's: `kernel/runtime` is 180 files and roughly 17.9k lines, and the
 modules stopped *reaching* for it long ago — the remaining work there is the
 W3 programme's, not the port programme's.
+
+## Go SDK NDJSON golden fixtures — closed
+
+The third open end above is **closed**. `sdk/fixtures/controlplane/` holds the
+daemon's own NDJSON answers for every command the Go SDK sends — `run`
+(streamed `event` frames plus the terminal `result`), `runs_list`,
+`approvals`, `decide` (success and the unknown-approval `error`),
+`board_send`, `board_inbox`, `board_ack`, `board_replies`, `board_read` and
+`board_get` — recorded by `kernel/controlplane`'s golden test driving the real
+`handleConn` dispatch over a deterministic kernel (mock provider, seeded
+board, one submitted approval). Only volatile values are normalized by the
+recorder (ULID ids, the run correlation suffix, event ids and hashes,
+wall-clock timestamps, the run duration); every field name and value the
+daemon produced is otherwise verbatim. `manifest.json` names the command, the
+exact request args and the fixture file per case, so the Go SDK's golden tests
+(`TestGoldenNDJSON*` in `sdk/client_call_test.go`) assert both directions: the
+SDK sends the manifest's args and parses the recorded bytes into its typed
+rows. `pulse_subscribe` carries no fixture — it is an open-ended stream, the
+same exclusion the REST mailbox watch takes; `TestWatchMail_*` covers its
+delivery. Regenerate with
+`AGEZT_UPDATE_GOLDEN=1 go test ./kernel/controlplane/ -run TestUpdateTheGoldenNDJSONFixtures`;
+the gate is `TestTheGoldenNDJSONFixturesAreInSync`.
