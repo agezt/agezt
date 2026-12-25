@@ -5,7 +5,10 @@ package channel
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -55,7 +58,7 @@ func TestShutdownIsNoTrouble(t *testing.T) {
 	const key = "zzshutdown"
 	forget(t, key)
 	ctx, cancel := context.WithCancel(context.Background())
-	watched := WatchAttempts(ctx, key, func(string) { t.Error("told") })
+	watched := Watch(ctx, key, func(string, string) { t.Error("told") })
 	cancel()
 	ReportAttempt(watched, errors.New("canceled"))
 	ReportAttempt(context.Background(), errors.New("nobody watches"))
@@ -74,5 +77,43 @@ func TestReasonHoldsNoAddress(t *testing.T) {
 	}
 	if got := plainReason(errors.New("a\r\n\x1b[31mb" + strings.Repeat("x", 500))); strings.ContainsAny(got, "\r\n\x1b") || len(got) > 310 {
 		t.Errorf("reason %q", got)
+	}
+}
+
+func TestLostAnswers(t *testing.T) {
+	const key = "zzanswers"
+	forget(t, key)
+	old := deliverPauses
+	deliverPauses = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { deliverPauses = old })
+	var told []string
+	ctx := Watch(context.Background(), key, func(problem, corr string) { told = append(told, corr+" "+problem) })
+	unreachable := &url.Error{Op: "Post", URL: "http://x.example/botSECRET", Err: &net.OpError{Op: "dial", Err: errors.New("refused")}}
+	for _, tc := range []struct {
+		errs  []error // of each try
+		lost  bool
+		tries int
+	}{
+		{[]error{nil}, false, 1},
+		{[]error{unreachable, fmt.Errorf("irc: %w", ErrNotConnected), nil}, false, 3},
+		{[]error{unreachable, unreachable, unreachable}, true, 3},
+		{[]error{&net.OpError{Op: "read", Err: errors.New("reset")}}, true, 1}, // it may have arrived
+		{[]error{errors.New("status 500 from https://x.example/hook?key=SECRET")}, true, 1},
+		{[]error{nil}, false, 1},
+	} {
+		told = nil
+		tries := 0
+		Deliver(ctx, "run1", func() error { tries++; return tc.errs[tries-1] })
+		tr, bad := TroubleOf(key)
+		if tries != tc.tries || bad != tc.lost || tr.Unsent != tc.lost || (len(told) == 1) != tc.lost {
+			t.Errorf("%v: %d tries, trouble %+v, told %q", tc.errs, tries, tr, told)
+		}
+		if got := strings.Join(told, ""); strings.Contains(got, "SECRET") || tc.lost && !strings.HasPrefix(got, "run1 an answer was not delivered: ") {
+			t.Errorf("told %q", got)
+		}
+	}
+	ReportAnswer(key, "", errors.New("refused"))
+	if _, bad := troubleAt(key, time.Now().Add(25*time.Hour)); bad {
+		t.Error("counts for ever")
 	}
 }

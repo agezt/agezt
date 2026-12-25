@@ -205,7 +205,9 @@ func (c *Channel) handleInbound(ctx context.Context, ev envelope) {
 	if reply == "" {
 		return
 	}
-	_ = c.send(ctx, channel.Outbound{ChannelID: sender, ThreadID: msg.ThreadID, Text: reply, Priority: channel.PriorityNotify}, corr)
+	channel.Deliver(ctx, corr, func() error {
+		return c.send(ctx, channel.Outbound{ChannelID: sender, ThreadID: msg.ThreadID, Text: reply, Priority: channel.PriorityNotify}, corr)
+	})
 }
 
 // Send implements channel.Channel (used by the Pulse→Signal sink and any

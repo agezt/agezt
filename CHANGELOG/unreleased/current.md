@@ -4412,6 +4412,11 @@ This file holds the active `[Unreleased]` working set.
   without a word, and Matrix stopped and asked for a restart. `agt doctor`, `agt channel list` and the console's Channels
   page now name the account and the reason, and an outage of over a minute is journaled
   and alerted once. A channel that stopped shows why, instead of asking for a restart.
+- **An answer that cannot be delivered is no longer lost in silence.** The error was dropped
+  in nearly every channel, so whoever wrote got nothing and nobody knew why; WhatsApp even
+  noted the failure as a message sent. An answer is now tried again when the service was
+  not reached, and otherwise journaled with its run, alerted, and shown in `agt doctor`,
+  `agt channel list` and the console until the next one is delivered.
 - **A network that is down at start no longer ends Matrix, nor has old messages answered.**
   Matrix gave up until the next restart; Mastodon and POP3 took their backlog for new.
 - **An IRC nick that is taken is reported and tried again** instead of waiting for ever.

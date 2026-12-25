@@ -87,8 +87,12 @@ func cmdChannelList(args []string, stdout, stderr io.Writer) int {
 				who += "#" + label
 			}
 			what := "not connected"
-			if str(probe["roundtrip_status"]) == "stopped" {
+			switch str(probe["roundtrip_status"]) {
+			case "stopped":
 				what = "stopped"
+			case "not_delivered": // the problem says so itself
+				problems = append(problems, fmt.Sprintf("⚠ %s: %s", who, problem))
+				continue
 			}
 			problems = append(problems, fmt.Sprintf("⚠ %s %s: %s", who, what, problem))
 		}
@@ -96,6 +100,9 @@ func cmdChannelList(args []string, stdout, stderr io.Writer) int {
 		switch roundtrip := str(probeOf(ch)["roundtrip_status"]); {
 		case roundtrip == "not_connected":
 			status = "⚠ not connected"
+			broken++
+		case roundtrip == "not_delivered":
+			status = "⚠ last answer lost"
 			broken++
 		case roundtrip == "stopped":
 			status = "⚠ stopped"
@@ -134,7 +141,7 @@ func channelProbeText(ch map[string]any) string {
 		return "roundtrip ready"
 	case "restart_required":
 		return "restart first"
-	case "not_connected", "stopped":
+	case "not_connected", "not_delivered", "stopped":
 		return "see below"
 	default:
 		return "setup first"

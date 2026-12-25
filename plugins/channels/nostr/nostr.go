@@ -271,10 +271,10 @@ func (c *Channel) dispatch(ctx context.Context, ev nostrEvent) {
 	}
 	if isDM {
 		// Reply privately, encrypted to the sender (NIP-04).
-		_ = c.publishKind4(their, ev.Pubkey, rep.Text, corr)
+		channel.Deliver(ctx, corr, func() error { return c.publishKind4(their, ev.Pubkey, rep.Text, corr) })
 		return
 	}
 	// Public reply threaded to the mention (NIP-10): e-tag the root, p-tag the author.
 	tags := [][]string{{"e", ev.ID, "", "reply"}, {"p", ev.Pubkey}}
-	_ = c.publishKind1(rep.Text, tags, corr)
+	channel.Deliver(ctx, corr, func() error { return c.publishKind1(rep.Text, tags, corr) })
 }

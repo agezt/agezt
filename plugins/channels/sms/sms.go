@@ -20,7 +20,6 @@ import (
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/channel"
 	"github.com/agezt/agezt/kernel/contract/channelhookapi"
-	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/platform/netout"
 	"github.com/agezt/agezt/kernel/ulid"
 )
@@ -234,12 +233,7 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 			ready <- reply
 			return
 		}
-		if err := c.send(ctx, out, corr); err != nil && c.bus != nil {
-			_, _ = c.bus.Publish(event.Spec{
-				Subject: "channel.sms.error", Kind: event.KindChannelError, Actor: "channel-sms", CorrelationID: corr,
-				Payload: map[string]any{"channel": "sms", "error": err.Error(), "channel_id": from},
-			})
-		}
+		channel.Deliver(ctx, corr, func() error { return c.send(ctx, out, corr) })
 	}})
 	if !taken {
 		channel.Acknowledge(w, false)

@@ -120,7 +120,9 @@ func (c *Channel) handleInboundAs(ctx context.Context, m *tgMessage, corr string
 	if reply == "" && len(rep.Attachments) == 0 {
 		return
 	}
-	_ = c.send(ctx, channel.Outbound{ChannelID: chatID, ThreadID: msg.ThreadID, Text: reply, Attachments: rep.Attachments, Priority: channel.PriorityNotify}, corr)
+	channel.Deliver(ctx, corr, func() error {
+		return c.send(ctx, channel.Outbound{ChannelID: chatID, ThreadID: msg.ThreadID, Text: reply, Attachments: rep.Attachments, Priority: channel.PriorityNotify}, corr)
+	})
 }
 
 // tgPhotoMaxRaw bounds a downloaded photo so the resulting data: URL stays

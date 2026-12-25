@@ -16,7 +16,6 @@ import (
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/channel"
 	"github.com/agezt/agezt/kernel/contract/channelhookapi"
-	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/httpserver"
 	"github.com/agezt/agezt/kernel/platform/netout"
 	"github.com/agezt/agezt/kernel/ulid"
@@ -254,10 +253,7 @@ func (c *Channel) dispatch(ctx context.Context, m inboundMsg) {
 	if reply == "" && len(rep.Attachments) == 0 {
 		return
 	}
-	if err := c.send(ctx, channel.Outbound{ChannelID: m.from, Text: reply, Attachments: rep.Attachments, Priority: channel.PriorityNotify}, corr); err != nil && c.bus != nil {
-		_, _ = c.bus.Publish(event.Spec{
-			Subject: "channel.error.whatsapp", Kind: event.KindChannelOutbound, Actor: "channel-whatsapp",
-			CorrelationID: corr, Payload: map[string]any{"error": err.Error(), "channel_id": m.from},
-		})
-	}
+	channel.Deliver(ctx, corr, func() error {
+		return c.send(ctx, channel.Outbound{ChannelID: m.from, Text: reply, Attachments: rep.Attachments, Priority: channel.PriorityNotify}, corr)
+	})
 }

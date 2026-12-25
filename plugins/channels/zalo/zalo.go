@@ -216,7 +216,9 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if reply == "" {
 		return
 	}
-	_ = c.Send(ctx, channel.Outbound{ChannelID: m.sender, Text: reply, Priority: channel.PriorityNotify})
+	channel.Deliver(ctx, corr, func() error {
+		return c.Send(ctx, channel.Outbound{ChannelID: m.sender, Text: reply, Priority: channel.PriorityNotify})
+	})
 }
 
 // Send delivers out.Text to a Zalo user (out.ChannelID) via the OA message API.

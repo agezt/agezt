@@ -201,7 +201,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if safeReplyURL(m.replyURL) {
 		target = m.replyURL
 	}
-	_ = c.sendTo(ctx, target, m.sender, reply)
+	channel.Deliver(ctx, corr, func() error { return c.sendTo(ctx, target, m.sender, reply) })
 }
 
 // Send posts out.Text to the custom-robot webhook (proactive briefs / agt send).

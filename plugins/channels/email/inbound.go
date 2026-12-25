@@ -168,10 +168,12 @@ func (c *Channel) dispatchInbound(ctx context.Context, m inboundMail) {
 		return
 	}
 	// Reply over SMTP to the sender (who is allowlisted). Subject threads as Re:.
-	_ = c.Send(ctx, channel.Outbound{
-		ChannelID: m.from,
-		Text:      rep.Text,
-		Priority:  channel.PriorityNotify,
+	channel.Deliver(ctx, corr, func() error {
+		return c.Send(ctx, channel.Outbound{
+			ChannelID: m.from,
+			Text:      rep.Text,
+			Priority:  channel.PriorityNotify,
+		})
 	})
 }
 

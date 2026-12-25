@@ -16,7 +16,7 @@ func addChannelProbeTotals(matrix *ProbeMatrix, probe ChannelProbe) {
 		matrix.RoundtripReady++
 	case "restart_required":
 		matrix.RestartNeeded++
-	case statusNotConnected, statusStopped:
+	case statusNotConnected, statusStopped, statusUndelivered:
 		matrix.NotWorking++
 	default:
 		matrix.NeedsSetup++

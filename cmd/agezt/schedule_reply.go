@@ -71,6 +71,9 @@ func (r scheduleReply) send(ctx context.Context, to toolapi.Conversation, text s
 			}
 			err = r.live[account].Send(ctx, out)
 		}
+		if ctx.Err() == nil {
+			channel.ReportAnswer(account, "", err)
+		}
 	}
 	if err == nil && r.remember != nil {
 		r.remember(to, text)

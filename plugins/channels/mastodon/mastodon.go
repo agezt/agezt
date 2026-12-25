@@ -176,7 +176,7 @@ func (c *Channel) dispatch(ctx context.Context, n notification) {
 		vis = "unlisted"
 	}
 	// Thread the reply and @-mention the sender so they're notified.
-	_ = c.postStatus(ctx, "@"+acct+" "+reply, n.Status.ID, vis, corr)
+	channel.Deliver(ctx, corr, func() error { return c.postStatus(ctx, "@"+acct+" "+reply, n.Status.ID, vis, corr) })
 }
 
 // Send implements channel.Channel: post out.Text as a status. If out.ChannelID is

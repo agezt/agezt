@@ -5,7 +5,9 @@ package channel
 import (
 	"context"
 	"errors"
+	"net"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -21,19 +23,29 @@ import (
 // counts: networks drop, and laptops sleep.
 const troubleGrace = time.Minute
 
-// Trouble is why an account does not receive messages at the moment.
+// Trouble is what keeps an account from working at the moment.
 type Trouble struct {
 	Reason string
 	Since  time.Time
 	// Stopped says that it gave up; otherwise it goes on trying.
 	Stopped bool
+	// Unsent says that messages arrive, but the last answer could not be delivered.
+	Unsent bool
 }
 
 type linkState struct {
 	Trouble
 	connected bool // since the last failure began, or ever
 	told      bool
+	unsent    Trouble
+	tell      func(problem, corr string)
 }
+
+// unsentFor is how long an answer that was not delivered counts, if no other follows.
+const unsentFor = 24 * time.Hour
+
+// ErrNotConnected is what sending fails with while there is no connection.
+var ErrNotConnected = errors.New("not connected")
 
 // links has an entry for each account that ever reported an attempt or stopped.
 // Guarded by mu.
@@ -41,35 +53,99 @@ var links = map[string]*linkState{}
 
 type attemptsCtxKey struct{}
 
-// WatchAttempts gives the context to start the account key with. onTrouble is
-// called once each time the account has been cut off for longer than a moment.
-func WatchAttempts(ctx context.Context, key string, onTrouble func(reason string)) context.Context {
-	return context.WithValue(ctx, attemptsCtxKey{}, func(err error) {
-		if reason, tell := noteAttempt(key, err, time.Now()); tell {
-			onTrouble(reason)
-		}
-	})
+// Watch gives the context to start the account key with. tell is called once each
+// time the account has been cut off for longer than a moment, and for each answer
+// that was lost, with the run it belongs to.
+func Watch(ctx context.Context, key string, tell func(problem, corr string)) context.Context {
+	mu.Lock()
+	linkOf(key).tell = tell
+	mu.Unlock()
+	return context.WithValue(ctx, attemptsCtxKey{}, key)
+}
+
+// linkOf is called with mu held.
+func linkOf(key string) *linkState {
+	s := links[key]
+	if s == nil {
+		s = &linkState{}
+		links[key] = s
+	}
+	return s
 }
 
 // ReportAttempt is what a channel calls with its Start context after each attempt
 // to reach its service: nil when the service let it in, otherwise why not. The text
-// is shown and journaled, so it must hold no secret.
+// is shown and journaled, so it must hold no secret. (Addresses are cut to the host.)
 func ReportAttempt(ctx context.Context, err error) {
-	if report, ok := ctx.Value(attemptsCtxKey{}).(func(error)); ok && ctx.Err() == nil {
-		report(err)
+	key, ok := ctx.Value(attemptsCtxKey{}).(string)
+	if !ok || ctx.Err() != nil {
+		return
+	}
+	if reason, tell := noteAttempt(key, err, time.Now()); tell {
+		tellOf(key)("not connected: "+reason, "")
+	}
+}
+
+func tellOf(key string) func(problem, corr string) {
+	mu.RLock()
+	defer mu.RUnlock()
+	if s := links[key]; s != nil && s.tell != nil {
+		return s.tell
+	}
+	return func(string, string) {}
+}
+
+// deliverPauses are the waits before an answer is sent again.
+var deliverPauses = []time.Duration{3 * time.Second, 20 * time.Second}
+
+// Deliver sends the answer to a message with send, on the context the message is
+// handled with, and says so when it is lost: whoever wrote does not know that there is
+// one. It is sent again only if the service was not reached: otherwise it may have
+// arrived. (Of a long answer in parts, the first ones can then arrive twice.)
+func Deliver(ctx context.Context, corr string, send func() error) {
+	err := send()
+	for _, pause := range deliverPauses {
+		if !notReached(err) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(pause):
+		}
+		err = send()
+	}
+	if key, ok := ctx.Value(attemptsCtxKey{}).(string); ok && ctx.Err() == nil {
+		ReportAnswer(key, corr, err)
+	}
+}
+
+func notReached(err error) bool {
+	var op *net.OpError
+	return errors.Is(err, ErrNotConnected) || errors.As(err, &op) && op.Op == "dial"
+}
+
+// ReportAnswer notes whether an answer of the account key was delivered.
+func ReportAnswer(key, corr string, err error) {
+	mu.Lock()
+	s := linkOf(key)
+	s.unsent = Trouble{}
+	if err != nil {
+		s.unsent = Trouble{Reason: plainReason(err), Since: time.Now(), Unsent: true}
+	}
+	reason := s.unsent.Reason
+	mu.Unlock()
+	if err != nil {
+		tellOf(key)("an answer was not delivered: "+reason, corr)
 	}
 }
 
 func noteAttempt(key string, err error, now time.Time) (reason string, tell bool) {
 	mu.Lock()
 	defer mu.Unlock()
-	s := links[key]
-	if s == nil {
-		s = &linkState{}
-		links[key] = s
-	}
+	s := linkOf(key)
 	if err == nil {
-		*s = linkState{connected: true}
+		s.Trouble, s.connected, s.told = Trouble{}, true, false
 		return "", false
 	}
 	if s.Reason == "" {
@@ -83,7 +159,7 @@ func noteAttempt(key string, err error, now time.Time) (reason string, tell bool
 	return s.Reason, true
 }
 
-// TroubleOf reports why the account key receives nothing. An account that never got
+// TroubleOf reports why the account key receives nothing, or answers nobody. An account that never got
 // in counts at once, one that was cut off after a moment.
 func TroubleOf(key string) (Trouble, bool) { return troubleAt(key, time.Now()) }
 
@@ -91,11 +167,17 @@ func troubleAt(key string, now time.Time) (Trouble, bool) {
 	mu.RLock()
 	defer mu.RUnlock()
 	s := links[key]
-	if s == nil || s.Reason == "" || !s.Stopped && s.connected && now.Sub(s.Since) < troubleGrace {
+	switch {
+	case s == nil:
 		return Trouble{}, false
+	case s.Reason != "" && (s.Stopped || !s.connected || now.Sub(s.Since) >= troubleGrace):
+		return s.Trouble, true
 	}
-	return s.Trouble, true
+	return s.unsent, s.unsent.Reason != "" && now.Sub(s.unsent.Since) < unsentFor
 }
+
+// addresses matches a web address up to its host, and the rest, which may hold a token.
+var addresses = regexp.MustCompile(`(https?://[^/\s"']+)[^\s"']*`)
 
 // plainReason is an error as one short line. A failed request names its whole
 // address, which may hold a token; the host is enough.
@@ -108,12 +190,15 @@ func plainReason(err error) string {
 			text = u.Host + ": " + text
 		}
 	}
+	text = addresses.ReplaceAllString(text, "$1")
 	text = strings.Join(strings.FieldsFunc(text, func(r rune) bool { return unicode.IsSpace(r) || !unicode.IsPrint(r) }), " ")
 	switch {
 	case text == "":
 		text = "no reason given"
-	case strings.HasSuffix(text, "status 401"), strings.HasSuffix(text, "status 403"):
+	case strings.HasSuffix(text, "status 401"):
 		text = "the service refused the password or token (" + text + ")"
+	case strings.HasSuffix(text, "status 403"):
+		text = "the service does not allow it (" + text + ")"
 	}
 	return strutil.Ellipsis(text, 300, "…")
 }

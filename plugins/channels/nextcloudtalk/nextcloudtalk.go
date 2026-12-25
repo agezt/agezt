@@ -228,7 +228,7 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if reply == "" {
 		return
 	}
-	_ = c.send(ctx, m.token, reply, corr)
+	channel.Deliver(ctx, corr, func() error { return c.send(ctx, m.token, reply, corr) })
 }
 
 // verify checks hex(HMAC-SHA256(secret, random || body)) == signature, constant
