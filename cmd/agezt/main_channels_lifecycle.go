@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/channel"
@@ -154,20 +155,28 @@ func runChannel(ctx context.Context, b *bus.Bus, stderr io.Writer, key string, c
 	fmt.Fprintf(stderr, "WARNING: channel %s stopped: %s\n", key, reason)
 }
 
-func instanceSinks(groups ...[]chanInstance) []pulse.BriefSink {
+func instanceSinks(ctx context.Context, groups ...[]chanInstance) []pulse.BriefSink {
 	var out []pulse.BriefSink
 	for _, g := range groups {
 		for _, in := range g {
 			if in.sink != nil {
 				out = append(out, pulse.SinkFunc(func(b pulse.Brief) error {
-					err := in.sink.Deliver(b)
-					channel.ReportAnswer(in.key, "", err) // no corr: it is not the run that failed
-					return err
+					made := time.Now()
+					return channel.DeliverNotice(ctx, in.key, func() error { return in.sink.Deliver(datedIfLate(b, made, time.Now())) })
 				}))
 			}
 		}
 	}
 	return out
+}
+
+// datedIfLate says in a brief that is sent long after it was made when that was: it
+// may be over by now.
+func datedIfLate(b pulse.Brief, made, now time.Time) pulse.Brief {
+	if now.Sub(made) >= 20*time.Second {
+		b.Body = strings.TrimSpace(b.Body + "\n(sent late, this is from " + made.Format("15:04 MST") + ")")
+	}
+	return b
 }
 func registerInstances(live map[string]channel.Channel, groups ...[]chanInstance) {
 	for _, g := range groups {

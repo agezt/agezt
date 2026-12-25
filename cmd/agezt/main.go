@@ -1326,7 +1326,7 @@ func runDaemon(stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "%s: approval relay: %v\n", brand.Binary, err)
 		return 1
 	}
-	channelSinks := combineSinks(instanceSinks(allInsts...)...)
+	channelSinks := combineSinks(instanceSinks(ctx, allInsts...)...)
 
 	// Pulse — the proactive heart (SPEC-03). On by default; the resident
 	// engine runs on the daemon ctx so `agt halt`/SIGTERM/`agt shutdown`

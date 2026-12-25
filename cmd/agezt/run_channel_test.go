@@ -162,7 +162,7 @@ func TestALostAlertDoesNotAlertForEver(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	runChannel(ctx, b, io.Discard, key, startFunc{name: key, start: func(context.Context) error { return nil }})
-	sink := instanceSinks([]chanInstance{{key: key, sink: pulse.SinkFunc(func(pulse.Brief) error { return errors.New("refused") })}})[0]
+	sink := instanceSinks(ctx, []chanInstance{{key: key, sink: pulse.SinkFunc(func(pulse.Brief) error { return errors.New("refused") })}})[0]
 	// Without a pause between alerts of the same kind, which would hide it.
 	if !alerter.Start(ctx, b, sink, alerter.Config{Cooldown: time.Nanosecond, MaxPerWindow: 1000}) {
 		t.Fatal("not started")
@@ -170,5 +170,15 @@ func TestALostAlertDoesNotAlertForEver(t *testing.T) {
 	_, _ = b.Publish(event.Spec{Subject: "kernel.halt", Kind: event.KindHalt, Actor: "test", Payload: map[string]any{"reason": "x"}})
 	if n := countChannelErrors(t, b, sub); n != 1 {
 		t.Errorf("channel.error events = %d, want 1", n)
+	}
+}
+
+func TestALateBriefSaysWhenItWas(t *testing.T) {
+	made := time.Date(2027, 1, 15, 8, 5, 0, 0, time.UTC)
+	if b := datedIfLate(pulse.Brief{Body: "x"}, made, made.Add(5*time.Second)); b.Body != "x" {
+		t.Errorf("body %q", b.Body)
+	}
+	if b := datedIfLate(pulse.Brief{}, made, made.Add(time.Minute)); b.Body != "(sent late, this is from 08:05 UTC)" {
+		t.Errorf("body %q", b.Body)
 	}
 }
