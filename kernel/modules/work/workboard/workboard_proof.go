@@ -191,17 +191,14 @@ func (s *service) gatherProofEvidence(corr string) proofapi.Evidence {
 		// Scan by correlation id, not a fixed tail window: under a busy fleet the
 		// task's events can scroll out of the newest-N, which would silently record
 		// no journal range for a proof whose whole point is after-the-fact checkability.
-		_ = s.deps.Journal.Range(func(e *event.Event) error {
-			if e == nil || e.CorrelationID != corr {
-				return nil
-			}
+		_ = s.deps.Journal.RangeRun(corr, func(e *event.Event) bool {
 			if ev.JournalFrom == 0 || e.Seq < ev.JournalFrom {
 				ev.JournalFrom = e.Seq
 			}
 			if e.Seq > ev.JournalTo {
 				ev.JournalTo = e.Seq
 			}
-			return nil
+			return true
 		})
 	}
 	return ev

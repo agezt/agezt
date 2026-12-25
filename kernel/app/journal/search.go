@@ -11,6 +11,7 @@ import (
 
 	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/event"
+	corejournal "github.com/agezt/agezt/kernel/journal"
 )
 
 const (
@@ -104,7 +105,7 @@ func (s *Service) Export(_ context.Context, in opapi.JournalExportRequest) (Expo
 	corr := in.Correlation
 	out := ExportOutput{Events: make([]*event.Event, 0, 256), FirstSeq: -1, LastSeq: -1, Correlation: corr}
 	out.HeadSeq, out.HeadHash = s.head()
-	err := s.journal.Range(func(e *event.Event) error {
+	add := func(e *event.Event) error {
 		if cutoff > 0 && e.TSUnixMS < cutoff || corr != "" && e.CorrelationID != corr {
 			return nil
 		}
@@ -118,7 +119,13 @@ func (s *Service) Export(_ context.Context, in opapi.JournalExportRequest) (Expo
 		out.LastSeq = e.Seq
 		out.Events = append(out.Events, e)
 		return nil
-	})
+	}
+	var err error
+	if corr != "" {
+		err = corejournal.RangeText(s.journal, add, corr)
+	} else {
+		err = corejournal.RangeStamps(s.journal, func(e corejournal.Stamp) bool { return e.TSUnixMS >= cutoff }, add)
+	}
 	if err != nil && !errors.Is(err, errStopWalk) {
 		return ExportOutput{}, err
 	}

@@ -51,9 +51,9 @@ type Host interface {
 	NewCorrelation() string
 	// Publish publishes an event on the daemon's bus.
 	Publish(spec event.Spec) (*event.Event, error)
-	// RangeJournal walks the journal in order. The module uses it to sum
+	// RangeJournal walks some kinds of the journal in order. The module uses it to sum
 	// the spend of a delegation tree.
-	RangeJournal(fn func(*event.Event) error) error
+	RangeJournal(fn func(*event.Event) error, kinds ...event.Kind) error
 	// RegisterSteer publishes a child's live-steering control surface in
 	// the daemon's shared steering registry, so an operator can pause,
 	// step or steer an INDIVIDUAL sub-agent from the cockpit.

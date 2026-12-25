@@ -9,6 +9,7 @@ import (
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/edict"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 	"github.com/agezt/agezt/kernel/platform/policy/admission"
 	"github.com/agezt/agezt/kernel/platform/policy/epistemic"
 )
@@ -42,8 +43,8 @@ func (k *Kernel) epistemicGateFor() *epistemic.Gate {
 	})
 }
 
-// epistemicScan walks the journal's policy decisions and tool results — the
-// history the guard reasons over.
+// epistemicScan walks the journal's newest policy decisions and tool results —
+// as much of the history as the guard reasons over.
 //
 // A kernel without a journal has no memory: the walk finds nothing and the
 // guard treats every tool as novel, which is the SAFE direction (unknown
@@ -52,7 +53,16 @@ func (k *Kernel) epistemicScan(visit func(*event.Event) error) error {
 	if k == nil || k.journal == nil {
 		return nil
 	}
-	return k.journal.Range(visit)
+	events, err := journal.Newest(k.journal, epistemic.HistoryLimit, event.KindPolicyDecision, event.KindToolResult)
+	if err != nil {
+		return err
+	}
+	for _, e := range events {
+		if err := visit(e); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // epistemicLookup finds a tool's definition by name — the host's tool map.

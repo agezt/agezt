@@ -32,19 +32,19 @@ import (
 	"github.com/agezt/agezt/kernel/event"
 )
 
-// EventScanner is the host's answer to "walk the durable events".
+// EventScanner is the host's answer to "walk the durable events of one run".
 //
 // The proof needs the journal RANGE its task's events fall into, and the rule
 // that computes that range — scan by correlation id, not by a fixed tail
 // window — belongs to the proof, not to the host. So the module holds a way to
-// ASK and does the walking itself.
+// ASK for one correlation id and does the measuring itself.
 //
 // The host's journal satisfies this port structurally; nothing here names the
 // host's journal package, so the module never reaches it.
 type EventScanner interface {
-	// Range visits every durable event. The visit function's error stops the
-	// walk and is returned.
-	Range(visit func(*event.Event) error) error
+	// RangeRun visits the durable events of one correlation id, newest first,
+	// until visit returns false.
+	RangeRun(corr string, visit func(*event.Event) bool) error
 }
 
 // ArtifactLister is the host's answer to "which artifacts were recorded".

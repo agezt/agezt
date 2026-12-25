@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/agezt/agezt/kernel/event"
@@ -59,6 +60,85 @@ func RangeKinds(r Ranger, fn func(*event.Event) error, kinds ...event.Kind) erro
 		}
 		return fn(e)
 	})
+}
+
+// Stamp is what can be told of an event without decoding it.
+type Stamp struct {
+	Seq      int64
+	TSUnixMS int64
+	Kind     event.Kind
+}
+
+// lineStamp reads an event's stamp from its line. The numbers stand before every
+// text that somebody else could have written.
+func lineStamp(line []byte) (s Stamp, ok bool) {
+	number := func(field string) int64 {
+		_, rest, found := bytes.Cut(line, []byte(field))
+		end := bytes.IndexByte(rest, ',')
+		if !found || end < 0 {
+			ok = false
+			return 0
+		}
+		n, err := strconv.ParseInt(string(rest[:end]), 10, 64)
+		ok = ok && err == nil
+		return n
+	}
+	s.Kind, ok = lineKind(line)
+	s.Seq, s.TSUnixMS = number(`"seq":`), number(`"ts_unix_ms":`)
+	return s, ok
+}
+
+// RangeStamps shows want the stamp of every event, in the journal's order, and
+// decodes for fn only those it accepts. What just counts accepts none; its fn may
+// be nil.
+func RangeStamps(r Ranger, want func(Stamp) bool, fn func(*event.Event) error) error {
+	each := func(e *event.Event) error {
+		if !want(Stamp{e.Seq, e.TSUnixMS, e.Kind}) {
+			return nil
+		}
+		return fn(e)
+	}
+	j, ok := r.(*Journal)
+	if !ok {
+		return r.Range(each)
+	}
+	asked := false // the line at hand has been shown to want
+	return j.rangeLines(func(line []byte) bool {
+		var s Stamp
+		s, asked = lineStamp(line)
+		return !asked || want(s)
+	}, func(e *event.Event) error {
+		if asked {
+			return fn(e)
+		}
+		return each(e)
+	})
+}
+
+// Newest gives the last n events of some kinds, in the journal's order. A real
+// journal is read from its end only as far as that takes.
+func Newest(r Ranger, n int, kinds ...event.Kind) ([]*event.Event, error) {
+	if n <= 0 {
+		return nil, nil
+	}
+	var out []*event.Event
+	j, ok := r.(*Journal)
+	if !ok {
+		err := RangeKinds(r, func(e *event.Event) error { out = append(out, e); return nil }, kinds...)
+		return out[max(len(out)-n, 0):], err
+	}
+	texts := make([]string, len(kinds))
+	for i, k := range kinds {
+		texts[i] = string(k)
+	}
+	err := j.RangeBackAny(texts, 0, func(e *event.Event) bool {
+		if slices.Contains(kinds, e.Kind) {
+			out = append(out, e)
+		}
+		return len(out) < n
+	})
+	slices.Reverse(out)
+	return out, err
 }
 
 // RangeText reads the events that may hold one of texts as a whole JSON string, in

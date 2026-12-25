@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,10 +48,10 @@ type fakeJournal struct {
 	events []*event.Event
 }
 
-func (f *fakeJournal) Range(visit func(*event.Event) error) error {
-	for _, e := range f.events {
-		if err := visit(e); err != nil {
-			return err
+func (f *fakeJournal) RangeRun(corr string, visit func(*event.Event) bool) error {
+	for _, e := range slices.Backward(f.events) {
+		if e.CorrelationID == corr && !visit(e) {
+			return nil
 		}
 	}
 	return nil

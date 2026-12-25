@@ -5,7 +5,6 @@ package runtime_test
 import (
 	"testing"
 
-	"github.com/agezt/agezt/kernel/contract/journalapi"
 	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/modules/artifacts/artifact"
 	"github.com/agezt/agezt/kernel/runtime"
@@ -106,13 +105,8 @@ func TestTheSystemTaskPortsCarryTheArtifactIndex(t *testing.T) {
 	}
 }
 
-// TestTheSystemTaskScannerProjectsTheJournalsRecords: the scan port hands
-// back the contract's PROJECTION of the durable event — the kind, the
-// correlation, the timestamp and the payload.
-//
-// The envelope's own fields (the hash chain, the sequence) belong to the
-// journal and stay there.
-func TestTheSystemTaskScannerProjectsTheJournalsRecords(t *testing.T) {
+// The scan port hands out the time of every durable event, and nothing else.
+func TestTheSystemTaskScannerSeesEveryEvent(t *testing.T) {
 	k, err := runtime.Open(runtime.Config{BaseDir: t.TempDir(), Provider: mock.New()})
 	if err != nil {
 		t.Fatalf("Open: %v", err)
@@ -130,27 +124,17 @@ func TestTheSystemTaskScannerProjectsTheJournalsRecords(t *testing.T) {
 	}
 
 	ports := k.SystemTaskPorts()
-	var seen int
-	if err := ports.ScanJournal.Scan(func(r journalapi.Record) error {
-		if r.CorrelationID != "corr-scanned" {
-			return nil
-		}
+	var seen int64
+	if err := ports.ScanJournal.ScanTimes(func(ts int64) {
 		seen++
-		if r.Kind != event.KindInfo {
-			t.Errorf("the projected kind = %v, want %v", r.Kind, event.KindInfo)
+		if ts <= 0 {
+			t.Errorf("time = %v, want a stamped one", ts)
 		}
-		if r.TSUnixMS <= 0 {
-			t.Errorf("the projected timestamp = %v, want a stamped one", r.TSUnixMS)
-		}
-		if len(r.Payload) == 0 {
-			t.Error("the projected payload must carry the event's body")
-		}
-		return nil
 	}); err != nil {
-		t.Fatalf("Scan: %v", err)
+		t.Fatalf("ScanTimes: %v", err)
 	}
-	if seen != 1 {
-		t.Errorf("the scan saw the event %d times, want 1", seen)
+	if head, _ := ports.ScanJournal.Head(); seen != head+1 {
+		t.Errorf("the scan saw %d events, the head is %d", seen, head)
 	}
 }
 

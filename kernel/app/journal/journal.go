@@ -11,6 +11,7 @@ import (
 	"github.com/agezt/agezt/kernel/app"
 	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/event"
+	corejournal "github.com/agezt/agezt/kernel/journal"
 	"github.com/agezt/agezt/kernel/platform/schema"
 )
 
@@ -120,7 +121,7 @@ func (s *Service) Tail(_ context.Context, in opapi.JournalTailRequest) (EventsOu
 // the stamped time span, then measures the files on disk.
 func (s *Service) Stats(context.Context, opapi.JournalReadRequest) (StatsOutput, error) {
 	out := StatsOutput{ByKind: map[string]int64{}}
-	if err := s.journal.Range(func(e *event.Event) error {
+	if err := corejournal.RangeStamps(s.journal, func(e corejournal.Stamp) bool {
 		out.Events++
 		out.ByKind[string(e.Kind)]++
 		if e.TSUnixMS > 0 {
@@ -129,8 +130,8 @@ func (s *Service) Stats(context.Context, opapi.JournalReadRequest) (StatsOutput,
 			}
 			out.NewestUnixMS = max(out.NewestUnixMS, e.TSUnixMS)
 		}
-		return nil
-	}); err != nil {
+		return false
+	}, nil); err != nil {
 		return StatsOutput{}, err
 	}
 	out.Segments, out.Bytes = s.disk()

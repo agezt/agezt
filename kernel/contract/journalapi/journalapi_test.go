@@ -45,7 +45,7 @@ func TestTheReadPortCarriesExactlyOneVerb(t *testing.T) {
 	}
 }
 
-// TestTheScanPortCarriesExactlyTwoVerbs: the port is Scan and Head, and
+// TestTheScanPortCarriesExactlyTwoVerbs: the port is ScanTimes and Head, and
 // nothing else.
 //
 // The scan port exists for the maintenance task that reports the journal's
@@ -60,22 +60,22 @@ func TestTheScanPortCarriesExactlyTwoVerbs(t *testing.T) {
 	if typ.NumMethod() != 2 {
 		t.Fatalf("the scan port has %d methods, want 2: %v", typ.NumMethod(), typ)
 	}
-	scan, ok := typ.MethodByName("Scan")
+	scan, ok := typ.MethodByName("ScanTimes")
 	if !ok {
-		t.Fatal("the scan port must have a Scan method")
+		t.Fatal("the scan port must have a ScanTimes method")
 	}
 	if scan.Type.NumIn() != 1 {
-		t.Errorf("Scan must take 1 argument, got %v", scan.Type)
+		t.Errorf("ScanTimes must take 1 argument, got %v", scan.Type)
 	}
-	visit := reflect.TypeOf(func(Record) error { return nil })
+	visit := reflect.TypeOf(func(int64) {})
 	if scan.Type.In(0) != visit {
-		t.Errorf("Scan must take the visit function, got %v", scan.Type.In(0))
+		t.Errorf("ScanTimes must take the visit function, got %v", scan.Type.In(0))
 	}
 	if scan.Type.NumOut() != 1 {
-		t.Errorf("Scan must answer 1 value, got %v", scan.Type)
+		t.Errorf("ScanTimes must answer 1 value, got %v", scan.Type)
 	}
 	if scan.Type.Out(0) != reflect.TypeOf((*error)(nil)).Elem() {
-		t.Errorf("Scan must answer an error, got %v", scan.Type.Out(0))
+		t.Errorf("ScanTimes must answer an error, got %v", scan.Type.Out(0))
 	}
 	head, ok := typ.MethodByName("Head")
 	if !ok {

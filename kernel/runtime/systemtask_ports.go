@@ -6,8 +6,6 @@ import (
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/contract/cadenceapi"
 	"github.com/agezt/agezt/kernel/contract/eventapi"
-	"github.com/agezt/agezt/kernel/contract/journalapi"
-	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/journal"
 )
 
@@ -68,25 +66,13 @@ func (p systemTaskPublisher) Publish(spec eventapi.Spec) error {
 // systemTaskScanner walks the daemon's durable history through the contract's
 // scan port.
 //
-// It is the ADAPTER the durable envelope needs: the journal hands back the
-// durable event (with its hash chain and its sequence), and the contract's
-// port hands back the read PROJECTION — the kind, the correlation, the
-// timestamp and the payload, which is everything a reader folds.
+// It hands out the time alone, which the journal can tell without decoding an
+// event.
 type systemTaskScanner struct{ j *journal.Journal }
 
-// Scan visits every durable event, oldest first.
-func (s systemTaskScanner) Scan(visit func(journalapi.Record) error) error {
-	return s.j.Range(func(e *event.Event) error {
-		if e == nil {
-			return nil
-		}
-		return visit(journalapi.Record{
-			Kind:          e.Kind,
-			CorrelationID: e.CorrelationID,
-			TSUnixMS:      e.TSUnixMS,
-			Payload:       e.Payload,
-		})
-	})
+// ScanTimes visits the time of every durable event, oldest first.
+func (s systemTaskScanner) ScanTimes(visit func(tsUnixMS int64)) error {
+	return journal.RangeStamps(s.j, func(e journal.Stamp) bool { visit(e.TSUnixMS); return false }, nil)
 }
 
 // Head answers the chain's head: the last event's sequence and hash.

@@ -198,9 +198,9 @@ func (g *Gate) matchHistoricalToolOutcomes(toolName, cap, schemaHash, shape, cla
 			ts:   time.UnixMilli(e.TSUnixMS),
 			raw:  append(json.RawMessage(nil), e.Payload...),
 		})
-		if len(events) > historyLimit {
-			copy(events[0:], events[len(events)-historyLimit:])
-			events = events[:historyLimit]
+		if len(events) > HistoryLimit {
+			copy(events[0:], events[len(events)-HistoryLimit:])
+			events = events[:HistoryLimit]
 		}
 		return nil
 	})
