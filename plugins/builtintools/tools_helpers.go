@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/agezt/agezt/internal/brand"
+	"github.com/agezt/agezt/internal/strutil"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/contract/toolregapi"
 	"github.com/agezt/agezt/kernel/platform/netout"
@@ -117,7 +118,7 @@ func buildBrowserRead(d toolregapi.BuildDeps) (toolregapi.Built, error) {
 // the concrete *browser.ActionTool its own Build produced — no string-keyed
 // downcast, and nil when the spec gated itself off.
 func buildBrowserAction(d toolregapi.BuildDeps) (toolregapi.Built, *browser.ActionTool, error) {
-	if d.Get(brand.EnvPrefix+"BROWSER_ACTIONS") != "1" {
+	if !strutil.IsOn(d.Get(brand.EnvPrefix + "BROWSER_ACTIONS")) {
 		return toolregapi.Built{}, nil, nil
 	}
 	driver := strings.TrimSpace(d.Get(brand.EnvPrefix + "BROWSER_ACTION_DRIVER"))
@@ -140,18 +141,18 @@ func buildBrowserAction(d toolregapi.BuildDeps) (toolregapi.Built, *browser.Acti
 	if !actionRestricted {
 		ba.AllowAll = true
 	}
-	if d.AllowAll || d.Get(brand.EnvPrefix+"BROWSER_ACTION_ALLOW_ALL") == "1" {
+	if d.AllowAll || strutil.IsOn(d.Get(brand.EnvPrefix+"BROWSER_ACTION_ALLOW_ALL")) {
 		ba.AllowAll = true
 		actionRestricted = false
 	}
-	if d.AllowAll || d.Get(brand.EnvPrefix+"BROWSER_ACTION_ALLOW_LOOPBACK") == "1" {
+	if d.AllowAll || strutil.IsOn(d.Get(brand.EnvPrefix+"BROWSER_ACTION_ALLOW_LOOPBACK")) {
 		ba.AllowLoopback = true
 	}
-	if d.AllowAll || d.Get(brand.EnvPrefix+"BROWSER_ACTION_ALLOW_PRIVATE") == "1" {
+	if d.AllowAll || strutil.IsOn(d.Get(brand.EnvPrefix+"BROWSER_ACTION_ALLOW_PRIVATE")) {
 		ba.AllowPrivate = true
 		fmt.Fprintln(d.Stderr, "WARNING: AGEZT_BROWSER_ACTION_ALLOW_PRIVATE=1 lets browser.action reach private-network pages.")
 	}
-	if d.Get(brand.EnvPrefix+"BROWSER_ACTION_ALLOW_USER_PROFILE") == "1" {
+	if strutil.IsOn(d.Get(brand.EnvPrefix + "BROWSER_ACTION_ALLOW_USER_PROFILE")) {
 		if dir := strings.TrimSpace(d.Get(brand.EnvPrefix + "BROWSER_ACTION_USER_DATA_DIR")); dir != "" {
 			ba.AllowUserProfile = true
 			ba.UserDataDir = dir
@@ -160,7 +161,7 @@ func buildBrowserAction(d toolregapi.BuildDeps) (toolregapi.Built, *browser.Acti
 			fmt.Fprintln(d.Stderr, "WARNING: AGEZT_BROWSER_ACTION_ALLOW_USER_PROFILE=1 ignored because AGEZT_BROWSER_ACTION_USER_DATA_DIR is empty.")
 		}
 	}
-	if d.Get(brand.EnvPrefix+"BROWSER_ACTION_ALLOW_REMOTE_CDP") == "1" {
+	if strutil.IsOn(d.Get(brand.EnvPrefix + "BROWSER_ACTION_ALLOW_REMOTE_CDP")) {
 		if cdpURL := strings.TrimSpace(d.Get(brand.EnvPrefix + "BROWSER_ACTION_REMOTE_CDP_URL")); cdpURL != "" {
 			ba.AllowRemoteCDP = true
 			ba.RemoteCDPURL = cdpURL

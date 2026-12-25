@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/agezt/agezt/internal/brand"
+	"github.com/agezt/agezt/internal/strutil"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/contract/toolregapi"
 	artifactstool "github.com/agezt/agezt/plugins/tools/artifacts"
@@ -186,7 +187,7 @@ func specCodeExec() toolregapi.Spec {
 			if len(rt) == 0 {
 				return toolregapi.Built{}, nil
 			}
-			netOn := d.Get(brand.EnvPrefix+"SANDBOX_NO_NET") != "1"
+			netOn := !strutil.IsOn(d.Get(brand.EnvPrefix + "SANDBOX_NO_NET"))
 			ce = codeexec.NewWithWarden(d.Warden, filepath.Join(d.BaseDir, "sandbox"), rt, netOn)
 			netTag := "net=on"
 			if !netOn {

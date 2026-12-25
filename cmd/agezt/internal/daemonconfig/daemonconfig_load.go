@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/agezt/agezt/internal/brand"
+	"github.com/agezt/agezt/internal/strutil"
 	"github.com/agezt/agezt/kernel/edict"
 	"github.com/agezt/agezt/plugins/providers/voice"
 )
@@ -133,7 +134,7 @@ func Load(get func(string) string, warn io.Writer) (Config, error) {
 	intRaw := strings.TrimSpace(get(brand.EnvPrefix + "INTENT_REGRET_GATING"))
 	c.Guards.IntentRegretGating = strings.EqualFold(intRaw, "on") || intRaw == "1"
 	c.Guards.PromptInjectionGuard = get(brand.EnvPrefix + "PROMPT_INJECTION_GUARD")
-	c.Misc.ToolforgeAutoPromote = !strings.EqualFold(get(brand.EnvPrefix+"TOOLFORGE_AUTO_PROMOTE"), "off")
+	c.Misc.ToolforgeAutoPromote = !strutil.IsOff(get(brand.EnvPrefix + "TOOLFORGE_AUTO_PROMOTE"))
 	dhbRaw := strings.TrimSpace(get(brand.EnvPrefix + "DISABLE_HEURISTIC_BYPASS"))
 	c.Guards.DisableHeuristicBypass = strings.EqualFold(dhbRaw, "on") || dhbRaw == "1"
 	c.Knowledge.SkillShadowEval = strings.EqualFold(get(brand.EnvPrefix+"SKILL_SHADOWEVAL"), "on")

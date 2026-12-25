@@ -4436,6 +4436,18 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **The browser switches in Config Center work.** The console saves a switch as "on", and
+  the six for browser actions counted only as "1", so switching them on did nothing.
+  **If you once switched them on in the console, they take effect with this version.**
+  "Allow everything" and the AWS sign-in through a program still work only as `=1` in the
+  environment, and now say so. `AGEZT_SANDBOX_NO_NET` and "Tools that agents write"
+  also understand the other words for on and off.
+
+- **Health and settings are explained in plain words.** The texts of the Health page and
+  `agt doctor`, and the names and help of most settings, no longer need knowledge of the
+  code. Scripts that search the text of `agt doctor` may need a change; the names of the
+  checks and the settings are the same.
+
 - **First setup shows what it opens.** Setup covered every window and message it opened:
   "Sign in with ChatGPT" asked its question behind the page, so nothing seemed to happen,
   and errors could not be seen. While it waits for the sign-in there is also a link to the
