@@ -61,7 +61,7 @@ func TestRegistryNetguardWiring_CoversEveryNetguardSpec(t *testing.T) {
 		t.Fatalf("write fake driver: %v", err)
 	}
 	env := map[string]string{
-		brand.EnvPrefix + "BROWSER_ACTIONS":       "1",
+		brand.EnvPrefix + "BROWSER_ACTIONS":       "on", // as the console writes it
 		brand.EnvPrefix + "BROWSER_ACTION_DRIVER": driver,
 	}
 
@@ -75,6 +75,9 @@ func TestRegistryNetguardWiring_CoversEveryNetguardSpec(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("BuildAll: %v; stderr=%s", err, stderr.String())
+	}
+	if _, ok := set.Tools()["browser.action"]; !ok {
+		t.Fatal("browser.action is switched on and was not built")
 	}
 
 	var mu sync.Mutex

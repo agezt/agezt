@@ -15,7 +15,7 @@ func TestCheckMeshHopLimit_ValidOverride(t *testing.T) {
 	if c.Status != StatusOK {
 		t.Fatalf("valid override should be OK, got %s: %s", c.Status, c.Detail)
 	}
-	if !strings.Contains(c.Detail, "= 4") {
+	if !strings.Contains(c.Detail, "4 times") {
 		t.Errorf("detail should report the effective limit: %q", c.Detail)
 	}
 }
@@ -29,7 +29,7 @@ func TestCheckMeshHopLimit_InvalidWarns(t *testing.T) {
 		if c.Status != StatusWarn {
 			t.Errorf("%q should WARN, got %s", bad, c.Status)
 		}
-		if !strings.Contains(c.Detail, "invalid") || c.Hint == "" {
+		if !strings.Contains(c.Detail, "cannot be used") || c.Hint == "" {
 			t.Errorf("%q: detail=%q hint=%q", bad, c.Detail, c.Hint)
 		}
 	}
@@ -46,11 +46,11 @@ func TestMeshChecks(t *testing.T) {
 		want  []Status
 		words string // in the last check
 	}{
-		{"alone", map[string]any{"nodes": []any{local}}, []Status{StatusOK}, "single-node"},
-		{"all up", map[string]any{"nodes": []any{local, node("a", "token", true), node("b", "token", true)}}, []Status{StatusOK, StatusOK}, "all 2 peer(s)"},
-		{"one down", map[string]any{"nodes": []any{local, node("a", "token", true), node("b", "token", false)}}, []Status{StatusWarn, StatusOK}, "all 2 peer(s)"},
-		{"one open", map[string]any{"nodes": []any{local, node("a", "token", true), node("b", "none", true)}}, []Status{StatusOK, StatusWarn}, "1/2 peer(s) have no token — unauthenticated delegation: b"},
-		{"bad list", map[string]any{"nodes": []any{local}, "error": "expected name=url"}, []Status{StatusWarn}, "malformed: expected name=url"},
+		{"alone", map[string]any{"nodes": []any{local}}, []Status{StatusOK}, "the only computer"},
+		{"all up", map[string]any{"nodes": []any{local, node("a", "token", true), node("b", "token", true)}}, []Status{StatusOK, StatusOK}, "all of them have a token"},
+		{"one down", map[string]any{"nodes": []any{local, node("a", "token", true), node("b", "token", false)}}, []Status{StatusWarn, StatusOK}, "all of them have a token"},
+		{"one open", map[string]any{"nodes": []any{local, node("a", "token", true), node("b", "none", true)}}, []Status{StatusOK, StatusWarn}, "1 of 2 have no token, so they are asked without one: b"},
+		{"bad list", map[string]any{"nodes": []any{local}, "error": "expected name=url"}, []Status{StatusWarn}, "cannot be read: expected name=url"},
 	} {
 		got := meshChecks(tc.res)
 		if len(got) != len(tc.want) {

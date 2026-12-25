@@ -51,8 +51,8 @@ func TestHealthReadsTheRealAnswers(t *testing.T) {
 	publish(event.KindMeshLoopRefused, map[string]any{})
 	got := check()
 	for name, word := range map[string]string{
-		"provider routing": "1/0 routed", "approvals (HITL)": "1/1", "webhooks": "1/1", "netguard": "1 egress",
-		"ratelimit": "cap 5/min, peak 9", "mesh-loops": "1 mesh",
+		"provider routing": "a backup had to answer 1", "approvals (HITL)": "nobody answered 1 of 1", "webhooks": "1 of 1",
+		"netguard": "1 connection blocked", "ratelimit": "5 a minute are allowed, 9 came", "mesh-loops": "stopped 1 time",
 	} {
 		if row := got[name]; row["status"] != "WARN" || !strings.Contains(row["detail"].(string), word) {
 			t.Errorf("%s = %v, want a warning with %q", name, row, word)
