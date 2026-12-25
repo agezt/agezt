@@ -95,6 +95,7 @@ import {
   channelGridOrder,
   channelInstanceKey,
   channelMediaViews,
+  channelProblems,
   channelNewAccount,
   channelRemoveConfirm,
   channelRemovePayload,
@@ -321,8 +322,9 @@ function ChannelCard({
   onEdit: (account: ChannelAccount) => void;
 }) {
   const accts = channelAccounts(row);
-  const status = channelStatus(row.live, row.configured);
+  const status = channelStatus(row.live, row.configured, row.probe?.roundtrip_status);
   const roundtrip = channelRoundtrip(row.probe, row.configured);
+  const problems = channelProblems(accts);
   const media = channelMediaViews(row.media);
   return (
     <section
@@ -353,6 +355,11 @@ function ChannelCard({
           {row.description && (
             <p className="mt-0.5 line-clamp-2 text-[11px] text-ink-muted">{row.description}</p>
           )}
+          {problems.map((problem) => (
+            <p key={problem} role="alert" className="mt-0.5 break-words text-xs text-status-warn">
+              {problem}
+            </p>
+          ))}
           <div className="mt-row-gap flex flex-wrap items-center gap-row-gap text-xs text-ink-muted">
             {row.transport && <Badge tone="neutral">{row.transport}</Badge>}
             <span className="inline-flex items-center gap-1">
@@ -461,7 +468,7 @@ function AccountManager({
     <div className="flex flex-col gap-row-gap border-t border-line-subtle pt-row-gap">
       {accounts.map((a) => {
         const key = channelInstanceKey(row.kind, a.label);
-        const status = channelStatus(a.live, a.configured);
+        const status = channelStatus(a.live, a.configured, a.probe?.roundtrip_status);
         const roundtrip = channelRoundtrip(a.probe, a.configured);
         return (
           <div

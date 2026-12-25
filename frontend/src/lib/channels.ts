@@ -163,7 +163,15 @@ export interface ChannelStatusView {
 
 // channelStatus is the one status badge every shell draws for a row or an
 // account: live wins, then configured-but-not-live (restart), then needs setup.
-export function channelStatus(live?: boolean, configured?: boolean): ChannelStatusView {
+// Before all of them comes a channel that cannot reach its service, or gave up: its
+// process runs, but nothing arrives.
+export function channelStatus(
+  live?: boolean,
+  configured?: boolean,
+  roundtrip?: string,
+): ChannelStatusView {
+  if (roundtrip === "not_connected") return { label: "not connected", tone: "warn", live: false };
+  if (roundtrip === "stopped") return { label: "stopped", tone: "warn", live: false };
   if (live) return { label: "live", tone: "good", live: true };
   if (configured) return { label: "configured · restart", tone: "warn", live: false };
   return { label: "needs setup", tone: "warn", live: false };
@@ -185,11 +193,22 @@ export function channelRoundtrip(
   const status = probe?.roundtrip_status;
   if (!status) return null;
   if (status === "ready") return { label: "roundtrip ready", title: "ready", tone: "good" };
+  // The status badge says these already, and channelProblems why.
+  if (status === "not_connected" || status === "stopped") return null;
   if (status === "restart_required") {
     return { label: "restart first", title: "restart required", tone: "warn" };
   }
   if (!configured) return null;
   return { label: "setup first", title: "setup required", tone: "warn" };
+}
+
+// channelProblems says why accounts receive nothing, naming them where there are more.
+export function channelProblems(accounts: ChannelAccount[]): string[] {
+  return accounts
+    .filter((a) => a.probe?.problem)
+    .map((a) =>
+      accounts.length > 1 ? `${a.label || "default"}: ${a.probe?.problem}` : `${a.probe?.problem}`,
+    );
 }
 
 // channelGridOrder sorts the grid: live first, then configured, then the

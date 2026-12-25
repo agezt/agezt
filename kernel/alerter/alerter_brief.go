@@ -40,6 +40,9 @@ func dedupeKey(a Alert, ev *event.Event, p map[string]any) string {
 	if ev.CorrelationID != "" {
 		return key
 	}
+	if a.Kind == event.KindChannelError { // one channel's trouble does not hide another's
+		return key + str(p, "channel")
+	}
 	if strings.EqualFold(strings.TrimSpace(ev.Subject), "doctor.auto_repair") {
 		parts := []string{ev.Subject, str(p, "agent"), str(p, "phase"), str(p, "fingerprint")}
 		out := make([]string, 0, len(parts))

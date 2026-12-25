@@ -313,9 +313,8 @@ const (
 	// interrupted. channel.outbound records the sending; this one names the
 	// person it was for, so that their next message is read with it in mind.
 	KindChannelAnswered Kind = "channel.answered"
-	// KindChannelError records a recovered panic in inbound-message handling, so a
-	// malformed message that trips a handler bug stays diagnosable (`agt journal`)
-	// rather than vanishing into a silent recover.
+	// KindChannelError records a recovered panic in inbound-message handling, a
+	// channel that stopped, or one that has not reached its service for a while.
 	KindChannelError Kind = "channel.error"
 
 	// Memory-lite (SPEC-05 §2; ROADMAP §2.3). The store is content-

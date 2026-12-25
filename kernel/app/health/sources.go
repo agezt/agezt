@@ -36,12 +36,23 @@ func (s *Service) sources(call Caller) []source {
 			}
 			return []Check{checkProvider(s.ports.HasProvider()), checkModelReadiness(status, s.ports.ModelWarnings)}, nil
 		}},
-		{[]string{"halt state", "tools", "channels", "network exposure", "aws creds"}, func(ctx context.Context) ([]Check, error) {
+		{[]string{"halt state", "tools", "network exposure", "aws creds"}, func(ctx context.Context) ([]Check, error) {
 			status, err := call(ctx, opapi.Status, nil)
 			if err != nil {
 				return nil, err
 			}
-			return []Check{checkHalt(status), checkTools(status), checkChannels(status), checkExposure(status), checkCredentials(status)}, nil
+			return []Check{checkHalt(status), checkTools(status), checkExposure(status), checkCredentials(status)}, nil
+		}},
+		{[]string{"channels"}, func(ctx context.Context) ([]Check, error) {
+			status, err := call(ctx, opapi.Status, nil)
+			if err != nil {
+				return nil, err
+			}
+			list, err := call(ctx, opapi.ChannelList, nil)
+			if err != nil {
+				return nil, err
+			}
+			return []Check{checkChannels(status, list)}, nil
 		}},
 		one(opapi.WardenStats, recent, sandboxCheck, "sandbox (warden)"),
 		{[]string{"runs", "netguard"}, s.events},

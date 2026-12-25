@@ -127,3 +127,25 @@ func TestRunChannel_ShutdownAndCleanReturnStayLive(t *testing.T) {
 		t.Errorf("unexpected warning: %q", stderr.String())
 	}
 }
+
+// A channel that is refused goes on trying and stays live, but what keeps it out is
+// on record.
+func TestRunChannel_RefusedIsShown(t *testing.T) {
+	b := channelTestBus(t)
+	const key = "zzrefused#a"
+	liveFor(t, key)
+	var stderr bytes.Buffer
+	var during channel.Trouble
+	runChannel(context.Background(), b, &stderr, key, startFunc{name: "zzrefused", start: func(ctx context.Context) error {
+		channel.ReportAttempt(ctx, errors.New("login refused"))
+		during, _ = channel.TroubleOf(key)
+		channel.ReportAttempt(ctx, nil)
+		return nil
+	}})
+	if during.Reason != "login refused" || during.Stopped {
+		t.Errorf("trouble = %+v", during)
+	}
+	if _, still := channel.TroubleOf(key); still || !channel.IsLiveInstance(key) {
+		t.Error("not well again after it got in")
+	}
+}

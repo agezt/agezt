@@ -16,6 +16,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
 	"strings"
@@ -27,6 +28,9 @@ import (
 	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/ulid"
 )
+
+// welcomeTime is how long a server may take to let the bot in.
+const welcomeTime = time.Minute
 
 // Config configures the IRC channel.
 type Config struct {
@@ -46,6 +50,9 @@ type Channel struct {
 	cfg  Config
 	mu   sync.Mutex // guards conn for concurrent writes
 	conn net.Conn
+	// refusal is why the server did not let this session in; only the read loop uses it.
+	refusal  string
+	welcomed bool
 	// work runs messages apart from the request or loop that received them.
 	work channel.Dispatcher
 }
@@ -75,6 +82,7 @@ func (c *Channel) Start(ctx context.Context) error {
 			return nil
 		}
 		if err := c.session(ctx); err != nil && ctx.Err() == nil {
+			channel.ReportAttempt(ctx, err)
 			// Transient: wait (bounded) then reconnect.
 			t := time.NewTimer(backoff)
 			select {
@@ -132,14 +140,32 @@ func (c *Channel) session(ctx context.Context) error {
 	c.writeLine("NICK " + c.cfg.Nick)
 	c.writeLine(fmt.Sprintf("USER %s 0 * :%s", c.cfg.Nick, c.cfg.Nick))
 
+	c.refusal, c.welcomed = "", false
+	_ = conn.SetReadDeadline(time.Now().Add(welcomeTime))
 	r := bufio.NewReaderSize(conn, 4096)
 	for {
 		line, rerr := r.ReadString('\n')
 		if rerr != nil {
+			if c.refusal != "" { // says more than "EOF"
+				return errors.New(c.refusal)
+			}
 			return rerr
 		}
 		channel.Guard(c.cfg.Bus, c.Name(), func() { c.handleLine(ctx, strings.TrimRight(line, "\r\n")) })
 	}
+}
+
+// refused notes the first reason the server gives before it lets the bot in. It is
+// reported at once: after a nick that is taken, the connection stays open.
+func (c *Channel) refused(ctx context.Context, text string) {
+	if c.welcomed || c.refusal != "" {
+		return
+	}
+	if c.cfg.Password != "" {
+		text = strings.ReplaceAll(text, c.cfg.Password, "<redacted>")
+	}
+	c.refusal = "the server refused: " + strings.TrimSpace(text)
+	channel.ReportAttempt(ctx, errors.New(c.refusal))
 }
 
 // handleLine processes one raw IRC line: PING keepalive, welcome→JOIN, PRIVMSG→agent.
@@ -153,7 +179,20 @@ func (c *Channel) handleLine(ctx context.Context, line string) {
 	}
 	prefix, cmd, params := parseLine(line)
 	switch cmd {
+	case "432", "433", "464", "465", "ERROR": // nick not valid, or taken; wrong password; banned; closing
+		c.refused(ctx, params)
+	case "NOTICE":
+		if strings.Contains(strings.ToLower(params), "authentication") { // all that Twitch says to a wrong token
+			c.refused(ctx, params)
+		}
 	case "001": // RPL_WELCOME — registered; safe to join.
+		c.refusal, c.welcomed = "", true
+		c.mu.Lock()
+		if c.conn != nil {
+			_ = c.conn.SetReadDeadline(time.Time{})
+		}
+		c.mu.Unlock()
+		channel.ReportAttempt(ctx, nil)
 		for _, ch := range c.cfg.Channels {
 			c.writeLine("JOIN " + ch)
 		}

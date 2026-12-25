@@ -14,6 +14,7 @@ type InventoryReader interface {
 	Manifests() []channel.Manifest
 	IsLive(string) bool
 	IsLiveInstance(string) bool
+	TroubleOf(string) (channel.Trouble, bool)
 }
 type InventoryValues interface {
 	Sections() []settings.Section
@@ -88,8 +89,13 @@ func (s *Inventory) List(_ context.Context, _ opapi.ChannelListRequest) (ListOut
 		accounts := make([]ChannelAccount, 0, 2)
 		for _, label := range append([]string{""}, settings.AccountLabels(allKeys, baseEnvs)...) {
 			configured := configuredFor(m.RequiredEnv, label)
-			live := s.reader.IsLiveInstance(channel.InstanceKey(m.Kind, label))
-			accounts = append(accounts, ChannelAccount{Label: label, Configured: configured, Live: live, Probe: channelAccountProbe(m, configured, live), Fields: fieldsFor(sectionFields, label)})
+			key := channel.InstanceKey(m.Kind, label)
+			live := s.reader.IsLiveInstance(key)
+			probe := channelAccountProbe(m, configured, live)
+			if tr, ok := s.reader.TroubleOf(key); ok {
+				probe = troubled(probe, tr)
+			}
+			accounts = append(accounts, ChannelAccount{Label: label, Configured: configured, Live: live, Probe: probe, Fields: fieldsFor(sectionFields, label)})
 		}
 		probe := channelProbe(m, accounts)
 		addChannelProbeTotals(&probeMatrix, probe)

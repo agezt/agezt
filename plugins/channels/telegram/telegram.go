@@ -158,8 +158,9 @@ type tgChat struct {
 }
 
 type getUpdatesResp struct {
-	OK     bool       `json:"ok"`
-	Result []tgUpdate `json:"result"`
+	OK          bool       `json:"ok"`
+	Description string     `json:"description"`
+	Result      []tgUpdate `json:"result"`
 }
 
 // Start implements channel.Channel: long-poll getUpdates until ctx is
@@ -173,6 +174,7 @@ func (c *Channel) Start(ctx context.Context) error {
 			return nil
 		}
 		updates, err := c.getUpdates(ctx)
+		channel.ReportAttempt(ctx, err)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil

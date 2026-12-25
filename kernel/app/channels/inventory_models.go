@@ -51,6 +51,9 @@ type AccountProbe struct {
 	RoundtripReady  bool   `json:"roundtrip_ready"`
 	Mode            string `json:"mode"`
 	Note            string `json:"note"`
+	// Problem is why the account receives nothing now, and since when.
+	Problem   string `json:"problem,omitempty"`
+	ProblemMS int64  `json:"problem_since_ms,omitempty"`
 }
 type ChannelProbe struct {
 	Accounts           int    `json:"accounts"`
@@ -67,6 +70,8 @@ type ProbeMatrix struct {
 	RoundtripReady int `json:"roundtrip_ready"`
 	RestartNeeded  int `json:"restart_needed"`
 	NeedsSetup     int `json:"needs_setup"`
+	// NotWorking counts the channels none of whose accounts work.
+	NotWorking int `json:"not_working,omitempty"`
 }
 type MediaMatrix struct {
 	ImageIn  int `json:"image_in"`

@@ -9,7 +9,7 @@ import "testing"
 // milliseconds of boot, before SetLiveInstances runs).
 func TestMarkInstanceDead(t *testing.T) {
 	// Package-global state: use kinds no other test touches.
-	MarkInstanceDead("zzdead#early") // dies before the live set is recorded
+	MarkInstanceDead("zzdead#early", "port taken") // dies before the live set is recorded
 	SetLive([]string{"zzdead", "zzalive"})
 	SetLiveInstances([]string{"zzdead", "zzdead#early", "zzalive"})
 	t.Cleanup(func() {
@@ -19,6 +19,8 @@ func TestMarkInstanceDead(t *testing.T) {
 		// test's kinds so a -count=N rerun starts from scratch.
 		mu.Lock()
 		delete(deadInstances, "zzdead")
+		delete(links, "zzdead")
+		delete(links, "zzdead#early")
 		delete(deadInstances, "zzdead#early")
 		mu.Unlock()
 	})
@@ -30,9 +32,12 @@ func TestMarkInstanceDead(t *testing.T) {
 		t.Error("the kind's surviving default instance must still be live")
 	}
 
-	MarkInstanceDead("zzdead")
+	MarkInstanceDead("zzdead", "token refused")
 	if IsLiveInstance("zzdead") {
 		t.Error("a dead default instance is still reported live")
+	}
+	if tr, ok := TroubleOf("zzdead"); !ok || !tr.Stopped || tr.Reason != "token refused" {
+		t.Errorf("TroubleOf = %+v, %v; want why it stopped", tr, ok)
 	}
 	if IsLive("zzdead") {
 		t.Error("a kind whose every instance died is still reported live")

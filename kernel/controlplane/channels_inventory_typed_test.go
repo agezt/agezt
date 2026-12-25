@@ -38,8 +38,11 @@ func (r ownedMediaInventoryReader) Prepare() appchannels.InventoryValues { retur
 func (ownedMediaInventoryReader) Manifests() []channel.Manifest {
 	return []channel.Manifest{{Kind: "owned", Media: channel.MediaCaps{ImageIn: true, VoiceIn: true, ImageOut: true, VoiceOut: true}}}
 }
-func (ownedMediaInventoryReader) IsLive(string) bool                { return false }
-func (ownedMediaInventoryReader) IsLiveInstance(string) bool        { return false }
+func (ownedMediaInventoryReader) IsLive(string) bool         { return false }
+func (ownedMediaInventoryReader) IsLiveInstance(string) bool { return false }
+func (ownedMediaInventoryReader) TroubleOf(string) (channel.Trouble, bool) {
+	return channel.Trouble{}, false
+}
 func (ownedMediaInventoryReader) Sections() []settings.Section      { return nil }
 func (ownedMediaInventoryReader) EnvValue(string) string            { return "" }
 func (ownedMediaInventoryReader) SecretSet(string) bool             { return false }
@@ -93,6 +96,9 @@ func (r *ownedInventoryGateReader) Prepare() appchannels.InventoryValues {
 func (*ownedInventoryGateReader) Manifests() []channel.Manifest { return nil }
 func (*ownedInventoryGateReader) IsLive(string) bool            { return false }
 func (*ownedInventoryGateReader) IsLiveInstance(string) bool    { return false }
+func (*ownedInventoryGateReader) TroubleOf(string) (channel.Trouble, bool) {
+	return channel.Trouble{}, false
+}
 
 func TestChannelInventoryNativeCanceledAdmissionBeforeSelectedReader(t *testing.T) {
 	p := mock.New()
