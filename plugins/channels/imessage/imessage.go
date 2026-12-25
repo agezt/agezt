@@ -246,7 +246,9 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if reply == "" && len(rep.Attachments) == 0 {
 		return
 	}
-	_ = c.Send(ctx, channel.Outbound{ChannelID: target, Text: reply, Attachments: rep.Attachments, Priority: channel.PriorityNotify})
+	channel.Deliver(ctx, corr, func() error {
+		return c.Send(ctx, channel.Outbound{ChannelID: target, Text: reply, Attachments: rep.Attachments, Priority: channel.PriorityNotify})
+	})
 }
 
 // Send posts out.Text to out.ChannelID (a chat guid, phone number, or email) via

@@ -285,5 +285,7 @@ func (c *Channel) handleInbound(ctx context.Context, roomID string, ev roomEvent
 	if reply == "" && len(rep.Attachments) == 0 {
 		return
 	}
-	_ = c.send(ctx, channel.Outbound{ChannelID: roomID, Text: reply, Attachments: rep.Attachments, Priority: channel.PriorityNotify}, corr)
+	channel.Deliver(ctx, corr, func() error {
+		return c.send(ctx, channel.Outbound{ChannelID: roomID, Text: reply, Attachments: rep.Attachments, Priority: channel.PriorityNotify}, corr)
+	})
 }

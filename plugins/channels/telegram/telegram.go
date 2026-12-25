@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -218,6 +219,10 @@ func dispatchable(m *tgMessage) bool {
 func (c *Channel) scrubToken(err error) error {
 	if err == nil || c.token == "" {
 		return err
+	}
+	var failed *url.Error
+	if errors.As(err, &failed) && !strings.Contains(failed.Err.Error(), c.token) { // keep what went wrong
+		return &url.Error{Op: failed.Op, URL: strings.ReplaceAll(failed.URL, c.token, "<redacted>"), Err: failed.Err}
 	}
 	if msg := err.Error(); strings.Contains(msg, c.token) {
 		return errors.New(strings.ReplaceAll(msg, c.token, "<redacted>"))

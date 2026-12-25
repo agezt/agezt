@@ -120,20 +120,21 @@ func startInstances(ctx context.Context, b *bus.Bus, stdout, stderr io.Writer, k
 func runChannel(ctx context.Context, b *bus.Bus, stderr io.Writer, key string, ch channel.Channel) {
 	var err error
 	panicked := true
-	journal := func(reason string, stopped bool) {
+	journal := func(reason, corr string, stopped bool) {
 		if b != nil {
 			_, _ = b.Publish(event.Spec{
-				Subject: "channel." + key + ".error",
-				Kind:    event.KindChannelError,
-				Actor:   "channel-" + key,
-				Payload: map[string]any{"channel": key, "error": reason, "stopped": stopped},
+				Subject:       "channel." + key + ".error",
+				Kind:          event.KindChannelError,
+				Actor:         "channel-" + key,
+				CorrelationID: corr,
+				Payload:       map[string]any{"channel": key, "error": reason, "stopped": stopped},
 			})
 		}
 	}
 	// One that cannot reach its service goes on trying, and says so.
-	watched := channel.WatchAttempts(ctx, key, func(reason string) {
-		journal("not connected: "+reason, false)
-		fmt.Fprintf(stderr, "WARNING: channel %s is not connected: %s\n", key, reason)
+	watched := channel.Watch(ctx, key, func(problem, corr string) {
+		journal(problem, corr, false)
+		fmt.Fprintf(stderr, "WARNING: channel %s: %s\n", key, problem)
 	})
 	channel.Guard(b, key, func() {
 		err = ch.Start(watched)
@@ -148,7 +149,7 @@ func runChannel(ctx context.Context, b *bus.Bus, stderr io.Writer, key string, c
 	}
 	channel.MarkInstanceDead(key, reason)
 	if !panicked { // Guard already journaled the panic
-		journal(reason, true)
+		journal(reason, "", true)
 	}
 	fmt.Fprintf(stderr, "WARNING: channel %s stopped: %s\n", key, reason)
 }

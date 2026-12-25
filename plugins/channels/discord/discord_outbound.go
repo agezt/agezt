@@ -130,7 +130,7 @@ func (c *Channel) runAndFollowUp(ctx context.Context, in discordInteraction, msg
 	if c.now().Sub(started) > followUpWindow {
 		token = "" // expired: write to the channel as the bot
 	}
-	_ = c.followUp(ctx, token, in.ChannelID, reply, rep.Attachments, corr)
+	channel.Deliver(ctx, corr, func() error { return c.followUp(ctx, token, in.ChannelID, reply, rep.Attachments, corr) })
 }
 
 // verify checks Discord's Ed25519 request signature over (timestamp || body),

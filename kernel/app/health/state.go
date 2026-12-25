@@ -147,8 +147,8 @@ func checkCredentials(status map[string]any) Check {
 func checkChannels(status, list map[string]any) Check {
 	const name = "channels"
 	if down := notWorking(list); len(down) > 0 {
-		return Warn(name, fmt.Sprintf("%d channel account(s) receive nothing: %s", len(down), strings.Join(down, "; ")),
-			"check the account's settings on the console's Channels page and restart the daemon after a change; `"+brand.CLI+" channel list` shows the state now")
+		return Warn(name, fmt.Sprintf("%d channel account(s) do not work: %s", len(down), strings.Join(down, "; ")),
+			"if the password or an address is wrong, correct it on the console's Channels page and restart the daemon; `"+brand.CLI+" channel list` shows the state now")
 	}
 	chans, _ := status["channels"].([]any)
 	if len(chans) == 0 {
@@ -179,7 +179,8 @@ func checkChannels(status, list map[string]any) Check {
 	return Pass(name, fmt.Sprintf("%d configured, %d can receive commands", len(chans), inbound))
 }
 
-// notWorking names the accounts that cannot reach their service, or stopped, and why.
+// notWorking names the accounts that cannot reach their service, stopped or lost an
+// answer, and why.
 func notWorking(list map[string]any) []string {
 	var out []string
 	rows, _ := list["channels"].([]any)

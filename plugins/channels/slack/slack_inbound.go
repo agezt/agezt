@@ -171,7 +171,9 @@ func (c *Channel) process(ctx context.Context, ev slackEvent) {
 	if reply == "" && len(rep.Attachments) == 0 {
 		return
 	}
-	_ = c.send(ctx, channel.Outbound{ChannelID: ev.Channel, ThreadID: ev.ThreadTS, Text: reply, Attachments: rep.Attachments, Priority: channel.PriorityNotify}, corr)
+	channel.Deliver(ctx, corr, func() error {
+		return c.send(ctx, channel.Outbound{ChannelID: ev.Channel, ThreadID: ev.ThreadTS, Text: reply, Attachments: rep.Attachments, Priority: channel.PriorityNotify}, corr)
+	})
 }
 
 // verify checks Slack's request signature: v0=HMAC-SHA256(secret, "v0:ts:body"),

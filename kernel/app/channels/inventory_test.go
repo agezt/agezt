@@ -66,8 +66,13 @@ func TestTroubledAccount(t *testing.T) {
 	bad := ChannelAccount{Configured: true, Live: true, Probe: p}
 	good := ChannelAccount{Configured: true, Live: true, Probe: channelAccountProbe(m, true, true)}
 	stopped := ChannelAccount{Configured: true, Probe: troubled(AccountProbe{}, channel.Trouble{Reason: "port taken", Stopped: true})}
+	lost := ChannelAccount{Configured: true, Live: true, Probe: troubled(AccountProbe{}, channel.Trouble{Reason: "refused", Unsent: true})}
+	if lost.Probe.Problem != "the last answer was not delivered: refused" {
+		t.Errorf("probe %+v", lost.Probe)
+	}
 	for want, accounts := range map[string][]ChannelAccount{
-		"ready": {bad, good, stopped}, "not_connected": {stopped, bad}, "stopped": {stopped},
+		"not_delivered": {lost},
+		"ready":         {bad, good, stopped}, "not_connected": {stopped, bad}, "stopped": {stopped},
 	} {
 		probe := channelProbe(m, accounts)
 		if probe.RoundtripStatus != want || probe.RoundtripReady != (want == "ready") {

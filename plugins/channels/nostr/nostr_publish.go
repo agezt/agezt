@@ -63,7 +63,7 @@ func (c *Channel) signAndBroadcast(ev nostrEvent, journalText, corr string) erro
 		return err
 	}
 	if c.broadcast(frame) == 0 {
-		return fmt.Errorf("nostr: no connected relay to publish to")
+		return fmt.Errorf("nostr: no relay to publish to: %w", channel.ErrNotConnected)
 	}
 	chat := c.pubHex // a note of our own
 	for _, t := range ev.Tags {

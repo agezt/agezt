@@ -245,7 +245,9 @@ func (c *Channel) handlePrivmsg(ctx context.Context, prefix string, params strin
 	if reply == "" {
 		return
 	}
-	_ = c.Send(ctx, channel.Outbound{ChannelID: replyTo, Text: reply, Priority: channel.PriorityNotify})
+	channel.Deliver(ctx, corr, func() error {
+		return c.Send(ctx, channel.Outbound{ChannelID: replyTo, Text: reply, Priority: channel.PriorityNotify})
+	})
 }
 
 // Send posts out.Text to out.ChannelID (a #channel or a nick) as PRIVMSG lines.
@@ -262,7 +264,7 @@ func (c *Channel) Send(ctx context.Context, out channel.Outbound) error {
 	connected := c.conn != nil
 	c.mu.Unlock()
 	if !connected {
-		return fmt.Errorf("irc: not connected")
+		return fmt.Errorf("irc: %w", channel.ErrNotConnected)
 	}
 	for _, line := range splitLines(text) {
 		c.writeLine("PRIVMSG " + target + " :" + line)

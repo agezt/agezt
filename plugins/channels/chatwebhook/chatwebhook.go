@@ -241,7 +241,9 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if reply == "" {
 		return
 	}
-	_ = c.Send(ctx, channel.Outbound{ChannelID: m.target, Text: reply, Priority: channel.PriorityNotify})
+	channel.Deliver(ctx, corr, func() error {
+		return c.Send(ctx, channel.Outbound{ChannelID: m.target, Text: reply, Priority: channel.PriorityNotify})
+	})
 }
 
 // Send posts out.Text to the incoming webhook. For Mattermost, out.ChannelID (a

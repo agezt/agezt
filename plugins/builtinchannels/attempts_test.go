@@ -31,16 +31,21 @@ import (
 const secret = "s3cret-word"
 
 // web is a server that refuses, and repeats the secret, until it is open.
-func web(t *testing.T, open *atomic.Bool, answer func(w http.ResponseWriter, r *http.Request)) string {
+func web(t *testing.T, open *atomic.Bool, answer http.HandlerFunc) string {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return webWith(t, func(w http.ResponseWriter, r *http.Request) {
 		if !open.Load() {
 			w.WriteHeader(http.StatusUnauthorized)
 			fmt.Fprintf(w, `{"ok":false,"description":"Unauthorized %s"}`, secret)
 			return
 		}
 		answer(w, r)
-	}))
+	})
+}
+
+func webWith(t *testing.T, answer http.HandlerFunc) string {
+	t.Helper()
+	srv := httptest.NewServer(answer)
 	t.Cleanup(srv.Close)
 	return srv.URL
 }
@@ -167,7 +172,7 @@ func TestChannelsReportTheirAttempts(t *testing.T) {
 			key := fmt.Sprintf("zzattempt#%s-%d", name, time.Now().UnixNano()) // what is noted stays
 			open := &atomic.Bool{}
 			c := tc.start(open)
-			ctx, cancel := context.WithCancel(channel.WatchAttempts(context.Background(), key, func(string) {}))
+			ctx, cancel := context.WithCancel(channel.Watch(context.Background(), key, func(string, string) {}))
 			ended := make(chan struct{})
 			go func() { defer close(ended); _ = c.Start(ctx) }()
 			defer func() { cancel(); <-ended }()
@@ -245,7 +250,7 @@ func TestOldMessagesStayOldAfterABadStart(t *testing.T) {
 				return channel.Reply{}, nil
 			})
 			key := fmt.Sprintf("zzbacklog#%s-%d", name, time.Now().UnixNano())
-			ctx, cancel := context.WithCancel(channel.WatchAttempts(context.Background(), key, func(string) {}))
+			ctx, cancel := context.WithCancel(channel.Watch(context.Background(), key, func(string, string) {}))
 			ended := make(chan struct{})
 			go func() { defer close(ended); _ = c.Start(ctx) }()
 			defer func() { cancel(); <-ended }()

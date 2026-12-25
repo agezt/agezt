@@ -51,7 +51,7 @@ type AccountProbe struct {
 	RoundtripReady  bool   `json:"roundtrip_ready"`
 	Mode            string `json:"mode"`
 	Note            string `json:"note"`
-	// Problem is why the account receives nothing now, and since when.
+	// Problem is why the account does not work now, and since when.
 	Problem   string `json:"problem,omitempty"`
 	ProblemMS int64  `json:"problem_since_ms,omitempty"`
 }

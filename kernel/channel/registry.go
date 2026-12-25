@@ -112,7 +112,7 @@ func MarkInstanceDead(key, reason string) {
 	mu.Lock()
 	defer mu.Unlock()
 	deadInstances[key] = true
-	links[key] = &linkState{Trouble: Trouble{Reason: plainReason(errors.New(reason)), Since: time.Now(), Stopped: true}}
+	linkOf(key).Trouble = Trouble{Reason: plainReason(errors.New(reason)), Since: time.Now(), Stopped: true}
 }
 
 // InstanceKey addresses a channel account-instance: the bare kind for the

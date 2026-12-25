@@ -196,6 +196,7 @@ describe("accounts and their status", () => {
   it("says of a channel that gets nothing why, and not that it is live", () => {
     expect(channelStatus(true, true, "not_connected").label).toBe("not connected");
     expect(channelStatus(false, true, "stopped").label).toBe("stopped");
+    expect(channelStatus(true, true, "not_delivered").label).toBe("last answer lost");
     expect(channelRoundtrip({ roundtrip_status: "not_connected" }, true)).toBeNull();
     const bad = { label: "work", probe: { problem: "login refused" } } as ChannelAccount;
     const rows = [{ kind: "email", display: "Email", live: true, probe: { roundtrip_status: "not_connected" } }];

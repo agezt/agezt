@@ -221,7 +221,9 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 		c.emitOutbound(ctx, m.userID, reply)
 		return
 	}
-	_ = c.Send(ctx, channel.Outbound{ChannelID: m.userID, ThreadID: m.group, Text: reply, Priority: channel.PriorityNotify})
+	channel.Deliver(ctx, corr, func() error {
+		return c.Send(ctx, channel.Outbound{ChannelID: m.userID, ThreadID: m.group, Text: reply, Priority: channel.PriorityNotify})
+	})
 }
 
 // Send pushes out.Text to out.ChannelID (a LINE userId/groupId) via the push API.

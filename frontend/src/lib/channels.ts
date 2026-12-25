@@ -171,6 +171,7 @@ export function channelStatus(
   roundtrip?: string,
 ): ChannelStatusView {
   if (roundtrip === "not_connected") return { label: "not connected", tone: "warn", live: false };
+  if (roundtrip === "not_delivered") return { label: "last answer lost", tone: "warn", live: false };
   if (roundtrip === "stopped") return { label: "stopped", tone: "warn", live: false };
   if (live) return { label: "live", tone: "good", live: true };
   if (configured) return { label: "configured · restart", tone: "warn", live: false };
@@ -194,7 +195,7 @@ export function channelRoundtrip(
   if (!status) return null;
   if (status === "ready") return { label: "roundtrip ready", title: "ready", tone: "good" };
   // The status badge says these already, and channelProblems why.
-  if (status === "not_connected" || status === "stopped") return null;
+  if (["not_connected", "not_delivered", "stopped"].includes(status)) return null;
   if (status === "restart_required") {
     return { label: "restart first", title: "restart required", tone: "warn" };
   }

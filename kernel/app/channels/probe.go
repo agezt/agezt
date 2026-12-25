@@ -12,9 +12,10 @@ import (
 const (
 	statusNotConnected = "not_connected" // it goes on trying
 	statusStopped      = "stopped"
+	statusUndelivered  = "not_delivered" // messages arrive, but the last answer was lost
 )
 
-// troubled is the probe of an account that receives nothing, and says why.
+// troubled is the probe of an account that does not work, and says why.
 func troubled(p AccountProbe, tr channel.Trouble) AccountProbe {
 	p.RoundtripStatus, p.RoundtripReady = statusNotConnected, false
 	p.Note = "cannot reach its service; it goes on trying"
@@ -23,6 +24,11 @@ func troubled(p AccountProbe, tr channel.Trouble) AccountProbe {
 		p.Note = "stopped; restart the daemon once the cause is gone"
 	}
 	p.Problem, p.ProblemMS = tr.Reason, tr.Since.UnixMilli()
+	if tr.Unsent {
+		p.RoundtripStatus = statusUndelivered
+		p.Note = "the next answer that is delivered clears this"
+		p.Problem = "the last answer was not delivered: " + tr.Reason
+	}
 	return p
 }
 
