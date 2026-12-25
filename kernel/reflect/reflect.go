@@ -127,9 +127,9 @@ func (e *Engine) Reflect(ctx context.Context, corr string) (Report, error) {
 // from the live world graph (active count).
 func (e *Engine) observe() Observations {
 	var o Observations
-	_ = e.journal.Range(func(ev *event.Event) error {
+	_ = journal.RangeStamps(e.journal, func(s journal.Stamp) bool {
 		o.WindowEvents++
-		switch ev.Kind {
+		switch s.Kind {
 		case event.KindTaskReceived:
 			o.TasksStarted++
 		case event.KindTaskCompleted:
@@ -143,8 +143,8 @@ func (e *Engine) observe() Observations {
 		case event.KindApprovalDenied:
 			o.ApprovalsDenied++
 		}
-		return nil
-	})
+		return false
+	}, nil)
 	if o.TasksStarted > o.TasksCompleted {
 		o.TasksFailed = o.TasksStarted - o.TasksCompleted
 	}

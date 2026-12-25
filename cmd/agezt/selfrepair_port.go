@@ -50,7 +50,8 @@ func selfrepairPorts(k *kernelruntime.Kernel) selfrepair.Ports {
 	}
 }
 
-// selfrepairJournalRange walks the daemon's durable journal once.
+// selfrepairJournalRange walks the repair history in the daemon's durable journal
+// once: all of it is recorded as one kind.
 //
 // A daemon that holds no journal has no repair history: the walk reads
 // nothing and the coordinator sees no previous attempt.
@@ -60,6 +61,6 @@ func selfrepairJournalRange(k *kernelruntime.Kernel) func(func(*event.Event) err
 		if j == nil {
 			return nil
 		}
-		return j.Range(fn)
+		return j.RangeKinds(fn, event.KindInfo)
 	}
 }

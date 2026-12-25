@@ -42,8 +42,8 @@ const ActionAllow = "allow"
 // ActionEscalate is the decision that sends the call to a human.
 const ActionEscalate = "escalate"
 
-// historyLimit is how many journal entries the guard keeps while it reasons.
-const historyLimit = 4096
+// HistoryLimit is how many journal entries the guard keeps while it reasons.
+const HistoryLimit = 4096
 
 // Decision is the guard's answer: what it decided, why, and the signals it
 // read to decide.
@@ -80,7 +80,9 @@ func (d Decision) Escalates() bool { return d.Action == ActionEscalate }
 
 // Ports are the host's seams the guard reasons through.
 type Ports struct {
-	// Scan walks the journal's policy decisions and tool results.
+	// Scan walks the journal's policy decisions and tool results, oldest
+	// first. The guard reasons over the newest HistoryLimit of them, so a host
+	// need not visit more: this runs before every tool call.
 	//
 	// A nil port means the host has no journal: the guard then knows
 	// nothing, which makes every tool novel — and unknown means ask.

@@ -657,10 +657,10 @@ var rosterResolveOperations = func() []app.Operation {
 			},
 			HelpRequest: s.postOperatorHelp,
 			ExhaustedChain: func(slug string, l approster.IncidentLineage, taskType string) []string {
-				return approster.LatestExhaustedRoutingChain(s.journalPorts().Events.Range, slug, l, taskType)
+				return approster.LatestExhaustedRoutingChain(s.resolveJournal, slug, l, taskType)
 			},
 			ForceGeneration: func(slug, taskType string) int {
-				return approster.LatestOperatorForceGeneration(s.journalPorts().Events.Range, slug, taskType)
+				return approster.LatestOperatorForceGeneration(s.resolveJournal, slug, taskType)
 			},
 			ApplyChain: s.applyRoutingChain,
 		})
@@ -1608,4 +1608,10 @@ func (r appTenantRouter) Route(ctx context.Context, principal opapi.Principal, s
 	}
 	ctx = context.WithValue(ctx, appHostKey{}, host)
 	return context.WithValue(ctx, systemHostKey{}, r.server), nil
+}
+
+// resolveJournal reads what the operator and the doctor recorded about agents; all
+// of it is of one kind.
+func (s *Server) resolveJournal(fn func(*event.Event) error) error {
+	return journal.RangeKinds(s.journalPorts().Events, fn, event.KindInfo)
 }

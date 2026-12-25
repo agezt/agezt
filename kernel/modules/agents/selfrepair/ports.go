@@ -57,7 +57,8 @@ type Ports struct {
 	// repair on it.
 	Bus *bus.Bus
 
-	// Journal walks the durable journal once. The coordinator reads the repair
+	// Journal walks the events of kind info in the durable journal once, which is
+	// how every repair is recorded. The coordinator reads the repair
 	// history from it — the fingerprint the cooldown recognises and the
 	// attempt count the profile's cap compares against.
 	Journal func(func(*event.Event) error) error

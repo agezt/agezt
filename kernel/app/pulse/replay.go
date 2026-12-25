@@ -5,6 +5,7 @@ import (
 	"context"
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 	"time"
 )
 
@@ -33,26 +34,16 @@ func (s *Replay) Replay(ctx context.Context, in ReplayInput, emit func(*event.Ev
 	}
 	var lastWrite time.Time
 	var lastWritten int64 = -1
-	err := s.journal.Range(func(ev *event.Event) error {
-		if in.Since >= 0 && ev.Seq < in.Since {
-			return nil
+	err := journal.RangeStamps(s.journal, func(ev journal.Stamp) bool {
+		if in.Since >= 0 && ev.Seq < in.Since || in.SinceTSMS >= 0 && ev.TSUnixMS < in.SinceTSMS ||
+			in.Until >= 0 && ev.Seq >= in.Until || in.UntilTSMS >= 0 && ev.TSUnixMS >= in.UntilTSMS {
+			return false
 		}
-		if in.SinceTSMS >= 0 && ev.TSUnixMS < in.SinceTSMS {
-			return nil
-		}
-		if in.Until >= 0 && ev.Seq >= in.Until {
-			return nil
-		}
-		if in.UntilTSMS >= 0 && ev.TSUnixMS >= in.UntilTSMS {
-			return nil
-		}
+		_, want := in.Kinds[ev.Kind]
+		return want || in.Kinds == nil
+	}, func(ev *event.Event) error {
 		if !bus.MatchSubject(in.Pattern, ev.Subject) {
 			return nil
-		}
-		if in.Kinds != nil {
-			if _, want := in.Kinds[ev.Kind]; !want {
-				return nil
-			}
 		}
 		if in.Correlation != "" && ev.CorrelationID != in.Correlation {
 			return nil

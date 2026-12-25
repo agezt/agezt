@@ -67,10 +67,10 @@ func (h delegationHost) Publish(spec event.Spec) (*event.Event, error) {
 	return h.k.bus.Publish(spec)
 }
 
-// RangeJournal walks the daemon's journal in order — the delegation engine
+// RangeJournal walks some kinds of the daemon's journal in order — the delegation engine
 // reads it to sum a delegation tree's spend.
-func (h delegationHost) RangeJournal(fn func(*event.Event) error) error {
-	return h.k.journal.Range(fn)
+func (h delegationHost) RangeJournal(fn func(*event.Event) error, kinds ...event.Kind) error {
+	return h.k.journal.RangeKinds(fn, kinds...)
 }
 
 // RegisterSteer publishes a child's live-steering control surface in the

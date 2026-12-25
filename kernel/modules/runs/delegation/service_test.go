@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -96,8 +97,11 @@ func (h *fakeHost) Publish(spec event.Spec) (*event.Event, error) {
 	return &event.Event{Kind: spec.Kind, CorrelationID: spec.CorrelationID, Payload: raw}, nil
 }
 
-func (h *fakeHost) RangeJournal(fn func(*event.Event) error) error {
+func (h *fakeHost) RangeJournal(fn func(*event.Event) error, kinds ...event.Kind) error {
 	for _, e := range h.journal {
+		if !slices.Contains(kinds, e.Kind) {
+			continue
+		}
 		if err := fn(e); err != nil {
 			return err
 		}

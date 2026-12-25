@@ -20,7 +20,6 @@ import (
 	"github.com/agezt/agezt/kernel/cadence"
 	"github.com/agezt/agezt/kernel/contract/cadenceapi"
 	"github.com/agezt/agezt/kernel/contract/catalogapi"
-	"github.com/agezt/agezt/kernel/contract/journalapi"
 	"github.com/agezt/agezt/kernel/event"
 )
 
@@ -187,15 +186,12 @@ func runScheduledLogClean(ctx context.Context, ports cadenceapi.SystemTaskPorts,
 	var events int64
 	var oldestMS int64
 	var latestMS int64
-	if err := ports.ScanJournal.Scan(func(r journalapi.Record) error {
+	if err := ports.ScanJournal.ScanTimes(func(ts int64) {
 		events++
-		if oldestMS == 0 || (r.TSUnixMS > 0 && r.TSUnixMS < oldestMS) {
-			oldestMS = r.TSUnixMS
+		if oldestMS == 0 || (ts > 0 && ts < oldestMS) {
+			oldestMS = ts
 		}
-		if r.TSUnixMS > latestMS {
-			latestMS = r.TSUnixMS
-		}
-		return nil
+		latestMS = max(latestMS, ts)
 	}); err != nil {
 		return err
 	}

@@ -86,12 +86,10 @@ type fakeScanner struct {
 	scanned int
 }
 
-func (s *fakeScanner) Scan(visit func(journalapi.Record) error) error {
+func (s *fakeScanner) ScanTimes(visit func(int64)) error {
 	for _, r := range s.records {
 		s.scanned++
-		if err := visit(r); err != nil {
-			return err
-		}
+		visit(r.TSUnixMS)
 	}
 	return nil
 }

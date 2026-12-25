@@ -4400,6 +4400,15 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **A long history no longer slows every tool call down.** The check that compares a
+  tool call with earlier failures decoded the whole journal each time, 2 to 3 seconds
+  on one of 313 MB, although it uses only the newest 4096 decisions and results. It now
+  reads just those, with the same answer: about a tenth of a second, or half a second
+  where so few tools were used that it has to look through all of the history. The spend cap on
+  delegation, `journal stats`, `journal export`, `reflect`, the replay of `agt pulse`,
+  the journal maintenance task, the proof of a task and the repair history no longer
+  decode the events they do not use.
+
 - **The conductor's verifier no longer fails open (W5.48).** When the
   **verifier model itself** was unreachable, the critique returned
   `("pass", "verifier unavailable: …")` — so an answer **nobody verified** was

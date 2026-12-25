@@ -69,11 +69,12 @@ type Reader interface {
 // needs every event's timestamp and the chain's head, and nothing else — so
 // this is the second read port over the same rows, not a second copy of them.
 //
-// The scan visits the events oldest first. The visit function's error stops
-// the walk and is returned.
+// The walk goes oldest first and hands out the time alone, so that a host need
+// not decode a long history to measure it.
 type Scanner interface {
-	// Scan visits every durable event, oldest first.
-	Scan(visit func(Record) error) error
+	// ScanTimes visits the time of every durable event, oldest first, in wall
+	// clock milliseconds.
+	ScanTimes(visit func(tsUnixMS int64)) error
 	// Head answers the journal's head: the sequence number of the last
 	// event and its hash. Both are zero when the journal is empty.
 	Head() (seq int64, hash string)

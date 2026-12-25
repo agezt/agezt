@@ -61,7 +61,7 @@ func autoRepairJournalRange(k *kernelruntime.Kernel) func(func(*event.Event) err
 		if j == nil {
 			return nil
 		}
-		return j.Range(fn)
+		return j.RangeKinds(fn, event.KindInfo)
 	}
 }
 

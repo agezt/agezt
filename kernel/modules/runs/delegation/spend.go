@@ -34,7 +34,7 @@ func (s *Service) spendMicrocents(parentCorr string) int64 {
 			}
 		}
 		return nil
-	})
+	}, event.KindSubAgentSpawned, event.KindBudgetConsumed)
 
 	// Sum spend over the transitive descendants of parentCorr (BFS over the
 	// links), excluding parentCorr itself — the cap bounds sub-agent spend, not
