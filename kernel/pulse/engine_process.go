@@ -114,8 +114,7 @@ func (e *Engine) process(ctx context.Context, d Delta, tickID string) {
 	switch delivery {
 	case DeliverNow:
 		b := composeBrief(d, sc, corr)
-		_ = e.sink.Deliver(b)
-		e.publish(event.KindBriefingSent, "pulse.briefing", corr, tickID, briefPayload(b))
+		e.deliver(b, corr, tickID)
 	case DeliverDigest:
 		e.mu.Lock()
 		e.digest = append(e.digest, composeBrief(d, sc, corr))
@@ -136,9 +135,18 @@ func (e *Engine) flushDigest() int {
 	b := composeDigest(items)
 	corr := "pulse-" + ulid.New()
 	b.CorrelationID = corr
-	_ = e.sink.Deliver(b)
-	e.publish(event.KindBriefingSent, "pulse.briefing", corr, "", briefPayload(b))
+	e.deliver(b, corr, "")
 	return len(items)
+}
+
+// deliver sends b and journals it, saying so if a channel did not take it. Which one
+// and why is noted with the channel; the console shows the brief either way.
+func (e *Engine) deliver(b Brief, corr, causation string) {
+	payload := briefPayload(b)
+	if err := e.sink.Deliver(b); err != nil {
+		payload["undelivered"] = true
+	}
+	e.publish(event.KindBriefingSent, "pulse.briefing", corr, causation, payload)
 }
 
 // publish is the journaling helper: durable-before-publish through the bus,

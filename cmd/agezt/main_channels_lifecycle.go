@@ -159,7 +159,11 @@ func instanceSinks(groups ...[]chanInstance) []pulse.BriefSink {
 	for _, g := range groups {
 		for _, in := range g {
 			if in.sink != nil {
-				out = append(out, in.sink)
+				out = append(out, pulse.SinkFunc(func(b pulse.Brief) error {
+					err := in.sink.Deliver(b)
+					channel.ReportAnswer(in.key, "", err) // no corr: it is not the run that failed
+					return err
+				}))
 			}
 		}
 	}

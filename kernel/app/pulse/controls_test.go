@@ -4,10 +4,12 @@ package pulse
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	core "github.com/agezt/agezt/kernel/pulse"
 	"github.com/agezt/agezt/kernel/runtime"
 	"github.com/agezt/agezt/plugins/providers/mock"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -96,7 +98,7 @@ func object(t *testing.T, v any) map[string]any {
 	return out
 }
 func TestPulseDisabledAndUnavailableControlsKeepSafeReadAndErrorShapes(t *testing.T) {
-	s := NewControls(nil, nil, func(string, string) { t.Fatal("disabled setting write") })
+	s := NewControls(nil, nil, func(string, string) error { t.Fatal("disabled setting write"); return nil })
 	if s.Available() || s.WatchesAvailable() {
 		t.Fatal("disabled available")
 	}
@@ -167,12 +169,25 @@ func TestPulseControlsRetainDynamicStatusAsksAndRequiredFalseZeroResults(t *test
 		t.Fatal(removed, err, p)
 	}
 }
+func TestASettingThatIsNotKeptIsSaid(t *testing.T) {
+	s := NewControls(&controlPort{applied: time.Second}, nil, func(string, string) error { return errors.New("disk full") })
+	for name, change := range map[string]func() error{
+		"cadence": func() error { _, err := s.Cadence(context.Background(), CadenceInput{Seconds: 1}); return err },
+		"dial":    func() error { _, err := s.Dial(context.Background(), DialInput{Dial: "x"}); return err },
+		"quiet":   func() error { _, err := s.Quiet(context.Background(), QuietInput{Hours: "x"}); return err },
+	} {
+		if err := change(); err == nil || !strings.Contains(err.Error(), "until the daemon restarts") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
 func TestPulseSettingsUseAppliedValuesAfterLiveChange(t *testing.T) {
 	p := &controlPort{applied: 5 * time.Second}
 	settings := [][2]string{}
-	s := NewControls(p, nil, func(key, value string) {
+	s := NewControls(p, nil, func(key, value string) error {
 		settings = append(settings, [2]string{key, value})
 		p.calls = append(p.calls, "persist")
+		return nil
 	})
 	out, err := s.Cadence(context.Background(), CadenceInput{Seconds: .1234567899})
 	if err != nil || out.CadenceMS != 5000 || p.requested != 123456789*time.Nanosecond || !reflect.DeepEqual(p.calls, []string{"cadence", "persist"}) || !reflect.DeepEqual(settings, [][2]string{{"AGEZT_PULSE_CADENCE", "5s"}}) {
@@ -233,7 +248,7 @@ func TestPulseControlsUseOwnedUnstartedActualEngineAndSettingsPort(t *testing.T)
 	defer k.Close()
 	engine := core.New(core.Config{Bus: k.Bus()})
 	settings := map[string]string{}
-	s := NewControls(engine, nil, func(key, value string) { settings[key] = value })
+	s := NewControls(engine, nil, func(key, value string) error { settings[key] = value; return nil })
 	if out, err := s.Pause(context.Background(), PauseInput{}); err != nil || !out.Paused || !engine.IsPaused() {
 		t.Fatal(out, err)
 	}

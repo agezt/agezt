@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 )
 
 // Get retrieves a config value with access control.
@@ -61,17 +62,14 @@ func (c *Center) Delete(key string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	entry, _ := c.store.Get(key)
-	// Remove from store
-	if err := c.store.Delete(key); err != nil {
-		return err
+	// From the disk, and the vault if it lived there, first: a secret that is still
+	// there must not look deleted.
+	if entry, _ := c.store.Get(key); entry != nil {
+		if err := c.removeEntry(entry); err != nil {
+			return fmt.Errorf("config center: delete %q: %w", key, err)
+		}
 	}
-	// Remove from disk, and from the vault if it lived there.
-	if entry == nil {
-		entry = &ConfigEntry{Key: key}
-	}
-	c.removeEntry(entry)
-	return nil
+	return c.store.Delete(key)
 }
 
 // List returns all config entries.

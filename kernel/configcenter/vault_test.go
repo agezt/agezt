@@ -4,6 +4,7 @@ package configcenter
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,13 +15,14 @@ import (
 type mapVault struct {
 	m     map[string]string
 	saves int
+	fails error // of Save
 }
 
 func newMapVault() *mapVault                       { return &mapVault{m: map[string]string{}} }
 func (v *mapVault) Get(n string) string            { return v.m[n] }
 func (v *mapVault) Set(n, val string) error        { v.m[n] = val; return nil }
 func (v *mapVault) Remove(n string) bool           { _, ok := v.m[n]; delete(v.m, n); return ok }
-func (v *mapVault) Save() error                    { v.saves++; return nil }
+func (v *mapVault) Save() error                    { v.saves++; return v.fails }
 func readFileString(t *testing.T, p string) string { b, _ := os.ReadFile(p); return string(b) }
 
 const secretValue = "s3cr3t-db-password-value"
@@ -127,6 +129,14 @@ func TestReRatingAndDeletingVaultBackedEntries(t *testing.T) {
 	if err := c.Set(&ConfigEntry{Key: "gone", Value: secretValue, Rating: RatingSecret}); err != nil {
 		t.Fatal(err)
 	}
+	v.fails = errors.New("locked")
+	if err := c.Delete("gone"); err == nil {
+		t.Fatal("a secret that is still in the vault was called deleted")
+	}
+	if e, err := c.GetEntry("gone"); err != nil || e.Value != secretValue || v.m[VaultPrefix+"gone"] != secretValue {
+		t.Fatalf("after a failed delete: %+v %v, vault %v", e, err, v.m)
+	}
+	v.fails = nil
 	if err := c.Delete("gone"); err != nil {
 		t.Fatal(err)
 	}

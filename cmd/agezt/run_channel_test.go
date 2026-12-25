@@ -6,14 +6,17 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/agezt/agezt/kernel/alerter"
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/channel"
 	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/journal"
+	"github.com/agezt/agezt/kernel/pulse"
 )
 
 // startFunc is a channel whose Start is scripted.
@@ -147,5 +150,25 @@ func TestRunChannel_RefusedIsShown(t *testing.T) {
 	}
 	if _, still := channel.TroubleOf(key); still || !channel.IsLiveInstance(key) {
 		t.Error("not well again after it got in")
+	}
+}
+
+// The alert about a lost message goes out by the channel that lost it. That must end.
+func TestALostAlertDoesNotAlertForEver(t *testing.T) {
+	b := channelTestBus(t)
+	sub, _ := b.Subscribe("channel.>", 64)
+	defer sub.Cancel()
+	const key = "zzalerts"
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	runChannel(ctx, b, io.Discard, key, startFunc{name: key, start: func(context.Context) error { return nil }})
+	sink := instanceSinks([]chanInstance{{key: key, sink: pulse.SinkFunc(func(pulse.Brief) error { return errors.New("refused") })}})[0]
+	// Without a pause between alerts of the same kind, which would hide it.
+	if !alerter.Start(ctx, b, sink, alerter.Config{Cooldown: time.Nanosecond, MaxPerWindow: 1000}) {
+		t.Fatal("not started")
+	}
+	_, _ = b.Publish(event.Spec{Subject: "kernel.halt", Kind: event.KindHalt, Actor: "test", Payload: map[string]any{"reason": "x"}})
+	if n := countChannelErrors(t, b, sub); n != 1 {
+		t.Errorf("channel.error events = %d, want 1", n)
 	}
 }

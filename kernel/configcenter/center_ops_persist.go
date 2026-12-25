@@ -106,12 +106,20 @@ func (c *Center) persistEntry(entry *ConfigEntry) error {
 
 // removeEntry deletes an entry's file and, if it was vault-backed, its vault
 // value. Caller holds c.mu for writing.
-func (c *Center) removeEntry(entry *ConfigEntry) {
-	_ = os.Remove(c.entryFile(entry.Key))
-	if c.vault != nil && entry != nil && entry.VaultBacked {
+func (c *Center) removeEntry(entry *ConfigEntry) error {
+	if c.vault != nil && entry.VaultBacked {
 		c.vault.Remove(entry.VaultPath)
-		_ = c.vault.Save()
+		if err := c.vault.Save(); err != nil {
+			if entry.Value != "" { // as it still is on disk; setting nothing would remove it
+				_ = c.vault.Set(entry.VaultPath, entry.Value)
+			}
+			return err
+		}
 	}
+	if err := os.Remove(c.entryFile(entry.Key)); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
 }
 
 func hashValue(v string) string {

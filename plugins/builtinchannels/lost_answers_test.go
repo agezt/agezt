@@ -153,7 +153,7 @@ func TestALostAnswerIsNoted(t *testing.T) {
 			}
 			select {
 			case text := <-told:
-				if !strings.HasPrefix(text, "chan-") || !strings.Contains(text, "an answer was not delivered: ") || strings.Contains(text, secret) {
+				if !strings.HasPrefix(text, "chan-") || !strings.Contains(text, "a message was not delivered: ") || strings.Contains(text, secret) {
 					t.Errorf("told %q", text)
 				}
 				t.Log(text)

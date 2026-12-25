@@ -171,7 +171,7 @@ export function channelStatus(
   roundtrip?: string,
 ): ChannelStatusView {
   if (roundtrip === "not_connected") return { label: "not connected", tone: "warn", live: false };
-  if (roundtrip === "not_delivered") return { label: "last answer lost", tone: "warn", live: false };
+  if (roundtrip === "not_delivered") return { label: "last message lost", tone: "warn", live: false };
   if (roundtrip === "stopped") return { label: "stopped", tone: "warn", live: false };
   if (live) return { label: "live", tone: "good", live: true };
   if (configured) return { label: "configured · restart", tone: "warn", live: false };

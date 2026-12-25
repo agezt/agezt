@@ -161,18 +161,17 @@ export function PulseControlV2() {
   }
 
   /**
-   * Retune how often the agent checks in.
-   *
-   * Runtime-only: the daemon goes back to its configured default on restart.
+   * Retune how often the agent checks in. An error may come after the change took
+   * effect (it could not be saved), so the page shows what applies now either way.
    */
   async function setCadence(seconds: string) {
     try {
       await postAction("/api/pulse/cadence", { seconds });
       ui.toast(`Heartbeat now every ${cadenceLabel(Number(seconds))}`, "success");
-      await load();
     } catch (e) {
       ui.toast((e as Error).message, "error");
     }
+    await load();
   }
 
   /** Change how proactive/chatty the agent is. */
@@ -180,10 +179,10 @@ export function PulseControlV2() {
     try {
       await postAction("/api/pulse/dial", { dial });
       ui.toast(`Proactivity dial → ${dial}`, "success");
-      await load();
     } catch (e) {
       ui.toast((e as Error).message, "error");
     }
+    await load();
   }
 
   /** Deliver the briefs the pulse is holding now, instead of waiting. */

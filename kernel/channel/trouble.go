@@ -125,18 +125,22 @@ func notReached(err error) bool {
 	return errors.Is(err, ErrNotConnected) || errors.As(err, &op) && op.Op == "dial"
 }
 
-// ReportAnswer notes whether an answer of the account key was delivered.
+// ReportAnswer notes whether an answer, alert or briefing of the account key was
+// delivered; corr is the run it belongs to, if any.
 func ReportAnswer(key, corr string, err error) {
 	mu.Lock()
 	s := linkOf(key)
+	before := s.unsent.Reason
 	s.unsent = Trouble{}
 	if err != nil {
 		s.unsent = Trouble{Reason: plainReason(err), Since: time.Now(), Unsent: true}
 	}
 	reason := s.unsent.Reason
 	mu.Unlock()
-	if err != nil {
-		tellOf(key)("an answer was not delivered: "+reason, corr)
+	// The alert about a lost message goes out by the same channels: without a run to
+	// name, the same reason is told once, or each alert would bring another.
+	if err != nil && (corr != "" || reason != before) {
+		tellOf(key)("a message was not delivered: "+reason, corr)
 	}
 }
 
