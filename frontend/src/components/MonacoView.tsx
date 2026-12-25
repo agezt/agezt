@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, FileText, Loader2 } from "lucide-react";
 import { cn } from "@/app/utils";
 import { languageFor } from "@/lib/language";
+import { useTheme } from "@/lib/theme";
 import { PINNED_MONACO_VERSION } from "@/lib/monaco";
 
 // MonacoView is the project's thin wrapper over @monaco-editor/react so callers
@@ -50,6 +51,7 @@ export function MonacoView({
   "data-testid"?: string;
 }) {
   const lang = useMemo(() => languageFor(path), [path]);
+  const { theme } = useTheme();
   const [expanded, setExpanded] = useState(!collapsed);
   const [copyOk, setCopyOk] = useState(false);
   // `mounted` flips true once the lazy Editor's onMount fires. Until then we
@@ -159,7 +161,7 @@ export function MonacoView({
           height={`${editorHeight}px`}
           language={lang}
           value={value}
-          theme={useMonacoTheme()}
+          theme={theme === "dark" ? "vs-dark" : "vs"}
           options={{
             readOnly,
             minimap: { enabled: false },
@@ -185,32 +187,6 @@ export function MonacoView({
       </Suspense>
     </div>
   );
-}
-
-// useMonacoTheme picks Monaco's theme id from the document's `data-theme`
-// attribute (set by lib/theme). Falls back to "vs-dark" when unknown — Monaco
-// always needs *some* theme, and vs-dark plays nicely with the console's
-// default dark mode.
-function useMonacoTheme(): string {
-  const [theme, setTheme] = useState<string>(() => readTheme());
-  useEffect(() => {
-    const obs = new MutationObserver(() => setTheme(readTheme()));
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
-    return () => obs.disconnect();
-  }, []);
-  return theme === "light" ? "vs" : "vs-dark";
-}
-
-function readTheme(): string {
-  if (typeof document === "undefined") return "dark";
-  const dt = document.documentElement.getAttribute("data-theme");
-  if (dt === "light") return "light";
-  if (dt === "dark" || dt === "system") return "dark";
-  // Some apps toggle via class=light / class=dark on <html>.
-  const cl = document.documentElement.className || "";
-  if (/\bdark\b/.test(cl)) return "dark";
-  if (/\blight\b/.test(cl)) return "light";
-  return "dark";
 }
 
 // MonacoOnlyExports intentionally limited — keep the surface narrow so

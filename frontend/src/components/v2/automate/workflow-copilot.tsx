@@ -1,24 +1,5 @@
-// V2 workflow copilot — describe the graph, get a graph back.
-//
-// WHY THIS EXISTS
-//
-// The copilot was a form inside a hand-rolled modal: `WorkflowModal` was a
-// `fixed inset-0` overlay with a panel on top of it, and it implemented the
-// overlay, the Escape key, the focus trap and the focus restore by hand —
-// none of which it announced (`role="dialog"` was never set, so a screen
-// reader said nothing at all about the panel that had just taken over the
-// screen).
-//
-// So the copilot moves to the V2 layer, on a Radix Dialog: the focus trap,
-// the Escape handling, the scroll lock, the focus restore, the `aria-modal`
-// and the portal are Radix's, and the panel is the console's own glass.
-//
-// WHAT DID NOT CHANGE
-//
-// The daemon's two endpoints and their arguments (`/api/workflows/draft` and
-// `/api/workflows/refine`), the refusal of an empty description, and the
-// promise the copilot makes: the result comes back UNSAVED — the canvas shows
-// it for review, Save persists it.
+// Describe a workflow in words and get it drawn. What comes back is not saved: it is put
+// on the canvas to be looked at.
 import * as React from "react";
 import { Sparkles } from "lucide-react";
 import { cn } from "@/app/utils";
@@ -62,7 +43,7 @@ export function WorkflowCopilotForm({
   async function send(mode: "draft" | "refine") {
     const description = text.trim();
     if (!description) {
-      onError(mode === "refine" ? "describe the change first" : "describe the workflow first");
+      onError(mode === "refine" ? "Say first what should change" : "Say first what it should do");
       return;
     }
     setBusy(true);
@@ -85,14 +66,13 @@ export function WorkflowCopilotForm({
   }
 
   return (
-    <div className="flex items-end gap-row-gap rounded-control border border-accent/30 bg-surface-raised p-field-gap">
+    <div className="grid gap-row-gap">
       <Field
         id="wf-copilot-description"
-        className="flex-1"
         label={
           canRefine
-            ? "Copilot — describe a change to refine the current canvas, or a whole new workflow to replace it (unsaved until you Save)"
-            : "Copilot — describe what this workflow should do; the draft replaces the canvas (unsaved until you Save)"
+            ? "What should change? Or describe a whole new workflow to replace this one."
+            : "What should it do? The draft replaces what is on the canvas."
         }
       >
         <textarea
@@ -100,14 +80,15 @@ export function WorkflowCopilotForm({
           onChange={(e) => setText(e.target.value)}
           placeholder={
             canRefine
-              ? "e.g. add an approval step before the notify, and make the cron daily at 07:30"
-              : "e.g. every morning at 09:00 fetch https://example.com/status, and if it doesn't contain OK, ask me for approval and then notify the team"
+              ? "Ask me before the message is sent, and start it every day at 07:30"
+              : "Every morning at 09:00 fetch https://example.com/status, and if it doesn't contain OK, ask me for approval and then notify the team"
           }
           aria-label="Copilot description"
-          rows={2}
-          className="w-full rounded-control border border-line-control bg-surface-sunken px-row-gap py-field-gap text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+          rows={4}
+          className="w-full rounded-control border border-line-control bg-surface-raised px-row-gap py-field-gap text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
         />
       </Field>
+      <div className="flex flex-wrap gap-field-gap">
       {canRefine && (
         <Button
           size="sm"
@@ -116,20 +97,21 @@ export function WorkflowCopilotForm({
           disabled={busy}
           aria-label="Refine with copilot"
         >
-          <Sparkles className={cn(busy && "animate-pulse")} />
-          {busy ? "Working…" : "Refine canvas"}
+          <Sparkles className={cn("size-4", busy && "animate-pulse")} />
+          {busy ? "Working…" : "Change this one"}
         </Button>
       )}
       <Button
         size="sm"
-        variant={canRefine ? "ghost" : "primary"}
+        variant={canRefine ? "secondary" : "primary"}
         onClick={() => send("draft")}
         disabled={busy}
         aria-label="Draft with copilot"
       >
-        {!canRefine && <Sparkles className={cn(busy && "animate-pulse")} />}
-        {busy ? "Working…" : canRefine ? "Draft fresh" : "Draft onto canvas"}
+        {!canRefine && <Sparkles className={cn("size-4", busy && "animate-pulse")} />}
+        {busy ? "Working…" : canRefine ? "Draw a new one" : "Draw it"}
       </Button>
+      </div>
     </div>
   );
 }
@@ -160,11 +142,9 @@ export function WorkflowCopilotDialog({
       <DialogContent size="lg">
         <DialogHeader>
           <div>
-            <DialogTitle>Workflow copilot</DialogTitle>
+            <DialogTitle>Describe the workflow</DialogTitle>
             <DialogDescription>
-              Describe what the workflow should do. The daemon's copilot designs a validated
-              graph — what it returns is UNSAVED, so the canvas shows it for review and Save
-              persists it.
+              Say what it should do, and it is drawn on the canvas. Nothing is saved until you save it.
             </DialogDescription>
           </div>
         </DialogHeader>

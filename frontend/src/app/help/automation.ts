@@ -14,212 +14,96 @@ export const Automation: Record<string, HelpTopic> = {
   workflows: {
     title: "Workflows",
     intro:
-      "The typed-node DAG editor: build automations from triggers (manual, cron, event, webhook), tool steps, LLM steps, branches, loops, and approval gates — every run journaled.",
+      "A workflow is a fixed series of steps: use a tool, ask a model, choose a way, wait for your yes. It runs the same way every time.",
     sections: [
       {
         heading: "The list",
         items: [
-          {
-            term: "The table",
-            desc: "One row per workflow in the V2 console: whether it is armed, what it is called, what starts it, how big it is, and whether it worked last. The legacy console lists the same workflows as cards.",
-          },
-          {
-            term: "The counts",
-            desc: "The filter chips count the whole list — All, and one per way a workflow starts (draft, scheduled, reactive, on demand) — so you see what is where before you open a bucket.",
-          },
-          {
-            term: "A workflow has an address",
-            desc: "#workflows/<name> opens that workflow's canvas, and #workflows/_new asks for the create flow. The graph you were editing yesterday has a URL: it can be bookmarked, shared and linked, and both consoles open the same graph from it.",
-          },
-          {
-            term: "The actions",
-            desc: "Open takes you to the canvas; enable and disarm the trigger; remove deletes the graph and asks first. Running a workflow lives on the canvas, not on the row.",
-          },
+          { term: "What starts it", desc: "The clock, something that happens, a web call, or only you." },
+          { term: "Off", desc: "It does not start by itself. You can still run it from the canvas." },
+          { term: "The menu", desc: "Open it on the canvas, turn it on or off, or remove it. Removing asks first." },
+          { term: "Its address", desc: "Every workflow has one. You can bookmark it or send it to somebody." },
         ],
       },
       {
         heading: "The canvas",
         items: [
-          {
-            term: "Node palette & config",
-            desc: "Drag nodes from the left palette; configure the selected node in the right panel, wiring data between nodes via handles.",
-          },
-          {
-            term: "What a node card says",
-            desc: "Three things: what KIND of node it is, what you NAMED it, and what it is configured to do (\"cron every 30s\"). The card wears a tone - good, accent, info or warn - instead of a colour of its own, so a theme can change it and a contrast gate can measure it.",
-          },
-          {
-            term: "One canvas, two consoles",
-            desc: "The canvas is the same component in both consoles, and the address is what carries you to it: #workflows is the list, #workflows/<name> is that graph, #workflows/_new is the create flow. A bookmark opens the same graph wherever you are.",
-          },
-          {
-            term: "Real controls, not styled divs",
-            desc: "The panels around the canvas are the same in both consoles: a field with a fixed set of choices is a listbox you can type into, a boolean is a switch, and the copilot and the create flow are real dialogs - Escape closes them, the focus stays inside them, and a screen reader announces them.",
-          },
-          {
-            term: "The name rule answers beside the field",
-            desc: "Type a name the daemon would refuse and the create form says why right there, next to the name field, instead of the answer arriving in a corner.",
-          },
-          {
-            term: "Reliability per node",
-            desc: "Timeout, retry count, and retry delay are set per node — production workflows fail predictably, not silently.",
-          },
-          {
-            term: "Node inspection",
-            desc: "After a run, the node panel shows that node's actual input, output, and attempt count.",
-          },
-          {
-            term: "Dry-run a node",
-            desc: "Test a single node with mock upstream data before committing the whole workflow.",
-          },
-          {
-            term: "Copilot",
-            desc: "Describe the workflow (or a change) in natural language; the copilot drafts it onto the canvas. Drafts are never auto-saved — you review, then Save.",
-          },
-          {
-            term: "Save & Run",
-            desc: "Runs are asynchronous; nodes recolor live on the canvas as the run progresses. The Runs drawer lists past runs and can replay one onto the canvas.",
-          },
+          { term: "Add a step", desc: "Choose one from the list beside the canvas, then draw a line from the step before it." },
+          { term: "A step", desc: "Press it to set it up. Apply keeps the change on the canvas; Save keeps it for good." },
+          { term: "What a step can read", desc: "{{fetch.output}} stands for what the step with the ID fetch gave back." },
+          { term: "When it fails", desc: "How long a step may take and how often it is tried again." },
+          { term: "Try this step alone", desc: "Runs one step with data you type, without the rest." },
+          { term: "Describe it", desc: "Say in your own words what it should do and it is drawn for you. Nothing is saved until you save it." },
+          { term: "Save and run", desc: "The canvas shows how far it is. Afterwards every step shows what went in and what came out." },
+          { term: "Past runs", desc: "Choose one to see on the canvas how it went." },
         ],
       },
     ],
-    tips: [
-      "Webhook-triggered workflows give external systems a URL to fire — check the trigger config for the endpoint.",
-    ],
+    tips: ["A workflow that starts by a web call needs a secret. The step that starts it says where to send the call."],
     related: [
       { id: "schedules", label: "Schedules" },
-      { id: "standing", label: "Standing" },
+      { id: "standing", label: "Standing orders" },
     ],
   },
 
   schedules: {
     title: "Schedules",
-    intro:
-      "Every typed cron job — agent wake, workflow run, daemon task, or tool call — with live countdowns, pause/resume, run-now, and full fire history.",
+    intro: "What gets done by itself, and when. The next one stands first, the paused ones last.",
     sections: [
       {
-        heading: "Reading the cockpit",
+        heading: "The list",
         items: [
-          {
-            term: "The summary",
-            desc: "Total, enabled and paused counts sit under the title; the due-within-the-hour count rides the countdown.",
-          },
-          {
-            term: "The table",
-            desc: "One row per schedule: whether it is active, what it does, how often it fires, which target it runs, when it fires next, and how the last firing went.",
-          },
-          {
-            term: "The counts",
-            desc: "The filter chips count the whole list — All, Attention, and one per kind of target — so you see what is where before you open a bucket.",
-          },
-          {
-            term: "Attention",
-            desc: "A schedule needs attention when its target is missing or blocked, or when its cadence is noisier than the daemon recommends. The row says which.",
-          },
-          {
-            term: "The source",
-            desc: "Agent-created schedules wear a distinct accent badge — worth reviewing periodically, since the daemon can arm future cron jobs for itself.",
-          },
-          {
-            term: "Fire history",
-            desc: "The recent firings the daemon has recorded, with the executor, the effect class and the duration of each.",
-          },
-          {
-            term: "Fire preview",
-            desc: "The legacy console previews the next five fire times for any schedule; the V2 table shows the next fire and its countdown instead.",
-          },
+          { term: "The face", desc: "The agent that does it. A sign in its place means that no agent is needed: a workflow, a tool or upkeep." },
+          { term: "Needs attention", desc: "It cannot run, or it runs more often than is good. The row says which. You can pause all of them at once." },
+          { term: "Run now", desc: "Does it once at once. The plan stays the same." },
+          { term: "The menu", desc: "Edit, pause or resume, details, remove. Removing asks first." },
+          { term: "Done lately", desc: "What ran, when and whether it worked. The title opens the run." },
         ],
       },
       {
-        heading: "Managing",
+        heading: "Planning something",
         items: [
-          {
-            term: "Controls",
-            desc: "Run Now fires immediately; Pause stops the schedule and Resume starts it again; Remove deletes it, and asks first.",
-          },
-          {
-            term: "Pause attention",
-            desc: "One action pauses every enabled schedule that needs attention — after a confirmation, because it stops real work.",
-          },
-          {
-            term: "New schedule",
-            desc: "One form, in both consoles: pick the target (an agent wake, a workflow, a daemon system task or a typed tool call), the cadence (every N minutes or hours, a cycle, a window, a daily time, or a one-shot), and the optional payload. The form says what it will post, and refuses a managed sub-agent, a denied tool or a payload that does not parse before anything is saved.",
-          },
-          {
-            term: "Editing",
-            desc: "Edit changes the target and the label. The cadence is rewritten only when you touch the timing controls — renaming a job never reschedules it.",
-          },
-          {
-            term: "Import / export",
-            desc: "Schedules round-trip as JSON. Import is additive and dedupes by intent only — re-importing the same bundle can create near-duplicates if cadences differ. The legacy console carries the import/export buttons; the V2 table does not yet.",
-          },
+          { term: "What runs", desc: "A task for an agent, a workflow, upkeep of the daemon, or one tool." },
+          { term: "When", desc: "Every so many minutes or hours, again after it has finished, between two hours of the day, every day at a time, or once." },
+          { term: "Changing one", desc: "When it runs changes only if you change it. A new name moves nothing." },
         ],
       },
     ],
-    tips: [
-      "A schedule whose target is missing keeps firing into a wall — the attention badge is the daemon telling you the job cannot land.",
-    ],
+    tips: ["An agent can plan work for itself too. The details of a row say who made it."],
     related: [
-      { id: "standing", label: "Standing" },
+      { id: "standing", label: "Standing orders" },
       { id: "autonomy", label: "Autonomy" },
       { id: "workflows", label: "Workflows" },
     ],
   },
 
   standing: {
-    title: "Standing",
-    intro:
-      "Standing orders: durable wake rules that fire on a cron schedule or event trigger, optionally running as a specific roster agent with a chosen autonomy mode.",
+    title: "Standing orders",
+    intro: "An order says: when this happens, do that. A time can wake it, or something that happens, such as a failed run or a message.",
     sections: [
       {
-        heading: "Order anatomy",
+        heading: "The list",
         items: [
-          {
-            term: "Triggers",
-            desc: "Cron schedule and/or event subject — at least one is required. Both show as color-coded icons on the row.",
-          },
-          {
-            term: "Autonomy mode",
-            desc: "inform_only (report, don't act), ask (request approval), or act_or_ask (act within policy, escalate past it).",
-          },
-          {
-            term: "Agent binding",
-            desc: "An order can run AS a roster agent — that agent's soul, model, memory, and budget all apply to the firing.",
-          },
-          {
-            term: "Assure",
-            desc: "A retry count: how many times the daemon re-attempts an order whose outcome didn't verify.",
-          },
+          { term: "What it may do", desc: "Only report; ask before it changes anything; or act by itself and ask when it is unsure." },
+          { term: "The agent", desc: "The order is done with the character, the model, the memory and the budget of this agent." },
+          { term: "Needs attention", desc: "It cannot run, or it runs too often. The row says which." },
+          { term: "History and details", desc: "What happened with the order so far, and its technical settings." },
         ],
       },
       {
-        heading: "Managing",
+        heading: "Making and changing one",
         items: [
-          {
-            term: "Controls",
-            desc: "Run Now, Pause/Resume, Edit (name, plan, agent, mode, assure), Remove.",
-          },
-          {
-            term: "History",
-            desc: "Toggle to see the order's recent firings from the journal, and the stored fields the daemon holds.",
-          },
-          {
-            term: "Import / export",
-            desc: "JSON round-trip; import is additive, keyed on name + trigger.",
-          },
-          {
-            term: "The wake rule",
-            desc: "An edit changes what the order DOES when it fires — the wake rule itself is not editable there. Remove the order and create a new one to change when it fires.",
-          },
+          { term: "What wakes it", desc: "A time or an event. This cannot be changed later: remove the order and make a new one." },
+          { term: "Extra tries", desc: "The result is checked, and what is missing is tried again this many times." },
+          { term: "Pause between two events", desc: "Events that come sooner do not wake it again." },
+          { term: "Import or export", desc: "All orders as a file. An import adds every order of the file, so the same file twice leaves two of each." },
         ],
       },
     ],
-    tips: [
-      "Schedules run typed targets on a clock; standing orders are durable wake rules that can react to events and carry autonomy policy.",
-    ],
+    tips: ["A schedule is for work at a time. A standing order can also react to what happens."],
     related: [
       { id: "schedules", label: "Schedules" },
-      { id: "roster", label: "Roster" },
+      { id: "agents", label: "Agents" },
       { id: "autonomy", label: "Autonomy" },
     ],
   },

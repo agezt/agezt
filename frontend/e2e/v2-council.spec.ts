@@ -98,26 +98,18 @@ async function openConsole(page: Page, hash = "#/council") {
   await page.goto(consoleUrl(hash), { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
   // The row is lazy: the wrapper exists before the view does.
-  await expect(page.getByRole("heading", { name: "Council of Elders", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Council", level: 1, exact: true })).toBeVisible();
 }
 
 test.describe("Agezt Web UI — the V2 Council row", () => {
   test.setTimeout(5 * 60_000);
 
-  test("mounts the row with its tiles, and prints the seats as a table", async ({ page, request }) => {
+  test("mounts the row, and prints the seats as a table", async ({ page, request }) => {
     expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
     await seedSeats(request, TWO_SEATS);
     await openConsole(page);
 
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "council");
-
-    // The three tiles. The tile's hint is its title, which is the one place the
-    // sentence is printed without colliding with a table cell.
-    await expect(page.getByTitle("The named models that deliberate as a panel")).toContainText("2");
-    await expect(page.getByTitle("Rounds on top of the opening round, which always runs")).toBeVisible();
-    await expect(
-      page.getByTitle("The most recent council.convened events the journal still holds"),
-    ).toBeVisible();
 
     // The seats are a TABLE — the thing the legacy page never drew: which model
     // speaks for which seat, in one place, beside the control that changes them.
@@ -131,7 +123,7 @@ test.describe("Agezt Web UI — the V2 Council row", () => {
     await expect(page.getByText("1 deliberation round after the opening positions.")).toBeVisible();
 
     // And nothing convenes on an empty question.
-    await expect(page.getByRole("button", { name: "Convene" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Ask the council" })).toBeDisabled();
   });
 
   test("a membership read that failed is reported as a failed read, and the retry is real", async ({
@@ -145,11 +137,11 @@ test.describe("Agezt Web UI — the V2 Council row", () => {
 
     // The sentence is about the READ, and says what silence would have meant —
     // the legacy page printed "No keyed providers — add an API key…" here.
-    await expect(page.getByText("The council membership could not be read")).toBeVisible();
-    await expect(page.getByText(/an empty table here would mean you have no keyed providers/)).toBeVisible();
+    await expect(page.getByText("The council's seats could not be read")).toBeVisible();
+    await expect(page.getByText(/This does not mean that you have no seats/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
     // …and it is not ALSO the empty-council page: two different conditions.
-    await expect(page.getByText("No seats are configured")).toHaveCount(0);
+    await expect(page.getByText("Nobody sits on the council yet")).toHaveCount(0);
 
     // The retry is real: the route comes back and the table is drawn.
     await page.unroute(members);
@@ -158,7 +150,7 @@ test.describe("Agezt Web UI — the V2 Council row", () => {
       name: "The seats on the council and the model that speaks for each",
     });
     await expect(seats.getByRole("row").filter({ hasText: "Alpha" })).toBeVisible();
-    await expect(page.getByText("The council membership could not be read")).toHaveCount(0);
+    await expect(page.getByText("The council's seats could not be read")).toHaveCount(0);
   });
 
   test("an empty council says it is empty, and offers the seat that would fill it", async ({
@@ -169,13 +161,13 @@ test.describe("Agezt Web UI — the V2 Council row", () => {
     try {
       await openConsole(page);
 
-      await expect(page.getByText("No seats are configured")).toBeVisible();
+      await expect(page.getByText("Nobody sits on the council yet")).toBeVisible();
       await expect(page.getByRole("button", { name: "Add a seat" })).toBeVisible();
       // No table is drawn for no seats, and nothing convenes.
       await expect(
         page.getByRole("table", { name: "The seats on the council and the model that speaks for each" }),
       ).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Convene" })).toBeDisabled();
+      await expect(page.getByRole("button", { name: "Ask the council" })).toHaveCount(0);
     } finally {
       await seedSeats(request, TWO_SEATS);
     }
@@ -194,7 +186,7 @@ test.describe("Agezt Web UI — the V2 Council row", () => {
     // editor was a `div` with `role="dialog"` and none of that.
     const dialog = page.getByRole("dialog", { name: "Council seats" });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText("Pick the named models that deliberate as a panel.")).toBeVisible();
+    await expect(dialog.getByText("Different models see different things. Give each one a name.")).toBeVisible();
 
     // The draft is seeded from the membership the daemon holds.
     await expect(dialog.getByLabel("Seat 1 name")).toHaveValue("Alpha");
@@ -218,14 +210,14 @@ test.describe("Agezt Web UI — the V2 Council row", () => {
 
     // Removing a seat is a real UI-driven write.
     await dialog.getByRole("button", { name: "Remove Beta" }).click();
-    await expect(dialog.getByText("1 seats")).toBeVisible();
+    await expect(dialog.getByText("1 seat", { exact: true })).toBeVisible();
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(dialog).toHaveCount(0);
 
     // The daemon's own answer comes back rather than a bare "done": it does not
     // know `mock` (it is the demo adapter's model, not a catalog entry), and the
     // console says so instead of claiming a clean save.
-    await expect(page.getByRole("status").filter({ hasText: /unknown models: mock|Council membership updated/ })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: /does not know: mock|The council is saved/ })).toBeVisible();
 
     // …and the page shows what the daemon now holds: one seat, which is a
     // monologue, and says so.
@@ -247,12 +239,12 @@ test.describe("Agezt Web UI — the V2 Council row", () => {
 
     const question = `Should the council ship on Friday? (${Date.now().toString(36)})`;
     await page.getByLabel("Council question").fill(question);
-    await page.getByRole("button", { name: "Convene" }).click();
+    await page.getByRole("button", { name: "Ask the council" }).click();
 
     // The run exists before the POST answers, and the panel answers on the demo
     // adapter — so the verdict is real, not a fixture.
     await expect(page.getByText("Verdict reached")).toBeVisible({ timeout: 120_000 });
-    await expect(page.getByText("Consensus", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "The verdict" })).toBeVisible();
     // The path to the verdict: the opening round, and one deliberation round on
     // top of it (the console's default).
     await expect(page.getByRole("heading", { name: "Opening positions" })).toBeVisible();
@@ -277,16 +269,13 @@ test.describe("Agezt Web UI — the V2 Council row", () => {
       await openConsole(fresh);
       await expect(fresh.getByText("Verdict reached")).toHaveCount(0);
 
-      const past = fresh.getByRole("table", {
-        name: "The council convenings the journal still holds, newest first",
-      });
-      const row = past.getByRole("row").filter({ hasText: question });
+      const past = fresh.getByRole("list", { name: "Questions asked before, newest first" });
+      const row = past.getByRole("button", { name: question });
       await expect(row).toBeVisible();
-      // The row reports the shape of the convening the journal recorded.
-      await expect(row.getByRole("cell").nth(1)).toHaveText("2");
-      await expect(row.getByRole("cell").nth(2)).toHaveText("1");
+      // The row says how large the council was, as the journal has it.
+      await expect(row).toContainText("2 seats, 1 round");
 
-      await row.getByRole("button", { name: question }).click();
+      await row.click();
       await expect(fresh.getByText("Verdict reached")).toBeVisible();
       await expect(fresh.getByRole("heading", { name: "Opening positions" })).toBeVisible();
     } finally {

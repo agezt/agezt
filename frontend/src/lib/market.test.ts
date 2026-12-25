@@ -132,12 +132,12 @@ describe("marketCensus", () => {
 describe("the sentences", () => {
   it("counts packs and installed packs in the page's own words", () => {
     expect(marketCatalogueSentence([pack("a"), pack("b", { installed: true })])).toBe(
-      "2 packs · 1 installed",
+      "2 packs, 1 installed",
     );
   });
 
   it("says one pack in the singular", () => {
-    expect(marketCatalogueSentence([pack("a")])).toBe("1 pack · 0 installed");
+    expect(marketCatalogueSentence([pack("a")])).toBe("1 pack, 0 installed");
   });
 
   it("counts sources in the panel's own words", () => {
@@ -323,20 +323,20 @@ describe("marketVisiblePacks", () => {
 
 describe("marketTrustTitle", () => {
   it("says what a signature does and does not promise", () => {
-    expect(marketTrustTitle(true)).toBe("Signed — publisher-attested bytes");
-    expect(marketTrustTitle(false)).toBe("Unsigned — installable, but no publisher signature");
-    expect(marketTrustTitle(undefined)).toBe("Unsigned — installable, but no publisher signature");
+    expect(marketTrustTitle(true)).toBe("Its publisher signed it");
+    expect(marketTrustTitle(false)).toBe("Nobody signed it; it can still be installed");
+    expect(marketTrustTitle(undefined)).toBe("Nobody signed it; it can still be installed");
   });
 });
 
 describe("marketVetTone", () => {
   it("maps each verdict the daemon sends", () => {
     expect(marketVetTone("clean").tone).toBe("good");
-    expect(marketVetTone("clean").label).toBe("Security: clean");
+    expect(marketVetTone("clean").label).toBe("Looks safe");
     expect(marketVetTone("caution").tone).toBe("warn");
-    expect(marketVetTone("caution").label).toBe("Security: review");
+    expect(marketVetTone("caution").label).toBe("Worth a look");
     expect(marketVetTone("danger").tone).toBe("bad");
-    expect(marketVetTone("danger").label).toBe("Security: risky");
+    expect(marketVetTone("danger").label).toBe("Risky");
   });
 
   it("reads an unknown verdict as unreviewed, never as clean", () => {
@@ -394,6 +394,10 @@ describe("marketReadme", () => {
     expect(marketReadme(details([{ name: "s", skill_md: "---\nname: s\n---\n\n# Body\n" }]))).toBe(
       "\n# Body\n",
     );
+  });
+
+  it("strips the block of a file with Windows line ends", () => {
+    expect(marketReadme(details([{ name: "s", skill_md: "---\r\nname: s\r\n---\r\n# Body" }]))).toBe("# Body");
   });
 
   it("leaves a document with no frontmatter alone", () => {

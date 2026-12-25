@@ -1,58 +1,7 @@
-// The Connections rules — moved UP from
-// `features/connections/components/page.tsx` in V2-3g-4 so BOTH shells (the V2
-// surface and the legacy page) read the same copy. The surface tests are in
-// `src/v2integrations.test.tsx` and
-// `src/features/connections/components/Connections.test.tsx`; a second copy of
-// these rules would be a second place where a key is validated, posted and
-// announced.
+// The rules of the Connections page: what counts as connected, the bodies that are sent, and
+// the sentences. The page itself is tested in src/v2integrations.test.tsx.
 import { describe, expect, it } from "vitest";
 import {
-  CONNECTIONS_API_KEY_PLACEHOLDER,
-  CONNECTIONS_CUSTOM_COMPAT_LABEL,
-  CONNECTIONS_CUSTOM_CONNECT_ARIA,
-  CONNECTIONS_CUSTOM_DEFAULT_BRAIN_ARIA,
-  CONNECTIONS_CUSTOM_ENV_LABEL,
-  CONNECTIONS_CUSTOM_FAMILY_ANTHROPIC,
-  CONNECTIONS_CUSTOM_FAMILY_OPENAI,
-  CONNECTIONS_CUSTOM_KEY_LABEL,
-  CONNECTIONS_CUSTOM_MODEL_LABEL,
-  CONNECTIONS_CUSTOM_NAME_LABEL,
-  CONNECTIONS_CUSTOM_SUBTITLE,
-  CONNECTIONS_CUSTOM_TITLE,
-  CONNECTIONS_CUSTOM_URL_LABEL,
-  CONNECTIONS_DEFAULT_BRAIN_LABEL,
-  CONNECTIONS_DEFAULT_MODEL_LABEL,
-  CONNECTIONS_DESCRIPTION,
-  CONNECTIONS_ENV_LABEL,
-  CONNECTIONS_FILTER_LABEL,
-  CONNECTIONS_FILTER_PLACEHOLDER,
-  CONNECTIONS_KEYED_BADGE,
-  CONNECTIONS_KEYS_PREAMBLE,
-  CONNECTIONS_KEY_LABEL,
-  CONNECTIONS_KEYLESS_CONNECT,
-  CONNECTIONS_KEYLESS_RECONNECT,
-  CONNECTIONS_KEY_SAVE,
-  CONNECTIONS_KEY_REPLACE,
-  CONNECTIONS_LABEL_ATTACHED,
-  CONNECTIONS_LABEL_KEYED,
-  CONNECTIONS_LABEL_LIVE,
-  CONNECTIONS_LABEL_REACHABLE,
-  CONNECTIONS_MODEL_COUNT_SUFFIX,
-  CONNECTIONS_MODEL_PLACEHOLDER,
-  CONNECTIONS_REFRESH_LABEL,
-  CONNECTIONS_RUNTIME_KEYLESS,
-  CONNECTIONS_SECTION_CHANNELS,
-  CONNECTIONS_SECTION_CUSTOM,
-  CONNECTIONS_SECTION_KEYED,
-  CONNECTIONS_SECTION_KEYLESS,
-  CONNECTIONS_SECTION_MCP,
-  CONNECTIONS_SECTION_NODES,
-  CONNECTIONS_SECTION_PROVIDERS,
-  CONNECTIONS_TABS_LABEL,
-  CONNECTIONS_TAB_KEYS,
-  CONNECTIONS_TAB_STATUS,
-  CONNECTIONS_TITLE,
-  CONNECTIONS_VISIBLE_ITEMS,
   connectionAttachPayload,
   connectionAttachProblem,
   connectionAttached,
@@ -67,33 +16,27 @@ import {
   connectionDefaultModelBody,
   connectionDefaultProviderBody,
   connectionEnabledOnly,
-  connectionEnvLabel,
   connectionErrorToast,
   connectionFilter,
-  connectionHasMore,
-  connectionKeyButtonLabel,
-  connectionKeyButtonTitle,
   connectionKeyed,
   connectionKeyedProviders,
   connectionKeyedToast,
-  connectionKeylessLabel,
   connectionKeylessPayload,
   connectionKeylessProviders,
   connectionLive,
-  connectionMoreLabel,
   connectionNpm,
   connectionReachable,
   connectionRestartOnly,
-  connectionRuntimeLine,
   connectionSections,
-  connectionStripCounts,
   connectionUnreachable,
-  connectionVisibleItems,
   type ConnectionChannel,
   type ConnectionCustomState,
   type ConnectionMcp,
   type ConnectionNode,
   type ConnectionProvider,
+  connectionNames,
+  connectionProblems,
+  connectionOrder,
 } from "@/lib/connections";
 
 const model = (id: string) => ({ id }) as NonNullable<ConnectionProvider["models"]>[number];
@@ -120,58 +63,6 @@ const nodes: ConnectionNode[] = [
   { name: "nodeD", reachable: false },
 ];
 
-describe("the copy constants", () => {
-  it("carries the one-copy words both shells read", () => {
-    expect(CONNECTIONS_TITLE).toBe("Connections");
-    expect(CONNECTIONS_DESCRIPTION).toBe(
-      "What's actually wired up — providers, channels, MCP servers, and peer nodes",
-    );
-    expect(CONNECTIONS_TABS_LABEL).toBe("Connections tabs");
-    expect(CONNECTIONS_TAB_STATUS).toBe("Status");
-    expect(CONNECTIONS_TAB_KEYS).toBe("Provider Keys");
-    expect(CONNECTIONS_SECTION_PROVIDERS).toBe("AI Providers");
-    expect(CONNECTIONS_SECTION_CHANNELS).toBe("Channels");
-    expect(CONNECTIONS_SECTION_MCP).toBe("MCP Servers");
-    expect(CONNECTIONS_SECTION_NODES).toBe("Nodes");
-    expect(CONNECTIONS_LABEL_KEYED).toBe("keyed");
-    expect(CONNECTIONS_LABEL_LIVE).toBe("live");
-    expect(CONNECTIONS_LABEL_ATTACHED).toBe("attached");
-    expect(CONNECTIONS_LABEL_REACHABLE).toBe("reachable");
-    expect(CONNECTIONS_KEYS_PREAMBLE).toContain("models.dev");
-    expect(CONNECTIONS_FILTER_LABEL).toBe("Filter providers");
-    expect(CONNECTIONS_FILTER_PLACEHOLDER).toBe("Filter providers…");
-    expect(CONNECTIONS_REFRESH_LABEL).toBe("Refresh");
-    expect(CONNECTIONS_SECTION_KEYLESS).toBe("Keyless (local runtimes)");
-    expect(CONNECTIONS_SECTION_KEYED).toBe("API-key providers");
-    expect(CONNECTIONS_SECTION_CUSTOM).toBe("Anything else");
-    expect(CONNECTIONS_RUNTIME_KEYLESS).toBe("local runtime · no key required");
-    expect(CONNECTIONS_KEYED_BADGE).toBe("keyed");
-    expect(CONNECTIONS_API_KEY_PLACEHOLDER).toBe("Paste API key");
-    expect(CONNECTIONS_ENV_LABEL).toBe("Env var");
-    expect(CONNECTIONS_KEY_LABEL).toBe("API key");
-    expect(CONNECTIONS_MODEL_COUNT_SUFFIX).toBe(" models");
-    expect(CONNECTIONS_DEFAULT_MODEL_LABEL).toBe("Default model");
-    expect(CONNECTIONS_MODEL_PLACEHOLDER).toBe("model id");
-    expect(CONNECTIONS_DEFAULT_BRAIN_LABEL).toBe("Set as default brain");
-    expect(CONNECTIONS_CUSTOM_DEFAULT_BRAIN_ARIA).toBe("Set custom provider as default brain");
-    expect(CONNECTIONS_KEYLESS_CONNECT).toBe("Connect");
-    expect(CONNECTIONS_KEYLESS_RECONNECT).toBe("Reconnect");
-    expect(CONNECTIONS_KEY_SAVE).toBe("Save key");
-    expect(CONNECTIONS_KEY_REPLACE).toBe("Replace key");
-    expect(CONNECTIONS_CUSTOM_TITLE).toBe("Custom provider");
-    expect(CONNECTIONS_CUSTOM_SUBTITLE).toBe("Any OpenAI- or Anthropic-compatible API");
-    expect(CONNECTIONS_CUSTOM_COMPAT_LABEL).toBe("Compatibility");
-    expect(CONNECTIONS_CUSTOM_CONNECT_ARIA).toBe("Connect custom provider");
-    expect(CONNECTIONS_CUSTOM_NAME_LABEL).toBe("Provider name");
-    expect(CONNECTIONS_CUSTOM_URL_LABEL).toBe("Base URL");
-    expect(CONNECTIONS_CUSTOM_ENV_LABEL).toBe("Env var");
-    expect(CONNECTIONS_CUSTOM_MODEL_LABEL).toBe("Model");
-    expect(CONNECTIONS_CUSTOM_KEY_LABEL).toBe("API key");
-    expect(CONNECTIONS_CUSTOM_FAMILY_OPENAI).toBe("OpenAI");
-    expect(CONNECTIONS_CUSTOM_FAMILY_ANTHROPIC).toBe("Anthropic");
-  });
-});
-
 describe("the section predicates", () => {
   it("filters providers, channels, agents and nodes by their live predicate", () => {
     expect(connectionKeyed(providers).map((p) => p.id)).toEqual(["deepseek"]);
@@ -184,120 +75,55 @@ describe("the section predicates", () => {
   });
 });
 
-describe("the capped item list", () => {
-  it("shows at most 8 items, folds the rest behind +N more", () => {
-    expect(CONNECTIONS_VISIBLE_ITEMS).toBe(8);
-    const items = Array.from({ length: 10 }, (_, i) => ({
-      key: `k${i}`,
-      label: `item${i}`,
-      tone: "good" as const,
-    }));
-    expect(connectionVisibleItems(items)).toHaveLength(8);
-    expect(connectionVisibleItems(items)[7].label).toBe("item7");
-    expect(connectionHasMore(items)).toBe(true);
-    expect(connectionMoreLabel(items)).toBe("+2 more");
-    expect(connectionHasMore(items.slice(0, 8))).toBe(false);
-    expect(connectionVisibleItems(items.slice(0, 3))).toHaveLength(3);
+describe("the lines of a row", () => {
+  it("names what works, and turns the rest into a number after eight", () => {
+    const items = Array.from({ length: 10 }, (_, i) => ({ key: `k${i}`, label: `item${i}` }));
+    expect(connectionNames(items)).toBe("item0, item1, item2, item3, item4, item5, item6, item7 and 2 more");
+    expect(connectionNames(items.slice(0, 8))).not.toContain("more");
+    expect(connectionNames([])).toBe("");
+  });
+
+  it("keeps what does not work out of the names and says it in a sentence", () => {
+    const items = [{ key: "a", label: "Telegram" }, { key: "b", label: "IRC", problem: "does not answer" }];
+    expect(connectionNames(items)).toBe("Telegram");
+    expect(connectionProblems(items)).toEqual([{ key: "b", text: "IRC does not answer." }]);
   });
 });
 
 describe("connectionSections", () => {
-  it("builds the four cards from the four reads", () => {
+  it("builds the four rows from the four reads", () => {
     const [prov, chan, mcp, node] = connectionSections({ providers, channels, servers, nodes });
-    expect(prov).toEqual({
-      id: "providers",
-      title: "AI Providers",
-      connected: 1,
-      total: 3,
-      connectedLabel: "keyed",
-      items: [{ key: "deepseek", label: "DeepSeek", tone: "good" }],
-      emptyHint: "No provider connected",
-      actionLabel: "Add provider",
-      target: "keys",
-    });
-    expect(chan.connected).toBe(1);
-    expect(chan.total).toBe(3);
-    expect(chan.connectedLabel).toBe("live");
+    expect([prov.connected, chan.connected, mcp.connected, node.connected]).toEqual([1, 1, 1, 2]);
+    expect(prov.items).toEqual([{ key: "deepseek", label: "DeepSeek" }]);
     expect(chan.items).toEqual([
-      { key: "telegram", label: "Telegram", tone: "good" },
-      { key: "irc", label: "IRC (restart to start)", tone: "warn" },
+      { key: "telegram", label: "Telegram" },
+      { key: "irc", label: "IRC", problem: "is set up, and works after AGEZT is started again" },
     ]);
-    expect(chan.emptyHint).toBe("No channel live");
-    expect(chan.actionLabel).toBe("Manage channels");
-    expect(chan.target).toBe("channels");
-
-    expect(mcp.connected).toBe(1);
-    expect(mcp.total).toBe(3);
-    expect(mcp.connectedLabel).toBe("attached");
     expect(mcp.items).toEqual([
-      { key: "fetch", label: "fetch", tone: "good" },
-      { key: "git", label: "git (enabled)", tone: "warn" },
+      { key: "fetch", label: "fetch" },
+      { key: "git", label: "git", problem: "turns on when AGEZT starts, but is off now" },
     ]);
-    expect(mcp.emptyHint).toBe("No MCP server attached");
-    expect(mcp.actionLabel).toBe("Manage MCP");
-    expect(mcp.target).toBe("mcp");
-
-    expect(node.connected).toBe(2);
-    expect(node.total).toBe(4);
-    expect(node.connectedLabel).toBe("reachable");
     expect(node.items).toEqual([
-      { key: "n1", label: "local (local)", tone: "good" },
-      { key: "n2", label: "nodeB", tone: "good" },
-      { key: "n3", label: "nodeC (offline)", tone: "warn" },
-      { key: "nodeD", label: "nodeD (unreachable)", tone: "warn" },
+      { key: "n1", label: "local (this one)" },
+      { key: "n2", label: "nodeB" },
+      { key: "n3", label: "nodeC", problem: "does not answer" },
+      { key: "nodeD", label: "nodeD", problem: "does not answer" },
     ]);
-    expect(node.emptyHint).toBe("No peer nodes configured");
-    expect(node.actionLabel).toBe("Manage nodes");
-    expect(node.target).toBe("config");
+    expect([prov, chan, mcp, node].map((s) => s.target)).toEqual(["keys", "channels", "mcp", "configcenter"]);
   });
 
-  it("falls back to the id when a provider has no name and treats missing input as empty", () => {
-    const [prov, chan, mcp, node] = connectionSections({
+  it("falls back to the id when there is no name, and treats missing input as empty", () => {
+    const [prov, chan] = connectionSections({
       providers: [{ id: "bare", credentialed: true }],
       channels: [{ kind: "irc", configured: true }],
-      servers: [{ name: "s", attached: true }],
-      nodes: [{ name: "only" }],
     });
-    expect(prov.items).toEqual([{ key: "bare", label: "bare", tone: "good" }]);
-    expect(prov.total).toBe(1);
-    expect(prov.connected).toBe(1);
-    // the channel item falls back to the kind in the label
-    expect(chan.items).toEqual([{ key: "irc", label: "irc (restart to start)", tone: "warn" }]);
+    expect(prov.items).toEqual([{ key: "bare", label: "bare" }]);
+    expect(chan.items[0].label).toBe("irc");
     expect(chan.connected).toBe(0);
-    expect(chan.total).toBe(1);
-    expect(mcp.items).toEqual([{ key: "s", label: "s", tone: "good" }]);
-    expect(node.items).toEqual([{ key: "only", label: "only (unreachable)", tone: "warn" }]);
-
-    const empty = connectionSections({});
-    expect(empty.map((s) => [s.connected, s.total, s.items.length])).toEqual([
-      [0, 0, 0],
-      [0, 0, 0],
-      [0, 0, 0],
-      [0, 0, 0],
-    ]);
-    expect(empty.map((s) => s.emptyHint)).toEqual([
-      "No provider connected",
-      "No channel live",
-      "No MCP server attached",
-      "No peer nodes configured",
-    ]);
-  });
-});
-
-describe("connectionStripCounts", () => {
-  it("counts the cockpit strip's four live numbers", () => {
-    expect(connectionStripCounts({ providers }, { channels }, { servers }, { nodes })).toEqual({
-      providers: 1,
-      channels: 1,
-      mcp: 1,
-      nodes: 2,
-    });
-    expect(connectionStripCounts({}, {}, {}, {})).toEqual({
-      providers: 0,
-      channels: 0,
-      mcp: 0,
-      nodes: 0,
-    });
+    for (const s of connectionSections({})) {
+      expect([s.connected, s.items.length]).toEqual([0, 0]);
+      expect(s.emptyHint).toMatch(/\.$/);
+    }
   });
 });
 
@@ -321,19 +147,19 @@ describe("the key form and its payloads", () => {
 
   it("refuses a keyless provider, a missing env, and an empty key", () => {
     expect(connectionAttachProblem(providers[2], { env: "", key: "x" })).toEqual({
-      message: "Ollama is keyless — nothing to attach",
+      message: "Ollama needs no key",
       kind: "info",
     });
     expect(connectionAttachProblem({ id: "bare" }, { env: "", key: "x" })).toEqual({
-      message: "bare is keyless — nothing to attach",
+      message: "bare needs no key",
       kind: "info",
     });
     expect(connectionAttachProblem(providers[1], { env: "", key: "x" })).toEqual({
-      message: "Pick an env var",
+      message: "Choose which key this is",
       kind: "error",
     });
     expect(connectionAttachProblem(providers[1], { env: "OPENAI_API_KEY", key: "   " })).toEqual({
-      message: "Paste a key first",
+      message: "Paste the key first",
       kind: "error",
     });
     expect(connectionAttachProblem(providers[1], { env: "OPENAI_API_KEY", key: " sk-test " })).toBeNull();
@@ -352,8 +178,8 @@ describe("the key form and its payloads", () => {
   });
 
   it("announces a keyed provider as default or not", () => {
-    expect(connectionKeyedToast("DeepSeek", true)).toBe("Keyed DeepSeek — now the default brain");
-    expect(connectionKeyedToast("DeepSeek", false)).toBe("Keyed DeepSeek");
+    expect(connectionKeyedToast("DeepSeek", true)).toBe("DeepSeek is ready, and your agents use it by default");
+    expect(connectionKeyedToast("DeepSeek", false)).toBe("DeepSeek is ready");
   });
 
   it("builds the keyless connect payload from the provider's catalog row", () => {
@@ -379,8 +205,8 @@ describe("the key form and its payloads", () => {
   });
 
   it("announces connect success or failure with the provider's name", () => {
-    expect(connectionConnectedToast("Ollama", false)).toBe("Connected Ollama");
-    expect(connectionConnectedToast("Ollama", true)).toBe("Connected Ollama — now the default brain");
+    expect(connectionConnectedToast("Ollama", false)).toBe("Ollama is ready");
+    expect(connectionConnectedToast("Ollama", true)).toBe("Ollama is ready, and your agents use it by default");
     expect(connectionErrorToast("Ollama", "boom")).toBe("Ollama: boom");
   });
 });
@@ -403,19 +229,11 @@ describe("the provider filter and split", () => {
     expect(connectionKeylessProviders([{ id: "none" }]).map((p) => p.id)).toEqual(["none"]);
   });
 
-  it("prints the runtime line, the labels and the titles", () => {
-    expect(connectionRuntimeLine(providers[2])).toBe("http://localhost:11434/v1");
-    expect(connectionRuntimeLine({ id: "x" })).toBe("local runtime · no key required");
-    expect(connectionKeylessLabel(false)).toBe("Connect");
-    expect(connectionKeylessLabel(true)).toBe("Reconnect");
-    expect(connectionKeylessLabel(undefined)).toBe("Connect");
-    expect(connectionKeyButtonLabel(false)).toBe("Save key");
-    expect(connectionKeyButtonLabel(true)).toBe("Replace key");
-    expect(connectionKeyButtonLabel(undefined)).toBe("Save key");
-    expect(connectionKeyButtonTitle("OpenAI", false)).toBe("Save OpenAI key");
-    expect(connectionKeyButtonTitle("OpenAI", true)).toBe("Replace OpenAI key");
-    expect(connectionEnvLabel("OPENAI_API_KEY")).toBe("OPENAI_API_KEY");
-    expect(connectionEnvLabel("")).toBe("API_KEY");
+  it("lists what has a key first, then the well-known ones, then the rest by name", () => {
+    const list = ["zeta", "openai", "abc", "mine"].map((id) => ({ id, credentialed: id === "mine" }));
+    expect(connectionOrder(list).map((p) => p.id)).toEqual(["mine", "openai", "abc", "zeta"]);
+    // The list it was given stays as it was.
+    expect(list[0].id).toBe("zeta");
   });
 });
 
@@ -462,16 +280,16 @@ describe("the custom provider card's rules", () => {
   });
 
   it("names the first missing field, then an invalid env var, then null", () => {
-    expect(connectionCustomProblem(connectionCustomSeed())).toBe("Fill name, URL, model and key");
-    expect(connectionCustomProblem({ ...ready, name: "  " })).toBe("Fill name, URL, model and key");
-    expect(connectionCustomProblem({ ...ready, api: "" })).toBe("Fill name, URL, model and key");
-    expect(connectionCustomProblem({ ...ready, model: "" })).toBe("Fill name, URL, model and key");
-    expect(connectionCustomProblem({ ...ready, key: "" })).toBe("Fill name, URL, model and key");
+    expect(connectionCustomProblem(connectionCustomSeed())).toBe("Fill in the name, the address, the model and the key");
+    expect(connectionCustomProblem({ ...ready, name: "  " })).toBe("Fill in the name, the address, the model and the key");
+    expect(connectionCustomProblem({ ...ready, api: "" })).toBe("Fill in the name, the address, the model and the key");
+    expect(connectionCustomProblem({ ...ready, model: "" })).toBe("Fill in the name, the address, the model and the key");
+    expect(connectionCustomProblem({ ...ready, key: "" })).toBe("Fill in the name, the address, the model and the key");
     expect(connectionCustomProblem({ ...ready, env: "lower" })).toBe(
-      "Key env must be UPPER_SNAKE (e.g. MYPROV_API_KEY)",
+      "The name of the key takes only capital letters, digits and underscores, for example MYPROV_API_KEY",
     );
     expect(connectionCustomProblem({ ...ready, env: "Bad-Env" })).toBe(
-      "Key env must be UPPER_SNAKE (e.g. MYPROV_API_KEY)",
+      "The name of the key takes only capital letters, digits and underscores, for example MYPROV_API_KEY",
     );
     expect(connectionCustomProblem(ready)).toBeNull();
     expect(connectionCustomProblem({ ...ready, env: " CUSTOM_KEY " })).toBeNull();

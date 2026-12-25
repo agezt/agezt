@@ -53,21 +53,20 @@ describe("the skills list's states", () => {
     expect(screen.getByText("No private skills")).toBeTruthy();
     expect(
       screen.getByText(
-        "Skills authored privately for this agent appear here. Share one to make it available fleet-wide.",
+        "What this agent learned to do and keeps for itself shows up here. Share one, and every agent can use it.",
       ),
     ).toBeTruthy();
   });
 });
 
 describe("the skills list's rows", () => {
-  it("prints the status, the name, the description and every trigger", () => {
+  it("prints the name, the description and every trigger, and no word for a normal status", () => {
     list({ skills: [skill({ triggers: ["cron:0 3 * * *", "event:dm:ops"] })] });
 
-    expect(screen.getByText("active")).toBeTruthy();
+    expect(screen.queryByText(/active/i)).toBeNull();
     expect(screen.getByText("Alpha")).toBeTruthy();
     expect(screen.getByText("sorts the morning queue")).toBeTruthy();
-    expect(screen.getByText("cron:0 3 * * *")).toBeTruthy();
-    expect(screen.getByText("event:dm:ops")).toBeTruthy();
+    expect(screen.getByText("Used for cron:0 3 * * *, event:dm:ops")).toBeTruthy();
   });
 
   it("clips a description at 200 characters and no further", () => {
@@ -78,21 +77,14 @@ describe("the skills list's rows", () => {
   });
 
   it("colours the status by what it means, not by a run's vocabulary", () => {
-    const { unmount } = list({ skills: [skill({ status: "active" })] });
-    expect(screen.getByText("active").className).toContain("status-good");
-    unmount();
-
     list({ skills: [skill({ status: "quarantined" })] });
-    // The legacy badge came from the run-status rule, which knew neither word
-    // and printed both in default grey. A quarantined bundle is the row an
-    // operator is scanning for.
-    expect(screen.getByText("quarantined").className).toContain("status-bad");
+    expect(screen.getByText("Quarantined").className).toContain("status-bad");
   });
 
   it("leaves a status this console does not know in the neutral tone", () => {
     list({ skills: [skill({ status: "unheard-of" })] });
 
-    expect(screen.getByText("unheard-of").className).toContain("text-ink-secondary");
+    expect(screen.getByText("Unheard-of").className).toContain("text-ink-secondary");
   });
 
   it("prints no badge for a skill with no status", () => {
@@ -135,22 +127,22 @@ describe("the skills list's window", () => {
 
     expect(screen.getAllByRole("listitem")).toHaveLength(60);
     expect(screen.getByText("60 of 61 skills")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Load 1 more" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show 1 more" })).toBeTruthy();
   });
 
   it("grows one window at a time and says when the list is drained", () => {
     list({ skills: many(61) });
 
-    fireEvent.click(screen.getByRole("button", { name: "Load 1 more" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show 1 more" }));
 
     expect(screen.getAllByRole("listitem")).toHaveLength(61);
-    expect(screen.getByText("— end of skills —")).toBeTruthy();
+    expect(screen.getByText("All 61 skills shown")).toBeTruthy();
   });
 
   it("draws no load-more row for a list that fits the window", () => {
     list({ skills: many(3) });
 
-    expect(screen.queryByRole("button", { name: /^Load / })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Show / })).toBeNull();
   });
 });
 

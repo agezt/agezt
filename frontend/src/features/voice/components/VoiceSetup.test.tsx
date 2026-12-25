@@ -125,7 +125,7 @@ describe("VoiceSetup branch behavior", () => {
       expect(postJSON).toHaveBeenCalledWith("/api/config/set", { name: "AGEZT_TTS_MODEL", value: "speak" });
       expect(postJSON).toHaveBeenCalledWith("/api/config/set", { name: "AGEZT_TTS_VOICE", value: "one" });
     });
-    expect(toast).toHaveBeenCalledWith(expect.stringContaining("selected"), "success");
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining("chosen"), "success");
   });
 
   it.each([
@@ -166,7 +166,7 @@ describe("VoiceSetup branch behavior", () => {
     postJSON.mockResolvedValue({});
     fireEvent.click(within(card).getByRole("button", { name: "sing" }));
     await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/config/set", { name: "AGEZT_TTS_VOICE", value: "singer" }));
-    expect(toast).toHaveBeenCalledWith("Saved — restart to apply", "success");
+    expect(toast).toHaveBeenCalledWith("Saved. Restart to use it", "success");
   });
 
   it("renders fallback values for empty models, labels, notes, hints, and voice lists", async () => {
@@ -188,7 +188,7 @@ describe("VoiceSetup branch behavior", () => {
     render(<VoiceSetup />);
     expect(await screen.findByRole("button", { name: "plain" })).toBeTruthy();
     expect(screen.getByPlaceholderText("voice id")).toBeTruthy();
-    expect(screen.getByText("1/2 ready")).toBeTruthy();
+    expect(screen.getAllByText("Not set up")).toHaveLength(1);
   });
 
   it("changes an STT model without trying to save a voice", async () => {
@@ -199,7 +199,7 @@ describe("VoiceSetup branch behavior", () => {
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/config/set", { name: "AGEZT_STT_MODEL", value: "listen" }),
     );
-    expect(toast).toHaveBeenCalledWith("Saved — restart to apply", "success");
+    expect(toast).toHaveBeenCalledWith("Saved. Restart to use it", "success");
   });
 
   it("renders a pinned key and exercises advanced field callbacks", async () => {
@@ -207,8 +207,8 @@ describe("VoiceSetup branch behavior", () => {
     current.fields.push({ env: "AGEZT_TTS_KEY", value: "secret", set: true, env_pinned: true });
     route(current);
     render(<VoiceSetup />);
-    expect(await screen.findByText("Set from the environment.")).toBeTruthy();
-    fireEvent.click(screen.getAllByRole("button", { name: /Advanced · custom endpoint/ })[1]);
+    expect(await screen.findByText(/Set from the environment/)).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: /Your own server/ })[1]);
     fireEvent.click(await screen.findByRole("button", { name: "edit AGEZT_TTS_URL" }));
     expect(toast).toHaveBeenCalledWith("AGEZT_TTS_URL", "success");
     await waitFor(() => expect(getJSON).toHaveBeenCalledWith("/api/config/values"));

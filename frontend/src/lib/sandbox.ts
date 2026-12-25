@@ -143,9 +143,9 @@ export function sandboxFileSentence(visible: number, total: number): string {
  * sentence for all three would send the operator looking for the wrong thing.
  */
 export function sandboxFilesEmptyReason(fileCount: number, query: string): string {
-  if (fileCount === 0) return "empty project";
+  if (fileCount === 0) return "This project has no files.";
   if (query) return "No file matches that filter.";
-  return "Every file here is tool-generated — use “Show generated files” to browse them.";
+  return "Tools made every file here. Turn on “Show what tools left” to see them.";
 }
 
 /** The census the tiles above the table are drawn from. */

@@ -1,77 +1,34 @@
-// The Config Center rules — moved UP from `components/configcenter/types.ts`
-// and `components/configcenter/page.tsx` in V2-3h so BOTH shells (the V2
-// surface, the shared field/dialog layer and the legacy page) read the same
-// copy. The surface tests are in `src/v2admin.test.tsx` and
-// `src/components/configcenter/ConfigCenter.test.tsx`; a second copy of these
-// rules would be a second place where a setting is derived, posted and
-// announced.
+// The rules of the Config Center: groups, search, what one setting says, and what is sent.
 import { describe, expect, it } from "vitest";
-import {
-  Bot,
-  Cpu,
-  Globe2,
-  KeyRound,
-  MessageSquare,
-  Puzzle,
-  Send,
-  SlidersHorizontal,
-  Route,
-} from "lucide-react";
 import {
   AGENT_CONFIG_RATINGS,
   CATEGORY_ORDER,
-  CONFIG_AGENT_ADD_LABEL,
-  CONFIG_AGENT_ALL_ELIGIBLE,
-  CONFIG_AGENT_DELETED_TOAST,
-  CONFIG_AGENT_DIALOG_TITLE,
-  CONFIG_AGENT_EMPTY,
-  CONFIG_AGENT_LOADING,
-  CONFIG_AGENT_LOADING_SUMMARY,
-  CONFIG_AGENT_MASKED,
-  CONFIG_AGENT_NONE_SUMMARY,
-  CONFIG_AGENT_PANEL_TITLE,
-  CONFIG_AGENT_SAVED_TOAST,
-  CONFIG_BOUNDARIES_TITLE,
-  CONFIG_EFFECTIVE_SUMMARY,
-  CONFIG_EMPTY_TITLE,
-  CONFIG_REFRESH_LABEL,
-  CONFIG_SEARCH_LABEL,
-  CONFIG_SEARCH_PLACEHOLDER,
-  CONFIG_TITLE,
-  SECTION_ICONS,
-  agentConfigAccessLines,
   agentConfigDeleteAsk,
   agentConfigFormBody,
-  agentConfigRatingTone,
-  agentConfigRuntimeSummary,
+  agentConfigRating,
+  agentConfigReaders,
   agentConfigSaveReady,
-  agentConfigScopeLabel,
   buildQuickConfigActions,
   categoryOf,
-  configAgentLoadFailed,
   configClearedToast,
-  configEmptyHint,
   configFieldDirty,
+  configFieldEffect,
   configFieldLocked,
   configFieldManaged,
+  configFieldManagedReason,
   configFieldOriginal,
-  configFieldShortEnv,
-  configFieldStatusText,
+  configFieldValue,
   configFilterSections,
   configGroupSections,
+  configNoMatch,
   configSaveBody,
   configSaveToast,
-  configSectionSetCount,
-  configSetCount,
-  envPreview,
-  iconFor,
+  configWindow,
   isRegistered,
   reloadBoundariesFromSections,
-  sectionDomID,
+  reloadBoundariesSentence,
   splitCSV,
-  summarizeAgentConfigEntries,
   summarizeReloadBoundaries,
-  type AgentConfigEntry,
   type Field,
   type Section,
   type ValueEntry,
@@ -115,71 +72,28 @@ const SCHEMA: Section[] = [
   }),
 ];
 
-describe("Config Center — the copy", () => {
-  it("keeps the titles, labels and sentences in one place", () => {
-    expect(CONFIG_TITLE).toBe("Config Center");
-    expect(CONFIG_SEARCH_LABEL).toBe("Search settings");
-    expect(CONFIG_SEARCH_PLACEHOLDER).toBe("Search settings…");
-    expect(CONFIG_REFRESH_LABEL).toBe("Refresh");
-    expect(CONFIG_EMPTY_TITLE).toBe("No settings match");
-    expect(configEmptyHint("weather")).toBe(
-      "Nothing matches “weather”. Clear the search to see all sections.",
-    );
-    expect(CONFIG_BOUNDARIES_TITLE).toBe("Reload boundaries");
-    expect(CONFIG_EFFECTIVE_SUMMARY).toBe(
-      "Effective configuration — every AGEZT_* value the daemon sees",
-    );
-    expect(CONFIG_AGENT_PANEL_TITLE).toBe("Agent Runtime Config");
-    expect(CONFIG_AGENT_ADD_LABEL).toBe("Add runtime key");
-    expect(CONFIG_AGENT_DIALOG_TITLE).toBe("Agent runtime key");
-    expect(CONFIG_AGENT_ALL_ELIGIBLE).toBe("all eligible agents");
-    expect(CONFIG_AGENT_MASKED).toBe("********");
-    expect(CONFIG_AGENT_SAVED_TOAST).toBe("Agent config saved");
-    expect(CONFIG_AGENT_DELETED_TOAST).toBe("Agent config deleted");
-    expect(CONFIG_AGENT_EMPTY).toBe("No agent runtime config entries yet.");
-    expect(CONFIG_AGENT_LOADING).toBe("Loading agent config…");
-    expect(CONFIG_AGENT_NONE_SUMMARY).toBe("no runtime keys yet");
-    expect(CONFIG_AGENT_LOADING_SUMMARY).toBe("loading…");
-    expect(configAgentLoadFailed("boom")).toBe("Agent config load failed: boom");
-    expect(AGENT_CONFIG_RATINGS).toEqual(["public", "internal", "restricted", "secret"]);
-  });
-});
-
-describe("categories, provenance and icons", () => {
+describe("the groups", () => {
   it("treats builtin and source-less sections as built in, anything else as registered", () => {
     expect(isRegistered(section("provider", []))).toBe(false);
     expect(isRegistered({ id: "x", name: "X", fields: [] })).toBe(false);
     expect(isRegistered(section("weather-skill", [], { source: "weather-skill" }))).toBe(true);
   });
 
-  it("groups into Core, Channels and Skills & Plugins in a fixed order", () => {
-    expect(CATEGORY_ORDER).toEqual(["Core", "Channels", "Skills & Plugins"]);
-    expect(categoryOf(section("provider", []))).toBe("Core");
+  it("knows the general settings, the channels and what was installed", () => {
+    expect(CATEGORY_ORDER).toEqual(["General", "Channels", "Plugins and skills"]);
+    expect(categoryOf(section("provider", []))).toBe("General");
     expect(categoryOf(section("telegram", []))).toBe("Channels");
     expect(categoryOf(section("email", []))).toBe("Channels");
     expect(categoryOf(section("slack", []))).toBe("Channels");
     expect(categoryOf(section("discord", []))).toBe("Channels");
-    expect(categoryOf(section("limits", []))).toBe("Core");
+    expect(categoryOf(section("whatsapp", []))).toBe("Channels");
+    expect(categoryOf(section("irc", []))).toBe("Channels");
+    expect(categoryOf(section("limits", []))).toBe("General");
     expect(categoryOf(section("weather-skill", [], { source: "weather-skill" }))).toBe(
-      "Skills & Plugins",
+      "Plugins and skills",
     );
     // A registered channel is still a plugin, not a channel.
-    expect(categoryOf(section("telegram", [], { source: "my-ext" }))).toBe("Skills & Plugins");
-  });
-
-  it("picks an icon per known section and a puzzle for registered ones", () => {
-    expect(iconFor(section("provider", []))).toBe(Cpu);
-    expect(iconFor(section("telegram", []))).toBe(Send);
-    expect(iconFor(section("slack", []))).toBe(MessageSquare);
-    expect(iconFor(section("discord", []))).toBe(MessageSquare);
-    expect(iconFor(section("tunnel", []))).toBe(Globe2);
-    expect(iconFor(section("unknown", []))).toBe(SlidersHorizontal);
-    expect(iconFor(section("weather-skill", [], { source: "weather-skill" }))).toBe(Puzzle);
-    expect(Object.keys(SECTION_ICONS)).toHaveLength(9);
-  });
-
-  it("builds the section anchor id", () => {
-    expect(sectionDomID("provider")).toBe("cfg-section-provider");
+    expect(categoryOf(section("telegram", [], { source: "my-ext" }))).toBe("Plugins and skills");
   });
 });
 
@@ -222,12 +136,19 @@ describe("reload boundaries", () => {
     expect(summarizeReloadBoundaries([])).toEqual({ live: 0, restart: 0 });
   });
 
-  it("previews at most eight env names then a +N more suffix", () => {
-    expect(envPreview([])).toBe("No settings");
-    expect(envPreview(["A", "B", "C"])).toBe("A, B, C");
-    const nine = ["A", "B", "C", "D", "E", "F", "G", "H", "I"];
-    expect(envPreview(nine)).toBe("A, B, C, D, E, F, G, H, +1 more");
-    expect(envPreview(nine.slice(0, 8))).toBe("A, B, C, D, E, F, G, H");
+  it("says it in one sentence", () => {
+    const b = (live: number, restart: number) => [
+      { apply: "live", envs: Array.from({ length: live }, (_, i) => `L${i}`) },
+      { apply: "restart", envs: Array.from({ length: restart }, (_, i) => `R${i}`) },
+    ];
+    expect(reloadBoundariesSentence(b(2, 3))).toBe(
+      "A change to 2 settings takes effect at once. The other 3 need AGEZT to be started again.",
+    );
+    expect(reloadBoundariesSentence(b(1, 1))).toBe(
+      "A change to 1 setting takes effect at once. The other 1 needs AGEZT to be started again.",
+    );
+    expect(reloadBoundariesSentence(b(2, 0))).toBe("A change to any setting takes effect at once.");
+    expect(reloadBoundariesSentence(b(0, 2))).toBe("A change to any setting takes effect after AGEZT is started again.");
   });
 });
 
@@ -245,128 +166,63 @@ describe("the searchable, grouped sections", () => {
     expect(label.map((s) => s.id)).toEqual(["telegram"]);
     expect(label[0].fields.map((f) => f.env)).toEqual(["AGEZT_TELEGRAM_CHAT_ID"]);
     expect(configFilterSections(SCHEMA, "zzz-nomatch")).toEqual([]);
+    expect(configNoMatch(" zzz ")).toBe("No setting matches “zzz”.");
   });
 
   it("groups sections by category", () => {
     const grouped = configGroupSections(SCHEMA);
-    expect(grouped.Core.map((s) => s.id)).toEqual(["provider", "limits", "security", "autonomy"]);
+    expect(grouped.General.map((s) => s.id)).toEqual(["provider", "limits", "security", "autonomy"]);
     expect(grouped.Channels.map((s) => s.id)).toEqual(["telegram"]);
-    expect(grouped["Skills & Plugins"].map((s) => s.id)).toEqual(["weather-skill"]);
+    expect(grouped["Plugins and skills"].map((s) => s.id)).toEqual(["weather-skill"]);
     expect(configGroupSections([])).toEqual({});
   });
 
-  it("counts configured values overall and per section", () => {
-    const values = {
-      AGEZT_PROVIDER: value("AGEZT_PROVIDER", { set: true, value: "minimax" }),
-      AGEZT_MODEL: value("AGEZT_MODEL", { set: true, value: "MiniMax-M2" }),
-      AGEZT_TELEGRAM_TOKEN: value("AGEZT_TELEGRAM_TOKEN", { secret: true, set: true }),
-      AGEZT_X_WEATHER_UNITS: value("AGEZT_X_WEATHER_UNITS", { set: false }),
-    };
-    expect(configSetCount(values)).toBe(3);
-    expect(configSetCount({})).toBe(0);
-    const providerSection = SCHEMA[0];
-    expect(configSectionSetCount(providerSection, values)).toBe(2);
-    const weatherSection = SCHEMA[5];
-    expect(configSectionSetCount(weatherSection, values)).toBe(0);
+  it("keeps a section whole when its own name matches, and looks in the help too", () => {
+    const list = [
+      section("a", [field("AGEZT_ONE"), field("AGEZT_TWO", { help: "How long it waits" })], { name: "Alpha" }),
+      section("b", [field("AGEZT_THREE")], { name: "Beta" }),
+    ];
+    expect(configFilterSections(list, "alpha")[0].fields).toHaveLength(2);
+    expect(configFilterSections(list, "waits").map((s) => s.fields.map((f) => f.env))).toEqual([["AGEZT_TWO"]]);
+  });
+
+  it("cuts a long result by settings, not by sections", () => {
+    const list = [section("a", [field("A1"), field("A2")]), section("b", [field("B1"), field("B2")])];
+    const cut = configWindow(list, 3);
+    expect(cut.shown.map((s) => s.fields.map((f) => f.env))).toEqual([["A1", "A2"], ["B1"]]);
+    expect(cut.hidden).toBe(1);
+    expect(configWindow(list, 2).shown).toHaveLength(1);
+    expect(configWindow(list, 10)).toEqual({ shown: list, hidden: 0 });
   });
 });
 
 describe("buildQuickConfigActions", () => {
-  it("returns one card per populated area with configured/total and a tone", () => {
-    const values = {
-      AGEZT_PROVIDER: value("AGEZT_PROVIDER", { set: true, value: "minimax" }),
-      AGEZT_MODEL: value("AGEZT_MODEL", { set: true, value: "MiniMax-M2" }),
-      AGEZT_MAX_ITERS: value("AGEZT_MAX_ITERS", { set: true, value: "12" }),
-    };
-    const actions = buildQuickConfigActions(SCHEMA, values);
+  it("offers a task only when there is a setting for it", () => {
+    const actions = buildQuickConfigActions(SCHEMA);
     expect(actions.map((a) => a.id)).toEqual(["provider", "telegram", "agents", "plugins"]);
-    const byId = Object.fromEntries(actions.map((a) => [a.id, a]));
-    expect(byId.provider).toMatchObject({
-      title: "Brain route",
-      detail: "Provider, default model, fallback chain",
-      configured: 2,
-      total: 2,
-      tone: "good",
-      icon: Cpu,
-    });
-    expect(byId.telegram).toMatchObject({
-      title: "Telegram ops",
-      detail: "Bot token and allowed operator chat",
-      configured: 0,
-      total: 2,
-      tone: "warn",
-      icon: Send,
-    });
-    expect(byId.agents).toMatchObject({
-      title: "Agent safety",
-      detail: "Autonomy, guardrails, spend and tool policy",
-      configured: 1,
-      total: 3,
-      tone: "accent",
-      icon: Bot,
-    });
-    expect(byId.plugins).toMatchObject({
-      title: "Extensions",
-      detail: "Plugin and skill-provided settings",
-      configured: 0,
-      total: 1,
-      tone: "warn",
-      icon: Puzzle,
-    });
+    const byId = Object.fromEntries(actions.map((a) => [a.id, a.fields.map((f) => f.env)]));
+    expect(byId.provider).toEqual(["AGEZT_PROVIDER", "AGEZT_MODEL"]);
+    expect(byId.telegram).toEqual(["AGEZT_TELEGRAM_TOKEN", "AGEZT_TELEGRAM_CHAT_ID"]);
+    // Three sections under one task.
+    expect(byId.agents).toHaveLength(3);
+    expect(byId.plugins).toEqual(["AGEZT_X_WEATHER_UNITS"]);
+    expect(buildQuickConfigActions([])).toEqual([]);
+    expect(buildQuickConfigActions([section("empty", [])])).toEqual([]);
   });
 
-  it("includes the console, external and fallbacks cards when their envs exist", () => {
+  it("collects settings of one task from any section, and one setting can serve two", () => {
     const full = [
       ...SCHEMA,
-      section("consoleish", [
-        field("AGEZT_WEB_ADDR"),
-        field("AGEZT_WEB_ALLOWED_HOSTS"),
-        field("AGEZT_WEB_PASSWORD", { secret: true, type: "password" }),
-        field("AGEZT_WEB_PASSWORD_DEFAULT"),
-        field("AGEZT_WEB_PASSWORD_STRICT"),
-        field("AGEZT_WEB_OPEN"),
-        field("AGEZT_TUNNEL"),
-        field("AGEZT_TUNNEL_TARGET"),
-        field("AGEZT_TUNNEL_CMD"),
-        field("AGEZT_TUNNEL_NOTES"),
-        field("AGEZT_MODEL_CHAIN"),
-        field("AGEZT_ROUTING_TASKS"),
-        field("AGEZT_PROVIDER_OAUTH"),
-        field("AGEZT_ROUTER"),
-        field("AGEZT_RETRY_MAX"),
-        field("AGEZT_REPAIR_MAX"),
-        field("AGEZT_REPAIR_ENABLED"),
-      ]),
+      section("consoleish", [field("AGEZT_WEB_ADDR"), field("AGEZT_WEB_PASSWORD"), field("AGEZT_TUNNEL"), field("AGEZT_RETRY_MAX")]),
     ];
-    const actions = buildQuickConfigActions(full, {
-      AGEZT_WEB_ADDR: value("AGEZT_WEB_ADDR", { set: true, value: "127.0.0.1:8765" }),
-    });
-    const byId = Object.fromEntries(actions.map((a) => [a.id, a]));
-    expect(byId.console.title).toBe("Console access");
-    expect(byId.console.detail).toBe("Password, bind address, allowed hosts");
-    expect(byId.console.icon).toBe(KeyRound);
-    expect(byId.console.total).toBe(6);
-    expect(byId.console.configured).toBe(1);
-    expect(byId.console.tone).toBe("accent");
-    expect(byId.external.title).toBe("External access");
-    expect(byId.external.detail).toBe("Cloudflare, ngrok, Tailscale tunnel");
-    expect(byId.external.icon).toBe(Globe2);
-    expect(byId.external.total).toBe(7);
-    expect(byId.external.tone).toBe("warn");
-    expect(byId.routing.title).toBe("Fallbacks");
-    expect(byId.routing.detail).toBe("Routing, retry, and live reload boundaries");
-    expect(byId.routing.icon).toBe(Route);
-    expect(byId.routing.total).toBe(5);
-    expect(byId.provider.total).toBe(5);
-  });
-
-  it("returns nothing when no section contributes a field", () => {
-    expect(buildQuickConfigActions([], {})).toEqual([]);
-    expect(buildQuickConfigActions([section("empty", [])], {})).toEqual([]);
+    const byId = Object.fromEntries(buildQuickConfigActions(full).map((a) => [a.id, a.fields.map((f) => f.env)]));
+    expect(byId.console).toEqual(["AGEZT_WEB_ADDR", "AGEZT_WEB_PASSWORD"]);
+    expect(byId.external).toEqual(["AGEZT_TUNNEL", "AGEZT_WEB_PASSWORD"]);
+    expect(byId.routing).toEqual(["AGEZT_RETRY_MAX"]);
   });
 });
 
-describe("field derivations and save rules", () => {
+describe("one setting", () => {
   const plain = field("AGEZT_MODEL", { label: "Model" });
   const secret = field("AGEZT_TOKEN", { label: "Token", secret: true, type: "password" });
 
@@ -396,30 +252,24 @@ describe("field derivations and save rules", () => {
     expect(configFieldDirty(secret, "new-value", secretEntry)).toBe(true);
   });
 
-  it("drops the AGEZT_ prefix for the short env label", () => {
-    expect(configFieldShortEnv("AGEZT_MODEL")).toBe("MODEL");
-    expect(configFieldShortEnv("OTHER_MODEL")).toBe("OTHER_MODEL");
+  it("says what it is set to, and never what a secret is", () => {
+    expect(configFieldValue(plain, value("AGEZT_MODEL", { set: true, value: "deepseek-chat" }))).toBe("deepseek-chat");
+    expect(configFieldValue(plain, value("AGEZT_MODEL"))).toBe("Not set");
+    expect(configFieldValue(plain)).toBe("Not set");
+    expect(configFieldValue(secret, value("AGEZT_TOKEN", { set: true, value: "leaked" }))).toBe("Stored");
+    expect(configFieldValue(secret)).toBe("Not set");
   });
 
-  it("derives the status text: external, read-only, set/not set, the value", () => {
-    expect(configFieldStatusText(plain, value("AGEZT_MODEL", { env_pinned: true, set: true, value: "x" }))).toBe(
-      "external",
-    );
-    expect(configFieldStatusText({ ...plain, read_only: true }, value("AGEZT_MODEL", { set: true, value: "x" }))).toBe(
-      "read-only",
-    );
-    expect(configFieldStatusText(secret, value("AGEZT_TOKEN", { secret: true, set: true }))).toBe("set");
-    expect(configFieldStatusText(secret, value("AGEZT_TOKEN", { secret: true, set: false }))).toBe(
-      "not set",
-    );
-    expect(configFieldStatusText(secret)).toBe("not set");
-    expect(configFieldStatusText(plain, value("AGEZT_MODEL", { set: true, value: "deepseek-chat" }))).toBe(
-      "deepseek-chat",
-    );
-    expect(configFieldStatusText(plain, value("AGEZT_MODEL", { set: false, value: "" }))).toBe(
-      "not set",
-    );
-    expect(configFieldStatusText(plain)).toBe("not set");
+  it("says why it cannot be changed here", () => {
+    expect(configFieldManagedReason(plain, value("AGEZT_MODEL", { env_pinned: true }))).toBe("Set in the environment of AGEZT");
+    expect(configFieldManagedReason({ ...plain, read_only: true })).toBe("Set by AGEZT itself");
+    expect(configFieldManagedReason(plain)).toBeNull();
+  });
+
+  it("says when a change takes effect; an unknown answer counts as after a restart", () => {
+    expect(configFieldEffect({ apply: "live" })).toBe("Takes effect at once.");
+    expect(configFieldEffect({ apply: "restart" })).toMatch(/after AGEZT is started again/);
+    expect(configFieldEffect({ apply: "" })).toMatch(/after AGEZT is started again/);
   });
 
   it("builds the config set body and the cleared toast", () => {
@@ -427,7 +277,7 @@ describe("field derivations and save rules", () => {
       name: "AGEZT_MODEL",
       value: "deepseek-chat",
     });
-    expect(configClearedToast("Bot token")).toEqual({ text: "Bot token cleared", kind: "success" });
+    expect(configClearedToast("Bot token")).toEqual({ text: "Bot token removed", kind: "success" });
   });
 
   it("picks the save toast by pinned, reload-error, live or restart", () => {
@@ -439,7 +289,7 @@ describe("field derivations and save rules", () => {
         env_pinned: true,
       }),
     ).toEqual({
-      text: "Model saved, but an external startup value overrides it — restart without that override to apply",
+      text: "Model is saved, but the environment of AGEZT sets another value, and that one counts",
       kind: "info",
     });
     expect(
@@ -449,17 +299,17 @@ describe("field derivations and save rules", () => {
         applied: "live",
         reload_error: "bad value",
       }),
-    ).toEqual({ text: "Model saved; live reload failed: bad value", kind: "error" });
+    ).toEqual({ text: "Model is saved, but it could not take effect: bad value", kind: "error" });
     expect(
       configSaveToast("Model", { env: "AGEZT_MODEL", saved: true, applied: "live" }),
-    ).toEqual({ text: "Model applied live", kind: "success" });
+    ).toEqual({ text: "Model is saved and in effect", kind: "success" });
     expect(
       configSaveToast("Bot token", { env: "AGEZT_TELEGRAM_TOKEN", saved: true, applied: "restart" }),
-    ).toEqual({ text: "Bot token saved — restart to apply", kind: "success" });
+    ).toEqual({ text: "Bot token is saved. Start AGEZT again for it to take effect.", kind: "success" });
   });
 });
 
-describe("the agent runtime config store", () => {
+describe("values agents can read", () => {
   it("splits CSV on commas and whitespace, trimming and dropping blanks", () => {
     expect(splitCSV("planner,ops")).toEqual(["planner", "ops"]);
     expect(splitCSV(" planner , ops  blocked ")).toEqual(["planner", "ops", "blocked"]);
@@ -467,80 +317,17 @@ describe("the agent runtime config store", () => {
     expect(splitCSV(" , , ")).toEqual([]);
   });
 
-  it("labels a key's scope: identity-bound, denylisted, agent namespace or shared", () => {
-    expect(agentConfigScopeLabel({ key: "agent/ops/runtime", allowed_agents: ["ops"] })).toBe(
-      "identity-bound",
-    );
-    expect(agentConfigScopeLabel({ key: "shared/api-key", excluded_agents: ["ops"] })).toBe(
-      "shared with denylist",
-    );
-    expect(agentConfigScopeLabel({ key: "agent/ops/runtime" })).toBe("agent namespace");
-    expect(agentConfigScopeLabel({ key: "global/runtime" })).toBe("shared");
-    // An allow list wins over a deny list.
-    expect(
-      agentConfigScopeLabel({ key: "k", allowed_agents: ["a"], excluded_agents: ["b"] }),
-    ).toBe("identity-bound");
+  it("says which agents may ask for a value", () => {
+    expect(agentConfigReaders({})).toBe("All agents");
+    expect(agentConfigReaders({ allowed_agents: ["ops", "planner"] })).toBe("Only ops, planner");
+    expect(agentConfigReaders({ excluded_agents: ["guest"] })).toBe("All agents but not guest");
+    expect(agentConfigReaders({ allowed_agents: ["ops"], excluded_agents: ["guest"] })).toBe("Only ops but not guest");
   });
 
-  it("summarizes entries by scope and rating", () => {
-    const entries: AgentConfigEntry[] = [
-      { key: "agent/ops/runtime", allowed_agents: ["ops"], rating: "internal" },
-      { key: "shared/api-key", rating: "secret" },
-      { key: "shared/api-key-2", rating: "secret" },
-      { key: "agent/planner/runtime", rating: "restricted" },
-      { key: "agent/planner/runtime-2", rating: "restricted" },
-      { key: "x", excluded_agents: ["y"], rating: "public" },
-    ];
-    expect(summarizeAgentConfigEntries(entries)).toEqual({
-      total: 6,
-      identityBound: 1,
-      shared: 5,
-      restricted: 2,
-      secret: 2,
-    });
-    expect(summarizeAgentConfigEntries([])).toEqual({
-      total: 0,
-      identityBound: 0,
-      shared: 0,
-      restricted: 0,
-      secret: 0,
-    });
-  });
-
-  it("writes the calm one-line panel summary", () => {
-    expect(
-      agentConfigRuntimeSummary(false, summarizeAgentConfigEntries([])),
-    ).toBe(CONFIG_AGENT_LOADING_SUMMARY);
-    expect(agentConfigRuntimeSummary(true, summarizeAgentConfigEntries([]))).toBe(
-      CONFIG_AGENT_NONE_SUMMARY,
-    );
-    expect(
-      agentConfigRuntimeSummary(true, {
-        total: 1,
-        identityBound: 0,
-        shared: 1,
-        restricted: 0,
-        secret: 0,
-      }),
-    ).toBe("1 runtime key");
-    expect(
-      agentConfigRuntimeSummary(true, {
-        total: 2,
-        identityBound: 1,
-        shared: 1,
-        restricted: 1,
-        secret: 0,
-      }),
-    ).toBe("2 runtime keys");
-    expect(
-      agentConfigRuntimeSummary(true, {
-        total: 3,
-        identityBound: 1,
-        shared: 2,
-        restricted: 1,
-        secret: 2,
-      }),
-    ).toBe("3 runtime keys · 2 secret");
+  it("knows the four kinds of value; none given counts as internal", () => {
+    expect(AGENT_CONFIG_RATINGS.map((r) => r.id)).toEqual(["public", "internal", "restricted", "secret"]);
+    expect(agentConfigRating("restricted").label).toBe("Ask me");
+    expect(agentConfigRating(undefined).id).toBe("internal");
   });
 
   it("requires both a non-blank key and value before saving", () => {
@@ -573,69 +360,10 @@ describe("the agent runtime config store", () => {
     });
   });
 
-  it("builds the delete confirmation naming the key, its rating, its scope and recovery", () => {
-    const ask = agentConfigDeleteAsk({
-      key: "shared/provider-token",
-      rating: "secret",
-      allowed_agents: ["ops"],
-    });
-    expect(ask).toEqual({
-      title: "Delete runtime key shared/provider-token?",
-      message: "Remove this value from the agent runtime configuration store.",
-      target: "shared/provider-token",
-      impact:
-        "Deletes the stored secret value and its identity-bound access metadata.",
-      recovery:
-        "There is no automatic undo. Recreate the key and its access rules manually; secret values cannot be recovered from this UI.",
-      confirmLabel: "Delete runtime key",
-      danger: true,
-    });
-    // A rating-less entry falls back to internal and reads its scope.
-    const fallback = agentConfigDeleteAsk({ key: "global/x" });
-    expect(fallback.impact).toBe(
-      "Deletes the stored internal value and its shared access metadata.",
-    );
-  });
-
-  it("tones a rating: secret bad, restricted warn, public good, internal accent", () => {
-    expect(agentConfigRatingTone("secret")).toBe("bad");
-    expect(agentConfigRatingTone("restricted")).toBe("warn");
-    expect(agentConfigRatingTone("public")).toBe("good");
-    expect(agentConfigRatingTone("internal")).toBe("accent");
-    expect(agentConfigRatingTone(undefined)).toBe("accent");
-  });
-
-  it("renders access lines and flags all-eligible when neither list exists", () => {
-    expect(
-      agentConfigAccessLines({
-        key: "k",
-        allowed_agents: ["ops", "planner"],
-        excluded_agents: ["blocked"],
-      }),
-    ).toEqual({
-      allow: "allow: ops, planner",
-      deny: "deny: blocked",
-      allEligible: false,
-    });
-    expect(agentConfigAccessLines({ key: "k", allowed_agents: ["ops"] })).toEqual({
-      allow: "allow: ops",
-      deny: null,
-      allEligible: false,
-    });
-    expect(agentConfigAccessLines({ key: "k", excluded_agents: ["blocked"] })).toEqual({
-      allow: null,
-      deny: "deny: blocked",
-      allEligible: false,
-    });
-    expect(agentConfigAccessLines({ key: "k" })).toEqual({
-      allow: null,
-      deny: null,
-      allEligible: true,
-    });
-    expect(agentConfigAccessLines({ key: "k", allowed_agents: [], excluded_agents: [] })).toEqual({
-      allow: null,
-      deny: null,
-      allEligible: true,
-    });
+  it("asks before a value is removed and says that it is gone", () => {
+    const ask = agentConfigDeleteAsk({ key: "shared/token" });
+    expect(ask.title).toBe("Remove shared/token?");
+    expect(ask.message).toMatch(/cannot be brought back/);
+    expect(ask.danger).toBe(true);
   });
 });

@@ -52,158 +52,196 @@ export interface WorkflowFieldSpec {
   options?: string[];
   /** The hint inside the empty control. */
   placeholder?: string;
+  /** What the label alone does not say. */
+  hint?: string;
+  /** How a choice is called, where the stored word is not plain. */
+  words?: Record<string, string>;
+  /** Only for a workflow that starts in this way (the trigger's `kind`). */
+  startsBy?: string;
 }
+
+const OPS: Record<string, string> = {
+  equals: "Is",
+  not_equals: "Is not",
+  contains: "Contains",
+  not_empty: "Is not empty",
+  empty: "Is empty",
+  gt: "Is more than",
+  lt: "Is less than",
+};
+const TEMPLATED = "{{step.output}} puts in what an earlier step gave.";
 
 /**
  * The per-node-type configuration fields.
  *
- * The order is the order the panel shows them in, and the labels carry the
- * sentence the operator needs (the webhook secret says where the caller
- * posts; the code node says where the input arrives).
+ * The order is the order the panel shows them in.
  */
 const WORKFLOW_FIELD_SPECS: Record<string, WorkflowFieldSpec[]> = {
   trigger: [
-    { key: "kind", label: "Kind", kind: "select", options: ["manual", "cron", "event", "webhook"] },
-    { key: "interval_sec", label: "Interval seconds (cron)", kind: "number", placeholder: "e.g. 300" },
-    { key: "daily_at", label: "Daily at HH:MM (cron)", kind: "text", placeholder: "09:00" },
+    {
+      key: "kind",
+      label: "What starts it",
+      kind: "select",
+      options: ["manual", "cron", "event", "webhook"],
+      words: { manual: "Only when asked", cron: "The clock", event: "Something that happens", webhook: "A web call" },
+    },
+    { key: "interval_sec", label: "Every how many seconds", kind: "number", placeholder: "300", startsBy: "cron" },
+    { key: "daily_at", label: "Or every day at", kind: "text", placeholder: "09:00", startsBy: "cron" },
     {
       key: "subject",
-      label: "Subject glob (event)",
+      label: "Which event",
       kind: "text",
-      placeholder: "task.failed | board.dm.* | memory.>",
+      placeholder: "task.failed",
+      hint: "The subject of the event. board.dm.* is any message, memory.> is everything about memory.",
+      startsBy: "event",
     },
     {
       key: "secret",
-      label: "Secret (webhook, ≥12 chars) — callers POST /hooks/<name> with X-Agezt-Secret",
+      label: "Secret",
       kind: "text",
-      placeholder: "long-random-string",
+      placeholder: "At least 12 characters",
+      hint: "The caller sends a POST to /hooks/<name> with this in the header X-Agezt-Secret.",
+      startsBy: "webhook",
     },
     {
       key: "reply",
-      label: "Reply mode (webhook) — the caller waits and receives the run's outputs",
+      label: "The caller waits for the result",
       kind: "bool",
+      startsBy: "webhook",
     },
   ],
   tool: [
     {
       key: "tool",
-      label: "Tool name",
+      label: "Tool",
       kind: "text",
-      placeholder: "shell, memory, forge_x, mcp_x_y…",
+      placeholder: "shell",
     },
     {
       key: "args",
-      label: "Args (JSON, templated)",
+      label: "Input (JSON)",
       kind: "json",
+      hint: TEMPLATED,
       placeholder: '{"command":"echo {{trigger.payload.x}}"}',
     },
   ],
   llm: [
     {
       key: "prompt",
-      label: "Prompt (templated)",
+      label: "What to ask",
       kind: "textarea",
+      hint: TEMPLATED,
       placeholder: "Summarize: {{fetch.output}}",
     },
-    { key: "system", label: "System (optional)", kind: "textarea" },
-    { key: "model", label: "Model (blank = default)", kind: "text" },
+    { key: "system", label: "Standing instructions (optional)", kind: "textarea" },
+    { key: "model", label: "Model", kind: "text", placeholder: "The usual one" },
   ],
   condition: [
     {
       key: "left",
-      label: "Left (templated)",
+      label: "This",
       kind: "text",
+      hint: TEMPLATED,
       placeholder: "{{check.output.score}}",
     },
     {
       key: "op",
-      label: "Op",
+      label: "Compare",
       kind: "select",
+      words: OPS,
       options: ["equals", "not_equals", "contains", "not_empty", "empty", "gt", "lt"],
     },
-    { key: "right", label: "Right (templated)", kind: "text" },
+    { key: "right", label: "With this", kind: "text" },
   ],
   transform: [
-    { key: "template", label: "Template", kind: "textarea", placeholder: "got: {{fetch.output}}" },
+    { key: "template", label: "Text", kind: "textarea", placeholder: "got: {{fetch.output}}", hint: TEMPLATED },
   ],
-  delay: [{ key: "seconds", label: "Seconds (≤600)", kind: "number" }],
+  delay: [{ key: "seconds", label: "Seconds, up to 600", kind: "number" }],
   http: [
     { key: "method", label: "Method", kind: "select", options: ["GET", "POST"] },
     {
       key: "url",
-      label: "URL (templated)",
+      label: "Address",
       kind: "text",
       placeholder: "https://api.example.com/{{trigger.payload.path}}",
     },
     { key: "headers", label: "Headers (JSON)", kind: "json", placeholder: '{"Accept":"application/json"}' },
-    { key: "body", label: "Body (templated)", kind: "textarea" },
+    { key: "body", label: "Body", kind: "textarea", hint: TEMPLATED },
   ],
   code: [
     { key: "language", label: "Language", kind: "select", options: ["python", "node", "deno"] },
     {
       key: "code",
-      label: "Code (input arrives in ./stdin.txt; print the result)",
+      label: "Code",
       kind: "textarea",
+      hint: "The input is in the file ./stdin.txt. What it prints is the result.",
     },
     {
       key: "input",
-      label: "Input (templated JSON)",
+      label: "Input (JSON)",
       kind: "text",
       placeholder: '{"n": {{trigger.payload.n}}}',
     },
   ],
   map: [
-    { key: "items", label: "Items path", kind: "text", placeholder: "{{fetch.output.items}}" },
+    { key: "items", label: "List", kind: "text", placeholder: "{{fetch.output.items}}" },
     {
       key: "template",
-      label: "Per-item template ({{item}}, {{index}})",
+      label: "Text for each",
       kind: "textarea",
+      hint: "{{item}} is the entry, {{index}} its number.",
     },
   ],
   filter: [
-    { key: "items", label: "Items path", kind: "text", placeholder: "{{fetch.output.items}}" },
+    { key: "items", label: "List", kind: "text", placeholder: "{{fetch.output.items}}" },
     {
       key: "left",
-      label: "Left ({{item}} usable)",
+      label: "This",
       kind: "text",
+      hint: "{{item}} is the entry.",
       placeholder: "{{item.score}}",
     },
     {
       key: "op",
-      label: "Op",
+      label: "Compare",
       kind: "select",
+      words: OPS,
       options: ["equals", "not_equals", "contains", "not_empty", "empty", "gt", "lt"],
     },
-    { key: "right", label: "Right (templated)", kind: "text" },
+    { key: "right", label: "With this", kind: "text" },
   ],
   switch: [
     {
       key: "value",
-      label: "Value (templated)",
+      label: "Value",
       kind: "text",
+      hint: TEMPLATED,
       placeholder: "{{trigger.payload.team}}",
     },
     {
       key: "cases",
-      label: 'Cases (JSON: [{"equals":"x","port":"p"}])',
+      label: "Ways to go (JSON)",
       kind: "json",
+      placeholder: '[{"equals":"x","port":"p"}]',
     },
   ],
-  merge: [{ key: "mode", label: "Mode", kind: "select", options: ["any", "all"] }],
+  merge: [{ key: "mode", label: "Wait for", kind: "select", options: ["any", "all"], words: { any: "The first that arrives", all: "All of them" } }],
   approval: [
     {
       key: "description",
-      label: "What the operator reads (templated)",
+      label: "What you are asked",
       kind: "textarea",
+      hint: TEMPLATED,
     },
-    { key: "capability", label: "Capability label (optional)", kind: "text" },
+    { key: "capability", label: "Capability (optional)", kind: "text" },
   ],
   subworkflow: [
-    { key: "workflow", label: "Workflow name", kind: "text" },
+    { key: "workflow", label: "Workflow", kind: "text" },
     {
       key: "payload",
-      label: "Payload (templated)",
+      label: "Input (JSON)",
       kind: "text",
+      hint: TEMPLATED,
       placeholder: '{"name":"{{trigger.payload.name}}"}',
     },
   ],
@@ -242,18 +280,20 @@ export function workflowReliabilitySpecs(type: string): WorkflowFieldSpec[] {
   const out: WorkflowFieldSpec[] = [
     {
       key: "timeout_sec",
-      label: "Timeout seconds per attempt (0 = none)",
+      label: "Give up after (seconds)",
       kind: "number",
+      hint: "For each try. 0 never gives up.",
       placeholder: "30",
     },
   ];
   if (WORKFLOW_FAILABLE.has(type)) {
     out.push(
-      { key: "retries", label: "Retries on failure (0..5)", kind: "number", placeholder: "2" },
+      { key: "retries", label: "Extra tries", kind: "number", placeholder: "2", hint: "0 to 5." },
       {
         key: "retry_delay_sec",
-        label: "Delay between attempts seconds (0..60)",
+        label: "Wait between tries (seconds)",
         kind: "number",
+        hint: "0 to 60.",
         placeholder: "5",
       },
     );

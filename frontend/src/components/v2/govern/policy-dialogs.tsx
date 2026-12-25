@@ -1,41 +1,11 @@
-// V2 policy dialogs — the five policy forms, written once, opened by both surfaces.
+// The five questions of the Policy page, each in its own dialog: what happens when a yes is
+// needed, how free one capability is, a phrase to block, whether something would be
+// allowed, and whether a secret would be removed.
 //
-// WHY THIS EXISTS
-//
-// The legacy Policy page carried FIVE modals behind ONE hand-rolled
-// `PolicyModal` (a div with `role="dialog"`, its own Escape listener and its
-// own backdrop click): the ask mode, a capability's trust level, a new
-// hard-deny rule, a dry-run decision and the redaction probe. That one div was
-// the file's whole entry on the `ds.v2` hand-rolled-dialog ledger.
-//
-// So the modals move here, onto Radix Dialog — focus trap, Escape, scroll
-// lock, focus restore and `aria-modal`, done once instead of by hand:
-//
-//   - the two FIXED enumerations (the three ask modes, the five trust levels)
-//     are Radix ToggleGroups: real radiogroups, one tab stop, arrow keys;
-//   - the two DYNAMIC name lists (which capability a rule is scoped to, which
-//     capability a dry run probes) stay a chip grid of `aria-pressed` buttons.
-//     That is not a preference — it is the contract the legacy tests pin
-//     (`within(getByLabelText("Test capability")).getByRole("button", {name})`
-//     reads `aria-pressed`), and a Radix single-select ToggleGroup renders
-//     `role="radio"` with `aria-checked` and no `aria-pressed` at all.
-//
-// ONE IMPLEMENTATION, TWO SURFACES
-//
-// The legacy console page and the V2 Policy surface both render THESE forms and
-// THESE dialogs. The legacy page is not deleted in this slice — the legacy
-// console still has its own Policy row — but its forms are these components, so
-// the two surfaces cannot drift and there is no second copy of the rule that
-// builds a deny spec or folds a decision into a verdict anywhere in the tree.
-//
-// WHAT DID NOT CHANGE
-//
-// The daemon arguments, the endpoints, the trimming of the deny substring, the
-// refusal to probe an empty redaction text, and the accessible names the legacy
-// tests read (`Deny rule substring`, `Test capability`, `Test input`,
-// `Redaction test text`, `Deny rule capability scope`).
+// The levels and modes are radio groups. The capability lists are toggle buttons with
+// `aria-pressed`: they are long, and a person scans them rather than walks them.
 import * as React from "react";
-import { EyeOff, FlaskConical, Plus, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { getJSON, postAction, postJSON } from "@/app/api";
 import { cn } from "@/app/utils";
 import { Badge, Button } from "@/components/ui/v2/button";
@@ -49,17 +19,17 @@ import {
   DialogTitle,
 } from "@/components/ui/v2/dialog";
 import { Field } from "@/components/ui/v2/field";
+import { Input } from "@/components/ui/v2/input";
 import {
   POLICY_LEVELS,
   POLICY_MODES,
+  policyCapabilityTitle,
   policyDecisionOutcome,
   policyDenyRuleSpec,
   policyDenyRuleValid,
   policyLevelLabel,
-  policyLevelShort,
-  policyLevelTone,
   policyModeLabel,
-  policyModeTone,
+  policyReason,
   policyRedactOutcome,
   type PolicyDecision,
   type PolicyRedaction,
@@ -68,31 +38,23 @@ import {
 /** The chip a dynamic name list draws — pressed or not. */
 function chipClass(on: boolean): string {
   return cn(
-    "rounded-control border px-row-gap py-1 text-xs transition-colors",
+    "rounded-full border px-inline py-1 text-sm transition-colors",
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
     on
-      ? "border-accent bg-accent/15 text-accent"
-      : "border-line-default bg-surface-raised text-ink-muted hover:text-ink-primary",
+      ? "border-transparent bg-ink-primary text-ink-inverted"
+      : "border-line-default bg-surface-raised text-ink-secondary hover:text-ink-primary",
   );
 }
 
 /** The scroll-safe box a chip grid lives in. */
 const CHIP_BOX =
-  "flex max-h-32 flex-wrap gap-field-gap overflow-auto rounded-control border border-line-subtle bg-surface-sunken p-field-gap";
+  "flex max-h-44 flex-wrap gap-field-gap overflow-auto";
 
-/** The monospace control the three single-line fields share. */
-const INPUT_CLASS =
-  "h-control w-full rounded-control border border-line-default bg-surface-sunken px-row-gap font-mono text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:border-accent";
+/** One answer of a radio group, as wide as the dialog. */
+const ANSWER =
+  "h-auto w-full justify-between gap-inline rounded-xl border-line-default bg-surface-raised px-inline py-row-gap text-left data-[state=on]:border-accent data-[state=on]:bg-accent/10";
 
-// ───────────────────────────── Ask mode ─────────────────────────────
-
-/**
- * The engine-wide ask mode.
- *
- * The caller owns the open state and closes the dialog itself after the write
- * lands, so a failed write can leave the dialog up with the error toasted
- * instead of vanishing under the operator.
- */
+/** The caller closes it once the change has landed, so a failed one leaves it open. */
 export function PolicyModeDialog({
   open,
   onOpenChange,
@@ -111,10 +73,8 @@ export function PolicyModeDialog({
       <DialogContent size="md">
         <DialogHeader>
           <div>
-            <DialogTitle>Ask mode</DialogTitle>
-            <DialogDescription>
-              What the engine does when a capability asks for a human.
-            </DialogDescription>
+            <DialogTitle>When something needs your yes</DialogTitle>
+            <DialogDescription>This is for everything that is set to ask. It counts at once.</DialogDescription>
           </div>
         </DialogHeader>
         <DialogBody className="grid gap-field-gap">
@@ -123,17 +83,16 @@ export function PolicyModeDialog({
             value={current}
             onValueChange={(value) => value && onPick(value)}
             disabled={busy}
-            aria-label="Ask mode"
+            aria-label="When something needs your yes"
             className="grid w-full gap-field-gap"
           >
             {POLICY_MODES.map((mode) => (
               <ToggleGroupItem
                 key={mode}
                 value={mode}
-                className="h-control w-full justify-between border-line-default px-inline"
+                className={ANSWER}
               >
-                <span className="text-sm font-medium text-ink-primary">{mode}</span>
-                <Badge tone={policyModeTone(mode)}>{policyModeLabel(mode)}</Badge>
+                <span className="text-sm font-medium text-ink-primary">{policyModeLabel(mode)}</span>
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
@@ -143,9 +102,7 @@ export function PolicyModeDialog({
   );
 }
 
-// ─────────────────────────── Trust level ───────────────────────────
-
-/** One capability's trust level. The caller closes it after the write lands. */
+/** How free one capability is. The caller closes it once the change has landed. */
 export function PolicyLevelDialog({
   open,
   onOpenChange,
@@ -166,9 +123,10 @@ export function PolicyLevelDialog({
       <DialogContent size="md">
         <DialogHeader>
           <div>
-            <DialogTitle>{capability}</DialogTitle>
+            <DialogTitle>{policyCapabilityTitle(capability)}</DialogTitle>
             <DialogDescription>
-              Grant or restrict what this capability may do — the change is live at runtime.
+              May your agents do this? The change counts at once. The three that ask are treated the same for now: AGEZT
+              asks every time.
             </DialogDescription>
           </div>
         </DialogHeader>
@@ -178,19 +136,17 @@ export function PolicyLevelDialog({
             value={level}
             onValueChange={(value) => value && onPick(value)}
             disabled={busy}
-            aria-label={`Trust level for ${capability}`}
+            aria-label={`How free: ${policyCapabilityTitle(capability)}`}
             className="grid w-full gap-field-gap"
           >
             {POLICY_LEVELS.map((l) => (
               <ToggleGroupItem
                 key={l.value}
                 value={l.value}
-                className="h-control w-full justify-between border-line-default px-inline"
+                className={ANSWER}
               >
-                <Badge tone={policyLevelTone(l.value)} title={policyLevelLabel(l.value)}>
-                  {l.value}
-                </Badge>
-                <span className="text-xs text-ink-muted">{policyLevelShort(l.value)}</span>
+                <span className="text-sm font-medium text-ink-primary">{l.label}</span>
+                <span className="font-mono text-xs text-ink-muted">{l.value}</span>
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
@@ -200,23 +156,15 @@ export function PolicyLevelDialog({
   );
 }
 
-// ───────────────────────── Hard-deny rule ──────────────────────────
-
-/**
- * Add a runtime hard-deny rule — the safety floor that blocks any tool call
- * whose input contains a substring, optionally scoped to one capability.
- * Adding a rule only ever TIGHTENS policy.
- *
- * The accessible names are the legacy contract: the scope box is
- * "Deny rule capability scope" and the text control is "Deny rule substring".
- */
+/** A phrase to block, everywhere or for one capability. It only ever makes the policy stricter. */
 function DenyAddForm({
   capabilities,
   onAdded,
   onError,
 }: {
   capabilities: string[];
-  onAdded: (rule: string) => void;
+  /** Receives the phrase that is blocked now. */
+  onAdded: (phrase: string) => void;
   onError: (msg: string) => void;
 }) {
   const uid = React.useId();
@@ -232,9 +180,7 @@ function DenyAddForm({
     setSubmitting(true);
     try {
       await postAction("/api/edict/deny_add", { rule });
-      setSubstring("");
-      setScope("");
-      onAdded(rule);
+      onAdded(substring.trim());
     } catch (e) {
       onError((e as Error).message);
     } finally {
@@ -244,56 +190,39 @@ function DenyAddForm({
 
   return (
     <div className="grid gap-block">
-      <div className="grid gap-field-gap">
-        <span className="text-xs font-medium text-ink-primary">Scope</span>
-        <div role="group" aria-label="Deny rule capability scope" className={CHIP_BOX}>
-          <button type="button" aria-pressed={scope === ""} onClick={() => setScope("")} className={chipClass(scope === "")}>
-            all capabilities
-          </button>
-          {capabilities.map((c) => (
-            <button
-              key={c}
-              type="button"
-              aria-pressed={scope === c}
-              onClick={() => setScope(c)}
-              className={cn(chipClass(scope === c), "font-mono")}
-            >
-              {c}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <Field
-        id={`${uid}-substring`}
-        label="Deny rule substring"
-        description="A tool input containing this text is refused outright, whatever its trust level."
-      >
-        <input
+      <Field id={`${uid}-phrase`} label="Phrase to block" description="An action with this text in its input is refused.">
+        <Input
           value={substring}
           onChange={(e) => setSubstring(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") void add();
           }}
-          placeholder="substring to block (e.g. rm -rf)"
-          aria-label="Deny rule substring"
-          className={INPUT_CLASS}
+          placeholder="git push --force"
+          className="font-mono"
         />
       </Field>
 
-      <div className="flex items-center justify-between gap-row-gap">
-        <span className="min-w-0 truncate text-xs text-ink-muted">
-          {scope || "all"} blocks “{substring.trim() || "substring"}”
-        </span>
-        <Button size="sm" onClick={() => void add()} disabled={!valid || submitting} title="Add deny rule">
-          {submitting ? <RefreshCw className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />} Add
-        </Button>
+      <div className="grid gap-field-gap">
+        <span className="text-xs font-medium text-ink-primary">Where</span>
+        <div role="group" aria-label="Where to block it" className={CHIP_BOX}>
+          <button type="button" aria-pressed={scope === ""} onClick={() => setScope("")} className={chipClass(scope === "")}>
+            In everything they do
+          </button>
+          {capabilities.map((c) => (
+            <button key={c} type="button" aria-pressed={scope === c} onClick={() => setScope(c)} title={c} className={chipClass(scope === c)}>
+              {policyCapabilityTitle(c)}
+            </button>
+          ))}
+        </div>
       </div>
+
+      <Button variant="primary" className="justify-self-end" onClick={() => void add()} disabled={!valid || submitting}>
+        {submitting && <RefreshCw className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />} Block it
+      </Button>
     </div>
   );
 }
 
-/** The deny-add form, as a dialog. */
 export function PolicyDenyDialog({
   open,
   onOpenChange,
@@ -304,7 +233,8 @@ export function PolicyDenyDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   capabilities: string[];
-  onAdded: (rule: string) => void;
+  /** Receives the phrase that is blocked now. */
+  onAdded: (phrase: string) => void;
   onError: (msg: string) => void;
 }) {
   return (
@@ -312,10 +242,8 @@ export function PolicyDenyDialog({
       <DialogContent size="md">
         <DialogHeader>
           <div>
-            <DialogTitle>Add hard-deny rule</DialogTitle>
-            <DialogDescription>
-              Blocks matching tool input outright. This only tightens policy — nothing is loosened.
-            </DialogDescription>
+            <DialogTitle>Block a phrase</DialogTitle>
+            <DialogDescription>It is refused whatever else is allowed. You can remove it again.</DialogDescription>
           </div>
         </DialogHeader>
         <DialogBody>
@@ -326,16 +254,7 @@ export function PolicyDenyDialog({
   );
 }
 
-// ─────────────────────────── Dry-run test ───────────────────────────
-
-/**
- * Dry-run a policy decision: pick a capability and an optional input, and the
- * edict engine reports whether the agent would be allowed, asked or denied —
- * and via which hard-deny rule.
- *
- * Read-only (`eng.Decide` mutates nothing), so it is the safe way to answer
- * "why is this blocked?" or to check a rule's effect before and after adding it.
- */
+/** Asks the policy what it would answer. It changes nothing (`eng.Decide` only reads). */
 export function PolicyTestForm({ capabilities }: { capabilities: string[] }) {
   const uid = React.useId();
   const [capability, setCapability] = React.useState(capabilities[0] ?? "");
@@ -369,19 +288,21 @@ export function PolicyTestForm({ capabilities }: { capabilities: string[] }) {
   return (
     <div className="grid gap-block">
       <div className="grid gap-field-gap">
-        <span className="flex items-center gap-field-gap text-xs font-medium text-ink-primary">
-          <FlaskConical className="size-3 text-accent" /> Capability
-        </span>
-        <div role="group" aria-label="Test capability" className={CHIP_BOX}>
+        <span className="text-xs font-medium text-ink-primary">What an agent wants to do</span>
+        <div role="group" aria-label="What an agent wants to do" className={CHIP_BOX}>
           {capabilities.map((c) => (
             <button
               key={c}
               type="button"
               aria-pressed={capability === c}
-              onClick={() => setCapability(c)}
-              className={cn(chipClass(capability === c), "font-mono")}
+              onClick={() => {
+                setCapability(c);
+                setResult(null);
+              }}
+              title={c}
+              className={chipClass(capability === c)}
             >
-              {c}
+              {policyCapabilityTitle(c)}
             </button>
           ))}
         </div>
@@ -389,58 +310,44 @@ export function PolicyTestForm({ capabilities }: { capabilities: string[] }) {
 
       <Field
         id={`${uid}-input`}
-        label="Test input"
-        description="The tool input to judge. Leave it empty to probe the capability alone."
+        label="With this input"
+        description="For example the command it would run. Leave it empty to ask about the action alone."
       >
-        <input
+        <Input
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            setInput(e.target.value);
+            setResult(null);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter") void run();
           }}
-          placeholder="input to probe (e.g. rm -rf /)"
-          aria-label="Test input"
-          className={INPUT_CLASS}
+          placeholder="rm -rf build"
+          className="font-mono"
         />
       </Field>
 
-      <div className="flex items-center justify-between gap-row-gap">
-        <span className="min-w-0 truncate text-xs text-ink-muted">
-          {capability || "capability"} · dry-run only
-        </span>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => void run()}
-          disabled={!capability || running}
-          title="Dry-run this decision"
-        >
-          {running ? <RefreshCw className="size-3.5 animate-spin" /> : <FlaskConical className="size-3.5" />} Test
-        </Button>
-      </div>
+      <Button variant="primary" className="justify-self-end" onClick={() => void run()} disabled={!capability || running}>
+        {running && <RefreshCw className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />} Check
+      </Button>
 
-      {err && <p className="text-xs text-status-bad">{err}</p>}
-      {outcome && result && (
-        <div className="flex flex-wrap items-center gap-field-gap rounded-control border border-line-subtle bg-surface-sunken px-inline py-field-gap text-xs">
-          <Badge tone={outcome.tone}>{outcome.label}</Badge>
-          {result.level && (
-            <Badge tone={policyLevelTone(result.level)} title={policyLevelLabel(result.level)}>
-              {result.level}
-            </Badge>
-          )}
-          {result.hard_denied && result.hard_deny_rule && (
-            <span className="text-ink-muted">
-              rule <span className="font-mono text-ink-secondary">{result.hard_deny_rule}</span>
+      <div aria-live="polite" className="empty:hidden">
+        {err && <p className="text-sm text-status-bad">{err}</p>}
+        {outcome && result && (
+          <div className="flex flex-wrap items-center gap-field-gap text-sm text-ink-secondary">
+            <Badge tone={outcome.tone}>{outcome.label}</Badge>
+            <span className="min-w-0 break-words">
+              {result.hard_denied && result.hard_deny_rule
+                ? `By the blocked phrase ${result.hard_deny_rule}`
+                : policyReason(result.reason) || (result.level ? policyLevelLabel(result.level) : "")}
             </span>
-          )}
-          {result.reason && <span className="truncate text-ink-muted">{result.reason}</span>}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-/** The dry-run form, as a dialog. */
 export function PolicyTestDialog({
   open,
   onOpenChange,
@@ -455,10 +362,8 @@ export function PolicyTestDialog({
       <DialogContent size="md">
         <DialogHeader>
           <div>
-            <DialogTitle>Test policy decision</DialogTitle>
-            <DialogDescription>
-              A dry run — the engine answers and changes nothing.
-            </DialogDescription>
+            <DialogTitle>Would this be allowed?</DialogTitle>
+            <DialogDescription>AGEZT answers as it would answer an agent. Nothing is run.</DialogDescription>
           </div>
         </DialogHeader>
         <DialogBody>
@@ -469,18 +374,12 @@ export function PolicyTestDialog({
   );
 }
 
-// ──────────────────────── Redaction probe ──────────────────────────
-
 /**
- * Dry-run the LIVE secret redactor: paste text and see whether the scrubber
- * that guards outbound content would redact it, and into which categories
- * (`api_key`, `jwt`, …) or as a configured secret literal.
- *
- * The probe text rides the POST BODY, never a URL, so the secret cannot land in
- * an access log; the response returns only the REDACTED form and the category
- * names, never the matched secret. Lets an operator confirm "my key won't leak."
+ * Asks the filter that guards what leaves AGEZT whether it would remove something from a
+ * text. The text goes in the body of the request and never in an address, so it reaches no
+ * access log; the answer holds the filtered text and the kinds it found, not the secret.
  */
-export function RedactionCheckForm({ compact = false }: { compact?: boolean } = {}) {
+export function RedactionCheckForm() {
   const uid = React.useId();
   const [text, setText] = React.useState("");
   const [result, setResult] = React.useState<PolicyRedaction | null>(null);
@@ -504,77 +403,46 @@ export function RedactionCheckForm({ compact = false }: { compact?: boolean } = 
   const outcome = result ? policyRedactOutcome(result) : null;
 
   return (
-    <div className={compact ? "grid gap-block" : "rounded-xl border border-line-subtle bg-surface-raised p-inline"}>
-      {!compact && (
-        <div className="mb-block flex items-center gap-row-gap">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent/10 text-accent">
-            <EyeOff className="size-4" />
-          </span>
-          <div className="min-w-0">
-            <h3 className="text-base font-semibold text-ink-primary">Secret redaction</h3>
-            <p className="text-xs text-ink-muted">
-              check what the scrubber catches before it leaves the daemon
-            </p>
-          </div>
-        </div>
-      )}
-
-      <Field
-        id={`${uid}-text`}
-        label="Redaction test text"
-        description="The probe text is sent in the request body (never a URL) and the response shows only the redacted form."
-      >
+    <div className="grid gap-block">
+      <Field id={`${uid}-text`} label="Text to check">
         <textarea
           value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Paste text to test — e.g. a log line or message that might carry a key…"
-          aria-label="Redaction test text"
+          onChange={(e) => {
+            setText(e.target.value);
+            setResult(null);
+          }}
+          placeholder="Paste a message or a line of a log"
           rows={4}
-          className="w-full resize-y rounded-control border border-line-default bg-surface-sunken p-row-gap font-mono text-xs text-ink-primary outline-none placeholder:text-ink-muted focus-visible:border-accent"
+          className="w-full resize-y rounded-control border border-line-control bg-surface-raised p-inline font-mono text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
         />
       </Field>
+      <Button variant="primary" className="justify-self-end" onClick={() => void run()} disabled={!text.trim() || running}>
+        {running && <RefreshCw className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />} Check
+      </Button>
 
-      <div className="mt-field-gap flex items-center justify-end gap-row-gap">
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => void run()}
-          disabled={!text.trim() || running}
-          title="Test redaction"
-        >
-          {running ? <RefreshCw className="size-3.5 animate-spin" /> : <EyeOff className="size-3.5" />} Check
-        </Button>
-      </div>
-
-      {err && <p className="mt-field-gap text-xs text-status-bad">{err}</p>}
-      {result && outcome && (
-        <div className="mt-block grid gap-field-gap">
-          <div className="flex flex-wrap items-center gap-field-gap text-xs">
-            <Badge tone={outcome.tone}>{outcome.label}</Badge>
-            {result.categories?.map((c) => (
-              <span
-                key={c}
-                className="rounded-control bg-surface-sunken px-field-gap py-0.5 font-mono text-xs text-accent"
-              >
-                {c}
-              </span>
-            ))}
-            {result.literal_hit && (
-              <span className="text-xs text-ink-muted">matched a configured secret literal</span>
+      <div aria-live="polite" className="grid gap-field-gap empty:hidden">
+        {err && <p className="text-sm text-status-bad">{err}</p>}
+        {result && outcome && (
+          <>
+            <div className="flex flex-wrap items-center gap-field-gap text-sm text-ink-secondary">
+              <Badge tone={outcome.tone}>{outcome.label}</Badge>
+              {[
+                ...(result.categories ?? []).map((c) => c.replace(/_/g, " ")),
+                ...(result.literal_hit ? ["one of your saved secrets"] : []),
+              ].join(", ")}
+            </div>
+            {result.would_redact && (
+              <pre className="overflow-x-auto whitespace-pre-wrap break-words rounded-xl bg-surface-sunken p-inline font-mono text-xs text-ink-secondary">
+                {result.redacted}
+              </pre>
             )}
-          </div>
-          {result.would_redact && (
-            <pre className="overflow-x-auto whitespace-pre-wrap break-words rounded-control border border-line-subtle bg-surface-sunken p-inline font-mono text-xs text-ink-secondary">
-              {result.redacted}
-            </pre>
-          )}
-        </div>
-      )}
+          </>
+        )}
+      </div>
     </div>
   );
 }
 
-/** The redaction probe, as a dialog. */
 export function PolicyRedactDialog({
   open,
   onOpenChange,
@@ -587,14 +455,14 @@ export function PolicyRedactDialog({
       <DialogContent size="md">
         <DialogHeader>
           <div>
-            <DialogTitle>Secret redaction probe</DialogTitle>
+            <DialogTitle>Would this secret be removed?</DialogTitle>
             <DialogDescription>
-              Paste text and see what the scrubber would remove before it leaves the daemon.
+              AGEZT takes keys and passwords out of a text before it leaves. See what it would take out of yours.
             </DialogDescription>
           </div>
         </DialogHeader>
         <DialogBody>
-          <RedactionCheckForm compact />
+          <RedactionCheckForm />
         </DialogBody>
       </DialogContent>
     </Dialog>

@@ -83,8 +83,8 @@ describe("sandboxFileCounts", () => {
   });
 
   it("reads a project with no files at all as zero, not as a failure", () => {
-    // The daemon sends `files: null` for an empty project; the row must not
-    // render a crash where an empty project belongs.
+    // The daemon sends `files: null` for an This project has no files.; the row must not
+    // render a crash where an This project has no files. belongs.
     expect(sandboxFileCounts(null)).toEqual({ authored: 0, generated: 0, total: 0 });
     expect(sandboxFileCounts(undefined)).toEqual({ authored: 0, generated: 0, total: 0 });
     expect(sandboxFileCounts([])).toEqual({ authored: 0, generated: 0, total: 0 });
@@ -147,11 +147,11 @@ describe("the sentences the row prints", () => {
 });
 
 describe("sandboxFilesEmptyReason", () => {
-  it("tells an empty project from an empty filter from an all-noise project", () => {
-    expect(sandboxFilesEmptyReason(0, "")).toBe("empty project");
+  it("tells an This project has no files. from an empty filter from an all-noise project", () => {
+    expect(sandboxFilesEmptyReason(0, "")).toBe("This project has no files.");
     expect(sandboxFilesEmptyReason(5, "zzz")).toBe("No file matches that filter.");
     expect(sandboxFilesEmptyReason(5, "")).toBe(
-      "Every file here is tool-generated — use “Show generated files” to browse them.",
+      "Tools made every file here. Turn on “Show what tools left” to see them.",
     );
   });
 });

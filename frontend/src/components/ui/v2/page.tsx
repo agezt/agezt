@@ -61,12 +61,12 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-wrap items-start justify-between gap-x-section gap-y-inline pt-section", className)}>
-      <div className="min-w-0">
-        {title && <h1 className="text-2xl font-semibold text-ink-primary">{title}</h1>}
-        {description && <p className="mt-field-gap max-w-prose text-base text-ink-muted">{description}</p>}
+    <div className={cn("pt-section", className)}>
+      <div className="flex flex-wrap items-center justify-between gap-x-section gap-y-field-gap">
+        {title && <h1 className="min-w-0 text-2xl font-semibold text-ink-primary">{title}</h1>}
+        {actions && <div className="flex flex-wrap items-center gap-field-gap">{actions}</div>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-field-gap">{actions}</div>}
+      {description && <p className="mt-field-gap max-w-prose text-base text-ink-muted">{description}</p>}
     </div>
   );
 }
@@ -121,6 +121,41 @@ export function Page({
         children
       )}
     </div>
+  );
+}
+
+/** A titled part of a page. It has no box: space and the heading set it apart. `aside`
+ *  holds what belongs to the title, such as a count or one action. */
+export function Section({
+  title,
+  note,
+  aside,
+  className,
+  children,
+}: {
+  title: string;
+  /** One line that says what the part is for, where the title cannot. */
+  note?: React.ReactNode;
+  aside?: React.ReactNode;
+  className?: string;
+  children?: React.ReactNode;
+}) {
+  const id = React.useId();
+  return (
+    <section aria-labelledby={id} className={cn("flex min-w-0 flex-col gap-inline", className)}>
+      <div className="flex flex-wrap items-center justify-between gap-x-block gap-y-field-gap">
+        <h2 id={id} className="text-lg font-semibold text-ink-primary">
+          {title}
+        </h2>
+        {aside && <div className="flex flex-wrap items-center gap-field-gap text-sm text-ink-muted">{aside}</div>}
+        {note && (
+          <div className="w-full">
+            <p className="max-w-prose text-sm text-ink-muted">{note}</p>
+          </div>
+        )}
+      </div>
+      {children}
+    </section>
   );
 }
 

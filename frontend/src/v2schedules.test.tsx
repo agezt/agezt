@@ -1,28 +1,7 @@
 // @vitest-environment jsdom
 //
-// The V2 Schedules row (V2-3c-1).
-//
-// WHY THIS FILE EXISTS
-//
-// The legacy Schedules view was a stack of cards, each carrying twelve badges
-// and its own inline disclosure. This file holds the promises the V2 row
-// makes instead:
-//
-//   1. THE LIST IS A TABLE. One row per schedule, with the columns an
-//      operator compares — active or paused, what it does, how often, what it
-//      runs, when it fires next, how it last went.
-//   2. THE COUNTS ARE ON THE CHIPS. "Attention 3" is visible BEFORE the
-//      operator opens the bucket. The counts are over the WHOLE list the
-//      daemon returned, not over the rows the browser happens to hold.
-//   3. THE ACTIONS THAT NEED NO FORM ARE HERE: run now, pause/resume,
-//      remove. The create/edit form is V2-3c-2 — a form is not a field on a
-//      list, and the legacy 596-line form with its hand-rolled dialog is not
-//      something to smuggle into a table.
-//
-// The derivations are NOT re-implemented here: every count, label, health
-// passport and attention reason comes from `lib/schedules.ts` — the same
-// functions the legacy view uses, moved up out of `features/` so the V2 layer
-// can reach them without importing a feature (R2).
+// The Schedules page: one row per schedule with what it does, who does it and when; the
+// counts on the chips; run, pause, resume, remove and edit; and what was done lately.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -204,43 +183,57 @@ beforeAll(() => {
   }
 });
 
-// ── the table ────────────────────────────────────────────────────────────────
+/** Opens the menu of a row and picks from it. */
+async function pick(row: RegExp, item: string) {
+  fireEvent.keyDown(await screen.findByRole("button", { name: row }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+}
 
-describe("the V2 Schedules table", () => {
-  it("is a real table, with a caption and column headers", async () => {
+const list = () => screen.findByRole("list", { name: "Schedules" });
+const rowOf = (l: HTMLElement, text: string) => within(l).getByText(text).closest("li") as HTMLElement;
+
+// ── the list ─────────────────────────────────────────────────────────────────
+
+describe("the list of schedules", () => {
+  it("has one row per schedule, the soonest first and the paused last", async () => {
     render(withUI(<SchedulesV2 />));
-    const table = await screen.findByRole("table", { name: /The schedules the daemon holds/ });
-    expect(table).toBeTruthy();
-    for (const header of ["Status", "Schedule", "Cadence", "Target", "Next fire", "Last"]) {
-      expect(within(table).getByRole("columnheader", { name: header })).toBeTruthy();
-    }
+    const rows = within(await list()).getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(rows[0].textContent).toContain("Hourly disk check");
+    expect(rows[1].textContent).toContain("Daily standup digest");
+    expect(rows[2].textContent).toContain("Nightly sync");
   });
 
-  it("prints one row per schedule", async () => {
+  it("says who does it, how often, and how it went when it went wrong", async () => {
     render(withUI(<SchedulesV2 />));
-    const table = await screen.findByRole("table", { name: /The schedules the daemon holds/ });
-    await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(4)); // header + 3
-    expect(within(table).getByText("Wake researcher: daily standup digest")).toBeTruthy();
-    expect(within(table).getByText("Run workflow nightly-sync")).toBeTruthy();
-    expect(within(table).getByText("Run tool shell")).toBeTruthy();
+    const l = await list();
+    await waitFor(() => expect(within(l).getByText("Researcher, every 30 minutes")).toBeTruthy());
+    expect(within(l).getByText("Run the workflow nightly-sync")).toBeTruthy();
+    expect(within(l).getByText("Use the tool shell")).toBeTruthy();
+    expect(within(rowOf(l, "Nightly sync")).getByText("Failed last time")).toBeTruthy();
+    // One that went well needs no word.
+    expect(within(rowOf(l, "Daily standup digest")).queryByText(/last time/)).toBeNull();
   });
 
-  it("carries the cadence, the target and the last outcome of each row", async () => {
+  it("says when a schedule is paused, and names no next time for it", async () => {
     render(withUI(<SchedulesV2 />));
-    const table = await screen.findByRole("table", { name: /The schedules the daemon holds/ });
-    await waitFor(() => expect(within(table).getByText("every 30 minutes")).toBeTruthy());
-    // The target is NAMED — "agent" alone would not say which agent.
-    expect(within(table).getByText("Researcher (researcher)")).toBeTruthy();
-    expect(within(table).getByText("ok")).toBeTruthy();
-    expect(within(table).getByText("error")).toBeTruthy();
+    const l = await list();
+    expect(within(l).getAllByText("Paused")).toHaveLength(1);
+    const paused = rowOf(l, "Nightly sync");
+    expect(within(paused).getByText("Paused")).toBeTruthy();
+    expect(within(paused).queryByText(/^Next |^In |^Late$/)).toBeNull();
+    // The other two do have one.
+    expect(within(rowOf(l, "Daily standup digest")).getByText(/^Next /)).toBeTruthy();
   });
 
-  it("says when a schedule is paused, and says nothing about a next fire it does not have", async () => {
+  it("keeps the technical facts one click away", async () => {
     render(withUI(<SchedulesV2 />));
-    const table = await screen.findByRole("table", { name: /The schedules the daemon holds/ });
-    await waitFor(() => expect(within(table).getByText("paused")).toBeTruthy());
-    // Two of the three schedules are active.
-    expect(within(table).getAllByText("active")).toHaveLength(2);
+    await list();
+    expect(screen.queryByText("sch-a")).toBeNull();
+    await pick(/More for: Wake researcher/, "Details");
+    expect(await screen.findByText("sch-a")).toBeTruthy();
+    expect(screen.getByText("gpt-5")).toBeTruthy();
+    expect(screen.getByText("12 times")).toBeTruthy();
   });
 });
 
@@ -249,47 +242,47 @@ describe("the V2 Schedules table", () => {
 describe("the filter chips", () => {
   it("count the whole list, not the rows the browser happens to hold", async () => {
     render(withUI(<SchedulesV2 />));
-    await screen.findByRole("table", { name: /The schedules the daemon holds/ });
+    await list();
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /All/ }).textContent).toContain("3");
     });
-    expect(screen.getByRole("button", { name: /Agent/ }).textContent).toContain("1");
-    expect(screen.getByRole("button", { name: /Workflow/ }).textContent).toContain("1");
-    expect(screen.getByRole("button", { name: /Tool/ }).textContent).toContain("1");
+    expect(screen.getByRole("button", { name: /Agents/ }).textContent).toContain("1");
+    expect(screen.getByRole("button", { name: /Workflows/ }).textContent).toContain("1");
+    expect(screen.getByRole("button", { name: /Tools/ }).textContent).toContain("1");
   });
 
   it("count the schedules that need attention", async () => {
     render(withUI(<SchedulesV2 />));
-    await screen.findByRole("table", { name: /The schedules the daemon holds/ });
+    await list();
     // sch-b runs a workflow the daemon does not know, and sch-c a tool it
     // does not know — both need attention.
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Attention/ }).textContent).toContain("2");
+      expect(screen.getByRole("button", { name: /Needs attention/ }).textContent).toContain("2");
     });
   });
 
-  it("narrow the table to the bucket that was picked", async () => {
+  it("narrow the list to the bucket that was picked", async () => {
     render(withUI(<SchedulesV2 />));
-    await screen.findByRole("table", { name: /The schedules the daemon holds/ });
-    await waitFor(() => expect(screen.getByRole("button", { name: /Attention/ })).toBeTruthy());
+    await list();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Needs attention/ })).toBeTruthy());
 
-    fireEvent.click(screen.getByRole("button", { name: /Attention/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Needs attention/ }));
     await waitFor(() => {
-      expect(screen.queryByText("Wake researcher: daily standup digest")).toBeNull();
+      expect(screen.queryByText("Daily standup digest")).toBeNull();
     });
-    expect(screen.getByText("Run workflow nightly-sync")).toBeTruthy();
-    expect(screen.getByText("Run tool shell")).toBeTruthy();
+    expect(screen.getByText("Nightly sync")).toBeTruthy();
+    expect(screen.getByText("Hourly disk check")).toBeTruthy();
   });
 
   it("say why a schedule needs attention, in words", async () => {
     render(withUI(<SchedulesV2 />));
-    const table = await screen.findByRole("table", { name: /The schedules the daemon holds/ });
+    const l = await list();
     await waitFor(() =>
-      expect(within(table).getByText(/nightly-sync is not registered/)).toBeTruthy(),
+      expect(within(l).getByText(/nightly-sync is not registered/)).toBeTruthy(),
     );
-    expect(within(table).getByText(/shell is not registered/)).toBeTruthy();
-    // Both broken schedules carry the attention badge.
-    expect(within(table).getAllByText("attention")).toHaveLength(2);
+    expect(within(l).getByText(/shell is not registered/)).toBeTruthy();
+    // Both say that they cannot run.
+    expect(within(l).getAllByText("Cannot run")).toHaveLength(2);
   });
 });
 
@@ -298,9 +291,9 @@ describe("the filter chips", () => {
 describe("the actions that need no form", () => {
   it("runs a schedule now", async () => {
     render(withUI(<SchedulesV2 />));
-    await screen.findByRole("table", { name: /The schedules the daemon holds/ });
+    await list();
     fireEvent.click(
-      screen.getByRole("button", { name: /Run this schedule now: Wake researcher/ }),
+      screen.getByRole("button", { name: /Run now: Wake researcher/ }),
     );
     await waitFor(() =>
       expect(POSTED.some((p) => p.path === "/api/schedule/run")).toBe(true),
@@ -309,10 +302,8 @@ describe("the actions that need no form", () => {
 
   it("pauses a schedule, and resumes a paused one", async () => {
     render(withUI(<SchedulesV2 />));
-    await screen.findByRole("table", { name: /The schedules the daemon holds/ });
-    fireEvent.click(
-      screen.getByRole("button", { name: /Pause this schedule: Wake researcher/ }),
-    );
+    await list();
+    await pick(/More for: Wake researcher/, "Pause");
     await waitFor(() =>
       expect(
         POSTED.some((p) => p.path === "/api/schedule/enable" && (p.body as { enabled: string }).enabled === "false"),
@@ -320,9 +311,8 @@ describe("the actions that need no form", () => {
     );
 
     POSTED.length = 0;
-    fireEvent.click(
-      screen.getByRole("button", { name: /Resume this schedule: Run workflow nightly-sync/ }),
-    );
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await pick(/More for: Run workflow nightly-sync/, "Resume");
     await waitFor(() =>
       expect(
         POSTED.some((p) => p.path === "/api/schedule/enable" && (p.body as { enabled: string }).enabled === "true"),
@@ -332,10 +322,8 @@ describe("the actions that need no form", () => {
 
   it("asks before it removes a schedule, because removing one deletes it", async () => {
     render(withUI(<SchedulesV2 />));
-    await screen.findByRole("table", { name: /The schedules the daemon holds/ });
-    fireEvent.click(
-      screen.getByRole("button", { name: /Remove this schedule: Run workflow nightly-sync/ }),
-    );
+    await list();
+    await pick(/More for: Run workflow nightly-sync/, "Remove");
 
     // Nothing is posted until the operator confirms.
     await screen.findByRole("button", { name: "Remove" });
@@ -349,8 +337,9 @@ describe("the actions that need no form", () => {
 
   it("pauses every enabled schedule that needs attention, in one action", async () => {
     render(withUI(<SchedulesV2 />));
-    await screen.findByRole("table", { name: /The schedules the daemon holds/ });
-    fireEvent.click(await screen.findByRole("button", { name: /Pause attention/ }));
+    await list();
+    fireEvent.click(await screen.findByRole("button", { name: /Needs attention/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Pause them all" }));
 
     // The bulk action is confirmed: it stops real work.
     await screen.findByRole("button", { name: "Pause them" });
@@ -360,6 +349,10 @@ describe("the actions that need no form", () => {
         POSTED.some((p) => p.path === "/api/schedule/enable" && (p.body as { enabled: string }).enabled === "false"),
       ).toBe(true),
     );
+    // Only the enabled one of the two: the other is paused already.
+    expect(POSTED.filter((p) => p.path === "/api/schedule/enable")).toEqual([
+      { path: "/api/schedule/enable", body: { id: "sch-c", enabled: "false" } },
+    ]);
   });
 });
 
@@ -368,7 +361,7 @@ describe("the actions that need no form", () => {
 describe("the create and edit actions", () => {
   it("opens the form in a dialog when the operator asks for a new schedule", async () => {
     render(withUI(<SchedulesV2 />));
-    await screen.findByRole("table", { name: /The schedules the daemon holds/ });
+    await list();
     fireEvent.click(screen.getByRole("button", { name: /New schedule/ }));
 
     const dialog = await screen.findByRole("dialog");
@@ -379,8 +372,8 @@ describe("the create and edit actions", () => {
 
   it("opens the SAME form on a row, prefilled with that schedule", async () => {
     render(withUI(<SchedulesV2 />));
-    await screen.findByRole("table", { name: /The schedules the daemon holds/ });
-    fireEvent.click(screen.getByRole("button", { name: /Edit this schedule: Wake researcher/ }));
+    await list();
+    await pick(/More for: Wake researcher/, "Edit");
 
     const dialog = await screen.findByRole("dialog");
     expect((within(dialog).getByLabelText("Agent task") as HTMLTextAreaElement).value).toBe("daily standup digest");
@@ -389,8 +382,8 @@ describe("the create and edit actions", () => {
 
   it("posts the edit with the schedule's id", async () => {
     render(withUI(<SchedulesV2 />));
-    await screen.findByRole("table", { name: /The schedules the daemon holds/ });
-    fireEvent.click(screen.getByRole("button", { name: /Edit this schedule: Wake researcher/ }));
+    await list();
+    await pick(/More for: Wake researcher/, "Edit");
 
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Agent task"), { target: { value: "renamed digest" } });
@@ -409,10 +402,10 @@ describe("the create and edit actions", () => {
 // ── the fire history ─────────────────────────────────────────────────────────
 
 describe("the recent firings", () => {
-  it("are listed in their own table, under their own heading", async () => {
+  it("are listed under their own heading, and lead to the run", async () => {
     render(withUI(<SchedulesV2 />));
-    const fires = await screen.findByRole("table", { name: /The schedule firings/ });
-    expect(within(fires).getByText("daily standup digest")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Recent firings" })).toBeTruthy();
+    const fires = await screen.findByRole("list", { name: "Done lately" });
+    expect(within(fires).getByRole("link", { name: "daily standup digest" }).getAttribute("href")).toBe("#runs/fire-1");
+    expect(screen.getByRole("heading", { name: "Done lately" })).toBeTruthy();
   });
 });

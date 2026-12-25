@@ -1,25 +1,9 @@
 // @vitest-environment jsdom
-// The V2 Thinking Partners — Research, Analyst and Reflect — and the one copy
-// of the rules they share with the legacy pages.
-//
-// WHAT THIS FILE IS
-//
-// V2-3f-1 is the first slice of Knowledge: it moves the three Thinking
-// Partners onto the V2 layer (`components/v2/knowledge/`), moves their types
-// and rules UP into `lib/knowledge.ts` (R2: the V2 layer may not import a
-// feature), and leaves the legacy pages in place for the legacy shell — now
-// reading the same rules.
-//
-// So this file pins:
-//
-//   - the three V2 surfaces: what they read, what they draw, what they POST,
-//     and every state a failed or empty read lands on;
-//   - the wiring: `App.tsx` renders them, and each surface reads
-//     `lib/knowledge.ts` instead of carrying its own copy of the types.
+// Research, Analyst and Reflect: what they read, what they draw, what they send, and
+// what each says when a read fails or brings nothing.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { existsSync, readFileSync } from "node:fs";
-import type { ReactNode } from "react";
 
 const { getJSON, postJSON, toast } = vi.hoisted(() => ({
   getJSON: vi.fn(),
@@ -36,11 +20,14 @@ vi.mock("@/components/feedback", () => ({
   useUI: () => ({ toast: (...a: unknown[]) => toast(...a), confirm: vi.fn() }),
 }));
 
+vi.mock("@/components/v2/knowledge/who", async (original) => ({
+  ...(await original<typeof import("@/components/v2/knowledge/who")>()),
+  useAgentNames: () => new Map([["agent", "Researcher"]]),
+}));
+
 import { ResearchV2 } from "@/components/v2/knowledge/research";
 import { AnalystV2 } from "@/components/v2/knowledge/analyst";
 import { ReflectV2 } from "@/components/v2/knowledge/reflect";
-
-const withUI = (node: ReactNode) => <div>{node}</div>;
 
 beforeAll(() => {
   // Radix measures and positions: jsdom has neither, and a missing helper must
@@ -101,48 +88,37 @@ describe("ResearchV2 — the question and the answer", () => {
     postJSON.mockResolvedValue(ANSWER);
   });
 
-  /** Type a question and press Ask. */
+  /** Type a question and press the button. */
   function ask(question: string) {
     fireEvent.change(screen.getByLabelText("Question"), { target: { value: question } });
-    fireEvent.click(screen.getByRole("button", { name: "Ask Research" }));
+    fireEvent.click(screen.getByRole("button", { name: "Research it" }));
   }
 
-  it("draws the page heading, the badge, the field and a disabled Ask until a question is typed", () => {
+  it("starts as one question box, with the counts folded and nothing to ask until there is a question", () => {
     render(<ResearchV2 />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Research" })).toBeTruthy();
-    expect(screen.getByText("Thinking partner")).toBeTruthy();
-    expect(screen.getByLabelText("Question")).toBeTruthy();
-    expect(screen.getByPlaceholderText(/safest way to migrate/i)).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    expect(screen.getByRole("button", { name: "Options" }).getAttribute("aria-expanded")).toBe("false");
 
-    const askBtn = screen.getByRole("button", { name: "Ask Research" }) as HTMLButtonElement;
+    const askBtn = screen.getByRole("button", { name: "Research it" }) as HTMLButtonElement;
     expect(askBtn.disabled).toBe(true);
 
-    expect((screen.getByLabelText("Sub-questions") as HTMLInputElement).value).toBe("3");
+    expect((screen.getByLabelText("Smaller questions") as HTMLInputElement).value).toBe("3");
     expect((screen.getByLabelText("Sources") as HTMLInputElement).value).toBe("5");
-    expect((screen.getByLabelText("Claims to verify") as HTMLInputElement).value).toBe("5");
-    expect(screen.getByRole("checkbox", { name: "Verify claims" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
-
-    expect(screen.getByText("No answer yet")).toBeTruthy();
+    expect((screen.getByLabelText("Statements to check") as HTMLInputElement).value).toBe("5");
     expect(
-      screen.getByText("Ask a question to see sub-questions, sources, and verified claims."),
-    ).toBeTruthy();
-    expect(
-      screen.getByText("Once you ask, the last eight questions land here for quick replay."),
-    ).toBeTruthy();
+      screen.getByRole("checkbox", { name: "Check the answer before showing it" }).getAttribute("aria-checked"),
+    ).toBe("true");
 
     // A blank question is still no question.
     fireEvent.change(screen.getByLabelText("Question"), { target: { value: "   " } });
     expect(askBtn.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Question"), {
-      target: { value: "How does RAG work?" },
-    });
+    fireEvent.change(screen.getByLabelText("Question"), { target: { value: "How does RAG work?" } });
     expect(askBtn.disabled).toBe(false);
   });
 
-  it("POSTs the question and the default counts, then draws every section of the answer", async () => {
+  it("POSTs the question and the default counts, then the answer is the page", async () => {
     render(<ResearchV2 />);
     ask("How does RAG work?");
 
@@ -155,36 +131,60 @@ describe("ResearchV2 — the question and the answer", () => {
       max_verify_claims: 5,
     });
 
-    expect(screen.getByRole("heading", { level: 2, name: "Answer" })).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 2, name: "Sub-questions" })).toBeTruthy();
-    expect(screen.getByText("Sub-question 1?")).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 2, name: "Sources (1)" })).toBeTruthy();
-    expect(screen.getByText("Source 1")).toBeTruthy();
-    expect(screen.getByText("https://example.com")).toBeTruthy();
-    expect(screen.getByText("abc123")).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 2, name: "Verified claims (2)" })).toBeTruthy();
-    expect(screen.getByText("Claim A")).toBeTruthy();
-    expect(screen.getByText("Claim B")).toBeTruthy();
-    expect(screen.getAllByText("1 source")).toHaveLength(1);
+    const answer = screen.getByRole("article", { name: "Answer" });
+    expect(within(answer).getByRole("heading", { level: 2, name: "How does RAG work?" })).toBeTruthy();
+    expect(within(answer).getByText("Sub-question 1?")).toBeTruthy();
+    expect(within(answer).getByText("a note")).toBeTruthy();
+    const source = within(answer).getByRole("link", { name: "Source 1" });
+    expect(source.getAttribute("href")).toBe("https://example.com");
+    expect(within(answer).getByText("example.com").getAttribute("title")).toBe("https://example.com\nabc123");
 
-    // The supported claim is green, the refuted one amber.
-    expect(screen.getByText("Claim A").closest("li")!.className).toContain(
-      "border-status-good/30",
-    );
-    expect(screen.getByText("Claim B").closest("li")!.className).toContain(
-      "border-status-warn/30",
-    );
+    // The question box comes after the answer.
+    expect(
+      answer.compareDocumentPosition(screen.getByLabelText("Question")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
-  it("sends the edited counts and an unchecked verify toggle", async () => {
+  it("marks only the statements that did not hold up, and tells refuted from uncertain", async () => {
+    postJSON.mockResolvedValue({
+      ...ANSWER,
+      claims: [...ANSWER.claims, { text: "Claim C", verdict: "uncertain", source_ids: ["s-1", "s-2"], note: "thin" }],
+    });
     render(<ResearchV2 />);
-    fireEvent.change(screen.getByLabelText("Sub-questions"), { target: { value: "7" } });
+    ask("How does RAG work?");
+
+    expect(await screen.findByText("1 of 3 held up against the sources.")).toBeTruthy();
+    const row = (text: string) => screen.getByText(text).closest("li")!.textContent;
+    expect(row("Claim A")).toBe("Claim AChecked against s-1");
+    expect(row("Claim B")).toBe("Claim BNames no sourceThe sources disagree");
+    expect(row("Claim C")).toBe("Claim CChecked against s-1, s-2. thinNot certain");
+  });
+
+  it("opens the cited page from its mark in the answer", async () => {
+    postJSON.mockResolvedValue({
+      markdown: "It retrieves first [S1]. Then it writes [S2] [S9].",
+      sources: [
+        { id: "S1", url: "https://a.example/x_(y)" },
+        { id: "S2", url: "javascript:alert(1)" },
+      ],
+    });
+    render(<ResearchV2 />);
+    ask("Q?");
+
+    const mark = await screen.findByRole("link", { name: "S1" });
+    expect(mark.getAttribute("href")).toBe("https://a.example/x_%28y%29");
+    expect(screen.queryByRole("link", { name: "S2" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "S9" })).toBeNull();
+    // A page that is not a web address is named, not linked.
+    expect(screen.getAllByRole("link").every((a) => !a.getAttribute("href")!.startsWith("javascript"))).toBe(true);
+  });
+
+  it("sends the edited counts and an unchecked check", async () => {
+    render(<ResearchV2 />);
+    fireEvent.change(screen.getByLabelText("Smaller questions"), { target: { value: "7" } });
     fireEvent.change(screen.getByLabelText("Sources"), { target: { value: "9" } });
-    fireEvent.change(screen.getByLabelText("Claims to verify"), { target: { value: "4" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: "Verify claims" }));
-    expect(screen.getByRole("checkbox", { name: "Verify claims" }).getAttribute("aria-checked")).toBe(
-      "false",
-    );
+    fireEvent.change(screen.getByLabelText("Statements to check"), { target: { value: "4" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Check the answer before showing it" }));
 
     ask("How does RAG work?");
     await screen.findByText("Answer to: How does RAG work?");
@@ -200,9 +200,9 @@ describe("ResearchV2 — the question and the answer", () => {
 
   it("clamps every count into the planner's bounds", () => {
     render(<ResearchV2 />);
-    const sub = screen.getByLabelText("Sub-questions") as HTMLInputElement;
+    const sub = screen.getByLabelText("Smaller questions") as HTMLInputElement;
     const sources = screen.getByLabelText("Sources") as HTMLInputElement;
-    const claims = screen.getByLabelText("Claims to verify") as HTMLInputElement;
+    const claims = screen.getByLabelText("Statements to check") as HTMLInputElement;
 
     expect(sub.min).toBe("1");
     expect(sub.max).toBe("8");
@@ -223,7 +223,7 @@ describe("ResearchV2 — the question and the answer", () => {
     expect(claims.value).toBe("20");
   });
 
-  it("keeps the last eight questions and replays one on click", async () => {
+  it("keeps the last eight questions, lists the others and brings one back on click", async () => {
     postJSON.mockImplementation(async (_url: string, body: { question: string }) => ({
       markdown: `Answer to: ${body.question}`,
     }));
@@ -234,74 +234,63 @@ describe("ResearchV2 — the question and the answer", () => {
       await screen.findByText(`Answer to: q-${i}`);
     }
 
-    const recent = screen.getByRole("heading", { name: "Recent questions" }).closest("section")!;
-    const buttons = within(recent).getAllByRole("button");
-    expect(buttons).toHaveLength(8);
-    expect(within(recent).queryByText("q-0")).toBeNull();
-    expect(within(recent).getByText("q-8")).toBeTruthy();
-    expect(within(recent).getByText("q-1")).toBeTruthy();
+    const before = screen.getByRole("heading", { name: "Asked before" }).closest("section")!;
+    // eight are kept: the one on screen and the seven before it
+    expect(within(before).getAllByRole("button")).toHaveLength(7);
+    expect(within(before).queryByText("q-0")).toBeNull();
+    expect(within(before).queryByText("q-8")).toBeNull();
+    expect(within(before).getByText("q-1")).toBeTruthy();
 
-    fireEvent.click(within(recent).getByRole("button", { name: /q-3/ }));
+    fireEvent.click(within(before).getByRole("button", { name: /q-3/ }));
     expect((screen.getByLabelText("Question") as HTMLTextAreaElement).value).toBe("q-3");
     expect(screen.getByText("Answer to: q-3")).toBeTruthy();
+    expect(within(before).getByText("q-8")).toBeTruthy();
   });
 
-  it("shows the loading state while the planner is in flight", async () => {
+  it("shows the question and the loading state while the planner is in flight", async () => {
     const pending = deferred<Record<string, unknown>>();
     postJSON.mockReturnValue(pending.promise);
     render(<ResearchV2 />);
 
     ask("How does RAG work?");
+    expect(screen.getByRole("heading", { level: 2, name: "How does RAG work?" })).toBeTruthy();
     expect(screen.getByText("Loading answer…")).toBeTruthy();
-    const busy = screen.getByRole("button", { name: "Researching…" }) as HTMLButtonElement;
-    expect(busy.disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Researching…" }) as HTMLButtonElement).disabled).toBe(true);
 
     await act(async () => {
       pending.resolve({ markdown: "Late answer" });
     });
     expect(await screen.findByText("Late answer")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Ask Research" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Research it" })).toBeTruthy();
   });
 
-  it("toasts a failed planner call and re-enables Ask", async () => {
-    postJSON.mockRejectedValue(new Error("planner offline"));
+  it("says why a question failed, keeps its text and asks it again on request", async () => {
+    postJSON.mockRejectedValueOnce(new Error("planner offline"));
     render(<ResearchV2 />);
 
     ask("How does RAG work?");
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("planner offline", "error"));
-    const askBtn = screen.getByRole("button", { name: "Ask Research" }) as HTMLButtonElement;
-    expect(askBtn.disabled).toBe(false);
-    expect(screen.getByText("No answer yet")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toContain("planner offline");
+    expect((screen.getByLabelText("Question") as HTMLTextAreaElement).value).toBe("How does RAG work?");
+    expect((screen.getByRole("button", { name: "Research it" }) as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Answer to: How does RAG work?")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(postJSON).toHaveBeenCalledTimes(2);
   });
 
-  it("renders the source fallbacks, the plural count and the transcript disclosure", async () => {
+  it("names a source that has no title, and says when pages came without an answer", async () => {
     postJSON.mockResolvedValue({
-      sources: [{ id: "s-2", url: "https://b.example" }, { id: "s-3", hash: "h-3" }],
-      claims: [{ text: "Solo", verdict: "uncertain", source_ids: ["a", "b"], note: "" }],
-      notes: ["line one", "line two"],
+      sources: [{ id: "s-2", url: "https://b.example/page" }, { hash: "h-3" }],
     });
     render(<ResearchV2 />);
     ask("Q?");
 
-    expect(await screen.findByText("Sources (2)")).toBeTruthy();
-    // The url is both the fallback title and the url line.
-    expect(screen.getAllByText("https://b.example")).toHaveLength(2);
+    expect(await screen.findByRole("link", { name: "b.example" })).toBeTruthy();
+    expect(screen.getByText("2 pages")).toBeTruthy();
     expect(screen.getByText("Source 2")).toBeTruthy();
     expect(screen.getByText("h-3")).toBeTruthy();
-    expect(screen.getByText("h-3").className).toContain("font-mono");
-    expect(screen.getByText("Solo")).toBeTruthy();
-    expect(screen.getByText("2 sources")).toBeTruthy();
-    expect(screen.getByText("Solo").closest("li")!.className).toContain(
-      "border-status-warn/30",
-    );
-    expect(screen.queryByRole("heading", { level: 2, name: "Answer" })).toBeNull();
-
-    const toggle = screen.getByRole("button", { name: "Transcript (2)" });
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(document.querySelector("pre")).toBeNull();
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(document.querySelector("pre")!.textContent).toBe("line one\nline two");
+    expect(screen.getByText("Pages were found, but no answer was written from them.")).toBeTruthy();
   });
 
   it("keeps the sections out when the daemon answers without them", async () => {
@@ -310,26 +299,18 @@ describe("ResearchV2 — the question and the answer", () => {
     ask("Q?");
 
     expect(await screen.findByText("Only answer")).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 2, name: "Answer" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { level: 2, name: "Sub-questions" })).toBeNull();
-    expect(screen.queryByRole("heading", { level: 2, name: "Sources (0)" })).toBeNull();
-    expect(screen.queryByRole("heading", { level: 2, name: "Verified claims (0)" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Transcript/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Sources" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Checked statements" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "How it got there" })).toBeNull();
   });
 
-  it("returns to the empty state when the answer carries nothing", async () => {
+  it("says that no answer came back when it carries nothing", async () => {
     postJSON.mockResolvedValue({});
     render(<ResearchV2 />);
     ask("Q?");
 
-    await waitFor(() => expect(postJSON).toHaveBeenCalledTimes(1));
-    await waitFor(() => {
-      const recent = screen
-        .getByRole("heading", { name: "Recent questions" })
-        .closest("section")!;
-      expect(within(recent).getByText("Q?")).toBeTruthy();
-    });
-    expect(screen.getByText("No answer yet")).toBeTruthy();
+    expect(await screen.findByText("No answer came back")).toBeTruthy();
+    expect(screen.getByText(/Nothing was found for “Q\?”/)).toBeTruthy();
   });
 });
 
@@ -385,156 +366,128 @@ function mockJournal(events: unknown[] = [...EVENTS].reverse()) {
   });
 }
 
-describe("AnalystV2 — the journal as a table", () => {
+describe("AnalystV2 — the journal as a diary", () => {
   beforeEach(() => mockJournal());
 
-  const table = () =>
-    screen.findByRole("table", { name: "Journal events matching the current filter" });
+  const journal = () => screen.findByRole("group", { name: "Journal" });
+  const rows = (el: HTMLElement) => within(el).getAllByRole("listitem");
 
-  it("draws the page, the badge and the controls, and reads the journal at the initial limit", async () => {
+  it("reads the journal at the initial limit and offers the search, the kinds and the limit", async () => {
     render(<AnalystV2 />);
+    await journal();
 
     expect(screen.getByRole("heading", { level: 1, name: "Analyst" })).toBeTruthy();
-    expect(screen.getByText("Thinking partner")).toBeTruthy();
-    expect(screen.getByLabelText("Pattern")).toBeTruthy();
-    expect(screen.getByPlaceholderText("search kind, actor, subject, correlation_id…")).toBeTruthy();
-    expect(screen.getByRole("combobox", { name: /Kind/ })).toBeTruthy();
-
-    const limit = screen.getByLabelText("Limit") as HTMLInputElement;
-    expect(limit.value).toBe("50");
-    expect(limit.min).toBe("10");
-    expect(limit.max).toBe("500");
-
-    await table();
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy();
+    expect(screen.getByLabelText("Search the journal")).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "What happened" })).toBeTruthy();
+    const limit = screen.getByLabelText("Entries to read") as HTMLInputElement;
+    expect([limit.value, limit.min, limit.max]).toEqual(["50", "10", "500"]);
     expect(getJSON).toHaveBeenCalledWith("/api/journal", { limit: "50" });
   });
 
-  it("lists events in the V2 table with the shared tone badges and cell fallbacks", async () => {
+  it("tells each entry as a sentence with who did it, under its day, and marks only what went wrong", async () => {
     render(<AnalystV2 />);
-    const t = await table();
+    const j = await journal();
 
-    // one header row + six event rows
-    expect(within(t).getAllByRole("row")).toHaveLength(7);
-    expect(within(t).getByText("warden")).toBeTruthy();
-    expect(within(t).getByText("governor")).toBeTruthy();
-    expect(within(t).getByText("denied deploy")).toBeTruthy();
+    expect(rows(j)).toHaveLength(6);
+    expect(rows(j)[0].textContent).toContain("Denied deploy");
+    expect(rows(j)[0].textContent).toContain("governor");
+    expect(rows(j)[2].textContent).toContain("Called fs");
+    expect(rows(j)[2].textContent).toContain("Researcher");
+    expect(within(j).getByText("Wrote a note: world")).toBeTruthy();
+    // the machine spelling stays out of the list
+    expect(j.textContent).not.toMatch(/tool\.invoked|memory\.written/);
 
-    // a missing subject falls back to the correlation id; a missing note is a dash
-    expect(within(t).getByText("corr-2")).toBeTruthy();
-    expect(within(t).getAllByText("—").length).toBeGreaterThanOrEqual(3);
-
-    // every kind badge speaks the shared tone NAME
-    expect(within(t).getByText("policy.decision").closest("span")!.className).toContain(
-      "text-status-warn",
-    );
-    expect(within(t).getByText("provider.fallback").closest("span")!.className).toContain(
-      "text-status-bad",
-    );
-    expect(within(t).getAllByText("tool.invoked")[0].closest("span")!.className).toContain(
-      "text-accent",
-    );
-    expect(within(t).getByText("task.failed").closest("span")!.className).toContain("text-status-bad");
-    expect(within(t).getByText("memory.written").closest("span")!.className).toContain(
-      "text-status-info",
-    );
-
-    // the When cell is a real time, not the dash fallback
-    const firstRow = within(t).getAllByRole("row")[1];
-    const whenCell = within(firstRow).getAllByRole("cell")[0];
-    expect(whenCell.textContent!.trim()).not.toBe("");
-    expect(whenCell.textContent!.trim()).not.toBe("—");
+    expect(within(rows(j)[5]).getByText("Work failed").className).toContain("text-status-bad");
+    expect(within(rows(j)[0]).queryByText("Checked a rule")!.className).not.toContain("status-bad");
+    expect(rows(j)[0].querySelector("time")!.textContent).toMatch(/\d/);
   });
 
-  it("draws the kind and actor distributions from the loaded events", async () => {
+  it("opens an entry to what was recorded, word for word", async () => {
     render(<AnalystV2 />);
-    await table();
+    const j = await journal();
+    const first = within(rows(j)[0]).getByRole("button");
+    expect(first.getAttribute("aria-expanded")).toBe("false");
+    expect(within(j).queryByText("policy.decision")).toBeNull();
 
-    const kindsCard = screen.getByRole("heading", { name: "Event kinds" }).closest("section")!;
-    const actorsCard = screen.getByRole("heading", { name: "Top actors" }).closest("section")!;
+    fireEvent.click(first);
+    expect(first.getAttribute("aria-expanded")).toBe("true");
+    for (const fact of ["policy.decision", "warden", "corr-1", "capability"]) {
+      expect(within(rows(j)[0]).getByText(fact)).toBeTruthy();
+    }
+  });
 
-    const kindRows = within(kindsCard).getAllByRole("listitem");
-    expect(kindRows).toHaveLength(5);
-    expect(within(kindRows[0]).getByText("tool.invoked")).toBeTruthy();
-    expect(within(kindRows[0]).getByText("2")).toBeTruthy();
+  it("ranks the kinds and the actors of the loaded entries in plain words", async () => {
+    render(<AnalystV2 />);
+    await journal();
+    const card = (title: string) => screen.getByRole("heading", { name: title }).closest("section")!;
 
-    const actorRows = within(actorsCard).getAllByRole("listitem");
-    expect(actorRows).toHaveLength(3);
-    expect(within(actorRows[0]).getByText("agent")).toBeTruthy();
-    expect(within(actorRows[0]).getByText("3")).toBeTruthy();
-    expect(within(actorsCard).queryByText("ghost")).toBeNull();
-    expect(within(kindsCard).getByText(/snapshot/)).toBeTruthy();
+    const kinds = within(card("What happens most")).getAllByRole("listitem");
+    expect(kinds).toHaveLength(5);
+    expect(kinds[0].textContent).toBe("Used a tool2");
 
+    const actors = within(card("Who does most")).getAllByRole("listitem");
+    expect(actors).toHaveLength(3);
+    expect(actors[0].textContent).toBe("Researcher3");
     // the longest bar fills the track
-    const bar = within(actorRows[0]).getByText("agent").nextElementSibling!
-      .firstElementChild as HTMLElement;
-    expect(bar.style.width).toBe("100%");
+    expect((actors[0].querySelector("[style]") as HTMLElement).style.width).toBe("100%");
   });
 
-  it("filters the table by kind with the Radix Select", async () => {
+  it("filters by kind and back", async () => {
     render(<AnalystV2 />);
-    const t = await table();
+    const j = await journal();
 
-    fireEvent.click(screen.getByRole("combobox", { name: /Kind/ }));
-    fireEvent.click(screen.getByRole("option", { name: "tool.invoked" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "What happened" }));
+    fireEvent.click(screen.getByRole("option", { name: "Used a tool (2)" }));
+    await waitFor(() => expect(rows(j)).toHaveLength(2));
+    expect(j.textContent).not.toContain("Denied deploy");
 
-    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(3));
-    expect(within(t).getAllByText("tool.invoked")).toHaveLength(2);
-    expect(within(t).queryByText("policy.decision")).toBeNull();
-
-    fireEvent.click(screen.getByRole("combobox", { name: /Kind/ }));
-    fireEvent.click(screen.getByRole("option", { name: "All kinds" }));
-    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(7));
+    fireEvent.click(screen.getByRole("combobox", { name: "What happened" }));
+    fireEvent.click(screen.getByRole("option", { name: "Everything" }));
+    await waitFor(() => expect(rows(j)).toHaveLength(6));
   });
 
-  it("filters the table by pattern across the row and its data", async () => {
+  it("searches the entries and what they recorded, and says when nothing matches", async () => {
     render(<AnalystV2 />);
-    const t = await table();
-    const pattern = screen.getByLabelText("Pattern");
+    await journal();
+    const search = screen.getByLabelText("Search the journal");
+    const shown = () => rows(screen.getByRole("group", { name: "Journal" }));
 
-    fireEvent.change(pattern, { target: { value: "GOVERNOR" } });
-    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(2));
-    expect(within(t).getByText("warden")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "GOVERNOR" } });
+    await waitFor(() => expect(shown()).toHaveLength(1));
+    expect(shown()[0].textContent).toContain("Denied deploy");
 
-    fireEvent.change(pattern, { target: { value: "corr-4" } });
-    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(2));
-    expect(within(t).getByText("fs.write")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "corr-4" } });
+    await waitFor(() => expect(shown()[0].textContent).toContain("Called a tool"));
+    expect(shown()).toHaveLength(1);
 
-    fireEvent.change(pattern, { target: { value: "zebra" } });
-    await waitFor(() => expect(within(t).getByText("No events match the filter.")).toBeTruthy());
+    fireEvent.change(search, { target: { value: "zebra" } });
+    expect(await screen.findByText("Nothing matches in the newest 6 entries.")).toBeTruthy();
 
-    fireEvent.change(pattern, { target: { value: "" } });
-    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(7));
+    fireEvent.change(search, { target: { value: "" } });
+    await waitFor(() => expect(shown()).toHaveLength(6));
   });
 
-  it("shows the empty-filter row and the no-data distributions when nothing matches or no events exist", async () => {
-    render(<AnalystV2 />);
-    const t = await table();
-    fireEvent.change(screen.getByLabelText("Pattern"), { target: { value: "no-such-thing" } });
-    await waitFor(() => expect(within(t).getByText("No events match the filter.")).toBeTruthy());
-
-    cleanup();
+  it("says that nothing has happened when the journal is empty", async () => {
     mockJournal([]);
     render(<AnalystV2 />);
-    const empty = await table();
-    await waitFor(() => expect(screen.getAllByText("No data yet.")).toHaveLength(2));
-    expect(within(empty).getByText("No events match the filter.")).toBeTruthy();
-    expect(within(empty).getAllByRole("row")).toHaveLength(2);
+    expect(await screen.findByText("Nothing has happened yet")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Journal" })).toBeNull();
   });
 
-  it("clamps the limit field and re-reads with the clamped limit on Refresh", async () => {
+  it("clamps the limit and reads with it only when asked to", async () => {
     render(<AnalystV2 />);
-    await table();
+    await journal();
 
-    const limit = screen.getByLabelText("Limit") as HTMLInputElement;
+    const limit = screen.getByLabelText("Entries to read") as HTMLInputElement;
     fireEvent.change(limit, { target: { value: "900" } });
     expect(limit.value).toBe("500");
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(getJSON).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Read again" }));
     await waitFor(() => expect(getJSON).toHaveBeenNthCalledWith(2, "/api/journal", { limit: "500" }));
 
     fireEvent.change(limit, { target: { value: "4" } });
     expect(limit.value).toBe("10");
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(getJSON).toHaveBeenNthCalledWith(3, "/api/journal", { limit: "10" }));
   });
 
@@ -545,42 +498,38 @@ describe("AnalystV2 — the journal as a table", () => {
 
     expect(await screen.findByText("The journal could not be read")).toBeTruthy();
     expect(screen.getByText("journal down")).toBeTruthy();
-    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByText("Nothing has happened yet")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await table();
+    await journal();
     expect(getJSON).toHaveBeenCalledTimes(2);
     expect(screen.queryByText("The journal could not be read")).toBeNull();
   });
 
-  it("shows the loading state on the first read and Refreshing on a later one", async () => {
+  it("keeps the entries it has when a later read fails", async () => {
+    render(<AnalystV2 />);
+    await journal();
+    getJSON.mockRejectedValueOnce(new Error("journal down"));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText("journal down")).toBeTruthy();
+    expect(rows(screen.getByRole("group", { name: "Journal" }))).toHaveLength(6);
+  });
+
+  it("shows the loading state on the first read and keeps the entries during a later one", async () => {
     const first = deferred<{ events: unknown[] }>();
     const second = deferred<{ events: unknown[] }>();
     getJSON.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     render(<AnalystV2 />);
 
     expect(screen.getByText("Loading journal…")).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "Refreshing…" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    expect((screen.getByRole("button", { name: "Refreshing…" }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => first.resolve({ events: EVENTS }));
+    await journal();
 
-    await act(async () => {
-      first.resolve({ events: EVENTS });
-    });
-    await table();
-    const refresh = screen.getByRole("button", { name: "Refresh" }) as HTMLButtonElement;
-    expect(refresh.disabled).toBe(false);
-
-    fireEvent.click(refresh);
-    expect(
-      (screen.getByRole("button", { name: "Refreshing…" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-    // the table stays while the re-read is in flight
-    expect(screen.getByRole("table")).toBeTruthy();
-
-    await act(async () => {
-      second.resolve({ events: EVENTS });
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect((screen.getByRole("button", { name: "Refreshing…" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("group", { name: "Journal" })).toBeTruthy();
+    await act(async () => second.resolve({ events: EVENTS }));
     expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy();
   });
 });
@@ -663,117 +612,92 @@ function mockReflectReads(reads: ReflectReads = {}) {
   });
 }
 
-describe("ReflectV2 — what the daemon has been telling itself", () => {
+describe("ReflectV2 — what was learned and put right", () => {
   beforeEach(() => mockReflectReads());
 
-  const card = (title: string) =>
-    screen.getByRole("heading", { name: title }).closest("section")!;
+  const part = (title: string) => screen.getByRole("heading", { name: title }).closest("section")!;
+  const LESSON = "I learned that the agent prefers plain JSON responses.";
 
-  it("draws the page and reads the memory audit and the journal at the journal limit", async () => {
+  it("reads the notes and the journal", async () => {
     render(<ReflectV2 />);
-
     expect(screen.getByRole("heading", { level: 1, name: "Reflect" })).toBeTruthy();
-    expect(screen.getByText("Thinking partner")).toBeTruthy();
-
-    expect(await screen.findByText("Lessons written")).toBeTruthy();
-    // Wait for the read to settle: the Refresh button is only drawn once
-    // `loading` is false. Asking synchronously here made this assertion race a
-    // mutation that lets the cards render before the reads resolve (m151).
-    expect(await screen.findByRole("button", { name: "Refresh" })).toBeTruthy();
+    expect(await screen.findByText(LESSON)).toBeTruthy();
     expect(getJSON).toHaveBeenCalledWith("/api/memory", { limit: "500" });
     expect(getJSON).toHaveBeenCalledWith("/api/journal", { limit: "500" });
+    expect(getJSON).toHaveBeenCalledWith("/api/journal", { kind: "memory.superseded", limit: "50" });
   });
 
-  it("draws the four cards and the reflective journal list with their rows", async () => {
+  it("draws the lessons, the corrections, what was replaced, the subjects and the decisions", async () => {
     render(<ReflectV2 />);
-    await screen.findByText("Lessons written");
+    await screen.findByText(LESSON);
 
-    const lessons = card("Lessons written");
-    expect(
-      within(lessons).getByText("I learned that the agent prefers plain JSON responses."),
-    ).toBeTruthy();
+    expect(within(part("Lessons")).getAllByRole("listitem")).toHaveLength(1);
 
-    const corrections = card("Corrections");
-    expect(
-      within(corrections).getByText("Mistake — we should never write to /tmp directly."),
-    ).toBeTruthy();
-    expect(within(corrections).getByText("failed — rolled back due to auth failure")).toBeTruthy();
-    expect(within(corrections).getByText("sched-1")).toBeTruthy();
+    const corrections = part("Corrections");
+    expect(within(corrections).getByText("Mistake — we should never write to /tmp directly.")).toBeTruthy();
+    const fromJournal = within(corrections).getByText("Failed: rolled back due to auth failure");
+    expect(fromJournal.closest("li")!.textContent).toContain("sched-1");
 
-    const superseded = card("Superseded memories");
-    expect(within(superseded).getByText("Daily prune is enough.")).toBeTruthy();
-    expect(within(superseded).getByText("← replaces m-3")).toBeTruthy();
+    const changed = within(part("Changed its mind")).getByText("Daily prune is enough.").closest("li")!;
+    expect(changed.getAttribute("title")).toBe("Note m-4 took the place of m-3");
 
-    const subjects = card("Top subjects");
-    const subjectRows = within(subjects).getAllByRole("listitem");
-    expect(subjectRows).toHaveLength(4);
-    expect(within(subjectRows[0]).getByText("world")).toBeTruthy();
-    expect(within(subjectRows[0]).getByText("4")).toBeTruthy();
-    expect(within(subjectRows[1]).getByText("ops")).toBeTruthy();
-    expect(within(subjectRows[1]).getByText("2")).toBeTruthy();
+    const subjects = within(part("What comes up most")).getAllByRole("listitem");
+    expect(subjects.map((li) => li.textContent)).toEqual(["world4", "ops2", "sched-11", "warden1"]);
 
-    const journalCard = card("Reflective journal entries");
-    const entries = within(journalCard).getAllByRole("listitem");
-    expect(entries).toHaveLength(3);
-    expect(within(journalCard).getByText("memory.written")).toBeTruthy();
-    expect(within(journalCard).getByText("policy.decision")).toBeTruthy();
-    expect(within(journalCard).getByText("task.failed")).toBeTruthy();
-    expect(within(journalCard).queryByText("channel.inbound")).toBeNull();
-    expect(within(journalCard).getByText("governor")).toBeTruthy();
-    // the kind badge speaks the shared tone
-    expect(within(journalCard).getByText("task.failed").closest("span")!.className).toContain(
-      "text-status-bad",
-    );
+    const decisions = part("Decisions and changes");
+    expect(within(decisions).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(decisions).getByText("Wrote a note: world")).toBeTruthy();
+    expect(within(decisions).getByText("governor")).toBeTruthy();
+    expect(within(decisions).queryByText(/Got a message/)).toBeNull();
+    expect(within(decisions).getByText("Work failed").className).toContain("text-status-bad");
   });
 
-  it("shows every card's empty sentence when both reads answer nothing", async () => {
+  it("says there is nothing to look back on when both reads answer nothing", async () => {
     mockReflectReads({ mem: { records: [] }, jour: { events: [] }, replaced: { events: [] } });
     render(<ReflectV2 />);
-    await screen.findByText("Lessons written");
-
-    expect(screen.getByText("No explicit lessons captured yet.")).toBeTruthy();
-    expect(screen.getByText("No corrections recorded yet.")).toBeTruthy();
-    expect(screen.getByText("No supersede activity.")).toBeTruthy();
-    expect(screen.getByText("No subjects yet.")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "The journal hasn't recorded any reflective events yet. Run a few policy decisions or memory writes to populate this.",
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText("Nothing to look back on yet")).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
   });
 
-  it("reports a failed memory read without hiding the journal", async () => {
+  it("says which part is still empty once there is something", async () => {
+    mockReflectReads({
+      mem: { records: [{ id: "m", subject: "ops", content: "A plain fact." }] },
+      jour: { events: [] },
+      replaced: { events: [] },
+    });
+    render(<ReflectV2 />);
+    expect(await screen.findByText("No lesson has been written down yet.")).toBeTruthy();
+    expect(screen.getByText("Nothing had to be put right so far.")).toBeTruthy();
+    expect(screen.getByText("No note has been replaced yet.")).toBeTruthy();
+    expect(screen.getByText("None of that has happened yet.")).toBeTruthy();
+  });
+
+  it("reports failed notes without hiding the journal, and calls nothing unread empty", async () => {
     mockReflectReads({ memError: new Error("memory down") });
     render(<ReflectV2 />);
 
-    expect(await screen.findByText("The memories could not be read")).toBeTruthy();
-    expect(
-      screen.getByText("memory down — the memory cards below are empty because the read failed."),
-    ).toBeTruthy();
+    expect(await screen.findByText("The notes could not be read")).toBeTruthy();
+    expect(screen.getByText("memory down")).toBeTruthy();
     expect(screen.queryByText("The journal could not be read")).toBeNull();
-
-    const journalCard = card("Reflective journal entries");
-    expect(
-      within(journalCard).getByText("failed — rolled back due to auth failure"),
-    ).toBeTruthy();
-    expect(screen.getByText("No explicit lessons captured yet.")).toBeTruthy();
+    expect(within(part("Decisions and changes")).getByText("Failed: rolled back due to auth failure")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Lessons" })).toBeNull();
+    expect(screen.queryByText("No lesson has been written down yet.")).toBeNull();
+    expect(within(part("Changed its mind")).getByText("The note could not be read.")).toBeTruthy();
   });
 
-  it("reports a failed journal read without hiding the memory", async () => {
-    mockReflectReads({ journalError: "journal down" });
+  it("reports a failed journal without hiding the notes, and calls nothing unread empty", async () => {
+    mockReflectReads({
+      mem: { records: [{ id: "m-1", subject: "world", content: LESSON }] },
+      journalError: "journal down",
+    });
     render(<ReflectV2 />);
 
     expect(await screen.findByText("The journal could not be read")).toBeTruthy();
-    expect(
-      screen.getByText("journal down — the journal list below is empty because the read failed."),
-    ).toBeTruthy();
-    expect(screen.queryByText("The memories could not be read")).toBeNull();
-    expect(screen.getByText("I learned that the agent prefers plain JSON responses.")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "The journal hasn't recorded any reflective events yet. Run a few policy decisions or memory writes to populate this.",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText("journal down")).toBeTruthy();
+    expect(screen.getByText(LESSON)).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Decisions and changes" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Changed its mind" })).toBeNull();
+    expect(screen.getByText("None in the notes; the journal could not be read.")).toBeTruthy();
   });
 
   it("retries both reads from Try again and from Refresh", async () => {
@@ -786,68 +710,51 @@ describe("ReflectV2 — what the daemon has been telling itself", () => {
     });
     render(<ReflectV2 />);
 
-    expect(await screen.findByText("The memories could not be read")).toBeTruthy();
+    expect(await screen.findByText("The notes could not be read")).toBeTruthy();
     expect(screen.getByText("The journal could not be read")).toBeTruthy();
 
     healthy = true;
     fireEvent.click(screen.getAllByRole("button", { name: "Try again" })[0]);
-    expect(
-      await screen.findByText("I learned that the agent prefers plain JSON responses."),
-    ).toBeTruthy();
-    expect(screen.queryByText("The memories could not be read")).toBeNull();
+    expect(await screen.findByText(LESSON)).toBeTruthy();
+    expect(screen.queryByText("The notes could not be read")).toBeNull();
     expect(screen.queryByText("The journal could not be read")).toBeNull();
     expect(getJSON).toHaveBeenCalledTimes(6);
 
-    const nextMem = {
-      records: [{ id: "m-7", subject: "world", content: "I learned the refresh landed." }],
-    };
-    mockReflectReads({ mem: nextMem, jour: { events: [] } });
+    mockReflectReads({
+      mem: { records: [{ id: "m-7", subject: "world", content: "I learned the refresh landed." }] },
+      jour: { events: [] },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(await screen.findByText("I learned the refresh landed.")).toBeTruthy();
     expect(getJSON).toHaveBeenCalledTimes(9);
   });
 
-  it("shows LoadingState until the first read settles and Refreshing during a later one", async () => {
+  it("shows the loading state until the first read settles and keeps the page during a later one", async () => {
     const mem1 = deferred<unknown>();
-    const jour1 = deferred<unknown>();
     const mem2 = deferred<unknown>();
-    const jour2 = deferred<unknown>();
     getJSON
       .mockReturnValueOnce(mem1.promise)
-      .mockReturnValueOnce(jour1.promise)
+      .mockResolvedValueOnce(REFLECT_JOUR)
       .mockResolvedValueOnce({ events: [] })
       .mockReturnValueOnce(mem2.promise)
-      .mockReturnValueOnce(jour2.promise)
+      .mockResolvedValueOnce(REFLECT_JOUR)
       .mockResolvedValueOnce({ events: [] });
     render(<ReflectV2 />);
 
     expect(screen.getByText("Loading Reflect…")).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "Refreshing…" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-
-    await act(async () => {
-      mem1.resolve(REFLECT_MEM);
-      jour1.resolve(REFLECT_JOUR);
-    });
-    await screen.findByText("Lessons written");
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Refreshing…" }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => mem1.resolve(REFLECT_MEM));
+    expect(await screen.findByText(LESSON)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    expect(screen.getByText("Refreshing…")).toBeTruthy();
-    // the cards stay while the re-read is in flight
-    expect(screen.getByText("Lessons written")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Refreshing…" })).toBeTruthy();
+    expect(screen.getByText(LESSON)).toBeTruthy();
     expect(screen.queryByText("Loading Reflect…")).toBeNull();
-
-    await act(async () => {
-      mem2.resolve({ records: [] });
-      jour2.resolve({ events: [] });
-    });
-    expect(await screen.findByText("No explicit lessons captured yet.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy();
+    await act(async () => mem2.resolve({ records: [] }));
+    expect(await screen.findByText("No lesson has been written down yet.")).toBeTruthy();
   });
 
-  it("keeps only the reflective journal kinds and caps the list at thirty", async () => {
+  it("keeps only the kinds that are decisions or notes and caps them at thirty", async () => {
     const events = [
       ...Array.from({ length: 34 }, (_, i) => ({
         ts_unix_ms: Date.now() - i,
@@ -855,37 +762,34 @@ describe("ReflectV2 — what the daemon has been telling itself", () => {
         actor: "agent",
         subject: "world",
       })),
-      { ts_unix_ms: Date.now(), kind: "channel.inbound", actor: "agent", subject: "world", note: "hi" },
+      { ts_unix_ms: Date.now(), kind: "channel.inbound", actor: "agent", subject: "world" },
       { ts_unix_ms: Date.now(), kind: "task.received", actor: "agent", subject: "world" },
     ];
     mockReflectReads({ mem: { records: [] }, jour: { events } });
     render(<ReflectV2 />);
-    await screen.findByText("Reflective journal entries");
+    await screen.findByRole("heading", { name: "Decisions and changes" });
 
-    const journalCard = card("Reflective journal entries");
-    expect(within(journalCard).getAllByRole("listitem")).toHaveLength(30);
-    expect(within(journalCard).queryByText("channel.inbound")).toBeNull();
-    expect(within(journalCard).queryByText("task.received")).toBeNull();
+    const list = part("Decisions and changes");
+    expect(within(list).getAllByRole("listitem")).toHaveLength(30);
+    expect(within(list).queryByText(/Got a message|Took on work/)).toBeNull();
   });
 
-  it("caps the top subjects at ten", async () => {
-    const audit = Array.from({ length: 12 }, (_, i) => ({
-      id: `m-${i}`,
-      ts_unix_ms: Date.now() - i,
-      subject: `subject-${i}`,
-      content: "plain fact",
-    }));
-    mockReflectReads({ mem: { records: audit }, jour: { events: [] } });
+  it("shows six lessons first and the rest on request, and caps the subjects at ten", async () => {
+    const records = Array.from({ length: 12 }, (_, i) => ({ id: `m-${i}`, subject: `subject-${i}`, content: `Lesson ${i}` }));
+    mockReflectReads({ mem: { records }, jour: { events: [] } });
     render(<ReflectV2 />);
-    await screen.findByText("Top subjects");
+    await screen.findByText("Lesson 0");
 
-    expect(within(card("Top subjects")).getAllByRole("listitem")).toHaveLength(10);
+    expect(within(part("What comes up most")).getAllByRole("listitem")).toHaveLength(10);
+    expect(within(part("Lessons")).getAllByRole("listitem")).toHaveLength(6);
+    fireEvent.click(within(part("Lessons")).getByRole("button", { name: "Show 6 more" }));
+    expect(within(part("Lessons")).getAllByRole("listitem")).toHaveLength(12);
   });
 });
 
 // ── one copy of the rules, one copy of the views ────────────────────────────
 
-describe("the Thinking Partners share one copy of the rules", () => {
+describe("Research, Analyst and Reflect share one copy of the rules", () => {
   it("has every V2 surface read lib/knowledge.ts and never a feature", () => {
     for (const file of ["research", "analyst", "reflect"]) {
       const src = readFileSync(`src/components/v2/knowledge/${file}.tsx`, "utf8");

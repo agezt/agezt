@@ -1,53 +1,10 @@
-// The V2 model picker — ONE implementation, every surface that chooses a model.
+// The model picker: a button that opens a searchable list of the models that can run.
+// Every surface that chooses a model uses this one, because which models are offered is a
+// rule: a model whose service has no key would fail, so it is not in the list.
 //
-// WHY THIS EXISTS
-//
-// V2-3a wrote this picker inside `components/v2/talk/composer.tsx` as a local
-// function, because the composer was the only surface that needed one. The
-// Council's seat editor needs the same thing (V2-3d-4): a searchable listbox over
-// the daemon's catalog, listing only the models that can actually run.
-//
-// A second copy would be a second rule about which models are offered — and the
-// one that matters is not cosmetic: a model whose provider has no key cannot
-// run, so offering it is a trap. So the picker moved here, and the composer
-// imports it. The legacy console keeps its own `components/ModelPicker.tsx`
-// (a hand-rolled modal, still on the `ds.v2` ledger) until the surfaces that use
-// it are migrated; this file does not replace it.
-//
-// WHY IT IS A TRIGGER + A COMBOBOX, NOT A `<select>`
-//
-// A native select cannot be searched, cannot group by provider and cannot show a
-// model's id beside its name — and the console's catalog is hundreds of rows.
-// `Combobox` is the V2 primitive for exactly that (a searchable listbox in a
-// dialog), so the picker owns nothing but the catalog read and the label.
-//
-// `allowChains` IS OPTIONAL AND OFF BY DEFAULT
-//
-// V2-3e-6b is the first surface that needs a NAMED FALLBACK CHAIN (a `@name`
-// reference) rather than a model id: the roster form's model field accepts one,
-// and the legacy picker offered chains. That is an ADDITIVE prop, not a change
-// of behaviour — the composer and the Council's seat editor choose a model id,
-// and a chain offered to them would be a value their surface never meant to
-// carry. Off by default, so neither of them changes.
-//
-// `allowDefault` IS OPTIONAL AND OFF BY DEFAULT, FOR THE SAME REASON
-//
-// The legacy picker led its list with a "Daemon default" row that CLEARS the
-// override, so a surface whose field may be empty could put an agent back on
-// the daemon's routing. A composer cannot: "no model" is not a value it can
-// run. V2-3e-7c needs it (the AgentDetail model card is the surface's ONLY
-// model editor now), so it is an additive prop — off by default, so the
-// composer and the seat editor are offered exactly what they were.
-//
-// THE CHAINS ARE READ WHEN THE PICKER OPENS, LIKE THE CATALOG
-//
-// The legacy picker read `/api/chains` as soon as the value was a chain
-// reference, so its trigger could print the chain's model count. That read
-// happens here too — but on OPEN, for the same reason the catalog does: a
-// surface that draws one picker per row must not fire one read per row per
-// render. The trigger prints `⛓ name` until the first open, and the count
-// after it. A chains read that fails leaves the model list alone: chains are
-// an addition to the catalog, never a precondition for it.
+// The catalog and the chains are read when the list opens, not when the button is drawn:
+// a page may draw many of these, and a list read long ago may be wrong by now. Chains add
+// to the models; when they cannot be read the models are still offered.
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { getJSON } from "@/app/api";
@@ -187,10 +144,10 @@ export function ModelPicker({
         onClick={() => setOpen(true)}
         title={label}
         aria-label={label}
-        className="inline-flex h-7 max-w-[14rem] items-center gap-row-gap rounded-control border border-line-default bg-surface-sunken px-row-gap text-xs text-ink-primary transition-colors hover:border-accent"
+        className="inline-flex h-8 max-w-[14rem] items-center gap-row-gap rounded-control border border-line-default bg-surface-raised px-row-gap text-sm text-ink-primary outline-none transition-colors hover:border-line-control hover:bg-surface-sunken focus-visible:ring-2 focus-visible:ring-focus-ring"
       >
         <span className="truncate">{shown}</span>
-        <ChevronDown className="size-3 shrink-0 text-ink-muted" />
+        <ChevronDown className="size-3.5 shrink-0 text-ink-muted" />
       </button>
       <Combobox
         open={open}

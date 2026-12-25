@@ -1,29 +1,5 @@
-// The World model's rules and wire views — Knowledge › World (V2-3f-2).
-//
-// WHY THIS EXISTS
-//
-// World is the agents' shared model of entities and how they relate:
-// `/api/world` answers the whole graph in one fetch (entities, edges and a
-// relation count) and `/api/world_log` pages the operations behind it. The
-// legacy page owned every rule inside its own component — the kind breakdown,
-// the entity filter, the import parser, the 60-row windows, the sentences of
-// the two forget confirmations — which is exactly the shape the V2 layer
-// cannot migrate (`src/boundaries.test.ts`, R2: the shared layer may not
-// import a feature).
-//
-// So the rules live here, and BOTH surfaces read them: the V2 row
-// (`components/v2/knowledge/world.tsx`) and the legacy page
-// (`features/world/components/page.tsx`), which the console still serves while
-// the V2 flag is off. One copy of the rules, two renderings — the same
-// discipline every migrated row in this repo follows.
-//
-// WHAT IS HERE, AND WHAT IS NOT
-//
-// The types are views on the daemon's rows — the generated catalog is the
-// source of truth, and every field indexes the generated row so a rename is a
-// compile error. The counting, filtering, parsing, clamping and sentence rules
-// are pure functions; the three async helpers (import, export text, the log-row
-// view) stand beside them so the two surfaces cannot disagree about the wire.
+// The world model's rules: how people, things and their connections are counted, found,
+// read from a file and asked about before they are forgotten.
 import { postAction, postJSON } from "@/app/api";
 import type {
   WorldAddRequest,
@@ -68,6 +44,9 @@ export interface WorldLogOp {
  * chips and the graph keep the full data, and the lists grow client-side.
  */
 export const WORLD_ROW_WINDOW = 60;
+
+/** How many entities the picture draws; more than this cannot be read in it. */
+export const WORLD_GRAPH_MAX = 40;
 
 /** The entity kinds the world model recognises — offered when teaching it one. */
 export const WORLD_KINDS = [
@@ -190,9 +169,7 @@ export function parseWorldJSON(text: string): {
 /**
  * The world file an export writes, in the shape `parseWorldJSON` reads back.
  *
- * One serializer for both shells: the V2 Import button and the legacy Export
- * button must produce the same document, or a file exported from one console
- * would not re-import cleanly in the other.
+ * A file written here has to come back in through the Import button.
  */
 export function worldExportJSON(ents: WorldEntity[], edges: WorldEdge[]): string {
   return JSON.stringify({ version: 1, world: { entities: ents, edges } }, null, 2);
@@ -200,9 +177,6 @@ export function worldExportJSON(ents: WorldEntity[], edges: WorldEdge[]): string
 
 /**
  * Relation endpoints store the entity id; the surfaces show the name.
- *
- * Both shells resolve the edges through the same map — the V2 relation table
- * and the legacy relation list must print the same name for the same edge.
  */
 export function worldEntityNames(ents: WorldEntity[]): Record<string, string> {
   const names: Record<string, string> = {};
@@ -210,12 +184,16 @@ export function worldEntityNames(ents: WorldEntity[]): Record<string, string> {
   return names;
 }
 
+/** The name behind an id. An id with no name left is a long hash, which tells nobody anything. */
+export function worldName(id: string, names: Record<string, string>): string {
+  return names[id] || (/^[0-9a-f]{64}$/.test(id) ? "something forgotten" : id);
+}
+
 /**
  * How many relations the world model holds.
  *
  * The list answers `relation_count`; a daemon that sends only the edge rows
- * still yields the right number from them. The legacy page read a `relations`
- * field the daemon never sends; that dead fallback went with the move.
+ * still yields the right number from them.
  */
 export function worldRelationCount(data: {
   relation_count?: number | null;
@@ -225,10 +203,10 @@ export function worldRelationCount(data: {
   return data.edges?.length ?? 0;
 }
 
-/** The sentence an empty filtered entity list shows — the same words in both shells. */
+/** The sentence an empty filtered list shows. */
 export function worldEmptyMatch(query: string, kind: string): string {
   const q = query.trim();
-  return `no entities match${q ? ` “${q}”` : ""}${kind ? ` in ${kind}` : ""}`;
+  return `Nothing matches${q ? ` “${q}”` : ""}${kind ? ` among “${kind}”` : ""}.`;
 }
 
 /** The alias list an edit form's comma-separated text becomes — split, trimmed, blanks dropped. */
@@ -250,27 +228,22 @@ export function worldAttrs(pairs: { k: string; v: string }[]): Record<string, st
   return attrs;
 }
 
-/** The facts badge's number: every attribute row plus every non-blank alias. */
-export function worldFactCount(pairs: { k: string; v: string }[], aliasesText: string): number {
-  return pairs.length + aliasesText.split(",").filter((x) => x.trim()).length;
-}
-
 /** Whether a relation can be sent — two endpoints and they are not the same entity. */
 export function worldRelateValid(from: string, to: string): boolean {
   return from !== "" && to !== "" && from !== to;
 }
 
-/** The success toast of a relation write — the verb printed in words. */
-export function worldRelateLabel(from: string, verb: string, to: string): string {
-  return `${from} ${verb.replace(/_/g, " ")} ${to}`;
+/** The daemon's spelling of a verb as words: "depends_on" is "depends on". */
+export function worldVerb(verb: string): string {
+  return verb.replace(/_/g, " ");
 }
 
-/**
- * The confirmation an entity forget asks for — ONE object, both surfaces.
- *
- * The sentence names the entity and says its relations go with it: a bare
- * "are you sure?" hides that forgetting a node also forgets every edge to it.
- */
+/** A connection as a sentence. */
+export function worldRelateLabel(from: string, verb: string, to: string): string {
+  return `${from} ${worldVerb(verb)} ${to}`;
+}
+
+/** Forgetting something forgets every connection to it, so the question says that. */
 export function worldForgetEntityConfirm(name?: string): {
   title: string;
   message: string;
@@ -278,21 +251,14 @@ export function worldForgetEntityConfirm(name?: string): {
   danger: boolean;
 } {
   return {
-    title: "Forget this entity?",
-    message: name
-      ? `“${name}” and its relations will be permanently removed from the world model.`
-      : "This entity and its relations will be permanently removed from the world model.",
+    title: `Forget ${name ? `“${name}”` : "this"}?`,
+    message: "Your agents stop knowing about it, and its connections go with it. You cannot take this back here.",
     confirmLabel: "Forget",
     danger: true,
   };
 }
 
-/**
- * The confirmation a relation forget asks for — ONE object, both surfaces.
- *
- * The sentence spells the edge out in its own words so the operator can check
- * they are removing the relation they clicked.
- */
+/** The sentence spells the connection out, so the person can see it is the right one. */
 export function worldForgetRelationConfirm(from: string, verb: string, to: string): {
   title: string;
   message: string;
@@ -300,8 +266,8 @@ export function worldForgetRelationConfirm(from: string, verb: string, to: strin
   danger: boolean;
 } {
   return {
-    title: "Forget this relation?",
-    message: `“${from} ${verb} ${to}” will be removed from the world model.`,
+    title: "Forget this connection?",
+    message: `“${worldRelateLabel(from, verb, to)}” goes away. Both sides stay.`,
     confirmLabel: "Forget",
     danger: true,
   };
@@ -352,12 +318,12 @@ export async function importWorldText(text: string): Promise<WorldImportResult> 
   };
 }
 
-/** The toast sentence one import raises — the counts the operator sees. */
+/** What an import brought, for the toast. */
 export function worldImportSummary(r: WorldImportResult): string {
-  const relPart = r.relations
-    ? ` + ${r.importedRelations}/${r.relations} relation${r.relations === 1 ? "" : "s"}`
-    : "";
-  return `Imported ${r.importedEntities}/${r.entities} entit${r.entities === 1 ? "y" : "ies"}${relPart}`;
+  const part = (took: number, of: number, one: string, many: string) =>
+    `${took === of ? took : `${took} of ${of}`} ${of === 1 ? one : many}`;
+  const rel = r.relations ? ` and ${part(r.importedRelations, r.relations, "connection", "connections")}` : "";
+  return `Imported ${part(r.importedEntities, r.entities, "entry", "entries")}${rel}`;
 }
 
 /** Whether an import took at least one row — the toast's tone. */
@@ -365,19 +331,7 @@ export function worldImportTone(r: WorldImportResult): "success" | "error" {
   return r.importedEntities || r.importedRelations ? "success" : "error";
 }
 
-/**
- * One `/api/world_log` row as the typed view.
- *
- * The cursor pager hands back an open row (`Record<string, unknown>`), so the
- * four fields the table prints are picked with a type guard here — the same
- * shape the daemon declares, with anything missing read as absent instead of
- * coerced into the string "undefined".
- *
- * The legacy read the row as `entity_type:entity_id` and `field` — none of
- * which the daemon sends (the row is `label`, `what`, `op`, `seq`,
- * `ts_unix_ms`) — so every legacy row was a bare badge over blank text. The
- * V2 table reads the real fields through this view.
- */
+/** One `/api/world_log` row; a field that is missing or of another type is absent. */
 export function worldLogOp(row: Record<string, unknown>): WorldLogOp {
   const s = (k: string) => (typeof row[k] === "string" ? (row[k] as string) : undefined);
   const n = (k: string) => (typeof row[k] === "number" ? (row[k] as number) : undefined);
@@ -388,4 +342,132 @@ export function worldLogOp(row: Record<string, unknown>): WorldLogOp {
     label: s("label"),
     ts_unix_ms: n("ts_unix_ms"),
   };
+}
+
+const LOG_WORDS: Record<string, string> = {
+  create: "Learned",
+  reinforce: "Heard again",
+  revive: "Remembered again",
+  update: "Changed",
+  edit: "Changed",
+  forget: "Forgot",
+  decay: "Faded",
+};
+
+/** One operation as a sentence: "Learned: Ada (person)", "Learned: Ada owns AGEZT". */
+export function worldLogWords(op: WorldLogOp, names: Record<string, string>): string {
+  const did = LOG_WORDS[op.op ?? ""] ?? (op.op ? op.op.charAt(0).toUpperCase() + op.op.slice(1) : "Changed");
+  let about = (op.label ?? "").replace(/ \[([^\]]+)\]$/, " ($1)");
+  if (op.what === "relation") {
+    // The log names both ends by their id.
+    about = about
+      .split(" ")
+      .map((word) => worldName(names[word] ? word : worldVerb(word), names))
+      .join(" ");
+  }
+  return `${did}: ${about || (op.what === "relation" ? "a connection" : "something without a name")}`;
+}
+
+/**
+ * The entities the picture shows: the ones with the most connections first, then the
+ * ones that matter most to the agents.
+ */
+export function worldGraphEntities<T extends { id?: string; weight?: number }>(
+  entities: readonly T[],
+  edges: readonly { from: string; to: string }[],
+  max = WORLD_GRAPH_MAX,
+): (T & { id: string })[] {
+  const links = new Map<string, number>();
+  for (const e of edges) for (const id of [e.from, e.to]) links.set(id, (links.get(id) ?? 0) + 1);
+  return entities
+    .filter((e): e is T & { id: string } => !!e.id)
+    .sort((a, b) => (links.get(b.id) ?? 0) - (links.get(a.id) ?? 0) || (b.weight ?? 0) - (a.weight ?? 0))
+    .slice(0, max);
+}
+
+/**
+ * Where each entity stands in the picture: connected ones near each other, none on top
+ * of another. Always the same for the same input, so the picture does not jump on refresh.
+ * `box` is the size of one name with the room around it.
+ */
+export function worldLayout(
+  ids: readonly string[],
+  edges: readonly { from: string; to: string }[],
+  box = { w: 190, h: 78 },
+): Record<string, { x: number; y: number }> {
+  const n = ids.length;
+  const index = new Map(ids.map((id, i) => [id, i]));
+  const links = edges
+    .map((e) => [index.get(e.from), index.get(e.to)] as const)
+    .filter((l): l is readonly [number, number] => l[0] !== undefined && l[1] !== undefined && l[0] !== l[1]);
+  const p = ids.map((_, i) => {
+    const r = Math.sqrt(i + 0.5);
+    return { x: r * Math.cos(i * 2.39996), y: r * Math.sin(i * 2.39996) };
+  });
+
+  // Names push each other away, connections pull their two ends together.
+  const steps = 260;
+  for (let s = 0; s < steps; s++) {
+    const move = p.map((a) => ({ x: -a.x * 0.12, y: -a.y * 0.12 }));
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const dx = p[i].x - p[j].x;
+        const dy = p[i].y - p[j].y;
+        const push = 3 / Math.max(dx * dx + dy * dy, 0.05);
+        move[i].x += dx * push;
+        move[i].y += dy * push;
+        move[j].x -= dx * push;
+        move[j].y -= dy * push;
+      }
+    }
+    for (const [a, b] of links) {
+      const dx = p[a].x - p[b].x;
+      const dy = p[a].y - p[b].y;
+      const pull = Math.hypot(dx, dy) / 1.7;
+      move[a].x -= dx * pull;
+      move[a].y -= dy * pull;
+      move[b].x += dx * pull;
+      move[b].y += dy * pull;
+    }
+    const heat = 0.5 * (1 - s / steps) + 0.02;
+    for (let i = 0; i < n; i++) {
+      const len = Math.hypot(move[i].x, move[i].y) || 1;
+      const step = Math.min(len, heat) / len;
+      p[i].x += move[i].x * step;
+      p[i].y += move[i].y * step;
+    }
+  }
+
+  // Then the whole is drawn in to a wide frame that has room for about two boxes a name,
+  // so the names stay readable. From here one box is one unit.
+  const fit = (axis: "x" | "y", target: number) => {
+    const all = p.map((a) => a[axis]);
+    const from = Math.min(...all);
+    const extent = Math.max(...all) - from;
+    for (const a of p) a[axis] = extent > 0.01 ? ((a[axis] - from) / extent) * target : 0;
+  };
+  const frame = Math.sqrt(2 * n);
+  fit("x", frame * 0.95);
+  fit("y", frame * 1.05);
+
+  // Boxes that still overlap move apart, along the shorter way out.
+  for (let s = 0; s < 200; s++) {
+    let clash = false;
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const dx = p[j].x - p[i].x;
+        const dy = p[j].y - p[i].y;
+        const ox = 1 - Math.abs(dx);
+        const oy = 1 - Math.abs(dy);
+        if (ox <= 0.001 || oy <= 0.001) continue;
+        clash = true;
+        const axis = ox < oy ? "x" : "y";
+        const by = ((axis === "x" ? ox : oy) / 2) * ((axis === "x" ? dx : dy) < 0 ? -1 : 1);
+        p[i][axis] -= by;
+        p[j][axis] += by;
+      }
+    }
+    if (!clash) break;
+  }
+  return Object.fromEntries(ids.map((id, i) => [id, { x: p[i].x * box.w, y: p[i].y * box.h }]));
 }

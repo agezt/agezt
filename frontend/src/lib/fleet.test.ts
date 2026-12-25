@@ -21,11 +21,9 @@ import {
   fleetAgentTaskContractLabel,
   wakeStateDescriptor,
   FLEET_FILTER_LABELS,
-  FLEET_KIND_LABEL,
   FLEET_ROSTER_PAGE_SIZE,
   FLEET_ROW_WINDOW,
   FLEET_RUN_LIMIT,
-  FLEET_STATE_LABEL,
   type ApiProfile,
   type ApiOrder,
   type ApiSchedule,
@@ -642,51 +640,20 @@ describe("the Directory's own rules", () => {
     }
   });
 
-  it("names every archetype and every resting state", () => {
-    expect(FLEET_KIND_LABEL).toEqual({
-      roster: "Roster agent",
-      standing: "Standing order",
-      schedule: "Schedule",
-      workflow: "Workflow",
-      system: "System engine",
-    });
-    expect(FLEET_STATE_LABEL).toEqual({
-      running: "running",
-      armed: "armed",
-      manual: "manual",
-      paused: "paused",
-      retired: "retired",
-    });
-  });
-
   it("offers the filter buckets in the order the row draws them", () => {
     expect(FLEET_FILTER_LABELS.map((f) => f.id)).toEqual([
       "all",
-      "guardians",
+      "running",
+      "repair",
+      "roster",
       "direct",
       "subagents",
-      "repair",
+      "guardians",
       "graveyard",
-      "roster",
       "standing",
       "schedule",
       "workflow",
       "system",
-      "running",
-    ]);
-    expect(FLEET_FILTER_LABELS.map((f) => f.label)).toEqual([
-      "All",
-      "Guardians",
-      "Direct",
-      "Sub-agents",
-      "Repair",
-      "Inactive",
-      "Roster",
-      "Standing",
-      "Schedules",
-      "Workflows",
-      "System",
-      "Running",
     ]);
   });
 

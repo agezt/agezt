@@ -93,7 +93,7 @@ const Checkbox = React.forwardRef<
   <CheckboxPrimitive.Root
     ref={ref}
     className={cn(
-      "peer size-4 shrink-0 rounded-control border border-line-default transition-colors",
+      "peer size-4 shrink-0 rounded border border-line-control bg-surface-raised transition-colors",
       "focus-visible:outline-none focus-glow",
       "data-[state=checked]:border-accent data-[state=checked]:bg-accent",
       "data-[state=indeterminate]:border-accent data-[state=indeterminate]:bg-accent",
@@ -102,7 +102,7 @@ const Checkbox = React.forwardRef<
     )}
     {...props}
   >
-    <CheckboxPrimitive.Indicator className="flex items-center justify-center text-white">
+    <CheckboxPrimitive.Indicator className="flex items-center justify-center text-ink-inverted">
       {props.checked === "indeterminate" ? (
         <Minus className="size-3" />
       ) : (
@@ -137,9 +137,9 @@ const RadioGroupItem = React.forwardRef<
     )}
     {...props}
   >
-    <RadioGroupPrimitive.Indicator className="flex size-4 shrink-0 items-center justify-center rounded-full border border-line-default">
-      <span className="size-2 rounded-full bg-accent" />
-    </RadioGroupPrimitive.Indicator>
+    <span className="flex size-4 shrink-0 items-center justify-center rounded-full border border-line-control bg-surface-raised">
+      <RadioGroupPrimitive.Indicator className="size-2 rounded-full bg-accent" />
+    </span>
   </RadioGroupPrimitive.Item>
 ));
 RadioGroupItem.displayName = "RadioGroupItem";

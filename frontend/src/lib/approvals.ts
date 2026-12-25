@@ -125,7 +125,7 @@ const APPROVALS_POLL_MS = 15_000;
 export function approvalLabel(a: PendingApproval): string {
   const cap = a.capability || a.tool_name || "capability";
   const why = (a.reason || "").trim();
-  return why ? `${cap} — ${why}` : cap;
+  return why ? `${cap}: ${why}` : cap;
 }
 
 /**
@@ -179,6 +179,25 @@ export function approvalEffectTone(effectClass?: string): ApprovalTone {
     default:
       return "neutral";
   }
+}
+
+/** The most characters of a request that are judged at a glance. */
+export const APPROVAL_GLANCE = 240;
+
+/** The classes a short card may approve; "" is a tool that declares none. A class this
+ *  console does not know is not on the list, so it is not taken for a safe one. */
+const GLANCE_CLASSES = ["", "read_only", "reversible"];
+
+/** Whether a yes may be given on a short card (Home, the bell). It may only where
+ *  everything that decides it is on the card. The rest is approved on its own page, with
+ *  the whole request in front of the person. */
+export function approvableAtAGlance(a: PendingApproval): boolean {
+  return (
+    GLANCE_CLASSES.includes(a.effect_class ?? "") &&
+    !a.confirmation_prompt &&
+    !a.harmful_interpretation &&
+    [a.input ?? "", ...(a.predicted_effects ?? []), ...(a.affected_resources ?? [])].join("").length <= APPROVAL_GLANCE
+  );
 }
 
 /** Whether a journal event changes the queue. */

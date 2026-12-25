@@ -1,40 +1,16 @@
-// V2-3e-7f — the mailbox half of the Wiring tab, moved up out of
-// `agentdetail/comms.tsx`.
-//
-// WHAT MOVED AND WHAT DID NOT
-//
-// V2-3e-7a already moved the mailbox RULES up to `lib/agentdetailcomms.ts` (the
-// subjects, the two wake-arm refusals, the board selectors, the inbox priority
-// summary) and left the tab behind, so this slice moves the drawing and nothing
-// else: the four counts, the two composers, the priority band, the message list
-// with its reply/ack pair and the causality lineage that says which run a
-// message woke.
-//
-// THE ONE THING THIS FILE OWNS
-//
-// The tab's writes. They are `postJSON` calls the shell did not fold, because
-// every one of them carries a fact only this panel knows — which message was
-// replied to, which topic the operator typed. They report the daemon's own
-// sentence through the toast provider and then ask the shell to refresh, so the
-// list under the composer and the tab's badge cannot disagree.
+// The mailbox half of the Wiring tab: write to the agent, write as the agent, and what was
+// said, with the run each message woke. It makes its own writes because only it knows which
+// message is answered; then it asks the shell to read again.
 import { useMemo, useState } from "react";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  CheckCheck,
-  CornerDownRight,
-  LifeBuoy,
-  Mail,
-  Megaphone,
-  Send,
-  Share2,
-  Zap,
-} from "lucide-react";
+import { ArrowUpRight, Zap } from "lucide-react";
 import { postJSON } from "@/app/api";
-import { cn, clip, fmtAgo } from "@/app/utils";
-import { Badge, Button } from "@/components/ui/v2/button";
-import { EmptyState } from "@/components/ui/v2/page";
-import { StatGrid, StatTile } from "@/components/ui/v2/tiles";
+import { cn, clip } from "@/app/utils";
+import { Face } from "@/components/Face";
+import { Badge, Button, ButtonLink } from "@/components/ui/v2/button";
+import { Disclosure } from "@/components/ui/v2/disclosure";
+import { Input } from "@/components/ui/v2/input";
+import { LoadingState, Section } from "@/components/ui/v2/page";
+import { plain, whenPast } from "@/components/v2/fleet/words";
 import { useUI } from "@/components/feedback";
 import { openIncident } from "@/lib/incidentnav";
 import {
@@ -47,7 +23,6 @@ import {
 import { type BoardMessage } from "@/lib/agentdetailshared";
 import {
   agentInboxPrioritySummary,
-  messageAckedBy,
   messageAckedByLabel,
   waitingForAgent,
 } from "@/lib/agentdetailcomms";
@@ -78,7 +53,7 @@ function CommsCausalityLineage({
 }) {
   if (!lineage.origin) return null;
   return (
-    <span className="inline-flex flex-wrap items-center gap-field-gap rounded-control bg-surface-sunken px-field-gap py-0.5 text-xs">
+    <span className="flex flex-wrap items-center gap-x-inline gap-y-1 text-xs">
       <span
         className={cn(
           "inline-flex items-center gap-field-gap",
@@ -135,45 +110,8 @@ function CommsCausalityLineage({
           incident {clip(lineage.incidentId, 18)}
         </button>
       )}
-      {lineage.nextOwner && <span className="font-mono text-ink-muted">→ {lineage.nextOwner}</span>}
+      {lineage.nextOwner && <span className="text-ink-muted">next: {lineage.nextOwner}</span>}
     </span>
-  );
-}
-
-/** The composer band: a label, and whatever control the band holds. */
-function Band({
-  icon: Icon,
-  label,
-  tone = "neutral",
-  action,
-  children,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  tone?: "neutral" | "accent";
-  action?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      className={cn(
-        "rounded-control border p-inline",
-        tone === "accent"
-          ? "border-accent/40 bg-accent/5"
-          : "border-line-subtle bg-surface-sunken/40",
-      )}
-    >
-      <div
-        className={cn(
-          "mb-field-gap flex items-center gap-field-gap text-xs font-semibold",
-          tone === "accent" ? "text-accent" : "text-ink-muted",
-        )}
-      >
-        <Icon className="size-3" /> {label}
-        {action}
-      </div>
-      {children}
-    </div>
   );
 }
 
@@ -183,7 +121,6 @@ export function WiringComms({
   escalations,
   wokeMessages,
   onFocusRun,
-  onManage,
   onChanged,
 }: {
   slug: string;
@@ -191,7 +128,6 @@ export function WiringComms({
   escalations: AgentEscalation[] | null;
   wokeMessages?: Record<string, MailboxWakeRef>;
   onFocusRun: (correlationId: string | undefined) => void;
-  onManage: (view: string) => void;
   onChanged: () => void;
 }) {
   const ui = useUI();
@@ -217,13 +153,7 @@ export function WiringComms({
     [escalations],
   );
 
-  if (!messages) return <p className="text-xs text-ink-muted">reading the mailbox…</p>;
-
-  const sent = loadedMessages.filter((m) => m.from === slug).length;
-  const received = loadedMessages.filter(
-    (m) => m.to === slug || (m.to === "*" && m.from !== slug),
-  ).length;
-  const seen = loadedMessages.filter((m) => messageAckedBy(m, slug)).length;
+  if (!messages) return <LoadingState label="the mailbox" />;
 
   async function send() {
     const body = text.trim();
@@ -298,260 +228,140 @@ export function WiringComms({
     }
   }
 
+  const enter = (run: () => Promise<void>) => (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey) void run();
+  };
+
   return (
-    <div className="grid gap-block">
-      <StatGrid>
-        <StatTile
-          icon={Mail}
-          label="waiting"
-          value={waiting.length}
-          tone={waiting.length > 0 ? "bad" : "muted"}
-          hint="Messages addressed to this agent that nobody has acknowledged"
+    <Section
+      title="Messages"
+      aside={
+        <ButtonLink size="sm" href={`#board?agent=${encodeURIComponent(slug)}`}>
+          Open board <ArrowUpRight className="size-3.5" />
+        </ButtonLink>
+      }
+    >
+      <p className="-mt-field-gap text-sm text-ink-muted">
+        {plain(inboxPriority.label)}
+        {inboxPriority.detail && inboxPriority.detail !== inboxPriority.label ? `. ${plain(inboxPriority.detail)}` : ""}
+      </p>
+
+      <div className="flex flex-col gap-field-gap sm:flex-row">
+        <Input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={enter(send)}
+          aria-label="Mailbox message"
+          placeholder="Write to this agent"
+          className="min-w-0 sm:flex-1"
         />
-        <StatTile icon={ArrowRight} label="received" value={received} />
-        <StatTile icon={Send} label="sent" value={sent} />
-        <StatTile
-          icon={CheckCheck}
-          label="seen"
-          value={seen}
-          tone={seen > 0 ? "good" : "muted"}
-        />
-      </StatGrid>
-
-      <Band icon={Send} label="message this agent">
-        <div className="flex flex-col gap-field-gap sm:flex-row">
-          <input
-            value={topic}
-            onChange={(e) => setTopic(e.target.value)}
-            aria-label="Mailbox topic"
-            placeholder="topic"
-            className="h-8 rounded-control border border-line-default bg-surface-raised px-field-gap font-mono text-xs text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring sm:w-32"
-          />
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) void send();
-            }}
-            aria-label="Mailbox message"
-            placeholder={`to ${slug}`}
-            className="h-8 min-w-0 flex-1 rounded-control border border-line-default bg-surface-raised px-field-gap text-xs text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
-          />
-          <Button size="sm" onClick={send} disabled={busy || !text.trim()}>
-            <Send className="size-3.5" /> Send
-          </Button>
-        </div>
-      </Band>
-
-      <Band icon={Share2} label="send as this agent" tone="accent">
-        <div className="grid gap-field-gap sm:grid-cols-[9rem_9rem_1fr_auto]">
-          <input
-            value={outTo}
-            onChange={(e) => setOutTo(e.target.value)}
-            aria-label="Agent outbox recipient"
-            placeholder="to agent or *"
-            className="h-8 rounded-control border border-line-default bg-surface-raised px-field-gap font-mono text-xs text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
-          />
-          <input
-            value={outTopic}
-            onChange={(e) => setOutTopic(e.target.value)}
-            aria-label="Agent outbox topic"
-            placeholder="topic"
-            className="h-8 rounded-control border border-line-default bg-surface-raised px-field-gap font-mono text-xs text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
-          />
-          <input
-            value={outText}
-            onChange={(e) => setOutText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) void sendAsAgent();
-            }}
-            aria-label="Agent outbox message"
-            placeholder={`from ${slug}`}
-            className="h-8 min-w-0 rounded-control border border-line-default bg-surface-raised px-field-gap text-xs text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
-          />
-          <Button
-            size="sm"
-            onClick={sendAsAgent}
-            disabled={busy || !outTo.trim() || !outText.trim()}
-          >
-            <Send className="size-3.5" /> Send as agent
-          </Button>
-        </div>
-      </Band>
-
-      <Band
-        icon={Mail}
-        label="inbox priority summary"
-        action={
-          <Button className="ml-auto" variant="ghost" size="sm" onClick={() => onManage("board")}>
-            Open board <ArrowUpRight className="size-3.5" />
-          </Button>
-        }
-      >
-        <div className="flex flex-wrap items-center gap-row-gap text-xs">
-          <Badge
-            tone={
-              inboxPriority.tone === "good"
-                ? "good"
-                : inboxPriority.tone === "warn"
-                  ? "warn"
-                  : "neutral"
-            }
-          >
-            {inboxPriority.label}
-          </Badge>
-          <span className="min-w-0 flex-1 text-ink-muted" title={inboxPriority.detail}>
-            {inboxPriority.detail}
-          </span>
-        </div>
-      </Band>
+        <Input value={topic} onChange={(e) => setTopic(e.target.value)} aria-label="Mailbox topic" placeholder="Topic" className="sm:w-32" />
+        <Button onClick={send} disabled={busy || !text.trim()}>
+          Send
+        </Button>
+      </div>
 
       {loadedMessages.length === 0 ? (
-        <EmptyState
-          icon={Mail}
-          title="No messages"
-          description={`Board posts ${slug} sent, was addressed (to: ${slug}), or received as a broadcast appear here.`}
-        />
+        <p className="text-sm text-ink-muted">No messages yet. What it sends and gets is listed here.</p>
       ) : (
-        <ul className="grid gap-row-gap">
+        <ul className="divide-y divide-line-subtle">
           {loadedMessages.slice(0, MESSAGE_ROW_WINDOW).map((m, i) => {
             const outbound = m.from === slug;
             const waitingHere = waiting.some((w) => w.id === m.id);
             const escalation = m.id ? escalationByMessage.get(m.id) : undefined;
             const woke = mailboxWakeFor(wokeMessages, m.id);
             const seenBy = messageAckedByLabel(m);
+            const other = outbound ? m.to : m.from;
+            const facts = [
+              m.topic && m.topic !== DEFAULT_TOPIC && `about ${m.topic}`,
+              m.reply_to && "an answer",
+              seenBy && `seen by ${seenBy}`,
+              m.ts_unix_ms && whenPast(m.ts_unix_ms),
+            ].filter(Boolean);
             return (
-              <li
-                key={m.id || i}
-                className="rounded-control border border-line-subtle bg-surface-sunken/40 p-inline"
-              >
-                <div className="flex flex-wrap items-center gap-row-gap text-xs">
-                  <Badge tone={outbound ? "good" : waitingHere ? "bad" : "neutral"}>
-                    {outbound ? "sent" : m.to === "*" ? "broadcast" : "received"}
-                  </Badge>
-                  {m.from && (
-                    <span className="font-mono text-xs text-ink-muted">from {m.from}</span>
-                  )}
-                  {m.to && (
-                    <span className="inline-flex items-center gap-field-gap font-mono text-xs text-ink-muted">
-                      {m.to === "*" ? <Megaphone className="size-3" /> : <ArrowRight className="size-3" />}
-                      {m.to}
+              <li key={m.id || i} className="flex flex-wrap items-start gap-inline py-inline sm:flex-nowrap">
+                <Face slug={m.from || "nobody"} muted={!m.from || m.from === "operator"} size={28} />
+                <div className="min-w-0 flex-1 basis-3/4 sm:basis-0">
+                  <p className="flex flex-wrap items-center gap-x-row-gap gap-y-1 text-sm text-ink-primary">
+                    <span className="font-medium">
+                      {outbound ? `To ${!other || other === "*" ? "everyone" : other}` : `From ${other === "operator" ? "you" : other || "unknown"}${m.to === "*" ? ", to everyone" : ""}`}
                     </span>
-                  )}
-                  {m.topic && (
-                    <span className="rounded-control bg-surface-sunken px-field-gap py-0.5 font-mono text-xs text-accent">
-                      {m.topic}
-                    </span>
-                  )}
-                  {m.reply_to && (
-                    <span className="rounded-control bg-surface-sunken px-field-gap py-0.5 font-mono text-xs text-ink-muted">
-                      reply
-                    </span>
-                  )}
-                  {seenBy && (
-                    <span
-                      className="inline-flex items-center gap-field-gap rounded-control bg-status-good/10 px-field-gap py-0.5 text-xs text-status-good"
-                      title={`acknowledged by ${seenBy}`}
-                    >
-                      <CheckCheck className="size-3" /> seen by {seenBy}
-                    </span>
-                  )}
-                  {m.help && (
-                    <span className="inline-flex items-center gap-field-gap rounded-control bg-status-bad/15 px-field-gap py-0.5 text-xs text-status-bad">
-                      <LifeBuoy className="size-3" /> help
-                    </span>
-                  )}
+                    {m.help && <Badge tone="warn">Asks for help</Badge>}
+                    {waitingHere && <Badge tone="warn">Waiting</Badge>}
+                  </p>
+                  {m.text && <p className="whitespace-pre-wrap break-words text-sm text-ink-secondary">{clip(m.text, 280)}</p>}
+                  <p className="text-xs text-ink-muted">{plain(facts.join(", "))}</p>
                   {woke && (
-                    <span
-                      className="inline-flex items-center gap-field-gap rounded-control bg-accent/15 px-field-gap py-0.5 text-xs text-accent"
-                      title={`This message woke ${slug}${woke.correlation_id ? ` · run ${woke.correlation_id}` : ""}`}
-                    >
-                      <Zap className="size-3" /> woke {slug}
-                    </span>
+                    <p className="text-xs text-ink-muted" title={woke.correlation_id ? `Run ${woke.correlation_id}` : undefined}>
+                      This message woke the agent
+                    </p>
                   )}
-                  {(escalation?.origin_kind === "doctor" ||
-                    escalation?.origin_kind === "delegated") && (
-                    <CommsCausalityLineage
-                      slug={slug}
-                      lineage={escalationCausalityLineage(escalation)}
-                      onFocusRun={onFocusRun}
-                    />
+                  {(escalation?.origin_kind === "doctor" || escalation?.origin_kind === "delegated") && (
+                    <CommsCausalityLineage slug={slug} lineage={escalationCausalityLineage(escalation)} onFocusRun={onFocusRun} />
                   )}
-                  {waitingHere && (
-                    <span className="ml-auto flex items-center gap-field-gap">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={busy || !m.id}
-                        title={`Reply as ${slug}`}
-                        onClick={() => {
-                          setReplyTo(replyTo === m.id ? "" : m.id || "");
-                          setReplyText("");
-                        }}
-                      >
-                        <CornerDownRight className="size-3.5" /> Reply
+                  {m.id && replyTo === m.id && (
+                    <div className="mt-field-gap flex flex-col gap-field-gap sm:flex-row">
+                      <Input
+                        value={replyText}
+                        onChange={(e) => setReplyText(e.target.value)}
+                        onKeyDown={enter(() => reply(m.id || ""))}
+                        aria-label={`Reply to ${m.id}`}
+                        placeholder={`Answer as ${slug}`}
+                        className="min-w-0 sm:flex-1"
+                      />
+                      <Button disabled={busy || !replyText.trim()} onClick={() => reply(m.id || "")}>
+                        Send reply
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={busy || !m.id}
-                        title={`Acknowledge for ${slug}`}
-                        onClick={() => m.id && ack(m.id)}
-                      >
-                        <CheckCheck className="size-3.5" /> Ack
-                      </Button>
-                    </span>
+                    </div>
                   )}
-                  <span
-                    className={cn(
-                      "font-mono text-xs text-ink-muted",
-                      !waitingHere && "ml-auto",
-                    )}
-                  >
-                    {fmtAgo(m.ts_unix_ms)}
-                  </span>
                 </div>
-                {m.text && (
-                  <div className="mt-field-gap whitespace-pre-wrap text-xs text-ink-muted">
-                    {clip(m.text, 280)}
-                  </div>
-                )}
-                {m.id && replyTo === m.id && (
-                  <div className="mt-row-gap flex flex-col gap-field-gap rounded-control border border-line-subtle bg-surface-raised/60 p-field-gap sm:flex-row">
-                    <input
-                      value={replyText}
-                      onChange={(e) => setReplyText(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) void reply(m.id || "");
-                      }}
-                      aria-label={`Reply to ${m.id}`}
-                      placeholder={`reply as ${slug}`}
-                      className="h-8 min-w-0 flex-1 rounded-control border border-line-default bg-surface-raised px-field-gap text-xs text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
-                    />
+                {waitingHere && (
+                  <span className="ml-8 flex shrink-0 items-center gap-field-gap sm:ml-0">
                     <Button
                       size="sm"
-                      disabled={busy || !replyText.trim()}
-                      onClick={() => reply(m.id || "")}
+                      variant="ghost"
+                      disabled={busy || !m.id}
+                      title={`Reply as ${slug}`}
+                      onClick={() => {
+                        setReplyTo(replyTo === m.id ? "" : m.id || "");
+                        setReplyText("");
+                      }}
                     >
-                      <CornerDownRight className="size-3.5" /> Send reply
+                      Reply
                     </Button>
-                  </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy || !m.id}
+                      title={`Acknowledge for ${slug}`}
+                      onClick={() => m.id && ack(m.id)}
+                    >
+                      Mark as seen
+                    </Button>
+                  </span>
                 )}
               </li>
             );
           })}
         </ul>
       )}
-      <Button
-        variant="ghost"
-        size="sm"
-        className="justify-self-start"
-        onClick={() => {
-          location.hash = `board?agent=${encodeURIComponent(slug)}`;
-        }}
-      >
-        Open Board <ArrowUpRight className="size-3.5" />
-      </Button>
-    </div>
+
+      <Disclosure summary="Send a message as this agent" summaryClassName="-ml-1.5 w-fit text-ink-muted">
+        <div className="grid gap-field-gap pt-field-gap sm:grid-cols-[10rem_10rem_minmax(0,1fr)_auto]">
+          <Input value={outTo} onChange={(e) => setOutTo(e.target.value)} aria-label="Agent outbox recipient" placeholder="To an agent, or *" />
+          <Input value={outTopic} onChange={(e) => setOutTopic(e.target.value)} aria-label="Agent outbox topic" placeholder="Topic" />
+          <Input
+            value={outText}
+            onChange={(e) => setOutText(e.target.value)}
+            onKeyDown={enter(sendAsAgent)}
+            aria-label="Agent outbox message"
+            placeholder={`From ${slug}`}
+          />
+          <Button onClick={sendAsAgent} disabled={busy || !outTo.trim() || !outText.trim()}>
+            Send as agent
+          </Button>
+        </div>
+      </Disclosure>
+    </Section>
   );
 }

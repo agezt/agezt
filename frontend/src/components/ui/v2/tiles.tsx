@@ -159,33 +159,3 @@ export function StatGrid({
     </div>
   );
 }
-
-/**
- * A label/value row — the small definition list the cockpit's side rail
- * prints (daemon version, build, agent count).
- *
- * It is a `dl` because that is what it is: a set of terms and their values.
- */
-export function StatRow({
-  icon: Icon,
-  label,
-  value,
-  mono,
-  className,
-}: {
-  icon?: React.ComponentType<{ className?: string }>;
-  label: React.ReactNode;
-  value: React.ReactNode;
-  mono?: boolean;
-  className?: string;
-}) {
-  return (
-    <div className={cn("flex items-center justify-between gap-row-gap", className)}>
-      <dt className="flex min-w-0 items-center gap-field-gap text-xs text-ink-muted">
-        {Icon && <Icon className="size-3 shrink-0" />}
-        <span className="truncate">{label}</span>
-      </dt>
-      <dd className={cn("truncate text-sm text-ink-primary", mono && "font-mono text-xs")}>{value}</dd>
-    </div>
-  );
-}

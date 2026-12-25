@@ -1,26 +1,6 @@
 // @vitest-environment jsdom
-// The V2 World row — Knowledge › World — and the shared dialogs the legacy
-// page opens too.
-//
-// WHAT THIS FILE IS
-//
-// V2-3f-2 is the second slice of Knowledge: it moves the World surface onto
-// the V2 layer (`components/v2/knowledge/world.tsx`), moves its rules and
-// wire views UP into `lib/world.ts` (R2: the V2 layer may not import a
-// feature), and writes the three write forms ONCE as Radix dialogs
-// (`components/v2/knowledge/world-dialogs.tsx`) that BOTH shells open — the
-// legacy page keeps no hand-rolled modal of its own.
-//
-// So this file pins:
-//
-//   - the V2 surface: what it reads, what it draws, what it POSTs, and every
-//     state a failed, empty or windowed read lands on;
-//   - the three dialogs: their fields, their validation and their payloads;
-//   - the operations log: the daemon's REAL row fields (`op` · `what` ·
-//     `label` · `ts_unix_ms`) instead of the legacy `entity_type`/`field`
-//     names the daemon never sent, plus its cursor's load-more and errors;
-//   - the wiring: `App.tsx` renders WorldV2, and it reads the shared rules and
-//     the shared dialogs.
+// The World page: the picture and both lists, the search and the kinds, the three forms,
+// the questions before something is forgotten, files, and the history.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { existsSync, readFileSync } from "node:fs";
@@ -78,7 +58,6 @@ vi.mock("@/components/WorldGraph", () => ({
 }));
 
 import { WorldV2 } from "@/components/v2/knowledge/world";
-import { fmtDateTime } from "@/app/utils";
 import {
   worldExportJSON,
   worldForgetEntityConfirm,
@@ -100,9 +79,26 @@ const WORLD = {
   relation_count: 1,
 };
 
-const ENTITIES_TABLE = "World entities matching the current filter";
-const RELATIONS_TABLE = "Relations in the world model";
-const LOG_TABLE = "World-model operations, newest first";
+const THINGS = "People and things";
+const CONNECTIONS = "Connections";
+const HISTORY = "History of the world";
+
+/** The page is there once something is listed. */
+const loaded = () => screen.findByRole("list", { name: THINGS });
+const list = (name: string) => screen.getByRole("list", { name });
+const rowsOf = (name: string) => within(list(name)).getAllByRole("listitem");
+
+/** Open a menu by its button's name and pick an item. */
+function pick(menu: string, item: string) {
+  fireEvent.keyDown(screen.getByRole("button", { name: menu }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitem", { name: item }));
+}
+
+/** Choose from one of the selects of a dialog. */
+function choose(label: string, option: string) {
+  fireEvent.click(screen.getByRole("combobox", { name: label }));
+  fireEvent.click(screen.getByRole("option", { name: option }));
+}
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -167,82 +163,47 @@ beforeEach(() => {
 
 // ───────────────────────────── the page ─────────────────────────────
 
-describe("WorldV2 — the entities, relations and counts", () => {
-  it("draws the page, the counts, both tables, the breakdown and the graph", async () => {
+describe("WorldV2 — what is known, and how it connects", () => {
+  it("draws the picture, everything by name and the connections as sentences", async () => {
     render(<WorldV2 />);
+    await loaded();
 
     expect(screen.getByRole("heading", { level: 1, name: "World" })).toBeTruthy();
-    expect(screen.getByText("The agents' shared model of entities and how they relate")).toBeTruthy();
-    expect(await screen.findByText("3 entities · 1 relations")).toBeTruthy();
-
-    const refresh = screen.getByRole("button", { name: "Refresh world model" }) as HTMLButtonElement;
-    expect(refresh.disabled).toBe(false);
     expect(getJSON).toHaveBeenCalledWith("/api/world");
-
-    const entities = screen.getByRole("table", { name: ENTITIES_TABLE });
-    expect(within(entities).getByText("Ada")).toBeTruthy();
-    expect(within(entities).getByText("person")).toBeTruthy();
-    expect(within(entities).getByText("w=3")).toBeTruthy();
-    // two entities carry no weight → the em dash
-    expect(within(entities).getAllByText("—")).toHaveLength(2);
-    expect(within(entities).getByRole("button", { name: "Edit Ada" })).toBeTruthy();
-    expect(within(entities).getByRole("button", { name: "Forget Ada" })).toBeTruthy();
-
-    expect(screen.getByRole("heading", { level: 2, name: "Relations (1)" })).toBeTruthy();
-    const relations = screen.getByRole("table", { name: RELATIONS_TABLE });
-    const relCells = within(relations).getAllByRole("cell").map((c) => c.textContent);
-    expect(relCells.slice(0, 3)).toEqual(["Ada", "owns", "AGEZT"]);
-    expect(within(relations).getByRole("button", { name: "Forget relation Ada owns AGEZT" })).toBeTruthy();
-
-    const breakdown = screen.getByRole("region", { name: "Entities by kind" });
-    expect(within(breakdown).getByTitle("1 person")).toBeTruthy();
-    expect(within(breakdown).getByTitle("1 project")).toBeTruthy();
-    expect(within(breakdown).getByTitle("1 repo")).toBeTruthy();
-    expect(within(breakdown).getAllByText("1")).toHaveLength(3);
-
     expect(screen.getByTestId("world-graph").textContent).toBe("3/1");
-    // 3 entities is under the window → no "load more" footer, no search field
-    expect(screen.queryByRole("button", { name: /Load .* more/ })).toBeNull();
-    expect(screen.queryByLabelText("Filter entities")).toBeNull();
+
+    const [ada, agezt] = rowsOf(THINGS);
+    expect(ada.textContent).toBe("Ada, also the bossrole: ownerPerson, 1 connection");
+    expect(agezt.textContent).toBe("AGEZTProject, 1 connection");
+    expect(rowsOf(THINGS)[2].textContent).toBe("kernelRepo");
+    expect(within(ada).getByRole("button", { name: "Change Ada" })).toBeTruthy();
+
+    expect(rowsOf(CONNECTIONS).map((li) => li.textContent)).toEqual(["Ada owns AGEZT"]);
+    // three fit without a search box or a "more" button
+    expect(screen.queryByRole("button", { name: /Show .* more/ })).toBeNull();
+    expect(screen.queryByLabelText("Search people and things")).toBeNull();
   });
 
-  it("resolves relation endpoints by name and falls back to the raw value for an unknown id", async () => {
+  it("names both ends and falls back to the raw value for an unknown id", async () => {
     getJSON.mockResolvedValue({
-      entities: [
-        { id: "e1", name: "Ada", kind: "person" },
-        { id: "e2", name: "AGEZT", kind: "project" },
-      ],
+      entities: WORLD.entities,
       edges: [
-        { id: "r1", from: "e1", verb: "owns", to: "e2" },
+        { id: "r1", from: "e1", verb: "depends_on", to: "e2" },
         { id: "r2", from: "e1", verb: "knows", to: "ghost" },
       ],
       relation_count: 2,
     });
     render(<WorldV2 />);
-
-    const relations = await screen.findByRole("table", { name: RELATIONS_TABLE });
-    const rows = within(relations).getAllByRole("row");
-    expect(within(rows[1]).getAllByRole("cell").map((c) => c.textContent).slice(0, 3)).toEqual([
-      "Ada",
-      "owns",
-      "AGEZT",
-    ]);
-    expect(within(rows[2]).getAllByRole("cell").map((c) => c.textContent).slice(0, 3)).toEqual([
-      "Ada",
-      "knows",
-      "ghost",
-    ]);
+    await loaded();
+    expect(rowsOf(CONNECTIONS).map((li) => li.textContent)).toEqual(["Ada depends on AGEZT", "Ada knows ghost"]);
   });
 
-  it("counts relations from relation_count and falls back to the edge rows", async () => {
-    getJSON.mockResolvedValue({
-      ...WORLD,
-      relation_count: 5,
-    });
+  it("counts connections from relation_count, and from the rows when it is absent", async () => {
+    const heading = () => screen.getByRole("heading", { name: "How they connect" }).parentElement!.textContent;
+    getJSON.mockResolvedValue({ ...WORLD, relation_count: 5 });
     const first = render(<WorldV2 />);
-    expect(await screen.findByText("3 entities · 5 relations")).toBeTruthy();
-    // the section heading counts the edge rows it actually draws
-    expect(screen.getByRole("heading", { level: 2, name: "Relations (1)" })).toBeTruthy();
+    await loaded();
+    expect(heading()).toContain("5");
     first.unmount();
 
     getJSON.mockResolvedValue({
@@ -250,87 +211,79 @@ describe("WorldV2 — the entities, relations and counts", () => {
       edges: [WORLD.edges[0], { id: "r2", from: "e3", verb: "relates_to", to: "e1" }],
     });
     render(<WorldV2 />);
-    expect(await screen.findByText("3 entities · 2 relations")).toBeTruthy();
+    await loaded();
+    expect(heading()).toContain("2");
   });
 
-  it("shows LoadingState until the first read settles and disables Refresh meanwhile", async () => {
+  it("does not say that nothing is connected when only the count came", async () => {
+    getJSON.mockResolvedValue({ entities: WORLD.entities, edges: [], relation_count: 5 });
+    render(<WorldV2 />);
+    await loaded();
+    expect(screen.getByText("The connections did not come with this answer.")).toBeTruthy();
+    expect(screen.queryByText("Nothing is connected yet.")).toBeNull();
+  });
+
+  it("shows the loading state until the first read settles and disables Refresh meanwhile", async () => {
     const d = deferred<unknown>();
     getJSON.mockReturnValueOnce(d.promise);
     render(<WorldV2 />);
 
-    expect(screen.getByText("Loading world model…")).toBeTruthy();
-    const refresh = screen.getByRole("button", { name: "Refresh world model" }) as HTMLButtonElement;
-    expect(refresh.disabled).toBe(true);
-
-    await act(async () => {
-      d.resolve(WORLD);
-    });
-    expect(await screen.findByText("3 entities · 1 relations")).toBeTruthy();
-    expect(screen.queryByText("Loading world model…")).toBeNull();
-    expect((screen.getByRole("button", { name: "Refresh world model" }) as HTMLButtonElement).disabled).toBe(
-      false,
-    );
+    expect(screen.getByText("Loading world…")).toBeTruthy();
+    const refresh = () => screen.getByRole("button", { name: "Refresh world model" }) as HTMLButtonElement;
+    expect(refresh().disabled).toBe(true);
+    await act(async () => d.resolve(WORLD));
+    await loaded();
+    expect(screen.queryByText("Loading world…")).toBeNull();
+    expect(refresh().disabled).toBe(false);
   });
 
-  it("shows the ErrorState and retries the read from Try again and from Refresh", async () => {
+  it("says what failed and reads again from Try again and from Refresh", async () => {
     getJSON.mockRejectedValueOnce(new Error("daemon down")).mockResolvedValueOnce(WORLD);
     render(<WorldV2 />);
 
-    expect(await screen.findByText("The world model could not be read")).toBeTruthy();
+    expect(await screen.findByText("The world could not be read")).toBeTruthy();
     expect(screen.getByText("daemon down")).toBeTruthy();
+    expect(screen.queryByText("Nobody and nothing yet")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("3 entities · 1 relations")).toBeTruthy();
-    expect(screen.queryByText("The world model could not be read")).toBeNull();
+    await loaded();
+    expect(screen.queryByText("The world could not be read")).toBeNull();
     expect(getJSON).toHaveBeenCalledTimes(2);
 
     getJSON.mockResolvedValueOnce({ entities: [], edges: [], relation_count: 0 });
     fireEvent.click(screen.getByRole("button", { name: "Refresh world model" }));
-    expect(await screen.findByText("No entities yet")).toBeTruthy();
+    expect(await screen.findByText("Nobody and nothing yet")).toBeTruthy();
     expect(getJSON).toHaveBeenCalledTimes(3);
+    expect(pager.reload).toHaveBeenCalled();
   });
 
-  it("shows LoadingState label never over an already-loaded page", async () => {
-    const d = deferred<unknown>();
-    getJSON.mockReturnValueOnce(WORLD).mockReturnValueOnce(d.promise);
+  it("keeps the page while it is read again, and when that fails", async () => {
+    getJSON.mockResolvedValueOnce(WORLD).mockRejectedValueOnce(new Error("daemon down"));
     render(<WorldV2 />);
-    expect(await screen.findByText("3 entities · 1 relations")).toBeTruthy();
-
+    await loaded();
     fireEvent.click(screen.getByRole("button", { name: "Refresh world model" }));
-    // the loaded page stays while the refresh is in flight
-    expect(screen.getByText("3 entities · 1 relations")).toBeTruthy();
-    expect(screen.queryByText("Loading world model…")).toBeNull();
-
-    await act(async () => {
-      d.resolve(WORLD);
-    });
-    expect(screen.getByRole("button", { name: "Refresh world model" })).toBeTruthy();
+    expect(screen.queryByText("Loading world…")).toBeNull();
+    expect(await screen.findByText("daemon down")).toBeTruthy();
+    expect(rowsOf(THINGS)).toHaveLength(3);
   });
 });
 
-describe("WorldV2 — the breakdown, the kind chips and the graph window", () => {
-  it("filters entities by kind through the shared FilterChips row and back to all", async () => {
+describe("WorldV2 — the kinds, the search and the picture", () => {
+  it("filters by kind and back to all", async () => {
     render(<WorldV2 />);
-    await screen.findByText("3 entities · 1 relations");
+    await loaded();
 
     const chips = screen.getByRole("group", { name: "Filter entities by kind" });
-    expect(within(chips).getByRole("button", { name: /^all/ }).getAttribute("aria-pressed")).toBe("true");
-    expect(within(chips).getByRole("button", { name: /^person/ }).getAttribute("aria-pressed")).toBe("false");
+    expect(within(chips).getByRole("button", { name: /^All/ }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(within(chips).getByRole("button", { name: /^Project/ }));
+    expect(within(chips).getByRole("button", { name: /^Project/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(rowsOf(THINGS).map((li) => li.textContent)).toEqual(["AGEZTProject, 1 connection"]);
 
-    fireEvent.click(within(chips).getByRole("button", { name: /^project/ }));
-    expect(within(chips).getByRole("button", { name: /^project/ }).getAttribute("aria-pressed")).toBe("true");
-
-    const table = screen.getByRole("table", { name: ENTITIES_TABLE });
-    expect(within(table).getByText("AGEZT")).toBeTruthy();
-    expect(within(table).queryByText("Ada")).toBeNull();
-    expect(within(table).getAllByRole("row")).toHaveLength(2);
-
-    fireEvent.click(within(chips).getByRole("button", { name: /^all/ }));
-    const back = screen.getByRole("table", { name: ENTITIES_TABLE });
-    expect(within(back).getAllByRole("row")).toHaveLength(4);
+    fireEvent.click(within(chips).getByRole("button", { name: /^All/ }));
+    expect(rowsOf(THINGS)).toHaveLength(3);
   });
 
-  it("hides the kind chips when every entity has the same kind", async () => {
+  it("offers no kinds when everything is of one kind", async () => {
     getJSON.mockResolvedValue({
       entities: [
         { id: "e1", name: "Ada", kind: "person" },
@@ -340,18 +293,12 @@ describe("WorldV2 — the breakdown, the kind chips and the graph window", () =>
       relation_count: 0,
     });
     render(<WorldV2 />);
-    await screen.findByText("2 entities · 0 relations");
-
-    expect(screen.getByRole("region", { name: "Entities by kind" })).toBeTruthy();
+    await loaded();
     expect(screen.queryByRole("group", { name: "Filter entities by kind" })).toBeNull();
+    expect(screen.getByText("Nothing is connected yet.")).toBeTruthy();
   });
 
-  it("draws the graph only with two entities and passes it only the identified ones", async () => {
-    const first = render(<WorldV2 />);
-    await screen.findByText("3 entities · 1 relations");
-    expect(screen.getByTestId("world-graph").textContent).toBe("3/1");
-    first.unmount();
-
+  it("draws the picture only with two that have an id, and offers no change without one", async () => {
     getJSON.mockResolvedValue({
       entities: [
         { id: "e1", name: "Ada", kind: "person" },
@@ -360,51 +307,36 @@ describe("WorldV2 — the breakdown, the kind chips and the graph window", () =>
       edges: [],
       relation_count: 0,
     });
-    const second = render(<WorldV2 />);
-    await screen.findByText("2 entities · 0 relations");
-    expect(screen.getByTestId("world-graph").textContent).toBe("1/0");
-    // an entity with no id has no edit/forget actions to offer
-    const ghostRow = screen.getByText("Ghost").closest("tr")!;
-    expect(within(ghostRow).queryByRole("button")).toBeNull();
-    const adaRow = screen.getByText("Ada").closest("tr")!;
-    expect(within(adaRow).getByRole("button", { name: "Edit Ada" })).toBeTruthy();
-    second.unmount();
-
-    getJSON.mockResolvedValue({
-      entities: [{ id: "e1", name: "Ada", kind: "person" }],
-      edges: [],
-      relation_count: 0,
-    });
     render(<WorldV2 />);
-    await screen.findByText("1 entities · 0 relations");
+    await loaded();
     expect(screen.queryByTestId("world-graph")).toBeNull();
+    expect(within(screen.getByText("Ghost").closest("li")!).queryByRole("button")).toBeNull();
+    expect(screen.getByRole("button", { name: "Change Ada" })).toBeTruthy();
   });
 
-  it("shows the empty state and disables the writes that need entities", async () => {
+  it("says so when the picture leaves some out", async () => {
+    getJSON.mockResolvedValue({
+      entities: Array.from({ length: 41 }, (_, i) => ({ id: `e${i}`, name: `E ${i}`, kind: "person" })),
+      edges: [],
+    });
+    render(<WorldV2 />);
+    await loaded();
+    expect(screen.getByText("The 40 best connected of 41. The list below has them all.")).toBeTruthy();
+  });
+
+  it("says that nobody is known yet, and offers to add the first one", async () => {
     getJSON.mockResolvedValue({ entities: [], edges: [], relation_count: 0 });
     render(<WorldV2 />);
 
-    expect(await screen.findByText("No entities yet")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "The agent builds its world model as it learns about people, projects and systems — it'll fill in here.",
-      ),
-    ).toBeTruthy();
-
-    expect((screen.getByRole("button", { name: "Export" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Relate" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Add entity" }) as HTMLButtonElement).disabled).toBe(false);
-
-    expect(screen.queryByRole("region", { name: "Entities by kind" })).toBeNull();
-    expect(screen.queryByRole("group", { name: "Filter entities by kind" })).toBeNull();
-    expect(screen.queryByLabelText("Filter entities")).toBeNull();
+    expect(await screen.findByText("Nobody and nothing yet")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Add something" })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Connect two" })).toBeNull();
     expect(screen.queryByTestId("world-graph")).toBeNull();
-    expect(screen.queryByText(/Relations \(/)).toBeNull();
-    expect(screen.queryByRole("table", { name: ENTITIES_TABLE })).toBeNull();
+    expect(screen.queryByRole("list", { name: THINGS })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "Enter" });
+    expect(screen.getByRole("menuitem", { name: "Export to a file" }).getAttribute("aria-disabled")).toBe("true");
   });
-});
 
-describe("WorldV2 — searching entities", () => {
   const FIVE = {
     entities: [
       { id: "e1", name: "Alice", kind: "person" },
@@ -417,58 +349,45 @@ describe("WorldV2 — searching entities", () => {
     relation_count: 0,
   };
 
-  it("draws the search field only over four entities, filters and counts matches", async () => {
+  it("searches names and kinds, together with the kind that is picked", async () => {
     getJSON.mockResolvedValue(FIVE);
     render(<WorldV2 />);
-    const input = await screen.findByLabelText("Filter entities");
-    expect(input.getAttribute("placeholder")).toBe("filter entities...");
-    expect(screen.queryByText("2/5")).toBeNull();
+    const input = await screen.findByLabelText("Search people and things");
 
     fireEvent.change(input, { target: { value: "repo" } });
-    await waitFor(() => expect(screen.getByText("2/5")).toBeTruthy());
-    const table = screen.getByRole("table", { name: ENTITIES_TABLE });
-    expect(within(table).getByText("kernel")).toBeTruthy();
-    expect(within(table).getByText("webui")).toBeTruthy();
-    expect(within(table).queryByText("Alice")).toBeNull();
+    await waitFor(() => expect(rowsOf(THINGS)).toHaveLength(2));
+    expect(within(list(THINGS)).getByText("kernel")).toBeTruthy();
+    expect(within(list(THINGS)).queryByText("Alice")).toBeNull();
 
     fireEvent.change(input, { target: { value: "zzz" } });
-    await waitFor(() => expect(screen.getByText("no entities match “zzz”")).toBeTruthy());
-    expect(screen.getByText("0/5")).toBeTruthy();
-    expect(screen.queryByRole("table", { name: ENTITIES_TABLE })).toBeNull();
-  });
+    expect(await screen.findByText("Nothing matches “zzz”.")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: THINGS })).toBeNull();
 
-  it("adds the kind to the empty-match sentence when a kind filter is on", async () => {
-    getJSON.mockResolvedValue(FIVE);
-    render(<WorldV2 />);
-    const input = await screen.findByLabelText("Filter entities");
     const chips = screen.getByRole("group", { name: "Filter entities by kind" });
-
-    fireEvent.change(input, { target: { value: "zzz" } });
-    fireEvent.click(within(chips).getByRole("button", { name: /^project/ }));
-    await waitFor(() => expect(screen.getByText("no entities match “zzz” in project")).toBeTruthy());
-    expect(screen.getByText("0/5")).toBeTruthy();
+    fireEvent.click(within(chips).getByRole("button", { name: /^Project/ }));
+    expect(await screen.findByText("Nothing matches “zzz” among “project”.")).toBeTruthy();
   });
 });
 
 describe("WorldV2 — forgetting entities and relations", () => {
   it("confirms entity forget with the shared sentence, posts world/forget and reloads", async () => {
     render(<WorldV2 />);
-    await screen.findByText("3 entities · 1 relations");
+    await loaded();
 
-    fireEvent.click(screen.getByRole("button", { name: "Forget Ada" }));
+    pick("More for Ada", "Forget");
 
     await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/world/forget", { id: "e1" }));
     expect(confirm).toHaveBeenCalledWith(worldForgetEntityConfirm("Ada"));
-    expect(toast).toHaveBeenCalledWith("Entity forgotten", "success");
+    expect(toast).toHaveBeenCalledWith("Forgot “Ada”", "success");
     await waitFor(() => expect(getJSON).toHaveBeenCalledTimes(2));
   });
 
   it("does not post when the confirmation is declined", async () => {
     confirm.mockResolvedValue(false);
     render(<WorldV2 />);
-    await screen.findByText("3 entities · 1 relations");
+    await loaded();
 
-    fireEvent.click(screen.getByRole("button", { name: "Forget Ada" }));
+    pick("More for Ada", "Forget");
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     expect(postAction).not.toHaveBeenCalled();
     expect(getJSON).toHaveBeenCalledTimes(1);
@@ -477,154 +396,132 @@ describe("WorldV2 — forgetting entities and relations", () => {
   it("toasts a failed entity forget and does not reload", async () => {
     postAction.mockRejectedValueOnce(new Error("forget failed"));
     render(<WorldV2 />);
-    await screen.findByText("3 entities · 1 relations");
+    await loaded();
 
-    fireEvent.click(screen.getByRole("button", { name: "Forget Ada" }));
+    pick("More for Ada", "Forget");
     await waitFor(() => expect(toast).toHaveBeenCalledWith("forget failed", "error"));
     expect(getJSON).toHaveBeenCalledTimes(1);
   });
 
   it("confirms relation forget naming the edge, posts world/forget and reloads", async () => {
     render(<WorldV2 />);
-    await screen.findByText("3 entities · 1 relations");
+    await loaded();
 
-    fireEvent.click(screen.getByRole("button", { name: "Forget relation Ada owns AGEZT" }));
+    pick("More for Ada owns AGEZT", "Forget this connection");
 
     await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/world/forget", { id: "r1" }));
     expect(confirm).toHaveBeenCalledWith(worldForgetRelationConfirm("Ada", "owns", "AGEZT"));
-    expect(toast).toHaveBeenCalledWith("Relation forgotten", "success");
+    expect(toast).toHaveBeenCalledWith("Connection forgotten", "success");
     await waitFor(() => expect(getJSON).toHaveBeenCalledTimes(2));
   });
 });
 
-describe("WorldV2 — the shared dialogs", () => {
-  it("opens the Add dialog, adds the chosen kind and closes on success", async () => {
+describe("WorldV2 — the forms", () => {
+  const openAdd = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Add something" }));
+    return screen.findByRole("dialog", { name: "Add something" });
+  };
+
+  it("adds one of the chosen kind and closes on success", async () => {
     render(<WorldV2 />);
-    await screen.findByText("3 entities · 1 relations");
+    await loaded();
+    const dialog = await openAdd();
 
-    fireEvent.click(screen.getByRole("button", { name: "Add entity" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add entity" });
-    expect(
-      within(dialog).getByText("Teach the world model a new entity — a person, project, device or idea."),
-    ).toBeTruthy();
+    const kinds = within(dialog).getByRole("group", { name: "What it is" });
+    expect(within(kinds).getByRole("button", { name: "Person" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(within(kinds).getByRole("button", { name: "Repo" }));
 
-    const kindGroup = within(dialog).getByRole("group", { name: "Entity kind" });
-    expect(within(kindGroup).getByRole("button", { name: "person" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(within(kindGroup).getByRole("button", { name: "repo" }));
-
-    const name = within(dialog).getByLabelText("Entity name") as HTMLInputElement;
-    const add = within(dialog).getByRole("button", { name: "Add entity" }) as HTMLButtonElement;
+    const name = within(dialog).getByLabelText("Name");
+    const add = within(dialog).getByRole("button", { name: "Add" }) as HTMLButtonElement;
     expect(add.disabled).toBe(true);
     fireEvent.change(name, { target: { value: "   " } });
     expect(add.disabled).toBe(true);
     fireEvent.change(name, { target: { value: "  agezt  " } });
-    expect(add.disabled).toBe(false);
     fireEvent.click(add);
 
     await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/world/add", { name: "agezt", kind: "repo" }));
-    expect(toast).toHaveBeenCalledWith("Added repo “agezt”", "success");
+    expect(toast).toHaveBeenCalledWith("Added “agezt”", "success");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(getJSON).toHaveBeenCalledTimes(2));
   });
 
-  it("adds an entity on Enter with the default person kind", async () => {
+  it("adds on Enter, a person unless told otherwise", async () => {
     render(<WorldV2 />);
-    await screen.findByText("3 entities · 1 relations");
-
-    fireEvent.click(screen.getByRole("button", { name: "Add entity" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add entity" });
-    const name = within(dialog).getByLabelText("Entity name");
-    fireEvent.change(name, { target: { value: "Ada" } });
-    fireEvent.keyDown(name, { key: "Enter" });
-
+    await loaded();
+    const dialog = await openAdd();
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Ada" } });
+    fireEvent.keyDown(within(dialog).getByLabelText("Name"), { key: "Enter" });
     await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/world/add", { name: "Ada", kind: "person" }));
   });
 
-  it("closes the Add dialog from Close without posting", async () => {
+  it("closes from Close without posting, and stays open when the add fails", async () => {
     render(<WorldV2 />);
-    await screen.findByText("3 entities · 1 relations");
-
-    fireEvent.click(screen.getByRole("button", { name: "Add entity" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add entity" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
-
+    await loaded();
+    fireEvent.click(within(await openAdd()).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(postJSON).not.toHaveBeenCalled();
+
+    postJSON.mockRejectedValueOnce(new Error("nope"));
+    const dialog = await openAdd();
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Ada" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("nope", "error"));
+    expect(screen.getByRole("dialog", { name: "Add something" })).toBeTruthy();
   });
 
-  it("opens the Relate dialog on the first two entities and posts the chosen verb", async () => {
+  it("connects two with the chosen verb, and says the sentence first", async () => {
     render(<WorldV2 />);
-    await screen.findByText("3 entities · 1 relations");
+    await loaded();
+    fireEvent.click(screen.getByRole("button", { name: "Connect two" }));
+    const dialog = await screen.findByRole("dialog", { name: "Connect two" });
+    const connect = within(dialog).getByRole("button", { name: "Connect" }) as HTMLButtonElement;
+    expect(connect.disabled).toBe(true);
 
-    fireEvent.click(screen.getByRole("button", { name: "Relate" }));
-    const dialog = await screen.findByRole("dialog", { name: "Relate entities" });
+    choose("First", "Ada");
+    choose("Second", "Ada");
+    expect(within(dialog).getByText("Choose two different ones.")).toBeTruthy();
+    expect(connect.disabled).toBe(true);
 
-    expect(
-      within(within(dialog).getByRole("group", { name: "Relation from" }))
-        .getByRole("button", { name: "Ada" })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
-    expect(
-      within(within(dialog).getByRole("group", { name: "Relation to" }))
-        .getByRole("button", { name: "AGEZT" })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
-
-    const verbs = within(dialog).getByRole("group", { name: "Relation verb" });
-    expect(within(verbs).getByRole("button", { name: "relates to" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(within(verbs).getByRole("button", { name: "owns" }));
-
-    fireEvent.click(within(dialog).getByRole("button", { name: "Relate" }));
+    choose("Second", "AGEZT");
+    choose("How", "depends on");
+    expect(within(dialog).getByText("It will say: Ada depends on AGEZT.")).toBeTruthy();
+    fireEvent.click(connect);
     await waitFor(() =>
-      expect(postAction).toHaveBeenCalledWith("/api/world/relate", {
-        from: "Ada",
-        verb: "owns",
-        to: "AGEZT",
-      }),
+      expect(postAction).toHaveBeenCalledWith("/api/world/relate", { from: "Ada", verb: "depends_on", to: "AGEZT" }),
     );
-    expect(toast).toHaveBeenCalledWith("Ada owns AGEZT", "success");
+    expect(toast).toHaveBeenCalledWith("Ada depends on AGEZT", "success");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(getJSON).toHaveBeenCalledTimes(2));
   });
 
-  it("disables Relate when both ends are the same entity, and on the page below two entities", async () => {
+  it("cannot connect with only one known", async () => {
+    getJSON.mockResolvedValue({ entities: [{ id: "e1", name: "Solo", kind: "person" }], edges: [], relation_count: 0 });
     render(<WorldV2 />);
-    await screen.findByText("3 entities · 1 relations");
-    fireEvent.click(screen.getByRole("button", { name: "Relate" }));
-    const dialog = await screen.findByRole("dialog", { name: "Relate entities" });
-
-    fireEvent.click(
-      within(within(dialog).getByRole("group", { name: "Relation to" })).getByRole("button", { name: "Ada" }),
-    );
-    expect((within(dialog).getByRole("button", { name: "Relate" }) as HTMLButtonElement).disabled).toBe(true);
-
-    cleanup();
-    getJSON.mockResolvedValue({
-      entities: [{ id: "e1", name: "Solo", kind: "person" }],
-      edges: [],
-      relation_count: 0,
-    });
-    render(<WorldV2 />);
-    await screen.findByText("1 entities · 0 relations");
-    expect((screen.getByRole("button", { name: "Relate" }) as HTMLButtonElement).disabled).toBe(true);
+    await loaded();
+    expect((screen.getByRole("button", { name: "Connect two" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("opens the Edit dialog with the entity's aliases and attrs, saves the replaced state and reloads", async () => {
+  const openEdit = async (name: string) => {
+    fireEvent.click(screen.getByRole("button", { name: `Change ${name}` }));
+    return screen.findByRole("dialog", { name });
+  };
+  const field = (dialog: HTMLElement, label: string) => within(dialog).getByLabelText(label) as HTMLInputElement;
+
+  it("shows what is known, saves the whole of it and reads again", async () => {
     render(<WorldV2 />);
-    await screen.findByText("3 entities · 1 relations");
+    await loaded();
+    const dialog = await openEdit("Ada");
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit Ada" }));
-    const dialog = await screen.findByRole("dialog", { name: "Edit Ada" });
-    expect(within(dialog).getByText("1 attribute · aliases set")).toBeTruthy();
-    expect(within(dialog).getByText("2 facts")).toBeTruthy();
+    expect(field(dialog, "Other names").value).toBe("the boss");
+    expect(field(dialog, "Fact 1, what").value).toBe("role");
+    expect(field(dialog, "Fact 1, value").value).toBe("owner");
+    // what the daemon knows it by is there to read, not to change
+    expect(within(dialog).getByText("Person")).toBeTruthy();
+    expect(within(dialog).getByText("e1")).toBeTruthy();
+    expect(within(dialog).getByText(/^3; it grows/)).toBeTruthy();
 
-    const aliases = within(dialog).getByLabelText("Edit entity aliases") as HTMLInputElement;
-    expect(aliases.value).toBe("the boss");
-    expect((within(dialog).getByLabelText("Attribute key 1") as HTMLInputElement).value).toBe("role");
-    expect((within(dialog).getByLabelText("Attribute value 1") as HTMLInputElement).value).toBe("owner");
-
-    fireEvent.change(aliases, { target: { value: " the boss ,  , lead " } });
-    fireEvent.change(within(dialog).getByLabelText("Attribute value 1"), { target: { value: "chief" } });
+    fireEvent.change(field(dialog, "Other names"), { target: { value: " the boss ,  , lead " } });
+    fireEvent.change(field(dialog, "Fact 1, value"), { target: { value: "chief" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
     await waitFor(() =>
@@ -639,68 +536,45 @@ describe("WorldV2 — the shared dialogs", () => {
     await waitFor(() => expect(getJSON).toHaveBeenCalledTimes(2));
   });
 
-  it("adds and removes attribute rows in the Edit dialog and posts only the remaining attrs", async () => {
+  it("adds and removes facts and posts only those that remain", async () => {
     render(<WorldV2 />);
-    await screen.findByText("3 entities · 1 relations");
+    await loaded();
+    const dialog = await openEdit("Ada");
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit Ada" }));
-    const dialog = await screen.findByRole("dialog", { name: "Edit Ada" });
-
-    fireEvent.click(within(dialog).getByRole("button", { name: "add attribute" }));
-    expect(within(dialog).getByText("2 attributes · aliases set")).toBeTruthy();
-    fireEvent.change(within(dialog).getByLabelText("Attribute key 2"), { target: { value: "tz" } });
-    fireEvent.change(within(dialog).getByLabelText("Attribute value 2"), { target: { value: "UTC" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Remove attribute 1" }));
-
-    expect(within(dialog).getByText("1 attribute · aliases set")).toBeTruthy();
-    expect((within(dialog).getByLabelText("Attribute key 1") as HTMLInputElement).value).toBe("tz");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add a fact" }));
+    fireEvent.change(field(dialog, "Fact 2, what"), { target: { value: "tz" } });
+    fireEvent.change(field(dialog, "Fact 2, value"), { target: { value: "UTC" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove fact 1" }));
+    expect(field(dialog, "Fact 1, what").value).toBe("tz");
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() =>
-      expect(postJSON).toHaveBeenCalledWith("/api/world/edit", {
-        id: "e1",
-        aliases: ["the boss"],
-        attrs: { tz: "UTC" },
-      }),
+      expect(postJSON).toHaveBeenCalledWith("/api/world/edit", { id: "e1", aliases: ["the boss"], attrs: { tz: "UTC" } }),
     );
   });
 
-  it("prefills several aliases and several attribute rows in order", async () => {
+  it("fills in several names and facts in order, and hints when there are none", async () => {
     getJSON.mockResolvedValue({
       entities: [
         { id: "e1", name: "Ada", kind: "person", aliases: ["a", "b"], attrs: { brief: "morning", tz: "UTC" } },
+        { id: "e2", name: "X", kind: "person", attrs: {} },
       ],
       edges: [],
       relation_count: 0,
     });
     render(<WorldV2 />);
-    await screen.findByText("1 entities · 0 relations");
+    await loaded();
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit Ada" }));
-    const dialog = await screen.findByRole("dialog", { name: "Edit Ada" });
-    expect((within(dialog).getByLabelText("Edit entity aliases") as HTMLInputElement).value).toBe("a, b");
-    expect((within(dialog).getByLabelText("Attribute key 1") as HTMLInputElement).value).toBe("brief");
-    expect((within(dialog).getByLabelText("Attribute value 1") as HTMLInputElement).value).toBe("morning");
-    expect((within(dialog).getByLabelText("Attribute key 2") as HTMLInputElement).value).toBe("tz");
-    expect((within(dialog).getByLabelText("Attribute value 2") as HTMLInputElement).value).toBe("UTC");
-    expect(within(dialog).getByText("2 attributes · aliases set")).toBeTruthy();
-    expect(within(dialog).getByText("4 facts")).toBeTruthy();
-  });
+    const ada = await openEdit("Ada");
+    expect(field(ada, "Other names").value).toBe("a, b");
+    expect([1, 2].map((i) => [field(ada, `Fact ${i}, what`).value, field(ada, `Fact ${i}, value`).value])).toEqual([
+      ["brief", "morning"],
+      ["tz", "UTC"],
+    ]);
+    fireEvent.click(within(ada).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-  it("shows the empty-attribute hint in the Edit dialog when the entity has attrs none", async () => {
-    getJSON.mockResolvedValue({
-      entities: [{ id: "e1", name: "X", kind: "person", attrs: {} }],
-      edges: [],
-      relation_count: 0,
-    });
-    render(<WorldV2 />);
-    await screen.findByText("1 entities · 0 relations");
-
-    fireEvent.click(screen.getByRole("button", { name: "Edit X" }));
-    const dialog = await screen.findByRole("dialog", { name: "Edit X" });
-    expect(within(dialog).getByText(/add a preference or constraint/)).toBeTruthy();
-    expect(within(dialog).getByText("0 facts")).toBeTruthy();
-    expect(within(dialog).getByText("no aliases")).toBeTruthy();
+    expect(within(await openEdit("X")).getByText(/^None yet/)).toBeTruthy();
   });
 });
 
@@ -718,13 +592,13 @@ describe("WorldV2 — Import and Export", () => {
 
   it("imports a file through the shared rules, toasts the counts and reloads", async () => {
     const { container } = render(<WorldV2 />);
-    await screen.findByText("3 entities · 1 relations");
+    await loaded();
 
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(input, { target: { files: [fakeFile(fileText)] } });
 
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Imported 2/2 entities + 1/1 relation", "success"),
+      expect(toast).toHaveBeenCalledWith("Imported 2 entries and 1 connection", "success"),
     );
     expect(postJSON).toHaveBeenNthCalledWith(1, "/api/world/add", { name: "Ada", kind: "person" });
     expect(postJSON).toHaveBeenNthCalledWith(2, "/api/world/add", { name: "Notes", kind: "project" });
@@ -736,49 +610,49 @@ describe("WorldV2 — Import and Export", () => {
     postJSON.mockRejectedValueOnce(new Error("bad entity")).mockResolvedValueOnce({ id: "ent-2" });
     postAction.mockRejectedValueOnce(new Error("bad relation"));
     const { container } = render(<WorldV2 />);
-    await screen.findByText("3 entities · 1 relations");
+    await loaded();
 
     fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, {
       target: { files: [fakeFile(fileText)] },
     });
 
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Imported 1/2 entities + 0/1 relation", "success"),
+      expect(toast).toHaveBeenCalledWith("Imported 1 of 2 entries and 0 of 1 connection", "success"),
     );
     expect(postJSON).toHaveBeenCalledTimes(2);
   });
 
-  it("toasts Import failed for an unreadable file and posts nothing", async () => {
+  it("says that an unreadable file could not be imported and posts nothing", async () => {
     const { container } = render(<WorldV2 />);
-    await screen.findByText("3 entities · 1 relations");
+    await loaded();
 
     fireEvent.change(container.querySelector('input[type="file"]') as HTMLInputElement, {
       target: { files: [fakeFile("not json")] },
     });
 
     await waitFor(() => expect(toast).toHaveBeenCalled());
-    expect(toast.mock.calls[0][0]).toMatch(/^Import failed:/);
+    expect(toast.mock.calls[0][0]).toMatch(/^Could not import the file:/);
     expect(toast.mock.calls[0][1]).toBe("error");
     expect(postJSON).not.toHaveBeenCalled();
     expect(postAction).not.toHaveBeenCalled();
     expect(getJSON).toHaveBeenCalledTimes(1);
   });
 
-  it("opens the hidden file picker from the Import button", async () => {
+  it("opens the hidden file picker from the menu", async () => {
     const { container } = render(<WorldV2 />);
-    await screen.findByText("3 entities · 1 relations");
+    await loaded();
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     const click = vi.spyOn(input, "click").mockImplementation(() => {});
-    fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    pick("More actions", "Import from a file");
     expect(click).toHaveBeenCalledTimes(1);
     click.mockRestore();
   });
 
   it("exports the same document worldExportJSON writes", async () => {
     render(<WorldV2 />);
-    await screen.findByText("3 entities · 1 relations");
+    await loaded();
 
-    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    pick("More actions", "Export to a file");
     expect(downloadText).toHaveBeenCalledTimes(1);
     const [name, text, mime] = downloadText.mock.calls[0];
     expect(name).toBe("agezt-world.json");
@@ -788,196 +662,142 @@ describe("WorldV2 — Import and Export", () => {
 
   it("agrees with the shared summary and tone helpers on every import outcome", () => {
     const partial = { entities: 2, importedEntities: 1, relations: 1, importedRelations: 0 };
-    expect(worldImportSummary(partial)).toBe("Imported 1/2 entities + 0/1 relation");
+    expect(worldImportSummary(partial)).toBe("Imported 1 of 2 entries and 0 of 1 connection");
     expect(worldImportTone(partial)).toBe("success");
     expect(worldImportTone({ entities: 1, importedEntities: 0, relations: 0, importedRelations: 0 })).toBe("error");
   });
 });
 
-describe("WorldV2 — the operations log", () => {
-  it("draws the daemon's real op/what/label/ts fields and reads wrong-typed or legacy names as em dashes", async () => {
+describe("WorldV2 — the history", () => {
+  const row = (label: string, over = {}) => ({ seq: 1, op: "create", what: "entity", label, ts_unix_ms: 1, ...over });
+
+  it("tells each operation as a sentence and never prints a field of the wrong type", async () => {
     pager.paged = [
-      { seq: 9, op: "relate", what: "relation", label: "Ada wrote Notes", ts_unix_ms: 1700000000000 },
-      { seq: 8, op: "add", what: "entity", label: "Added Notes", ts_unix_ms: null },
+      row("e1 owns e2", { seq: 9, what: "relation", ts_unix_ms: 1700000000000 }),
+      row("Notes [project]", { seq: 8, ts_unix_ms: null }),
       { seq: 7, op: 42, what: "entity", label: "typed wrong" },
       { seq: 6, entity_type: "entity", entity_id: "e1", field: "name" },
     ];
     render(<WorldV2 />);
+    await loaded();
 
-    const table = await screen.findByRole("table", { name: LOG_TABLE });
-    expect(screen.getByRole("heading", { level: 2, name: /Operations log/ })).toBeTruthy();
-    expect(screen.getByText("(4)")).toBeTruthy();
     expect(pager.lastLimit).toBe(50);
-
-    const rows = within(table).getAllByRole("row");
-    expect(rows).toHaveLength(5);
-
-    const cells = (i: number) => within(rows[i]).getAllByRole("cell").map((c) => c.textContent);
-    expect(cells(1)).toEqual(["relate", "relation", "Ada wrote Notes", fmtDateTime(1700000000000)]);
-    expect(cells(2)).toEqual(["add", "entity", "Added Notes", "—"]);
-    expect(cells(3)).toEqual(["—", "entity", "typed wrong", "—"]);
-    expect(cells(4)).toEqual(["—", "—", "—", "—"]);
-    expect(screen.queryByText(/entity_type/)).toBeNull();
+    const said = rowsOf(HISTORY).map((li) => li.querySelector("span")!.textContent);
+    expect(said).toEqual([
+      "Learned: Ada owns AGEZT",
+      "Learned: Notes (project)",
+      "Changed: typed wrong",
+      "Changed: something without a name",
+    ]);
+    expect(rowsOf(HISTORY)[0].querySelector("time")!.textContent).not.toBe("");
+    expect(rowsOf(HISTORY)[1].querySelector("time")!.textContent).toBe("");
   });
 
-  it("offers the next page, calls loadMore and shows the disabled Loading… state", async () => {
-    pager.paged = [{ seq: 1, op: "add", what: "entity", label: "Added Ada", ts_unix_ms: 1 }];
+  it("loads the next part, says when it is busy and keeps the rows when that fails", async () => {
+    pager.paged = [row("Ada")];
     pager.hasMore = true;
     const first = render(<WorldV2 />);
-
-    const load = await screen.findByRole("button", { name: "Load 50 more operations" });
-    expect((load as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(load);
+    await loaded();
+    fireEvent.click(screen.getByRole("button", { name: "Load 50 more" }));
     expect(pager.loadMore).toHaveBeenCalledTimes(1);
     first.unmount();
 
     pager.loadingMore = true;
-    render(<WorldV2 />);
-    const busy = await screen.findByRole("button", { name: "Loading…" });
-    expect((busy as HTMLButtonElement).disabled).toBe(true);
-  });
+    const second = render(<WorldV2 />);
+    await loaded();
+    expect((screen.getByRole("button", { name: "Loading…" }) as HTMLButtonElement).disabled).toBe(true);
+    second.unmount();
 
-  it("shows moreError beside the table and the load button", async () => {
-    pager.paged = [{ seq: 1, op: "add", what: "entity", label: "Added Ada", ts_unix_ms: 1 }];
-    pager.hasMore = true;
+    pager.loadingMore = false;
     pager.moreError = "more failed";
     render(<WorldV2 />);
-
-    await screen.findByRole("table", { name: LOG_TABLE });
-    expect(screen.getByText("more failed")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Load 50 more operations" })).toBeTruthy();
+    await loaded();
+    expect(screen.getByText("Could not load more: more failed")).toBeTruthy();
+    expect(rowsOf(HISTORY)).toHaveLength(1);
   });
 
-  it("says 'no entries yet' when the log is empty and there is no further page", async () => {
-    render(<WorldV2 />);
-    expect(await screen.findByText("no entries yet")).toBeTruthy();
-    expect(screen.queryByRole("table", { name: LOG_TABLE })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Load .* more operations/ })).toBeNull();
-  });
+  it("tells empty, not loaded so far, loading and unread apart", async () => {
+    const empty = "Nothing has been written yet.";
+    const a = render(<WorldV2 />);
+    await loaded();
+    expect(screen.getByText(empty)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Load 50 more" })).toBeNull();
+    a.unmount();
 
-  it("shows rows without a load button when the cursor has no further page", async () => {
-    pager.paged = [{ seq: 1, op: "add", what: "entity", label: "Added Ada", ts_unix_ms: 1 }];
-    render(<WorldV2 />);
-    const table = await screen.findByRole("table", { name: LOG_TABLE });
-    expect(within(table).getByText("Added Ada")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Load .* more operations/ })).toBeNull();
-  });
-
-  it("says the loaded pages are empty when the cursor still has more behind it", async () => {
     pager.hasMore = true;
-    render(<WorldV2 />);
-    expect(
-      await screen.findByText("nothing in the loaded pages — load more to search further back"),
-    ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Load 50 more operations" })).toBeTruthy();
-    expect(screen.queryByRole("table", { name: LOG_TABLE })).toBeNull();
-  });
+    const b = render(<WorldV2 />);
+    await loaded();
+    expect(screen.getByText("Nothing in the part loaded so far.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Load 50 more" })).toBeTruthy();
+    expect(screen.queryByText(empty)).toBeNull();
+    b.unmount();
 
-  it("shows loading… on the first page with no rows, and keeps rows visible on a later page", async () => {
+    pager.hasMore = false;
     pager.loading = true;
-    const first = render(<WorldV2 />);
-    expect(await screen.findByText("loading…")).toBeTruthy();
-    expect(screen.queryByRole("table", { name: LOG_TABLE })).toBeNull();
-    expect(screen.queryByText("no entries yet")).toBeNull();
-    first.unmount();
+    const c = render(<WorldV2 />);
+    await loaded();
+    expect(screen.getByText("Loading…")).toBeTruthy();
+    expect(screen.queryByText(empty)).toBeNull();
+    c.unmount();
 
-    // while loading with rows already present the table stays; the count hides
-    pager.paged = [{ seq: 1, op: "add", what: "entity", label: "Added Ada", ts_unix_ms: 1 }];
-    render(<WorldV2 />);
-    const table = await screen.findByRole("table", { name: LOG_TABLE });
-    expect(within(table).getByText("Added Ada")).toBeTruthy();
-    expect(screen.queryByText("(1)")).toBeNull();
-  });
-
-  it("shows a pager error instead of the table or the empty sentence", async () => {
+    pager.loading = false;
     pager.error = "log down";
     render(<WorldV2 />);
-    expect(await screen.findByText("log down")).toBeTruthy();
-    expect(screen.queryByRole("table", { name: LOG_TABLE })).toBeNull();
-    expect(screen.queryByText("no entries yet")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Load .* more operations/ })).toBeNull();
+    await loaded();
+    expect(screen.getByText("The history could not be read: log down")).toBeTruthy();
+    expect(screen.queryByText(empty)).toBeNull();
+  });
+
+  it("keeps the rows it has while it is read again", async () => {
+    pager.paged = [row("Ada")];
+    pager.loading = true;
+    render(<WorldV2 />);
+    await loaded();
+    expect(rowsOf(HISTORY)).toHaveLength(1);
   });
 });
 
-describe("WorldV2 — the row windows", () => {
-  const manyEntities = Array.from({ length: 61 }, (_, i) => ({
-    id: `e${i}`,
-    name: `Entity ${i}`,
-    kind: "person",
-  }));
-  const manyEdges = Array.from({ length: 61 }, (_, i) => ({
-    id: `r${i}`,
-    from: `e${i}`,
-    verb: "relates_to",
-    to: "e1",
-  }));
+describe("WorldV2 — long lists", () => {
+  const manyEntities = Array.from({ length: 61 }, (_, i) => ({ id: `e${i}`, name: `Entity ${i}`, kind: "person" }));
+  const manyEdges = Array.from({ length: 61 }, (_, i) => ({ id: `r${i}`, from: `e${i}`, verb: "relates_to", to: "e1" }));
+  const more = () => screen.queryAllByRole("button", { name: "Show 1 more" });
 
-  it("windows entities and relations at 60 rows, grows on request and marks the end", async () => {
-    getJSON.mockResolvedValue({
-      entities: manyEntities,
-      edges: manyEdges,
-      relation_count: manyEdges.length,
-    });
+  it("shows sixty of each and the rest on request", async () => {
+    getJSON.mockResolvedValue({ entities: manyEntities, edges: manyEdges, relation_count: manyEdges.length });
     render(<WorldV2 />);
-    await screen.findByText("61 entities · 61 relations");
+    await loaded();
+    expect(rowsOf(THINGS)).toHaveLength(60);
+    expect(rowsOf(CONNECTIONS)).toHaveLength(60);
+    expect(more()).toHaveLength(2);
 
-    const entities = screen.getByRole("table", { name: ENTITIES_TABLE });
-    expect(within(entities).getAllByRole("row")).toHaveLength(61); // header + 60
-    const relations = screen.getByRole("table", { name: RELATIONS_TABLE });
-    expect(within(relations).getAllByRole("row")).toHaveLength(61); // header + 60
-
-    fireEvent.click(screen.getByRole("button", { name: "Load 1 more entities" }));
-    expect(within(screen.getByRole("table", { name: ENTITIES_TABLE })).getAllByRole("row")).toHaveLength(62);
-    expect(screen.getByText("— end of entities —")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Load 1 more entities" })).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Load 1 more relations" }));
-    expect(within(screen.getByRole("table", { name: RELATIONS_TABLE })).getAllByRole("row")).toHaveLength(62);
-    expect(screen.getByText("— end of relations —")).toBeTruthy();
+    fireEvent.click(more()[0]);
+    expect(rowsOf(THINGS)).toHaveLength(61);
+    expect(rowsOf(CONNECTIONS)).toHaveLength(60);
+    fireEvent.click(more()[0]);
+    expect(rowsOf(CONNECTIONS)).toHaveLength(61);
+    expect(more()).toHaveLength(0);
   });
 
-  it("restarts the entity window from the top whenever the search query changes", async () => {
-    getJSON.mockResolvedValue({ entities: manyEntities, edges: [], relation_count: 0 });
-    render(<WorldV2 />);
-    await screen.findByText("61 entities · 0 relations");
-
-    fireEvent.click(screen.getByRole("button", { name: "Load 1 more entities" }));
-    expect(screen.getByText("— end of entities —")).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText("Filter entities"), { target: { value: "Entity" } });
-    await waitFor(() =>
-      expect(
-        within(screen.getByRole("table", { name: ENTITIES_TABLE })).getAllByRole("row"),
-      ).toHaveLength(61),
-    );
-    expect(screen.getByRole("button", { name: "Load 1 more entities" })).toBeTruthy();
-    expect(screen.queryByText("— end of entities —")).toBeNull();
-    expect(screen.getByText("61/61")).toBeTruthy();
-  });
-
-  it("restarts the entity window when the kind filter changes too", async () => {
+  it("starts from the top again when the search or the kind changes", async () => {
     getJSON.mockResolvedValue({
-      entities: [
-        ...manyEntities,
-        { id: "p1", name: "Project One", kind: "project" },
-      ],
+      entities: [...manyEntities, { id: "p1", name: "Project One", kind: "project" }],
       edges: [],
       relation_count: 0,
     });
     render(<WorldV2 />);
-    await screen.findByText("62 entities · 0 relations");
+    await loaded();
+    fireEvent.click(screen.getByRole("button", { name: "Show 2 more" }));
+    expect(rowsOf(THINGS)).toHaveLength(62);
 
-    fireEvent.click(screen.getByRole("button", { name: "Load 2 more entities" }));
-    expect(screen.getByText("— end of entities —")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Search people and things"), { target: { value: "Entity" } });
+    await waitFor(() => expect(rowsOf(THINGS)).toHaveLength(60));
+    fireEvent.click(more()[0]);
+    expect(rowsOf(THINGS)).toHaveLength(61);
 
     const chips = screen.getByRole("group", { name: "Filter entities by kind" });
-    fireEvent.click(within(chips).getByRole("button", { name: /^person/ }));
-    await waitFor(() =>
-      expect(
-        within(screen.getByRole("table", { name: ENTITIES_TABLE })).getAllByRole("row"),
-      ).toHaveLength(61),
-    );
-    expect(screen.getByRole("button", { name: "Load 1 more entities" })).toBeTruthy();
+    fireEvent.click(within(chips).getByRole("button", { name: /^Person/ }));
+    await waitFor(() => expect(rowsOf(THINGS)).toHaveLength(60));
+    expect(more()).toHaveLength(1);
   });
 });
 

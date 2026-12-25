@@ -152,6 +152,11 @@ function buttonsPanel(buttons: Array<[string, (c: AgentDetailPanelContext) => vo
   );
 }
 
+/** Choose one entry of the header's menu. */
+function headerMenu(name = "ops") {
+  fireEvent.keyDown(screen.getByRole("button", { name: `Actions for ${name}` }), { key: "Enter" });
+}
+
 /** One tab of the OUTER strip — the inner panels have their own tablists. */
 function outerTab(name: RegExp | string) {
   return within(screen.getByRole("tablist", { name: "ops detail sections" })).getByRole("tab", {
@@ -220,7 +225,7 @@ describe("the AgentDetail shell's tab strip", () => {
   it("draws only the open panel — the other five are not in the DOM", () => {
     shell();
 
-    expect(screen.getByText("How does this run?")).toBeTruthy();
+    expect(screen.getByText("What wakes it")).toBeTruthy();
     // The inner Activity strip belongs to the Activity panel, so it is absent
     // while another tab is open.
     expect(screen.queryByRole("tablist", { name: "Activity views" })).toBeNull();
@@ -228,7 +233,7 @@ describe("the AgentDetail shell's tab strip", () => {
     fireEvent.mouseDown(outerTab(/Activity/));
     expect(screen.getByRole("tablist", { name: "Activity views" })).toBeTruthy();
     // And the Overview panel went with the tab that owned it.
-    expect(screen.queryByText("How does this run?")).toBeNull();
+    expect(screen.queryByText("What wakes it")).toBeNull();
   });
 
   it("draws the Overview panel itself, and never asks the caller for that slot", () => {
@@ -236,9 +241,9 @@ describe("the AgentDetail shell's tab strip", () => {
     // a shell that still asked the caller would draw the legacy panel twice.
     shell();
 
-    expect(screen.getByText("How does this run?")).toBeTruthy();
-    expect(screen.getByText("identity")).toBeTruthy();
-    expect(screen.getByText("today's spend")).toBeTruthy();
+    expect(screen.getByText("What wakes it")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "About it" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "What it may spend" })).toBeTruthy();
     expect(screen.queryByTestId("panel")).toBeNull();
     // V2-3e-7e closed `mind`, 7f `wiring`, 7g `diag` and 7h `activity` after it,
     // so the slot the hand-off used to prove is gone: the shell draws every one
@@ -272,10 +277,10 @@ describe("the AgentDetail shell's tab strip", () => {
     fireEvent.mouseDown(outerTab(/Wiring/));
 
     expect(screen.queryByTestId("panel")).toBeNull();
-    expect(screen.getByText("how this agent is triggered")).toBeTruthy();
+    expect(screen.getByText("What wakes it")).toBeTruthy();
     // The mailbox half is mounted with the tab: with no messages read it says so
     // rather than drawing an empty list, and with messages it draws the composer.
-    expect(screen.getByText(/reading the mailbox…|message this agent/)).toBeTruthy();
+    expect(screen.getByText(/Loading the mailbox…|No messages yet/)).toBeTruthy();
   });
 
   it("draws the Diagnostics panel itself, and never asks the caller for that slot", () => {
@@ -287,9 +292,9 @@ describe("the AgentDetail shell's tab strip", () => {
     fireEvent.mouseDown(outerTab(/Diagnostics/));
 
     expect(screen.queryByTestId("panel")).toBeNull();
-    expect(screen.getByText("Capability control")).toBeTruthy();
+    expect(screen.getByText("What it may do")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
-    expect(screen.getByText("Health, policy & repair detail")).toBeTruthy();
+    expect(screen.getByText("How repairs went, and who can wake it")).toBeTruthy();
   });
 
   it("draws the Activity panel itself, and never asks the caller for that slot", async () => {
@@ -316,9 +321,8 @@ describe("the AgentDetail shell's tab strip", () => {
       screen.getByRole("tablist", { name: "Activity views" }).parentElement!.parentElement!,
     );
     // The daemon answers with empty feeds, so the view says so.
-    expect(await screen.findByText("no recorded activity yet")).toBeTruthy();
-    expect(view.getByText("sleeping")).toBeTruthy();
-    expect(view.getByText("quiet")).toBeTruthy();
+    expect(await screen.findByText("Nothing yet")).toBeTruthy();
+    expect(view.getByText(/^Sleeping, quiet\./)).toBeTruthy();
   });
 
   it("hands the Overview panel the fold the shell made, and the lifecycle slot it still borrows", () => {
@@ -332,7 +336,7 @@ describe("the AgentDetail shell's tab strip", () => {
     // The panel is handed the SHELL's fold, not a read of its own: the ceiling
     // the header drew and the ceiling the budget row draws are one number.
     expect(renderLifecycle).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("0 3 * * *")).toBeTruthy();
+    expect(screen.getByText("Every day at 03:00")).toBeTruthy();
     // And the fold the caller drew is inside the Overview tab, where it was.
     expect(screen.getByTestId("lifecycle")).toBeTruthy();
     fireEvent.mouseDown(outerTab(/Model/));
@@ -347,8 +351,8 @@ describe("the AgentDetail shell's tab strip", () => {
     fireEvent.mouseDown(outerTab(/Model/));
 
     expect(screen.queryByTestId("panel")).toBeNull();
-    expect(screen.getByText("primary model")).toBeTruthy();
-    expect(screen.getByText("Routing & fallbacks")).toBeTruthy();
+    expect(screen.getByText("First model")).toBeTruthy();
+    expect(screen.getByText("When a model did not answer")).toBeTruthy();
   });
 
   it("hands the Model panel the folds the shell made", async () => {
@@ -367,9 +371,8 @@ describe("the AgentDetail shell's tab strip", () => {
 
     fireEvent.mouseDown(outerTab(/Model/));
 
-    await waitFor(() => expect(screen.getByText("fallback pressure")).toBeTruthy());
-    expect(screen.getByText("task chain (global)")).toBeTruthy();
-    expect(screen.getByText("gpt-5 → gpt-5-mini")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/A model of this agent failed lately/)).toBeTruthy());
+    expect(screen.getByText("For this task type").parentElement!.textContent).toContain("gpt-5thengpt-5-mini");
   });
 
   it("hands the Model panel this agent's own profile", () => {
@@ -429,49 +432,47 @@ describe("the AgentDetail shell's tab strip", () => {
 });
 
 describe("the AgentDetail shell's glance layer", () => {
-  it("says the five facts and the line under each, and keeps the model editable", () => {
+  it("says the facts a person looks for first, and keeps the model editable", () => {
+    const { unmount } = shell({ runs: [{ agent: "ops", status: "completed", spent_mc: 0 } as never] });
+    const facts = within(screen.getByLabelText("At a glance"));
+    for (const label of ["Work done", "Spent today", "Health", "Model"]) expect(facts.getByText(label)).toBeTruthy();
+    expect(facts.getByText("1 run")).toBeTruthy();
+    expect(facts.getByText("$0 in all")).toBeTruthy();
+    expect(facts.getByText("No daily limit")).toBeTruthy();
+    expect(facts.getByRole("button", { name: "Edit model and fallback chain" }).textContent).toContain("gpt-5");
+    unmount();
+    // An agent that never ran has done nothing, which is not "0 runs, $0".
     shell();
+    expect(screen.getByText("None yet")).toBeTruthy();
+  });
 
-    for (const label of ["Presence", "Next wake", "Runs", "Spend today", "Health"]) {
-      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
-    }
-    // The line under the number is what the legacy widget carried; a tile that
-    // dropped it would have moved the surface and lost information.
-    expect(screen.getByText("uncapped")).toBeTruthy();
-    expect(screen.getByText("$0.0000 total")).toBeTruthy();
-    // The model card is still editable in place — now through the shared V2
-    // picker, which offers the daemon's named fallback chains. The model is
-    // printed twice on purpose: the chip resolves a chain and its health, the
-    // trigger is the control that changes it.
-    expect(screen.getByRole("button", { name: "Edit model and fallback chain" })).toBeTruthy();
-    expect(screen.getAllByText("gpt-5").length).toBeGreaterThan(0);
+  it("does not call an agent healthy that its own status calls degraded", () => {
+    // The status and the health scan are two reads, and the scan may lag behind.
+    shell({ profile: { ...PROFILE, status: { health_state: "degraded" } } });
+    const facts = within(screen.getByLabelText("At a glance"));
+    expect(facts.getByText("Needs repair")).toBeTruthy();
+    expect(facts.queryByText(/healthy/i)).toBeNull();
   });
 
   it("says what the ceiling is when the agent has one", () => {
     shell({ profile: { ...PROFILE, max_daily_mc: 5_000_000_000 } });
 
-    // Without this the spend tile would say "uncapped" for an agent that is
+    // Without this the spend tile would say "No daily limit" for an agent that is
     // capped — the one number an operator reads before a runaway bill.
-    expect(screen.getByText("cap $5.0000")).toBeTruthy();
-    expect(screen.queryByText("uncapped")).toBeNull();
+    expect(screen.getByText("of $5.00")).toBeTruthy();
+    expect(screen.queryByText("No daily limit")).toBeNull();
   });
 });
 
 describe("the AgentDetail shell's live state", () => {
-  it("carries the daemon's own operational text on the pill, the Presence tile and the Now panel", () => {
-    // The fixture sends NO active_phase, so the Now panel has nothing of its own
-    // to print and the daemon's operational label is the only word left. Without
-    // that, a shell that dropped the daemon's word would look exactly like one
-    // that kept it — "running" is what the fallback prints either way.
-    shell({
+  it("says what the agent is doing in the daemon's own words, and shows it on the face", () => {
+    // No active_phase here: the operational label is the only word the daemon gave.
+    const { container } = shell({
       profile: { ...PROFILE, status: { active_run_count: 1, operational_label: "using tool" } },
     });
-
-    // Three surfaces, three different elements. A test that only asked "is the
-    // word on the page" would pass against a shell that kept it on one of them.
-    expect(screen.getByText("using tool", { selector: "span.inline-flex.text-xs" })).toBeTruthy();
-    expect(screen.getByText("using tool", { selector: "span.text-xl" })).toBeTruthy();
-    expect(screen.getByText("using tool", { selector: "span.text-sm.font-semibold" })).toBeTruthy();
+    expect(screen.getByText("Working now: using tool")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Working now" })).toBeTruthy();
+    expect(container.querySelector("svg[data-mood]")?.getAttribute("data-mood")).toBe("working");
   });
 });
 
@@ -493,8 +494,8 @@ describe("the AgentDetail shell's header rail", () => {
     await waitFor(() =>
       expect(outerTab(/Activity/).getAttribute("aria-selected")).toBe("true"),
     );
-    await waitFor(() => expect(screen.getByText("focused run")).toBeTruthy());
-    expect(screen.getAllByText(/run-7/).length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getByRole("region", { name: "The run you opened" })).toBeTruthy());
+    expect(getJSON).toHaveBeenCalledWith("/api/journal", expect.objectContaining({ correlation_id: "run-7" }));
   });
 
   it("pauses and resumes through the daemon's own enable write", async () => {
@@ -509,7 +510,8 @@ describe("the AgentDetail shell's header rail", () => {
     postAction.mockResolvedValue({ standing_paused: 1, schedules_paused: 2 });
     shell();
 
-    fireEvent.click(screen.getByRole("button", { name: "Retire ops" }));
+    headerMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Retire/ }));
 
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/agents/retire", {
@@ -525,24 +527,28 @@ describe("the AgentDetail shell's header rail", () => {
 
   it("offers the quiet-guardian write only to a system guardian", () => {
     const { unmount } = shell();
-    expect(screen.queryByRole("button", { name: "Quiet guardian ops" })).toBeNull();
+    headerMenu();
+    expect(screen.queryByRole("menuitem", { name: /^Quiet this guardian/ })).toBeNull();
     unmount();
 
     shell({ profile: { ...PROFILE, system: true } });
-    expect(screen.getByRole("button", { name: "Quiet guardian ops" })).toBeTruthy();
+    headerMenu();
+    expect(screen.getByRole("menuitem", { name: /^Quiet this guardian/ })).toBeTruthy();
   });
 
   it("hides the close control and the page shortcut in page mode", () => {
     const { unmount } = shell();
     expect(screen.getByRole("button", { name: "Close" })).toBeTruthy();
     // The shortcut is the address hand-off, and it names THIS agent.
-    fireEvent.click(screen.getByRole("button", { name: "Page" }));
+    headerMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open its page" }));
     expect(openAgent).toHaveBeenCalledWith("ops");
     unmount();
 
     shell({ page: true });
     expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Page" })).toBeNull();
+    headerMenu();
+    expect(screen.queryByRole("menuitem", { name: "Open its page" })).toBeNull();
   });
 });
 
@@ -591,7 +597,7 @@ describe("the shell and the surface that renders it", () => {
     expect(shell).not.toContain("OpenPanelTab");
     expect(shell).not.toContain("renderPanel(");
     expect(shell).not.toContain("renderPanel:");
-    expect(shell).toContain("const MOVED_PANELS: Record<");
+    expect(shell).toContain("const PANELS: Record<");
     expect(shell).toContain("<AgentActivityPanel");
     expect(shell).toContain("<AgentMindPanel");
     expect(shell).toContain("<AgentWiringPanel");
@@ -771,8 +777,8 @@ describe("what the shell reads for itself", () => {
       ],
     });
 
-    expect(screen.getByText("$1.5000")).toBeTruthy();
-    expect(screen.getByText("$10.5000 total")).toBeTruthy();
+    expect(screen.getByText("$1.50")).toBeTruthy();
+    expect(screen.getByText("$10.50 in all")).toBeTruthy();
   });
 
   it("names the daemon's own wake manager over the profile's parent", async () => {
@@ -784,34 +790,36 @@ describe("what the shell reads for itself", () => {
     expect(await screen.findByRole("button", { name: "Open wake owner director" })).toBeTruthy();
   });
 
-  it("calls a retired identity a graveyard, not a healthy agent", () => {
+  it("says an agent is retired, once, and offers to bring it back", () => {
     shell({ profile: { ...PROFILE, retired: true } });
 
-    expect(screen.getByText("graveyard")).toBeTruthy();
+    expect(screen.getByText("Retired")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Revive ops" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Wake ops" })).toBeNull();
   });
 
-  it("says how many wakes are waiting, not 'manual'", () => {
+  it("says an agent that waits for something wakes by itself, not when asked", () => {
     shell({ profile: { ...PROFILE, status: { wake_schedule_count: 2, wake_standing_count: 1 } } });
 
-    expect(screen.getByText("wake 3")).toBeTruthy();
+    expect(screen.getByText("Wakes when it is needed")).toBeTruthy();
   });
 
   it("says WHEN the last failure was", () => {
     shell({ runs: [{ agent: "ops", status: "failed", started_unix_ms: Date.now() - 180_000 } as never] });
 
-    expect(screen.getByText(/^last failure \d+m ago$/)).toBeTruthy();
+    expect(screen.getByText("Last failed 3 minutes ago")).toBeTruthy();
   });
 
   it("prints the fallback chain under the model", () => {
     shell({ profile: { ...PROFILE, fallbacks: ["gpt-4.1", "gpt-4o"] } });
 
-    expect(screen.getByText("→ gpt-4.1 → gpt-4o")).toBeTruthy();
+    expect(screen.getByText("Then gpt-4.1, gpt-4o")).toBeTruthy();
   });
 
   it("says an agent with no model runs on the routing default", () => {
     shell({ profile: { ...PROFILE, model: "" } });
 
-    expect(screen.getByText("routing default")).toBeTruthy();
+    expect(screen.getByText("The default one")).toBeTruthy();
     // And the card's own trigger says what the picker would put back, so the
     // surface's one editor names the choice it offers.
     expect(
@@ -821,11 +829,13 @@ describe("what the shell reads for itself", () => {
 
   it("offers the live view only while the agent is running", () => {
     const { unmount } = shell({ onLive: () => {} });
-    expect(screen.queryByRole("button", { name: "Live" })).toBeNull();
+    headerMenu();
+    expect(screen.queryByRole("menuitem", { name: "Watch it live" })).toBeNull();
     unmount();
 
     shell({ onLive: () => {}, profile: { ...PROFILE, status: { active_run_count: 1 } } });
-    expect(screen.getByRole("button", { name: "Live" })).toBeTruthy();
+    headerMenu();
+    expect(screen.getByRole("menuitem", { name: "Watch it live" })).toBeTruthy();
   });
 });
 
@@ -965,7 +975,8 @@ describe("the header rail's own writes", () => {
   it("sends the daemon's quiet guardian policy, not an empty write", async () => {
     shell({ profile: { ...PROFILE, system: true } });
 
-    fireEvent.click(screen.getByRole("button", { name: "Quiet guardian ops" }));
+    headerMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Quiet this guardian/ }));
 
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith(

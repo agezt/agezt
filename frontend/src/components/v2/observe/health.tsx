@@ -1,16 +1,17 @@
 // The Health page: the daemon's own checks, what needs someone first.
 import * as React from "react";
-import { CheckCircle2, HeartPulse, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { getJSON } from "@/app/api";
 import type { HealthCheckResponseChecksItem } from "@/app/api/types.generated";
-import { cn } from "@/app/utils";
-import { Disclosure } from "@/components/ui/v2/disclosure";
-import { Button } from "@/components/ui/v2/button";
-import { EmptyState, ErrorState, LoadingState, Page } from "@/components/ui/v2/page";
+import { cn, fmtClock } from "@/app/utils";
+import { Badge, Button, ButtonLink } from "@/components/ui/v2/button";
+import { EmptyState, ErrorState, LoadingState, Page, Section } from "@/components/ui/v2/page";
 import { healthLabel, healthLink, sortHealth } from "@/lib/health";
+import { sentence } from "./words";
 
 export function HealthV2() {
   const [checks, setChecks] = React.useState<HealthCheckResponseChecksItem[] | null>(null);
+  const [checkedAt, setCheckedAt] = React.useState(0);
   const [error, setError] = React.useState("");
   const [loading, setLoading] = React.useState(true);
 
@@ -19,6 +20,7 @@ export function HealthV2() {
     getJSON("/api/health")
       .then((r) => {
         setChecks(r.checks ?? []);
+        setCheckedAt(Date.now());
         setError("");
       })
       .catch((e: unknown) => {
@@ -32,12 +34,13 @@ export function HealthV2() {
   const { problems, passed } = sortHealth(checks ?? []);
   return (
     <Page
-      icon={HeartPulse}
       title="Health"
-      description="the daemon's own checks, the same as agt doctor"
+      description={checks ? `Checked at ${fmtClock(checkedAt)}.` : undefined}
+      className="gap-section"
       actions={
-        <Button size="icon" onClick={load} disabled={loading} title="Check again" aria-label="Check again">
+        <Button onClick={load} disabled={loading}>
           <RefreshCw className={cn("size-4", loading && "animate-spin")} />
+          Check again
         </Button>
       }
     >
@@ -45,55 +48,54 @@ export function HealthV2() {
         <ErrorState title="The checks could not be made" message={error} onRetry={load} />
       ) : checks === null ? (
         <LoadingState label="checks" />
+      ) : checks.length === 0 ? (
+        <EmptyState title="Nothing was checked" description="The daemon answered without any checks, so this says nothing about how it is doing." />
       ) : (
         <>
-          {problems.length === 0 ? (
-            <EmptyState icon={CheckCircle2} title="All is well" description={`${passed.length} checks passed.`} />
-          ) : (
-            <ul className="flex flex-col gap-field-gap" aria-label="Needs attention">
-              {problems.map((c) => (
-                <CheckRow key={c.name} check={c} />
-              ))}
-            </ul>
+          {problems.length > 0 && (
+            <Section title="Needs attention">
+              <ul className="divide-y divide-line-subtle" aria-label="Needs attention">
+                {problems.map((c) => (
+                  <Problem key={c.name} check={c} />
+                ))}
+              </ul>
+            </Section>
           )}
-          <Disclosure summary={`Passed (${passed.length})`}>
-            <ul className="flex flex-col gap-1" aria-label="Passed">
-              {passed.map((c) => (
-                <li key={c.name} className="flex flex-wrap gap-field-gap text-xs">
-                  <span className="w-36 shrink-0 font-medium text-ink-primary">{healthLabel(c.name)}</span>
-                  <span className="min-w-0 flex-1 break-words text-ink-secondary">{c.detail}</span>
-                </li>
-              ))}
-            </ul>
-          </Disclosure>
+          {passed.length > 0 && (
+            <Section title={problems.length === 0 ? "All is well" : "Fine"} aside={`${passed.length} of ${checks.length} checks`}>
+              <ul className="grid gap-x-section sm:grid-cols-2" aria-label="Fine">
+                {passed.map((c) => (
+                  <li key={c.name} className="min-w-0 border-b border-line-subtle py-row-gap">
+                    <p className="text-sm font-medium text-ink-primary">{healthLabel(c.name)}</p>
+                    <p className="break-words text-sm text-ink-muted">{sentence(c.detail)}</p>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
         </>
       )}
     </Page>
   );
 }
 
-function CheckRow({ check: c }: { check: HealthCheckResponseChecksItem }) {
+function Problem({ check: c }: { check: HealthCheckResponseChecksItem }) {
   const link = healthLink(c.name);
-  const bad = c.status === "FAIL";
+  const failed = c.status === "FAIL";
   return (
-    <li className="flex items-start gap-row-gap rounded-xl border border-line-subtle bg-surface-raised p-inline">
-      <span
-        className={cn("mt-1.5 size-2 shrink-0 rounded-full", bad ? "bg-status-bad" : "bg-status-warn")}
-        role="img"
-        aria-label={bad ? "failed" : "warning"}
-      />
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-ink-primary">{healthLabel(c.name)}</p>
-        <p className="mt-0.5 break-words text-xs text-ink-secondary">{c.detail}</p>
-        {c.hint && <p className="mt-0.5 break-words text-xs text-ink-muted">{c.hint}</p>}
+    <li className="flex flex-wrap items-start justify-between gap-inline py-inline">
+      <div className="min-w-0 flex-1 basis-64">
+        <p className="flex flex-wrap items-center gap-field-gap text-base font-medium text-ink-primary">
+          {healthLabel(c.name)}
+          <Badge tone={failed ? "bad" : "warn"}>{failed ? "Broken" : "Worth a look"}</Badge>
+        </p>
+        <p className="mt-0.5 break-words text-sm text-ink-primary">{sentence(c.detail)}</p>
+        {c.hint && <p className="mt-0.5 break-words text-sm text-ink-muted">{sentence(c.hint)}</p>}
       </div>
       {link && (
-        <a
-          href={link.href}
-          className="shrink-0 rounded-control text-xs font-medium text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus-ring"
-        >
+        <ButtonLink href={link.href} variant="secondary" size="sm">
           {link.label}
-        </a>
+        </ButtonLink>
       )}
     </li>
   );

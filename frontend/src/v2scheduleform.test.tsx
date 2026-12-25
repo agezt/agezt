@@ -1,24 +1,7 @@
 // @vitest-environment jsdom
-// The V2 schedule form — the create/edit surface both consoles use.
-//
-// WHAT THIS FILE IS
-//
-// The legacy form had its own tests inside the legacy feature's test file
-// (features/schedules/components/Schedules.test.tsx). The form MOVED to
-// the V2 layer in V2-3c-2, so its tests moved with it: they are here now,
-// written against the V2 markup — a Radix Select for the pickers, a Radix
-// ToggleGroup for the target and the cadence, a `Field` for every input.
-//
-// The BEHAVIOUR is the same contract the legacy form had: the same daemon
-// arguments, the same refusals (a managed sub-agent, a denied tool, a
-// payload that does not parse), the same "an edit does not rewrite the
-// cadence unless the timing controls were touched" rule.
-//
-// THE TWO SURFACES SHARE ONE FORM
-//
-// The last test in this file is the one that matters most: the legacy
-// console page opens THIS form, not a copy of it. A copy would be a
-// second implementation of the same rules, and the two would drift.
+// The schedule form: what it sends to the daemon and what it refuses (a helper of another
+// agent, a tool the agent may not use, input that is not JSON), and that an edit does not
+// touch the timing unless a timing field was changed.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -88,7 +71,7 @@ describe("the V2 schedule form", () => {
   it("posts an interval schedule (minutes → interval_sec)", async () => {
     render(<ScheduleForm onCreated={() => {}} onError={() => {}} />);
     fireEvent.change(screen.getByLabelText("Agent task"), { target: { value: "ping" } });
-    fireEvent.change(screen.getByLabelText("Interval amount"), { target: { value: "15" } });
+    fireEvent.change(screen.getByLabelText("How often"), { target: { value: "15" } });
     fireEvent.click(screen.getByRole("button", { name: /Create schedule/ }));
     await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/schedule/add", { intent: "ping", interval_sec: 900 }));
   });
@@ -96,8 +79,8 @@ describe("the V2 schedule form", () => {
   it("posts a continuous cycle schedule (minutes → cooldown_sec)", async () => {
     render(<ScheduleForm onCreated={() => {}} onError={() => {}} />);
     fireEvent.change(screen.getByLabelText("Agent task"), { target: { value: "cycle repo-watch" } });
-    chooseMode("cycle…");
-    fireEvent.change(screen.getByLabelText("Cycle cooldown amount"), { target: { value: "45" } });
+    chooseMode("Again after");
+    fireEvent.change(screen.getByLabelText("How long after"), { target: { value: "45" } });
     fireEvent.click(screen.getByRole("button", { name: /Create schedule/ }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/schedule/add", { intent: "cycle repo-watch", cooldown_sec: 2700 }),
@@ -115,8 +98,8 @@ describe("the V2 schedule form", () => {
         onError={() => {}}
       />,
     );
-    chooseMode("cycle…");
-    fireEvent.change(screen.getByLabelText("Cycle cooldown amount"), { target: { value: "2" } });
+    chooseMode("Again after");
+    fireEvent.change(screen.getByLabelText("How long after"), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("radio", { name: "hours" }));
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
     await waitFor(() =>
@@ -139,7 +122,7 @@ describe("the V2 schedule form", () => {
       />,
     );
     fireEvent.change(screen.getByLabelText("Agent task"), { target: { value: "brief" } });
-    pickOption("Roster agent", /Researcher/);
+    pickOption("Agent", /Researcher/);
     fireEvent.click(screen.getByRole("button", { name: /Create schedule/ }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/schedule/add", {
@@ -163,10 +146,10 @@ describe("the V2 schedule form", () => {
       />,
     );
     await waitFor(() =>
-      expect(screen.getByRole("combobox", { name: "Roster agent" }).textContent).toContain("Lead (lead)"),
+      expect(screen.getByRole("combobox", { name: "Agent" }).textContent).toContain("Lead (lead)"),
     );
     // The managed identities are IN the list, but they are not choosable.
-    fireEvent.click(screen.getByRole("combobox", { name: "Roster agent" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Agent" }));
     expect(screen.getByRole("option", { name: /Worker/ }).getAttribute("aria-disabled")).toBe("true");
     expect(screen.getByRole("option", { name: /Planner Child/ }).getAttribute("aria-disabled")).toBe("true");
     expect(screen.getByRole("option", { name: /Lead/ }).getAttribute("aria-disabled")).toBeNull();
@@ -187,15 +170,15 @@ describe("the V2 schedule form", () => {
 
   it("posts a system task schedule without requiring task instructions", async () => {
     render(<ScheduleForm onCreated={() => {}} onError={() => {}} />);
-    chooseTarget(/System task/);
-    expect(screen.getByLabelText("Schedule label")).toBeTruthy();
+    chooseTarget(/Upkeep/);
+    expect(screen.getByLabelText("Name")).toBeTruthy();
     expect(
-      screen.getByText("Optional label only; the daemon runs the selected system task as a typed cron call."),
+      screen.getByText("Only a name for the list. It does not change what runs."),
     ).toBeTruthy();
     // The single cadence confirmation line reflects the recommended cadence.
-    await waitFor(() => expect(screen.getByText("every 24 hours")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/^It runs every (day|24 hours)\.$/)).toBeTruthy());
     fireEvent.click(screen.getByRole("radio", { name: "minutes" }));
-    fireEvent.change(screen.getByLabelText("Interval amount"), { target: { value: "60" } });
+    fireEvent.change(screen.getByLabelText("How often"), { target: { value: "60" } });
     fireEvent.click(screen.getByRole("button", { name: /Create schedule/ }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/schedule/add", {
@@ -208,9 +191,9 @@ describe("the V2 schedule form", () => {
 
   it("uses quiet recommended cadence for system task schedules until timing is edited", async () => {
     render(<ScheduleForm onCreated={() => {}} onError={() => {}} />);
-    chooseTarget(/System task/);
+    chooseTarget(/Upkeep/);
 
-    await waitFor(() => expect((screen.getByLabelText("Interval amount") as HTMLInputElement).value).toBe("24"));
+    await waitFor(() => expect((screen.getByLabelText("How often") as HTMLInputElement).value).toBe("24"));
     expect(screen.getByRole("radio", { name: "hours" }).getAttribute("aria-checked")).toBe("true");
 
     fireEvent.click(screen.getByRole("button", { name: /Create schedule/ }));
@@ -226,12 +209,13 @@ describe("the V2 schedule form", () => {
   it("applies daemon cron presets as typed system task schedules", async () => {
     render(<ScheduleForm onCreated={() => {}} onError={() => {}} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Artifact collect · every 6 hours" }));
+    chooseTarget(/Upkeep/);
+    fireEvent.click(screen.getByRole("button", { name: "Artifact collect, every 6 hours" }));
 
-    expect(screen.getByRole("radio", { name: /System task/ }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByRole("combobox", { name: "System task" }).textContent).toContain("Artifact collect");
-    expect((screen.getByLabelText("Schedule label") as HTMLTextAreaElement).value).toBe("Collect run artifacts");
-    expect((screen.getByLabelText("Interval amount") as HTMLInputElement).value).toBe("6");
+    expect(screen.getByRole("radio", { name: /Upkeep/ }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("combobox", { name: "Upkeep task" }).textContent).toContain("Artifact collect");
+    expect((screen.getByLabelText("Name") as HTMLTextAreaElement).value).toBe("Collect run artifacts");
+    expect((screen.getByLabelText("How often") as HTMLInputElement).value).toBe("6");
     expect(screen.getByRole("radio", { name: "hours" }).getAttribute("aria-checked")).toBe("true");
 
     fireEvent.click(screen.getByRole("button", { name: /Create schedule/ }));
@@ -275,15 +259,15 @@ describe("the V2 schedule form", () => {
         onError={() => {}}
       />,
     );
-    chooseTarget(/System task/);
+    chooseTarget(/Upkeep/);
     expect(screen.getByText("Clear stale memory records.")).toBeTruthy();
     expect(
-      screen.getByText("daemon · memory · memory_maintenance · no LLM - Runs without waking an LLM agent."),
+      screen.getByText("It uses no model, so it costs nothing. Runs without waking an LLM agent."),
     ).toBeTruthy();
-    pickOption("System task", /Memory tidy/);
+    pickOption("Upkeep task", /Memory tidy/);
     expect(screen.getByText("Run lightweight memory hygiene.")).toBeTruthy();
     expect(
-      screen.getByText("daemon · memory · memory_maintenance · no LLM - Tidy private memory in-process."),
+      screen.getByText("It uses no model, so it costs nothing. Tidy private memory in-process."),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Create schedule/ }));
     await waitFor(() =>
@@ -300,7 +284,7 @@ describe("the V2 schedule form", () => {
       <ScheduleForm workflows={[{ name: "nightly-sync", enabled: true }]} onCreated={() => {}} onError={() => {}} />,
     );
     chooseTarget(/Workflow/);
-    fireEvent.change(screen.getByLabelText("Workflow payload JSON"), { target: { value: '{"force":true}' } });
+    fireEvent.change(screen.getByLabelText("Input for the workflow (JSON)"), { target: { value: '{"force":true}' } });
     fireEvent.click(screen.getByRole("button", { name: /Create schedule/ }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/schedule/add", {
@@ -322,8 +306,8 @@ describe("the V2 schedule form", () => {
       />,
     );
     chooseTarget(/Workflow/);
-    pickOption("Run as agent", /Ops/);
-    fireEvent.change(screen.getByLabelText("Model override"), { target: { value: "gpt-5" } });
+    pickOption("In whose name", /Ops/);
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "gpt-5" } });
     fireEvent.click(screen.getByRole("button", { name: /Create schedule/ }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/schedule/add", {
@@ -351,7 +335,7 @@ describe("the V2 schedule form", () => {
       />,
     );
 
-    expect(screen.getByRole("combobox", { name: "Run as agent" }).textContent).toContain("Worker (worker)");
+    expect(screen.getByRole("combobox", { name: "In whose name" }).textContent).toContain("Worker (worker)");
     expect(screen.getByText("agent worker is a managed sub-agent")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
 
@@ -364,12 +348,12 @@ describe("the V2 schedule form", () => {
       <ScheduleForm tools={[{ name: "shell", description: "Run a command" }]} onCreated={() => {}} onError={() => {}} />,
     );
     chooseTarget(/Tool/);
-    expect(screen.queryByLabelText("Model override")).toBeNull();
+    expect(screen.queryByLabelText("Model")).toBeNull();
     // One cadence confirmation line, plus the typed payload contract under the payload field.
-    expect(screen.getByText("every 30 minutes")).toBeTruthy();
-    expect(screen.getAllByText("cron passes no tool payload").length).toBeGreaterThan(0);
-    fireEvent.change(screen.getByLabelText("Tool payload JSON"), { target: { value: '{"command":"echo scheduled"}' } });
-    expect(screen.getAllByText(/cron passes object JSON tool payload/).length).toBeGreaterThan(0);
+    expect(screen.getByText("It runs every 30 minutes.")).toBeTruthy();
+    expect(screen.getAllByText("Empty: the tool gets no input.").length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText("Input for the tool (JSON)"), { target: { value: '{"command":"echo scheduled"}' } });
+    expect(screen.getAllByText(/The tool gets this object each time/).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: /Create schedule/ }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/schedule/add", {
@@ -392,7 +376,7 @@ describe("the V2 schedule form", () => {
       />,
     );
     chooseTarget(/Tool/);
-    pickOption("Run as agent", /Ops/);
+    pickOption("In whose name", /Ops/);
     expect(screen.getByText("agent ops cannot schedule tool shell: agent tool denylist")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Create schedule/ }));
     await waitFor(() =>
@@ -405,10 +389,10 @@ describe("the V2 schedule form", () => {
     const onError = vi.fn();
     render(<ScheduleForm tools={[{ name: "shell" }]} onCreated={() => {}} onError={onError} />);
     chooseTarget(/Tool/);
-    fireEvent.change(screen.getByLabelText("Tool payload JSON"), { target: { value: "{" } });
-    expect(screen.getAllByText("invalid tool payload JSON").length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText("Input for the tool (JSON)"), { target: { value: "{" } });
+    expect(screen.getAllByText("This is not valid JSON.").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: /Create schedule/ }));
-    await waitFor(() => expect(onError).toHaveBeenCalledWith(expect.stringContaining("Invalid tool payload JSON")));
+    await waitFor(() => expect(onError).toHaveBeenCalledWith(expect.stringContaining("The input for the tool is not valid JSON")));
     expect(postJSON).not.toHaveBeenCalled();
   });
 
@@ -418,9 +402,9 @@ describe("the V2 schedule form", () => {
       <ScheduleForm workflows={[{ name: "nightly-sync", enabled: true }]} onCreated={() => {}} onError={onError} />,
     );
     chooseTarget(/Workflow/);
-    fireEvent.change(screen.getByLabelText("Workflow payload JSON"), { target: { value: "{" } });
+    fireEvent.change(screen.getByLabelText("Input for the workflow (JSON)"), { target: { value: "{" } });
     fireEvent.click(screen.getByRole("button", { name: /Create schedule/ }));
-    await waitFor(() => expect(onError).toHaveBeenCalledWith(expect.stringContaining("Invalid workflow payload JSON")));
+    await waitFor(() => expect(onError).toHaveBeenCalledWith(expect.stringContaining("The input for the workflow is not valid JSON")));
     expect(postJSON).not.toHaveBeenCalled();
   });
 
@@ -429,19 +413,19 @@ describe("the V2 schedule form", () => {
       <ScheduleForm workflows={[{ name: "nightly-sync", enabled: true }]} onCreated={() => {}} onError={() => {}} />,
     );
     chooseTarget(/Workflow/);
-    fireEvent.change(screen.getByLabelText("Workflow payload JSON"), { target: { value: "{oops" } });
+    fireEvent.change(screen.getByLabelText("Input for the workflow (JSON)"), { target: { value: "{oops" } });
     // The payload contract renders inline: next to the cadence line and under the payload field.
-    expect(screen.getAllByText("invalid workflow payload JSON").length).toBeGreaterThan(0);
-    fireEvent.change(screen.getByLabelText("Workflow payload JSON"), { target: { value: '{"force":true}' } });
-    expect(screen.queryByText("invalid workflow payload JSON")).toBeNull();
-    expect(screen.getByText("cron passes object JSON workflow payload")).toBeTruthy();
+    expect(screen.getAllByText("This is not valid JSON.").length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText("Input for the workflow (JSON)"), { target: { value: '{"force":true}' } });
+    expect(screen.queryByText("This is not valid JSON.")).toBeNull();
+    expect(screen.getByText("The workflow gets this object each time.")).toBeTruthy();
   });
 
   it("posts a daily schedule (HH:MM → at_minutes, every day)", async () => {
     render(<ScheduleForm onCreated={() => {}} onError={() => {}} />);
     fireEvent.change(screen.getByLabelText("Agent task"), { target: { value: "briefing" } });
-    chooseMode("daily at…");
-    fireEvent.change(screen.getByLabelText("Daily time"), { target: { value: "09:30" } });
+    chooseMode("Every day at");
+    fireEvent.change(screen.getByLabelText("Time"), { target: { value: "09:30" } });
     fireEvent.click(screen.getByRole("button", { name: /Create schedule/ }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/schedule/add", { intent: "briefing", at_minutes: 570, days: 0 }),
@@ -451,10 +435,10 @@ describe("the V2 schedule form", () => {
   it("posts a window schedule with interval and time bounds", async () => {
     render(<ScheduleForm onCreated={() => {}} onError={() => {}} />);
     fireEvent.change(screen.getByLabelText("Agent task"), { target: { value: "watch" } });
-    chooseMode("within window…");
-    fireEvent.change(screen.getByLabelText("Window interval amount"), { target: { value: "20" } });
-    fireEvent.change(screen.getByLabelText("Window start time"), { target: { value: "09:00" } });
-    fireEvent.change(screen.getByLabelText("Window end time"), { target: { value: "17:00" } });
+    chooseMode("Between hours");
+    fireEvent.change(screen.getByLabelText("How often"), { target: { value: "20" } });
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "09:00" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "17:00" } });
     fireEvent.click(screen.getByRole("button", { name: /Create schedule/ }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/schedule/add", {
@@ -470,8 +454,8 @@ describe("the V2 schedule form", () => {
   it("posts a one-shot schedule (datetime → once_at_unix)", async () => {
     render(<ScheduleForm onCreated={() => {}} onError={() => {}} />);
     fireEvent.change(screen.getByLabelText("Agent task"), { target: { value: "deploy" } });
-    chooseMode("once at…");
-    fireEvent.change(screen.getByLabelText("Once date and time"), { target: { value: "2030-01-02T03:04" } });
+    chooseMode("Once");
+    fireEvent.change(screen.getByLabelText("Date and time"), { target: { value: "2030-01-02T03:04" } });
     fireEvent.click(screen.getByRole("button", { name: /Create schedule/ }));
     await waitFor(() => {
       const call = postJSON.mock.calls.find((c) => c[0] === "/api/schedule/add");
@@ -506,8 +490,8 @@ describe("the V2 schedule form (edit mode, M728)", () => {
       <ScheduleForm editId="sch-7" initialIntent="old intent" initialAgent="ops" onCreated={() => {}} onError={() => {}} />,
     );
     fireEvent.change(screen.getByLabelText("Agent task"), { target: { value: "new intent" } });
-    chooseMode("daily at…");
-    fireEvent.change(screen.getByLabelText("Daily time"), { target: { value: "06:15" } });
+    chooseMode("Every day at");
+    fireEvent.change(screen.getByLabelText("Time"), { target: { value: "06:15" } });
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/schedule/edit", {
@@ -532,7 +516,7 @@ describe("the V2 schedule form (edit mode, M728)", () => {
         onError={() => {}}
       />,
     );
-    expect((screen.getByLabelText("Daily time") as HTMLInputElement).value).toBe("09:30");
+    expect((screen.getByLabelText("Time") as HTMLInputElement).value).toBe("09:30");
     fireEvent.change(screen.getByLabelText("Agent task"), { target: { value: "renamed daily job" } });
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
     await waitFor(() =>
@@ -556,7 +540,7 @@ describe("the V2 schedule form (edit mode, M728)", () => {
         onError={() => {}}
       />,
     );
-    fireEvent.change(screen.getByLabelText("Daily time"), { target: { value: "10:45" } });
+    fireEvent.change(screen.getByLabelText("Time"), { target: { value: "10:45" } });
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/schedule/edit", {
@@ -584,9 +568,9 @@ describe("the V2 schedule form (edit mode, M728)", () => {
         onError={() => {}}
       />,
     );
-    expect((screen.getByLabelText("Window interval amount") as HTMLInputElement).value).toBe("30");
-    expect((screen.getByLabelText("Window start time") as HTMLInputElement).value).toBe("09:00");
-    expect((screen.getByLabelText("Window end time") as HTMLInputElement).value).toBe("17:00");
+    expect((screen.getByLabelText("How often") as HTMLInputElement).value).toBe("30");
+    expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("09:00");
+    expect((screen.getByLabelText("To") as HTMLInputElement).value).toBe("17:00");
     fireEvent.change(screen.getByLabelText("Agent task"), { target: { value: "renamed window job" } });
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
     await waitFor(() =>
@@ -613,7 +597,7 @@ describe("the V2 schedule form (edit mode, M728)", () => {
         onError={() => {}}
       />,
     );
-    fireEvent.change(screen.getByLabelText("Window end time"), { target: { value: "18:00" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "18:00" } });
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/schedule/edit", {

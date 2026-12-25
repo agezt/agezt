@@ -1,62 +1,22 @@
-// V2 Live Stream — the raw firehose, on the V2 primitives.
-//
-// WHY THIS EXISTS
-//
-// The Live Stream is the console's DIAGNOSTIC. When something is wrong and
-// you do not know what, you want every event, unfiltered, with its payload
-// one click away. That job does not change in V2, so this surface keeps the
-// legacy behaviour and changes everything else:
-//
-//   - it reads the V2 event taxonomy, so a row says WHAT the event MEANS
-//     ("the run failed — the model refused") instead of only naming it;
-//   - it is written on the V2 tokens and the V2 primitives, so it looks like
-//     the rest of the V2 shell;
-//   - its filters are the SHARED ones (see `filters.tsx`), so the Live Stream
-//     and the Timeline filter the same way.
-//
-// IT STAYS RAW (O4)
-//
-// The plan's O4 decision: the Timeline sits BESIDE the Live Stream, not
-// instead of it. The Live Stream keeps every event, including the ones the
-// console has no name for, and keeps the payload. The Timeline groups the
-// same events into a story. Both read the same buffer; neither replaces the
-// other.
-//
-// The buffer is the browser's: the SSE provider keeps the last 300 events
-// (newest first). This surface shows what the browser has SEEN — it is a
-// live window, not a history, and the panel says so.
+// The Live Stream: every event this browser has received since it opened, newest first,
+// with its payload. It is for finding out what is wrong when nobody knows yet, so it
+// leaves nothing out; the Timeline tells the same events as stories.
 import * as React from "react";
-import { Radio } from "lucide-react";
 import { connectionState, useEvents, type AgentEvent } from "@/app/events";
 import { cn, fmtTime } from "@/app/utils";
-import { Page, EmptyState } from "@/components/ui/v2/page";
+import { Badge, Button, ButtonLink } from "@/components/ui/v2/button";
 import { JsonView } from "@/components/ui/v2/json";
-import { LANES, laneOf, shortRunId, summarize, toneOf } from "./kinds";
+import { EmptyState, Page } from "@/components/ui/v2/page";
+import { DetailRow } from "@/components/ui/v2/rows";
 import { FilterBar, filterEvents, useEventFilters } from "./filters";
+import { shortRunId, toneOf } from "./kinds";
+import { plainly } from "./story";
 
-/** The dot colour of a lane. */
-const LANE_DOT: Record<string, string> = {
-  wake: "bg-status-info",
-  plan: "bg-accent",
-  act: "bg-ink-muted",
-  guard: "bg-status-warn",
-  outcome: "bg-status-good",
-  other: "bg-line-strong",
-};
-
-/** The row's own identity — the key it keeps open, and its React key. */
-function rowKey(e: AgentEvent, i: number): string {
-  return e.seq != null ? `s${e.seq}` : e.id ? `i${e.id}` : `r${i}`;
-}
+const rowKey = (e: AgentEvent, i: number) => (e.seq != null ? `s${e.seq}` : e.id ? `i${e.id}` : `r${i}`);
 
 export function LiveStreamV2() {
   const { events, connected, lastEventAt } = useEvents();
-  // The freeze. While paused, the list keeps the snapshot it had — a
-  // diagnostic you are reading must not change under your cursor.
-  //
-  // The snapshot is STATE, not a ref: a ref written during render would be
-  // one event behind (the effect that fills it runs after the render that
-  // reads it), and the first paint would show an empty stream.
+  // State, not a ref: a ref filled by the effect would be one event behind.
   const [snapshot, setSnapshot] = React.useState<AgentEvent[]>([]);
   const [paused, setPaused] = React.useState(false);
   const [open, setOpen] = React.useState<string | null>(null);
@@ -68,29 +28,20 @@ export function LiveStreamV2() {
 
   const shown = filterEvents(snapshot, filters);
   const link = connectionState({ connected, lastEventAt });
-  const tone = link.state === "live" ? "good" : link.state === "stale" ? "warn" : "bad";
 
   return (
     <Page
-      icon={Radio}
       title="Live Stream"
-      description="every event the console has seen, newest first — the raw diagnostic"
+      description="Every event since you opened the console, newest first."
       width="wide"
       actions={
-        <span
-          className={cn(
-            "inline-flex items-center gap-field-gap rounded-control border px-row-gap py-field-gap text-xs",
-            tone === "good"
-              ? "border-status-good/40 text-status-good"
-              : tone === "warn"
-                ? "border-status-warn/40 text-status-warn"
-                : "border-status-bad/40 text-status-bad",
-          )}
-          title={link.label}
-        >
-          <span className={cn("size-1.5 rounded-full bg-current", connected && "animate-pulse")} />
-          {link.state}
-        </span>
+        !connected ? (
+          <Badge tone="bad" title={link.label}>
+            Not connected
+          </Badge>
+        ) : paused ? (
+          <Badge tone="warn">Paused</Badge>
+        ) : undefined
       }
     >
       <FilterBar
@@ -105,77 +56,65 @@ export function LiveStreamV2() {
       />
 
       {shown.length === 0 ? (
-        <EmptyState
-          icon={Radio}
-          title={snapshot.length === 0 ? "No events yet" : "Nothing matches these filters"}
-          description={
-            snapshot.length === 0
-              ? "The daemon is quiet. Events appear here the moment the kernel publishes them."
-              : "The stream has events, but none of them survive the current filters."
-          }
-        />
+        snapshot.length === 0 ? (
+          <EmptyState
+            title="No events yet"
+            description={
+              connected
+                ? "Everything that happens from now on appears here at once. What happened before is on the Timeline."
+                : "The console is not connected, so nothing can arrive. It keeps trying."
+            }
+            action={
+              <ButtonLink href="#timeline" variant="secondary">
+                Open the Timeline
+              </ButtonLink>
+            }
+          />
+        ) : (
+          <EmptyState
+            title="Nothing matches"
+            description="There are events, but none that fit the filters."
+            action={<Button onClick={clear}>Clear the filters</Button>}
+          />
+        )
       ) : (
-        <ul className="overflow-hidden rounded-control border border-line-subtle bg-surface-raised">
+        <ul className="divide-y divide-line-subtle" aria-label="Events">
           {shown.map((e, i) => {
             const key = rowKey(e, i);
-            const lane = laneOf(e);
-            const tone_ = toneOf(e.kind);
             const isOpen = open === key;
             return (
-              <li key={key} className="border-b border-line-subtle last:border-b-0">
+              <li key={key}>
                 <button
                   type="button"
                   onClick={() => setOpen(isOpen ? null : key)}
                   aria-expanded={isOpen}
-                  className={cn(
-                    "flex w-full items-center gap-field-gap px-inline py-field-gap text-left transition-colors",
-                    "outline-none hover:bg-surface-sunken focus-visible:ring-2 focus-visible:ring-focus-ring",
-                    tone_ === "bad" && "bg-status-bad/5",
-                  )}
+                  className="-mx-2 flex w-[calc(100%+1rem)] items-baseline gap-inline rounded-lg px-2 py-row-gap text-left outline-none transition-colors hover:bg-surface-sunken focus-visible:ring-2 focus-visible:ring-focus-ring"
                 >
-                  <span className="w-16 shrink-0 font-mono text-xs text-ink-muted">
-                    {fmtTime(e.ts_unix_ms)}
-                  </span>
-                  <span
-                    className={cn("size-1.5 shrink-0 rounded-full", LANE_DOT[lane] ?? LANE_DOT.other)}
-                    title={LANES.find((l) => l.id === lane)?.label}
-                  />
-                  <span className="w-40 shrink-0 truncate font-mono text-xs text-ink-secondary">
-                    {e.kind || "?"}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-sm text-ink-primary">
-                    {summarize(e)}
-                  </span>
-                  {e.actor && (
-                    <span className="hidden shrink-0 text-xs text-ink-muted sm:inline">{e.actor}</span>
-                  )}
-                  {e.correlation_id && (
-                    <span
-                      className="shrink-0 rounded-control border border-line-default px-field-gap font-mono text-xs text-ink-muted"
-                      title={`run ${e.correlation_id}`}
-                    >
-                      {shortRunId(e.correlation_id)}
+                  <span className="w-16 shrink-0 text-xs tabular-nums text-ink-muted">{fmtTime(e.ts_unix_ms)}</span>
+                  <span className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-inline">
+                    <span className={cn("block min-w-0 flex-1 truncate text-sm", toneOf(e.kind) === "bad" ? "text-status-bad" : "text-ink-primary")}>
+                      {plainly(e).text}
                     </span>
-                  )}
+                    <code className="block truncate font-mono text-xs text-ink-muted sm:w-56">{e.kind || "?"}</code>
+                  </span>
                 </button>
                 {isOpen && (
-                  <div className="grid gap-field-gap border-t border-line-subtle bg-surface-sunken px-inline py-field-gap">
-                    <div className="flex flex-wrap items-center gap-field-gap text-xs text-ink-muted">
-                      <span>seq {e.seq ?? "—"}</span>
-                      <span>actor {e.actor || "—"}</span>
-                      <span>subject {e.subject || "—"}</span>
-                      {e.correlation_id && (
-                        <button
-                          type="button"
-                          onClick={() => focusRun(e.correlation_id ?? null)}
-                          className="rounded-control border border-line-default px-field-gap font-mono hover:text-ink-primary"
-                          title="Show only this run"
-                        >
-                          focus run {shortRunId(e.correlation_id)}
-                        </button>
-                      )}
-                    </div>
+                  <div className="mb-inline grid gap-field-gap rounded-xl bg-surface-sunken p-inline sm:ml-[4.75rem]">
+                    <DetailRow label="Event number" value={e.seq} />
+                    <DetailRow label="From" value={e.actor} />
+                    <DetailRow label="Subject" value={e.subject} />
+                    <DetailRow label="Run ID" value={e.correlation_id} />
                     <JsonView data={e.payload} />
+                    {e.correlation_id && (
+                      <div className="flex flex-wrap gap-field-gap">
+                        <Button size="sm" onClick={() => focusRun(e.correlation_id ?? null)}>
+                          Show only run {shortRunId(e.correlation_id)}
+                        </Button>
+                        <ButtonLink size="sm" variant="secondary" href={`#runs/${encodeURIComponent(e.correlation_id)}`}>
+                          Open the run
+                        </ButtonLink>
+                      </div>
+                    )}
                   </div>
                 )}
               </li>

@@ -1,29 +1,7 @@
 // @vitest-environment jsdom
-// The V2 Memory row — Knowledge › `memory` — and the two shared write dialogs
-// the legacy page opens too.
-//
-// WHAT THIS FILE IS
-//
-// V2-3f-5 is the fifth and last slice of Knowledge: it moves the Memory
-// surface (`components/v2/knowledge/memory.tsx`) and the two pieces that were
-// trapped inside the legacy feature — the teach and revise forms
-// (`memory-dialogs.tsx`) — onto the V2 layer, and moves the section's rules UP
-// into `lib/memory.ts` (R2: the V2 layer may not import a feature). Memory is
-// the only surface that writes, so this file pins every write path:
-//
-//   - the list: the cursor pager, the client-side search/scope filters over
-//     the loaded pages, the type breakdown, the profile facets left out, the
-//     loading / error / empty states and the brand-new brain;
-//   - the writes: teach, revise (supersede), forget one, promote, bulk forget,
-//     tidy, clean, prune, rebuild the profile, export and import — each with
-//     its dry-run-first confirm and its toast;
-//   - the shared Radix dialogs: the forms on V2 fields, the type picker, the
-//     close button, and the revise dialog rendered only for a record;
-//   - the write history: the `/api/memory_log` cursor pager drawn on V2
-//     primitives, its empty/loading/error branches and the brand-new hide;
-//   - the wiring: `App.tsx` renders MemoryV2, the ds.v2 ledger entry for the
-//     hand-rolled dialog is gone, and it reads the one copy of the rules.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// The Memory page: the notes and the filters over them, every write with the question it
+// asks first, the folds beside the notes, and the two forms.
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { existsSync, readFileSync } from "node:fs";
 
@@ -51,6 +29,11 @@ vi.mock("@/components/feedback", () => ({
     toast: (...a: unknown[]) => toast(...a),
     confirm: (...a: unknown[]) => confirm(...a),
   }),
+}));
+
+vi.mock("@/components/v2/knowledge/who", async (original) => ({
+  ...(await original<typeof import("@/components/v2/knowledge/who")>()),
+  useAgentNames: () => new Map([["researcher", "Researcher"]]),
 }));
 
 import { MemoryV2 } from "@/components/v2/knowledge/memory";
@@ -99,9 +82,7 @@ const SCOPE_RECORDS: MemRecord[] = [
   { id: "m-priv", subject: "draft", content: "research notes", type: "FACT", tags: { source: "agent", scope: "researcher" } },
 ];
 
-const OPS = [
-  { seq: 1, op: "write", record_id: "m-1", agent: "operator", summary: "added a fact", ts_unix_ms: 1700000000000 },
-];
+const OPS = [{ seq: 1, op: "create", id: "m-1", type: "FACT", subject: "release day", ts_unix_ms: 1700000000000 }];
 
 type ApiOpts = {
   records?: MemRecord[];
@@ -112,6 +93,7 @@ type ApiOpts = {
   memoryError?: string;
   audit?: unknown;
   logOps?: unknown[];
+  logError?: string;
   log_cursor?: string;
   nextLogOps?: unknown[];
   nextLogError?: string;
@@ -127,6 +109,7 @@ function mockAPI(opts: ApiOpts = {}) {
         if (opts.nextLogError) return Promise.reject(new Error(opts.nextLogError));
         return Promise.resolve({ ops: opts.nextLogOps ?? [], next_cursor: "" });
       }
+      if (opts.logError) return Promise.reject(new Error(opts.logError));
       return Promise.resolve({ ops: opts.logOps ?? [], next_cursor: opts.log_cursor });
     }
     if (path === "/api/memory") {
@@ -168,6 +151,33 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+/** Open a menu by its button's name and pick an item. */
+function pick(menu: string, item: string) {
+  fireEvent.keyDown(screen.getByRole("button", { name: menu }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitem", { name: item }));
+}
+
+/** The row of a note, found by its text. */
+function note(text: string) {
+  return screen.getByText(text).closest("li")!;
+}
+
+beforeAll(() => {
+  // Radix measures and positions, and jsdom has neither.
+  Element.prototype.scrollIntoView = function () {};
+  Element.prototype.hasPointerCapture = function () {
+    return false;
+  };
+  Element.prototype.releasePointerCapture = function () {};
+  if (!("ResizeObserver" in globalThis)) {
+    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+});
+
 // ───────────────────────────── the record list ─────────────────────────────
 
 describe("MemoryV2 — the record list", () => {
@@ -184,33 +194,33 @@ describe("MemoryV2 — the record list", () => {
     expect(getJSON).toHaveBeenCalledWith("/api/memory", { limit: "100" });
   });
 
-  it("shows each record's type, scope badge, confidence, content and attribution", async () => {
+  it("puts the text first, then what it is about, its kind, who wrote it and who may see it", async () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    const list = screen.getByRole("list", { name: "Memory records" });
-    const beta = within(list).getByText("beta").closest("li")!;
-    expect(within(beta).getByText("PREference")).toBeTruthy();
-    expect(within(beta).getByText("researcher")).toBeTruthy();
-    expect(within(beta).getByText("agent")).toBeTruthy();
-    expect(within(beta).getByText("source:agent")).toBeTruthy();
-    expect(within(beta).queryByText(/upd\./)).toBeNull();
+    const beta = note("second fact");
+    expect(beta.querySelector("p")!.textContent).toBe("second fact");
+    for (const fact of ["beta", "Preference", "only Researcher"]) expect(within(beta).getByText(fact)).toBeTruthy();
+    // certainty is said only when there is some doubt or it is known at all
+    expect(beta.textContent).not.toContain("sure");
 
-    const alpha = within(list).getByText("alpha").closest("li")!;
-    expect(within(alpha).getByText("conf 90%")).toBeTruthy();
-    expect(within(alpha).getByText("operator")).toBeTruthy();
-    expect(within(alpha).getByText("source:operator")).toBeTruthy();
+    const alpha = note("first fact");
+    expect(within(alpha).getByText("90% sure")).toBeTruthy();
+    expect(within(alpha).getByText("Fact")).toBeTruthy();
+    expect(within(alpha).getByText("you")).toBeTruthy();
+    expect(alpha.textContent).not.toContain("only");
   });
 
-  it("shows the type breakdown and the loaded-of-total count when the store has more pages", async () => {
-    mockAPI({ records: RECORDS, total: 9, logOps: [] });
+  it("says how much of the store is loaded while there is more, and counts the kinds under Upkeep", async () => {
+    mockAPI({ records: RECORDS, total: 9, next_cursor: "c", audit: { usable: 9 }, logOps: [] });
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    expect(screen.getByText(/FACT 1/)).toBeTruthy();
-    expect(screen.getByText(/PREFERENCE 2/)).toBeTruthy();
-    expect(screen.getByText(/2\/3/)).toBeTruthy();
-    expect(screen.getByText(/3 of 9 loaded/)).toBeTruthy();
+    // eight of the nine are notes; the ninth is a fact about the person
+    expect(await screen.findByText("8 notes, looking at the newest 2")).toBeTruthy();
+    const state = screen.getByLabelText("State of the notes");
+    expect(state.textContent).toContain("Fact notes loaded1");
+    expect(state.textContent).toContain("Preference notes loaded2");
   });
 
   it("shows the loading state until the first page arrives", async () => {
@@ -226,40 +236,41 @@ describe("MemoryV2 — the record list", () => {
       return Promise.resolve(null);
     });
     render(<MemoryV2 />);
-    expect(screen.getByText("Loading memories…")).toBeTruthy();
+    expect(screen.getByText("Loading notes…")).toBeTruthy();
 
     await act(async () => {
       resolveList({ records: [RECORDS[0]], total: 1, count: 1 });
     });
     await screen.findByText("alpha");
-    expect(screen.queryByText("Loading memories…")).toBeNull();
+    expect(screen.queryByText("Loading notes…")).toBeNull();
   });
 
   it("shows the empty state for an empty store and hides the diagnostics", async () => {
     mockAPI({ records: [], total: 0, audit: null, logOps: [] });
     render(<MemoryV2 />);
 
-    expect(await screen.findByText("No memories yet")).toBeTruthy();
-    expect(
-      screen.getByText("As the agent works, it distills durable facts and preferences here — searchable and one-click to forget."),
-    ).toBeTruthy();
-    expect(screen.queryByText("Hygiene")).toBeNull();
-    expect(screen.queryByText("Write history")).toBeNull();
-    expect((screen.getByRole("button", { name: /Export/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText("No profile yet — it builds up as you work, or click Rebuild to synthesize one now.")).toBeTruthy();
+    expect(await screen.findByText("No notes yet")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Upkeep/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "History" })).toBeNull();
+    expect(screen.queryByLabelText("Search memories")).toBeNull();
+    fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "Enter" });
+    expect(screen.getByRole("menuitem", { name: /Export/ }).getAttribute("aria-disabled")).toBe("true");
+    expect(screen.getByText("Nothing yet. It is put together from the notes once a day.")).toBeTruthy();
   });
 
   it("shows an error state with a retry that re-reads the list", async () => {
     mockAPI({ memoryError: "memory down" });
     render(<MemoryV2 />);
 
-    expect(await screen.findByText("The memories could not be read")).toBeTruthy();
+    expect(await screen.findByText("The notes could not be read")).toBeTruthy();
     expect(screen.getByText("memory down")).toBeTruthy();
+    // an unread store is never shown as an empty one
+    expect(screen.queryByText("No notes yet")).toBeNull();
 
     mockAPI({ records: RECORDS, total: 3, logOps: [] });
     fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
     await screen.findByText("alpha");
-    expect(screen.queryByText("The memories could not be read")).toBeNull();
+    expect(screen.queryByText("The notes could not be read")).toBeNull();
   });
 
   it("searches the loaded records and says when nothing matches", async () => {
@@ -270,11 +281,28 @@ describe("MemoryV2 — the record list", () => {
     fireEvent.change(search, { target: { value: "SECOND" } });
     expect(screen.getByText("beta")).toBeTruthy();
     expect(screen.queryByText("alpha")).toBeNull();
-    expect(screen.getByText("1/3")).toBeTruthy();
+    expect(screen.getByText("1 found")).toBeTruthy();
 
     fireEvent.change(search, { target: { value: "zzz" } });
     expect(screen.queryByText("beta")).toBeNull();
-    expect(screen.getByText("no memories match “zzz”")).toBeTruthy();
+    expect(screen.getByText("No note matches “zzz”.")).toBeTruthy();
+  });
+
+  it("keeps the older notes in reach when nothing loaded matches", async () => {
+    mockAPI({
+      records: [RECORDS[0]],
+      total: 2,
+      next_cursor: "c",
+      nextRecords: [{ id: "m3", subject: "gamma", content: "third fact", type: "FACT", created_ms: 500 }],
+      logOps: [],
+    });
+    render(<MemoryV2 />);
+    await screen.findByText("alpha");
+
+    fireEvent.change(screen.getByLabelText("Search memories"), { target: { value: "third" } });
+    expect(screen.getByText("No note matches “third”. Older notes are not loaded yet.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Load 100 more notes" }));
+    expect(await screen.findByText("third fact")).toBeTruthy();
   });
 
   it("filters by scope through the chips and returns to all", async () => {
@@ -285,9 +313,9 @@ describe("MemoryV2 — the record list", () => {
     const chips = screen.getByRole("group", { name: "Memory scope filter" });
     expect(within(chips).getByRole("button", { name: /All/ }).textContent).toContain("2");
     expect(within(chips).getByRole("button", { name: /Shared/ }).textContent).toContain("1");
-    expect(within(chips).getByRole("button", { name: /researcher/ }).textContent).toContain("1");
+    expect(within(chips).getByRole("button", { name: /Researcher/ }).textContent).toContain("1");
 
-    fireEvent.click(within(chips).getByRole("button", { name: /researcher/ }));
+    fireEvent.click(within(chips).getByRole("button", { name: /Researcher/ }));
     expect(screen.queryByText("deploy-url")).toBeNull();
     expect(screen.getByText("draft")).toBeTruthy();
 
@@ -307,7 +335,7 @@ describe("MemoryV2 — the record list", () => {
     expect(screen.queryByRole("group", { name: "Memory scope filter" })).toBeNull();
   });
 
-  it("pages through the list with the cursor and then shows the end marker", async () => {
+  it("pages through the list with the cursor until there is no more", async () => {
     mockAPI({
       records: [RECORDS[0], RECORDS[1]],
       total: 3,
@@ -318,12 +346,12 @@ describe("MemoryV2 — the record list", () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: "Load 100 more memory" }));
+    fireEvent.click(screen.getByRole("button", { name: "Load 100 more notes" }));
     await waitFor(() =>
       expect(getJSON).toHaveBeenCalledWith("/api/memory", { limit: "100", cursor: "1000:m2" }),
     );
     await screen.findByText("gamma");
-    expect(screen.getByText("— end of memory —")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Load 100 more/ })).toBeNull();
   });
 
   it("reports a failed load-more without dropping the loaded records", async () => {
@@ -337,65 +365,56 @@ describe("MemoryV2 — the record list", () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: "Load 100 more memory" }));
-    expect(await screen.findByText(/couldn't load more: page two down/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Load 100 more notes" }));
+    expect(await screen.findByText(/Could not load more: page two down/)).toBeTruthy();
     expect(screen.getByText("alpha")).toBeTruthy();
   });
 });
 
 // ───────────────────────── the profile and the hygiene tiles ─────────────────────────
 
-describe("MemoryV2 — the operator profile and hygiene", () => {
-  it("draws the learned profile facets under the Operator Profile card", async () => {
-    render(<MemoryV2 />);
-    await screen.findByText("expertise");
-
-    expect(screen.getByText("Operator Profile")).toBeTruthy();
-    expect(screen.getByText("1 facet")).toBeTruthy();
-    expect(screen.getByText(": Go and React.")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "What AGEZT has learned about you — injected into every run so it knows who it works for. Synthesized daily from your accumulated memory.",
-      ),
-    ).toBeTruthy();
-  });
-
-  it("reports an empty profile with zero facets", async () => {
-    mockAPI({ records: [RECORDS[0]], total: 1, logOps: [] });
+describe("MemoryV2 — what they know about you, and the upkeep", () => {
+  it("shows what was learned about the person in its own fold", async () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
-    expect(screen.getByText("0 facets")).toBeTruthy();
-    expect(screen.getByText("No profile yet — it builds up as you work, or click Rebuild to synthesize one now.")).toBeTruthy();
+
+    expect(screen.getByRole("button", { name: "What they know about you" }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByLabelText("What they know about you", { selector: "dl" }).textContent).toBe("ExpertiseGo and React.");
   });
 
-  it("rebuilds the profile and toasts what it wrote", async () => {
+  it("says nothing is known yet, but not while older notes are unread", async () => {
+    mockAPI({ records: [RECORDS[0]], total: 1, logOps: [] });
+    const { unmount } = render(<MemoryV2 />);
+    await screen.findByText("alpha");
+    expect(screen.getByText("Nothing yet. It is put together from the notes once a day.")).toBeTruthy();
+    unmount();
+
+    mockAPI({ records: [RECORDS[0]], total: 200, next_cursor: "c", logOps: [] });
+    render(<MemoryV2 />);
+    await screen.findByText("alpha");
+    expect(screen.getByText("Nothing in the notes loaded so far.")).toBeTruthy();
+  });
+
+  it("writes the profile again and says what it wrote", async () => {
     postAction.mockResolvedValue({ facets_written: 1, input_records: 5 });
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: /Rebuild/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Write it again now" }));
     await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/profile/rebuild", {}));
-    await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith(
-        memoryProfileRebuiltToast(1, 5).message,
-        "success",
-      ),
-    );
-    expect(toast).toHaveBeenCalledWith("Operator profile rebuilt: 1 facet from 5 memories", "success");
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(memoryProfileRebuiltToast(1, 5).message, "success"));
   });
 
-  it("toasts an empty store as nothing to learn from yet", async () => {
+  it("says an empty store has nothing to learn from", async () => {
     postAction.mockResolvedValue({ facets_written: 0, input_records: 0 });
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: /Rebuild/ }));
-    await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Nothing to learn from yet — no accumulated memory", "info"),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Write it again now" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("There are no notes to learn from yet", "info"));
   });
 
-  it("draws the hygiene tiles from the audit and hides them for a brand-new brain", async () => {
+  it("shows the state of the notes from the audit, with conflicts marked on the closed fold", async () => {
     mockAPI({
       records: [RECORDS[0]],
       total: 1,
@@ -403,21 +422,27 @@ describe("MemoryV2 — the operator profile and hygiene", () => {
       logOps: [],
     });
     render(<MemoryV2 />);
-    await screen.findByText("Hygiene");
-
-    expect(screen.getByText("1 usable")).toBeTruthy();
-    expect(screen.getByText("Usable")).toBeTruthy();
-    expect(screen.getByText("Expired")).toBeTruthy();
-    expect(screen.getByText("Suspended")).toBeTruthy();
-    expect(screen.getByText("Conflict load")).toBeTruthy();
-    expect(screen.getByText("4")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /Upkeep\s*4 conflicts/ })).toBeTruthy();
+    // The notes and their state are two reads, and either may come first.
+    await waitFor(() =>
+      expect(screen.getByLabelText("State of the notes").textContent).toBe(
+        "In use1Out of date2Set aside3Conflicts between notes4Fact notes1",
+      ),
+    );
   });
 
-  it("keeps the hygiene tiles hidden while the brain has no usable memory", async () => {
+  it("says so when the state could not be read", async () => {
+    mockAPI({ records: [RECORDS[0]], total: 1, audit: null, logOps: [] });
+    render(<MemoryV2 />);
+    expect(await screen.findByText("The state of the notes could not be read.")).toBeTruthy();
+    expect(screen.queryByLabelText("State of the notes")).toBeNull();
+  });
+
+  it("keeps the upkeep hidden while there is nothing to keep", async () => {
     mockAPI({ records: [], total: 0, audit: { usable: 0, expired: 0 }, logOps: [] });
     render(<MemoryV2 />);
-    await screen.findByText("No memories yet");
-    expect(screen.queryByText("Hygiene")).toBeNull();
+    await screen.findByText("No notes yet");
+    expect(screen.queryByRole("button", { name: /Upkeep/ })).toBeNull();
   });
 });
 
@@ -428,16 +453,16 @@ describe("MemoryV2 — the row actions", () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: /Teach/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Teach memory" });
-    fireEvent.change(within(dialog).getByLabelText("Memory content"), {
+    fireEvent.click(screen.getByRole("button", { name: "Teach something" }));
+    const dialog = await screen.findByRole("dialog", { name: "Teach your agents something" });
+    fireEvent.change(within(dialog).getByLabelText("Note"), {
       target: { value: "  Owner is in Istanbul  " },
     });
-    fireEvent.change(within(dialog).getByLabelText("Memory subject"), {
+    fireEvent.change(within(dialog).getByLabelText("What it is about"), {
       target: { value: "Timezone" },
     });
     fireEvent.click(
-      within(within(dialog).getByRole("group", { name: "Memory type" })).getByRole("button", {
+      within(within(dialog).getByRole("group", { name: "Kind of note" })).getByRole("button", {
         name: /preference/i,
       }),
     );
@@ -451,7 +476,7 @@ describe("MemoryV2 — the row actions", () => {
       }),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(toast).toHaveBeenCalledWith("Learned: “Timezone”", "success");
+    expect(toast).toHaveBeenCalledWith("Learned “Timezone”", "success");
     await waitFor(() =>
       expect(
         getJSON.mock.calls.filter(([p, q]) => p === "/api/memory" && (q as { limit?: string })?.limit === "100")
@@ -460,16 +485,16 @@ describe("MemoryV2 — the row actions", () => {
     );
   });
 
-  it("toasts 'Memory added' when the teach dialog has no subject", async () => {
+  it("toasts 'Note added' when the teach dialog has no subject", async () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: /Teach/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Teach memory" });
-    fireEvent.change(within(dialog).getByLabelText("Memory content"), { target: { value: "bare fact" } });
+    fireEvent.click(screen.getByRole("button", { name: "Teach something" }));
+    const dialog = await screen.findByRole("dialog", { name: "Teach your agents something" });
+    fireEvent.change(within(dialog).getByLabelText("Note"), { target: { value: "bare fact" } });
     fireEvent.click(within(dialog).getByRole("button", { name: /Remember it/ }));
 
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Memory added", "success"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Note added", "success"));
   });
 
   it("keeps the teach dialog open and toasts when the add fails", async () => {
@@ -477,25 +502,25 @@ describe("MemoryV2 — the row actions", () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: /Teach/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Teach memory" });
-    fireEvent.change(within(dialog).getByLabelText("Memory content"), { target: { value: "x" } });
+    fireEvent.click(screen.getByRole("button", { name: "Teach something" }));
+    const dialog = await screen.findByRole("dialog", { name: "Teach your agents something" });
+    fireEvent.change(within(dialog).getByLabelText("Note"), { target: { value: "x" } });
     fireEvent.click(within(dialog).getByRole("button", { name: /Remember it/ }));
 
     await waitFor(() => expect(toast).toHaveBeenCalledWith("nope", "error"));
-    expect(screen.getByRole("dialog", { name: "Teach memory" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Teach your agents something" })).toBeTruthy();
   });
 
   it("revises a record by superseding it through the shared dialog", async () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: "Revise alpha" }));
-    const dialog = await screen.findByRole("dialog", { name: "Revise alpha" });
-    const content = within(dialog).getByLabelText("Revise memory content") as HTMLTextAreaElement;
+    fireEvent.click(screen.getByRole("button", { name: "Change alpha" }));
+    const dialog = await screen.findByRole("dialog", { name: "Change “alpha”" });
+    const content = within(dialog).getByLabelText("Note") as HTMLTextAreaElement;
     expect(content.value).toBe("first fact");
     fireEvent.change(content, { target: { value: "  Owner is in Istanbul, UTC+3  " } });
-    fireEvent.click(within(dialog).getByRole("button", { name: /Save revision/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/memory/supersede", {
@@ -507,7 +532,7 @@ describe("MemoryV2 — the row actions", () => {
       }),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(toast).toHaveBeenCalledWith("Memory revised", "success");
+    expect(toast).toHaveBeenCalledWith("Note changed", "success");
   });
 
   it("forgets one record after a danger confirm and toasts it", async () => {
@@ -515,17 +540,17 @@ describe("MemoryV2 — the row actions", () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: "Forget alpha" }));
+    pick("More for alpha", "Forget");
     await waitFor(() =>
       expect(confirm).toHaveBeenCalledWith({
-        title: "Forget this memory?",
-        message: "“alpha” will be permanently removed.",
+        title: "Forget this note?",
+        message: "Agents stop using “alpha” at once. It is deleted for good when old notes are cleared out.",
         confirmLabel: "Forget",
         danger: true,
       }),
     );
     await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/memory/forget", { id: "m1" }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Memory forgotten", "success"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Note forgotten", "success"));
   });
 
   it("does not forget when the confirm is cancelled", async () => {
@@ -533,7 +558,7 @@ describe("MemoryV2 — the row actions", () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: "Forget alpha" }));
+    pick("More for alpha", "Forget");
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     expect(postAction).not.toHaveBeenCalled();
     expect(toast).not.toHaveBeenCalled();
@@ -544,8 +569,8 @@ describe("MemoryV2 — the row actions", () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: "Forget alpha" }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("forget failed: nope", "error"));
+    pick("More for alpha", "Forget");
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Could not forget the note: nope", "error"));
   });
 
   it("promotes a private record to the shared brain after confirm", async () => {
@@ -553,30 +578,32 @@ describe("MemoryV2 — the row actions", () => {
     render(<MemoryV2 />);
     await screen.findByText("beta");
 
-    fireEvent.click(screen.getByRole("button", { name: "Share beta with every agent" }));
+    pick("More for beta", "Share with every agent");
     await waitFor(() =>
       expect(confirm).toHaveBeenCalledWith({
-        title: "Share this memory with every agent?",
+        title: "Share this note with every agent?",
         message:
-          "“beta” is currently private to “researcher”. Promoting moves it into the shared memory all agents recall.",
+          "“beta” is only used by Researcher now. Shared notes are used by all of them.",
         confirmLabel: "Share",
       }),
     );
     await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/memory/promote", { id: "m2" }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Memory shared with every agent", "success"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Note shared with every agent", "success"));
   });
 
   it("offers no promote control on a shared record", async () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
-    expect(screen.queryByRole("button", { name: "Share alpha with every agent" })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("button", { name: "More for alpha" }), { key: "Enter" });
+    expect(screen.getByRole("menuitem", { name: "Forget" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Share with every agent" })).toBeNull();
   });
 
   it("exports a snapshot of the whole store, not just the loaded page", async () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: /Export/ }));
+    pick("More actions", "Export all notes to a file");
     await waitFor(() => expect(getJSON).toHaveBeenCalledWith("/api/memory", { limit: "1000" }));
     await waitFor(() => expect(downloadText).toHaveBeenCalled());
     expect(downloadText).toHaveBeenCalledWith(
@@ -596,8 +623,8 @@ describe("MemoryV2 — the row actions", () => {
       if (path === "/api/memory_log") return Promise.resolve({ ops: [] });
       return Promise.resolve({ records: RECORDS, total: 3, count: 3 });
     });
-    fireEvent.click(screen.getByRole("button", { name: /Export/ }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("export failed: disk full", "error"));
+    pick("More actions", "Export all notes to a file");
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Could not export the notes: disk full", "error"));
   });
 
   it("imports memories from a json file and reports how many landed", async () => {
@@ -616,7 +643,7 @@ describe("MemoryV2 — the row actions", () => {
         subject: "imported",
       }),
     );
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Imported 1/1 memory", "success"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Imported 1 note", "success"));
   });
 
   it("skips a rejected item and still counts the rest", async () => {
@@ -630,7 +657,7 @@ describe("MemoryV2 — the row actions", () => {
     } as unknown as File;
     fireEvent.change(input, { target: { files: [file] } });
 
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Imported 1/2 memories", "success"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Imported 1 of 2 notes", "success"));
   });
 
   it("rejects a bad import file with a toast", async () => {
@@ -642,7 +669,7 @@ describe("MemoryV2 — the row actions", () => {
     fireEvent.change(input, { target: { files: [file] } });
 
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^Import failed: /), "error"),
+      expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^Could not import the file: /), "error"),
     );
   });
 
@@ -651,22 +678,22 @@ describe("MemoryV2 — the row actions", () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Select all loaded records" }));
     expect(screen.getByText("2 selected")).toBeTruthy();
-    const toolbar = screen.getByRole("toolbar", { name: "Bulk memory actions" });
-    expect(within(toolbar).getByText("2 selected")).toBeTruthy();
+    expect(screen.getByRole("toolbar", { name: "Bulk memory actions" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Forget selected/ }));
     await waitFor(() =>
       expect(confirm).toHaveBeenCalledWith({
-        title: "Forget 2 memory records?",
-        message: "Soft-delete — the records stay recoverable until the next prune.",
+        title: "Forget 2 notes?",
+        message: "Agents stop using them at once. They are deleted for good when old notes are cleared out.",
         confirmLabel: "Forget",
         danger: true,
       }),
     );
     await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/memory/bulk_forget", { ids: ["m2", "m1"] }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Forgot 2 records", "success"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Forgot 2 notes", "success"));
     await waitFor(() => expect(screen.queryByText("2 selected")).toBeNull());
   });
 
@@ -674,10 +701,13 @@ describe("MemoryV2 — the row actions", () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    expect((screen.getByRole("button", { name: "Forget selected" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("checkbox", { name: "Select memory alpha" }));
     expect(screen.getByText("1 selected")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /Clear selection/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByText("1 selected")).toBeNull();
   });
 
@@ -686,9 +716,10 @@ describe("MemoryV2 — the row actions", () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Select all loaded records" }));
     fireEvent.click(screen.getByRole("button", { name: /Forget selected/ }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("bulk forget failed: nope", "error"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Could not forget the notes: nope", "error"));
   });
 });
 
@@ -702,19 +733,19 @@ describe("MemoryV2 — the hygiene writes", () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: /Tidy/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Merge duplicates" }));
     await waitFor(() =>
       expect(confirm).toHaveBeenCalledWith({
-        title: "Tidy duplicate distilled notes?",
+        title: "Merge duplicate notes?",
         message:
-          "2 near-duplicate auto-distilled notes will be collapsed — the strongest note per subject is kept, the rest forgotten (reversible). Curated memories you wrote are never touched.",
-        confirmLabel: "Tidy",
+          "2 automatic notes say nearly the same as another one. The best note on each subject stays and the rest are forgotten. Notes you wrote are not touched.",
+        confirmLabel: "Merge",
       }),
     );
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/memory/tidy", { dry_run: "false" }),
     );
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Collapsed 2 duplicate note(s)", "success"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Merged 2 duplicate notes", "success"));
     expect(postAction).toHaveBeenCalledWith("/api/memory/tidy", { dry_run: "true" });
     expect(postAction).toHaveBeenCalledWith("/api/memory/tidy", { dry_run: "false" });
   });
@@ -724,8 +755,8 @@ describe("MemoryV2 — the hygiene writes", () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: /Tidy/ }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Nothing to tidy — no duplicate distilled notes", "success"));
+    fireEvent.click(screen.getByRole("button", { name: "Merge duplicates" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Nothing to merge: no automatic notes repeat each other", "success"));
     expect(confirm).not.toHaveBeenCalled();
     expect(postAction).toHaveBeenCalledTimes(1);
   });
@@ -738,7 +769,7 @@ describe("MemoryV2 — the hygiene writes", () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: /Tidy/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Merge duplicates" }));
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     expect(postAction).toHaveBeenCalledTimes(1);
   });
@@ -752,17 +783,17 @@ describe("MemoryV2 — the hygiene writes", () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: /Clean/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete weak notes" }));
     await waitFor(() =>
       expect(confirm).toHaveBeenCalledWith({
-        title: "Clean low-value memories?",
+        title: "Delete weak notes for good?",
         message:
-          "2 records look like logs, transient notes, or low-value automatic memories. They will be permanently deleted because log output is not memory.",
+          "2 automatic notes look like a log or a passing remark. This cannot be undone.",
         confirmLabel: "Delete",
       }),
     );
     await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/memory/clean", { dry_run: "false" }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Deleted 2 low-value record(s)", "success"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Deleted 2 weak notes", "success"));
     expect(postAction).toHaveBeenCalledWith("/api/memory/clean", { dry_run: "true" });
     expect(postAction).toHaveBeenCalledWith("/api/memory/clean", { dry_run: "false" });
   });
@@ -772,8 +803,8 @@ describe("MemoryV2 — the hygiene writes", () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: /Clean/ }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Nothing to clean — no low-value active memories found", "success"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete weak notes" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Nothing to delete: no weak notes found", "success"));
     expect(confirm).not.toHaveBeenCalled();
   });
 
@@ -786,13 +817,13 @@ describe("MemoryV2 — the hygiene writes", () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: /Prune/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete forgotten notes" }));
     await waitFor(() =>
       expect(confirm).toHaveBeenCalledWith({
-        title: "Prune old deleted memories?",
+        title: "Delete old forgotten notes for good?",
         message:
-          "1 forgotten/superseded record older than 30 days will be permanently removed. Active memories are never touched.",
-        confirmLabel: "Prune",
+          "1 note was forgotten or replaced more than 30 days ago. This cannot be undone. Notes in use are not touched.",
+        confirmLabel: "Delete for good",
         danger: true,
       }),
     );
@@ -802,7 +833,7 @@ describe("MemoryV2 — the hygiene writes", () => {
         dry_run: "false",
       }),
     );
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Pruned 1 record(s)", "success"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Deleted 1 old note for good", "success"));
     expect(postAction).toHaveBeenCalledWith("/api/memory/prune", { older_than_days: "30", dry_run: "true" });
     expect(postAction).toHaveBeenCalledWith("/api/memory/prune", { older_than_days: "30", dry_run: "false" });
   });
@@ -812,23 +843,23 @@ describe("MemoryV2 — the hygiene writes", () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: /Prune/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete forgotten notes" }));
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith(
-        "Nothing to prune — no soft-deleted records older than 30 days",
+        "Nothing to delete: no note was forgotten more than 30 days ago",
         "success",
       ),
     );
     expect(confirm).not.toHaveBeenCalled();
   });
 
-  it("reports a failed tidy as '<op> failed: <reason>'", async () => {
+  it("reports a failed tidy as 'Could not <do it>: <reason>'", async () => {
     postAction.mockRejectedValueOnce(new Error("nope"));
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: /Tidy/ }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("tidy failed: nope", "error"));
+    fireEvent.click(screen.getByRole("button", { name: "Merge duplicates" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Could not merge the duplicates: nope", "error"));
   });
 });
 
@@ -839,9 +870,8 @@ describe("MemoryV2 — the shared write dialogs", () => {
     render(<MemoryV2 />);
     await screen.findByText("alpha");
 
-    fireEvent.click(screen.getByRole("button", { name: /Teach/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Teach memory" });
-    expect(within(dialog).getByText(/content-addressed/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Teach something" }));
+    const dialog = await screen.findByRole("dialog", { name: "Teach your agents something" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(postJSON).not.toHaveBeenCalled();
@@ -856,10 +886,10 @@ describe("MemoryV2 — the shared write dialogs", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
 
     rerender(<TeachFactDialog open onOpenChange={() => {}} onAdded={onAdded} onError={onError} />);
-    const dialog = await screen.findByRole("dialog", { name: "Teach memory" });
+    const dialog = await screen.findByRole("dialog", { name: "Teach your agents something" });
     const submit = within(dialog).getByRole("button", { name: /Remember it/ }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
-    fireEvent.change(within(dialog).getByLabelText("Memory content"), { target: { value: "UTC+3" } });
+    fireEvent.change(within(dialog).getByLabelText("Note"), { target: { value: "UTC+3" } });
     expect(submit.disabled).toBe(false);
     fireEvent.click(submit);
     await waitFor(() =>
@@ -877,24 +907,21 @@ describe("MemoryV2 — the shared write dialogs", () => {
     rerender(
       <ReviseFactDialog record={RECORDS[0]} onOpenChange={() => {}} onRevised={() => {}} onError={() => {}} />,
     );
-    const dialog = await screen.findByRole("dialog", { name: "Revise alpha" });
-    expect((within(dialog).getByLabelText("Revise memory subject") as HTMLInputElement).value).toBe("alpha");
-    expect((within(dialog).getByLabelText("Revise memory content") as HTMLTextAreaElement).value).toBe("first fact");
+    const dialog = await screen.findByRole("dialog", { name: "Change “alpha”" });
+    expect((within(dialog).getByLabelText("What it is about") as HTMLInputElement).value).toBe("alpha");
+    expect((within(dialog).getByLabelText("Note") as HTMLTextAreaElement).value).toBe("first fact");
     expect(within(dialog).getByText("90%")).toBeTruthy();
-    // The audit promise is stated twice on purpose: the dialog's description
-    // and the form's footnote. Pinning both keeps either from drifting.
-    expect(
-      within(dialog).getAllByText(
-        "A revision writes a replacement record and keeps the previous version for audit.",
-      ),
-    ).toHaveLength(2);
+    expect(within(dialog).getByText("m1")).toBeTruthy();
+    expect(within(dialog).getByText("every agent")).toBeTruthy();
+    // the promise that nothing is overwritten
+    expect(within(dialog).getByText("Your text takes its place. The old one stays in the history.")).toBeTruthy();
 
-    const content = within(dialog).getByLabelText("Revise memory content");
+    const content = within(dialog).getByLabelText("Note");
     fireEvent.change(content, { target: { value: "   " } });
-    expect((within(dialog).getByRole("button", { name: /Save revision/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("names the revise dialog after 'memory' when the record has no subject", async () => {
+  it("names the dialog plainly when the note has no subject", async () => {
     render(
       <ReviseFactDialog
         record={{ id: "mem-1", content: "bare" }}
@@ -903,69 +930,73 @@ describe("MemoryV2 — the shared write dialogs", () => {
         onError={() => {}}
       />,
     );
-    const dialog = await screen.findByRole("dialog", { name: "Revise memory" });
-    expect((within(dialog).getByLabelText("Revise memory content") as HTMLTextAreaElement).value).toBe("bare");
+    const dialog = await screen.findByRole("dialog", { name: "Change this note" });
+    expect((within(dialog).getByLabelText("Note") as HTMLTextAreaElement).value).toBe("bare");
   });
 });
 
 // ───────────────────────────── the write history ─────────────────────────────
 
-describe("MemoryV2 — write history", () => {
-  it("lists the write log, counts it, and pages it with the cursor", async () => {
+describe("MemoryV2 — the history", () => {
+  it("says what was written and pages it with the cursor", async () => {
     mockAPI({
       records: RECORDS,
       total: 3,
       logOps: OPS,
       log_cursor: "50:1",
-      nextLogOps: [{ seq: 2, op: "forget", record_id: "m-9", agent: "operator", summary: "forgot one" }],
+      nextLogOps: [{ seq: 2, op: "supersede", id: "m-9", type: "", subject: "→ m1" }],
     });
     render(<MemoryV2 />);
-    await screen.findByText(/Write history/);
+    await screen.findByText("alpha");
 
-    expect(await screen.findByText("(1)")).toBeTruthy();
-    const rows = screen.getByRole("list", { name: "Write history entries" });
+    const rows = await screen.findByRole("list", { name: "Write history entries" });
     const first = within(rows).getAllByRole("listitem");
     expect(first).toHaveLength(1);
-    expect(first[0].textContent).toContain("write");
-    expect(first[0].textContent).toContain("m-1");
-    expect(first[0].textContent).toContain("operator");
-    expect(first[0].textContent).toContain("added a fact");
+    expect(first[0].textContent).toContain("Learned: release day");
+    expect(first[0].getAttribute("title")).toBe("m-1");
 
     fireEvent.click(screen.getByRole("button", { name: "Load 50 more" }));
     await waitFor(() => expect(getJSON).toHaveBeenCalledWith("/api/memory_log", { limit: "50", cursor: "50:1" }));
-    await waitFor(() => expect(within(rows).getAllByRole("listitem")).toHaveLength(2));
-    expect(screen.getByText("— end of write history —")).toBeTruthy();
+    // the note that took over is named, not its id
+    await waitFor(() => expect(within(rows).getAllByRole("listitem")[1].textContent).toContain("Replaced: alpha"));
+    expect(screen.queryByRole("button", { name: "Load 50 more" })).toBeNull();
   });
 
-  it("shows 'no entries yet' when the log is empty and drained", async () => {
-    mockAPI({ records: RECORDS, total: 3, logOps: [] });
+  it("says that nothing was written when the log is empty and drained", async () => {
     render(<MemoryV2 />);
-    await screen.findByText(/Write history/);
-    expect(screen.getByText("no entries yet")).toBeTruthy();
+    await screen.findByText("alpha");
+    expect(await screen.findByText("Nothing has been written yet.")).toBeTruthy();
   });
 
-  it("says so when the loaded log page is empty but older entries exist", async () => {
+  it("does not call the log empty while older entries exist", async () => {
     mockAPI({ records: RECORDS, total: 3, logOps: [], log_cursor: "50:1" });
     render(<MemoryV2 />);
-    await screen.findByText(/Write history/);
-    expect(await screen.findByText("nothing in the loaded pages — load more to search further back")).toBeTruthy();
+    expect(await screen.findByText("Nothing in the part loaded so far.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Load 50 more" })).toBeTruthy();
   });
 
-  it("reports a failed write-log load-more in the footer", async () => {
-    mockAPI({ records: RECORDS, total: 3, logOps: OPS, log_cursor: "50:1", nextLogError: "log down" });
+  it("does not call the log empty when it could not be read", async () => {
+    mockAPI({ records: RECORDS, total: 3, logError: "log locked" });
     render(<MemoryV2 />);
-    await screen.findByText("(1)");
-
-    fireEvent.click(screen.getByRole("button", { name: "Load 50 more" }));
-    expect(await screen.findByText(/couldn't load more: log down/)).toBeTruthy();
+    expect(await screen.findByText("The history could not be read: log locked")).toBeTruthy();
+    expect(screen.queryByText("Nothing has been written yet.")).toBeNull();
   });
 
-  it("hides the write history on a brand-new brain", async () => {
+  it("reports a failed load of the next part", async () => {
+    mockAPI({ records: RECORDS, total: 3, logOps: OPS, log_cursor: "50:1", nextLogError: "log down" });
+    render(<MemoryV2 />);
+    await screen.findByText("Learned: release day");
+
+    fireEvent.click(screen.getByRole("button", { name: "Load 50 more" }));
+    expect(await screen.findByText("Could not load more: log down")).toBeTruthy();
+    expect(screen.getByText("Learned: release day")).toBeTruthy();
+  });
+
+  it("is hidden while nobody has taught them anything", async () => {
     mockAPI({ records: [], total: 0, audit: null, logOps: OPS });
     render(<MemoryV2 />);
-    await screen.findByText("No memories yet");
-    expect(screen.queryByText(/Write history/)).toBeNull();
+    await screen.findByText("No notes yet");
+    expect(screen.queryByRole("button", { name: "History" })).toBeNull();
   });
 });
 

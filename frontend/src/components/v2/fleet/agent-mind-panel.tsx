@@ -1,53 +1,7 @@
-// V2-3e-7e — the Mind panel, moved up out of `agentdetail/MindTab.tsx`.
-//
-// WHY THIS TAB MOVES WHOLE
-//
-// The Mind tab is who the agent IS (soul, standing instructions, the durable
-// tasklist) and what it CARRIES (the memory, skills and files it owns). The old
-// file drew all four facets under one hand-rolled strip; here they are
-// `ViewTabPanel`s of one Radix root, so the trigger and the panel are paired the
-// way a `role="tablist"` painted by hand never paired them, and an inactive
-// facet is not in the DOM at all.
-//
-// THE DEBT THIS PAYS
-//
-// V2-3e-7a filed two debts against this surface: the nested controls in the old
-// Overview panel, and the native `<select>` at `MindTab.tsx:123`. The first was
-// paid in V2-3e-7d. The second is paid here — the execution-isolation control is
-// the shared V2 Radix `Select` — so `ds.v2.test.ts`'s count of native selects
-// falls 6 → 5 and the rule records the new number instead of the old one.
-//
-// WHAT CAME UP WITH IT, AND WHY NOTHING WAS LEFT BEHIND
-//
-// Four widgets had exactly one caller — this panel — so they follow the caller
-// up rather than moving to a shared home: `AgentTaskList` and `ToolPolicyBox`
-// from `agentdetail/tasks.tsx`, `LifecycleConfigEditor` and `ConfigOverrideBox`
-// from `agentdetail/shared.tsx`. `tasks.tsx` is DELETED with this slice, because
-// the summary and the tone rules already live in `lib/agentdetailtasks.ts` and
-// nothing else was in the file. The two `shared.tsx` widgets leave behind only
-// what `DiagTab` still draws.
-//
-// The legacy files spoke the legacy colour vocabulary; everything here speaks the
-// V2 tokens, and a task tone is the shared NAME from `lib/agentdetailtasks.ts`
-// (V2-3e-7d made it a name precisely so two layers could draw it).
+// Who the agent is (its soul, its rules, its tasks, how it ends) and what it carries (its
+// memory, skills and files), under one strip of its own. A closed facet is not in the DOM.
 import { useEffect, useState } from "react";
-import {
-  Activity as ActivityIcon,
-  Archive,
-  AlertTriangle,
-  ArrowUpRight,
-  Brain,
-  CheckCheck,
-  FileCode,
-  Heart,
-  Play,
-  Plus,
-  Repeat,
-  Skull,
-  Sparkles,
-  Trash2,
-  Wrench,
-} from "lucide-react";
+import { AlertTriangle, Archive, ArrowUpRight, CheckCheck, ChevronDown, Play, Trash2 } from "lucide-react";
 import { postJSON, type NativeWritePath, type WritePath } from "@/app/api";
 import { cn } from "@/app/utils";
 import { Badge, Button, type BadgeTone } from "@/components/ui/v2/button";
@@ -59,8 +13,9 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@/components/ui/v2/controls";
-import { Field } from "@/components/ui/v2/field";
-import { DetailRow } from "@/components/ui/v2/rows";
+import { Field, Form } from "@/components/ui/v2/field";
+import { Input } from "@/components/ui/v2/input";
+import { Section } from "@/components/ui/v2/page";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/v2/select";
 import { ViewTabPanel, ViewTabs, type TabItem } from "@/components/ui/v2/tabs";
 import { useUI } from "@/components/feedback";
@@ -69,16 +24,12 @@ import { agentRetryPolicyDetail } from "@/lib/agentdetaillifecycle";
 import { editableAgentProfile } from "@/lib/agentdetailshared";
 import { taskGroupSummary, taskStatusTone, type TaskTone } from "@/lib/agentdetailtasks";
 import { type AgentProfile } from "@/lib/agentshared";
+import { ActionsMenu, Facts, Verbatim } from "@/components/v2/fleet/parts";
+import { count, plain } from "@/components/v2/fleet/words";
 import { MindFiles } from "@/components/v2/fleet/agent-mind-files";
 import { MindMemory } from "@/components/v2/fleet/agent-mind-memory";
 import { MindSkills } from "@/components/v2/fleet/agent-mind-skills";
 
-/**
- * The V2 badge tone each task tone wears.
- *
- * The rule returns a NAME, so this map is the panel's own vocabulary — the same
- * division V2-3e-7d made when it moved the rule out of the legacy board.
- */
 const TASK_BADGE_TONE: Record<TaskTone, BadgeTone> = {
   accent: "accent",
   good: "good",
@@ -86,11 +37,7 @@ const TASK_BADGE_TONE: Record<TaskTone, BadgeTone> = {
   neutral: "neutral",
 };
 
-/**
- * Radix `Select` cannot carry an empty string as a value, so "tool defaults" — the
- * daemon's own answer, stored as `""` — travels under a sentinel and is mapped
- * back on the way out. The profile keeps the empty value it always had.
- */
+/** Radix `Select` has no empty value, so "the tool decides" (stored as "") goes by this name. */
 const EXEC_DEFAULTS = "__tool-defaults";
 
 /** The one shape the two pickers share: a label, a detail, a value. */
@@ -132,33 +79,36 @@ export function AgentMindPanel({
   const [sub, setSub] = useState("soul");
   const soulLines = (profile.soul || "").split("\n").length;
 
-  // The count rides the strip only when the read has answered: `undefined` is
-  // "not loaded yet", and a badge that says 0 before the read lands is a lie the
-  // operator would act on.
+  // No number before the read answered: a 0 then would be a guess.
   const counted = (value: unknown[] | null) =>
-    value ? <Badge tone="neutral">{value.length}</Badge> : undefined;
+    value ? <span className="text-xs tabular-nums text-ink-muted">{value.length}</span> : undefined;
 
   const items: TabItem[] = [
-    { id: "soul", label: "Soul", icon: Heart },
-    { id: "memory", label: "Memory", icon: Brain, badge: counted(memory) },
-    { id: "skills", label: "Skills", icon: Sparkles, badge: counted(skills) },
-    { id: "files", label: "Files", icon: FileCode },
+    { id: "soul", label: "Soul" },
+    { id: "memory", label: "Memory", badge: counted(memory) },
+    { id: "skills", label: "Skills", badge: counted(skills) },
+    { id: "files", label: "Files" },
   ];
 
   return (
     <ViewTabs value={sub} onValueChange={setSub} items={items} label="Mind facets">
-      <ViewTabPanel value="soul">
-        <div className="grid gap-row-gap">
-          <div>
-            <div className="mb-field-gap text-xs text-ink-muted">
-              soul — identity core
-            </div>
+      <ViewTabPanel value="soul" className="pt-gutter">
+        <div className="grid gap-section">
+          <Section
+            title="Who it is"
+            aside={
+              <Button variant="ghost" size="sm" onClick={() => onManage("roster")}>
+                Edit in Roster <ArrowUpRight className="size-3.5" aria-hidden />
+              </Button>
+            }
+          >
             {profile.soul ? (
               soulLines > 12 ? (
                 <Accordion type="single" collapsible>
                   <AccordionItem value="soul">
-                    <AccordionTrigger className="text-xs text-ink-muted">
-                      {soulLines} lines — show full soul
+                    <AccordionTrigger>
+                      Read all {soulLines} lines
+                      <ChevronDown className="size-4 shrink-0 text-ink-muted" aria-hidden />
                     </AccordionTrigger>
                     <AccordionContent>
                       <SoulText text={profile.soul} />
@@ -169,113 +119,68 @@ export function AgentMindPanel({
                 <SoulText text={profile.soul} />
               )
             ) : (
-              <div className="text-xs text-ink-muted">
-                no soul set — this agent inherits the default daemon identity
-              </div>
+              <p className="text-sm text-ink-muted">Nothing written. It behaves like the main agent.</p>
             )}
-          </div>
+          </Section>
 
           {(profile.instructions || []).length > 0 && (
-            <div>
-              <div className="mb-field-gap text-xs text-ink-muted">
-                standing instructions
-              </div>
-              <ul className="space-y-1 rounded-control bg-surface-sunken p-inline text-xs text-ink-secondary">
+            <Section title="Rules it always follows">
+              <ul className="grid list-disc gap-1 pl-block text-sm text-ink-secondary">
                 {(profile.instructions || []).map((ins, i) => (
                   <li key={`${i}-${ins}`}>{ins}</li>
                 ))}
               </ul>
-            </div>
+            </Section>
           )}
 
-          <MindTaskList
-            tasks={profile.tasklist || []}
-            busy={taskBusy}
-            onAction={onMutateTask}
-            onAdd={onAddTask}
-          />
+          <MindTaskList tasks={profile.tasklist || []} busy={taskBusy} onAction={onMutateTask} onAdd={onAddTask} />
 
           <LifecycleContract slug={slug} profile={profile} busy={busy} onChanged={onChanged} />
 
-          <div className="rounded-control border border-line-subtle bg-surface-sunken/50 p-inline">
-            <DetailRow
-              label="isolation"
-              value={
-                <Select
-                  value={profile.execution_profile || EXEC_DEFAULTS}
-                  onValueChange={(next) =>
-                    onSaveExecProfile(next === EXEC_DEFAULTS ? "" : next)
-                  }
-                  disabled={busy}
-                >
-                  <SelectTrigger aria-label="Execution isolation profile" className="h-7 w-44 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={EXEC_DEFAULTS}>tool defaults</SelectItem>
-                    <SelectItem value="local">local</SelectItem>
-                    <SelectItem value="warden">warden</SelectItem>
-                    <SelectItem value="container">container</SelectItem>
-                  </SelectContent>
-                </Select>
-              }
+          <Section title="How it works">
+            <Facts
+              rows={[
+                [
+                  "Where it runs",
+                  <Select
+                    key="where"
+                    value={profile.execution_profile || EXEC_DEFAULTS}
+                    onValueChange={(next) => onSaveExecProfile(next === EXEC_DEFAULTS ? "" : next)}
+                    disabled={busy}
+                  >
+                    <SelectTrigger aria-label="Execution isolation profile" className="w-56">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={EXEC_DEFAULTS}>Each tool decides</SelectItem>
+                      <SelectItem value="local">On this computer</SelectItem>
+                      <SelectItem value="warden">Warden sandbox</SelectItem>
+                      <SelectItem value="container">Container</SelectItem>
+                    </SelectContent>
+                  </Select>,
+                ],
+                ["Memory", <code key="m" className="font-mono text-xs">{agentScope(slug, profile.memory_scope)}</code>],
+                ["Work folder", profile.workdir ? <code className="font-mono text-xs">{profile.workdir}</code> : "The shared workspace"],
+                ["When a run fails", plain(agentRetryPolicyDetail(profile))],
+                ["Doctor", profile.health_policy?.doctor_agent || "None"],
+                [
+                  "Repairs itself",
+                  profile.self_repair?.enabled
+                    ? `Yes${profile.self_repair?.max_attempts ? `, up to ${count(profile.self_repair.max_attempts, "time")}` : ""}`
+                    : "No",
+                ],
+                ["May use", (profile.tool_allow || []).length > 0 ? (profile.tool_allow || []).join(", ") : "Every tool that is not forbidden"],
+                ["May not use", (profile.tool_deny || []).join(", ")],
+              ]}
             />
-            <DetailRow
-              label="memory scope"
-              value={<span className="font-mono">{agentScope(slug, profile.memory_scope)}</span>}
-            />
-            <DetailRow
-              label="workdir"
-              value={profile.workdir ? <span className="font-mono">{profile.workdir}</span> : "—"}
-            />
-            <DetailRow label="retry" value={agentRetryPolicyDetail(profile)} />
-            <DetailRow
-              label="doctor"
-              value={
-                profile.health_policy?.doctor_agent ? (
-                  <span className="font-mono">{profile.health_policy.doctor_agent}</span>
-                ) : (
-                  "—"
-                )
-              }
-            />
-            <DetailRow
-              label="self-repair"
-              value={
-                profile.self_repair?.enabled
-                  ? `enabled${profile.self_repair?.max_attempts ? ` · ${profile.self_repair.max_attempts} attempts` : ""}`
-                  : "off"
-              }
-            />
-          </div>
-
-          {((profile.tool_allow || []).length > 0 || (profile.tool_deny || []).length > 0) && (
-            <div className="grid gap-row-gap sm:grid-cols-2">
-              <MindPolicy
-                title="tool allowlist"
-                items={profile.tool_allow || []}
-                empty="all advertised tools"
-              />
-              <MindPolicy
-                title="tool denylist"
-                items={profile.tool_deny || []}
-                empty="none blocked"
-              />
-            </div>
-          )}
+          </Section>
 
           {((profile.config_overrides && Object.keys(profile.config_overrides).length > 0) ||
             overrides.runtime.length > 0) && <MindOverrides summary={overrides} />}
-
-          <div>
-            <Button variant="ghost" size="sm" onClick={() => onManage("roster")}>
-              Edit in Roster <ArrowUpRight className="size-3.5" aria-hidden />
-            </Button>
-          </div>
         </div>
       </ViewTabPanel>
 
-      <ViewTabPanel value="memory">
+      <ViewTabPanel value="memory" className="pt-gutter">
         <MindMemory
           records={memory}
           scope={agentScope(slug, profile.memory_scope)}
@@ -285,34 +190,22 @@ export function AgentMindPanel({
         />
       </ViewTabPanel>
 
-      <ViewTabPanel value="skills">
+      <ViewTabPanel value="skills" className="pt-gutter">
         <MindSkills skills={skills} busy={busy} onAction={onAction} onManage={onManage} />
       </ViewTabPanel>
 
-      <ViewTabPanel value="files">
+      <ViewTabPanel value="files" className="pt-gutter">
         <MindFiles workdir={profile.workdir} skills={skills} />
       </ViewTabPanel>
     </ViewTabs>
   );
 }
 
-/** The soul text itself — one block, scrollable, monospaced, never a paragraph. */
 function SoulText({ text }: { text: string }) {
-  return (
-    <pre className="max-h-[28rem] overflow-auto whitespace-pre-wrap rounded-control bg-surface-sunken p-inline font-mono text-xs text-ink-secondary">
-      {text}
-    </pre>
-  );
+  return <Verbatim className="max-h-[28rem]">{text}</Verbatim>;
 }
 
-/**
- * One picker for every "choose one of these" in the tab.
- *
- * The legacy tab used a hand-rolled option grid; this is the Radix
- * `ToggleGroup`, so the roving focus and the `aria-pressed` state are the
- * library's, and both callers (a new task's scope, the lifecycle mode) get the
- * same keyboard behaviour.
- */
+/** Pick one of a few. */
 function MindChoice<T extends string>({
   label,
   value,
@@ -340,13 +233,13 @@ function MindChoice<T extends string>({
           key={option.value}
           value={option.value}
           className={cn(
-            "min-w-0 rounded-control border border-line-default bg-surface-raised px-inline py-field-gap text-left text-xs text-ink-secondary transition-colors",
+            "h-auto min-w-0 flex-col items-start gap-0 rounded-control border border-line-default bg-surface-raised px-inline py-field-gap text-left text-sm text-ink-secondary transition-colors",
             "hover:border-accent hover:text-ink-primary",
             "data-[state=on]:border-accent data-[state=on]:text-ink-primary",
             "focus-visible:ring-2 focus-visible:ring-focus-ring",
           )}
         >
-          <span className="block font-semibold">{option.label}</span>
+          <span className="block font-medium">{option.label}</span>
           <span className="block text-xs text-ink-muted">{option.detail}</span>
         </ToggleGroupItem>
       ))}
@@ -354,13 +247,8 @@ function MindChoice<T extends string>({
   );
 }
 
-/**
- * The durable tasklist, and the composer that adds to it.
- *
- * Two groups by scope, because the daemon retires them differently: an
- * every-cycle task comes back, a total task finishes once. The row carries the
- * five transitions the operator can take, and each one is a real button.
- */
+/** Its own to-do list. Two groups, because the daemon ends them differently: one comes back
+ *  with every round, the other is done once. */
 function MindTaskList({
   tasks,
   busy,
@@ -375,13 +263,13 @@ function MindTaskList({
   const cycle = tasks.filter((t) => (t.scope || "total") === "cycle" && t.status !== "retired");
   const total = tasks.filter((t) => (t.scope || "total") === "total" && t.status !== "retired");
   return (
-    <div className="grid gap-field-gap">
+    <Section title="Its tasks">
       {onAdd && <TaskComposer busy={busy} onAdd={onAdd} />}
-      <div className="grid gap-row-gap sm:grid-cols-2">
-        <TaskGroup title="every-cycle tasks" tasks={cycle} busy={busy} onAction={onAction} />
-        <TaskGroup title="total tasklist" tasks={total} busy={busy} onAction={onAction} />
+      <div className="grid gap-section lg:grid-cols-2">
+        <TaskGroup title="Every round" tasks={cycle} busy={busy} onAction={onAction} />
+        <TaskGroup title="Once" tasks={total} busy={busy} onAction={onAction} />
       </div>
-    </div>
+    </Section>
   );
 }
 
@@ -396,48 +284,29 @@ function TaskComposer({
   const [scope, setScope] = useState<"cycle" | "total">("cycle");
   const adding = busy === `add:${scope}`;
   return (
-    <div className="rounded-control border border-line-subtle bg-surface-sunken/50 p-inline">
-      <div className="mb-field-gap text-xs text-ink-muted">
-        add durable task
-      </div>
-      <div className="flex flex-wrap items-center gap-field-gap">
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          aria-label="New agent task"
-          placeholder="Task title..."
-          className="min-w-[14rem] flex-1 rounded-control border border-line-default bg-surface-raised px-inline py-1 text-xs text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
-        />
-        <div className="min-w-[14rem]">
-          <MindChoice
-            label="New task scope"
-            value={scope}
-            onChange={setScope}
-            options={[
-              { value: "cycle", label: "Every cycle", detail: "repeat task" },
-              { value: "total", label: "Total", detail: "finish once" },
-            ]}
-          />
-        </div>
-        <Button
-          type="button"
-          size="sm"
-          disabled={adding || !title.trim()}
-          onClick={() => {
-            const submitted = title.trim();
-            onAdd(submitted, scope);
-            setTitle("");
-          }}
-        >
-          {adding ? (
-            <Wrench className="size-3.5 animate-spin" aria-hidden />
-          ) : (
-            <Plus className="size-3.5" aria-hidden />
-          )}{" "}
-          Add task
-        </Button>
-      </div>
-    </div>
+    <Form
+      className="flex flex-wrap items-center gap-field-gap"
+      onSubmit={() => {
+        if (!title.trim()) return;
+        onAdd(title.trim(), scope);
+        setTitle("");
+      }}
+    >
+      <Input
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        aria-label="New agent task"
+        placeholder="Give it a task"
+        className="min-w-0 flex-1 basis-56"
+      />
+      <ToggleGroup type="single" aria-label="New task scope" value={scope} onValueChange={(v) => v && setScope(v as typeof scope)}>
+        <ToggleGroupItem value="cycle">Every round</ToggleGroupItem>
+        <ToggleGroupItem value="total">Once</ToggleGroupItem>
+      </ToggleGroup>
+      <Button type="submit" disabled={adding || !title.trim()}>
+        Add task
+      </Button>
+    </Form>
   );
 }
 
@@ -454,119 +323,51 @@ function TaskGroup({
 }) {
   const summary = taskGroupSummary(tasks);
   return (
-    <div>
-      <div className="mb-field-gap flex items-center gap-field-gap">
-        <span className="text-xs text-ink-muted">{title}</span>
-        {summary && (
-          <span className="ml-auto truncate text-xs text-ink-muted" title={summary}>
-            {summary}
-          </span>
-        )}
-      </div>
+    <div className="min-w-0">
+      <h3 className="flex items-baseline justify-between gap-inline text-sm font-medium text-ink-primary">
+        {title}
+        {summary && <span className="text-xs font-normal text-ink-muted">{plain(summary)}</span>}
+      </h3>
       {tasks.length === 0 ? (
-        <div className="rounded-control bg-surface-sunken p-inline text-xs text-ink-muted">
-          empty
-        </div>
+        <p className="mt-field-gap text-sm text-ink-muted">None.</p>
       ) : (
-        <ul className="space-y-1 rounded-control bg-surface-sunken p-inline text-xs text-ink-secondary">
-          {tasks.map((t, i) => (
-            <li key={t.id || `${t.title}-${i}`} className={cn("flex gap-row-gap", t.description && "items-start")}>
-              <span className="shrink-0">
-                <Badge tone={TASK_BADGE_TONE[taskStatusTone(t.status)]}>
-                  {t.status || "todo"}
-                </Badge>
-              </span>
-              <span className="min-w-0">
-                <span>{t.title}</span>
-                {t.description && (
-                  <span className="mt-0.5 block text-xs text-ink-muted">{t.description}</span>
-                )}
-              </span>
-              {onAction && t.id && (
-                <span className="ml-auto flex shrink-0 items-center gap-field-gap">
-                  <TaskAction
-                    title="Mark doing"
-                    busy={busy === `update:${t.id}:doing`}
-                    onClick={() => onAction(t.id || "", "update", "doing")}
-                  >
-                    <Play className="size-3" aria-hidden />
-                  </TaskAction>
-                  <TaskAction
-                    title="Mark done"
-                    busy={busy === `update:${t.id}:done`}
-                    onClick={() => onAction(t.id || "", "update", "done")}
-                  >
-                    <CheckCheck className="size-3" aria-hidden />
-                  </TaskAction>
-                  <TaskAction
-                    title="Mark blocked"
-                    busy={busy === `update:${t.id}:blocked`}
-                    onClick={() => onAction(t.id || "", "update", "blocked")}
-                  >
-                    <AlertTriangle className="size-3" aria-hidden />
-                  </TaskAction>
-                  <TaskAction
-                    title="Retire task"
-                    busy={busy === `update:${t.id}:retired`}
-                    onClick={() => onAction(t.id || "", "update", "retired")}
-                  >
-                    <Archive className="size-3" aria-hidden />
-                  </TaskAction>
-                  <TaskAction
-                    title="Remove task"
-                    busy={busy === `remove:${t.id}:`}
-                    danger
-                    onClick={() => onAction(t.id || "", "remove")}
-                  >
-                    <Trash2 className="size-3" aria-hidden />
-                  </TaskAction>
+        <ul className="divide-y divide-line-subtle">
+          {tasks.map((t, i) => {
+            const id = t.id || "";
+            const set = (status: string) => () => onAction?.(id, "update", status);
+            return (
+              <li key={t.id || `${t.title}-${i}`} className="flex items-start gap-inline py-field-gap text-sm">
+                <span className="min-w-0 flex-1 pt-1.5">
+                  <span className={cn("break-words text-ink-primary", t.status === "done" && "text-ink-muted line-through")}>{t.title}</span>
+                  {t.description && <span className="block break-words text-ink-muted">{t.description}</span>}
                 </span>
-              )}
-            </li>
-          ))}
+                {t.status && t.status !== "todo" && (
+                  <Badge tone={TASK_BADGE_TONE[taskStatusTone(t.status)]} className="mt-1.5">
+                    {plain(t.status)}
+                  </Badge>
+                )}
+                {onAction && t.id && (
+                  <ActionsMenu
+                    of={`task ${t.title}`}
+                    actions={[
+                      { label: "Mark as doing", icon: Play, onSelect: set("doing"), disabled: busy === `update:${id}:doing` },
+                      { label: "Mark as done", icon: CheckCheck, onSelect: set("done"), disabled: busy === `update:${id}:done` },
+                      { label: "Mark as blocked", icon: AlertTriangle, onSelect: set("blocked"), disabled: busy === `update:${id}:blocked` },
+                      { label: "Put away", icon: Archive, onSelect: set("retired"), disabled: busy === `update:${id}:retired` },
+                      { label: "Remove", icon: Trash2, danger: true, onSelect: () => onAction(id, "remove"), disabled: busy === `remove:${id}:` },
+                    ]}
+                  />
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
   );
 }
 
-function TaskAction({
-  title,
-  busy,
-  danger,
-  onClick,
-  children,
-}: {
-  title: string;
-  busy?: boolean;
-  danger?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      title={title}
-      onClick={onClick}
-      disabled={busy}
-      className={cn(
-        "rounded-control border border-line-default bg-surface-raised p-1 text-ink-muted transition-colors hover:border-accent hover:text-accent disabled:opacity-50",
-        danger && "hover:border-status-bad hover:text-status-bad",
-      )}
-    >
-      {busy ? <Wrench className="size-3 animate-spin" aria-hidden /> : children}
-    </button>
-  );
-}
-
-/**
- * The lifecycle contract — how this agent ends.
- *
- * A profile EDIT, not an intervention: it writes the lifecycle fields through
- * the same `/api/agents/edit` the header card writes the model through, and it
- * has neither a confirmation nor an impact refetch, which is what keeps it out
- * of the destructive class the Overview panel's intervention form belongs to.
- */
+/** How this agent ends. It edits the profile; retiring and removing are on the Overview tab. */
 function LifecycleContract({
   slug,
   profile,
@@ -631,119 +432,67 @@ function LifecycleContract({
   }
 
   return (
-    <div className="rounded-control border border-line-subtle bg-surface-sunken/50 p-inline">
-      <div className="mb-field-gap flex items-center gap-field-gap text-xs font-semibold text-ink-muted">
-        <Skull className="size-3" aria-hidden /> lifecycle contract
+    <Section title="How long it lives">
+      <div className="flex flex-wrap items-end gap-block">
+        <MindChoice
+          label="Agent lifecycle mode"
+          value={mode}
+          onChange={(next) => {
+            setMode(next);
+            if (next === "retire_on_complete") setMaxCycles("");
+          }}
+          options={[
+            { value: "persistent", label: "Persistent", detail: "Stays after its work" },
+            { value: "cycle", label: "Cycle", detail: "Works in rounds" },
+            { value: "retire_on_complete", label: "One-shot", detail: "Retires when it is done" },
+          ]}
+        />
+        {mode !== "retire_on_complete" && (
+          <Field id="mind-max-cycles" label="Highest number of rounds" className="w-48">
+            <Input
+              value={maxCycles}
+              onChange={(e) => setMaxCycles(e.target.value)}
+              aria-label="Agent max cycles"
+              inputMode="numeric"
+              placeholder="No limit"
+            />
+          </Field>
+        )}
+        {(dirty || !validMax) && (
+          <Button disabled={busy || saving || !dirty || !validMax} onClick={saveLifecycle}>
+            Save lifecycle
+          </Button>
+        )}
       </div>
-      <div className="flex flex-wrap items-end gap-row-gap">
-        <div className="min-w-[18rem] flex-1">
-          <MindChoice
-            label="Agent lifecycle mode"
-            value={mode}
-            onChange={(next) => {
-              setMode(next);
-              if (next === "retire_on_complete") setMaxCycles("");
-            }}
-            options={[
-              { value: "persistent", label: "Persistent", detail: "stays alive" },
-              { value: "cycle", label: "Cycle", detail: "repeat wakes" },
-              { value: "retire_on_complete", label: "One-shot", detail: "retire on done" },
-            ]}
-          />
-        </div>
-        <Field id="mind-max-cycles" label="Max cycles" className="w-32">
-          <input
-            id="mind-max-cycles"
-            value={maxCycles}
-            onChange={(e) => setMaxCycles(e.target.value)}
-            aria-label="Agent max cycles"
-            inputMode="numeric"
-            disabled={mode === "retire_on_complete"}
-            placeholder="0 = unlimited"
-            className="w-28 rounded-control border border-line-default bg-surface-raised px-inline py-1 text-xs text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
-          />
-        </Field>
-        <Button
-          type="button"
-          size="sm"
-          disabled={busy || saving || !dirty || !validMax}
-          onClick={saveLifecycle}
-        >
-          {saving ? (
-            <Wrench className="size-3.5 animate-spin" aria-hidden />
-          ) : (
-            <Skull className="size-3.5" aria-hidden />
-          )}{" "}
-          Save lifecycle
-        </Button>
-        {!validMax && <span className="text-xs text-status-bad">invalid max cycles</span>}
-        {dirty && validMax && <span className="text-xs text-status-warn">unsaved</span>}
-      </div>
-    </div>
+      {!validMax && <p className="text-sm text-status-bad">The number of rounds must be 0 or more.</p>}
+    </Section>
   );
 }
 
-/** One tool policy list — the allow/deny pair the daemon reads as CSV. */
-function MindPolicy({ title, items, empty }: { title: string; items: string[]; empty: string }) {
-  return (
-    <div>
-      <div className="mb-field-gap text-xs text-ink-muted">{title}</div>
-      {items.length === 0 ? (
-        <div className="rounded-control bg-surface-sunken p-inline text-xs text-ink-muted">{empty}</div>
-      ) : (
-        <div className="rounded-control bg-surface-sunken p-inline text-xs text-ink-secondary">
-          {items.join(", ")}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * The config overrides the daemon is actually applying.
- *
- * Two groups, because they answer different questions: the RUNTIME rows carry a
- * verdict (`valid` plus the effect it has, or the issue it raises), while the
- * generic overlay is just what the file said.
- */
+/** The settings this agent has of its own. A runtime one says what it does, or what is wrong. */
 function MindOverrides({ summary }: { summary: AgentConfigOverrideSummary }) {
   return (
-    <div className="rounded-control border border-line-subtle bg-surface-sunken/50 p-inline">
-      <div className="mb-field-gap text-xs text-ink-muted">
-        agent config overrides
-      </div>
-      {summary.runtime.length > 0 && (
-        <div className="grid gap-field-gap">
-          <div className="text-xs text-ink-muted">runtime behavior</div>
-          <ul className="space-y-1 text-xs">
-            {summary.runtime.map((row) => (
-              <li key={row.key} className="rounded-control border border-line-subtle bg-surface-raised/40 p-inline">
-                <div className="flex flex-wrap items-center gap-field-gap">
-                  <span className="font-mono text-ink-secondary">
-                    {row.key}={row.value}
-                  </span>
-                  <Badge tone={row.valid ? "accent" : "bad"}>{row.valid ? row.label : "invalid"}</Badge>
-                </div>
-                <div className={cn("mt-1 text-ink-muted", !row.valid && "text-status-bad")}>
-                  {row.valid ? row.effect : row.issue}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {summary.generic.length > 0 && (
-        <div className={cn("grid gap-field-gap", summary.runtime.length > 0 && "mt-2")}>
-          <div className="text-xs text-ink-muted">generic overlay</div>
-          <ul className="space-y-1 font-mono text-xs text-ink-secondary">
-            {summary.generic.map(({ key, value }) => (
-              <li key={key} className="break-all">
-                {key}={value}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
+    <Section title="Settings of its own">
+      <ul className="divide-y divide-line-subtle">
+        {summary.runtime.map((row) => (
+          <li key={row.key} className="py-field-gap text-sm">
+            <p className="flex flex-wrap items-center gap-field-gap">
+              <code className="break-all font-mono text-xs text-ink-primary">
+                {row.key}={row.value}
+              </code>
+              {!row.valid && <Badge tone="bad">Not valid</Badge>}
+            </p>
+            <p className={row.valid ? "text-ink-muted" : "text-status-bad"}>{plain(row.valid ? row.effect : row.issue)}</p>
+          </li>
+        ))}
+        {summary.generic.map(({ key, value }) => (
+          <li key={key} className="py-field-gap">
+            <code className="break-all font-mono text-xs text-ink-primary">
+              {key}={value}
+            </code>
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }

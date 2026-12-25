@@ -1,32 +1,6 @@
-// The Skills author dialog — ONE implementation, both shells.
-//
-// WHY THIS EXISTS
-//
-// The legacy page drew its author form inside a hand-rolled `role="dialog"`
-// (`SkillModal`), and it was the last hand-rolled dialog on the Skills surface —
-// the one entry `src/ds.v2.test.ts` still carried for this file. A dialog written
-// by hand is a dialog that owns its own focus trap, its own Escape handling, its
-// own scroll lock and its own focus restore, and none of that is shared with the
-// other 24 sites that did the same.
-//
-// So the form is a Radix Dialog on the V2 skin, written once, and BOTH shells
-// open it: the V2 row (`components/v2/fleet/skills.tsx`) and the legacy page
-// (`features/skills/components/page.tsx`), which the console still serves while
-// the V2 flag is off.
-//
-// THE FOLDS ARE GONE, ON PURPOSE
-//
-// The legacy form grouped its six fields into four folds — Identity, Procedure,
-// Matching and ownership, Lifecycle — inside a dialog that was already the fold.
-// A fold inside a dialog is a second disclosure the operator has to open before
-// they can type, and a labelled region that shares a name with the control
-// inside it is an accessible name that answers to two elements. Six fields do
-// not need a hierarchy, so they are drawn flat.
-//
-// Every sentence, threshold and payload this dialog draws with comes from
-// `lib/skills.ts`; this file is presentation only.
+// Write a skill, or write a new version of one. It lands as a draft, or goes straight to
+// testing when it is well formed; it is never used before it was approved.
 import * as React from "react";
-import { Pencil, Plus, RefreshCw, Sparkles } from "lucide-react";
 import { postJSON } from "@/app/api";
 import {
   Dialog,
@@ -37,11 +11,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/v2/dialog";
-import { Badge, Button } from "@/components/ui/v2/button";
+import { Button } from "@/components/ui/v2/button";
 import { Field } from "@/components/ui/v2/field";
+import { Input } from "@/components/ui/v2/input";
 import {
   skillDraftFrom,
-  skillDraftMatched,
   skillEmptyDraft,
   skillImportPayload,
   skillImportValid,
@@ -49,23 +23,10 @@ import {
   type SkillDraft,
 } from "@/lib/skills";
 
-const INPUT_CLASS =
-  "h-control w-full rounded-control border border-line-control bg-surface-inset px-inline text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-50";
-
 const TEXTAREA_CLASS =
-  "min-h-[8rem] w-full resize-y rounded-control border border-line-control bg-surface-inset p-inline text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-50";
+  "min-h-[8rem] w-full resize-y rounded-control border border-line-control bg-surface-raised p-inline text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring";
 
-/**
- * The author/revise form.
- *
- * It posts to `skill_import`, which lands the skill as a DRAFT (auto-staged to
- * shadow when it is well formed) — never auto-active, so a hand-authored skill
- * goes through the same promote lifecycle as a learned one.
- *
- * `initial` is what "Revise" opens: re-authoring the same name with a changed
- * body creates a NEW version with the lineage tracked, and an unchanged body
- * dedupes, so revising is always safe.
- */
+/** The same name with changed steps makes a new version; the same steps change nothing. */
 export function SkillAuthorDialog({
   open,
   onOpenChange,
@@ -86,15 +47,12 @@ export function SkillAuthorDialog({
   );
   const [submitting, setSubmitting] = React.useState(false);
 
-  // A dialog that keeps the previous skill's text after the operator closed it
-  // and opened "Author skill" again is a dialog that silently revises the wrong
-  // thing. The draft is rebuilt from what the dialog was opened WITH.
+  // Never keep the text of the skill that was open before.
   React.useEffect(() => {
     if (open) setDraft(initial ? skillDraftFrom(initial) : skillEmptyDraft());
   }, [open, initial]);
 
   const valid = skillImportValid(draft);
-  const matched = skillDraftMatched(draft);
 
   function set(field: keyof SkillDraft, value: string) {
     setDraft((d) => ({ ...d, [field]: value }));
@@ -117,54 +75,43 @@ export function SkillAuthorDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg">
         <DialogHeader>
-          {editing ? (
-            <Pencil className="mt-0.5 size-4 shrink-0 text-ink-muted" />
-          ) : (
-            <Sparkles className="mt-0.5 size-4 shrink-0 text-ink-muted" />
-          )}
           <div className="min-w-0 flex-1">
-            <DialogTitle>{editing ? `Revise ${initial?.name || "skill"}` : "Author skill"}</DialogTitle>
+            <DialogTitle>{editing ? `Revise ${initial?.name || "skill"}` : "New skill"}</DialogTitle>
             <DialogDescription>
               {editing
-                ? "A changed procedure becomes a new version and leaves the current skill untouched until it is promoted."
-                : "A new skill enters the library as draft or shadow, and goes active only after promotion."}
+                ? "This becomes a new version. The one in use stays until you approve it."
+                : "It is tested first. Agents use it once you approve it."}
             </DialogDescription>
           </div>
-          <Badge tone={valid ? "good" : "warn"}>{valid ? "ready" : "needs name/body"}</Badge>
-          <Badge tone={matched ? "accent" : "neutral"}>{matched ? "matched" : "manual"}</Badge>
-          {draft.agent.trim() && <Badge tone="accent">agent {draft.agent.trim()}</Badge>}
         </DialogHeader>
 
         <DialogBody className="space-y-block">
           <div className="grid gap-field-gap sm:grid-cols-2">
-            <Field id="skill-name" label="Skill name" required description="What the agent calls it.">
-              <input
+            <Field id="skill-name" label="Skill name" required description="What the agents call it.">
+              <Input
                 value={draft.name}
                 onChange={(e) => set("name", e.target.value)}
-                placeholder="e.g. deploy-release"
-                className={INPUT_CLASS}
+                placeholder="deploy-release"
               />
             </Field>
-            <Field id="skill-description" label="Description" description="One line, used for recall.">
-              <input
+            <Field id="skill-description" label="Description" description="One line, so an agent can find it.">
+              <Input
                 value={draft.description}
                 onChange={(e) => set("description", e.target.value)}
-                placeholder="one line, used for recall"
-                className={INPUT_CLASS}
+                placeholder="Ship a tagged build"
               />
             </Field>
           </div>
 
           <Field
             id="skill-body"
-            label="Body (the procedure)"
+            label="Steps"
             required
-            description="Concrete, reusable steps the agent should follow when this skill applies."
+            description="What the agent does, step by step."
           >
             <textarea
               value={draft.body}
               onChange={(e) => set("body", e.target.value)}
-              placeholder="Concrete, reusable steps the agent should follow when this skill applies..."
               className={TEXTAREA_CLASS}
             />
           </Field>
@@ -172,35 +119,32 @@ export function SkillAuthorDialog({
           <div className="grid gap-field-gap sm:grid-cols-2">
             <Field
               id="skill-triggers"
-              label="Triggers"
-              description="Comma-separated phrases that surface it in recall."
+              label="Used for"
+              description="Words that call for it, with commas between."
             >
-              <input
+              <Input
                 value={draft.triggers}
                 onChange={(e) => set("triggers", e.target.value)}
                 placeholder="deploy, ship, release"
-                className={INPUT_CLASS}
               />
             </Field>
-            <Field id="skill-tools" label="Tools required" description="Comma-separated tool names.">
-              <input
+            <Field id="skill-tools" label="Tools it needs" description="Tool names, with commas between.">
+              <Input
                 value={draft.tools}
                 onChange={(e) => set("tools", e.target.value)}
                 placeholder="shell, file"
-                className={INPUT_CLASS}
               />
             </Field>
             <Field
               id="skill-agent"
               className="sm:col-span-2"
-              label="Private to agent"
-              description="A roster slug. Empty means every agent retrieves it."
+              label="Only for one agent"
+              description="The short name of an agent. Leave it empty for every agent."
             >
-              <input
+              <Input
                 value={draft.agent}
                 onChange={(e) => set("agent", e.target.value)}
-                placeholder="roster slug — empty = shared with every agent"
-                className={INPUT_CLASS}
+                placeholder="release-bot"
               />
             </Field>
           </div>
@@ -208,22 +152,13 @@ export function SkillAuthorDialog({
 
         <DialogFooter>
           <span className="mr-auto text-xs text-ink-muted">
-            {valid ? (editing ? "Saves as a new version." : "Lands as draft or shadow.") : "A name and a body are required."}
+            {!valid && "It needs a name and its steps."}
           </span>
           <Button
             variant="primary"
-            size="sm"
             disabled={!valid || submitting}
             onClick={() => void create()}
-            title={editing ? "Save as new version" : "Create skill"}
           >
-            {submitting ? (
-              <RefreshCw className="size-3.5 animate-spin" />
-            ) : editing ? (
-              <Pencil className="size-3.5" />
-            ) : (
-              <Plus className="size-3.5" />
-            )}
             {editing ? "Save as new version" : "Create skill"}
           </Button>
         </DialogFooter>

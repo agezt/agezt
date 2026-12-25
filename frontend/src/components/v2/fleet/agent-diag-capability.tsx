@@ -1,52 +1,17 @@
-// V2-3e-7g — the Diagnostics tab's capability control, moved up out of
-// `agentdetail/CapabilityPanel.tsx`.
-//
-// WHY THIS FILE EXISTS
-//
-// The Diagnostics tab was two files stacked: the diagnostics itself and the
-// capability control panel that owns the identity's policy form. The second
-// file had exactly one caller (the first), so it rides with its caller and
-// stays its own file — the same rule V2-3e-7f used for the Wiring tab's two
-// halves.
-//
-// WHAT COULD NOT MOVE AS IT STOOD
-//
-// The legacy file was drawn on the legacy primitive layer (`components/ui/button`,
-// `badge`, `skeleton`, `feedback`) and on the legacy vocabulary (`bg-panel`,
-// `text-muted`, `border-border`). A `components/v2/**` surface may not import
-// either (`src/ds.v2.test.ts`, `src/tokens.v2.test.ts`), so the form is redrawn
-// on the V2 primitives: the option grid is the Radix `ToggleGroup` (a radiogroup
-// of radios, the same shape the Mind tab's pickers took in 7e), the two toggles
-// are the Radix `Switch`, the fields are `Field`, the two tables are the shared
-// `Table`, and every `SkeletonList` became `LoadingState`.
-//
-// THE WIRE DID NOT MOVE
-//
-// `/api/agents/capabilities` and `/api/configcenter/access`, their payloads,
-// the four presets and every toast are the legacy strings verbatim.
+// What one agent may do: its trust level, its tools, its limits, how much it says, and which
+// settings it may read. Nothing is sent until Save, except the settings access in the second
+// table, which belongs to the setting and is written at once.
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import {
-  AlertCircle,
-  AlertTriangle,
-  CheckCheck,
-  Clock,
-  Flame,
-  HardDrive,
-  Megaphone,
-  ShieldCheck,
-  Trash2,
-  Waypoints,
-  Wrench,
-  X,
-  XCircle,
-} from "lucide-react";
+import { Check, Undo2, X } from "lucide-react";
 import { postJSON } from "@/app/api";
 import { cn } from "@/app/utils";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { Switch, ToggleGroup, ToggleGroupItem } from "@/components/ui/v2/controls";
 import { Field } from "@/components/ui/v2/field";
-import { LoadingState } from "@/components/ui/v2/page";
+import { Disclosure } from "@/components/ui/v2/disclosure";
+import { Input } from "@/components/ui/v2/input";
+import { LoadingState, Section } from "@/components/ui/v2/page";
 import {
   Table,
   TableBody,
@@ -56,6 +21,7 @@ import {
   TableHeaderRow,
   TableRow,
 } from "@/components/ui/v2/table";
+import { plain, TRUST_WORDS } from "@/components/v2/fleet/words";
 import { useUI } from "@/components/feedback";
 import { type AgentProfile } from "@/lib/agentshared";
 import { type AgentConfigPermissionRow, type AgentPermissionsSnapshot, type ToolCatalogRow } from "@/lib/agentdetailshared";
@@ -78,14 +44,9 @@ import {
   toolPolicyOverlap,
   usdToMcInput,
   workflowToolAccessSummary,
-  type WorkflowToolAccessSummary,
 } from "@/lib/agentdetailcapability";
 import { splitCsv } from "@/lib/agentshared";
 import { highImpactToolNames } from "@/lib/fleet";
-
-/** The input skin — one class string for every text field in the panel. */
-const INPUT_CLASS =
-  "rounded-control border border-line-control bg-surface-sunken px-row-gap py-1 text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring";
 
 export function DiagCapabilityPanel({
   slug,
@@ -183,12 +144,12 @@ export function DiagCapabilityPanel({
     }
     const maxCostMc = usdToMcInput(maxCost);
     if (maxCostMc === null) {
-      ui.toast("Max/run must be a dollar amount like 0.05", "error");
+      ui.toast("The highest cost of a run must be an amount like 0.05", "error");
       return;
     }
     const maxDailyMc = usdToMcInput(maxDaily);
     if (maxDailyMc === null) {
-      ui.toast("Max/day must be a dollar amount like 0.50", "error");
+      ui.toast("The highest cost of a day must be an amount like 0.50", "error");
       return;
     }
     setSaving(true);
@@ -306,373 +267,255 @@ export function DiagCapabilityPanel({
     }
   }
 
+  const visibleConfig = configEntries.filter((row) => row.visible).length;
+  const chain = workflowToolAccessSummary(effective);
+
   return (
-    <div className="rounded-control border border-accent/30 bg-accent/5 p-inline">
-      <div className="mb-field-gap flex flex-wrap items-center gap-row-gap">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-field-gap text-xs font-semibold text-accent">
-            <ShieldCheck className="size-3" aria-hidden /> Capability control
-          </div>
-          <div className="mt-field-gap text-xs text-ink-muted">
-            Tool access, trust ceiling, spend caps, memory scope, and runtime config for this identity.
-          </div>
-        </div>
+    <Section
+      title="What it may do"
+      aside={
         <Button size="sm" disabled={busy || saving} onClick={save}>
-          <Wrench className="size-3.5" aria-hidden /> Save
+          Save
         </Button>
-      </div>
-      <div className="grid gap-row-gap md:grid-cols-3">
-        <div className="md:col-span-1">
+      }
+    >
+      <div className="grid gap-gutter">
+        <div className="grid gap-field-gap">
           <DiagChoice
             label="Trust ceiling"
             value={trust || "L4"}
             onChange={(level) => setTrust(level as AgentProfile["trust_ceiling"])}
+            options={(["L4", "L3", "L2", "L1", "L0"] as const).map((level) => ({ value: level, label: level }))}
+          />
+          <p className="text-sm text-ink-muted">{TRUST_WORDS[trust || "L4"]}.</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-field-gap">
+          <span className="mr-1 text-sm text-ink-muted">Start from</span>
+          <Button size="sm" onClick={applyQuietSystemPreset} title="Only warnings, no memory writes, very low limits">
+            Quiet guardian
+          </Button>
+          <Button size="sm" onClick={applyRestrictedWorkerPreset} title="Only the memory and notify tools">
+            Careful helper
+          </Button>
+          <Button size="sm" onClick={applyHighImpactLockdownPreset} title={`Forbids ${highImpactLockdownTools.join(", ")}`}>
+            No risky tools
+          </Button>
+          <Button size="sm" onClick={applyOpenLabPreset} title="Takes away every limit of its own">
+            No limits
+          </Button>
+        </div>
+
+        <div className="grid items-start gap-block md:grid-cols-2">
+          <Field id="diag-tool-allow" label="Tools it may use" description="Empty means every tool that is not forbidden.">
+            <Input value={allow} onChange={(e) => setAllow(e.target.value)} placeholder="shell, memory" />
+          </Field>
+          <Field id="diag-tool-deny" label="Tools it may not use">
+            <Input value={deny} onChange={(e) => setDeny(e.target.value)} placeholder="notify, shell" />
+          </Field>
+          <Field id="diag-max-run" label="Highest cost of a run ($)">
+            <Input inputMode="decimal" value={maxCost} onChange={(e) => setMaxCost(e.target.value)} placeholder="No limit" />
+          </Field>
+          <Field id="diag-max-day" label="Highest cost of a day ($)">
+            <Input inputMode="decimal" value={maxDaily} onChange={(e) => setMaxDaily(e.target.value)} placeholder="No limit" />
+          </Field>
+          <Field id="diag-memory-scope" label="Where its memory is kept">
+            <Input value={memoryScope} onChange={(e) => setMemoryScope(e.target.value)} placeholder={`agent/${slug}`} className="font-mono text-xs" />
+          </Field>
+          <Field id="diag-workdir" label="Work folder">
+            <Input value={workdir} onChange={(e) => setWorkdir(e.target.value)} placeholder={`agents/${slug}`} className="font-mono text-xs" />
+          </Field>
+        </div>
+
+        <div className="grid items-start gap-block md:grid-cols-2">
+          <Toggle
+            id="diag-silent-on-success"
+            label="Say nothing when all went well"
+            checked={silentOnSuccess}
+            onChange={setSilentOnSuccess}
+          />
+          <Toggle
+            id="diag-memory-writes"
+            label="Do not write to memory"
+            checked={disableMemoryWrites}
+            onChange={setDisableMemoryWrites}
+          />
+          <DiagChoice
+            label="Notify level"
+            value={notifySeverity}
+            onChange={setNotifySeverity}
             options={[
-              { value: "L4", label: "L4", detail: "allow", icon: <ShieldCheck className="size-3.5" aria-hidden /> },
-              { value: "L3", label: "L3", detail: "ask scoped", icon: <ShieldCheck className="size-3.5" aria-hidden /> },
-              { value: "L2", label: "L2", detail: "ask first", icon: <AlertTriangle className="size-3.5" aria-hidden /> },
-              { value: "L1", label: "L1", detail: "ask always", icon: <AlertCircle className="size-3.5" aria-hidden /> },
-              { value: "L0", label: "L0", detail: "deny", icon: <XCircle className="size-3.5" aria-hidden /> },
+              { value: "info", label: "Everything" },
+              { value: "warning", label: "Warnings" },
+              { value: "critical", label: "Only critical" },
             ]}
           />
+          <Field id="diag-notify-cooldown" label="Seconds between two notices" className="max-w-56">
+            <Input type="number" min={0} value={notifyCooldown} onChange={(e) => setNotifyCooldown(e.target.value)} />
+          </Field>
         </div>
-        <Field id="diag-tool-allow" label="Tool allow">
-          <input
-            value={allow}
-            onChange={(e) => setAllow(e.target.value)}
-            placeholder="shell, memory, mcp_fake_greet"
-            className={INPUT_CLASS}
+
+        <Field id="diag-config-overrides" label="Settings of its own" description="One KEY=value on each line.">
+          <textarea
+            value={config}
+            onChange={(e) => setConfig(e.target.value)}
+            rows={3}
+            placeholder="AGEZT_PROVIDER=openai"
+            className="w-full rounded-control border border-line-control bg-surface-raised px-inline py-field-gap font-mono text-xs text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
           />
         </Field>
-        <Field id="diag-tool-deny" label="Tool deny">
-          <input
-            value={deny}
-            onChange={(e) => setDeny(e.target.value)}
-            placeholder="notify, shell"
-            className={INPUT_CLASS}
-          />
-        </Field>
-      </div>
-      <div className="mt-row-gap flex flex-wrap items-center gap-field-gap rounded-control border border-line-subtle bg-surface-sunken/60 px-inline py-field-gap">
-        <span className="mr-1 text-xs font-semibold text-ink-muted">Policy presets</span>
-        <Button type="button" variant="ghost" size="sm" onClick={applyQuietSystemPreset} title="Apply quiet guardian defaults">
-          <Megaphone className="size-3.5" aria-hidden /> Quiet system preset
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={applyRestrictedWorkerPreset}
-          title="Allow only memory/notify with quiet output"
-        >
-          <ShieldCheck className="size-3.5" aria-hidden /> Restricted worker preset
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={applyHighImpactLockdownPreset}
-          title={`Deny high-impact tools: ${highImpactLockdownTools.join(", ")}`}
-        >
-          <ShieldCheck className="size-3.5" aria-hidden /> High-impact lockdown
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={applyOpenLabPreset}
-          title="Clear agent-specific tool restrictions"
-        >
-          <Wrench className="size-3.5" aria-hidden /> Open lab preset
-        </Button>
-      </div>
-      <div className="mt-row-gap grid gap-row-gap md:grid-cols-[1fr_1fr_12rem_12rem]">
-        <div className="flex items-center gap-row-gap rounded-control border border-line-subtle bg-surface-raised px-inline py-row-gap">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-control bg-surface-sunken">
-            <ShieldCheck className={cn("size-4", silentOnSuccess ? "text-status-good" : "text-ink-muted")} aria-hidden />
-          </span>
-          <div className="flex min-w-0 flex-col">
-            <label htmlFor="diag-silent-on-success" className="text-xs font-medium text-ink-primary">
-              Silent on success
-            </label>
-            <span className="text-xs text-ink-muted">suppress OK logs</span>
-          </div>
-          <Switch
-            id="diag-silent-on-success"
-            className="ml-auto"
-            checked={silentOnSuccess}
-            onCheckedChange={setSilentOnSuccess}
-          />
-        </div>
-        <div className="flex items-center gap-row-gap rounded-control border border-line-subtle bg-surface-raised px-inline py-row-gap">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-control bg-surface-sunken">
-            <HardDrive className={cn("size-4", disableMemoryWrites ? "text-status-warn" : "text-ink-muted")} aria-hidden />
-          </span>
-          <div className="flex min-w-0 flex-col">
-            <label htmlFor="diag-memory-writes" className="text-xs font-medium text-ink-primary">
-              Memory writes
-            </label>
-            <span className="text-xs text-ink-muted">{disableMemoryWrites ? "blocked" : "allowed"}</span>
-          </div>
-          <Switch
-            id="diag-memory-writes"
-            className="ml-auto"
-            checked={disableMemoryWrites}
-            onCheckedChange={setDisableMemoryWrites}
-          />
-        </div>
-        <DiagChoice
-          label="Notify level"
-          value={notifySeverity}
-          onChange={setNotifySeverity}
-          options={[
-            { value: "info", label: "Info", detail: "all notifications", icon: <Megaphone className="size-3.5" aria-hidden /> },
-            { value: "warning", label: "Warning", detail: "warn and critical", icon: <AlertTriangle className="size-3.5" aria-hidden /> },
-            { value: "critical", label: "Critical", detail: "critical only", icon: <Flame className="size-3.5" aria-hidden /> },
-          ]}
-        />
-        <Field
-          id="diag-notify-cooldown"
-          label={
-            <span className="flex items-center gap-field-gap">
-              <Clock className="size-3" aria-hidden /> Cooldown (sec)
-            </span>
+
+        <Disclosure
+          summary={
+            effective.length > 0
+              ? `Tools, one by one: it can use ${effective.filter((row) => row.allowed).length} of ${effective.length}`
+              : "Tools, one by one"
           }
+          summaryClassName="-ml-1.5 w-fit"
         >
-          <input
-            type="number"
-            min={0}
-            value={notifyCooldown}
-            onChange={(e) => setNotifyCooldown(e.target.value)}
-            className={cn(INPUT_CLASS, "font-mono")}
-          />
-        </Field>
-      </div>
-      <div className="mt-row-gap grid gap-row-gap md:grid-cols-4">
-        <Field id="diag-memory-scope" label="Memory scope">
-          <input
-            value={memoryScope}
-            onChange={(e) => setMemoryScope(e.target.value)}
-            placeholder={`agent/${slug}`}
-            className={cn(INPUT_CLASS, "font-mono")}
-          />
-        </Field>
-        <Field id="diag-workdir" label="Workspace subdir">
-          <input
-            value={workdir}
-            onChange={(e) => setWorkdir(e.target.value)}
-            placeholder={`agents/${slug}`}
-            className={cn(INPUT_CLASS, "font-mono")}
-          />
-        </Field>
-        <Field id="diag-max-run" label="Max/run ($)">
-          <input
-            type="text"
-            inputMode="decimal"
-            value={maxCost}
-            onChange={(e) => setMaxCost(e.target.value)}
-            placeholder="0.05"
-            className={INPUT_CLASS}
-          />
-        </Field>
-        <Field id="diag-max-day" label="Max/day ($)">
-          <input
-            type="text"
-            inputMode="decimal"
-            value={maxDaily}
-            onChange={(e) => setMaxDaily(e.target.value)}
-            placeholder="0.50"
-            className={INPUT_CLASS}
-          />
-        </Field>
-      </div>
-      <Field id="diag-config-overrides" label="Config overrides" className="mt-row-gap">
-        <textarea
-          value={config}
-          onChange={(e) => setConfig(e.target.value)}
-          rows={3}
-          placeholder="AGEZT_PROVIDER=openai"
-          className={cn(INPUT_CLASS, "w-full font-mono text-xs")}
-        />
-      </Field>
-      <div className="mt-block">
-        <div className="mb-field-gap flex items-center gap-row-gap text-xs font-semibold text-ink-muted">
-          Config center access
-          <span className="rounded-control bg-surface-sunken px-field-gap py-0.5 font-mono text-xs">
-            {configEntries.filter((row) => row.visible).length}/{configEntries.length}
-          </span>
-        </div>
-        {!agentPermissions ? (
-          <LoadingState label="config center entries" />
-        ) : configEntries.length === 0 ? (
-          <div className="text-xs text-ink-muted">no config center entries are visible to this daemon snapshot</div>
-        ) : (
-          <div className="max-h-44 overflow-auto rounded-control border border-line-subtle bg-surface-sunken/60">
-            <Table caption="config center access" className="text-xs">
-              <TableHead>
-                <TableHeaderRow>
-                  <TableHeaderCell className="w-40">Key</TableHeaderCell>
-                  <TableHeaderCell className="w-16">Rating</TableHeaderCell>
-                  <TableHeaderCell className="w-20">Access</TableHeaderCell>
-                  <TableHeaderCell className="w-40">Scope</TableHeaderCell>
-                  <TableHeaderCell className="w-28">Policy</TableHeaderCell>
-                </TableHeaderRow>
-              </TableHead>
-              <TableBody>
-                {configEntries.map((row) => (
-                  <TableRow key={row.key}>
-                    <TableCell className="truncate">
-                      <span className="font-mono text-xs text-ink-secondary" title={row.description || row.key}>
-                        {row.key}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-ink-muted">{row.rating || "-"}</TableCell>
-                    <TableCell>
-                      <Badge tone={row.visible ? "good" : "bad"}>{row.visible ? "visible" : "blocked"}</Badge>
-                    </TableCell>
-                    <TableCell className="truncate text-ink-muted">
-                      <span title={configAccessDetail(row)}>{configAccessLabel(row)}</span>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-field-gap">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="size-6 px-0 text-status-good"
-                          title={`Allow ${slug} for ${row.key}`}
-                          aria-label={`Allow ${slug} for ${row.key}`}
+          <p className={cn("pb-field-gap text-sm", chain.tone === "bad" ? "text-status-bad" : "text-ink-muted")} title={chain.detail}>
+            {plain(chain.label)}. {plain(chain.detail)}
+          </p>
+          {!toolCatalog && !agentPermissions ? (
+            <LoadingState label="effective tool access" />
+          ) : effective.length === 0 ? (
+            <p className="text-sm text-ink-muted">This system has no tools yet.</p>
+          ) : (
+            <ScrollBox>
+              <Table caption="effective tool access">
+                <TableHead>
+                  <TableHeaderRow>
+                    <TableHeaderCell>Tool</TableHeaderCell>
+                    <TableHeaderCell className="w-28">Allowed</TableHeaderCell>
+                    <TableHeaderCell className="hidden md:table-cell">Why</TableHeaderCell>
+                    <TableHeaderCell className="w-28" align="right">
+                      Change
+                    </TableHeaderCell>
+                  </TableHeaderRow>
+                </TableHead>
+                <TableBody>
+                  {effective.map((row) => (
+                    <TableRow key={row.name}>
+                      <TableCell>
+                        <code className="break-all font-mono text-xs text-ink-primary" title={row.description || row.name}>
+                          {row.name}
+                        </code>
+                        {row.capability && <span className="block break-all text-xs text-ink-muted">{row.capability}</span>}
+                      </TableCell>
+                      <TableCell>
+                        <Badge tone={row.allowed ? "neutral" : row.ask ? "warn" : "bad"}>{plain(row.label)}</Badge>
+                      </TableCell>
+                      <TableCell className="hidden break-words text-ink-muted md:table-cell">{plain(row.reason)}</TableCell>
+                      <TableCell align="right">
+                        <Verdicts
+                          allow={[`Allow ${row.name}`, () => allowTool(row.name)]}
+                          deny={[`Deny ${row.name}`, () => denyTool(row.name)]}
+                          clear={[`Clear ${row.name} policy`, () => clearTool(row.name)]}
+                        />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </ScrollBox>
+          )}
+        </Disclosure>
+
+        <Disclosure
+          summary={
+            configEntries.length > 0 ? `System settings it can read: ${visibleConfig} of ${configEntries.length}` : "System settings it can read"
+          }
+          summaryClassName="-ml-1.5 w-fit"
+        >
+          {!agentPermissions ? (
+            <LoadingState label="config center entries" />
+          ) : configEntries.length === 0 ? (
+            <p className="text-sm text-ink-muted">No setting is shared with agents.</p>
+          ) : (
+            <ScrollBox>
+              <Table caption="config center access">
+                <TableHead>
+                  <TableHeaderRow>
+                    <TableHeaderCell>Setting</TableHeaderCell>
+                    <TableHeaderCell className="w-24">Can read</TableHeaderCell>
+                    <TableHeaderCell className="hidden md:table-cell">Shared with</TableHeaderCell>
+                    <TableHeaderCell className="w-28" align="right">
+                      Change
+                    </TableHeaderCell>
+                  </TableHeaderRow>
+                </TableHead>
+                <TableBody>
+                  {configEntries.map((row) => (
+                    <TableRow key={row.key}>
+                      <TableCell>
+                        <code className="break-all font-mono text-xs text-ink-primary" title={row.description || row.key}>
+                          {row.key}
+                        </code>
+                        {row.rating && <span className="block text-xs text-ink-muted">{plain(row.rating)}</span>}
+                      </TableCell>
+                      <TableCell>
+                        <Badge tone={row.visible ? "neutral" : "bad"}>{row.visible ? "Yes" : "No"}</Badge>
+                      </TableCell>
+                      <TableCell className="hidden break-words text-ink-muted md:table-cell">
+                        <span title={configAccessDetail(row)}>{plain(configAccessLabel(row))}</span>
+                      </TableCell>
+                      <TableCell align="right">
+                        <Verdicts
                           disabled={saving}
-                          onClick={() => updateConfigAccess(row, "allow")}
-                        >
-                          <CheckCheck className="size-3.5" aria-hidden />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="size-6 px-0 text-status-bad"
-                          title={`Exclude ${slug} from ${row.key}`}
-                          aria-label={`Exclude ${slug} from ${row.key}`}
-                          disabled={saving}
-                          onClick={() => updateConfigAccess(row, "exclude")}
-                        >
-                          <X className="size-3.5" aria-hidden />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="size-6 px-0 text-ink-muted"
-                          title={`Clear ${slug} config policy for ${row.key}`}
-                          aria-label={`Clear ${slug} config policy for ${row.key}`}
-                          disabled={saving}
-                          onClick={() => updateConfigAccess(row, "clear")}
-                        >
-                          <Trash2 className="size-3.5" aria-hidden />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
+                          allow={[`Allow ${slug} for ${row.key}`, () => void updateConfigAccess(row, "allow")]}
+                          deny={[`Exclude ${slug} from ${row.key}`, () => void updateConfigAccess(row, "exclude")]}
+                          clear={[`Clear ${slug} config policy for ${row.key}`, () => void updateConfigAccess(row, "clear")]}
+                        />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </ScrollBox>
+          )}
+        </Disclosure>
       </div>
-      <div className="mt-block">
-        <div className="mb-field-gap flex items-center gap-row-gap text-xs font-semibold text-ink-muted">
-          Effective tool access
-          <span className="rounded-control bg-surface-sunken px-field-gap py-0.5 font-mono text-xs">
-            {effective.filter((row) => row.allowed).length}/{effective.length}
-          </span>
-        </div>
-        <WorkflowToolAccessCard summary={workflowToolAccessSummary(effective)} />
-        {!toolCatalog && !agentPermissions ? (
-          <LoadingState label="effective tool access" />
-        ) : effective.length === 0 ? (
-          <div className="text-xs text-ink-muted">no registered tools are visible to this daemon</div>
-        ) : (
-          <div className="max-h-56 overflow-auto rounded-control border border-line-subtle bg-surface-sunken/60">
-            <Table caption="effective tool access" className="text-xs">
-              <TableHead>
-                <TableHeaderRow>
-                  <TableHeaderCell className="w-32">Tool</TableHeaderCell>
-                  <TableHeaderCell className="w-24">Capability</TableHeaderCell>
-                  <TableHeaderCell className="w-24">Effective</TableHeaderCell>
-                  <TableHeaderCell className="w-40">Source</TableHeaderCell>
-                  <TableHeaderCell className="w-28">Policy</TableHeaderCell>
-                </TableHeaderRow>
-              </TableHead>
-              <TableBody>
-                {effective.map((row) => (
-                  <TableRow key={row.name}>
-                    <TableCell className="truncate">
-                      <span className="font-mono text-xs text-ink-secondary" title={row.description || row.name}>
-                        {row.name}
-                      </span>
-                    </TableCell>
-                    <TableCell className="font-mono text-ink-muted">{row.capability || "-"}</TableCell>
-                    <TableCell>
-                      <Badge tone={row.allowed ? "good" : row.ask ? "warn" : "bad"}>{row.label}</Badge>
-                    </TableCell>
-                    <TableCell className="text-ink-muted">{row.reason}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-field-gap">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="size-6 px-0 text-status-good"
-                          title={`Allow ${row.name}`}
-                          aria-label={`Allow ${row.name}`}
-                          onClick={() => allowTool(row.name)}
-                        >
-                          <CheckCheck className="size-3.5" aria-hidden />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="size-6 px-0 text-status-bad"
-                          title={`Deny ${row.name}`}
-                          aria-label={`Deny ${row.name}`}
-                          onClick={() => denyTool(row.name)}
-                        >
-                          <X className="size-3.5" aria-hidden />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="size-6 px-0 text-ink-muted"
-                          title={`Clear ${row.name} policy`}
-                          aria-label={`Clear ${row.name} policy`}
-                          onClick={() => clearTool(row.name)}
-                        >
-                          <Trash2 className="size-3.5" aria-hidden />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-      </div>
+    </Section>
+  );
+}
+
+function ScrollBox({ children }: { children: ReactNode }) {
+  return <div className="max-h-80 overflow-auto">{children}</div>;
+}
+
+type Verdict = [name: string, run: () => void];
+
+/** Allow, forbid, or go back to what holds for everyone. */
+function Verdicts({ allow, deny, clear, disabled }: { allow: Verdict; deny: Verdict; clear: Verdict; disabled?: boolean }) {
+  return (
+    <span className="inline-flex items-center">
+      {(
+        [
+          [allow, Check],
+          [deny, X],
+          [clear, Undo2],
+        ] as const
+      ).map(([[name, run], Icon]) => (
+        <Button key={name} variant="ghost" size="icon" className="size-8" title={name} aria-label={name} disabled={disabled} onClick={run}>
+          <Icon aria-hidden />
+        </Button>
+      ))}
+    </span>
+  );
+}
+
+function Toggle({ id, label, checked, onChange }: { id: string; label: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="flex items-center gap-inline">
+      <Switch id={id} checked={checked} onCheckedChange={onChange} />
+      <label htmlFor={id} className="text-sm text-ink-primary">
+        {label}
+      </label>
     </div>
   );
 }
 
-/**
- * One picker for every "choose one of these" in this panel.
- *
- * The legacy panel drew a hand-rolled grid of `aria-pressed` buttons. This is
- * the Radix `ToggleGroup` — a radiogroup of radios, the same primitive the Mind
- * tab's pickers are drawn on — so the selection state is announced as a radio
- * and the arrow keys move it.
- */
+/** Pick one of a few. */
 function DiagChoice<T extends string>({
   label,
   value,
@@ -681,66 +524,19 @@ function DiagChoice<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { value: T; label: string; detail?: string; icon?: ReactNode }[];
+  options: { value: T; label: string }[];
   onChange: (value: T) => void;
 }) {
   return (
     <div className="grid gap-field-gap">
-      <span className="text-xs text-ink-muted">{label}</span>
-      <ToggleGroup
-        type="single"
-        aria-label={label}
-        value={value}
-        onValueChange={(next) => next && onChange(next as T)}
-        className="flex flex-wrap gap-field-gap"
-      >
+      <span className="text-xs font-medium text-ink-primary">{label}</span>
+      <ToggleGroup type="single" aria-label={label} value={value} onValueChange={(next) => next && onChange(next as T)}>
         {options.map((option) => (
-          <ToggleGroupItem
-            key={option.value}
-            value={option.value}
-            className={cn(
-              "min-w-0 flex-1 rounded-control border border-line-default bg-surface-raised px-inline py-field-gap text-left text-xs text-ink-secondary transition-colors",
-              "hover:border-accent hover:text-ink-primary",
-              "data-[state=on]:border-accent data-[state=on]:text-ink-primary",
-              "focus-visible:ring-2 focus-visible:ring-focus-ring",
-            )}
-          >
-            <span className="flex items-center gap-field-gap font-semibold">
-              {option.icon}
-              {option.label}
-            </span>
-            {option.detail && <span className="block text-xs text-ink-muted">{option.detail}</span>}
+          <ToggleGroupItem key={option.value} value={option.value} className="h-control border-line-default px-inline data-[state=on]:border-ink-primary">
+            {option.label}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-    </div>
-  );
-}
-
-/**
- * The workflow-chain tool access card.
- *
- * It had exactly one caller — the panel above — in `agentdetail/capability.tsx`,
- * so it comes up with the caller and that file goes with this slice.
- */
-function WorkflowToolAccessCard({ summary }: { summary: WorkflowToolAccessSummary }) {
-  const tone =
-    summary.tone === "good"
-      ? "border-status-good/30 bg-status-good/5 text-status-good"
-      : summary.tone === "warn"
-        ? "border-status-warn/30 bg-status-warn/5 text-status-warn"
-        : summary.tone === "bad"
-          ? "border-status-bad/30 bg-status-bad/5 text-status-bad"
-          : "border-line-subtle bg-surface-sunken/60 text-ink-muted";
-  return (
-    <div className={cn("mb-row-gap flex min-w-0 items-start gap-row-gap rounded-control border px-inline py-field-gap text-xs", tone)}>
-      <Waypoints className="mt-0.5 size-3 shrink-0" aria-hidden />
-      <div className="min-w-0">
-        <div className="font-medium text-ink-primary/85">{summary.label}</div>
-        <div className="truncate text-ink-muted" title={summary.detail}>
-          {summary.detail}
-        </div>
-      </div>
     </div>
   );
 }

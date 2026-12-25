@@ -1,35 +1,5 @@
-// V2 workflow graph — the node canvas, on the V2 tokens.
-//
-// WHY THIS EXISTS
-//
-// The graph was the last piece of the Workflows canvas that still spoke the
-// legacy flat vocabulary: the node card drew itself with `bg-card`,
-// `text-muted` and `bg-panel`, the palette did the same, and the whole thing
-// carried fourteen node types with fourteen raw hues.
-//
-// V2-3c-6a moved the node **catalogue** (the label, the icon and the tone)
-// into the V2 layer. This file moves the **graph** that wears it: the node
-// card, the palette and the React Flow host.
-//
-// WHAT IT IS
-//
-//   - `WorkflowGraph` — the palette and the canvas, side by side;
-//   - `WorkflowNodeView` — the node card, on the V2 tokens and the V2 tones;
-//   - `toFlow` / `fromFlow` — the conversions between the daemon's graph and
-//     React Flow's shapes.
-//
-// `toFlow` and `fromFlow` live HERE and not in `lib/` on purpose: they speak
-// React Flow's shapes — a node is a `Node`, an edge is an `Edge`, and the
-// arrowhead is React Flow's own `MarkerType`. The shared layer
-// (`lib/workflowcanvas.ts`) holds the vocabulary that is NOT React Flow's: the
-// field table, the reliability rules, the ports, the summary and the run fold.
-//
-// THE TONES
-//
-// The node card wears its type's **tone** — `good`, `accent`, `info` or
-// `warn` — not a hue. A tone is a meaning the whole console shares; a hue is
-// decoration no theme can change and no contrast gate can measure. The icon
-// and the label still tell the types apart.
+// The graph itself: the cards, the list of steps to add, and the conversions between the
+// daemon's graph and React Flow's shapes.
 import * as React from "react";
 import {
   Background,
@@ -52,6 +22,7 @@ import type { Wf, WfNode, WfSettings } from "@/lib/workflows";
 // The node's data is ONE type: the panel edits it and the graph draws it. It
 // lives with the panel (a type-only import — the graph does not pull the
 // panel's code in) because the panel must not depend on React Flow.
+import { workflowStart } from "@/components/v2/automate/rhythm";
 import type { WorkflowNodeData } from "@/components/v2/automate/workflow-node-panel";
 import {
   WORKFLOW_NODE_META,
@@ -62,6 +33,22 @@ import {
 
 /** A node on the canvas. */
 export type WorkflowGraphNode = RFNode<WorkflowNodeData, "wf">;
+
+/** The zoom buttons in the colours of the theme; their own stay white in the dark. */
+const CONTROLS = {
+  "--xy-controls-button-background-color": "var(--surface-raised)",
+  "--xy-controls-button-background-color-hover": "var(--surface-sunken)",
+  "--xy-controls-button-color": "var(--ink-primary)",
+  "--xy-controls-button-color-hover": "var(--ink-primary)",
+  "--xy-controls-button-border-color": "var(--line-default)",
+} as React.CSSProperties;
+
+/** What a step is set to do. The one that starts the workflow is said in words. */
+function gist(type: string, config?: Record<string, unknown>): string {
+  const c = config || {};
+  if (type !== "trigger" || c.kind !== "cron") return workflowNodeSummary(type, config);
+  return workflowStart("cron", Number(c.interval_sec) > 0 ? `every ${Number(c.interval_sec)}s` : c.daily_at ? `daily at ${String(c.daily_at)}` : "").words;
+}
 
 /**
  * The status ring a node wears while a run is in flight.
@@ -115,7 +102,7 @@ function WorkflowNodeView({ data, selected }: NodeProps<WorkflowGraphNode>) {
           {clip(data.label || data.wfType, 26)}
         </div>
         <div className="truncate text-xs text-ink-muted">
-          {clip(workflowNodeSummary(data.wfType, data.config), 30)}
+          {clip(gist(data.wfType, data.config), 60)}
         </div>
       {ports.map((p, i) => (
         <Handle
@@ -279,12 +266,10 @@ export function WorkflowGraph({
   panel?: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-[360px] flex-1 rounded-control border border-line-default">
+    <div className="flex min-h-[480px] flex-1 flex-col overflow-hidden rounded-xl border border-line-default md:flex-row">
       {/* The palette: every node type the graph can hold, with its tone. */}
-      <div className="flex w-36 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line-default bg-surface-raised p-2">
-        <div className="mb-1 text-xs font-semibold text-ink-muted">
-          Nodes
-        </div>
+      <div className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-line-default bg-surface-raised p-2 md:w-44 md:flex-col md:overflow-y-auto md:border-b-0 md:border-r">
+        <h2 className="hidden px-2 pb-1 text-sm font-semibold text-ink-primary md:block">Add a step</h2>
         {WORKFLOW_NODE_META.filter((m) => m.type !== "trigger").map((m) => {
           const Icon = m.icon;
           return (
@@ -293,19 +278,16 @@ export function WorkflowGraph({
               type="button"
               onClick={() => onAddNode(m.type)}
               aria-label={`Add ${m.label} node`}
-              className={cn(
-                "flex items-center gap-1.5 rounded-control border-2 bg-surface-sunken px-2 py-1 text-left text-xs transition-colors hover:bg-accent/10",
-                WORKFLOW_TONE_BORDER[m.tone],
-              )}
+              className="flex shrink-0 items-center gap-field-gap rounded-lg px-2 py-1.5 text-left text-sm text-ink-primary outline-none transition-colors hover:bg-surface-sunken focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring"
             >
-              <Icon className="size-3 shrink-0" style={{ color: WORKFLOW_TONE_COLOR[m.tone] }} />
+              <Icon className="size-4 shrink-0" style={{ color: WORKFLOW_TONE_COLOR[m.tone] }} />
               {m.label}
             </button>
           );
         })}
       </div>
 
-      <div className="min-w-0 flex-1">
+      <div className="min-h-64 min-w-0 flex-1">
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -316,12 +298,13 @@ export function WorkflowGraph({
           onNodeClick={(_, n) => onSelect(n.id)}
           onPaneClick={() => onSelect(null)}
           fitView
+          fitViewOptions={{ maxZoom: 1 }}
           deleteKeyCode={["Delete", "Backspace"]}
           proOptions={{ hideAttribution: true }}
           minZoom={0.2}
         >
           <Background gap={16} color="var(--line-subtle)" />
-          <Controls showInteractive={false} />
+          <Controls showInteractive={false} style={CONTROLS} />
         </ReactFlow>
       </div>
 

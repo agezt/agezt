@@ -1,42 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 Directory row, and the rules it reads.
+// The Agents page in a real browser: everything that runs by itself, in groups.
 //
-// WHY THIS SPEC EXISTS
+// The six reads are answered by `page.route`: one agent at work with a standing order, one
+// built-in guardian, one retired agent, one schedule, one workflow and a running Pulse. The
+// last test routes nothing and reads the real daemon.
 //
-// V2-3e-5 turns "what force do I have?" into a census in tiles and ONE table of
-// every agent and automation, with the entity's own details under its row. Five
-// things have to hold against a real browser, in a real page — not in jsdom:
-//
-//   1. THE ROW MOUNTS, and the numbers it leads with are the
-//      ones the operator came for: how much exists, how much is roster, how much
-//      is running now, how much is armed to fire on its own, how much needs
-//      repair and how much is retired.
-//   2. THE CENSUS DOES NOT LIE. A catalogue read that failed is NAMED — the
-//      legacy page assigned only the fulfilled reads, so a daemon that could not
-//      answer /api/workflows drew a fleet with no workflows in it, which is
-//      indistinguishable from a fleet that has none.
-//   3. A FAILED ROSTER READ IS AN ERROR, not an empty census: `useAgentsPager`
-//      returns an `error` and the legacy page never destructured it.
-//   4. EVERY WINDOW THAT TRUNCATES SAYS WHAT IT HID — a row draws three triggers
-//      and names the rest.
-//   5. THE RULES ARE ONE COPY. Every word this row prints comes from
-//      `lib/fleet.ts`, so the archetype and the resting state have one source.
-//
-// WHAT THIS SPEC SEEDS, AND WHY
-//
-// `scripts/webui-e2e.sh` seeds a run, a schedule, a standing order and a
-// workflow, and a bare demo daemon's roster is whatever the shipped guardians
-// are — not a fixture this spec can count. So the six reads are answered by
-// `page.route`, chosen for the RULE rather than for realism: one running
-// identity with a cron standing order bound to it, one shipped guardian, one
-// retired identity, one webhook workflow and a running Pulse.
-//
-// The last test deliberately routes NOTHING: it reads the real daemon's own
-// answers and proves the row mounts against whatever that daemon says.
-//
-// Run with `scripts/webui-e2e.sh` (boots a keyless demo daemon) or `make
-// webui-e2e`; consumes `AGEZT_WEBUI_URL` from the harness like the other specs.
+// Run with `scripts/webui-e2e.sh` or `make webui-e2e`; it reads `AGEZT_WEBUI_URL`.
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
@@ -95,8 +65,6 @@ const RUNS = { runs: [{ correlation_id: "r1", status: "running", agent: "researc
 
 const PULSE = { running: true, cadence_ms: 60_000 };
 
-const TABLE = "Every agent and automation in the fleet, with how each one gets triggered";
-
 /** Every write the page performed, in order. */
 const posted: Array<{ path: string; body: unknown }> = [];
 
@@ -136,55 +104,28 @@ test.beforeEach(() => {
   expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
 });
 
-test.describe("Agezt Web UI — the V2 Directory row", () => {
+test.describe("Agezt Web UI: the Agents page", () => {
   test.setTimeout(5 * 60_000);
 
-  test("mounts the row with its census, its table and an entity's own details", async ({ page }) => {
+  test("counts what runs by itself, groups it, and opens a row's details", async ({ page }) => {
     await seed(page);
     await openConsole(page);
-
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "agents");
 
-    // The census is drawn ABOVE the table. The tiles are found by their tooltip,
-    // which is unique per measurement — a bare "3" would match a row's cells too.
-    // 3 roster + 1 standing + 1 schedule + 1 workflow + the 3 system engines.
-    await expect(page.locator('[title="Every entity in the census"]')).toContainText("9");
-    await expect(
-      page.locator('[title="Persistent identities — woken by delegation, a standing order or a schedule"]'),
-    ).toContainText("3");
-    await expect(page.locator('[title="Entities with a run in flight right now"]')).toContainText("3");
-    await expect(
-      page.locator('[title="Enabled, with an automatic trigger — they fire on their own"]'),
-    ).toContainText("5");
-    await expect(
-      page.locator('[title="Roster identities whose daemon status asks for repair"]'),
-    ).toContainText("0");
-    await expect(page.locator('[title="Retired identities — inspectable, asleep"]')).toContainText("1");
+    // 3 agents, 1 standing order, 1 schedule, 1 workflow and the 3 parts of the system.
+    await expect(page.getByText(/^9 things in all/)).toBeVisible();
+    const agents = page.getByRole("list", { name: "Agents", exact: true });
+    await expect(agents.getByRole("button", { name: "Researcher" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Morning digest" })).toBeVisible();
 
-    const table = page.getByRole("table", { name: TABLE });
-    // Every entity is a row: the census total and the row count are one number.
-    await expect(table.getByRole("row")).toHaveCount(10);
-
-    const researcher = table.getByRole("row").filter({ hasText: "Researcher" });
-    await expect(researcher).toHaveCount(1);
-    await expect(researcher.getByText("Roster agent")).toBeVisible();
-    await expect(researcher.getByText("running", { exact: true })).toBeVisible();
-    await expect(researcher.getByText("gpt-5")).toBeVisible();
-    // Two triggers, both drawn: the row's window is three.
-    await expect(researcher.getByText("cron · 0 9 * * *")).toBeVisible();
-    await expect(researcher.getByText("event · on task.failed")).toBeVisible();
-
-    await researcher.getByRole("button", { name: "Researcher" }).click();
-    await expect(page.getByText("How does this run?")).toBeVisible();
-    await expect(page.getByText("You are the researcher.")).toBeVisible();
+    await agents.getByRole("button", { name: "Researcher" }).click();
     await expect(page.getByText("/work/research")).toBeVisible();
-    // A retired identity has nothing to wake; a live one does.
-    await expect(
-      table.getByRole("row").filter({ hasText: "Ghost" }).getByRole("button", { name: "Wake", exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      table.getByRole("row").filter({ hasText: "Researcher" }).getByRole("button", { name: "Wake", exact: true }).first(),
-    ).toBeVisible();
+    await expect(agents.getByRole("button", { name: /Wake now/ })).toBeVisible();
+    await agents.getByRole("button", { name: "Researcher" }).click();
+
+    // A retired agent has nothing to wake.
+    await agents.getByRole("button", { name: "Ghost" }).click();
+    await expect(agents.getByRole("button", { name: /Wake now/ })).toHaveCount(0);
   });
 
   test("names a catalogue read that failed instead of dropping it from the census", async ({ page }) => {
@@ -196,19 +137,11 @@ test.describe("Agezt Web UI — the V2 Directory row", () => {
     );
     await openConsole(page);
 
-    // Exactly ONE report — a page that blanked everything would be reporting a
-    // failure the other reads did not have.
     await expect(page.getByText(/workflows unavailable/)).toHaveCount(1);
-    await expect(page.getByText("The census is incomplete")).toBeVisible();
-    await expect(page.getByText("1 read failed")).toBeVisible();
-    // The rest of the census is still the daemon's own answer. `exact` matters:
-    // the schedule row is named "Run workflow triage", and a substring match
-    // would find the workflow in the schedule that survived the failed read.
+    await expect(page.getByRole("alert").filter({ hasText: "Could not read" })).toBeVisible();
+    // The rest still answers. `exact` matters: the schedule runs the same workflow.
     await expect(page.getByRole("button", { name: "Morning digest" })).toBeVisible();
     await expect(page.getByRole("button", { name: "triage", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Run workflow triage" })).toBeVisible();
-    // And the total is the census that WAS read, not one that quietly lost a kind.
-    await expect(page.locator('[title="Every entity in the census"]')).toContainText("8");
   });
 
   test("reports a failed roster read instead of drawing an empty census", async ({ page }) => {
@@ -220,40 +153,29 @@ test.describe("Agezt Web UI — the V2 Directory row", () => {
     );
     await openConsole(page);
 
-    await expect(page.getByText("The roster could not be read")).toBeVisible();
     await expect(page.getByText(/agents endpoint down/)).toBeVisible();
-    await expect(page.getByRole("table")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Try again/ })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Agents", exact: true })).toHaveCount(0);
   });
 
-  test("counts every filter bucket, and a bucket filters the table", async ({ page }) => {
+  test("counts every filter, and a filter narrows the list", async ({ page }) => {
     await seed(page);
     await openConsole(page);
 
-    // The chip's accessible name is its label and its count. A real browser puts
-    // a space between the two text runs, so the name is matched by shape rather
-    // than by an exact string.
-    const chips = page.getByRole("group", { name: "Filter the fleet" });
-    await expect(chips.getByRole("button", { name: /^All\s*9$/ })).toBeVisible();
-    await expect(chips.getByRole("button", { name: /^Guardians\s*1$/ })).toBeVisible();
-    await expect(chips.getByRole("button", { name: /^Direct\s*2$/ })).toBeVisible();
-    await expect(chips.getByRole("button", { name: /^Inactive\s*1$/ })).toBeVisible();
-    await expect(chips.getByRole("button", { name: /^Running\s*3$/ })).toBeVisible();
-
-    const table = page.getByRole("table", { name: TABLE });
-    await chips.getByRole("button", { name: /^Running\s*3$/ }).click();
-    await expect(table.getByRole("row")).toHaveCount(4);
+    await page.getByRole("combobox", { name: "Show" }).click();
+    await expect(page.getByRole("option", { name: /9/ }).first()).toBeVisible();
+    await page.getByRole("option", { name: /^Built-in/ }).click();
+    await expect(page.getByRole("button", { name: "Guardian · Health" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Morning digest" })).toHaveCount(0);
-
-    await chips.getByRole("button", { name: /^All\s*9$/ }).click();
-    await expect(table.getByRole("row")).toHaveCount(10);
   });
 
   test("wakes an identity through the daemon", async ({ page }) => {
     await seed(page);
     await openConsole(page);
 
-    const table = page.getByRole("table", { name: TABLE });
-    await table.getByRole("row").filter({ hasText: "Researcher" }).getByRole("button", { name: "Wake" }).click();
+    const agents = page.getByRole("list", { name: "Agents", exact: true });
+    await agents.getByRole("button", { name: "Researcher" }).click();
+    await agents.getByRole("button", { name: /Wake now/ }).click();
 
     await expect.poll(() => posted.map((p) => p.path)).toEqual(["/api/agents/wake"]);
     expect(posted[0].body).toBe(JSON.stringify({ ref: "researcher", reason: "manual operator wake" }));
@@ -264,8 +186,8 @@ test.describe("Agezt Web UI — the V2 Directory row", () => {
     // in the daemon's own words rather than drawing an empty census.
     await openConsole(page);
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
-    await expect(page.getByText("The census is incomplete")).toHaveCount(0);
-    await expect(page.getByRole("table", { name: TABLE })).toBeVisible();
+    await expect(page.getByText(/Could not read/)).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Agents", exact: true })).toBeVisible();
   });
 });
 

@@ -1,35 +1,15 @@
-// The artifact preview dialog — ONE implementation, both shells (V2-3f-4).
-//
-// WHY THIS EXISTS
-//
-// The Artifacts gallery opens a preview for any card: type badge, metadata
-// column, the preview body (image / svg / pdf / sandboxed HTML / markdown /
-// Monaco), fullscreen, download, delete and the "open in file manager" jump.
-// That body sat inside the legacy page's hand-rolled `Modal` viewer — a legacy
-// primitive the V2 layer may not borrow, and a second implementation nobody
-// wants.
-//
-// So the viewer is a Radix Dialog on the V2 skin, written ONCE, and BOTH shells
-// open it: the V2 gallery (`components/v2/knowledge/artifacts.tsx`) and the
-// legacy page (`features/artifacts/components/page.tsx`), which the console
-// still serves while the V2 flag is off. The rules — the category, the path
-// heuristic, the preview cap, the raw URL, the pretty-printer — come from
-// `lib/artifacts.ts`; this file is presentation and the callbacks.
+// The dialog that shows one file: a preview, what is known about it, and what can be done
+// with it.
 import * as React from "react";
-import { Download, FolderTree, Loader2, Maximize2, Minimize2, Trash2, X } from "lucide-react";
+import { Download, Loader2, Maximize2, Minimize2, Trash2, X } from "lucide-react";
 import { authHeaders } from "@/app/api";
-import { cn, fmtTime } from "@/app/utils";
+import { cn } from "@/app/utils";
 import { BlobArtifact } from "@/components/BlobArtifact";
 import { Markdown } from "@/components/Markdown";
 import { MonacoView } from "@/components/MonacoView";
-import { Badge, Button } from "@/components/ui/v2/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/v2/dialog";
+import { useUI } from "@/components/feedback";
+import { Button } from "@/components/ui/v2/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/v2/dialog";
 import {
   categoryOf,
   downloadArtifact,
@@ -41,30 +21,27 @@ import {
   type ArtifactCategory,
   type ArtifactEntry,
 } from "@/lib/artifacts";
+import { whoName, type AgentNames } from "./who";
+import { capital } from "./words";
 
 export function ArtifactViewerDialog({
   entry,
+  names,
   onClose,
   onDelete,
   onOpenInFileManager,
 }: {
   entry: ArtifactEntry;
+  names: AgentNames;
   onClose: () => void;
   onDelete: () => void;
   onOpenInFileManager: (path: string) => void;
 }) {
+  const ui = useUI();
   const [full, setFull] = React.useState(false);
   const category = categoryOf(entry);
-
-  // "Open in File Manager" only makes sense when the artifact's `ref` is a
-  // path-shaped string (e.g. "notes/README.md" written by the coding/file
-  // tools). Raw blob hashes and inbound channel refs are content addresses,
-  // not FS paths, so the button stays hidden for those.
+  // Only a file that lies in the workspace has a path; the others are known by a hash.
   const filePath = looksLikePath(entry.ref);
-  // Switches the surface into file-manager mode on that path.
-  const openInFileManager = () => {
-    if (filePath) onOpenInFileManager(filePath);
-  };
 
   return (
     <Dialog
@@ -73,132 +50,89 @@ export function ArtifactViewerDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent
-        size={full ? "full" : "lg"}
-        hideClose
-        className={full ? "max-w-none" : "w-full max-w-4xl"}
-      >
-        <DialogTitle className="sr-only">{`Artifact preview: ${entry.name || entry.id}`}</DialogTitle>
-        <DialogDescription className="sr-only">
-          {`${category} artifact · ${humanSize(entry.size)}`}
-        </DialogDescription>
-        <div className="flex items-center gap-2 border-b border-line-default px-inline py-block">
-          <Badge tone="accent">{category}</Badge>
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink-primary">
-            {entry.name || entry.id}
-          </span>
-          {filePath && (
+      <DialogContent size={full ? "full" : "lg"} hideClose className={full ? "max-w-none" : "w-full max-w-4xl"}>
+        <div className="flex flex-wrap items-center gap-field-gap border-b border-line-subtle px-block py-inline">
+          <div className="min-w-0 flex-1 basis-48">
+            <DialogTitle className="truncate">{entry.name || entry.caption || "No name"}</DialogTitle>
+            <DialogDescription className="truncate">{entry.caption || humanSize(entry.size)}</DialogDescription>
+          </div>
+          <div className="flex items-center">
+            {filePath && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onOpenInFileManager(filePath)}
+                title={`Show ${filePath} in the workspace`}
+              >
+                Show in workspace
+              </Button>
+            )}
             <Button
               variant="ghost"
-              size="sm"
-              onClick={openInFileManager}
-              title={`Open ${filePath} in the File Manager workspace`}
+              size="icon"
+              onClick={() => void downloadArtifact(entry).catch((e: Error) => ui.toast(`The download failed: ${e.message}`, "error"))}
+              title="Download"
+              aria-label="Download"
             >
-              <FolderTree className="size-3.5" /> file manager
+              <Download />
             </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setFull((v) => !v)}
-            className="px-1.5"
-            title={full ? "Exit fullscreen" : "Fullscreen"}
-            aria-label={full ? "Exit fullscreen" : "Fullscreen"}
-          >
-            {full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void downloadArtifact(entry).catch(console.error)}
-            className="px-1.5"
-            title="Download"
-            aria-label="Download"
-          >
-            <Download className="size-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onDelete}
-            className="px-1.5"
-            title="Delete"
-            aria-label="Delete"
-          >
-            <Trash2 className="size-4" />
-          </Button>
-          <DialogClose asChild>
-            <Button variant="ghost" size="sm" className="px-1.5" aria-label="Close viewer">
-              <X className="size-4" />
+            <Button variant="ghost" size="icon" className="hover:text-status-bad" onClick={onDelete} title="Delete" aria-label="Delete">
+              <Trash2 />
             </Button>
-          </DialogClose>
-        </div>
-        <div className="flex min-h-0 flex-1 overflow-hidden">
-          {/* Persistent metadata column on the left — full-height, narrow,
-              readable. The body region keeps the centred preview. */}
-          <aside className="hidden w-52 shrink-0 flex-col gap-1 overflow-auto border-r border-line-default bg-surface-raised/40 p-3 text-xs text-ink-muted md:flex">
-            <div className="text-xs font-semibold text-ink-secondary">
-              Metadata
-            </div>
-            {entry.name && <MetaField label="name" value={entry.name} />}
-            {entry.ref && <MetaField label="ref" value={entry.ref} mono />}
-            {entry.mime && <MetaField label="mime" value={entry.mime} mono />}
-            {entry.kind && entry.kind !== "file" && <MetaField label="kind" value={entry.kind} />}
-            {entry.source && <MetaField label="source" value={entry.source} />}
-            {entry.sender && <MetaField label="from" value={entry.sender} />}
-            {entry.corr && <MetaField label="corr" value={entry.corr} mono />}
-            <MetaField label="size" value={humanSize(entry.size)} />
-            <MetaField label="created" value={fmtTime(entry.created_ms)} />
-            {entry.caption && (
-              <div className="mt-2">
-                <div className="text-ink-secondary">caption</div>
-                <div className="text-ink-primary/90">“{entry.caption}”</div>
-              </div>
-            )}
-          </aside>
-          {/* Preview body. md+ works with the metadata column; below md the
-              column collapses and the preview fills width. */}
-          <div className="min-h-0 flex-1 overflow-auto bg-surface-raised/40 p-3">
-            <ArtifactPreviewBody entry={entry} category={category} full={full} />
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setFull((v) => !v)}
+              title={full ? "Exit fullscreen" : "Fullscreen"}
+              aria-label={full ? "Exit fullscreen" : "Fullscreen"}
+            >
+              {full ? <Minimize2 /> : <Maximize2 />}
+            </Button>
+            <DialogClose asChild>
+              <Button variant="ghost" size="icon" title="Close" aria-label="Close viewer">
+                <X />
+              </Button>
+            </DialogClose>
           </div>
         </div>
-        <div className="flex flex-wrap gap-x-4 gap-y-0.5 border-t border-line-default px-inline py-block text-xs text-ink-muted md:hidden">
-          {entry.source && <span>source: {entry.source}</span>}
-          {entry.sender && <span>from: {entry.sender}</span>}
-          {entry.mime && <span>{entry.mime}</span>}
-          <span>{humanSize(entry.size)}</span>
-          <span>{fmtTime(entry.created_ms)}</span>
-          {entry.caption && <span className="text-ink-secondary">“{entry.caption}”</span>}
+        <div className="flex min-h-0 flex-1 flex-col overflow-auto md:flex-row md:overflow-hidden">
+          <div className="min-h-0 min-w-0 flex-1 shrink-0 p-inline md:shrink md:overflow-auto">
+            <ArtifactPreviewBody entry={entry} category={category} full={full} />
+          </div>
+          <dl
+            aria-label="Details"
+            className="grid shrink-0 grid-cols-2 content-start gap-inline p-block text-sm md:w-56 md:grid-cols-1 md:overflow-auto md:border-l md:border-line-subtle"
+          >
+            <Detail label="From" value={entry.source && capital(whoName(entry.source, names).replaceAll("_", " "))} />
+            <Detail label="Sent by" value={entry.sender} />
+            <Detail label="Added" value={entry.created_ms ? new Date(entry.created_ms).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : ""} />
+            <Detail label="Size" value={humanSize(entry.size)} />
+            <Detail label="Kind" value={entry.kind === "file" ? "" : entry.kind} />
+            <Detail label="File type" value={entry.mime} mono />
+            <Detail label="Run ID" value={entry.corr} mono />
+            <Detail label={filePath ? "In the workspace" : "Stored as"} value={entry.ref} mono />
+          </dl>
         </div>
       </DialogContent>
     </Dialog>
   );
 }
 
-// MetaField is one metadata row inside the persistent column. Mono-styled
-// values render longer refs/IDs/paths on one line without wrapping the layout.
-function MetaField({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+function Detail({ label, value, mono }: { label: string; value?: string; mono?: boolean }) {
+  if (!value) return null;
   return (
-    <div className="leading-tight">
-      <div className="text-xs text-ink-muted/80">{label}</div>
-      <div
-        className={cn("break-all text-ink-primary/90", mono && "font-mono text-xs")}
-        title={value}
-      >
+    <div className="min-w-0">
+      <dt className="text-xs text-ink-muted">{label}</dt>
+      <dd className={cn("break-all text-ink-primary", mono && "font-mono text-xs")} title={value}>
         {value}
-      </div>
+      </dd>
     </div>
   );
 }
 
-// ArtifactPreviewBody renders the artifact by category. HTML artifacts render
-// inside a fully-sandboxed iframe via srcdoc. Security (VULN-008): the sandbox
-// grants NO tokens — in particular no `allow-scripts` — so artifact markup
-// (which is attacker-influenceable via channel/agent output) is shown as STATIC
-// HTML/CSS and cannot execute JavaScript. Combined with the absent
-// `allow-same-origin`, the frame can neither run scripts nor reach the console's
-// token/API/cookies. `referrerpolicy=no-referrer` keeps the parent URL out of
-// any markup-triggered request.
+// Markup comes from agents and channels, so it is not trusted. The frame grants nothing
+// (`sandbox=""`): no scripts run in it, and it cannot reach the console's token, API or
+// cookies. `no-referrer` keeps this address out of any request the markup makes.
 function ArtifactPreviewBody({
   entry,
   category,
@@ -216,7 +150,7 @@ function ArtifactPreviewBody({
   React.useEffect(() => {
     if (!fetchText) return;
     if ((entry.size ?? 0) > previewMaxBytes) {
-      setErr(`File is too large to preview inline (${humanSize(entry.size)}) — download it.`);
+      setErr(`This file is too large to show here (${humanSize(entry.size)}). Download it instead.`);
       return;
     }
     let cancelled = false;
@@ -225,13 +159,13 @@ function ArtifactPreviewBody({
     fetch(rawURL(entry), { headers: authHeaders() })
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((t) => !cancelled && setText(category === "json" ? prettyJSON(t) : t))
-      .catch((e) => !cancelled && setErr((e as Error).message));
+      .catch((e) => !cancelled && setErr(`The file could not be read: ${(e as Error).message}`));
     return () => {
       cancelled = true;
     };
   }, [entry, category, fetchText]);
 
-  const frameH = full ? "h-full min-h-[60vh]" : "h-[68vh]";
+  const frameH = full ? "h-full min-h-[60vh]" : "h-[50vh] md:h-[68vh]";
 
   if (category === "image" || category === "svg") {
     return (
@@ -249,22 +183,22 @@ function ArtifactPreviewBody({
         entry={entry}
         kind="pdf"
         title={entry.name || "pdf"}
-        className={cn("w-full rounded-control border border-line-default bg-white", frameH)}
+        className={cn("w-full rounded-control border border-line-subtle bg-white", frameH)}
       />
     );
   }
   if (!fetchText) {
     return (
       <p className="py-12 text-center text-sm text-ink-muted">
-        No inline preview for this file type — use Download.
+        This kind of file cannot be shown here. Download it instead.
       </p>
     );
   }
-  if (err) return <p className="py-12 text-center text-sm text-ink-muted">{err}</p>;
+  if (err) return <p role="alert" className="py-12 text-center text-sm text-ink-muted">{err}</p>;
   if (text === null) {
     return (
       <p className="flex items-center justify-center gap-2 py-12 text-sm text-ink-muted">
-        <Loader2 className="size-4 animate-spin" /> loading…
+        <Loader2 className="size-4 animate-spin" /> Loading…
       </p>
     );
   }
@@ -275,16 +209,13 @@ function ArtifactPreviewBody({
         sandbox=""
         referrerPolicy="no-referrer"
         title={entry.name || "html"}
-        className={cn("w-full rounded-control border border-line-default bg-white", frameH)}
+        className={cn("w-full rounded-control border border-line-subtle bg-white", frameH)}
       />
     );
   }
   if (category === "markdown") {
     return <Markdown source={text} className="prose-sm max-w-none text-sm text-ink-primary/90" />;
   }
-  // code / json / text → Monaco. Monaco's built-in JSON formatter handles the
-  // json case out of the box (its language id is "json"). The path picker
-  // keeps syntax highlighting reasonable for every text-shaped artifact.
   return (
     <MonacoView
       value={text}

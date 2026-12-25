@@ -1,78 +1,23 @@
-// V2 Channels — Connect › Channels (V2-3g-3), the third slice of the Connect
-// section.
+// Channels: where people reach the agents, and where the agents write to people.
 //
-// WHY THIS EXISTS
-//
-// Channels is the communication hub: every channel kind the daemon knows
-// (Telegram, email, Slack, WhatsApp Cloud API, the WhatsApp gateway pair, …),
-// each holding one or more account-instances, with its live/configured/setup
-// badge, its roundtrip verdict, what it carries (transport, direction, media),
-// an inline account manager (edit, remove, test, add), a connect form, and a
-// cursor-paged delivery log. The legacy page answered with a stack of glass
-// cards, a hand-rolled `ChannelModal` + inline `ConnectForm`, and every rule
-// copied inline.
-//
-// This is the same contract on the V2 layer:
-//
-//   - the census ("N channels · M live · K configured · R round-trip ready ·
-//     M carry media") is the page subtitle, NOT a tile row;
-//   - a fresh install leads with the start-here chips for the five popular
-//     channels, which open the matching card;
-//   - the grid is ordered by `channelGridOrder` (live, configured, popular,
-//     then alphabetically) and is a LIST of sections — each section names the
-//     channel, its status + roundtrip badges, its account count when it has
-//     more than one, its description, transport, direction, media chips and
-//     docs link, plus the Manage/Connect action that expands its account
-//     manager;
-//   - a failed read is an `ErrorState` with a retry, the first load is the
-//     shared `LoadingState`, and a daemon that knows no channels is the shared
-//     `EmptyState`;
-//   - the account manager lists each account with its status, its edit and
-//     remove actions, its test row (recipient + Send test, live accounts only)
-//     and Add account;
-//   - the connect form is the shared Radix dialog `./channels-dialogs`, written
-//     ONCE and opened by BOTH this surface and the legacy page — the legacy
-//     modal is gone;
-//   - the delivery log is a section of its own: loading / empty / filtered-empty
-//     states, one row per delivery with its 2xx verdict badge and time, "Load 50
-//     more", the end marker and a more-error line.
-//
-// The rules moved UP to `lib/channels.ts` (R2) and the legacy page reads the
-// same copy: the row and account view types, the account normaliser, the status
-// and roundtrip verdicts, the grid ordering, the counts and the census, the
-// media views and directory wording, the account count label, the new-account
-// seed, the slug rule, the field-write builder, the save/test/remove/OAuth
-// wording and payloads, the gateway and QR readers and the delivery-log row.
+// The connected ones come first, each with its accounts behind "Manage". The rest is a
+// list to choose from. What was delivered is a fold at the end: a person looks there only
+// when a message did not come.
 import * as React from "react";
-import {
-  ArrowDown,
-  ArrowLeftRight,
-  ArrowRight,
-  ArrowUp,
-  ExternalLink,
-  Image as ImageIcon,
-  Mic,
-  Pencil,
-  Plus,
-  QrCode,
-  Radio,
-  RefreshCw,
-  Send,
-  SendHorizontal,
-  Trash2,
-  X,
-} from "lucide-react";
-import { cn, fmtDateTime } from "@/app/utils";
+import { ExternalLink, Plus, RefreshCw } from "lucide-react";
 import { getJSON, postJSON } from "@/app/api";
 import { useWebhookLogPager } from "@/app/cursor-pager";
+import { fmtWhen } from "@/app/utils";
 import { useUI } from "@/components/feedback";
 import { Badge, Button } from "@/components/ui/v2/button";
-import { EmptyState, ErrorState, LoadingState, Page } from "@/components/ui/v2/page";
+import { Disclosure } from "@/components/ui/v2/disclosure";
+import { Input } from "@/components/ui/v2/input";
+import { EmptyState, ErrorState, LoadingState, Page, Section } from "@/components/ui/v2/page";
+import { SearchInput } from "@/components/ui/v2/search";
 import { ChannelConnectDialog } from "./channels-dialogs";
 import {
   CHANNEL_ACCOUNT_REMOVED_TOAST,
   CHANNEL_REMOVE_ACCOUNT_TITLE,
-  CHANNEL_TEST_LABEL,
   CHANNEL_TEST_NOT_LIVE_TOAST,
   CHANNELS_DELIVERY_EMPTY,
   CHANNELS_DELIVERY_END,
@@ -83,23 +28,20 @@ import {
   CHANNELS_EMPTY_HINT,
   CHANNELS_EMPTY_TITLE,
   CHANNELS_START_HERE,
-  POPULAR_CHANNELS,
+  channelAbility,
   channelAccountCountLabel,
   channelAccounts,
-  channelCensus,
-  channelCounts,
   channelDeliveryLoadMoreLabel,
   channelDeliveryMoreError,
   channelDeliveryRow,
-  channelDirectionLabel,
+  channelFilter,
   channelGridOrder,
   channelInstanceKey,
   channelMediaViews,
-  channelProblems,
   channelNewAccount,
+  channelProblems,
   channelRemoveConfirm,
   channelRemovePayload,
-  channelRoundtrip,
   channelStatus,
   channelTestButtonTitle,
   channelTestFailedToast,
@@ -108,9 +50,6 @@ import {
   type ChannelAccount,
   type ChannelRow,
 } from "@/lib/channels";
-
-const RECIPIENT_CLASS =
-  "h-7 w-40 rounded-control border border-line-control bg-surface-inset px-field-gap text-xs text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring";
 
 interface OpenForm {
   row: ChannelRow;
@@ -123,6 +62,7 @@ export function ChannelsV2() {
   const [err, setErr] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [openKind, setOpenKind] = React.useState("");
+  const [query, setQuery] = React.useState("");
   const [form, setForm] = React.useState<OpenForm | null>(null);
 
   const reload = React.useCallback(async () => {
@@ -142,150 +82,100 @@ export function ChannelsV2() {
     void reload();
   }, [reload]);
 
-  // Cursor-paginated webhook delivery log (the journal-backed /api/webhook_log).
-  const {
-    paged: deliveryRows,
-    loading: deliveryLoading,
-    loadMore: loadMoreDelivery,
-    loadingMore: loadingMoreDelivery,
-    moreError: deliveryError,
-    hasMore: hasMoreDelivery,
-  } = useWebhookLogPager(CHANNELS_DELIVERY_PAGE);
-
   const ordered = React.useMemo(() => channelGridOrder(rows || []), [rows]);
-  const counts = React.useMemo(() => channelCounts(rows || []), [rows]);
+  const connected = ordered.filter((r) => r.live || r.configured);
+  const others = ordered.filter((r) => !r.live && !r.configured);
+  const found = channelFilter(others, query);
+
+  /** A channel that nobody finished: what was filled in before is kept in the form. */
+  function connect(row: ChannelRow) {
+    const [account] = channelAccounts(row);
+    const started = (account.fields ?? []).some((f) => f.set);
+    setForm({ row, account: started ? account : channelNewAccount(row), isNew: true });
+  }
 
   return (
     <Page
-      icon={Radio}
       title="Channels"
-      description={rows ? channelCensus(rows) : undefined}
-      width="wide"
+      description="Where you talk to your agents, and where they write to you."
+      className="gap-section"
       actions={
         <Button
           variant="ghost"
-          size="sm"
+          size="icon"
           onClick={() => void reload()}
           disabled={loading || rows === null}
-          title="Reload channels"
+          title="Refresh"
+          aria-label="Refresh"
         >
-          <RefreshCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} /> Refresh
+          <RefreshCw className={loading ? "animate-spin motion-reduce:animate-none" : undefined} />
         </Button>
       }
     >
       {err ? (
-        <ErrorState message={err} onRetry={() => void reload()} />
+        <ErrorState title="The channels could not be read" message={err} onRetry={() => void reload()} />
       ) : rows === null ? (
         <LoadingState label="Channels" />
       ) : rows.length === 0 ? (
-        <EmptyState icon={Radio} title={CHANNELS_EMPTY_TITLE} description={CHANNELS_EMPTY_HINT} />
+        <EmptyState title={CHANNELS_EMPTY_TITLE} description={CHANNELS_EMPTY_HINT} />
       ) : (
         <>
-          {counts.configured === 0 && (
-            <div className="flex flex-col gap-row-gap rounded-control border border-accent/30 bg-accent/5 p-inline">
-              <div className="text-sm font-medium text-ink-primary">{CHANNELS_START_HERE}</div>
-              <div className="flex flex-wrap gap-row-gap">
-                {POPULAR_CHANNELS.map((kind) => {
-                  const r = rows.find((x) => x.kind === kind);
-                  if (!r) return null;
-                  return (
-                    <Button
-                      key={kind}
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setOpenKind(kind)}
-                    >
-                      {r.display}
-                    </Button>
-                  );
-                })}
-              </div>
-            </div>
+          {connected.length > 0 && (
+            <Section title="Connected">
+              <ul aria-label="Connected channels" className="divide-y divide-line-subtle border-y border-line-subtle">
+                {connected.map((r) => (
+                  <li key={r.kind}>
+                    <Connected
+                      row={r}
+                      open={openKind === r.kind}
+                      onToggle={() => setOpenKind(openKind === r.kind ? "" : r.kind)}
+                      onChanged={() => void reload()}
+                      onAdd={() => setForm({ row: r, account: channelNewAccount(r), isNew: true })}
+                      onEdit={(account) => setForm({ row: r, account, isNew: false })}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </Section>
           )}
 
-          <ul aria-label="Channels" className="grid gap-block sm:grid-cols-2 xl:grid-cols-3">
-            {ordered.map((r) => {
-              const open = openKind === r.kind;
-              return (
-                <li key={r.kind}>
-                  <ChannelCard
-                    row={r}
-                    open={open}
-                    onToggle={() => setOpenKind(open ? "" : r.kind)}
-                    onChanged={() => void reload()}
-                    onAdd={() =>
-                      setForm({ row: r, account: channelNewAccount(r), isNew: true })
-                    }
-                    onEdit={(account) => setForm({ row: r, account, isNew: false })}
-                  />
-                </li>
-              );
-            })}
-          </ul>
+          {others.length > 0 && (
+            <Section
+              title={connected.length > 0 ? "Connect another" : CHANNELS_START_HERE}
+              aside={
+                <SearchInput
+                  label="Search channels"
+                  placeholder={`Search ${others.length} channels`}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              }
+            >
+              {found.length === 0 ? (
+                <p className="text-sm text-ink-muted">No channel matches “{query.trim()}”.</p>
+              ) : (
+                <ul aria-label="Channels to connect" className="grid gap-field-gap sm:grid-cols-2 lg:grid-cols-3">
+                  {found.map((r) => (
+                    <li key={r.kind}>
+                      <button
+                        type="button"
+                        onClick={() => connect(r)}
+                        aria-label={`Connect ${r.display}`}
+                        className="flex h-full w-full flex-col rounded-xl border border-line-subtle bg-surface-raised px-inline py-row-gap text-left outline-none transition-colors hover:border-line-control focus-visible:ring-2 focus-visible:ring-focus-ring"
+                      >
+                        <span className="text-sm font-medium text-ink-primary">{r.display}</span>
+                        <span className="text-xs text-ink-muted">{channelAbility(r)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+          )}
         </>
       )}
 
-      <section
-        aria-label={CHANNELS_DELIVERY_TITLE}
-        className="flex flex-col gap-inline rounded-xl border border-line-subtle bg-surface-raised p-section"
-      >
-        <div className="flex items-center gap-field-gap text-xs font-semibold text-ink-muted">
-          <Send className="size-3.5" /> {CHANNELS_DELIVERY_TITLE}
-          {!deliveryLoading && (
-            <span className="ml-1 normal-case text-ink-muted/70">({deliveryRows.length})</span>
-          )}
-        </div>
-        {deliveryLoading && deliveryRows.length === 0 ? (
-          <p className="text-xs text-ink-muted">{CHANNELS_DELIVERY_LOADING}</p>
-        ) : deliveryRows.length === 0 && !hasMoreDelivery ? (
-          <p className="text-xs text-ink-muted">{CHANNELS_DELIVERY_EMPTY}</p>
-        ) : (
-          <>
-            {deliveryRows.length === 0 && (
-              <p className="text-xs text-ink-muted">{CHANNELS_DELIVERY_FILTERED_EMPTY}</p>
-            )}
-            {deliveryRows.length > 0 && (
-              <ul aria-label="Delivery log entries" className="divide-y divide-line-subtle">
-                {deliveryRows.map((raw, i) => {
-                  const d = channelDeliveryRow(raw);
-                  return (
-                    <li key={d.seq || i} className="flex items-center gap-row-gap py-row-gap text-xs">
-                      <span className="font-mono text-ink-primary">{d.channel}</span>
-                      <span className="shrink-0 text-ink-muted">{d.event}</span>
-                      <Badge tone={d.ok ? "good" : "bad"}>{d.statusCode}</Badge>
-                      {d.ts != null && (
-                        <span className="ml-auto shrink-0 text-ink-muted">{fmtDateTime(d.ts)}</span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            <div className="flex flex-col items-center gap-1 border-t border-line-subtle px-inline py-row-gap">
-              {hasMoreDelivery ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => void loadMoreDelivery()}
-                  disabled={loadingMoreDelivery}
-                  aria-busy={loadingMoreDelivery || undefined}
-                >
-                  {loadingMoreDelivery
-                    ? CHANNELS_DELIVERY_LOADING
-                    : channelDeliveryLoadMoreLabel(CHANNELS_DELIVERY_PAGE)}
-                </Button>
-              ) : (
-                <p className="text-xs text-ink-muted">{CHANNELS_DELIVERY_END}</p>
-              )}
-              {deliveryError && (
-                <p className="text-xs text-status-bad" role="alert">
-                  {channelDeliveryMoreError(deliveryError)}
-                </p>
-              )}
-            </div>
-          </>
-        )}
-      </section>
+      <Deliveries />
 
       {form && (
         <ChannelConnectDialog
@@ -304,9 +194,8 @@ export function ChannelsV2() {
   );
 }
 
-/** One channel card: its badges, its transport/direction/media line, and its
- * account manager once opened. */
-function ChannelCard({
+/** One connected channel: its name, what is wrong with it if anything, and its accounts. */
+function Connected({
   row,
   open,
   onToggle,
@@ -321,123 +210,53 @@ function ChannelCard({
   onAdd: () => void;
   onEdit: (account: ChannelAccount) => void;
 }) {
-  const accts = channelAccounts(row);
+  const accounts = channelAccounts(row);
   const status = channelStatus(row.live, row.configured, row.probe?.roundtrip_status);
-  const roundtrip = channelRoundtrip(row.probe, row.configured);
-  const problems = channelProblems(accts);
-  const media = channelMediaViews(row.media);
+  const problems = channelProblems(accounts);
   return (
-    <section
-      aria-label={row.display}
-      className="flex flex-col gap-row-gap rounded-xl border border-line-subtle bg-surface-raised p-inline"
-    >
-      <header className="flex items-start gap-row-gap">
+    <section aria-label={row.display} className="py-inline">
+      <div className="flex items-start gap-inline">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-row-gap">
-            <h2 className="text-lg font-semibold text-ink-primary">{row.display}</h2>
-            <Badge tone={status.tone}>
-              {status.live && (
-                <span className="size-1.5 animate-pulse rounded-full bg-status-good" />
-              )}
-              {status.label}
-            </Badge>
-            {roundtrip && (
-              <Badge tone={roundtrip.tone} title={roundtrip.title}>
-                {roundtrip.label}
-              </Badge>
-            )}
-            {accts.length > 1 && (
-              <span className="text-xs text-ink-muted">
-                {channelAccountCountLabel(accts)}
-              </span>
-            )}
+          <div className="flex flex-wrap items-center gap-x-row-gap gap-y-1">
+            <h3 className="text-base font-semibold text-ink-primary">{row.display}</h3>
+            {!status.live && <Badge tone={status.tone}>{status.label}</Badge>}
           </div>
-          {row.description && (
-            <p className="mt-0.5 line-clamp-2 text-xs text-ink-muted">{row.description}</p>
-          )}
+          <p className="text-sm text-ink-muted">
+            {accounts.length > 1 ? channelAccountCountLabel(accounts) : channelAbility(row)}
+          </p>
           {problems.map((problem) => (
-            <p key={problem} role="alert" className="mt-0.5 break-words text-xs text-status-warn">
+            <p key={problem} role="alert" className="mt-1 max-w-prose break-words text-sm text-status-warn">
               {problem}
             </p>
           ))}
-          <div className="mt-row-gap flex flex-wrap items-center gap-row-gap text-xs text-ink-muted">
-            {row.transport && <Badge tone="neutral">{row.transport}</Badge>}
-            <span className="inline-flex items-center gap-1">
-              {row.duplex ? (
-                <ArrowLeftRight className="size-3" />
-              ) : (
-                <ArrowRight className="size-3" />
-              )}
-              {channelDirectionLabel(row.duplex)}
-            </span>
-            {media.map((m) => (
-              <span
-                key={m.kind}
-                title={m.title}
-                className={cn(
-                  "inline-flex items-center gap-0.5 rounded-control px-1.5 py-0.5",
-                  m.kind === "image" ? "bg-accent/10 text-accent" : "bg-accent2/10 text-accent2",
-                )}
-              >
-                {m.kind === "image" ? (
-                  <ImageIcon className="size-2.5" />
-                ) : (
-                  <Mic className="size-2.5" />
-                )}
-                <DirArrows direction={m.direction} />
-              </span>
-            ))}
-            {row.docs_url && (
-              <a
-                href={row.docs_url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-0.5 text-accent hover:underline"
-              >
-                docs <ExternalLink className="size-2.5" />
-              </a>
-            )}
-          </div>
         </div>
-        <Button variant={open ? "secondary" : "ghost"} size="sm" onClick={onToggle}>
-          {open ? <X className="size-3.5" /> : <QrCode className="size-3.5" />}
-          {row.configured ? "Manage" : "Connect"}
+        <Button size="sm" onClick={onToggle} aria-expanded={open} aria-label={`Manage ${row.display}`}>
+          {open ? "Close" : "Manage"}
         </Button>
-      </header>
-
-      {open && (
-        <AccountManager row={row} onChanged={onChanged} onAdd={onAdd} onEdit={onEdit} />
-      )}
+      </div>
+      {open && <Accounts row={row} accounts={accounts} onChanged={onChanged} onAdd={onAdd} onEdit={onEdit} />}
     </section>
   );
 }
 
-function DirArrows({ direction }: { direction: "in" | "out" | "both" }) {
-  if (direction === "both") return <ArrowLeftRight className="size-2.5" />;
-  if (direction === "out") return <ArrowUp className="size-2.5" />;
-  return <ArrowDown className="size-2.5" />;
-}
-
-/** A channel's accounts — all run at once — with edit / remove / test / add. */
-function AccountManager({
+/** The accounts of one channel. They all run at the same time. */
+function Accounts({
   row,
+  accounts,
   onChanged,
   onAdd,
   onEdit,
 }: {
   row: ChannelRow;
+  accounts: ChannelAccount[];
   onChanged: () => void;
   onAdd: () => void;
   onEdit: (account: ChannelAccount) => void;
 }) {
   const { toast, confirm } = useUI();
-  const accounts = channelAccounts(row);
-  const [testTo, setTestTo] = React.useState("");
-  const [testingKey, setTestingKey] = React.useState("");
 
-  async function removeAccount(label: string) {
-    const ok = await confirm(channelRemoveConfirm(row.display, label));
-    if (!ok) return;
+  async function remove(label: string) {
+    if (!(await confirm(channelRemoveConfirm(row.display, label)))) return;
     try {
       await postJSON("/api/channel/account/remove", channelRemovePayload(row.kind, label));
       toast(CHANNEL_ACCOUNT_REMOVED_TOAST, "success");
@@ -447,103 +266,183 @@ function AccountManager({
     }
   }
 
-  async function testAccount(label: string, live?: boolean) {
-    if (!live) {
+  const facts = [
+    channelAbility({ duplex: row.duplex }),
+    ...channelMediaViews(row.media).map((m) => m.title),
+    row.transport && `Connection type: ${row.transport}`,
+  ].filter(Boolean);
+
+  return (
+    <div className="mt-inline flex flex-col gap-inline rounded-xl bg-surface-sunken p-block">
+      <ul aria-label={`Accounts of ${row.display}`} className="flex flex-col gap-block">
+        {accounts.map((a) => (
+          <Account
+            key={channelInstanceKey(row.kind, a.label)}
+            row={row}
+            account={a}
+            alone={accounts.length === 1}
+            onEdit={() => onEdit(a)}
+            onRemove={() => void remove(a.label)}
+          />
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-center justify-between gap-x-block gap-y-field-gap">
+        <Button size="sm" onClick={onAdd}>
+          <Plus className="size-4" /> Add account
+        </Button>
+        {row.docs_url && (
+          <a
+            href={row.docs_url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline"
+          >
+            Help from {row.display} <ExternalLink className="size-3.5" aria-hidden />
+          </a>
+        )}
+      </div>
+      <p className="text-xs text-ink-muted">{facts.join(". ")}.</p>
+    </div>
+  );
+}
+
+function Account({
+  row,
+  account: a,
+  alone,
+  onEdit,
+  onRemove,
+}: {
+  row: ChannelRow;
+  account: ChannelAccount;
+  /** The only account: the state beside the channel's name is already its state. */
+  alone: boolean;
+  onEdit: () => void;
+  onRemove: () => void;
+}) {
+  const { toast } = useUI();
+  const [to, setTo] = React.useState("");
+  const [testing, setTesting] = React.useState(false);
+  const status = channelStatus(a.live, a.configured, a.probe?.roundtrip_status);
+  const name = a.label || "Main account";
+
+  async function test(e: React.FormEvent) {
+    e.preventDefault();
+    if (!a.live) {
       toast(CHANNEL_TEST_NOT_LIVE_TOAST, "info");
       return;
     }
-    const key = channelInstanceKey(row.kind, label);
-    setTestingKey(key);
+    setTesting(true);
     try {
-      await postJSON("/api/send", channelTestPayload(row.kind, label, testTo));
-      toast(channelTestSentToast(row.display, label), "success");
-    } catch (e) {
-      toast(channelTestFailedToast(row.display, (e as Error).message), "error");
+      await postJSON("/api/send", channelTestPayload(row.kind, a.label, to));
+      toast(channelTestSentToast(row.display, a.label), "success");
+    } catch (err) {
+      toast(channelTestFailedToast(row.display, (err as Error).message), "error");
     } finally {
-      setTestingKey("");
+      setTesting(false);
     }
   }
 
   return (
-    <div className="flex flex-col gap-row-gap border-t border-line-subtle pt-row-gap">
-      {accounts.map((a) => {
-        const key = channelInstanceKey(row.kind, a.label);
-        const status = channelStatus(a.live, a.configured, a.probe?.roundtrip_status);
-        const roundtrip = channelRoundtrip(a.probe, a.configured);
-        return (
-          <div
-            key={key}
-            className="rounded-control border border-line-subtle bg-surface-sunken p-row-gap"
-          >
-            <div className="flex flex-wrap items-center gap-row-gap">
-              <span className="font-mono text-xs text-ink-primary">{a.label || "default"}</span>
-              <Badge tone={status.tone}>
-                {status.live && (
-                  <span className="size-1.5 animate-pulse rounded-full bg-status-good" />
-                )}
-                {status.label}
-              </Badge>
-              {roundtrip && (
-                <Badge tone={roundtrip.tone} title={roundtrip.title}>
-                  {roundtrip.label}
-                </Badge>
-              )}
-              <div className="ml-auto flex items-center gap-row-gap">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => onEdit(a)}
-                  title="Edit account"
-                >
-                  <Pencil className="size-3.5" /> Edit
-                </Button>
-                {a.label !== "" && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => void removeAccount(a.label)}
-                    title={CHANNEL_REMOVE_ACCOUNT_TITLE}
-                    aria-label={CHANNEL_REMOVE_ACCOUNT_TITLE}
-                  >
-                    <Trash2 className="size-3.5 text-status-bad" />
-                  </Button>
-                )}
-              </div>
-            </div>
+    <li aria-label={name} className="flex flex-wrap items-center gap-x-block gap-y-field-gap">
+      <div className="flex min-w-0 flex-1 basis-40 flex-wrap items-center gap-row-gap">
+        <span className="break-words text-sm font-medium text-ink-primary">{name}</span>
+        {!alone && !status.live && <Badge tone={status.tone}>{status.label}</Badge>}
+      </div>
+      <form onSubmit={(e) => void test(e)} className="flex flex-wrap items-center gap-field-gap">
+        {row.duplex && (
+          <Input
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+            placeholder="Send to, for example a chat ID"
+            aria-label="Test recipient"
+            className="h-8 w-60"
+          />
+        )}
+        <Button type="submit" size="sm" disabled={testing || !a.live} title={channelTestButtonTitle(a.live)}>
+          {testing && <RefreshCw className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
+          Send a test
+        </Button>
+      </form>
+      <div className="flex items-center gap-field-gap sm:w-32">
+        <Button size="sm" onClick={onEdit}>
+          Edit
+        </Button>
+        {a.label !== "" && (
+          <Button variant="ghost" size="sm" onClick={onRemove} aria-label={CHANNEL_REMOVE_ACCOUNT_TITLE}>
+            Remove
+          </Button>
+        )}
+      </div>
+    </li>
+  );
+}
 
-            <div className="mt-row-gap flex flex-wrap items-center gap-row-gap">
-              <span className="text-xs text-ink-muted">{CHANNEL_TEST_LABEL}</span>
-              {row.duplex && (
-                <input
-                  value={testTo}
-                  onChange={(e) => setTestTo(e.target.value)}
-                  placeholder="recipient / chat id"
-                  aria-label="Test recipient"
-                  className={RECIPIENT_CLASS}
-                />
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={!!testingKey || !a.live}
-                onClick={() => void testAccount(a.label, a.live)}
-                title={channelTestButtonTitle(a.live)}
-              >
-                {testingKey === key ? (
-                  <RefreshCw className="size-3.5 animate-spin" />
-                ) : (
-                  <SendHorizontal className="size-3.5" />
-                )}
-                Send test
-              </Button>
-            </div>
-          </div>
-        );
-      })}
-
-      <Button variant="ghost" size="sm" onClick={onAdd}>
-        <Plus className="size-3.5" /> Add account
-      </Button>
-    </div>
+/** What was sent out, newest first. */
+function Deliveries() {
+  const {
+    paged: rows,
+    error,
+    reload,
+    loading,
+    loadMore,
+    loadingMore,
+    moreError,
+    hasMore,
+  } = useWebhookLogPager(CHANNELS_DELIVERY_PAGE);
+  return (
+    <section aria-label={CHANNELS_DELIVERY_TITLE}>
+      <Disclosure
+        summary={
+          <>
+            {CHANNELS_DELIVERY_TITLE}
+            {rows.length > 0 && <span className="ml-field-gap font-normal text-ink-muted">{rows.length}{hasMore ? "+" : ""}</span>}
+          </>
+        }
+      >
+        <div className="flex flex-col gap-inline px-field-gap pt-field-gap">
+          {error ? (
+            <ErrorState title="The deliveries could not be read" message={error} onRetry={reload} />
+          ) : loading && rows.length === 0 ? (
+            <p className="text-sm text-ink-muted">{CHANNELS_DELIVERY_LOADING}</p>
+          ) : rows.length === 0 ? (
+            <p className="text-sm text-ink-muted">{hasMore ? CHANNELS_DELIVERY_FILTERED_EMPTY : CHANNELS_DELIVERY_EMPTY}</p>
+          ) : (
+            <ul aria-label="Delivery log entries" className="divide-y divide-line-subtle">
+              {rows.map((raw, i) => {
+                const d = channelDeliveryRow(raw);
+                return (
+                  <li key={d.seq || i} className="flex flex-wrap items-center gap-x-inline gap-y-1 py-row-gap text-sm">
+                    <span className="font-medium text-ink-primary">{d.channel}</span>
+                    <span className="text-ink-muted">{d.event}</span>
+                    {/* The code of an answer that arrived says nothing; of one that did not, everything. */}
+                    {!d.ok && <Badge tone="bad">Failed with {d.statusCode || "no answer"}</Badge>}
+                    {d.ts != null && <span className="ml-auto text-ink-muted">{fmtWhen(d.ts)}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {hasMore ? (
+            <Button
+              size="sm"
+              className="w-fit"
+              onClick={() => void loadMore()}
+              disabled={loadingMore}
+              aria-busy={loadingMore || undefined}
+            >
+              {loadingMore ? CHANNELS_DELIVERY_LOADING : channelDeliveryLoadMoreLabel(CHANNELS_DELIVERY_PAGE)}
+            </Button>
+          ) : (
+            rows.length > 0 && <p className="text-xs text-ink-muted">{CHANNELS_DELIVERY_END}</p>
+          )}
+          {moreError && (
+            <p className="text-sm text-status-bad" role="alert">
+              {channelDeliveryMoreError(moreError)}
+            </p>
+          )}
+        </div>
+      </Disclosure>
+    </section>
   );
 }

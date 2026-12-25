@@ -1,39 +1,5 @@
-// V2 workflow nodes — the catalogue of node types.
-//
-// WHY THIS EXISTS
-//
-// The canvas had a `NODE_META` table inside the feature's page file: a label,
-// an icon, a border accent class and a colour, per node type. It was the one
-// place that said what a node TYPE is, and the node card, the palette and the
-// configuration panel all read it.
-//
-// Two things forced it out of the feature:
-//
-//   1. The node panel moved to the V2 layer in V2-3c-6a, and the V2 layer may
-//      not import a feature (src/boundaries.test.ts, R2).
-//   2. The table carried six RAW COLOUR LITERALS — `#a78bfa`, `#f472b6`,
-//      `#60a5fa`, `#34d399`, `#fbbf24`, `#818cf8` — and the token discipline
-//      (src/tokens.v2.test.ts) holds that a component names no colour a theme
-//      cannot change. The canvas node colours were the last raw literals in
-//      the Workflows feature, and they are PAID here: the ledger entry for
-//      `features/workflows/components/page.tsx` goes from 12 to nothing.
-//
-// THE RAINBOW BECAME FOUR TONES
-//
-// The old table gave fourteen node types fourteen different hues, which read
-// as decoration: nothing about a colour told the operator anything, and a
-// colour no theme can change is a colour no contrast gate can measure.
-//
-// The new table gives each type a TONE — and a tone is a meaning, the same
-// meaning the rest of the console uses (`lib/tone.ts`):
-//
-//   good  — the graph starts here, and the graph ends well
-//   accent — this node DOES something (a tool call, a thought, a rewrite)
-//   info  — this node talks outward or waits (HTTP, a script, a delay)
-//   warn  — this node BRANCHES or waits for a human (a condition, an approval)
-//
-// Four tones carry the same information fourteen hues pretended to. The icon
-// and the label still tell the types apart.
+// The kinds of steps a workflow can have: what each is called, its icon and its tone. A
+// tone is a meaning (it starts, it does, it waits or branches), not a colour of its own.
 import {
   Clock,
   Code2,
@@ -65,20 +31,20 @@ export interface WorkflowNodeMeta {
 
 /** The node types, in palette order. The trigger is first — it is the root. */
 export const WORKFLOW_NODE_META: WorkflowNodeMeta[] = [
-  { type: "trigger", label: "Trigger", tone: "good", icon: Zap },
+  { type: "trigger", label: "Start", tone: "good", icon: Zap },
   { type: "tool", label: "Tool", tone: "accent", icon: Wrench },
-  { type: "llm", label: "LLM", tone: "accent", icon: Sparkles },
+  { type: "llm", label: "Ask a model", tone: "accent", icon: Sparkles },
   { type: "condition", label: "If/Else", tone: "warn", icon: GitBranch },
   { type: "transform", label: "Transform", tone: "accent", icon: Wand2 },
-  { type: "delay", label: "Delay", tone: "info", icon: Clock },
-  { type: "http", label: "HTTP", tone: "info", icon: Globe },
-  { type: "code", label: "Code", tone: "info", icon: Code2 },
-  { type: "map", label: "Map", tone: "accent", icon: List },
+  { type: "delay", label: "Wait", tone: "info", icon: Clock },
+  { type: "http", label: "Web request", tone: "info", icon: Globe },
+  { type: "code", label: "Run code", tone: "info", icon: Code2 },
+  { type: "map", label: "For each", tone: "accent", icon: List },
   { type: "filter", label: "Filter", tone: "accent", icon: FilterIcon },
   { type: "switch", label: "Switch", tone: "warn", icon: Split },
   { type: "merge", label: "Merge", tone: "warn", icon: MergeIcon },
   { type: "approval", label: "Approval", tone: "warn", icon: ShieldCheck },
-  { type: "subworkflow", label: "Sub-Workflow", tone: "accent", icon: WorkflowIcon },
+  { type: "subworkflow", label: "Other workflow", tone: "accent", icon: WorkflowIcon },
 ];
 
 /** The tone's border class — the accent a node card wears. */

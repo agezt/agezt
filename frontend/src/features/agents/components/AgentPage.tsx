@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, Bot } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { getJSON } from "@/app/api";
 import { useEvents } from "@/app/events";
-import { Page, EmptyState, LoadingState } from "@/components/ui/v2/page";
+import { Page, EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
 import { Button } from "@/components/ui/v2/button";
-import { ErrorText } from "@/components/JsonView";
 import { AgentDetail } from "@/features/agents/components/AgentDetail";
 import type { AgentProfile } from "@/lib/agentshared";
 import {
@@ -19,10 +18,7 @@ import {
 } from "@/lib/fleet";
 import type { RunLite } from "@/lib/agentdetail";
 
-// AgentPage is the full-page identity route for one agent (#agent/<slug>).
-// It renders the same AgentDetail Command Center used inside the Fleet tab —
-// all tabs (Overview, Activity, Triggers, Comms, Soul, Model, Memory, Skills,
-// Repair, Diagnostics, Files) are available here in page mode.
+// The page of one agent (`#agent/<slug>`): reads what the header needs, and the way back.
 export function AgentPage({ slug, onNavigate }: { slug: string; onNavigate: (view: string) => void }) {
   const { events } = useEvents();
   const [profiles, setProfiles] = useState<AgentProfile[] | null>(null);
@@ -84,61 +80,43 @@ export function AgentPage({ slug, onNavigate }: { slug: string; onNavigate: (vie
   const profile = useMemo(() => (profiles || []).find((p) => p.slug === slug), [profiles, slug]);
 
   const back = (
-    <Button variant="ghost" size="sm" onClick={() => onNavigate("agents")}>
-      <ChevronLeft className="size-3.5" /> Fleet
+    <Button variant="ghost" size="sm" className="-ml-2 self-start" onClick={() => onNavigate("agents")}>
+      <ChevronLeft className="size-4" /> All agents
     </Button>
   );
+  const reload = () => {
+    setErr(null);
+    void loadCatalog();
+  };
 
-  if (!loaded && !profiles) {
-    return (
-      <div className="space-y-3">
-        {back}
-        <LoadingState label="Agent" />
-      </div>
-    );
-  }
-
-  if (err && !profiles) {
-    return (
-      <div className="space-y-3">
-        {back}
-        <ErrorText>{err}</ErrorText>
-      </div>
-    );
-  }
-
-  if (!profile || !entity) {
-    return (
-      <div className="space-y-3">
-        {back}
-        <EmptyState
-          icon={Bot}
-          title={`No agent "${slug}"`}
-          description="This agent may have been removed or never existed. Open one from the Fleet."
-        />
-      </div>
-    );
-  }
-
+  // One frame for every state, so the page does not jump when the answer comes.
   return (
-    // Headerless Page scaffold (scroll-safe min-h-full root); this route keeps
-    // its own back button and AgentDetail renders the identity header itself.
-    <Page width="full">
-      <div>
-        {back}
-      </div>
-      <AgentDetail
-        slug={slug}
-        profile={profile}
-        runs={runs}
-        orders={orders}
-        triggers={entity.triggers as FleetTrigger[]}
-        state={entity.state as FleetState}
-        schedules={schedules}
-        page
-        onClose={() => onNavigate("agents")}
-        onManage={onNavigate}
-      />
+    <Page width="wide" className="gap-inline pt-inline">
+      {back}
+      {!loaded && !profiles ? (
+        <LoadingState label="Agent" />
+      ) : err && !profiles ? (
+        <ErrorState title="This agent could not be read" message={err} onRetry={reload} />
+      ) : !profile || !entity ? (
+        <EmptyState
+          title={`No agent "${slug}"`}
+          description="It may have been removed or never existed."
+          action={<Button onClick={() => onNavigate("roster")}>See the team</Button>}
+        />
+      ) : (
+        <AgentDetail
+          slug={slug}
+          profile={profile}
+          runs={runs}
+          orders={orders}
+          triggers={entity.triggers as FleetTrigger[]}
+          state={entity.state as FleetState}
+          schedules={schedules}
+          page
+          onClose={() => onNavigate("agents")}
+          onManage={onNavigate}
+        />
+      )}
     </Page>
   );
 }

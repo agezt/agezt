@@ -136,33 +136,6 @@ export const SYSTEM_TASK_QUICK_PRESETS = [
   { task: "graveyard_scan", label: "Scan graveyard retention" },
 ];
 
-// untilLabel renders a glanceable countdown to the next fire (M917): "now",
-// "in 45s", "in 12m", "in 3h", "in 2d", or "overdue" when it's in the past.
-// Pure + unit-tested; nowMs is injected so it's deterministic.
-export function untilLabel(nextUnixMs: number, nowMs: number): string {
-  const d = nextUnixMs - nowMs;
-  if (d < -1000) return "overdue";
-  if (d < 15_000) return "now";
-  const s = Math.round(d / 1000);
-  if (s < 90) return `in ${s}s`;
-  const m = Math.round(s / 60);
-  if (m < 90) return `in ${m}m`;
-  const h = Math.round(m / 60);
-  if (h < 36) return `in ${h}h`;
-  return `in ${Math.round(h / 24)}d`;
-}
-
-// DUE_SOON_MS: a schedule firing within this window counts as "due soon" for the
-// summary band — the ones worth glancing at.
-export const DUE_SOON_MS = 60 * 60 * 1000;
-
-export interface SchedCounts {
-  total: number;
-  enabled: number;
-  paused: number;
-  dueSoon: number;
-}
-
 export interface ScheduleTargetCounts {
   agent: number;
   workflow: number;
@@ -171,22 +144,6 @@ export interface ScheduleTargetCounts {
 }
 
 export type ScheduleTargetFilter = "all" | "attention" | "agent" | "workflow" | "system_task" | "tool";
-
-// scheduleCounts tallies the summary band: enabled vs paused, and how many enabled
-// schedules fire within the due-soon window. Pure + unit-tested.
-export function scheduleCounts(items: { enabled?: boolean; next_run_unix?: number }[], nowMs: number): SchedCounts {
-  let enabled = 0;
-  let dueSoon = 0;
-  for (const s of items) {
-    const on = s.enabled !== false;
-    if (on) enabled++;
-    if (on && s.next_run_unix) {
-      const d = s.next_run_unix * 1000 - nowMs;
-      if (d <= DUE_SOON_MS) dueSoon++;
-    }
-  }
-  return { total: items.length, enabled, paused: items.length - enabled, dueSoon };
-}
 
 export function scheduleTargetCounts(items: Pick<Sched, "target">[]): ScheduleTargetCounts {
   const counts: ScheduleTargetCounts = { agent: 0, workflow: 0, systemTask: 0, tool: 0 };
@@ -273,21 +230,6 @@ export function systemTaskDisplayName(name?: string, tasks: ScheduleSystemTaskIn
   return task?.label || raw;
 }
 
-export function systemTaskExecutionLabel(task?: Pick<ScheduleSystemTaskInfo, "executor" | "uses_llm" | "category" | "effect_class">): string {
-  const executor = task?.executor?.trim() || "daemon";
-  const category = task?.category?.trim();
-  const effectClass = task?.effect_class?.trim();
-  const llm = task?.uses_llm ? "LLM" : "no LLM";
-  return [executor, category, effectClass, llm].filter(Boolean).join(" · ");
-}
-
-export function scheduleTargetLabel(s: Pick<Sched, "target" | "workflow" | "system_task" | "tool" | "agent">): string {
-  if (s.target === "workflow") return "workflow";
-  if (s.target === "system_task") return "system task";
-  if (s.target === "tool") return "tool";
-  return s.agent ? "agent wake" : "agent task";
-}
-
 export function scheduleActionTitle(s: Pick<Sched, "id" | "intent" | "target" | "workflow" | "system_task" | "tool" | "agent">): string {
   if (s.target === "workflow" && s.workflow) return `Run workflow ${s.workflow}`;
   if (s.target === "system_task" && s.system_task) return `Run system task ${systemTaskDisplayName(s.system_task)}`;
@@ -364,7 +306,6 @@ export function scheduleTargetHealthPassport(
     tone: "muted",
   };
 }
-
 
 function scheduleFrequencyIssue(
   s: Pick<Sched, "mode" | "interval_sec" | "target" | "system_task" | "agent" | "frequency_warning">,
@@ -486,20 +427,6 @@ export type ScheduleTarget = "agent" | "workflow" | "system_task" | "tool";
 export type ScheduleMode = "interval" | "continuous" | "window" | "daily" | "once";
 
 /**
- * What the free-text field MEANS for a given target.
- *
- * For an agent target it is the task the agent is handed when cron wakes it.
- * For the typed targets it is only an operator label — the target and its
- * payload define the call, and the text does not.
- */
-export function scheduleIntentFieldHint(target: ScheduleTarget): string {
-  if (target === "agent") return "This is the task handed to the selected agent when cron wakes it.";
-  if (target === "workflow") return "Optional label only; the workflow definition supplies the actual steps.";
-  if (target === "system_task") return "Optional label only; the daemon runs the selected system task as a typed cron call.";
-  return "Optional label only; the selected tool and payload define the call.";
-}
-
-/**
  * The payload contract, as one sentence.
  *
  * It says what the daemon will hand the target — nothing, an object, an
@@ -510,36 +437,14 @@ export function schedulePayloadContract(target: ScheduleTarget, payloadText: str
   if (target !== "workflow" && target !== "tool") return "";
   const kind = target === "workflow" ? "workflow" : "tool";
   const clean = payloadText.trim();
-  if (!clean) return `cron passes no ${kind} payload`;
+  if (!clean) return `Empty: the ${kind} gets no input.`;
   try {
     const parsed = JSON.parse(clean);
     const shape = Array.isArray(parsed) ? "array" : parsed && typeof parsed === "object" ? "object" : typeof parsed;
-    return `cron passes ${shape} JSON ${kind} payload`;
+    return `The ${kind} gets this ${shape} each time.`;
   } catch {
-    return `invalid ${kind} payload JSON`;
+    return "This is not valid JSON.";
   }
-}
-
-/**
- * The cadence, as the one phrase the operator reads before saving.
- *
- * It is a summary, not a manifest: "every 30 minutes", "daily at 09:00".
- */
-export function scheduleFormCadenceLabel(
-  mode: ScheduleMode,
-  everyN: string,
-  everyUnit: "minutes" | "hours",
-  dailyAt: string,
-  windowStart: string,
-  windowEnd: string,
-  onceAt: string,
-): string {
-  const amount = String(Number(everyN) > 0 ? everyN : "0").trim();
-  if (mode === "interval") return `every ${amount} ${everyUnit}`;
-  if (mode === "continuous") return `cycle after ${amount} ${everyUnit}`;
-  if (mode === "window") return `every ${amount} ${everyUnit} in ${windowStart}-${windowEnd}`;
-  if (mode === "daily") return `daily at ${dailyAt}`;
-  return onceAt ? `once at ${onceAt}` : "once";
 }
 
 /** The daemon's own mode string, as a form mode. */

@@ -1,44 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 Skills row, its rules, the author dialog and its data machine.
+// The Skills page in a real browser: what waits for a yes, the list, and the dialog.
 //
-// WHY THIS SPEC EXISTS
+// The demo daemon seeds no skills, so the library and the hygiene read are answered by
+// `page.route`, with rows picked for the rules: four triggers, a body that trips the scanner on
+// more codes than are drawn, a status the console does not know and one that is missing. The
+// last test routes nothing and reads the real daemon.
 //
-// V2-3e-3 turns "what has this fleet learned, and what is waiting for a gate?"
-// into a census in tiles, a table of skills, two sections that are work waiting
-// for a decision, and one dialog. Five things have to hold against a real
-// browser, in a real page — not in jsdom:
-//
-//   1. THE ROW MOUNTS, and the numbers it leads with are the
-//      ones the operator came for: how many skills exist, how many are active,
-//      how many are still being proven, how many are drafts, how many are
-//      quarantined, and how many the hygiene read calls stale.
-//   2. THE CENSUS DOES NOT LIE. A skill with no status is not a draft, and a
-//      status this console does not know is named rather than dropped — the
-//      legacy bar's segments did not add up to its total.
-//   3. THE FORM IS A REAL DIALOG — one implementation — and Escape closes it. Its six fields are flat: the legacy form folded them
-//      behind four disclosures inside a dialog that was already the fold.
-//   4. EVERY WINDOW THAT TRUNCATES SAYS WHAT IT HID — the workshop queue, the
-//      scanner's finding codes, the trigger list and the diff preview.
-//   5. A READ THAT FAILED IS REPORTED WITH A RETRY THAT IS REAL, and a failed
-//      hygiene read does not draw an empty "nothing is stale" panel.
-//
-// WHAT THIS SPEC SEEDS, AND WHY
-//
-// `scripts/webui-e2e.sh` seeds a run, a schedule, a standing order and a
-// workflow. It seeds no skills, and what a bare demo daemon has learned is not a
-// fixture this spec can rely on — so the library and the hygiene read are
-// answered by `page.route`, chosen for the RULE rather than for realism: one
-// active skill with four triggers, one shadow proposal whose body trips the
-// scanner on more codes than a summary draws, one draft, one quarantined skill,
-// one skill with a status this console has never heard of, and one with no
-// status at all.
-//
-// The last test deliberately routes NOTHING: it reads the real daemon's own
-// answers and proves the row mounts against whatever that daemon says.
-//
-// Run with `scripts/webui-e2e.sh` (boots a keyless demo daemon) or `make
-// webui-e2e`; consumes `AGEZT_WEBUI_URL` from the harness like the other specs.
+// Run with `scripts/webui-e2e.sh` or `make webui-e2e`; it reads `AGEZT_WEBUI_URL`.
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
@@ -144,46 +113,36 @@ test.beforeEach(() => {
   expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
 });
 
-test.describe("Agezt Web UI — the V2 Skills row", () => {
+test.describe("Agezt Web UI: the Skills page", () => {
   test.setTimeout(5 * 60_000);
 
-  test("mounts the row with its census, its table and its two decision sections", async ({ page }) => {
+  test("shows what waits for a yes, the list with its filters, and what is not used", async ({ page }) => {
     await seed(page);
     await openConsole(page);
-
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "skills");
 
-    // The census is drawn ABOVE the table. The tiles are found by their tooltip,
-    // which is unique per measurement — a bare "1" would match a row's cells too.
-    await expect(page.locator('[title="Every skill in the library"]')).toContainText("6");
-    await expect(page.locator('[title="Skills the retrieval pool can reach"]')).toContainText("1");
-    await expect(page.locator('[title="Skills being proven before they go active"]')).toContainText("1");
-    await expect(page.locator('[title="Proposals that have not entered shadow yet"]')).toContainText("1");
-    await expect(page.locator('[title="Skills pulled from the retrieval pool"]')).toContainText("1");
-    await expect(page.locator('[title="Skills the hygiene read calls stale"]')).toContainText("1");
+    const waiting = page.getByRole("list", { name: "Skills waiting for your yes" });
+    await expect(waiting.getByRole("listitem")).toHaveCount(2);
 
-    const table = page.getByRole("table", { name: "The skills this fleet has learned, and the state each one is in" });
-    const deploy = table.getByRole("row").filter({ hasText: "deploy-release" });
+    const show = page.getByRole("group", { name: "Show" });
+    for (const name of [/In use\s*1/, /Being tested\s*1/, /Draft\s*1/, /Quarantined\s*1/]) {
+      await expect(show.getByRole("button", { name })).toBeVisible();
+    }
+
+    const list = page.getByRole("list", { name: "All skills" });
+    const deploy = list.getByRole("listitem").filter({ hasText: "deploy-release" });
     await expect(deploy).toHaveCount(1);
-    await expect(deploy.getByText("active")).toBeVisible();
-    await expect(deploy.getByText("release-bot")).toBeVisible();
-    // Three triggers are drawn and the fourth is NAMED, not silently dropped.
-    await expect(deploy.getByText("deploy", { exact: true })).toBeVisible();
-    await expect(deploy.getByText("+1 more")).toBeVisible();
-
-    await expect(page.getByText("Forge Workshop")).toBeVisible();
-    await expect(page.getByText("2 pending")).toBeVisible();
-    await expect(page.getByText("Idle skills")).toBeVisible();
-    await expect(page.getByText("1 stale")).toBeVisible();
+    await expect(deploy.getByText("Used 4 times, 3 went well, only for release-bot")).toBeVisible();
+    // Being in use is normal, so the row does not say it.
+    await expect(deploy.getByText("In use")).toHaveCount(0);
+    await expect(page.getByText("1 skill was not used lately")).toBeVisible();
   });
 
   test("does not call a skill with no status a draft, and names the statuses it does not know", async ({ page }) => {
     await seed(page);
     await openConsole(page);
 
-    // The census is only ever read against a library where every status is known
-    // would pass a census that invented a draft.
-    await expect(page.locator('[title="Proposals that have not entered shadow yet"]')).toContainText("1");
+    await expect(page.getByRole("group", { name: "Show" }).getByRole("button", { name: /Draft\s*1/ })).toBeVisible();
     await expect(
       page.getByText("2 skills carry a status this console does not know: 1 retired, 1 (none)."),
     ).toBeVisible();
@@ -193,12 +152,12 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
     await seed(page);
     await openConsole(page);
 
-    await page.getByRole("button", { name: "deploy-release" }).click();
+    await page.getByRole("button", { name: "deploy-release", exact: true }).click();
     await expect(page.getByText("step 1\nstep 2")).toBeVisible();
     await expect(page.getByText("deploy, ship, release, tag")).toBeVisible();
     await expect(page.getByRole("button", { name: /Revise/ })).toBeVisible();
 
-    await page.getByRole("button", { name: "deploy-release" }).click();
+    await page.getByRole("button", { name: "deploy-release", exact: true }).click();
     await expect(page.getByText("step 1\nstep 2")).toHaveCount(0);
   });
 
@@ -223,12 +182,12 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
     );
     await openConsole(page);
 
-    const table = page.getByRole("table", { name: "The skills this fleet has learned, and the state each one is in" });
-    await table.getByRole("button", { name: "child" }).click();
+    const list = page.getByRole("list", { name: "All skills" });
+    await list.getByRole("button", { name: "child" }).click();
     // The legacy preview showed the FIRST 80 lines, so a change on line 150 was
     // not in it at all.
     await expect(page.getByText("+ line 150 changed")).toBeVisible();
-    await expect(page.getByText(/more diff lines? not shown/)).toBeVisible();
+    await expect(page.getByText(/more lines? not shown/)).toBeVisible();
   });
 
   test("the author form is a real modal with its six fields flat, and Escape closes it", async ({ page }) => {
@@ -236,7 +195,7 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
     await openConsole(page);
 
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page.getByRole("button", { name: /Author skill/ }).click();
+    await page.getByRole("button", { name: "New skill" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveAttribute("aria-modal", "true");
@@ -244,10 +203,10 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
     for (const label of [
       "Skill name",
       "Description",
-      "Body (the procedure)",
-      "Triggers",
-      "Tools required",
-      "Private to agent",
+      "Steps",
+      "Used for",
+      "Tools it needs",
+      "Only for one agent",
     ]) {
       await expect(dialog.getByLabel(label)).toBeVisible();
     }
@@ -264,10 +223,10 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
     await seed(page);
     await openConsole(page);
 
-    await page.getByRole("button", { name: /Author skill/ }).click();
+    await page.getByRole("button", { name: "New skill" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Skill name").fill("  tidy  ");
-    await dialog.getByLabel("Body (the procedure)").fill("  clean up  ");
+    await dialog.getByLabel("Steps").fill("  clean up  ");
     await dialog.getByRole("button", { name: /Create skill/ }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -282,7 +241,7 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
     await seed(page);
     await openConsole(page);
 
-    await page.getByRole("button", { name: "Apply" }).first().click();
+    await page.getByRole("button", { name: "Approve" }).first().click();
     await expect.poll(() => posted.map((p) => p.path)).toContain("/api/skill/promote");
     // Promote advances a gate the daemon owns — no dialog in front of it.
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -316,14 +275,13 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
     // Exactly ONE report — a page that blanked everything would be reporting a
     // failure the other read did not have.
     await expect(page.getByText(/hygiene unavailable/)).toHaveCount(1);
-    await expect(page.getByText("could not be read")).toBeVisible();
-    await expect(page.getByText("deploy-release")).toBeVisible();
-    // And the tile does not print a zero it cannot know.
-    await expect(page.locator('[title="Skills the hygiene read calls stale"]')).toContainText("?");
+    await expect(page.getByText(/Could not read which skills are not used any more/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "deploy-release", exact: true })).toBeVisible();
+    await expect(page.getByText(/not used lately/)).toHaveCount(0);
 
     fail = false;
     await page.getByRole("button", { name: /Try again/ }).click();
-    await expect(page.getByText("1 stale")).toBeVisible();
+    await expect(page.getByText("1 skill was not used lately")).toBeVisible();
     await expect(page.getByText(/hygiene unavailable/)).toHaveCount(0);
   });
 
@@ -348,12 +306,12 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
 
     await expect(page.getByText("skills unavailable")).toHaveCount(1);
     await expect(page.getByRole("button", { name: /Try again/ })).toBeVisible();
-    await expect(page.getByRole("table")).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "All skills" })).toHaveCount(0);
 
     fail = false;
     await page.getByRole("button", { name: /Try again/ }).click();
     await expect(
-      page.getByRole("table", { name: "The skills this fleet has learned, and the state each one is in" }),
+      page.getByRole("list", { name: "All skills" }),
     ).toBeVisible();
     await expect(page.getByText("skills unavailable")).toHaveCount(0);
   });
@@ -364,7 +322,7 @@ test.describe("Agezt Web UI — the V2 Skills row", () => {
     await openConsole(page);
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
 
-    await page.getByRole("button", { name: /Author skill/ }).click();
+    await page.getByRole("button", { name: "New skill" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveAttribute("aria-modal", "true");

@@ -1,25 +1,6 @@
 // @vitest-environment jsdom
-// The V2 standing orders — the table and the form both consoles use.
-//
-// WHAT THIS FILE IS
-//
-// The legacy Standing view carried its forms and its derivations inside one
-// 1,030-line page, with its own tests in the feature's test file. In V2-3c-3
-// the forms MOVED to the V2 layer (`components/v2/automate/standing-form.tsx`)
-// and the derivations moved UP to `lib/standing.ts`, so their tests moved
-// with them: they are here now, written against the V2 markup — a Radix
-// Dialog, a Radix Select for the roster agent, Radix ToggleGroups for the
-// trigger kind and the autonomy mode, and a `Field` for every input.
-//
-// THE BEHAVIOUR IS THE SAME CONTRACT the legacy forms had: the same daemon
-// bodies, the same refusals, the same "an edit posts the FULL editable state,
-// and an empty value clears the field" rule.
-//
-// THE TWO SURFACES SHARE ONE FORM
-//
-// The last test in this file is the one that matters most: the legacy console
-// page opens THIS form, not a copy of it. A copy would be a second
-// implementation of the same rules, and the two would drift.
+// The Standing orders page and its form: what is sent to the daemon, what is refused, and
+// that an edit sends the whole state, where an empty value clears a field.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -69,7 +50,7 @@ beforeEach(() => {
 
 /** Choose an option in the roster agent picker. */
 function pickAgent(slug: string) {
-  fireEvent.click(screen.getByRole("combobox", { name: "Run as agent" }));
+  fireEvent.click(screen.getByRole("combobox", { name: "Agent" }));
   fireEvent.click(screen.getByRole("option", { name: slug }));
 }
 
@@ -78,19 +59,19 @@ describe("the V2 standing form — creating", () => {
     render(<StandingForm onSaved={() => {}} onError={() => {}} />);
     const create = screen.getByRole("button", { name: /Create order/ }) as HTMLButtonElement;
     expect(create.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Order name"), { target: { value: "Briefing" } });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Briefing" } });
     expect((screen.getByRole("button", { name: /Create order/ }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Trigger value"), { target: { value: "0 9 * * *" } });
+    fireEvent.change(screen.getByLabelText(/^When \(cron\)|^Which event/), { target: { value: "0 9 * * *" } });
     expect((screen.getByRole("button", { name: /Create order/ }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("submits a cron order with plan and initiative mode", async () => {
     const onSaved = vi.fn();
     render(<StandingForm onSaved={onSaved} onError={() => {}} />);
-    fireEvent.change(screen.getByLabelText("Order name"), { target: { value: "  Morning briefing  " } });
-    fireEvent.change(screen.getByLabelText("Trigger value"), { target: { value: "0 9 * * *" } });
-    fireEvent.change(screen.getByLabelText("Order plan"), { target: { value: "Summarize overnight activity." } });
-    fireEvent.click(screen.getByRole("radio", { name: "act/ask" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "  Morning briefing  " } });
+    fireEvent.change(screen.getByLabelText(/^When \(cron\)|^Which event/), { target: { value: "0 9 * * *" } });
+    fireEvent.change(screen.getByLabelText("What it does then"), { target: { value: "Summarize overnight activity." } });
+    fireEvent.click(screen.getByRole("radio", { name: "Act, ask when unsure" }));
     fireEvent.click(screen.getByRole("button", { name: /Create order/ }));
 
     await waitFor(() =>
@@ -108,10 +89,10 @@ describe("the V2 standing form — creating", () => {
 
   it("submits an event-triggered order (subject, not schedule)", async () => {
     render(<StandingForm onSaved={() => {}} onError={() => {}} />);
-    fireEvent.change(screen.getByLabelText("Order name"), { target: { value: "Watch failures" } });
-    fireEvent.click(screen.getByRole("radio", { name: "event" }));
-    fireEvent.change(screen.getByLabelText("Trigger value"), { target: { value: "run.failed" } });
-    fireEvent.change(screen.getByLabelText("Event cooldown (seconds)"), { target: { value: "3600" } });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Watch failures" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Something that happens" }));
+    fireEvent.change(screen.getByLabelText(/^When \(cron\)|^Which event/), { target: { value: "run.failed" } });
+    fireEvent.change(screen.getByLabelText("Pause between two events (seconds)"), { target: { value: "3600" } });
     fireEvent.click(screen.getByRole("button", { name: /Create order/ }));
 
     await waitFor(() =>
@@ -123,8 +104,8 @@ describe("the V2 standing form — creating", () => {
 
   it("leaves the default initiative mode out of the body entirely", async () => {
     render(<StandingForm onSaved={() => {}} onError={() => {}} />);
-    fireEvent.change(screen.getByLabelText("Order name"), { target: { value: "Plain" } });
-    fireEvent.change(screen.getByLabelText("Trigger value"), { target: { value: "0 9 * * *" } });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Plain" } });
+    fireEvent.change(screen.getByLabelText(/^When \(cron\)|^Which event/), { target: { value: "0 9 * * *" } });
     fireEvent.click(screen.getByRole("button", { name: /Create order/ }));
 
     await waitFor(() =>
@@ -137,7 +118,7 @@ describe("the V2 standing form — creating", () => {
   it("builds a mailbox wake order for the selected agent", async () => {
     render(<StandingForm onSaved={() => {}} onError={() => {}} agents={[{ slug: "ops", enabled: true }]} />);
     pickAgent("ops");
-    fireEvent.click(screen.getByRole("button", { name: "DM" }));
+    fireEvent.click(screen.getByRole("button", { name: "A message" }));
     fireEvent.click(screen.getByRole("button", { name: /Create order/ }));
 
     await waitFor(() =>
@@ -170,8 +151,8 @@ describe("the V2 standing form — creating", () => {
     postJSON.mockRejectedValueOnce(new Error("bad cron"));
     const onError = vi.fn();
     render(<StandingForm onSaved={() => {}} onError={onError} />);
-    fireEvent.change(screen.getByLabelText("Order name"), { target: { value: "X" } });
-    fireEvent.change(screen.getByLabelText("Trigger value"), { target: { value: "nope" } });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "X" } });
+    fireEvent.change(screen.getByLabelText(/^When \(cron\)|^Which event/), { target: { value: "nope" } });
     fireEvent.click(screen.getByRole("button", { name: /Create order/ }));
     await waitFor(() => expect(onError).toHaveBeenCalledWith("bad cron"));
   });
@@ -201,27 +182,28 @@ describe("the V2 standing form — editing", () => {
 
   it("prefills the current mutable fields", () => {
     render(<StandingForm onSaved={() => {}} onError={() => {}} {...editProps} />);
-    expect((screen.getByLabelText("Order name") as HTMLInputElement).value).toBe("watch");
-    expect((screen.getByLabelText("Order plan") as HTMLTextAreaElement).value).toBe("old plan");
-    expect(screen.getByRole("radio", { name: "act/ask" }).getAttribute("aria-checked")).toBe("true");
-    expect((screen.getByLabelText("Assure (retries)") as HTMLInputElement).value).toBe("1");
-    expect((screen.getByLabelText("Event cooldown (seconds)") as HTMLInputElement).value).toBe("900");
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("watch");
+    expect((screen.getByLabelText("What it does then") as HTMLTextAreaElement).value).toBe("old plan");
+    expect(screen.getByRole("radio", { name: "Act, ask when unsure" }).getAttribute("aria-checked")).toBe("true");
+    expect((screen.getByLabelText("Extra tries") as HTMLInputElement).value).toBe("1");
+    expect((screen.getByLabelText("Pause between two events (seconds)") as HTMLInputElement).value).toBe("900");
   });
 
   it("shows the wake rule without offering to change it", () => {
     render(<StandingForm onSaved={() => {}} onError={() => {}} {...editProps} />);
     expect(screen.getByText("0 8 * * *")).toBeTruthy();
-    expect(screen.queryByLabelText("Trigger value")).toBeNull();
+    expect(screen.getByText(/Every day at 08:00/)).toBeTruthy();
+    expect(screen.queryByLabelText(/^When \(cron\)|^Which event/)).toBeNull();
   });
 
   it("posts the full editable state to standing/edit with the id", async () => {
     const onSaved = vi.fn();
     render(<StandingForm onSaved={onSaved} onError={() => {}} {...editProps} />);
-    fireEvent.change(screen.getByLabelText("Order name"), { target: { value: "  renamed  " } });
-    fireEvent.change(screen.getByLabelText("Order plan"), { target: { value: "new plan" } });
-    fireEvent.click(screen.getByRole("radio", { name: "ask" }));
-    fireEvent.change(screen.getByLabelText("Assure (retries)"), { target: { value: "3" } });
-    fireEvent.change(screen.getByLabelText("Event cooldown (seconds)"), { target: { value: "1800" } });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "  renamed  " } });
+    fireEvent.change(screen.getByLabelText("What it does then"), { target: { value: "new plan" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Ask first" }));
+    fireEvent.change(screen.getByLabelText("Extra tries"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Pause between two events (seconds)"), { target: { value: "1800" } });
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/standing/edit", {
@@ -239,7 +221,7 @@ describe("the V2 standing form — editing", () => {
 
   it("clears the initiative mode back to the default when it is set back to inform", async () => {
     render(<StandingForm onSaved={() => {}} onError={() => {}} {...editProps} />);
-    fireEvent.click(screen.getByRole("radio", { name: "inform" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Only report" }));
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
     await waitFor(() => {
       const call = postJSON.mock.calls.find((c) => c[0] === "/api/standing/edit");
@@ -249,13 +231,13 @@ describe("the V2 standing form — editing", () => {
 
   it("disables Save when the name is cleared", () => {
     render(<StandingForm onSaved={() => {}} onError={() => {}} {...editProps} />);
-    fireEvent.change(screen.getByLabelText("Order name"), { target: { value: "  " } });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "  " } });
     expect((screen.getByRole("button", { name: /Save changes/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("clamps a negative assure to 0", async () => {
     render(<StandingForm onSaved={() => {}} onError={() => {}} {...editProps} />);
-    fireEvent.change(screen.getByLabelText("Assure (retries)"), { target: { value: "-5" } });
+    fireEvent.change(screen.getByLabelText("Extra tries"), { target: { value: "-5" } });
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
     await waitFor(() => {
       const call = postJSON.mock.calls.find((c) => c[0] === "/api/standing/edit");
@@ -272,6 +254,12 @@ describe("the V2 standing form — editing", () => {
   });
 });
 
+/** Opens the menu of an order and picks from it. */
+async function pick(order: string, item: string) {
+  fireEvent.keyDown(screen.getByRole("button", { name: `More for ${order}` }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+}
+
 /** The roster the table and the form both read. */
 function standingWith(orders: unknown[], profiles: unknown[] = []) {
   getJSON.mockImplementation((path: string) => {
@@ -282,7 +270,7 @@ function standingWith(orders: unknown[], profiles: unknown[] = []) {
   });
 }
 
-describe("the V2 standing table", () => {
+describe("the list of standing orders", () => {
   const order = {
     id: "so-7",
     name: "Nightly digest",
@@ -297,8 +285,8 @@ describe("the V2 standing table", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /New order/ }));
     expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(screen.getByLabelText("Order name")).toBeTruthy();
-    expect(screen.getByLabelText("Trigger value")).toBeTruthy();
+    expect(screen.getByLabelText("Name")).toBeTruthy();
+    expect(screen.getByLabelText(/^When \(cron\)|^Which event/)).toBeTruthy();
   });
 
   it("opens the SAME form on a row, prefilled with that order", async () => {
@@ -306,11 +294,11 @@ describe("the V2 standing table", () => {
     render(withUI(<StandingV2 />));
     await waitFor(() => expect(screen.getByText("Nightly digest")).toBeTruthy());
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit Nightly digest" }));
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    expect((screen.getByLabelText("Order name") as HTMLInputElement).value).toBe("Nightly digest");
+    await pick("Nightly digest", "Edit");
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Nightly digest");
     // The wake rule is shown, not offered.
-    expect(screen.queryByLabelText("Trigger value")).toBeNull();
+    expect(screen.queryByLabelText(/^When \(cron\)|^Which event/)).toBeNull();
   });
 
   it("counts the orders and the buckets on the filter chips", async () => {
@@ -322,11 +310,11 @@ describe("the V2 standing table", () => {
     render(withUI(<StandingV2 />));
     await waitFor(() => expect(screen.getByText("Nightly digest")).toBeTruthy());
 
-    // The whole header line: the total, the active ones and the paused ones.
-    // A count that cannot tell "2 active" from "3 active" is not a count.
-    expect(screen.getByText(/3 wake rules · 2 active · 1 paused/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /All/ })).toBeTruthy();
-    const attention = screen.getByRole("button", { name: /Attention/ });
+    expect(screen.getByRole("button", { name: /All/ }).textContent).toContain("3");
+    // One of the three is paused, and its row says so.
+    expect(screen.getAllByText("Paused")).toHaveLength(1);
+    expect(within(screen.getByText("Paused wake").closest("li") as HTMLElement).getByText("Paused")).toBeTruthy();
+    const attention = screen.getByRole("button", { name: /Needs attention/ });
     expect(attention.textContent).toContain("1");
   });
 
@@ -338,7 +326,7 @@ describe("the V2 standing table", () => {
     render(withUI(<StandingV2 />));
     await waitFor(() => expect(screen.getByText("Nightly digest")).toBeTruthy());
 
-    fireEvent.click(screen.getByRole("button", { name: /Attention/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Needs attention/ }));
     await waitFor(() => expect(screen.queryByText("Nightly digest")).toBeNull());
     expect(screen.getByText("Blocked wake")).toBeTruthy();
   });
@@ -363,8 +351,11 @@ describe("the V2 standing table", () => {
     render(withUI(<StandingV2 />));
     await waitFor(() => expect(screen.getByText("Healthy wake")).toBeTruthy());
 
-    fireEvent.click(screen.getByRole("button", { name: /Pause attention/ }));
-    fireEvent.click(screen.getAllByRole("button", { name: /Pause attention/ }).at(-1)!);
+    fireEvent.click(screen.getByRole("button", { name: /Needs attention/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Pause them all" }));
+    // It stops real work, so it asks first.
+    expect(postAction).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Pause them" }));
 
     await waitFor(() => {
       expect(postAction).toHaveBeenCalledWith("/api/standing/enable", { id: "so-blocked", enabled: "false" });
@@ -373,7 +364,7 @@ describe("the V2 standing table", () => {
     expect(postAction).not.toHaveBeenCalledWith("/api/standing/enable", { id: "so-paused", enabled: "false" });
   });
 
-  it("shows the order's life story under its row", async () => {
+  it("shows the order's history and stored fields under its row", async () => {
     standingWith([order]);
     getJSON.mockImplementation((path: string) => {
       if (path === "/api/standing") return Promise.resolve({ orders: [order] });
@@ -390,42 +381,25 @@ describe("the V2 standing table", () => {
     render(withUI(<StandingV2 />));
     await waitFor(() => expect(screen.getByText("Nightly digest")).toBeTruthy());
 
-    fireEvent.click(screen.getByRole("button", { name: "history" }));
+    await pick("Nightly digest", "History and details");
     await waitFor(() => expect(getJSON).toHaveBeenCalledWith("/api/standing/why", { id: "so-7" }));
-    await waitFor(() => expect(screen.getByText("created")).toBeTruthy());
-    expect(screen.getByText("updated")).toBeTruthy();
-    expect(screen.getAllByText("paused").length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getByText("Created")).toBeTruthy());
+    expect(screen.getByText("Updated, paused")).toBeTruthy();
     // The stored fields live under the same expansion.
     expect(screen.getByText("so-7")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "hide history" }));
-    await waitFor(() => expect(screen.queryByText("created")).toBeNull());
+    await pick("Nightly digest", "Hide history and details");
+    await waitFor(() => expect(screen.queryByText("Created")).toBeNull());
   });
 
-  it("prints the wake rule on the row", async () => {
+  it("says in words when it wakes up", async () => {
     standingWith([order]);
     render(withUI(<StandingV2 />));
     await waitFor(() => expect(screen.getByText("Nightly digest")).toBeTruthy());
 
-    const table = screen.getByRole("table", { name: /The standing orders the daemon holds/ });
-    expect(within(table).getByText("0 8 * * *")).toBeTruthy();
-  });
-
-  it("spans the whole table when a row expands", async () => {
-    standingWith([order]);
-    render(withUI(<StandingV2 />));
-    await waitFor(() => expect(screen.getByText("Nightly digest")).toBeTruthy());
-
-    fireEvent.click(screen.getByRole("button", { name: "history" }));
-    await waitFor(() => expect(screen.getByText("Life story")).toBeTruthy());
-
-    // The expansion is ONE cell that crosses the whole table. A `<td>` without
-    // a colspan sits in the first column's width only, and the life story
-    // would be squeezed into 96 pixels.
-    const table = screen.getByRole("table", { name: /The standing orders the daemon holds/ });
-    const expanded = table.querySelector("td[colspan]");
-    expect(expanded).toBeTruthy();
-    expect(expanded!.getAttribute("colspan")).toBe("7");
+    const list = screen.getByRole("list", { name: "Standing orders" });
+    expect(list.textContent).toContain("every day at 08:00");
+    expect(list.textContent).not.toContain("0 8 * * *");
   });
 
   it("does not let a paused order with a broken agent be resumed", async () => {
@@ -444,9 +418,11 @@ describe("the V2 standing table", () => {
     render(withUI(<StandingV2 />));
     await waitFor(() => expect(screen.getByText("Ops mailbox")).toBeTruthy());
 
-    const resume = screen.getByRole("button", { name: "Resume Ops mailbox" }) as HTMLButtonElement;
-    expect(resume.disabled).toBe(true);
-    expect(resume.getAttribute("title")).toBe("agent ops is paused");
+    // The row says why.
+    expect(screen.getByText(/Agent ops is paused/)).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("button", { name: "More for Ops mailbox" }), { key: "Enter" });
+    const resume = await screen.findByRole("menuitem", { name: "Resume" });
+    expect(resume.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(resume);
     expect(postAction).not.toHaveBeenCalledWith(
       "/api/standing/enable",

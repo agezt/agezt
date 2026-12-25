@@ -217,7 +217,10 @@ const DialogContent = React.forwardRef<
           // arrangement) and comes after it in the DOM, so it paints above it.
           // Without the z-index the overlay — which is `fixed inset-0 z-50` —
           // stays on top and swallows every click inside the panel.
-          "glass relative z-50 flex max-h-[92vh] flex-col overflow-hidden rounded-2xl shadow-e3",
+          //
+          // It is placed against the WINDOW. Without that it is laid out after the page
+          // in <body>, below the fold, and only the dimmed layer is seen.
+          "glass fixed left-1/2 top-1/2 z-50 flex max-h-[92vh] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl shadow-e3",
           "focus:outline-none",
           dialogSizes[size],
           className,

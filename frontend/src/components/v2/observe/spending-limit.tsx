@@ -19,12 +19,6 @@ function dollars(mc: number): string {
   return `$${Number.isInteger(v) ? v : v.toFixed(2)}`;
 }
 
-/** What was spent. Under a cent the exact amount is the only one that says anything. */
-export function spentText(mc: number): string {
-  if (mc <= 0) return "$0";
-  return mc >= 1e7 ? `$${(mc / 1e9).toFixed(2)}` : money(mc);
-}
-
 /** The tone of the spend tile: a warning from 80 %, where the daemon warns too. */
 export function spendTone(b: Budget | null): StatTone {
   if (!b || b.ceiling_mc <= 0) return "muted";

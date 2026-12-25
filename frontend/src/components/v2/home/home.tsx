@@ -9,6 +9,7 @@
 import * as React from "react";
 import { ArrowUp } from "lucide-react";
 import { getJSON, postAction } from "@/app/api";
+import { money } from "@/app/format";
 import { useEvents } from "@/app/events";
 import { cn, fmtClock, fmtWhen } from "@/app/utils";
 import { Face } from "@/components/Face";
@@ -16,9 +17,10 @@ import { Badge, Button, ButtonLink } from "@/components/ui/v2/button";
 import { Disclosure } from "@/components/ui/v2/disclosure";
 import { Page } from "@/components/ui/v2/page";
 import { StatGrid, StatTile } from "@/components/ui/v2/tiles";
+import { AskFacts } from "@/components/v2/govern/ask-facts";
 import { usePolled } from "@/components/v2/observe/poll";
-import { SpendingLimit, spendSub, spendTone, spentText } from "@/components/v2/observe/spending-limit";
-import { approvalLabel, useApprovalsQueue, type ApprovalDecision, type PendingApproval } from "@/lib/approvals";
+import { SpendingLimit, spendSub, spendTone } from "@/components/v2/observe/spending-limit";
+import { approvalLabel, approvableAtAGlance, useApprovalsQueue, type ApprovalDecision, type PendingApproval } from "@/lib/approvals";
 import { useConsoleName } from "@/lib/brand";
 import { useChat } from "@/lib/chatStore";
 import { scheduleJobTitle } from "@/lib/fleet";
@@ -146,7 +148,7 @@ export function Home() {
       description={
         <>
           {new Date(now).toLocaleDateString("en", { weekday: "long", day: "numeric", month: "long" })}
-          {spend.data && `. Spent ${spentText(spend.data.spent_mc)} ${spendSub(spend.data).replace(/ · .*/, "")}.`}
+          {spend.data && `. Spent ${money(spend.data.spent_mc)} ${spendSub(spend.data).replace(/ · .*/, "")}.`}
         </>
       }
       className="gap-section"
@@ -252,7 +254,7 @@ export function Home() {
       <Disclosure summary="Spending and system">
         <div className="grid gap-block pt-field-gap lg:grid-cols-[minmax(0,1fr)_20rem]">
           <StatGrid>
-            <StatTile label="Spent today" value={spend.data ? spentText(spend.data.spent_mc) : "Not read"} tone={spendTone(spend.data)} sub={spendSub(spend.data)} />
+            <StatTile label="Spent today" value={spend.data ? money(spend.data.spent_mc) : "Not read"} tone={spendTone(spend.data)} sub={spendSub(spend.data)} />
             <StatTile label="Agents" value={agents.data ? names.size : "Not read"} />
             <StatTile label="Events in the last minute" value={lastMinute} />
             <StatTile label="Version" value={version.data?.agezt || "Not read"} sub={version.data?.revision?.slice(0, 8)} />
@@ -313,11 +315,23 @@ function Ask({ ask, onDecided }: { ask: PendingApproval; onDecided: () => void }
       <Face slug="agezt" mood="asking" size={36} />
       <div className="min-w-0">
         <p className="break-words pt-1.5 text-sm font-medium text-ink-primary">{label}</p>
+        <AskFacts ask={ask} className="text-ask-ink" />
+        <p className="mt-1 text-xs text-ask-ink">
+          <a href="#approvals" className="font-medium underline underline-offset-2">
+            All details
+          </a>
+        </p>
         {ask.id && (
           <div className="mt-field-gap flex gap-field-gap">
-            <Button size="sm" variant="primary" disabled={busy} onClick={() => void decide("grant")} aria-label={`Approve ${label}`}>
-              Approve
-            </Button>
+            {approvableAtAGlance(ask) ? (
+              <Button size="sm" variant="primary" disabled={busy} onClick={() => void decide("grant")} aria-label={`Approve ${label}`}>
+                Approve
+              </Button>
+            ) : (
+              <ButtonLink size="sm" variant="primary" href="#approvals" aria-label={`Review ${label}`}>
+                Review
+              </ButtonLink>
+            )}
             <Button size="sm" disabled={busy} onClick={() => void decide("deny")} aria-label={`Deny ${label}`}>
               Deny
             </Button>

@@ -215,7 +215,7 @@ a facet of it (see
 - **Chat** — Chat (the streaming answer, every tool call with its policy verdict, the run's real cost) · Voice · Jarvis · Council · Research
 - **Work** — Needs you (Approvals / Alerts) · Runs · Timeline (Timeline / Live Stream) · Workflows · Triggers (Schedules / Standing orders) · Autonomy
 - **Agents** — Agents · Roster · Overseer · Skills · Capabilities (Marketplace / Execution Profiles) · Sandbox
-- **Knowledge** — Memory · World · Data & Files (Data Lake / Artifacts & Files) · Journal (Analyst / Reflect)
+- **Knowledge** — Memory · World · Data & Files (Data / Artifacts & Files) · Journal (Analyst / Reflect)
 - **Connections** — Providers & Models · Routing (Fallback Chains) · Channels · Integrations (MCP Servers / ACP Agents / Connections)
 - **Settings** — Setup · Config Center · Policy · Health · Backups
 

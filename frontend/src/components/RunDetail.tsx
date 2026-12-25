@@ -651,7 +651,7 @@ export function SteerControls({ correlationId, arc }: { correlationId: string; a
           onKeyDown={(e) => e.key === "Enter" && send()}
           placeholder="Inject a directive — e.g. focus on the database schema"
           disabled={busy}
-          className="h-7 flex-1 rounded-md border border-line-default bg-surface-sunken px-2 text-xs outline-none focus:border-accent disabled:opacity-50"
+          className="h-7 flex-1 rounded-md border border-line-control bg-surface-raised px-2 text-xs outline-none focus:border-accent disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-focus-ring"
         />
         <button
           onClick={send}

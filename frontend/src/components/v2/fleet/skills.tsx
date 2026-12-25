@@ -1,80 +1,22 @@
-// V2 Skills — the learned-procedure library, as a table.
+// What the agents learned to do. New skills wait for a yes at the top; the rest is one list.
 //
-// WHY THIS EXISTS
-//
-// The page answers one question: what has this fleet learned, what state is it
-// in, and what is waiting for a gate? The legacy page answered it with a wall of
-// glass cards — a badge, a name, a row of six icon buttons, a metadata line, a
-// provenance line, a scan summary and a disclosure for the body, per skill —
-// under two panels and a stacked bar.
-//
-// The shape was right and the pieces were not: the census lied (a skill with no
-// status was counted as a draft, and a status this console does not know was
-// counted and then dropped, so the bar did not add up), every panel that
-// truncated said nothing about what it hid, and the scan and the parent diff ran
-// for every visible card on every render — so a keystroke in the filter box
-// re-diffed the whole library.
-//
-// So this is a TABLE of skills with the census in tiles above it:
-//
-//   - the tiles answer "what is in this library?" before the operator reads a
-//     row — how many skills exist, how many are active, how many are still
-//     being proven, how many are drafts, how many are quarantined, and how many
-//     the hygiene read calls stale;
-//   - a status this console does not know is NOT swallowed: it is counted
-//     separately and named in a sentence under the tiles;
-//   - a skill row says the same things the card said (status, owner, triggers,
-//     usage, risk) in one line, and opens its own details — the stored fields,
-//     the scanner's findings, the diff against the parent, the procedure body
-//     and the actions;
-//   - the Forge Workshop queue and the idle list are sections of their own,
-//     above the table, because they are work waiting for a decision;
-//   - every window that truncates SAYS what it hid.
-//
-// THE RULES ARE SHARED
-//
-// Every rule this row draws with — the census, every tone, the filter, the
-// scanner, the diff, the window sizes, the confirmations and the import payload
-// — comes from `lib/skills.ts`, which the legacy page reads too
-// (`src/boundaries.test.ts`, R2). The reading, the writes and the busy state come
-// from `use-skills.ts`, which the legacy page uses as well: this row draws the
-// answers, it does not fetch them.
+// The scan and the comparison with the version before are worked out once per library, not once
+// per draw (`useSkillLibrary`). Whatever is cut short says how much is left out.
 import * as React from "react";
-import {
-  AlertTriangle,
-  Bot,
-  Check,
-  ChevronDown,
-  Pencil,
-  RefreshCw,
-  Search,
-  Share2,
-  ShieldX,
-  Sparkles,
-  Undo2,
-  X,
-} from "lucide-react";
-import { fmtAgo, fmtTime } from "@/app/utils";
-import { Page, EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
+import { Archive, ChevronDown, Pencil, Search, Share2, ShieldX, Undo2 } from "lucide-react";
+import { cn, fmtDateTime } from "@/app/utils";
 import { Badge, Button, type BadgeTone } from "@/components/ui/v2/button";
-import { StatGrid, StatTile } from "@/components/ui/v2/tiles";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableHeaderRow,
-  TableRow,
-} from "@/components/ui/v2/table";
+import { Disclosure } from "@/components/ui/v2/disclosure";
+import { FilterChips } from "@/components/ui/v2/filter-chips";
+import { Input } from "@/components/ui/v2/input";
+import { EmptyState, ErrorState, LoadingState, Page, Section } from "@/components/ui/v2/page";
+import { ActionsMenu, Facts, ReloadButton, Unread, Verbatim } from "@/components/v2/fleet/parts";
 import { SkillAuthorDialog } from "@/components/v2/fleet/skills-dialogs";
 import { useSkillLibrary, useSkills } from "@/components/v2/fleet/use-skills";
+import { count, plain, whenPast } from "@/components/v2/fleet/words";
 import {
   SKILL_CARD_WINDOW,
-  SKILL_DIFF_WINDOW,
-  SKILL_PROPOSAL_WINDOW,
-  SKILL_SCAN_FINDING_WINDOW,
-  SKILL_TRIGGER_WINDOW,
+  SKILL_STATUS_ORDER,
   shortRef,
   scanSkill,
   skillDiffWindow,
@@ -89,9 +31,7 @@ import {
   skillScanTone,
   skillStatusCensus,
   skillStatusTone,
-  skillTriggerWindow,
   skillUnknownStatusSentence,
-  skillUsageSentence,
   type Skill,
   type SkillAction,
   type SkillDiffReport,
@@ -107,168 +47,34 @@ const BADGE_TONE: Record<Tone, BadgeTone> = {
   bad: "bad",
 };
 
-/** The scanner's findings, and what the summary hid. */
-function ScanSummary({ report }: { report: SkillScanReport }) {
-  if (report.count === 0) return null;
-  const { shown, hidden } = skillScanFindingWindow(report);
-  return (
-    <div className="rounded-control border border-line-default bg-surface-sunken px-inline py-field-gap text-xs">
-      <div className="flex flex-wrap items-center gap-row-gap">
-        <AlertTriangle className="size-3.5 text-ink-muted" />
-        <Badge tone={BADGE_TONE[skillScanTone(report.maxSeverity)]}>{skillScanLabel(report.maxSeverity)}</Badge>
-        <span className="text-ink-muted">
-          {report.count} scanner finding{report.count === 1 ? "" : "s"}
-        </span>
-      </div>
-      <div className="mt-field-gap flex flex-wrap gap-field-gap">
-        {shown.map((finding) => (
-          <span
-            key={finding.code}
-            title={finding.message}
-            className="rounded-control border border-line-default bg-surface-raised px-field-gap py-0.5 font-mono text-xs text-ink-secondary"
-          >
-            {finding.code}
-          </span>
-        ))}
-      </div>
-      {hidden > 0 && (
-        <p className="mt-field-gap text-ink-muted">
-          {hidden} more finding{hidden === 1 ? "" : "s"} not shown — the first {SKILL_SCAN_FINDING_WINDOW} codes are
-          drawn.
-        </p>
-      )}
-    </div>
-  );
+const STATUS_WORDS: Record<string, string> = {
+  active: "In use",
+  shadow: "Being tested",
+  draft: "Draft",
+  quarantined: "Quarantined",
+  archived: "Archived",
+};
+
+const NO_STATUS = "No status";
+
+function statusWord(status?: string): string {
+  return status ? STATUS_WORDS[status] || plain(status) : NO_STATUS;
 }
 
-/** A skill's body against the version it was revised from. */
-function DiffPreview({ diff }: { diff: SkillDiffReport }) {
-  if (diff.lines.length === 0) {
-    return (
-      <p className="rounded-control border border-line-default bg-surface-sunken px-inline py-field-gap text-xs text-ink-muted">
-        Parent {shortRef(diff.parentID, 12)} is not available in the current list.
-      </p>
-    );
+/** How a skill did so far, or nothing when there is nothing to say yet. */
+function usage(skill: Skill): string[] {
+  const m: Partial<NonNullable<Skill["metrics"]>> = skill.metrics || {};
+  const said: string[] = [];
+  if (m.shadow_evals) said.push(`worked in ${m.shadow_wins || 0} of ${count(m.shadow_evals, "test")}`);
+  if (m.uses) {
+    said.push(`used ${count(m.uses, "time")}`);
+    if (m.successes != null && m.successes < m.uses) said.push(`${m.successes} went well`);
+    if (m.last_used_ms) said.push(`last ${whenPast(m.last_used_ms)}`);
+  } else if (skill.status === "active") {
+    said.push("not used yet");
   }
-  if (diff.added === 0 && diff.removed === 0) {
-    return (
-      <p className="rounded-control border border-line-default bg-surface-sunken px-inline py-field-gap text-xs text-ink-muted">
-        No body changes from parent {shortRef(diff.parentID, 12)}.
-      </p>
-    );
-  }
-  const { shown, hidden } = skillDiffWindow(diff.lines);
-  return (
-    <div className="rounded-control border border-line-default bg-surface-sunken px-inline py-field-gap">
-      <p className="text-xs text-ink-muted">
-        <span className="text-status-good">+{diff.added}</span> <span className="text-status-bad">-{diff.removed}</span>{" "}
-        against {diff.parentName || shortRef(diff.parentID, 12)}
-      </p>
-      <pre className="mt-field-gap max-h-56 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">
-        {shown.map((line, i) => (
-          <div
-            key={i}
-            className={
-              line.sign === "+" ? "text-status-good" : line.sign === "-" ? "text-status-bad" : "text-ink-muted"
-            }
-          >
-            {line.sign} {line.text}
-          </div>
-        ))}
-      </pre>
-      {hidden > 0 && (
-        <p className="mt-field-gap text-xs text-ink-muted">
-          {hidden} more diff line{hidden === 1 ? "" : "s"} not shown — the preview holds {SKILL_DIFF_WINDOW} lines
-          around the first change.
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** The actions one skill offers, in the words the shared confirmation uses. */
-function SkillActions({
-  skill,
-  busy,
-  onAct,
-  onRevise,
-}: {
-  skill: Skill;
-  busy: boolean;
-  onAct: (skill: Skill, action: SkillAction) => void;
-  onRevise: (skill: Skill) => void;
-}) {
-  const proposal = skill.status === "draft" || skill.status === "shadow";
-  return (
-    <div className="flex flex-wrap items-center gap-row-gap">
-      {skill.id && skill.body && (
-        <Button variant="ghost" size="sm" onClick={() => onRevise(skill)} title="Revise this skill">
-          <Pencil className="size-3.5" />
-          Revise
-        </Button>
-      )}
-      {skill.id && skill.agent && (
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={busy}
-          onClick={() => onAct(skill, "share")}
-          title="Share this skill with every agent"
-        >
-          <Share2 className="size-3.5" />
-          Share
-        </Button>
-      )}
-      {skill.id && proposal && (
-        <>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={() => onAct(skill, "promote")}
-            title="Advance this proposal's gate"
-          >
-            <Check className="size-3.5" />
-            Apply
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={() => onAct(skill, "reject")}
-            title="Reject this proposal"
-          >
-            <X className="size-3.5" />
-            Reject
-          </Button>
-        </>
-      )}
-      {skill.id && skill.status === "active" && (
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={busy}
-          onClick={() => onAct(skill, "quarantine")}
-          title="Quarantine this skill"
-        >
-          <ShieldX className="size-3.5" />
-          Quarantine
-        </Button>
-      )}
-      {skill.id && (
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={busy}
-          onClick={() => onAct(skill, "revert")}
-          title="Revert this skill"
-        >
-          <Undo2 className="size-3.5" />
-          Revert
-        </Button>
-      )}
-    </div>
-  );
+  if (skill.agent) said.push(`only for ${skill.agent}`);
+  return said;
 }
 
 export function SkillsV2() {
@@ -288,14 +94,13 @@ export function SkillsV2() {
   } = useSkills();
   const { scans, diffs } = useSkillLibrary(skills);
   const [q, setQ] = React.useState("");
+  const [status, setStatus] = React.useState("all");
   const [openIds, setOpenIds] = React.useState<Record<string, boolean>>({});
   const [win, setWin] = React.useState(SKILL_CARD_WINDOW);
 
-  // Reset the render window whenever the filter changes, so a new query always
-  // starts from the top of its result set.
   React.useEffect(() => {
     setWin(SKILL_CARD_WINDOW);
-  }, [q]);
+  }, [q, status]);
 
   const list = skills || [];
   const census = skillStatusCensus(list);
@@ -303,430 +108,183 @@ export function SkillsV2() {
   const proposals = skillProposals(list);
   const proposalWindow = skillProposalWindow(proposals);
   const query = q.trim().toLowerCase();
-  const matched = query ? list.filter((s) => skillMatches(s, query)) : list;
-  const keys = React.useMemo(() => skillRowKeys(matched), [matched]);
+  const matched = list.filter((s) => (status === "all" || s.status === status) && skillMatches(s, query));
+  const keys = skillRowKeys(matched);
   const visible = matched.slice(0, win);
-  const offerFilter = skillFilterOffered(list.length);
+  const present = SKILL_STATUS_ORDER.filter((s) => census.counts[s] > 0);
 
   return (
     <Page
-      icon={Sparkles}
       title="Skills"
-      description="The reusable procedures this fleet has learned, and the gates they are waiting on."
-      width="full"
+      description="What your agents learned to do."
       actions={
         <>
-          <Button variant="primary" size="sm" onClick={() => setAuthoring("new")} title="Author a skill">
-            <Pencil className="size-3.5" />
-            Author skill
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void reload()}
-            disabled={loading}
-            title="Reload"
-          >
-            <RefreshCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} />
+          <ReloadButton onClick={() => void reload()} loading={loading} />
+          <Button variant="primary" onClick={() => setAuthoring("new")}>
+            New skill
           </Button>
         </>
       }
     >
       {err ? (
-        <ErrorState message={err} onRetry={() => void reload()} />
+        <ErrorState title="The skills could not be read" message={err} onRetry={() => void reload()} />
       ) : !skills ? (
         <LoadingState label="Skills" />
       ) : (
         <>
-          <StatGrid className="sm:grid-cols-3 lg:grid-cols-6">
-            <StatTile
-              icon={Sparkles}
-              label="Skills"
-              value={census.total}
-              hint="Every skill in the library"
-            />
-            <StatTile
-              icon={Check}
-              label="Active"
-              value={census.counts.active}
-              tone={census.counts.active > 0 ? "good" : "muted"}
-              hint="Skills the retrieval pool can reach"
-            />
-            <StatTile
-              icon={Bot}
-              label="Shadow"
-              value={census.counts.shadow}
-              tone={census.counts.shadow > 0 ? "accent" : "muted"}
-              hint="Skills being proven before they go active"
-            />
-            <StatTile
-              icon={Pencil}
-              label="Draft"
-              value={census.counts.draft}
-              tone={census.counts.draft > 0 ? "warn" : "muted"}
-              hint="Proposals that have not entered shadow yet"
-            />
-            <StatTile
-              icon={ShieldX}
-              label="Quarantined"
-              value={census.counts.quarantined}
-              tone={census.counts.quarantined > 0 ? "bad" : "muted"}
-              hint="Skills pulled from the retrieval pool"
-            />
-            <StatTile
-              icon={AlertTriangle}
-              label="Idle"
-              value={hygieneErr ? "?" : idle.length}
-              tone={hygieneErr ? "warn" : idle.length > 0 ? "warn" : "muted"}
-              hint="Skills the hygiene read calls stale"
-            />
-          </StatGrid>
-
-          {unknownSentence && (
-            <p className="rounded-control border border-line-default bg-surface-sunken px-inline py-field-gap text-xs text-ink-muted">
-              {unknownSentence}
-            </p>
+          {hygieneErr && (
+            <Unread reads={[{ what: "which skills are not used any more", error: hygieneErr }]} onRetry={() => void reload()} />
           )}
 
-          {hygieneErr ? (
-            <section className="space-y-field-gap">
-              <div className="flex items-center gap-row-gap">
-                <AlertTriangle className="size-4 text-status-warn" />
-                <h2 className="text-lg font-semibold text-ink-primary">Idle skills</h2>
-                <Badge tone="warn">could not be read</Badge>
-              </div>
-              <p className="text-xs text-ink-muted">
-                {hygieneErr} — the library above is still the daemon&apos;s own answer, but the stale-skill read
-                failed. An empty idle panel would have meant &ldquo;nothing is stale&rdquo;, which is not what a
-                failed read means.
-              </p>
-              <Button variant="secondary" size="sm" onClick={() => void reload()} title="Read the idle skills again">
-                <RefreshCw className="size-3.5" />
-                Try again
-              </Button>
-            </section>
-          ) : idle.length > 0 ? (
-            <section className="space-y-field-gap">
-              <div className="flex items-center gap-row-gap">
-                <AlertTriangle className="size-4 text-ink-muted" />
-                <h2 className="text-lg font-semibold text-ink-primary">Idle skills</h2>
-                <Badge tone="warn">{idle.length} stale</Badge>
-              </div>
-              <ul className="space-y-field-gap">
-                {idle.map((skill, i) => (
-                  <li
-                    key={skill.id || `idle-${i}`}
-                    className="flex flex-wrap items-center gap-row-gap rounded-control border border-line-default bg-surface-sunken px-inline py-field-gap text-xs"
-                  >
-                    <span className="min-w-0 flex-1 truncate font-medium text-ink-primary">
-                      {skill.name || "—"}
-                    </span>
-                    <span className="shrink-0 text-ink-muted">{skillIdleUses(skill.metrics)}</span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={isBusy(skill.id)}
-                      onClick={() => act(skill, "retire")}
-                      title="Retire this idle skill"
-                    >
-                      <ShieldX className="size-3.5" />
-                      Retire
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-
           {proposals.length > 0 && (
-            <section className="space-y-field-gap">
-              <div className="flex items-center gap-row-gap">
-                <Sparkles className="size-4 text-ink-muted" />
-                <h2 className="text-lg font-semibold text-ink-primary">Forge Workshop</h2>
-                <Badge tone="accent">{proposals.length} pending</Badge>
-              </div>
-              <ul className="space-y-field-gap">
+            <Section title="Waiting for your yes" aside={proposals.length}>
+              <ul aria-label="Skills waiting for your yes" className="divide-y divide-line-subtle">
                 {proposalWindow.shown.map((skill) => {
-                  const scan = scans.get(skill.id || "") || scanFallback(skill);
+                  const scan = scans.get(skill.id || "") || scanSkill(skill);
                   const diff = diffs.get(skill.id || "") ?? null;
                   return (
-                    <li
-                      key={skill.id}
-                      className="flex flex-wrap items-center gap-row-gap rounded-control border border-line-default bg-surface-sunken px-inline py-field-gap text-xs"
-                    >
-                      <Badge tone={BADGE_TONE[skillStatusTone(skill.status)]}>{skill.status || "(no status)"}</Badge>
-                      <span className="min-w-0 flex-1 truncate font-medium text-ink-primary">
-                        {skill.name || "—"}
+                    <li key={skill.id} className="flex flex-wrap items-center gap-x-inline gap-y-field-gap py-inline">
+                      <div className="min-w-0 flex-1 basis-64">
+                        <p className="flex flex-wrap items-center gap-x-row-gap gap-y-1">
+                          <span className="min-w-0 break-words font-medium text-ink-primary">{skill.name || "No name"}</span>
+                          <Risk scan={scan} />
+                        </p>
+                        <p className="text-sm text-ink-muted">
+                          {[
+                            statusWord(skill.status),
+                            ...usage(skill),
+                            diff && diff.lines.length > 0 && `${diff.added} lines added and ${diff.removed} removed`,
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </p>
+                      </div>
+                      <span className="flex gap-field-gap">
+                        <Button
+                          size="sm"
+                          disabled={isBusy(skill.id)}
+                          onClick={() => act(skill, "promote")}
+                          title={skill.status === "draft" ? "Start testing it" : "Let the agents use it"}
+                        >
+                          Approve
+                        </Button>
+                        <Button size="sm" variant="ghost" disabled={isBusy(skill.id)} onClick={() => act(skill, "reject")}>
+                          Reject
+                        </Button>
                       </span>
-                      <Badge tone={BADGE_TONE[skillScanTone(scan.maxSeverity)]}>
-                        {skillScanLabel(scan.maxSeverity)}
-                      </Badge>
-                      {diff && diff.lines.length > 0 && (
-                        <span className="shrink-0 text-ink-muted">
-                          <span className="text-status-good">+{diff.added}</span>{" "}
-                          <span className="text-status-bad">-{diff.removed}</span>
-                        </span>
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={isBusy(skill.id)}
-                        onClick={() => act(skill, "promote")}
-                        title="Advance this proposal's gate"
-                      >
-                        <Check className="size-3.5" />
-                        Apply
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={isBusy(skill.id)}
-                        onClick={() => act(skill, "reject")}
-                        title="Reject this proposal"
-                      >
-                        <X className="size-3.5" />
-                        Reject
-                      </Button>
                     </li>
                   );
                 })}
               </ul>
               {proposalWindow.hidden > 0 && (
-                <p className="text-xs text-ink-muted">
-                  {proposalWindow.hidden} more proposal{proposalWindow.hidden === 1 ? "" : "s"} not shown — the
-                  workshop draws the first {SKILL_PROPOSAL_WINDOW}. Filter the table below to reach the rest.
+                <p className="text-sm text-ink-muted">
+                  {count(proposalWindow.hidden, "more skill waits", "more skills wait")}. Find them in the list below.
                 </p>
               )}
-            </section>
+            </Section>
+          )}
+
+          {idle.length > 0 && (
+            <Disclosure summary={`${count(idle.length, "skill was", "skills were")} not used lately`} summaryClassName="-ml-1.5 w-fit">
+              <ul aria-label="Skills not used lately" className="divide-y divide-line-subtle">
+                {idle.map((skill, i) => (
+                  <li key={skill.id || `idle-${i}`} className="flex items-center gap-inline py-field-gap text-sm">
+                    <span className="min-w-0 flex-1 break-words text-ink-primary">
+                      {skill.name || "No name"} <span className="text-ink-muted">{skillIdleUses(skill.metrics)}</span>
+                    </span>
+                    <Button size="sm" variant="ghost" disabled={isBusy(skill.id)} onClick={() => act(skill, "retire")}>
+                      Retire
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </Disclosure>
           )}
 
           {list.length === 0 ? (
             <EmptyState
-              icon={Sparkles}
-              title="No skills learned yet"
-              description="Skills are reusable procedures the agent distills from successful runs — it learns them with the skill tool, then proves them in shadow before they go active."
+              title="No skills yet"
+              description="When an agent finds a good way to do something, it writes it down here. You can also write one yourself."
+              action={<Button onClick={() => setAuthoring("new")}>Write a skill</Button>}
             />
           ) : (
-            <>
-              {offerFilter && (
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-inline top-1/2 size-3.5 -translate-y-1/2 text-ink-muted" />
-                  <input
-                    value={q}
-                    onChange={(e) => setQ(e.target.value)}
-                    placeholder="filter skills..."
-                    aria-label="Filter skills"
-                    className="h-control w-full rounded-control border border-line-control bg-surface-inset pl-8 pr-12 text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                  />
-                  {query && (
-                    <span className="absolute right-inline top-1/2 -translate-y-1/2 text-xs tabular-nums text-ink-muted">
-                      {matched.length}/{list.length}
-                    </span>
+            <Section title="All skills" aside={list.length}>
+              {skillFilterOffered(list.length) && (
+                <div className="flex flex-wrap items-center gap-inline">
+                  <div className="relative min-w-0 flex-1 basis-56">
+                    <Search className="pointer-events-none absolute left-inline top-1/2 size-4 -translate-y-1/2 text-ink-muted" aria-hidden />
+                    <Input
+                      type="search"
+                      value={q}
+                      onChange={(e) => setQ(e.target.value)}
+                      placeholder="Search skills"
+                      aria-label="Search skills"
+                      className="pl-9"
+                    />
+                  </div>
+                  {present.length > 1 && (
+                    <FilterChips
+                      ariaLabel="Show"
+                      value={status}
+                      onChange={setStatus}
+                      items={[
+                        { id: "all", label: "All" },
+                        ...present.map((s) => ({ id: s as string, label: STATUS_WORDS[s], count: census.counts[s] })),
+                      ]}
+                    />
                   )}
                 </div>
               )}
 
+              {unknownSentence && <p className="text-sm text-ink-muted">{unknownSentence}</p>}
+              {query && matched.length > 0 && (
+                <p role="status" className="text-sm text-ink-muted">
+                  {matched.length} of {count(list.length, "skill")}
+                </p>
+              )}
+
               {matched.length === 0 ? (
                 <EmptyState
-                  icon={Search}
-                  title={`No skills match "${q.trim()}"`}
-                  description="The filter reads names, descriptions, statuses, owners, triggers and required tools."
+                  title={query ? `No skill matches “${q.trim()}”` : "No skill like that"}
+                  description="The search looks at names, descriptions, agents, triggers and tools."
+                  action={
+                    <Button
+                      onClick={() => {
+                        setQ("");
+                        setStatus("all");
+                      }}
+                    >
+                      Show all skills
+                    </Button>
+                  }
                 />
               ) : (
-                <Table caption="The skills this fleet has learned, and the state each one is in">
-                  <TableHead>
-                    <TableHeaderRow>
-                      <TableHeaderCell className="w-[22rem]">Skill</TableHeaderCell>
-                      <TableHeaderCell className="w-36">Status</TableHeaderCell>
-                      <TableHeaderCell className="w-36">Owner</TableHeaderCell>
-                      <TableHeaderCell className="w-48">Triggers</TableHeaderCell>
-                      <TableHeaderCell className="w-56">Usage</TableHeaderCell>
-                      <TableHeaderCell className="w-32">Risk</TableHeaderCell>
-                    </TableHeaderRow>
-                  </TableHead>
-                  <TableBody>
-                    {visible.map((skill, i) => {
-                      const key = keys[i];
-                      const scan = scans.get(skill.id || "") || scanFallback(skill);
-                      const diff = diffs.get(skill.id || "") ?? null;
-                      const expanded = !!openIds[key];
-                      const triggers = skillTriggerWindow(skill.triggers);
-                      const usage = skillUsageSentence(skill.metrics, skill.status);
-                      return (
-                        <React.Fragment key={key}>
-                          <TableRow>
-                            <TableCell>
-                              <div className="flex min-w-0 flex-wrap items-center gap-row-gap">
-                                <button
-                                  type="button"
-                                  aria-expanded={expanded}
-                                  onClick={() => setOpenIds((m) => ({ ...m, [key]: !m[key] }))}
-                                  title={`Show ${skill.name || "skill"}`}
-                                  className="inline-flex items-center gap-field-gap font-medium text-ink-primary outline-none transition-colors hover:text-accent focus-visible:ring-2 focus-visible:ring-focus-ring"
-                                >
-                                  {skill.name || "—"}
-                                  <ChevronDown className={expanded ? "size-3.5 rotate-180" : "size-3.5"} />
-                                </button>
-                                {skill.version != null && (
-                                  <span className="text-xs text-ink-muted">v{skill.version}</span>
-                                )}
-                              </div>
-                              {skill.description && (
-                                <p className="mt-field-gap line-clamp-2 text-xs text-ink-muted">{skill.description}</p>
-                              )}
-                            </TableCell>
-                            <TableCell>
-                              <Badge tone={BADGE_TONE[skillStatusTone(skill.status)]}>
-                                {skill.status || "(no status)"}
-                              </Badge>
-                            </TableCell>
-                            <TableCell>
-                              {skill.agent ? (
-                                <Badge tone="accent" title={`private skill — only the "${skill.agent}" agent retrieves it`}>
-                                  {skill.agent}
-                                </Badge>
-                              ) : (
-                                <span className="text-xs text-ink-muted">shared</span>
-                              )}
-                            </TableCell>
-                            <TableCell>
-                              {triggers.shown.length === 0 ? (
-                                <span className="text-xs text-ink-muted">—</span>
-                              ) : (
-                                <span className="flex flex-wrap items-center gap-field-gap">
-                                  {triggers.shown.map((trigger) => (
-                                    <span
-                                      key={trigger}
-                                      className="rounded-control border border-line-default bg-surface-sunken px-field-gap py-0.5 font-mono text-xs text-ink-secondary"
-                                    >
-                                      {trigger}
-                                    </span>
-                                  ))}
-                                  {triggers.hidden > 0 && (
-                                    <span
-                                      className="text-xs text-ink-muted"
-                                      title={`${triggers.hidden} more trigger${triggers.hidden === 1 ? "" : "s"}`}
-                                    >
-                                      +{triggers.hidden} more
-                                    </span>
-                                  )}
-                                </span>
-                              )}
-                            </TableCell>
-                            <TableCell>
-                              <span className={usage ? "text-xs text-ink-secondary" : "text-xs text-ink-muted"}>
-                                {usage || "—"}
-                              </span>
-                            </TableCell>
-                            <TableCell>
-                              <Badge tone={BADGE_TONE[skillScanTone(scan.maxSeverity)]}>
-                                {skillScanLabel(scan.maxSeverity)}
-                              </Badge>
-                            </TableCell>
-                          </TableRow>
-                          {expanded && (
-                            <TableRow>
-                              <TableCell colSpan={6}>
-                                <div className="space-y-block">
-                                  <dl className="grid gap-field-gap text-xs sm:grid-cols-[10rem_minmax(0,1fr)]">
-                                    {skill.created_ms ? (
-                                      <React.Fragment key="added">
-                                        <dt className="text-ink-muted">added</dt>
-                                        <dd className="min-w-0 text-ink-primary" title={fmtTime(skill.created_ms)}>
-                                          {fmtAgo(skill.created_ms)}
-                                        </dd>
-                                      </React.Fragment>
-                                    ) : null}
-                                    {skill.id && (
-                                      <React.Fragment key="hash">
-                                        <dt className="text-ink-muted">hash</dt>
-                                        <dd className="min-w-0 font-mono text-ink-primary" title={skill.id}>
-                                          {shortRef(skill.id, 12)}
-                                        </dd>
-                                      </React.Fragment>
-                                    )}
-                                    {skill.source_event && (
-                                      <React.Fragment key="source">
-                                        <dt className="text-ink-muted">source</dt>
-                                        <dd className="min-w-0 font-mono text-ink-primary" title={skill.source_event}>
-                                          {shortRef(skill.source_event, 12)}
-                                        </dd>
-                                      </React.Fragment>
-                                    )}
-                                    {diff && (
-                                      <React.Fragment key="parent">
-                                        <dt className="text-ink-muted">parent</dt>
-                                        <dd className="min-w-0 font-mono text-ink-primary" title={diff.parentID}>
-                                          {shortRef(diff.parentID, 12)}
-                                        </dd>
-                                      </React.Fragment>
-                                    )}
-                                    {(skill.tools_required || []).length > 0 && (
-                                      <React.Fragment key="tools">
-                                        <dt className="text-ink-muted">tools required</dt>
-                                        <dd className="min-w-0 text-ink-primary">
-                                          {(skill.tools_required || []).join(", ")}
-                                        </dd>
-                                      </React.Fragment>
-                                    )}
-                                    {(skill.triggers || []).length > SKILL_TRIGGER_WINDOW && (
-                                      <React.Fragment key="triggers">
-                                        <dt className="text-ink-muted">all triggers</dt>
-                                        <dd className="min-w-0 text-ink-primary">
-                                          {(skill.triggers || []).join(", ")}
-                                        </dd>
-                                      </React.Fragment>
-                                    )}
-                                    {(skill.resources || []).length > 0 && (
-                                      <React.Fragment key="resources">
-                                        <dt className="text-ink-muted">resources</dt>
-                                        <dd className="min-w-0 text-ink-primary">
-                                          {(skill.resources || []).length} file
-                                          {(skill.resources || []).length === 1 ? "" : "s"}
-                                        </dd>
-                                      </React.Fragment>
-                                    )}
-                                  </dl>
-
-                                  <ScanSummary report={scan} />
-                                  {diff && <DiffPreview diff={diff} />}
-
-                                  {skill.body && (
-                                    <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-control border border-line-default bg-surface-sunken p-inline font-mono text-xs text-ink-secondary">
-                                      {skill.body}
-                                    </pre>
-                                  )}
-
-                                  <SkillActions
-                                    skill={skill}
-                                    busy={isBusy(skill.id)}
-                                    onAct={(s, action) => void act(s, action)}
-                                    onRevise={(s) => setAuthoring(s)}
-                                  />
-                                </div>
-                              </TableCell>
-                            </TableRow>
-                          )}
-                        </React.Fragment>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
+                <ul aria-label="All skills" className="divide-y divide-line-subtle">
+                  {visible.map((skill, i) => {
+                    const key = keys[i];
+                    return (
+                      <SkillRow
+                        key={key}
+                        skill={skill}
+                        scan={scans.get(skill.id || "") || scanSkill(skill)}
+                        diff={diffs.get(skill.id || "") ?? null}
+                        open={!!openIds[key]}
+                        busy={isBusy(skill.id)}
+                        onToggle={() => setOpenIds((m) => ({ ...m, [key]: !m[key] }))}
+                        onAct={(action) => void act(skill, action)}
+                        onRevise={() => setAuthoring(skill)}
+                      />
+                    );
+                  })}
+                </ul>
               )}
 
               {matched.length > win && (
-                <div className="flex justify-center">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setWin((w) => w + SKILL_CARD_WINDOW)}
-                    title="Draw more skills"
-                  >
-                    Show more skills ({matched.length - win} hidden)
-                  </Button>
-                </div>
+                <Button className="justify-self-start" onClick={() => setWin((w) => w + SKILL_CARD_WINDOW)}>
+                  Show {matched.length - win} more
+                </Button>
               )}
-            </>
+            </Section>
           )}
         </>
       )}
@@ -736,7 +294,7 @@ export function SkillsV2() {
         onOpenChange={(open) => {
           if (!open) setAuthoring(null);
         }}
-        initial={authoring && authoring !== "new" ? authoring : null}
+        initial={authoring === "new" ? null : authoring}
         onCreated={authored}
         onError={authorFailed}
       />
@@ -744,14 +302,174 @@ export function SkillsV2() {
   );
 }
 
-/**
- * A scan for a row the memo has no entry for.
- *
- * `useSkillLibrary` keys by id, and a skill the daemon sent without one has no
- * key to be found under. Scanning it on the spot is cheap (one row, only when
- * it is drawn) and it keeps the row from claiming "clean" for a body nobody
- * scanned — the one answer this column must never guess.
- */
-function scanFallback(skill: Skill): SkillScanReport {
-  return scanSkill(skill);
+/** Said only when the scan found something. */
+function Risk({ scan }: { scan: SkillScanReport }) {
+  if (scan.maxSeverity === "none") return null;
+  return <Badge tone={BADGE_TONE[skillScanTone(scan.maxSeverity)]}>{plain(skillScanLabel(scan.maxSeverity))}</Badge>;
+}
+
+function SkillRow({
+  skill,
+  scan,
+  diff,
+  open,
+  busy,
+  onToggle,
+  onAct,
+  onRevise,
+}: {
+  skill: Skill;
+  scan: SkillScanReport;
+  diff: SkillDiffReport | null;
+  open: boolean;
+  busy: boolean;
+  onToggle: () => void;
+  onAct: (action: SkillAction) => void;
+  onRevise: () => void;
+}) {
+  const id = React.useId();
+  const name = skill.name || "No name";
+  const usageLine = plain(usage(skill).join(", "));
+  return (
+    <li>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-labelledby={id}
+        onClick={onToggle}
+        className="-mx-2 flex w-[calc(100%+1rem)] items-start gap-inline rounded-lg px-2 py-inline text-left outline-none transition-colors hover:bg-surface-sunken focus-visible:ring-2 focus-visible:ring-focus-ring"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-row-gap gap-y-1">
+            <span id={id} className="min-w-0 break-words font-medium text-ink-primary">
+              {name}
+            </span>
+            {skill.status !== "active" && (
+              <Badge tone={BADGE_TONE[skillStatusTone(skill.status)]}>{statusWord(skill.status)}</Badge>
+            )}
+            <Risk scan={scan} />
+          </span>
+          {skill.description && <span className="line-clamp-2 text-sm text-ink-secondary">{skill.description}</span>}
+          {usageLine && <span className="block text-sm text-ink-muted">{usageLine}</span>}
+        </span>
+        <ChevronDown className={cn("mt-1 size-4 shrink-0 text-ink-muted transition-transform", open && "rotate-180")} aria-hidden />
+      </button>
+      {open && (
+        <div className="grid gap-block pb-gutter pt-field-gap">
+          <Findings report={scan} />
+          {skill.body && <Verbatim>{skill.body}</Verbatim>}
+          {diff && <DiffPreview diff={diff} />}
+          <Facts
+            rows={[
+              ["Used for", (skill.triggers || []).join(", ")],
+              ["Needs", (skill.tools_required || []).join(", ")],
+              ["Files", (skill.resources || []).length > 0 && count((skill.resources || []).length, "file")],
+              ["Version", skill.version],
+              ["Added", skill.created_ms ? <span title={fmtDateTime(skill.created_ms)}>{whenPast(skill.created_ms)}</span> : ""],
+              ["ID", skill.id && <Ref id={skill.id} />],
+              ["Learned from", skill.source_event && <Ref id={skill.source_event} />],
+              ["Made from", diff && <Ref id={diff.parentID} />],
+            ]}
+          />
+          <SkillActions skill={skill} busy={busy} onAct={onAct} onRevise={onRevise} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Ref({ id }: { id: string }) {
+  return (
+    <code className="font-mono text-xs" title={id}>
+      {shortRef(id, 12)}
+    </code>
+  );
+}
+
+function SkillActions({
+  skill,
+  busy,
+  onAct,
+  onRevise,
+}: {
+  skill: Skill;
+  busy: boolean;
+  onAct: (action: SkillAction) => void;
+  onRevise: () => void;
+}) {
+  if (!skill.id) return null;
+  const waiting = skill.status === "draft" || skill.status === "shadow";
+  return (
+    <div className="flex flex-wrap items-center gap-field-gap">
+      {waiting && (
+        <Button size="sm" disabled={busy} onClick={() => onAct("promote")}>
+          Approve
+        </Button>
+      )}
+      {skill.body && (
+        <Button size="sm" onClick={onRevise}>
+          Revise
+        </Button>
+      )}
+      <ActionsMenu
+        of={`skill ${skill.name || "without a name"}`}
+        actions={[
+          !!skill.agent && { label: "Share with every agent", icon: Share2, disabled: busy, onSelect: () => onAct("share") },
+          { label: "Undo its last change", icon: Undo2, disabled: busy, onSelect: () => onAct("revert") },
+          waiting && { label: "Reject", icon: Archive, danger: true, disabled: busy, onSelect: () => onAct("reject") },
+          skill.status === "active" && { label: "Quarantine", icon: ShieldX, danger: true, disabled: busy, onSelect: () => onAct("quarantine") },
+        ]}
+      />
+    </div>
+  );
+}
+
+function Findings({ report }: { report: SkillScanReport }) {
+  if (report.count === 0) return null;
+  const { shown, hidden } = skillScanFindingWindow(report);
+  return (
+    <div className="text-sm">
+      <p className="font-medium text-ink-primary">
+        {report.count === 1 ? "One thing to look at" : `${report.count} things to look at`} before you trust it
+      </p>
+      <ul className="mt-1 grid list-disc gap-1 pl-block text-ink-secondary">
+        {shown.map((finding) => (
+          <li key={finding.code}>
+            {plain(finding.message)} <code className="font-mono text-xs text-ink-muted">{finding.code}</code>
+          </li>
+        ))}
+      </ul>
+      {hidden > 0 && <p className="mt-1 text-ink-muted">{count(hidden, "more finding")} not shown.</p>}
+    </div>
+  );
+}
+
+/** What changed since the version this one was made from. */
+function DiffPreview({ diff }: { diff: SkillDiffReport }) {
+  if (diff.lines.length === 0) {
+    return <p className="text-sm text-ink-muted">The version it was made from, {shortRef(diff.parentID, 12)}, is not in this list.</p>;
+  }
+  if (diff.added === 0 && diff.removed === 0) {
+    return <p className="text-sm text-ink-muted">Its steps are the same as in {diff.parentName || shortRef(diff.parentID, 12)}.</p>;
+  }
+  const { shown, hidden } = skillDiffWindow(diff.lines);
+  return (
+    <div className="grid gap-field-gap text-sm">
+      <p className="text-ink-secondary">
+        Compared with {diff.parentName || shortRef(diff.parentID, 12)}: <span className="text-status-good">{count(diff.added, "line")} added</span>,{" "}
+        <span className="text-status-bad">{diff.removed} removed</span>
+      </p>
+      <Verbatim className="max-h-56">
+        {shown.map((line, i) => (
+          <div
+            key={i}
+            className={line.sign === "+" ? "text-status-good" : line.sign === "-" ? "text-status-bad" : "text-ink-muted"}
+          >
+            {line.sign} {line.text}
+          </div>
+        ))}
+      </Verbatim>
+      {hidden > 0 && <p className="text-ink-muted">{count(hidden, "more line")} not shown. These are the ones around the first change.</p>}
+    </div>
+  );
 }

@@ -1,6 +1,11 @@
-// microcents → dollar string. The kernel tracks spend in microcents (1e-9 USD).
+// A price as people write it: $12.40. The kernel tracks spend in units of 1e-9 USD.
+// Under a dollar nothing is rounded away that four decimals can hold, because a limit of
+// $0.075 is not one of $0.08.
 export function money(mc?: number): string {
-  return "$" + ((mc || 0) / 1e9).toFixed(4);
+  if (!mc) return "$0";
+  const usd = mc / 1e9;
+  if (usd < 0.0001) return "under $0.0001";
+  return "$" + (usd >= 1 ? usd.toFixed(2) : usd.toFixed(4).replace(/0{1,2}$/, ""));
 }
 
 // rate (0..1) → integer percent string, or "—" when there's nothing to rate.

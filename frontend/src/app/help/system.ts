@@ -1,6 +1,6 @@
 // app/help/system.ts — the System section of the in-app manual.
 // Day 5b split (see scripts/dev/split-help-topics.py).
-// Topics: overview, setup, toolbox, channels, market, persona, prompts, configcenter, connections, providers, models, routing, chains, tools, catalog, policy, cache, storage, backup, wizards, workboard, incident
+// Topics: overview, setup, toolbox, channels, market, persona, configcenter, connections, providers, models, routing, chains, tools, catalog, policy, cache, storage, backup, wizards, workboard, incident
 //
 // Each file exports a Record<string, HelpTopic> with just the
 // topics that fall under the System section. The aggregator in
@@ -14,119 +14,93 @@ export const System: Record<string, HelpTopic> = {
   setup: {
     title: "Setup",
     intro:
-      "The guided first-run wizard: sync the model catalog, add a provider key, and pick a model — three steps from zero to a working agent.",
+      "The first questions, one at a time: a password for this console, an AI service, a model, and if you like a stand-in and Telegram.",
     sections: [
       {
-        heading: "The steps",
+        heading: "The questions",
         items: [
-          {
-            term: "1 — Catalog",
-            desc: "Sync the provider/model catalog (one-time; works offline thereafter).",
-          },
-          {
-            term: "2 — Provider",
-            desc: "Search and pick a provider — credentialed ones sort first — then paste an API key. Keyless providers say so.",
-          },
-          {
-            term: "3 — Model",
-            desc: "Choose the default model from the selected provider's list.",
-          },
+          { term: "Password", desc: "Whoever opens this console can give your agents orders. A new install starts with a password that anyone can guess, so change it." },
+          { term: "AI service", desc: "What your agents think with. Paste its API key, or sign in with ChatGPT if you pay for a plan. A service that runs on this computer needs no key." },
+          { term: "Model", desc: "The one your agents use when nothing else is chosen." },
+          { term: "Stand-ins", desc: "Models that take over when the first does not answer. You can leave this out." },
+          { term: "Telegram", desc: "Lets you write to your agents from your phone. You can leave this out too." },
         ],
       },
       {
-        heading: "When it appears",
-        paragraphs: [
-          "The wizard auto-opens full-screen on first run while no provider has credentials, and never auto-opens again once any key exists (or after you skip it). You can always return here to redo any step — completed steps are pre-filled and skipped.",
+        heading: "When it opens",
+        items: [
+          { term: "On a new install", desc: "It fills the screen until one AI service is ready or you skip it." },
+          { term: "Later", desc: "Open it here any time. What you do not change stays as it is." },
         ],
       },
     ],
     related: [
-      { id: "models", label: "Models" },
+      { id: "models", label: "Models & Keys" },
+      { id: "channels", label: "Channels" },
     ],
   },
 
   channels: {
     title: "Channels",
     intro:
-      "Connect AGEZT to the messaging platforms you already use — Telegram, WhatsApp, Slack, Discord, Matrix, SMS, and more. Each channel is set up separately from its own card; once connected, conversations flow in as the agent's inbox and it can reply and send notifications out.",
+      "Where you talk to your agents, and where they write to you: Telegram, WhatsApp, Slack, email and about thirty others.",
     sections: [
       {
-        heading: "Connecting a channel",
+        heading: "Connected",
         items: [
-          {
-            term: "Connect / Edit",
-            desc: "Open a channel's card to enter its account details (bot token, allowed chats, webhook address…). Required fields are marked; secrets are stored encrypted in the vault and never shown back.",
-          },
-          {
-            term: "Connected vs needs setup",
-            desc: "A green 'connected' badge means the required credentials are present. 'Needs setup' means it's listed but not yet configured.",
-          },
-          {
-            term: "Restart to apply",
-            desc: "Saved settings take effect when the daemon restarts. Fields already set in the environment are shown read-only (the environment wins).",
-          },
+          { term: "Manage", desc: "Opens the accounts of a channel. A channel can have several, and they all run at the same time." },
+          { term: "Send a test", desc: "Sends a short message, so you see that it arrives." },
+          { term: "Restart needed", desc: "It is set up and starts to work after AGEZT is started again." },
+          { term: "Not connected", desc: "The service refused or did not answer. The reason stands below the name." },
         ],
       },
       {
-        heading: "Two-way vs outbound",
+        heading: "Connecting one",
         items: [
-          {
-            term: "Two-way",
-            desc: "Telegram, WhatsApp, Slack, Discord, Matrix, SMS, Signal, and the generic webhook can receive messages that drive the agent (within their allowlist) and reply.",
-          },
-          {
-            term: "Outbound only",
-            desc: "Email, Teams, and Home Assistant deliver notifications and agent messages out, but don't take inbound commands.",
-          },
+          { term: "The form", desc: "Shows where to get what it asks for. A key that was saved is never shown again." },
+          { term: "Who may write", desc: "Name the people or chats that may give orders. While the list is empty, nobody can." },
+        ],
+      },
+      {
+        heading: "Recent deliveries",
+        items: [
+          { term: "What was sent out", desc: "Look here when a message did not come: it says when it was sent and what the service answered." },
         ],
       },
     ],
     tips: [
-      "An empty allowlist is fail-closed: the channel can still send out, but won't act on inbound messages until you list who's allowed.",
+      "Some channels only send. The line below the name says so.",
     ],
     related: [
-{ id: "configcenter", label: "Config Center" },
+      { id: "connections", label: "Connections" },
+      { id: "configcenter", label: "Config Center" },
     ],
   },
 
   market: {
     title: "Marketplace",
     intro:
-      "Install ready-made capability packs in one click. A pack bundles skills, MCP servers, and the CLI tools they need — installing it wires those into the systems that already run them, so your agents can use them immediately.",
+      "Packs of skills and tools other people made. Install one, and your agents can use it.",
     sections: [
       {
-        heading: "What you see",
+        heading: "The list",
         items: [
-          {
-            term: "Pack cards",
-            desc: "Each card shows the pack name, version, a one-line description, and its contents at a glance — how many skills, MCP servers, and CLI tools it carries.",
-          },
-          {
-            term: "Signed badge",
-            desc: "A shield marks whether the pack is cryptographically signed. Unsigned packs still install (you'll see a note), signed ones are verified first.",
-          },
-          {
-            term: "Search & categories",
-            desc: "Filter by category or type to search names, descriptions, and tags. The built-in Official marketplace works fully offline.",
-          },
+          { term: "A pack", desc: "What it does, and how many skills, MCP servers and command line tools it brings." },
+          { term: "Open it", desc: "A click on its name shows the security review, everything inside and the readme, before you install." },
+          { term: "Installed only", desc: "Shows what you already have. Update ready means a newer version waits." },
         ],
       },
       {
         heading: "Installing",
         items: [
-          {
-            term: "Install",
-            desc: "Materializes the pack: its skills enter the Forge (active and retrievable), its MCP servers are registered, and any CLI tools it needs are reported so you can add them in the Toolbox.",
-          },
-          {
-            term: "Uninstall",
-            desc: "Reverses exactly what the pack added — its skills are quarantined and its MCP servers removed. Shared or other-agent resources are never touched.",
-          },
+          { term: "Install", desc: "Adds its skills and MCP servers. It never installs command line tools; it tells you which ones it needs." },
+          { term: "Uninstall", desc: "Takes away what the pack added and nothing else." },
+          { term: "Sources", desc: "Where packs come from. The built-in ones are always there; add the address of another marketplace here." },
         ],
       },
     ],
     tips: [
-      "A pack only describes the CLI tools it needs — it never installs them on the host silently. Install those from the Toolbox once.",
+      "Add missing command line tools on the Toolbox page.",
     ],
     related: [
       { id: "skills", label: "Skills" },
@@ -134,76 +108,30 @@ export const System: Record<string, HelpTopic> = {
     ],
   },
 
-  skills: {
-    title: "Prompts",
-    intro:
-      "Your saved prompt library — reusable starters offered on Chat's empty state, editable and reorderable here.",
-    sections: [
-      {
-        heading: "Managing the library",
-        items: [
-          {
-            term: "Editor rows",
-            desc: "Each prompt is a title + text pair, with add, remove, and up/down reorder controls. Blank rows are dropped on save.",
-          },
-          {
-            term: "Save / discard",
-            desc: "Changes are staged in the editor until you save; an unsaved-changes warning keeps you honest.",
-          },
-          {
-            term: "Import / export",
-            desc: "Round-trip as JSON. Import merges into the editor and dedupes on title + text, so re-importing is safe.",
-          },
-        ],
-      },
-    ],
-    related: [
-      { id: "skills", label: "Skills" },
-    ],
-  },
-
   backup: {
     title: "Backups",
     intro:
-      "The rollback surface. Before any file-mutating action the daemon captures a checkpoint listing the affected paths and a snapshot of their current contents — you can roll any of them back from here.",
+      "What AGEZT kept before it changed a file, a setting, a skill or a workflow. You can bring each of them back.",
     sections: [
       {
-        heading: "Reading the list",
+        heading: "The list",
         items: [
-          {
-            term: "When / ID / Run / Kind / Description",
-            desc: "One row per checkpoint. The kind tells you what kind of mutation created it (config, skill, channel, world, …); the run column links to the originating correlation id.",
-          },
-          {
-            term: "Affected paths",
-            desc: "The files that will be reverted when you restore this checkpoint. Up to three are shown inline; the rest are a '+N more' hint.",
-          },
-          {
-            term: "Size",
-            desc: "How big the snapshot is. Config writes are tiny; skill imports and world edits are larger.",
-          },
+          { term: "A row", desc: "What was changed, where it is and when. Open run shows the work that changed it." },
+          { term: "Only noted", desc: "For a setting that holds a secret the old value is not kept, so there is nothing to bring back." },
+          { term: "Only one run", desc: "Below the list. With the ID of a run it shows only what that run changed." },
         ],
       },
       {
-        heading: "Restoring",
+        heading: "Bring back",
         items: [
-          {
-            term: "Restore",
-            desc: "Opens a confirm dialog listing every affected path. Confirming calls /api/rollback/apply and reloads the list.",
-          },
-          {
-            term: "Irreversible checkpoints",
-            desc: "If the snapshot is missing or the path is read-only, the Restore button disables itself. The daemon will not apply a half-broken rollback.",
-          },
-          {
-            term: "Filter by run id",
-            desc: "Paste a correlation id into the Run ID box and click Refresh to narrow the list to one run's worth of mutations — useful when investigating an incident.",
-          },
+          { term: "What it does", desc: "It becomes what it was before the change. For a file, everything that was changed in it since then is lost." },
+          { term: "Delete instead", desc: "When there was no such file before, bringing back that moment deletes it. The question says so first." },
+          { term: "Brought back", desc: "Each backup is used once." },
         ],
       },
     ],
     tips: [
-      "Restoring a checkpoint does NOT undo the journal entry that described the original mutation — the journal is append-only. The rollback is a new event of its own.",
+      "What happened stays in the log, also after you bring something back.",
     ],
     related: [
       { id: "configcenter", label: "Config Center" },
@@ -214,75 +142,58 @@ export const System: Record<string, HelpTopic> = {
   configcenter: {
     title: "Config Center",
     intro:
-      "The editable side of configuration: schema-driven forms over the daemon's config store and vault, covering built-in sections and any sections plugins have registered.",
+      "Every setting of AGEZT. Search for one, or choose a group.",
     sections: [
       {
-        heading: "Editing",
+        heading: "Finding a setting",
         items: [
-          {
-            term: "Sections & search",
-            desc: "Settings are grouped into section cards with a sticky nav; the search box filters fields by label or env name across all sections.",
-          },
-          {
-            term: "Field types",
-            desc: "Text, password, number, boolean, CSV, and select inputs — each rendered appropriately.",
-          },
-          {
-            term: "Live vs restart",
-            desc: "Every field is badged: live fields apply immediately, restart fields take effect on the next daemon start.",
-          },
+          { term: "Search", desc: "Looks in the names, the explanations and the technical names of all settings at once." },
+          { term: "Common", desc: "What people change most, with the settings that belong together in one form." },
         ],
       },
       {
-        heading: "Provenance & protection",
+        heading: "Changing one",
         items: [
-          {
-            term: "Env-pinned fields",
-            desc: "Values forced by environment variables are read-only here — the env always wins.",
-          },
-          {
-            term: "Secrets",
-            desc: "Write-only: the UI shows only \"set\" / \"not set\", never the value itself.",
-          },
-          {
-            term: "Locked fields",
-            desc: "Can be changed but not cleared.",
-          },
+          { term: "Change", desc: "The form says whether it takes effect at once or after AGEZT is started again." },
+          { term: "Stored", desc: "A secret is saved. It is never shown again; you can replace it or remove it." },
+          { term: "Set in the environment of AGEZT", desc: "Whoever started AGEZT gave this value, and it counts more than what is saved here." },
+        ],
+      },
+      {
+        heading: "More",
+        items: [
+          { term: "Values for agents", desc: "What your agents can look up while they work. You decide who may read each value and whether you are asked first." },
+          { term: "What AGEZT runs with", desc: "The settings that reached AGEZT, by name, and the folders it uses." },
         ],
       },
     ],
-    tips: [
-      "The read-only Config page shows the effective merged result of everything — useful to verify what actually took effect.",
-    ],
     related: [
-      { id: "configcenter", label: "Config Center" },
+      { id: "policy", label: "Policy" },
+      { id: "models", label: "Models & Keys" },
     ],
   },
 
   connections: {
     title: "Connections",
     intro:
-      "One cockpit for everything you've wired up — AI providers, communication channels, and MCP servers — and what still needs connecting. Read-only; each section links to the place you manage it.",
+      "What AGEZT is connected to right now: AI providers, channels, MCP servers and other computers that run AGEZT.",
     sections: [
       {
-        heading: "What it shows",
+        heading: "Overview",
         items: [
-          {
-            term: "AI Providers",
-            desc: "How many providers are keyed (have a usable credential) out of the catalog total, with the connected ones listed. 'Add provider' switches to the Provider Keys tab in this view, where the catalog is the source of truth for env var names.",
-          },
-          {
-            term: "Channels",
-            desc: "Channels that are live (running) and those configured-but-not-yet-started (restart to start). 'Manage channels' opens the Channels wizard.",
-          },
-          {
-            term: "MCP Servers",
-            desc: "MCP servers attached to the agent (and those enabled but not attached). 'Manage MCP' opens the MCP view.",
-          },
+          { term: "A row", desc: "Names what works. A line in colour says what does not, and why." },
+          { term: "The button", desc: "Opens the page where that kind of connection is managed." },
+        ],
+      },
+      {
+        heading: "Add a provider",
+        items: [
+          { term: "Services that need a key", desc: "Paste the key, and choose whether all agents use this service by default." },
+          { term: "Services that need no key", desc: "Usually a program on this computer, such as Ollama." },
+          { term: "Not in the list", desc: "Any service that speaks like OpenAI or Anthropic works, by its address." },
         ],
       },
     ],
-    tips: ["Green = connected/live/attached; amber = configured but needs a restart or attach."],
     related: [
       { id: "models", label: "Models & Keys" },
       { id: "channels", label: "Channels" },
@@ -291,78 +202,63 @@ export const System: Record<string, HelpTopic> = {
   },
 
   models: {
-    title: "Models",
+    title: "Models & Keys",
     intro:
-      "The model catalog — every provider and model synced from models.dev — plus per-provider API-key management.",
+      "The AI services your agents think with, and the keys for them.",
     sections: [
       {
-        heading: "The catalog",
+        heading: "Services",
         items: [
-          {
-            term: "Sync",
-            desc: "Pulls the latest catalog (same source as `agt catalog sync`) and reports what changed. Timestamp and source URL are shown.",
-          },
-          {
-            term: "Provider cards",
-            desc: "Expandable; each shows a keyed / no-key badge and model count. Expanded, you get the full model table: context window, input/output price per million tokens, and capability badges (tool-calling, reasoning).",
-          },
-          {
-            term: "Search",
-            desc: "Filters across provider and model names at once.",
-          },
+          { term: "Ready to use", desc: "These have a key. Open one for its models, prices and keys." },
+          { term: "Do you pay for ChatGPT?", desc: "Sign in with your account and use your plan. No key is needed." },
+          { term: "Add another service", desc: "The well-known ones come first. The search finds services and models." },
+          { term: "Update the list", desc: "Fetches the newest services, models and prices from models.dev." },
         ],
       },
       {
         heading: "Keys",
         items: [
-          {
-            term: "Key manager",
-            desc: "Store several keys per provider and pick which one is active. Keys are write-only — only a last-4 fingerprint is ever shown back.",
-          },
+          { term: "Several keys", desc: "A service can hold more than one. One of them is in use; Use changes that." },
+          { term: "Safe", desc: "A saved key is never shown again, only its last characters." },
         ],
       },
     ],
     tips: [
-      "Model pickers across the console only offer models from keyed providers — if a model is missing, add a key here first.",
+      "Where you choose a model, only models that can run are offered. If one is missing, its service has no key.",
     ],
     related: [
       { id: "setup", label: "Setup" },
+      { id: "chains", label: "Fallback Chains" },
     ],
   },
 
   chains: {
     title: "Fallback Chains",
     intro:
-      "Named, reusable model ladders. A chain is an ordered list of models tried in turn; pick a chain anywhere you pick a model — agents, routing, chat — and the governor expands it at run time. Edit a chain in one place and every reference updates.",
+      "Lists of models that stand in for each other. When the first does not answer, the next one takes over.",
     sections: [
       {
-        heading: "Managing chains",
+        heading: "A chain",
         items: [
-          {
-            term: "Create & name",
-            desc: "New chain makes an empty ladder; rename to a slug (lower-case, digits, dashes). The name is how it's referenced as @name elsewhere.",
-          },
-          {
-            term: "Ordering models",
-            desc: "The primary wears a badge; fallbacks are numbered. Reorder with the arrows, remove with the ×, add models via the picker. A chain may not reference another chain.",
-          },
-          {
-            term: "Default chain",
-            desc: "Star one chain as the default — any run that resolves to no chain of its own (no agent, task, or explicit model) uses it, so even a bare agent gets a fallback ladder.",
-          },
-          {
-            term: "Save",
-            desc: "Changes stage in the editor until saved; saving applies live and persists. Unknown model ids are flagged but not rejected.",
-          },
+          { term: "The order", desc: "The first model is tried first. Move the others with the arrows." },
+          { term: "No key, Not in the list", desc: "This model cannot run now. The next one is used instead." },
+          { term: "Use as the default", desc: "Work that names no model uses this chain." },
+          { term: "The name with @", desc: "How to write the chain where only text can be typed, such as in a setting." },
+        ],
+      },
+      {
+        heading: "Changing chains",
+        items: [
+          { term: "Save changes", desc: "Nothing counts until you save. Then it counts at once, everywhere the chain is used." },
+          { term: "Rename and Delete", desc: "What still asks for the old name goes to the default chain." },
         ],
       },
     ],
     tips: [
-      "Selecting @chain for an agent replaces its model and per-agent fallbacks — the chain is self-contained.",
-      "Deleting a chain makes dangling @name references fall through to the default chain (or the daemon model).",
+      "Choose a chain where you would choose a model: for an agent, for a kind of work or in Chat.",
     ],
     related: [
-      { id: "models", label: "Models" },
+      { id: "models", label: "Models & Keys" },
       { id: "agents", label: "Agents" },
     ],
   },
@@ -370,28 +266,30 @@ export const System: Record<string, HelpTopic> = {
   approvals: {
     title: "Approvals",
     intro:
-      "Human-in-the-loop queue. Capabilities the policy refuses to auto-decide land here for the operator to grant or deny. The header bell is the count; this page is the long form, with filters and history.",
+      "What an agent may only do with your yes. Each request shows everything that decides it before the buttons; your answer counts at once and the agent goes on.",
     sections: [
       {
-        heading: "Pending",
+        heading: "A request",
         items: [
-          { term: "Each row", desc: "Capability name + the agent's reason for asking. Click Grant to allow once or Deny to refuse. Decisions are immediate — the agent resumes on the next tick. In the V2 console the queue is a table (request · who · run · effect · asked · expires · actions) and the Details button opens the rest of what the daemon sent: the question it wants answered, how confident the agent is, how ambiguous the request was, the most plausible costly misreading, what the action would change, what it touches, how it could be undone, and the exact input the model passed to the tool." },
-          { term: "Live updates", desc: "New requests appear here without a refresh; the daemon publishes approval.* events the page subscribes to. The header bell and the page count stay in lock-step — they read the same queue." },
-          { term: "The bell", desc: "One widget, rendered by both consoles: a real popover with aria-haspopup, aria-expanded and Escape, and it opens even when nothing is waiting — so it answers \"is anything waiting on me?\" without leaving the page you were reading." },
+          { term: "What will run", desc: "The exact input the agent wants to hand to the tool, whole." },
+          { term: "Can it be undone?", desc: "What the daemon says about taking the action back. \"Not known\" means it did not say." },
+          { term: "What could go wrong", desc: "The most likely costly way to misread the request." },
+          { term: "Approve / Deny", desc: "Counts for this one request. If nobody answers before the time shown, it is denied by itself." },
+          { term: "Allow for this run / Always allow", desc: "Stops the questions about this kind of action, for the rest of the run or for good. Take \"always\" back on the Policy page." },
+          { term: "The shield in the header", desc: "The same requests from any page. It takes a yes only for a small request without a warning; the rest it sends here." },
         ],
       },
       {
-        heading: "History",
+        heading: "Already decided",
         items: [
-          { term: "Granted / Denied / Timed out", desc: "The V2 console has a chip per verdict and counts each before you open it. A request nobody answered before its deadline is its own verdict — the daemon auto-denies it, and it is not a refusal you made. The legacy console offers granted and denied only." },
-          { term: "Paging", desc: "The V2 table reads the log a page at a time (50 rows) and offers \"Load older decisions\"; the daemon's own default page is 20 rows, so a quiet history can still be long." },
-          { term: "Empty state", desc: "On a fresh install the history is empty until at least one decision is made. That's normal — the policy engine only escalates when it's uncertain." },
+          { term: "No answer", desc: "Nobody answered in time, so the daemon denied it. That is not a refusal you made." },
+          { term: "Load older decisions", desc: "The list holds the latest fifty; the counts are of what is loaded." },
         ],
       },
     ],
     tips: [
-      "Grant once doesn't grant forever: the next time the agent hits a denied capability, the question returns here.",
-      "Trust web content (in Chat) and auto-approve forge (in Chat) both bypass this queue — that's by design, the operator accepts a broader blast radius in exchange for less interruption.",
+      "A yes does not last: the next time an agent wants the same thing, it asks again.",
+      "Trust web content and auto-approve forge, both in Chat, let work through without asking here.",
     ],
     related: [
       { id: "policy", label: "Policy" },
@@ -403,50 +301,36 @@ export const System: Record<string, HelpTopic> = {
   policy: {
     title: "Policy",
     intro:
-      "The capability control center: trust levels per capability, the ask-mode, hard-deny rules, and tools to test decisions and the secret redactor — all live at runtime.",
+      "What your agents may do alone, what they have to ask you first, and what they may never do.",
     sections: [
       {
-        heading: "Trust & gating",
+        heading: "What agents may do",
         items: [
-          {
-            term: "Posture",
-            desc: "One sentence says what the ladder looks like — how many capabilities sit outside the dominant level, and what that level is — followed by a bar of the L0–L4 distribution. In the V2 console the exceptions are the table you read; the uniform majority folds behind \"N more at L4 · allow\" until you ask for it.",
-          },
-          {
-            term: "Trust level",
-            desc: "Each capability carries one of L0 (deny) · L1 (ask) · L2 (ask-first) · L3 (ask-scoped) · L4 (allow). Change opens a radiogroup of the five levels; the change is live at runtime. The legacy console shows the same ladder as a grid of chips.",
-          },
-          {
-            term: "Ask mode",
-            desc: "Global allow / prompt / deny behavior for capabilities that gate on asking. An ask mode the console does not recognise is shown neutral, never as \"autonomous\" — and until the first read lands the chip says \"unknown\".",
-          },
-          {
-            term: "Hard-deny rules",
-            desc: "Substring rules that block matching inputs outright. Add new ones with an optional scope; only rules added from this console (named runtime[N]) are removable, and the V2 table says \"shipped by the daemon\" in the cell where a rule it may not remove would have its button.",
-          },
+          { term: "The sentence on top", desc: "Counts all kinds of action. Below it stand the ones that differ from the rest." },
+          { term: "Change", desc: "Choose for one kind of action: always, ask, or never. It counts at once." },
+          { term: "When something needs your yes", desc: "AGEZT asks you and waits, says yes by itself, or says no by itself." },
         ],
       },
       {
-        heading: "Testing",
+        heading: "Always blocked",
         items: [
-          {
-            term: "Policy test",
-            desc: "Dry-run a decision for a capability + input and see the verdict — read-only, nothing is mutated. The verdict is DENY · hard, DENY, ASK (the call would pause for your approval) or ALLOW.",
-          },
-          {
-            term: "Redaction check",
-            desc: "Paste text and see what the secret redactor would scrub. The probe text rides the request body, never a URL, and the answer is only the redacted form and the category names — never the matched secret.",
-          },
-          {
-            term: "Decision log",
-            desc: "Recent policy decisions with the overall denial rate. The V2 table pages on the daemon's cursor and each row opens the run it came from; the legacy console shows the same log behind a \"decision log\" toggle.",
-          },
+          { term: "Phrases you blocked", desc: "An action that contains the phrase never runs, whatever else is allowed. You can remove your own." },
+          { term: "Phrases blocked by AGEZT itself", desc: "They come with AGEZT and cannot be removed." },
         ],
       },
-    ],
-    tips: [
-      "Approvals is where \"ask\" verdicts land — this page decides what gets asked in the first place.",
-      "Adding a deny rule only ever tightens policy; removing one loosens it, which is why only the rules you added can be removed.",
+      {
+        heading: "Try it",
+        items: [
+          { term: "Would this be allowed?", desc: "Says what would happen to an action. Nothing runs." },
+          { term: "Would this secret be removed?", desc: "Shows how a text looks after secrets are taken out. The text is not stored." },
+        ],
+      },
+      {
+        heading: "What was decided",
+        items: [
+          { term: "The list", desc: "The latest answers. Open run shows the work that asked." },
+        ],
+      },
     ],
     related: [
       { id: "approvals", label: "Approvals" },
@@ -456,28 +340,27 @@ export const System: Record<string, HelpTopic> = {
   "execution-profiles": {
     title: "Execution Profiles",
     intro:
-      "Named runtimes for anything the agents execute: which interpreter or shell runs a command, with which working directory and environment. A profile is picked by name instead of hard-coding a path in every tool.",
+      "The places where an agent can work: this computer, a sandbox, a container, or another machine.",
     sections: [
       {
-        heading: "What a profile defines",
+        heading: "The list",
         items: [
-          {
-            term: "Interpreter / shell",
-            desc: "The binary that actually runs the code — a python, a node, a shell — plus the arguments it needs. This is what makes the same script portable between machines.",
-          },
-          {
-            term: "Environment",
-            desc: "The variables and working directory the command sees. Keeping them in a profile means a change lands everywhere that profile is used, at once.",
-          },
-          {
-            term: "Check",
-            desc: "Verifies the profile against this host before you rely on it: is the interpreter present, does it run, does it report the version you expect.",
-          },
+          { term: "Ready to use", desc: "A run can go there now. Degraded means it is less isolated than was asked for." },
+          { term: "Not available for runs", desc: "Not set up, or not for runs. The line says why." },
+          { term: "Open one", desc: "Its isolation, network, files, secrets and limits, and the checks about it." },
+          { term: "Health checks", desc: "What needs a look comes first, with how to fix it." },
+        ],
+      },
+      {
+        heading: "Changing it",
+        items: [
+          { term: "Run policy", desc: "Which places a run may use, and which never." },
+          { term: "Set up", desc: "The address and settings of each one. A value set outside this console is shown but cannot be changed here." },
         ],
       },
     ],
     tips: [
-      "Run the check after changing a machine — a profile that pointed at a since-removed interpreter fails at the worst moment otherwise.",
+      "Reload after you installed Docker or changed a machine.",
     ],
     related: [
       { id: "sandbox", label: "Sandbox" },

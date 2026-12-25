@@ -1,22 +1,6 @@
-// Connections — the Connect › Integrations › Connections view's rules and
-// view types (V2-3g-4).
-//
-// WHY THIS FILE EXISTS
-//
-// The Connections page ("what's actually wired up") carried its rules inline:
-// the four section groupings and their item lists, the provider filter, the
-// keyless / keyed split, the attach payloads and their validation, the custom
-// provider's slug and env-name derivation and every toast. The V2 layer may
-// not import a feature (R2), so those rules move UP here and BOTH shells read
-// the same copy: the V2 surface (`components/v2/connect/connections.tsx`) and
-// the legacy page (`features/connections/components/page.tsx`).
-//
-// The view types move up with the rules. They narrow the daemon's rows to the
-// fields the console reads — they are NOT a second contract (the payloadtypes
-// and viewtypes ratchets pin them to the generated catalog).
-//
-// This module is pure (no fetch, no DOM): every sentence and decision below is
-// unit-testable.
+// The rules of the Connections page: what counts as connected, the bodies that store a key
+// or connect a service, and the sentences around them. No reading and no drawing here, so
+// each rule can be tested alone.
 import type {
   CatalogListResponseProvidersItem,
   ChannelListResponseChannelsItem,
@@ -26,6 +10,7 @@ import type {
   ProviderConnectRequest,
   ProviderKeyAddRequest,
 } from "@/app/api/types.generated";
+import { MODELS_WELL_KNOWN } from "@/lib/models";
 
 // ── the daemon's rows, narrowed to what the console reads ──────────────────
 
@@ -66,111 +51,62 @@ export interface ConnectionNode {
 // ── the copy ───────────────────────────────────────────────────────────────
 
 export const CONNECTIONS_TITLE = "Connections";
-export const CONNECTIONS_DESCRIPTION =
-  "What's actually wired up — providers, channels, MCP servers, and peer nodes";
-export const CONNECTIONS_TABS_LABEL = "Connections tabs";
-export const CONNECTIONS_TAB_STATUS = "Status";
-export const CONNECTIONS_TAB_KEYS = "Provider Keys";
-export const CONNECTIONS_SECTION_PROVIDERS = "AI Providers";
-export const CONNECTIONS_SECTION_CHANNELS = "Channels";
-export const CONNECTIONS_SECTION_MCP = "MCP Servers";
-export const CONNECTIONS_SECTION_NODES = "Nodes";
-export const CONNECTIONS_LABEL_KEYED = "keyed";
-export const CONNECTIONS_LABEL_LIVE = "live";
-export const CONNECTIONS_LABEL_ATTACHED = "attached";
-export const CONNECTIONS_LABEL_REACHABLE = "reachable";
-export const CONNECTIONS_KEYS_PREAMBLE =
-  "Env var names are taken from the catalog (models.dev sync) — they are the same vars the Governor's credential lookup uses, so a key attached here is a key the daemon can actually serve. Existing catalog entries are never overwritten.";
-export const CONNECTIONS_FILTER_LABEL = "Filter providers";
-export const CONNECTIONS_FILTER_PLACEHOLDER = "Filter providers…";
-export const CONNECTIONS_REFRESH_LABEL = "Refresh";
-export const CONNECTIONS_SECTION_KEYLESS = "Keyless (local runtimes)";
-export const CONNECTIONS_SECTION_KEYED = "API-key providers";
-export const CONNECTIONS_SECTION_CUSTOM = "Anything else";
-export const CONNECTIONS_RUNTIME_KEYLESS = "local runtime · no key required";
-export const CONNECTIONS_KEYED_BADGE = "keyed";
-export const CONNECTIONS_API_KEY_PLACEHOLDER = "Paste API key";
-export const CONNECTIONS_ENV_LABEL = "Env var";
-export const CONNECTIONS_KEY_LABEL = "API key";
-export const CONNECTIONS_MODEL_COUNT_SUFFIX = " models";
-export const CONNECTIONS_DEFAULT_MODEL_LABEL = "Default model";
-export const CONNECTIONS_MODEL_PLACEHOLDER = "model id";
-export const CONNECTIONS_DEFAULT_BRAIN_LABEL = "Set as default brain";
-export const CONNECTIONS_CUSTOM_DEFAULT_BRAIN_ARIA = "Set custom provider as default brain";
-export const CONNECTIONS_KEYLESS_CONNECT = "Connect";
-export const CONNECTIONS_KEYLESS_RECONNECT = "Reconnect";
-export const CONNECTIONS_KEY_SAVE = "Save key";
-export const CONNECTIONS_KEY_REPLACE = "Replace key";
-export const CONNECTIONS_CUSTOM_TITLE = "Custom provider";
-export const CONNECTIONS_CUSTOM_SUBTITLE = "Any OpenAI- or Anthropic-compatible API";
-export const CONNECTIONS_CUSTOM_COMPAT_LABEL = "Compatibility";
-export const CONNECTIONS_CUSTOM_CONNECT_ARIA = "Connect custom provider";
-export const CONNECTIONS_CUSTOM_NAME_LABEL = "Provider name";
-export const CONNECTIONS_CUSTOM_URL_LABEL = "Base URL";
-export const CONNECTIONS_CUSTOM_ENV_LABEL = "Env var";
-export const CONNECTIONS_CUSTOM_MODEL_LABEL = "Model";
-export const CONNECTIONS_CUSTOM_KEY_LABEL = "API key";
-export const CONNECTIONS_CUSTOM_FAMILY_OPENAI = "OpenAI";
-export const CONNECTIONS_CUSTOM_FAMILY_ANTHROPIC = "Anthropic";
+export const CONNECTIONS_DESCRIPTION = "What AGEZT is connected to right now.";
 
-// ── the status tab: four sections, each a count and a capped item list ─────
+// ── what is connected ──────────────────────────────────────────────────────
 
-type ConnectionItemTone = "good" | "warn";
-
-/** One named thing in a section card — a provider, a channel, a server, a node. */
+/** One named thing: a provider, a channel, a server, a computer. */
 export interface ConnectionItem {
   key: string;
   label: string;
-  tone: ConnectionItemTone;
+  /** What is wrong with it, as the end of a sentence that starts with its name. */
+  problem?: string;
 }
 
-/** The target a section card's action opens. */
-type ConnectionSectionTarget = "keys" | "channels" | "mcp" | "config";
-
-/** One of the four status cards. */
 export interface ConnectionSection {
   id: "providers" | "channels" | "mcp" | "nodes";
   title: string;
   connected: number;
-  total: number;
-  connectedLabel: string;
   items: ConnectionItem[];
   emptyHint: string;
   actionLabel: string;
-  target: ConnectionSectionTarget;
+  /** The view the action opens; "keys" is the other tab of this page. */
+  target: "keys" | "channels" | "mcp" | "configcenter";
 }
 
-/** How many items a section card prints before it folds the rest behind a count. */
-export const CONNECTIONS_VISIBLE_ITEMS = 8;
+/** How many names stand in a row before the rest becomes a number. */
+const CONNECTIONS_VISIBLE_ITEMS = 8;
 
-export function connectionVisibleItems(items: ConnectionItem[]): ConnectionItem[] {
-  return items.slice(0, CONNECTIONS_VISIBLE_ITEMS);
+/** The names of what works, as one line of text. Empty when nothing does. */
+export function connectionNames(items: ConnectionItem[]): string {
+  const names = items.filter((it) => !it.problem).map((it) => it.label);
+  const rest = names.length - CONNECTIONS_VISIBLE_ITEMS;
+  return rest > 0
+    ? `${names.slice(0, CONNECTIONS_VISIBLE_ITEMS).join(", ")} and ${rest} more`
+    : names.join(", ");
 }
 
-export function connectionHasMore(items: ConnectionItem[]): boolean {
-  return items.length > CONNECTIONS_VISIBLE_ITEMS;
+/** What does not work, one sentence for each. */
+export function connectionProblems(items: ConnectionItem[]): { key: string; text: string }[] {
+  return items.filter((it) => it.problem).map((it) => ({ key: it.key, text: `${it.label} ${it.problem}.` }));
 }
 
-export function connectionMoreLabel(items: ConnectionItem[]): string {
-  return `+${items.length - CONNECTIONS_VISIBLE_ITEMS} more`;
-}
-
-/** The providers with a stored credential. Pure + unit-tested. */
+/** The providers with a stored credential. */
 export function connectionKeyed(providers: ConnectionProvider[]): ConnectionProvider[] {
   return providers.filter((p) => p.credentialed);
 }
 
-/** Channels that are live right now. Pure + unit-tested. */
+/** Channels that are live right now. */
 export function connectionLive(rows: ConnectionChannel[]): ConnectionChannel[] {
   return rows.filter((c) => c.live);
 }
 
-/** Channels configured but not live until a restart. Pure + unit-tested. */
+/** Channels configured but not live until a restart. */
 export function connectionRestartOnly(rows: ConnectionChannel[]): ConnectionChannel[] {
   return rows.filter((c) => c.configured && !c.live);
 }
 
-/** MCP servers attached right now. Pure + unit-tested. */
+/** MCP servers attached right now. */
 export function connectionAttached(servers: ConnectionMcp[]): ConnectionMcp[] {
   return servers.filter((s) => s.attached);
 }
@@ -180,20 +116,17 @@ export function connectionEnabledOnly(servers: ConnectionMcp[]): ConnectionMcp[]
   return servers.filter((s) => s.enabled && !s.attached);
 }
 
-/** Peer nodes answering right now. Pure + unit-tested. */
+/** Peer nodes answering right now. */
 export function connectionReachable(nodes: ConnectionNode[]): ConnectionNode[] {
   return nodes.filter((n) => n.reachable);
 }
 
-/** Peer nodes that are not answering. Pure + unit-tested. */
+/** Peer nodes that are not answering. */
 export function connectionUnreachable(nodes: ConnectionNode[]): ConnectionNode[] {
   return nodes.filter((n) => !n.reachable);
 }
 
-// connectionSections builds the four card views from the four reads: the
-// counts, the items (good = working now, warn = configured but not live), the
-// empty sentence, the action label and where the action goes. The legacy page
-// and the V2 surface both draw from this one list. Pure + unit-tested.
+/** The rows of the page, from the four reads. */
 export function connectionSections(input: {
   providers?: ConnectionProvider[] | null;
   channels?: ConnectionChannel[] | null;
@@ -214,107 +147,64 @@ export function connectionSections(input: {
   return [
     {
       id: "providers",
-      title: CONNECTIONS_SECTION_PROVIDERS,
+      title: "AI providers",
       connected: keyed.length,
-      total: providers.length,
-      connectedLabel: CONNECTIONS_LABEL_KEYED,
-      items: keyed.map((p) => ({
-        key: p.id,
-        label: p.name || p.id,
-        tone: "good" as const,
-      })),
-      emptyHint: "No provider connected",
-      actionLabel: "Add provider",
+      items: keyed.map((p) => ({ key: p.id, label: p.name || p.id })),
+      emptyHint: "None is ready, so your agents cannot think yet.",
+      actionLabel: "Add a provider",
       target: "keys",
     },
     {
       id: "channels",
-      title: CONNECTIONS_SECTION_CHANNELS,
+      title: "Channels",
       connected: liveCh.length,
-      total: channels.length,
-      connectedLabel: CONNECTIONS_LABEL_LIVE,
       items: [
-        ...liveCh.map((c) => ({
-          key: c.kind,
-          label: c.display || c.kind,
-          tone: "good" as const,
-        })),
+        ...liveCh.map((c) => ({ key: c.kind, label: c.display || c.kind })),
         ...restartCh.map((c) => ({
           key: c.kind,
-          label: `${c.display || c.kind} (restart to start)`,
-          tone: "warn" as const,
+          label: c.display || c.kind,
+          problem: "is set up, and works after AGEZT is started again",
         })),
       ],
-      emptyHint: "No channel live",
-      actionLabel: "Manage channels",
+      emptyHint: "None is connected.",
+      actionLabel: "Open Channels",
       target: "channels",
     },
     {
       id: "mcp",
-      title: CONNECTIONS_SECTION_MCP,
+      title: "MCP servers",
       connected: attached.length,
-      total: servers.length,
-      connectedLabel: CONNECTIONS_LABEL_ATTACHED,
       items: [
-        ...attached.map((s) => ({ key: s.name, label: s.name, tone: "good" as const })),
+        ...attached.map((s) => ({ key: s.name, label: s.name })),
         ...enabledOnly.map((s) => ({
           key: s.name,
-          label: `${s.name} (enabled)`,
-          tone: "warn" as const,
+          label: s.name,
+          problem: "turns on when AGEZT starts, but is off now",
         })),
       ],
-      emptyHint: "No MCP server attached",
-      actionLabel: "Manage MCP",
+      emptyHint: "None is on.",
+      actionLabel: "Open MCP Servers",
       target: "mcp",
     },
     {
       id: "nodes",
-      title: CONNECTIONS_SECTION_NODES,
+      title: "Computers running AGEZT",
       connected: reachable.length,
-      total: nodes.length,
-      connectedLabel: CONNECTIONS_LABEL_REACHABLE,
       items: [
         ...reachable.map((n) => ({
           key: n.id || n.name,
-          label: `${n.name}${n.local ? " (local)" : ""}`,
-          tone: "good" as const,
+          label: n.local ? `${n.name} (this one)` : n.name,
         })),
-        ...unreachable.map((n) => ({
-          key: n.id || n.name,
-          label: `${n.name} (${n.status || "unreachable"})`,
-          tone: "warn" as const,
-        })),
+        ...unreachable.map((n) => ({ key: n.id || n.name, label: n.name, problem: "does not answer" })),
       ],
-      emptyHint: "No peer nodes configured",
-      actionLabel: "Manage nodes",
-      target: "config",
+      emptyHint: "None is set up.",
+      actionLabel: "Open Config Center",
+      target: "configcenter",
     },
   ];
 }
 
-// connectionStripCounts is the one-line cockpit strip's four numbers. Pure.
-export interface ConnectionStripCounts {
-  providers: number;
-  channels: number;
-  mcp: number;
-  nodes: number;
-}
-
-export function connectionStripCounts(
-  cat: { providers?: ConnectionProvider[] | null },
-  ch: { channels?: ConnectionChannel[] | null },
-  mcp: { servers?: ConnectionMcp[] | null },
-  nodeRes: { nodes?: ConnectionNode[] | null },
-): ConnectionStripCounts {
-  return {
-    providers: (cat.providers || []).filter((p) => p.credentialed).length,
-    channels: (ch.channels || []).filter((c) => c.live).length,
-    mcp: (mcp.servers || []).filter((m) => m.attached).length,
-    nodes: (nodeRes.nodes || []).filter((n) => n.reachable).length,
-  };
-}
-
-// ── the Provider Keys tab ──────────────────────────────────────────────────
+// ── adding a provider ──────────────────────────────────────────────────────
 
 /** One provider row's form state. */
 export interface ConnectionKeyFormState {
@@ -351,10 +241,10 @@ export function connectionAttachProblem(
 ): ConnectionToast | null {
   const name = p.name || p.id;
   if (!p.env || p.env.length === 0) {
-    return { message: `${name} is keyless — nothing to attach`, kind: "info" };
+    return { message: `${name} needs no key`, kind: "info" };
   }
-  if (!f.env) return { message: "Pick an env var", kind: "error" };
-  if (!f.key.trim()) return { message: "Paste a key first", kind: "error" };
+  if (!f.env) return { message: "Choose which key this is", kind: "error" };
+  if (!f.key.trim()) return { message: "Paste the key first", kind: "error" };
   return null;
 }
 
@@ -379,7 +269,7 @@ export function connectionDefaultModelBody(model: string): ConfigSetRequest {
 
 /** The toast after a key attaches: as the default brain or not. */
 export function connectionKeyedToast(name: string, asDefault: boolean): string {
-  return asDefault ? `Keyed ${name} — now the default brain` : `Keyed ${name}`;
+  return asDefault ? `${name} is ready, and your agents use it by default` : `${name} is ready`;
 }
 
 /** The `/api/provider/connect` body for a keyless local runtime. */
@@ -396,7 +286,7 @@ export function connectionKeylessPayload(p: ConnectionProvider): ProviderConnect
 
 /** The connected toast — shared by the keyless row and the custom provider card. */
 export function connectionConnectedToast(name: string, asDefault: boolean): string {
-  return asDefault ? `Connected ${name} — now the default brain` : `Connected ${name}`;
+  return asDefault ? `${name} is ready, and your agents use it by default` : `${name} is ready`;
 }
 
 /** The failure toast: the provider's name, then the daemon's own sentence. */
@@ -427,32 +317,20 @@ export function connectionKeyedProviders(visible: ConnectionProvider[]): Connect
   return visible.filter((p) => p.env && p.env.length > 0);
 }
 
-/** The line under a keyless provider's name: its API or the local-runtime note. */
-export function connectionRuntimeLine(p: ConnectionProvider): string {
-  return p.api ? p.api : CONNECTIONS_RUNTIME_KEYLESS;
+/** The providers with a key as the page lists them: what has a key, then the well-known
+ *  ones, then the rest by name. */
+export function connectionOrder(providers: ConnectionProvider[]): ConnectionProvider[] {
+  const place = (p: ConnectionProvider) => {
+    if (p.credentialed) return -1;
+    const at = MODELS_WELL_KNOWN.indexOf(p.id);
+    return at < 0 ? MODELS_WELL_KNOWN.length : at;
+  };
+  return [...providers].sort(
+    (a, b) => place(a) - place(b) || (a.name || a.id).localeCompare(b.name || b.id),
+  );
 }
 
-/** The keyless row's button label: Connect, or Reconnect when already credentialed. */
-export function connectionKeylessLabel(credentialed?: boolean): string {
-  return credentialed ? CONNECTIONS_KEYLESS_RECONNECT : CONNECTIONS_KEYLESS_CONNECT;
-}
-
-/** The keyed row's button label: Save key, or Replace key when one is stored. */
-export function connectionKeyButtonLabel(keyed?: boolean): string {
-  return keyed ? CONNECTIONS_KEY_REPLACE : CONNECTIONS_KEY_SAVE;
-}
-
-/** The keyed row's button title. */
-export function connectionKeyButtonTitle(name: string, keyed?: boolean): string {
-  return `${keyed ? "Replace" : "Save"} ${name} key`;
-}
-
-/** The env-var label beside a key input. */
-export function connectionEnvLabel(env: string): string {
-  return env || "API_KEY";
-}
-
-// ── the custom provider card ───────────────────────────────────────────────
+// ── a service that is not in the list ─────────────────────────────────────────
 
 type ConnectionFamily = "openai-compatible" | "anthropic";
 
@@ -466,7 +344,7 @@ export interface ConnectionCustomState {
   makeDefault: boolean;
 }
 
-/** The blank custom-provider form. */
+/** The empty form. */
 export function connectionCustomSeed(): ConnectionCustomState {
   return {
     name: "",
@@ -499,16 +377,16 @@ export function connectionCustomEnv(id: string, env: string): string {
   return env.trim() || `${id.toUpperCase().replace(/-/g, "_")}_API_KEY`;
 }
 
-// connectionCustomProblem is the card's refusal before any request: four fields
+// connectionCustomProblem is the form's refusal before any request: four fields
 // are required, and the env var must be UPPER_SNAKE. Null means ready to post.
 export function connectionCustomProblem(state: ConnectionCustomState): string | null {
   if (!state.name.trim() || !state.api.trim() || !state.model.trim() || !state.key.trim()) {
-    return "Fill name, URL, model and key";
+    return "Fill in the name, the address, the model and the key";
   }
   const id = connectionCustomId(state.name);
   const env = connectionCustomEnv(id, state.env);
   if (!/^[A-Z][A-Z0-9_]*$/.test(env)) {
-    return "Key env must be UPPER_SNAKE (e.g. MYPROV_API_KEY)";
+    return "The name of the key takes only capital letters, digits and underscores, for example MYPROV_API_KEY";
   }
   return null;
 }

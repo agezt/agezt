@@ -48,7 +48,7 @@ function row(over: Partial<ApprovalHistoryRow> = {}): ApprovalHistoryRow {
 describe("approvalLabel (M913)", () => {
   it("joins capability and reason, falling back through the available fields", () => {
     expect(approvalLabel({ capability: "shell.exec", reason: "install deps" })).toBe(
-      "shell.exec — install deps",
+      "shell.exec: install deps",
     );
     expect(approvalLabel({ capability: "net.fetch" })).toBe("net.fetch");
     expect(approvalLabel({ tool_name: "browser" })).toBe("browser");
@@ -60,7 +60,7 @@ describe("approvalLabel (M913)", () => {
   it("names the CAPABILITY when the tool is a different word", () => {
     // The capability is the policy's subject; the tool is how it happens.
     expect(approvalLabel({ capability: "shell.exec", tool_name: "bash", reason: "why" })).toBe(
-      "shell.exec — why",
+      "shell.exec: why",
     );
   });
 });

@@ -1,24 +1,6 @@
-// MCP servers — the Connect › Integrations › MCP Servers view's rules, view
-// types and preset catalogue (V2-3g-4).
-//
-// WHY THIS FILE EXISTS
-//
-// The MCP page carried every rule inline: the server-name rule, the args /
-// tool-list / env / header parsers, the URL check, the preset catalogue and
-// its filter, the census, the attach / detach / remove asks, the register
-// form's payload and every toast. The V2 layer may not import a feature (R2),
-// so those rules move UP here and BOTH shells read the same copy: the V2
-// surface (`components/v2/connect/mcp.tsx`), the shared register dialog
-// (`components/v2/connect/mcp-dialogs.tsx`) and the legacy page
-// (`features/mcp/components/page.tsx`).
-//
-// The view types move up with the rules from `features/mcp/components/types.ts`
-// (which is gone). `MCPServer` narrows the daemon's `/api/mcp` row to the
-// fields the console reads — it is NOT a second contract (the payloadtypes and
-// viewtypes ratchets pin them to the generated catalog).
-//
-// This module is pure (no fetch, no DOM): every sentence and decision below is
-// unit-testable.
+// The rules of the MCP Servers page: how a server's name, address and settings are
+// checked and sent, the sentences around turning one on or off, and the list of known
+// servers. No reading and no drawing here, so each rule can be tested alone.
 import type {
   McpAddRequest,
   McpListResponseServersItem,
@@ -63,6 +45,7 @@ export interface CatalogEntry {
   args?: string;
   url?: string;
   description: string;
+  // needs: what the person has to have at hand, in words; it follows "Needs ".
   needs?: string;
   // env: names of environment variables this server needs — prefilled (with
   // blank values) into the register form's env field for the operator to fill.
@@ -80,7 +63,7 @@ export const CATEGORY_LABELS: Record<CatalogCategory, string> = {
   apps: "Apps & docs",
 };
 
-// ── the rules (moved verbatim from features/mcp/components/page.tsx) ───────
+// ── the rules ───────
 
 // serverNameOk mirrors the kernel's mcp name rule: lowercase letter first,
 // then letters/digits, ≤16 — deliberately NO underscore/dash, because the
@@ -187,53 +170,19 @@ export function mcpCatalogCats(entries: CatalogEntry[]): McpCatalogCat[] {
 // ── the copy ───────────────────────────────────────────────────────────────
 
 export const MCP_TITLE = "MCP Servers";
-export const MCP_DESCRIPTION = "self-install Model Context Protocol servers";
-export const MCP_REFRESH_LABEL = "Refresh";
-export const MCP_CATALOG_BUTTON = "Popular servers";
-export const MCP_REGISTER_BUTTON = "Register server";
-export const MCP_HOW_ATTACH_TITLE = "How MCP attach works";
-export const MCP_HOW_ATTACH =
-  "Attach a Model Context Protocol server and its tools go live for every run as mcp_<name>_<tool> — no restart. The spawned process gets a scrubbed environment (no secrets), calls are policy-gated, and detach is the kill switch. Enabled servers auto-attach when the daemon starts.";
-export const MCP_EMPTY_TITLE = "No MCP servers yet";
-export const MCP_EMPTY_HINT =
-  'Register one here (e.g. command "npx", args "-y @modelcontextprotocol/server-everything"), or let an agent install its own with the mcp tool.';
+export const MCP_DESCRIPTION = "Programs and services that give your agents more tools.";
+export const MCP_CATALOG_FILTER_LABEL = "Kind of server";
 export const MCP_CATALOG_HINT =
-  "Popular MCP servers — pick one to prefill the form, then adjust any path or credential and register. Most run via npx/uvx (Node/Python must be installed).";
-export const MCP_CATALOG_NOTE =
-  "Note: servers marked “needs … (env)” get the secret injected only into that server’s process via the env field — the rest of the environment stays scrubbed. “Use” prefills the key names so you just paste the value.";
-export const MCP_CATALOG_SEARCH_LABEL = "Search catalog";
-export const MCP_CATALOG_SEARCH_PLACEHOLDER = "search servers…";
-export const MCP_CATALOG_FILTER_LABEL = "Filter the MCP catalog by category";
-export const MCP_TRANSPORT_STDIO = "stdio";
-export const MCP_CATALOG_REMOTE_BADGE = "remote";
-export const MCP_CATALOG_ADDED_BADGE = "added";
-export const MCP_CATALOG_USE = "Use";
-export const MCP_NEEDS_PREFIX = "needs: ";
-export const MCP_DETAILS_LABEL = "Details";
-export const MCP_BADGE_REGISTERED = "registered";
-export const MCP_BADGE_AUTO_ATTACH = "auto-attach";
-export const MCP_BADGE_LAZY = "lazy";
-export const MCP_BADGE_LAZY_TITLE = "Tools collapsed into one mcp_<name> dispatcher";
-export const MCP_ENV_PREFIX = "env: ";
-export const MCP_HEADERS_PREFIX = "headers: ";
-export const MCP_TOOLS_PREFIX = "tools: ";
-export const MCP_TOOLS_TITLE = "Only these tools are exposed to runs";
-export const MCP_LIST_LABEL = "MCP servers";
+  "Most of these are small programs that run on this computer, so Node or Python has to be installed. The others are services on the web.";
 
 export function mcpCatalogEmpty(query: string): string {
-  return `No presets match “${query.trim()}”.`;
+  return `No server matches “${query.trim()}”.`;
 }
 
-// mcpCensus is the one-line page subtitle: servers registered and how many are
-// attached right now. Pure + unit-tested.
-export function mcpCensus(servers: MCPServer[]): string {
-  const attached = servers.filter((s) => s.attached).length;
-  return `${servers.length} server(s) · ${attached} attached`;
-}
-
-// mcpAttachedBadge is the attached badge's label; a missing tool count reads 0.
-export function mcpAttachedBadge(toolCount?: number): string {
-  return `attached · ${toolCount ?? 0} tools`;
+/** What a server gives the agents; null while it is off or has not said how many tools it has. */
+export function mcpToolsLabel(s: Pick<MCPServer, "attached" | "tool_count">): string | null {
+  if (!s.attached || s.tool_count == null) return null;
+  return `${s.tool_count} tool${s.tool_count === 1 ? "" : "s"}`;
 }
 
 // mcpCommandLine is the one-line launch line shown for a server: the URL for a
@@ -246,22 +195,6 @@ export function mcpCommandLine(s: MCPServer): string {
 
 // ── the actions: what each button is, what it asks and what it says ────────
 
-export function mcpAriaAttach(name: string): string {
-  return `Attach ${name}`;
-}
-export function mcpAriaDetach(name: string): string {
-  return `Detach ${name}`;
-}
-export function mcpAriaRemove(name: string): string {
-  return `Remove ${name}`;
-}
-export function mcpAriaEnable(name: string, enabled?: boolean): string {
-  return enabled ? `Disable auto-attach for ${name}` : `Enable auto-attach for ${name}`;
-}
-export function mcpEnableTitle(enabled?: boolean): string {
-  return enabled ? "Auto-attach at daemon start: ON" : "Auto-attach at daemon start: OFF";
-}
-
 export interface McpConfirm {
   title: string;
   message: string;
@@ -269,48 +202,44 @@ export interface McpConfirm {
   danger?: boolean;
 }
 
-// mcpAttachConfirm is the attach ask: the confirm names the exact process (or
-// endpoint) the daemon will start and the tool prefix it exposes.
+// The question names the exact program or address, because that is what the person agrees to.
 export function mcpAttachConfirm(s: MCPServer): McpConfirm {
   return {
-    title: `Attach ${s.name}?`,
+    title: `Turn on ${s.name}?`,
     message:
       s.transport === "http"
-        ? `The daemon connects to "${s.url || ""}" now (Streamable HTTP); every run will be offered its tools as mcp_${s.name}_<tool>.`
-        : `The daemon spawns "${s.command || ""}" now; every run will be offered its tools as mcp_${s.name}_<tool>. The process gets a scrubbed environment.`,
-    confirmLabel: "Attach",
+        ? `AGEZT connects to “${s.url || ""}”, and your agents can use its tools from then on.`
+        : `AGEZT starts the program “${s.command || ""}” on this computer, and your agents can use its tools from then on. The program sees no keys but the ones you gave it.`,
+    confirmLabel: "Turn on",
   };
 }
 
 export function mcpDetachConfirm(name: string): McpConfirm {
   return {
-    title: `Detach ${name}?`,
-    message:
-      "The server process stops and its tools vanish from the next run. You can re-attach later.",
-    confirmLabel: "Detach",
+    title: `Turn off ${name}?`,
+    message: "It stops, and your agents can no longer use its tools. You can turn it on again.",
+    confirmLabel: "Turn off",
     danger: true,
   };
 }
 
 export function mcpRemoveConfirm(name: string): McpConfirm {
   return {
-    title: `Remove server ${name}?`,
-    message:
-      "It is detached first if live, then the registration is deleted. Past activity stays in the journal.",
+    title: `Remove ${name}?`,
+    message: "It stops if it is on, and its settings and keys are deleted. What it did stays in the log.",
     confirmLabel: "Remove",
     danger: true,
   };
 }
 
-// mcpAttachToast counts the tools the attach answered with — the daemon's
-// reply is the only honest source for the number.
+// The number of tools comes from the answer: only the server knows what it has.
 export function mcpAttachToast(name: string, res: unknown): string {
-  const tools = (res as { tools?: unknown[] } | null)?.tools || [];
-  return `${name} attached — ${tools.length} tool(s) live`;
+  const n = (res as { tools?: unknown[] } | null)?.tools?.length ?? 0;
+  return n === 0 ? `${name} is on, but it has no tools` : `${name} is on with ${n} tool${n === 1 ? "" : "s"}`;
 }
 
 export function mcpDetachToast(name: string): string {
-  return `${name} detached`;
+  return `${name} is off`;
 }
 
 export function mcpRemoveToast(name: string): string {
@@ -318,49 +247,18 @@ export function mcpRemoveToast(name: string): string {
 }
 
 export function mcpEnableToast(name: string, enabled: boolean): string {
-  return enabled ? `${name} will auto-attach at start` : `${name} will not auto-attach at start`;
+  return enabled ? `${name} turns on when AGEZT starts` : `${name} stays off when AGEZT starts`;
 }
 
 export function mcpCreatedToast(name: string): string {
-  return `server ${name} registered — attach it to make its tools callable`;
+  return `${name} added. Turn it on to use its tools.`;
 }
 
 // ── the register form's rules ──────────────────────────────────────────────
 
-export const MCP_FORM_TRANSPORT_LABEL = "Transport";
-export const MCP_FORM_REMOTE_LABEL = "Remote (HTTP)";
-export const MCP_FORM_STDIO_LABEL = "Local (stdio)";
-export const MCP_FORM_NAME_LABEL = "Server name";
 export const MCP_FORM_NAME_HELP =
-  "Permanent handle (lowercase letters/digits); its tools appear as mcp_<name>_<tool>.";
-export const MCP_FORM_NAME_PLACEHOLDER = "e.g. everything";
-export const MCP_FORM_URL_LABEL = "Server URL";
-export const MCP_FORM_URL_HELP = "The remote MCP endpoint (Streamable HTTP).";
-export const MCP_FORM_URL_PLACEHOLDER = "https://api.example.com/mcp";
-export const MCP_FORM_COMMAND_LABEL = "Server command";
-export const MCP_FORM_COMMAND_HELP = "The stdio MCP server executable.";
-export const MCP_FORM_COMMAND_PLACEHOLDER = "e.g. npx";
-export const MCP_FORM_ARGS_LABEL = "Server arguments";
-export const MCP_FORM_ARGS_HELP = "Space-separated.";
-export const MCP_FORM_ARGS_PLACEHOLDER = "-y @modelcontextprotocol/server-everything";
-export const MCP_FORM_DESCRIPTION_LABEL = "Server description";
-export const MCP_FORM_DESCRIPTION_HELP = "Optional.";
-export const MCP_FORM_DESCRIPTION_PLACEHOLDER = "what this server provides";
-export const MCP_FORM_ADVANCED_LABEL = "Advanced guardrails";
-export const MCP_FORM_HEADERS_LABEL = "Server headers";
-export const MCP_FORM_HEADERS_HELP = "Name: value lines, e.g. Authorization: Bearer ...";
-export const MCP_FORM_HEADERS_PLACEHOLDER = "Authorization: Bearer ...";
-export const MCP_FORM_ENV_LABEL = "Server environment";
-export const MCP_FORM_ENV_HELP = "KEY=value lines; the secret enters only this server's process.";
-export const MCP_FORM_ENV_PLACEHOLDER = "GITHUB_PERSONAL_ACCESS_TOKEN=ghp_...";
-export const MCP_FORM_TOOL_ALLOW_LABEL = "Server tool allowlist";
-export const MCP_FORM_TOOL_ALLOW_HELP = "Only these tools are exposed to runs.";
-export const MCP_FORM_TOOL_ALLOW_PLACEHOLDER = "create_issue search_code";
-export const MCP_FORM_LAZY_LABEL = "Lazy dispatcher";
-export const MCP_FORM_CANCEL_LABEL = "Cancel";
-export const MCP_FORM_DIALOG_DESCRIPTION =
-  "Register a Model Context Protocol server — attach it afterwards to make its tools callable.";
-export const MCP_FORM_DIALOG_FALLBACK_TITLE = "Register MCP server";
+  "Up to 16 lower-case letters and digits, starting with a letter. It cannot be changed later.";
+export const MCP_FORM_URL_HELP = "A full address, starting with https:// or http://.";
 
 /** The form's state: every field is a string the operator typed. */
 export type McpFormState = Record<string, string>;
@@ -380,38 +278,33 @@ export function mcpFormValid(state: McpFormState): boolean {
   );
 }
 
-/** How many secrets the advanced block would send (headers for remote, env for stdio). */
-export function mcpFormSecretCount(state: McpFormState): number {
-  return mcpFormRemote(state)
-    ? Object.keys(parseHeaders(state.headers || "")).length
-    : Object.keys(parseEnv(state.env || "")).length;
-}
-
-/** How many tools the allowlist names. */
-export function mcpFormToolCount(state: McpFormState): number {
-  return splitTools(state.tool_allow || "").length;
-}
-
-/** Whether the lazy dispatcher is on. */
+/** Whether all tools of the server are offered as one. */
 export function mcpFormLazy(state: McpFormState): boolean {
   return state.lazy === "true";
 }
 
-/** Whether any advanced field carries something — opens the disclosure. */
+/** Whether a field behind "More options" is filled in, so that it opens by itself. */
 export function mcpAdvancedConfigured(state: McpFormState): boolean {
-  return Boolean(state.env || state.headers || state.tool_allow || state.lazy);
+  return Boolean(state.tool_allow || state.lazy);
 }
 
-/** The advanced disclosure's one-line summary. */
-export function mcpAdvancedSummary(state: McpFormState): string {
-  return `${mcpFormSecretCount(state)} secret · ${mcpFormToolCount(state)} tools · lazy ${
-    mcpFormLazy(state) ? "on" : "off"
-  }`;
-}
-
-/** The dialog's title: the preset's name while a catalog entry seeds it. */
+/** The dialog's title: the name of the known server it starts from, if any. */
 export function mcpRegisterTitle(initial?: McpFormState): string {
-  return initial?.name ? `Register ${initial.name}` : MCP_FORM_DIALOG_FALLBACK_TITLE;
+  return initial?.name ? `Add ${initial.name}` : "Add an MCP server";
+}
+
+/** What a known server needs and the field it goes in; null when it needs nothing. Some take
+ *  it as a setting, some as a header, and some inside their command, where an example stands. */
+export function mcpNeedsHint(e?: CatalogEntry): string | null {
+  if (!e?.needs) return null;
+  const where = e.headers?.length
+    ? "Fill that in under Headers."
+    : e.env?.length
+      ? "Fill that in under Keys and settings."
+      : /path|YOUR_|user:pass|localhost/.test(e.args ?? "")
+        ? "Put it in place of the example in the line that follows the command."
+        : "";
+  return `It needs ${e.needs}. ${where}`.trim();
 }
 
 // mcpRegisterPayload builds the exact `/api/mcp/add` body: one shape per
@@ -467,51 +360,51 @@ export function mcpCatalogPrefill(e: CatalogEntry): McpFormState {
 // stay listed; dead/never-published ones don't.
 export const CATALOG: CatalogEntry[] = [
   // ── Core: the maintained official reference servers ──────────────────────
-  { name: "everything", category: "core", command: "npx", args: "-y @modelcontextprotocol/server-everything", description: "Reference server exercising every MCP feature — ideal for a first test." },
-  { name: "filesystem", category: "core", command: "npx", args: "-y @modelcontextprotocol/server-filesystem /path/to/dir", description: "Read and write files within an allowed directory.", needs: "set the directory path in args" },
+  { name: "everything", category: "core", command: "npx", args: "-y @modelcontextprotocol/server-everything", description: "A server that shows every feature of MCP. Good for a first test." },
+  { name: "filesystem", category: "core", command: "npx", args: "-y @modelcontextprotocol/server-filesystem /path/to/dir", description: "Read and write files within an allowed directory.", needs: "a folder it may use" },
   { name: "fetch", category: "core", command: "uvx", args: "mcp-server-fetch", description: "Fetch a URL and return its content as clean markdown." },
-  { name: "memory", category: "core", command: "npx", args: "-y @modelcontextprotocol/server-memory", description: "Persistent knowledge-graph memory the model can read and write." },
-  { name: "git", category: "core", command: "uvx", args: "mcp-server-git --repository /path/to/repo", description: "Inspect and operate a local Git repository.", needs: "set the repo path in args" },
+  { name: "memory", category: "core", command: "npx", args: "-y @modelcontextprotocol/server-memory", description: "A memory of facts and how they belong together, which the model reads and writes." },
+  { name: "git", category: "core", command: "uvx", args: "mcp-server-git --repository /path/to/repo", description: "Inspect and operate a local Git repository.", needs: "the folder of the repository" },
   { name: "time", category: "core", command: "uvx", args: "mcp-server-time", description: "Current time and timezone conversions." },
-  { name: "thinking", category: "core", command: "npx", args: "-y @modelcontextprotocol/server-sequential-thinking", description: "A structured step-by-step reasoning scratchpad." },
+  { name: "thinking", category: "core", command: "npx", args: "-y @modelcontextprotocol/server-sequential-thinking", description: "A place to think in steps before answering." },
   // ── Web, search & browsing ────────────────────────────────────────────────
-  { name: "playwright", category: "web", command: "npx", args: "-y @playwright/mcp@latest", description: "Browser automation via Playwright — navigate, click, fill forms, screenshot (official Microsoft)." },
-  { name: "duckduckgo", category: "web", command: "uvx", args: "duckduckgo-mcp-server", description: "Free web search via DuckDuckGo — no API key required." },
-  { name: "brave", category: "web", command: "npx", args: "-y @brave/brave-search-mcp-server", description: "Web, image, news and local search via the Brave Search API (official).", needs: "BRAVE_API_KEY (env)", env: ["BRAVE_API_KEY"] },
-  { name: "tavily", category: "web", command: "npx", args: "-y tavily-mcp@latest", description: "AI-grade web search and page extraction via the Tavily API.", needs: "TAVILY_API_KEY (env)", env: ["TAVILY_API_KEY"] },
-  { name: "exa", category: "web", command: "npx", args: "-y exa-mcp-server", description: "Neural web search built for agents — web, code, company and paper search.", needs: "EXA_API_KEY (env)", env: ["EXA_API_KEY"] },
-  { name: "firecrawl", category: "web", command: "npx", args: "-y firecrawl-mcp", description: "Scrape, crawl and extract whole websites as clean markdown.", needs: "FIRECRAWL_API_KEY (env)", env: ["FIRECRAWL_API_KEY"] },
-  { name: "googlemaps", category: "web", command: "npx", args: "-y @modelcontextprotocol/server-google-maps", description: "Geocoding, directions and place details via Google Maps.", needs: "GOOGLE_MAPS_API_KEY (env)", env: ["GOOGLE_MAPS_API_KEY"] },
-  { name: "youtube", category: "web", command: "npx", args: "-y @kimtaeyoon83/mcp-server-youtube-transcript", description: "Fetch YouTube video transcripts/subtitles for summarizing." },
+  { name: "playwright", category: "web", command: "npx", args: "-y @playwright/mcp@latest", description: "Uses a web browser: opens pages, clicks, fills in forms, takes screenshots (by Microsoft)." },
+  { name: "duckduckgo", category: "web", command: "uvx", args: "duckduckgo-mcp-server", description: "Searches the web with DuckDuckGo. No key needed." },
+  { name: "brave", category: "web", command: "npx", args: "-y @brave/brave-search-mcp-server", description: "Web, image, news and local search via the Brave Search API (official).", needs: "a key", env: ["BRAVE_API_KEY"] },
+  { name: "tavily", category: "web", command: "npx", args: "-y tavily-mcp@latest", description: "Web search and page reading with Tavily.", needs: "a key", env: ["TAVILY_API_KEY"] },
+  { name: "exa", category: "web", command: "npx", args: "-y exa-mcp-server", description: "Web search made for agents: web, code, companies and papers.", needs: "a key", env: ["EXA_API_KEY"] },
+  { name: "firecrawl", category: "web", command: "npx", args: "-y firecrawl-mcp", description: "Scrape, crawl and extract whole websites as clean markdown.", needs: "a key", env: ["FIRECRAWL_API_KEY"] },
+  { name: "googlemaps", category: "web", command: "npx", args: "-y @modelcontextprotocol/server-google-maps", description: "Geocoding, directions and place details via Google Maps.", needs: "a key", env: ["GOOGLE_MAPS_API_KEY"] },
+  { name: "youtube", category: "web", command: "npx", args: "-y @kimtaeyoon83/mcp-server-youtube-transcript", description: "Reads the transcript of a YouTube video, for example to summarize it." },
   // ── Databases & vector stores ─────────────────────────────────────────────
-  { name: "postgres", category: "data", command: "npx", args: "-y @modelcontextprotocol/server-postgres postgresql://user:pass@host/db", description: "Read-only SQL queries against a PostgreSQL database.", needs: "set the connection string in args" },
-  { name: "sqlite", category: "data", command: "uvx", args: "mcp-server-sqlite --db-path /path/to.db", description: "Query a local SQLite database file.", needs: "set the db path in args" },
-  { name: "mongodb", category: "data", command: "npx", args: "-y mongodb-mcp-server", description: "MongoDB & Atlas — query collections, inspect schemas, run aggregations (official).", needs: "MDB_MCP_CONNECTION_STRING (env)", env: ["MDB_MCP_CONNECTION_STRING"] },
-  { name: "redis", category: "data", command: "uvx", args: "--from redis-mcp-server@latest redis-mcp-server --url redis://localhost:6379/0", description: "Manage and search data in Redis (official).", needs: "set the redis url in args" },
-  { name: "supabase", category: "data", command: "npx", args: "-y @supabase/mcp-server-supabase@latest --access-token sbp_YOUR_TOKEN", description: "Manage Supabase projects — SQL, migrations, logs, types (official).", needs: "Supabase personal access token in args" },
-  { name: "neon", category: "data", command: "npx", args: "-y @neondatabase/mcp-server-neon start napi_YOUR_KEY", description: "Neon serverless Postgres — projects, branches, SQL (official).", needs: "Neon API key in args" },
-  { name: "qdrant", category: "data", command: "uvx", args: "mcp-server-qdrant", description: "Semantic memory on the Qdrant vector database (official).", needs: "QDRANT_URL + COLLECTION_NAME (env)", env: ["QDRANT_URL", "COLLECTION_NAME"] },
-  { name: "chroma", category: "data", command: "uvx", args: "chroma-mcp --client-type persistent --data-dir /path/to/data", description: "Chroma vector database — collections, embeddings, semantic search (official).", needs: "set the data dir in args" },
-  { name: "pinecone", category: "data", command: "npx", args: "-y @pinecone-database/mcp", description: "Pinecone vector database — search docs, manage indexes (official).", needs: "PINECONE_API_KEY (env)", env: ["PINECONE_API_KEY"] },
+  { name: "postgres", category: "data", command: "npx", args: "-y @modelcontextprotocol/server-postgres postgresql://user:pass@host/db", description: "Read-only SQL queries against a PostgreSQL database.", needs: "the address of the database" },
+  { name: "sqlite", category: "data", command: "uvx", args: "mcp-server-sqlite --db-path /path/to.db", description: "Query a local SQLite database file.", needs: "the database file" },
+  { name: "mongodb", category: "data", command: "npx", args: "-y mongodb-mcp-server", description: "MongoDB and Atlas: query collections, look at schemas, run aggregations (official).", needs: "the address of the database", env: ["MDB_MCP_CONNECTION_STRING"] },
+  { name: "redis", category: "data", command: "uvx", args: "--from redis-mcp-server@latest redis-mcp-server --url redis://localhost:6379/0", description: "Manage and search data in Redis (official).", needs: "the address of your Redis" },
+  { name: "supabase", category: "data", command: "npx", args: "-y @supabase/mcp-server-supabase@latest --access-token sbp_YOUR_TOKEN", description: "Manage Supabase projects: SQL, migrations, logs, types (official).", needs: "an access token" },
+  { name: "neon", category: "data", command: "npx", args: "-y @neondatabase/mcp-server-neon start napi_YOUR_KEY", description: "Neon serverless Postgres: projects, branches, SQL (official).", needs: "a key" },
+  { name: "qdrant", category: "data", command: "uvx", args: "mcp-server-qdrant", description: "Semantic memory on the Qdrant vector database (official).", needs: "an address and a collection name", env: ["QDRANT_URL", "COLLECTION_NAME"] },
+  { name: "chroma", category: "data", command: "uvx", args: "chroma-mcp --client-type persistent --data-dir /path/to/data", description: "Chroma vector database: collections, embeddings, semantic search (official).", needs: "a folder for its data" },
+  { name: "pinecone", category: "data", command: "npx", args: "-y @pinecone-database/mcp", description: "Pinecone vector database: search docs, manage indexes (official).", needs: "a key", env: ["PINECONE_API_KEY"] },
   // ── Dev & cloud ───────────────────────────────────────────────────────────
-  { name: "github", category: "dev", command: "npx", args: "-y @modelcontextprotocol/server-github", description: "GitHub API — issues, pull requests, repos, code search.", needs: "GITHUB_PERSONAL_ACCESS_TOKEN (env)", env: ["GITHUB_PERSONAL_ACCESS_TOKEN"] },
-  { name: "githubremote", category: "dev", url: "https://api.githubcopilot.com/mcp/", description: "GitHub's hosted MCP endpoint — issues, PRs, repos, code search (no local install).", needs: "Authorization: Bearer <GitHub PAT>", headers: ["Authorization"] },
-  { name: "kubernetes", category: "dev", command: "npx", args: "-y mcp-server-kubernetes", description: "Manage a Kubernetes cluster — kubectl and Helm tools over your local kubeconfig." },
-  { name: "awsdocs", category: "dev", command: "uvx", args: "awslabs.aws-documentation-mcp-server@latest", description: "Search and read AWS documentation (official AWS Labs)." },
-  { name: "azure", category: "dev", command: "npx", args: "-y @azure/mcp@latest server start", description: "Azure resources — storage, Cosmos DB, CLI and more (official Microsoft).", needs: "Azure credentials (az login on this machine)" },
-  { name: "sentry", category: "dev", command: "npx", args: "-y @sentry/mcp-server@latest", description: "Sentry issues, stack traces and error analysis (official).", needs: "SENTRY_ACCESS_TOKEN (env)", env: ["SENTRY_ACCESS_TOKEN"] },
-  { name: "deepwiki", category: "dev", url: "https://mcp.deepwiki.com/mcp", description: "Ask questions about any public GitHub repo's docs via DeepWiki (hosted, no auth)." },
-  { name: "context7", category: "dev", url: "https://mcp.context7.com/mcp", description: "Up-to-date library/framework docs for coding questions (hosted by Upstash).", needs: "Authorization: Bearer <Context7 API key> (optional)", headers: ["Authorization"] },
-  { name: "huggingface", category: "dev", url: "https://huggingface.co/mcp", description: "Hugging Face Hub — search models, datasets, papers and Spaces (official, hosted).", needs: "Authorization: Bearer <HF token>", headers: ["Authorization"] },
+  { name: "github", category: "dev", command: "npx", args: "-y @modelcontextprotocol/server-github", description: "GitHub: issues, pull requests, repositories, code search.", needs: "an access token", env: ["GITHUB_PERSONAL_ACCESS_TOKEN"] },
+  { name: "githubremote", category: "dev", url: "https://api.githubcopilot.com/mcp/", description: "GitHub as a hosted service: issues, pull requests, code search. Nothing to install.", needs: "an access token", headers: ["Authorization"] },
+  { name: "kubernetes", category: "dev", command: "npx", args: "-y mcp-server-kubernetes", description: "Manages a Kubernetes cluster with kubectl and Helm, using the settings of this computer." },
+  { name: "awsdocs", category: "dev", command: "uvx", args: "awslabs.aws-documentation-mcp-server@latest", description: "Search and read AWS documentation (by AWS)." },
+  { name: "azure", category: "dev", command: "npx", args: "-y @azure/mcp@latest server start", description: "Azure resources: storage, Cosmos DB, CLI and more (by Microsoft).", needs: "a sign-in with az login on this computer" },
+  { name: "sentry", category: "dev", command: "npx", args: "-y @sentry/mcp-server@latest", description: "Sentry issues, stack traces and error analysis (official).", needs: "an access token", env: ["SENTRY_ACCESS_TOKEN"] },
+  { name: "deepwiki", category: "dev", url: "https://mcp.deepwiki.com/mcp", description: "Answers questions about the docs of any public GitHub repository. No key needed." },
+  { name: "context7", category: "dev", url: "https://mcp.context7.com/mcp", description: "Current docs of libraries and frameworks, for coding questions.", needs: "a key, which is optional", headers: ["Authorization"] },
+  { name: "huggingface", category: "dev", url: "https://huggingface.co/mcp", description: "Hugging Face Hub: search models, datasets, papers and Spaces (official).", needs: "an access token", headers: ["Authorization"] },
   // ── Apps, docs & productivity ─────────────────────────────────────────────
-  { name: "notion", category: "apps", command: "npx", args: "-y @notionhq/notion-mcp-server", description: "Notion pages and databases — read, search, create, update (official).", needs: "NOTION_TOKEN (env)", env: ["NOTION_TOKEN"] },
-  { name: "linear", category: "apps", command: "npx", args: "-y mcp-remote https://mcp.linear.app/mcp", description: "Linear issues and projects via the hosted endpoint (bridged with mcp-remote).", needs: "browser OAuth login on first attach" },
-  { name: "atlassian", category: "apps", command: "uvx", args: "mcp-atlassian", description: "Jira and Confluence — issues, sprints, pages; set CONFLUENCE_* env too if you use it.", needs: "JIRA_URL + JIRA_USERNAME + JIRA_API_TOKEN (env)", env: ["JIRA_URL", "JIRA_USERNAME", "JIRA_API_TOKEN"] },
-  { name: "slack", category: "apps", command: "npx", args: "-y slack-mcp-server@latest --transport stdio", description: "Slack channels, DMs and history — no workspace app approval needed.", needs: "SLACK_MCP_XOXC_TOKEN + SLACK_MCP_XOXD_TOKEN (env)", env: ["SLACK_MCP_XOXC_TOKEN", "SLACK_MCP_XOXD_TOKEN"] },
-  { name: "gdrive", category: "apps", command: "npx", args: "-y @modelcontextprotocol/server-gdrive", description: "Search and read files in Google Drive.", needs: "OAuth credentials (env)" },
-  { name: "airtable", category: "apps", command: "npx", args: "-y airtable-mcp-server", description: "Read and write Airtable bases, tables and records.", needs: "AIRTABLE_API_KEY (env)", env: ["AIRTABLE_API_KEY"] },
-  { name: "stripe", category: "apps", command: "npx", args: "-y @stripe/mcp --tools=all --api-key=sk_YOUR_KEY", description: "Stripe — customers, products, payment links, invoices (official).", needs: "Stripe secret key in args" },
-  { name: "obsidian", category: "apps", command: "npx", args: "-y mcp-obsidian /path/to/vault", description: "Read and search an Obsidian vault (markdown notes).", needs: "set the vault path in args" },
-  { name: "excel", category: "apps", command: "uvx", args: "excel-mcp-server stdio", description: "Create and edit Excel workbooks — formulas, charts, pivots (no Excel install needed)." },
+  { name: "notion", category: "apps", command: "npx", args: "-y @notionhq/notion-mcp-server", description: "Notion pages and databases: read, search, create, update (official).", needs: "an access token", env: ["NOTION_TOKEN"] },
+  { name: "linear", category: "apps", command: "npx", args: "-y mcp-remote https://mcp.linear.app/mcp", description: "Linear issues and projects.", needs: "a sign-in in the browser the first time" },
+  { name: "atlassian", category: "apps", command: "uvx", args: "mcp-atlassian", description: "Jira and Confluence: issues, sprints and pages. Add the CONFLUENCE_ settings too if you use it.", needs: "your address, user name and an access token", env: ["JIRA_URL", "JIRA_USERNAME", "JIRA_API_TOKEN"] },
+  { name: "slack", category: "apps", command: "npx", args: "-y slack-mcp-server@latest --transport stdio", description: "Slack channels, direct messages and history. No app has to be approved in the workspace.", needs: "two access tokens", env: ["SLACK_MCP_XOXC_TOKEN", "SLACK_MCP_XOXD_TOKEN"] },
+  { name: "gdrive", category: "apps", command: "npx", args: "-y @modelcontextprotocol/server-gdrive", description: "Search and read files in Google Drive.", needs: "a Google sign-in of your own" },
+  { name: "airtable", category: "apps", command: "npx", args: "-y airtable-mcp-server", description: "Read and write Airtable bases, tables and records.", needs: "a key", env: ["AIRTABLE_API_KEY"] },
+  { name: "stripe", category: "apps", command: "npx", args: "-y @stripe/mcp --tools=all --api-key=sk_YOUR_KEY", description: "Stripe: customers, products, payment links, invoices (official).", needs: "a secret key" },
+  { name: "obsidian", category: "apps", command: "npx", args: "-y mcp-obsidian /path/to/vault", description: "Read and search an Obsidian vault (markdown notes).", needs: "the folder of your notes" },
+  { name: "excel", category: "apps", command: "uvx", args: "excel-mcp-server stdio", description: "Creates and edits Excel workbooks: formulas, charts, pivots. Excel does not have to be installed." },
   { name: "arxiv", category: "apps", command: "uvx", args: "arxiv-mcp-server", description: "Search, download and read arXiv papers." },
 ];

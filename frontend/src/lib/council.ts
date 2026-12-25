@@ -22,11 +22,6 @@ import type {
 // The rules that are shared beyond the fold are the ones a second implementation
 // would get wrong:
 //
-//   - `councilSeatTone` — what a seat's state MEANS, as a tone rather than a hue.
-//     The legacy node painted each seat a raw `oklch()` hue (250 + i*47) that no
-//     theme could change and no rule could explain, while the ring beside it
-//     already said the same thing in words.
-//   - `councilMonogram` — the two letters a seat is known by.
 //   - `councilSeatsValid` — the one refusal to save a membership: every seat must
 //     name a model, because the daemon refuses a member without one.
 //   - `councilPastRow` — what one journaled convening says about itself. The
@@ -248,55 +243,13 @@ export function progressLabel(run: CouncilRun): string {
   if (run.phase === "convening") return "Convening the council…";
   if (thinking > 0) {
     const round = currentRound(run);
-    return `${roundLabel(round)} — ${thinking} member${thinking === 1 ? "" : "s"} deliberating…`;
+    return `${roundLabel(round)}: ${thinking} thinking…`;
   }
-  if (run.opinions.length > 0) return "Chair is synthesizing the consensus…";
+  if (run.opinions.length > 0) return "The chair writes the verdict…";
   return "Deliberating…";
 }
 
 // --- the rules both surfaces draw (V2-3d-4) ---
-
-/**
- * What a seat's state MEANS, as a tone.
- *
- * The legacy node drew each seat in a raw `oklch()` hue (`250 + i * 47`) with a
- * ring beside it that said the same thing in words — so the hue was decoration
- * that no theme could change and no rule could explain, and a seat's IDENTITY
- * (which the hue was trying to carry) is already printed under the monogram.
- * The tone is the ring's sentence, kept: muted while waiting, accent while
- * thinking, good when it has spoken, bad when it errored.
- */
-export type CouncilSeatTone = "muted" | "accent" | "good" | "bad";
-
-/** The tone one seat's state reads as. */
-export function councilSeatTone(status: SeatStatus): CouncilSeatTone {
-  switch (status) {
-    case "thinking":
-      return "accent";
-    case "done":
-      return "good";
-    case "error":
-      return "bad";
-    default:
-      return "muted";
-  }
-}
-
-/**
- * The two letters a seat is known by — "Elder Alpha" → "EA", "critic" → "C".
- *
- * One function, so the legacy node and the V2 node cannot disagree about what a
- * seat's monogram is; an empty seat name is "" rather than a crash on `w[0]`.
- */
-export function councilMonogram(seat: string): string {
-  return seat
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => w[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-}
 
 /**
  * Whether a drafted membership may be saved.

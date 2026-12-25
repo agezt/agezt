@@ -1,39 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 Marketplace row, its rules and its two dialogs.
+// The Marketplace in a real browser: the list, one pack's dialog, a failed read, an uninstall.
 //
-// WHY THIS SPEC EXISTS
+// The catalogue, the sources and a pack's contents are answered by `page.route`: one signed pack
+// that is not installed, one unsigned pack that is, and a review with one finding. The last test
+// routes nothing and reads the real daemon.
 //
-// V2-3e-2a turns "what can this agent be given?" into a census in tiles, a table
-// of packs, and one pack page — and moves every rule it draws into
-// `lib/market.ts`, with BOTH dialogs on the V2 Radix skin. Four things have to
-// hold against a real browser, in a real page — not in jsdom:
-//
-//   1. THE ROW MOUNTS, and the numbers it leads with are the
-//      ones the operator came for: how many packs, how many are installed, how
-//      many are signed, and how many have an update waiting.
-//   2. THE PACK PAGE IS A REAL DIALOG. The legacy page hand-rolled one: a div
-//      with `role="dialog"`, an overlay that closed on click, and NO Escape
-//      handling, no focus trap and no focus restore. Escape closing it is the
-//      behaviour the migration buys, so it is asserted here.
-//   3. A READ THAT FAILED IS REPORTED, and the retry is real.
-//   4. THE GUARDED UNINSTALL NAMES ITS BLAST RADIUS before anything durable
-//      changes, and declining leaves the pack installed.
-//
-// WHAT THIS SPEC SEEDS, AND WHY
-//
-// `scripts/webui-e2e.sh` seeds a run, a schedule, a standing order and a
-// workflow. It seeds no marketplace state, and what a bare demo daemon
-// catalogues is not a fixture this spec can rely on — so the catalogue, the
-// sources and the pack's contents are answered by `page.route`, chosen for the
-// RULE rather than for realism: one signed pack that is not installed, one
-// unsigned pack that is, and a security review with one finding.
-//
-// The last test deliberately routes NOTHING: it reads the real daemon's own
-// sources and proves the row mounts against whatever that daemon answers.
-//
-// Run with `scripts/webui-e2e.sh` (boots a keyless demo daemon) or `make
-// webui-e2e`; consumes `AGEZT_WEBUI_URL` from the harness like the other specs.
+// Run with `scripts/webui-e2e.sh` or `make webui-e2e`; it reads `AGEZT_WEBUI_URL`.
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
@@ -165,47 +138,23 @@ test.beforeEach(() => {
   betaUninstalled = false;
 });
 
-test.describe("Agezt Web UI — the V2 Marketplace row", () => {
+test.describe("Agezt Web UI: the Marketplace", () => {
   test.setTimeout(5 * 60_000);
 
-  test("mounts the row with its census and its pack table", async ({ page }) => {
+  test("shows the packs, what is in each, and one word when one is installed", async ({ page }) => {
     await seedCatalogue(page);
     await openConsole(page);
-
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "market");
-    await expect(
-      page.getByText("2 packs · 1 installed — browse, vet and install capability packs."),
-    ).toBeVisible();
+    await expect(page.getByText("2 packs, 1 installed, 1 update waiting.")).toBeVisible();
 
-    // The census is drawn ABOVE the table: how much is there, before the
-    // operator reads a row. The tiles are found by their tooltip, which is
-    // unique per measurement — a bare "2" would match a row's cells too.
-    await expect(
-      page.locator('[title="Every capability pack the catalogue lists — built-in and remote"]'),
-    ).toContainText("2");
-    await expect(
-      page.locator('[title="Packs whose skills and MCP servers this daemon already serves"]'),
-    ).toContainText("1");
-    await expect(
-      page.locator('[title="Packs whose bytes a publisher attested to (Ed25519 over canonical bytes)"]'),
-    ).toContainText("1");
-    await expect(
-      page.locator('[title="Installed packs whose catalogued version is newer than the one on disk"]'),
-    ).toContainText("1");
-
-    // The table says the same things the legacy card said, in one line each.
-    const packs = page.getByRole("table", { name: "The capability packs the catalogue lists" });
-    const alpha = packs.getByRole("row").filter({ hasText: "e2e-pack-alpha" });
+    const packs = page.getByRole("list", { name: "Packs" });
+    const alpha = packs.getByRole("listitem").filter({ hasText: "e2e-pack-alpha" });
     await expect(alpha).toHaveCount(1);
-    await expect(alpha.getByText("1.2.0")).toBeVisible();
-    await expect(alpha.getByText("research")).toBeVisible();
-    await expect(alpha.getByText("4.2k")).toBeVisible();
+    await expect(alpha.getByText(/version 1\.2\.0, signed.*installed 4\.2k times/i)).toBeVisible();
     await expect(alpha.getByRole("button", { name: "Install" })).toBeVisible();
-    // The trust posture is on the row, with the sentence that says what it means.
-    await expect(alpha.getByTitle("Signed — publisher-attested bytes")).toBeVisible();
 
-    const beta = packs.getByRole("row").filter({ hasText: "e2e-pack-beta" });
-    await expect(beta.getByTitle("Unsigned — installable, but no publisher signature")).toBeVisible();
+    const beta = packs.getByRole("listitem").filter({ hasText: "e2e-pack-beta" });
+    await expect(beta.getByText("Update ready")).toBeVisible();
     await expect(beta.getByRole("button", { name: "Update" })).toBeVisible();
   });
 
@@ -213,27 +162,27 @@ test.describe("Agezt Web UI — the V2 Marketplace row", () => {
     await seedCatalogue(page);
     await openConsole(page);
 
-    const packs = page.getByRole("table", { name: "The capability packs the catalogue lists" });
-    await expect(packs.getByRole("row")).toHaveCount(3); // header + two packs
+    const packs = page.getByRole("list", { name: "Packs" });
+    await expect(packs.getByRole("listitem")).toHaveCount(2);
 
     await page.getByLabel("Search packs").fill("git");
-    await expect(packs.getByRole("row")).toHaveCount(2);
-    await expect(packs.getByRole("row").filter({ hasText: "e2e-pack-alpha" })).toHaveCount(0);
+    await expect(packs.getByRole("listitem")).toHaveCount(1);
+    await expect(packs.getByRole("listitem").filter({ hasText: "e2e-pack-alpha" })).toHaveCount(0);
 
     await page.getByLabel("Search packs").fill("");
-    await expect(packs.getByRole("row")).toHaveCount(3);
+    await expect(packs.getByRole("listitem")).toHaveCount(2);
 
     const chips = page.getByRole("group", { name: "Filter packs by category" });
-    await chips.getByRole("button", { name: "research" }).click();
-    await expect(packs.getByRole("row")).toHaveCount(2);
-    await expect(packs.getByRole("row").filter({ hasText: "e2e-pack-beta" })).toHaveCount(0);
+    await chips.getByRole("button", { name: "Research" }).click();
+    await expect(packs.getByRole("listitem")).toHaveCount(1);
+    await expect(packs.getByRole("listitem").filter({ hasText: "e2e-pack-beta" })).toHaveCount(0);
 
-    await chips.getByRole("button", { name: "all" }).click();
-    await expect(packs.getByRole("row")).toHaveCount(3);
+    await chips.getByRole("button", { name: "All" }).click();
+    await expect(packs.getByRole("listitem")).toHaveCount(2);
 
     await page.getByRole("switch", { name: "Installed only" }).click();
-    await expect(packs.getByRole("row")).toHaveCount(2);
-    await expect(packs.getByRole("row").filter({ hasText: "e2e-pack-alpha" })).toHaveCount(0);
+    await expect(packs.getByRole("listitem")).toHaveCount(1);
+    await expect(packs.getByRole("listitem").filter({ hasText: "e2e-pack-alpha" })).toHaveCount(0);
   });
 
   test("the pack page is a real dialog: it says what the pack is, and Escape closes it", async ({ page }) => {
@@ -248,9 +197,9 @@ test.describe("Agezt Web UI — the V2 Marketplace row", () => {
     // The security review is on the page BEFORE an install, not after.
     await expect(dialog.getByText("Security review")).toBeVisible();
     await expect(dialog.getByText(/reads ~\/.ssh/)).toBeVisible();
-    await expect(dialog.getByText(/Security: review/)).toBeVisible();
+    await expect(dialog.getByText("Worth a look")).toBeVisible();
     // The contents columns carry the catalogue's own counts.
-    await expect(dialog.getByText("Skills")).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: /^Skills/ })).toBeVisible();
     // Each cell is named by its OWN exact text: "risky" also names the
     // finding's location (`skill:risky`) and the README's heading, so a loose
     // match would pass against the security review instead of the contents.
@@ -291,12 +240,12 @@ test.describe("Agezt Web UI — the V2 Marketplace row", () => {
     // failure the sources read did not have.
     await expect(page.getByText("market catalogue unavailable")).toHaveCount(1);
     await expect(page.getByRole("button", { name: /Try again/ })).toBeVisible();
-    await expect(page.getByText("The catalogue is empty")).toHaveCount(0);
+    await expect(page.getByText("No packs yet")).toHaveCount(0);
 
     fail = false;
     await page.getByRole("button", { name: /Try again/ }).click();
     await expect(
-      page.getByRole("table", { name: "The capability packs the catalogue lists" }),
+      page.getByRole("list", { name: "Packs" }),
     ).toBeVisible();
     await expect(page.getByText("market catalogue unavailable")).toHaveCount(0);
   });
@@ -320,9 +269,9 @@ test.describe("Agezt Web UI — the V2 Marketplace row", () => {
     );
     await openConsole(page);
 
-    const packs = page.getByRole("table", { name: "The capability packs the catalogue lists" });
-    const beta = packs.getByRole("row").filter({ hasText: "e2e-pack-beta" });
-    await beta.getByTitle("Uninstall").click();
+    const packs = page.getByRole("list", { name: "Packs" });
+    const beta = packs.getByRole("listitem").filter({ hasText: "e2e-pack-beta" });
+    await beta.getByRole("button", { name: "Uninstall" }).click();
 
     // The confirmation names the target and what is left alone, before anything
     // durable changes.
@@ -341,11 +290,11 @@ test.describe("Agezt Web UI — the V2 Marketplace row", () => {
 
     // Confirming removes it, and the answer is the daemon's own.
     betaUninstalled = true;
-    await beta.getByTitle("Uninstall").click();
+    await beta.getByRole("button", { name: "Uninstall" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Uninstall", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "Uninstalled e2e-pack-beta" })).toBeVisible();
     await expect(
-      packs.getByRole("row").filter({ hasText: "e2e-pack-beta" }).getByRole("button", { name: "Install" }),
+      packs.getByRole("listitem").filter({ hasText: "e2e-pack-beta" }).getByRole("button", { name: "Install" }),
     ).toBeVisible();
   });
 
@@ -358,7 +307,7 @@ test.describe("Agezt Web UI — the V2 Marketplace row", () => {
     await page.getByRole("button", { name: /Sources/ }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText(/\d+ configured source/)).toBeVisible();
+    await expect(dialog.getByLabel("Marketplace URL")).toBeVisible();
   });
 });
 

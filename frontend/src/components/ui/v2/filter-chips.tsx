@@ -74,7 +74,7 @@ export function FilterChips<T extends string>({
                 : "bg-surface-inset text-ink-secondary hover:text-ink-primary",
             )}
           >
-            {item.label}
+            {item.label}{" "}
             {item.count !== undefined && (
               <span className="tabular-nums opacity-70">{item.count}</span>
             )}

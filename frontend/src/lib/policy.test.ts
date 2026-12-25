@@ -1,20 +1,13 @@
-// The policy derivations — the rules every policy surface reads.
-//
-// WHAT THIS FILE IS
-//
-// V2-3d-2 moved the trust ladder, the ask modes, the posture, the three verdicts
-// and the deny-rule spec UP to `lib/policy.ts` so the V2 layer could reach them
-// without importing a feature (R2). These are the tests that moved with them.
-//
-// The three that matter most are the ones a surface could plausibly get wrong on
-// its own: `policyPosture` (the sentence and the rows must agree), the ORDER of
-// `policyDecisionOutcome` (a hard deny outranks an ask, and a "deny" that
-// requires approval is an ASK) and `policyModeTone` (an ask mode this console
-// cannot name is neutral, never green).
+// The rules of the Policy page: the levels and modes in words, the sentence, the verdicts.
 import { describe, expect, it } from "vitest";
 import {
   POLICY_LEVELS,
   POLICY_MODES,
+  policyAskingOff,
+  policyCapabilityTitle,
+  policyReason,
+  policySentence,
+  policyStatsSentence,
   policyCapabilityNames,
   policyDecisionOutcome,
   policyDeniedByCapability,
@@ -23,7 +16,6 @@ import {
   policyDenyRuleValid,
   policyLevelLabel,
   policyLevelRows,
-  policyLevelShort,
   policyLevelTone,
   policyLogVerdict,
   policyModeLabel,
@@ -37,11 +29,11 @@ describe("the trust ladder", () => {
   it("lists L0..L4 from most to least restrictive", () => {
     expect(POLICY_LEVELS.map((l) => l.value)).toEqual(["L0", "L1", "L2", "L3", "L4"]);
     expect(POLICY_LEVELS.map((l) => l.label)).toEqual([
-      "L0 · deny",
-      "L1 · ask",
-      "L2 · ask-first",
-      "L3 · ask-scoped",
-      "L4 · allow",
+      "Never",
+      "Ask every time",
+      "Ask the first time",
+      "Ask once for each target",
+      "Without asking",
     ]);
   });
 
@@ -61,22 +53,11 @@ describe("the trust ladder", () => {
     expect(policyLevelTone("L9")).toBe("accent");
   });
 
-  it("labels a level with both halves, falling back to the raw level", () => {
-    expect(policyLevelLabel("L4")).toBe("L4 · allow");
-    expect(policyLevelLabel("L0")).toBe("L0 · deny");
+  it("says what a level does, falling back to the raw level", () => {
+    expect(policyLevelLabel("L4")).toBe("Without asking");
+    expect(policyLevelLabel("L0")).toBe("Never");
     expect(policyLevelLabel("L9")).toBe("L9");
     expect(policyLevelLabel("")).toBe("");
-  });
-
-  it("prints the word half of a label, and nothing for a level it does not know", () => {
-    expect(policyLevelShort("L0")).toBe("deny");
-    expect(policyLevelShort("L1")).toBe("ask");
-    expect(policyLevelShort("L2")).toBe("ask-first");
-    expect(policyLevelShort("L3")).toBe("ask-scoped");
-    expect(policyLevelShort("L4")).toBe("allow");
-    // An unknown level has no word to print, and inventing one would be a rule
-    // the daemon never stated.
-    expect(policyLevelShort("L9")).toBe("");
   });
 });
 
@@ -94,12 +75,76 @@ describe("the ask mode", () => {
     expect(policyModeTone("maybe")).toBe("neutral");
   });
 
-  it("calls allow 'autonomous' and says nothing it was not told", () => {
-    expect(policyModeLabel("allow")).toBe("autonomous");
-    expect(policyModeLabel("prompt")).toBe("prompt");
-    expect(policyModeLabel("deny")).toBe("deny");
-    expect(policyModeLabel("")).toBe("unknown");
-    expect(policyModeLabel("maybe")).toBe("maybe");
+  it("says what happens in each mode, and nothing it was not told", () => {
+    expect(policyModeLabel("allow")).toBe("It runs without asking");
+    expect(policyModeLabel("prompt")).toBe("AGEZT asks you and waits");
+    expect(policyModeLabel("deny")).toBe("It is refused");
+    expect(policyModeLabel("")).toBe("Not known yet");
+    expect(policyModeLabel("maybe")).toBe("Not known (maybe)");
+  });
+});
+
+describe("policySentence", () => {
+  const rows = (...levels: string[]): PolicyLevelRow[] => levels.map((l, i) => [`c${i}`, l]);
+
+  it("joins the levels with the ask mode, because the level alone does not say what happens", () => {
+    const mixed = rows("L4", "L4", "L1", "L3", "L0");
+    expect(policySentence(mixed, "prompt")).toBe(
+      "Agents may do 2 of 5 things without asking, ask you before 2 more and may never do 1.",
+    );
+    expect(policySentence(mixed, "allow")).toBe("Agents may do 4 of 5 things without asking and may never do 1.");
+    expect(policySentence(mixed, "deny")).toBe("Agents may do 2 of 5 things without asking and may never do 3.");
+  });
+
+  it("has a plain sentence for each policy that is the same everywhere", () => {
+    expect(policySentence(rows("L4", "L4"), "prompt")).toBe("Agents may do everything without asking you.");
+    expect(policySentence(rows("L1", "L2"), "prompt")).toBe("Agents ask you before everything they do.");
+    expect(policySentence(rows("L0", "L0"), "allow")).toBe("Agents may do nothing.");
+    expect(policySentence(rows("L1", "L0"), "prompt")).toBe("Agents ask you before 1 of 2 things and may never do 1.");
+    expect(policySentence([], "allow")).toBe("");
+  });
+
+  it("never counts what it cannot tell among what is allowed", () => {
+    for (const mode of ["", "weird"]) {
+      const said = policySentence(rows("L4", "L1", "L9"), mode);
+      expect(said).toBe(
+        "Agents may do 1 of 3 things without asking and have 2 set to ask, and how that is answered is not known.",
+      );
+    }
+  });
+
+  it("counts what is set to ask while nobody is asked", () => {
+    expect(policyAskingOff(rows("L1", "L2", "L4", "L0"), "allow")).toBe(2);
+    expect(policyAskingOff(rows("L1", "L2"), "prompt")).toBe(0);
+  });
+});
+
+describe("the words", () => {
+  it("names a capability for a person, and shows one it does not know as it is", () => {
+    expect(policyCapabilityTitle("shell")).toBe("Run commands");
+    expect(policyCapabilityTitle("new.thing")).toBe("new.thing");
+  });
+
+  it("says the reason without the daemon's shorthand, and leaves the rest alone", () => {
+    expect(policyReason("capability set to L4 (allow)")).toBe("Set to “Without asking”");
+    expect(policyReason("level L2 requires approval; AskPolicy=AskDeny")).toBe("Set to ask, and asking is answered with no");
+    expect(policyReason("level L1; AskPolicy=AskPrompt → operator approval required")).toBe("Needed your approval");
+    expect(policyReason("level L1; AskPolicy=AskAllow (would prompt in MVP)")).toBe("Set to ask, and asking is off");
+    expect(policyReason("denied by the operator")).toBe("denied by the operator");
+    // A run held to a stricter level than the policy: the words that say so must stay.
+    const held = "capability set to L0 (deny) (clamped to ceiling L0)";
+    expect(policyReason(held)).toBe(held);
+    expect(policyReason(undefined)).toBe("");
+  });
+
+  it("says the counters in a sentence, and nothing when there were none", () => {
+    expect(policyStatsSentence({ total: 0 })).toBe("");
+    expect(policyStatsSentence({ total: 3, allowed: 3, denied: 0, window_ms: 3_600_000 })).toBe(
+      "3 decisions in the last hour: 3 allowed, none refused.",
+    );
+    expect(
+      policyStatsSentence({ total: 50, allowed: 41, denied: 9, hard_denied: 4, denial_rate: 0.18, window_ms: 86_400_000 }),
+    ).toBe("50 decisions in the last 24 hours: 41 allowed, 9 refused (18%), 4 of them by a blocked phrase.");
   });
 });
 
@@ -256,18 +301,18 @@ describe("policyDenyRemovable", () => {
 describe("policyDecisionOutcome", () => {
   it("lets a hard deny outrank everything else", () => {
     expect(policyDecisionOutcome({ hard_denied: true, decision: "allow" })).toEqual({
-      label: "DENY · hard",
+      label: "Blocked",
       tone: "bad",
     });
     expect(
       policyDecisionOutcome({ hard_denied: true, decision: "deny", requires_approval: true }),
-    ).toEqual({ label: "DENY · hard", tone: "bad" });
+    ).toEqual({ label: "Blocked", tone: "bad" });
   });
 
   it("reads a plain deny as a denial", () => {
-    expect(policyDecisionOutcome({ decision: "deny" })).toEqual({ label: "DENY", tone: "bad" });
+    expect(policyDecisionOutcome({ decision: "deny" })).toEqual({ label: "Refused", tone: "bad" });
     expect(policyDecisionOutcome({ decision: "deny", requires_approval: false })).toEqual({
-      label: "DENY",
+      label: "Refused",
       tone: "bad",
     });
   });
@@ -276,21 +321,21 @@ describe("policyDecisionOutcome", () => {
     // The one sentence an operator reads to know whether they will be
     // interrupted. A "deny" that pauses for approval is an ask.
     expect(policyDecisionOutcome({ decision: "deny", requires_approval: true })).toEqual({
-      label: "ASK",
+      label: "Asks you first",
       tone: "accent",
     });
   });
 
-  it("reads a would_ask as an ask even when the decision allows", () => {
+  it("does not call it a question when asking is off and the call runs", () => {
     expect(policyDecisionOutcome({ decision: "allow", would_ask: true })).toEqual({
-      label: "ASK",
-      tone: "accent",
+      label: "Runs, because asking is off",
+      tone: "warn",
     });
   });
 
   it("reads everything else as a clean allow", () => {
-    expect(policyDecisionOutcome({ decision: "allow" })).toEqual({ label: "ALLOW", tone: "good" });
-    expect(policyDecisionOutcome({})).toEqual({ label: "ALLOW", tone: "good" });
+    expect(policyDecisionOutcome({ decision: "allow" })).toEqual({ label: "Allowed", tone: "good" });
+    expect(policyDecisionOutcome({})).toEqual({ label: "Allowed", tone: "good" });
   });
 });
 
@@ -298,45 +343,45 @@ describe("policyRedactOutcome", () => {
   it("says the redactor is OFF before it says anything else", () => {
     // "no match" would be true and useless when nothing is ever scrubbed.
     expect(policyRedactOutcome({ enabled: false, would_redact: true })).toEqual({
-      label: "redactor OFF",
+      label: "The filter is off",
       tone: "bad",
     });
-    expect(policyRedactOutcome({ enabled: false })).toEqual({ label: "redactor OFF", tone: "bad" });
+    expect(policyRedactOutcome({ enabled: false })).toEqual({ label: "The filter is off", tone: "bad" });
   });
 
   it("says a live redactor would redact, or found no match", () => {
     expect(policyRedactOutcome({ enabled: true, would_redact: true })).toEqual({
-      label: "would redact",
+      label: "It would be removed",
       tone: "good",
     });
     expect(policyRedactOutcome({ enabled: true, would_redact: false })).toEqual({
-      label: "no match",
+      label: "Nothing found",
       tone: "neutral",
     });
     // A daemon that never said `enabled` is not a live redactor.
-    expect(policyRedactOutcome({})).toEqual({ label: "redactor OFF", tone: "bad" });
+    expect(policyRedactOutcome({})).toEqual({ label: "The filter is off", tone: "bad" });
   });
 });
 
 describe("policyLogVerdict", () => {
   it("reads an allowed decision as good", () => {
     expect(policyLogVerdict({ allow: true, hard_denied: true })).toEqual({
-      label: "allow",
+      label: "Allowed",
       tone: "good",
     });
   });
 
   it("separates a hard denial from a plain one", () => {
     expect(policyLogVerdict({ allow: false, hard_denied: true })).toEqual({
-      label: "DENY(hard)",
+      label: "Blocked",
       tone: "bad",
     });
     expect(policyLogVerdict({ allow: false, hard_denied: false })).toEqual({
-      label: "DENY",
+      label: "Refused",
       tone: "bad",
     });
     // A row that never said `allow` is a denial, not an allow.
-    expect(policyLogVerdict({})).toEqual({ label: "DENY", tone: "bad" });
+    expect(policyLogVerdict({})).toEqual({ label: "Refused", tone: "bad" });
   });
 });
 

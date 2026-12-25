@@ -1,59 +1,14 @@
-// V2 Marketplace — what this agent can be GIVEN, as a table you can vet.
-//
-// WHY THIS EXISTS
-//
-// The marketplace answers one question: what capability packs exist, and which
-// of them may I hand to my agents? The legacy page answered it with a featured
-// strip of glass cards, a grid of glass cards, and a hand-rolled modal per pack.
-// The shape was right and the pieces were not: a pack's trust posture, its
-// contents and its install state were three different ideas scattered across
-// three card layouts, the "sort" control was a native `<select>` that could not
-// say what it was sorting by, and the front strip and the grid below it printed
-// the same pack twice on one screen.
-//
-// So this is a TABLE of packs, with the census in tiles above it:
-//
-//   - the tiles answer "what is in this catalogue?" before the operator reads a
-//     row — how many packs, how many are installed, how many are signed, and how
-//     many have an update waiting;
-//   - a pack row says the same things the card said (version, trust, contents,
-//     installs) in one line, and opens the pack's own page;
-//   - the filter row is one row: search, order, category chips, and the
-//     installed-only switch;
-//   - the pack's page and the sources panel are the SHARED dialogs
-//     (`market-dialogs.tsx`) the legacy page renders too.
-//
-// THE RULES ARE SHARED
-//
-// Every rule this row draws with — which packs a filter leaves, how they are
-// ordered, what a signing posture is called, what an install's stream said, and
-// what the console says back — comes from `lib/market.ts`, which the legacy page
-// reads too (src/boundaries.test.ts, R2).
+// Packs of skills and tools somebody made. The list says what is in each; a pack's own page
+// (a dialog) holds the security review, the contents and the readme.
 import * as React from "react";
-import {
-  Check,
-  Download,
-  Globe,
-  Package,
-  RefreshCw,
-  RotateCw,
-  Server,
-  ShieldCheck,
-  ShieldQuestion,
-  Sparkles,
-  Store,
-  Terminal,
-  Trash2,
-  TrendingUp,
-} from "lucide-react";
+import { Search } from "lucide-react";
 import { getJSON, postJSON } from "@/app/api";
 import { useUI } from "@/components/feedback";
 import { Page, EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
 import { Badge, Button } from "@/components/ui/v2/button";
-import { StatGrid, StatTile } from "@/components/ui/v2/tiles";
-import { Field } from "@/components/ui/v2/field";
 import { Label, Switch } from "@/components/ui/v2/controls";
 import { FilterChips } from "@/components/ui/v2/filter-chips";
+import { Input } from "@/components/ui/v2/input";
 import {
   Select,
   SelectContent,
@@ -62,19 +17,12 @@ import {
   SelectValue,
 } from "@/components/ui/v2/select";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableHeaderRow,
-  TableRow,
-} from "@/components/ui/v2/table";
-import {
   MarketPackDialog,
   MarketProgressList,
   MarketSourcesDialog,
 } from "@/components/v2/fleet/market-dialogs";
+import { ReloadButton } from "@/components/v2/fleet/parts";
+import { count, plain } from "@/components/v2/fleet/words";
 import {
   MARKET_PACK_WINDOW,
   MARKET_SORTS,
@@ -89,7 +37,6 @@ import {
   marketSourceAddedToasts,
   marketSourceRemovedToasts,
   marketSyncToasts,
-  marketTrustTitle,
   marketUninstallConfirm,
   marketUninstallToasts,
   marketVisiblePacks,
@@ -106,6 +53,7 @@ export function MarketV2() {
   const ui = useUI();
   const [packs, setPacks] = React.useState<Pack[] | null>(null);
   const [sources, setSources] = React.useState<MarketSource[]>([]);
+  const [sourcesErr, setSourcesErr] = React.useState<string | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [query, setQuery] = React.useState("");
@@ -113,9 +61,7 @@ export function MarketV2() {
   const [sort, setSort] = React.useState<SortKey>("featured");
   const [installedOnly, setInstalledOnly] = React.useState(false);
   const [win, setWin] = React.useState(MARKET_PACK_WINDOW);
-  // A SET, not one name: two installs can be in flight at once, and a single
-  // string made the second clear the first's spinner and the first's finish
-  // clear the second's.
+  // A set: two installs can run at the same time.
   const [busy, setBusy] = React.useState<Set<string>>(new Set());
   const [progress, setProgress] = React.useState<Record<string, MarketStep[]>>({});
   // Lazily-loaded pack contents, keyed by pack name ("loading" while fetching).
@@ -141,8 +87,9 @@ export function MarketV2() {
     try {
       const res = await getJSON("/api/market/sources");
       setSources(res.sources || []);
-    } catch {
-      /* sources are optional; ignore */
+      setSourcesErr(null);
+    } catch (e) {
+      setSourcesErr((e as Error).message);
     }
   }
 
@@ -305,90 +252,49 @@ export function MarketV2() {
 
   const shown = visible.slice(0, win);
 
+  const says = [
+    marketCatalogueSentence(packs),
+    census.updates > 0 && `${count(census.updates, "update")} waiting`,
+  ].filter(Boolean);
+
   return (
     <Page
-      icon={Store}
       title="Marketplace"
-      description={
-        packs
-          ? `${marketCatalogueSentence(packs)} — browse, vet and install capability packs.`
-          : undefined
-      }
-      width="full"
+      description={packs && packs.length > 0 ? `${says.join(", ")}.` : "Skills and tools other people made."}
       actions={
         <>
-          <Button variant="ghost" onClick={() => setShowSources(true)}>
-            <Globe className="size-3.5" />
-            Sources{sources.length > 0 ? ` (${sources.length})` : ""}
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() => void reload()}
-            disabled={packs === null || loading}
-            title="Reload"
-          >
-            <RefreshCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} />
-          </Button>
+          <ReloadButton onClick={() => void reload()} loading={loading} />
+          <Button onClick={() => setShowSources(true)}>Sources</Button>
         </>
       }
     >
-      {packs && packs.length > 0 && (
-        <StatGrid>
-          <StatTile
-            icon={Store}
-            label="Packs"
-            value={census.packs}
-            hint="Every capability pack the catalogue lists — built-in and remote"
-          />
-          <StatTile
-            icon={Check}
-            label="Installed"
-            value={census.installed}
-            tone="good"
-            hint="Packs whose skills and MCP servers this daemon already serves"
-          />
-          <StatTile
-            icon={ShieldCheck}
-            label="Signed"
-            value={census.signed}
-            tone="accent"
-            hint="Packs whose bytes a publisher attested to (Ed25519 over canonical bytes)"
-          />
-          <StatTile
-            icon={RotateCw}
-            label="Updates waiting"
-            value={census.updates}
-            tone={census.updates > 0 ? "warn" : "muted"}
-            hint="Installed packs whose catalogued version is newer than the one on disk"
-          />
-        </StatGrid>
-      )}
-
       {err ? (
-        <ErrorState message={err} onRetry={() => void reload()} />
+        <ErrorState title="The marketplace could not be read" message={err} onRetry={() => void reload()} />
       ) : !packs ? (
         <LoadingState label="Marketplace" />
       ) : packs.length === 0 ? (
         <EmptyState
-          icon={Store}
-          title="The catalogue is empty"
-          description="Add a remote marketplace under Sources and sync it; its packs appear here."
+          title="No packs yet"
+          description="Add a source, and the packs it offers show up here."
+          action={<Button onClick={() => setShowSources(true)}>Add a source</Button>}
         />
       ) : (
         <>
-          <div className="flex flex-wrap items-end gap-block">
-            <Field id="market-search" label="Search packs" className="w-64">
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="search packs…"
-                className="h-control w-full rounded-control border border-line-control bg-surface-inset px-inline text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-              />
-            </Field>
-            <div className="grid gap-field-gap">
-              <Label htmlFor="market-sort">Sort packs</Label>
+          <div className="grid gap-inline">
+            <div className="flex flex-wrap items-center gap-inline">
+              <div className="relative min-w-0 flex-1 basis-56">
+                <Search className="pointer-events-none absolute left-inline top-1/2 size-4 -translate-y-1/2 text-ink-muted" aria-hidden />
+                <Input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search packs"
+                  aria-label="Search packs"
+                  className="pl-9"
+                />
+              </div>
               <Select value={sort} onValueChange={(v) => setSort(v as SortKey)}>
-                <SelectTrigger id="market-sort" className="w-44">
+                <SelectTrigger aria-label="Sort packs" className="w-44">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -399,22 +305,19 @@ export function MarketV2() {
                   ))}
                 </SelectContent>
               </Select>
+              {census.installed > 0 && (
+                <div className="flex items-center gap-field-gap">
+                  <Switch id="market-installed-only" checked={installedOnly} onCheckedChange={setInstalledOnly} />
+                  <Label htmlFor="market-installed-only" className="text-sm font-normal">
+                    Installed only
+                  </Label>
+                </div>
+              )}
             </div>
-            {census.installed > 0 && (
-              <div className="flex items-center gap-field-gap pb-1">
-                <Switch
-                  id="market-installed-only"
-                  checked={installedOnly}
-                  onCheckedChange={setInstalledOnly}
-                />
-                <Label htmlFor="market-installed-only">Installed only</Label>
-              </div>
-            )}
             {categories.length > 2 && (
               <FilterChips
-                className="pb-1"
                 ariaLabel="Filter packs by category"
-                items={categories.map((c) => ({ id: c, label: c }))}
+                items={categories.map((c) => ({ id: c, label: plain(c) }))}
                 value={category}
                 onChange={setCategory}
               />
@@ -423,184 +326,38 @@ export function MarketV2() {
 
           {visible.length === 0 ? (
             <EmptyState
-              icon={Store}
-              title="No packs match"
-              description="Try a different search, category or order."
+              title="No pack like that"
+              description="Try another word or another category."
+              action={
+                <Button
+                  onClick={() => {
+                    setQuery("");
+                    setCategory("all");
+                    setInstalledOnly(false);
+                  }}
+                >
+                  Show all packs
+                </Button>
+              }
             />
           ) : (
             <>
-              <Table caption="The capability packs the catalogue lists">
-                <TableHead>
-                  <TableHeaderRow>
-                    <TableHeaderCell className="w-[26rem]">Pack</TableHeaderCell>
-                    <TableHeaderCell className="w-32">Category</TableHeaderCell>
-                    <TableHeaderCell className="w-40">Contents</TableHeaderCell>
-                    <TableHeaderCell className="w-28" align="right">
-                      Installs
-                    </TableHeaderCell>
-                    <TableHeaderCell className="w-44" align="right">
-                      Actions
-                    </TableHeaderCell>
-                  </TableHeaderRow>
-                </TableHead>
-                <TableBody>
-                  {shown.map((p) => {
-                    const contents = marketPackContents(p);
-                    const isBusy = busy.has(p.name);
-                    const steps = progress[p.name];
-                    return (
-                      <React.Fragment key={p.name}>
-                        <TableRow>
-                          <TableCell>
-                            <div className="flex flex-wrap items-center gap-row-gap">
-                              <button
-                                type="button"
-                                onClick={() => openDetail(p)}
-                                title={`Open ${p.name}`}
-                                className="font-medium text-ink-primary outline-none transition-colors hover:text-accent focus-visible:ring-2 focus-visible:ring-focus-ring"
-                              >
-                                {p.name}
-                              </button>
-                              <span className="font-mono text-xs text-ink-muted">{p.version}</span>
-                              {p.signed ? (
-                                <span title={marketTrustTitle(true)}>
-                                  <ShieldCheck
-                                    className="size-3.5 text-status-good"
-                                    aria-label="signed"
-                                  />
-                                </span>
-                              ) : (
-                                <span title={marketTrustTitle(false)}>
-                                  <ShieldQuestion
-                                    className="size-3.5 text-ink-muted"
-                                    aria-label="unsigned"
-                                  />
-                                </span>
-                              )}
-                              {p.featured && (
-                                <Sparkles
-                                  className="size-3.5 text-accent"
-                                  aria-label="editor's pick"
-                                />
-                              )}
-                              {p.installed && (
-                                <Badge tone="good">
-                                  <Check className="size-3" />
-                                  installed
-                                </Badge>
-                              )}
-                              {p.update_available && <Badge tone="warn">update</Badge>}
-                            </div>
-                            {p.description && (
-                              <p className="mt-field-gap line-clamp-2 text-xs text-ink-muted">
-                                {p.description}
-                              </p>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            {p.category ? (
-                              <Badge tone="neutral">{p.category}</Badge>
-                            ) : (
-                              <span className="text-xs text-ink-muted">—</span>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <span className="inline-flex items-center gap-row-gap text-xs text-ink-muted">
-                              <span className="inline-flex items-center gap-1" title="Skills">
-                                <Package className="size-3" />
-                                {contents.skills}
-                              </span>
-                              <span className="inline-flex items-center gap-1" title="MCP servers">
-                                <Server className="size-3" />
-                                {contents.mcp}
-                              </span>
-                              <span className="inline-flex items-center gap-1" title="CLI tools">
-                                <Terminal className="size-3" />
-                                {contents.tools}
-                              </span>
-                            </span>
-                          </TableCell>
-                          <TableCell align="right" className="tabular-nums">
-                            {(p.downloads ?? 0) > 0 ? (
-                              <span
-                                className="inline-flex items-center gap-1 text-xs text-ink-muted"
-                                title="installs"
-                              >
-                                <TrendingUp className="size-3" />
-                                {compactCount(p.downloads ?? 0)}
-                              </span>
-                            ) : (
-                              <span className="text-xs text-ink-muted">—</span>
-                            )}
-                          </TableCell>
-                          <TableCell align="right">
-                            <span className="inline-flex items-center gap-row-gap">
-                              {p.installed ? (
-                                <>
-                                  {p.update_available && (
-                                    <Button
-                                      variant="primary"
-                                      size="sm"
-                                      disabled={isBusy}
-                                      onClick={() => void install(p)}
-                                      title="Update to the catalogued version"
-                                    >
-                                      {isBusy ? (
-                                        <RefreshCw className="size-3.5 animate-spin" />
-                                      ) : (
-                                        <RotateCw className="size-3.5" />
-                                      )}
-                                      Update
-                                    </Button>
-                                  )}
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    disabled={isBusy}
-                                    onClick={() => void uninstall(p)}
-                                    title="Uninstall"
-                                  >
-                                    <Trash2 className="size-3.5 text-status-bad" />
-                                  </Button>
-                                </>
-                              ) : (
-                                <Button
-                                  variant="primary"
-                                  size="sm"
-                                  disabled={isBusy}
-                                  onClick={() => void install(p)}
-                                >
-                                  {isBusy ? (
-                                    <RefreshCw className="size-3.5 animate-spin" />
-                                  ) : (
-                                    <Download className="size-3.5" />
-                                  )}
-                                  Install
-                                </Button>
-                              )}
-                            </span>
-                          </TableCell>
-                        </TableRow>
-                        {steps && steps.length > 0 && (
-                          <TableRow>
-                            <TableCell colSpan={5}>
-                              <MarketProgressList steps={steps} />
-                            </TableCell>
-                          </TableRow>
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-              {visible.length > MARKET_PACK_WINDOW && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="self-start"
-                  onClick={() => setWin((w) => w + MARKET_PACK_WINDOW)}
-                >
-                  Load {Math.min(MARKET_PACK_WINDOW, visible.length - win)} more packs
+              <ul aria-label="Packs" className="divide-y divide-line-subtle">
+                {shown.map((p) => (
+                  <PackRow
+                    key={p.name}
+                    pack={p}
+                    busy={busy.has(p.name)}
+                    steps={progress[p.name]}
+                    onOpen={() => openDetail(p)}
+                    onInstall={() => void install(p)}
+                    onUninstall={() => void uninstall(p)}
+                  />
+                ))}
+              </ul>
+              {visible.length > win && (
+                <Button className="justify-self-start self-start" onClick={() => setWin((w) => w + MARKET_PACK_WINDOW)}>
+                  Show {Math.min(MARKET_PACK_WINDOW, visible.length - win)} more
                 </Button>
               )}
             </>
@@ -612,6 +369,8 @@ export function MarketV2() {
         open={showSources}
         onOpenChange={setShowSources}
         sources={sources}
+        error={sourcesErr}
+        onRetry={() => void loadSources()}
         syncing={syncing}
         onAdd={addSource}
         onRemove={(name) => void removeSource(name)}
@@ -631,5 +390,66 @@ export function MarketV2() {
         />
       )}
     </Page>
+  );
+}
+
+function PackRow({
+  pack: p,
+  busy,
+  steps,
+  onOpen,
+  onInstall,
+  onUninstall,
+}: {
+  pack: Pack;
+  busy: boolean;
+  steps?: MarketStep[];
+  onOpen: () => void;
+  onInstall: () => void;
+  onUninstall: () => void;
+}) {
+  const contents = marketPackContents(p);
+  const facts = [
+    contents.skills > 0 && count(contents.skills, "skill"),
+    contents.mcp > 0 && count(contents.mcp, "MCP server"),
+    contents.tools > 0 && count(contents.tools, "command line tool"),
+    p.version && `version ${p.version}`,
+    p.signed && "signed",
+    p.featured && "editor’s pick",
+    (p.downloads ?? 0) > 0 && `installed ${compactCount(p.downloads ?? 0)} times`,
+  ].filter(Boolean);
+  return (
+    <li className="py-inline">
+      <div className="flex flex-wrap items-start gap-x-inline gap-y-field-gap">
+        <div className="min-w-0 flex-1 basis-64">
+          <p className="flex flex-wrap items-center gap-x-row-gap gap-y-1">
+            <button
+              type="button"
+              onClick={onOpen}
+              title={`Open ${p.name}`}
+              className="min-w-0 break-words rounded text-left font-medium text-ink-primary outline-none transition-colors hover:text-accent focus-visible:ring-2 focus-visible:ring-focus-ring"
+            >
+              {p.name}
+            </button>
+            {p.update_available ? <Badge tone="accent">Update ready</Badge> : p.installed && <Badge tone="good">Installed</Badge>}
+          </p>
+          {p.description && <p className="line-clamp-2 max-w-prose text-sm text-ink-secondary">{p.description}</p>}
+          <p className="text-sm text-ink-muted">{plain(facts.join(", "))}</p>
+        </div>
+        <span className="flex shrink-0 gap-field-gap">
+          {(!p.installed || p.update_available) && (
+            <Button size="sm" disabled={busy} onClick={onInstall}>
+              {p.installed ? "Update" : "Install"}
+            </Button>
+          )}
+          {p.installed && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={onUninstall}>
+              Uninstall
+            </Button>
+          )}
+        </span>
+      </div>
+      {steps && steps.length > 0 && <MarketProgressList steps={steps} />}
+    </li>
   );
 }

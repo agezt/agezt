@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Skull, Archive, ArchiveRestore, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Trash2 } from "lucide-react";
 import { getJSON, postAction, postJSON } from "@/app/api";
 import { cn } from "@/app/utils";
 import { Button } from "@/components/ui/v2/button";
@@ -205,17 +205,12 @@ export function LifecycleInterventionPanel({
   };
 
   return (
-    <div className="rounded-lg border border-border bg-panel/35 p-2.5">
-      <div className="flex flex-wrap items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-muted">
-            <Skull className="size-3" /> Lifecycle intervention
-          </div>
-          <div className="text-xs text-muted">
-            Retire keeps identity, logs, memory, skills and mailbox inspectable. Remove deletes the identity and can clean private/owned resources.
-          </div>
-        </div>
-        <Button variant="ghost" size="sm" onClick={() => setExpanded((v) => !v)}>
+    <div className="grid gap-inline pt-field-gap">
+      <div className="flex flex-wrap items-start justify-between gap-inline">
+        <p className="min-w-0 max-w-prose flex-1 text-sm text-ink-secondary">
+          Retiring keeps everything it wrote and remembers. Removing deletes the agent, and what is its own if you choose so.
+        </p>
+        <Button size="sm" onClick={() => setExpanded((v) => !v)}>
           {expanded ? "Close" : "Manage"}
         </Button>
       </div>
@@ -223,62 +218,62 @@ export function LifecycleInterventionPanel({
       {lastAction && (
         <div
           className={cn(
-            "mt-2 rounded-md border bg-card/60 px-2 py-1.5 text-xs",
+            "mt-2 rounded-md border bg-surface-raised px-2 py-1.5 text-xs",
             lastAction.tone === "good"
-              ? "border-good/30 bg-good/5"
+              ? "border-status-good/30 bg-status-good/5"
               : lastAction.tone === "bad"
-                ? "border-bad/40 bg-bad/5"
+                ? "border-status-bad/40 bg-status-bad/5"
                 : lastAction.tone === "warn"
-                  ? "border-warn/40 bg-warn/10"
-                  : "border-border",
+                  ? "border-status-warn/40 bg-status-warn/10"
+                  : "border-line-subtle",
           )}
         >
           <div
             className={cn(
               "font-medium",
               lastAction.tone === "good"
-                ? "text-good"
+                ? "text-status-good"
                 : lastAction.tone === "bad"
-                  ? "text-bad"
+                  ? "text-status-bad"
                   : lastAction.tone === "warn"
-                    ? "text-warn"
-                    : "text-foreground/85",
+                    ? "text-status-warn"
+                    : "text-ink-primary",
             )}
           >
             {lastAction.label}
           </div>
-          <div className="mt-0.5 text-muted">{lastAction.detail}</div>
+          <div className="mt-0.5 text-ink-muted">{lastAction.detail}</div>
         </div>
       )}
       {expanded && (
         <div className="mt-3 space-y-3">
           <div
             className={cn(
-              "rounded-lg border bg-card/60 p-2 text-xs",
+              "rounded-xl border bg-surface-raised p-2 text-xs",
               interventionSummary.tone === "bad"
-                ? "border-bad/40"
+                ? "border-status-bad/40"
                 : interventionSummary.tone === "warn"
-                  ? "border-warn/40"
+                  ? "border-status-warn/40"
                   : interventionSummary.tone === "good"
-                    ? "border-good/40"
-                    : "border-border",
+                    ? "border-status-good/40"
+                    : "border-line-subtle",
             )}
           >
             <div
               className={cn(
                 "mb-1 font-medium",
                 interventionSummary.tone === "bad"
-                  ? "text-bad"
+                  ? "text-status-bad"
                   : interventionSummary.tone === "warn"
-                    ? "text-warn"
+                    ? "text-status-warn"
                     : interventionSummary.tone === "good"
-                      ? "text-good"
-                      : "text-muted",
+                      ? "text-status-good"
+                      : "text-ink-muted",
               )}
             >
               {interventionSummary.disposition}
             </div>
-            <div className="grid gap-1.5 text-muted md:grid-cols-2">
+            <div className="grid gap-1.5 text-ink-muted md:grid-cols-2">
               <div>{interventionSummary.retire}</div>
               <div>{interventionSummary.remove}</div>
             </div>
@@ -288,13 +283,13 @@ export function LifecycleInterventionPanel({
               <ImpactPreview label="Standing orders" items={standing} />
               <ImpactPreview label="Schedules" items={scheduleItems} />
               <ImpactPreview label="Private memory" items={memoryItems} note="Retire keeps these; remove can forget them." />
-              <ImpactPreview label="Authored shared memory" items={authoredMemoryItems} note="Shared brain records this agent wrote; remove can forget them only when selected." />
+              <ImpactPreview label="Shared memory it wrote" items={authoredMemoryItems} note="Shared brain records this agent wrote; remove can forget them only when selected." />
               <ImpactPreview label="Private skills" items={skillItems} note="Retire keeps these; remove can archive them." />
-              <ImpactPreview label="Agent config" items={configItems} note="Retire keeps these; remove can delete owned config entries and prune this agent from shared config access lists." />
-              <ImpactPreview label="Workspace" items={workspaceItems} note="Retire keeps files; remove can delete the agent's workspace-relative workdir." />
+              <ImpactPreview label="Settings" items={configItems} note="Retire keeps these; remove can delete owned config entries and prune this agent from shared config access lists." />
+              <ImpactPreview label="Work folder" items={workspaceItems} note="Retire keeps files; remove can delete the agent's workspace-relative workdir." />
               <ImpactPreview label="Workflow references" items={workflowRefs} note="Retained; workflows are reusable chains, not agent identities." />
               <ImpactPreview label="Mailbox / audit history" items={mailboxItems} note="Remove keeps board messages and audit history inspectable; use board retention to age them out." />
-              <ImpactPreview label="Dependent sub-agents" items={subagentItems} note="Remove can retire these dependents so they do not run orphaned." />
+              <ImpactPreview label="Its helpers" items={subagentItems} note="Remove can retire these dependents so they do not run orphaned." />
               <ImpactPreview label="Sub-agent standing orders" items={subagentStanding} note="Cleaned when standing cleanup and sub-agent cleanup are both selected." />
               <ImpactPreview label="Sub-agent schedules" items={subagentSchedules} note="Cleaned when schedule cleanup and sub-agent cleanup are both selected." />
               <ImpactPreview label="Sub-agent private memory" items={subagentMemories} note="Cleaned when private memory and sub-agent cleanup are both selected." />
@@ -307,20 +302,20 @@ export function LifecycleInterventionPanel({
             </div>
           )}
           <div className="grid gap-2 lg:grid-cols-[1fr_auto]">
-            <label className="flex min-w-0 flex-col gap-1 text-xs text-muted">
+            <label className="flex min-w-0 flex-col gap-1 text-xs text-ink-muted">
               Retirement reason
               <textarea
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 rows={2}
                 disabled={disabled || profile.retired}
-                className="rounded-md border border-border bg-card px-2 py-1 text-sm text-foreground outline-none focus-visible:border-accent disabled:opacity-60"
+                className="rounded-md border border-line-subtle bg-surface-raised px-2 py-1 text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-60"
               />
             </label>
             <div className="flex flex-wrap items-end gap-2">
               {profile.retired ? (
                 <Button size="sm" disabled={disabled} onClick={applyRevive}>
-                  <ArchiveRestore className="size-3.5" /> Revive
+                  <ArchiveRestore className="size-3.5" /> Bring back
                 </Button>
               ) : (
                 <Button size="sm" variant="ghost" disabled={disabled} onClick={applyRetire}>
@@ -330,14 +325,14 @@ export function LifecycleInterventionPanel({
             </div>
           </div>
           {profile.system ? (
-            <div className="rounded-lg border border-warn/40 bg-warn/10 p-2 text-xs text-muted">
-              <div className="mb-1 font-medium text-warn">System identity protection</div>
+            <div className="rounded-xl border border-status-warn/40 bg-status-warn/10 p-2 text-xs text-ink-muted">
+              <div className="mb-1 font-medium text-status-warn">System identity protection</div>
               System agents cannot be permanently removed from this page. Retire or pause them to stop execution while keeping their identity, audit log, and diagnostics inspectable.
             </div>
           ) : (
-            <div className="rounded-lg border border-bad/30 bg-bad/5 p-2">
-              <div className="mb-2 text-xs font-medium text-bad">Remove identity and cleanup</div>
-              <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-border bg-card/55 p-2 text-xs text-muted">
+            <div className="rounded-xl border border-status-bad/30 bg-status-bad/5 p-2">
+              <div className="mb-2 text-xs font-medium text-status-bad">Remove identity and cleanup</div>
+              <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-line-subtle bg-surface-raised p-2 text-xs text-ink-muted">
                 <span className="mr-auto">Cleanup preset</span>
                 <Button size="sm" variant="ghost" onClick={() => touchCascade(agentDetailRemovalCascadePreset("clean_all"))}>
                   Clean all
@@ -350,26 +345,18 @@ export function LifecycleInterventionPanel({
                 <CleanupToggle label="Standing orders" count={toggleItems.standing.length} checked={cascade.standing} onChange={(v) => touchCascade((c) => ({ ...c, standing: v }))} />
                 <CleanupToggle label="Schedules" count={toggleItems.schedules.length} checked={cascade.schedules} onChange={(v) => setCascade((c) => ({ ...c, schedules: v }))} />
                 <CleanupToggle label="Private memory" count={toggleItems.memory.length} checked={cascade.memory} onChange={(v) => setCascade((c) => ({ ...c, memory: v }))} />
-                <CleanupToggle label="Authored shared memory" count={toggleItems.authoredMemory.length} checked={cascade.authored_memory} onChange={(v) => setCascade((c) => ({ ...c, authored_memory: v }))} />
+                <CleanupToggle label="Shared memory it wrote" count={toggleItems.authoredMemory.length} checked={cascade.authored_memory} onChange={(v) => setCascade((c) => ({ ...c, authored_memory: v }))} />
                 <CleanupToggle label="Private skills" count={toggleItems.skills.length} checked={cascade.skills} onChange={(v) => setCascade((c) => ({ ...c, skills: v }))} />
-                <CleanupToggle label="Agent config" count={toggleItems.configs.length} checked={cascade.config} onChange={(v) => setCascade((c) => ({ ...c, config: v }))} />
-                <CleanupToggle label="Workspace" count={toggleItems.workspaces.length} checked={cascade.workspace} onChange={(v) => setCascade((c) => ({ ...c, workspace: v }))} />
-                <CleanupToggle label="Dependent sub-agents" count={subagentItems.length} checked={cascade.subagents} onChange={(v) => setCascade((c) => ({ ...c, subagents: v }))} />
+                <CleanupToggle label="Settings" count={toggleItems.configs.length} checked={cascade.config} onChange={(v) => setCascade((c) => ({ ...c, config: v }))} />
+                <CleanupToggle label="Work folder" count={toggleItems.workspaces.length} checked={cascade.workspace} onChange={(v) => setCascade((c) => ({ ...c, workspace: v }))} />
+                <CleanupToggle label="Its helpers" count={subagentItems.length} checked={cascade.subagents} onChange={(v) => setCascade((c) => ({ ...c, subagents: v }))} />
               </div>
-              <div className="mt-2 rounded-md bg-card/70 px-2 py-1.5 text-xs text-muted">
-                <div className="mb-1 grid gap-1 sm:grid-cols-2">
-                  <PlanStat label="will clean" value={cleanupPlan.length} tone="bad" />
-                  <PlanStat label="will keep" value={keepPlan.length} />
-                </div>
-                <div className={cn("mb-1 font-medium", removeBlockedBySubagents ? "text-bad" : keepPlan.length > 0 ? "text-warn" : "text-foreground/80")}>
-                  {removalRisk}
-                </div>
-                Remove plan: delete identity
-                {cleanupPlan.length > 0 ? `; clean ${cleanupPlan.join(", ")}` : "; no dependent cleanup selected"}
-                {keepPlan.length > 0 ? `; keep ${keepPlan.join(", ")}` : ""}
+              <div className="mt-2 rounded-md bg-surface-raised px-2 py-1.5 text-xs text-ink-muted">
+                Deletes the agent{cleanupPlan.length > 0 ? ` and ${cleanupPlan.join(", ")}` : " and nothing else"}.
+                {keepPlan.length > 0 ? ` Keeps ${keepPlan.join(", ")}.` : ""}
                 {removeBlockedBySubagents ? (
-                  <span className="block pt-1 font-medium text-bad">
-                    Dependent sub-agents must be retired with this removal before the identity can be deleted.
+                  <span className="block pt-1 font-medium text-status-bad">
+                    It still has helpers. Tick “Its helpers” to retire them, or it cannot be removed.
                   </span>
                 ) : null}
               </div>
@@ -394,28 +381,28 @@ export function LifecycleInterventionPanel({
 
 function LifecycleDecisionLedger({ entries, slug }: { entries: AgentLifecycleLedgerEntry[]; slug: string }) {
   return (
-    <div className="mt-2 rounded-md border border-border/70 bg-card/45 p-1.5" aria-label={`${slug} lifecycle ledger`}>
-      <div className="mb-1 text-xs font-semibold text-muted/80">Lifecycle ledger</div>
+    <div aria-label={`${slug} lifecycle ledger`}>
+      
       <div className="grid gap-1 sm:grid-cols-2 xl:grid-cols-4">
         {entries.map((entry) => (
           <div
             key={entry.label}
             title={entry.detail}
             className={cn(
-              "min-h-[44px] min-w-0 rounded-md border border-border/50 bg-panel/45 px-2 py-1.5",
-              entry.tone === "good" && "border-good/30 bg-good/5",
-              entry.tone === "bad" && "border-bad/30 bg-bad/5",
-              entry.tone === "warn" && "border-warn/40 bg-warn/10",
+              "min-h-[44px] min-w-0 rounded-md border border-line-subtle bg-surface-sunken px-2 py-1.5",
+              entry.tone === "good" && "border-status-good/30 bg-status-good/5",
+              entry.tone === "bad" && "border-status-bad/30 bg-status-bad/5",
+              entry.tone === "warn" && "border-status-warn/40 bg-status-warn/10",
             )}
           >
-            <div className="truncate text-xs font-semibold text-muted/80">{entry.label}</div>
+            <div className="truncate text-xs font-semibold text-ink-muted">{entry.label}</div>
             <div
               className={cn(
-                "mt-0.5 truncate text-xs font-medium text-foreground/90",
-                entry.tone === "good" && "text-good",
-                entry.tone === "bad" && "text-bad",
-                entry.tone === "warn" && "text-warn",
-                entry.tone === "muted" && "text-muted",
+                "mt-0.5 truncate text-xs font-medium text-ink-primary",
+                entry.tone === "good" && "text-status-good",
+                entry.tone === "bad" && "text-status-bad",
+                entry.tone === "warn" && "text-status-warn",
+                entry.tone === "muted" && "text-ink-muted",
               )}
             >
               {entry.value}
@@ -429,14 +416,14 @@ function LifecycleDecisionLedger({ entries, slug }: { entries: AgentLifecycleLed
 
 function ImpactPreview({ label, items, note }: { label: string; items: string[]; note?: string }) {
   return (
-    <div className="min-w-0 rounded-lg border border-border bg-card/70 p-2 text-xs">
+    <div className="min-w-0 rounded-xl border border-line-subtle bg-surface-raised p-2 text-xs">
       <div className="flex items-center gap-2">
-        <span className="font-medium text-foreground">{label}</span>
-        <span className="ml-auto rounded-md bg-panel px-1.5 py-0.5 font-mono text-xs text-muted">{items.length}</span>
+        <span className="font-medium text-ink-primary">{label}</span>
+        <span className="ml-auto rounded-md bg-surface-sunken px-1.5 py-0.5 font-mono text-xs text-ink-muted">{items.length}</span>
       </div>
-      {note && <div className="mt-1 text-xs text-muted">{note}</div>}
+      {note && <div className="mt-1 text-xs text-ink-muted">{note}</div>}
       {items.length > 0 && (
-        <ul className="mt-1 max-h-20 space-y-0.5 overflow-auto rounded-md bg-panel/60 px-2 py-1 text-xs text-muted">
+        <ul className="mt-1 max-h-20 space-y-0.5 overflow-auto rounded-md bg-surface-sunken px-2 py-1 text-xs text-ink-muted">
           {items.slice(0, 8).map((item) => (
             <li key={item} className="truncate" title={item}>
               {item}
@@ -446,15 +433,6 @@ function ImpactPreview({ label, items, note }: { label: string; items: string[];
         </ul>
       )}
     </div>
-  );
-}
-
-function PlanStat({ label, value, tone }: { label: string; value: number; tone?: "bad" }) {
-  return (
-    <span className={cn("inline-flex items-center justify-between gap-2 rounded border border-border bg-panel px-2 py-1", tone === "bad" && "border-bad/30 bg-bad/10 text-bad")}>
-      <span>{label}</span>
-      <span className="font-mono text-xs tabular-nums">{value}</span>
-    </span>
   );
 }
 
@@ -470,7 +448,7 @@ function CleanupToggle({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="flex items-center gap-2 rounded-md border border-border bg-card/70 px-2 py-1.5 text-xs">
+    <label className="flex items-center gap-2 rounded-md border border-line-subtle bg-surface-raised px-2 py-1.5 text-xs">
       <input
         type="checkbox"
         checked={checked}
@@ -479,7 +457,7 @@ function CleanupToggle({
         className="size-3.5"
       />
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      <span className="rounded bg-panel px-1.5 py-0.5 font-mono text-xs text-muted">{count}</span>
+      <span className="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-xs text-ink-muted">{count}</span>
     </label>
   );
 }

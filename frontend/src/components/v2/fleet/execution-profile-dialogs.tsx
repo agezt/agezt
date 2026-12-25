@@ -1,27 +1,7 @@
-// The two execution-profile dialogs — ONE implementation, both shells.
-//
-// WHY THIS EXISTS
-//
-// The legacy page drew its run policy and its backend configuration inline:
-// seven folds, thirty-seven fields, a native `<select>` per choice and a
-// checkbox standing in for a switch. It carried no ledger debt — there was no
-// hand-rolled `role="dialog"` to pay off — but it carried the same shape of
-// risk the marketplace's dialogs did: a form this long, written once per
-// surface, is a form whose two copies drift the first time either is fixed.
-//
-// So both forms are dialogs, written once on the V2 Radix skin, and BOTH shells
-// open them: the V2 row (`components/v2/fleet/execution-profiles.tsx`) and the
-// legacy page (`features/execution-profiles/components/page.tsx`), which the
-// console still serves while the V2 flag is off.
-//
-// Every sentence, tone, threshold and write decision these dialogs draw with
-// comes from `lib/executionprofiles.ts`; this file is presentation only. The
-// backend form is not even described here — `EXECUTION_BACKEND_SECTIONS` is
-// the one list of thirty-seven fields, and the parser, the payload, the zero
-// value and this form are all derived from it.
+// The two forms behind Execution Profiles: which places a run may use, and how each is set up.
+// A value that comes from the environment is shown but cannot be changed here.
 import * as React from "react";
-import { RefreshCw, Save, Shield, Wrench } from "lucide-react";
-import type { Tone } from "@/lib/tone";
+import { ChevronDown } from "lucide-react";
 import {
   Dialog,
   DialogBody,
@@ -31,8 +11,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/v2/dialog";
-import { Badge, Button, type BadgeTone } from "@/components/ui/v2/button";
+import { Badge, Button } from "@/components/ui/v2/button";
 import { Field } from "@/components/ui/v2/field";
+import { Input } from "@/components/ui/v2/input";
+import { count } from "@/components/v2/fleet/words";
 import { Label, Switch } from "@/components/ui/v2/controls";
 import {
   Accordion,
@@ -49,36 +31,24 @@ import {
 } from "@/components/ui/v2/select";
 import {
   EXECUTION_BACKEND_SECTIONS,
-  backendFieldCount,
   executionProfileBackendBadges,
   executionProfileBackendWrites,
   executionProfilePolicyLocked,
   executionProfilePolicyWrites,
   executionProfileSelectableSentence,
   type ExecutionBackendField,
+  type ExecutionBackendSection,
   type ExecutionProfileBackendValues,
   type ExecutionProfilePolicyValues,
 } from "@/lib/executionprofiles";
 
-/** The V2 badge speaks its own vocabulary; a tone is a meaning, not a class. */
-const BADGE_TONE: Record<Tone, BadgeTone> = {
-  muted: "neutral",
-  accent: "accent",
-  good: "good",
-  warn: "warn",
-  bad: "bad",
-};
-
-/**
- * Radix Select reserves the empty string, and the daemon's default for these
- * three envs IS the empty string. So the blank choice travels under a sentinel
- * and is mapped back at the edge — the alternative is a select that cannot
- * express the state it exists to express.
- */
+/** Radix `Select` has no empty value, and empty is how the daemon spells its default. */
 const BLANK = "__default__";
 
-const INPUT_CLASS =
-  "h-control w-full rounded-control border border-line-control bg-surface-inset px-inline text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-50";
+/** Said on a value that the environment sets. */
+function Fixed({ on }: { on: boolean }) {
+  return on ? <Badge>Set outside</Badge> : null;
+}
 
 /** One text control, wired to the field contract. */
 function TextField({
@@ -100,16 +70,15 @@ function TextField({
       label={
         <span className="flex items-center gap-field-gap">
           {field.label}
-          {pinned && <Badge tone="neutral">external</Badge>}
+          <Fixed on={pinned} />
         </span>
       }
     >
-      <input
+      <Input
         value={value}
         disabled={pinned}
         placeholder={field.placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className={INPUT_CLASS}
       />
     </Field>
   );
@@ -134,7 +103,7 @@ function ToggleField({
       <Switch id={id} checked={value} disabled={pinned} onCheckedChange={onChange} />
       <Label htmlFor={id} className="flex items-center gap-field-gap">
         {field.label}
-        {pinned && <Badge tone="neutral">external</Badge>}
+        <Fixed on={pinned} />
       </Label>
     </div>
   );
@@ -163,7 +132,7 @@ function ChoiceField({
     <div className="grid gap-field-gap">
       <Label htmlFor={id} className="flex items-center gap-field-gap">
         {field.label}
-        {pinned && <Badge tone="neutral">external</Badge>}
+        <Fixed on={pinned} />
       </Label>
       <Select
         value={value === "" ? BLANK : value}
@@ -185,13 +154,6 @@ function ChoiceField({
   );
 }
 
-/**
- * The run policy: which profiles a run MAY use, and which it may not.
- *
- * A side the environment pinned is drawn disabled and says `external` — the
- * daemon is not asking this console's opinion, and a control that looks
- * editable and is not is a control that wastes the operator's time.
- */
 export function ExecutionPolicyDialog({
   open,
   onOpenChange,
@@ -217,35 +179,31 @@ export function ExecutionPolicyDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="md">
         <DialogHeader>
-          <Shield className="mt-0.5 size-4 shrink-0 text-ink-muted" />
           <div className="min-w-0 flex-1">
             <DialogTitle>Run policy</DialogTitle>
             <DialogDescription>{executionProfileSelectableSentence(selectable)}</DialogDescription>
           </div>
-          <Badge tone={locked ? "neutral" : "accent"}>{locked ? "external" : "live"}</Badge>
         </DialogHeader>
 
         <DialogBody className="space-y-block">
-          <p className="rounded-control border border-line-default bg-surface-sunken p-inline text-xs leading-relaxed text-ink-muted">
-            Both lists are comma-separated profile ids. An empty list allows (or denies) nothing on its
-            own — the daemon&apos;s own routing decides what a run may use.
+          <p className="text-sm text-ink-muted">
+            Write profile IDs with commas between. An empty list changes nothing: the system decides where a run goes.
           </p>
-          <div className="grid gap-field-gap sm:grid-cols-2">
+          <div className="grid gap-block sm:grid-cols-2">
             <Field
               id="exec-policy-allow"
               label={
                 <span className="flex items-center gap-field-gap">
                   Allow
-                  {policy.allowPinned && <Badge tone="neutral">external</Badge>}
+                  <Fixed on={policy.allowPinned} />
                 </span>
               }
             >
-              <input
+              <Input
                 value={draft.allow}
                 disabled={policy.allowPinned}
                 placeholder="local, warden, docker, ssh, k8s, modal, daytona"
                 onChange={(e) => onDraft({ ...draft, allow: e.target.value })}
-                className={INPUT_CLASS}
               />
             </Field>
             <Field
@@ -253,16 +211,15 @@ export function ExecutionPolicyDialog({
               label={
                 <span className="flex items-center gap-field-gap">
                   Deny
-                  {policy.denyPinned && <Badge tone="neutral">external</Badge>}
+                  <Fixed on={policy.denyPinned} />
                 </span>
               }
             >
-              <input
+              <Input
                 value={draft.deny}
                 disabled={policy.denyPinned}
                 placeholder="local, warden, docker, ssh, k8s, modal, daytona"
                 onChange={(e) => onDraft({ ...draft, deny: e.target.value })}
-                className={INPUT_CLASS}
               />
             </Field>
           </div>
@@ -272,19 +229,17 @@ export function ExecutionPolicyDialog({
           <span className="mr-auto text-xs text-ink-muted">
             {writes.length === 0
               ? locked
-                ? "Both sides are pinned by the environment."
+                ? "Both are set outside this console."
                 : "Nothing to save."
-              : `${writes.length} value${writes.length === 1 ? "" : "s"} to save`}
+              : `${count(writes.length, "change")} to save`}
           </span>
           <Button
             variant="primary"
-            size="sm"
             disabled={writes.length === 0 || saving}
             onClick={onSave}
             aria-label="Save run policy"
             title="Save execution profile policy"
           >
-            {saving ? <RefreshCw className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
             Save
           </Button>
         </DialogFooter>
@@ -293,14 +248,14 @@ export function ExecutionPolicyDialog({
   );
 }
 
-/**
- * The backend configuration: thirty-seven values across seven folds.
- *
- * The folds follow the daemon's own enabled flags until the operator toggles
- * one — an enabled backend opens when its values arrive, and a disabled one
- * stays a single line — and a value the environment pinned is drawn disabled
- * rather than hidden, so the operator can see what the daemon holds.
- */
+/** On, or on without the one value it cannot work without. Off says nothing. */
+function SectionState({ section, draft }: { section: ExecutionBackendSection; draft: ExecutionProfileBackendValues }) {
+  if (!section.opensWith || !(draft as unknown as Record<string, unknown>)[section.opensWith]) return null;
+  const usable = executionProfileBackendBadges(draft).find((b) => b.id === section.id)?.tone !== "muted";
+  return usable ? <Badge tone="good">On</Badge> : <Badge tone="warn">Not finished</Badge>;
+}
+
+/** Every value of every backend. The parts that are on start open. */
 export function ExecutionBackendDialog({
   open,
   onOpenChange,
@@ -327,8 +282,6 @@ export function ExecutionBackendDialog({
   const openIds = touched ?? followed;
 
   const writes = executionProfileBackendWrites(backend, draft);
-  const badges = executionProfileBackendBadges(draft);
-  const fieldCount = backendFieldCount();
 
   function setField(f: ExecutionBackendField, next: unknown) {
     onDraft({ ...draft, [f.field]: next } as ExecutionProfileBackendValues);
@@ -338,30 +291,28 @@ export function ExecutionBackendDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg">
         <DialogHeader>
-          <Wrench className="mt-0.5 size-4 shrink-0 text-ink-muted" />
           <div className="min-w-0 flex-1">
-            <DialogTitle>Backend configuration</DialogTitle>
+            <DialogTitle>Set up execution profiles</DialogTitle>
             <DialogDescription>
-              {fieldCount} configuration values — saved ones apply on the next run.
+              What you save is used from the next run on.
             </DialogDescription>
           </div>
         </DialogHeader>
 
         <DialogBody className="space-y-block">
-          <div className="flex flex-wrap items-center gap-row-gap">
-            {badges.map((b) => (
-              <Badge key={b.id} tone={BADGE_TONE[b.tone]} title={b.title}>
-                {b.label}
-              </Badge>
-            ))}
-          </div>
-
           <Accordion type="multiple" value={openIds} onValueChange={setTouched}>
             {EXECUTION_BACKEND_SECTIONS.map((section) => (
               <AccordionItem key={section.id} value={section.id}>
-                <AccordionTrigger>{section.title}</AccordionTrigger>
+                <AccordionTrigger>
+                  <span className="flex items-center gap-row-gap">
+                    {section.title}
+                    <SectionState section={section} draft={draft} />
+                  </span>
+                  <ChevronDown className="size-4 shrink-0 text-ink-muted" aria-hidden />
+                </AccordionTrigger>
                 <AccordionContent>
-                  <div className="grid gap-field-gap sm:grid-cols-2">
+                  {section.id === "docker" && <p className="pb-field-gap">Changes here are used after agezt restarts.</p>}
+                  <div className="grid gap-block sm:grid-cols-2">
                     {section.fields.map((f) => {
                       const id = `exec-${section.id}-${f.field}`;
                       const pinned = !!backend.pinned[f.env];
@@ -412,17 +363,15 @@ export function ExecutionBackendDialog({
           <span className="mr-auto text-xs text-ink-muted">
             {writes.length === 0
               ? "Nothing to save."
-              : `${writes.length} value${writes.length === 1 ? "" : "s"} to save`}
+              : `${count(writes.length, "change")} to save`}
           </span>
           <Button
             variant="primary"
-            size="sm"
             disabled={writes.length === 0 || saving}
             onClick={onSave}
             aria-label="Save backend config"
             title="Save execution profile backend config"
           >
-            {saving ? <RefreshCw className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
             Save
           </Button>
         </DialogFooter>

@@ -1,25 +1,8 @@
-// Communication channels — the Connect › Channels view's rules and view types
-// (V2-3g-3).
+// Channels: the rules and the words of the page where a person connects Telegram, email
+// and the others. Pure: no fetch and no DOM.
 //
-// WHY THIS FILE EXISTS
-//
-// The Channels page carried its rules inline: the account normaliser, the
-// status and roundtrip badges, the grid ordering, the census sentence, the
-// connect form's slug rule, field-write builder, save / test / OAuth / gateway
-// wording, the QR and gateway response readers and the delivery-log row
-// normaliser. The V2 layer may not import a feature (R2), so those rules move
-// UP here and BOTH shells read the same copy: the V2 surface
-// (`components/v2/connect/channels.tsx`), the shared connect dialog (which the
-// V2 surface AND the legacy page open) and the legacy page
-// (`features/channels/components/page.tsx`).
-//
-// The view types move up with the rules. They narrow the daemon's
-// `/api/channels` row to the fields the console reads — they are NOT a second
-// contract (the viewtypes and payloadtypes ratchets pin them to the generated
-// catalog).
-//
-// This module is pure (no fetch, no DOM): every sentence and decision below is
-// unit-testable.
+// The view types narrow the daemon's `/api/channels` row to the fields the console reads;
+// the viewtypes and payloadtypes ratchets pin them to the generated catalog.
 import type {
   ChannelAccountRemoveRequest,
   ChannelAccountSetRequest,
@@ -55,7 +38,7 @@ export type MediaCaps = {
   voice_out?: ChannelListResponseChannelsItemMedia["voice_out"];
 };
 
-export interface ChannelProbe {
+interface ChannelProbe {
   accounts?: ChannelListResponseChannelsItemProbe["accounts"];
   configured_accounts?: ChannelListResponseChannelsItemProbe["configured_accounts"];
   live_accounts?: ChannelListResponseChannelsItemProbe["live_accounts"];
@@ -93,52 +76,50 @@ export interface ChannelRow {
   accounts?: ChannelAccount[] | null;
 }
 
-// ── the copy both shells share ──────────────────────────────────────────────
+// ── the copy ──────────────────────────────────────────────
 
-// POPULAR_CHANNELS are the ones operators wire first — they lead the grid (and
-// the start-here chips) so the likely answer isn't buried in an alphabetical
-// wall of ~34 identical "needs setup" cards.
+// The ones most people want lead the list, so the likely answer is not somewhere in an
+// alphabet of 34.
 export const POPULAR_CHANNELS = ["telegram", "email", "slack", "discord", "whatsapp"];
 
-export const CHANNELS_START_HERE = "Nothing connected yet — start with one of these:";
-export const CHANNELS_EMPTY_TITLE = "No channels";
-export const CHANNELS_EMPTY_HINT = "The daemon reported no communication channels.";
+export const CHANNELS_START_HERE = "Connect your first channel";
+export const CHANNELS_EMPTY_TITLE = "No channels to connect";
+export const CHANNELS_EMPTY_HINT = "This build of AGEZT carries no channels.";
 
 export const CHANNEL_ACCOUNT_SLUG_ERROR =
-  "Account name must be a slug: lowercase letters/digits/-/_ (max 32)";
-export const CHANNEL_ACCOUNT_NAME_PLACEHOLDER = "e.g. work, personal — blank = default account";
-export const CHANNEL_SAVE_HINT = "Secrets are stored in the vault. Restart to apply.";
-export const CHANNEL_NO_FIELDS = "No configurable fields.";
-export const CHANNEL_STEPS_TITLE = "What you'll need";
-export const CHANNEL_TEST_LABEL = "Test:";
+  "An account name has lower-case letters, digits, - and _, and at most 32 of them";
+export const CHANNEL_ACCOUNT_NAME_PLACEHOLDER = "For example work";
+export const CHANNEL_SAVE_HINT = "Keys and tokens are kept in the vault. The change works after a restart of AGEZT.";
+export const CHANNEL_NO_FIELDS = "There is nothing to fill in for this channel.";
+export const CHANNEL_STEPS_TITLE = "How to get what you need";
 export const CHANNEL_TEST_TEXT = "✅ AGEZT test message";
 export const CHANNEL_TEST_NOT_LIVE_TOAST =
-  "Configure and restart first — the account must be live to test";
-export const CHANNEL_ACCOUNT_REMOVED_TOAST = "Account removed — restart to apply";
+  "This account does not work yet. Finish its setup and restart AGEZT first.";
+export const CHANNEL_ACCOUNT_REMOVED_TOAST = "Account removed. It stops after a restart of AGEZT.";
 export const CHANNEL_REMOVE_ACCOUNT_TITLE = "Remove account";
-export const CHANNEL_REMOVE_MESSAGE = "This deletes the account's stored credentials. Restart to apply.";
+export const CHANNEL_REMOVE_MESSAGE = "Its saved keys are deleted. It stops after a restart of AGEZT.";
 
-export const CHANNEL_QR_ALT = "login QR";
-export const CHANNEL_QR_CAPTION = "Scan with WhatsApp → Linked devices, then re-check.";
-export const CHANNEL_QR_NO_IMAGE = "no QR available";
-export const CHANNEL_GATEWAY_PROBE_FAILED = "probe failed";
+export const CHANNEL_QR_ALT = "QR code to log in";
+export const CHANNEL_QR_CAPTION = "In WhatsApp, open Linked devices and scan this. Then check the connection again.";
+export const CHANNEL_QR_NO_IMAGE = "There is no QR code";
+export const CHANNEL_GATEWAY_PROBE_FAILED = "The gateway did not answer";
 
-export const CHANNEL_OAUTH_CLIENT_MISSING = "Enter the OAuth client id and client secret first";
-export const CHANNEL_OAUTH_INSTANCE_MISSING = "Enter your instance URL first";
-export const CHANNEL_OAUTH_OPENING = "Opening provider…";
-export const CHANNEL_OAUTH_WAITING = "Waiting for you to authorize in the new tab…";
-export const CHANNEL_OAUTH_CONNECTED = "Connected ✓";
-export const CHANNEL_OAUTH_START_FAILED = "could not start OAuth";
-export const CHANNEL_OAUTH_AUTHORIZE_FAILED = "authorization failed";
-export const CHANNEL_OAUTH_TIMED_OUT = "timed out waiting for authorization";
+export const CHANNEL_OAUTH_CLIENT_MISSING = "Enter the client ID and the client secret first";
+export const CHANNEL_OAUTH_INSTANCE_MISSING = "Enter the address of your server first";
+export const CHANNEL_OAUTH_OPENING = "Opening the sign-in…";
+export const CHANNEL_OAUTH_WAITING = "Waiting for you in the new tab…";
+export const CHANNEL_OAUTH_CONNECTED = "Connected";
+export const CHANNEL_OAUTH_START_FAILED = "The sign-in could not start";
+export const CHANNEL_OAUTH_AUTHORIZE_FAILED = "The sign-in failed";
+export const CHANNEL_OAUTH_TIMED_OUT = "Nobody signed in, so it stopped waiting";
 
-export const CHANNELS_DELIVERY_TITLE = "Delivery log";
+export const CHANNELS_DELIVERY_TITLE = "Recent deliveries";
 export const CHANNELS_DELIVERY_PAGE = 50;
-export const CHANNELS_DELIVERY_LOADING = "loading…";
-export const CHANNELS_DELIVERY_EMPTY = "no entries yet";
+export const CHANNELS_DELIVERY_LOADING = "Loading…";
+export const CHANNELS_DELIVERY_EMPTY = "Nothing was delivered yet.";
 export const CHANNELS_DELIVERY_FILTERED_EMPTY =
-  "nothing in the loaded pages — load more to search further back";
-export const CHANNELS_DELIVERY_END = "— end of delivery log —";
+  "Nothing among the newest ones. Load more to look further back.";
+export const CHANNELS_DELIVERY_END = "That is all of them.";
 
 // ── accounts and their status ───────────────────────────────────────────────
 
@@ -155,52 +136,33 @@ export function channelAccounts(r: ChannelRow): ChannelAccount[] {
   return [{ label: "", configured: r.configured, live: r.live, fields: r.fields ?? [] }];
 }
 
+/** A channel's name, with the account when there is a name for it: "Telegram (work)". */
+export function channelNamed(display: string, label: string): string {
+  return label ? `${display} (${label})` : display;
+}
+
 export interface ChannelStatusView {
   label: string;
   tone: "good" | "warn";
+  /** It works: there is nothing to say, and the console draws no badge. */
   live: boolean;
 }
 
-// channelStatus is the one status badge every shell draws for a row or an
-// account: live wins, then configured-but-not-live (restart), then needs setup.
-// Before all of them comes a channel that cannot reach its service, or gave up: its
-// process runs, but nothing arrives.
+// channelStatus is the one word on a channel or an account. What is wrong wins over what
+// runs: a channel that cannot reach its service has a running process and gets nothing.
 export function channelStatus(
   live?: boolean,
   configured?: boolean,
   roundtrip?: string,
 ): ChannelStatusView {
-  if (roundtrip === "not_connected") return { label: "not connected", tone: "warn", live: false };
-  if (roundtrip === "not_delivered") return { label: "last message lost", tone: "warn", live: false };
-  if (roundtrip === "stopped") return { label: "stopped", tone: "warn", live: false };
-  if (live) return { label: "live", tone: "good", live: true };
-  if (configured) return { label: "configured · restart", tone: "warn", live: false };
-  return { label: "needs setup", tone: "warn", live: false };
-}
-
-export interface ChannelRoundtripView {
-  label: string;
-  title: string;
-  tone: "good" | "warn";
-}
-
-// channelRoundtrip is the probe verdict beside the status badge. "setup first"
-// next to "needs setup" is the same sentence twice, so only an
-// already-configured channel that still cannot round-trip has news here.
-export function channelRoundtrip(
-  probe: ChannelProbe | undefined,
-  configured?: boolean,
-): ChannelRoundtripView | null {
-  const status = probe?.roundtrip_status;
-  if (!status) return null;
-  if (status === "ready") return { label: "roundtrip ready", title: "ready", tone: "good" };
-  // The status badge says these already, and channelProblems why.
-  if (["not_connected", "not_delivered", "stopped"].includes(status)) return null;
-  if (status === "restart_required") {
-    return { label: "restart first", title: "restart required", tone: "warn" };
-  }
-  if (!configured) return null;
-  return { label: "setup first", title: "setup required", tone: "warn" };
+  const off = (label: string): ChannelStatusView => ({ label, tone: "warn", live: false });
+  if (roundtrip === "not_connected") return off("Not connected");
+  if (roundtrip === "not_delivered") return off("Last message lost");
+  if (roundtrip === "stopped") return off("Stopped");
+  if (configured && roundtrip === "restart_required") return off("Restart needed");
+  if (configured && roundtrip === "needs_setup") return off("Setup not finished");
+  if (live) return { label: "Working", tone: "good", live: true };
+  return off(configured ? "Restart needed" : "Not set up");
 }
 
 // channelProblems says why accounts receive nothing, naming them where there are more.
@@ -222,37 +184,22 @@ export function channelGridOrder(rows: ChannelRow[]): ChannelRow[] {
   );
 }
 
-export interface ChannelCounts {
-  total: number;
-  live: number;
-  configured: number;
-  roundtripReady: number;
-  media: number;
+/** What a channel can do, as one plain line under its name. */
+export function channelAbility(row: Pick<ChannelRow, "duplex" | "media">): string {
+  const m = row.media ?? {};
+  const extra = [
+    (m.image_in || m.image_out) && "pictures",
+    (m.voice_in || m.voice_out) && "voice",
+  ].filter(Boolean);
+  const base = row.duplex ? "Chat both ways" : "Only sends to you";
+  return extra.length ? `${base}, with ${extra.join(" and ")}` : base;
 }
 
-// channelCarriesMedia says whether a channel carries any non-text modality.
-export function channelCarriesMedia(media?: MediaCaps): boolean {
-  return !!(media && (media.image_in || media.image_out || media.voice_in || media.voice_out));
-}
-
-export function channelCounts(rows: ChannelRow[]): ChannelCounts {
-  let live = 0;
-  let configured = 0;
-  let roundtripReady = 0;
-  let media = 0;
-  for (const r of rows) {
-    if (channelStatus(r.live, r.configured, r.probe?.roundtrip_status).live) live++;
-    if (r.configured) configured++;
-    if (r.probe?.roundtrip_status === "ready") roundtripReady++;
-    if (channelCarriesMedia(r.media)) media++;
-  }
-  return { total: rows.length, live, configured, roundtripReady, media };
-}
-
-// channelCensus is the page subtitle: one line that carries all five counts.
-export function channelCensus(rows: ChannelRow[]): string {
-  const c = channelCounts(rows);
-  return `${c.total} channels · ${c.live} live · ${c.configured} configured · ${c.roundtripReady} round-trip ready · ${c.media} carry media`;
+/** The channels a search finds, by name or by what the daemon says about them. */
+export function channelFilter(rows: ChannelRow[], query: string): ChannelRow[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return rows;
+  return rows.filter((r) => `${r.kind} ${r.display} ${r.description ?? ""}`.toLowerCase().includes(q));
 }
 
 type ChannelMediaKind = "image" | "voice";
@@ -263,14 +210,14 @@ export interface ChannelMediaView {
 }
 
 // channelMediaViews lists the non-text modalities a channel carries, each with
-// the hover sentence naming its direction.
+// the sentence naming its direction.
 export function channelMediaViews(media?: MediaCaps): ChannelMediaView[] {
   if (!media) return [];
   const out: ChannelMediaView[] = [];
   const add = (kind: ChannelMediaKind, inbound?: boolean, outbound?: boolean) => {
     if (!inbound && !outbound) return;
-    const word = kind === "image" ? "Image" : "Voice";
-    const title = `${word} ${inbound ? "receive" : ""}${inbound && outbound ? " + " : ""}${outbound ? "send" : ""}`;
+    const word = kind === "image" ? "pictures" : "voice";
+    const title = `${inbound ? "Receives" : "Sends"}${inbound && outbound ? " and sends" : ""} ${word}`;
     out.push({
       kind,
       title,
@@ -282,15 +229,10 @@ export function channelMediaViews(media?: MediaCaps): ChannelMediaView[] {
   return out;
 }
 
-// channelDirectionLabel words the duplex flag.
-export function channelDirectionLabel(duplex?: boolean): string {
-  return duplex ? "two-way" : "outbound only";
-}
-
 // channelAccountCountLabel counts a channel's accounts (and how many are live).
 export function channelAccountCountLabel(accounts: ChannelAccount[]): string {
-  const live = accounts.filter((a) => a.live && !a.probe?.problem).length;
-  return `${accounts.length} accounts${live ? ` · ${live} live` : ""}`;
+  const live = accounts.filter((a) => channelStatus(a.live, a.configured, a.probe?.roundtrip_status).live && !a.probe?.problem).length;
+  return `${accounts.length} account${accounts.length === 1 ? "" : "s"}, ${live === accounts.length ? "all" : live || "none"} working`;
 }
 
 // channelNewAccount is the empty account the Add account action opens with:
@@ -355,20 +297,20 @@ export interface ChannelToast {
 export function channelSaveToast(display: string, label: string, wrote: number): ChannelToast {
   if (wrote > 0) {
     return {
-      message: `Saved ${display}${label ? ` · ${label}` : ""} — restart to apply`,
+      message: `${channelNamed(display, label)} is saved. It works after a restart of AGEZT.`,
       kind: "success",
     };
   }
   return { message: "No changes to save", kind: "info" };
 }
 
-// channelAccountTitle names the connect dialog: "Add Telegram" or
-// "Edit Telegram · work".
+// channelAccountTitle names the connect dialog: "Connect Telegram" or
+// "Edit Telegram (work)".
 export function channelAccountTitle(display: string, isNew: boolean, label: string): string {
-  return `${isNew ? "Add" : "Edit"} ${display}${label ? ` · ${label}` : ""}`;
+  return `${isNew ? "Connect" : "Edit"} ${channelNamed(display, label)}`;
 }
 
-// channelShowSteps says whether the "What you'll need" list starts open: only
+// channelShowSteps says whether the "How to get what you need" list starts open: only
 // while adding a new account to a channel that has setup steps.
 export function channelShowSteps(row: ChannelRow, isNew: boolean): boolean {
   return isNew && !!row.setup_steps?.length;
@@ -389,7 +331,7 @@ export interface ChannelRemoveConfirm {
 
 export function channelRemoveConfirm(display: string, label: string): ChannelRemoveConfirm {
   return {
-    title: `Remove ${display}${label ? ` · ${label}` : ""}?`,
+    title: `Remove ${channelNamed(display, label)}?`,
     message: CHANNEL_REMOVE_MESSAGE,
     confirmLabel: "Remove",
     danger: true,
@@ -412,7 +354,7 @@ export function channelTestPayload(
 }
 
 export function channelTestSentToast(display: string, label: string): string {
-  return `Test sent via ${display}${label ? ` · ${label}` : ""}`;
+  return `Test sent with ${channelNamed(display, label)}`;
 }
 
 export function channelTestFailedToast(display: string, message: string): string {
@@ -422,7 +364,7 @@ export function channelTestFailedToast(display: string, message: string): string
 export function channelTestButtonTitle(live?: boolean): string {
   return live
     ? "Send a test message now"
-    : "Live accounts only — configure + restart first";
+    : "This account does not work yet";
 }
 
 // ── OAuth connect ───────────────────────────────────────────────────────────
@@ -500,7 +442,7 @@ export function channelOAuthStatusPayload(state: string): ChannelOauthStatusRequ
 
 export function channelOAuthConnectedToast(display: string, label: string): ChannelToast {
   return {
-    message: `Connected ${display}${label ? ` · ${label}` : ""} — restart to apply`,
+    message: `${channelNamed(display, label)} is connected. It works after a restart of AGEZT.`,
     kind: "success",
   };
 }
@@ -554,8 +496,8 @@ export function channelGatewayVerdict(gw: {
 }): ChannelGatewayVerdict | null {
   if (gw.error) return { kind: "error", text: gw.error };
   if (gw.connected === undefined && !gw.status) return null;
-  if (gw.connected) return { kind: "ok", text: "✓ logged in & ready" };
-  return { kind: "warn", text: `not logged in (${gw.status || "scan the QR"})` };
+  if (gw.connected) return { kind: "ok", text: "Logged in and ready" };
+  return { kind: "warn", text: `Not logged in (${gw.status || "scan the QR code"})` };
 }
 
 export interface ChannelQrImage {
@@ -617,5 +559,5 @@ export function channelDeliveryLoadMoreLabel(page: number = CHANNELS_DELIVERY_PA
 }
 
 export function channelDeliveryMoreError(message: string): string {
-  return `couldn't load more: ${message}`;
+  return `Could not load more: ${message}`;
 }

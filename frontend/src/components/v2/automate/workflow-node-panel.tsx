@@ -1,34 +1,5 @@
-// V2 workflow node panel — the configuration form for one node.
-//
-// WHY THIS EXISTS
-//
-// The node panel was a column of hand-written `<label>` + `<input>` pairs with
-// a hand-rolled `role="group"` + `aria-pressed` button row for the fields
-// that have a fixed set of choices. The label was not wired to the control
-// (there was no `id`, no `htmlFor`), a choice field was a row of pressed
-// buttons rather than a real listbox or radiogroup, and the last-run card
-// opened a hand-rolled disclosure.
-//
-// So the panel moves to the V2 primitives:
-//
-//   - every field is a `Field` — the label is a Radix Label wired to the
-//     control's id, and the description and the error ride `aria-describedby`;
-//   - a field with a fixed set of choices is a Radix Select (a real listbox,
-//     with typeahead and the roving focus) or a Radix Switch (a boolean);
-//   - the last-run card opens a Radix Accordion;
-//   - the numbers are still parsed and refused the same way.
-//
-// WHAT DID NOT CHANGE
-//
-// The daemon's contract. Every key, every label, every placeholder and every
-// refusal ("not a number", "invalid JSON") is the one the legacy panel had —
-// the specs come from `lib/workflowcanvas.ts`, which is the same table the
-// legacy panel read.
-//
-// ONE IMPLEMENTATION, TWO SURFACES
-//
-// The legacy console's canvas renders THIS panel, and the V2 canvas will too,
-// so there is one implementation of the node form, not two that could drift.
+// The form for one step of a workflow: its name, its settings, and what it did the last
+// time. Which fields a step has comes from `lib/workflowcanvas.ts`.
 import * as React from "react";
 import { Play, Trash2 } from "lucide-react";
 import { cn } from "@/app/utils";
@@ -77,7 +48,7 @@ export interface WorkflowPanelNode {
 }
 
 const INPUT_CLASS =
-  "w-full rounded-control border border-line-control bg-surface-sunken px-row-gap py-field-gap text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring";
+  "w-full rounded-control border border-line-control bg-surface-raised px-row-gap py-field-gap text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring";
 
 const MONO_INPUT_CLASS = `${INPUT_CLASS} font-mono text-xs`;
 
@@ -134,6 +105,9 @@ export function WorkflowNodePanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node.id]);
 
+  /** Whether the field belongs to the chosen way to start. */
+  const asked = (f: WorkflowFieldSpec) => !f.startsBy || f.startsBy === vals.kind;
+
   function apply() {
     const config: Record<string, unknown> = {};
     for (const f of specs) {
@@ -142,6 +116,8 @@ export function WorkflowNodePanel({
       if (f.kind === "number") {
         const n = Number(raw);
         if (!Number.isFinite(n)) {
+          // Nobody can correct a field that is not shown.
+          if (!asked(f)) continue;
           onError(`${f.label}: not a number`);
           return;
         }
@@ -177,25 +153,24 @@ export function WorkflowNodePanel({
   const Icon = meta.icon;
 
   return (
-    <div className="flex w-80 shrink-0 flex-col gap-field-gap overflow-y-auto border-l border-line-default bg-surface-raised p-block">
+    <div className="flex max-h-[50vh] w-full shrink-0 flex-col gap-inline overflow-y-auto border-t border-line-default bg-surface-raised p-block md:max-h-none md:w-80 md:border-l md:border-t-0">
       <div className="flex items-center justify-between gap-row-gap">
-        <span className="flex items-center gap-field-gap text-xs font-semibold text-ink-primary">
-          <Icon className="size-3.5" style={{ color: WORKFLOW_TONE_COLOR[meta.tone] }} />
+        <span className="flex items-center gap-field-gap text-base font-semibold text-ink-primary">
+          <Icon className="size-4" style={{ color: WORKFLOW_TONE_COLOR[meta.tone] }} />
           {meta.label}
         </span>
         <span className="font-mono text-xs text-ink-muted">{node.id}</span>
       </div>
 
-      <Field id={`wf-node-label-${node.id}`} label="Label">
+      <Field id={`wf-node-label-${node.id}`} label="Name">
         <input
           value={label}
           onChange={(e) => setLabel(e.target.value)}
-          aria-label="Node label"
           className={INPUT_CLASS}
         />
       </Field>
 
-      {specs.map((f) => (
+      {specs.filter(asked).map((f) => (
         <NodeField
           key={f.key}
           nodeId={node.id}
@@ -207,7 +182,7 @@ export function WorkflowNodePanel({
 
       {relSpecs.length > 0 && (
         <>
-          <div className="text-xs font-semibold text-ink-muted">Reliability</div>
+          <h3 className="pt-field-gap text-sm font-semibold text-ink-primary">When it fails</h3>
           {relSpecs.map((f) => (
             <NodeField
               key={f.key}
@@ -223,11 +198,11 @@ export function WorkflowNodePanel({
       <div className="flex items-center justify-between gap-row-gap">
         {node.data.wfType !== "trigger" ? (
           <Button size="sm" variant="ghost" aria-label="Delete node" onClick={onDelete}>
-            <Trash2 />
+            <Trash2 className="size-4" />
             Delete
           </Button>
         ) : (
-          <span className="text-xs text-ink-muted">the trigger is permanent</span>
+          <span className="text-xs text-ink-muted">Every workflow has this step.</span>
         )}
         <Button size="sm" variant="primary" onClick={apply} aria-label="Apply node config">
           Apply
@@ -236,10 +211,11 @@ export function WorkflowNodePanel({
 
       {onTest && node.data.wfType !== "trigger" && (
         <>
-          <div className="text-xs font-semibold text-ink-muted">Test this node</div>
+          <h3 className="border-t border-line-subtle pt-inline text-sm font-semibold text-ink-primary">Try this step alone</h3>
           <Field
             id={`wf-node-test-${node.id}`}
-            label="Upstream data (JSON, optional) — node ids → their outputs"
+            label="What the steps before it gave (JSON, optional)"
+            description="The ID of each step, with what it gave back."
           >
             <textarea
               value={testData}
@@ -252,7 +228,6 @@ export function WorkflowNodePanel({
           </Field>
           <Button
             size="sm"
-            variant="ghost"
             disabled={testing}
             aria-label="Test node"
             onClick={async () => {
@@ -262,7 +237,7 @@ export function WorkflowNodePanel({
                 try {
                   data = JSON.parse(raw);
                 } catch {
-                  onError("test data: invalid JSON");
+                  onError("The data for the test is not valid JSON");
                   return;
                 }
               }
@@ -274,37 +249,37 @@ export function WorkflowNodePanel({
               }
             }}
           >
-            <Play className={cn(testing && "animate-pulse")} />
-            {testing ? "Testing…" : "Test node"}
+            <Play className={cn("size-4", testing && "animate-pulse")} />
+            {testing ? "Trying…" : "Try it"}
           </Button>
         </>
       )}
 
       {runInfo && (
         <div
-          className="mt-field-gap space-y-field-gap rounded-control border border-line-default bg-surface-sunken p-block"
+          className="space-y-field-gap rounded-xl bg-surface-sunken p-inline"
           aria-label="Last run data"
         >
           <div className="flex items-center gap-field-gap">
-            <span className="text-xs font-semibold text-ink-muted">Last run</span>
+            <span className="text-sm font-semibold text-ink-primary">Last run</span>
             <Badge tone={runInfo.ok !== false || runInfo.handled ? "good" : "bad"}>
-              {runInfo.ok !== false ? "ok" : runInfo.handled ? "rescued" : "failed"}
+              {runInfo.ok !== false ? "Worked" : runInfo.handled ? "Failed, and handled" : "Failed"}
             </Badge>
-            {runInfo.port && <span className="font-mono text-xs text-ink-muted">port {runInfo.port}</span>}
+            {runInfo.port && <span className="text-xs text-ink-muted">Went on to “{runInfo.port}”</span>}
             {(runInfo.attempts ?? 1) > 1 && (
-              <span className="text-xs text-status-warn">{runInfo.attempts} attempts</span>
+              <span className="text-xs text-status-warn">{runInfo.attempts} tries</span>
             )}
           </div>
           {(runInfo.input || runInfo.output) && (
             <Accordion type="single" collapsible>
               <AccordionItem value="run-io">
                 <AccordionTrigger>
-                  <span className="text-xs text-ink-muted">run input / output</span>
+                  What went in and out
                 </AccordionTrigger>
                 <AccordionContent>
                   {runInfo.input && (
                     <div>
-                      <div className="text-xs text-ink-muted">input</div>
+                      <div className="text-xs text-ink-muted">In</div>
                       <pre className="max-h-24 overflow-auto rounded-control bg-surface-raised p-field-gap text-xs whitespace-pre-wrap text-ink-primary">
                         {runInfo.input}
                       </pre>
@@ -313,7 +288,7 @@ export function WorkflowNodePanel({
                   {runInfo.output && (
                     <div>
                       <div className="text-xs text-ink-muted">
-                        output{runInfo.output_truncated ? " (truncated)" : ""}
+                        Out{runInfo.output_truncated ? ", only the beginning" : ""}
                       </div>
                       <pre className="max-h-32 overflow-auto rounded-control bg-surface-raised p-field-gap text-xs whitespace-pre-wrap text-ink-primary">
                         {runInfo.output}
@@ -331,14 +306,8 @@ export function WorkflowNodePanel({
   );
 }
 
-/**
- * One field of the node's configuration.
- *
- * The SPEC decides the control: a choice is a listbox, a boolean is a switch,
- * a long value is a textarea, and everything else is an input. The spec does
- * not decide the VALUE — the daemon's contract does, and the panel refuses
- * exactly what the legacy panel refused.
- */
+/** One setting. What kind of control it gets comes from its description; an unset choice
+ *  shows the daemon's own default and is not saved. */
 function NodeField({
   nodeId,
   spec,
@@ -354,7 +323,7 @@ function NodeField({
 
   if (spec.kind === "bool") {
     return (
-      <Field id={id} label={spec.label}>
+      <Field id={id} label={spec.label} description={spec.hint}>
         <Switch checked={value === "true"} onCheckedChange={(checked) => onChange(checked ? "true" : "false")} />
       </Field>
     );
@@ -366,7 +335,7 @@ function NodeField({
     // another one.
     const selected = value || spec.options[0];
     return (
-      <Field id={id} label={spec.label}>
+      <Field id={id} label={spec.label} description={spec.hint}>
         <Select value={selected} onValueChange={onChange}>
           {/* The id is on the TRIGGER, not on the Select root: Radix's root
               renders no element of its own, so an id given to it would go
@@ -377,7 +346,7 @@ function NodeField({
           <SelectContent>
             {spec.options.map((option) => (
               <SelectItem key={option} value={option}>
-                {option}
+                {spec.words?.[option] ?? option}
               </SelectItem>
             ))}
           </SelectContent>
@@ -388,7 +357,7 @@ function NodeField({
 
   if (spec.kind === "textarea" || spec.kind === "json") {
     return (
-      <Field id={id} label={spec.label}>
+      <Field id={id} label={spec.label} description={spec.hint}>
         <textarea
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -401,7 +370,7 @@ function NodeField({
   }
 
   return (
-    <Field id={id} label={spec.label}>
+    <Field id={id} label={spec.label} description={spec.hint}>
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}

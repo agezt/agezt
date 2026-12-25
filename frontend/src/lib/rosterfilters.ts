@@ -21,14 +21,14 @@ export const ROSTER_ROW_WINDOW = 60;
  */
 const ROSTER_FILTER_LABELS: [RosterFilter, string][] = [
   ["all", "All"],
-  ["attention", "Attention"],
-  ["direct", "Direct"],
-  ["subagents", "Sub-agents"],
-  ["system", "System"],
-  ["repair", "Repair"],
-  ["mailbox", "Inbox"],
+  ["attention", "Needs a look"],
+  ["direct", "Yours"],
+  ["subagents", "Helpers"],
+  ["system", "Built-in"],
+  ["repair", "Needs repair"],
+  ["mailbox", "Has messages"],
   ["paused", "Paused"],
-  ["graveyard", "Graveyard"],
+  ["graveyard", "Retired"],
 ];
 
 /**

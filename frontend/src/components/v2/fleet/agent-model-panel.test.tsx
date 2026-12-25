@@ -62,43 +62,42 @@ describe("the Model panel's route", () => {
   it("prints the model, the task type and the chain that task type resolves to", () => {
     panel({ routing: { chains: { ops: ["gpt-5", "gpt-5-mini"] } } });
 
-    expect(screen.getByText("primary model")).toBeTruthy();
-    expect(screen.getByText("gpt-5")).toBeTruthy();
-    expect(screen.getByText("task type")).toBeTruthy();
+    expect(screen.getByText("First model")).toBeTruthy();
+    expect(screen.getAllByText("gpt-5")).toHaveLength(2);
+    expect(screen.getByText("Task type")).toBeTruthy();
     expect(screen.getByText("ops")).toBeTruthy();
     // The global per-task chain is a different route from the agent's own
     // model, and the panel says which is which.
-    expect(screen.getByText("task chain (global)")).toBeTruthy();
-    expect(screen.getByText("gpt-5 → gpt-5-mini")).toBeTruthy();
+    expect(screen.getByText("For this task type").parentElement!.textContent).toContain("gpt-5thengpt-5-mini");
   });
 
   it("says an agent with no model runs on the daemon's default", () => {
     panel({ profile: { ...PROFILE, model: "" } });
 
-    expect(screen.getByText("(daemon default)")).toBeTruthy();
+    expect(screen.getByText("The default one")).toBeTruthy();
   });
 
   it("expands a named chain from the daemon's own registry", async () => {
     getJSON.mockImplementation(registries({ chains: { fast: ["gpt-5", "gpt-5-mini"] } }));
     panel({ profile: { ...PROFILE, model: "@fast" } });
 
-    expect(screen.getByText("fast")).toBeTruthy();
+    expect(screen.getByText("The chain fast")).toBeTruthy();
     // The expansion is the row that answers "what will it actually run", and it
     // can only be drawn once the registry has answered.
-    await waitFor(() => expect(screen.getByText(/· 2 models/)).toBeTruthy());
-    expect(screen.getByText("chain expands to")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/, 2 models/)).toBeTruthy());
+    expect(screen.getByText("In order")).toBeTruthy();
     expect(screen.getAllByText("gpt-5").length).toBeGreaterThan(0);
     expect(screen.getByText("gpt-5-mini")).toBeTruthy();
     // A chain the registry HAS must not also be reported as missing.
-    expect(screen.queryByText(/no such chain/)).toBeNull();
+    expect(screen.queryByText(/There is no chain/)).toBeNull();
   });
 
   it("says one model for a chain of one", async () => {
     getJSON.mockImplementation(registries({ chains: { solo: ["gpt-5"] } }));
     panel({ profile: { ...PROFILE, model: "@solo" } });
 
-    await waitFor(() => expect(screen.getByText(/· 1 model\b/)).toBeTruthy());
-    expect(screen.queryByText(/· 1 models/)).toBeNull();
+    await waitFor(() => expect(screen.getByText(/, 1 model$/)).toBeTruthy());
+    expect(screen.queryByText(/1 models/)).toBeNull();
   });
 
   it("says a chain the registry does not have falls through to the default", async () => {
@@ -106,35 +105,35 @@ describe("the Model panel's route", () => {
     panel({ profile: { ...PROFILE, model: "@gone" } });
 
     await waitFor(() =>
-      expect(screen.getByText("@gone — no such chain (falls through to default)")).toBeTruthy(),
+      expect(screen.getByText("There is no chain called gone, so the default model is used")).toBeTruthy(),
     );
     // Nothing is invented: a chain the daemon does not have expands to nothing.
-    expect(screen.queryByText("chain expands to")).toBeNull();
+    expect(screen.queryByText("In order")).toBeNull();
   });
 
   it("prints the per-agent fallback chain, and says when there is none", () => {
     const { unmount } = panel({ profile: { ...PROFILE, fallbacks: ["gpt-4.1", "gpt-4o"] } });
-    expect(screen.getByText("fallback chain")).toBeTruthy();
+    expect(screen.getByText("Backup models")).toBeTruthy();
     expect(screen.getByText("gpt-4.1")).toBeTruthy();
     expect(screen.getByText("gpt-4o")).toBeTruthy();
     // In ORDER: a fallback chain is a ladder, and the first rung is the one
     // that runs first. A row that printed the same two ids backwards would
     // still contain both words.
-    const row = screen.getByText("fallback chain").parentElement!;
-    expect(row.textContent).toBe("fallback chaingpt-4.1gpt-4o");
+    const row = screen.getByText("Backup models").parentElement!;
+    expect(row.textContent).toBe("Backup modelsgpt-4.1thengpt-4o");
     unmount();
 
     panel();
-    expect(screen.getByText("none — uses the per-task chain only")).toBeTruthy();
+    expect(screen.getByText("None of its own; the ones for its task type are used")).toBeTruthy();
   });
 
-  it("says a missing task type as a dash, not as nothing", () => {
+  it("says a missing task type, not as nothing", () => {
     panel({ profile: { ...PROFILE, task_type: undefined } });
 
     // The row is printed with the daemon's own blank spelled out — a row that
     // vanished would read as "this agent has no task type row at all".
-    expect(screen.getByText("task type")).toBeTruthy();
-    expect(screen.getByText("—")).toBeTruthy();
+    expect(screen.getByText("Task type")).toBeTruthy();
+    expect(screen.getByText("None")).toBeTruthy();
   });
 
   it("does not print a per-agent fallback chain under a named chain", () => {
@@ -143,7 +142,7 @@ describe("the Model panel's route", () => {
 
     // A chain is self-contained: the governor ignores per-agent fallbacks, so
     // printing them beside it would describe a route that does not run.
-    expect(screen.queryByText("fallback chain")).toBeNull();
+    expect(screen.queryByText("Backup models")).toBeNull();
     expect(screen.queryByText("gpt-4.1")).toBeNull();
   });
 
@@ -171,14 +170,10 @@ describe("the Model panel's routing and fallbacks", () => {
       ],
     });
 
-    expect(screen.getByText("fallback pressure")).toBeTruthy();
-    expect(screen.getByText("1 recent fallback hop(s) recorded for this model/task")).toBeTruthy();
-    expect(screen.getByText("fallback")).toBeTruthy();
-    expect(screen.getByText("degraded")).toBeTruthy();
-    expect(screen.getByText("ops — 429")).toBeTruthy();
-    expect(
-      screen.getByText(/a model in this route\/chain has been failing over recently/),
-    ).toBeTruthy();
+    expect(screen.getByText("failed, then")).toBeTruthy();
+    expect(screen.getByText("gpt-4.1")).toBeTruthy();
+    expect(screen.getByText("Ops: 429")).toBeTruthy();
+    expect(screen.getByText(/A model of this agent failed lately/)).toBeTruthy();
   });
 
   it("clips a long hop reason instead of printing a paragraph", () => {
@@ -194,10 +189,8 @@ describe("the Model panel's routing and fallbacks", () => {
   it("says the route is stable when nothing failed over", () => {
     panel({ provLog: [] });
 
-    expect(screen.getByText("stable route")).toBeTruthy();
-    expect(screen.getByText("no recent fallback hop recorded for this model/task")).toBeTruthy();
-    expect(screen.getByText("no routing or fallback events relevant to this agent's model/task")).toBeTruthy();
-    expect(screen.queryByText(/has been failing over recently/)).toBeNull();
+    expect(screen.getByText("That has not happened lately.")).toBeTruthy();
+    expect(screen.queryByText(/failed lately/)).toBeNull();
   });
 
   it("waits for the shell's fold instead of inventing an empty one", () => {
@@ -206,8 +199,8 @@ describe("the Model panel's routing and fallbacks", () => {
     // `null` is "the shell has not read it yet" and `[]` is "the daemon said
     // none" — the two are different answers and the panel must not print the
     // second for the first.
-    expect(screen.getByText("loading…")).toBeTruthy();
-    expect(screen.queryByText("no routing or fallback events relevant to this agent's model/task")).toBeNull();
+    expect(screen.getByText("Loading…")).toBeTruthy();
+    expect(screen.queryByText("That has not happened lately.")).toBeNull();
   });
 
   it("prints at most thirty hops", () => {
@@ -258,7 +251,7 @@ describe("the editor the Model panel no longer draws", () => {
     // The model card above the panel is the surface's ONE editor, so the panel
     // says where the write lives instead of drawing a second one.
     expect(
-      screen.getByText("The model and its fallback chain are edited from the model card above this panel."),
+      screen.getByText("Change the model at the top of this page."),
     ).toBeTruthy();
   });
 

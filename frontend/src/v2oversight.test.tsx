@@ -149,42 +149,53 @@ function mockReads(
   });
 }
 
+/** A row's menu item, opening the menu. Agents are named, so the menu is too. */
+async function retireItem(name: string): Promise<HTMLElement> {
+  fireEvent.keyDown(await screen.findByRole("button", { name: `Actions for ${name}` }), { key: "Enter" });
+  return screen.getByRole("menuitem", { name: /^Retire/ });
+}
+
 describe("the V2 Overseer row — the four sections", () => {
-  it("draws the fleet and its quick actions without a fold to open", async () => {
+  it("draws the four parts, with a switch and a menu for each agent", async () => {
     mockReads({ runs: [RUN], agents: [BUILDER], help: [HELP] });
     render(withUI(<OverseerV2 />));
-
     await waitFor(() => expect(screen.getByText("sync catalog")).toBeTruthy());
-    expect(screen.getByRole("heading", { name: "Needs attention", level: 2 })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Active runs", level: 2 })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Agent fleet", level: 2 })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Recent activity", level: 2 })).toBeTruthy();
 
-    // The legacy page hides these behind an `Advanced` disclosure; the V2 row
-    // does not, so the control is reachable without a click.
-    expect(screen.queryByText("Agent fleet & quick actions")).toBeNull();
-    expect(screen.getByRole("button", { name: "Retire builder" })).toBeTruthy();
-    expect(screen.getByRole("switch", { name: "Pause builder" })).toBeTruthy();
+    for (const name of ["Asking for help", "Working now", "Just now", "Everybody"]) {
+      expect(screen.getByRole("heading", { name, level: 2 })).toBeTruthy();
+    }
+    expect(screen.getByRole("switch", { name: "Pause Builder" })).toBeTruthy();
+    expect(await retireItem("Builder")).toBeTruthy();
+  });
+
+  it("says nothing about the connection until it is down", async () => {
+    mockReads({});
+    const { unmount } = render(withUI(<OverseerV2 />));
+    await screen.findByText("Nobody works right now.");
+    expect(screen.queryByText("Offline")).toBeNull();
+    unmount();
+    live.connected = false;
+    try {
+      render(withUI(<OverseerV2 />));
+      expect(await screen.findByText("Offline")).toBeTruthy();
+    } finally {
+      live.connected = true;
+    }
   });
 
   it("lists an unanswered call for help, and how long it has waited", async () => {
-    mockReads({ help: [HELP] });
+    mockReads({ help: [HELP], agents: [BUILDER] });
     render(withUI(<OverseerV2 />));
-
-    const table = await screen.findByRole("table", {
-      name: "The calls for help no agent has answered",
-    });
-    expect(within(table).getByText("builder")).toBeTruthy();
-    expect(within(table).getByText("lead")).toBeTruthy();
-    expect(within(table).getByText("#deploy")).toBeTruthy();
-    expect(within(table).getByText("the build is red")).toBeTruthy();
-    expect(within(table).getByText("2m ago")).toBeTruthy();
+    const list = await screen.findByRole("list", { name: "Asking for help" });
+    expect(within(list).getByText("Builder")).toBeTruthy();
+    expect(within(list).getByText("the build is red")).toBeTruthy();
+    expect(within(list).getByText("Asked lead, about deploy, 2 minutes ago")).toBeTruthy();
   });
 
   it("says a broadcast call went to everyone", async () => {
     mockReads({ help: [{ ...HELP, to: "*" }] });
     render(withUI(<OverseerV2 />));
-    expect(await screen.findByText("everyone")).toBeTruthy();
+    expect(await screen.findByText(/^Asked everyone/)).toBeTruthy();
   });
 
   it("names the agent of a run the live stream knows nothing about", async () => {
@@ -193,74 +204,75 @@ describe("the V2 Overseer row — the four sections", () => {
     mockReads({ runs: [RUN] });
     render(withUI(<OverseerV2 />));
 
-    const table = await screen.findByRole("table", { name: "The runs the daemon reports as in flight" });
+    const table = await screen.findByRole("list", { name: "Working now" });
     expect(within(table).getByText("ops")).toBeTruthy();
-    expect(within(table).getByText("gpt-5")).toBeTruthy();
+    expect(within(table).getByText(/model gpt-5/)).toBeTruthy();
   });
 
   it("opens the run an active row names", async () => {
     mockReads({ runs: [RUN] });
     render(withUI(<OverseerV2 />));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Open the run sync catalog" }));
+    fireEvent.click(await screen.findByRole("button", { name: "See the run sync catalog" }));
     expect(window.location.hash).toContain("runs/run-1");
   });
 
   it("says a run is a sub-agent when it has a parent", async () => {
     mockReads({ runs: [{ ...RUN, parent_correlation: "run-0" }] });
     render(withUI(<OverseerV2 />));
-    expect(await screen.findByText("sub-agent")).toBeTruthy();
+    expect(await screen.findByText(/helps with another run/i)).toBeTruthy();
   });
 });
 
 describe("the V2 Overseer row — the roster", () => {
-  it("counts the graveyard beside the live roster instead of inside it", async () => {
+  it("counts the retired apart from those on duty", async () => {
     mockReads({ agents: [BUILDER, PAUSED, ARCHIVIST] });
     render(withUI(<OverseerV2 />));
-
-    const liveTile = await screen.findByTitle(
-      "The LIVE roster — agents in the graveyard are counted beside it, not inside it",
-    );
-    expect(liveTile.textContent).toContain("1 / 2");
-    const graveTile = screen.getByTitle("Agents in the graveyard; their identity and history are preserved");
-    expect(graveTile.textContent).toContain("1");
+    const chips = await screen.findByRole("group", { name: "Show agents" });
+    expect(within(chips).getByRole("button", { name: /^On duty/ }).textContent).toContain("1");
+    expect(within(chips).getByRole("button", { name: /^Paused/ }).textContent).toContain("1");
+    // Being on duty is normal, so the row says nothing; the two others say what they are.
+    const rows = within(screen.getByRole("list", { name: "Everybody" }));
+    expect(rows.getAllByText("Paused")).toHaveLength(1);
+    expect(rows.getAllByText("Retired")).toHaveLength(1);
+    expect(rows.queryByText("On duty")).toBeNull();
   });
 
   it("filters the fleet by state, with the counts on the chips", async () => {
     mockReads({ agents: [BUILDER, PAUSED, ARCHIVIST] });
     render(withUI(<OverseerV2 />));
 
-    const chips = await screen.findByRole("group", { name: "Filter the fleet by state" });
+    const chips = await screen.findByRole("group", { name: "Show agents" });
     expect(within(chips).getByRole("button", { name: /^All/ }).textContent).toContain("3");
-    expect(within(chips).getByRole("button", { name: /^Enabled/ }).textContent).toContain("1");
+    expect(within(chips).getByRole("button", { name: /^On duty/ }).textContent).toContain("1");
     expect(within(chips).getByRole("button", { name: /^Paused/ }).textContent).toContain("1");
     expect(within(chips).getByRole("button", { name: /^Retired/ }).textContent).toContain("1");
 
     fireEvent.click(within(chips).getByRole("button", { name: /^Retired/ }));
-    expect(screen.queryByText("builder")).toBeNull();
+    expect(screen.queryByText("Builder")).toBeNull();
     expect(screen.getByText("archivist")).toBeTruthy();
   });
 
   it("says so when no agent is in the bucket, instead of drawing a blank table", async () => {
-    mockReads({ agents: [BUILDER] });
+    mockReads({ agents: [PAUSED] });
     render(withUI(<OverseerV2 />));
 
-    const chips = await screen.findByRole("group", { name: "Filter the fleet by state" });
+    const chips = await screen.findByRole("group", { name: "Show agents" });
     fireEvent.click(within(chips).getByRole("button", { name: /^Retired/ }));
-    expect(screen.getByText("No agent is in that state")).toBeTruthy();
+    expect(screen.getByText("No agent is like that.")).toBeTruthy();
   });
 
   it("prints a retired agent's own reason", async () => {
     mockReads({ agents: [ARCHIVIST] });
     render(withUI(<OverseerV2 />));
-    expect(await screen.findByTitle("left the project")).toBeTruthy();
+    expect(await screen.findByText("left the project")).toBeTruthy();
   });
 
   it("says when the roster is bigger than the page it read", async () => {
     mockReads({ agents: [BUILDER, OWNER], agentsTotal: 7 });
     render(withUI(<OverseerV2 />));
     expect(
-      await screen.findByText("Showing the first 2 of 7 agents — the roster page lists the rest."),
+      await screen.findByText("These are the first 2 of 7 agents. The Roster page has them all."),
     ).toBeTruthy();
   });
 
@@ -268,7 +280,7 @@ describe("the V2 Overseer row — the roster", () => {
     mockReads({ agents: [BUILDER] });
     render(withUI(<OverseerV2 />));
 
-    fireEvent.click(await screen.findByRole("switch", { name: "Pause builder" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Pause Builder" }));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/agents/enable", {
         ref: "builder",
@@ -290,12 +302,12 @@ describe("the V2 Overseer row — the guarded retirement", () => {
     confirm.mockResolvedValue(false);
     render(withUI(<OverseerV2 />));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Retire builder" }));
+    fireEvent.click(await retireItem("Builder"));
     await waitFor(() =>
       expect(confirm).toHaveBeenCalledWith(
         expect.objectContaining({
-          title: "Retire builder?",
-          target: "Agent builder",
+          title: "Retire Builder?",
+          target: "Agent Builder",
           impact: expect.stringContaining("standing orders and schedules"),
           recovery: expect.stringContaining("re-enabled explicitly"),
           confirmLabel: "Retire agent",
@@ -312,12 +324,12 @@ describe("the V2 Overseer row — the guarded retirement", () => {
     postAction.mockResolvedValue({ profile: {}, standing_paused: 3, schedules_paused: 1 });
     render(withUI(<OverseerV2 />));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Retire builder" }));
+    fireEvent.click(await retireItem("Builder"));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/agents/retire", { ref: "builder" }),
     );
     expect(toast).toHaveBeenCalledWith(
-      "Retired builder — paused 3 standing orders and 1 schedule.",
+      "Retired Builder. Paused 3 standing orders and 1 schedule.",
       "success",
     );
   });
@@ -333,12 +345,12 @@ describe("the V2 Overseer row — the guarded retirement", () => {
     });
     render(withUI(<OverseerV2 />));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Revive archivist" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Bring archivist back" }));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/agents/revive", { ref: "archivist" }),
     );
     expect(toast).toHaveBeenCalledWith(
-      "Revived archivist — the agent is paused; resume it when it should run again. 2 standing orders and 0 schedules are still paused; re-enable them explicitly.",
+      "archivist is back. The agent is paused; resume it when it should run again. 2 standing orders and 0 schedules are still paused; re-enable them explicitly.",
       "success",
     );
   });
@@ -349,12 +361,12 @@ describe("the V2 Overseer row — the guarded retirement", () => {
     postAction.mockRejectedValue(new Error("roster unavailable"));
     render(withUI(<OverseerV2 />));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Retire builder" }));
+    fireEvent.click(await retireItem("Builder"));
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Failed to retire builder: roster unavailable", "error"),
+      expect(toast).toHaveBeenCalledWith("Could not retire Builder: roster unavailable", "error"),
     );
     // A write that did not land must not leave the control stuck.
-    expect(screen.getByRole("button", { name: "Retire builder" })).toBeTruthy();
+    expect(await retireItem("Builder")).toBeTruthy();
   });
 
   it("says why the owner has no retire control, instead of drawing a silent gap", async () => {
@@ -362,12 +374,9 @@ describe("the V2 Overseer row — the guarded retirement", () => {
     render(withUI(<OverseerV2 />));
 
     await waitFor(() => expect(screen.getByText("owner")).toBeTruthy());
-    expect(screen.queryByRole("button", { name: "Retire owner" })).toBeNull();
-    expect(
-      screen.getByTitle(
-        "Agents name owner as the identity they report to; retiring it would leave them pointing at a retired one.",
-      ),
-    ).toBeTruthy();
+    const retire = await retireItem("owner");
+    expect(retire.getAttribute("aria-disabled")).toBe("true");
+    expect(retire.textContent).toContain("The others report to it, so it stays.");
   });
 });
 
@@ -377,32 +386,32 @@ describe("the V2 Overseer row — a read that failed", () => {
     render(withUI(<OverseerV2 />));
 
     expect(await screen.findByText("The runs could not be read")).toBeTruthy();
-    expect(screen.queryByText("Nothing is running right now")).toBeNull();
+    expect(screen.queryByText("Nobody works right now.")).toBeNull();
   });
 
   it("reports a failed roster read instead of an empty fleet", async () => {
     mockReads({ agentsError: new Error("daemon unreachable") });
     render(withUI(<OverseerV2 />));
 
-    expect(await screen.findByText("The roster could not be read")).toBeTruthy();
-    expect(screen.queryByText("No agents configured")).toBeNull();
+    expect(await screen.findByText("The agents could not be read")).toBeTruthy();
+    expect(screen.queryByText(/There are no agents yet/)).toBeNull();
   });
 
   it("reports a failed help read instead of 'nobody needs help'", async () => {
     mockReads({ helpError: new Error("daemon unreachable") });
     render(withUI(<OverseerV2 />));
 
-    expect(await screen.findByText("The open help requests could not be read")).toBeTruthy();
-    expect(screen.queryByText("Nobody is asking for help")).toBeNull();
+    expect(await screen.findByText("The calls for help could not be read")).toBeTruthy();
+    expect(screen.queryByText("Nobody needs help.")).toBeNull();
   });
 
   it("keeps the two sections that did answer", async () => {
     mockReads({ runs: [RUN], agents: [BUILDER], helpError: new Error("board unavailable") });
     render(withUI(<OverseerV2 />));
 
-    expect(await screen.findByText("The open help requests could not be read")).toBeTruthy();
+    expect(await screen.findByText("The calls for help could not be read")).toBeTruthy();
     expect(screen.getByText("sync catalog")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Retire builder" })).toBeTruthy();
+    expect(await retireItem("Builder")).toBeTruthy();
   });
 });
 
@@ -418,14 +427,14 @@ describe("the V2 Overseer row — the recent feed", () => {
     const label = await screen.findByText("Council reached consensus");
     expect(screen.queryByText("llm.token")).toBeNull();
     // The severity, not a hue of its own: a consensus is informational.
-    const icon = label.closest("td")?.querySelector("svg");
+    const icon = label.closest("li")?.querySelector("svg");
     expect(icon?.getAttribute("class")).toContain("text-status-info");
   });
 
   it("says it is waiting when the stream has delivered nothing significant", async () => {
     mockReads({});
     render(withUI(<OverseerV2 />));
-    expect(await screen.findByText("Waiting for events")).toBeTruthy();
+    expect(await screen.findByText("Nothing happened since you opened agezt.")).toBeTruthy();
   });
 });
 

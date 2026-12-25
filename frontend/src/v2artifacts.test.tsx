@@ -1,29 +1,6 @@
 // @vitest-environment jsdom
-// The V2 Artifacts row — Knowledge › Data & Files › `artifacts` — and the two
-// shared pieces the legacy page opens too.
-//
-// WHAT THIS FILE IS
-//
-// V2-3f-4 is the fourth slice of Knowledge: it moves the Artifacts surface
-// (`components/v2/knowledge/artifacts.tsx`) and the two pieces that were
-// trapped inside the legacy feature — the preview dialog
-// (`artifacts-viewer.tsx`) and the 3-pane file manager
-// (`artifacts-workspace.tsx`) — onto the V2 layer, and moves the gallery's
-// rules UP into `lib/artifacts.ts` (R2: the V2 layer may not import a feature).
-//
-// So this file pins:
-//
-//   - the V2 gallery: its read, its chip row with live counts, the category
-//     sections, the run-outputs toggle, the search, the 60-card window, the
-//     Collect flows, the delete flow;
-//   - the shared preview dialog: metadata column, fullscreen, download,
-//     sandboxed HTML, pretty JSON, Markdown, Monaco, pictures, PDF, the
-//     preview cap, the HTTP failure and the path-only file manager jump;
-//   - the shared 3-pane workspace: the WAI-ARIA tree, the folder list, the
-//     filter, the detail pane's fetch/cap/binary/unsafe branches and the
-//     download;
-//   - the wiring: `App.tsx` renders ArtifactsV2, and it reads the one copy of
-//     the rules.
+// The Artifacts & Files page: the gallery and its filters, the preview dialog with its
+// sandbox and size limit, and the workspace with its folders and files.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
@@ -98,6 +75,11 @@ vi.mock("@monaco-editor/react", () => ({
   ),
 }));
 
+vi.mock("@/components/v2/knowledge/who", async (original) => ({
+  ...(await original<typeof import("@/components/v2/knowledge/who")>()),
+  useAgentNames: () => new Map([["researcher", "Researcher"]]),
+}));
+
 import { ArtifactsV2 } from "@/components/v2/knowledge/artifacts";
 import { ArtifactsWorkspace } from "@/components/v2/knowledge/artifacts-workspace";
 import { humanSize, previewMaxBytes, type ArtifactEntry } from "@/lib/artifacts";
@@ -149,7 +131,7 @@ const RUN_ENTRY = entry({
   size: 50,
 });
 
-const CATEGORY_LABELS = ["Images", "SVG", "HTML", "Markdown", "JSON", "Code", "PDF", "Text", "Other"];
+const CATEGORY_LABELS = ["Images", "Drawings", "Web pages", "Documents", "Data", "Code", "PDF", "Text", "Other"];
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -203,10 +185,20 @@ function installFetch(fn: (input: unknown) => Promise<Response>) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(fn as unknown as typeof fetch);
 }
 
+// The reads carry the console's token.
+const AUTHED = { headers: expect.objectContaining({ get: expect.any(Function) }) };
 let fetchSpy: ReturnType<typeof installFetch>;
 
 function chips() {
   return screen.getByRole("group", { name: "Filter artifacts by type" });
+}
+
+const tiles = () => screen.queryAllByRole("listitem").map((li) => li.querySelector("button")!.title);
+
+async function deleteOld() {
+  fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "Enter" });
+  const item = await screen.findByRole("menuitem", { name: "Delete files older than 30 days…" });
+  return item;
 }
 
 function chip(label: string) {
@@ -256,116 +248,102 @@ beforeEach(() => {
 // ───────────────────────────── the gallery ─────────────────────────────
 
 describe("ArtifactsV2 — the gallery", () => {
-  it("draws the page, the chip row with live counts, the category sections and the tiles", async () => {
+  it("shows every file with the newest first, and how many there are of each kind", async () => {
     render(<ArtifactsV2 />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Artifacts & Files" })).toBeTruthy();
-    expect(await screen.findByText("9 produced")).toBeTruthy();
+    expect(await screen.findByTitle("report.html")).toBeTruthy();
     expect(getJSON).toHaveBeenCalledWith("/api/artifacts");
 
     expect(chip("All").getAttribute("aria-pressed")).toBe("true");
-    expect(chip("All").textContent).toBe("All9");
+    expect(chip("All").textContent).toBe("All 9");
     for (const label of CATEGORY_LABELS) {
-      expect(chip(label).textContent, label).toBe(`${label}1`);
+      expect(chip(label).textContent, label).toBe(`${label} 1`);
       expect(chip(label).getAttribute("aria-pressed"), label).toBe("false");
     }
-    for (const label of CATEGORY_LABELS) {
-      expect(screen.getByText(`${label} (1)`), label).toBeTruthy();
-    }
-    // A picture renders as a picture; everything else shows its name on a tile.
+    expect(tiles()).toHaveLength(9);
+    expect(tiles().slice(0, 2)).toEqual(["report.html", "A photo"]);
+    // a picture shows itself, and every tile says its name and where it came from
     expect(await screen.findByAltText("A photo")).toBeTruthy();
-    expect(screen.getByText("report.html")).toBeTruthy();
-    expect(screen.getByTitle("report.html")).toBeTruthy();
-    // The gallery fits in one window: no footer and no end marker.
-    expect(screen.queryByRole("button", { name: /Load .* more artifacts/ })).toBeNull();
-    expect(screen.queryByText("— end of artifacts —")).toBeNull();
-    expect(screen.getByTitle("Collect stale files (older than 30 days)")).toBeTruthy();
+    expect(screen.getByTitle("A photo").textContent).toMatch(/^photo\.pngTelegram/);
+    expect(screen.queryByRole("button", { name: /^Show .* more$/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Reload artifacts" })).toBeTruthy();
   });
 
-  it("hides offloaded run outputs by default and reveals them through the toggle", async () => {
+  it("names the agent that made a file", async () => {
+    serve([entry({ id: "x", name: "a.txt", mime: "text/plain", source: "researcher" })]);
+    render(<ArtifactsV2 />);
+    expect((await screen.findByTitle("a.txt")).textContent).toContain("Researcher");
+  });
+
+  it("hides what runs kept for themselves until asked", async () => {
     serve([...ENTRIES, RUN_ENTRY]);
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
 
     expect(screen.queryByTitle("run-output.txt")).toBeNull();
-    expect(screen.getByText("Show run outputs (1)").closest("button")!.getAttribute("aria-pressed")).toBe("false");
+    const show = screen.getByRole("button", { name: "Show 1 file a run kept for itself" });
+    expect(show.getAttribute("aria-pressed")).toBe("false");
 
-    fireEvent.click(screen.getByText("Show run outputs (1)"));
+    fireEvent.click(show);
     expect(await screen.findByTitle("run-output.txt")).toBeTruthy();
-    expect(screen.getByText("10 produced")).toBeTruthy();
-    expect(screen.getByText("Text (2)")).toBeTruthy();
-    expect(screen.getByText("Hide run outputs (1)").closest("button")!.getAttribute("aria-pressed")).toBe("true");
+    expect(chip("All").textContent).toBe("All 10");
+    expect(chip("Text").textContent).toBe("Text 2");
+    const hide = screen.getByRole("button", { name: "Hide 1 file a run kept for itself" });
+    expect(hide.getAttribute("aria-pressed")).toBe("true");
 
-    fireEvent.click(screen.getByText("Hide run outputs (1)"));
+    fireEvent.click(hide);
     expect(screen.queryByTitle("run-output.txt")).toBeNull();
-    expect(screen.getByText("9 produced")).toBeTruthy();
+    expect(chip("All").textContent).toBe("All 9");
   });
 
-  it("shows the only-run-outputs empty state naming the hidden count, singular", async () => {
-    serve([RUN_ENTRY]);
-    render(<ArtifactsV2 />);
-
-    expect(await screen.findByText("No artifacts — only run outputs")).toBeTruthy();
-    expect(
-      screen.getByText("1 offloaded run/tool output is hidden. Use “Show run outputs” above to browse them."),
-    ).toBeTruthy();
-    expect(screen.queryByRole("group", { name: "Filter artifacts by type" })).toBeNull();
-    expect(screen.queryByText("Nothing matches the search.")).toBeNull();
-    expect(screen.getByText("Show run outputs (1)")).toBeTruthy();
-
-    fireEvent.click(screen.getByText("Show run outputs (1)"));
-    expect(await screen.findByTitle("run-output.txt")).toBeTruthy();
-    expect(screen.getByText("1 produced")).toBeTruthy();
-    expect(screen.getByText("Text (1)")).toBeTruthy();
-    expect(screen.queryByText("No artifacts — only run outputs")).toBeNull();
-  });
-
-  it("shows the only-run-outputs empty state with the plural hidden count", async () => {
+  it("says when there is nothing but what runs kept, and offers to show it", async () => {
     serve([RUN_ENTRY, { ...RUN_ENTRY, id: "run2", name: "run2.txt" }]);
     render(<ArtifactsV2 />);
 
-    expect(await screen.findByText("No artifacts — only run outputs")).toBeTruthy();
-    expect(
-      screen.getByText("2 offloaded run/tool outputs are hidden. Use “Show run outputs” above to browse them."),
-    ).toBeTruthy();
-    expect(screen.getByText("Show run outputs (2)")).toBeTruthy();
+    expect(await screen.findByText("Nothing was made for you yet")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Filter artifacts by type" })).toBeNull();
+    expect(screen.queryByText("Nothing matches the search.")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show 2 files that runs kept for themselves" }));
+    expect(await screen.findByTitle("run-output.txt")).toBeTruthy();
+    expect(screen.queryByText("Nothing was made for you yet")).toBeNull();
   });
 
-  it("shows the empty state when the store has no artifacts yet", async () => {
+  it("shows the empty state when there are no files, with nothing to delete", async () => {
     serve([]);
     render(<ArtifactsV2 />);
 
     expect(await screen.findByText("No artifacts yet")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Everything your agents produce — reports, charts, pages, code — lands here, bucketed by type.",
-      ),
-    ).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Filter artifacts by type" })).toBeNull();
     expect(screen.queryByText("Nothing matches the search.")).toBeNull();
     expect(screen.queryByText("Loading artifacts…")).toBeNull();
-    expect(screen.queryByText(/run outputs/)).toBeNull();
-    const collect = screen.getByTitle("Collect stale files (older than 30 days)") as HTMLButtonElement;
-    expect(collect.disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /^Show / })).toBeNull();
+    expect((await deleteOld()).getAttribute("aria-disabled")).toBe("true");
   });
 
-  it("shows LoadingState while the first read is in flight and disables Reload and Collect", async () => {
+  it("shows LoadingState while the first read is in flight and disables Reload and the deletion", async () => {
     const d = deferred<{ count: number; entries: ArtifactEntry[] }>();
     getJSON.mockReturnValueOnce(d.promise);
     render(<ArtifactsV2 />);
 
     expect(screen.getByText("Loading artifacts…")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Reload artifacts" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByTitle("Collect stale files (older than 30 days)") as HTMLButtonElement).disabled).toBe(true);
+    const item = await deleteOld();
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.keyDown(item, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 
     await act(async () => {
       d.resolve({ count: 9, entries: ENTRIES });
     });
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     expect(screen.queryByText("Loading artifacts…")).toBeNull();
     expect((screen.getByRole("button", { name: "Reload artifacts" }) as HTMLButtonElement).disabled).toBe(false);
-    expect((screen.getByTitle("Collect stale files (older than 30 days)") as HTMLButtonElement).disabled).toBe(false);
+    const ready = await deleteOld();
+    expect(ready.getAttribute("aria-disabled")).toBeNull();
+    fireEvent.keyDown(ready, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 
     const loadsBefore = getJSON.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "Reload artifacts" }));
@@ -385,77 +363,70 @@ describe("ArtifactsV2 — the gallery", () => {
 
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("9 produced")).toBeTruthy();
+    expect(await screen.findByTitle("report.html")).toBeTruthy();
     await waitFor(() => expect(screen.queryByText("The artifacts could not be read")).toBeNull());
   });
 
-  it("filters the sections through the category chips and returns to All", async () => {
+  it("filters through the category chips and returns to All", async () => {
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
 
-    fireEvent.click(chip("JSON"));
-    expect(await screen.findByText("JSON (1)")).toBeTruthy();
-    expect(screen.queryByText("Images (1)")).toBeNull();
-    expect(screen.getByTitle("data.json")).toBeTruthy();
+    fireEvent.click(chip("Data"));
+    expect(tiles()).toEqual(["data.json"]);
     expect(screen.queryByTitle("report.html")).toBeNull();
-    expect(chip("JSON").getAttribute("aria-pressed")).toBe("true");
+    expect(chip("Data").getAttribute("aria-pressed")).toBe("true");
     expect(chip("All").getAttribute("aria-pressed")).toBe("false");
 
     fireEvent.click(chip("All"));
-    expect(await screen.findByText("Images (1)")).toBeTruthy();
+    expect(tiles()).toHaveLength(9);
     expect(screen.getByTitle("report.html")).toBeTruthy();
     expect(chip("All").getAttribute("aria-pressed")).toBe("true");
   });
 
   it("matches the search over name, caption, source and sender and counts what matches", async () => {
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     const input = screen.getByLabelText("Search artifacts");
 
     fireEvent.change(input, { target: { value: "A PHOTO" } });
-    expect(screen.getByText("Images (1)")).toBeTruthy();
-    expect(screen.queryByText("JSON (1)")).toBeNull();
-    expect(chip("All").textContent).toBe("All1");
+    expect(tiles()).toEqual(["A photo"]);
+    expect(chip("All").textContent).toBe("All 1");
 
     fireEvent.change(input, { target: { value: "agent" } });
-    expect(screen.getByText("HTML (1)")).toBeTruthy();
-    expect(screen.queryByText("Images (1)")).toBeNull();
+    expect(tiles()).toEqual(["report.html"]);
 
     fireEvent.change(input, { target: { value: "ersin" } });
-    expect(screen.getByText("Images (1)")).toBeTruthy();
-    expect(screen.queryByText("HTML (1)")).toBeNull();
+    expect(tiles()).toEqual(["A photo"]);
 
     fireEvent.change(input, { target: { value: "data" } });
-    expect(screen.getByText("JSON (1)")).toBeTruthy();
-    expect(screen.queryByText("Images (1)")).toBeNull();
+    expect(tiles()).toEqual(["data.json"]);
   });
 
   it("shows Nothing matches the search for a query that filters every tile out", async () => {
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
 
     fireEvent.change(screen.getByLabelText("Search artifacts"), { target: { value: "zzz-no-such" } });
     expect(screen.getByText("Nothing matches the search.")).toBeTruthy();
-    expect(screen.queryByText("Images (1)")).toBeNull();
-    expect(screen.queryByTitle("report.html")).toBeNull();
-    expect(chip("All").textContent).toBe("All0");
+    expect(tiles()).toEqual([]);
+    expect(chip("All").textContent).toBe("All 0");
     // The chip row survives — the store is not empty, only the query matched nothing.
     expect(screen.queryByRole("group", { name: "Filter artifacts by type" })).toBeTruthy();
     expect(screen.queryByText("No artifacts yet")).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Search artifacts"), { target: { value: "" } });
-    expect(screen.getByText("Images (1)")).toBeTruthy();
+    expect(tiles()).toHaveLength(9);
     expect(screen.queryByText("Nothing matches the search.")).toBeNull();
   });
 
-  it("collect toasts the nothing-to-collect sentence when the dry run finds nothing", async () => {
+  it("deleting old files: says so when there are none", async () => {
     postAction.mockResolvedValue({ count: 0, bytes: 0 });
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
 
-    fireEvent.click(screen.getByTitle("Collect stale files (older than 30 days)"));
+    fireEvent.click(await deleteOld());
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Nothing to collect — no files older than 30 days.", "success"),
+      expect(toast).toHaveBeenCalledWith("Nothing to delete: no file is older than 30 days", "success"),
     );
     expect(postAction).toHaveBeenCalledTimes(1);
     expect(postAction).toHaveBeenCalledWith("/api/artifact/collect", {
@@ -465,7 +436,7 @@ describe("ArtifactsV2 — the gallery", () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
-  it("collect confirms the stale count and size, reaps, toasts the result and reloads", async () => {
+  it("deleting old files: confirms the stale count and size, reaps, toasts the result and reloads", async () => {
     postAction.mockImplementation((url: string, body?: Record<string, string>) => {
       if (url === "/api/artifact/collect" && body?.dry_run === "true") {
         return Promise.resolve({ count: 2, bytes: 2048 });
@@ -476,15 +447,15 @@ describe("ArtifactsV2 — the gallery", () => {
       return Promise.resolve({});
     });
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     const loadsBefore = getJSON.mock.calls.length;
 
-    fireEvent.click(screen.getByTitle("Collect stale files (older than 30 days)"));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Collected 2 files (~2.0 KB).", "success"));
+    fireEvent.click(await deleteOld());
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Deleted 2 files, about 2.0 KB", "success"));
     expect(confirm).toHaveBeenCalledWith({
-      title: "Collect 2 stale files?",
-      message: "Permanently delete artifacts older than 30 days (~2.0 KB). The most recent files are kept.",
-      confirmLabel: "Collect",
+      title: "Delete 2 old files?",
+      message: "They are older than 30 days and take up about 2.0 KB. The newest files are kept. This cannot be undone.",
+      confirmLabel: "Delete",
       danger: true,
     });
     expect(postAction).toHaveBeenCalledWith("/api/artifact/collect", {
@@ -494,62 +465,57 @@ describe("ArtifactsV2 — the gallery", () => {
     await waitFor(() => expect(getJSON.mock.calls.length).toBeGreaterThan(loadsBefore));
   });
 
-  it("collect does nothing when the operator declines the confirmation", async () => {
+  it("deleting old files: does nothing when the operator declines the confirmation", async () => {
     postAction.mockResolvedValue({ count: 2, bytes: 2048 });
     confirm.mockResolvedValue(false);
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
 
-    fireEvent.click(screen.getByTitle("Collect stale files (older than 30 days)"));
+    fireEvent.click(await deleteOld());
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     expect(postAction).toHaveBeenCalledTimes(1);
     expect(toast).not.toHaveBeenCalled();
   });
 
-  it("collect toasts the error when the dry run fails", async () => {
+  it("deleting old files: toasts the error when the dry run fails", async () => {
     postAction.mockRejectedValue(new Error("collect down"));
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
 
-    fireEvent.click(screen.getByTitle("Collect stale files (older than 30 days)"));
+    fireEvent.click(await deleteOld());
     await waitFor(() => expect(toast).toHaveBeenCalledWith("collect down", "error"));
     expect(confirm).not.toHaveBeenCalled();
   });
 
-  it("collect toasts the error when the reap fails", async () => {
+  it("deleting old files: toasts the error when the reap fails", async () => {
     postAction.mockImplementation((_url: string, body?: Record<string, string>) =>
       body?.dry_run === "true" ? Promise.resolve({ count: 1, bytes: 10 }) : Promise.reject(new Error("reap down")),
     );
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
 
-    fireEvent.click(screen.getByTitle("Collect stale files (older than 30 days)"));
+    fireEvent.click(await deleteOld());
     await waitFor(() => expect(toast).toHaveBeenCalledWith("reap down", "error"));
-    expect(toast).not.toHaveBeenCalledWith(expect.stringContaining("Collected"), "success");
+    expect(toast).not.toHaveBeenCalledWith(expect.stringContaining("Deleted"), "success");
   });
 
-  it("switches between the gallery and the file manager in place", async () => {
+  it("switches between what was made for you and the workspace in place", async () => {
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
 
-    const galleryRadio = screen.getByRole("radio", { name: "gallery" });
-    const managerRadio = screen.getByRole("radio", { name: "file manager" });
-    expect(galleryRadio.getAttribute("aria-checked")).toBe("true");
-    expect(managerRadio.getAttribute("aria-checked")).toBe("false");
+    const radio = (name: string) => screen.getByRole("radio", { name });
+    expect(radio("Made for you").getAttribute("aria-checked")).toBe("true");
+    expect(radio("Workspace").getAttribute("aria-checked")).toBe("false");
 
-    fireEvent.click(managerRadio);
-    expect(await screen.findByText("browse by path")).toBeTruthy();
-    expect(screen.queryByText("Images (1)")).toBeNull();
+    fireEvent.click(radio("Workspace"));
+    expect(await screen.findByRole("region", { name: "Folder" })).toBeTruthy();
+    expect(screen.queryByTitle("report.html")).toBeNull();
     expect(screen.queryByLabelText("Search artifacts")).toBeNull();
-    expect(screen.getByRole("tree", { name: "Workspace folders" })).toBeTruthy();
-    expect(screen.getByText("Folders")).toBeTruthy();
-    expect(screen.getByText("Preview")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "file manager" }).getAttribute("aria-checked")).toBe("true");
+    expect(radio("Workspace").getAttribute("aria-checked")).toBe("true");
 
-    fireEvent.click(screen.getByRole("radio", { name: "gallery" }));
-    expect(await screen.findByText("9 produced")).toBeTruthy();
-    expect(screen.getByText("Images (1)")).toBeTruthy();
-    expect(screen.queryByRole("tree", { name: "Workspace folders" })).toBeNull();
+    fireEvent.click(radio("Made for you"));
+    expect(await screen.findByTitle("report.html")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Folder" })).toBeNull();
   });
 });
 
@@ -559,88 +525,75 @@ describe("ArtifactsV2 — the 60-card window", () => {
   const jsonEntry = (i: number) =>
     entry({ id: `f${i}`, ref: `ref-${i}`, name: `f${i}.json`, mime: "application/json", size: 1 });
 
-  it("windows the gallery at 60 tiles, loads the rest from the footer and marks the end", async () => {
+  it("windows the gallery at 60 tiles, shows the rest on request", async () => {
     serve(Array.from({ length: 70 }, (_, i) => jsonEntry(i)));
     render(<ArtifactsV2 />);
-    await screen.findByText("JSON (70)");
+    await screen.findByTitle("f0.json");
 
     expect(screen.getAllByTitle(/^f\d+\.json$/)).toHaveLength(60);
     expect(screen.getByTitle("f59.json")).toBeTruthy();
     expect(screen.queryByTitle("f60.json")).toBeNull();
     // The chip carries the FULL count; only the rendered tiles are windowed.
-    expect(chip("JSON").textContent).toBe("JSON70");
-    expect(chip("All").textContent).toBe("All70");
+    expect(chip("Data").textContent).toBe("Data 70");
+    expect(chip("All").textContent).toBe("All 70");
 
-    fireEvent.click(screen.getByRole("button", { name: "Load 10 more artifacts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show 10 more" }));
     expect(await screen.findByTitle("f69.json")).toBeTruthy();
     expect(screen.getAllByTitle(/^f\d+\.json$/)).toHaveLength(70);
-    expect(screen.getByText("— end of artifacts —")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Load .* more artifacts/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Show .* more$/ })).toBeNull();
   });
 
   it("resets the window to 60 when a search changes", async () => {
     serve(Array.from({ length: 130 }, (_, i) => jsonEntry(i)));
     render(<ArtifactsV2 />);
-    await screen.findByText("JSON (130)");
+    await screen.findByTitle("f0.json");
 
     expect(screen.getAllByTitle(/^f\d+\.json$/)).toHaveLength(60);
-    fireEvent.click(screen.getByRole("button", { name: "Load 60 more artifacts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show 60 more" }));
     expect(await screen.findByTitle("f119.json")).toBeTruthy();
     expect(screen.getAllByTitle(/^f\d+\.json$/)).toHaveLength(120);
-    expect(screen.getByRole("button", { name: "Load 10 more artifacts" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show 10 more" })).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Search artifacts"), { target: { value: "f" } });
     await waitFor(() => expect(screen.getAllByTitle(/^f\d+\.json$/)).toHaveLength(60));
-    expect(screen.getByRole("button", { name: "Load 60 more artifacts" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show 60 more" })).toBeTruthy();
     expect(screen.queryByTitle("f119.json")).toBeNull();
   });
 
   it("renders no window footer at exactly 60 tiles", async () => {
     serve(Array.from({ length: 60 }, (_, i) => jsonEntry(i)));
     render(<ArtifactsV2 />);
-    await screen.findByText("JSON (60)");
+    await screen.findByTitle("f0.json");
 
     expect(screen.getAllByTitle(/^f\d+\.json$/)).toHaveLength(60);
-    expect(screen.queryByRole("button", { name: /Load .* more artifacts/ })).toBeNull();
-    expect(screen.queryByText("— end of artifacts —")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Show .* more$/ })).toBeNull();
   });
 });
 
 // ───────────────────────────── the preview dialog ─────────────────────────────
 
 describe("ArtifactsV2 — the shared preview dialog", () => {
-  it("opens the preview dialog from a card with the badge, the title and the metadata column", async () => {
+  it("opens a file with its name, a preview and what is known about it", async () => {
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    fireEvent.click(await screen.findByTitle("report.html"));
+    const dialog = await screen.findByRole("dialog", { name: "report.html" });
 
-    fireEvent.click(screen.getByTitle("report.html"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: report.html" });
-
-    expect(within(dialog).getByText("html")).toBeTruthy();
-    expect(within(dialog).getByText("html artifact · 300 B")).toBeTruthy();
-    expect(within(dialog).getByText("Metadata")).toBeTruthy();
-    // The header name and the metadata name row both carry the name.
-    expect(within(dialog).getAllByText("report.html")).toHaveLength(2);
-    for (const label of ["name", "ref", "mime", "source", "size", "created"]) {
-      expect(within(dialog).getByText(label), label).toBeTruthy();
-    }
-    // No `kind` was set on this entry, so the kind row stays omitted.
-    expect(within(dialog).queryByText("kind")).toBeNull();
-    // The name row in the metadata column (the HTML preview frame also
-    // carries a title="report.html").
-    const nameMeta = within(dialog).getAllByTitle("report.html").find((el) => el.tagName === "DIV");
-    expect(nameMeta?.textContent).toBe("report.html");
-    expect(within(dialog).getByTitle("notes/report.html")).toBeTruthy();
-    expect(within(dialog).getByTitle("text/html")).toBeTruthy();
-    expect(within(dialog).getByTitle("agent")).toBeTruthy();
-    expect(within(dialog).getByTitle("300 B")).toBeTruthy();
+    const terms = Array.from(dialog.querySelectorAll("dt")).map((dt) => [dt.textContent, dt.nextElementSibling!.textContent]);
+    // "Kind" is left out: this entry names none
+    expect(terms.map(([t]) => t)).toEqual(["From", "Added", "Size", "File type", "In the workspace"]);
+    expect(Object.fromEntries(terms)).toMatchObject({
+      From: "Agent",
+      Size: "300 B",
+      "File type": "text/html",
+      "In the workspace": "notes/report.html",
+    });
   });
 
   it("toggles fullscreen and back from the preview dialog", async () => {
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     fireEvent.click(screen.getByTitle("report.html"));
-    await screen.findByRole("dialog", { name: "Artifact preview: report.html" });
+    await screen.findByRole("dialog", { name: "report.html" });
 
     expect(screen.getByRole("dialog").className).toContain("max-w-4xl");
     expect(screen.getByRole("dialog").className).not.toContain("max-w-none");
@@ -660,9 +613,9 @@ describe("ArtifactsV2 — the shared preview dialog", () => {
 
   it("closes the preview dialog from the close button", async () => {
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     fireEvent.click(screen.getByTitle("report.html"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: report.html" });
+    const dialog = await screen.findByRole("dialog", { name: "report.html" });
 
     fireEvent.click(within(dialog).getByLabelText("Close viewer"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -671,9 +624,9 @@ describe("ArtifactsV2 — the shared preview dialog", () => {
   it("downloads the artifact from the preview dialog", async () => {
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     fireEvent.click(screen.getByTitle("report.html"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: report.html" });
+    const dialog = await screen.findByRole("dialog", { name: "report.html" });
     fetchSpy.mockClear();
 
     fireEvent.click(within(dialog).getByLabelText("Download"));
@@ -687,8 +640,7 @@ describe("ArtifactsV2 — the shared preview dialog", () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test-artifact");
   });
 
-  it("logs a download failure without closing the dialog", async () => {
-    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  it("says when a download fails and keeps the dialog open", async () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     fetchSpy.mockImplementation((input) =>
       String(input).includes("download=1")
@@ -696,13 +648,11 @@ describe("ArtifactsV2 — the shared preview dialog", () => {
         : Promise.resolve(textResponse("preview")),
     );
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
-    fireEvent.click(screen.getByTitle("report.html"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: report.html" });
+    fireEvent.click(await screen.findByTitle("report.html"));
+    const dialog = await screen.findByRole("dialog", { name: "report.html" });
 
     fireEvent.click(within(dialog).getByLabelText("Download"));
-    await waitFor(() => expect(errSpy).toHaveBeenCalled());
-    expect(String((errSpy.mock.calls[0][0] as Error).message)).toBe("dl down");
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("The download failed: dl down", "error"));
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
@@ -711,9 +661,9 @@ describe("ArtifactsV2 — the shared preview dialog", () => {
       Promise.resolve(textResponse(String(input).includes("report.html") ? "<h1>Hello</h1>" : "preview")),
     );
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     fireEvent.click(screen.getByTitle("report.html"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: report.html" });
+    const dialog = await screen.findByRole("dialog", { name: "report.html" });
 
     const frame = (await waitFor(() => {
       const f = dialog.querySelector("iframe");
@@ -733,9 +683,9 @@ describe("ArtifactsV2 — the shared preview dialog", () => {
   it("pretty-prints JSON artifacts in the editor", async () => {
     fetchSpy.mockImplementation(() => Promise.resolve(textResponse('{"b":2,"a":1}')));
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     fireEvent.click(screen.getByTitle("data.json"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: data.json" });
+    const dialog = await screen.findByRole("dialog", { name: "data.json" });
 
     await waitFor(() =>
       expect(within(dialog).getByTestId("monaco-fallback").textContent).toBe('{\n  "b": 2,\n  "a": 1\n}'),
@@ -745,9 +695,9 @@ describe("ArtifactsV2 — the shared preview dialog", () => {
   it("renders Markdown artifacts through the Markdown view", async () => {
     fetchSpy.mockImplementation(() => Promise.resolve(textResponse("# Heading\n\nSome **strong** body")));
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     fireEvent.click(screen.getByTitle("notes.md"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: notes.md" });
+    const dialog = await screen.findByRole("dialog", { name: "notes.md" });
 
     expect(await within(dialog).findByText("Heading")).toBeTruthy();
     expect(within(dialog).getByText("strong")).toBeTruthy();
@@ -756,9 +706,9 @@ describe("ArtifactsV2 — the shared preview dialog", () => {
   it("renders a code artifact in the editor", async () => {
     fetchSpy.mockImplementation(() => Promise.resolve(textResponse("package main")));
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     fireEvent.click(screen.getByTitle("main.go"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: main.go" });
+    const dialog = await screen.findByRole("dialog", { name: "main.go" });
 
     await waitFor(() => expect(within(dialog).getByTestId("monaco-fallback").textContent).toBe("package main"));
     expect(within(dialog).getByText("go")).toBeTruthy();
@@ -767,18 +717,18 @@ describe("ArtifactsV2 — the shared preview dialog", () => {
   it("renders a plain-text artifact in the editor", async () => {
     fetchSpy.mockImplementation(() => Promise.resolve(textResponse("hello text")));
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     fireEvent.click(screen.getByTitle("notes.txt"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: notes.txt" });
+    const dialog = await screen.findByRole("dialog", { name: "notes.txt" });
 
     await waitFor(() => expect(within(dialog).getByTestId("monaco-fallback").textContent).toBe("hello text"));
   });
 
   it("renders svg artifacts as pictures", async () => {
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     fireEvent.click(screen.getByTitle("chart.svg"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: chart.svg" });
+    const dialog = await screen.findByRole("dialog", { name: "chart.svg" });
 
     const img = (await within(dialog).findByRole("img", { name: "chart.svg" })) as HTMLImageElement;
     expect(img.getAttribute("src")).toBe("blob:test-artifact");
@@ -786,24 +736,21 @@ describe("ArtifactsV2 — the shared preview dialog", () => {
 
   it("renders image artifacts as pictures", async () => {
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     fireEvent.click(screen.getByTitle("A photo"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: photo.png" });
+    const dialog = await screen.findByRole("dialog", { name: "photo.png" });
 
     const img = (await within(dialog).findByRole("img", { name: "A photo" })) as HTMLImageElement;
     expect(img.getAttribute("src")).toBe("blob:test-artifact");
-    // The metadata column carries the sender and the caption when set.
-    expect(within(dialog).getByText("from")).toBeTruthy();
-    expect(within(dialog).getByTitle("ersin")).toBeTruthy();
-    // The caption appears in the metadata column and the narrow-viewport footer.
-    expect(within(dialog).getAllByText("“A photo”")).toHaveLength(2);
+    expect(within(dialog).getByText("Sent by").nextElementSibling!.textContent).toBe("ersin");
+    expect(within(dialog).getByText("A photo")).toBeTruthy();
   });
 
   it("renders PDF artifacts in a sandboxed frame", async () => {
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     fireEvent.click(screen.getByTitle("doc.pdf"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: doc.pdf" });
+    const dialog = await screen.findByRole("dialog", { name: "doc.pdf" });
 
     const frame = (await waitFor(() => {
       const f = dialog.querySelector("iframe");
@@ -819,11 +766,11 @@ describe("ArtifactsV2 — the shared preview dialog", () => {
 
   it("says there is no inline preview for an unknown binary type", async () => {
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     fireEvent.click(screen.getByTitle("blob.bin"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: blob.bin" });
+    const dialog = await screen.findByRole("dialog", { name: "blob.bin" });
 
-    expect(within(dialog).getByText("No inline preview for this file type — use Download.")).toBeTruthy();
+    expect(within(dialog).getByText("This kind of file cannot be shown here. Download it instead.")).toBeTruthy();
     expect(fetchSpy.mock.calls.some((c) => String(c[0]).includes("ref-b1"))).toBe(false);
   });
 
@@ -837,13 +784,13 @@ describe("ArtifactsV2 — the shared preview dialog", () => {
     });
     serve([big]);
     render(<ArtifactsV2 />);
-    await screen.findByText("1 produced");
+    await screen.findByTitle("big.txt");
     fireEvent.click(screen.getByTitle("big.txt"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: big.txt" });
+    const dialog = await screen.findByRole("dialog", { name: "big.txt" });
 
     expect(
       await within(dialog).findByText(
-        `File is too large to preview inline (${humanSize(previewMaxBytes + 1)}) — download it.`,
+        `This file is too large to show here (${humanSize(previewMaxBytes + 1)}). Download it instead.`,
       ),
     ).toBeTruthy();
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -852,29 +799,29 @@ describe("ArtifactsV2 — the shared preview dialog", () => {
   it("shows the HTTP error when the preview fetch fails", async () => {
     fetchSpy.mockImplementation(() => Promise.resolve(textResponse("", {}, false, 500)));
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     fireEvent.click(screen.getByTitle("data.json"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: data.json" });
+    const dialog = await screen.findByRole("dialog", { name: "data.json" });
 
-    expect(await within(dialog).findByText("HTTP 500")).toBeTruthy();
+    expect(await within(dialog).findByText("The file could not be read: HTTP 500")).toBeTruthy();
   });
 
   it("asks the shared delete confirmation, deletes, toasts and closes the viewer", async () => {
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     fireEvent.click(screen.getByTitle("report.html"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: report.html" });
+    const dialog = await screen.findByRole("dialog", { name: "report.html" });
     const loadsBefore = getJSON.mock.calls.length;
 
     fireEvent.click(within(dialog).getByLabelText("Delete"));
     await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/artifact/delete", { id: "h1" }));
     expect(confirm).toHaveBeenCalledWith({
-      title: "Delete artifact?",
-      message: "report.html",
+      title: "Delete “report.html”?",
+      message: "The file is deleted for good. This cannot be undone.",
       confirmLabel: "Delete",
       danger: true,
     });
-    expect(toast).toHaveBeenCalledWith("artifact deleted", "success");
+    expect(toast).toHaveBeenCalledWith("Deleted", "success");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(getJSON.mock.calls.length).toBeGreaterThan(loadsBefore));
   });
@@ -882,9 +829,9 @@ describe("ArtifactsV2 — the shared preview dialog", () => {
   it("deletes nothing when the delete confirmation is declined", async () => {
     confirm.mockResolvedValue(false);
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     fireEvent.click(screen.getByTitle("report.html"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: report.html" });
+    const dialog = await screen.findByRole("dialog", { name: "report.html" });
 
     fireEvent.click(within(dialog).getByLabelText("Delete"));
     await waitFor(() => expect(confirm).toHaveBeenCalled());
@@ -898,215 +845,157 @@ describe("ArtifactsV2 — the shared preview dialog", () => {
       url === "/api/artifact/delete" ? Promise.reject(new Error("delete down")) : Promise.resolve({}),
     );
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
     fireEvent.click(screen.getByTitle("report.html"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: report.html" });
+    const dialog = await screen.findByRole("dialog", { name: "report.html" });
 
     fireEvent.click(within(dialog).getByLabelText("Delete"));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("delete down", "error"));
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
-  it("offers the file manager button only for path-shaped refs and opens the workspace on that path", async () => {
+  it("offers the workspace only for a file that lies in it, and opens it on that file", async () => {
     render(<ArtifactsV2 />);
-    await screen.findByText("9 produced");
+    await screen.findByTitle("report.html");
 
     // A content-addressed ref carries no path: the jump stays hidden.
     fireEvent.click(screen.getByTitle("A photo"));
-    const photo = await screen.findByRole("dialog", { name: "Artifact preview: photo.png" });
-    expect(within(photo).queryByRole("button", { name: /file manager/ })).toBeNull();
+    const photo = await screen.findByRole("dialog", { name: "photo.png" });
+    expect(within(photo).queryByRole("button", { name: "Show in workspace" })).toBeNull();
     fireEvent.click(within(photo).getByLabelText("Close viewer"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     fireEvent.click(screen.getByTitle("report.html"));
-    const dialog = await screen.findByRole("dialog", { name: "Artifact preview: report.html" });
-    const jump = within(dialog).getByRole("button", { name: /file manager/ });
-    expect(jump.getAttribute("title")).toBe("Open notes/report.html in the File Manager workspace");
+    const dialog = await screen.findByRole("dialog", { name: "report.html" });
+    const jump = within(dialog).getByRole("button", { name: "Show in workspace" });
+    expect(jump.getAttribute("title")).toBe("Show notes/report.html in the workspace");
 
     fireEvent.click(jump);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.getByText("browse by path")).toBeTruthy();
-    expect(screen.queryByText("Images (1)")).toBeNull();
+    expect(screen.queryByTitle("A photo")).toBeNull();
     expect(await screen.findByRole("button", { name: "notes" })).toBeTruthy();
     await waitFor(() => expect(screen.getAllByTitle("notes/report.html").length).toBeGreaterThan(0));
     await waitFor(() =>
-      expect(fetchSpy).toHaveBeenCalledWith("/api/files/raw?path=notes%2Freport.html", { headers: {} }),
+      expect(fetchSpy).toHaveBeenCalledWith("/api/files/raw?path=notes%2Freport.html", AUTHED),
     );
 
     // The jump clears the viewer as well as switching mode: returning to the
     // gallery must not reopen the stale preview dialog.
-    fireEvent.click(screen.getByRole("radio", { name: "gallery" }));
-    expect(await screen.findByText("9 produced")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Made for you" }));
+    expect(await screen.findByTitle("report.html")).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 
 // ───────────────────────────── the #files deep link ─────────────────────────────
 
+const folder = () => within(screen.getByRole("region", { name: "Folder" }));
+const file = () => within(screen.getByRole("region", { name: "File" }));
+
 describe("ArtifactsV2 — the #files deep link", () => {
   it("opens directly on the path in the #files?path= deep link", async () => {
     window.history.replaceState({}, "", "/#files?path=notes%2FREADME.md");
     render(<ArtifactsV2 />);
 
-    expect(await screen.findByText("browse by path")).toBeTruthy();
-    expect(screen.queryByText("Images (1)")).toBeNull();
+    expect(await screen.findByRole("region", { name: "Folder" })).toBeTruthy();
     expect(screen.queryByLabelText("Search artifacts")).toBeNull();
-    const tree = screen.getByRole("tree", { name: "Workspace folders" });
-    expect(within(tree).getByText("deep")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "notes" })).toBeTruthy();
+    expect(folder().getByText("deep")).toBeTruthy();
+    expect(folder().getByRole("button", { name: "notes" })).toBeTruthy();
     await waitFor(() => expect(screen.getAllByTitle("notes/README.md").length).toBeGreaterThan(0));
     await waitFor(() =>
-      expect(fetchSpy).toHaveBeenCalledWith("/api/files/raw?path=notes%2FREADME.md", { headers: {} }),
+      expect(fetchSpy).toHaveBeenCalledWith("/api/files/raw?path=notes%2FREADME.md", AUTHED),
     );
   });
 });
 
 // ───────────────────────────── the workspace ─────────────────────────────
 
-describe("ArtifactsWorkspace — the shared 3-pane file manager", () => {
-  it("draws the folder tree with WAI-ARIA roles, levels and roving tabindex", () => {
+describe("ArtifactsWorkspace", () => {
+  it("lists the folders first, then the files, each as a button", () => {
     render(<ArtifactsWorkspace />);
-
-    const tree = screen.getByRole("tree", { name: "Workspace folders" });
-    const items = within(tree).getAllByRole("treeitem");
-    expect(items).toHaveLength(2);
-    expect(items[0].getAttribute("aria-level")).toBe("1");
-    expect(items[1].getAttribute("aria-level")).toBe("2");
-    expect(items[0].getAttribute("aria-selected")).toBe("true");
-    expect(items[1].getAttribute("aria-selected")).toBe("false");
-    expect(items[0].getAttribute("tabindex")).toBe("0");
-    expect(items[1].getAttribute("tabindex")).toBe("-1");
-    expect(items[0].className).toContain("focus-visible:ring-2");
-    expect(items[1].className).toContain("focus-visible:ring-2");
-    expect(items[1].getAttribute("aria-expanded")).toBe("false");
-
-    fireEvent.keyDown(items[0], { key: "Enter" });
-    expect(screen.getByText("Folders")).toBeTruthy();
-    expect(screen.getByText("Preview")).toBeTruthy();
+    const rows = folder().getAllByRole("listitem").map((li) => within(li).getByRole("button"));
+    expect(rows.map((b) => b.title)).toEqual(["notes", "big.log", "raw.bin", "scratch.txt"]);
+    for (const b of rows) expect(b.className).toContain("focus-visible:ring-2");
+    expect(file().getByText("Choose a file to see what is in it.")).toBeTruthy();
   });
 
-  it("lists the root files as buttons and the folders as non-buttons", () => {
+  it("goes into a folder, further down, and back by the path", async () => {
     render(<ArtifactsWorkspace />);
-
-    const scratch = screen.getByText("scratch.txt").closest("button");
-    expect(scratch).toBeTruthy();
-    expect(scratch!.getAttribute("type")).toBe("button");
-    expect(scratch!.className).toContain("focus-visible:ring-2");
-    expect(screen.getByText("raw.bin").closest("button")).toBeTruthy();
-    // The folder rows (tree and list) are not buttons.
-    for (const el of screen.getAllByText("notes")) {
-      expect(el.closest("button")).toBeNull();
-    }
-    expect(screen.getByText("Folders")).toBeTruthy();
-    expect(screen.getByText("Preview")).toBeTruthy();
-  });
-
-  it("navigates into a folder from the tree and back to the workspace root", async () => {
-    render(<ArtifactsWorkspace />);
-    const tree = screen.getByRole("tree", { name: "Workspace folders" });
-    const notesRow = within(tree).getByText("notes").closest('[role="treeitem"]') as HTMLElement;
-
-    fireEvent.click(notesRow);
+    fireEvent.click(screen.getByText("notes"));
     expect(await screen.findByText("README.md")).toBeTruthy();
-    expect(screen.getByText("report.html")).toBeTruthy();
     expect(screen.queryByText("scratch.txt")).toBeNull();
-    const items = within(tree).getAllByRole("treeitem");
-    expect(items[0].getAttribute("aria-selected")).toBe("false");
-    expect(items[0].getAttribute("tabindex")).toBe("-1");
-    expect(items[1].getAttribute("aria-selected")).toBe("false");
-    // The tree now lists the folder's own children — the "deep" directory.
-    expect(within(tree).getByText("deep")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "notes" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "~" }));
+    fireEvent.click(screen.getByText("deep"));
+    expect(await screen.findByText("This folder is empty.")).toBeTruthy();
+    const where = within(screen.getByRole("navigation", { name: "Where you are" }));
+    expect(where.getAllByRole("button").map((b) => b.textContent)).toEqual(["Workspace", "notes", "deep"]);
+    expect(where.getByRole("button", { name: "deep" }).getAttribute("aria-current")).toBe("location");
+
+    fireEvent.click(where.getByRole("button", { name: "notes" }));
+    expect(await screen.findByText("README.md")).toBeTruthy();
+    fireEvent.click(where.getByRole("button", { name: "Workspace" }));
     expect(await screen.findByText("scratch.txt")).toBeTruthy();
-    expect(screen.queryByText("README.md")).toBeNull();
-    expect(within(tree).getAllByRole("treeitem")[0].getAttribute("aria-selected")).toBe("true");
   });
 
-  it("navigates into a child folder and back through the breadcrumb", async () => {
-    render(<ArtifactsWorkspace />);
-    const tree = screen.getByRole("tree", { name: "Workspace folders" });
-    fireEvent.click(within(tree).getByText("notes").closest('[role="treeitem"]')!);
-
-    const deepRow = within(screen.getByRole("tree", { name: "Workspace folders" }))
-      .getByText("deep")
-      .closest('[role="treeitem"]') as HTMLElement;
-    expect(deepRow.getAttribute("aria-level")).toBe("2");
-    fireEvent.click(deepRow);
-    expect(await screen.findByText("Empty folder")).toBeTruthy();
-    expect(screen.getByText("Select a file")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "notes" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "deep" })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "notes" }));
-    expect(await screen.findByText("README.md")).toBeTruthy();
-    expect(screen.queryByText("scratch.txt")).toBeNull();
-  });
-
-  it("surfaces a folder listing error as an alert and shows the empty folder line", async () => {
+  it("does not call a folder empty that could not be read", async () => {
     setTree("notes", null, { error: "denied", loading: false });
     render(<ArtifactsWorkspace />);
-    const tree = screen.getByRole("tree", { name: "Workspace folders" });
-    fireEvent.click(within(tree).getByText("notes").closest('[role="treeitem"]')!);
+    fireEvent.click(screen.getByText("notes"));
 
-    expect((await screen.findByRole("alert")).textContent).toBe("denied");
-    expect(screen.getByText("Empty folder")).toBeTruthy();
+    expect(await screen.findByText("The folder could not be read")).toBeTruthy();
+    expect(screen.getByText("denied")).toBeTruthy();
+    expect(screen.queryByText("This folder is empty.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(filesState.reload).toHaveBeenCalled();
   });
 
-  it("filters the current folder case-insensitively and keeps the tree", async () => {
+  it("searches the open folder in any case, and forgets the search in the next one", async () => {
     render(<ArtifactsWorkspace />);
+    const search = () => screen.getByLabelText("Search this folder") as HTMLInputElement;
 
-    fireEvent.change(screen.getByLabelText("Filter files"), { target: { value: "SCR" } });
+    fireEvent.change(search(), { target: { value: "SCR" } });
     expect(screen.getByText("scratch.txt")).toBeTruthy();
     expect(screen.queryByText("raw.bin")).toBeNull();
-    expect(screen.getByRole("tree", { name: "Workspace folders" })).toBeTruthy();
 
-    // A match in the middle of the name is still a match.
-    fireEvent.change(screen.getByLabelText("Filter files"), { target: { value: "rat" } });
+    // a match in the middle of the name is still a match
+    fireEvent.change(search(), { target: { value: "rat" } });
     expect(screen.getByText("scratch.txt")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("Filter files"), { target: { value: "" } });
-    expect(screen.getByText("raw.bin")).toBeTruthy();
-  });
-
-  it("explains that no file matches the filter in the scoped folder", async () => {
-    render(<ArtifactsWorkspace />);
-
-    fireEvent.change(screen.getByLabelText("Filter files"), { target: { value: "zzz" } });
-    const status = screen.getByRole("status");
-    expect(status.textContent).toBe(
-      "No matches for “zzz” in the workspace root. The filter only scans the current folder — expand a directory in the tree on the left to look inside it.",
+    fireEvent.change(search(), { target: { value: "zzz" } });
+    expect(screen.getByRole("status").textContent).toBe(
+      "Nothing in this folder matches “zzz”. Folders inside it are not searched.",
     );
 
-    const tree = screen.getByRole("tree", { name: "Workspace folders" });
-    fireEvent.click(within(tree).getByText("notes").closest('[role="treeitem"]')!);
-    expect((await screen.findByRole("status")).textContent).toBe(
-      "No matches for “zzz” in notes. The filter only scans the current folder — expand a directory in the tree on the left to look inside it.",
-    );
+    fireEvent.change(search(), { target: { value: "not" } });
+    fireEvent.click(screen.getByText("notes"));
+    expect(await screen.findByText("README.md")).toBeTruthy();
+    expect(search().value).toBe("");
   });
 
-  it("shows Empty folder when the directory lists nothing, and a tree alert plus loading line", async () => {
-    setTree("", []);
+  it("keeps the open file while the list is searched", async () => {
     render(<ArtifactsWorkspace />);
-    expect(screen.getByText("Empty folder")).toBeTruthy();
-    expect(screen.getByText("Select a file")).toBeTruthy();
-    cleanup();
-
-    setTree("", null, { error: "boom", loading: false });
-    render(<ArtifactsWorkspace />);
-    expect(screen.getByRole("alert").textContent).toBe("boom");
-    expect(screen.getByText("Empty folder")).toBeTruthy();
-    cleanup();
-
-    setTree("", null, { loading: true });
-    render(<ArtifactsWorkspace />);
-    expect(screen.getByText("loading…")).toBeTruthy();
+    fireEvent.click(screen.getByText("scratch.txt"));
+    fireEvent.change(screen.getByLabelText("Search this folder"), { target: { value: "raw" } });
+    expect(file().getByRole("heading", { name: "scratch.txt" })).toBeTruthy();
   });
 
-  it("reloads the tree from the Folders header button", () => {
+  it("opens on a file before its folder has been read", () => {
+    setTree("notes", null, { loading: true });
+    render(<ArtifactsWorkspace initialPath="notes/README.md" />);
+    expect(folder().getByText("Loading…")).toBeTruthy();
+    expect(file().getByRole("heading", { name: "README.md" })).toBeTruthy();
+  });
+
+  it("goes back from the file to the folder", () => {
     render(<ArtifactsWorkspace />);
-    fireEvent.click(screen.getByRole("button", { name: "Reload tree" }));
+    fireEvent.click(screen.getByText("scratch.txt"));
+    fireEvent.click(screen.getByRole("button", { name: "Back to the folder" }));
+    expect(file().getByText("Choose a file to see what is in it.")).toBeTruthy();
+  });
+
+  it("reads the folder again on request", () => {
+    render(<ArtifactsWorkspace />);
+    fireEvent.click(screen.getByRole("button", { name: "Reload folder" }));
     expect(filesState.reload).toHaveBeenCalled();
   });
 
@@ -1116,24 +1005,21 @@ describe("ArtifactsWorkspace — the shared 3-pane file manager", () => {
 
     fireEvent.click(screen.getByText("scratch.txt").closest("button")!);
     await waitFor(() => expect(screen.getByTestId("monaco-fallback").textContent).toBe("hello world"));
-    expect(fetchSpy).toHaveBeenCalledWith("/api/files/raw?path=scratch.txt", { headers: {} });
+    expect(fetchSpy).toHaveBeenCalledWith("/api/files/raw?path=scratch.txt", AUTHED);
+    expect(file().getByText(/^Changed /)).toBeTruthy();
     expect(screen.getAllByTitle("scratch.txt").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("text")).toBeTruthy();
   });
 
-  it("shows the Binary file fallback with a Download action for a binary file", async () => {
+  it("does not read a file that is no text, and still downloads it", async () => {
     filesState.fetchFileBlob.mockResolvedValue(new Blob(["bin"]));
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     render(<ArtifactsWorkspace />);
 
     fireEvent.click(screen.getByText("raw.bin").closest("button")!);
-    expect(await screen.findByText("Binary file")).toBeTruthy();
-    expect(screen.getByText("No inline preview for this file type — use Download.")).toBeTruthy();
-    expect(screen.getByTitle("Download")).toBeTruthy();
+    expect(screen.getByText("This kind of file cannot be shown here. Download it instead.")).toBeTruthy();
     expect(fetchSpy).not.toHaveBeenCalled();
 
-    // The fallback's own Download action fetches the file bytes.
-    fireEvent.click(screen.getByText("Download").closest("button")!);
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
     await waitFor(() => expect(filesState.fetchFileBlob).toHaveBeenCalledWith("raw.bin"));
   });
 
@@ -1142,7 +1028,7 @@ describe("ArtifactsWorkspace — the shared 3-pane file manager", () => {
     render(<ArtifactsWorkspace />);
 
     fireEvent.click(screen.getByText("scratch.txt").closest("button")!);
-    expect(await screen.findByText("HTTP 404")).toBeTruthy();
+    expect(await screen.findByText("The file could not be read: HTTP 404")).toBeTruthy();
   });
 
   it("refuses an over-cap file from the Content-Length header without reading the body", async () => {
@@ -1152,11 +1038,8 @@ describe("ArtifactsWorkspace — the shared 3-pane file manager", () => {
     render(<ArtifactsWorkspace />);
 
     fireEvent.click(screen.getByText("big.log").closest("button")!);
-    expect(await screen.findByText("Binary file")).toBeTruthy();
     expect(
-      screen.getByText(
-        `File is too large to preview inline (${humanSize(BIG)}); preview is disabled past 2.0 MB. Download to inspect.`,
-      ),
+      await screen.findByText(`This file is too large to show here (${humanSize(BIG)}; the limit is 2.0 MB). Download it instead.`),
     ).toBeTruthy();
     expect(screen.queryByText(/too_large:/)).toBeNull();
     expect(res.text).not.toHaveBeenCalled();
@@ -1169,11 +1052,8 @@ describe("ArtifactsWorkspace — the shared 3-pane file manager", () => {
     render(<ArtifactsWorkspace />);
 
     fireEvent.click(screen.getByText("big.log").closest("button")!);
-    expect(await screen.findByText("Binary file")).toBeTruthy();
     expect(
-      screen.getByText(
-        `File is too large to preview inline (${humanSize(BIG)}); preview is disabled past 2.0 MB. Download to inspect.`,
-      ),
+      await screen.findByText(`This file is too large to show here (${humanSize(BIG)}; the limit is 2.0 MB). Download it instead.`),
     ).toBeTruthy();
     expect(screen.queryByTestId("monaco-fallback")).toBeNull();
     cleanup();
@@ -1182,14 +1062,14 @@ describe("ArtifactsWorkspace — the shared 3-pane file manager", () => {
     fetchSpy.mockResolvedValue(textResponse(body));
     render(<ArtifactsWorkspace />);
     fireEvent.click(screen.getByText("big.log").closest("button")!);
-    expect(await screen.findByText("Binary file")).toBeTruthy();
+    expect(await screen.findByText(/^This file is too large/)).toBeTruthy();
   });
 
   it("surfaces the unsafe-path rejection without fetching", async () => {
     filesState.isSafe.mockImplementation((p: string) => p !== "notes/README.md");
     render(<ArtifactsWorkspace initialPath="notes/README.md" />);
 
-    expect(await screen.findByText("Unsafe path")).toBeTruthy();
+    expect(await screen.findByText("This path leads out of the workspace, so it is not opened.")).toBeTruthy();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -1207,7 +1087,7 @@ describe("ArtifactsWorkspace — the shared 3-pane file manager", () => {
     fireEvent.click(screen.getByText("scratch.txt").closest("button")!);
     await waitFor(() => expect(screen.getByTestId("monaco-fallback")).toBeTruthy());
 
-    fireEvent.click(screen.getByTitle("Download"));
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
     await waitFor(() => expect(filesState.fetchFileBlob).toHaveBeenCalledWith("scratch.txt"));
     expect(downloaded).toBe("scratch.txt");
     expect(URL.createObjectURL).toHaveBeenCalled();
@@ -1222,8 +1102,8 @@ describe("ArtifactsWorkspace — the shared 3-pane file manager", () => {
 
     fireEvent.click(screen.getByText("scratch.txt").closest("button")!);
     await waitFor(() => expect(screen.getByTestId("monaco-fallback")).toBeTruthy());
-    fireEvent.click(screen.getByTitle("Download"));
-    expect(await screen.findByText("blob down")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    expect(await screen.findByText("The download failed: blob down")).toBeTruthy();
   });
 });
 
@@ -1257,7 +1137,6 @@ describe("the Artifacts row and its shared pieces share one copy of the rules", 
     expect(lib).not.toContain("@/features/");
     expect(lib).not.toContain("@/components/");
     expect(lib).toContain("export const CATEGORY_META");
-    expect(lib).toContain("export function windowGroups");
     expect(lib).toContain("export function tooLargeReason");
     expect(lib).toContain("export function fileManagerHash");
     expect(lib).toContain("export function looksLikePath");

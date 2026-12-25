@@ -1,4 +1,4 @@
-// What the Thinking Partners read, turned from the daemon's own fields into the
+// What Analyst and Reflect read, turned from the daemon's own fields into the
 // rows their pages draw. Pure.
 import { summarize } from "@/components/v2/observe/kinds";
 import type {
@@ -46,7 +46,7 @@ export function supersededRows(
       id: String(e.data?.new_id ?? ""),
       ts: e.ts,
       subject: now?.subject,
-      content: now?.content ?? "(this memory is no longer in use)",
+      content: now?.content ?? "This note is no longer in use either.",
       supersedes: String(e.data?.old_id ?? ""),
     };
   });

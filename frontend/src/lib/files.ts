@@ -112,19 +112,8 @@ export function useFileTree(path: string): TreeState {
         setData(d);
       })
       .catch((e: Error) => {
-        // 404 → stub fallback so the workspace still renders pre-Slice 5.
-        // Use HTTPError.status (typed) instead of the previous regex on the
-        // human error message, which silently broke when lib/api changed
-        // its wording.
-        if (e instanceof HTTPError && e.status === 404) {
-          const stub = stubTree(path);
-          treeCache.set(path, stub);
-          setData(stub);
-          setError(null);
-        } else {
-          setError(e.message);
-          setData(null);
-        }
+        setError(e instanceof HTTPError && e.status === 404 ? "This folder is not there." : e.message);
+        setData(null);
       })
       .finally(() => setLoading(false));
   }, [path]);
@@ -147,15 +136,8 @@ export function useFileTree(path: string): TreeState {
         setData(d);
       })
       .catch((e: Error) => {
-        if (e instanceof HTTPError && e.status === 404) {
-          const stub = stubTree(path);
-          treeCache.set(path, stub);
-          setData(stub);
-          setError(null);
-        } else {
-          setError(e.message);
-          setData(null);
-        }
+        setError(e instanceof HTTPError && e.status === 404 ? "This folder is not there." : e.message);
+        setData(null);
       })
       .finally(() => setLoading(false));
   }, [path]);
@@ -271,30 +253,4 @@ export async function fetchFileBlob(path: string): Promise<Blob> {
   const res = await fetch(rawFileURL(path), { headers: authHeaders() });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.blob();
-}
-
-// stubTree is the deterministic fallback until /api/files/tree lands. It seeds
-// the workspace with one folder and a couple of plain text files so operators
-// can click around and verify the layout works.
-function stubTree(path: string): FileTreeResponse {
-  const rel = path || "";
-  const nodes: FileNode[] = [
-    {
-      name: "notes",
-      path: joinPath(rel, "notes"),
-      type: "dir",
-      modified_ms: Date.now() - 86400_000,
-      children: [
-        { name: "README.md", path: joinPath(rel, "notes/README.md"), type: "file", size: 320, modified_ms: Date.now() - 3600_000 },
-      ],
-    },
-    {
-      name: "scratch.txt",
-      path: joinPath(rel, "scratch.txt"),
-      type: "file",
-      size: 128,
-      modified_ms: Date.now() - 600_000,
-    },
-  ];
-  return { root: rel, nodes };
 }

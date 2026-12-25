@@ -8,12 +8,10 @@ import {
   roundLabel,
   progressLabel,
   lastOpinionFor,
-  councilMonogram,
   councilPastRow,
   councilRoundsSentence,
   COUNCIL_ROUND_CHOICES,
   councilSeatsValid,
-  councilSeatTone,
   type CouncilRun,
 } from "@/lib/council";
 import type { AgentEvent } from "@/app/events";
@@ -141,7 +139,7 @@ describe("selectors", () => {
     let r = newCouncilRun("wc-1", 0);
     expect(progressLabel(r)).toBe("Convening the council…");
     r = foldCouncilEvent(r, ev("council.member.started", { seat: "Elder 1", round: 0 }), 1);
-    expect(progressLabel(r)).toContain("deliberating");
+    expect(progressLabel(r)).toContain("thinking");
     r = foldCouncilEvent(r, ev("council.consensus", { consensus: "done" }), 2);
     expect(progressLabel(r)).toBe("Verdict reached");
   });
@@ -151,31 +149,15 @@ describe("selectors", () => {
 // legacy page or a raw colour literal in it — a second copy in the V2 surface
 // would be a second rule, and the two would drift.
 describe("the rules both surfaces draw", () => {
-  it("councilSeatTone says what a seat's state means, without a hue of its own", () => {
-    expect(councilSeatTone("waiting")).toBe("muted");
-    expect(councilSeatTone("thinking")).toBe("accent");
-    expect(councilSeatTone("done")).toBe("good");
-    expect(councilSeatTone("error")).toBe("bad");
-  });
-
-  it("councilSeatTone follows the fold, not the render", () => {
+  it("a seat goes from waiting to thinking to done, and to error when its turn fails", () => {
     let r = seed();
-    expect(councilSeatTone(seatStatus(r, "Elder 1"))).toBe("muted");
+    expect(seatStatus(r, "Elder 1")).toBe("waiting");
     r = foldCouncilEvent(r, ev("council.member.started", { seat: "Elder 1", round: 0 }), 1);
-    expect(councilSeatTone(seatStatus(r, "Elder 1"))).toBe("accent");
+    expect(seatStatus(r, "Elder 1")).toBe("thinking");
     r = foldCouncilEvent(r, ev("council.opinion", { seat: "Elder 1", round: 0, text: "yes" }), 2);
-    expect(councilSeatTone(seatStatus(r, "Elder 1"))).toBe("good");
+    expect(seatStatus(r, "Elder 1")).toBe("done");
     r = foldCouncilEvent(r, ev("council.opinion", { seat: "Elder 1", round: 1, text: "", error_text: "rate limited" }), 3);
-    expect(councilSeatTone(seatStatus(r, "Elder 1"))).toBe("bad");
-  });
-
-  it("councilMonogram takes the first letter of the first two words", () => {
-    expect(councilMonogram("Elder Alpha")).toBe("EA");
-    expect(councilMonogram("critic")).toBe("C");
-    expect(councilMonogram("  Elder   Beta   the Third ")).toBe("EB");
-    // A seat with no name at all is not a crash on `w[0]`.
-    expect(councilMonogram("")).toBe("");
-    expect(councilMonogram("   ")).toBe("");
+    expect(seatStatus(r, "Elder 1")).toBe("error");
   });
 
   it("councilSeatsValid refuses a membership the daemon would refuse", () => {

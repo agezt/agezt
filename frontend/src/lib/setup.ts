@@ -1,31 +1,8 @@
-// Setup — the Admin › Setup wizard's rules (V2-3h).
+// The rules of the setup wizard: its steps and their words, the checks on what is typed
+// and the bodies it posts. Pure: no fetch and no DOM.
 //
-// WHY THIS FILE EXISTS
-//
-// The setup wizard lived entirely in `features/setup/` (the page and its own
-// `lib/setup.ts`). The copy, the six step definitions, the step arithmetic, the
-// submit payloads and the input checks sat in the page — and the V2 layer may
-// not import a feature (src/boundaries.test.ts, R2). So the rules move UP here
-// and BOTH shells read the same copy: the V2 wizard
-// (`components/v2/admin/setup.tsx`) and the legacy page
-// (`features/setup/components/page.tsx`).
-//
-// The view types move up with the rules (`features/setup/lib/setup.ts` is
-// gone). They narrow the daemon's catalog rows to the fields the wizard looks
-// at — NOT a second contract: the viewtypes ratchet pins them to the generated
-// catalog.
-//
-// This module is pure (no fetch, no DOM): every sentence, payload and check
-// below is unit-testable.
-import {
-  BrainCircuit,
-  Database,
-  KeyRound,
-  LockKeyhole,
-  MessageCircle,
-  Route,
-  type LucideIcon,
-} from "lucide-react";
+// The view types narrow the daemon's catalog rows to the fields the wizard reads; the
+// viewtypes ratchet pins them to the generated catalog.
 import type {
   CatalogListResponse,
   CatalogListResponseProvidersItem,
@@ -40,7 +17,7 @@ export type SetupModel = Pick<CatalogListResponseProvidersItemModelsItem, "id" |
 
 export type SetupProvider = Pick<
   CatalogListResponseProvidersItem,
-  "id" | "name" | "env" | "credentialed" | "model_count" | "models"
+  "id" | "name" | "env" | "doc" | "credentialed" | "model_count" | "models"
 >;
 
 export type SetupCatalog = Pick<CatalogListResponse, "providers" | "provider_count">;
@@ -68,22 +45,50 @@ export interface SetupRoutingPlan {
 // ── the six steps, in order ────────────────────────────────────────────────
 
 export const SETUP_TITLE = "Setup";
-export const SETUP_OVERLAY_HEADING = "AGEZT setup";
-export const SETUP_OVERLAY_DETAIL = "Access, provider, routing, Telegram.";
+export const SETUP_WELCOME_TITLE = "Welcome to AGEZT";
+export const SETUP_WELCOME_TEXT =
+  "Your agents work for you here, also while you are away. A few questions and they can start.";
+export const SETUP_WELCOME_NEED =
+  "Have one thing at hand: an API key from an AI service, or your ChatGPT plan.";
 export const SETUP_STEP_COUNT = 6;
 
 export const SETUP_STEPS: {
   id: Exclude<SetupStep, "done">;
+  /** The heading of the step: what the person does here. */
   label: string;
+  /** Why it is asked, in one or two sentences. */
   detail: string;
-  icon: LucideIcon;
 }[] = [
-  { id: "catalog", label: "Catalog", detail: "models.dev sync", icon: Database },
-  { id: "access", label: "Access", detail: "console password", icon: LockKeyhole },
-  { id: "provider", label: "Provider", detail: "scoped key", icon: KeyRound },
-  { id: "model", label: "Model", detail: "primary brain", icon: BrainCircuit },
-  { id: "routing", label: "Routing", detail: "fallback ladder", icon: Route },
-  { id: "telegram", label: "Telegram", detail: "operator channel", icon: MessageCircle },
+  {
+    id: "catalog",
+    label: "Get the list of AI models",
+    detail: "AGEZT downloads which AI services and models there are. It needs no key and happens once.",
+  },
+  {
+    id: "access",
+    label: "Protect this console",
+    detail: "Whoever opens this page can give your agents orders, so it asks for a password.",
+  },
+  {
+    id: "provider",
+    label: "Connect an AI service",
+    detail: "Your agents think with a model from a service such as Anthropic or OpenAI.",
+  },
+  {
+    id: "model",
+    label: "Choose a model",
+    detail: "Every agent uses it, until you give one of them another.",
+  },
+  {
+    id: "routing",
+    label: "Choose a stand-in",
+    detail: "When your model is busy or down, the next one on the list takes over.",
+  },
+  {
+    id: "telegram",
+    label: "Talk to them on Telegram",
+    detail: "Your agents can write to you there, and you can answer. You can also do this later.",
+  },
 ];
 
 export const SETUP_STEP_ORDER: SetupStep[] = [
@@ -99,13 +104,13 @@ export const SETUP_STEP_ORDER: SetupStep[] = [
 export const DEFAULT_WEB_PASSWORD = "agezt";
 
 // The one-line "what just happened" the Provider step reports on the last card.
-export const SETUP_READY_TEXT = "Provider ready";
-export const SETUP_CHATGPT_READY_TEXT = "ChatGPT signed in";
-export const SETUP_STORED_READY_TEXT = "Stored provider credential reused";
-export const SETUP_KEY_SAVED_READY_TEXT = "Provider API key saved";
-export const SETUP_KEYLESS_READY_TEXT = "Local/keyless provider selected";
+export const SETUP_READY_TEXT = "Your AI service is connected";
+export const SETUP_CHATGPT_READY_TEXT = "ChatGPT is connected";
+export const SETUP_STORED_READY_TEXT = "Your saved key is in use";
+export const SETUP_KEY_SAVED_READY_TEXT = "Your key is saved";
+export const SETUP_KEYLESS_READY_TEXT = "Your local service needs no key";
 
-// ── the rules (moved verbatim from features/setup/lib/setup.ts) ────────────
+// ── the rules ────────────
 
 const SETUP_CORE_TASKS = ["chat", "plan", "code", "delegate", "verify"];
 
@@ -135,6 +140,33 @@ export function rankProviders(providers: SetupProvider[], query: string): SetupP
     const d = score(a) - score(b);
     return d !== 0 ? d : a.id.localeCompare(b.id);
   });
+}
+
+/** The services most people have a key for. They lead the list, in this order. */
+const SETUP_WELL_KNOWN = ["anthropic", "openai", "google", "deepseek", "openrouter", "mistral"];
+
+/**
+ * What the wizard offers: the matches of a search, or before one the services that are
+ * ready and the well-known ones. The full list is hundreds of names, and a person at
+ * their first screen should not start at the letter A of it.
+ */
+export function setupProviderChoices(
+  providers: SetupProvider[],
+  query: string,
+  limit = 8,
+): { shown: SetupProvider[]; total: number } {
+  const ranked = rankProviders(providers, query);
+  if (query.trim()) return { shown: ranked.slice(0, 40), total: ranked.length };
+  const place = (p: SetupProvider) => {
+    const at = SETUP_WELL_KNOWN.indexOf(p.id);
+    return p.credentialed ? -1 : at < 0 ? SETUP_WELL_KNOWN.length : at;
+  };
+  // ChatGPT has its own row with a sign-in, so it is offered here only once it is ready.
+  const shown = ranked
+    .filter((p) => p.id !== "chatgpt" || p.credentialed)
+    .sort((a, b) => place(a) - place(b));
+  const known = shown.filter((p) => place(p) < SETUP_WELL_KNOWN.length);
+  return { shown: (known.length >= 3 ? known : shown).slice(0, limit), total: ranked.length };
 }
 
 // setupProviderBadge says which pill a provider row carries: "keyed" when a
@@ -245,7 +277,7 @@ export function setupStepIndex(step: SetupStep): number {
   return step === "done" ? SETUP_STEPS.length : Math.max(0, SETUP_STEPS.findIndex((s) => s.id === step));
 }
 
-// setupStepNumber is the 1-based number printed as "Step N / 6". The closing
+// setupStepNumber is the 1-based number read out as "Step N of 6". The closing
 // card never shows a seventh step: it is the last step's number.
 export function setupStepNumber(step: SetupStep): number {
   return Math.min(setupStepIndex(step) + 1, SETUP_STEPS.length);
@@ -257,9 +289,9 @@ export function setupStepTitle(step: SetupStep): string {
   return SETUP_STEPS[Math.min(setupStepIndex(step), SETUP_STEPS.length - 1)].label;
 }
 
-// setupStepDetail is the eyebrow above the heading.
+// setupStepDetail is the sentence under the heading.
 export function setupStepDetail(step: SetupStep): string {
-  if (step === "done") return "Ready";
+  if (step === "done") return "Your agents can start.";
   return SETUP_STEPS[Math.min(setupStepIndex(step), SETUP_STEPS.length - 1)].detail;
 }
 
@@ -279,7 +311,7 @@ export function setupPreviousStep(step: SetupStep): SetupStep | null {
 // setupKeyProblem is the one check on the provider key field: a key-backed
 // provider needs a pasted key before Use is honest.
 export function setupKeyProblem(raw: string): string | null {
-  return raw.trim() ? null : "paste the API key first";
+  return raw.trim() ? null : "Paste the key first";
 }
 
 // setupPasswordProblem checks the two password fields: both empty is not this
@@ -287,8 +319,8 @@ export function setupKeyProblem(raw: string): string | null {
 // the pair must match.
 export function setupPasswordProblem(password: string, repeat: string): string | null {
   const pw = password.trim();
-  if (!pw) return "type a password first (or Skip)";
-  if (pw !== repeat.trim()) return "passwords don't match";
+  if (!pw) return "Type a password first";
+  if (pw !== repeat.trim()) return "The two passwords are not the same";
   return null;
 }
 
@@ -298,7 +330,7 @@ export function setupTelegramProblem(token: string, chat: string): string | null
   const t = token.trim();
   const c = chat.trim();
   if (!t && !c) return null;
-  if (!t || !c) return "Telegram bot token and chat id are both required";
+  if (!t || !c) return "Telegram needs both the bot token and your chat ID";
   return null;
 }
 
@@ -306,7 +338,7 @@ export function setupTelegramProblem(token: string, chat: string): string | null
 // always picked here (the step only renders with one), and the task mode needs
 // at least one task type.
 export function setupRoutingProblem(mode: SetupRoutingMode, tasks: string[]): string | null {
-  if (mode === "tasks" && tasks.length === 0) return "select at least one task type, or choose Simple";
+  if (mode === "tasks" && tasks.length === 0) return "Choose at least one kind of work, or use only this model";
   return null;
 }
 

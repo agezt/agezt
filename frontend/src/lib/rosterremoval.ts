@@ -43,6 +43,10 @@ export interface AgentRemovalPlan {
   blockedBySubagents: boolean;
 }
 
+function n(items: readonly unknown[], one: string, many = `${one}s`): string {
+  return `${items.length} ${items.length === 1 ? one : many}`;
+}
+
 export function agentRemovalPlan(input: AgentRemovalPlanInput): AgentRemovalPlan {
   const c = { workspace: false, ...input.cascade };
   const workspaces = input.workspaces || [];
@@ -52,91 +56,45 @@ export function agentRemovalPlan(input: AgentRemovalPlanInput): AgentRemovalPlan
   const subagentWorkflowRefs = input.subagentWorkflowRefs || [];
   const subagentMailboxMessages = input.subagentMailboxMessages || [];
   const cleanupPlan = [
-    c.standing && input.standing.length > 0 ? `${input.standing.length} standing` : "",
-    c.schedules && input.schedules.length > 0 ? `${input.schedules.length} schedule` : "",
-    c.memory && input.memories.length > 0 ? `${input.memories.length} private memory` : "",
-    c.authored_memory && input.authoredMemories.length > 0 ? `${input.authoredMemories.length} authored shared memory` : "",
-    c.skills && input.skills.length > 0 ? `${input.skills.length} skill` : "",
-    c.config && input.configs.length > 0 ? `${input.configs.length} config` : "",
-    c.config ? "shared config access refs" : "",
-    c.workspace && workspaces.length > 0 ? `${workspaces.length} workspace` : "",
-    c.subagents && input.subagents.length > 0 ? `${input.subagents.length} sub-agent` : "",
-    c.subagents && c.standing && input.subagentStanding.length > 0 ? `${input.subagentStanding.length} sub-agent standing` : "",
-    c.subagents && c.schedules && input.subagentSchedules.length > 0 ? `${input.subagentSchedules.length} sub-agent schedule` : "",
-    c.subagents && c.memory && input.subagentMemories.length > 0 ? `${input.subagentMemories.length} sub-agent private memory` : "",
-    c.subagents && c.authored_memory && input.subagentAuthoredMemories.length > 0 ? `${input.subagentAuthoredMemories.length} sub-agent authored shared memory` : "",
-    c.subagents && c.skills && input.subagentSkills.length > 0 ? `${input.subagentSkills.length} sub-agent skill` : "",
-    c.subagents && c.config && input.subagentConfigs.length > 0 ? `${input.subagentConfigs.length} sub-agent config` : "",
-    c.subagents && c.workspace && subagentWorkspaces.length > 0 ? `${subagentWorkspaces.length} sub-agent workspace` : "",
+    c.standing && input.standing.length > 0 ? n(input.standing, "standing order") : "",
+    c.schedules && input.schedules.length > 0 ? n(input.schedules, "schedule") : "",
+    c.memory && input.memories.length > 0 ? n(input.memories, "private note") : "",
+    c.authored_memory && input.authoredMemories.length > 0 ? n(input.authoredMemories, "shared note it wrote", "shared notes it wrote") : "",
+    c.skills && input.skills.length > 0 ? n(input.skills, "skill") : "",
+    c.config && input.configs.length > 0 ? n(input.configs, "setting") : "",
+    c.config ? "its access to shared settings" : "",
+    c.workspace && workspaces.length > 0 ? n(workspaces, "work folder") : "",
+    c.subagents && input.subagents.length > 0 ? n(input.subagents, "helper") : "",
+    c.subagents && c.standing && input.subagentStanding.length > 0 ? n(input.subagentStanding, "standing order of its helpers", "standing orders of its helpers") : "",
+    c.subagents && c.schedules && input.subagentSchedules.length > 0 ? n(input.subagentSchedules, "schedule of its helpers", "schedules of its helpers") : "",
+    c.subagents && c.memory && input.subagentMemories.length > 0 ? n(input.subagentMemories, "private note of its helpers", "private notes of its helpers") : "",
+    c.subagents && c.authored_memory && input.subagentAuthoredMemories.length > 0 ? n(input.subagentAuthoredMemories, "shared note of its helpers", "shared notes of its helpers") : "",
+    c.subagents && c.skills && input.subagentSkills.length > 0 ? n(input.subagentSkills, "skill of its helpers", "skills of its helpers") : "",
+    c.subagents && c.config && input.subagentConfigs.length > 0 ? n(input.subagentConfigs, "setting of its helpers", "settings of its helpers") : "",
+    c.subagents && c.workspace && subagentWorkspaces.length > 0 ? n(subagentWorkspaces, "work folder of its helpers", "work folders of its helpers") : "",
   ].filter(Boolean);
   const keepPlan = [
-    !c.standing && input.standing.length > 0 ? `${input.standing.length} standing` : "",
-    !c.schedules && input.schedules.length > 0 ? `${input.schedules.length} schedule` : "",
-    !c.memory && input.memories.length > 0 ? `${input.memories.length} private memory` : "",
-    !c.authored_memory && input.authoredMemories.length > 0 ? `${input.authoredMemories.length} authored shared memory` : "",
-    !c.skills && input.skills.length > 0 ? `${input.skills.length} skill` : "",
-    !c.config && input.configs.length > 0 ? `${input.configs.length} config` : "",
-    !c.config && (input.configs.length > 0 || input.subagentConfigs.length > 0) ? "shared config access refs" : "",
-    !c.workspace && workspaces.length > 0 ? `${workspaces.length} workspace` : "",
-    workflowRefs.length > 0 ? `${workflowRefs.length} workflow reference` : "",
-    mailboxMessages.length > 0 ? `${mailboxMessages.length} mailbox/audit messages` : "",
-    (!c.subagents || !c.standing) && input.subagentStanding.length > 0 ? `${input.subagentStanding.length} sub-agent standing` : "",
-    (!c.subagents || !c.schedules) && input.subagentSchedules.length > 0 ? `${input.subagentSchedules.length} sub-agent schedule` : "",
-    (!c.subagents || !c.memory) && input.subagentMemories.length > 0 ? `${input.subagentMemories.length} sub-agent private memory` : "",
-    (!c.subagents || !c.authored_memory) && input.subagentAuthoredMemories.length > 0 ? `${input.subagentAuthoredMemories.length} sub-agent authored shared memory` : "",
-    (!c.subagents || !c.skills) && input.subagentSkills.length > 0 ? `${input.subagentSkills.length} sub-agent skill` : "",
-    (!c.subagents || !c.config) && input.subagentConfigs.length > 0 ? `${input.subagentConfigs.length} sub-agent config` : "",
-    (!c.subagents || !c.workspace) && subagentWorkspaces.length > 0 ? `${subagentWorkspaces.length} sub-agent workspace` : "",
-    subagentWorkflowRefs.length > 0 ? `${subagentWorkflowRefs.length} sub-agent workflow reference` : "",
-    subagentMailboxMessages.length > 0 ? `${subagentMailboxMessages.length} sub-agent mailbox/audit messages` : "",
+    !c.standing && input.standing.length > 0 ? n(input.standing, "standing order") : "",
+    !c.schedules && input.schedules.length > 0 ? n(input.schedules, "schedule") : "",
+    !c.memory && input.memories.length > 0 ? n(input.memories, "private note") : "",
+    !c.authored_memory && input.authoredMemories.length > 0 ? n(input.authoredMemories, "shared note it wrote", "shared notes it wrote") : "",
+    !c.skills && input.skills.length > 0 ? n(input.skills, "skill") : "",
+    !c.config && input.configs.length > 0 ? n(input.configs, "setting") : "",
+    !c.config && (input.configs.length > 0 || input.subagentConfigs.length > 0) ? "its access to shared settings" : "",
+    !c.workspace && workspaces.length > 0 ? n(workspaces, "work folder") : "",
+    workflowRefs.length > 0 ? n(workflowRefs, "workflow reference") : "",
+    mailboxMessages.length > 0 ? n(mailboxMessages, "message") : "",
+    (!c.subagents || !c.standing) && input.subagentStanding.length > 0 ? n(input.subagentStanding, "standing order of its helpers", "standing orders of its helpers") : "",
+    (!c.subagents || !c.schedules) && input.subagentSchedules.length > 0 ? n(input.subagentSchedules, "schedule of its helpers", "schedules of its helpers") : "",
+    (!c.subagents || !c.memory) && input.subagentMemories.length > 0 ? n(input.subagentMemories, "private note of its helpers", "private notes of its helpers") : "",
+    (!c.subagents || !c.authored_memory) && input.subagentAuthoredMemories.length > 0 ? n(input.subagentAuthoredMemories, "shared note of its helpers", "shared notes of its helpers") : "",
+    (!c.subagents || !c.skills) && input.subagentSkills.length > 0 ? n(input.subagentSkills, "skill of its helpers", "skills of its helpers") : "",
+    (!c.subagents || !c.config) && input.subagentConfigs.length > 0 ? n(input.subagentConfigs, "setting of its helpers", "settings of its helpers") : "",
+    (!c.subagents || !c.workspace) && subagentWorkspaces.length > 0 ? n(subagentWorkspaces, "work folder of its helpers", "work folders of its helpers") : "",
+    subagentWorkflowRefs.length > 0 ? n(subagentWorkflowRefs, "workflow reference of its helpers", "workflow references of its helpers") : "",
+    subagentMailboxMessages.length > 0 ? n(subagentMailboxMessages, "message of its helpers", "messages of its helpers") : "",
   ].filter(Boolean);
   return { cleanupPlan, keepPlan, blockedBySubagents: input.subagents.length > 0 && !c.subagents };
-}
-
-export function agentRemovalImpactSummary(plan: AgentRemovalPlan): string {
-  const cleaned = plan.cleanupPlan.length;
-  const kept = plan.keepPlan.length;
-  const parts = [
-    cleaned > 0 ? `${cleaned} cleanup group${cleaned === 1 ? "" : "s"}` : "no cleanup selected",
-    kept > 0 ? `${kept} retained group${kept === 1 ? "" : "s"}` : "",
-    plan.blockedBySubagents ? "blocked by dependent sub-agent tree" : "",
-  ].filter(Boolean);
-  return parts.join(" · ");
-}
-
-export interface AgentRemovalDecisionSummary {
-  label: string;
-  detail: string;
-  tone: "good" | "warn" | "bad" | "muted";
-}
-
-export function agentRemovalDecisionSummary(plan: AgentRemovalPlan): AgentRemovalDecisionSummary {
-  if (plan.blockedBySubagents) {
-    return {
-      label: "removal blocked",
-      detail: "dependent sub-agent tree would be orphaned; include it so every descendant retires before this identity is deleted",
-      tone: "bad",
-    };
-  }
-  if (plan.keepPlan.length > 0) {
-    return {
-      label: "remove with retained resources",
-      detail: `delete identity · clean ${plan.cleanupPlan.length || 0} group${plan.cleanupPlan.length === 1 ? "" : "s"} · keep ${plan.keepPlan.join(", ")}`,
-      tone: "warn",
-    };
-  }
-  if (plan.cleanupPlan.length > 0) {
-    return {
-      label: "remove and clean owned resources",
-      detail: `delete identity · clean ${plan.cleanupPlan.join(", ")}`,
-      tone: "good",
-    };
-  }
-  return {
-    label: "identity-only removal",
-    detail: "delete identity profile only; no dependent cleanup selected",
-    tone: "muted",
-  };
 }
 
 /**

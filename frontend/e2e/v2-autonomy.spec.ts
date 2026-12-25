@@ -1,30 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 Autonomy row.
+// The Autonomy page: what happened by itself, and the heartbeat with its dialogs. The harness
+// made a standing order, which is such an event, so the list has a row.
 //
-// WHY THIS SPEC EXISTS
-//
-// V2-3c-4 turns the Autonomy view into a TABLE and moves its pulse console
-// onto the V2 primitives. Four things have to hold in a real browser, not
-// just in a unit test:
-//
-//   1. THE TABLE: the Autonomy row is a real table — a caption, column
-//      headers, one row per self-directed event — not a stack of cards.
-//   2. THE COUNTS: the category chips carry the counts, so "skill 2" is
-//      visible before the operator opens the bucket.
-//   3. THE FORMS ARE DIALOGS: the disk watch opens in a real Radix dialog
-//      with a labelled field — the legacy hand-rolled `role="dialog"` modal
-//      is gone.
-//   4. ONE PULSE CONSOLE: the Autonomy row's console is the only copy — a
-//      second would be a second implementation of the same rules.
-//
-// The harness seeds one standing order (`agt standing add --name "e2e
-// standing" --cron "0 8 * * *"`), and creating it is a self-directed event,
-// so the feed has a row to render.
-//
-// Run with `scripts/webui-e2e.sh` (boots a keyless demo daemon) or `make
-// webui-e2e`; consumes `AGEZT_WEBUI_URL` from the harness like the other
-// specs.
+// Runs with `scripts/webui-e2e.sh` (or `make webui-e2e`), which starts a keyless demo daemon
+// and sets `AGEZT_WEBUI_URL`.
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
@@ -44,52 +24,37 @@ async function openConsole(page: Page, hash = "#/autonomy") {
 test.describe("Agezt Web UI — the V2 Autonomy row", () => {
   test.setTimeout(5 * 60_000);
 
-  test("shows the Autonomy row as a real table", async ({ page }) => {
+  test("lists what happened by itself", async ({ page }) => {
     expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
     await openConsole(page);
 
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "autonomy");
-
-    const table = page.getByRole("table", {
-      name: "The self-directed events the daemon recorded",
-    });
-    await expect(table).toBeVisible();
-
-    // A table with no caption is a grid of numbers with no name.
-    await expect(table.locator("caption")).toHaveCount(1);
-    await expect(table.getByRole("columnheader", { name: /Category/ })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: /Event/ })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: /Detail/ })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: /When/ })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: /Lineage/ })).toBeVisible();
-
-    // The seeded standing order is a self-directed event, so the feed has a
-    // row and the table is not empty.
-    await expect(table.getByRole("row")).not.toHaveCount(1);
-    await expect(table.getByText(/e2e standing/).first()).toBeVisible();
+    const list = page.getByRole("list", { name: "What it did" });
+    await expect(list).toBeVisible();
+    await expect(list.getByText(/e2e standing/).first()).toBeVisible();
   });
 
   test("counts the categories on the filter chips", async ({ page }) => {
     await openConsole(page);
 
     const chips = page.getByRole("group", {
-      name: "Filter the autonomous events by category",
+      name: "Filter by kind",
     });
     await expect(chips).toBeVisible();
     await expect(chips.getByRole("button", { name: /^All/ })).toContainText(/All\s*[1-9]\d*/);
-    await expect(chips.getByRole("button", { name: /^standing/ })).toBeVisible();
+    await expect(chips.getByRole("button", { name: /^Standing orders/ })).toBeVisible();
   });
 
   test("shows the pulse console with a real radio group for the dial", async ({ page }) => {
     await openConsole(page);
 
-    await expect(page.getByText("Proactive heartbeat")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Beat now/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Heartbeat" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Look now" })).toBeVisible();
     // The dial is a radio group, not a row of pressed buttons.
-    const dial = page.getByLabel("Proactivity dial");
+    const dial = page.getByRole("radiogroup", { name: "What it tells you" });
     await expect(dial).toBeVisible();
-    await expect(dial.getByRole("radio", { name: "balanced" })).toBeVisible();
-    await expect(page.getByLabel("Heartbeat cadence")).toBeVisible();
+    await expect(dial.getByRole("radio", { name: "What matters" })).toBeVisible();
+    await expect(page.getByRole("radiogroup", { name: "How often it looks around" })).toBeVisible();
   });
 });
 
@@ -100,13 +65,13 @@ test.describe("Agezt Web UI — the V2 pulse console forms", () => {
     expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
     await openConsole(page);
 
-    await page.getByRole("button", { name: /a disk/ }).click();
+    await page.getByRole("button", { name: "Watch a disk" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("heading", { name: "Watch disk" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Watch a disk" })).toBeVisible();
     // Every input is a Field: a real label points at the control.
-    await expect(dialog.getByLabel("Disk path")).toBeVisible();
-    await expect(dialog.getByLabel("Alert under %")).toBeVisible();
+    await expect(dialog.getByLabel("Disk or folder")).toBeVisible();
+    await expect(dialog.getByLabel("Warn when less than this is free, in percent")).toBeVisible();
     // Close it again, so the next assertion is not behind an overlay.
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);

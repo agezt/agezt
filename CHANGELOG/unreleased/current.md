@@ -845,6 +845,18 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **Every page of the console is rewritten in plain words and a calmer order.** Lists
+  that read as sentences take the place of most tables; an agent is always its face and
+  its name; ids, raw data and rare settings are one fold away; a badge shows only when
+  something is off. First-run setup asks one thing at a time, chat lists its
+  conversations by day, a run shows the answer before the steps, and prices are written
+  as prices ($0, $0.42).
+- **A yes needs the whole request in front of you.** Home and the approvals bell show the
+  input, what it will change and touch, the tool and who asks, and let you approve only
+  what they can show in full. What cannot be undone or only made good afterwards, what
+  carries a warning, and what has an effect class the console does not know opens on the
+  Approvals page.
+
 - **The console looks new, on every page.** Type, colour, corners and spacing are
   drawn again for both themes: a clear day and a night sky. The header with its
   twelve buttons is gone; everything it held is at the top and the foot of one
@@ -4423,6 +4435,19 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
+
+- **Dialogs open in the middle of the window.** The command palette (Ctrl+K) opened below
+  the fold, so the screen only went dark, and the "Stop everything" question sat in a
+  corner.
+- **The console no longer shows what it does not know.** A folder that is not there was
+  answered with invented sample files; reads that failed looked like empty lists on
+  Jarvis, Reflect, the workflow history, the marketplace sources and the stored keys;
+  the cost under a chat answer was off by a factor of 100,000; sandbox dates showed 1970.
+- **A workflow that failed to load can no longer be saved over** with an empty graph.
+- **Data and Files keep to the list you chose.** An answer that came late could show one
+  list's records under another.
+- Text and code previews follow the light theme, folded parts are out of reach of the
+  keyboard, and unticked boxes can be seen in the dark theme.
 
 - **A channel that cannot get in says so.** A wrong password or token looked like a quiet
   channel: Telegram, email, Signal, IRC, Twitch, Mastodon and Nostr tried again for ever

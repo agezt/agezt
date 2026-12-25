@@ -20,7 +20,7 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     await nav.getByRole("button", { name: "Jarvis", exact: true }).last().click();
     await expect(page.getByRole("heading", { level: 1, name: "Jarvis" })).toBeVisible();
     await expect(page.getByText("Voice needs setup").first()).toBeVisible();
-    await expect(page.getByText("provider not configured").first()).toBeVisible();
+    await expect(page.getByText(/I need a speech provider/)).toBeVisible();
 
     // Voice is a MODE of Chat (docs/CONSOLE-V2-PLAN.md §4.2, C2), so `#voice`
     // is the address that lands on it — no nav row of its own.
@@ -28,13 +28,13 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
       location.hash = "#/voice";
     });
     await expect(page.getByRole("heading", { level: 1, name: "Voice" })).toBeVisible();
-    await expect(page.getByText("Hearing: setup required")).toBeVisible();
+    await expect(page.getByText(/Hearing is not set up yet|This browser cannot use the microphone/)).toBeVisible();
     const setup = page.getByRole("button", { name: "Set up hearing" });
     await expect(setup).toBeVisible();
     await setup.click();
     await expect(page.getByRole("heading", { level: 4, name: "Hearing" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 4, name: "Voice" })).toBeVisible();
-    await expect(page.getByText("0/2 ready")).toBeVisible();
+    await expect(page.getByText("Not set up", { exact: true })).toHaveCount(2);
 
     expect(errors, `console errors:\n${errors.join("\n")}`).toEqual([]);
   });
@@ -113,7 +113,7 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     // default 10s under load. Same rationale as the 30s Overview timeout
     // above.
     await expect(
-      page.getByRole("heading", { level: 2, name: "Talk to your agent" }),
+      page.getByRole("heading", { level: 2, name: /What can I do for you/ }),
     ).toBeVisible({ timeout: 30_000 });
 
     // --- Standing orders (Automate › Triggers › Standing orders): the operator's
@@ -130,7 +130,7 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     ).toBeVisible({ timeout: 30_000 });
     // Real daemon state — the seeded fleet gives us the pulse.observer reaper
     // guardian + budget + routing guardians out of the box.
-    await expect(page.getByText(/wake rules/i)).toBeVisible();
+    await expect(page.getByRole("list", { name: "Standing orders" })).toBeVisible();
     await expect(
       page.getByText(/Guardian · (Doctor|Health|Budget|Routing|Stuck)/i).first(),
     ).toBeVisible();
@@ -150,17 +150,17 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Runs" }),
     ).toBeVisible();
-    const runRow = page.getByRole("row").filter({ hasText: /hello e2e/ }).first();
+    const runRow = page.getByRole("list", { name: "Runs", exact: true }).getByRole("listitem").filter({ hasText: /hello e2e/i }).first();
     await expect(runRow).toBeVisible();
-    await expect(runRow).toContainText("completed");
-    const run = runRow.getByRole("link", { name: /hello e2e/ });
+    await expect(runRow).not.toContainText(/Failed|Running/);
+    const run = runRow.getByRole("link", { name: /hello e2e/i });
     await expect(run).toBeVisible();
 
     // The row links to the run's own page, which derives the summary and the
     // phases from the run's journal arc — the journal → run-detail pipeline
     // end to end in a browser.
     await run.click();
-    await expect(page.getByText("Final answer", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "The answer" })).toBeVisible();
     await expect(page.getByText("[echo] hello e2e")).toBeVisible();
 
     // --- World: the React Flow panel mounts -----------------------------
@@ -174,12 +174,12 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     // Pulse is on by default in the demo daemon, so the steering controls render.
     await openView("Work", "Autonomy");
     await expect(page.getByRole("heading", { level: 1, name: "Autonomy" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Beat now/ })).toBeVisible();
-    await expect(page.getByLabel("Heartbeat cadence")).toBeVisible();
-    await expect(page.getByLabel("Proactivity dial")).toBeVisible();
-    // "Beat now" drives the on-demand-heartbeat route end to end (the zero-console-
+    await expect(page.getByRole("button", { name: "Look now" })).toBeVisible();
+    await expect(page.getByRole("radiogroup", { name: "How often it looks around" })).toBeVisible();
+    await expect(page.getByRole("radiogroup", { name: "What it tells you" })).toBeVisible();
+    // "Look now" drives the on-demand-heartbeat route end to end (the zero-console-
     // errors guard below also covers it).
-    await page.getByRole("button", { name: /Beat now/ }).click();
+    await page.getByRole("button", { name: "Look now" }).click();
 
     // --- Schedules: typed cronjobs, including daemon system tasks --------
     // The schedule surface must be more than "run this prompt later": it can
@@ -188,16 +188,12 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     await openView("Work", "Schedules", "Triggers");
     await expect(page.getByRole("heading", { level: 1, name: "Schedules" })).toBeVisible();
     await page.getByRole("button", { name: /New schedule/ }).click();
-    await expect(page.getByText("Daemon cron presets")).toBeVisible();
+    await page.getByRole("radio", { name: /Upkeep/ }).click();
+    await expect(page.getByText("Ready-made upkeep")).toBeVisible();
     await page.getByRole("button", { name: /Catalog sync.*every 24 hours/ }).click();
-    // The target is a Radix radio group (the legacy ScheduleChoicePicker's
-    // aria-pressed buttons are gone) — assert the System task choice is the
-    // checked one.
-    await expect(page.getByRole("radio", { name: /System task/ })).toHaveAttribute("aria-checked", "true");
-    // Declutter law: the prose execution-contract block is gone; the form shows
-    // one cadence confirmation line and the typed task's executor facts instead.
-    await expect(page.getByText(/every 24 hours/).first()).toBeVisible();
-    await expect(page.getByText(/no LLM/).first()).toBeVisible();
+    await expect(page.getByRole("radio", { name: /Upkeep/ })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByText(/^It runs every (day|24 hours)\.$/)).toBeVisible();
+    await expect(page.getByText(/It uses no model/).first()).toBeVisible();
     // Close the New-schedule dialog before navigating on — its overlay would
     // otherwise swallow the nav clicks. The close button is the Radix one.
     await page.getByRole("button", { name: "Close", exact: true }).click();
@@ -206,10 +202,8 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     // (M753 policy dry-run, M754 redaction check).
     await openView("Settings", "Policy");
     await expect(page.getByRole("heading", { level: 1, name: "Policy" })).toBeVisible();
-    // The dry-run testers live behind compact affordances now: a "Test
-    // decision" button in the capabilities panel and a "Secret redaction" card.
-    await expect(page.getByRole("button", { name: /Test decision/ })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Secret redaction" }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Would this be allowed?" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Would this secret be removed?" })).toBeVisible();
 
     // --- Search: the journal-verify affordance retired from the UI in Day 28.
     // The "Search" nav row used to alias to Data Lake (SearchView = Data in
@@ -221,37 +215,21 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     // real data so the breadth walk stays loud on broken consoles.
     await openView("Knowledge", "World");
 
-    // --- Fleet: roster agents open as identity-bearing entities ----------
-    // Schedules/standing/workflows can trigger work, but roster agents must be
-    // durable objects with their own identity, control, lifecycle and runtime
-    // surfaces. This clicks a real daemon-backed fleet card and proves those
-    // panels mount in the browser.
+    // --- Agents: a row opens its details, and those lead to the agent's own page ---
     await openView("Agents", "Agents");
     await expect(page.getByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
-    const agentRow = page.getByRole("row").filter({ hasText: "Guardian · Health" }).first();
-    await expect(agentRow).toBeVisible();
-    // The directory's row opens its own details, and its identity page is the
-    // address `#agent/<slug>` — the full Command Center.
-    await agentRow.getByRole("button", { name: "Guardian · Health" }).click();
-    // The expanded detail is its own table row directly under the clicked one.
-    await page.getByRole("button", { name: "Open identity" }).click();
+    const guardian = page.getByRole("button", { name: "Guardian · Health", exact: true });
+    await expect(guardian).toBeVisible();
+    await guardian.click();
+    await page.getByRole("button", { name: "Open its page" }).click();
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "agent");
-    // Declutter law: the header is a glance layer of stat tiles, the six
-    // grouped tabs carry everything else (no passport/ledger prose cards).
-    await expect(page.getByText("Presence").first()).toBeVisible();
-    await expect(page.getByText("Next wake").first()).toBeVisible();
-    await expect(page.getByText("Spend today").first()).toBeVisible();
-    await expect(page.getByText("How does this run?")).toBeVisible();
-    await expect(page.getByText("Operations passport")).toHaveCount(0);
-    // V2-3e-7b paid the accessibility debt V2-3e-7a filed: the strip is a Radix
-    // Tabs root now, so its triggers carry role="tab" and not role="button".
-    // That is the role the facet strips above already assert, and asking for it
-    // is a stronger claim than asking for a clickable thing.
+    await expect(page.getByRole("heading", { level: 1, name: "Guardian · Health" })).toBeVisible();
+    for (const label of ["Work done", "Spent today", "Health", "Model"]) {
+      await expect(page.getByText(label, { exact: true }).first()).toBeVisible();
+    }
     await page.getByRole("tab", { name: /Wiring/ }).click();
-    await expect(page.getByText("mailbox wake subjects")).toBeVisible();
-    await expect(page.getByText(/board\.dm\./).first()).toBeVisible();
-    await expect(page.getByText(/board\.help\./).first()).toBeVisible();
-    await expect(page.getByText("board.broadcast").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Messages that wake it" })).toBeVisible();
+    await expect(page.locator('[title^="board.dm."]').first()).toBeVisible();
 
     expect(errors, `console errors:\n${errors.join("\n")}`).toEqual([]);
   });

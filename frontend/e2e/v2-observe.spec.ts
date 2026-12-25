@@ -1,25 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 Observe surfaces — the Mission Control cockpit, the Live Stream and
-// the new Timeline.
+// Home, the Timeline and the Live Stream: each has an address, and the Timeline and the raw
+// stream stand side by side.
 //
-// WHY THIS SPEC EXISTS
-//
-// V2-3b moves the Observe section and ADDS a surface to it. Four things have
-// to hold in a real browser, not just in a unit test:
-//
-//   1. THE TIMELINE IS A ROW: the V2 nav shows it in the Observe section.
-//   2. THE ADDRESS: `#/timeline` renders the Timeline. A new surface with no
-//      deep link is a surface nobody can bookmark, share or link to.
-//   3. O4 — BESIDE, NOT INSTEAD: the Live Stream keeps its own row and its
-//      own tab. The Timeline is a second reading of the same events, not a
-//      replacement for the raw one.
-//   4. NOT A SECOND SURFACE: Timeline is a row of its own beside the Live
-//      Stream, and `#/mission` still opens Mission Control.
-//
-// Run with `scripts/nav-audit.ps1` (boots a keyless demo daemon on :18799) or
-// `make webui-e2e`; consumes `AGEZT_WEBUI_URL` from the harness like the
-// other specs.
+// Runs with `scripts/webui-e2e.sh` (or `make webui-e2e`), which starts a keyless demo daemon
+// and sets `AGEZT_WEBUI_URL`.
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
@@ -58,8 +43,8 @@ test.describe("Agezt Web UI — the V2 Observe surfaces", () => {
     await expect(page.getByRole("heading", { name: "Timeline", level: 1 })).toBeVisible();
 
     // The phase chips are the Timeline's own vocabulary.
-    await expect(page.getByRole("button", { name: /^Wake/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Outcome/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Start/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Result/ })).toBeVisible();
   });
 
   test("keeps the Live Stream beside the Timeline (O4)", async ({ page }) => {

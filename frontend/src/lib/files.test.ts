@@ -3,7 +3,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, waitFor, cleanup } from "@testing-library/react";
 
 // We mock the api module so we can drive useFileTree through both the success
-// branch and the HTTPError / 404 fallback path. The mock is hoisted before the
+// branch and the HTTPError / 404 path. The mock is hoisted before the
 // import of `files.ts`, which vitest requires for the spies to be in place when
 // the module evaluates.
 vi.mock("@/app/api", async (importOriginal) => {
@@ -118,19 +118,12 @@ describe("useFileTree hook", () => {
     expect(result.current.data).toEqual(fixture);
   });
 
-  it("falls back to a stub tree on a typed HTTPError 404 (the pre-Slice-5 case)", async () => {
-    // Real HTTPError shape (status field + name), exactly what lib/api.ts
-    // throws now. The previous code matched this with a regex on the message,
-    // which broke the moment lib/api changed its wording.
-    const err = new HTTPError(404, "/api/files/tree?path=", "Not Found");
-    mockedGetJSON.mockRejectedValueOnce(err);
+  it("says a folder is not there, and never makes one up", async () => {
+    mockedGetJSON.mockRejectedValueOnce(new HTTPError(404, "/api/files/tree?path=", "Not Found"));
     const { result } = renderHook(() => useFileTree(""));
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.error).toBeNull();
-    // The stub tree is a deterministic placeholder — at minimum it should
-    // expose the standard "notes" + "scratch.txt" pair so the page renders
-    // something for the operator to see.
-    expect(result.current.data?.nodes.some((n) => n.name === "scratch.txt")).toBe(true);
+    expect(result.current.data).toBeNull();
+    expect(result.current.error).toBe("This folder is not there.");
   });
 
   it("surfaces a non-404 HTTPError as a human error message", async () => {

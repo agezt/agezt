@@ -1,32 +1,7 @@
-// V2 workflow create — name the workflow, pick its starting point.
-//
-// WHY THIS EXISTS
-//
-// The create flow was a hand-rolled modal (`WorkflowModal`) with a name input
-// and a template gallery inside it. The modal implemented its own overlay,
-// Escape handling and focus behaviour, and announced nothing to a screen
-// reader; the name field was a bare `<input>` with an `aria-label` and no
-// error wiring, so the one thing the daemon refuses most often — an illegal
-// name — could only be reported as a toast in the corner.
-//
-// So the create flow moves to the V2 layer:
-//
-//   - the panel is a Radix Dialog (focus trap, Escape, scroll lock, focus
-//     restore, `aria-modal`, the portal);
-//   - the name is a `Field`, and the name rule's refusal is shown BESIDE the
-//     field — which is the whole point of the field contract
-//     (docs/CONSOLE-V2-PLAN.md §3.3);
-//   - the template gallery is a group of choices, and the chosen one says so.
-//
-// THE NAME RULE IS THE DAEMON'S
-//
-// The rule itself lives in `lib/workflows.ts` (`workflowNameError`), the same
-// function the V2 list and the CLI's own check read. This dialog does not
-// decide what a legal name is; it shows the answer.
+// The form for a new workflow: its name and what to start from.
 import * as React from "react";
-import { Plus, Workflow as WorkflowIcon } from "lucide-react";
 import { cn } from "@/app/utils";
-import { Badge, Button } from "@/components/ui/v2/button";
+import { Button } from "@/components/ui/v2/button";
 import {
   Dialog,
   DialogBody,
@@ -37,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/v2/dialog";
 import { Field } from "@/components/ui/v2/field";
+import { Input } from "@/components/ui/v2/input";
 import { workflowNameError, type WfTemplate } from "@/lib/workflows";
 
 /**
@@ -90,26 +66,24 @@ export function WorkflowCreateDialog({
           <div>
             <DialogTitle>New workflow</DialogTitle>
             <DialogDescription>
-              A workflow's name is its permanent handle — the CLI, the schedules and the
-              daemon's own routes all address it by name.
+              The name stays: schedules, agents and the command line call it by that.
             </DialogDescription>
           </div>
         </DialogHeader>
         <DialogBody>
-          <div className="grid gap-block sm:grid-cols-[1fr_220px]">
+          <div className="grid gap-block">
             <Field
               id="wf-create-name"
-              label="Name — permanent handle (lowercase)"
+              label="Name"
               description="Lowercase letters, digits, dots and dashes."
               error={attempted ? problem || undefined : undefined}
             >
-              <input
+              <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 onBlur={() => setAttempted(true)}
-                placeholder="e.g. daily-triage"
+                placeholder="daily-triage"
                 aria-label="Workflow name"
-                className="w-full rounded-control border border-line-control bg-surface-sunken px-row-gap py-field-gap text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               />
             </Field>
             <div className="flex flex-col gap-field-gap">
@@ -118,7 +92,7 @@ export function WorkflowCreateDialog({
             </div>
           </div>
           {chosen && (
-            <div className="mt-block rounded-control border border-line-default bg-surface-raised p-block text-xs text-ink-muted">
+            <div className="mt-block text-sm text-ink-muted">
               {chosen.description}
             </div>
           )}
@@ -128,8 +102,7 @@ export function WorkflowCreateDialog({
             Cancel
           </Button>
           <Button variant="primary" onClick={submit} aria-label="Create workflow">
-            <Plus />
-            Open canvas
+            Open the canvas
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -153,22 +126,22 @@ function TemplatePicker({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="space-y-field-gap" role="group" aria-label="Start from template">
+    <div className="grid gap-field-gap sm:grid-cols-2" role="group" aria-label="Start from template">
       <button
         type="button"
+        aria-pressed={value === ""}
         onClick={() => onChange("")}
         className={cn(
-          "flex w-full items-center gap-row-gap rounded-control border px-block py-field-gap text-left text-xs transition-colors",
+          "flex w-full items-center gap-row-gap rounded-control border px-inline py-row-gap text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring",
           value === ""
             ? "border-accent bg-accent/10 text-ink-primary"
             : "border-line-default bg-surface-raised text-ink-muted hover:border-accent/40 hover:text-ink-primary",
         )}
       >
-        <Plus className="size-3.5 shrink-0" />
-        <span className="min-w-0">
-          <span className="block font-semibold">Blank canvas</span>
+                <span className="min-w-0">
+          <span className="block font-semibold">Empty canvas</span>
           <span className="block truncate text-xs text-ink-muted">
-            Start with one trigger node
+            Only the step that starts it
           </span>
         </span>
       </button>
@@ -179,21 +152,21 @@ function TemplatePicker({
           <button
             key={t.name}
             type="button"
+            aria-pressed={selected}
             onClick={() => onChange(t.name)}
             className={cn(
-              "flex w-full items-start gap-row-gap rounded-control border px-block py-field-gap text-left text-xs transition-colors",
+              "flex w-full items-start gap-row-gap rounded-control border px-inline py-row-gap text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring",
               selected
                 ? "border-accent bg-accent/10 text-ink-primary"
                 : "border-line-default bg-surface-raised text-ink-muted hover:border-accent/40 hover:text-ink-primary",
             )}
           >
-            <WorkflowIcon className="mt-0.5 size-3.5 shrink-0 text-accent" />
-            <span className="min-w-0">
+                        <span className="min-w-0">
               <span className="flex flex-wrap items-center gap-row-gap font-semibold">
                 <span>{t.title}</span>
-                <Badge>{nodeCount} nodes</Badge>
+                <span className="text-xs font-normal text-ink-muted">{nodeCount} steps</span>
               </span>
-              <span className="mt-0.5 block truncate text-xs text-ink-muted">
+              <span className="mt-0.5 line-clamp-2 text-xs text-ink-muted">
                 {t.description}
               </span>
             </span>

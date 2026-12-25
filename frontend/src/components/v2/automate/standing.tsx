@@ -1,101 +1,58 @@
-// V2 Standing orders — the wake rules, as a table you can scan.
-//
-// WHY THIS EXISTS
-//
-// The legacy Standing view was a stack of CARDS, one per standing order, and
-// each card carried its own inline row of badges: the state, the initiative
-// mode, the assure count, the cooldown, the frequency warning, one chip per
-// wake rule, the bound agent, the agent's readiness, and then a plan, an
-// attention banner, a life-story toggle and a raw-fields disclosure.
-//
-// A card that carries eight badges is not a row. It is a paragraph with a
-// border around it, and the operator cannot compare two wake rules without
-// reading both of them end to end. Which one is blocked? Which two fire every
-// minute? Which ones run as an agent that no longer exists? Those are
-// questions a COLUMN answers and a card does not.
-//
-// So this is a TABLE:
-//
-//   - one row per wake rule, with the columns an operator scans (whether it
-//     is active, what it is called, what wakes it, how much autonomy it has,
-//     who it runs as, and what wants their attention);
-//   - the counts on the FILTER CHIPS, so "Attention 3" is visible before the
-//     operator opens the bucket;
-//   - the order's life story and its raw stored fields live under ONE row
-//     expansion — the card's single escape hatch, now a single expansion.
-//
-// THE SHARED DERIVATIONS
-//
-// Every count, label, refusal and frequency warning in this file comes from
-// `lib/standing.ts` — the SAME functions the legacy view used, moved up out
-// of `features/` so that the V2 layer can reach them without importing a
-// feature (src/boundaries.test.ts, R2). There is one copy of each derivation,
-// and it is the copy the legacy view still uses, so the two surfaces cannot
-// drift apart.
-//
-// THE FORM
-//
-// The create/edit form is `components/v2/automate/standing-form.tsx`, and the
-// legacy console page opens THAT form too (V2-3c-3) — so there is one
-// implementation of the create/edit rules, not two that could drift.
+// Standing orders: what an agent does by itself when something happens or a time comes.
 import * as React from "react";
-import {
-  AlertTriangle,
-  Anchor,
-  Clock,
-  Download,
-  Pause,
-  Pencil,
-  Play,
-  Plus,
-  RefreshCw,
-  Trash2,
-  Upload,
-  Zap,
-} from "lucide-react";
-import { getJSON, postAction, postJSON, type WritePath, type NativeWritePath } from "@/app/api";
+import { MoreHorizontal, Plus, RefreshCw } from "lucide-react";
+import { getJSON, postAction, postJSON, type NativeWritePath, type WritePath } from "@/app/api";
 import { downloadText } from "@/app/export";
-import { cn, fmtTime } from "@/app/utils";
+import { cn } from "@/app/utils";
+import { Face } from "@/components/Face";
 import { useUI, type ConfirmOptions } from "@/components/feedback";
-import { Page, EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
-import { Button, Badge, type BadgeTone } from "@/components/ui/v2/button";
+import { Badge, Button } from "@/components/ui/v2/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/v2/dropdown-menu";
 import { FilterChips } from "@/components/ui/v2/filter-chips";
+import { EmptyState, ErrorState, LoadingState, Page } from "@/components/ui/v2/page";
+import { DetailRow } from "@/components/ui/v2/rows";
 import { StandingFormDialog } from "@/components/v2/automate/standing-form";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableHeaderRow,
-  TableRow,
-} from "@/components/ui/v2/table";
+import { useAgents, useNow, type Agents } from "@/components/v2/observe/people";
+import { every, listed, moment, plural, sentence } from "@/components/v2/observe/words";
 import {
   STANDING_ORDER_WINDOW,
   filterStandingOrders,
-  formatCooldown,
   kindLabel,
   parseStandingJSON,
-  standingAgentBadge,
   standingAttentionCount,
   standingAttentionReasons,
-  standingCounts,
   standingInitiativeMode,
   standingOrderName,
   standingResumeIssue,
-  standingTriggerKind,
-  standingTriggerLabel,
   type StandingAgent,
   type StandingFilter,
   type StandingOrder,
   type StandingWhyEvent,
 } from "@/lib/standing";
+import { RowMenu } from "./parts";
+import { triggerWords } from "./rhythm";
 
-/** How many standing-order rows render at once. The daemon sends the whole list. */
 const ROW_WINDOW = STANDING_ORDER_WINDOW;
+
+/** What the order may do without asking. */
+function mayDo(o: StandingOrder): string {
+  const upTo = /^L(\d)$/.exec(o.initiative?.max_trust || "")?.[1];
+  switch (standingInitiativeMode(o.initiative?.mode)) {
+    case "inform":
+      return "Only reports, changes nothing";
+    case "ask":
+      return "Asks before it changes anything";
+    case "act_or_ask":
+      return `Acts by itself, asks when unsure${upTo ? ` (trusted up to level ${upTo})` : ""}`;
+    default:
+      return `Mode: ${o.initiative?.mode}`;
+  }
+}
 
 export function StandingV2() {
   const ui = useUI();
+  const people = useAgents();
+  const now = useNow();
   const [orders, setOrders] = React.useState<StandingOrder[] | null>(null);
   const [agents, setAgents] = React.useState<StandingAgent[]>([]);
   const [err, setErr] = React.useState<string | null>(null);
@@ -105,7 +62,7 @@ export function StandingV2() {
   const [rowWin, setRowWin] = React.useState(ROW_WINDOW);
   const [creating, setCreating] = React.useState(false);
   const [editing, setEditing] = React.useState<StandingOrder | null>(null);
-  // The order whose life story is open, and the events the journal returned.
+  // The order whose details are open, with its events from the journal.
   const [history, setHistory] = React.useState<{ id: string; events: StandingWhyEvent[] } | null>(
     null,
   );
@@ -146,12 +103,6 @@ export function StandingV2() {
     [agents],
   );
 
-  /**
-   * One action on one order.
-   *
-   * The action that ends real work (remove) is confirmed; the one that merely
-   * fires a rule (run now) is not, because the operator asked for exactly that.
-   */
   async function act(
     id: string,
     path: WritePath | NativeWritePath,
@@ -171,27 +122,19 @@ export function StandingV2() {
     }
   }
 
-  /**
-   * Pause every ENABLED order that needs attention.
-   *
-   * A rule that needs attention is one whose agent is missing, blocked or a
-   * managed sub-agent, or whose cadence is noisy. Left alone they keep firing
-   * into a wall; the operator's one-click answer is to stop them until the
-   * wall is fixed.
-   */
+  /** Stops the ones that cannot do their work, until somebody has looked at them. */
   async function pauseAttentionStanding() {
     const targets = (orders || []).filter(
       (o) => o.enabled && standingAttentionReasons(o, agentBySlug).length > 0,
     );
     if (targets.length === 0) {
-      ui.toast("No enabled attention standing orders to pause", "success");
+      ui.toast("They are all paused already", "success");
       return;
     }
     const ok = await ui.confirm({
-      title: `Pause ${targets.length} attention standing order${targets.length === 1 ? "" : "s"}?`,
-      message:
-        "Wake rules with blocked agents or noisy cadence will stop firing until resumed.",
-      confirmLabel: "Pause attention",
+      title: `Pause ${plural(targets.length, "standing order")}?`,
+      message: "The ones that cannot run, or run too often, do nothing more until you resume them.",
+      confirmLabel: "Pause them",
     });
     if (!ok) return;
     setBusy("attention");
@@ -199,10 +142,7 @@ export function StandingV2() {
       await Promise.all(
         targets.map((o) => postAction("/api/standing/enable", { id: o.id, enabled: "false" })),
       );
-      ui.toast(
-        `Paused ${targets.length} attention standing order${targets.length === 1 ? "" : "s"}`,
-        "success",
-      );
+      ui.toast(`Paused ${plural(targets.length, "standing order")}`, "success");
       await reload();
     } catch (e) {
       ui.toast((e as Error).message, "error");
@@ -211,7 +151,6 @@ export function StandingV2() {
     }
   }
 
-  /** The order's life story, from the journal. */
   async function toggleHistory(id: string) {
     if (history?.id === id) {
       setHistory(null);
@@ -233,12 +172,8 @@ export function StandingV2() {
     );
   }
 
-  /**
-   * Restore standing orders from a file: re-add each (the daemon mints fresh
-   * ids and validates). Note it ADDS — importing onto a daemon that already
-   * has them creates duplicates; that is why this lives behind an explicit
-   * Import action.
-   */
+  /** Adds every order of a file. It never replaces one: a file that is imported twice
+   *  leaves two of each. */
   async function importOrders(file: File) {
     try {
       const list = parseStandingJSON(await file.text());
@@ -252,92 +187,52 @@ export function StandingV2() {
         }
       }
       ui.toast(
-        `Imported ${added}/${list.length} standing order${list.length === 1 ? "" : "s"}`,
+        `Imported ${added} of ${plural(list.length, "standing order")}`,
         added ? "success" : "error",
       );
       void reload();
     } catch (e) {
-      ui.toast(`Import failed: ${(e as Error).message}`, "error");
+      ui.toast(`The file could not be imported: ${(e as Error).message}`, "error");
     }
   }
 
-  const counts = React.useMemo(() => (orders ? standingCounts(orders) : null), [orders]);
-  const attention = React.useMemo(
-    () => (orders ? standingAttentionCount(orders, agentBySlug) : 0),
-    [orders, agentBySlug],
-  );
+  const attention = React.useMemo(() => (orders ? standingAttentionCount(orders, agentBySlug) : 0), [orders, agentBySlug]);
   const shown = React.useMemo(
     () => (orders ? filterStandingOrders(orders, filter, agentBySlug) : []),
     [orders, filter, agentBySlug],
   );
-  const visible = React.useMemo(() => shown.slice(0, rowWin), [shown, rowWin]);
 
-  const chips: { id: StandingFilter; label: string; count: number }[] = [
-    { id: "all", label: "All", count: orders?.length ?? 0 },
-    { id: "attention", label: "Attention", count: attention },
-  ];
+  const newOrder = (
+    <Button variant="primary" onClick={() => setCreating(true)}>
+      <Plus className="size-4" /> New order
+    </Button>
+  );
 
   return (
     <Page
-      icon={Anchor}
       title="Standing orders"
-      width="wide"
-      description={
-        counts
-          ? `${counts.total} wake rule${counts.total === 1 ? "" : "s"} · ${counts.enabled} active · ${counts.paused} paused${
-              attention > 0 ? ` · ${attention} need attention` : ""
-            }`
-          : undefined
-      }
+      description="What your agents do by themselves when something happens."
       actions={
         <>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => setCreating(true)}
-            title="Create a standing order"
-          >
-            <Plus className="size-3.5" /> New order
+          <Button size="icon" variant="ghost" onClick={() => void reload()} disabled={loading} title="Refresh" aria-label="Refresh">
+            <RefreshCw className={cn(loading && "animate-spin")} />
           </Button>
-          {attention > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => void pauseAttentionStanding()}
-              disabled={busy === "attention"}
-              title="Pause the enabled standing orders that need attention"
-            >
-              <Pause className="size-3.5" /> Pause attention
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => fileRef.current?.click()}
-            disabled={!orders}
-            title="Import standing orders from a file"
-          >
-            <Upload className="size-3.5" /> Import
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={exportOrders}
-            disabled={!orders || orders.length === 0}
-            title="Export standing orders to a file"
-          >
-            <Download className="size-3.5" /> Export
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={reload}
-            disabled={loading}
-            title="Reload"
-            aria-label="Reload the standing orders"
-          >
-            <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon" variant="ghost" aria-label="Import or export" title="Import or export">
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem disabled={!orders} onSelect={() => fileRef.current?.click()}>
+                Import from a file
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!orders?.length} onSelect={exportOrders}>
+                Export to a file
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {orders && orders.length > 0 && newOrder}
         </>
       }
     >
@@ -354,257 +249,94 @@ export function StandingV2() {
         }}
       />
 
-      {err ? (
-        <ErrorState
-          title="The standing orders could not be read"
-          message={err}
-          onRetry={() => void reload()}
-        />
+      {err && orders && (
+        <p role="alert" className="rounded-xl bg-status-bad/10 px-inline py-row-gap text-sm text-status-bad">
+          The standing orders could not be read again ({err}). This is the list from the last time.
+        </p>
+      )}
+      {err && !orders ? (
+        <ErrorState title="The standing orders could not be read" message={err} onRetry={() => void reload()} />
       ) : !orders ? (
-        <LoadingState label="Standing orders" />
+        <LoadingState label="standing orders" />
       ) : orders.length === 0 ? (
         <EmptyState
-          icon={Anchor}
           title="No standing orders yet"
-          description="Standing orders are durable wake rules, not agent identities. Create one to give the daemon something to pursue on a trigger."
+          description="An order says: when this happens, do that. For example: when a run fails, find out why and tell me."
+          action={newOrder}
         />
       ) : (
         <>
-          <FilterChips
-            items={chips}
-            value={filter}
-            onChange={setFilter}
-            ariaLabel="Filter standing orders"
-          />
+          <div className="flex flex-wrap items-center justify-between gap-field-gap">
+            <FilterChips
+              items={[
+                { id: "all" as StandingFilter, label: "All", count: orders.length },
+                { id: "attention" as StandingFilter, label: "Needs attention", count: attention },
+              ]}
+              value={filter}
+              onChange={setFilter}
+              ariaLabel="Filter standing orders"
+            />
+            {attention > 0 && filter === "attention" && (
+              <Button size="sm" onClick={() => void pauseAttentionStanding()} disabled={busy === "attention"}>
+                Pause them all
+              </Button>
+            )}
+          </div>
 
           {shown.length === 0 ? (
-            <EmptyState
-              icon={AlertTriangle}
-              title="No matching standing orders"
-              description="Try a different filter — the counts on the chips say where the orders are."
-            />
+            <EmptyState title="Nothing needs attention" description="Every order can run, and none runs too often." />
           ) : (
-            <div>
-              <Table caption="The standing orders the daemon holds. Each row is one wake rule.">
-                <TableHead>
-                  <TableHeaderRow>
-                    <TableHeaderCell className="w-24">Status</TableHeaderCell>
-                    <TableHeaderCell>Order</TableHeaderCell>
-                    <TableHeaderCell className="w-44">Wake rule</TableHeaderCell>
-                    <TableHeaderCell className="w-32">Autonomy</TableHeaderCell>
-                    <TableHeaderCell className="w-40">Runs as</TableHeaderCell>
-                    <TableHeaderCell>Attention</TableHeaderCell>
-                    <TableHeaderCell align="right" className="w-32">
-                      <span className="sr-only">Actions</span>
-                    </TableHeaderCell>
-                  </TableHeaderRow>
-                </TableHead>
-                <TableBody>
-                  {visible.map((o) => {
-                    const resumeIssue = standingResumeIssue(o, agentBySlug);
-                    const reasons = standingAttentionReasons(o, agentBySlug);
-                    const badge = o.agent ? standingAgentBadge(o.agent, agentBySlug) : null;
-                    const open = history?.id === o.id;
-                    return (
-                      <React.Fragment key={o.id}>
-                        <TableRow>
-                          <TableCell>
-                            <Badge tone={o.enabled ? "good" : "neutral"}>
-                              {o.enabled ? "active" : "paused"}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>
-                            <span className="font-medium text-ink-primary">
-                              {standingOrderName(o)}
-                            </span>
-                            {o.plan && (
-                              <p className="mt-0.5 line-clamp-2 text-xs text-ink-muted">{o.plan}</p>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex flex-wrap items-center gap-field-gap">
-                              {(o.triggers || []).map((t, i) => {
-                                const kind = standingTriggerKind(t);
-                                return (
-                                  <span
-                                    key={i}
-                                    className="inline-flex items-center gap-row-gap rounded-full border border-line-subtle bg-surface-raised px-field-gap py-0.5 text-xs text-ink-secondary"
-                                  >
-                                    {kind === "event" ? (
-                                      <Zap className="size-3 text-accent" />
-                                    ) : (
-                                      <Clock className="size-3 text-accent" />
-                                    )}
-                                    {standingTriggerLabel(t)}
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex flex-wrap items-center gap-field-gap">
-                              {o.initiative?.mode && (
-                                <Badge tone="accent">
-                                  {standingInitiativeMode(o.initiative.mode)}
-                                </Badge>
-                              )}
-                              {(o.assure ?? 0) > 0 && (
-                                <Badge tone="good" title="each firing verifies completion and retries up to this many times">
-                                  assured {o.assure}×
-                                </Badge>
-                              )}
-                              {(o.cooldown_sec ?? 0) > 0 && (
-                                <Badge tone="neutral" title="minimum gap between event-triggered firings">
-                                  cooldown {formatCooldown(o.cooldown_sec || 0)}
-                                </Badge>
-                              )}
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            {o.agent ? (
-                              <div className="flex flex-col items-start gap-0.5">
-                                <span className="text-xs text-ink-secondary">runs as {o.agent}</span>
-                                {badge && (
-                                  <Badge tone={badge.ok ? "good" : "bad"}>{badge.label}</Badge>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="text-xs text-ink-muted">no agent</span>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            {reasons.length > 0 ? (
-                              <div className="flex flex-col items-start gap-0.5">
-                                {reasons.map((r) => (
-                                  <span
-                                    key={r}
-                                    className="inline-flex items-start gap-row-gap text-xs text-status-warn"
-                                  >
-                                    <AlertTriangle className="mt-0.5 size-3 shrink-0" />
-                                    {r}
-                                  </span>
-                                ))}
-                              </div>
-                            ) : (
-                              <span className="text-xs text-ink-muted">—</span>
-                            )}
-                          </TableCell>
-                          <TableCell align="right">
-                            <div className="flex items-center justify-end gap-row-gap">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void act(o.id, "/api/standing/fire", undefined, {
-                                    success: "Standing order fired — it's running now",
-                                  })
-                                }
-                                disabled={busy === o.id}
-                                title="Run now (fire this order immediately, ignoring its triggers)"
-                                aria-label={`Run ${standingOrderName(o)} now`}
-                                className="text-ink-muted transition-colors hover:text-accent disabled:opacity-50"
-                              >
-                                <Zap className="size-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void act(
-                                    o.id,
-                                    "/api/standing/enable",
-                                    { enabled: o.enabled ? "false" : "true" },
-                                    { success: o.enabled ? "Order paused" : "Order resumed" },
-                                  )
-                                }
-                                disabled={busy === o.id || (!o.enabled && !!resumeIssue)}
-                                title={o.enabled ? "Pause" : resumeIssue || "Resume"}
-                                aria-label={`${o.enabled ? "Pause" : "Resume"} ${standingOrderName(o)}`}
-                                className="text-ink-muted transition-colors hover:text-ink-primary disabled:opacity-50"
-                              >
-                                {o.enabled ? (
-                                  <Pause className="size-3.5" />
-                                ) : (
-                                  <Play className="size-3.5" />
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setEditing(o)}
-                                disabled={busy === o.id}
-                                title="Edit"
-                                aria-label={`Edit ${standingOrderName(o)}`}
-                                className="text-ink-muted transition-colors hover:text-accent disabled:opacity-50"
-                              >
-                                <Pencil className="size-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void act(o.id, "/api/standing/remove", undefined, {
-                                    confirm: {
-                                      title: "Remove this standing order?",
-                                      message: o.name
-                                        ? `“${o.name}” will stop firing and be permanently deleted.`
-                                        : "This standing order will stop firing and be permanently deleted.",
-                                      confirmLabel: "Remove",
-                                      danger: true,
-                                    },
-                                    success: "Standing order removed",
-                                  })
-                                }
-                                disabled={busy === o.id}
-                                title="Remove"
-                                aria-label={`Remove ${standingOrderName(o)}`}
-                                className="text-ink-muted transition-colors hover:text-status-bad disabled:opacity-50"
-                              >
-                                <Trash2 className="size-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void toggleHistory(o.id)}
-                                title="Show this order's life story from the journal"
-                                className="text-xs text-accent/80 transition-colors hover:text-accent"
-                              >
-                                {open ? "hide history" : "history"}
-                              </button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                        {open && (
-                          <TableRow>
-                            <TableCell colSpan={7} className="bg-surface-sunken">
-                              <StandingDetail order={o} events={history?.events ?? []} />
-                            </TableCell>
-                          </TableRow>
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
+            <ul aria-label="Standing orders" className="divide-y divide-line-subtle">
+              {shown.slice(0, rowWin).map((o) => (
+                <OrderItem
+                  key={o.id}
+                  order={o}
+                  people={people}
+                  now={now}
+                  reasons={standingAttentionReasons(o, agentBySlug)}
+                  resumeIssue={standingResumeIssue(o, agentBySlug)}
+                  events={history?.id === o.id ? history.events : null}
+                  busy={busy === o.id}
+                  onRun={() => void act(o.id, "/api/standing/fire", undefined, { success: "It starts now" })}
+                  onToggle={() =>
+                    void act(
+                      o.id,
+                      "/api/standing/enable",
+                      { enabled: o.enabled ? "false" : "true" },
+                      { success: o.enabled ? "Order paused" : "Order resumed" },
+                    )
+                  }
+                  onEdit={() => setEditing(o)}
+                  onDetails={() => void toggleHistory(o.id)}
+                  onRemove={() =>
+                    void act(o.id, "/api/standing/remove", undefined, {
+                      confirm: {
+                        title: "Remove this standing order?",
+                        message: o.name ? `“${o.name}” is deleted for good.` : "This standing order is deleted for good.",
+                        confirmLabel: "Remove",
+                        danger: true,
+                      },
+                      success: "Standing order removed",
+                    })
+                  }
+                />
+              ))}
+            </ul>
           )}
 
           {shown.length > rowWin && (
-            <div className="flex items-center justify-center gap-field-gap">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setRowWin((w) => w + ROW_WINDOW)}
-              >
-                Load more standing orders
-              </Button>
-            </div>
+            <Button className="self-start" onClick={() => setRowWin((w) => w + ROW_WINDOW)}>
+              Load more standing orders
+            </Button>
           )}
         </>
       )}
 
-      {/* The create/edit form: ONE implementation, shared with the legacy
-          console page (V2-3c-3). */}
       <StandingFormDialog
         open={creating}
         onOpenChange={setCreating}
         title="New standing order"
-        description="A durable wake rule: a cron schedule or a journal event, a plan, and the roster identity it runs as."
+        description="Say when it wakes up, what it does then and which agent does it."
         onCancel={() => setCreating(false)}
         onSaved={(name) => {
           setCreating(false);
@@ -620,7 +352,7 @@ export function StandingV2() {
           open
           onOpenChange={(open) => !open && setEditing(null)}
           title={`Edit ${standingOrderName(editing)}`}
-          description="What the rule does when it fires. Its wake rule is not editable here."
+          description="What it does. When it wakes up cannot be changed here."
           onCancel={() => setEditing(null)}
           onSaved={(name) => {
             setEditing(null);
@@ -643,73 +375,131 @@ export function StandingV2() {
   );
 }
 
-/**
- * The row's expansion: the order's LIFE STORY and its raw stored fields.
- *
- * The legacy card had two folds — the history and the "details" — and the
- * details fold held the stored fields once, with no narration. Here both live
- * under one expansion, because a table row has one place to open.
- */
-function StandingDetail({
-  order,
+function OrderItem({
+  order: o,
+  people,
+  now,
+  reasons,
+  resumeIssue,
   events,
+  busy,
+  onRun,
+  onToggle,
+  onEdit,
+  onDetails,
+  onRemove,
 }: {
   order: StandingOrder;
-  events: StandingWhyEvent[];
+  people: Agents;
+  now: number;
+  reasons: string[];
+  resumeIssue: string;
+  /** Set while the details are open. */
+  events: StandingWhyEvent[] | null;
+  busy: boolean;
+  onRun: () => void;
+  onToggle: () => void;
+  onEdit: () => void;
+  onDetails: () => void;
+  onRemove: () => void;
 }) {
-  const stored: [string, string][] = [
-    ["id", order.id],
-    ...((order.triggers || []).length > 0
-      ? ([["triggers", JSON.stringify(order.triggers)]] as [string, string][])
-      : []),
-    ...(order.initiative?.mode ? ([["mode", order.initiative.mode]] as [string, string][]) : []),
-    ...(order.agent ? ([["agent", order.agent]] as [string, string][]) : []),
-    ...((order.assure ?? 0) > 0 ? ([["assure", String(order.assure)]] as [string, string][]) : []),
-    ...((order.cooldown_sec ?? 0) > 0
-      ? ([["cooldown_sec", String(order.cooldown_sec)]] as [string, string][])
-      : []),
-    ...(order.plan ? ([["plan", order.plan]] as [string, string][]) : []),
-    ...(order.target_status ? ([["target status", order.target_status]] as [string, string][]) : []),
-    ...(order.target_error ? ([["target error", order.target_error]] as [string, string][]) : []),
-    ...(order.frequency_warning
-      ? ([["frequency warning", order.frequency_warning]] as [string, string][])
-      : []),
-  ];
-
+  const name = standingOrderName(o);
+  const triggers = o.triggers || [];
   return (
-    <div className="flex flex-col gap-block">
-      <section className="flex flex-col gap-field-gap">
-        <h3 className="text-base font-medium text-ink-primary">Life story</h3>
+    <li className="py-inline">
+      <div className="flex items-start gap-inline">
+        <Face slug={o.agent || "agezt"} mood={resumeIssue ? "trouble" : o.enabled ? "idle" : "asleep"} size={36} />
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-field-gap text-base font-medium text-ink-primary">
+            <span className="min-w-0 break-words">{name}</span>
+            {!o.enabled && <Badge>Paused</Badge>}
+            {resumeIssue && <Badge tone="bad">Cannot run</Badge>}
+          </p>
+          {o.plan && <p className="line-clamp-2 max-w-prose break-words text-sm text-ink-secondary">{o.plan}</p>}
+          <p className="mt-0.5 break-words text-sm text-ink-muted">
+            {people.name(o.agent)}
+            {triggers.map((t, i) => {
+              const { words, raw } = triggerWords(t, people.name);
+              return (
+                <React.Fragment key={i}>
+                  {i === 0 ? ", " : " or "}
+                  {words}
+                  {raw && (
+                    <>
+                      {" "}
+                      <code className="break-words font-mono text-xs">{raw}</code>
+                    </>
+                  )}
+                </React.Fragment>
+              );
+            })}
+            . {mayDo(o)}.
+          </p>
+          {reasons.length > 0 && <p className="mt-0.5 break-words text-sm text-status-warn">{reasons.map((r) => `${sentence(r)}.`).join(" ")}</p>}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button size="sm" className="hidden sm:inline-flex" disabled={busy} onClick={onRun} aria-label={`Run ${name} now`}>
+            Run now
+          </Button>
+          <RowMenu label={`More for ${name}`} disabled={busy}>
+            <DropdownMenuItem className="sm:hidden" onSelect={onRun}>
+              Run now
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onEdit}>Edit</DropdownMenuItem>
+            <DropdownMenuItem disabled={!o.enabled && !!resumeIssue} title={o.enabled ? undefined : resumeIssue || undefined} onSelect={onToggle}>
+              {o.enabled ? "Pause" : "Resume"}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onDetails}>{events ? "Hide history and details" : "History and details"}</DropdownMenuItem>
+            <DropdownMenuItem tone="danger" onSelect={onRemove}>
+              Remove
+            </DropdownMenuItem>
+          </RowMenu>
+        </div>
+      </div>
+      {events && <OrderDetails order={o} events={events} now={now} />}
+    </li>
+  );
+}
+
+function OrderDetails({ order: o, events, now }: { order: StandingOrder; events: StandingWhyEvent[]; now: number }) {
+  const code = (v?: string) => v && <code className="break-all font-mono">{v}</code>;
+  return (
+    <div className="mt-row-gap grid gap-block rounded-xl bg-surface-sunken p-inline sm:ml-[3.375rem]">
+      <div>
+        <h3 className="text-sm font-medium text-ink-primary">History</h3>
         {events.length === 0 ? (
-          <p className="text-xs text-ink-muted">no journal events for this order yet</p>
+          <p className="mt-1 text-sm text-ink-muted">Nothing has happened with this order yet.</p>
         ) : (
-          <ol className="flex flex-col gap-0.5 text-xs">
+          <ol className="mt-1 grid gap-1 text-sm">
             {events.map((ev, i) => (
-              <li key={ev.seq ?? i} className="flex items-center gap-row-gap">
-                <span className="rounded-control bg-surface-raised px-field-gap py-0.5 text-xs font-semibold text-accent">
-                  {kindLabel(ev.kind)}
+              <li key={ev.seq ?? i} className="flex items-baseline gap-inline">
+                <span className="w-36 shrink-0 text-xs text-ink-muted">{moment(ev.ts_unix_ms, now)}</span>
+                <span className="text-ink-primary">
+                  {sentence(kindLabel(ev.kind))}
+                  {typeof ev.payload?.action === "string" && `, ${ev.payload.action}`}
                 </span>
-                {typeof ev.payload?.action === "string" && (
-                  <span className="text-ink-secondary">{ev.payload.action}</span>
-                )}
-                <span className="ml-auto font-mono text-ink-muted">{fmtTime(ev.ts_unix_ms)}</span>
               </li>
             ))}
           </ol>
         )}
-      </section>
-
-      <section className="flex flex-col gap-field-gap">
-        <h3 className="text-base font-medium text-ink-primary">Stored fields</h3>
-        <dl className="grid gap-row-gap text-xs sm:grid-cols-2">
-          {stored.map(([key, value]) => (
-            <div key={key} className="flex gap-row-gap">
-              <dt className="shrink-0 text-ink-muted">{key}</dt>
-              <dd className="min-w-0 break-all font-mono text-ink-secondary">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+      </div>
+      <div className="grid gap-field-gap">
+        <DetailRow label="Plan" value={o.plan} />
+        <DetailRow
+          label="Wakes up"
+          value={
+            (o.triggers || []).length > 0 &&
+            code((o.triggers || []).map((t) => (t.type === "event" ? `event ${t.subject}` : `cron ${t.schedule}`)).join("\n"))
+          }
+        />
+        <DetailRow label="Not more often than" value={(o.cooldown_sec ?? 0) > 0 ? `${every(o.cooldown_sec ?? 0).replace(/^every (?=[a-z])/, "once a ").replace(/^every /, "once in ")}` : ""} />
+        <DetailRow label="Checked" value={(o.assure ?? 0) > 0 ? `The result is checked, with up to ${plural(o.assure ?? 0, "more try", "more tries")}` : ""} />
+        <DetailRow label="Agent" value={code(o.agent)} />
+        <DetailRow label="Mode" value={code(listed([o.initiative?.mode, o.initiative?.max_trust].filter(Boolean) as string[]))} />
+        <DetailRow label="Target" value={[o.target_status, o.target_error].filter(Boolean).join(": ")} />
+        <DetailRow label="Warning" value={o.frequency_warning} />
+        <DetailRow label="Order ID" value={code(o.id)} />
+      </div>
     </div>
   );
 }

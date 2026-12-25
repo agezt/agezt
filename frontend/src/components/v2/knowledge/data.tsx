@@ -1,59 +1,16 @@
-// V2 Data — Knowledge › Data & Files › Data Lake (V2-3f-3).
+// Data Lake: the lists the agents keep, such as expenses, contacts and tasks. A shelf of
+// collections stands beside the records of the open one.
 //
-// WHY THIS EXISTS
-//
-// Data Lake is the human window onto the Personal Data Lake: the structured
-// collections agents build and fill, their records, and the insert/update/
-// delete writes the operator does by hand. The legacy page answered with
-// hand-styled rows, a hand-rolled `role="dialog"` for its record editor, and
-// a `SkeletonList` / `ErrorText` pair — none of which the V2 layer may reuse.
-//
-// This is the same contract on the V2 layer:
-//
-//   - the collection rail is a list of real buttons with the active collection
-//     marked; the records panel is the collection's header (title, view badge,
-//     description), a search box, the writer `FilterChips` row and Add;
-//   - the default view is a V2 `Table` with a caption and real headers, while
-//     the seven bespoke views (expense, tasks, calendar, habits, notes,
-//     bookmarks, contacts) keep their app-like layouts on V2 primitives;
-//   - every view is windowed at the shared `DATA_RECORD_WINDOW` (60) and ends
-//     with the "what did the window hide?" control; aggregates keep the full
-//     record set;
-//   - a failed collections or records read is an `ErrorState` with a retry,
-//     and the first load is the shared `LoadingState`;
-//   - the record editor is the shared Radix dialog in
-//     `components/v2/knowledge/data-dialogs.tsx`, which the legacy page opens
-//     too, and deleting asks the shared confirmation from `lib/data.ts`.
-//
-// The rules and the wire views moved UP to `lib/data.ts` (R2) and the legacy
-// page reads the same copy.
+// A few kinds of collection are drawn in their own way; every other one is a table.
 import * as React from "react";
-import {
-  Bookmark,
-  CalendarDays,
-  CheckCircle2,
-  Circle,
-  Database,
-  ExternalLink,
-  Flame,
-  Lock,
-  Mail,
-  Pencil,
-  Phone,
-  Plus,
-  RefreshCw,
-  Search,
-  StickyNote,
-  Trash2,
-  User,
-  Wallet,
-} from "lucide-react";
+import { CheckCircle2, Circle, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { getJSON, postAction, postJSON } from "@/app/api";
 import { cn } from "@/app/utils";
 import { useUI } from "@/components/feedback";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { FilterChips } from "@/components/ui/v2/filter-chips";
-import { EmptyState, ErrorState, LoadingState, Page } from "@/components/ui/v2/page";
+import { EmptyState, ErrorState, LoadingState, Page, Section } from "@/components/ui/v2/page";
+import { SearchInput } from "@/components/ui/v2/search";
 import {
   Table,
   TableBody,
@@ -72,12 +29,12 @@ import {
   dataDeleteConfirm,
   dataLakeAgents,
   dataRecordAttribution,
-  dataRecordEditTitle,
-  dataRecordWriter,
+  dataRecordName,
   expenseSummary,
   fieldDefsFor,
   filterDataRecordsByAgent,
   fmtCell,
+  fmtDay,
   fmtMoney,
   habitRows,
   num,
@@ -88,17 +45,21 @@ import {
   windowSplit,
   type Collection,
   type DataRecord,
+  type FieldDef,
 } from "@/lib/data";
+import { Bars } from "./bars";
 import { DataRecordDialog } from "./data-dialogs";
-
-const INPUT_CLASS =
-  "rounded-control border border-line-control bg-surface-inset px-inline text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring";
+import { More } from "./more";
+import { Who, useAgentNames, whoName, type AgentNames } from "./who";
+import { capital } from "./words";
 
 export function DataV2() {
   const ui = useUI();
+  const names = useAgentNames();
   const [cols, setCols] = React.useState<Collection[]>([]);
   const [active, setActive] = React.useState<string | null>(null);
-  const [records, setRecords] = React.useState<DataRecord[]>([]);
+  // null until the records of the open collection were read.
+  const [records, setRecords] = React.useState<DataRecord[] | null>(null);
   const [search, setSearch] = React.useState("");
   const [agentFilter, setAgentFilter] = React.useState("");
   const [colsError, setColsError] = React.useState<string | null>(null);
@@ -108,8 +69,7 @@ export function DataV2() {
   const [editing, setEditing] = React.useState<DataRecord | "new" | null>(null);
   const [win, setWin] = React.useState(DATA_RECORD_WINDOW);
 
-  // Reset the render window whenever the collection, search query, or writer
-  // filter changes so the list starts from the top of the new result set.
+  // Another collection or filter starts from the top of its own result.
   React.useEffect(() => {
     setWin(DATA_RECORD_WINDOW);
   }, [active, search, agentFilter]);
@@ -118,9 +78,9 @@ export function DataV2() {
     () => cols.find((c) => c.name === active) ?? null,
     [cols, active],
   );
-  const agentOptions = React.useMemo(() => dataLakeAgents(records), [records]);
+  const agentOptions = React.useMemo(() => dataLakeAgents(records ?? []), [records]);
   const visibleRecords = React.useMemo(
-    () => filterDataRecordsByAgent(records, agentFilter),
+    () => filterDataRecordsByAgent(records ?? [], agentFilter),
     [records, agentFilter],
   );
 
@@ -139,18 +99,23 @@ export function DataV2() {
     }
   }
 
+  // Only the answer to the last question counts: a slow one for the collection that was
+  // open before must not land in the one that is open now.
+  const asked = React.useRef(0);
   async function loadRecords(name: string, q: string) {
+    const mine = ++asked.current;
     setLoadingRecs(true);
     try {
       const params: Record<string, string> = { collection: name, limit: "500" };
       if (q.trim()) params.search = q.trim();
       const d = await getJSON("/api/data/records", params);
+      if (mine !== asked.current) return;
       setRecords(d.records ?? []);
       setRecsError(null);
     } catch (e) {
-      setRecsError((e as Error).message);
+      if (mine === asked.current) setRecsError((e as Error).message);
     } finally {
-      setLoadingRecs(false);
+      if (mine === asked.current) setLoadingRecs(false);
     }
   }
 
@@ -158,6 +123,25 @@ export function DataV2() {
     void loadCollections();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The collection that is open now, for a write that ends after the person moved on.
+  const activeNow = React.useRef(active);
+  activeNow.current = active;
+  const searchNow = React.useRef(search);
+  searchNow.current = search;
+  // Reads a collection again after a write, unless another one was opened meanwhile.
+  function reread(name: string) {
+    if (name === activeNow.current) void loadRecords(name, searchNow.current);
+    void loadCollections();
+  }
+
+  function open(name: string) {
+    if (name === active) return;
+    setActive(name);
+    setRecords(null);
+    setRecsError(null);
+    setAgentFilter("");
+  }
 
   React.useEffect(() => {
     if (active) void loadRecords(active, search);
@@ -178,9 +162,8 @@ export function DataV2() {
     if (!ok) return;
     try {
       await postAction("/api/data/delete", { collection: active, id: r.id });
-      ui.toast("record deleted", "success");
-      void loadRecords(active, search);
-      void loadCollections();
+      ui.toast("Deleted", "success");
+      reread(active);
     } catch (e) {
       ui.toast((e as Error).message, "error");
     }
@@ -191,10 +174,9 @@ export function DataV2() {
     try {
       if (id) await postJSON("/api/data/update", { collection: active, id, record: fields });
       else await postJSON("/api/data/insert", { collection: active, record: fields });
-      ui.toast(id ? "record updated" : "record added", "success");
+      ui.toast(id ? "Saved" : "Added", "success");
       setEditing(null);
-      void loadRecords(active, search);
-      void loadCollections();
+      reread(active);
     } catch (e) {
       ui.toast((e as Error).message, "error");
     }
@@ -202,225 +184,170 @@ export function DataV2() {
 
   const fieldDefs = fieldDefsFor(activeCol, visibleRecords);
 
+  const view = { records: visibleRecords, limit: win, onEdit: setEditing, onDelete: (r: DataRecord) => void delRecord(r) };
+
   return (
     <Page
-      icon={Database}
-      title="Data Lake"
-      description="The structured collections agents build and fill"
-      width="full"
-      mode="fill"
+      title="Data"
+      description="The lists your agents keep for you, such as expenses, contacts and tasks."
+      className="gap-section"
       actions={
         <Button
           variant="ghost"
-          size="sm"
-          onClick={() => void loadCollections()}
+          size="icon"
+          onClick={() => {
+            void loadCollections();
+            if (active) void loadRecords(active, search);
+          }}
           disabled={loadingCols}
-          title="Reload"
+          title="Refresh"
           aria-label="Reload collections"
         >
-          <RefreshCw className={cn("size-3.5", loadingCols && "animate-spin")} />
+          <RefreshCw className={cn(loadingCols && "animate-spin")} />
         </Button>
       }
     >
-      <div className="flex min-h-0 flex-1 flex-col gap-block md:flex-row">
-        <aside
-          aria-label="Collections"
-          className="flex max-h-44 w-full shrink-0 flex-col gap-field-gap overflow-y-auto md:max-h-none md:w-56"
-        >
-          {cols.length > 0 && (
-            <ul className="space-y-1">
-              {cols.map((c) => (
-                <li key={c.name}>
-                  <button
-                    type="button"
-                    onClick={() => setActive(c.name)}
-                    aria-current={active === c.name ? "true" : undefined}
-                    className={cn(
-                      "flex w-full items-center gap-row-gap rounded-control border px-inline py-row-gap text-left text-sm transition-colors",
-                      active === c.name
-                        ? "border-accent bg-accent/10 text-accent"
-                        : "border-line-subtle bg-surface-raised text-ink-primary hover:border-line-control",
-                    )}
-                  >
-                    <Database className="size-3.5 shrink-0 opacity-70" />
-                    <span className="min-w-0 flex-1 truncate">{c.title || c.name}</span>
-                    {c.builtin && <Lock className="size-3 opacity-40" />}
-                    <span className="text-xs tabular-nums text-ink-muted">{c.count ?? 0}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </aside>
+      {colsError && (
+        <ErrorState title="The lists could not be read" message={colsError} onRetry={() => void loadCollections()} />
+      )}
 
-        <div className="flex min-w-0 flex-1 flex-col gap-field-gap">
-          {colsError && cols.length === 0 && !loadingCols ? (
-            <ErrorState
-              title="The data lake could not be read"
-              message={colsError}
-              onRetry={() => void loadCollections()}
-            />
-          ) : loadingCols && cols.length === 0 ? (
-            <LoadingState label="collections" />
-          ) : activeCol ? (
-            <>
-              <div className="flex flex-wrap items-center gap-row-gap">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-field-gap text-sm font-semibold text-ink-primary">
-                    {activeCol.title || activeCol.name}
-                    {activeCol.view && activeCol.view !== "table" && (
-                      <Badge tone="accent">{activeCol.view}</Badge>
-                    )}
-                  </div>
-                  {activeCol.desc && (
-                    <div className="truncate text-xs text-ink-muted">{activeCol.desc}</div>
-                  )}
-                </div>
-                <div className="relative ml-auto">
-                  <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-ink-muted" />
-                  <input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="search…"
-                    aria-label="Search records"
-                    className={cn(INPUT_CLASS, "h-8 w-44 pl-7 pr-2")}
-                  />
-                </div>
-                {agentOptions.length > 0 && (
+      {!activeCol ? (
+        colsError ? null : loadingCols ? (
+          <LoadingState label="lists" />
+        ) : (
+          <EmptyState
+            title="No lists yet"
+            description="A few come with agezt when it starts, and your agents make new ones when they have something to keep track of."
+          />
+        )
+      ) : (
+        <div className="grid gap-block md:grid-cols-[13rem_minmax(0,1fr)] md:gap-section">
+          <aside aria-label="Collections" className="min-w-0">
+            <ul className="-mx-1 flex gap-1 overflow-x-auto px-1 py-1 md:flex-col md:overflow-visible">
+              {cols.map((c) => {
+                const on = active === c.name;
+                return (
+                  <li key={c.name} className="shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => open(c.name)}
+                      aria-current={on ? "true" : undefined}
+                      className={cn(
+                        "flex w-full items-center justify-between gap-inline rounded-lg px-inline py-field-gap text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring",
+                        on ? "bg-surface-inset font-medium text-ink-primary" : "text-ink-secondary hover:bg-surface-sunken",
+                      )}
+                    >
+                      <span className="max-w-40 truncate">{c.title || c.name}</span>
+                      <span className="text-xs font-normal tabular-nums text-ink-muted">{c.count ?? 0}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </aside>
+
+          <div className="flex min-w-0 flex-col gap-block">
+            <div className="flex flex-wrap items-start justify-between gap-inline">
+              <div className="min-w-0">
+                <h2 className="break-words text-xl font-semibold text-ink-primary">{activeCol.title || activeCol.name}</h2>
+                <p className="mt-1 text-sm text-ink-muted">
+                  {[activeCol.desc, !activeCol.builtin && "Made by an agent."].filter(Boolean).join(" ")}
+                </p>
+              </div>
+              <Button variant="primary" onClick={() => setEditing("new")}>
+                <Plus className="size-4" /> Add
+              </Button>
+            </div>
+
+            {(search !== "" || (records?.length ?? 0) > 0) && (
+              <div className="flex flex-wrap items-center gap-inline">
+                <SearchInput
+                  label={`Search ${activeCol.title || activeCol.name}`}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                {agentOptions.length > 1 && (
                   <FilterChips
                     ariaLabel="Filter records by agent"
                     items={[
-                      { id: "", label: "All writers" },
-                      ...agentOptions.map((agent) => ({ id: agent, label: agent })),
+                      { id: "", label: "From anyone" },
+                      ...agentOptions.map((a) => ({ id: a, label: capital(whoName(a, names)) })),
                     ]}
                     value={agentFilter}
                     onChange={setAgentFilter}
                   />
                 )}
-                <Button variant="primary" size="sm" onClick={() => setEditing("new")} title="Add a record">
-                  <Plus className="size-3.5" /> Add
-                </Button>
               </div>
+            )}
 
-              {colsError && (
-                <ErrorState
-                  title="The collections could not be refreshed"
-                  message={colsError}
-                  onRetry={() => void loadCollections()}
-                />
-              )}
-
-              {recsError ? (
-                <ErrorState
-                  title="The records could not be read"
-                  message={recsError}
-                  onRetry={() => void loadRecords(activeCol.name, search)}
-                />
-              ) : loadingRecs && records.length === 0 ? (
-                <LoadingState label="records" />
-              ) : records.length === 0 ? (
-                <EmptyState
-                  icon={Database}
-                  title="No records yet"
-                  description={`Add one by hand, or ask an agent to fill "${activeCol.name}" with the db tool.`}
-                />
-              ) : visibleRecords.length === 0 ? (
-                <EmptyState
-                  icon={Database}
-                  title="No records for this writer"
-                  description="Clear the writer filter or pick another agent."
-                />
+            {recsError && (
+              <ErrorState
+                title="The records could not be read"
+                message={recsError}
+                onRetry={() => void loadRecords(activeCol.name, search)}
+              />
+            )}
+            {records === null ? (
+              loadingRecs && <LoadingState label="records" />
+            ) : records.length === 0 ? (
+              recsError ? null : search.trim() ? (
+                <p className="text-sm text-ink-muted">Nothing here matches “{search.trim()}”.</p>
               ) : (
-                <>
-                  {activeCol.view === "expense" ? (
-                    <ExpenseView records={visibleRecords} limit={win} onEdit={setEditing} onDelete={(r) => void delRecord(r)} />
-                  ) : activeCol.view === "tasks" ? (
-                    <TasksView
-                      records={visibleRecords}
-                      limit={win}
-                      onEdit={setEditing}
-                      onDelete={(r) => void delRecord(r)}
-                      onToggle={(r) => void saveRecord({ done: !truthy(r.fields?.done) }, r.id)}
-                    />
-                  ) : activeCol.view === "calendar" ? (
-                    <CalendarView records={visibleRecords} limit={win} onEdit={setEditing} onDelete={(r) => void delRecord(r)} />
-                  ) : activeCol.view === "habits" ? (
-                    <HabitsView records={visibleRecords} limit={win} onEdit={setEditing} onDelete={(r) => void delRecord(r)} />
-                  ) : activeCol.view === "notes" ? (
-                    <NotesView records={visibleRecords} limit={win} onEdit={setEditing} onDelete={(r) => void delRecord(r)} />
-                  ) : activeCol.view === "bookmarks" ? (
-                    <BookmarksView records={visibleRecords} limit={win} onEdit={setEditing} onDelete={(r) => void delRecord(r)} />
-                  ) : activeCol.view === "contacts" ? (
-                    <ContactsView records={visibleRecords} limit={win} onEdit={setEditing} onDelete={(r) => void delRecord(r)} />
-                  ) : (
-                    <div className="min-h-0 flex-1 overflow-auto rounded-control border border-line-subtle bg-surface-raised">
-                      <Table caption={`Records in ${activeCol.title || activeCol.name}`}>
-                        <TableHead>
-                          <TableHeaderRow>
-                            {fieldDefs.map((f) => (
-                              <TableHeaderCell key={f.name}>{f.label || f.name}</TableHeaderCell>
-                            ))}
-                            <TableHeaderCell align="right" className="w-40">
-                              Actions
-                            </TableHeaderCell>
-                          </TableHeaderRow>
-                        </TableHead>
-                        <TableBody>
-                          {visibleRecords.slice(0, win).map((r) => (
-                            <TableRow key={r.id}>
-                              {fieldDefs.map((f) => (
-                                <TableCell key={f.name} className="max-w-[22ch] truncate">
-                                  <span className="block truncate" title={fmtCell(r.fields?.[f.name])}>
-                                    {fmtCell(r.fields?.[f.name])}
-                                  </span>
-                                </TableCell>
-                              ))}
-                              <TableCell align="right">
-                                <div className="flex items-center justify-end gap-field-gap">
-                                  <span
-                                    className="hidden rounded-control bg-surface-sunken px-1.5 py-0.5 font-mono text-xs text-ink-muted sm:inline-flex"
-                                    title={dataRecordAttribution(r)}
-                                  >
-                                    {dataRecordWriter(r)}
-                                  </span>
-                                  <RowActions
-                                    r={r}
-                                    onEdit={(row) => setEditing(row)}
-                                    onDelete={(row) => void delRecord(row)}
-                                    editTitle={dataRecordEditTitle(r)}
-                                  />
-                                </div>
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </div>
-                  )}
-                  <WindowMore
-                    total={visibleRecords.length}
-                    shown={Math.min(win, visibleRecords.length)}
+                <EmptyState
+                  title="Nothing in this list yet"
+                  description="Add the first one yourself, or ask an agent in Chat to keep track of it for you."
+                  action={<Button onClick={() => setEditing("new")}>Add the first one</Button>}
+                />
+              )
+            ) : visibleRecords.length === 0 ? (
+              <p className="text-sm text-ink-muted">
+                Nothing here is from {whoName(agentFilter, names)}.{" "}
+                <button
+                  type="button"
+                  onClick={() => setAgentFilter("")}
+                  className="font-medium text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus-ring"
+                >
+                  Show everything
+                </button>
+              </p>
+            ) : (
+              <>
+                {activeCol.view === "expense" ? (
+                  <ExpenseView {...view} />
+                ) : activeCol.view === "tasks" ? (
+                  <TasksView {...view} onToggle={(r) => void saveRecord({ done: !truthy(r.fields?.done) }, r.id)} />
+                ) : activeCol.view === "calendar" ? (
+                  <CalendarView {...view} />
+                ) : activeCol.view === "habits" ? (
+                  <HabitsView {...view} />
+                ) : activeCol.view === "notes" ? (
+                  <NotesView {...view} />
+                ) : activeCol.view === "bookmarks" ? (
+                  <BookmarksView {...view} />
+                ) : activeCol.view === "contacts" ? (
+                  <ContactsView {...view} />
+                ) : (
+                  <PlainTable {...view} title={activeCol.title || activeCol.name} fields={fieldDefs} names={names} />
+                )}
+                {visibleRecords.length > win && (
+                  <More
+                    label={`Show ${Math.min(DATA_RECORD_WINDOW, visibleRecords.length - win)} more`}
                     onMore={() => setWin((w) => w + DATA_RECORD_WINDOW)}
                   />
-                </>
-              )}
-            </>
-          ) : (
-            <EmptyState
-              icon={Database}
-              title="No collections"
-              description="Built-in collections seed at startup; agents can create more with the db tool."
-            />
-          )}
+                )}
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       <DataRecordDialog
         open={editing !== null && activeCol !== null}
         collection={activeCol}
         record={editing && editing !== "new" ? editing : null}
-        onOpenChange={(open) => {
-          if (!open) setEditing(null);
+        attribution={editing && editing !== "new" ? dataRecordAttribution(editing, (a) => whoName(a, names)) : ""}
+        onOpenChange={(o) => {
+          if (!o) setEditing(null);
         }}
         onSave={(fields, id) => void saveRecord(fields, id)}
       />
@@ -428,405 +355,317 @@ export function DataV2() {
   );
 }
 
-/** The "what did the window hide?" footer a windowed list ends with. */
-function WindowMore({
-  total,
-  shown,
-  onMore,
-}: {
-  total: number;
-  shown: number;
-  onMore: () => void;
-}) {
-  if (total <= DATA_RECORD_WINDOW) return null;
-  const remaining = total - shown;
-  if (remaining <= 0) {
-    return <p className="text-xs text-ink-muted">— end of records —</p>;
-  }
-  return (
-    <Button variant="secondary" size="sm" className="w-fit" onClick={onMore}>
-      Load {Math.min(DATA_RECORD_WINDOW, remaining)} more records
-    </Button>
-  );
-}
-
-function RowActions({
-  r,
-  onEdit,
-  onDelete,
-  editTitle,
-}: {
-  r: DataRecord;
+interface ViewProps {
+  records: DataRecord[];
+  /** How many of them to draw; sums and headings count them all. */
+  limit: number;
   onEdit: (r: DataRecord) => void;
   onDelete: (r: DataRecord) => void;
-  editTitle?: string;
-}) {
+}
+
+function RowActions({ r, onEdit, onDelete }: { r: DataRecord } & Pick<ViewProps, "onEdit" | "onDelete">) {
+  const name = dataRecordName(r);
   return (
-    <span className="flex shrink-0 items-center gap-1">
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-7 w-7 px-0"
-        onClick={() => onEdit(r)}
-        title={editTitle ?? "edit"}
-        aria-label="edit record"
-      >
-        <Pencil className="size-3.5" />
+    <span className="-my-1 flex shrink-0 items-center">
+      <Button variant="ghost" size="icon" onClick={() => onEdit(r)} title="Change" aria-label={`Change ${name}`}>
+        <Pencil />
       </Button>
       <Button
         variant="ghost"
-        size="sm"
-        className="h-7 w-7 px-0 text-status-bad hover:text-status-bad"
+        size="icon"
+        className="hover:text-status-bad"
         onClick={() => onDelete(r)}
-        title="delete record"
-        aria-label="delete record"
+        title="Delete"
+        aria-label={`Delete ${name}`}
       >
-        <Trash2 className="size-3.5" />
+        <Trash2 />
       </Button>
     </span>
   );
 }
 
-function ExpenseView({
+const LIST = "divide-y divide-line-subtle";
+const ROW = "flex items-start gap-inline py-inline text-sm";
+const CARD = "flex min-w-0 flex-col gap-field-gap rounded-xl border border-line-subtle bg-surface-raised p-block";
+
+/** Room for each kind of value, in rem; a wide list scrolls inside its own frame. */
+const WIDTH: Record<string, number> = { number: 4.5, money: 6.5, bool: 5, date: 5.5, note: 11, tags: 10 };
+const widthOf = (f: FieldDef) => WIDTH[f.type ?? ""] ?? 8;
+
+/** The buttons stay in reach while the rest of a wide row scrolls under them. */
+const PINNED = "sticky right-0 bg-surface-canvas";
+
+function PlainTable({
   records,
   limit,
   onEdit,
   onDelete,
-}: {
-  records: DataRecord[];
-  limit: number;
-  onEdit: (r: DataRecord) => void;
-  onDelete: (r: DataRecord) => void;
-}) {
-  const { total, thisMonth, categories, recent } = expenseSummary(records, new Date());
-  const maxCat = categories.length ? categories[0].amount : 0;
-
+  title,
+  fields,
+  names,
+}: ViewProps & { title: string; fields: FieldDef[]; names: AgentNames }) {
+  const signed = records.some((r) => r.updated_by || r.created_by);
+  const isNumber = (f: FieldDef) => f.type === "number" || f.type === "money";
   return (
-    <div className="min-h-0 flex-1 space-y-block overflow-auto">
-      <StatGrid>
-        <StatTile icon={Wallet} label="Total" value={fmtMoney(total)} tone="muted" />
-        <StatTile icon={CalendarDays} label="This month" value={fmtMoney(thisMonth)} tone="muted" />
-        <StatTile icon={Database} label="Records" value={records.length} tone="muted" />
-      </StatGrid>
-
-      {categories.length > 0 && (
-        <section
-          aria-label="Expenses by category"
-          className="rounded-xl border border-line-subtle bg-surface-raised p-inline"
-        >
-          <ul className="space-y-1.5">
-            {categories.slice(0, 8).map(({ category, amount }) => (
-              <li key={category} className="flex items-center gap-row-gap text-xs">
-                <span className="w-28 shrink-0 truncate text-ink-secondary">{category}</span>
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-sunken">
-                  <div
-                    className="h-full rounded-full bg-accent/70"
-                    style={{ width: `${maxCat ? (amount / maxCat) * 100 : 0}%` }}
-                  />
-                </div>
-                <span className="w-20 shrink-0 text-right font-mono text-ink-secondary">
-                  {fmtMoney(amount)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <ul className="space-y-1">
-        {recent.slice(0, limit).map((r) => (
-          <li
-            key={r.id}
-            className="flex items-center gap-inline rounded-control border border-line-subtle bg-surface-raised px-inline py-row-gap text-sm"
-          >
-            <span className="w-24 shrink-0 font-mono text-xs text-ink-muted">
-              {str(r.fields?.date)}
-            </span>
-            <span className="min-w-0 flex-1 truncate text-ink-primary">
-              {str(r.fields?.item) || "—"}
-            </span>
-            {r.fields?.category != null && String(r.fields.category) !== "" && (
-              <Badge>{String(r.fields.category)}</Badge>
-            )}
-            <span className="w-24 shrink-0 text-right font-mono font-semibold text-ink-primary">
-              {fmtMoney(num(r.fields?.amount))}
-            </span>
-            <RowActions r={r} onEdit={onEdit} onDelete={onDelete} />
-          </li>
+    <Table caption={`Records in ${title}`}>
+      <colgroup>
+        {fields.map((f) => (
+          <col key={f.name} style={{ width: `${widthOf(f)}rem` }} />
         ))}
-      </ul>
+        {signed && <col style={{ width: "10rem" }} />}
+        <col style={{ width: "6rem" }} />
+      </colgroup>
+      <TableHead>
+        <TableHeaderRow>
+          {fields.map((f) => (
+            <TableHeaderCell key={f.name} align={isNumber(f) ? "right" : "left"}>
+              {f.label || f.name}
+            </TableHeaderCell>
+          ))}
+          {signed && <TableHeaderCell>From</TableHeaderCell>}
+          <TableHeaderCell className={PINNED}>
+            <span className="sr-only">Actions</span>
+          </TableHeaderCell>
+        </TableHeaderRow>
+      </TableHead>
+      <TableBody>
+        {records.slice(0, limit).map((r) => (
+          <TableRow key={r.id}>
+            {fields.map((f, i) => {
+              const value = f.type === "date" ? fmtDay(r.fields?.[f.name]) : fmtCell(r.fields?.[f.name]);
+              return (
+                <TableCell key={f.name} align={isNumber(f) ? "right" : "left"} className={cn("align-top", i === 0 && "font-medium")}>
+                  <span className={cn("line-clamp-3 break-words", isNumber(f) && "tabular-nums")} title={value}>
+                    {value}
+                  </span>
+                </TableCell>
+              );
+            })}
+            {signed && (
+              <TableCell className="align-top">
+                <span title={dataRecordAttribution(r, (a) => whoName(a, names))}>
+                  <Who actor={r.updated_by || r.created_by} names={names} />
+                </span>
+              </TableCell>
+            )}
+            <TableCell align="right" className={cn("align-top", PINNED)}>
+              <RowActions r={r} onEdit={onEdit} onDelete={onDelete} />
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function ExpenseView({ records, limit, onEdit, onDelete }: ViewProps) {
+  const { total, thisMonth, categories, recent } = expenseSummary(records, new Date());
+  return (
+    <div className="flex flex-col gap-section">
+      <StatGrid>
+        <StatTile label="This month" value={fmtMoney(thisMonth)} />
+        <StatTile label="In total" value={fmtMoney(total)} />
+      </StatGrid>
+      <Bars
+        title="Where it went"
+        entries={categories.slice(0, 8).map((c) => ({
+          key: c.category,
+          label: capital(c.category),
+          count: c.amount,
+          shown: fmtMoney(c.amount),
+        }))}
+      />
+      <Section title="Newest first">
+        <ul className={LIST}>
+          {recent.slice(0, limit).map((r) => (
+            <li key={r.id} className={ROW}>
+              <div className="min-w-0 flex-1">
+                <p className="break-words font-medium text-ink-primary">{str(r.fields?.item) || "No description"}</p>
+                <p className="text-xs text-ink-muted">
+                  {[fmtDay(r.fields?.date), str(r.fields?.category)].filter(Boolean).join(", ")}
+                </p>
+              </div>
+              <span className="shrink-0 tabular-nums text-ink-primary">{fmtMoney(num(r.fields?.amount))}</span>
+              <RowActions r={r} onEdit={onEdit} onDelete={onDelete} />
+            </li>
+          ))}
+        </ul>
+      </Section>
     </div>
   );
 }
 
-function TasksView({
-  records,
-  limit,
-  onEdit,
-  onDelete,
-  onToggle,
-}: {
-  records: DataRecord[];
-  limit: number;
-  onEdit: (r: DataRecord) => void;
-  onDelete: (r: DataRecord) => void;
-  onToggle: (r: DataRecord) => void;
-}) {
+function TasksView({ records, limit, onEdit, onDelete, onToggle }: ViewProps & { onToggle: (r: DataRecord) => void }) {
   const { pending, done } = tasksSplit(records);
   const [shownPending, shownDone] = windowSplit(pending, done, limit);
 
-  const Row = (r: DataRecord) => {
+  const row = (r: DataRecord) => {
     const isDone = truthy(r.fields?.done);
+    const title = str(r.fields?.title) || "No title";
+    const priority = str(r.fields?.priority);
+    const urgent = !isDone && /^(high|urgent|critical)$/i.test(priority);
     return (
-      <li
-        key={r.id}
-        className="flex items-center gap-field-gap rounded-control border border-line-subtle bg-surface-raised px-inline py-row-gap text-sm"
-      >
+      <li key={r.id} className={ROW}>
         <button
           type="button"
           onClick={() => onToggle(r)}
-          title={isDone ? "mark not done" : "mark done"}
-          aria-label={isDone ? "mark not done" : "mark done"}
-          className="shrink-0 text-ink-muted hover:text-accent"
+          title={isDone ? "Not done after all" : "Done"}
+          aria-label={isDone ? `Mark ${title} not done` : `Mark ${title} done`}
+          className="shrink-0 rounded-full text-ink-muted outline-none hover:text-accent focus-visible:ring-2 focus-visible:ring-focus-ring"
         >
-          {isDone ? (
-            <CheckCircle2 className="size-4 text-status-good" />
-          ) : (
-            <Circle className="size-4" />
-          )}
+          {isDone ? <CheckCircle2 className="size-5 text-status-good" /> : <Circle className="size-5" />}
         </button>
-        <span className={cn("min-w-0 flex-1 truncate text-ink-primary", isDone && "text-ink-muted line-through")}>
-          {str(r.fields?.title) || "—"}
-        </span>
-        {r.fields?.priority != null && String(r.fields.priority) !== "" && (
-          <Badge>{String(r.fields.priority)}</Badge>
-        )}
-        {r.fields?.due != null && String(r.fields.due) !== "" && (
-          <span className="shrink-0 font-mono text-xs text-ink-muted">
-            {String(r.fields.due)}
-          </span>
-        )}
+        <div className="min-w-0 flex-1">
+          <p className={cn("break-words font-medium text-ink-primary", isDone && "font-normal text-ink-muted line-through")}>{title}</p>
+          <p className="text-xs text-ink-muted">
+            {[str(r.fields?.due) && `due ${fmtDay(r.fields?.due)}`, priority && !urgent && `${priority} priority`]
+              .filter(Boolean)
+              .join(", ")}
+          </p>
+        </div>
+        {urgent && <Badge tone="warn">{capital(priority)}</Badge>}
         <RowActions r={r} onEdit={onEdit} onDelete={onDelete} />
       </li>
     );
   };
 
   return (
-    <div className="min-h-0 flex-1 space-y-block overflow-auto">
-      <div>
-        <div className="mb-1 text-xs font-semibold text-ink-muted">
-          To do · {pending.length}
-        </div>
-        <ul className="space-y-1">{shownPending.map(Row)}</ul>
-      </div>
+    <div className="flex flex-col gap-section">
+      <Section title="To do" aside={pending.length}>
+        {pending.length === 0 ? (
+          <p className="text-sm text-ink-muted">Everything is done.</p>
+        ) : (
+          <ul className={LIST}>{shownPending.map(row)}</ul>
+        )}
+      </Section>
       {done.length > 0 && (
-        <div>
-          <div className="mb-1 text-xs font-semibold text-ink-muted">
-            Done · {done.length}
-          </div>
-          <ul className="space-y-1 opacity-80">{shownDone.map(Row)}</ul>
-        </div>
+        <Section title="Done" aside={done.length}>
+          <ul className={LIST}>{shownDone.map(row)}</ul>
+        </Section>
       )}
     </div>
   );
 }
 
-function CalendarView({
-  records,
-  limit,
-  onEdit,
-  onDelete,
-}: {
-  records: DataRecord[];
-  limit: number;
-  onEdit: (r: DataRecord) => void;
-  onDelete: (r: DataRecord) => void;
-}) {
+function CalendarView({ records, limit, onEdit, onDelete }: ViewProps) {
   const { upcoming, past } = calendarAgenda(records, new Date());
   const [shownUpcoming, shownPast] = windowSplit(upcoming, past, limit);
-  const Item = (r: DataRecord) => (
-    <li
-      key={r.id}
-      className="flex items-start gap-inline rounded-control border border-line-subtle bg-surface-raised px-inline py-row-gap text-sm"
-    >
-      <div className="flex w-16 shrink-0 flex-col items-center rounded-control bg-surface-sunken py-1">
-        <CalendarDays className="size-3.5 text-accent" />
-        <span className="mt-0.5 font-mono text-xs text-ink-muted">
-          {str(r.fields?.date).slice(5) || "—"}
-        </span>
-      </div>
+  const row = (r: DataRecord) => (
+    <li key={r.id} className={ROW}>
+      <span className="w-20 shrink-0 text-ink-secondary">{fmtDay(r.fields?.date) || "No date"}</span>
       <div className="min-w-0 flex-1">
-        <div className="truncate font-medium text-ink-primary">
-          {str(r.fields?.title) || "—"}
-        </div>
-        <div className="flex flex-wrap gap-x-3 text-xs text-ink-muted">
-          {str(r.fields?.time) && <span>{str(r.fields?.time)}</span>}
-          {str(r.fields?.location) && <span>· {str(r.fields?.location)}</span>}
-        </div>
+        <p className="break-words font-medium text-ink-primary">{str(r.fields?.title) || "No title"}</p>
+        <p className="text-xs text-ink-muted">{[str(r.fields?.time), str(r.fields?.location)].filter(Boolean).join(", ")}</p>
       </div>
       <RowActions r={r} onEdit={onEdit} onDelete={onDelete} />
     </li>
   );
   return (
-    <div className="min-h-0 flex-1 space-y-block overflow-auto">
-      <div>
-        <div className="mb-1 text-xs font-semibold text-ink-muted">
-          Upcoming · {upcoming.length}
-        </div>
-        <ul className="space-y-1">{shownUpcoming.map(Item)}</ul>
-      </div>
+    <div className="flex flex-col gap-section">
+      <Section title="Coming up" aside={upcoming.length}>
+        {upcoming.length === 0 ? (
+          <p className="text-sm text-ink-muted">Nothing is planned.</p>
+        ) : (
+          <ul className={LIST}>{shownUpcoming.map(row)}</ul>
+        )}
+      </Section>
       {past.length > 0 && (
-        <div>
-          <div className="mb-1 text-xs font-semibold text-ink-muted">
-            Past · {past.length}
-          </div>
-          <ul className="space-y-1 opacity-70">{shownPast.map(Item)}</ul>
-        </div>
+        <Section title="Past" aside={past.length}>
+          <ul className={LIST}>{shownPast.map(row)}</ul>
+        </Section>
       )}
     </div>
   );
 }
 
-function HabitsView({
-  records,
-  limit,
-  onEdit,
-  onDelete,
-}: {
-  records: DataRecord[];
-  limit: number;
-  onEdit: (r: DataRecord) => void;
-  onDelete: (r: DataRecord) => void;
-}) {
-  const sorted = habitRows(records);
+function HabitsView({ records, limit, onEdit, onDelete }: ViewProps) {
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-2 gap-field-gap overflow-auto md:grid-cols-3">
-      {sorted.slice(0, limit).map((r) => (
-        <div
-          key={r.id}
-          className="flex flex-col rounded-xl border border-line-subtle bg-surface-raised p-inline"
-        >
-          <div className="flex items-center gap-field-gap">
-            <span className="min-w-0 flex-1 truncate font-medium text-ink-primary">
-              {str(r.fields?.name) || "—"}
-            </span>
-            <RowActions r={r} onEdit={onEdit} onDelete={onDelete} />
-          </div>
-          <div className="mt-2 flex items-center gap-1.5">
-            <Flame
-              className={cn(
-                "size-5",
-                num(r.fields?.streak) > 0 ? "text-status-warn" : "text-ink-muted",
-              )}
-            />
-            <span className="font-mono text-xl font-semibold text-ink-primary">
-              {num(r.fields?.streak)}
-            </span>
-            <span className="text-xs text-ink-muted">day streak</span>
-          </div>
-          <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-ink-muted">
-            {str(r.fields?.cadence) && <span>{str(r.fields?.cadence)}</span>}
-            {str(r.fields?.last) && <span>· last {str(r.fields?.last)}</span>}
-          </div>
-        </div>
-      ))}
-    </div>
+    <ul className="grid gap-field-gap sm:grid-cols-2 lg:grid-cols-3">
+      {habitRows(records)
+        .slice(0, limit)
+        .map((r) => {
+          const streak = num(r.fields?.streak);
+          return (
+            <li key={r.id} className={CARD}>
+              <div className="flex items-start justify-between gap-field-gap">
+                <p className="min-w-0 break-words font-medium text-ink-primary">{str(r.fields?.name) || "No name"}</p>
+                <RowActions r={r} onEdit={onEdit} onDelete={onDelete} />
+              </div>
+              <p className="text-sm text-ink-secondary">
+                <span className="font-display text-xl font-semibold tabular-nums text-ink-primary">{streak}</span>{" "}
+                {streak === 1 ? "day" : "days"} in a row
+              </p>
+              <p className="text-xs text-ink-muted">
+                {[str(r.fields?.cadence), str(r.fields?.last) && `last on ${fmtDay(r.fields?.last)}`].filter(Boolean).join(", ")}
+              </p>
+            </li>
+          );
+        })}
+    </ul>
   );
 }
 
-function NotesView({
-  records,
-  limit,
-  onEdit,
-  onDelete,
-}: {
-  records: DataRecord[];
-  limit: number;
-  onEdit: (r: DataRecord) => void;
-  onDelete: (r: DataRecord) => void;
-}) {
+function NotesView({ records, limit, onEdit, onDelete }: ViewProps) {
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 gap-field-gap overflow-auto md:grid-cols-2 xl:grid-cols-3">
+    <ul className="grid gap-field-gap sm:grid-cols-2">
       {records.slice(0, limit).map((r) => (
-        <div
-          key={r.id}
-          className="flex flex-col rounded-xl border border-line-subtle bg-surface-raised p-inline"
-        >
-          <div className="flex items-center gap-field-gap">
-            <StickyNote className="size-3.5 shrink-0 text-accent" />
-            <span className="min-w-0 flex-1 truncate font-medium text-ink-primary">
-              {str(r.fields?.title) || "untitled"}
-            </span>
+        <li key={r.id} className={CARD}>
+          <div className="flex items-start justify-between gap-field-gap">
+            <p className="min-w-0 break-words font-medium text-ink-primary">{str(r.fields?.title) || "Untitled"}</p>
             <RowActions r={r} onEdit={onEdit} onDelete={onDelete} />
           </div>
           {str(r.fields?.body) && (
-            <p className="mt-1.5 line-clamp-5 whitespace-pre-wrap text-xs text-ink-secondary">
-              {str(r.fields?.body)}
-            </p>
+            <p className="line-clamp-6 whitespace-pre-wrap break-words text-sm text-ink-secondary">{str(r.fields?.body)}</p>
           )}
-          <div className="mt-auto flex flex-wrap gap-1 pt-2">
-            {tagList(r.fields?.tags).map((t) => (
-              <Badge key={t}>{t}</Badge>
-            ))}
-          </div>
-        </div>
+          <Tags value={r.fields?.tags} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Tags({ value }: { value: unknown }) {
+  const tags = tagList(value);
+  if (tags.length === 0) return null;
+  return (
+    <div className="mt-auto flex flex-wrap gap-1 pt-1">
+      {tags.map((t) => (
+        <Badge key={t}>{t}</Badge>
       ))}
     </div>
   );
 }
 
-function BookmarksView({
-  records,
-  limit,
-  onEdit,
-  onDelete,
-}: {
-  records: DataRecord[];
-  limit: number;
-  onEdit: (r: DataRecord) => void;
-  onDelete: (r: DataRecord) => void;
-}) {
+function BookmarksView({ records, limit, onEdit, onDelete }: ViewProps) {
   return (
-    <ul className="min-h-0 flex-1 space-y-1 overflow-auto">
+    <ul className={LIST}>
       {records.slice(0, limit).map((r) => {
         const url = str(r.fields?.url);
-        // Only link when the scheme is navigable (http/https/mailto/…); a
-        // stored url like "javascript:alert(1)" would otherwise execute on
-        // click (XSS).
+        // A stored address can be anything, also "javascript:…"; only one that merely
+        // opens a page becomes a link.
         const href = safeHref(url);
+        const title = str(r.fields?.title) || url || "No title";
         return (
-          <li
-            key={r.id}
-            className="flex items-center gap-inline rounded-control border border-line-subtle bg-surface-raised px-inline py-row-gap text-sm"
-          >
-            <Bookmark className="size-3.5 shrink-0 text-accent" />
+          <li key={r.id} className={ROW}>
             <div className="min-w-0 flex-1">
-              <div className="truncate font-medium text-ink-primary">
-                {str(r.fields?.title) || url || "—"}
-              </div>
-              {url &&
-                (href ? (
-                  <a
-                    href={href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 truncate text-xs text-accent hover:underline"
-                  >
-                    <ExternalLink className="size-3" /> {url}
-                  </a>
-                ) : (
-                  <span
-                    className="inline-flex items-center gap-1 truncate text-xs text-ink-muted"
-                    title="blocked non-navigable URL"
-                  >
-                    <ExternalLink className="size-3" /> {url}
-                  </span>
-                ))}
-            </div>
-            <div className="hidden shrink-0 flex-wrap gap-1 sm:flex">
-              {tagList(r.fields?.tags).map((t) => (
-                <Badge key={t}>{t}</Badge>
-              ))}
+              {href ? (
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="break-words font-medium text-ink-primary underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus-ring"
+                >
+                  {title}
+                </a>
+              ) : (
+                <p className="break-words font-medium text-ink-primary">{title}</p>
+              )}
+              {url && (
+                <p className="truncate text-xs text-ink-muted" title={href ? url : "This address cannot be opened safely"}>
+                  {url}
+                </p>
+              )}
+              <Tags value={r.fields?.tags} />
             </div>
             <RowActions r={r} onEdit={onEdit} onDelete={onDelete} />
           </li>
@@ -836,58 +675,37 @@ function BookmarksView({
   );
 }
 
-function ContactsView({
-  records,
-  limit,
-  onEdit,
-  onDelete,
-}: {
-  records: DataRecord[];
-  limit: number;
-  onEdit: (r: DataRecord) => void;
-  onDelete: (r: DataRecord) => void;
-}) {
-  const sorted = contactRows(records);
+function ContactsView({ records, limit, onEdit, onDelete }: ViewProps) {
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 gap-field-gap overflow-auto md:grid-cols-2 xl:grid-cols-3">
-      {sorted.slice(0, limit).map((r) => (
-        <div
-          key={r.id}
-          className="flex flex-col rounded-xl border border-line-subtle bg-surface-raised p-inline"
-        >
-          <div className="flex items-center gap-field-gap">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-accent">
-              <User className="size-3.5" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="truncate font-medium text-ink-primary">
-                {str(r.fields?.name) || "—"}
-              </div>
-              {str(r.fields?.company) && (
-                <div className="truncate text-xs text-ink-muted">
-                  {str(r.fields?.company)}
+    <ul className={LIST}>
+      {contactRows(records)
+        .slice(0, limit)
+        .map((r) => {
+          const email = str(r.fields?.email);
+          const phone = str(r.fields?.phone);
+          return (
+            <li key={r.id} className={ROW}>
+              <div className="grid min-w-0 flex-1 gap-x-block gap-y-1 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <p className="break-words font-medium text-ink-primary">{str(r.fields?.name) || "No name"}</p>
+                  <p className="break-words text-xs text-ink-muted">{str(r.fields?.company)}</p>
                 </div>
-              )}
-            </div>
-            <RowActions r={r} onEdit={onEdit} onDelete={onDelete} />
-          </div>
-          <div className="mt-2 space-y-0.5 text-xs text-ink-muted">
-            {str(r.fields?.email) && (
-              <a
-                href={`mailto:${str(r.fields?.email)}`}
-                className="flex items-center gap-1.5 hover:text-accent"
-              >
-                <Mail className="size-3" /> <span className="truncate">{str(r.fields?.email)}</span>
-              </a>
-            )}
-            {str(r.fields?.phone) && (
-              <div className="flex items-center gap-1.5">
-                <Phone className="size-3" /> {str(r.fields?.phone)}
+                <div className="min-w-0 text-ink-secondary">
+                  {email && (
+                    <a
+                      href={`mailto:${email}`}
+                      className="block break-all underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus-ring"
+                    >
+                      {email}
+                    </a>
+                  )}
+                  {phone && <p className="tabular-nums">{phone}</p>}
+                </div>
               </div>
-            )}
-          </div>
-        </div>
-      ))}
-    </div>
+              <RowActions r={r} onEdit={onEdit} onDelete={onDelete} />
+            </li>
+          );
+        })}
+    </ul>
   );
 }

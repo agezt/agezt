@@ -14,94 +14,110 @@ export const Knowledge: Record<string, HelpTopic> = {
   memory: {
     title: "Memory",
     intro:
-      "Every durable fact the agent has stored — searchable, teachable, revisable, and exportable. This is its long-term memory, in the open.",
+      "What your agents remember about you and your work. They write these notes as they go; you can add your own, change them, or make them forget.",
     sections: [
       {
-        heading: "Browsing",
+        heading: "Reading",
         items: [
           {
-            term: "Memory cards",
-            desc: "Type badge, subject, the fact itself, confidence percentage, age, creator/updater, and tags.",
+            term: "Notes",
+            desc: "The text of the note comes first. Below it: whose note it is, how sure the agent is, and when it was written.",
           },
           {
             term: "Search",
-            desc: "Filters across subject, content, and tags.",
+            desc: "Looks in the title, the text and the tags of the notes that are loaded. Load more to search further back.",
+          },
+          {
+            term: "What they know about you",
+            desc: "A short profile, written from the notes. You can have it written again at any time.",
           },
         ],
       },
       {
-        heading: "Curating",
+        heading: "Changing",
         items: [
           {
-            term: "Teach",
-            desc: "Add a fact directly: optional subject, a type, and the content.",
+            term: "Teach something",
+            desc: "Add a note yourself: what they should know, and what kind of note it is.",
           },
           {
-            term: "Revise",
-            desc: "Edits create a new record that supersedes the old one — the original is retained for audit, never silently rewritten.",
+            term: "Change",
+            desc: "The changed note takes the place of the old one. The old one is kept in the history.",
           },
           {
             term: "Forget",
-            desc: "Soft-deletes a memory; Prune later hard-removes soft-deleted records older than 30 days (dry-run first, then confirm).",
+            desc: "No agent uses the note any more. It asks first. Delete forgotten notes later removes for good the ones forgotten more than 30 days ago, and says how many before it does.",
           },
           {
-            term: "Import / export",
-            desc: "Round-trips as memory.json. Memories are content-addressed, so re-importing the same file is a no-op rather than a duplicate flood.",
+            term: "Share with every agent",
+            desc: "A note belongs to the agent that wrote it until you share it. Then all of them can use it.",
+          },
+          {
+            term: "Import and export",
+            desc: "Under More actions. Importing the same file twice adds nothing the second time.",
           },
         ],
       },
     ],
     tips: [
-      "Chat shows \"learned\" chips when a conversation produces new memories — they land here.",
+      "When a conversation teaches an agent something, Chat says so, and the note appears here.",
     ],
     related: [
       { id: "world", label: "World" },
-      { id: "data", label: "Data Lake" },
+      { id: "data", label: "Data" },
     ],
   },
 
   world: {
     title: "World",
     intro:
-      "The knowledge graph: entities the agent knows about — people, projects, repos, orgs, devices, channels, topics, tasks — and the relations between them.",
+      "The people, places and things your agents know about, and how they connect. The agents add to it as they work.",
     sections: [
       {
-        heading: "Exploring",
+        heading: "Looking around",
         items: [
           {
-            term: "Graph & breakdown",
-            desc: "With two or more entities you get a visual graph, plus a breakdown bar and filter chips by kind.",
+            term: "The picture",
+            desc: "Shows how they connect. When there are too many to read, it shows the best connected ones and says so.",
           },
           {
-            term: "Search",
-            desc: "Matches names, kinds, and aliases, with a live match count.",
+            term: "People and things",
+            desc: "Everything they know, with its kind and other names. Search looks at names, kinds and other names.",
           },
           {
-            term: "Entity editor",
-            desc: "The pencil on any entity edits its aliases (comma-separated) and arbitrary key/value attributes.",
+            term: "How they connect",
+            desc: "One line for each connection, such as “Ada owns the blue car”.",
           },
         ],
       },
       {
-        heading: "Building the graph",
+        heading: "Changing",
         items: [
           {
-            term: "Add entity",
-            desc: "Pick a kind, name it, add.",
+            term: "Add",
+            desc: "Give a name and a kind.",
           },
           {
-            term: "Relate",
-            desc: "Connect two entities with a verb (owns, depends_on, member_of, relates_to, …). Each relation row has a forget button.",
+            term: "Change",
+            desc: "Edit other names and facts. A fact is a pair, such as “birthday” and “4 May”.",
           },
           {
-            term: "Import / export",
-            desc: "JSON round-trip, content-addressed by kind+name (entities) and from/verb/to (relations) — idempotent on re-import.",
+            term: "Connect two",
+            desc: "Choose the two, and say how one is related to the other.",
+          },
+          {
+            term: "Forget",
+            desc: "In the menu beside each person, thing or connection. It asks first.",
+          },
+          {
+            term: "Import and export",
+            desc: "Under More actions. Importing the same file twice adds nothing the second time.",
           },
         ],
       },
     ],
     tips: [
-      "Agents grow this graph on their own as they work; reflection slowly decays the salience of entities that stop appearing.",
+      "What has not come up for a long time slowly loses weight, so the picture keeps to what matters now.",
     ],
     related: [
       { id: "memory", label: "Memory" },
@@ -111,46 +127,35 @@ export const Knowledge: Record<string, HelpTopic> = {
   skills: {
     title: "Skills",
     intro:
-      "The learned-procedure library: reusable skills the agent has authored or learned, each moving through a lifecycle — draft → shadow → active — with usage evidence at every step.",
+      "What your agents learned to do. A new skill is tested first, and it is used once you approve it.",
     sections: [
       {
-        heading: "The lifecycle",
+        heading: "Waiting for your yes",
         items: [
-          {
-            term: "Status",
-            desc: "Draft (not in use), shadow (evaluated silently alongside real runs), active (in the recall pool), quarantined (pulled), archived. The stacked bar up top shows the distribution.",
-          },
-          {
-            term: "Promote / quarantine / revert",
-            desc: "Promote moves a skill up the ladder; quarantine pulls a misbehaving one; revert rolls back the most recent change.",
-          },
-          {
-            term: "Author & edit",
-            desc: "Write a skill by hand or edit an existing one — a code change demotes it back to draft for re-proving.",
-          },
+          { term: "Approve", desc: "A draft goes into testing; a tested one goes into use." },
+          { term: "Reject", desc: "It is put away, and its history is kept." },
+          { term: "Being tested", desc: "The skill is tried beside real work, without being used. The line says how often it did well." },
         ],
       },
       {
-        heading: "Evidence",
+        heading: "The list",
         items: [
-          {
-            term: "Skill cards",
-            desc: "Version, shadow wins/evals, usage count, last used, trigger phrases, required tools, and a collapsible procedure body.",
-          },
-          {
-            term: "Idle banner",
-            desc: "Skills that are active but never (or long) unused are flagged with a one-click retire — they clutter the recall pool without earning their place.",
-          },
-          {
-            term: "Private vs shared",
-            desc: "A skill an agent learned in its own runs belongs to that agent (badge with the slug) and is retrieved only when IT acts — the same private-by-default wall as per-agent memory. Unbadged skills are the shared pool every agent and the default daemon identity draws from. Authoring a skill can target an agent via the 'Private to agent' field.",
-          },
+          { term: "A word beside the name", desc: "Only when a skill is not in use, or when its text looks risky." },
+          { term: "Open it", desc: "Its steps, what looks risky, what changed since the version before, and what it is used for." },
+          { term: "Only for one agent", desc: "What an agent learned for itself is used by that agent alone, until you share it." },
+          { term: "Not used lately", desc: "Skills that only take up room. Retire them with one button." },
+        ],
+      },
+      {
+        heading: "Your own",
+        items: [
+          { term: "New skill", desc: "Write the steps yourself. It is tested like any other." },
+          { term: "Revise", desc: "Makes a new version. The one in use stays until you approve the new one." },
         ],
       },
     ],
     tips: [
-      "Shadow mode is the safety net: a skill must win evaluations alongside real traffic before you trust it with real work.",
-      "Search by an agent's slug to see exactly what that agent has taught itself.",
+      "Search for the name of an agent to see what it taught itself.",
     ],
     related: [
       { id: "roster", label: "Roster" },
@@ -160,50 +165,41 @@ export const Knowledge: Record<string, HelpTopic> = {
   research: {
     title: "Research",
     intro:
-      "The grounded-answer surface. Ask a question and the daemon drafts sub-questions, gathers sources, verifies its claims, and writes a final answer you can audit. Unlike Chat it is single-shot — no conversation, no follow-up turns, just one careful answer.",
+      "Ask something that takes reading. The question is split into smaller ones, pages are read, and you get one answer with its sources. It is not a conversation: every question starts afresh.",
     sections: [
       {
-        heading: "Inputs",
+        heading: "Asking",
         items: [
           {
             term: "Question",
-            desc: "The intent you want grounded. Open-ended works; a question mark helps the daemon treat it as a probe rather than an action.",
+            desc: "Write it as you would ask a person. One clear question gives a better answer than three at once.",
           },
           {
-            term: "Sub-questions / Sources / Claims to verify",
-            desc: "How many sub-questions to decompose into, how many sources to pull, and how many of the final claims to push back through verification.",
-          },
-          {
-            term: "Verify claims (toggle)",
-            desc: "Off: faster, but the answer cites without checking. On (default): each claim gets a yes/no from the verifier and lands in the Verified claims list with its verdict.",
+            term: "Options",
+            desc: "How many smaller questions to ask, how many sources to read, and whether to check statements against the sources. Checking takes longer.",
           },
         ],
       },
       {
-        heading: "Reading the answer",
+        heading: "The answer",
         items: [
           {
-            term: "Sub-questions",
-            desc: "Each one the planner wrote, with its own intermediate answer. Use them to see how the final answer was assembled.",
-          },
-          {
             term: "Sources",
-            desc: "Cards with title, URL, snippet, and a confidence percentage. Lower confidence = weaker grounding; cross-check before quoting.",
+            desc: "The numbers in the answer lead to the pages it came from.",
           },
           {
-            term: "Verified claims",
-            desc: "Green rows are confirmed by the verifier; amber rows failed and the answer hedges around them.",
+            term: "Checked statements",
+            desc: "Shows for each one whether the sources support it, speak against it, or do not settle it.",
           },
           {
-            term: "Transcript",
-            desc: "The raw planner output, collapsed by default. Open it when an answer surprises you — that is what the daemon actually saw.",
+            term: "How it got there",
+            desc: "The smaller questions, each with what was found for it.",
           },
         ],
       },
     ],
     tips: [
-      "Recent questions land in the sidebar so a follow-up investigation is one click, not a re-ask.",
-      "Treat confidence below 60% as 'directional, not authoritative'.",
+      "Asked before lists your last questions on this browser. Choose one to ask it again.",
     ],
     related: [
       { id: "analyst", label: "Analyst" },
@@ -214,45 +210,45 @@ export const Knowledge: Record<string, HelpTopic> = {
   analyst: {
     title: "Analyst",
     intro:
-      "Read the journal, not the model. Analyst is a view over the daemon's event log — every policy decision, provider fallback, tool invoke, run start/end, approval request — so you can see what has actually been happening and where the pressure points are.",
+      "Everything that happened here, newest first: work that started and ended, tools that were used, decisions, and problems. It is read from the journal, which nobody can change afterwards.",
     sections: [
       {
-        heading: "Filtering",
+        heading: "Finding something",
         items: [
           {
-            term: "Pattern",
-            desc: "Substring search across kind, actor, subject, correlation_id, and note. Lowercase, no regex.",
+            term: "Search the journal",
+            desc: "Looks in the kind, the author, the subject, the run ID and the text of the entries that were read.",
           },
           {
-            term: "Kind",
-            desc: "Pick a specific event kind from the dropdown — the dropdown is populated from whatever kinds are in the current window so it never offers an empty bucket.",
+            term: "Kinds",
+            desc: "Shows one kind of event only. The list holds the kinds that really occur.",
           },
           {
-            term: "Limit",
-            desc: "How many of the most recent events to load. 50 is a good default; 500 only when chasing a multi-hour investigation.",
+            term: "Entries to read",
+            desc: "How far back to go. More entries take longer.",
           },
         ],
       },
       {
-        heading: "Reading the rails",
+        heading: "Reading it",
         items: [
           {
-            term: "Event kinds",
-            desc: "Histogram of what kinds are firing. A sudden spike in policy.decision or provider.fallback is a smell worth clicking into.",
+            term: "An entry",
+            desc: "A sentence, who did it, and when. Open it for the run ID and the full record.",
           },
           {
-            term: "Top actors",
-            desc: "Who is emitting events — agents, governors, routers, channels. An actor that fires constantly is either the busiest worker or a runaway loop.",
+            term: "What happens most",
+            desc: "Many problems of one kind in a short time are worth a look.",
           },
           {
-            term: "The table",
-            desc: "One row per event with when, kind, actor, subject, and note. Click a row to see its full JSON in the journal search drawer.",
+            term: "Who does most",
+            desc: "The agents and parts of agezt that write the most entries.",
           },
         ],
       },
     ],
     tips: [
-      "Sort by recency by default; when you spot something interesting, narrow by its correlation_id to get just that one story.",
+      "To follow one piece of work, copy its run ID from an entry and search for it.",
     ],
     related: [
       { id: "research", label: "Research" },
@@ -263,41 +259,36 @@ export const Knowledge: Record<string, HelpTopic> = {
   reflect: {
     title: "Reflect",
     intro:
-      "Read what the daemon has been telling itself. Reflect surfaces the agent's self-talk — lessons written, corrections made, memories superseded, decisions logged — so the operator can audit not just what the daemon did, but what it learned from doing it.",
+      "What your agents have learned, and where they corrected themselves. It is put together from their notes and the journal.",
     sections: [
       {
-        heading: "What lands here",
+        heading: "What you see",
         items: [
           {
-            term: "Lessons written",
-            desc: "Memory entries that match 'learned / lesson / remember / next time' patterns. Green-bordered cards.",
+            term: "Lessons",
+            desc: "Notes in which an agent wrote down something it learned.",
           },
           {
             term: "Corrections",
-            desc: "Memory or journal entries that match 'mistake / wrong / rolled back / fixed' patterns. Amber-bordered cards.",
+            desc: "Notes about a mistake or something that was put right.",
           },
           {
-            term: "Superseded memories",
-            desc: "Memory entries that supersede an older one or are superseded by a newer one — the chain is visible so you can follow what replaced what.",
+            term: "Changed its mind",
+            desc: "Notes that took the place of an older one, with what the old one said when it is known.",
           },
           {
-            term: "Top subjects",
-            desc: "Which entities the daemon has been thinking about. A spike on a new subject usually means a new agent is on stage.",
+            term: "What comes up most",
+            desc: "The subjects that are written about most.",
           },
-        ],
-      },
-      {
-        heading: "Reading the journal section",
-        items: [
           {
-            term: "Reflective kinds",
-            desc: "memory.write, memory.supersede, policy.decision, run.fail, approval.request, approval.decide — the events where the daemon was reasoning about itself.",
+            term: "Decisions and changes",
+            desc: "The journal entries behind it: notes that were written or replaced, decisions, approvals and failed work.",
           },
         ],
       },
     ],
     tips: [
-      "The lesson list is the closest thing to a written culture doc the daemon maintains. Read it before you re-prompt.",
+      "Notes are sorted by the words in them, so now and then one lands under the wrong heading.",
     ],
     related: [
       { id: "research", label: "Research" },
@@ -305,5 +296,4 @@ export const Knowledge: Record<string, HelpTopic> = {
       { id: "memory", label: "Memory" },
     ],
   },
-
 };

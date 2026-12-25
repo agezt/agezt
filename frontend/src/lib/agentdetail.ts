@@ -56,6 +56,7 @@ export interface CorrelatedRow {
 export type RunLite = {
   correlation_id?: RunsListResponseRunsItem["correlation_id"];
   agent?: RunsListResponseRunsItem["agent"];
+  intent?: RunsListResponseRunsItem["intent"];
   status?: RunsListResponseRunsItem["status"];
   spent_mc?: RunsListResponseRunsItem["spent_mc"];
   started_unix_ms?: RunsListResponseRunsItem["started_unix_ms"];};

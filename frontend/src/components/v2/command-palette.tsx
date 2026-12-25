@@ -1,36 +1,10 @@
-// V2 command palette — Radix Dialog over the console's own filter.
+// The command palette (ctrl+K): every page, action, agent and recent run, by typing.
 //
-// WHY THIS EXISTS
-//
-// The palette is the console's keyboard surface: from anywhere, ⌘K reaches
-// every view, every action, every agent and every recent run. The old
-// implementation was a fixed overlay with its own focus handling — it focused
-// the input on the next frame, tracked a selected index by hand, trapped
-// ArrowUp/ArrowDown/Enter/Escape in its own key handler, and scrolled the
-// selected row into view with a `querySelector`.
-//
-// All of that is behaviour, and behaviour is what Radix ships. The old
-// palette also had no dialog semantics at all: no `role="dialog"`, no
-// `aria-modal`, no focus trap, and Escape was handled only while the input
-// had focus.
-//
-// This file keeps exactly one thing of the old palette — `filterCommands`,
-// the ranking — and takes the rest from Radix:
-//
-//   - the dialog semantics, the focus trap, the scroll lock, the Escape
-//     handling and the focus restore come from Radix Dialog;
-//   - the combobox/listbox semantics come from the markup below, wired by
-//     `aria-activedescendant` (the input keeps focus, the selection moves —
-//     the pattern a screen reader expects from a typeahead).
-//
-// THE GROUPS ARE THE POINT
-//
-// A palette that returns a flat list of thirty-five views is a worse palette
-// than a search box, because the operator has to know the name of what they
-// are looking for. The groups answer "what is this?" before the operator has
-// to: Go to (views), Action, Open agent, Open run.
+// The input keeps the focus while the choice moves (`aria-activedescendant`), which is
+// what a screen reader expects of a list that filters as you type. The groups say what a
+// result is, so a run is not taken for a page.
 import * as React from "react";
-import { CornerDownLeft, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { cn } from "@/app/utils";
 import { filterCommands, type CommandItem } from "@/lib/commands";
 import {
@@ -112,14 +86,14 @@ export function CommandPalette({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent size="md" hideClose className="top-[12vh] translate-y-0 p-0">
+      <DialogContent size="md" hideClose className="top-[12vh] max-w-xl translate-y-0 p-0">
         <VisuallyHidden>
           <DialogTitle>Command palette</DialogTitle>
-          <DialogDescription>Search every view, action, agent and recent run.</DialogDescription>
+          <DialogDescription>Search every page, action, agent and recent run.</DialogDescription>
         </VisuallyHidden>
 
         <div className="flex items-center gap-row-gap px-inline">
-          <Search className="size-4 shrink-0 text-ink-muted" />
+          <Search className="size-5 shrink-0 text-ink-muted" aria-hidden />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -128,26 +102,26 @@ export function CommandPalette({
             aria-expanded="true"
             aria-controls={listId}
             aria-activedescendant={selectedId}
-            aria-label="Search views, actions, agents and runs"
+            aria-label="Search pages, actions, agents and runs"
             autoComplete="off"
             spellCheck={false}
-            placeholder="Jump to a view, run an action, open a run…"
-            className="h-11 flex-1 bg-transparent text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:outline-none"
+            placeholder="Find a page, an action, an agent or a run"
+            className="h-14 min-w-0 flex-1 bg-transparent text-base text-ink-primary outline-none placeholder:text-ink-muted focus-visible:outline-none"
           />
-          <kbd className="rounded-control border border-line-default px-field-gap py-0.5 text-xs text-ink-muted">esc</kbd>
+          <kbd className="max-sm:hidden">Esc</kbd>
         </div>
 
         <div className="h-px bg-line-subtle" />
 
-        <ul ref={listRef} id={listId} role="listbox" aria-label="Results" className="max-h-[55vh] overflow-auto py-field-gap">
+        <ul ref={listRef} id={listId} role="listbox" aria-label="Results" className="max-h-[55vh] overflow-auto px-field-gap pb-field-gap">
           {results.length === 0 ? (
-            <li role="presentation" className="px-inline py-section text-center text-sm text-ink-muted">
-              no matches
+            <li role="presentation" className="px-row-gap py-block text-sm text-ink-muted">
+              No matches for “{q.trim()}”.
             </li>
           ) : (
             [...groups.entries()].map(([group, rows]) => (
               <li role="group" aria-label={group} key={group}>
-                <div className="px-inline pb-0.5 pt-row-gap text-xs font-semibold text-ink-muted">
+                <div className="px-row-gap pb-1 pt-inline text-xs text-ink-muted">
                   {group}
                 </div>
                 <ul role="presentation">
@@ -161,16 +135,13 @@ export function CommandPalette({
                       onMouseEnter={() => setSel(idx)}
                       onClick={() => choose(idx)}
                       className={cn(
-                        "mx-field-gap flex cursor-pointer items-center gap-row-gap rounded-control px-inline py-field-gap text-sm",
+                        "flex cursor-pointer items-center gap-inline rounded-lg px-row-gap py-field-gap text-sm text-ink-primary",
                         "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
-                        idx === sel
-                          ? "bg-accent/10 text-accent"
-                          : "text-ink-primary hover:bg-surface-sunken",
+                        idx === sel && "bg-surface-inset",
                       )}
                     >
-                      <span className="truncate">{item.label}</span>
-                      {item.hint && <span className="ml-auto shrink-0 text-xs text-ink-muted">{item.hint}</span>}
-                      {idx === sel && <CornerDownLeft className="size-3.5 shrink-0 text-ink-muted" />}
+                      <span className="min-w-0 truncate">{item.label}</span>
+                      {item.hint && item.hint !== item.label && <span className="ml-auto max-w-[45%] truncate text-xs text-ink-muted">{item.hint}</span>}
                     </li>
                   ))}
                 </ul>

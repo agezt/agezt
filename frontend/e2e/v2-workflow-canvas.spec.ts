@@ -1,41 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 workflow canvas.
+// The workflow canvas in a real browser: its dialogs own the keyboard and their clicks, the
+// form of a step is a real form, and React Flow measures and draws the cards (a card that was
+// never measured is in the page but invisible). The harness saved one workflow with one step.
 //
-// WHY THIS SPEC EXISTS
-//
-// V2-3c-6a moved the Workflows canvas PANELS to the V2 layer: the node
-// configuration form, the copilot, the run history and the create flow. They
-// are written on the Radix primitives, and the legacy console renders THEM.
-//
-// V2-3c-6b moved the GRAPH: the React Flow host, the node card, the palette
-// and the editor state around them (`components/v2/automate/workflow-graph.tsx`
-// and `.../workflow-canvas.tsx`). Both consoles render THAT canvas now.
-//
-// A unit test can prove that a Radix Select renders a combobox. Only a real
-// browser can prove the things that actually broke when a hand-rolled dialog
-// was replaced:
-//
-//   1. THE DIALOG IS REALLY A DIALOG: the create flow and the copilot open a
-//      Radix dialog — announced, focus-trapped, Escape-closable — and the
-//      overlay does not swallow the clicks inside the panel. (A real defect
-//      once sat in this console: the hand-rolled panel was UNDER its own
-//      overlay, and every click inside it was eaten.)
-//   2. THE NODE FORM IS REAL: a choice is a listbox, a boolean is a switch,
-//      and every field is named by its label.
-//   3. THE NAME REFUSAL IS BESIDE THE FIELD: the daemon's name rule shows
-//      next to the input, not in a corner.
-//
-// And for the GRAPH (V2-3c-6b), only a browser can prove that the canvas
-// really DRAWS: React Flow measures its container, and a node that was never
-// measured is in the DOM but invisible.
-//
-// The harness seeds one workflow (`agt workflow save --file`), so the canvas
-// has a node to select.
-//
-// Run with `scripts/webui-e2e.sh` (boots a keyless demo daemon) or `make
-// webui-e2e`; consumes `AGEZT_WEBUI_URL` from the harness like the other
-// specs.
+// Runs with `scripts/webui-e2e.sh` (or `make webui-e2e`), which starts a keyless demo daemon
+// and sets `AGEZT_WEBUI_URL`.
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
@@ -93,17 +63,17 @@ test.describe("Agezt Web UI — the V2 workflow canvas panels", () => {
     await node.click();
 
     // The node panel is the V2 one: its fields are named by their labels.
-    await expect(page.getByLabel("Label")).toBeVisible();
-    await expect(page.getByLabel("Interval seconds (cron)")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Name", exact: true })).toBeVisible();
+    await expect(page.getByLabel("Every how many seconds")).toBeVisible();
 
     // A choice is a REAL listbox — and it opens.
-    const kind = page.getByRole("combobox", { name: "Kind" });
+    const kind = page.getByRole("combobox", { name: "What starts it" });
     await expect(kind).toBeVisible();
     await kind.click();
     const listbox = page.getByRole("listbox");
     await expect(listbox).toBeVisible();
-    await expect(listbox.getByRole("option", { name: "cron" })).toBeVisible();
-    await page.keyboard.press("Escape");
+    // The switch belongs to a web call only.
+    await listbox.getByRole("option", { name: "A web call" }).click();
 
     // A boolean is a REAL switch.
     await expect(page.getByRole("switch")).toBeVisible();
@@ -139,36 +109,36 @@ test.describe("Agezt Web UI — the V2 workflow graph", () => {
     // The TYPE of the node, and the one-line gist of its configuration.
     // (exact: the card also shows the node's own name — "trigger" — and
     // Playwright's text match is case-insensitive without it.)
-    await expect(node.getByText("Trigger", { exact: true })).toBeVisible();
-    await expect(node.getByText("cron every 3600s")).toBeVisible();
+    await expect(node.getByText("Start", { exact: true })).toBeVisible();
+    await expect(node.getByText("Starts every hour")).toBeVisible();
     // The card wears a TONE — a meaning the theme can change — not a raw hue.
     await expect(node.locator("> div").first()).toHaveClass(/border-status-good/);
   });
 
   test("the palette adds a node to the canvas", async ({ page }) => {
     await openConsole(page, "#/workflows/e2e-workflow");
-    await expect(page.getByText("1 node(s) · 0 edge(s)")).toBeVisible();
+    await expect(page.getByText("1 step, 0 links")).toBeVisible();
 
     await page.getByRole("button", { name: "Add Tool node" }).click();
 
     // The graph grew, and the toolbar says so.
-    await expect(page.getByText("2 node(s) · 0 edge(s)")).toBeVisible();
+    await expect(page.getByText("2 steps, 0 links")).toBeVisible();
     await expect(page.locator(".react-flow__node")).toHaveCount(2);
     // The new node is selected, so its form opens on the right.
     await expect(page.getByRole("button", { name: "Apply node config" })).toBeVisible();
   });
 
-  test("the address carries the operator from the table to the canvas", async ({ page }) => {
+  test("the address carries the operator from the list to the canvas", async ({ page }) => {
     await openConsole(page);
-    const table = page.getByRole("table", { name: "The workflows the daemon holds" });
-    await table.getByTitle("Open e2e-workflow on the canvas").click();
+    const list = page.getByRole("list", { name: "Workflows" });
+    await list.getByRole("link", { name: "e2e-workflow" }).click();
 
     await expect(page).toHaveURL(/#workflows\/e2e-workflow/);
     await expect(page.locator(".react-flow__node").first()).toBeVisible();
 
-    // Back to the list — and the list is the table again.
+    // Back to the list — and the list is there again.
     await page.getByRole("button", { name: "Back to list" }).click();
     await expect(page).toHaveURL(/#workflows$/);
-    await expect(page.getByRole("table", { name: "The workflows the daemon holds" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Workflows" })).toBeVisible();
   });
 });

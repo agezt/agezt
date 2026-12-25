@@ -1,29 +1,10 @@
-// The Config Center dialogs — ONE implementation, both shells (V2-3h).
-//
-// WHY THIS EXISTS
-//
-// Config Center opened two hand-rolled `ConfigModal`s: the quick-config card
-// (a list of one action's setting rows inside a fixed overlay with a manual
-// Escape listener) and the agent runtime key form (seven inputs, a rating
-// picker and Save). The V2 Config Center needs the same two dialogs, and a
-// second copy would be a second place where a setting is posted, a rating is
-// picked and a runtime key is validated.
-//
-// So both are Radix Dialogs on the V2 skin, written ONCE, and BOTH shells
-// open them: the V2 surface (`components/v2/admin/configcenter.tsx`) and the
-// legacy page (`components/configcenter/page.tsx`), which the console still
-// serves while the V2 flag is off. The legacy modal is gone (its
-// `role="dialog"` debt is paid).
-//
-// WHAT IS A RULE AND WHAT IS A PANEL
-//
-// Every sentence, payload and check comes from `lib/configcenter.ts`; this
-// file is presentation and the one request the two shells share.
+// The two forms of the Config Center: the settings that belong to one common task, and a
+// new value for the agents to read.
 import * as React from "react";
-import { RefreshCw, Save } from "lucide-react";
-import { cn } from "@/app/utils";
+import { RefreshCw } from "lucide-react";
 import { postJSON } from "@/app/api";
 import { Button } from "@/components/ui/v2/button";
+import { Label, RadioGroup, RadioGroupItem } from "@/components/ui/v2/controls";
 import {
   Dialog,
   DialogBody,
@@ -34,10 +15,9 @@ import {
   DialogTitle,
 } from "@/components/ui/v2/dialog";
 import { Field } from "@/components/ui/v2/field";
+import { Input } from "@/components/ui/v2/input";
 import {
   AGENT_CONFIG_RATINGS,
-  CONFIG_AGENT_DIALOG_TITLE,
-  CONFIG_AGENT_SAVED_TOAST,
   agentConfigFormBody,
   agentConfigSaveReady,
   type AgentConfigRating,
@@ -46,8 +26,8 @@ import {
 } from "@/lib/configcenter";
 import { FieldRow, type ConfigToastFn } from "./configcenter-field";
 
-const INPUT_CLASS =
-  "h-control w-full rounded-control border border-line-control bg-surface-inset px-inline text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-50";
+// The shared item draws its ring only when it is chosen, so the empty ring is drawn here.
+const RADIO = "mt-0.5 size-4 shrink-0 justify-center rounded-full border border-line-control [&>span]:border-0";
 
 export interface QuickConfigDialogProps {
   action: QuickConfigAction;
@@ -57,48 +37,25 @@ export interface QuickConfigDialogProps {
   onClose: () => void;
 }
 
-/**
- * One quick-action card's settings — the same field rows the sections render,
- * inside the shared Radix dialog.
- */
-export function QuickConfigDialog({
-  action,
-  values,
-  onSaved,
-  toast,
-  onClose,
-}: QuickConfigDialogProps) {
+export function QuickConfigDialog({ action, values, onSaved, toast, onClose }: QuickConfigDialogProps) {
   return (
-    <Dialog
-      open
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-    >
-      <DialogContent size="md">
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent size="lg">
         <DialogHeader>
           <div className="min-w-0 flex-1">
             <DialogTitle>{action.title}</DialogTitle>
-            <DialogDescription>{action.detail}</DialogDescription>
+            <DialogDescription>{action.about}.</DialogDescription>
           </div>
         </DialogHeader>
         <DialogBody>
-          <div className="flex flex-col gap-row-gap">
+          <ul aria-label={action.title} className="divide-y divide-line-subtle">
             {action.fields.map((field) => (
-              <FieldRow
-                key={field.env}
-                field={field}
-                entry={values[field.env]}
-                onSaved={onSaved}
-                toast={toast}
-              />
+              <FieldRow key={field.env} field={field} entry={values[field.env]} onSaved={onSaved} toast={toast} />
             ))}
-          </div>
+          </ul>
         </DialogBody>
         <DialogFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            Close
-          </Button>
+          <Button onClick={onClose}>Done</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -112,17 +69,7 @@ export interface AgentRuntimeKeyDialogProps {
   toast: ConfigToastFn;
 }
 
-/**
- * The agent runtime key form: key, value, rating, allow/deny lists and an
- * optional description. The rating starts at "internal" and survives a save
- * (the next key usually shares the last rating); everything else resets.
- */
-export function AgentRuntimeKeyDialog({
-  open,
-  onOpenChange,
-  onSaved,
-  toast,
-}: AgentRuntimeKeyDialogProps) {
+export function AgentRuntimeKeyDialog({ open, onOpenChange, onSaved, toast }: AgentRuntimeKeyDialogProps) {
   const [key, setKey] = React.useState("");
   const [value, setValue] = React.useState("");
   const [rating, setRating] = React.useState<AgentConfigRating>("internal");
@@ -130,15 +77,14 @@ export function AgentRuntimeKeyDialog({
   const [allow, setAllow] = React.useState("");
   const [deny, setDeny] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const ready = agentConfigSaveReady(key, value);
 
-  async function save() {
-    if (!agentConfigSaveReady(key, value)) return;
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!ready || busy) return;
     setBusy(true);
     try {
-      await postJSON(
-        "/api/configcenter/set",
-        agentConfigFormBody(key, value, rating, description, allow, deny),
-      );
+      await postJSON("/api/configcenter/set", agentConfigFormBody(key, value, rating, description, allow, deny));
       setKey("");
       setValue("");
       setDescription("");
@@ -146,9 +92,9 @@ export function AgentRuntimeKeyDialog({
       setDeny("");
       onOpenChange(false);
       await onSaved();
-      toast(CONFIG_AGENT_SAVED_TOAST, "success");
-    } catch (e) {
-      toast((e as Error).message, "error");
+      toast(`${key.trim()} saved`, "success");
+    } catch (err) {
+      toast((err as Error).message, "error");
     } finally {
       setBusy(false);
     }
@@ -159,98 +105,57 @@ export function AgentRuntimeKeyDialog({
       <DialogContent size="md">
         <DialogHeader>
           <div className="min-w-0 flex-1">
-            <DialogTitle>{CONFIG_AGENT_DIALOG_TITLE}</DialogTitle>
+            <DialogTitle>Add a value for agents</DialogTitle>
+            <DialogDescription>A name that exists already gets the new value.</DialogDescription>
           </div>
         </DialogHeader>
-        <DialogBody>
-          <div className="flex flex-col gap-block">
-            <Field id="agent-config-key" label="Agent config key">
-              <input
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-                placeholder="agent/ops/runtime"
-                className={cn(INPUT_CLASS, "font-mono text-xs")}
-              />
-            </Field>
-            <Field id="agent-config-value" label="Agent config value">
-              <input
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                placeholder="value"
-                className={INPUT_CLASS}
-              />
-            </Field>
-            <div className="grid gap-field-gap">
-              <span className="text-xs font-medium text-ink-primary">Rating</span>
-              <div
-                className="flex flex-wrap gap-field-gap"
-                role="group"
-                aria-label="Agent config rating"
-              >
-                {AGENT_CONFIG_RATINGS.map((r) => (
-                  <Button
-                    key={r}
-                    size="sm"
-                    variant={rating === r ? "primary" : "secondary"}
-                    disabled={busy}
-                    aria-pressed={rating === r}
-                    onClick={() => setRating(r)}
-                  >
-                    {r}
-                  </Button>
-                ))}
+        <form onSubmit={(e) => void save(e)} className="contents">
+          <DialogBody>
+            <div className="flex flex-col gap-block">
+              <Field id="agent-config-key" label="Name" description="Agents ask for it by this name.">
+                <Input value={key} onChange={(e) => setKey(e.target.value)} placeholder="crm/address" autoComplete="off" />
+              </Field>
+              <Field id="agent-config-value" label="Value">
+                <Input value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" />
+              </Field>
+              <fieldset className="grid gap-row-gap">
+                <legend className="mb-field-gap text-sm font-medium text-ink-primary">When an agent asks for it</legend>
+                <RadioGroup value={rating} onValueChange={(v) => setRating(v as AgentConfigRating)} aria-label="When an agent asks for it" disabled={busy}>
+                  {AGENT_CONFIG_RATINGS.map((r) => (
+                    <div key={r.id} className="flex items-start gap-row-gap">
+                      <RadioGroupItem className={RADIO} id={`agent-config-${r.id}`} value={r.id} aria-describedby={`agent-config-${r.id}-meaning`} />
+                      <div className="grid gap-0.5">
+                        <Label htmlFor={`agent-config-${r.id}`}>{r.label}</Label>
+                        <p id={`agent-config-${r.id}-meaning`} className="text-xs text-ink-muted">
+                          {r.meaning}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </RadioGroup>
+              </fieldset>
+              <div className="grid items-start gap-block sm:grid-cols-2">
+                <Field id="agent-config-allow" label="Only these agents" description="Empty means all. Commas between them.">
+                  <Input value={allow} onChange={(e) => setAllow(e.target.value)} placeholder="ops, planner" autoComplete="off" />
+                </Field>
+                <Field id="agent-config-deny" label="Never these agents">
+                  <Input value={deny} onChange={(e) => setDeny(e.target.value)} placeholder="guest" autoComplete="off" />
+                </Field>
               </div>
+              <Field id="agent-config-description" label="What it is for">
+                <Input value={description} onChange={(e) => setDescription(e.target.value)} autoComplete="off" />
+              </Field>
             </div>
-            <Field id="agent-config-allow" label="Allowed agents">
-              <input
-                value={allow}
-                onChange={(e) => setAllow(e.target.value)}
-                placeholder="allow: ops,planner"
-                className={cn(INPUT_CLASS, "font-mono text-xs")}
-              />
-            </Field>
-            <Field id="agent-config-deny" label="Denied agents">
-              <input
-                value={deny}
-                onChange={(e) => setDeny(e.target.value)}
-                placeholder="deny: blocked"
-                className={cn(INPUT_CLASS, "font-mono text-xs")}
-              />
-            </Field>
-            <Field id="agent-config-description" label="Agent config description">
-              <input
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Optional description"
-                className={INPUT_CLASS}
-              />
-            </Field>
-          </div>
-        </DialogBody>
-        <DialogFooter>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onOpenChange(false)}
-            disabled={busy}
-          >
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => void save()}
-            disabled={busy || !agentConfigSaveReady(key, value)}
-            aria-label="Save agent config"
-          >
-            {busy ? (
-              <RefreshCw className="size-3.5 animate-spin" />
-            ) : (
-              <Save className="size-3.5" />
-            )}{" "}
-            Save
-          </Button>
-        </DialogFooter>
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" disabled={busy || !ready}>
+              {busy && <RefreshCw className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />} Save
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

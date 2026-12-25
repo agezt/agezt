@@ -412,7 +412,7 @@ export const NAV_GROUPS: NavGroup[] = [
       row("data", "Data & Files", Database, [
         {
           id: "data",
-          label: "Data Lake",
+          label: "Data",
           icon: Database,
           keywords: "collections records tables rows insert query structured store veri",
         },

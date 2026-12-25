@@ -1,22 +1,6 @@
 // @vitest-environment jsdom
-// The V2 Policy row, the shared forms, and the legacy page that reads the same rules.
-//
-// WHAT THIS FILE IS
-//
-// V2-3d-2 turns the capability control center into a posture sentence plus the
-// exceptions that break it, a hard-deny table that says why a rule cannot be
-// removed, and a paged decision log whose rows open the run they came from. The
-// five forms move to `components/v2/govern/policy-dialogs.tsx` behind Radix
-// Dialog, and the rules move UP to `lib/policy.ts`.
-//
-// The last test in this file is the one that matters most: the legacy page and
-// the V2 surface compute the SAME posture — the same dominant level, the same
-// exceptions, the same folded majority. A copy would be a second implementation
-// of the rule, and the two would drift.
-//
-// THE BEHAVIOUR IS THE SAME CONTRACT the legacy page had: the same endpoints,
-// the same payloads, the same trimming of a deny substring, and the same
-// refusal to call an unread policy an empty one.
+// The Policy page and its dialogs: the sentence it opens with, what it never claims, the
+// payloads its changes send, and the log.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -186,100 +170,94 @@ function reads(path: string): number {
   return getJSON.mock.calls.filter(([p]) => p === path).length;
 }
 
-/**
- * The posture sentence's full text.
- *
- * `getByText` joins only a node's DIRECT text children, and the sentence is
- * broken up by the spans that bold its number and its level — so the sentence
- * is found by its element and read as text.
- */
-function postureText(): string {
-  const p = screen.getByText(
-    (_content, el) => el?.tagName === "P" && (el.textContent || "").includes("capabilities sit"),
-  );
-  return (p.textContent || "").replace(/\s+/g, " ").trim();
-}
+const EXCEPTIONS = "Set differently from the rest";
+const UNIFORM = "Set like most";
+const OWN = "Phrases you blocked";
+const SHIPPED = "Phrases blocked by AGEZT itself";
+const LOG = "Decisions";
 
-const EXCEPTIONS_TABLE = "The capabilities that do not sit at the dominant trust level";
-const UNIFORM_TABLE = "The capabilities at the dominant trust level";
-const DENY_TABLE = "The hard-deny rules blocking tool input outright";
-const LOG_TABLE = "The policy decisions the engine already made";
+const list = (name: string) => screen.findByRole("list", { name });
+/** One row of a list, by a text in it. */
+const rowOf = (el: HTMLElement, text: string) => within(el).getByText(text).closest("li") as HTMLElement;
 
 describe("the V2 Policy surface", () => {
-  it("leads with the posture sentence and the exceptions that break it", async () => {
+  it("opens with what agents may do, and lists what is set differently", async () => {
     render(withUI(<PolicyV2 />));
-    await waitFor(() => expect(screen.getByRole("table", { name: EXCEPTIONS_TABLE })).toBeTruthy());
-
-    // The sentence names the SAME count and the SAME dominant level the table
-    // was built from — they come out of one `policyPosture` call.
-    expect(postureText()).toBe("2 capabilities sit outside the dominant level L4 · allow.");
-
-    const exceptions = screen.getByRole("table", { name: EXCEPTIONS_TABLE });
-    expect(within(exceptions).getByText("code_exec")).toBeTruthy();
-    expect(within(exceptions).getByText("http.fetch")).toBeTruthy();
-    // The uniform majority is folded, not listed beside the exceptions: the
-    // table that would carry it is not on the page at all.
+    const exceptions = await list(EXCEPTIONS);
+    // The levels joined with the ask mode: this policy asks.
+    expect(
+      screen.getByText("Agents may do 3 of 5 things without asking, ask you before 1 more and may never do 1."),
+    ).toBeTruthy();
+    expect(within(rowOf(exceptions, "code_exec")).getByText("Never")).toBeTruthy();
+    expect(within(rowOf(exceptions, "http.fetch")).getByText("Ask every time")).toBeTruthy();
+    // The rest is behind a fold that says how it is set.
     expect(within(exceptions).queryByText("fs.read")).toBeNull();
-    expect(screen.queryByRole("table", { name: UNIFORM_TABLE })).toBeNull();
+    const fold = screen.getByRole("button", { name: "The other 3: without asking" });
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    expect(within(await list(UNIFORM)).getByText("fs.read")).toBeTruthy();
   });
 
-  it("says one honest sentence when nothing is an exception, and folds the whole list", async () => {
+  it("says plainly that agents may do everything, and keeps the list in a fold", async () => {
     getJSON.mockImplementation((path: string, params?: Record<string, string>) =>
       path === "/api/edict_show" ? Promise.resolve(SHOW_UNIFORM) : route(path, params),
     );
     render(withUI(<PolicyV2 />));
-    await waitFor(() => expect(postureText()).toBe("All 3 capabilities sit at L4 · allow."));
-
-    expect(screen.queryByRole("table", { name: EXCEPTIONS_TABLE })).toBeNull();
-    expect(screen.queryByRole("table", { name: UNIFORM_TABLE })).toBeNull();
-
-    // The fold opens on request, and the folded rows are the uniform ones.
-    fireEvent.click(screen.getByRole("button", { name: /All 3 capabilities — expand to adjust one/ }));
-    await waitFor(() => expect(screen.getByRole("table", { name: UNIFORM_TABLE })).toBeTruthy());
-    const uniform = screen.getByRole("table", { name: UNIFORM_TABLE });
-    expect(within(uniform).getByText("fs.read")).toBeTruthy();
-    expect(within(uniform).getByText("shell.exec")).toBeTruthy();
+    expect(await screen.findByText("Agents may do everything without asking you.")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: EXCEPTIONS })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "All 3 things agents can do" }));
+    expect(within(await list(UNIFORM)).getByText("shell.exec")).toBeTruthy();
   });
 
-  it("explains a deny rule it cannot remove instead of drawing a silent gap", async () => {
+  it("warns that a thing set to ask runs anyway while asking is off", async () => {
+    getJSON.mockImplementation((path: string, params?: Record<string, string>) =>
+      path === "/api/edict_show" ? Promise.resolve({ ...SHOW, ask_policy: "allow" }) : route(path, params),
+    );
     render(withUI(<PolicyV2 />));
-    const table = await screen.findByRole("table", { name: DENY_TABLE });
+    expect(await screen.findByText(/One thing is set to ask, but asking is off, so it runs without a question/)).toBeTruthy();
+    expect(screen.getByText("Agents may do 4 of 5 things without asking and may never do 1.")).toBeTruthy();
+  });
 
-    expect(within(table).getByText("runtime0")).toBeTruthy();
-    expect(within(table).getByText("floor-rm")).toBeTruthy();
-    // Only the rule this console added may be removed…
-    expect(within(table).getByRole("button", { name: "Remove the deny rule runtime0" })).toBeTruthy();
-    expect(within(table).queryByRole("button", { name: /floor-rm/ })).toBeNull();
-    // …and the one it may not says why, where the button would have been.
-    expect(within(table).getByText("shipped by the daemon")).toBeTruthy();
-    // A rule with no scope applies everywhere; a scoped one names its capability.
-    expect(within(table).getByText("all capabilities")).toBeTruthy();
-    expect(within(table).getByText("shell.exec")).toBeTruthy();
+  it("keeps the phrases that came with AGEZT apart, without a way to remove them", async () => {
+    render(withUI(<PolicyV2 />));
+    const own = await list(OWN);
+    expect(within(own).getByRole("button", { name: "Stop blocking “rm -rf”" })).toBeTruthy();
+    expect(within(own).getByText("Only for: shell.exec")).toBeTruthy();
+
+    const fold = screen.getByRole("button", { name: "1 phrase blocked by AGEZT itself" });
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    const shipped = screen.getByRole("list", { name: SHIPPED });
+    expect(within(shipped).getByText("rm -rf /")).toBeTruthy();
+    expect(within(shipped).getByText("In everything they do")).toBeTruthy();
+    expect(within(shipped).queryByRole("button")).toBeNull();
+    // Why there is no button.
+    expect(screen.getByText(/cannot be removed here/)).toBeTruthy();
   });
 
   it("removes a runtime deny rule and re-reads the policy", async () => {
     render(withUI(<PolicyV2 />));
-    const table = await screen.findByRole("table", { name: DENY_TABLE });
+    const own = await list(OWN);
     const before = reads("/api/edict_show");
 
-    fireEvent.click(within(table).getByRole("button", { name: "Remove the deny rule runtime0" }));
+    fireEvent.click(within(own).getByRole("button", { name: "Stop blocking “rm -rf”" }));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/edict/deny_rm", { name: "runtime0" }),
     );
     await waitFor(() => expect(reads("/api/edict_show")).toBeGreaterThan(before));
   });
 
-  it("keeps the dialog up when a write does not land", async () => {
+  it("keeps the phrase when its removal does not land", async () => {
     postAction.mockRejectedValueOnce(new Error("deny_rm refused"));
     render(withUI(<PolicyV2 />));
-    const table = await screen.findByRole("table", { name: DENY_TABLE });
+    const own = await list(OWN);
 
-    fireEvent.click(within(table).getByRole("button", { name: "Remove the deny rule runtime0" }));
+    fireEvent.click(within(own).getByRole("button", { name: "Stop blocking “rm -rf”" }));
     await waitFor(() => expect(postAction).toHaveBeenCalled());
     // A write that did not land is not a write: the button comes back so the
     // operator can try again.
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Remove the deny rule runtime0" })).toBeTruthy(),
+      expect(screen.getByRole("button", { name: "Stop blocking “rm -rf”" })).toBeTruthy(),
     );
   });
 
@@ -291,6 +269,20 @@ describe("the V2 Policy surface", () => {
     await waitFor(() => expect(screen.getByText("The policy could not be read")).toBeTruthy());
     expect(screen.getByText(/daemon down/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
+    // Nothing on the page may read as an answer: no sentence, no empty policy, no phrases.
+    expect(screen.queryByText(/^Agents /)).toBeNull();
+    expect(screen.queryByText("Nothing is under a policy yet")).toBeNull();
+    expect(screen.queryByText("Nothing is blocked by a phrase.")).toBeNull();
+  });
+
+  it("keeps a level dialog open when the change does not land", async () => {
+    postAction.mockRejectedValueOnce(new Error("set_level refused"));
+    render(withUI(<PolicyV2 />));
+    fireEvent.click(within(await list(EXCEPTIONS)).getByRole("button", { name: "Change code_exec" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: /L3/ }));
+    expect(await screen.findByText("set_level refused")).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "code_exec" })).toBeTruthy();
   });
 
   it("refuses to paint an ask mode it cannot name as autonomous", async () => {
@@ -300,27 +292,26 @@ describe("the V2 Policy surface", () => {
         : route(path, params),
     );
     render(withUI(<PolicyV2 />));
-    await waitFor(() => expect(screen.getByRole("table", { name: EXCEPTIONS_TABLE })).toBeTruthy());
-    expect(screen.getByText("weird")).toBeTruthy();
-    expect(screen.queryByText("autonomous")).toBeNull();
+    expect(await screen.findByText("Not known (weird)")).toBeTruthy();
+    // And the sentence does not count what is set to ask among what is allowed.
+    expect(screen.getByText(/have 1 set to ask, and how that is answered is not known/)).toBeTruthy();
   });
 
-  it("says the ask mode is unknown until the daemon answers", () => {
-    // A policy that has not been read has not said it is autonomous.
+  it("claims nothing until the daemon answers", () => {
     getJSON.mockImplementation((path: string, params?: Record<string, string>) =>
       path === "/api/edict_show" ? new Promise(() => {}) : route(path, params),
     );
     render(withUI(<PolicyV2 />));
-    expect(screen.getByText("unknown")).toBeTruthy();
-    expect(screen.queryByText("autonomous")).toBeNull();
+    expect(screen.getByText("Loading the policy…")).toBeTruthy();
+    expect(screen.queryByText(/^Agents |without asking/)).toBeNull();
   });
 
   it("changes a capability's trust level through the level dialog", async () => {
     render(withUI(<PolicyV2 />));
-    const exceptions = await screen.findByRole("table", { name: EXCEPTIONS_TABLE });
+    const exceptions = await list(EXCEPTIONS);
 
     fireEvent.click(
-      within(exceptions).getByRole("button", { name: "Change the trust level of code_exec" }),
+      within(exceptions).getByRole("button", { name: "Change code_exec" }),
     );
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("code_exec")).toBeTruthy();
@@ -340,15 +331,15 @@ describe("the V2 Policy surface", () => {
 
   it("changes the ask mode through the mode dialog", async () => {
     render(withUI(<PolicyV2 />));
-    await screen.findByRole("table", { name: EXCEPTIONS_TABLE });
+    await list(EXCEPTIONS);
 
-    fireEvent.click(screen.getByRole("button", { name: "Policy mode" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change what happens when something needs your yes" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("radio", { name: /prompt/ }).getAttribute("aria-checked")).toBe(
+    expect(within(dialog).getByRole("radio", { name: "AGEZT asks you and waits" }).getAttribute("aria-checked")).toBe(
       "true",
     );
 
-    fireEvent.click(within(dialog).getByRole("radio", { name: /deny/ }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "It is refused" }));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/edict/set_mode", { mode: "deny" }),
     );
@@ -357,14 +348,14 @@ describe("the V2 Policy surface", () => {
 
   it("adds a deny rule with the substring trimmed, then closes", async () => {
     render(withUI(<PolicyV2 />));
-    await screen.findByRole("table", { name: EXCEPTIONS_TABLE });
+    await list(EXCEPTIONS);
 
-    fireEvent.click(screen.getByRole("button", { name: /Add deny rule/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Block a phrase" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Deny rule substring"), {
+    fireEvent.change(within(dialog).getByLabelText("Phrase to block"), {
       target: { value: "  curl | sh  " },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: /Add/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Block it" }));
 
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/edict/deny_add", { rule: "curl | sh" }),
@@ -374,19 +365,19 @@ describe("the V2 Policy surface", () => {
 
   it("scopes a new deny rule to one capability", async () => {
     render(withUI(<PolicyV2 />));
-    await screen.findByRole("table", { name: EXCEPTIONS_TABLE });
+    await list(EXCEPTIONS);
 
-    fireEvent.click(screen.getByRole("button", { name: /Add deny rule/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Block a phrase" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Deny rule substring"), {
+    fireEvent.change(within(dialog).getByLabelText("Phrase to block"), {
       target: { value: "curl" },
     });
     fireEvent.click(
-      within(within(dialog).getByLabelText("Deny rule capability scope")).getByRole("button", {
+      within(within(dialog).getByLabelText("Where to block it")).getByRole("button", {
         name: "shell.exec",
       }),
     );
-    fireEvent.click(within(dialog).getByRole("button", { name: /Add/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Block it" }));
 
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/edict/deny_add", { rule: "shell.exec:curl" }),
@@ -395,12 +386,12 @@ describe("the V2 Policy surface", () => {
 
   it("dry-runs a decision through the test dialog", async () => {
     render(withUI(<PolicyV2 />));
-    await screen.findByRole("table", { name: EXCEPTIONS_TABLE });
+    await list(EXCEPTIONS);
 
-    fireEvent.click(screen.getByRole("button", { name: /Test decision/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Would this be allowed?" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Test input"), { target: { value: "rm -rf /" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: /Test/ }));
+    fireEvent.change(within(dialog).getByLabelText("With this input"), { target: { value: "rm -rf /" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check" }));
 
     await waitFor(() =>
       expect(getJSON).toHaveBeenCalledWith("/api/edict/test", {
@@ -408,37 +399,37 @@ describe("the V2 Policy surface", () => {
         input: "rm -rf /",
       }),
     );
-    await waitFor(() => expect(within(dialog).getByText("ALLOW")).toBeTruthy());
+    await waitFor(() => expect(within(dialog).getByText("Allowed")).toBeTruthy());
   });
 
-  it("shows the counters, the denial breakdown and the decision log", async () => {
+  it("says the counts in a sentence, and marks only what was not allowed", async () => {
     render(withUI(<PolicyV2 />));
-    const log = await screen.findByRole("table", { name: LOG_TABLE });
+    const log = await list(LOG);
+    expect(screen.getByText("50 decisions: 41 allowed, 9 refused (18%), 4 of them by a blocked phrase.")).toBeTruthy();
+    expect(screen.getByText("Refused most: shell.exec (6), fs.write (3).")).toBeTruthy();
 
-    expect(screen.getByText("41")).toBeTruthy();
-    expect(screen.getByText("9")).toBeTruthy();
-    expect(screen.getByText("18%")).toBeTruthy();
+    const blocked = rowOf(log, "shell.exec");
+    expect(within(blocked).getByText("Blocked")).toBeTruthy();
+    expect(within(blocked).getByText("Tool bash. blocked by runtime0")).toBeTruthy();
+    expect(within(rowOf(log, "fs.read")).queryByText("Allowed")).toBeNull();
+    // Only a decision that belongs to a run can open one.
+    expect(within(log).getAllByRole("button", { name: "Open run" })).toHaveLength(1);
+    expect(within(blocked).getByRole("button", { name: "Open run" })).toBeTruthy();
+  });
 
-    const breakdown = screen.getByRole("table", {
-      name: "The capabilities that were denied, most denied first",
-    });
-    const breakdownRows = within(breakdown).getAllByRole("row");
-    // header + two capabilities, most denied first
-    expect(breakdownRows).toHaveLength(3);
-    expect(within(breakdownRows[1]).getByText("shell.exec")).toBeTruthy();
-    expect(within(breakdownRows[2]).getByText("fs.write")).toBeTruthy();
-
-    expect(within(log).getByText("DENY(hard)")).toBeTruthy();
-    expect(within(log).getByText("allow")).toBeTruthy();
-    expect(within(log).getByText("blocked by runtime0")).toBeTruthy();
-    // Only a row that carries a correlation id can open its run.
-    expect(within(log).getByRole("button", { name: "Open" })).toBeTruthy();
-    expect(within(log).getAllByRole("button", { name: "Open" })).toHaveLength(1);
+  it("does not show counts or a log it could not read as none", async () => {
+    getJSON.mockImplementation((path: string, params?: Record<string, string>) =>
+      path === "/api/policy" || path === "/api/policy_log" ? Promise.reject(new Error("journal locked")) : route(path, params),
+    );
+    render(withUI(<PolicyV2 />));
+    expect(await screen.findByText("The counts could not be read")).toBeTruthy();
+    expect(await screen.findByText("The decisions could not be read")).toBeTruthy();
+    expect(screen.queryByText(/No decision yet/)).toBeNull();
   });
 
   it("pages the decision log with the daemon's cursor", async () => {
     render(withUI(<PolicyV2 />));
-    const log = await screen.findByRole("table", { name: LOG_TABLE });
+    const log = await list(LOG);
     expect(within(log).queryByText("code_exec")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Load older decisions" }));
@@ -471,18 +462,18 @@ describe("the shared forms", () => {
       literal_hit: false,
     });
     render(<RedactionCheckForm />);
-    fireEvent.change(screen.getByLabelText("Redaction test text"), {
-      target: { value: "key=sk-12345" },
+    fireEvent.change(screen.getByLabelText("Text to check"), {
+      target: { value: "key=placeholder" },
     });
     fireEvent.click(screen.getByRole("button", { name: /Check/ }));
-    await waitFor(() => expect(screen.getByText("would redact")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("It would be removed")).toBeTruthy());
 
     postJSON.mockRejectedValueOnce(new Error("redactor unreachable"));
     fireEvent.click(screen.getByRole("button", { name: /Check/ }));
     // Both halves of the catch block are the rule: the error is shown, and the
     // answer it replaces is gone.
     await waitFor(() => expect(screen.getByText("redactor unreachable")).toBeTruthy());
-    expect(screen.queryByText("would redact")).toBeNull();
+    expect(screen.queryByText("It would be removed")).toBeNull();
   });
 
   it("selects a capability when the list arrives after the form mounts", () => {
@@ -500,7 +491,7 @@ describe("the shared forms", () => {
     const { rerender } = render(<PolicyTestForm capabilities={[]} />);
     rerender(<PolicyTestForm capabilities={["shell.exec", "code_exec"]} />);
     expect(
-      within(screen.getByLabelText("Test capability"))
+      within(screen.getByLabelText("What an agent wants to do"))
         .getByRole("button", { name: "shell.exec" })
         .getAttribute("aria-pressed"),
     ).toBe("true");

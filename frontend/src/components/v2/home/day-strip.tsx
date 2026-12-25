@@ -24,6 +24,8 @@ export interface Due {
 }
 
 const HOURS = [6, 12, 18];
+/** The narrowest mark, wide enough to press and to hold a two-digit count. */
+const MARK_PX = 24;
 /** Lanes that fit before the strip pushes the rest of the page away. */
 const ROOM = 5;
 /** How much of one mark's work is listed when it holds several. */
@@ -53,7 +55,7 @@ function MarkView({ mark, agent }: { mark: Mark<Work>; agent: string }) {
     state === "running" && "breathe",
     focus,
   );
-  const place = { left: `${mark.left}%`, width: `max(${mark.width}%, ${more ? 1.75 : 0.75}rem)` };
+  const place = { left: `${mark.left}%`, width: `${mark.width}%` };
   if (!more) {
     return (
       <button type="button" className={look} style={place} title={said(only)} aria-label={said(only)} onClick={() => openRun(only.correlation_id)} />
@@ -108,6 +110,16 @@ export function DayStrip({
   const ahead = due.filter((d) => d.at >= now && d.at < day.end);
   const { shown, rest } = lanes(works, [HOUSE, ...ahead.map((d) => d.agent)], ROOM);
   const nowAt = at(now, day);
+  const sky = React.useRef<HTMLDivElement>(null);
+  const [width, setWidth] = React.useState(1000);
+  React.useLayoutEffect(() => {
+    const el = sky.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const see = new ResizeObserver(() => setWidth(el.clientWidth || 1000));
+    see.observe(el);
+    return () => see.disconnect();
+  }, []);
+  const narrowest = (MARK_PX / width) * 100;
   const hour = (h: number) => {
     const d = new Date(day.start);
     d.setHours(h);
@@ -140,7 +152,7 @@ export function DayStrip({
             );
           })}
         </ul>
-        <div className="relative min-h-28 rounded-xl py-3" style={{ background: SKY }}>
+        <div ref={sky} className="relative min-h-28 rounded-xl py-3" style={{ background: SKY }}>
           {HOURS.map((h) => (
             <span key={h} aria-hidden className="absolute inset-y-0 w-px bg-[var(--sky-line)]" style={{ left: `${(h / 24) * 100}%` }} />
           ))}
@@ -154,7 +166,7 @@ export function DayStrip({
           )}
           {shown.map(({ agent, works: ws }) => (
             <div key={agent || "house"} className="relative h-10">
-              {marks(ws, day, now).map((m) => (
+              {marks(ws, day, now, narrowest).map((m) => (
                 <MarkView key={m.works[0].correlation_id} mark={m} agent={agent || "agezt"} />
               ))}
               {ahead

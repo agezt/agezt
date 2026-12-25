@@ -245,21 +245,6 @@ function standingFrequencyIssue(
 }
 
 /**
- * standingCounts is the header line: how many rules, how many live.
- *
- * The attention count is NOT here — it needs the roster, and the roster
- * arrives separately.
- */
-export function standingCounts(orders: StandingOrder[]): {
-  total: number;
-  enabled: number;
-  paused: number;
-} {
-  const enabled = orders.filter((o) => o.enabled).length;
-  return { total: orders.length, enabled, paused: orders.length - enabled };
-}
-
-/**
  * filterStandingOrders is the bucket the operator picked.
  *
  * "Attention" keeps the orders that want their eyes; "All" keeps everything.
@@ -279,21 +264,6 @@ export function standingOrderName(order: StandingOrder): string {
 }
 
 /**
- * standingTriggerLabel is the wake rule as the operator reads it.
- *
- * A cron rule reads as its schedule, an event rule as its subject.
- */
-export function standingTriggerLabel(trigger: StandingTrigger): string {
-  if (trigger.type === "event") return trigger.subject || "";
-  return trigger.schedule || "";
-}
-
-/** The kind of a wake rule, as the operator reads it. */
-export function standingTriggerKind(trigger: StandingTrigger): StandingTriggerType {
-  return trigger.type === "event" ? "event" : "cron";
-}
-
-/**
  * kindLabel turns a standing.* event kind into a short human label for the
  * life story.
  */
@@ -308,24 +278,9 @@ export function kindLabel(kind?: string): string {
  * Zero means "the daemon's default", which is a different thing from "no
  * cooldown" — so it says so.
  */
-export function formatCooldown(sec: number): string {
+function formatCooldown(sec: number): string {
   if (sec <= 0) return "default";
   if (sec % 3600 === 0) return `${sec / 3600}h`;
   if (sec % 60 === 0) return `${sec / 60}m`;
   return `${sec}s`;
-}
-
-/**
- * standingAgentBadge is the roster's verdict on the bound agent.
- *
- * It is the same refusal the resume button reads, without the agent's name —
- * the name is already on the row.
- */
-export function standingAgentBadge(
-  agent: string,
-  agents: Map<string, StandingAgent> | null,
-): { ok: boolean; label: string } {
-  const issue = standingResumeIssue({ id: "", agent }, agents);
-  if (!issue) return { ok: true, label: "agent ready" };
-  return { ok: false, label: issue.replace(/^agent\s+\S+\s+/, "") };
 }

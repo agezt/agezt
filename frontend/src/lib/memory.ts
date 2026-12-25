@@ -2,30 +2,11 @@
 // and searches the records it has loaded, and the sentences every memory write
 // asks or reports.
 //
-// WHY THIS EXISTS
-//
-// V2-3f-5 moved the Memory surface onto the V2 layer, and the V2 layer may not
-// import a feature (R2 — `boundaries.test.ts`). The Memory page carried every
-// rule the section has — the profile facet namespace, the cursor page size, the
-// prune cutoff, the JSON import parser, the scope fold, the search haystack,
-// the visible-record fold (profile facets out, newest first), the type
-// breakdown, the brand-new test, the write-log row mapping, the payload
-// builders for teach/supersede and every confirm/toast sentence. Each of those
-// is a product rule, not a screen detail, so it lives here and BOTH shells read
-// the same copy: the V2 surface (`components/v2/knowledge/memory.tsx`), the two
-// shared write dialogs (`components/v2/knowledge/memory-dialogs.tsx`) and the
-// legacy page (`features/memory/components/page.tsx`).
-//
-// THE ONE RULE THIS FILE CHANGED ON THE WAY UP
-//
-// The legacy search built its haystack with a template literal:
-// `` `${r.subject} ${r.content} ${r.type} …` ``. A record with no subject made
-// the string "undefined" part of the haystack, so searching for "undefined"
-// matched every subject-less record. `memorySearchHaystack` joins only the
-// fields that ARE strings, which is what "searchable by subject/content/tag"
-// always meant.
+// The search joins only the fields that are strings: a note with no subject must not
+// match the word "undefined".
 import { Brain, Sparkles, UserRound, type LucideIcon } from "lucide-react";
 import type {
+  MemoryLogResponseOpsItem,
   MemoryAddRequest,
   MemoryAuditResponse,
   MemoryListResponseRecordsItem,
@@ -121,7 +102,7 @@ export function parseMemoryJSON(text: string): MemoryAddRequest[] {
       : Array.isArray((data as { records?: unknown[] })?.records)
         ? (data as { records: unknown[] }).records
         : null;
-  if (!arr) throw new Error("expected an array of memories (or a {memory:[…]} / {records:[…]} wrapper)");
+  if (!arr) throw new Error("this is not a list of notes");
   const out: MemoryAddRequest[] = [];
   for (const raw of arr) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
@@ -134,7 +115,7 @@ export function parseMemoryJSON(text: string): MemoryAddRequest[] {
     if (typeof r.confidence === "number" && r.confidence > 0) args.confidence = r.confidence;
     out.push(args);
   }
-  if (out.length === 0) throw new Error("no valid memories (each needs content) found");
+  if (out.length === 0) throw new Error("it holds no notes with text");
   return out;
 }
 
@@ -285,26 +266,20 @@ export function memorySupersedePayload(
   return args;
 }
 
-// The dialog and form headings. The teach dialog has one fixed title; the
-// revise dialog names the record (subject, else "memory"), and its form header
-// names the subject being typed (else the record id).
-export const MEMORY_TEACH_TITLE = "Teach memory";
+export const MEMORY_TEACH_TITLE = "Teach your agents something";
 
 export function memoryReviseTitle(record: Pick<MemRecord, "subject">): string {
-  return `Revise ${record.subject || "memory"}`;
+  return record.subject ? `Change “${record.subject}”` : "Change this note";
 }
 
-export function memoryReviseHeading(record: Pick<MemRecord, "id" | "subject">): string {
-  return (record.subject || "").trim() || record.id || "Memory revision";
-}
-
-// A write-log row as the browser reads it (/api/memory_log ops).
+// A row of the write history (/api/memory_log ops). `type` is empty for the ops that
+// carry none; the subject of a replacement is "→ <id of the new note>".
 export type MemoryWriteRow = {
-  seq: number;
-  op: string;
-  recordId: string;
-  agent: string;
-  summary: string;
+  seq: MemoryLogResponseOpsItem["seq"];
+  op: MemoryLogResponseOpsItem["op"];
+  recordId: MemoryLogResponseOpsItem["id"];
+  type: MemoryLogResponseOpsItem["type"];
+  subject: MemoryLogResponseOpsItem["subject"];
   ts: number | null;
 };
 
@@ -312,20 +287,38 @@ export function memoryWriteRow(row: Record<string, unknown>): MemoryWriteRow {
   return {
     seq: Number(row.seq ?? 0),
     op: String(row.op || ""),
-    recordId: String(row.record_id || ""),
-    agent: String(row.agent || ""),
-    summary: String(row.summary || ""),
+    recordId: String(row.id || ""),
+    type: String(row.type || ""),
+    subject: String(row.subject || ""),
     ts: typeof row.ts_unix_ms === "number" ? row.ts_unix_ms : null,
   };
 }
 
+const WRITE_WORDS: Record<string, string> = {
+  create: "Learned",
+  write: "Learned",
+  reinforce: "Learned again",
+  revive: "Remembered again",
+  forget: "Forgot",
+  supersede: "Replaced",
+  promote: "Shared with every agent",
+};
+
+/** What one write did: the word for it, and the note it was about. */
+export function memoryWriteWords(row: MemoryWriteRow, records: readonly MemRecord[]): { did: string; note: string } {
+  const did = WRITE_WORDS[row.op] ?? (row.op ? row.op.charAt(0).toUpperCase() + row.op.slice(1) : "Changed");
+  const newId = row.op === "supersede" ? /^→ (.+)$/.exec(row.subject)?.[1] : undefined;
+  const note = newId ? records.find((r) => r.id === newId)?.subject || "a note" : row.subject || "a note without a title";
+  return { did, note };
+}
+
 // ── the sentences every memory write asks or reports ───────────────────────
 
-// memoryForgetConfirm is the ONE forget confirmation both shells ask.
+// Forgetting keeps the record out of use; only the prune deletes it.
 export function memoryForgetConfirm(subject?: string): MemoryConfirm {
   return {
-    title: "Forget this memory?",
-    message: subject ? `“${subject}” will be permanently removed.` : "This memory will be permanently removed.",
+    title: "Forget this note?",
+    message: `Agents stop using ${subject ? `“${subject}”` : "it"} at once. It is deleted for good when old notes are cleared out.`,
     confirmLabel: "Forget",
     danger: true,
   };
@@ -335,8 +328,8 @@ export function memoryForgetConfirm(subject?: string): MemoryConfirm {
 // a private note into the shared memory every agent recalls.
 export function memoryPromoteConfirm(scope: string, subject?: string): MemoryConfirm {
   return {
-    title: "Share this memory with every agent?",
-    message: `${subject ? `“${subject}” is` : "This note is"} currently private to “${scope}”. Promoting moves it into the shared memory all agents recall.`,
+    title: "Share this note with every agent?",
+    message: `${subject ? `“${subject}” is` : "This note is"} only used by ${scope} now. Shared notes are used by all of them.`,
     confirmLabel: "Share",
   };
 }
@@ -344,8 +337,8 @@ export function memoryPromoteConfirm(scope: string, subject?: string): MemoryCon
 // memoryBulkForgetConfirm is the one-shot soft delete over the selection.
 export function memoryBulkForgetConfirm(count: number): MemoryConfirm {
   return {
-    title: `Forget ${count} memory record${count === 1 ? "" : "s"}?`,
-    message: "Soft-delete — the records stay recoverable until the next prune.",
+    title: `Forget ${count} note${count === 1 ? "" : "s"}?`,
+    message: `Agents stop using ${count === 1 ? "it" : "them"} at once. ${count === 1 ? "It is" : "They are"} deleted for good when old notes are cleared out.`,
     confirmLabel: "Forget",
     danger: true,
   };
@@ -355,9 +348,9 @@ export function memoryBulkForgetConfirm(count: number): MemoryConfirm {
 // than the cutoff.
 export function memoryPruneConfirm(count: number, days = PRUNE_DAYS): MemoryConfirm {
   return {
-    title: "Prune old deleted memories?",
-    message: `${count} forgotten/superseded record${count === 1 ? "" : "s"} older than ${days} days will be permanently removed. Active memories are never touched.`,
-    confirmLabel: "Prune",
+    title: "Delete old forgotten notes for good?",
+    message: `${count} note${count === 1 ? " was" : "s were"} forgotten or replaced more than ${days} days ago. This cannot be undone. Notes in use are not touched.`,
+    confirmLabel: "Delete for good",
     danger: true,
   };
 }
@@ -366,9 +359,9 @@ export function memoryPruneConfirm(count: number, days = PRUNE_DAYS): MemoryConf
 // strongest note per subject is kept, the rest forgotten (reversible).
 export function memoryTidyConfirm(count: number): MemoryConfirm {
   return {
-    title: "Tidy duplicate distilled notes?",
-    message: `${count} near-duplicate auto-distilled note${count === 1 ? "" : "s"} will be collapsed — the strongest note per subject is kept, the rest forgotten (reversible). Curated memories you wrote are never touched.`,
-    confirmLabel: "Tidy",
+    title: "Merge duplicate notes?",
+    message: `${count} automatic note${count === 1 ? " says" : "s say"} nearly the same as another one. The best note on each subject stays and the rest are forgotten. Notes you wrote are not touched.`,
+    confirmLabel: "Merge",
   };
 }
 
@@ -376,42 +369,42 @@ export function memoryTidyConfirm(count: number): MemoryConfirm {
 // automatic notes — log output is not memory.
 export function memoryCleanConfirm(count: number): MemoryConfirm {
   return {
-    title: "Clean low-value memories?",
-    message: `${count} record${count === 1 ? "" : "s"} look like logs, transient notes, or low-value automatic memories. They will be permanently deleted because log output is not memory.`,
+    title: "Delete weak notes for good?",
+    message: `${count} automatic note${count === 1 ? " looks" : "s look"} like a log or a passing remark. This cannot be undone.`,
     confirmLabel: "Delete",
   };
 }
 
 export function memoryPruneNothingToast(days = PRUNE_DAYS): string {
-  return `Nothing to prune — no soft-deleted records older than ${days} days`;
+  return `Nothing to delete: no note was forgotten more than ${days} days ago`;
 }
 
 export function memoryPruneDoneToast(count: number): string {
-  return `Pruned ${count} record(s)`;
+  return `Deleted ${count} old note${count === 1 ? "" : "s"} for good`;
 }
 
 export function memoryTidyNothingToast(): string {
-  return "Nothing to tidy — no duplicate distilled notes";
+  return "Nothing to merge: no automatic notes repeat each other";
 }
 
 export function memoryTidyDoneToast(count: number): string {
-  return `Collapsed ${count} duplicate note(s)`;
+  return `Merged ${count} duplicate note${count === 1 ? "" : "s"}`;
 }
 
 export function memoryCleanNothingToast(): string {
-  return "Nothing to clean — no low-value active memories found";
+  return "Nothing to delete: no weak notes found";
 }
 
 export function memoryCleanDoneToast(count: number): string {
-  return `Deleted ${count} low-value record(s)`;
+  return `Deleted ${count} weak note${count === 1 ? "" : "s"}`;
 }
 
 export function memoryBulkForgetDoneToast(count: number): string {
-  return `Forgot ${count} record${count === 1 ? "" : "s"}`;
+  return `Forgot ${count} note${count === 1 ? "" : "s"}`;
 }
 
 export function memoryLearnedToast(subject: string): string {
-  return subject ? `Learned: “${subject}”` : "Memory added";
+  return subject ? `Learned “${subject}”` : "Note added";
 }
 
 export function memoryImportToast(added: number, total: number): {
@@ -419,7 +412,7 @@ export function memoryImportToast(added: number, total: number): {
   tone: MemoryToastTone;
 } {
   return {
-    message: `Imported ${added}/${total} memor${total === 1 ? "y" : "ies"}`,
+    message: added === total ? `Imported ${total} note${total === 1 ? "" : "s"}` : `Imported ${added} of ${total} notes`,
     tone: added ? "success" : "error",
   };
 }
@@ -431,21 +424,19 @@ export function memoryProfileRebuiltToast(facets: number, input: number): {
   tone: MemoryToastTone;
 } {
   return input === 0
-    ? { message: "Nothing to learn from yet — no accumulated memory", tone: "info" }
+    ? { message: "There are no notes to learn from yet", tone: "info" }
     : {
-        message: `Operator profile rebuilt: ${facets} facet${facets === 1 ? "" : "s"} from ${input} memories`,
+        message: `Wrote ${facets} thing${facets === 1 ? "" : "s"} about you from ${input} note${input === 1 ? "" : "s"}`,
         tone: "success",
       };
 }
 
 // The fixed success sentences the write flows toast.
-export const MEMORY_FORGOTTEN_TOAST = "Memory forgotten";
-export const MEMORY_REVISED_TOAST = "Memory revised";
-export const MEMORY_PROMOTED_TOAST = "Memory shared with every agent";
+export const MEMORY_FORGOTTEN_TOAST = "Note forgotten";
+export const MEMORY_REVISED_TOAST = "Note changed";
+export const MEMORY_PROMOTED_TOAST = "Note shared with every agent";
 
-// memoryOpFailedToast is every failure toast the memory writes emit: "<op>
-// failed: <reason>", where op is the action's own name ("forget", "prune",
-// "tidy", "clean", "promote", "bulk forget", "export", "Import").
+// `op` completes the sentence: "forget the note", "import the file".
 export function memoryOpFailedToast(op: string, err: unknown): string {
-  return `${op} failed: ${err instanceof Error ? err.message : String(err)}`;
+  return `Could not ${op}: ${err instanceof Error ? err.message : String(err)}`;
 }

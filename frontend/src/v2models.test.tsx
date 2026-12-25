@@ -1,33 +1,7 @@
 // @vitest-environment jsdom
-// The V2 Models & Keys row — Connect › `models` — and the shared add-key
-// dialog the legacy page opens too.
-//
-// WHAT THIS FILE IS
-//
-// V2-3g-1 is the first slice of Connect: it moves the Models & Keys surface
-// (`components/v2/connect/models.tsx`) and the add-key form that was trapped
-// inside the legacy page's hand-rolled `ModelsModal` (`models-dialogs.tsx`)
-// onto the V2 layer, and moves the page's rules UP into `lib/models.ts` (R2:
-// the V2 layer may not import a feature). This file pins:
-//
-//   - the catalog table: the keyed-first ordering, the keyed/no-key badges,
-//     the per-provider model count, the census sentence in the page subtitle
-//     (never tiles), the expanding row with its model table (Context, In/Out
-//     $/M, Caps), the search filter and its forced-open rows, the sync toast
-//     and the sync-failure toast;
-//   - the three states: the first-load spinner, the error state with a retry,
-//     and the empty catalog / empty search copy;
-//   - the keyring: the env var picked off the provider's env list, the key
-//     list (label + last-4, never the value), the active badge and the
-//     activate/remove actions through the shared `useApiKeySubmit`;
-//   - the shared Radix dialog: the dialog name, the write-only note, the
-//     reveal toggle, the make-active checkbox, the trimmed payload, the close
-//     and cancel paths, and the failure path that keeps the dialog open;
-//   - the wiring: `App.tsx` renders ModelsV2, it opens the one dialog and
-//     reads the one copy of the rules, the V2 layer imports no feature and no
-//     legacy primitive, and the `ds.v2` MIGRATED list covers
-//     `components/v2/connect/`.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// The Models & Keys page: which services are ready, the search over the others, the keys
+// of a service, and the form that stores one with the exact body it sends.
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 
@@ -62,6 +36,17 @@ import type { Provider } from "@/lib/models";
 function fiveMinAgo(): string {
   return new Date(Date.now() - 5 * 60_000).toISOString();
 }
+
+beforeAll(() => {
+  // Radix measures the checkbox of a form, and jsdom has nothing to measure with.
+  if (!("ResizeObserver" in globalThis)) {
+    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+});
 
 /** The default catalog: OpenAI is listed first but is NOT keyed, DeepSeek is
  *  keyed — so the keyed-first sort has to move DeepSeek above it. */
@@ -178,110 +163,107 @@ afterEach(cleanup);
 // ───────────────────────────── the catalog table ─────────────────────────────
 
 describe("ModelsV2 — the catalog table", () => {
-  it("renders the census in the page subtitle, keyed providers first, with badges and counts", async () => {
+  it("puts the services with a key first and offers the others with a button", async () => {
     render(<ModelsV2 />);
     await screen.findByText("DeepSeek");
-
     expect(screen.getByRole("heading", { level: 1, name: "Models & Keys" })).toBeTruthy();
-    // The census reads as a sentence, not scoreboard tiles.
-    expect(
-      screen.getByText("2 providers · 3 models · synced 5m ago from models.dev"),
-    ).toBeTruthy();
-    expect(screen.getByText("keyed")).toBeTruthy();
-    expect(screen.getByText("no key")).toBeTruthy();
-    expect(screen.getByText("1 model")).toBeTruthy();
-    expect(screen.getByText("2 models")).toBeTruthy();
 
-    // Keyed first: DeepSeek was listed second in the response.
-    const table = screen.getByRole("table", {
-      name: "The providers and models the catalog knows",
-    });
-    const toggles = within(table).getAllByRole("button");
-    expect(toggles.map((b) => b.textContent)).toEqual(["DeepSeek", "OpenAI"]);
-    expect(toggles[0].getAttribute("aria-expanded")).toBe("false");
+    const ready = screen.getByRole("list", { name: "Services with a key" });
+    expect(within(ready).getByRole("button", { name: /DeepSeek/ }).getAttribute("aria-expanded")).toBe("false");
+    expect(within(ready).getByText("1 model")).toBeTruthy();
+    expect(within(ready).queryByRole("button", { name: /add a key/i })).toBeNull();
+
+    const others = screen.getByRole("list", { name: "Services without a key" });
+    expect(within(others).getByText("2 models")).toBeTruthy();
+    expect(within(others).getByRole("button", { name: "Add a key for OpenAI" })).toBeTruthy();
+    expect(
+      screen.getByText("The list has 2 services with 3 models. It was updated from models.dev 5m ago."),
+    ).toBeTruthy();
   });
 
-  it("expands a provider into its model table and collapses it again", async () => {
+  it("says that agents cannot think while no service has a key", async () => {
+    const cat = makeCatalog();
+    mockAPI({ catalog: { ...cat, providers: cat.providers.map((p) => ({ ...p, credentialed: false })) } });
     render(<ModelsV2 />);
-    await screen.findByText("DeepSeek");
+    expect(await screen.findByText(/None yet, so your agents cannot think/)).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Services with a key" })).toBeNull();
+  });
 
-    fireEvent.click(screen.getByText("DeepSeek"));
-    expect(screen.getByText("DeepSeek").getAttribute("aria-expanded")).toBe("true");
-    const models = screen.getByRole("table", {
-      name: "The models DeepSeek serves in the catalog",
-    });
+  it("opens a service into its models and closes it again", async () => {
+    render(<ModelsV2 />);
+    const toggle = await screen.findByRole("button", { name: /DeepSeek/ });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const models = screen.getByRole("table", { name: "The models of DeepSeek" });
     expect(within(models).getByText("deepseek-chat")).toBeTruthy();
     expect(within(models).getByText("64k")).toBeTruthy();
     expect(within(models).getByText("$0.27")).toBeTruthy();
     expect(within(models).getByText("—")).toBeTruthy(); // no output price
-    expect(within(models).getByText("tools")).toBeTruthy();
-    expect(within(models).queryByText("reason")).toBeNull();
+    expect(within(models).getByText("use tools")).toBeTruthy();
+    // The other service is not drawn, and its keys are not asked for, while it is closed.
+    expect(screen.queryByRole("table", { name: "The models of OpenAI" })).toBeNull();
 
-    // The other provider's models are not rendered while it is collapsed.
-    expect(
-      screen.queryByRole("table", { name: "The models OpenAI serves in the catalog" }),
-    ).toBeNull();
-
-    fireEvent.click(screen.getByText("DeepSeek"));
-    expect(screen.getByText("DeepSeek").getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByText("deepseek-chat")).toBeNull();
   });
 
-  it("draws the reasoning badge and the price columns on the expanded model rows", async () => {
+  it("says what each model can do beside its context", async () => {
     render(<ModelsV2 />);
-    await screen.findByText("OpenAI");
-    fireEvent.click(screen.getByText("OpenAI"));
-
-    const models = await screen.findByRole("table", {
-      name: "The models OpenAI serves in the catalog",
-    });
-    expect(within(models).getByText("gpt-4o")).toBeTruthy();
-    expect(within(models).getByText("128k")).toBeTruthy();
-    expect(within(models).getByText("tools")).toBeTruthy();
-    expect(within(models).getByText("o3")).toBeTruthy();
-    expect(within(models).getByText("200k")).toBeTruthy();
-    expect(within(models).getByText("reason")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: /^OpenAI/ }));
+    const models = await screen.findByRole("table", { name: "The models of OpenAI" });
+    const row = (id: string) => within(models).getByText(id).closest("tr") as HTMLElement;
+    expect(within(row("gpt-4o")).getByText("128k")).toBeTruthy();
+    expect(within(row("gpt-4o")).getByText("use tools")).toBeTruthy();
+    expect(within(row("o3")).getByText("200k")).toBeTruthy();
+    expect(within(row("o3")).getByText(/reason/)).toBeTruthy();
   });
 
-  it("filters by the search query and forces the matching rows open", async () => {
+  it("finds a service by one of its models and opens it with only those", async () => {
     render(<ModelsV2 />);
     await screen.findByText("DeepSeek");
-
-    fireEvent.change(screen.getByLabelText("Search models"), { target: { value: "gpt" } });
-    await waitFor(() => expect(screen.queryByText("DeepSeek")).toBeNull());
-    expect(screen.getByText("OpenAI")).toBeTruthy();
-    // The provider row is whole, and the query opens it without a click.
-    expect(screen.getByText("gpt-4o")).toBeTruthy();
-    expect(screen.queryByText("o3")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Search services and models"), { target: { value: "o3" } });
+    const found = await screen.findByRole("list", { name: "Found services" });
+    expect(within(found).queryByText("DeepSeek")).toBeNull();
+    expect(within(found).getByText("o3")).toBeTruthy();
+    expect(within(found).queryByText("gpt-4o")).toBeNull();
+    expect(within(found).getByText("1 model")).toBeTruthy();
   });
 
-  it("narrows a provider to its matching models when only a model matches", async () => {
+  it("does not open, draw or read the keys of every hit of a wide search", async () => {
+    const many = Array.from({ length: 90 }, (_, i) => ({
+      ...makeKeyedCatalog().providers[0],
+      id: `svc-${i}`,
+      name: `Service ${i}`,
+      credentialed: false,
+    }));
+    mockAPI({ catalog: { ...makeCatalog(), providers: many, provider_count: 90 } });
     render(<ModelsV2 />);
-    await screen.findByText("OpenAI");
+    await screen.findByText("Service 0");
+    // Before a search a few stand there, and the rest is one press away.
+    expect(screen.getByRole("list", { name: "Services without a key" }).children).toHaveLength(8);
+    fireEvent.click(screen.getByRole("button", { name: "Show more of the 82 others" }));
+    expect(screen.getByRole("list", { name: "Services without a key" }).children).toHaveLength(68);
 
-    fireEvent.change(screen.getByLabelText("Search models"), { target: { value: "o3" } });
-    await waitFor(() => expect(screen.queryByText("DeepSeek")).toBeNull());
-    expect(screen.getByText("o3")).toBeTruthy();
-    expect(screen.queryByText("gpt-4o")).toBeNull();
-    expect(screen.getByText("1 model")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Search services and models"), { target: { value: "service" } });
+    const found = await screen.findByRole("list", { name: "Found services" });
+    expect(found.children).toHaveLength(60);
+    expect(found.querySelector('[aria-expanded="true"]')).toBeNull();
+    expect(getJSON).not.toHaveBeenCalledWith("/api/provider/keys", expect.anything());
   });
 
-  it("shows the no-match empty state while searching and the empty-catalog copy otherwise", async () => {
+  it("says that nothing was found, and what to do with an empty list", async () => {
     render(<ModelsV2 />);
     await screen.findByText("DeepSeek");
-    fireEvent.change(screen.getByLabelText("Search models"), { target: { value: "zzz" } });
-    await screen.findByText("No models match");
-    expect(screen.getByText("Nothing matches “zzz”.")).toBeTruthy();
-  });
+    fireEvent.change(screen.getByLabelText("Search services and models"), { target: { value: "zzz" } });
+    await screen.findByText("Nothing found");
+    expect(screen.getByText("No service and no model matches “zzz”.")).toBeTruthy();
+    cleanup();
 
-  it("shows the never-synced hint and the empty-catalog copy for an empty catalog", async () => {
     mockAPI({ catalog: { ...makeCatalog(), api_synced_at: "0001-01-01T00:00:00Z", providers: [], provider_count: 0 } });
     render(<ModelsV2 />);
-    await screen.findByText("No providers in the catalog");
-    expect(
-      screen.getByText("Click “Sync models” to pull the catalog from models.dev."),
-    ).toBeTruthy();
-    expect(screen.getByText(/0 providers · 0 models · never synced from models\.dev/)).toBeTruthy();
+    await screen.findByText("The list is empty");
+    expect(screen.getByRole("button", { name: "Update the list" })).toBeTruthy();
   });
 
   it("syncs from models.dev and toasts the result, then reloads the catalog", async () => {
@@ -295,12 +277,12 @@ describe("ModelsV2 — the catalog table", () => {
     render(<ModelsV2 />);
     await screen.findByText("DeepSeek");
 
-    fireEvent.click(screen.getByRole("button", { name: /Sync/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Update the list" }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/catalog/sync", {}),
     );
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Synced 21 providers · 210 models", "success"),
+      expect(toast).toHaveBeenCalledWith("The list is up to date: 21 services, 210 models", "success"),
     );
     await waitFor(() => {
       const calls = getJSON.mock.calls.filter((c) => c[0] === "/api/catalog");
@@ -308,7 +290,7 @@ describe("ModelsV2 — the catalog table", () => {
     });
   });
 
-  it("reports a failed sync as 'Sync failed: <reason>'", async () => {
+  it("says why the list could not be updated", async () => {
     postJSON.mockImplementation((path: string) => {
       if (path === "/api/catalog/sync") return Promise.reject(new Error("models.dev down"));
       return Promise.resolve({ connected: false });
@@ -316,9 +298,9 @@ describe("ModelsV2 — the catalog table", () => {
     render(<ModelsV2 />);
     await screen.findByText("DeepSeek");
 
-    fireEvent.click(screen.getByRole("button", { name: /Sync/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Update the list" }));
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Sync failed: models.dev down", "error"),
+      expect(toast).toHaveBeenCalledWith("The list could not be updated: models.dev down", "error"),
     );
   });
 
@@ -362,21 +344,20 @@ describe("ModelsV2 — the keyring", () => {
     });
     render(<ModelsV2 />);
     await screen.findByText("OpenAI");
-    fireEvent.click(screen.getByText("OpenAI"));
+    fireEvent.click(screen.getByRole("button", { name: /^OpenAI/ }));
 
     await waitFor(() =>
       expect(getJSON).toHaveBeenCalledWith("/api/provider/keys", { env: "OPENAI_API_KEY" }),
     );
-    expect(screen.getByText("API keys")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Keys" })).toBeTruthy();
     await screen.findByText("work");
     expect(screen.getByText("…1111")).toBeTruthy();
     expect(screen.getByText("personal")).toBeTruthy();
     // The value is never shown — only the fingerprint.
     expect(screen.queryByText(/sk-/)).toBeNull();
-    // Active key shows "active"; the inactive one offers "activate".
-    expect(screen.getByText("active")).toBeTruthy();
-    expect(screen.getByText("activate")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Activate personal" })).toBeTruthy();
+    expect(screen.getByText("In use")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Use personal" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Use work" })).toBeNull();
     expect(screen.getByRole("button", { name: "Remove work" })).toBeTruthy();
   });
 
@@ -384,10 +365,10 @@ describe("ModelsV2 — the keyring", () => {
     mockAPI({ catalog: makeKeyedCatalog(), keys: [] });
     render(<ModelsV2 />);
     await screen.findByText("OpenAI");
-    fireEvent.click(screen.getByText("OpenAI"));
+    fireEvent.click(screen.getByRole("button", { name: /^OpenAI/ }));
 
-    await screen.findByText("No keys saved in the local keyring.");
-    expect(screen.getByRole("button", { name: /Add key/ })).toBeTruthy();
+    await screen.findByText("No key is stored for OpenAI.");
+    expect(screen.getByRole("button", { name: "Store a key" })).toBeTruthy();
   });
 
   it("shows Loading… while the keyring loads", async () => {
@@ -397,17 +378,24 @@ describe("ModelsV2 — the keyring", () => {
     });
     render(<ModelsV2 />);
     await screen.findByText("OpenAI");
-    fireEvent.click(screen.getByText("OpenAI"));
+    fireEvent.click(screen.getByRole("button", { name: /^OpenAI/ }));
     await screen.findByText("Loading…");
   });
 
-  it("treats a failed keyring read as an empty keyring", async () => {
+  it("says that the keys could not be read, and never that there are none", async () => {
     mockAPI({ catalog: makeKeyedCatalog(), keysError: "forbidden" });
     render(<ModelsV2 />);
     await screen.findByText("OpenAI");
-    fireEvent.click(screen.getByText("OpenAI"));
+    fireEvent.click(screen.getByRole("button", { name: /^OpenAI/ }));
 
-    await screen.findByText("No keys saved in the local keyring.");
+    expect((await screen.findByRole("alert")).textContent).toContain("The keys could not be read: forbidden");
+    expect(screen.queryByText("No key is stored for OpenAI.")).toBeNull();
+    // Storing a key into a list nobody could read would look like the first one.
+    expect(screen.queryByRole("button", { name: /Store/ })).toBeNull();
+
+    mockAPI({ catalog: makeKeyedCatalog(), keys: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText("No key is stored for OpenAI.");
   });
 
   it("draws no keyring for a provider with no credential env", async () => {
@@ -417,7 +405,7 @@ describe("ModelsV2 — the keyring", () => {
     fireEvent.click(screen.getByText("Ollama"));
 
     await screen.findByText("llama3.2");
-    expect(screen.queryByText("API keys")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Keys" })).toBeNull();
     expect(getJSON).not.toHaveBeenCalledWith("/api/provider/keys", expect.anything());
   });
 
@@ -432,10 +420,8 @@ describe("ModelsV2 — the keyring", () => {
     postAction.mockResolvedValue({ active: true });
     render(<ModelsV2 />);
     await screen.findByText("OpenAI");
-    fireEvent.click(screen.getByText("OpenAI"));
-    await screen.findByText("activate");
-
-    fireEvent.click(screen.getByText("activate"));
+    fireEvent.click(screen.getByRole("button", { name: /^OpenAI/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use personal" }));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/provider/keys/activate", {
         env: "OPENAI_API_KEY",
@@ -455,7 +441,7 @@ describe("ModelsV2 — the keyring", () => {
     postAction.mockResolvedValue({ removed: true });
     render(<ModelsV2 />);
     await screen.findByText("OpenAI");
-    fireEvent.click(screen.getByText("OpenAI"));
+    fireEvent.click(screen.getByRole("button", { name: /^OpenAI/ }));
     await screen.findByText("work");
 
     fireEvent.click(screen.getByRole("button", { name: "Remove work" }));
@@ -482,19 +468,24 @@ describe("ModelsV2 — the shared add-key dialog", () => {
     });
     render(<ModelsV2 />);
     await screen.findByText("OpenAI");
-    fireEvent.click(screen.getByText("OpenAI"));
-    await screen.findByText("No keys saved in the local keyring.");
+    fireEvent.click(screen.getByRole("button", { name: /^OpenAI/ }));
+    await screen.findByText("No key is stored for OpenAI.");
 
-    fireEvent.click(screen.getByRole("button", { name: /Add key/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Add OPENAI_API_KEY key" });
+    fireEvent.click(screen.getByRole("button", { name: "Store a key" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a key for OpenAI" });
     expect(
-      within(dialog).getByText(/Values are write-only/),
+      within(dialog).getByText(/shows only its last characters/),
     ).toBeTruthy();
 
-    const label = within(dialog).getByLabelText("New key label");
-    const value = within(dialog).getByLabelText("New key value");
-    const save = within(dialog).getByRole("button", { name: "Save new key" }) as HTMLButtonElement;
+    const label = within(dialog).getByLabelText("Name");
+    const value = within(dialog).getByLabelText("Key");
+    const save = within(dialog).getByRole("button", { name: "Save key" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
+    // The first key of a service only has to be pasted: it has a name and is used at once.
+    expect((label as HTMLInputElement).value).toBe("default");
+    expect(
+      within(dialog).getByRole("checkbox", { name: "Use this key from now on" }).getAttribute("aria-checked"),
+    ).toBe("true");
 
     // The reveal toggle switches the password field to plain text and back.
     expect((value as HTMLInputElement).type).toBe("password");
@@ -507,7 +498,6 @@ describe("ModelsV2 — the shared add-key dialog", () => {
     fireEvent.change(value, { target: { value: "  sk-secret-xyz  " } });
     expect(save.disabled).toBe(false);
 
-    fireEvent.click(within(dialog).getByRole("checkbox", { name: "make active" }));
     fireEvent.click(save);
 
     await waitFor(() =>
@@ -539,52 +529,54 @@ describe("ModelsV2 — the shared add-key dialog", () => {
     });
     render(<ModelsV2 />);
     await screen.findByText("OpenAI");
-    fireEvent.click(screen.getByText("OpenAI"));
-    await screen.findByText("No keys saved in the local keyring.");
+    fireEvent.click(screen.getByRole("button", { name: /^OpenAI/ }));
+    await screen.findByText("No key is stored for OpenAI.");
 
-    fireEvent.click(screen.getByRole("button", { name: /Add key/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Add OPENAI_API_KEY key" });
-    fireEvent.change(within(dialog).getByLabelText("New key label"), { target: { value: "work" } });
-    fireEvent.change(within(dialog).getByLabelText("New key value"), { target: { value: "sk-1" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save new key" }));
+    fireEvent.click(screen.getByRole("button", { name: "Store a key" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a key for OpenAI" });
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "work" } });
+    fireEvent.change(within(dialog).getByLabelText("Key"), { target: { value: "sk-1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save key" }));
 
     await waitFor(() => expect(toast).toHaveBeenCalledWith("keyring locked", "error"));
-    expect(screen.getByRole("dialog", { name: "Add OPENAI_API_KEY key" })).toBeTruthy();
-    expect((within(dialog).getByLabelText("New key label") as HTMLInputElement).value).toBe("work");
+    expect(screen.getByRole("dialog", { name: "Add a key for OpenAI" })).toBeTruthy();
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("work");
   });
 
   it("closes through Cancel and clears the fields for the next open", async () => {
     mockAPI({ catalog: makeKeyedCatalog(), keys: [] });
     render(<ModelsV2 />);
     await screen.findByText("OpenAI");
-    fireEvent.click(screen.getByText("OpenAI"));
-    await screen.findByText("No keys saved in the local keyring.");
+    fireEvent.click(screen.getByRole("button", { name: /^OpenAI/ }));
+    await screen.findByText("No key is stored for OpenAI.");
 
-    fireEvent.click(screen.getByRole("button", { name: /Add key/ }));
-    let dialog = await screen.findByRole("dialog", { name: "Add OPENAI_API_KEY key" });
-    fireEvent.change(within(dialog).getByLabelText("New key label"), { target: { value: "draft" } });
-    fireEvent.change(within(dialog).getByLabelText("New key value"), { target: { value: "sk-draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Store a key" }));
+    let dialog = await screen.findByRole("dialog", { name: "Add a key for OpenAI" });
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "draft" } });
+    fireEvent.change(within(dialog).getByLabelText("Key"), { target: { value: "sk-draft" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-    fireEvent.click(screen.getByRole("button", { name: /Add key/ }));
-    dialog = await screen.findByRole("dialog", { name: "Add OPENAI_API_KEY key" });
-    expect((within(dialog).getByLabelText("New key label") as HTMLInputElement).value).toBe("");
-    expect((within(dialog).getByLabelText("New key value") as HTMLInputElement).value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Store a key" }));
+    dialog = await screen.findByRole("dialog", { name: "Add a key for OpenAI" });
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("default");
+    expect((within(dialog).getByLabelText("Key") as HTMLInputElement).value).toBe("");
   });
 });
 
 describe("AddKeyDialog — the shared dialog on its own", () => {
   it("renders nothing while closed and opens on its title when open", async () => {
     const { rerender } = render(
-      <AddKeyDialog open={false} onOpenChange={() => {}} env="OPENAI_API_KEY" onSubmit={vi.fn()} />,
+      <AddKeyDialog open={false} onOpenChange={() => {}} provider="OpenAI"
+        env="OPENAI_API_KEY" onSubmit={vi.fn()} />,
     );
     expect(screen.queryByRole("dialog")).toBeNull();
 
     rerender(
-      <AddKeyDialog open onOpenChange={() => {}} env="OPENAI_API_KEY" onSubmit={vi.fn()} />,
+      <AddKeyDialog open onOpenChange={() => {}} provider="OpenAI"
+        env="OPENAI_API_KEY" onSubmit={vi.fn()} />,
     );
-    const dialog = await screen.findByRole("dialog", { name: "Add OPENAI_API_KEY key" });
+    const dialog = await screen.findByRole("dialog", { name: "Add a key for OpenAI" });
     expect(within(dialog).getByText("OPENAI_API_KEY")).toBeTruthy();
   });
 
@@ -592,9 +584,10 @@ describe("AddKeyDialog — the shared dialog on its own", () => {
     const onSubmit = vi.fn();
     const onOpenChange = vi.fn();
     render(
-      <AddKeyDialog open onOpenChange={onOpenChange} env="OPENAI_API_KEY" onSubmit={onSubmit} />,
+      <AddKeyDialog open onOpenChange={onOpenChange} provider="OpenAI"
+        env="OPENAI_API_KEY" onSubmit={onSubmit} />,
     );
-    const dialog = await screen.findByRole("dialog", { name: "Add OPENAI_API_KEY key" });
+    const dialog = await screen.findByRole("dialog", { name: "Add a key for OpenAI" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(onSubmit).not.toHaveBeenCalled();
@@ -604,12 +597,13 @@ describe("AddKeyDialog — the shared dialog on its own", () => {
     const onSubmit = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     const onOpenChange = vi.fn();
     render(
-      <AddKeyDialog open onOpenChange={onOpenChange} env="OPENAI_API_KEY" onSubmit={onSubmit} />,
+      <AddKeyDialog open onOpenChange={onOpenChange} provider="OpenAI"
+        env="OPENAI_API_KEY" onSubmit={onSubmit} />,
     );
-    const dialog = await screen.findByRole("dialog", { name: "Add OPENAI_API_KEY key" });
-    const label = within(dialog).getByLabelText("New key label");
-    const value = within(dialog).getByLabelText("New key value");
-    const save = within(dialog).getByRole("button", { name: "Save new key" }) as HTMLButtonElement;
+    const dialog = await screen.findByRole("dialog", { name: "Add a key for OpenAI" });
+    const label = within(dialog).getByLabelText("Name");
+    const value = within(dialog).getByLabelText("Key");
+    const save = within(dialog).getByRole("button", { name: "Save key" }) as HTMLButtonElement;
 
     // Whitespace-only input never enables the save button.
     fireEvent.change(label, { target: { value: "   " } });
@@ -624,23 +618,24 @@ describe("AddKeyDialog — the shared dialog on its own", () => {
     );
     // false keeps it open: no close was requested.
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
-    expect(screen.getByRole("dialog", { name: "Add OPENAI_API_KEY key" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Add a key for OpenAI" })).toBeTruthy();
 
     // Enter in the key field is the same commit; true closes it.
-    fireEvent.keyDown(value, { key: "Enter" });
+    fireEvent.submit(value.closest("form")!);
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
   it("disables the fields and the Add button while busy", async () => {
     render(
-      <AddKeyDialog open busy onOpenChange={() => {}} env="OPENAI_API_KEY" onSubmit={vi.fn()} />,
+      <AddKeyDialog open busy onOpenChange={() => {}} provider="OpenAI"
+        env="OPENAI_API_KEY" onSubmit={vi.fn()} />,
     );
-    const dialog = await screen.findByRole("dialog", { name: "Add OPENAI_API_KEY key" });
-    expect((within(dialog).getByLabelText("New key label") as HTMLInputElement).disabled).toBe(true);
-    expect((within(dialog).getByLabelText("New key value") as HTMLInputElement).disabled).toBe(true);
+    const dialog = await screen.findByRole("dialog", { name: "Add a key for OpenAI" });
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).disabled).toBe(true);
+    expect((within(dialog).getByLabelText("Key") as HTMLInputElement).disabled).toBe(true);
     expect(
-      (within(dialog).getByRole("button", { name: "Save new key" }) as HTMLButtonElement).disabled,
+      (within(dialog).getByRole("button", { name: "Save key" }) as HTMLButtonElement).disabled,
     ).toBe(true);
   });
 });

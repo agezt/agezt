@@ -1,49 +1,15 @@
-// The channel connect dialog — ONE implementation, both shells (V2-3g-3).
+// The form that connects a channel or changes one of its accounts: how to get what it
+// asks for, its fields, a sign-in where the service has one, and for the WhatsApp gateway
+// the check and the QR code.
 //
-// WHY THIS EXISTS
-//
-// Adding or editing a channel account sat inside a hand-rolled `ChannelModal`
-// on the legacy Channels page: a fixed overlay, a manual Escape listener and a
-// `role="dialog"` panel with no focus trap and no portal, wrapping the inline
-// `ConnectForm` (the guided "what you'll need" list, the account label, the
-// field inputs, the OAuth "Connect with X" flow and the WhatsApp gateway
-// QR/probe pair). The V2 Channels surface needs the same form, and a second
-// copy of it would be a second place where an account is validated, posted and
-// closed.
-//
-// So the form is a Radix Dialog on the V2 skin, written ONCE, and BOTH shells
-// open it: the V2 surface (`components/v2/connect/channels.tsx`) and the
-// legacy page (`features/channels/components/page.tsx`), which the console
-// still serves while the V2 flag is off. The legacy modal is gone.
-//
-// RENDER IT KEYED BY THE TARGET ACCOUNT
-//
-// The dialog owns the label draft, the field draft, the OAuth and gateway
-// probes built from what it was opened WITH. Callers render it only while an
-// account form is open, keyed by the channel and account label, so every new
-// target starts from its own seed.
-//
-// WHAT IS A RULE AND WHAT IS A PANEL
-//
-// Every sentence, validation verdict and payload shape comes from
-// `lib/channels.ts`; this file is presentation and the network calls the two
-// shells share.
+// Callers mount it for one account, keyed by that account, so every target starts from
+// its own values.
 import * as React from "react";
-import {
-  Check,
-  ExternalLink,
-  KeyRound,
-  ListChecks,
-  QrCode,
-  Radio,
-  RefreshCw,
-  Save,
-} from "lucide-react";
-import { cn } from "@/app/utils";
+import { ExternalLink, RefreshCw } from "lucide-react";
 import { postJSON } from "@/app/api";
+import { cn } from "@/app/utils";
 import { useUI } from "@/components/feedback";
 import { Button } from "@/components/ui/v2/button";
-import { Label } from "@/components/ui/v2/controls";
 import {
   Dialog,
   DialogBody,
@@ -53,6 +19,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/v2/dialog";
+import { Field } from "@/components/ui/v2/field";
+import { Input } from "@/components/ui/v2/input";
+import { SecretInput } from "./secret-input";
 import {
   CHANNEL_GATEWAY_PROBE_FAILED,
   CHANNEL_NO_FIELDS,
@@ -67,6 +36,7 @@ import {
   CHANNEL_SAVE_HINT,
   CHANNEL_STEPS_TITLE,
   CHANNEL_ACCOUNT_NAME_PLACEHOLDER,
+  channelAbility,
   channelAccountNameError,
   channelAccountTitle,
   channelDraftSeed,
@@ -92,9 +62,6 @@ import {
   type ChannelRow,
 } from "@/lib/channels";
 
-const INPUT_CLASS =
-  "h-control w-full rounded-control border border-line-control bg-surface-inset px-inline text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-50";
-
 // How long the OAuth flow waits between status polls, and how many polls it
 // takes before it gives up (~2.5 min).
 const OAUTH_POLL_ATTEMPTS = 75;
@@ -113,11 +80,6 @@ export interface ChannelConnectDialogProps {
   onSaved: () => void;
 }
 
-/**
- * The shared connect dialog: the guided setup steps, the account label (when
- * adding), the OAuth "Connect with X" panel, the account fields, the gateway
- * QR/probe pair and Save.
- */
 export function ChannelConnectDialog({
   open,
   onOpenChange,
@@ -259,180 +221,172 @@ export function ChannelConnectDialog({
   }
 
   const verdict = channelGatewayVerdict(gw);
+  const fields = account.fields ?? [];
+  const needed = fields.filter((f) => f.required);
+  const optional = fields.filter((f) => !f.required);
+  const steps = row.setup_steps ?? [];
+
+  const drawField = (f: (typeof fields)[number]) => {
+    const props = {
+      disabled: f.env_pinned,
+      value: draft[f.env] ?? (f.secret ? "" : f.value || ""),
+      placeholder: f.secret && f.set ? "Saved. Type to replace it." : "",
+      onChange: (e: React.ChangeEvent<HTMLInputElement>) => setDraft((d) => ({ ...d, [f.env]: e.target.value })),
+    };
+    return (
+      <Field
+        key={f.env}
+        id={`channel-field-${f.env}`}
+        label={f.label}
+        required={f.required}
+        description={
+          f.env_pinned || f.help ? (
+            <>
+              {f.help}
+              {f.env_pinned && <span className="block">Set in the environment of AGEZT, so it cannot be changed here.</span>}
+            </>
+          ) : undefined
+        }
+      >
+        {f.secret ? <SecretInput {...props} what={f.label} /> : <Input {...props} />}
+      </Field>
+    );
+  };
 
   return (
     <Dialog open={open} onOpenChange={(next) => onOpenChange(next)}>
       <DialogContent size="md">
         <DialogHeader>
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-control border border-line-default bg-surface-sunken">
-            <Radio className="size-4 text-ink-muted" />
-          </span>
           <div className="min-w-0 flex-1">
             <DialogTitle>{channelAccountTitle(row.display, isNew, account.label)}</DialogTitle>
-            <DialogDescription>{CHANNEL_SAVE_HINT}</DialogDescription>
+            <DialogDescription>{channelAbility(row)}. {CHANNEL_SAVE_HINT}</DialogDescription>
           </div>
         </DialogHeader>
         <DialogBody>
           <div className="flex flex-col gap-block">
-            {!!row.setup_steps?.length && (
-              <div className="rounded-control border border-line-subtle bg-surface-sunken">
-                <div className="flex items-center gap-field-gap px-inline py-row-gap">
-                  <button
-                    type="button"
-                    onClick={() => setShowSteps((v) => !v)}
-                    aria-expanded={showSteps}
-                    className="inline-flex items-center gap-row-gap text-xs text-ink-muted outline-none transition-colors hover:text-ink-primary focus-visible:ring-2 focus-visible:ring-focus-ring"
-                  >
-                    <ListChecks className="size-3.5" /> {CHANNEL_STEPS_TITLE}
-                  </button>
+            {(steps.length > 0 || row.docs_url || row.description) && (
+              <div className="flex flex-col gap-field-gap text-sm text-ink-secondary">
+                {row.description && steps.length === 0 && <p>{row.description}</p>}
+                <div className="flex flex-wrap items-center gap-x-block gap-y-field-gap">
+                  {steps.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowSteps((v) => !v)}
+                      aria-expanded={showSteps}
+                      className="rounded-control text-sm font-medium text-ink-primary underline decoration-line-control underline-offset-4 outline-none hover:decoration-ink-primary focus-visible:ring-2 focus-visible:ring-focus-ring"
+                    >
+                      {CHANNEL_STEPS_TITLE}
+                    </button>
+                  )}
                   {row.docs_url && (
                     <a
                       href={row.docs_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="ml-auto inline-flex items-center gap-0.5 text-xs text-accent hover:underline"
+                      className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline"
                     >
-                      docs <ExternalLink className="size-3" />
+                      Help from {row.display} <ExternalLink className="size-3.5" aria-hidden />
                     </a>
                   )}
                 </div>
                 {showSteps && (
-                  <ol className="list-decimal space-y-1 px-7 pb-row-gap text-xs text-ink-muted">
-                    {(row.setup_steps ?? []).map((s, i) => (
+                  <ol className="list-decimal space-y-1 pl-5 marker:text-ink-muted">
+                    {steps.map((s, i) => (
                       <li key={i}>{s}</li>
                     ))}
                   </ol>
                 )}
-              </div>
-            )}
-
-            {isNew && (
-              <div className="grid gap-field-gap">
-                <Label htmlFor="channel-account-name">Account name (optional)</Label>
-                <input
-                  id="channel-account-name"
-                  value={label}
-                  onChange={(e) => setLabel(e.target.value)}
-                  placeholder={CHANNEL_ACCOUNT_NAME_PLACEHOLDER}
-                  aria-label="Account name"
-                  autoComplete="off"
-                  className={INPUT_CLASS}
-                />
+                {showSteps && row.description && <p className="text-xs text-ink-muted">{row.description}</p>}
               </div>
             )}
 
             {isOAuth && (
-              <div className="flex flex-col gap-field-gap rounded-control border border-accent/40 bg-accent/5 p-block">
-                <div className="flex items-center gap-field-gap text-xs font-medium text-ink-primary">
-                  <KeyRound className="size-3.5" /> Connect with {row.display}
-                </div>
-                {instanceField && (
-                  <input
-                    value={oauth.instance}
-                    onChange={(e) => setOAuth((o) => ({ ...o, instance: e.target.value }))}
-                    placeholder="Instance URL — e.g. https://mastodon.social"
-                    aria-label="Server instance URL"
-                    autoComplete="off"
-                    className={cn(INPUT_CLASS, "font-mono text-xs")}
-                  />
-                )}
-                <input
-                  value={oauth.clientId}
-                  onChange={(e) => setOAuth((o) => ({ ...o, clientId: e.target.value }))}
-                  placeholder="OAuth client id"
-                  aria-label="OAuth client id"
-                  autoComplete="off"
-                  className={cn(INPUT_CLASS, "font-mono text-xs")}
-                />
-                <input
-                  type="password"
-                  value={oauth.clientSecret}
-                  onChange={(e) => setOAuth((o) => ({ ...o, clientSecret: e.target.value }))}
-                  placeholder="OAuth client secret"
-                  aria-label="OAuth client secret"
-                  autoComplete="off"
-                  className={cn(INPUT_CLASS, "font-mono text-xs")}
-                />
-                <p className="text-xs text-ink-muted">
-                  Redirect URL (add this to your OAuth app):{" "}
-                  <code className="font-mono text-ink-primary">{redirectURI}</code>
+              <div className="flex flex-col gap-inline rounded-xl bg-surface-sunken p-block">
+                <h3 className="text-base font-semibold text-ink-primary">Sign in with {row.display}</h3>
+                <p className="break-words text-sm text-ink-muted">
+                  Make an app at {row.display} and allow this address in it:{" "}
+                  <code className="break-all font-mono text-xs text-ink-primary">{redirectURI}</code>
                 </p>
+                {instanceField && (
+                  <Field id="channel-oauth-instance" label="Address of your server">
+                    <Input
+                      value={oauth.instance}
+                      onChange={(e) => setOAuth((o) => ({ ...o, instance: e.target.value }))}
+                      placeholder="https://mastodon.social"
+                      autoComplete="off"
+                    />
+                  </Field>
+                )}
+                <Field id="channel-oauth-id" label="Client ID">
+                  <Input
+                    value={oauth.clientId}
+                    onChange={(e) => setOAuth((o) => ({ ...o, clientId: e.target.value }))}
+                    autoComplete="off"
+                  />
+                </Field>
+                <Field id="channel-oauth-secret" label="Client secret">
+                  <SecretInput
+                    what="client secret"
+                    value={oauth.clientSecret}
+                    onChange={(e) => setOAuth((o) => ({ ...o, clientSecret: e.target.value }))}
+                  />
+                </Field>
                 <div className="flex flex-wrap items-center gap-row-gap">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    disabled={!!oauth.busy}
-                    onClick={() => void startOAuth()}
-                  >
-                    {oauth.busy ? (
-                      <RefreshCw className="size-3.5 animate-spin" />
-                    ) : (
-                      <KeyRound className="size-3.5" />
-                    )}{" "}
-                    Connect with {row.display}
+                  <Button disabled={!!oauth.busy} onClick={() => void startOAuth()}>
+                    {oauth.busy && <Busy />} Sign in with {row.display}
                   </Button>
-                  {oauth.status && <span className="text-xs text-ink-muted">{oauth.status}</span>}
+                  {oauth.status && (
+                    <span className="text-sm text-ink-muted" aria-live="polite">
+                      {oauth.status}
+                    </span>
+                  )}
                   {oauth.error && (
-                    <span className="text-xs text-status-bad" role="alert">
+                    <span className="text-sm text-status-bad" role="alert">
                       {oauth.error}
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-ink-muted">…or paste a token manually below.</p>
               </div>
             )}
+            {isOAuth && fields.length > 0 && <p className="text-sm text-ink-muted">Or fill in a token you already have.</p>}
 
-            {(account.fields ?? []).length === 0 && (
-              <p className="text-xs text-ink-muted">{CHANNEL_NO_FIELDS}</p>
+            {fields.length === 0 && <p className="text-sm text-ink-muted">{CHANNEL_NO_FIELDS}</p>}
+            {needed.map(drawField)}
+            {needed.length > 0 && optional.length > 0 && (
+              <h3 className="mt-field-gap text-base font-semibold text-ink-primary">Optional</h3>
             )}
-            {(account.fields ?? []).map((f) => (
-              <div key={f.env} className="grid gap-field-gap">
-                <div className="flex items-center gap-field-gap">
-                  <Label htmlFor={`channel-field-${f.env}`}>{f.label}</Label>
-                  {f.required && (
-                    <>
-                      <span aria-hidden="true" className="text-status-bad">
-                        *
-                      </span>
-                      <span className="sr-only">required</span>
-                    </>
-                  )}
-                  {f.env_pinned && (
-                    <span className="text-xs text-ink-muted">(set in environment)</span>
-                  )}
-                </div>
-                <input
-                  id={`channel-field-${f.env}`}
-                  type={f.secret ? "password" : "text"}
-                  disabled={f.env_pinned}
-                  value={draft[f.env] ?? (f.secret ? "" : f.value || "")}
-                  placeholder={f.secret ? (f.set ? "•••••••• (stored)" : "") : ""}
-                  onChange={(e) => setDraft((d) => ({ ...d, [f.env]: e.target.value }))}
-                  className={cn(INPUT_CLASS, "font-mono text-xs")}
+            {optional.map(drawField)}
+
+            {isNew && (
+              <Field
+                id="channel-account-name"
+                label="Account name"
+                description="Only when you connect more than one. Leave it empty for the main account."
+              >
+                <Input
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  placeholder={CHANNEL_ACCOUNT_NAME_PLACEHOLDER}
+                  autoComplete="off"
                 />
-                {f.help && <span className="text-xs text-ink-muted">{f.help}</span>}
-              </div>
-            ))}
+              </Field>
+            )}
 
             {isQR && (
-              <div className="flex flex-wrap items-center gap-row-gap border-t border-line-subtle pt-row-gap">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={!!gw.checking || !draft["AGEZT_WHATSAPPGW_URL"]}
-                  onClick={() => void checkGateway()}
-                >
-                  {gw.checking ? (
-                    <RefreshCw className="size-3.5 animate-spin" />
-                  ) : (
-                    <Check className="size-3.5" />
-                  )}{" "}
-                  Check connection
+              <div className="flex flex-wrap items-center gap-row-gap">
+                <Button disabled={!!gw.checking || !draft["AGEZT_WHATSAPPGW_URL"]} onClick={() => void checkGateway()}>
+                  {gw.checking && <Busy />} Check connection
                 </Button>
+                {channelQrVisible(draft, gw) && (
+                  <Button disabled={!!qr.loading} onClick={() => void showQR()}>
+                    {qr.loading && <Busy />} Show QR
+                  </Button>
+                )}
                 {verdict && (
                   <span
+                    role="status"
                     className={cn(
-                      "text-xs",
+                      "text-sm",
                       verdict.kind === "error"
                         ? "text-status-bad"
                         : verdict.kind === "ok"
@@ -443,66 +397,30 @@ export function ChannelConnectDialog({
                     {verdict.text}
                   </span>
                 )}
-                {channelQrVisible(draft, gw) && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={!!qr.loading}
-                    onClick={() => void showQR()}
-                  >
-                    {qr.loading ? (
-                      <RefreshCw className="size-3.5 animate-spin" />
-                    ) : (
-                      <QrCode className="size-3.5" />
-                    )}{" "}
-                    Show QR
-                  </Button>
+                {qr.img && (
+                  <figure className="w-full">
+                    <img src={qr.img} alt={CHANNEL_QR_ALT} className="size-48 rounded-xl border border-line-default bg-white p-2" />
+                    <figcaption className="mt-field-gap text-sm text-ink-muted">{CHANNEL_QR_CAPTION}</figcaption>
+                  </figure>
                 )}
-                {(qr.img || qr.error) && (
-                  <div className="w-full pt-1">
-                    {qr.img ? (
-                      <div className="flex flex-col items-start gap-1">
-                        <img
-                          src={qr.img}
-                          alt={CHANNEL_QR_ALT}
-                          className="size-44 rounded-control border border-line-default bg-white p-1.5"
-                        />
-                        <span className="text-xs text-ink-muted">{CHANNEL_QR_CAPTION}</span>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-status-warn">{qr.error}</span>
-                    )}
-                  </div>
-                )}
+                {qr.error && <p className="w-full text-sm text-status-warn">{qr.error}</p>}
               </div>
             )}
           </div>
         </DialogBody>
         <DialogFooter>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onOpenChange(false)}
-            disabled={saving}
-          >
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>
             Cancel
           </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={saving}
-            onClick={() => void save()}
-            title="Save account"
-          >
-            {saving ? (
-              <RefreshCw className="size-3.5 animate-spin" />
-            ) : (
-              <Save className="size-3.5" />
-            )}{" "}
-            Save
+          <Button variant="primary" disabled={saving} onClick={() => void save()}>
+            {saving && <Busy />} Save
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
+}
+
+function Busy() {
+  return <RefreshCw className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />;
 }

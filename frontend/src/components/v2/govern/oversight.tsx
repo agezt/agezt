@@ -1,75 +1,31 @@
-// V2 Overseer — the supervisory dashboard, as tables an operator can scan.
-//
-// WHY THIS EXISTS
-//
-// The legacy page stacked three tiles over four panels, and the two panels that
-// carry the page's only mutations — the agent fleet and its pause/retire/revive
-// controls — sat inside `<Advanced>` disclosures. An operator who wanted to know
-// who is on the roster had to expand a fold to find out, and the fleet's own
-// counters excluded retired agents, so "3 / 3" said nothing about the five in
-// the graveyard.
-//
-// Three things were missing rather than merely ugly:
-//
-//   - a retired agent said nothing about WHY it was retired, and the roster
-//     counters did not count it at all. This surface counts them, and prints
-//     the daemon's own `retired_reason`;
-//   - the retire control was disabled for one agent with no explanation. The
-//     cell where the button would be now says what is true: this console's
-//     quick action never retires the identity the others report to;
-//   - a read that failed rendered as an EMPTY list. "0 active runs" and "the
-//     daemon did not answer" are not the same sentence, so each section
-//     reports its own failure and offers the retry.
-//
-// WHAT CHANGED, AND WHAT DID NOT
-//
-//   - the daemon's contract is untouched: `/api/runs`, `/api/agents`,
-//     `/api/board/help`, `/api/agents/enable`, `/api/agents/retire`,
-//     `/api/agents/revive`;
-//   - the rules are shared with the legacy page through `lib/oversight.ts`
-//     (R2: the V2 layer may not import a feature);
-//   - the retirement is still confirmed with the same words — and the answer
-//     now reports what the daemon says it paused, instead of saying nothing;
-//   - the roster is still read in one bounded page, and a roster bigger than
-//     that page is now SAID rather than silently truncated.
+// The live view of everybody: who asks for help, who works, what just happened, and a switch
+// for each agent. A part that could not be read says so; the others still answer.
 import * as React from "react";
 import {
-  Activity as ActivityIcon,
   Archive,
-  ArchiveRestore,
   ArrowRight,
   CheckCircle2,
   CircleDot,
-  Eye,
   GitBranch,
   LifeBuoy,
   Megaphone,
-  Radio,
   RefreshCw,
   Scale,
   Stethoscope,
-  Users,
   XCircle,
 } from "lucide-react";
 import { getJSON, postAction } from "@/app/api";
 import { useEvents } from "@/app/events";
-import { fmtAgo, fmtTime } from "@/app/utils";
-import { useUI } from "@/components/feedback";
+import { fmtDateTime } from "@/app/utils";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { Badge, Button } from "@/components/ui/v2/button";
+import { Face } from "@/components/Face";
+import { useUI } from "@/components/feedback";
+import { Badge, Button, ButtonLink } from "@/components/ui/v2/button";
 import { Switch } from "@/components/ui/v2/controls";
 import { FilterChips, type FilterChip } from "@/components/ui/v2/filter-chips";
-import { EmptyState, ErrorState, LoadingState, Page } from "@/components/ui/v2/page";
-import { StatGrid, StatTile } from "@/components/ui/v2/tiles";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableHeaderRow,
-  TableRow,
-} from "@/components/ui/v2/table";
+import { ErrorState, LoadingState, Page, Section } from "@/components/ui/v2/page";
+import { ActionsMenu, ReloadButton } from "@/components/v2/fleet/parts";
+import { count, plain, whenPast } from "@/components/v2/fleet/words";
 import { buildLiveRunContexts } from "@/lib/liveruncontext";
 import { openRun } from "@/lib/runnav";
 import {
@@ -91,10 +47,6 @@ import {
   type OversightTone,
 } from "@/lib/oversight";
 
-/** The section heading every block on this page wears. */
-const SECTION_TITLE = "text-lg font-semibold text-ink-primary";
-
-/** Which glyph draws each event family — this surface's own business. */
 const ICONS: Record<OversightIcon, React.ComponentType<{ className?: string }>> = {
   "run-started": CircleDot,
   "run-completed": CheckCircle2,
@@ -109,7 +61,6 @@ const ICONS: Record<OversightIcon, React.ComponentType<{ className?: string }>> 
   event: CircleDot,
 };
 
-/** How each severity paints an icon. */
 const TONE_CLASS: Record<OversightTone, string> = {
   neutral: "text-ink-muted",
   accent: "text-accent",
@@ -119,10 +70,8 @@ const TONE_CLASS: Record<OversightTone, string> = {
   info: "text-status-info",
 };
 
-/** The fleet buckets an operator filters by. */
 type FleetFilter = "all" | "enabled" | "paused" | "retired";
 
-/** What the three reads answered, and what each of them failed with. */
 type OversightState = {
   runs: OversightRun[];
   runsError: string | null;
@@ -143,7 +92,6 @@ const EMPTY_STATE: OversightState = {
   helpError: null,
 };
 
-/** The reason a rejected read is reported with. */
 function message(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
@@ -159,9 +107,7 @@ export function OverseerV2() {
 
   const reload = React.useCallback(async () => {
     setLoading(true);
-    // allSettled, not all: one route being down must not blank the two that
-    // answered. The legacy page caught each rejection and rendered an empty
-    // list, which is how a dead `/api/board/help` read as "nobody needs help".
+    // One read that fails must not blank the two that answered.
     const [runsRes, agentsRes, helpRes] = await Promise.allSettled([
       getJSON("/api/runs", { limit: "200" }),
       getJSON("/api/agents", { limit: "200" }),
@@ -193,9 +139,11 @@ export function OverseerV2() {
     [state.agents, filter],
   );
 
+  const nameOf = (slug: string) => state.agents.find((a) => a.slug === slug)?.name || slug;
+
   const chips: FilterChip<FleetFilter>[] = [
     { id: "all", label: "All", count: state.agents.length },
-    { id: "enabled", label: "Enabled", count: roster.enabled },
+    { id: "enabled", label: "On duty", count: roster.enabled },
     { id: "paused", label: "Paused", count: roster.paused },
     { id: "retired", label: "Retired", count: roster.retired },
   ];
@@ -206,26 +154,26 @@ export function OverseerV2() {
       await postAction("/api/agents/enable", { ref: slug, enabled: String(enabled) });
       await reload();
     } catch (e) {
-      ui.toast(`Failed to ${enabled ? "resume" : "pause"} ${slug}: ${(e as Error).message}`, "error");
+      ui.toast(`Could not ${enabled ? "resume" : "pause"} ${nameOf(slug)}: ${(e as Error).message}`, "error");
     } finally {
       setBusy(null);
     }
   }
 
   async function toggleRetired(slug: string, retired: boolean) {
-    if (retired && !(await ui.confirm(oversightRetireConfirm(slug)))) return;
+    if (retired && !(await ui.confirm(oversightRetireConfirm(nameOf(slug))))) return;
     setBusy(slug);
     try {
       if (retired) {
         const res = await postAction("/api/agents/retire", { ref: slug });
-        ui.toast(oversightRetireReport(slug, res), "success");
+        ui.toast(oversightRetireReport(nameOf(slug), res), "success");
       } else {
         const res = await postAction("/api/agents/revive", { ref: slug });
-        ui.toast(oversightReviveReport(slug, res), "success");
+        ui.toast(oversightReviveReport(nameOf(slug), res), "success");
       }
       await reload();
     } catch (e) {
-      ui.toast(`Failed to ${retired ? "retire" : "revive"} ${slug}: ${(e as Error).message}`, "error");
+      ui.toast(`Could not ${retired ? "retire" : "bring back"} ${nameOf(slug)}: ${(e as Error).message}`, "error");
     } finally {
       setBusy(null);
     }
@@ -236,398 +184,233 @@ export function OverseerV2() {
 
   return (
     <Page
-      icon={Eye}
       title="Overseer"
-      description="What is running, who is on the roster, and who is asking for help."
-      width="full"
+      description="Who works, who asks for help, and what just happened."
       actions={
         <>
-          <Badge
-            tone={connected ? "good" : "neutral"}
-            title={connected ? "Live event stream connected" : "Stream disconnected — polling"}
-          >
-            <CircleDot className={connected ? "size-3 animate-pulse" : "size-3"} />
-            {connected ? "live" : "offline"}
-          </Badge>
-          <Button variant="ghost" onClick={retry} disabled={loading} aria-label="Reload" title="Reload">
-            <RefreshCw className={loading ? "animate-spin" : undefined} />
-          </Button>
+          {!connected && <Badge title="The live connection is down, so this page reads again every 15 seconds">Offline</Badge>}
+          <ReloadButton onClick={retry} loading={loading} />
         </>
       }
     >
       {firstLoad ? (
-        <LoadingState label="the fleet" />
+        <LoadingState label="your agents" />
       ) : (
         <>
-          <StatGrid>
-            <StatTile
-              icon={ActivityIcon}
-              label="active runs"
-              tone={active.length > 0 ? "accent" : "muted"}
-              value={active.length}
-              hint="Runs the daemon reports as running right now"
-            />
-            <StatTile
-              icon={Users}
-              label="agents enabled / total"
-              tone="muted"
-              value={`${roster.enabled} / ${roster.total}`}
-              hint="The LIVE roster — agents in the graveyard are counted beside it, not inside it"
-            />
-            <StatTile
-              icon={Archive}
-              label="retired"
-              tone={roster.retired > 0 ? "warn" : "muted"}
-              value={roster.retired}
-              hint="Agents in the graveyard; their identity and history are preserved"
-            />
-            <StatTile
-              icon={LifeBuoy}
-              label="open help requests"
-              tone={state.help.length > 0 ? "warn" : "muted"}
-              value={state.help.length}
-              hint="Board calls for help that nobody has answered"
-            />
-          </StatGrid>
-
-          {/* ── Who is asking for a human ───────────────────────────────── */}
-          <section className="grid gap-field-gap">
-            <div className="flex flex-wrap items-center justify-between gap-field-gap">
-              <h2 className={SECTION_TITLE}>Needs attention</h2>
-              <Badge tone={state.help.length > 0 ? "warn" : "neutral"}>{state.help.length} open</Badge>
-            </div>
-
+          <Section
+            title="Asking for help"
+            aside={
+              state.help.length > 0 && (
+                <ButtonLink size="sm" href="#board">
+                  Open the board
+                </ButtonLink>
+              )
+            }
+          >
             {state.helpError ? (
-              <ErrorState
-                title="The open help requests could not be read"
-                message={`${state.helpError} — an empty list here would mean nobody needs you.`}
-                onRetry={retry}
-              />
+              <ErrorState title="The calls for help could not be read" message={state.helpError} onRetry={retry} />
             ) : state.help.length === 0 ? (
-              <EmptyState
-                icon={LifeBuoy}
-                title="Nobody is asking for help"
-                description="An agent that needs a human posts a call for help on the board; the unanswered ones appear here."
-              />
+              <p className="text-sm text-ink-muted">Nobody needs help.</p>
             ) : (
-              <Table caption="The calls for help no agent has answered">
-                <TableHead>
-                  <TableHeaderRow>
-                    <TableHeaderCell className="w-40">From</TableHeaderCell>
-                    <TableHeaderCell className="w-40">To</TableHeaderCell>
-                    <TableHeaderCell className="w-40">Topic</TableHeaderCell>
-                    <TableHeaderCell>What they need</TableHeaderCell>
-                    <TableHeaderCell className="w-32">Waiting</TableHeaderCell>
-                  </TableHeaderRow>
-                </TableHead>
-                <TableBody>
-                  {state.help.map((m, i) => (
-                    <TableRow key={m.id || `help-${i}`}>
-                      <TableCell className="truncate font-medium">{m.from || "agent"}</TableCell>
-                      <TableCell className="truncate text-xs text-ink-secondary">
-                        {m.to && m.to !== "*" ? m.to : "everyone"}
-                      </TableCell>
-                      <TableCell className="truncate text-xs text-ink-muted">
-                        {m.topic ? `#${m.topic}` : "—"}
-                      </TableCell>
-                      <TableCell className="truncate text-xs text-ink-secondary">
-                        <span title={m.text || ""}>{m.text || "—"}</span>
-                      </TableCell>
-                      <TableCell mono>{m.ts_unix_ms ? fmtAgo(m.ts_unix_ms) : "—"}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <ul aria-label="Asking for help" className="divide-y divide-line-subtle">
+                {state.help.map((m, i) => (
+                  <li key={m.id || `help-${i}`} className="flex items-start gap-inline py-inline">
+                    <Face slug={m.from || "nobody"} mood="asking" size={40} />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-ink-primary">{m.from ? nameOf(m.from) : "An agent"}</p>
+                      <p className="whitespace-pre-wrap break-words text-ink-secondary">{m.text || "It did not say what it needs."}</p>
+                      <p className="text-sm text-ink-muted">
+                        {[
+                          `Asked ${m.to && m.to !== "*" ? nameOf(m.to) : "everyone"}`,
+                          m.topic && `about ${m.topic}`,
+                          m.ts_unix_ms && whenPast(m.ts_unix_ms),
+                        ]
+                          .filter(Boolean)
+                          .join(", ")}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             )}
-          </section>
+          </Section>
 
-          {/* ── What is running ─────────────────────────────────────────── */}
-          <section className="grid gap-field-gap">
-            <div className="flex flex-wrap items-center justify-between gap-field-gap">
-              <h2 className={SECTION_TITLE}>Active runs</h2>
-              <Badge tone={active.length > 0 ? "accent" : "neutral"}>{active.length} running</Badge>
-            </div>
-
+          <Section title="Working now">
             {state.runsError ? (
-              <ErrorState
-                title="The runs could not be read"
-                message={`${state.runsError} — an empty list here would mean nothing is running.`}
-                onRetry={retry}
-              />
+              <ErrorState title="The runs could not be read" message={state.runsError} onRetry={retry} />
             ) : active.length === 0 ? (
-              <EmptyState
-                icon={ActivityIcon}
-                title="Nothing is running right now"
-                description="A run appears here the moment the daemon reports it as in flight."
-              />
+              <p className="text-sm text-ink-muted">Nobody works right now.</p>
             ) : (
-              <Table caption="The runs the daemon reports as in flight">
-                <TableHead>
-                  <TableHeaderRow>
-                    <TableHeaderCell>Run</TableHeaderCell>
-                    <TableHeaderCell className="w-48">Agent</TableHeaderCell>
-                    <TableHeaderCell className="w-32">Doing</TableHeaderCell>
-                    <TableHeaderCell className="w-40">Tool</TableHeaderCell>
-                    <TableHeaderCell className="w-36">Model</TableHeaderCell>
-                    <TableHeaderCell className="w-36">When</TableHeaderCell>
-                  </TableHeaderRow>
-                </TableHead>
-                <TableBody>
-                  {active.map((r, i) => {
-                    const corr = r.correlation_id || "";
-                    const view = oversightRunView(r, corr ? liveRunContext[corr] : undefined);
-                    return (
-                      <TableRow key={corr || `run-${i}`}>
-                        <TableCell className="truncate">
-                          <div className="flex items-center gap-field-gap">
-                            <CircleDot className="size-3.5 shrink-0 animate-pulse text-accent" />
-                            {corr ? (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => openRun(corr)}
-                                title={r.intent || corr}
-                                aria-label={`Open the run ${r.intent || corr}`}
-                              >
-                                {r.intent || corr}
-                              </Button>
-                            ) : (
-                              <span className="truncate">{r.intent || "—"}</span>
-                            )}
-                            {r.parent_correlation && <Badge tone="neutral">sub-agent</Badge>}
-                          </div>
-                        </TableCell>
-                        <TableCell className="truncate">
-                          {view.agent ? (
-                            <div className="flex items-center gap-field-gap">
-                              <AgentAvatar slug={view.agent} size={18} status="running" />
-                              <span className="truncate text-xs">{view.agent}</span>
-                            </div>
-                          ) : (
-                            <span className="text-xs text-ink-muted">—</span>
+              <ul aria-label="Working now" className="divide-y divide-line-subtle">
+                {active.map((r, i) => {
+                  const corr = r.correlation_id || "";
+                  const view = oversightRunView(r, corr ? liveRunContext[corr] : undefined);
+                  const task = r.intent || corr || "A run without a name";
+                  return (
+                    <li key={corr || `run-${i}`} className="flex items-start gap-inline py-inline">
+                      <Face slug={view.agent || "agezt"} mood="working" size={40} />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium text-ink-primary">{view.agent ? nameOf(view.agent) : "agezt"}</p>
+                        <p className="line-clamp-2 break-words text-ink-secondary" title={task}>
+                          {task}
+                        </p>
+                        <p className="text-sm text-ink-muted">
+                          {plain(
+                            [
+                              view.tool ? `using ${view.tool}` : view.phase.replace(/_/g, " "),
+                              r.started_unix_ms && `started ${whenPast(r.started_unix_ms)}`,
+                              view.lastEventMs > 0 && `last sign of life ${whenPast(view.lastEventMs)}`,
+                              view.model && `model ${view.model}`,
+                              r.parent_correlation && "helps with another run",
+                              view.wake && `woken by ${view.wake}`,
+                            ]
+                              .filter(Boolean)
+                              .join(", "),
                           )}
-                          {view.wake && (
-                            <span className="block truncate text-xs text-ink-muted">{view.wake}</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="truncate text-xs text-ink-secondary">
-                          {view.phase || "—"}
-                        </TableCell>
-                        <TableCell mono>{view.tool || "—"}</TableCell>
-                        <TableCell mono>{view.model || "—"}</TableCell>
-                        <TableCell mono>
-                          <span>{r.started_unix_ms ? `started ${fmtTime(r.started_unix_ms)}` : "—"}</span>
-                          {view.lastEventMs > 0 && (
-                            <span className="block text-ink-muted">{`event ${fmtTime(view.lastEventMs)}`}</span>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+                        </p>
+                      </div>
+                      {corr && (
+                        <Button size="sm" onClick={() => openRun(corr)} aria-label={`See the run ${task}`}>
+                          See the run
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-          </section>
+          </Section>
 
-          {/* ── Who is on the roster ────────────────────────────────────── */}
-          <section className="grid gap-field-gap">
-            <div className="flex flex-wrap items-center justify-between gap-field-gap">
-              <h2 className={SECTION_TITLE}>Agent fleet</h2>
-              <Badge tone="neutral">{state.agents.length} loaded</Badge>
-            </div>
+          <Section title="Just now">
+            {recent.length === 0 ? (
+              <p className="text-sm text-ink-muted">Nothing happened since you opened agezt.</p>
+            ) : (
+              <ul aria-label="Just now" className="divide-y divide-line-subtle">
+                {recent.map((e, i) => {
+                  const line = oversightEventLine(e);
+                  const Icon = ICONS[line.icon];
+                  return (
+                    <li key={e.id || `${e.seq}-${i}`} className="flex items-start gap-inline py-field-gap text-sm">
+                      <Icon className={`mt-0.5 size-4 shrink-0 ${TONE_CLASS[line.tone]}`} aria-hidden />
+                      <span className="min-w-0 flex-1">
+                        <span className="block break-words text-ink-primary">{plain(line.label)}</span>
+                        {e.actor && <span className="block text-ink-muted">{nameOf(e.actor)}</span>}
+                      </span>
+                      {e.ts_unix_ms ? (
+                        <time className="shrink-0 text-xs text-ink-muted" title={fmtDateTime(e.ts_unix_ms)}>
+                          {whenPast(e.ts_unix_ms)}
+                        </time>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Section>
 
+          <Section title="Everybody">
             {state.agentsError ? (
-              <ErrorState
-                title="The roster could not be read"
-                message={`${state.agentsError} — an empty fleet here would mean there are no agents.`}
-                onRetry={retry}
-              />
+              <ErrorState title="The agents could not be read" message={state.agentsError} onRetry={retry} />
             ) : state.agents.length === 0 ? (
-              <EmptyState
-                icon={Users}
-                title="No agents configured"
-                description="An agent appears here once the roster knows it."
-              />
+              <p className="text-sm text-ink-muted">
+                There are no agents yet. Make one on the <a className="font-medium text-accent hover:underline" href="#roster">Roster</a> page.
+              </p>
             ) : (
               <>
-                <FilterChips
-                  items={chips}
-                  value={filter}
-                  onChange={setFilter}
-                  ariaLabel="Filter the fleet by state"
-                />
+                {(roster.paused > 0 || roster.retired > 0) && (
+                  <FilterChips items={chips} value={filter} onChange={setFilter} ariaLabel="Show agents" />
+                )}
                 {truncated && (
-                  <p className="text-xs text-ink-muted">
-                    {`Showing the first ${state.agents.length} of ${state.agentsTotal} agents — the roster page lists the rest.`}
+                  <p className="text-sm text-ink-muted">
+                    These are the first {state.agents.length} of {count(state.agentsTotal, "agent")}. The Roster page has them all.
                   </p>
                 )}
                 {fleet.length === 0 ? (
-                  <EmptyState
-                    icon={Users}
-                    title="No agent is in that state"
-                    description="Pick another bucket to see the rest of the fleet."
-                  />
+                  <p className="text-sm text-ink-muted">No agent is like that.</p>
                 ) : (
-                  <Table caption="The agents on the roster, with the quick actions this console offers">
-                    <TableHead>
-                      <TableHeaderRow>
-                        <TableHeaderCell>Agent</TableHeaderCell>
-                        <TableHeaderCell className="w-40">Model</TableHeaderCell>
-                        <TableHeaderCell className="w-36">Task type</TableHeaderCell>
-                        <TableHeaderCell className="w-28">State</TableHeaderCell>
-                        <TableHeaderCell className="w-44" align="right">
-                          Actions
-                        </TableHeaderCell>
-                      </TableHeaderRow>
-                    </TableHead>
-                    <TableBody>
-                      {fleet.map((a) => {
-                        const slug = a.slug || "";
-                        const agentState = oversightAgentState(a);
-                        const rowBusy = busy === slug;
-                        return (
-                          <TableRow key={slug}>
-                            <TableCell className="truncate">
-                              <div className="flex items-center gap-field-gap">
-                                <AgentAvatar
-                                  slug={slug}
-                                  size={20}
-                                  status={
-                                    agentState === "retired"
-                                      ? "retired"
-                                      : agentState === "enabled"
-                                        ? "running"
-                                        : "paused"
-                                  }
-                                />
-                                <span className="truncate font-medium">{slug}</span>
-                              </div>
-                              {a.name && a.name !== slug && (
-                                <span className="block truncate text-xs text-ink-muted">{a.name}</span>
-                              )}
-                            </TableCell>
-                            <TableCell mono>{a.model || "—"}</TableCell>
-                            <TableCell className="truncate text-xs text-ink-secondary">
-                              {a.task_type || "—"}
-                            </TableCell>
-                            <TableCell>
-                              <Badge
-                                tone={
-                                  agentState === "retired"
-                                    ? "neutral"
-                                    : agentState === "enabled"
-                                      ? "good"
-                                      : "warn"
-                                }
-                                title={agentState === "retired" ? a.retired_reason || undefined : undefined}
-                              >
-                                {agentState}
-                              </Badge>
-                            </TableCell>
-                            <TableCell align="right">
-                              <div className="flex items-center justify-end gap-row-gap">
-                                {agentState === "retired" ? (
-                                  <Button
-                                    variant="secondary"
-                                    size="sm"
-                                    disabled={rowBusy}
-                                    onClick={() => void toggleRetired(slug, false)}
-                                    aria-label={`Revive ${slug}`}
-                                  >
-                                    <ArchiveRestore className="size-3.5" /> Revive
-                                  </Button>
-                                ) : (
-                                  <>
-                                    <Switch
-                                      checked={agentState === "enabled"}
-                                      disabled={rowBusy}
-                                      onCheckedChange={(v) => void toggleEnabled(slug, v)}
-                                      aria-label={`${agentState === "enabled" ? "Pause" : "Resume"} ${slug}`}
-                                    />
-                                    {oversightRetirable(slug) ? (
-                                      <Button
-                                        variant="danger"
-                                        size="sm"
-                                        disabled={rowBusy}
-                                        onClick={() => void toggleRetired(slug, true)}
-                                        aria-label={`Retire ${slug}`}
-                                      >
-                                        <Archive className="size-3.5" /> Retire
-                                      </Button>
-                                    ) : (
-                                      // The silent gap the legacy row drew: a
-                                      // control that is not offered, and no
-                                      // word about why.
-                                      <span
-                                        className="text-xs text-ink-muted"
-                                        title="Agents name owner as the identity they report to; retiring it would leave them pointing at a retired one."
-                                      >
-                                        the roster root
-                                      </span>
-                                    )}
-                                  </>
-                                )}
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
+                  <ul aria-label="Everybody" className="divide-y divide-line-subtle">
+                    {fleet.map((a) => (
+                      <AgentRow
+                        key={a.slug}
+                        agent={a}
+                        busy={busy === a.slug}
+                        onEnabled={(v) => void toggleEnabled(a.slug || "", v)}
+                        onRetired={(v) => void toggleRetired(a.slug || "", v)}
+                      />
+                    ))}
+                  </ul>
                 )}
               </>
             )}
-          </section>
-
-          {/* ── What just happened ──────────────────────────────────────── */}
-          <section className="grid gap-field-gap">
-            <div className="flex flex-wrap items-center justify-between gap-field-gap">
-              <h2 className={SECTION_TITLE}>Recent activity</h2>
-              <Badge tone="neutral">{recent.length} shown</Badge>
-            </div>
-
-            {recent.length === 0 ? (
-              <EmptyState
-                icon={Radio}
-                title="Waiting for events"
-                description="The live stream fills this table with the runs, delegations, repairs and calls for help it delivers."
-              />
-            ) : (
-              <Table caption="The most recent supervisory events the live stream delivered">
-                <TableHead>
-                  <TableHeaderRow>
-                    <TableHeaderCell className="w-32">When</TableHeaderCell>
-                    <TableHeaderCell>What happened</TableHeaderCell>
-                    <TableHeaderCell className="w-48">Who</TableHeaderCell>
-                  </TableHeaderRow>
-                </TableHead>
-                <TableBody>
-                  {recent.map((e, i) => {
-                    const line = oversightEventLine(e);
-                    const Icon = ICONS[line.icon];
-                    return (
-                      <TableRow key={e.id || `${e.seq}-${i}`}>
-                        <TableCell mono>{fmtTime(e.ts_unix_ms) || "—"}</TableCell>
-                        <TableCell className="truncate">
-                          <div className="flex items-center gap-field-gap">
-                            <Icon className={`size-3.5 shrink-0 ${TONE_CLASS[line.tone]}`} />
-                            <span className="truncate text-xs" title={line.label}>
-                              {line.label}
-                            </span>
-                          </div>
-                        </TableCell>
-                        <TableCell className="truncate text-xs text-ink-secondary">
-                          {e.actor || "—"}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            )}
-          </section>
+          </Section>
         </>
       )}
     </Page>
+  );
+}
+
+function AgentRow({
+  agent: a,
+  busy,
+  onEnabled,
+  onRetired,
+}: {
+  agent: OversightAgent;
+  busy: boolean;
+  onEnabled: (on: boolean) => void;
+  onRetired: (retired: boolean) => void;
+}) {
+  const slug = a.slug || "";
+  const name = a.name || slug;
+  const agentState = oversightAgentState(a);
+  const says = [a.task_type && `works on ${a.task_type}`, a.model && `model ${a.model}`].filter(Boolean).join(", ");
+  return (
+    <li className="flex items-center gap-inline py-field-gap">
+      <AgentAvatar slug={slug} size={36} status={agentState === "enabled" ? undefined : agentState} />
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-x-row-gap gap-y-1">
+          <a
+            href={`#agent/${encodeURIComponent(slug)}`}
+            title={slug}
+            className="min-w-0 break-words rounded font-medium text-ink-primary outline-none hover:text-accent focus-visible:ring-2 focus-visible:ring-focus-ring"
+          >
+            {name}
+          </a>
+          {agentState !== "enabled" && <Badge>{agentState === "retired" ? "Retired" : "Paused"}</Badge>}
+        </p>
+        {agentState === "retired" && a.retired_reason ? (
+          <p className="break-words text-sm text-ink-muted">{a.retired_reason}</p>
+        ) : (
+          says && <p className="break-words text-sm text-ink-muted">{plain(says)}</p>
+        )}
+      </div>
+      {agentState === "retired" ? (
+        <Button size="sm" disabled={busy} onClick={() => onRetired(false)} aria-label={`Bring ${name} back`}>
+          Bring back
+        </Button>
+      ) : (
+        <>
+          <Switch
+            checked={agentState === "enabled"}
+            disabled={busy}
+            onCheckedChange={onEnabled}
+            aria-label={`${agentState === "enabled" ? "Pause" : "Resume"} ${name}`}
+          />
+          <ActionsMenu
+            of={name}
+            actions={[
+              {
+                label: "Retire",
+                icon: Archive,
+                danger: true,
+                disabled: busy || !oversightRetirable(slug),
+                why: oversightRetirable(slug) ? undefined : "The others report to it, so it stays.",
+                onSelect: () => onRetired(true),
+              },
+            ]}
+          />
+        </>
+      )}
+    </li>
   );
 }

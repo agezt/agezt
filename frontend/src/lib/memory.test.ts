@@ -35,7 +35,6 @@ import {
   memoryPruneDoneToast,
   memoryPruneNothingToast,
   memoryRecordScope,
-  memoryReviseHeading,
   memoryReviseTitle,
   memoryScopeChipId,
   memoryScopeFilterId,
@@ -49,6 +48,7 @@ import {
   memoryTidyNothingToast,
   memoryVisibleRecords,
   memoryWriteRow,
+  memoryWriteWords,
   parseMemoryJSON,
   type MemRecord,
 } from "@/lib/memory";
@@ -98,8 +98,8 @@ describe("parseMemoryJSON", () => {
 
   it("throws on invalid JSON, a non-array shape or nothing valid", () => {
     expect(() => parseMemoryJSON("nope")).toThrow();
-    expect(() => parseMemoryJSON('{"foo":1}')).toThrow(/expected an array of memories/);
-    expect(() => parseMemoryJSON("[{}]")).toThrow(/no valid memories/);
+    expect(() => parseMemoryJSON('{"foo":1}')).toThrow(/not a list of notes/);
+    expect(() => parseMemoryJSON("[{}]")).toThrow(/no notes with text/);
   });
 });
 
@@ -188,9 +188,22 @@ describe("the memory record fold", () => {
 
   it("maps the write-log row fields and keeps an absent timestamp null", () => {
     expect(
-      memoryWriteRow({ seq: 7, op: "write", record_id: "m-1", agent: "operator", summary: "added", ts_unix_ms: 123 }),
-    ).toEqual({ seq: 7, op: "write", recordId: "m-1", agent: "operator", summary: "added", ts: 123 });
-    expect(memoryWriteRow({})).toEqual({ seq: 0, op: "", recordId: "", agent: "", summary: "", ts: null });
+      memoryWriteRow({ seq: 7, op: "create", id: "m-1", type: "FACT", subject: "Timezone", ts_unix_ms: 123 }),
+    ).toEqual({ seq: 7, op: "create", recordId: "m-1", type: "FACT", subject: "Timezone", ts: 123 });
+    expect(memoryWriteRow({})).toEqual({ seq: 0, op: "", recordId: "", type: "", subject: "", ts: null });
+  });
+
+  it("says what a write did and to which note", () => {
+    const say = (row: Record<string, unknown>, records: MemRecord[] = []) => {
+      const w = memoryWriteWords(memoryWriteRow(row), records);
+      return `${w.did}: ${w.note}`;
+    };
+    expect(say({ op: "create", subject: "Timezone" })).toBe("Learned: Timezone");
+    expect(say({ op: "forget", subject: "" })).toBe("Forgot: a note without a title");
+    // a replacement names the note that took over, when it is loaded
+    expect(say({ op: "supersede", subject: "→ m-2" }, [{ id: "m-2", subject: "Timezone" }])).toBe("Replaced: Timezone");
+    expect(say({ op: "supersede", subject: "→ m-2" })).toBe("Replaced: a note");
+    expect(say({ op: "rewound", subject: "x" })).toBe("Rewound: x");
   });
 });
 
@@ -256,13 +269,10 @@ describe("the memory write payloads and headings", () => {
     expect(memorySupersedePayload({ id: "m" }, "c", "s", "FACT")).not.toHaveProperty("confidence");
   });
 
-  it("names the revise dialog and form from the record and the typed subject", () => {
-    expect(MEMORY_TEACH_TITLE).toBe("Teach memory");
-    expect(memoryReviseTitle({ subject: "alpha" })).toBe("Revise alpha");
-    expect(memoryReviseTitle({})).toBe("Revise memory");
-    expect(memoryReviseHeading({ id: "mem-9", subject: " Owner tz " })).toBe("Owner tz");
-    expect(memoryReviseHeading({ id: "mem-9", subject: "  " })).toBe("mem-9");
-    expect(memoryReviseHeading({})).toBe("Memory revision");
+  it("names the change dialog after the note", () => {
+    expect(MEMORY_TEACH_TITLE).toBe("Teach your agents something");
+    expect(memoryReviseTitle({ subject: "alpha" })).toBe("Change “alpha”");
+    expect(memoryReviseTitle({})).toBe("Change this note");
   });
 
   it("exports the records under a versioned wrapper and names the constants", () => {
@@ -286,14 +296,14 @@ describe("the memory write payloads and headings", () => {
 describe("the memory confirm sentences", () => {
   it("asks before forgetting one record, naming it when it has a subject", () => {
     expect(memoryForgetConfirm("alpha")).toEqual({
-      title: "Forget this memory?",
-      message: "“alpha” will be permanently removed.",
+      title: "Forget this note?",
+      message: "Agents stop using “alpha” at once. It is deleted for good when old notes are cleared out.",
       confirmLabel: "Forget",
       danger: true,
     });
     expect(memoryForgetConfirm()).toEqual({
-      title: "Forget this memory?",
-      message: "This memory will be permanently removed.",
+      title: "Forget this note?",
+      message: "Agents stop using it at once. It is deleted for good when old notes are cleared out.",
       confirmLabel: "Forget",
       danger: true,
     });
@@ -301,97 +311,96 @@ describe("the memory confirm sentences", () => {
 
   it("asks before sharing a private note with every agent", () => {
     expect(memoryPromoteConfirm("researcher", "draft")).toEqual({
-      title: "Share this memory with every agent?",
+      title: "Share this note with every agent?",
       message:
-        "“draft” is currently private to “researcher”. Promoting moves it into the shared memory all agents recall.",
+        "“draft” is only used by researcher now. Shared notes are used by all of them.",
       confirmLabel: "Share",
     });
     expect(memoryPromoteConfirm("ops").message).toBe(
-      "This note is currently private to “ops”. Promoting moves it into the shared memory all agents recall.",
+      "This note is only used by ops now. Shared notes are used by all of them.",
     );
   });
 
-  it("counts the bulk forget in the title and says it is a soft delete", () => {
+  it("counts the bulk forget in the title and says when the notes are deleted for good", () => {
     expect(memoryBulkForgetConfirm(2)).toEqual({
-      title: "Forget 2 memory records?",
-      message: "Soft-delete — the records stay recoverable until the next prune.",
+      title: "Forget 2 notes?",
+      message: "Agents stop using them at once. They are deleted for good when old notes are cleared out.",
       confirmLabel: "Forget",
       danger: true,
     });
-    expect(memoryBulkForgetConfirm(1).title).toBe("Forget 1 memory record?");
+    expect(memoryBulkForgetConfirm(1).title).toBe("Forget 1 note?");
   });
 
   it("asks before pruning, tidying and cleaning with the dry-run count", () => {
     expect(memoryPruneConfirm(1)).toEqual({
-      title: "Prune old deleted memories?",
+      title: "Delete old forgotten notes for good?",
       message:
-        "1 forgotten/superseded record older than 30 days will be permanently removed. Active memories are never touched.",
-      confirmLabel: "Prune",
+        "1 note was forgotten or replaced more than 30 days ago. This cannot be undone. Notes in use are not touched.",
+      confirmLabel: "Delete for good",
       danger: true,
     });
-    expect(memoryPruneConfirm(3, 7).message).toContain("3 forgotten/superseded records older than 7 days");
+    expect(memoryPruneConfirm(3, 7).message).toContain("3 notes were forgotten or replaced more than 7 days ago");
     expect(memoryTidyConfirm(2)).toEqual({
-      title: "Tidy duplicate distilled notes?",
+      title: "Merge duplicate notes?",
       message:
-        "2 near-duplicate auto-distilled notes will be collapsed — the strongest note per subject is kept, the rest forgotten (reversible). Curated memories you wrote are never touched.",
-      confirmLabel: "Tidy",
+        "2 automatic notes say nearly the same as another one. The best note on each subject stays and the rest are forgotten. Notes you wrote are not touched.",
+      confirmLabel: "Merge",
     });
-    expect(memoryTidyConfirm(1).message).toContain("1 near-duplicate auto-distilled note will be collapsed");
+    expect(memoryTidyConfirm(1).message).toContain("1 automatic note says nearly the same");
     expect(memoryCleanConfirm(2)).toEqual({
-      title: "Clean low-value memories?",
+      title: "Delete weak notes for good?",
       message:
-        "2 records look like logs, transient notes, or low-value automatic memories. They will be permanently deleted because log output is not memory.",
+        "2 automatic notes look like a log or a passing remark. This cannot be undone.",
       confirmLabel: "Delete",
     });
-    expect(memoryCleanConfirm(1).message).toContain("1 record look like logs");
+    expect(memoryCleanConfirm(1).message).toContain("1 automatic note looks like a log");
   });
 });
 
 describe("the memory toast sentences", () => {
   it("reports the dry-run nothing-to-do cases", () => {
-    expect(memoryPruneNothingToast()).toBe("Nothing to prune — no soft-deleted records older than 30 days");
-    expect(memoryPruneNothingToast(7)).toBe("Nothing to prune — no soft-deleted records older than 7 days");
-    expect(memoryTidyNothingToast()).toBe("Nothing to tidy — no duplicate distilled notes");
-    expect(memoryCleanNothingToast()).toBe("Nothing to clean — no low-value active memories found");
+    expect(memoryPruneNothingToast()).toBe("Nothing to delete: no note was forgotten more than 30 days ago");
+    expect(memoryPruneNothingToast(7)).toBe("Nothing to delete: no note was forgotten more than 7 days ago");
+    expect(memoryTidyNothingToast()).toBe("Nothing to merge: no automatic notes repeat each other");
+    expect(memoryCleanNothingToast()).toBe("Nothing to delete: no weak notes found");
   });
 
   it("reports what each action did", () => {
-    expect(memoryPruneDoneToast(4)).toBe("Pruned 4 record(s)");
-    expect(memoryTidyDoneToast(2)).toBe("Collapsed 2 duplicate note(s)");
-    expect(memoryCleanDoneToast(3)).toBe("Deleted 3 low-value record(s)");
-    expect(memoryBulkForgetDoneToast(1)).toBe("Forgot 1 record");
-    expect(memoryBulkForgetDoneToast(2)).toBe("Forgot 2 records");
-    expect(memoryLearnedToast("Timezone")).toBe("Learned: “Timezone”");
-    expect(memoryLearnedToast("")).toBe("Memory added");
+    expect(memoryPruneDoneToast(4)).toBe("Deleted 4 old notes for good");
+    expect(memoryTidyDoneToast(2)).toBe("Merged 2 duplicate notes");
+    expect(memoryCleanDoneToast(3)).toBe("Deleted 3 weak notes");
+    expect(memoryBulkForgetDoneToast(1)).toBe("Forgot 1 note");
+    expect(memoryBulkForgetDoneToast(2)).toBe("Forgot 2 notes");
+    expect(memoryLearnedToast("Timezone")).toBe("Learned “Timezone”");
+    expect(memoryLearnedToast("")).toBe("Note added");
   });
 
   it("reports the import count with its tone", () => {
-    expect(memoryImportToast(1, 1)).toEqual({ message: "Imported 1/1 memory", tone: "success" });
-    expect(memoryImportToast(2, 3)).toEqual({ message: "Imported 2/3 memories", tone: "success" });
-    expect(memoryImportToast(0, 2)).toEqual({ message: "Imported 0/2 memories", tone: "error" });
+    expect(memoryImportToast(1, 1)).toEqual({ message: "Imported 1 note", tone: "success" });
+    expect(memoryImportToast(2, 3)).toEqual({ message: "Imported 2 of 3 notes", tone: "success" });
+    expect(memoryImportToast(0, 2)).toEqual({ message: "Imported 0 of 2 notes", tone: "error" });
   });
 
   it("reports the profile rebuild by what it wrote, or as an info line for an empty store", () => {
     expect(memoryProfileRebuiltToast(1, 5)).toEqual({
-      message: "Operator profile rebuilt: 1 facet from 5 memories",
+      message: "Wrote 1 thing about you from 5 notes",
       tone: "success",
     });
     expect(memoryProfileRebuiltToast(3, 9)).toEqual({
-      message: "Operator profile rebuilt: 3 facets from 9 memories",
+      message: "Wrote 3 things about you from 9 notes",
       tone: "success",
     });
     expect(memoryProfileRebuiltToast(0, 0)).toEqual({
-      message: "Nothing to learn from yet — no accumulated memory",
+      message: "There are no notes to learn from yet",
       tone: "info",
     });
   });
 
-  it("formats every failure toast as '<op> failed: <reason>'", () => {
-    expect(memoryOpFailedToast("forget", new Error("nope"))).toBe("forget failed: nope");
-    expect(memoryOpFailedToast("bulk forget", new Error("boom"))).toBe("bulk forget failed: boom");
-    expect(memoryOpFailedToast("export", "plain")).toBe("export failed: plain");
-    expect(MEMORY_FORGOTTEN_TOAST).toBe("Memory forgotten");
-    expect(MEMORY_REVISED_TOAST).toBe("Memory revised");
-    expect(MEMORY_PROMOTED_TOAST).toBe("Memory shared with every agent");
+  it("says what could not be done, and why", () => {
+    expect(memoryOpFailedToast("forget the note", new Error("nope"))).toBe("Could not forget the note: nope");
+    expect(memoryOpFailedToast("export the notes", "plain")).toBe("Could not export the notes: plain");
+    expect(MEMORY_FORGOTTEN_TOAST).toBe("Note forgotten");
+    expect(MEMORY_REVISED_TOAST).toBe("Note changed");
+    expect(MEMORY_PROMOTED_TOAST).toBe("Note shared with every agent");
   });
 });

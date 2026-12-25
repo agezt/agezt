@@ -17,28 +17,9 @@ import type {
   ArtifactListResponseEntriesItem,
 } from "@/app/api/types.generated";
 
-
-// The artifact domain: what a stored artifact IS, how to classify it, and how to
-// get its bytes. The daemon indexes every agent output and inbound channel file
-// (M822); metadata comes from /api/artifacts, bytes from the binary
-// /api/artifact/raw route. Artifacts are content-addressed — read + delete only.
-//
-// This lived inside views/Files.tsx until the 2026-09 IA pass, which made four
-// unrelated modules (the Artifacts gallery, Inbox, ChannelSessions and the file
-// manager workspace) import domain logic *from a view*. A view is a screen, not
-// a module other screens depend on; the dependency is why the Files/Artifacts
-// duplicate pair could not be merged without breaking the inbox.
-//
-// It lived inside the artifacts FEATURE until W5.3, which made four other
-// modules (the inbox, the channels view, the file manager and the shared
-// layer) import it from a feature. The same argument applies: what several
-// screens share belongs in the shared layer, not in one feature's pocket.
-//
-// V2-3f-4 moved the rest of the gallery's rules UP here (R2 — the V2 layer may
-// not import a feature): the category table, the bucket fold, the search
-// match, the card window, the `#files` deep-link parser, the path heuristic,
-// the pretty-printer, the preview-cap sentinel and the confirm/toast
-// sentences. BOTH shells (the V2 surface and the legacy page) read this copy.
+// A stored file: what it is, how to get its bytes, and what is asked before it is deleted.
+// The list comes from /api/artifacts and the bytes from /api/artifact/raw. A file is
+// addressed by its content, so it can be read and deleted but never changed.
 
 export type ArtifactEntry = {
   id: ArtifactListResponseEntriesItem["id"];
@@ -148,15 +129,13 @@ export async function downloadArtifact(e: ArtifactEntry): Promise<void> {
   URL.revokeObjectURL(href);
 }
 
-// ── the Artifacts gallery's rules (moved UP out of the feature, V2-3f-4) ────
-
 // CATEGORY_META is the gallery's display order and vocabulary.
 export const CATEGORY_META: { key: ArtifactCategory; label: string; icon: LucideIcon }[] = [
   { key: "image", label: "Images", icon: ImageIcon },
-  { key: "svg", label: "SVG", icon: Shapes },
-  { key: "html", label: "HTML", icon: Globe },
-  { key: "markdown", label: "Markdown", icon: PenLine },
-  { key: "json", label: "JSON", icon: FileJson2 },
+  { key: "svg", label: "Drawings", icon: Shapes },
+  { key: "html", label: "Web pages", icon: Globe },
+  { key: "markdown", label: "Documents", icon: PenLine },
+  { key: "json", label: "Data", icon: FileJson2 },
   { key: "code", label: "Code", icon: FileCode2 },
   { key: "pdf", label: "PDF", icon: FileType2 },
   { key: "text", label: "Text", icon: FileText },
@@ -185,29 +164,10 @@ export function matchesQuery(e: ArtifactEntry, q: string): boolean {
 
 // ARTIFACT_CARD_WINDOW caps how many artifact tiles render at once.
 // /api/artifacts has no cursor (kind/source/corr filters only), so the list
-// arrives whole — the window keeps a big gallery from ballooning the DOM and
-// grows client-side via the Load-more footer. Section headers and category
-// chips keep the FULL counts; only the rendered tiles are windowed.
+// arrives whole. The counts are of all of them; only the tiles are held back.
 export const ARTIFACT_CARD_WINDOW = 60;
 
-// windowGroups slices grouped entries down to a total budget of `limit` cards,
-// preserving group order, and drops groups that end up empty.
-export function windowGroups(
-  groups: { key: ArtifactCategory; entries: ArtifactEntry[] }[],
-  limit: number,
-): { key: ArtifactCategory; entries: ArtifactEntry[]; total: number }[] {
-  let budget = limit;
-  const out: { key: ArtifactCategory; entries: ArtifactEntry[]; total: number }[] = [];
-  for (const g of groups) {
-    if (budget <= 0) break;
-    const take = Math.min(g.entries.length, budget);
-    budget -= take;
-    out.push({ key: g.key, entries: g.entries.slice(0, take), total: g.entries.length });
-  }
-  return out;
-}
-
-// COLLECT_DAYS is the staleness cutoff the Collect action reaps at (M845).
+// COLLECT_DAYS is how old a file must be before the clean-up offers to delete it.
 export const COLLECT_DAYS = 30;
 
 // entryFromHash reads the legacy `#files[?path=…]` deep link. `#files` is an
@@ -255,18 +215,21 @@ export function tooLargeReason(contentLength: number | null, actualBytes?: numbe
   return probe > previewMaxBytes ? `too_large:${probe}` : null;
 }
 
-// artifactDeleteConfirm is the ONE delete confirmation both shells ask.
 export function artifactDeleteConfirm(e: Pick<ArtifactEntry, "id" | "name">): {
   title: string;
   message: string;
   confirmLabel: string;
   danger: boolean;
 } {
-  return { title: "Delete artifact?", message: e.name || e.id, confirmLabel: "Delete", danger: true };
+  return {
+    title: `Delete “${e.name || e.id}”?`,
+    message: "The file is deleted for good. This cannot be undone.",
+    confirmLabel: "Delete",
+    danger: true,
+  };
 }
 
-// artifactCollectConfirm is the ONE confirm the Collect action asks after the
-// dry run answers how many stale files would go.
+// Asked after a dry run said how many old files would go.
 export function artifactCollectConfirm(count: number, bytes: number, days = COLLECT_DAYS): {
   title: string;
   message: string;
@@ -274,22 +237,19 @@ export function artifactCollectConfirm(count: number, bytes: number, days = COLL
   danger: boolean;
 } {
   return {
-    title: `Collect ${count} stale file${count === 1 ? "" : "s"}?`,
-    message: `Permanently delete artifacts older than ${days} days (~${humanSize(bytes)}). The most recent files are kept.`,
-    confirmLabel: "Collect",
+    title: `Delete ${count} old file${count === 1 ? "" : "s"}?`,
+    message: `${count === 1 ? "It is" : "They are"} older than ${days} days and take${count === 1 ? "s" : ""} up about ${humanSize(bytes)}. The newest files are kept. This cannot be undone.`,
+    confirmLabel: "Delete",
     danger: true,
   };
 }
 
-// artifactCollectNothingToast is what the operator hears when the dry run finds
-// nothing to reap.
 export function artifactCollectNothingToast(days = COLLECT_DAYS): string {
-  return `Nothing to collect — no files older than ${days} days.`;
+  return `Nothing to delete: no file is older than ${days} days`;
 }
 
-// artifactCollectDoneToast reports what the reap actually removed.
 export function artifactCollectDoneToast(count: number, bytes: number): string {
-  return `Collected ${count} file${count === 1 ? "" : "s"} (~${humanSize(bytes)}).`;
+  return `Deleted ${count} file${count === 1 ? "" : "s"}, about ${humanSize(bytes)}`;
 }
 
 // humanSize is the artifact domain's name for the shared byte formatter; the

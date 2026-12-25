@@ -1,30 +1,9 @@
-// The Data Lake's rules and wire views — Knowledge › Data & Files (V2-3f-3).
+// The Data Lake's rules: what a collection and a record are, how a value reads, who wrote
+// it, and the sums and orders of the pages made for one kind of collection.
 //
-// WHY THIS EXISTS
-//
-// Data Lake is the human window onto the Personal Data Lake: the structured
-// collections agents build and fill, their records, and the insert/update/
-// delete writes the operator does by hand. The legacy page owned every rule
-// inside its component — the 60-row window, the provenance helpers, the field
-// inference, the form coercion, the bespoke view maths (expense totals,
-// upcoming/past agenda, task split, habit/contact order) — which is exactly
-// the shape the V2 layer cannot migrate (`src/boundaries.test.ts`, R2: the
-// shared layer may not import a feature).
-//
-// So the rules live here, and BOTH surfaces read them: the V2 row
-// (`components/v2/knowledge/data.tsx`) and the legacy page
-// (`features/data/components/page.tsx`), which the console still serves while
-// the V2 flag is off. One copy of the rules, two renderings — the same
-// discipline every migrated row in this repo follows.
-//
-// WHAT IS HERE, AND WHAT IS NOT
-//
-// The types are views on the daemon's rows — the generated catalog is the
-// source of truth, and every field indexes the generated row so a rename is a
-// compile error. The date rules live beside this file in `lib/datalakedate.ts`
-// because the data lake stores fields verbatim; the counting, filtering,
-// coercion, confirmation and bespoke-view rules are pure functions.
-import { fmtTime } from "@/app/utils";
+// The store keeps fields exactly as they were written, so a date or a yes/no can come in
+// several spellings; every reader here goes through the helpers that know that.
+import { clip, fmtWhen } from "@/app/utils";
 import { canonicalDate, dayKey, localDayKey, localMonthKey, monthKey } from "@/lib/datalakedate";
 import type {
   DataCollectionsResponseCollectionsItem,
@@ -83,7 +62,7 @@ export type DataRecord = {
 
 export function fmtCell(v: unknown): string {
   if (v === null || v === undefined) return "";
-  if (typeof v === "boolean") return v ? "✓" : "✗";
+  if (typeof v === "boolean") return v ? "Yes" : "No";
   if (Array.isArray(v)) return v.join(", ");
   if (typeof v === "object") return JSON.stringify(v);
   return String(v);
@@ -121,10 +100,6 @@ export function tagList(v: unknown): string[] {
 
 // ── provenance ──────────────────────────────────────────────────────────────
 
-export function dataRecordWriter(r: Pick<DataRecord, "created_by" | "updated_by">): string {
-  return r.updated_by || r.created_by || "unknown";
-}
-
 export function dataLakeActorAgent(actor?: string): string {
   const raw = (actor || "").trim();
   if (!raw) return "";
@@ -132,12 +107,36 @@ export function dataLakeActorAgent(actor?: string): string {
   return idx > 0 ? raw.slice(0, idx) : raw;
 }
 
+/** Who added a record and who changed it last. `name` turns an author into a name. */
 export function dataRecordAttribution(
   r: Pick<DataRecord, "created_by" | "updated_by" | "created_ms" | "updated_ms">,
+  name: (actor: string) => string = dataLakeActorAgent,
 ): string {
-  const created = r.created_by ? `created by ${r.created_by}${r.created_ms ? ` ${fmtTime(r.created_ms)}` : ""}` : "creator unknown";
-  const updated = r.updated_by ? `updated by ${r.updated_by}${r.updated_ms ? ` ${fmtTime(r.updated_ms)}` : ""}` : "";
-  return [created, updated].filter(Boolean).join(" · ");
+  const part = (did: string, by?: string, ms?: number) =>
+    by ? `${did} by ${name(by)}${ms ? `, ${fmtWhen(ms)}` : ""}.` : "";
+  return [part("Added", r.created_by, r.created_ms), part("Changed", r.updated_by, r.updated_ms)]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** What a person would call the record: its title or name, or else its first words. */
+export function dataRecordName(r: Pick<DataRecord, "id" | "fields">): string {
+  const f = r.fields ?? {};
+  const named = [f.title, f.name, f.item].find((v) => typeof v === "string" && v.trim() !== "");
+  const text = named ?? Object.values(f).find((v) => typeof v === "string" && v.trim() !== "");
+  return text === undefined ? r.id : clip(String(text).trim(), 60);
+}
+
+/** A stored day as people read it, "5 Sep" or "5 Sep 2025"; what is no date stays as it is. */
+export function fmtDay(v: unknown, now = new Date()): string {
+  const key = dayKey(v);
+  if (!key) return str(v);
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    ...(y === now.getFullYear() ? {} : { year: "numeric" }),
+  });
 }
 
 export function dataLakeAgents(records: Pick<DataRecord, "created_by" | "updated_by">[]): string[] {
@@ -156,13 +155,6 @@ export function filterDataRecordsByAgent(records: DataRecord[], agent: string): 
   return records.filter(
     (r) => dataLakeActorAgent(r.created_by) === a || dataLakeActorAgent(r.updated_by) === a,
   );
-}
-
-/** The edit button's tooltip — who added the row and who last touched it. */
-export function dataRecordEditTitle(
-  r: Pick<DataRecord, "created_by" | "created_ms" | "updated_by">,
-): string {
-  return `edit · added by ${r.created_by || "?"} ${fmtTime(r.created_ms)}${r.updated_by ? ` · updated by ${r.updated_by}` : ""}`;
 }
 
 // ── fields and the record form ──────────────────────────────────────────────
@@ -215,20 +207,22 @@ export function coerceField(def: FieldDef, raw: string): unknown {
   return s;
 }
 
-/** The dialog title — Add/Edit + the collection's display name + "record". */
 export function dataRecordDialogTitle(collection: Collection, record: DataRecord | null): string {
-  const mode = record ? "Edit" : "Add";
-  return `${mode} ${collection.title || collection.name} record`;
+  return record ? `Change “${dataRecordName(record)}”` : `Add to ${collection.title || collection.name}`;
 }
 
-/** The delete confirmation — ONE object, both surfaces. */
-export function dataDeleteConfirm(r: Pick<DataRecord, "id">): {
+export function dataDeleteConfirm(r: Pick<DataRecord, "id" | "fields">): {
   title: string;
   message: string;
   confirmLabel: string;
   danger: boolean;
 } {
-  return { title: "Delete record?", message: r.id, confirmLabel: "Delete", danger: true };
+  return {
+    title: `Delete “${dataRecordName(r)}”?`,
+    message: "It is deleted for good. This cannot be undone.",
+    confirmLabel: "Delete",
+    danger: true,
+  };
 }
 
 // ── bespoke view rules ──────────────────────────────────────────────────────
@@ -237,9 +231,8 @@ export function dataDeleteConfirm(r: Pick<DataRecord, "id">): {
  * The expense view's aggregates: total, this-month total, category bars
  * (largest first) and the recent list (newest day first).
  *
- * `today` is passed in so the "this month" frame is the operator's LOCAL
- * calendar month (a stored `date` is a bare local day), and both surfaces
- * agree on the same instant under test. `dayKey`/`monthKey` canonicalize the
+ * `today` gives the LOCAL calendar month, because a stored `date` is a bare local day.
+ * `dayKey`/`monthKey` canonicalize the
  * stored spelling before any compare, because the lake stores fields verbatim.
  */
 export function expenseSummary(
@@ -259,7 +252,7 @@ export function expenseSummary(
 
   const byCat = new Map<string, number>();
   for (const r of records) {
-    const cat = String(r.fields?.category ?? "uncategorized") || "uncategorized";
+    const cat = String(r.fields?.category ?? "Other") || "Other";
     byCat.set(cat, (byCat.get(cat) ?? 0) + num(r.fields?.amount));
   }
   const categories = [...byCat.entries()]

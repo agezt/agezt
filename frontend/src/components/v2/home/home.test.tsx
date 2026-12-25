@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { AgentEvent } from "@/app/events";
+import { money } from "@/app/format";
 
 const BUDGET = { utc_date: "2026-05-29", spent_mc: 16_500_000_000, ceiling_mc: 20_000_000_000, per_task: [], strict_pricing: false };
 let replies: Record<string, unknown>;
@@ -26,7 +27,7 @@ vi.mock("@/app/api", () => ({
 vi.mock("@/lib/chatStore", () => ({ useChat: () => chat }));
 
 import { UIProvider } from "@/components/feedback";
-import { spendSub, spendTone, spentText } from "@/components/v2/observe/spending-limit";
+import { spendSub, spendTone } from "@/components/v2/observe/spending-limit";
 import { Home } from "./home";
 
 let id = 0;
@@ -113,8 +114,37 @@ describe("Home", () => {
     replies["/api/approvals"] = { pending: [{ id: "a1", capability: "shell", reason: "git push" }], count: 1 };
     show();
     await waitFor(() => expect(title()).toBe("One thing got done today. One needs you."));
-    fireEvent.click(screen.getByRole("button", { name: "Approve shell — git push" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve shell: git push" }));
     await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/decide", { id: "a1", decision: "grant" }));
+  });
+
+  it("shows what a yes would allow", async () => {
+    replies["/api/approvals"] = {
+      pending: [{ id: "a1", capability: "shell", tool_name: "bash", reason: "push", actor: "release", input: "git push origin main", predicted_effects: ["updates the remote branch"], affected_resources: ["origin/main"] }],
+      count: 1,
+    };
+    show();
+    expect(await screen.findByText("git push origin main")).toBeTruthy();
+    expect(screen.getByText(/Asked by release with the tool bash/)).toBeTruthy();
+    expect(screen.getByText("It will: updates the remote branch")).toBeTruthy();
+    expect(screen.getByText("It touches: origin/main")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Approve/ })).toBeTruthy();
+  });
+
+  it.each([
+    ["cannot be undone", { effect_class: "irreversible" }],
+    ["is only made good afterwards", { effect_class: "compensable" }],
+    ["has an effect nobody here knows", { effect_class: "quantum" }],
+    ["has more effects than the card can show", { predicted_effects: ["x".repeat(130)], affected_resources: ["y".repeat(130)] }],
+    ["wants to be confirmed", { confirmation_prompt: "Type DELETE" }],
+    ["could mean something harmful", { harmful_interpretation: "wipes the disk" }],
+    ["is too long to show whole", { input: "x".repeat(241) }],
+  ])("sends a request that %s to its own page instead of offering a yes", async (_what, over) => {
+    replies["/api/approvals"] = { pending: [{ id: "a1", capability: "shell", reason: "clean", ...over }], count: 1 };
+    show();
+    expect((await screen.findByRole("link", { name: "Review shell: clean" })).getAttribute("href")).toBe("#approvals");
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Deny/ })).toBeTruthy();
   });
 
   it("lists what comes next, and draws what is due today", async () => {
@@ -193,6 +223,6 @@ describe("today's spending", () => {
   });
 
   it("is written the way a price is, and exactly where a cent would hide it", () => {
-    expect([0, 1.2e6, 4.2e8, 16.5e9].map(spentText)).toEqual(["$0", "$0.0012", "$0.42", "$16.50"]);
+    expect([0, 1.2e6, 4.2e8, 16.5e9].map(money)).toEqual(["$0", "$0.0012", "$0.42", "$16.50"]);
   });
 });

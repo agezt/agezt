@@ -1,7 +1,7 @@
 import { scheduleAgentSlug } from "@/lib/fleet";
 import { trustRank, type AgentProfile, type RosterSchedule } from "@/lib/agentshared";
 
-export function agentNoisePolicySummary(profile: Pick<AgentProfile, "noise_policy">): string {
+function agentNoisePolicySummary(profile: Pick<AgentProfile, "noise_policy">): string {
   const policy = profile.noise_policy;
   if (!policy) return "";
   const parts: string[] = [];
@@ -53,7 +53,7 @@ function systemGuardianSafetyIssues(profile: Pick<AgentProfile, "system" | "nois
   return issues;
 }
 
-export function systemGuardianNoiseContract(
+function systemGuardianNoiseContract(
   profile: Pick<AgentProfile, "system" | "noise_policy" | "tool_deny" | "max_daily_mc" | "max_cost_mc" | "memory_scope" | "trust_ceiling"> & { slug?: string },
   schedule: Pick<ReturnType<typeof agentSchedulePressurePassport>, "frequent" | "active" | "detail"> = { frequent: 0, active: 0, detail: "no schedules" },
 ): { label: string; detail: string; tone: "good" | "warn" | "muted"; issues: string[] } {
@@ -86,14 +86,6 @@ export function systemGuardianNoiseContract(
     tone: "good",
     issues: [],
   };
-}
-
-export function systemGuardianRiskSummary(profiles: (Pick<AgentProfile, "system" | "retired" | "noise_policy" | "tool_deny" | "max_daily_mc" | "max_cost_mc" | "memory_scope" | "trust_ceiling"> & { slug?: string })[]): string {
-  const guardians = profiles.filter((p) => p.system && !p.retired);
-  if (guardians.length === 0) return "";
-  const review = guardians.filter((p) => systemGuardianSafetySummary(p).startsWith("review:")).length;
-  if (review > 0) return `${review}/${guardians.length} guardian review`;
-  return `${guardians.length} guardian quiet`;
 }
 
 export function agentSchedulePressurePassport(

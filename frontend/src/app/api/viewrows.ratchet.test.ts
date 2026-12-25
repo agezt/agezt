@@ -32,7 +32,6 @@ const LEDGER: Record<string, string> = {
   // sentence about one. Five views speak that sentence.
   "lib/agentdetailcapability.ts": "WorkflowToolAccessSummary",
   "lib/agentdetaillifecycle.ts": "AgentLifecycleActionResultSummary",
-  "lib/rosterremoval.ts": "AgentRemovalDecisionSummary",
   "lib/workflows.ts": "WorkflowChainKind",
   "lib/fleet.ts": "FleetAgentIdentityCardSummary",
   // A hook's OWN option bag: the provider id it forwards ALONGSIDE the

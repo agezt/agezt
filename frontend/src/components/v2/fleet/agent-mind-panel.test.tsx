@@ -98,6 +98,17 @@ function picker(name: string) {
   return within(screen.getByRole("radiogroup", { name }));
 }
 
+/** Open a row's menu and return one of its items. */
+function menuItem(of: string, item: string): HTMLElement {
+  const trigger = screen.getByRole("button", { name: `Actions for ${of}`, hidden: true });
+  if (trigger.getAttribute("aria-expanded") !== "true") {
+    const other = screen.queryByRole("menu");
+    if (other) fireEvent.keyDown(other, { key: "Escape" });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+  }
+  return screen.getByRole("menuitem", { name: item });
+}
+
 const TASKS = [
   { id: "t1", title: "check queue", scope: "cycle" as const, status: "todo" },
   { id: "t2", title: "drain queue", scope: "cycle" as const, status: "doing" },
@@ -111,7 +122,7 @@ describe("the facet strip", () => {
 
     const soul = screen.getByRole("tab", { name: /Soul/ });
     expect(soul.getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByText("soul — identity core")).toBeTruthy();
+    expect(screen.getByText("Who it is")).toBeTruthy();
   });
 
   it("carries all four facets, always, in one order", () => {
@@ -149,9 +160,9 @@ describe("the facet strip", () => {
   it("draws one facet at a time — a closed facet is not in the DOM", () => {
     panel();
 
-    expect(screen.queryByText("skill bundle files")).toBeNull();
+    expect(screen.queryByText("Files of its skills")).toBeNull();
     fireEvent.mouseDown(screen.getByRole("tab", { name: /Files/ }));
-    expect(screen.getByText("skill bundle files")).toBeTruthy();
+    expect(screen.getByText("Files of its skills")).toBeTruthy();
     // …and the soul it replaced is gone, not hidden behind it.
     expect(screen.queryByText("Operate.")).toBeNull();
   });
@@ -170,12 +181,12 @@ describe("the soul facet", () => {
     // is drawn, at thirteen it is counted and folded.
     panel({ profile: { ...PROFILE, soul: Array(12).fill("line").join("\n") } });
     expect(document.querySelector("pre")).toBeTruthy();
-    expect(screen.queryByText(/lines — show full soul/)).toBeNull();
+    expect(screen.queryByText(/Read all/)).toBeNull();
 
     cleanup();
     panel({ profile: { ...PROFILE, soul: Array(13).fill("line").join("\n") } });
     expect(document.querySelector("pre")).toBeNull();
-    fireEvent.click(screen.getByText("13 lines — show full soul"));
+    fireEvent.click(screen.getByText("Read all 13 lines"));
     expect(document.querySelector("pre")?.textContent).toContain("line");
   });
 
@@ -183,14 +194,14 @@ describe("the soul facet", () => {
     panel({ profile: { ...PROFILE, soul: "" } });
 
     expect(
-      screen.getByText("no soul set — this agent inherits the default daemon identity"),
+      screen.getByText("Nothing written. It behaves like the main agent."),
     ).toBeTruthy();
   });
 
   it("lists the standing instructions when there are any", () => {
     panel({ profile: { ...PROFILE, instructions: ["stay quiet", "never page at night"] } });
 
-    expect(screen.getByText("standing instructions")).toBeTruthy();
+    expect(screen.getByText("Rules it always follows")).toBeTruthy();
     expect(screen.getByText("stay quiet")).toBeTruthy();
     expect(screen.getByText("never page at night")).toBeTruthy();
   });
@@ -198,7 +209,7 @@ describe("the soul facet", () => {
   it("draws no instruction block at all when there are none", () => {
     panel();
 
-    expect(screen.queryByText("standing instructions")).toBeNull();
+    expect(screen.queryByText("Rules it always follows")).toBeNull();
   });
 });
 
@@ -206,10 +217,10 @@ describe("the durable tasklist", () => {
   it("splits the board by scope, because the daemon retires them differently", () => {
     panel({ profile: { ...PROFILE, tasklist: TASKS } });
 
-    expect(screen.getByText("every-cycle tasks")).toBeTruthy();
-    expect(screen.getByText("total tasklist")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /^Every round/ })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /^Once/ })).toBeTruthy();
     // The every-cycle group holds the three cycle tasks and their summary.
-    expect(screen.getByText("1 todo · 1 doing · 1 blocked")).toBeTruthy();
+    expect(screen.getByText("1 todo, 1 doing, 1 blocked")).toBeTruthy();
     // The total group holds its own, and does not borrow the other's numbers.
     expect(screen.getByText("1 done")).toBeTruthy();
     expect(screen.getByText("write report")).toBeTruthy();
@@ -229,16 +240,16 @@ describe("the durable tasklist", () => {
   it("says a group is empty rather than drawing nothing", () => {
     panel();
 
-    expect(screen.getAllByText("empty")).toHaveLength(2);
+    expect(screen.getAllByText("None.")).toHaveLength(2);
   });
 
   it("wears the shared tone: blocked is the row an operator is looking for", () => {
     panel({ profile: { ...PROFILE, tasklist: TASKS } });
 
     const blocked = screen.getByText("fix deploy").closest("li")!;
-    expect(within(blocked).getByText("blocked").className).toContain("text-status-bad");
+    expect(within(blocked).getByText("Blocked").className).toContain("text-status-bad");
     const doing = screen.getByText("drain queue").closest("li")!;
-    expect(within(doing).getByText("doing").className).toContain("text-accent");
+    expect(within(doing).getByText("Doing").className).toContain("text-accent");
   });
 
   it("walks a task through all four statuses and then removes it", () => {
@@ -246,26 +257,24 @@ describe("the durable tasklist", () => {
     panel({ profile: { ...PROFILE, tasklist: TASKS }, onMutateTask });
 
     for (const [button, status] of [
-      ["Mark doing", "doing"],
-      ["Mark done", "done"],
-      ["Mark blocked", "blocked"],
-      ["Retire task", "retired"],
+      ["Mark as doing", "doing"],
+      ["Mark as done", "done"],
+      ["Mark as blocked", "blocked"],
+      ["Put away", "retired"],
     ] as const) {
-      fireEvent.click(screen.getAllByTitle(button)[0]);
+      fireEvent.click(menuItem("task check queue", button));
       expect(onMutateTask).toHaveBeenLastCalledWith("t1", "update", status);
     }
 
-    fireEvent.click(screen.getAllByTitle("Remove task")[0]);
+    fireEvent.click(menuItem("task check queue", "Remove"));
     expect(onMutateTask).toHaveBeenLastCalledWith("t1", "remove");
   });
 
-  it("spins the transition that is in flight and leaves the others live", () => {
+  it("locks the change that is in flight and leaves the others live", () => {
     panel({ profile: { ...PROFILE, tasklist: TASKS }, taskBusy: "update:t1:done" });
 
-    const done = screen.getAllByTitle("Mark done")[0] as HTMLButtonElement;
-    expect(done.disabled).toBe(true);
-    expect(done.querySelector(".animate-spin")).toBeTruthy();
-    expect((screen.getAllByTitle("Mark doing")[0] as HTMLButtonElement).disabled).toBe(false);
+    expect(menuItem("task check queue", "Mark as done").getAttribute("aria-disabled")).toBe("true");
+    expect(menuItem("task check queue", "Mark as doing").getAttribute("aria-disabled")).toBeNull();
   });
 
   it("adds a task with the scope the operator picked", () => {
@@ -274,7 +283,7 @@ describe("the durable tasklist", () => {
 
     const input = screen.getByLabelText("New agent task") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "  check queue  " } });
-    fireEvent.click(picker("New task scope").getByRole("radio", { name: /Total/ }));
+    fireEvent.click(picker("New task scope").getByRole("radio", { name: "Once" }));
     fireEvent.click(screen.getByRole("button", { name: /Add task/ }));
 
     // Trimmed, because the daemon would take the spaces as part of the title.
@@ -293,13 +302,12 @@ describe("the durable tasklist", () => {
     expect(add.disabled).toBe(true);
   });
 
-  it("spins the composer for the scope it is adding to", () => {
+  it("locks the composer while its own add is in flight", () => {
     panel({ taskBusy: "add:cycle" });
 
     fireEvent.change(screen.getByLabelText("New agent task"), { target: { value: "x" } });
     const add = screen.getByRole("button", { name: /Add task/ }) as HTMLButtonElement;
     expect(add.disabled).toBe(true);
-    expect(add.querySelector(".animate-spin")).toBeTruthy();
   });
 });
 
@@ -351,10 +359,8 @@ describe("the lifecycle contract", () => {
     panel({ profile: { ...PROFILE, lifecycle: { mode: "cycle", max_cycles: 5 } } });
 
     fireEvent.click(picker("Agent lifecycle mode").getByRole("radio", { name: /One-shot/ }));
-    const max = screen.getByLabelText("Agent max cycles") as HTMLInputElement;
-    // A retirement rounds to retire — there is no cycle budget to spend.
-    expect(max.disabled).toBe(true);
-    expect(max.value).toBe("");
+    // It works once, so there is no number of rounds to give.
+    expect(screen.queryByLabelText("Agent max cycles")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Save lifecycle/ }));
     return waitFor(() =>
@@ -372,25 +378,22 @@ describe("the lifecycle contract", () => {
 
     fireEvent.change(screen.getByLabelText("Agent max cycles"), { target: { value: "-3" } });
 
-    expect(screen.getByText("invalid max cycles")).toBeTruthy();
+    expect(screen.getByText("The number of rounds must be 0 or more.")).toBeTruthy();
     expect((screen.getByRole("button", { name: /Save lifecycle/ }) as HTMLButtonElement).disabled).toBe(
       true,
     );
     expect(postJSON).not.toHaveBeenCalled();
   });
 
-  it("will not save until something changed, and says it is unsaved", () => {
+  it("offers Save only when something changed", () => {
     // No cycle budget, so the mode IS the mode: a persistent choice is a real
     // change from `cycle`.
     panel({ profile: { ...PROFILE, lifecycle: { mode: "cycle", max_cycles: 0 } } });
 
-    const save = screen.getByRole("button", { name: /Save lifecycle/ }) as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
-    expect(screen.queryByText("unsaved")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Save lifecycle/ })).toBeNull();
 
     fireEvent.click(picker("Agent lifecycle mode").getByRole("radio", { name: /Persistent/ }));
-    expect(save.disabled).toBe(false);
-    expect(screen.getByText("unsaved")).toBeTruthy();
+    expect((screen.getByRole("button", { name: /Save lifecycle/ }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("reports the daemon's refusal instead of a success", async () => {
@@ -414,7 +417,7 @@ describe("the execution isolation picker", () => {
     panel();
 
     expect(screen.getByLabelText("Execution isolation profile").textContent).toContain(
-      "tool defaults",
+      "Each tool decides",
     );
   });
 
@@ -427,7 +430,7 @@ describe("the execution isolation picker", () => {
       within(listbox)
         .getAllByRole("option")
         .map((o) => o.textContent),
-    ).toEqual(["tool defaults", "local", "warden", "container"]);
+    ).toEqual(["Each tool decides", "On this computer", "Warden sandbox", "Container"]);
   });
 
   it("saves the picked isolation profile", async () => {
@@ -435,7 +438,7 @@ describe("the execution isolation picker", () => {
     panel({ onSaveExecProfile });
 
     fireEvent.click(screen.getByLabelText("Execution isolation profile"));
-    fireEvent.click(await screen.findByRole("option", { name: "warden" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Warden sandbox" }));
 
     expect(onSaveExecProfile).toHaveBeenCalledWith("warden");
   });
@@ -447,7 +450,7 @@ describe("the execution isolation picker", () => {
     panel({ profile: { ...PROFILE, execution_profile: "warden" }, onSaveExecProfile });
 
     fireEvent.click(screen.getByLabelText("Execution isolation profile"));
-    fireEvent.click(await screen.findByRole("option", { name: "tool defaults" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Each tool decides" }));
 
     expect(onSaveExecProfile).toHaveBeenCalledWith("");
   });
@@ -462,26 +465,25 @@ describe("the execution isolation picker", () => {
 });
 
 describe("the policy and override blocks", () => {
-  it("draws no tool list for an agent that carries no policy", () => {
+  it("says an agent without a policy may use everything", () => {
     panel();
 
-    expect(screen.queryByText("tool allowlist")).toBeNull();
-    expect(screen.queryByText("tool denylist")).toBeNull();
+    expect(screen.getByText("Every tool that is not forbidden")).toBeTruthy();
+    expect(screen.queryByText("May not use")).toBeNull();
   });
 
-  it("shows the allowlist, and says 'none blocked' rather than nothing", () => {
+  it("shows the allowlist, and no denylist when nothing is on it", () => {
     panel({ profile: { ...PROFILE, tool_allow: ["memory", "shell"], tool_deny: [] } });
 
-    expect(screen.getByText("tool allowlist")).toBeTruthy();
+    expect(screen.getByText("May use")).toBeTruthy();
     expect(screen.getByText("memory, shell")).toBeTruthy();
-    expect(screen.getByText("tool denylist")).toBeTruthy();
-    expect(screen.getByText("none blocked")).toBeTruthy();
+    expect(screen.queryByText("May not use")).toBeNull();
   });
 
-  it("says 'all advertised tools' when nothing is allowed by name", () => {
+  it("names the denylist beside an open allowlist", () => {
     panel({ profile: { ...PROFILE, tool_allow: [], tool_deny: ["notify"] } });
 
-    expect(screen.getByText("all advertised tools")).toBeTruthy();
+    expect(screen.getByText("Every tool that is not forbidden")).toBeTruthy();
     expect(screen.getByText("notify")).toBeTruthy();
   });
 
@@ -510,26 +512,25 @@ describe("the policy and override blocks", () => {
       } as AgentConfigOverrideSummary,
     });
 
-    expect(screen.getByText("agent config overrides")).toBeTruthy();
+    expect(screen.getByText("Settings of its own")).toBeTruthy();
     expect(screen.getByText("AGEZT_MODE=quiet")).toBeTruthy();
-    expect(screen.getByText("notifications are batched")).toBeTruthy();
+    expect(screen.getByText("Notifications are batched")).toBeTruthy();
     // An invalid override is drawn as invalid, with the reason beside it.
-    expect(screen.getByText("invalid")).toBeTruthy();
-    expect(screen.getByText("unknown mode")).toBeTruthy();
-    expect(screen.getByText("generic overlay")).toBeTruthy();
+    expect(screen.getByText("Not valid")).toBeTruthy();
+    expect(screen.getByText("Unknown mode")).toBeTruthy();
     expect(screen.getByText("FOO=bar")).toBeTruthy();
   });
 
   it("draws no override block when there is nothing to say", () => {
     panel();
 
-    expect(screen.queryByText("agent config overrides")).toBeNull();
+    expect(screen.queryByText("Settings of its own")).toBeNull();
   });
 
   it("draws the override block for a profile that names overrides of its own", () => {
     panel({ profile: { ...PROFILE, config_overrides: { AGEZT_MODE: "quiet" } } });
 
-    expect(screen.getByText("agent config overrides")).toBeTruthy();
+    expect(screen.getByText("Settings of its own")).toBeTruthy();
   });
 });
 
@@ -546,20 +547,21 @@ describe("the facts the tab has always carried", () => {
       },
     });
 
-    expect(screen.getByText("memory scope")).toBeTruthy();
+    expect(screen.getByText("Memory", { selector: "dt" })).toBeTruthy();
     expect(screen.getByText("agent")).toBeTruthy();
     expect(screen.getByText("/srv/ops")).toBeTruthy();
     expect(screen.getByText("guardian-doctor")).toBeTruthy();
-    expect(screen.getByText("enabled · 2 attempts")).toBeTruthy();
+    expect(screen.getByText("Yes, up to 2 times")).toBeTruthy();
   });
 
-  it("falls back to the slug for a scope, and to dashes for what is not set", () => {
+  it("falls back to the slug for a scope, and says what is not set", () => {
     panel();
 
     // The daemon's default scope IS the agent, so the panel says the agent.
     expect(screen.getByText("ops")).toBeTruthy();
-    expect(screen.getByText("off")).toBeTruthy();
-    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("Repairs itself").nextElementSibling?.textContent).toBe("No");
+    expect(screen.getByText("Doctor").nextElementSibling?.textContent).toBe("None");
+    expect(screen.getByText("The shared workspace")).toBeTruthy();
   });
 });
 
