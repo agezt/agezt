@@ -61,6 +61,33 @@ func RangeKinds(r Ranger, fn func(*event.Event) error, kinds ...event.Kind) erro
 	})
 }
 
+// RangeText reads the events that may hold one of texts as a whole JSON string, in
+// the journal's order. It gives too many rather than too few: fn still checks the
+// field it means. An empty text is left out.
+func RangeText(r Ranger, fn func(*event.Event) error, texts ...string) error {
+	j, ok := r.(*Journal)
+	if !ok {
+		return r.Range(fn)
+	}
+	var needles [][]byte
+	for _, text := range texts {
+		if text == "" {
+			continue
+		}
+		needle, err := json.Marshal(text)
+		if err != nil {
+			return err
+		}
+		needles = append(needles, needle)
+	}
+	return j.rangeLines(func(line []byte) bool {
+		if _, ok := lineKind(line); !ok {
+			return true // damaged: decoding it says so
+		}
+		return slices.ContainsFunc(needles, func(n []byte) bool { return bytes.Contains(line, n) })
+	}, fn)
+}
+
 // RangeSince reads the events of some kinds from sinceMS on; 0 reads them all. The
 // order is not the journal's: a real journal is read from its end, so that a short
 // window of a long history is cheap.

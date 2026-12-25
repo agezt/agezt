@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 	tasks "github.com/agezt/agezt/kernel/modules/work/workboard"
 	"github.com/agezt/agezt/kernel/platform/journalview"
 	"sort"
@@ -99,7 +100,7 @@ func (s *Watch) events(taskID, runID string, limit int) ([]EventRow, error) {
 	subject := "workboard." + taskID
 	var rows []EventRow
 	// A failed read cannot certify even a partial event snapshot.
-	err := s.journal.Range(func(e *event.Event) error {
+	err := journal.RangeText(s.journal, func(e *event.Event) error {
 		if e.Subject != subject && (runID == "" || e.CorrelationID != runID) {
 			return nil
 		}
@@ -112,7 +113,7 @@ func (s *Watch) events(taskID, runID string, limit int) ([]EventRow, error) {
 		}
 		rows = append(rows, row)
 		return nil
-	})
+	}, subject, runID)
 	if err != nil {
 		return nil, err
 	}

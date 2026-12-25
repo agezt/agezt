@@ -96,7 +96,7 @@ func (s *Observability) Log(_ context.Context, in LogInput) (LogOutput, error) {
 			row.Error = &payload.Error
 		}
 		return row, true
-	})
+	}, event.KindWebhookDelivered, event.KindWebhookFailed)
 	if err != nil {
 		return LogOutput{}, err
 	}

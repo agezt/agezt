@@ -53,7 +53,7 @@ func (s *Observations) Log(_ context.Context, in LogInput) (LogOutput, error) {
 		default:
 			return LogItem{}, false
 		}
-	})
+	}, event.KindToolInvoked, event.KindToolResult)
 	if err != nil {
 		return LogOutput{}, err
 	}

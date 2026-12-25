@@ -11,6 +11,7 @@ import (
 	"github.com/agezt/agezt/kernel/app"
 	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 	"github.com/agezt/agezt/kernel/platform/journalview"
 )
 
@@ -104,7 +105,7 @@ func (d *Decisions) Log(_ context.Context, in opapi.EdictDecisionLogRequest) (De
 			return DecisionRow{}, false
 		}
 		return DecisionRow{Actor: e.Actor, CorrelationID: e.CorrelationID, Tool: p.Tool, Capability: p.Capability, Allow: p.Allow, Reason: p.Reason, HardDenied: p.HardDenied, TSUnixMS: e.TSUnixMS, Seq: e.Seq}, true
-	})
+	}, event.KindPolicyDecision)
 	if err != nil {
 		return DecisionsOutput{}, err
 	}
@@ -118,7 +119,7 @@ func (d *Decisions) Stats(_ context.Context, in opapi.EdictDecisionStatsRequest)
 	tool, capability := in.Tool, in.Capability
 	cutoff := d.cutoff(since)
 	out := DecisionStatsOutput{DeniedByCapability: map[string]int{}, WindowMS: since}
-	if err := d.journal.Range(func(e *event.Event) error {
+	if err := journal.RangeSince(d.journal, cutoff, func(e *event.Event) error {
 		if e.Kind != event.KindPolicyDecision || cutoff > 0 && e.TSUnixMS < cutoff {
 			return nil
 		}
@@ -141,7 +142,7 @@ func (d *Decisions) Stats(_ context.Context, in opapi.EdictDecisionStatsRequest)
 		}
 		out.DeniedByCapability[name]++
 		return nil
-	}); err != nil {
+	}, event.KindPolicyDecision); err != nil {
 		return DecisionStatsOutput{}, err
 	}
 	if out.Total > 0 {

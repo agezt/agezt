@@ -135,7 +135,7 @@ func (h *History) Log(_ context.Context, in LogRequest) (LogOutput, error) {
 		}
 		return r
 	}
-	if err := h.journal.Range(func(e *event.Event) error {
+	if err := journal.RangeKinds(h.journal, func(e *event.Event) error {
 		if e.Kind == event.KindApprovalRequested {
 			var p struct {
 				ApprovalID string `json:"approval_id"`
@@ -174,7 +174,7 @@ func (h *History) Log(_ context.Context, in LogRequest) (LogOutput, error) {
 		}
 		r.Status, r.ResolvedBy = status, p.ResolvedBy
 		return nil
-	}); err != nil {
+	}, event.KindApprovalRequested, event.KindApprovalGranted, event.KindApprovalDenied, event.KindApprovalTimeout); err != nil {
 		return LogOutput{}, err
 	}
 	rows := make([]Row, 0, len(order))

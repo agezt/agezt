@@ -71,7 +71,7 @@ func (s *LogService) Log(_ context.Context, in LogInput) (LogOutput, error) {
 			return nil, false
 		}
 		return map[string]any{"op": op, "id": id, "type": mtyp, "subject": subject}, true
-	})
+	}, event.KindMemoryWritten, event.KindMemoryForgotten, event.KindMemorySuperseded, event.KindMemoryPromoted)
 	if err != nil {
 		return LogOutput{}, err
 	}

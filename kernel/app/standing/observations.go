@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 	"strings"
 )
 
@@ -34,7 +35,7 @@ type WhyOutput struct {
 func (s *Observations) Why(_ context.Context, in WhyInput) (WhyOutput, error) {
 	var events []LifeEvent
 	// Preserve legacy best-effort history, including partial rows on range failure.
-	_ = s.journal.Range(func(e *event.Event) error {
+	_ = journal.RangeText(s.journal, func(e *event.Event) error {
 		if !strings.HasPrefix(string(e.Kind), "standing.") {
 			return nil
 		}
@@ -47,6 +48,6 @@ func (s *Observations) Why(_ context.Context, in WhyInput) (WhyOutput, error) {
 		}
 		events = append(events, LifeEvent{Seq: e.Seq, ID: e.ID, Kind: string(e.Kind), CorrelationID: e.CorrelationID, TSUnixMS: e.TSUnixMS, Payload: payload})
 		return nil
-	})
+	}, in.ID)
 	return WhyOutput{ID: in.ID, Events: events, Count: len(events)}, nil
 }

@@ -35,18 +35,19 @@ type ValuesOutput[T any] struct {
 
 // ProjectValues runs the same ordering/window/cursor engine for typed rows. The
 // caller shapes its row identity fields; the engine orders by the source event.
-func ProjectValues[T any](reader Reader, in Input, decode func(*event.Event) (T, bool)) (ValuesOutput[T], error) {
-	return projectValues(reader, in, decode, nil)
+// With kinds, decode sees only those, and the rest costs next to nothing.
+func ProjectValues[T any](reader Reader, in Input, decode func(*event.Event) (T, bool), kinds ...event.Kind) (ValuesOutput[T], error) {
+	return projectValues(reader, in, decode, nil, kinds)
 }
-func Project(reader Reader, in Input, decode func(*event.Event) (map[string]any, bool)) (Output, error) {
-	out, err := projectValues(reader, in, decode, func(row map[string]any, e *event.Event) { row["ts_unix_ms"] = e.TSUnixMS; row["seq"] = e.Seq })
+func Project(reader Reader, in Input, decode func(*event.Event) (map[string]any, bool), kinds ...event.Kind) (Output, error) {
+	out, err := projectValues(reader, in, decode, func(row map[string]any, e *event.Event) { row["ts_unix_ms"] = e.TSUnixMS; row["seq"] = e.Seq }, kinds)
 	if err != nil {
 		return Output{}, err
 	}
 	return Output(out), nil
 }
 
-func projectValues[T any](reader Reader, in Input, decode func(*event.Event) (T, bool), stamp func(T, *event.Event)) (ValuesOutput[T], error) {
+func projectValues[T any](reader Reader, in Input, decode func(*event.Event) (T, bool), stamp func(T, *event.Event), kinds []event.Kind) (ValuesOutput[T], error) {
 	limit, cutoff := in.Limit, in.CutoffMS
 	cursorMS, cursorSeq, cursorOK := journal.DecodeCursor(in.Cursor)
 	type row struct {
@@ -54,7 +55,7 @@ func projectValues[T any](reader Reader, in Input, decode func(*event.Event) (T,
 		view    T
 	}
 	rows := make([]row, 0)
-	if err := reader.Range(func(e *event.Event) error {
+	add := func(e *event.Event) error {
 		view, ok := decode(e)
 		if !ok {
 			return nil
@@ -67,7 +68,14 @@ func projectValues[T any](reader Reader, in Input, decode func(*event.Event) (T,
 		}
 		rows = append(rows, row{ts: e.TSUnixMS, seq: e.Seq, view: view})
 		return nil
-	}); err != nil {
+	}
+	var err error
+	if len(kinds) > 0 {
+		err = journal.RangeKinds(reader, add, kinds...)
+	} else {
+		err = reader.Range(add)
+	}
+	if err != nil {
 		return ValuesOutput[T]{}, err
 	}
 
