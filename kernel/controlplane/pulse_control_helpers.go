@@ -6,13 +6,13 @@ import (
 	"github.com/agezt/agezt/kernel/settings"
 )
 
-func (s *Server) persistPulseSetting(name, value string) {
+func (s *Server) persistPulseSetting(name, value string) error {
 	store := settings.NewStore(s.baseDir)
 	if err := store.Load(); err != nil {
-		return
+		return err
 	}
 	store.Set(name, value)
-	_ = store.Save()
+	return store.Save()
 }
 
 // PulseController is the slice of the Pulse engine the control plane needs.

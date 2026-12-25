@@ -4417,6 +4417,11 @@ This file holds the active `[Unreleased]` working set.
   noted the failure as a message sent. An answer is now tried again when the service was
   not reached, and otherwise journaled with its run, alerted, and shown in `agt doctor`,
   `agt channel list` and the console until the next one is delivered.
+- **An alert or briefing that a channel did not take is noted** with that channel, like a
+  lost answer. The error was dropped before. A briefing says so in the console too.
+- **What could not be saved is said.** Pulse's cadence, dial and quiet hours were
+  confirmed although they would be gone after a restart, and a secret was called deleted
+  from the config center although it was still in the vault.
 - **A network that is down at start no longer ends Matrix, nor has old messages answered.**
   Matrix gave up until the next restart; Mastodon and POP3 took their backlog for new.
 - **An IRC nick that is taken is reported and tried again** instead of waiting for ever.

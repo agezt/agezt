@@ -108,11 +108,17 @@ func TestLostAnswers(t *testing.T) {
 		if tries != tc.tries || bad != tc.lost || tr.Unsent != tc.lost || (len(told) == 1) != tc.lost {
 			t.Errorf("%v: %d tries, trouble %+v, told %q", tc.errs, tries, tr, told)
 		}
-		if got := strings.Join(told, ""); strings.Contains(got, "SECRET") || tc.lost && !strings.HasPrefix(got, "run1 an answer was not delivered: ") {
+		if got := strings.Join(told, ""); strings.Contains(got, "SECRET") || tc.lost && !strings.HasPrefix(got, "run1 a message was not delivered: ") {
 			t.Errorf("told %q", got)
 		}
 	}
-	ReportAnswer(key, "", errors.New("refused"))
+	told = nil
+	for range 3 {
+		ReportAnswer(key, "", errors.New("refused"))
+	}
+	if len(told) != 1 {
+		t.Errorf("an alert that cannot be sent is told %d times", len(told))
+	}
 	if _, bad := troubleAt(key, time.Now().Add(25*time.Hour)); bad {
 		t.Error("counts for ever")
 	}

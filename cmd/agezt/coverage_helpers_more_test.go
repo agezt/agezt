@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -64,6 +65,13 @@ func TestCoverageHelperSinksAndInstances(t *testing.T) {
 
 	if sinks := instanceSinks(insts, []chanInstance{{key: "empty"}}); len(sinks) != 1 {
 		t.Fatalf("instanceSinks length = %d, want 1", len(sinks))
+	}
+	refused := pulse.SinkFunc(func(pulse.Brief) error { return errors.New("refused") })
+	if err := instanceSinks([]chanInstance{{key: "zzsink#a", sink: refused}})[0].Deliver(pulse.Brief{}); err == nil {
+		t.Fatal("the error is lost")
+	}
+	if tr, bad := channel.TroubleOf("zzsink#a"); !bad || !tr.Unsent || tr.Reason != "refused" {
+		t.Fatalf("a brief that was not delivered is not noted: %+v", tr)
 	}
 	live := map[string]channel.Channel{}
 	registerInstances(live, insts)

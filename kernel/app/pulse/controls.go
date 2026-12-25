@@ -4,6 +4,7 @@ package pulse
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -33,18 +34,23 @@ var ErrPendingAskMissing = errors.New("no pending ask with that issue_key (alrea
 type Controls struct {
 	controller Controller
 	observers  Observers
-	persist    func(string, string)
+	persist    func(string, string) error
 }
 
-func NewControls(controller Controller, observers Observers, persist func(string, string)) *Controls {
+func NewControls(controller Controller, observers Observers, persist func(string, string) error) *Controls {
 	return &Controls{controller: controller, observers: observers, persist: persist}
 }
 func (s *Controls) Available() bool        { return s.controller != nil }
 func (s *Controls) WatchesAvailable() bool { return s.observers != nil }
-func (s *Controls) setting(name, value string) {
+
+// setting keeps a value that is in effect already.
+func (s *Controls) setting(name, value string) error {
 	if s.persist != nil {
-		s.persist(name, value)
+		if err := s.persist(name, value); err != nil {
+			return fmt.Errorf("in effect, but only until the daemon restarts: it could not be saved: %w", err)
+		}
 	}
+	return nil
 }
 
 type StatusInput struct{}
@@ -138,7 +144,9 @@ func (s *Controls) Cadence(_ context.Context, in CadenceInput) (CadenceOutput, e
 		return CadenceOutput{}, errors.New("args.seconds must be > 0")
 	}
 	applied := s.controller.SetCadence(time.Duration(in.Seconds * float64(time.Second)))
-	s.setting("AGEZT_PULSE_CADENCE", applied.String())
+	if err := s.setting("AGEZT_PULSE_CADENCE", applied.String()); err != nil {
+		return CadenceOutput{}, err
+	}
 	return CadenceOutput{CadenceMS: applied.Milliseconds()}, nil
 }
 
@@ -152,7 +160,9 @@ func (s *Controls) Dial(_ context.Context, in DialInput) (DialOutput, error) {
 		return DialOutput{}, ErrDisabled
 	}
 	applied := s.controller.SetDial(in.Dial)
-	s.setting("AGEZT_PULSE_DIAL", applied)
+	if err := s.setting("AGEZT_PULSE_DIAL", applied); err != nil {
+		return DialOutput{}, err
+	}
 	return DialOutput{Dial: applied}, nil
 }
 
@@ -166,7 +176,9 @@ func (s *Controls) Quiet(_ context.Context, in QuietInput) (QuietOutput, error) 
 		return QuietOutput{}, ErrDisabled
 	}
 	applied := s.controller.SetQuietHours(in.Hours)
-	s.setting("AGEZT_PULSE_QUIET_HOURS", applied)
+	if err := s.setting("AGEZT_PULSE_QUIET_HOURS", applied); err != nil {
+		return QuietOutput{}, err
+	}
 	return QuietOutput{Quiet: applied}, nil
 }
 

@@ -118,7 +118,10 @@ export function classifyAlert(e: AgentEvent): Alert | null {
       return {
         level,
         title: str(p.title) || "briefing",
-        detail: str(p.body),
+        // Channels says which one, and why.
+        detail: [str(p.body), p.undelivered === true ? "not delivered to every channel" : ""]
+          .filter(Boolean)
+          .join(" — "),
         source: "pulse",
       };
     }

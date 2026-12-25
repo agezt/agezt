@@ -4,6 +4,7 @@ package pulse
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -28,5 +29,25 @@ func TestMultiSinkFansOutAndContinuesOnError(t *testing.T) {
 	}
 	if count != 2 {
 		t.Fatalf("both non-nil sinks should run despite an error; ran %d", count)
+	}
+}
+
+// A brief that no channel took is journaled as such.
+func TestAnUndeliveredBriefIsNotCalledSent(t *testing.T) {
+	for _, lost := range []bool{false, true} {
+		e, j := newEngine(t, Config{Sink: SinkFunc(func(Brief) error {
+			if lost {
+				return errors.New("refused")
+			}
+			return nil
+		})})
+		e.deliver(Brief{Title: "x"}, "c", "")
+		evs, err := j.Tail(10)
+		if err != nil || len(evs) != 1 {
+			t.Fatal(evs, err)
+		}
+		if got := strings.Contains(string(evs[0].Payload), `"undelivered":true`); got != lost {
+			t.Errorf("lost %v: %s", lost, evs[0].Payload)
+		}
 	}
 }

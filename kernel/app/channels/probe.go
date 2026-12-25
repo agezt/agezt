@@ -27,7 +27,7 @@ func troubled(p AccountProbe, tr channel.Trouble) AccountProbe {
 	if tr.Unsent {
 		p.RoundtripStatus = statusUndelivered
 		p.Note = "the next answer that is delivered clears this"
-		p.Problem = "the last answer was not delivered: " + tr.Reason
+		p.Problem = "the last message was not delivered: " + tr.Reason
 	}
 	return p
 }

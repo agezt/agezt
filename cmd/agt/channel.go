@@ -102,7 +102,7 @@ func cmdChannelList(args []string, stdout, stderr io.Writer) int {
 			status = "⚠ not connected"
 			broken++
 		case roundtrip == "not_delivered":
-			status = "⚠ last answer lost"
+			status = "⚠ last message lost"
 			broken++
 		case roundtrip == "stopped":
 			status = "⚠ stopped"

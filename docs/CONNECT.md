@@ -177,8 +177,8 @@ simultaneously.
 
 A channel that cannot reach its service, say because of a wrong password, shows **not
 connected** and the reason there, in `agt channel list` and in `agt doctor`. It goes on
-trying by itself. **Last answer lost** means that messages arrive but the last answer could
-not be delivered. A channel that waits for calls (a webhook) shows a wrong password only
+trying by itself. **Last message lost** means that messages arrive but the last answer, alert
+or briefing could not be delivered. A channel that waits for calls (a webhook) shows a wrong password only
 this way, once it has something to answer.
 
 Channels advertise a **connect method** so the page adapts: `token` (paste),
