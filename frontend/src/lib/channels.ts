@@ -240,7 +240,7 @@ export function channelCounts(rows: ChannelRow[]): ChannelCounts {
   let roundtripReady = 0;
   let media = 0;
   for (const r of rows) {
-    if (r.live) live++;
+    if (channelStatus(r.live, r.configured, r.probe?.roundtrip_status).live) live++;
     if (r.configured) configured++;
     if (r.probe?.roundtrip_status === "ready") roundtripReady++;
     if (channelCarriesMedia(r.media)) media++;
@@ -288,7 +288,7 @@ export function channelDirectionLabel(duplex?: boolean): string {
 
 // channelAccountCountLabel counts a channel's accounts (and how many are live).
 export function channelAccountCountLabel(accounts: ChannelAccount[]): string {
-  const live = accounts.filter((a) => a.live).length;
+  const live = accounts.filter((a) => a.live && !a.probe?.problem).length;
   return `${accounts.length} accounts${live ? ` · ${live} live` : ""}`;
 }
 

@@ -198,6 +198,8 @@ describe("accounts and their status", () => {
     expect(channelStatus(false, true, "stopped").label).toBe("stopped");
     expect(channelRoundtrip({ roundtrip_status: "not_connected" }, true)).toBeNull();
     const bad = { label: "work", probe: { problem: "login refused" } } as ChannelAccount;
+    const rows = [{ kind: "email", display: "Email", live: true, probe: { roundtrip_status: "not_connected" } }];
+    expect(channelCounts(rows as ChannelRow[]).live).toBe(0);
     expect(channelProblems([bad])).toEqual(["login refused"]);
     expect(channelProblems([{ label: "" }, bad])).toEqual(["work: login refused"]);
   });
