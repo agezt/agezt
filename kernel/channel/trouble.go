@@ -5,6 +5,7 @@ package channel
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/url"
 	"regexp"
@@ -35,10 +36,12 @@ type Trouble struct {
 
 type linkState struct {
 	Trouble
-	connected bool // since the last failure began, or ever
-	told      bool
-	unsent    Trouble
-	tell      func(problem, corr string)
+	connected  bool // since the last failure began, or ever
+	told       bool
+	unsent     Trouble
+	unsentTold bool
+	waiting    int // alerts and briefings to be sent again
+	tell       func(problem, corr string)
 }
 
 // unsentFor is how long an answer that was not delivered counts, if no other follows.
@@ -120,6 +123,65 @@ func Deliver(ctx context.Context, corr string, send func() error) {
 	}
 }
 
+// noticePauses are the waits before an alert or briefing is sent again. Nobody waits
+// for it, and it still matters after a longer outage.
+var noticePauses = []time.Duration{5 * time.Second, 30 * time.Second, 2 * time.Minute, 10 * time.Minute}
+
+// maxWaiting is how many alerts and briefings of one account may wait to be sent again.
+const maxWaiting = 32
+
+// DeliverNotice sends an alert or briefing with send, on the account key. If the
+// service was not reached, it is sent again in the background and nil is returned; one
+// that is lost in the end is noted like a lost answer. Those that wait are gone when
+// ctx ends.
+func DeliverNotice(ctx context.Context, key string, send func() error) error {
+	err := send()
+	if notReached(err) && waitForTurn(key) {
+		noteSent(key, err)
+		go func() {
+			defer func() { mu.Lock(); linkOf(key).waiting--; mu.Unlock() }()
+			for _, pause := range noticePauses {
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(pause):
+				}
+				if err = guarded(send); !notReached(err) {
+					break
+				}
+			}
+			if ctx.Err() == nil {
+				ReportAnswer(key, "", err)
+			}
+		}()
+		return nil
+	}
+	ReportAnswer(key, "", err) // no run: it is not the run's answer that was lost
+	return err
+}
+
+func waitForTurn(key string) bool {
+	mu.Lock()
+	defer mu.Unlock()
+	s := linkOf(key)
+	if s.waiting >= maxWaiting {
+		return false
+	}
+	s.waiting++
+	return true
+}
+
+// guarded keeps a panic in send, which the caller's guard no longer sees, from ending
+// the daemon.
+func guarded(send func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("panic: %v", r)
+		}
+	}()
+	return send()
+}
+
 func notReached(err error) bool {
 	var op *net.OpError
 	return errors.Is(err, ErrNotConnected) || errors.As(err, &op) && op.Op == "dial"
@@ -128,20 +190,34 @@ func notReached(err error) bool {
 // ReportAnswer notes whether an answer, alert or briefing of the account key was
 // delivered; corr is the run it belongs to, if any.
 func ReportAnswer(key, corr string, err error) {
+	reason := noteSent(key, err)
+	if err == nil {
+		return
+	}
 	mu.Lock()
 	s := linkOf(key)
-	before := s.unsent.Reason
-	s.unsent = Trouble{}
-	if err != nil {
-		s.unsent = Trouble{Reason: plainReason(err), Since: time.Now(), Unsent: true}
-	}
-	reason := s.unsent.Reason
-	mu.Unlock()
 	// The alert about a lost message goes out by the same channels: without a run to
-	// name, the same reason is told once, or each alert would bring another.
-	if err != nil && (corr != "" || reason != before) {
+	// name, a loss is told once until something arrives, or each alert would bring
+	// another.
+	tell := corr != "" || !s.unsentTold
+	s.unsentTold = true
+	mu.Unlock()
+	if tell {
 		tellOf(key)("a message was not delivered: "+reason, corr)
 	}
+}
+
+// noteSent notes the outcome for whoever looks, and tells nobody.
+func noteSent(key string, err error) (reason string) {
+	mu.Lock()
+	defer mu.Unlock()
+	s := linkOf(key)
+	if err == nil {
+		s.unsent, s.unsentTold = Trouble{}, false
+		return ""
+	}
+	s.unsent = Trouble{Reason: plainReason(err), Since: time.Now(), Unsent: true}
+	return s.unsent.Reason
 }
 
 func noteAttempt(key string, err error, now time.Time) (reason string, tell bool) {

@@ -63,11 +63,11 @@ func TestCoverageHelperSinksAndInstances(t *testing.T) {
 		t.Fatalf("disabled startInstances output = %q", out)
 	}
 
-	if sinks := instanceSinks(insts, []chanInstance{{key: "empty"}}); len(sinks) != 1 {
+	if sinks := instanceSinks(ctx, insts, []chanInstance{{key: "empty"}}); len(sinks) != 1 {
 		t.Fatalf("instanceSinks length = %d, want 1", len(sinks))
 	}
 	refused := pulse.SinkFunc(func(pulse.Brief) error { return errors.New("refused") })
-	if err := instanceSinks([]chanInstance{{key: "zzsink#a", sink: refused}})[0].Deliver(pulse.Brief{}); err == nil {
+	if err := instanceSinks(ctx, []chanInstance{{key: "zzsink#a", sink: refused}})[0].Deliver(pulse.Brief{}); err == nil {
 		t.Fatal("the error is lost")
 	}
 	if tr, bad := channel.TroubleOf("zzsink#a"); !bad || !tr.Unsent || tr.Reason != "refused" {
