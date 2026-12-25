@@ -42,14 +42,14 @@ func repairSchedules(ctx context.Context, call Caller, check Check) Check {
 		out, err := call(ctx, opapi.ScheduleEnable, map[string]any{"id": id, "enabled": false})
 		if err != nil {
 			return Warn("schedules",
-				fmt.Sprintf("%s; repair paused %d/%d attention schedule(s)", check.Detail, paused, len(ids)),
-				fmt.Sprintf("failed to pause %s: %v; inspect with `%s schedule list`", id, err, brand.CLI))
+				fmt.Sprintf("%s; %d of %d are paused now", check.Detail, paused, len(ids)),
+				fmt.Sprintf("%s could not be paused: %v; see `%s schedule list`", id, err, brand.CLI))
 		}
 		if updated, _ := out["updated"].(bool); updated {
 			paused++
 		}
 	}
-	return Pass("schedules", fmt.Sprintf("paused %d attention schedule(s) with unsafe cadence or blocked targets", paused))
+	return Pass("schedules", "paused "+count(int64(paused), "schedule")+" that ran too often or could not start")
 }
 
 func repairStanding(ctx context.Context, call Caller, check Check) Check {
@@ -66,14 +66,14 @@ func repairStanding(ctx context.Context, call Caller, check Check) Check {
 		out, err := call(ctx, opapi.StandingSetEnabled, map[string]any{"id": id, "enabled": false})
 		if err != nil {
 			return Warn("standing",
-				fmt.Sprintf("%s; repair paused %d/%d attention standing order(s)", check.Detail, paused, len(ids)),
-				fmt.Sprintf("failed to pause %s: %v; inspect with `%s standing list`", id, err, brand.CLI))
+				fmt.Sprintf("%s; %d of %d are paused now", check.Detail, paused, len(ids)),
+				fmt.Sprintf("%s could not be paused: %v; see `%s standing list`", id, err, brand.CLI))
 		}
 		if _, ok := out["order"].(map[string]any); ok {
 			paused++
 		}
 	}
-	return Pass("standing", fmt.Sprintf("paused %d attention standing order(s) with unsafe cadence or blocked targets", paused))
+	return Pass("standing", "paused "+count(int64(paused), "standing order")+" that ran too often or could not start")
 }
 
 func repairGuardians(ctx context.Context, call Caller, check Check) Check {
@@ -94,10 +94,10 @@ func repairGuardians(ctx context.Context, call Caller, check Check) Check {
 		}
 		if _, err := call(ctx, opapi.AgentCapabilities, guardianQuietPatch(p)); err != nil {
 			return Warn("guardian noise",
-				fmt.Sprintf("%s; repair quieted %d/%d guardian profile(s)", check.Detail, repaired, len(targets)),
-				fmt.Sprintf("failed to quiet %s: %v; inspect with `%s agent show %s`", slug, err, brand.CLI, slug))
+				fmt.Sprintf("%s; %d of %d are quiet now", check.Detail, repaired, len(targets)),
+				fmt.Sprintf("%s could not be made quiet: %v; see `%s agent show %s`", slug, err, brand.CLI, slug))
 		}
 		repaired++
 	}
-	return Pass("guardian noise", fmt.Sprintf("quieted %d noisy system guardian profile(s)", repaired))
+	return Pass("guardian noise", count(int64(repaired), "guardian")+" made quiet")
 }

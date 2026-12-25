@@ -27,7 +27,7 @@ func TestAgentHealthCheckFromScan(t *testing.T) {
 	if c.Status != StatusWarn {
 		t.Fatalf("degraded agent should warn, got %+v", c)
 	}
-	if !strings.Contains(c.Detail, "worker") || !strings.Contains(c.Hint, "guardian-health") || !strings.Contains(c.Hint, "self-repair") {
+	if !strings.Contains(c.Detail, "worker") || !strings.Contains(c.Hint, "guardian-health") || !strings.Contains(c.Hint, "repair itself") {
 		t.Fatalf("agent health warning missing detail/hint: %+v", c)
 	}
 
@@ -261,7 +261,7 @@ func TestSchedulesCheckFromList(t *testing.T) {
 	if noisy.Status != StatusWarn {
 		t.Fatalf("frequency warning: status=%v want WARN", noisy.Status)
 	}
-	if !strings.Contains(noisy.Detail, "quiet cadence") || !strings.Contains(noisy.Hint, "guardian-fast") {
+	if !strings.Contains(noisy.Detail, "more often than needed: 1 of ") || !strings.Contains(noisy.Hint, "guardian-fast") {
 		t.Errorf("frequency warning detail=%q hint=%q", noisy.Detail, noisy.Hint)
 	}
 
@@ -271,7 +271,7 @@ func TestSchedulesCheckFromList(t *testing.T) {
 	if blocked.Status != StatusWarn {
 		t.Fatalf("blocked target: status=%v want WARN", blocked.Status)
 	}
-	if !strings.Contains(blocked.Detail, "blocked targets") || !strings.Contains(blocked.Hint, "stale-flow") {
+	if !strings.Contains(blocked.Detail, "cannot start") || !strings.Contains(blocked.Hint, "stale-flow") {
 		t.Errorf("blocked target detail=%q hint=%q", blocked.Detail, blocked.Hint)
 	}
 
@@ -297,7 +297,7 @@ func TestSchedulesCheckFromList(t *testing.T) {
 	if residentMissing.Status != StatusWarn {
 		t.Fatalf("resident missing: status=%v want WARN", residentMissing.Status)
 	}
-	if !strings.Contains(residentMissing.Detail, "cadence resident is not attached") {
+	if !strings.Contains(residentMissing.Detail, "the clock that starts them does not run") {
 		t.Errorf("resident missing detail = %q", residentMissing.Detail)
 	}
 
@@ -320,8 +320,8 @@ func TestStandingCheckFromList(t *testing.T) {
 	}
 
 	none := standingCheckFromList(mk())
-	if none.Status != StatusOK || !strings.Contains(none.Detail, "no standing wake rules") {
-		t.Fatalf("empty standing check = %v %q, want OK/no standing wake rules", none.Status, none.Detail)
+	if none.Status != StatusOK || !strings.Contains(none.Detail, "no standing orders") {
+		t.Fatalf("empty standing check = %v %q, want OK/no standing orders", none.Status, none.Detail)
 	}
 
 	good := standingCheckFromList(mk(
@@ -337,7 +337,7 @@ func TestStandingCheckFromList(t *testing.T) {
 	if noisy.Status != StatusWarn {
 		t.Fatalf("frequency warning: status=%v want WARN", noisy.Status)
 	}
-	if !strings.Contains(noisy.Detail, "quiet cadence") || !strings.Contains(noisy.Hint, "ops-fast") {
+	if !strings.Contains(noisy.Detail, "more often than needed: 1 of ") || !strings.Contains(noisy.Hint, "ops-fast") {
 		t.Errorf("frequency warning detail=%q hint=%q", noisy.Detail, noisy.Hint)
 	}
 
@@ -347,7 +347,7 @@ func TestStandingCheckFromList(t *testing.T) {
 	if blocked.Status != StatusWarn {
 		t.Fatalf("blocked target: status=%v want WARN", blocked.Status)
 	}
-	if !strings.Contains(blocked.Detail, "blocked targets") || !strings.Contains(blocked.Hint, "ops-dead") {
+	if !strings.Contains(blocked.Detail, "cannot start") || !strings.Contains(blocked.Hint, "ops-dead") {
 		t.Errorf("blocked target detail=%q hint=%q", blocked.Detail, blocked.Hint)
 	}
 
@@ -377,8 +377,8 @@ func TestGuardianNoiseCheckFromList(t *testing.T) {
 	}
 
 	none := guardianNoiseCheckFromList(mk())
-	if none.Status != StatusOK || !strings.Contains(none.Detail, "no active system guardians") {
-		t.Fatalf("empty guardian noise = %v %q, want OK/no active guardians", none.Status, none.Detail)
+	if none.Status != StatusOK || !strings.Contains(none.Detail, "no guardian is at work") {
+		t.Fatalf("empty guardian noise = %v %q, want OK/no guardian at work", none.Status, none.Detail)
 	}
 
 	quiet := guardianNoiseCheckFromList(mk(map[string]any{
@@ -396,7 +396,7 @@ func TestGuardianNoiseCheckFromList(t *testing.T) {
 			"min_notify_interval_sec": float64(8 * 3600),
 		},
 	}))
-	if quiet.Status != StatusOK || !strings.Contains(quiet.Detail, "quiet") {
+	if quiet.Status != StatusOK || !strings.Contains(quiet.Detail, "none of them noisy") {
 		t.Fatalf("quiet guardian noise = %v %q, want OK/quiet", quiet.Status, quiet.Detail)
 	}
 
@@ -418,7 +418,7 @@ func TestGuardianNoiseCheckFromList(t *testing.T) {
 	if noisy.Status != StatusWarn {
 		t.Fatalf("noisy guardian noise = %v, want WARN", noisy.Status)
 	}
-	for _, want := range []string{"guardian-fast", "memory writes enabled", "notify below warning", "daily cap missing/high", "trust above L2", "memory scope not isolated"} {
+	for _, want := range []string{"guardian-fast", "writes to the memory", "tells you small things", "no small limit for a day", "may act without asking", "shares its memory"} {
 		if !strings.Contains(noisy.Detail, want) {
 			t.Fatalf("noisy guardian detail %q missing %q", noisy.Detail, want)
 		}
@@ -477,10 +477,10 @@ func TestNetguardCheckFromLog(t *testing.T) {
 	if w.Status != StatusWarn {
 		t.Fatalf("blocks present: status = %v want WARN", w.Status)
 	}
-	if !strings.Contains(w.Detail, "2 egress") {
+	if !strings.Contains(w.Detail, "2 connections") {
 		t.Errorf("detail = %q want to mention the count", w.Detail)
 	}
-	if !strings.Contains(w.Hint, "http→169.254.169.254") {
+	if !strings.Contains(w.Hint, "http to 169.254.169.254") {
 		t.Errorf("hint = %q want to name the most recent target", w.Hint)
 	}
 
@@ -508,13 +508,13 @@ func TestRateLimitCheckFromStats(t *testing.T) {
 	if w.Status != StatusWarn {
 		t.Fatalf("throttled: status = %v want WARN", w.Status)
 	}
-	if !strings.Contains(w.Detail, "12 request") || !strings.Contains(w.Detail, "cap 60/min") || !strings.Contains(w.Detail, "peak 75") {
+	if !strings.Contains(w.Detail, "12 requests") || !strings.Contains(w.Detail, "60 a minute") || !strings.Contains(w.Detail, "75 came") {
 		t.Errorf("detail = %q want count+cap+peak", w.Detail)
 	}
 
 	// Throttling without a recorded cap → WARN, simpler detail.
 	w2 := rateLimitCheckFromStats(map[string]any{"throttled": float64(3)})
-	if w2.Status != StatusWarn || strings.Contains(w2.Detail, "cap ") {
+	if w2.Status != StatusWarn || strings.Contains(w2.Detail, "a minute") {
 		t.Errorf("no-cap throttle: status=%v detail=%q want WARN without a cap clause", w2.Status, w2.Detail)
 	}
 }
@@ -589,12 +589,12 @@ func TestBudgetCheckFromBudget(t *testing.T) {
 	if near.Status != StatusWarn {
 		t.Errorf("95%%: status = %v want WARN", near.Status)
 	}
-	if !strings.Contains(near.Detail, "near the daily ceiling") {
-		t.Errorf("95%% detail = %q want 'near the daily ceiling'", near.Detail)
+	if !strings.Contains(near.Detail, "close to the daily limit") {
+		t.Errorf("95%% detail = %q want 'close to the daily limit'", near.Detail)
 	}
 	// At/over the ceiling → WARN (reached). ($20 of $20)
 	reached := budgetCheckFromBudget(map[string]any{"spent_mc": mc(20), "ceiling_mc": mc(20)})
-	if reached.Status != StatusWarn || !strings.Contains(reached.Detail, "ceiling reached") {
+	if reached.Status != StatusWarn || !strings.Contains(reached.Detail, "$20.00 of $20.00 spent today (100%): the daily limit is reached") {
 		t.Errorf("100%%: status=%v detail=%q want WARN + 'ceiling reached'", reached.Status, reached.Detail)
 	}
 }
@@ -641,7 +641,7 @@ func TestCheckChannels(t *testing.T) {
 			map[string]any{"label": "work", "probe": map[string]any{"problem": "login refused"}},
 		}},
 	}})
-	if down.Status != StatusWarn || !strings.Contains(down.Detail, "email#work — login refused") {
+	if down.Status != StatusWarn || !strings.Contains(down.Detail, "email#work: login refused") {
 		t.Errorf("not connected: %+v", down)
 	}
 }
@@ -717,7 +717,7 @@ func TestCheckCredentials(t *testing.T) {
 	if c.Status != StatusOK {
 		t.Errorf("web identity: status=%v want OK", c.Status)
 	}
-	if !strings.Contains(c.Detail, "keyless: web_identity") {
+	if !strings.Contains(c.Detail, "without a stored key: web_identity") {
 		t.Errorf("web identity layer should be highlighted; detail=%q", c.Detail)
 	}
 	// Base chain (no opt-in) → OK, no keyless tag.
@@ -727,7 +727,7 @@ func TestCheckCredentials(t *testing.T) {
 	if base.Status != StatusOK {
 		t.Errorf("base chain: status=%v want OK", base.Status)
 	}
-	if strings.Contains(base.Detail, "keyless") {
+	if strings.Contains(base.Detail, "without a stored key") {
 		t.Errorf("base chain must not claim a keyless layer; detail=%q", base.Detail)
 	}
 	// Absent → OK with the default-chain description (never a FAIL).

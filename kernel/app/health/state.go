@@ -35,15 +35,15 @@ func checkTools(status map[string]any) Check {
 	const name = "tools"
 	n := num(status["tools"])
 	if n == 0 {
-		return Warn(name, "0 registered", "no capabilities available — check tool plugins / AGEZT_TOOLS")
+		return Warn(name, "none: agents can only talk", "check AGEZT_TOOLS and the plugins")
 	}
-	return Pass(name, fmt.Sprintf("%d registered", n))
+	return Pass(name, count(n, "tool")+" to work with")
 }
 
 func checkHalt(status map[string]any) Check {
 	const name = "halt state"
 	if halted, _ := status["halted"].(bool); halted {
-		return Warn(name, "system is HALTED", fmt.Sprintf("resume work with `%s resume`", brand.CLI))
+		return Warn(name, "everything is stopped", fmt.Sprintf("start work again in the console or with `%s resume`", brand.CLI))
 	}
 	return Pass(name, "running")
 }
@@ -52,24 +52,24 @@ func checkModelReadiness(status map[string]any, warningsOf func(string) ([]strin
 	const name = "model readiness"
 	model, _ := status["model"].(string)
 	if model == "" || model == "mock" {
-		return Pass(name, "no default model, or the mock one: nothing to assess")
+		return Pass(name, "no default model is set")
 	}
 	warnings, known := warningsOf(model)
 	if !known {
-		return Pass(name, fmt.Sprintf("%s (not in catalog — capabilities unknown)", model))
+		return Pass(name, fmt.Sprintf("%s, which is not in the model list, so what it can do is not known", model))
 	}
 	if len(warnings) > 0 {
-		return Warn(name, fmt.Sprintf("%s — %s", model, strings.Join(warnings, "; ")),
-			"pick a tool-capable model (AGEZT_MODEL) or set AGEZT_MODEL_STRICT=on to fail fast")
+		return Warn(name, fmt.Sprintf("%s: %s", model, strings.Join(warnings, "; ")),
+			"choose a default model that can use tools (AGEZT_MODEL)")
 	}
-	return Pass(name, model+" (agent-ready: advertises tool-use)")
+	return Pass(name, model+", which can use tools")
 }
 
 func checkExposure(status map[string]any) Check {
 	const name = "network exposure"
 	servers, _ := status["http_servers"].([]any)
 	if len(servers) == 0 {
-		return Pass(name, "no HTTP servers exposed (control plane is loopback-only)")
+		return Pass(name, "only programs on this computer can reach AGEZT")
 	}
 	var exposed []string
 	for _, raw := range servers {
@@ -82,10 +82,10 @@ func checkExposure(status map[string]any) Check {
 	}
 	if len(exposed) > 0 {
 		return Warn(name,
-			fmt.Sprintf("%d HTTP server(s) reachable beyond localhost: %s", len(exposed), strings.Join(exposed, ", ")),
-			"the agent (shell/file/http tools) is exposed to the network, gated only by a token — bind to 127.0.0.1 and front it with a TLS reverse proxy, or restrict with a firewall")
+			"other computers can reach "+strings.Join(exposed, ", "),
+			"whoever gets the token or password can give your agents orders; listen on 127.0.0.1 and put an HTTPS proxy in front, or close the port in the firewall")
 	}
-	return Pass(name, fmt.Sprintf("%d HTTP server(s), all loopback-bound", len(servers)))
+	return Pass(name, "only programs on this computer can reach AGEZT")
 }
 
 func budgetCheckFromBudget(res map[string]any) Check {
@@ -93,39 +93,42 @@ func budgetCheckFromBudget(res map[string]any) Check {
 	spent := num(res["spent_mc"])
 	ceiling := num(res["ceiling_mc"])
 	if ceiling <= 0 {
-		return Pass(name, fmt.Sprintf("%s spent today (no daily ceiling)", planner.FormatUSD(spent)))
+		return Pass(name, fmt.Sprintf("%s spent today (no daily limit)", usd(spent)))
 	}
 	used := float64(spent) / float64(ceiling) * 100
-	detail := fmt.Sprintf("%s / %s today (%.0f%%)", planner.FormatUSD(spent), planner.FormatUSD(ceiling), used)
+	detail := fmt.Sprintf("%s of %s spent today (%.0f%%)", usd(spent), usd(ceiling), used)
 	switch {
 	case spent >= ceiling:
-		return Warn(name, detail+" — daily ceiling reached",
-			"new runs are blocked until the daily spend window resets at UTC midnight")
+		return Warn(name, detail+": the daily limit is reached",
+			"new work waits until midnight UTC, or until you raise the limit")
 	case used >= budgetWarnPct:
-		return Warn(name, detail+" — near the daily ceiling",
-			"runs are blocked once the ceiling is hit (resets at UTC midnight); reduce usage to avoid mid-run failures")
+		return Warn(name, detail+": close to the daily limit",
+			"at the limit all work stops until midnight UTC; raise it if today needs more")
 	default:
 		return Pass(name, detail)
 	}
 }
+
+// usd writes an amount with two decimals, or four where they say something.
+func usd(mc int64) string { return strings.TrimSuffix(planner.FormatUSD(mc), "00") }
 
 func diskCheckFromStats(res map[string]any) Check {
 	const name = "disk"
 	journal := num(res["journal_bytes"])
 	avail, _ := res["disk_available"].(bool)
 	if !avail {
-		return Pass(name, fmt.Sprintf("journal %s (free space unknown)", strutil.Bytes(journal)))
+		return Pass(name, fmt.Sprintf("the journal takes %s; free space is not known", strutil.Bytes(journal)))
 	}
 	free := num(res["disk_free_bytes"])
 	pct, _ := res["disk_free_pct"].(float64)
-	detail := fmt.Sprintf("journal %s; disk %.0f%% free (%s)", strutil.Bytes(journal), pct, strutil.Bytes(free))
+	detail := fmt.Sprintf("%.0f%% of the disk is free (%s); the journal takes %s", pct, strutil.Bytes(free), strutil.Bytes(journal))
 	if pct < diskCritPct {
 		return Fail(name, detail,
-			"disk almost full — the append-only journal will soon fail to write; archive with `agt backup` and move to a larger disk (the journal is full-retention; see `agt journal stats`)")
+			"soon nothing can be written and AGEZT stops working; free some space now, or make a copy with `agt backup` and move to a larger disk")
 	}
 	if pct < DiskWarnPct {
 		return Warn(name, detail,
-			"disk low and the journal only grows (full retention) — archive with `agt backup` and plan a larger disk; `agt journal stats` shows what's filling it")
+			"free some space or plan a larger disk: the journal only grows; `agt journal stats` shows what fills it")
 	}
 	return Pass(name, detail)
 }
@@ -134,11 +137,11 @@ func checkCredentials(status map[string]any) Check {
 	const name = "aws creds"
 	chain, _ := status["cred_chain"].(string)
 	if chain == "" {
-		return Pass(name, "default chain (vault → env → ~/.aws → IMDS)")
+		return Pass(name, "looked for in the vault, the environment, ~/.aws and the machine itself, in this order")
 	}
 	for _, layer := range []string{"web_identity", "assume_role", "sso"} {
 		if strings.Contains(chain, layer+"=") {
-			return Pass(name, chain+"  [keyless: "+layer+"]")
+			return Pass(name, chain+" (signs in without a stored key: "+layer+")")
 		}
 	}
 	return Pass(name, chain)
@@ -147,12 +150,12 @@ func checkCredentials(status map[string]any) Check {
 func checkChannels(status, list map[string]any) Check {
 	const name = "channels"
 	if down := notWorking(list); len(down) > 0 {
-		return Warn(name, fmt.Sprintf("%d channel account(s) do not work: %s", len(down), strings.Join(down, "; ")),
+		return Warn(name, fmt.Sprintf("not working: %s", strings.Join(down, "; ")),
 			"if the password or an address is wrong, correct it on the console's Channels page and restart the daemon; `"+brand.CLI+" channel list` shows the state now")
 	}
 	chans, _ := status["channels"].([]any)
 	if len(chans) == 0 {
-		return Pass(name, "no messaging channels configured")
+		return Pass(name, "none is set up")
 	}
 	var halfConfigured []string
 	inbound := 0
@@ -173,10 +176,10 @@ func checkChannels(status, list map[string]any) Check {
 	}
 	if len(halfConfigured) > 0 {
 		return Warn(name,
-			fmt.Sprintf("%d channel(s) listening but inbound DISABLED: %s", len(halfConfigured), strings.Join(halfConfigured, ", ")),
-			"set the channel's signing secret / public key (AGEZT_SLACK_SIGNING_SECRET / AGEZT_DISCORD_PUBLIC_KEY) so inbound messages are accepted, or unset the addr to run outbound-only")
+			"messages are refused until a secret is set: "+strings.Join(halfConfigured, ", "),
+			"add the secret or public key of the service (AGEZT_SLACK_SIGNING_SECRET, AGEZT_DISCORD_PUBLIC_KEY), or remove the address if the channel should only send")
 	}
-	return Pass(name, fmt.Sprintf("%d configured, %d can receive commands", len(chans), inbound))
+	return Pass(name, fmt.Sprintf("%d set up, %d of them can be written to", len(chans), inbound))
 }
 
 // notWorking names the accounts that cannot reach their service, stopped or lost an
@@ -198,7 +201,7 @@ func notWorking(list map[string]any) []string {
 			if label := text(account["label"]); label != "" {
 				who += "#" + label
 			}
-			out = append(out, who+" — "+problem)
+			out = append(out, who+": "+problem)
 		}
 	}
 	return out
@@ -207,17 +210,17 @@ func notWorking(list map[string]any) []string {
 func checkMeshHopLimit() Check {
 	eff, raw, valid := meshctx.MaxHopsConfig()
 	if valid {
-		return Pass("mesh-hops", fmt.Sprintf("delegation hop limit = %d (AGEZT_MESH_MAX_HOPS)", eff))
+		return Pass("mesh-hops", fmt.Sprintf("work may be handed on %s (AGEZT_MESH_MAX_HOPS)", count(int64(eff), "time")))
 	}
 	return Warn("mesh-hops",
-		fmt.Sprintf("AGEZT_MESH_MAX_HOPS=%q is invalid and ignored; using default %d", raw, eff),
-		fmt.Sprintf("set an integer in [1, %d]", meshctx.MaxConfigurableHops))
+		fmt.Sprintf("AGEZT_MESH_MAX_HOPS=%q cannot be used; %d is used instead", raw, eff),
+		fmt.Sprintf("set a whole number from 1 to %d", meshctx.MaxConfigurableHops))
 }
 
 // meshChecks reads the node registry: the peers, and whether they answer.
 func meshChecks(res map[string]any) []Check {
 	if problem := text(res["error"]); problem != "" {
-		return []Check{Warn("mesh", "AGEZT_PEERS is malformed: "+problem, "fix the spec: AGEZT_PEERS=\"name=url|token,…\"")}
+		return []Check{Warn("mesh", "AGEZT_PEERS cannot be read: "+problem, "write it as AGEZT_PEERS=\"name=url|token,…\"")}
 	}
 	var names, down, open []string
 	for _, raw := range list(res["nodes"]) {
@@ -235,20 +238,20 @@ func meshChecks(res map[string]any) []Check {
 		}
 	}
 	if len(names) == 0 {
-		return []Check{Pass("mesh", "no peers configured (single-node)")}
+		return []Check{Pass("mesh", "this is the only computer")}
 	}
 	sort.Strings(names)
-	mesh := Pass("mesh", fmt.Sprintf("%d peer(s) reachable: %s", len(names), strings.Join(names, ", ")))
+	mesh := Pass("mesh", "all answer: "+strings.Join(names, ", "))
 	if len(down) > 0 {
 		sort.Strings(down)
-		mesh = Warn("mesh", fmt.Sprintf("%d/%d peer(s) unreachable: %s", len(down), len(names), strings.Join(down, ", ")),
-			fmt.Sprintf("check the peer URLs/tokens and that those daemons are running; `%s peers` for detail", brand.CLI))
+		mesh = Warn("mesh", fmt.Sprintf("%d of %d do not answer: %s", len(down), len(names), strings.Join(down, ", ")),
+			fmt.Sprintf("see that AGEZT runs there and that the address and token are right; `%s peers` shows more", brand.CLI))
 	}
-	auth := Pass("mesh-auth", fmt.Sprintf("all %d peer(s) authenticate with a token", len(names)))
+	auth := Pass("mesh-auth", "all of them have a token")
 	if len(open) > 0 {
 		sort.Strings(open)
-		auth = Warn("mesh-auth", fmt.Sprintf("%d/%d peer(s) have no token — unauthenticated delegation: %s", len(open), len(names), strings.Join(open, ", ")),
-			"add a token: AGEZT_PEERS=\"name=url|token,…\"")
+		auth = Warn("mesh-auth", fmt.Sprintf("%d of %d have no token, so they are asked without one: %s", len(open), len(names), strings.Join(open, ", ")),
+			"add one: AGEZT_PEERS=\"name=url|token,…\"")
 	}
 	return []Check{mesh, auth}
 }

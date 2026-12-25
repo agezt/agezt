@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -141,6 +142,14 @@ func (s *Service) events(context.Context) ([]Check, error) {
 		checks = append(checks, meshLoopCheck(loops))
 	}
 	return checks, nil
+}
+
+// count writes a number with what it counts: "1 run", "3 runs".
+func count(n int64, noun string) string {
+	if n != 1 {
+		noun += "s"
+	}
+	return strconv.FormatInt(n, 10) + " " + noun
 }
 
 // num reads a JSON number, 0 for anything else.

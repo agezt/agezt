@@ -19,7 +19,7 @@ func agentHealthCheckFromScan(res map[string]any) Check {
 	rows, _ := res["degraded_agents"].([]any)
 	misconfigured, _ := res["misconfigured_agents"].([]any)
 	if len(rows) == 0 && len(misconfigured) == 0 {
-		return Pass(name, "no degraded agents")
+		return Pass(name, "no agent has trouble")
 	}
 	if len(rows) == 0 {
 		first, _ := misconfigured[0].(map[string]any)
@@ -27,18 +27,18 @@ func agentHealthCheckFromScan(res map[string]any) Check {
 		if slug == "" {
 			slug = "agent"
 		}
-		detail := fmt.Sprintf("%d misconfigured agent(s); %s needs attention", len(misconfigured), slug)
+		detail := fmt.Sprintf("%s set up wrongly; look at %s", count(int64(len(misconfigured)), "agent"), slug)
 		if issues, ok := first["issues"].([]any); ok && len(issues) > 0 {
 			if issue, _ := issues[0].(string); issue != "" {
 				detail += ": " + issue
 			}
 		}
-		hint := fmt.Sprintf("inspect with `%s agent show %s` and repair owner/parent/config settings", brand.CLI, slug)
+		hint := fmt.Sprintf("correct it on its page; `%s agent show %s` shows its settings", brand.CLI, slug)
 		if doctor, _ := first["doctor_agent"].(string); doctor != "" {
-			hint += fmt.Sprintf("; doctor agent: %s", doctor)
+			hint += fmt.Sprintf("; %s looks after it", doctor)
 		}
 		if repair, _ := first["self_repair_enabled"].(bool); repair {
-			hint += "; self-repair enabled"
+			hint += "; it may repair itself"
 		}
 		return Warn(name, detail, hint)
 	}
@@ -51,16 +51,16 @@ func agentHealthCheckFromScan(res map[string]any) Check {
 	threshold := num(first["threshold"])
 	doctor, _ := first["doctor_agent"].(string)
 	repair, _ := first["self_repair_enabled"].(bool)
-	detail := fmt.Sprintf("%d degraded agent(s); %s has %d failure(s)", len(rows), slug, failures)
+	detail := fmt.Sprintf("%s in trouble; %s failed %s", count(int64(len(rows)), "agent"), slug, count(failures, "time"))
 	if threshold > 0 {
-		detail += fmt.Sprintf(" (threshold %d)", threshold)
+		detail += fmt.Sprintf(" (%d are too many)", threshold)
 	}
-	hint := fmt.Sprintf("inspect with `%s agent activity %s`", brand.CLI, slug)
+	hint := fmt.Sprintf("`%s agent activity %s` shows what it did", brand.CLI, slug)
 	if doctor != "" {
-		hint += fmt.Sprintf("; doctor agent: %s", doctor)
+		hint += fmt.Sprintf("; %s looks after it", doctor)
 	}
 	if repair {
-		hint += "; self-repair enabled"
+		hint += "; it may repair itself"
 	}
 	return Warn(name, detail, hint)
 }
@@ -77,10 +77,10 @@ func guardianNoiseCheckFromList(res map[string]any) Check {
 		}
 	}
 	if active == 0 {
-		return Pass(name, "no active system guardians")
+		return Pass(name, "no guardian is at work")
 	}
 	if len(targets) == 0 {
-		return Pass(name, fmt.Sprintf("%d system guardian profile(s) quiet", active))
+		return Pass(name, count(int64(active), "guardian")+" at work, none of them noisy")
 	}
 	first := targets[0]
 	slug := text(first["slug"])
@@ -88,8 +88,8 @@ func guardianNoiseCheckFromList(res map[string]any) Check {
 		slug = "guardian"
 	}
 	issues := guardianNoiseIssues(first)
-	detail := fmt.Sprintf("%d/%d system guardian profile(s) need quieting; %s: %s", len(targets), active, slug, strings.Join(issues, ", "))
-	hint := fmt.Sprintf("run `%s doctor --repair` to enforce memory off, notify >= warning, cooldown >=8h, caps, isolated memory scope, and trust <= L2", brand.CLI)
+	detail := fmt.Sprintf("can spend, remember or notify more than needed: %d of %s; %s %s", len(targets), count(int64(active), "guardian"), slug, strings.Join(issues, ", "))
+	hint := fmt.Sprintf("press Quiet guardians on the Roster page or run `%s doctor --repair`: they then write only when something is wrong, at most every 8 hours, and keep to small spending limits", brand.CLI)
 	return Warn(name, detail, hint)
 }
 
@@ -124,34 +124,34 @@ func guardianNoiseIssues(p map[string]any) []string {
 	noise, _ := p["noise_policy"].(map[string]any)
 	var issues []string
 	if noise == nil {
-		issues = append(issues, "no noise policy")
+		issues = append(issues, "no limit on its notices")
 	} else {
 		silent, _ := noise["silent_on_success"].(bool)
 		disableMemory, _ := noise["disable_memory_writes"].(bool)
 		if !silent {
-			issues = append(issues, "success notifications enabled")
+			issues = append(issues, "tells you when all is well")
 		}
 		if !disableMemory && !guardianToolDenyHasMemory(p) {
-			issues = append(issues, "memory writes enabled")
+			issues = append(issues, "writes to the memory")
 		}
 		if notifySeverityRank(text(noise["min_notify_severity"])) < notifySeverityRank("warning") {
-			issues = append(issues, "notify below warning")
+			issues = append(issues, "tells you small things")
 		}
 		if num(noise["min_notify_interval_sec"]) < guardianNotifyCooldownSec {
-			issues = append(issues, "notify cooldown <8h")
+			issues = append(issues, "writes more than every 8 hours")
 		}
 	}
 	if num(p["max_cost_mc"]) <= 0 || num(p["max_cost_mc"]) > guardianapi.MaxCostMc {
-		issues = append(issues, "run cap missing/high")
+		issues = append(issues, "no small limit for a run")
 	}
 	if num(p["max_daily_mc"]) <= 0 || num(p["max_daily_mc"]) > guardianapi.MaxDailyMc {
-		issues = append(issues, "daily cap missing/high")
+		issues = append(issues, "no small limit for a day")
 	}
 	if guardianTrustRank(text(p["trust_ceiling"])) > guardianTrustRank("L2") {
-		issues = append(issues, "trust above L2")
+		issues = append(issues, "may act without asking")
 	}
 	if slug != "" && text(p["memory_scope"]) != "system/"+slug {
-		issues = append(issues, "memory scope not isolated")
+		issues = append(issues, "shares its memory")
 	}
 	return issues
 }
@@ -254,7 +254,7 @@ func schedulesCheckFromList(res map[string]any, status map[string]any) Check {
 	const name = "schedules"
 	rows, _ := res["schedules"].([]any)
 	if len(rows) == 0 {
-		return Pass(name, "no schedules configured")
+		return Pass(name, "no schedules")
 	}
 	enabled := 0
 	var failedIDs []string
@@ -292,29 +292,29 @@ func schedulesCheckFromList(res map[string]any, status map[string]any) Check {
 	}
 	if enabled > 0 && !scheduleResident(status) {
 		return Warn(name,
-			fmt.Sprintf("%d enabled schedule(s), but the cadence resident is not attached", enabled),
-			fmt.Sprintf("restart the daemon or inspect `%s status --json` schedules.resident", brand.CLI))
+			count(int64(enabled), "schedule")+" switched on, but the clock that starts them does not run",
+			fmt.Sprintf("restart AGEZT; `%s status --json` shows it under schedules.resident", brand.CLI))
 	}
 	if len(blockedIDs) > 0 {
 		id := blockedIDs[0]
 		return Warn(name,
-			fmt.Sprintf("%d/%d enabled schedule(s) have blocked targets", len(blockedIDs), enabled),
-			fmt.Sprintf("inspect `%s schedule list`; pause with `%s schedule enable %s false` or fix the target", brand.CLI, brand.CLI, id))
+			fmt.Sprintf("cannot start: %d of %s", len(blockedIDs), count(int64(enabled), "schedule")),
+			fmt.Sprintf("`%s schedule list` shows why; correct what it starts, or pause it with `%s schedule enable %s false`", brand.CLI, brand.CLI, id))
 	}
 	if len(failedIDs) == 0 {
 		if enabled == 0 {
-			return Pass(name, fmt.Sprintf("%d schedule(s), none enabled", len(rows)))
+			return Pass(name, count(int64(len(rows)), "schedule")+", none switched on")
 		}
 		if len(noisyIDs) > 0 {
 			id := noisyIDs[0]
 			return Warn(name,
-				fmt.Sprintf("%d/%d enabled schedule(s) are more frequent than their quiet cadence", len(noisyIDs), enabled),
-				fmt.Sprintf("inspect `%s schedule list`; pause with `%s schedule enable %s false` or increase its interval", brand.CLI, brand.CLI, id))
+				fmt.Sprintf("more often than needed: %d of %s", len(noisyIDs), count(int64(enabled), "schedule")),
+				fmt.Sprintf("`%s schedule list` shows them; let it run less often, or pause it with `%s schedule enable %s false`", brand.CLI, brand.CLI, id))
 		}
-		return Pass(name, fmt.Sprintf("%d enabled schedule(s), recent firings healthy", enabled))
+		return Pass(name, count(int64(enabled), "schedule")+" switched on, and the last runs went well")
 	}
-	detail := fmt.Sprintf("%d/%d enabled schedule(s) last firing failed", len(failedIDs), enabled)
-	hint := fmt.Sprintf("inspect with `agt schedule fires --id %s` (or `agt runs`)", worst)
+	detail := fmt.Sprintf("the last run failed: %d of %s", len(failedIDs), count(int64(enabled), "schedule"))
+	hint := fmt.Sprintf("`agt schedule fires --id %s` shows what happened", worst)
 	return Warn(name, detail, hint)
 }
 
@@ -365,7 +365,7 @@ func standingCheckFromList(res map[string]any) Check {
 	const name = "standing"
 	rows, _ := res["orders"].([]any)
 	if len(rows) == 0 {
-		return Pass(name, "no standing wake rules configured")
+		return Pass(name, "no standing orders")
 	}
 	enabled := 0
 	var noisyIDs []string
@@ -391,21 +391,21 @@ func standingCheckFromList(res map[string]any) Check {
 		}
 	}
 	if enabled == 0 {
-		return Pass(name, fmt.Sprintf("%d standing wake rule(s), none enabled", len(rows)))
+		return Pass(name, count(int64(len(rows)), "standing order")+", none switched on")
 	}
 	if len(blockedIDs) > 0 {
 		id := blockedIDs[0]
 		return Warn(name,
-			fmt.Sprintf("%d/%d enabled standing wake rule(s) have blocked targets", len(blockedIDs), enabled),
-			fmt.Sprintf("inspect `%s standing list`; pause with `%s standing pause %s` or fix the target agent", brand.CLI, brand.CLI, id))
+			fmt.Sprintf("cannot start their agent: %d of %s", len(blockedIDs), count(int64(enabled), "standing order")),
+			fmt.Sprintf("`%s standing list` shows why; correct the agent, or pause the order with `%s standing pause %s`", brand.CLI, brand.CLI, id))
 	}
 	if len(noisyIDs) > 0 {
 		id := noisyIDs[0]
 		return Warn(name,
-			fmt.Sprintf("%d/%d enabled standing wake rule(s) are more frequent than their quiet cadence", len(noisyIDs), enabled),
-			fmt.Sprintf("inspect `%s standing list`; pause with `%s standing pause %s` or increase its interval/cooldown", brand.CLI, brand.CLI, id))
+			fmt.Sprintf("more often than needed: %d of %s", len(noisyIDs), count(int64(enabled), "standing order")),
+			fmt.Sprintf("`%s standing list` shows them; let it run less often, or pause it with `%s standing pause %s`", brand.CLI, brand.CLI, id))
 	}
-	return Pass(name, fmt.Sprintf("%d enabled standing wake rule(s)", enabled))
+	return Pass(name, count(int64(enabled), "standing order")+" switched on")
 }
 
 func standingAttentionIDs(res map[string]any) []string {
