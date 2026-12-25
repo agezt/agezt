@@ -120,20 +120,22 @@ describe("Home", () => {
 
   it("shows what a yes would allow", async () => {
     replies["/api/approvals"] = {
-      pending: [{ id: "a1", capability: "shell", tool_name: "bash", reason: "push", actor: "release", input: "git push origin main" }],
+      pending: [{ id: "a1", capability: "shell", tool_name: "bash", reason: "push", actor: "release", input: "git push origin main", predicted_effects: ["updates the remote branch"], affected_resources: ["origin/main"] }],
       count: 1,
     };
     show();
     expect(await screen.findByText("git push origin main")).toBeTruthy();
     expect(screen.getByText(/Asked by release with the tool bash/)).toBeTruthy();
+    expect(screen.getByText("It will: updates the remote branch")).toBeTruthy();
+    expect(screen.getByText("It touches: origin/main")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Approve/ })).toBeTruthy();
   });
 
   it.each([
     ["cannot be undone", { effect_class: "irreversible" }],
     ["is only made good afterwards", { effect_class: "compensable" }],
     ["has an effect nobody here knows", { effect_class: "quantum" }],
-    ["names effects the card does not show", { predicted_effects: ["overwrites report.txt"] }],
-    ["touches things the card does not show", { affected_resources: ["/etc/hosts"] }],
+    ["has more effects than the card can show", { predicted_effects: ["x".repeat(130)], affected_resources: ["y".repeat(130)] }],
     ["wants to be confirmed", { confirmation_prompt: "Type DELETE" }],
     ["could mean something harmful", { harmful_interpretation: "wipes the disk" }],
     ["is too long to show whole", { input: "x".repeat(241) }],

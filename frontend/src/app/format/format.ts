@@ -1,8 +1,11 @@
-// A price as people write it. The kernel tracks spend in units of 1e-9 USD; under a cent
-// the exact amount is the only one that says anything.
+// A price as people write it: $12.40. The kernel tracks spend in units of 1e-9 USD.
+// Under a dollar nothing is rounded away that four decimals can hold, because a limit of
+// $0.075 is not one of $0.08.
 export function money(mc?: number): string {
   if (!mc) return "$0";
-  return "$" + (mc / 1e9).toFixed(mc >= 1e7 ? 2 : 4);
+  const usd = mc / 1e9;
+  if (usd < 0.0001) return "under $0.0001";
+  return "$" + (usd >= 1 ? usd.toFixed(2) : usd.toFixed(4).replace(/0{1,2}$/, ""));
 }
 
 // rate (0..1) → integer percent string, or "—" when there's nothing to rate.

@@ -17,9 +17,10 @@ import { Badge, Button, ButtonLink } from "@/components/ui/v2/button";
 import { Disclosure } from "@/components/ui/v2/disclosure";
 import { Page } from "@/components/ui/v2/page";
 import { StatGrid, StatTile } from "@/components/ui/v2/tiles";
+import { AskFacts } from "@/components/v2/govern/ask-facts";
 import { usePolled } from "@/components/v2/observe/poll";
 import { SpendingLimit, spendSub, spendTone } from "@/components/v2/observe/spending-limit";
-import { APPROVAL_GLANCE, approvalLabel, approvalToolLine, approvableAtAGlance, useApprovalsQueue, type ApprovalDecision, type PendingApproval } from "@/lib/approvals";
+import { approvalLabel, approvableAtAGlance, useApprovalsQueue, type ApprovalDecision, type PendingApproval } from "@/lib/approvals";
 import { useConsoleName } from "@/lib/brand";
 import { useChat } from "@/lib/chatStore";
 import { scheduleJobTitle } from "@/lib/fleet";
@@ -314,18 +315,8 @@ function Ask({ ask, onDecided }: { ask: PendingApproval; onDecided: () => void }
       <Face slug="agezt" mood="asking" size={36} />
       <div className="min-w-0">
         <p className="break-words pt-1.5 text-sm font-medium text-ink-primary">{label}</p>
-        {ask.input && (
-          <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-md bg-surface-raised px-2.5 py-2 font-mono text-xs text-ink-primary">
-            {ask.input.length > APPROVAL_GLANCE ? `${ask.input.slice(0, APPROVAL_GLANCE)}…` : ask.input}
-          </pre>
-        )}
+        <AskFacts ask={ask} className="text-ask-ink" />
         <p className="mt-1 text-xs text-ask-ink">
-          {[
-            ask.actor && `Asked by ${ask.actor}`,
-            approvalToolLine(ask) && `with the tool ${approvalToolLine(ask)}`,
-          ]
-            .filter(Boolean)
-            .join(" ")}{" "}
           <a href="#approvals" className="font-medium underline underline-offset-2">
             All details
           </a>

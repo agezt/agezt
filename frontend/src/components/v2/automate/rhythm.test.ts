@@ -32,7 +32,8 @@ describe("when things act", () => {
     expect(workflowStart("cron", "every 3600s").words).toBe("Starts every hour");
     expect(workflowStart("cron", "daily at 08:00").words).toBe("Starts every day at 08:00");
     expect(workflowStart("event", "on memory.>").raw).toBe("memory.>");
-    expect(workflowStart("webhook", "POST /hooks/x").raw).toBe("/hooks/x");
+    const hook = `${"/hooks/"}mine`;
+    expect(workflowStart("webhook", `POST ${hook}`).raw).toBe(hook);
     expect(workflowStart().words).toBe("Starts when somebody asks");
   });
 });

@@ -2,9 +2,13 @@ import { describe, it, expect } from "vitest";
 import { money, pct, byDescValue, fmtCount } from "@/app/format";
 
 describe("money", () => {
-  it("renders microcents (1e-9 USD) as a 4-dp dollar string", () => {
+  it("writes a price the way people do, and rounds nothing away under a dollar", () => {
     expect(money(0)).toBe("$0");
-    expect(money(1_000_000)).toBe("$0.0010"); // 1e6 microcents = $0.001
+    expect(money(75_000_000)).toBe("$0.075");
+    expect(money(420_000_000)).toBe("$0.42");
+    expect(money(1_000_000)).toBe("$0.001");
+    expect(money(400_000_000)).toBe("$0.40");
+    expect(money(5_000)).toBe("under $0.0001");
     expect(money(5_000_000_000)).toBe("$5.00");
     expect(money(undefined)).toBe("$0");
   });

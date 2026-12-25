@@ -11,14 +11,13 @@ import { Face } from "@/components/Face";
 import { Button, ButtonLink } from "@/components/ui/v2/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/v2/controls";
 import {
-  APPROVAL_GLANCE,
   approvableAtAGlance,
   approvalCountLabel,
   approvalLabel,
-  approvalToolLine,
   useApprovalsQueue,
   type ApprovalDecision,
 } from "@/lib/approvals";
+import { AskFacts } from "./ask-facts";
 
 export function ApprovalsBellV2() {
   const { pending, error, reload } = useApprovalsQueue();
@@ -86,22 +85,12 @@ export function ApprovalsBellV2() {
           <ul className="mt-field-gap max-h-[60vh] divide-y divide-line-subtle overflow-auto">
             {pending.map((a, i) => {
               const label = approvalLabel(a);
-              const tool = approvalToolLine(a);
               return (
                 <li key={a.id || i} className="flex items-start gap-inline py-inline">
                   <Face slug="agezt" mood="asking" size={32} />
                   <div className="min-w-0 flex-1">
                     <p className="break-words text-sm font-medium text-ink-primary">{label}</p>
-                    {a.input && (
-                      <pre className="mt-1 whitespace-pre-wrap break-all rounded-md bg-surface-sunken px-2.5 py-2 font-mono text-xs text-ink-primary">
-                        {a.input.length > APPROVAL_GLANCE ? `${a.input.slice(0, APPROVAL_GLANCE)}…` : a.input}
-                      </pre>
-                    )}
-                    {(a.actor || tool) && (
-                      <p className="mt-1 break-words text-xs text-ink-muted">
-                        {[a.actor && `Asked by ${a.actor}`, tool && `${a.actor ? "with" : "With"} the tool ${tool}`].filter(Boolean).join(" ")}
-                      </p>
-                    )}
+                    <AskFacts ask={a} className="text-ink-muted" />
                     {a.id && (
                       <div className="mt-field-gap flex gap-field-gap">
                         {approvableAtAGlance(a) ? (

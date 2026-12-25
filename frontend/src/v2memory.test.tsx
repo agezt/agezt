@@ -423,8 +423,11 @@ describe("MemoryV2 — what they know about you, and the upkeep", () => {
     });
     render(<MemoryV2 />);
     expect(await screen.findByRole("button", { name: /Upkeep\s*4 conflicts/ })).toBeTruthy();
-    expect(screen.getByLabelText("State of the notes").textContent).toBe(
-      "In use1Out of date2Set aside3Conflicts between notes4Fact notes1",
+    // The notes and their state are two reads, and either may come first.
+    await waitFor(() =>
+      expect(screen.getByLabelText("State of the notes").textContent).toBe(
+        "In use1Out of date2Set aside3Conflicts between notes4Fact notes1",
+      ),
     );
   });
 

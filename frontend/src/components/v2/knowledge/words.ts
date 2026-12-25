@@ -37,6 +37,7 @@ const KIND_WORDS: Record<string, string> = {
   "prompt_injection.warned": "Spotted a suspicious instruction",
   "provider.fallback": "Switched to a backup model",
   "provider.retry": "Asked the model again",
+  "pulse.tick": "The heartbeat looked around",
   "rate.limited": "A provider asked to slow down",
   "reflection.completed": "Finished a reflection",
   resume: "Work was started again",
@@ -74,7 +75,9 @@ export function kindWords(kind?: string): string {
  */
 export function eventSentence(e: JournalEvent): string {
   // `summarize` falls back to the bare kind, which is no sentence.
-  if (!e.note || e.note === e.kind) return e.subject ? `${kindWords(e.kind)}: ${e.subject}` : kindWords(e.kind);
+  if (!e.note || e.note === e.kind) {
+    return e.subject && e.subject !== e.kind ? `${kindWords(e.kind)}: ${e.subject}` : kindWords(e.kind);
+  }
   // What a person asked for is shown as they wrote it.
   if (e.kind === "task.received") return capital(e.note);
   return capital(e.note.replace(" — ", ": "));

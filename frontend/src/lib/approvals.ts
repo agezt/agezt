@@ -181,7 +181,7 @@ export function approvalEffectTone(effectClass?: string): ApprovalTone {
   }
 }
 
-/** The most of a request that is judged at a glance. */
+/** The most characters of a request that are judged at a glance. */
 export const APPROVAL_GLANCE = 240;
 
 /** The classes a short card may approve; "" is a tool that declares none. A class this
@@ -194,11 +194,9 @@ const GLANCE_CLASSES = ["", "read_only", "reversible"];
 export function approvableAtAGlance(a: PendingApproval): boolean {
   return (
     GLANCE_CLASSES.includes(a.effect_class ?? "") &&
-    !a.predicted_effects?.length &&
-    !a.affected_resources?.length &&
     !a.confirmation_prompt &&
     !a.harmful_interpretation &&
-    (a.input ?? "").length <= APPROVAL_GLANCE
+    [a.input ?? "", ...(a.predicted_effects ?? []), ...(a.affected_resources ?? [])].join("").length <= APPROVAL_GLANCE
   );
 }
 

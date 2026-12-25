@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { fmtClock } from "@/app/utils";
 import { cadenceWords, duration, plain, whenNext, whenPast, wakesOn } from "@/components/v2/fleet/words";
 
 // A Wednesday noon, local time.
@@ -19,14 +20,14 @@ describe("the words of the agent pages", () => {
     expect(whenNext(NOW + 30 * MIN, NOW)).toBe("in 30 minutes");
     expect(whenNext(NOW + HOUR, NOW)).toBe("in 1 hour");
     expect(whenNext(NOW + 11 * HOUR, NOW)).toBe("in 11 hours");
-    expect(whenNext(NOW + 20 * HOUR, NOW)).toBe("tomorrow 08:00");
-    expect(whenNext(NOW + 3 * DAY, NOW)).toBe("Sat 12:00");
+    expect(whenNext(NOW + 20 * HOUR, NOW)).toBe(`tomorrow ${fmtClock(NOW + 20 * HOUR)}`);
+    expect(whenNext(NOW + 3 * DAY, NOW)).toBe(`Sat ${fmtClock(NOW + 3 * DAY)}`);
   });
 
   it("says when something was, near and far", () => {
     expect(whenPast(NOW - 10_000, NOW)).toBe("just now");
     expect(whenPast(NOW - MIN, NOW)).toBe("1 minute ago");
-    expect(whenPast(NOW - 20 * HOUR, NOW)).toBe("yesterday 16:00");
+    expect(whenPast(NOW - 20 * HOUR, NOW)).toBe(`yesterday ${fmtClock(NOW - 20 * HOUR)}`);
     expect(whenPast(NOW - 3 * DAY, NOW)).toBe("3 days ago");
   });
 

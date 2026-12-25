@@ -852,9 +852,10 @@ This file holds the active `[Unreleased]` working set.
   conversations by day, a run shows the answer before the steps, and prices are written
   as prices ($0, $0.42).
 - **A yes needs the whole request in front of you.** Home and the approvals bell show the
-  input, the tool and who asks, and let you approve only what they can show in full.
-  Anything that cannot be undone, carries a warning, or has effects or an effect class
-  the card does not show opens on the Approvals page.
+  input, what it will change and touch, the tool and who asks, and let you approve only
+  what they can show in full. What cannot be undone or only made good afterwards, what
+  carries a warning, and what has an effect class the console does not know opens on the
+  Approvals page.
 
 - **The console looks new, on every page.** Type, colour, corners and spacing are
   drawn again for both themes: a clear day and a night sky. The header with its
