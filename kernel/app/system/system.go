@@ -12,6 +12,7 @@ import (
 	"github.com/agezt/agezt/internal/brand"
 	"github.com/agezt/agezt/internal/strutil"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 )
 
 type StatusInput struct{}
@@ -70,13 +71,12 @@ type fallbackCounts struct {
 	modelLastMS    int64
 }
 
-func (s *Service) fallbackCounts() fallbackCounts {
-	var fc fallbackCounts
-	events := s.ports.Events()
-	if events == nil {
-		return fc
-	}
-	_ = events.RangeKinds(func(e *event.Event) error {
+// fallbacks is kept with the journal, because every command and every open console
+// asks for the status.
+var fallbacks = journal.Fold[*fallbackCounts]{
+	Name: "system.fallbacks", Kinds: []event.Kind{event.KindProviderFallback},
+	New: func() *fallbackCounts { return &fallbackCounts{} },
+	Add: func(fc *fallbackCounts, e *event.Event) {
 		var p struct {
 			Reason string `json:"reason"`
 			Scope  string `json:"scope"`
@@ -102,9 +102,16 @@ func (s *Service) fallbackCounts() fallbackCounts {
 				fc.providerLast = reason
 			}
 		}
-		return nil
-	}, event.KindProviderFallback)
-	return fc
+	},
+}
+
+func (s *Service) fallbackCounts() (now fallbackCounts) {
+	events := s.ports.Events()
+	if events == nil {
+		return now
+	}
+	_ = journal.Follow(events, fallbacks, "", func(fc *fallbackCounts) { now = *fc })
+	return now
 }
 
 func (s *Service) Status(_ context.Context, _ StatusInput) (StatusOutput, error) {

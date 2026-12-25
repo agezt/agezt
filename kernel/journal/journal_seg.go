@@ -10,7 +10,6 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
-	"github.com/agezt/agezt/kernel/event"
 	"io"
 	"os"
 	"path/filepath"
@@ -45,29 +44,13 @@ func (j *Journal) openCurrent(appendMode bool) error {
 // *CorruptionError (the caller decides whether to quarantine); a read failure
 // is returned as-is.
 func (j *Journal) scanSegment(s segment) (good int64, err error) {
-	f, err := os.Open(s.path)
-	if err != nil {
-		return 0, fmt.Errorf("journal: open %s: %w", s.path, err)
-	}
-	defer f.Close()
-
-	err = rangeCompleteLines(s.path, f, func(line []byte) error {
-		ev, err := event.Decode(line)
-		if err != nil {
-			return &CorruptionError{Path: s.path, Seq: j.nextSeq, Err: fmt.Errorf("decode: %w", err)}
+	err = checkLines(s.path, func(c checkedLine) error {
+		if err := c.follows(j.nextSeq, j.head); err != nil {
+			return &CorruptionError{Path: s.path, Seq: j.nextSeq, Err: err}
 		}
-		if ev.Seq != j.nextSeq {
-			return &CorruptionError{Path: s.path, Seq: j.nextSeq, Err: fmt.Errorf("%w: expected seq %d, got %d", ErrChainBreak, j.nextSeq, ev.Seq)}
-		}
-		if ev.PrevHash != j.head {
-			return &CorruptionError{Path: s.path, Seq: j.nextSeq, Err: fmt.Errorf("%w: seq %d prev %s != head %s", ErrChainBreak, ev.Seq, ev.PrevHash, j.head)}
-		}
-		if err := ev.VerifyHash(); err != nil {
-			return &CorruptionError{Path: s.path, Seq: j.nextSeq, Err: fmt.Errorf("%w: %w", ErrChainBreak, err)}
-		}
-		j.head = ev.Hash
+		j.head = c.hash
 		j.nextSeq++
-		good += int64(len(line)) + 1
+		good += c.size
 		return nil
 	})
 	return good, err
