@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: MIT
 
-// Package email is an outbound email channel (SPEC-04 §1): it delivers Agezt
-// messages — Pulse briefs and `agt send` — to operator inboxes over SMTP. It is
-// outbound-only: receiving mail needs an IMAP/POP poller or an inbound MX, which
-// depend on a live mailbox and are out of scope here; Start blocks until ctx is
-// cancelled so the daemon's channel lifecycle stays uniform.
+// Package email is the email channel (SPEC-04 §1): it delivers Agezt messages —
+// Pulse briefs, answers and `agt send` — over SMTP and, with an inbox configured,
+// polls an IMAP or POP3 mailbox so that people can write to the agent.
 //
-// The "channel_id" of an outbound message is the recipient email address; an
-// Allowlist restricts which addresses Agezt will mail (so a misconfigured brief
-// can't spray arbitrary recipients). Transport is stdlib net/smtp (no new
-// dependency); the send function is injectable so the message construction is
-// unit-testable without a live SMTP server.
+// The "channel_id" of a message is the other side's email address; an Allowlist
+// restricts whom Agezt will mail and who may drive the agent.
 //
-// Security (SPEC-04 §1.7): outbound only — there's no inbound injection surface.
-// Credentials (SMTP username/password) are never logged; the Allowlist is
-// fail-closed (empty → sends to nobody).
+// Security (SPEC-04 §1.7): the From line of a mail proves nothing, so an allowed
+// address counts only with a DKIM signature of its domain (verify.go). Credentials
+// are never logged; the Allowlist is fail-closed (empty → nobody).
 package email
 
 import (
@@ -23,6 +18,7 @@ import (
 	"net/smtp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/agezt/agezt/kernel/bus"
@@ -68,6 +64,11 @@ type Config struct {
 	InboxTLS string
 	// PollSecs is the inbound poll interval (default 60).
 	PollSecs int
+	// Verify is how a sender is checked: by DKIM signature, or not at all with
+	// VerifyOff.
+	Verify string
+	// LookupTXT asks the DNS for signature keys; nil → the system's resolver.
+	LookupTXT func(ctx context.Context, name string) ([]string, error)
 	// Handler runs the agent for an inbound message. Required for inbound.
 	Handler channel.InboundHandler
 }
@@ -90,11 +91,16 @@ type Channel struct {
 	inboxTLS   string
 	pollEvery  time.Duration
 	handler    channel.InboundHandler
+	verify     bool
+	lookupTXT  func(ctx context.Context, name string) ([]string, error)
 
 	// inbound replay-guard (seen Message-IDs + POP3 UIDLs)
 	smu  sync.Mutex
 	seen map[string]struct{}
 	ring []string
+	// refused is when the owner of an address was last told of refused mail.
+	refused map[string]time.Time
+	held    atomic.Int64 // bytes of mail waiting to be checked
 	// work runs messages apart from the request or loop that received them.
 	work channel.Dispatcher
 }
@@ -132,6 +138,10 @@ func New(cfg Config) *Channel {
 	if proto == "" {
 		proto = "imap"
 	}
+	lookup := cfg.LookupTXT
+	if lookup == nil {
+		lookup = systemLookupTXT
+	}
 	return &Channel{
 		addr:       cfg.Addr,
 		from:       cfg.From,
@@ -147,6 +157,9 @@ func New(cfg Config) *Channel {
 		inboxTLS:   strings.ToLower(strings.TrimSpace(cfg.InboxTLS)),
 		pollEvery:  poll,
 		handler:    cfg.Handler,
+		verify:     !strings.EqualFold(strings.TrimSpace(cfg.Verify), VerifyOff),
+		lookupTXT:  lookup,
+		refused:    map[string]time.Time{},
 		seen:       make(map[string]struct{}, dedupCap),
 	}
 }
@@ -197,6 +210,7 @@ func (c *Channel) buildMessage(to string, out channel.Outbound) []byte {
 	fmt.Fprintf(&b, "To: %s\r\n", to)
 	fmt.Fprintf(&b, "Subject: %s\r\n", subject)
 	fmt.Fprintf(&b, "Date: %s\r\n", c.now().Format(time.RFC1123Z))
+	b.WriteString("Auto-Submitted: auto-generated\r\n") // so that no out-of-office note answers it
 	b.WriteString("MIME-Version: 1.0\r\n")
 	b.WriteString("Content-Type: text/plain; charset=UTF-8\r\n")
 	b.WriteString("\r\n")

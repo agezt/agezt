@@ -54,6 +54,12 @@ func New(j *journal.Journal) *Bus {
 	return &Bus{j: j, subs: make(map[uint64]*subscription)}
 }
 
+// RangeBack reads the journal behind the bus, newest first; see journal.RangeBack.
+// A publisher asks it whether it has published something before.
+func (b *Bus) RangeBack(text string, sinceMS int64, fn func(*event.Event) bool) error {
+	return b.j.RangeBack(text, sinceMS, fn)
+}
+
 // SetRedactor installs a secret redactor applied to every durably-published
 // event's payload and tags BEFORE it is hashed and written to the journal, so a
 // leaked secret never enters the permanent record. Nil (the default) disables

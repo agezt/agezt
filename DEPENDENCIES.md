@@ -21,17 +21,18 @@ Entries are grouped by role:
   strip. They are documented for `depscheck` completeness; removing them
   is tracked as a follow-up (UPD-002).
 
-### Direct deps (5)
+### Direct deps (6)
 
 | Module path | Version | Used by | Why stdlib is insufficient / status |
 |---|---:|---|---|
 | `github.com/btcsuite/btcd/btcec/v2` | v2.5.0 | `plugins/channels/nostr` | Secp256k1/BTC-compatible elliptic-curve primitives are not in the Go standard library; Nostr identity / signature support needs them. Pure-Go, MIT. |
 | `github.com/coder/websocket` | v1.8.15 | `plugins/channels/nostr` | WebSocket protocol support is not in the Go standard library; Nostr relay connectivity needs it. |
-| `golang.org/x/net` | v0.57.0 | `plugins/tools/browser` | Public Suffix List for eTLD+1 cookie partitioning; the browser tool's cookie jar uses it to prevent cross-site cookie leaks (VULN psl-fix). Kept current as a direct dependency because it is compiled into the browser tool. |
+| `golang.org/x/net` | v0.62.0 | `plugins/tools/browser`, `plugins/channels/email` | Public Suffix List for eTLD+1 cookie partitioning; the browser tool's cookie jar uses it to prevent cross-site cookie leaks (VULN psl-fix). Kept current as a direct dependency because it is compiled into the browser tool. |
 | `github.com/emersion/go-imap/v2` | v2.0.0-beta.8 | `plugins/channels/email` | IMAP protocol support is not in the Go standard library; used for inbound email-channel functionality. |
+| `github.com/emersion/go-msgauth` | v0.7.2 | `plugins/channels/email` | DKIM signature verification for inbound mail; the From line alone can be forged by anybody. Signature checking is security code that should not be written anew here. Only the `dkim` package is used. Pure-Go, MIT. |
 | `lukechampine.com/blake3` | v1.4.1 | `kernel/event`, `kernel/journal`, `kernel/modules/artifacts/artifact` | DECISIONS B3 freezes BLAKE3 as the hash function for the event chain and content addressing. The standard library has no BLAKE3 implementation. This is the canonical pure-Go implementation (MIT, well-maintained, no CGO). POLICY §1.3 pre-blesses a BLAKE3 implementation as an acceptable core dep. |
 
-### Indirect deps (6, all reachable from a Direct dep above)
+### Indirect deps (7, all reachable from a Direct dep above)
 
 `go mod why -m` confirms each of these is reached by a Direct dep at
 build time. Versions are the Minimum Version Selection (MVS) result.
@@ -43,6 +44,7 @@ build time. Versions are the Minimum Version Selection (MVS) result.
 | `github.com/decred/dcrd/dcrec/secp256k1/v4` | v4.4.1 | `btcec/v2` | Decred's secp256k1 implementation — what `btcec/v2` itself wraps for some operations. Not in stdlib. |
 | `github.com/emersion/go-message` | v0.18.2 | `go-imap/v2/imapclient` | RFC 5322 mail/message parsing used by IMAP flows. Not in stdlib. |
 | `github.com/emersion/go-sasl` | v0.0.0-20241020182733-b788ff22d5a6 | `go-imap/v2/imapclient` | SASL authentication mechanisms (PLAIN, OAUTHBEARER, …) used by IMAP. Not in stdlib. |
+| `golang.org/x/crypto` | v0.59.0 | `go-msgauth/dkim` | Its `ed25519` package, a thin layer over the standard library's, for Ed25519 DKIM keys. |
 | `github.com/klauspost/cpuid/v2` | v2.0.9 | `blake3/guts` | Runtime SIMD-feature detection on amd64 used by blake3's hot path. Pure-Go, MIT. Not used directly by Agezt; removing it would mean forking `blake3`. |
 
 ### Transitive test deps of upstream packages (MVS-walked, not Agezt imports)
@@ -81,7 +83,7 @@ rather than fork upstream packages.
 | `github.com/stretchr/testify` | v1.8.0 | `btcec/v2@v2.5.0` (test dep) |
 | `gopkg.in/yaml.v3` | v3.0.1 | `btcec/v2@v2.5.0` (test dep) |
 | `github.com/yuin/goldmark` | v1.4.13 | `golang.org/x/tools@v0.6.0` (toolchain dep) |
-| `golang.org/x/crypto` | v0.0.0-20210921155107-089bfa567519 | `golang.org/x/mod@v0.6.0-dev.0.20220419223038-86c51ed26bb4` (legacy toolchain) |
+| `github.com/emersion/go-milter` | v0.5.0 | `go-msgauth@v0.7.2` (its `cmd/`, not used here) |
 | `golang.org/x/mod` | v0.8.0 | `x/text@v0.14.0` and `x/tools@v0.6.0` (toolchain dep) |
 | `golang.org/x/sync` | v0.1.0 | `x/tools@v0.6.0` (toolchain dep) |
 | `golang.org/x/sys` | v0.5.0 | `x/text@v0.14.0` and legacy transitive toolchain edges (platform shim) |

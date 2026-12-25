@@ -10,6 +10,7 @@ package email
 import (
 	"context"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/agezt/agezt/kernel/channel"
@@ -19,7 +20,9 @@ import (
 
 const (
 	inboxPollDefault = 60 * time.Second
-	maxInboxBytes    = 1 << 20 // bound a fetched message
+	maxInboxBytes    = 1 << 20  // how much of a message is read as text
+	maxMailBytes     = 30 << 20 // a bigger one is not fetched
+	maxHeldBytes     = 64 << 20 // about how much mail is held at a time
 	dedupCap         = 2048
 )
 
@@ -29,6 +32,8 @@ type inboundMail struct {
 	subject   string
 	body      string
 	messageID string
+	automatic bool   // an out-of-office note or the like
+	raw       []byte // all of it, which is what a signature covers
 }
 
 // startInbound polls the configured mailbox until ctx is cancelled. Returns
@@ -45,11 +50,18 @@ func (c *Channel) startInbound(ctx context.Context) bool {
 		case <-ctx.Done():
 			return true
 		case <-t.C:
+			if c.held.Load() > maxHeldBytes {
+				continue // earlier mail waits behind a long run; take no more yet
+			}
 			mails, err := c.poll(ctx)
 			if err != nil {
 				continue // transient; retry next tick
 			}
 			for _, m := range mails {
+				if !c.verify || !c.allow.Allows(m.from) {
+					m.raw = nil // it is not going to be checked
+				}
+				c.held.Add(int64(len(m.raw)))
 				c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "email", Key: m.from, Known: c.allow.Allows(m.from), Run: func(ctx context.Context) { c.dispatchInbound(ctx, m) }})
 			}
 		}
@@ -78,10 +90,9 @@ func (c *Channel) poll(ctx context.Context) ([]inboundMail, error) {
 }
 
 func (c *Channel) dispatchInbound(ctx context.Context, m inboundMail) {
+	release := sync.OnceFunc(func() { c.held.Add(-int64(len(m.raw))); m.raw = nil })
+	defer release()
 	if m.from == "" || strings.TrimSpace(m.body) == "" && strings.TrimSpace(m.subject) == "" {
-		return
-	}
-	if m.messageID != "" && c.seenBefore("mid:"+m.messageID) {
 		return
 	}
 	text := m.subject
@@ -100,10 +111,33 @@ func (c *Channel) dispatchInbound(ctx context.Context, m inboundMail) {
 	}
 	corr := "chan-" + ulid.New()
 	allowed := c.allow.Allows(m.from)
-	c.emitInbound(msg, corr, allowed)
 	if !allowed {
+		c.emitInbound(msg, corr, "", "sender not allowed")
 		return
 	}
+	if c.verify {
+		r := c.checkSender(ctx, m)
+		release() // the run may take long
+		if r != nil {
+			c.emitInbound(msg, corr, "", "sender not verified: "+r.Error())
+			if !m.automatic {
+				c.tellRefused(ctx, m.from, r)
+			}
+			return
+		}
+	}
+	ref := mailRef(m) // only now: anybody can write an id that somebody else is about to use
+	if again, err := c.actedOn(ref); err != nil {
+		c.emitInbound(msg, corr, "", "not known whether it came before: "+err.Error())
+		return
+	} else if again {
+		return
+	}
+	if m.automatic {
+		c.emitInbound(msg, corr, ref, "sent by a machine")
+		return
+	}
+	c.emitInbound(msg, corr, ref, "")
 	ctx = channel.WithExchange(ctx, msg, corr)
 	rep, err := c.handler(ctx, msg, corr)
 	if err != nil {
@@ -120,19 +154,28 @@ func (c *Channel) dispatchInbound(ctx context.Context, m inboundMail) {
 	})
 }
 
-func (c *Channel) emitInbound(msg channel.UnifiedMessage, corr string, allowed bool) {
+// emitInbound journals a message; ref is its mailRef once the sender is known, and
+// refused says why it goes no further, or is empty.
+func (c *Channel) emitInbound(msg channel.UnifiedMessage, corr, ref, refused string) {
 	if c.bus == nil {
 		return
+	}
+	payload := map[string]any{
+		"channel_kind": "email", "channel_id": msg.ChannelID,
+		"sender": msg.Sender, "text": msg.Text, "allowed": refused == "",
+	}
+	if refused != "" {
+		payload["reason"] = refused
+	}
+	if ref != "" {
+		payload["mail_ref"] = ref
 	}
 	_, _ = c.bus.Publish(event.Spec{
 		Subject:       "channel.inbound.email",
 		Kind:          event.KindChannelInbound,
 		Actor:         "channel-email",
 		CorrelationID: corr,
-		Payload: map[string]any{
-			"channel_kind": "email", "channel_id": msg.ChannelID,
-			"sender": msg.Sender, "text": msg.Text, "allowed": allowed,
-		},
+		Payload:       payload,
 	})
 }
 
@@ -150,6 +193,23 @@ func (c *Channel) seenBefore(id string) bool {
 		delete(c.seen, old)
 	}
 	return false
+}
+
+// takeBySize picks, from the front, the messages to fetch now by their sizes, and
+// those that are too big to be fetched at all. At least one is picked if any can be.
+func takeBySize(sizes []int64) (take, tooBig []int) {
+	var total int64
+	for i, n := range sizes {
+		if n > maxMailBytes {
+			tooBig = append(tooBig, i)
+			continue
+		}
+		if total += n; total > maxHeldBytes && len(take) > 0 {
+			break
+		}
+		take = append(take, i)
+	}
+	return take, tooBig
 }
 
 // --- IMAP -----------------------------------------------------------------
