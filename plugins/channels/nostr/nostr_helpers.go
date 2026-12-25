@@ -54,6 +54,13 @@ func (c *Channel) register(rc *relayConn) {
 	c.mu.Unlock()
 }
 
+// connected reports whether any relay is.
+func (c *Channel) connected() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.conns) > 0
+}
+
 func (c *Channel) unregister(rc *relayConn) {
 	c.mu.Lock()
 	for i, x := range c.conns {

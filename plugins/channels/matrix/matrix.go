@@ -2,7 +2,7 @@ package matrix
 
 // Provenance: SPDX-License-Identifier: MIT Matrix channel: types + lifecycle +
 //             receive path (const block + Config + Channel + New + Name + whoamiResp
-//             + syncResp + roomEvent + Start + dispatchable + logBackoff +
+//             + syncResp + roomEvent + Start + dispatchable +
 //             resolveWhoami + prime + sync + handleInbound). The send path (Send +
 //             send + fetchMXC) lives in matrix_send.go. Extracted from matrix.go
 //             during the Day-208 god-file split. Public API unchanged.
@@ -131,19 +131,28 @@ type roomEvent struct {
 // and retry; ctx cancellation ends the loop cleanly.
 func (c *Channel) Start(ctx context.Context) error {
 	defer c.work.Start(ctx)()
-	// Resolve own MXID so the bot never processes (and replies to) its own
-	// messages — without this an allowlisted room would loop forever.
-	if err := c.resolveWhoami(ctx); err != nil {
+	wait := func() { // after a failure
+		select {
+		case <-ctx.Done():
+		case <-time.After(2 * time.Second):
+		}
+	}
+	// First the bot's own MXID, so that it never answers its own messages: an
+	// allowlisted room would loop for ever. Then the cursor: an initial /sync gives
+	// next_batch, and its timeline is the backlog, which is not handled.
+	for {
+		err := c.resolveWhoami(ctx)
+		if err == nil {
+			err = c.prime(ctx)
+		}
+		channel.ReportAttempt(ctx, err)
 		if ctx.Err() != nil {
 			return nil
 		}
-		return fmt.Errorf("matrix: whoami: %w", err)
-	}
-	// Prime the cursor: an initial /sync establishes next_batch; its timeline is
-	// the room backlog, which we skip — the channel handles messages from now on.
-	if err := c.prime(ctx); err != nil && ctx.Err() == nil {
-		// Non-fatal: fall through to the poll loop, which retries with backoff.
-		c.logBackoff()
+		if err == nil {
+			break
+		}
+		wait()
 	}
 
 	for {
@@ -151,15 +160,9 @@ func (c *Channel) Start(ctx context.Context) error {
 			return nil
 		}
 		batch, err := c.sync(ctx)
+		channel.ReportAttempt(ctx, err)
 		if err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			select {
-			case <-ctx.Done():
-				return nil
-			case <-time.After(2 * time.Second):
-			}
+			wait()
 			continue
 		}
 		for roomID, room := range batch.Rooms.Join {
@@ -189,8 +192,6 @@ func (c *Channel) dispatchable(ev roomEvent) bool {
 	}
 	return false
 }
-
-func (c *Channel) logBackoff() {} // hook point; kept tiny so Start reads cleanly
 
 // resolveWhoami fetches the bot's own MXID.
 func (c *Channel) resolveWhoami(ctx context.Context) error {

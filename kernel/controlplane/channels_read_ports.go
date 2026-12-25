@@ -25,6 +25,9 @@ func (nativeChannelInventoryReader) IsLive(kind string) bool       { return chan
 func (nativeChannelInventoryReader) IsLiveInstance(key string) bool {
 	return channel.IsLiveInstance(key)
 }
+func (nativeChannelInventoryReader) TroubleOf(key string) (channel.Trouble, bool) {
+	return channel.TroubleOf(key)
+}
 func (v nativeChannelInventoryValues) Names() []string {
 	return append(v.store.Names(), v.vault.Names()...)
 }

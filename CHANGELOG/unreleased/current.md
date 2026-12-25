@@ -4407,6 +4407,15 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **A channel that cannot get in says so.** A wrong password or token looked like a quiet
+  channel: Telegram, email, Matrix, Signal, IRC, Twitch, Mastodon and Nostr tried again
+  for ever without a word. `agt doctor`, `agt channel list` and the console's Channels
+  page now name the account and the reason, and an outage of over a minute is journaled
+  and alerted once. A channel that stopped shows why, instead of asking for a restart.
+- **A network that is down at start no longer ends Matrix, nor has old messages answered.**
+  Matrix gave up until the next restart; Mastodon and POP3 took their backlog for new.
+- **An IRC nick that is taken is reported and tried again** instead of waiting for ever.
+
 - **Mail over IMAP is read.** The channel logged out right after it had logged in, so with
   IMAP, the default, no mail to the agent was ever seen and nothing said so. It now
   fetches the unread mail of the allowed senders from the last day and leaves everybody

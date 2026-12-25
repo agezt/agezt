@@ -144,8 +144,12 @@ func checkCredentials(status map[string]any) Check {
 	return Pass(name, chain)
 }
 
-func checkChannels(status map[string]any) Check {
+func checkChannels(status, list map[string]any) Check {
 	const name = "channels"
+	if down := notWorking(list); len(down) > 0 {
+		return Warn(name, fmt.Sprintf("%d channel account(s) receive nothing: %s", len(down), strings.Join(down, "; ")),
+			"check the account's settings on the console's Channels page and restart the daemon after a change; `"+brand.CLI+" channel list` shows the state now")
+	}
 	chans, _ := status["channels"].([]any)
 	if len(chans) == 0 {
 		return Pass(name, "no messaging channels configured")
@@ -173,6 +177,30 @@ func checkChannels(status map[string]any) Check {
 			"set the channel's signing secret / public key (AGEZT_SLACK_SIGNING_SECRET / AGEZT_DISCORD_PUBLIC_KEY) so inbound messages are accepted, or unset the addr to run outbound-only")
 	}
 	return Pass(name, fmt.Sprintf("%d configured, %d can receive commands", len(chans), inbound))
+}
+
+// notWorking names the accounts that cannot reach their service, or stopped, and why.
+func notWorking(list map[string]any) []string {
+	var out []string
+	rows, _ := list["channels"].([]any)
+	for _, raw := range rows {
+		row, _ := raw.(map[string]any)
+		accounts, _ := row["accounts"].([]any)
+		for _, raw := range accounts {
+			account, _ := raw.(map[string]any)
+			probe, _ := account["probe"].(map[string]any)
+			problem := text(probe["problem"])
+			if problem == "" {
+				continue
+			}
+			who := text(row["kind"])
+			if label := text(account["label"]); label != "" {
+				who += "#" + label
+			}
+			out = append(out, who+" — "+problem)
+		}
+	}
+	return out
 }
 
 func checkMeshHopLimit() Check {

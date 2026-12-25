@@ -9,6 +9,7 @@ package email
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -42,7 +43,8 @@ func (c *Channel) startInbound(ctx context.Context) bool {
 	if c.inboxAddr == "" || c.handler == nil {
 		return false
 	}
-	c.prime(ctx) // skip backlog: IMAP relies on \Seen; POP3 records current UIDLs
+	// Until the backlog is noted nothing is fetched: it would be taken for new mail.
+	primed := c.prime(ctx) == nil
 	t := time.NewTicker(c.pollEvery)
 	defer t.Stop()
 	for {
@@ -53,9 +55,14 @@ func (c *Channel) startInbound(ctx context.Context) bool {
 			if c.held.Load() > maxHeldBytes {
 				continue // earlier mail waits behind a long run; take no more yet
 			}
+			if !primed {
+				primed = c.prime(ctx) == nil
+				continue
+			}
 			mails, err := c.poll(ctx)
+			c.report(ctx, err)
 			if err != nil {
-				continue // transient; retry next tick
+				continue // retry next tick
 			}
 			for _, m := range mails {
 				if !c.verify || !c.allow.Allows(m.from) {
@@ -68,18 +75,32 @@ func (c *Channel) startInbound(ctx context.Context) bool {
 	}
 }
 
-func (c *Channel) prime(ctx context.Context) {
+// report passes on how a visit to the mailbox went. A server may repeat the password
+// in its refusal.
+func (c *Channel) report(ctx context.Context, err error) {
+	if err != nil && c.inboxPass != "" {
+		if msg := err.Error(); strings.Contains(msg, c.inboxPass) {
+			err = errors.New(strings.ReplaceAll(msg, c.inboxPass, "<redacted>"))
+		}
+	}
+	channel.ReportAttempt(ctx, err)
+}
+
+func (c *Channel) prime(ctx context.Context) error {
 	if c.inboxProto == "pop3" {
 		// Record the UIDLs already present so only mail arriving from now on is read.
-		if uidls, err := c.popUIDLs(ctx); err == nil {
+		uidls, err := c.popUIDLs(ctx)
+		c.report(ctx, err)
+		if err == nil {
 			c.smu.Lock()
 			for _, u := range uidls {
 				c.seen[u] = struct{}{}
 			}
 			c.smu.Unlock()
 		}
+		return err
 	}
-	// IMAP: nothing to prime — SEARCH UNSEEN + \Seen marking is the cursor.
+	return nil // IMAP: SEARCH UNSEEN + \Seen marking is the cursor
 }
 
 func (c *Channel) poll(ctx context.Context) ([]inboundMail, error) {

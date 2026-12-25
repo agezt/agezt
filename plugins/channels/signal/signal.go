@@ -118,6 +118,7 @@ func (c *Channel) Start(ctx context.Context) error {
 		}
 		start := time.Now()
 		msgs, err := c.receive(ctx)
+		channel.ReportAttempt(ctx, err)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil

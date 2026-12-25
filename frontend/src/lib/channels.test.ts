@@ -69,6 +69,7 @@ import {
   channelQrVisible,
   channelRemoveConfirm,
   channelRemovePayload,
+  channelProblems,
   channelRoundtrip,
   channelSaveToast,
   channelShowSteps,
@@ -190,6 +191,15 @@ describe("accounts and their status", () => {
       live: false,
     });
     expect(channelStatus()).toEqual({ label: "needs setup", tone: "warn", live: false });
+  });
+
+  it("says of a channel that gets nothing why, and not that it is live", () => {
+    expect(channelStatus(true, true, "not_connected").label).toBe("not connected");
+    expect(channelStatus(false, true, "stopped").label).toBe("stopped");
+    expect(channelRoundtrip({ roundtrip_status: "not_connected" }, true)).toBeNull();
+    const bad = { label: "work", probe: { problem: "login refused" } } as ChannelAccount;
+    expect(channelProblems([bad])).toEqual(["login refused"]);
+    expect(channelProblems([{ label: "" }, bad])).toEqual(["work: login refused"]);
   });
 
   it("channelRoundtrip maps the probe verdict and hides setup-first on an unconfigured row", () => {

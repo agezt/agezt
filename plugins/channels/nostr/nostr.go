@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -127,7 +128,9 @@ func (c *Channel) relayLoop(ctx context.Context, url string) {
 		if ctx.Err() != nil {
 			return
 		}
-		c.serveRelay(ctx, url)
+		if err := c.serveRelay(ctx, url); err != nil && !c.connected() {
+			channel.ReportAttempt(ctx, err) // the other relays are gone too
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -136,12 +139,13 @@ func (c *Channel) relayLoop(ctx context.Context, url string) {
 	}
 }
 
-func (c *Channel) serveRelay(ctx context.Context, url string) {
+// serveRelay returns why the connection ended, or nil when ctx did.
+func (c *Channel) serveRelay(ctx context.Context, url string) error {
 	dctx, dcancel := context.WithTimeout(ctx, dialTimeout)
 	conn, _, err := websocket.Dial(dctx, url, nil)
 	dcancel()
 	if err != nil {
-		return
+		return err
 	}
 	defer conn.Close(websocket.StatusNormalClosure, "")
 	conn.SetReadLimit(readLimit)
@@ -159,8 +163,9 @@ func (c *Channel) serveRelay(ctx context.Context, url string) {
 	}
 	reqFrame, _ := json.Marshal([]any{"REQ", sub, filter})
 	if err := conn.Write(ctx, websocket.MessageText, reqFrame); err != nil {
-		return
+		return err
 	}
+	channel.ReportAttempt(ctx, nil)
 
 	// Reader goroutine: relay→client frames onto msgs (one reader per conn).
 	msgs := make(chan []byte, 32)
@@ -182,15 +187,15 @@ func (c *Channel) serveRelay(ctx context.Context, url string) {
 	for {
 		select {
 		case <-ctx.Done():
-			return
+			return nil
 		case data, ok := <-msgs:
 			if !ok {
-				return
+				return errors.New("the relay closed the connection")
 			}
 			c.handleFrame(ctx, data)
 		case frame := <-rc.out:
 			if err := conn.Write(ctx, websocket.MessageText, frame); err != nil {
-				return
+				return err
 			}
 		}
 	}

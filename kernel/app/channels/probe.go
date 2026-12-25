@@ -9,6 +9,23 @@ import (
 	"github.com/agezt/agezt/kernel/channel"
 )
 
+const (
+	statusNotConnected = "not_connected" // it goes on trying
+	statusStopped      = "stopped"
+)
+
+// troubled is the probe of an account that receives nothing, and says why.
+func troubled(p AccountProbe, tr channel.Trouble) AccountProbe {
+	p.RoundtripStatus, p.RoundtripReady = statusNotConnected, false
+	p.Note = "cannot reach its service; it goes on trying"
+	if tr.Stopped {
+		p.RoundtripStatus = statusStopped
+		p.Note = "stopped; restart the daemon once the cause is gone"
+	}
+	p.Problem, p.ProblemMS = tr.Reason, tr.Since.UnixMilli()
+	return p
+}
+
 func channelAccountProbe(m channel.Manifest, configured, live bool) AccountProbe {
 	status := "needs_setup"
 	note := "required channel settings are missing"
@@ -29,6 +46,7 @@ func channelAccountProbe(m channel.Manifest, configured, live bool) AccountProbe
 func channelProbe(m channel.Manifest, accounts []ChannelAccount) ChannelProbe {
 	configuredAccounts := 0
 	liveAccounts := 0
+	ready, trouble := false, ""
 	for _, account := range accounts {
 		if account.Configured {
 			configuredAccounts++
@@ -36,15 +54,21 @@ func channelProbe(m channel.Manifest, accounts []ChannelAccount) ChannelProbe {
 		if account.Live {
 			liveAccounts++
 		}
+		ready = ready || account.Live && account.Probe.Problem == ""
+		if account.Probe.Problem != "" && trouble != statusNotConnected {
+			trouble = account.Probe.RoundtripStatus
+		}
 	}
 	status := "needs_setup"
 	switch {
-	case liveAccounts > 0:
+	case ready:
 		status = "ready"
+	case trouble != "":
+		status = trouble
 	case configuredAccounts > 0:
 		status = "restart_required"
 	}
-	return ChannelProbe{Accounts: len(accounts), ConfiguredAccounts: configuredAccounts, LiveAccounts: liveAccounts, RoundtripStatus: status, RoundtripReady: liveAccounts > 0, Mode: channelProbeMode(m)}
+	return ChannelProbe{Accounts: len(accounts), ConfiguredAccounts: configuredAccounts, LiveAccounts: liveAccounts, RoundtripStatus: status, RoundtripReady: ready, Mode: channelProbeMode(m)}
 }
 func channelProbeMode(m channel.Manifest) string {
 	if m.Duplex {

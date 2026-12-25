@@ -175,6 +175,11 @@ simultaneously.
    applies on the daemon's next start) to bring the account live.
 4. **Send test** verifies a live account end-to-end.
 
+A channel that cannot reach its service, say because of a wrong password, shows **not
+connected** and the reason there, in `agt channel list` and in `agt doctor`. It goes on
+trying by itself. Channels that wait for calls (webhooks), and those that only send, have
+nothing to report until a message goes through.
+
 Channels advertise a **connect method** so the page adapts: `token` (paste),
 `qr` (WhatsApp gateway shows a QR to scan), `gateway` (needs an operator-run
 bridge, e.g. Signal/QQ/WeChat/iMessage), or `oauth` (below).

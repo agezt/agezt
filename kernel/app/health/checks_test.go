@@ -612,7 +612,7 @@ func TestCheckChannels(t *testing.T) {
 	w := checkChannels(mk(
 		map[string]any{"kind": "slack", "inbound": false, "addr": "127.0.0.1:8840", "allowlist": 1.0},
 		map[string]any{"kind": "telegram", "inbound": true, "addr": "", "allowlist": 1.0},
-	))
+	), nil)
 	if w.Status != StatusWarn {
 		t.Errorf("half-configured: status = %v want WARN", w.Status)
 	}
@@ -624,14 +624,25 @@ func TestCheckChannels(t *testing.T) {
 	good := checkChannels(mk(
 		map[string]any{"kind": "discord", "inbound": true, "addr": "127.0.0.1:8850", "allowlist": 2.0},
 		map[string]any{"kind": "slack", "inbound": false, "addr": "", "allowlist": 0.0}, // outbound-only by choice
-	))
+	), nil)
 	if good.Status != StatusOK {
 		t.Errorf("healthy: status = %v want OK; detail=%q", good.Status, good.Detail)
 	}
 
 	// No channels → OK.
-	if none := checkChannels(map[string]any{}); none.Status != StatusOK {
+	if none := checkChannels(map[string]any{}, nil); none.Status != StatusOK {
 		t.Errorf("no channels: status = %v want OK", none.Status)
+	}
+
+	// One that cannot get in is named with its account and the reason.
+	down := checkChannels(mk(map[string]any{"kind": "email", "inbound": true}), map[string]any{"channels": []any{
+		map[string]any{"kind": "email", "accounts": []any{
+			map[string]any{"label": "", "probe": map[string]any{}},
+			map[string]any{"label": "work", "probe": map[string]any{"problem": "login refused"}},
+		}},
+	}})
+	if down.Status != StatusWarn || !strings.Contains(down.Detail, "email#work — login refused") {
+		t.Errorf("not connected: %+v", down)
 	}
 }
 

@@ -1193,6 +1193,8 @@ export interface ChannelListResponseChannelsItemAccountsItemProbe {
   live: boolean;
   mode: string;
   note: string;
+  problem?: string;
+  problem_since_ms?: number;
   roundtrip_ready: boolean;
   roundtrip_status: string;
 }
@@ -1256,6 +1258,7 @@ export interface ChannelListResponseProbeMatrix {
   configured: number;
   live: number;
   needs_setup: number;
+  not_working?: number;
   restart_needed: number;
   roundtrip_ready: number;
   total: number;

@@ -4,9 +4,11 @@ package channel
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/agezt/agezt/kernel/contract/channelapi"
 )
@@ -102,14 +104,15 @@ func IsLive(kind string) bool {
 // use fails within milliseconds) is not resurrected by SetLiveInstances.
 var deadInstances = map[string]bool{}
 
-// MarkInstanceDead records that a channel instance stopped serving. The
+// MarkInstanceDead records that a channel instance stopped serving, and why. The
 // Channels view, `agt status` and the notify tool's targets then stop
 // reporting it as live — they used to keep claiming a channel whose listener
 // never bound was running.
-func MarkInstanceDead(key string) {
+func MarkInstanceDead(key, reason string) {
 	mu.Lock()
 	defer mu.Unlock()
 	deadInstances[key] = true
+	links[key] = &linkState{Trouble: Trouble{Reason: plainReason(errors.New(reason)), Since: time.Now(), Stopped: true}}
 }
 
 // InstanceKey addresses a channel account-instance: the bare kind for the

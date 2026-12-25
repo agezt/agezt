@@ -140,6 +140,7 @@ platform ──(poll / webhook / socket)──▶ channel package
 
 | Model | Channels | Where the agent run executes | Consequence |
 |---|---|---|---|
+| Attempts reported | telegram, email, matrix, signal, irc/twitch, mastodon, nostr | `channel.ReportAttempt(ctx, err)` with the `Start` context after each attempt; `runChannel` watches (`kernel/channel/trouble.go`) | A refused login is shown per account and journaled once per outage (over 1 min); the reason must hold no secret. |
 | Async ACK-then-run | slack, discord | `go channel.Guard(...)` on `baseCtx` (daemon ctx set in `Start`) after a 200/deferred response | Platform 3 s deadline met; run survives the HTTP request; cancelled on daemon shutdown. |
 | Synchronous inside the HTTP handler | chatwebhook, dingtalk, feishu, imessage, line, nextcloudtalk, onebot, wecom, whatsapp, whatsappgw, zalo | `c.dispatch(r.Context(), m)` | Run is tied to the inbound request ctx; header write is buffered so the "prompt ACK" comments are aspirational (see §8.2). |
 | Synchronous reply in the response body | sms (TwiML), webhook (JSON `{reply, correlation_id}`) | `c.handler(r.Context(), ...)` | By design; subject to the caller's HTTP timeout (Twilio ~15 s). |

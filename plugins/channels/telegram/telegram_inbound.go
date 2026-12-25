@@ -9,6 +9,7 @@ package telegram
 // Public API unchanged.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -44,7 +45,7 @@ func (c *Channel) getUpdates(ctx context.Context) ([]tgUpdate, error) {
 		return nil, err
 	}
 	if !out.OK {
-		return nil, fmt.Errorf("telegram getUpdates: not ok")
+		return nil, c.scrubToken(fmt.Errorf("telegram: %s", cmp.Or(out.Description, "getUpdates was refused")))
 	}
 	return out.Result, nil
 }

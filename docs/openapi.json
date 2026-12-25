@@ -11727,6 +11727,12 @@
                                     "note": {
                                       "type": "string"
                                     },
+                                    "problem": {
+                                      "type": "string"
+                                    },
+                                    "problem_since_ms": {
+                                      "type": "integer"
+                                    },
                                     "roundtrip_ready": {
                                       "type": "boolean"
                                     },
@@ -11959,6 +11965,9 @@
                           "type": "integer"
                         },
                         "needs_setup": {
+                          "type": "integer"
+                        },
+                        "not_working": {
                           "type": "integer"
                         },
                         "restart_needed": {

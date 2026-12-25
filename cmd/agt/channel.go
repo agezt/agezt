@@ -65,7 +65,8 @@ func cmdChannelList(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "no channels registered\n")
 		return 0
 	}
-	live, configured := 0, 0
+	live, configured, broken := 0, 0, 0
+	var problems []string
 	for _, raw := range channels {
 		ch, _ := raw.(map[string]any)
 		if ch == nil {
@@ -73,8 +74,32 @@ func cmdChannelList(args []string, stdout, stderr io.Writer) int {
 		}
 		isLive, _ := ch["live"].(bool)
 		isCfg, _ := ch["configured"].(bool)
+		accounts, _ := ch["accounts"].([]any)
+		for _, raw := range accounts {
+			account, _ := raw.(map[string]any)
+			probe, _ := account["probe"].(map[string]any)
+			problem := str(probe["problem"])
+			if problem == "" {
+				continue
+			}
+			who := str(ch["kind"])
+			if label := str(account["label"]); label != "" {
+				who += "#" + label
+			}
+			what := "not connected"
+			if str(probe["roundtrip_status"]) == "stopped" {
+				what = "stopped"
+			}
+			problems = append(problems, fmt.Sprintf("⚠ %s %s: %s", who, what, problem))
+		}
 		status := "needs setup"
-		switch {
+		switch roundtrip := str(probeOf(ch)["roundtrip_status"]); {
+		case roundtrip == "not_connected":
+			status = "⚠ not connected"
+			broken++
+		case roundtrip == "stopped":
+			status = "⚠ stopped"
+			broken++
 		case isLive:
 			status = "● live"
 			live++
@@ -89,16 +114,28 @@ func cmdChannelList(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "%-14s %-22s %-30s %-18s %s\n", str(ch["kind"]), str(ch["display"]), status, channelProbeText(ch), dir)
 	}
 	fmt.Fprintf(stdout, "%d channel(s) · %d live · %d configured (need a restart)\n", len(channels), live, configured)
+	if broken > 0 {
+		fmt.Fprintf(stdout, "%d not working:\n", broken)
+	}
+	for _, p := range problems {
+		fmt.Fprintln(stdout, p)
+	}
 	return 0
 }
 
-func channelProbeText(ch map[string]any) string {
+func probeOf(ch map[string]any) map[string]any {
 	probe, _ := ch["probe"].(map[string]any)
-	switch str(probe["roundtrip_status"]) {
+	return probe
+}
+
+func channelProbeText(ch map[string]any) string {
+	switch str(probeOf(ch)["roundtrip_status"]) {
 	case "ready":
 		return "roundtrip ready"
 	case "restart_required":
 		return "restart first"
+	case "not_connected", "stopped":
+		return "see below"
 	default:
 		return "setup first"
 	}

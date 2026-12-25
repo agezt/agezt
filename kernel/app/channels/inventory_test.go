@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/agezt/agezt/kernel/channel"
 	"github.com/agezt/agezt/kernel/contract/opapi"
@@ -14,6 +15,7 @@ import (
 )
 
 type inventoryProbe struct {
+	trouble                         map[string]channel.Trouble
 	sections                        []settings.Section
 	manifests                       []channel.Manifest
 	env, stored                     map[string]string
@@ -48,6 +50,37 @@ func (p *inventoryProbe) Manifests() []channel.Manifest {
 }
 func (p *inventoryProbe) IsLive(key string) bool         { return p.live[key] }
 func (p *inventoryProbe) IsLiveInstance(key string) bool { return p.instances[key] }
+func (p *inventoryProbe) TroubleOf(key string) (channel.Trouble, bool) {
+	tr, ok := p.trouble[key]
+	return tr, ok
+}
+
+// An account that cannot get in is live, but not ready, and says why; one that works
+// keeps the channel ready.
+func TestTroubledAccount(t *testing.T) {
+	m := channel.Manifest{Kind: "email"}
+	p := troubled(channelAccountProbe(m, true, true), channel.Trouble{Reason: "login refused", Since: time.UnixMilli(7)})
+	if !p.Live || p.RoundtripReady || p.RoundtripStatus != "not_connected" || p.Problem != "login refused" || p.ProblemMS != 7 {
+		t.Errorf("probe %+v", p)
+	}
+	bad := ChannelAccount{Configured: true, Live: true, Probe: p}
+	good := ChannelAccount{Configured: true, Live: true, Probe: channelAccountProbe(m, true, true)}
+	stopped := ChannelAccount{Configured: true, Probe: troubled(AccountProbe{}, channel.Trouble{Reason: "port taken", Stopped: true})}
+	for want, accounts := range map[string][]ChannelAccount{
+		"ready": {bad, good, stopped}, "not_connected": {stopped, bad}, "stopped": {stopped},
+	} {
+		probe := channelProbe(m, accounts)
+		if probe.RoundtripStatus != want || probe.RoundtripReady != (want == "ready") {
+			t.Errorf("%s: %+v", want, probe)
+		}
+		var matrix ProbeMatrix
+		addChannelProbeTotals(&matrix, probe)
+		if (matrix.NotWorking == 1) != (want != "ready") || matrix.NeedsSetup != 0 {
+			t.Errorf("%s: %+v", want, matrix)
+		}
+	}
+}
+
 func inventoryField(t *testing.T, fields []map[string]any, name string) map[string]any {
 	t.Helper()
 	for _, field := range fields {

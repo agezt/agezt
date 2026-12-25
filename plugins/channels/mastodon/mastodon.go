@@ -97,7 +97,7 @@ func (c *Channel) Start(ctx context.Context) error {
 		<-ctx.Done()
 		return nil
 	}
-	c.prime(ctx) // best-effort: establishes since so we don't replay old mentions
+	primed := c.prime(ctx) // until then nothing is handled: old mentions would be answered again
 	interval := time.Duration(c.pollSecs) * time.Second
 	t := time.NewTicker(interval)
 	defer t.Stop()
@@ -106,23 +106,30 @@ func (c *Channel) Start(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-t.C:
-			c.poll(ctx)
+			if primed {
+				c.poll(ctx)
+			} else {
+				primed = c.prime(ctx)
+			}
 		}
 	}
 }
 
 // prime sets the cursor to the newest mention so Start only processes new ones.
-func (c *Channel) prime(ctx context.Context) {
-	ns, _ := c.fetchMentions(ctx, "")
+func (c *Channel) prime(ctx context.Context) bool {
+	ns, err := c.fetchMentions(ctx, "")
+	channel.ReportAttempt(ctx, err)
 	for _, n := range ns {
 		if n.ID > c.since {
 			c.since = n.ID
 		}
 	}
+	return err == nil
 }
 
 func (c *Channel) poll(ctx context.Context) {
 	ns, err := c.fetchMentions(ctx, c.since)
+	channel.ReportAttempt(ctx, err)
 	if err != nil {
 		return
 	}
