@@ -1,86 +1,32 @@
-// V2 Observe taxonomy — what an event MEANS, not what it is called.
+// What a journal event means: the part of a run it belongs to (its lane), how alarming it
+// is (its tone) and one line that says what happened (its summary).
 //
-// WHY THIS EXISTS
+// A lane is read from the meaning, not from the event's prefix: a request for approval is
+// a check, the answer to it is a result, though both are `approval.*`. A kind without a
+// lane is "other"; it is still shown wherever its run is.
 //
-// The console has two event readers today and they disagree about what an
-// event is for.
-//
-//   - The LIVE STREAM (`components/EventFeed.tsx`) is a diagnostic. It shows
-//     EVERY event, unfiltered by meaning, because when you are chasing a bug
-//     you need the firehose: the raw kind, the raw payload, the raw correlation.
-//     It categorises by KIND PREFIX — `task.` is task, `llm.` is llm — which is
-//     a question about the event's NAME.
-//
-//   - The MISSION CONTROL attention queue is an answer. It folds approvals and
-//     pulse asks into "things that want your eyes".
-//
-// Neither of them answers the question an operator actually asks when a run
-// goes sideways: **"what happened, in what order, and who decided what?"** A
-// run's story is a sequence — a wake, a plan, some acting, a gate, an outcome
-// — and reading that story off a flat list of 300 rows is work the console
-// should be doing.
-//
-// So this module is the vocabulary the TIMELINE is written in. It folds a
-// journal event into three things:
-//
-//   1. a LANE — where the event sits in a run's arc (wake, plan, act, guard,
-//      outcome, system);
-//   2. a TONE — whether it is ordinary, interesting, or a problem;
-//   3. a SUMMARY — one line an operator can read without opening the payload.
-//
-// It is PURE (no React, no clock, no network), so it is unit-tested directly
-// and the surfaces that use it cannot drift apart.
-//
-// THE LANES
-//
-// The six lanes are the phases of a run, in the order they happen:
-//
-//   wake    why the run started (a schedule, a standing order, an operator)
-//   plan    what the run decided to do (intent, plan, nodes)
-//   act     what the run actually did (tools, models, subagents)
-//   guard   what stopped, challenged or asked (policy, approval, budget)
-//   outcome how the run ended (completed, failed, denied, timed out)
-//   other   everything the console has no phase for — including the daemon's
-//           own life (pulses, providers, memory writes, webhooks)
-//
-// A lane is a READING, not a filter on the kind's namespace: `approval.granted`
-// is an OUTCOME (the decision landed) while `approval.requested` is a GUARD
-// (a human is in the loop right now). The legacy prefix categorisation cannot
-// tell those two apart, because they share a prefix.
-//
-// A kind the console has no lane for lands in `other`. The Timeline still
-// shows it inside the run it belongs to — the LANE is a reading, the GROUPING
-// is by run — so an unnamed event is never hidden, only unlabelled.
-//
-// The lane names are the console's own words, in English, because they are
-// printed in the UI.
+// Pure: no React, no clock, no network.
 import { money } from "@/app/format";
 import type { AgentEvent } from "@/app/events";
 
-/** The six lanes of a run's arc. */
+/** The six lanes of a run. */
 export type Lane = "wake" | "plan" | "act" | "guard" | "outcome" | "other";
 
 export interface LaneDef {
   id: Lane;
-  /** The word printed in the UI. */
   label: string;
-  /** One line explaining what belongs in the lane — shown as the chip's title. */
+  /** What belongs in it, shown as the chip's title. */
   hint: string;
 }
 
-/**
- * The lanes, in the order a run passes through them.
- *
- * The order is the POINT: the lanes are not a set of tags, they are a
- * sequence. `system` is last because it is not part of a run's arc.
- */
+/** In the order a run passes through them. */
 export const LANES: LaneDef[] = [
-  { id: "wake", label: "Wake", hint: "why the run started — a schedule, a standing order, an operator" },
-  { id: "plan", label: "Plan", hint: "what the run decided to do — intent, plan, nodes" },
-  { id: "act", label: "Act", hint: "what the run actually did — tools, models, subagents" },
-  { id: "guard", label: "Guard", hint: "what challenged or asked — policy, approval, budget" },
-  { id: "outcome", label: "Outcome", hint: "how the run ended — completed, failed, denied" },
-  { id: "other", label: "Other", hint: "everything else — including the daemon's own life" },
+  { id: "wake", label: "Start", hint: "Why the run began: a schedule, a standing order, a person" },
+  { id: "plan", label: "Plan", hint: "What it decided to do" },
+  { id: "act", label: "Work", hint: "What it did: tools, models, helpers" },
+  { id: "guard", label: "Checks", hint: "What asked or stopped it: the policy, approvals, the budget" },
+  { id: "outcome", label: "Result", hint: "How it ended" },
+  { id: "other", label: "Other", hint: "Everything else, such as the heartbeat" },
 ];
 
 /** How alarming an event is. */
@@ -289,13 +235,8 @@ function num(p: Record<string, unknown> | undefined, key: string): number {
 }
 
 /**
- * One line an operator can read without opening the payload.
- *
- * The summary is the DIFFERENCE between the Timeline and the Live Stream: the
- * Live Stream prints the kind and makes you open the payload to learn what
- * happened; the Timeline prints what happened. It never invents a fact — every
- * summary is assembled from payload fields the event actually carries, and it
- * falls back to the subject when the payload says nothing.
+ * One line that can be read without opening the payload. It is made only from what the
+ * event carries, and falls back to the subject when the payload says nothing.
  */
 export function summarize(e: AgentEvent): string {
   const p = (e.payload || {}) as Record<string, unknown>;
@@ -306,20 +247,20 @@ export function summarize(e: AgentEvent): string {
       const intent = str(p, "intent");
       if (intent) return intent;
       const why = str(p, "wake_reason") || str(p, "wake_source");
-      if (why) return `run started — ${why}`;
+      if (why) return `run started: ${why}`;
       const standing = str(p, "standing_name") || str(p, "standing_id");
-      if (standing) return `run started — standing order “${standing}”`;
+      if (standing) return `run started by the standing order “${standing}”`;
       const schedule = str(p, "schedule_id");
-      if (schedule) return `run started — schedule ${schedule}`;
+      if (schedule) return `run started by schedule ${schedule}`;
       return "run started";
     }
     case "task.completed": {
       const answer = str(p, "answer");
-      return answer ? `completed — ${answer}` : "completed";
+      return answer ? `completed: ${answer}` : "completed";
     }
     case "task.failed": {
       const err = str(p, "error");
-      return err ? `failed — ${err}` : "failed";
+      return err ? `failed: ${err}` : "failed";
     }
     case "task.abandoned":
       return "abandoned";
@@ -330,7 +271,7 @@ export function summarize(e: AgentEvent): string {
     case "tool.result": {
       const tool = str(p, "tool");
       const err = str(p, "error");
-      if (err) return `${tool || "tool"} failed — ${err}`;
+      if (err) return `${tool || "tool"} failed: ${err}`;
       return `${tool || "tool"} returned`;
     }
     case "llm.request": {
@@ -350,7 +291,7 @@ export function summarize(e: AgentEvent): string {
     case "approval.requested": {
       const what = str(p, "capability") || str(p, "tool_name");
       const reason = str(p, "reason");
-      if (what && reason) return `${what} needs approval — ${reason}`;
+      if (what && reason) return `${what} needs approval: ${reason}`;
       if (what) return `${what} needs approval`;
       return "an approval was requested";
     }
@@ -398,7 +339,7 @@ export function summarize(e: AgentEvent): string {
     case "subagent.completed": {
       const agent = str(p, "agent");
       const err = str(p, "error");
-      if (err) return `${agent || "a subagent"} failed — ${err}`;
+      if (err) return `${agent || "a subagent"} failed: ${err}`;
       return `${agent || "a subagent"} finished`;
     }
     case "run.paused":
@@ -413,7 +354,7 @@ export function summarize(e: AgentEvent): string {
       return "an operator intervened";
     case "agent.retry": {
       const reason = str(p, "reason") || str(p, "error");
-      return reason ? `retrying — ${reason}` : "retrying";
+      return reason ? `retrying: ${reason}` : "retrying";
     }
     case "provider.fallback":
       return "fell back to another provider";
@@ -433,7 +374,7 @@ export function summarize(e: AgentEvent): string {
 }
 
 /**
- * The lane counts of a set of events — the number each chip shows.
+ * The lane counts of a set of events: the number each chip shows.
  *
  * The counts are over the WHOLE set, not the filtered one: a chip that
  * counted only what survived its own filter would always read zero when it
@@ -456,7 +397,7 @@ export function runIdOf(e: AgentEvent): string {
   return (e.correlation_id || "").trim();
 }
 
-/** A short, human-scannable form of a run id — the last six characters. */
+/** A short, human-scannable form of a run id: the last six characters. */
 export function shortRunId(runId: string): string {
   return runId.length <= 6 ? runId : runId.slice(-6);
 }

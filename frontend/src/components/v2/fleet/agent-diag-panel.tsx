@@ -1,48 +1,13 @@
-// V2-3e-7g — the Diagnostics panel, moved up out of `agentdetail/DiagTab.tsx`.
-//
-// WHY THIS TAB MOVES WHOLE
-//
-// Diagnostics is the surface's single raw escape hatch: the capability form,
-// the health/wake/repair detail, the posture tiles, the runtime-policy overlay
-// and the three evidence lists (denials, approvals, tool errors), with the
-// self-repair workbench stacked under them. It reads nothing of its own — every
-// fold arrives from the shell (7b) — and its only writes are the capability
-// form's and the repair request below.
-//
-// WHAT IT TOOK WITH IT
-//
-// `agentdetail/CapabilityPanel.tsx` (603) and `agentdetail/capability.tsx` (25)
-// had one caller each — this tab — so they ride along, the first as its own V2
-// file (`agent-diag-capability.tsx`) and the second folded into it as a private
-// card. `agentdetail/shared.tsx` held four helpers and this tab (through the
-// capability panel) was the last importer of all four, so the file is retired
-// with the slice and its helpers are re-drawn here on V2 primitives.
-//
-// WHAT DID NOT COME UP
-//
-// `components/AgentRepair.tsx` (446) is rendered inside this tab but is NOT
-// part of it: the incident page renders it too, so it keeps its shared home
-// and both layers import it from there.
-//
-// THE THREE FOLDS ARE REAL ACCORDIONS NOW
-//
-// The legacy `Disclosure` kept its children mounted while collapsed; the V2
-// `Accordion` does not mount a closed panel at all. That is the same rule the
-// Mind tab took in 7e ("an inactive facet is not in the DOM at all"), and it is
-// why the fold's controls are only in the accessibility tree once it is open.
-//
-// THE WIRE DID NOT MOVE
-//
-// `/api/agents/repair`, its payload and every label, title and sentence below
-// are the legacy strings verbatim.
+// Is this agent well, can it be repaired, what was it refused, and what may it do. The first
+// three are read here; the last is a form of its own (`agent-diag-capability.tsx`). The
+// repair workbench is shared with the incident page.
 import { useState } from "react";
-import { AlertTriangle, ShieldCheck, Wrench, X } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { postJSON } from "@/app/api";
-import { cn, clip, fmtAgo, fmtDateTime, fmtTime } from "@/app/utils";
-import { Badge, Button } from "@/components/ui/v2/button";
+import { clip, fmtDateTime, fmtWhen } from "@/app/utils";
+import { Badge, Button, type BadgeTone } from "@/components/ui/v2/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/v2/controls";
-import { LoadingState } from "@/components/ui/v2/page";
-import { StatGrid, StatTile } from "@/components/ui/v2/tiles";
+import { LoadingState, Section } from "@/components/ui/v2/page";
 import { useUI } from "@/components/feedback";
 import { AgentRepair } from "@/components/AgentRepair";
 import { openIncident } from "@/lib/incidentnav";
@@ -65,6 +30,8 @@ import {
 } from "@/lib/agentdetailshared";
 import { type WakeAccessSummary, agentManagedSubagent } from "@/lib/agentdetailcapability";
 import { agentRepairCommandSummary, agentRepairDecisionSummary, agentRepairOperationsSummary } from "@/lib/agentdetaillifecycle";
+import { Facts } from "./parts";
+import { count, duration, plain, whenNext, whenPast } from "./words";
 import { DiagCapabilityPanel } from "./agent-diag-capability";
 
 export function AgentDiagPanel({
@@ -139,451 +106,37 @@ export function AgentDiagPanel({
     }
   }
 
-  const healthTone = health.state === "healthy" ? "good" : health.state === "retired" ? "neutral" : "bad";
-  const repairTone =
-    repair.state === "completed" ? "good" : repair.state === "failed" ? "bad" : repair.state === "queued" ? "accent" : "neutral";
+  const latest = repairStatus?.history || [];
+  const pct = (rate?: number | null) => (rate != null ? `${Math.round(rate * 100)}%` : undefined);
 
   return (
-    <div className="grid gap-row-gap">
-      <DiagCapabilityPanel
-        slug={slug}
-        profile={profile}
-        toolCatalog={toolCatalog}
-        edictLevels={edictLevels}
-        agentPermissions={agentPermissions}
-        busy={busy}
-        onChanged={onChanged}
-      />
+    <div className="grid gap-section">
+      <Section title="Health">
+        <div>
+          <p className="flex flex-wrap items-center gap-x-row-gap gap-y-1 text-sm">
+            <Badge tone={health.state === "healthy" ? "good" : health.state === "retired" ? "neutral" : "bad"}>{plain(health.label)}</Badge>
+            <span className="min-w-0 break-words text-ink-secondary">{plain(health.detail)}</span>
+          </p>
+          {(health.configIssues || []).length > 0 && (
+            <ul className="mt-field-gap grid list-disc gap-1 pl-block text-sm text-status-bad">
+              {(health.configIssues || []).slice(0, 4).map((issue) => (
+                <li key={issue}>{issue}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <Facts
+          rows={[
+            ["Last failure", health.lastFailureMs ? whenPast(health.lastFailureMs) : fail?.started_unix_ms ? whenPast(fail.started_unix_ms) : undefined],
+            ["Last failed run", fail && <code className="font-mono text-xs">{fail.correlation_id || "Not known"}</code>],
+            ["Last active", !health.lastFailureMs && health.lastActiveMs ? whenPast(health.lastActiveMs) : undefined],
+            ["Doctor", health.doctorAgent],
+            ["Repairs itself", health.selfRepairEnabled && "Yes"],
+            ["Asks for help from", health.escalateTo],
+          ]}
+        />
+      </Section>
 
-      {/* Calm lead: one health line, always visible. The full wake-policy,
-          health, repair, posture and override walls fold underneath — one click
-          away, never flooding the tab by default. */}
-      <div className="flex flex-wrap items-center gap-row-gap rounded-control border border-line-subtle bg-surface-sunken/60 px-inline py-row-gap text-xs">
-        <Badge tone={healthTone}>{health.label}</Badge>
-        <span className="min-w-0 flex-1 truncate text-ink-muted" title={health.detail}>
-          {health.detail}
-        </span>
-      </div>
-
-      <Accordion type="single" collapsible>
-        <AccordionItem value="detail">
-          <AccordionTrigger className="text-xs text-ink-muted">
-            Health, policy &amp; repair detail
-          </AccordionTrigger>
-          <AccordionContent>
-            <div className="grid gap-row-gap">
-              <div className="rounded-control border border-line-subtle bg-surface-sunken/60 p-inline text-xs">
-                <div className="mb-field-gap flex flex-wrap items-center gap-row-gap">
-                  <Badge tone={wakePolicy.tone === "good" ? "good" : wakePolicy.tone === "bad" ? "bad" : "warn"}>
-                    {wakePolicy.status}
-                  </Badge>
-                  <span className="text-ink-muted">{wakePolicy.detail}</span>
-                </div>
-                <div className="grid gap-field-gap sm:grid-cols-4">
-                  <MiniPolicy label="operator" allowed={wakePolicy.operatorAllowed} />
-                  <MiniPolicy label="schedule" allowed={wakePolicy.scheduleAllowed} />
-                  <MiniPolicy label="channel" allowed={wakePolicy.channelAllowed} />
-                  <MiniPolicy label="delegation" allowed={wakePolicy.delegationAllowed} note={wakePolicy.delegationDetail} />
-                </div>
-              </div>
-
-              <div
-                className={cn(
-                  "rounded-control border p-inline text-xs",
-                  health.state === "healthy"
-                    ? "border-status-good/30 bg-status-good/5"
-                    : health.state === "retired"
-                      ? "border-line-subtle bg-surface-sunken/60"
-                      : "border-status-bad/40 bg-status-bad/5",
-                )}
-              >
-                <div className="flex flex-wrap items-center gap-row-gap">
-                  <Badge tone={healthTone}>{health.label}</Badge>
-                  {health.doctorAgent && (
-                    <span className="text-ink-muted">
-                      doctor{" "}
-                      <span className="font-mono text-ink-secondary">{health.doctorAgent}</span>
-                    </span>
-                  )}
-                  {health.selfRepairEnabled && <span className="text-ink-muted">self-repair on</span>}
-                  {health.escalateTo && (
-                    <span className="text-ink-muted">
-                      escalate{" "}
-                      <span className="font-mono text-ink-secondary">{health.escalateTo}</span>
-                    </span>
-                  )}
-                  {health.lastFailureMs && (
-                    <span className="ml-auto font-mono text-xs text-ink-muted">
-                      last fail {fmtAgo(health.lastFailureMs)}
-                    </span>
-                  )}
-                  {!health.lastFailureMs && health.lastActiveMs && (
-                    <span className="ml-auto font-mono text-xs text-ink-muted">
-                      last active {fmtAgo(health.lastActiveMs)}
-                    </span>
-                  )}
-                </div>
-                <div className="mt-1 text-ink-muted">{health.detail}</div>
-                {(health.configIssues || []).length > 0 && (
-                  <ul className="mt-1 space-y-1 text-xs text-status-bad">
-                    {(health.configIssues || []).slice(0, 4).map((issue) => (
-                      <li key={issue}>{issue}</li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <div
-                className={cn(
-                  "rounded-control border p-inline text-xs",
-                  repair.state === "completed"
-                    ? "border-status-good/30 bg-status-good/5"
-                    : repair.state === "failed"
-                      ? "border-status-bad/40 bg-status-bad/5"
-                      : repair.state === "queued"
-                        ? "border-accent/40 bg-accent/5"
-                        : "border-line-subtle bg-surface-sunken/60",
-                )}
-              >
-                <div className="flex flex-wrap items-center gap-row-gap">
-                  <Badge tone={repairTone}>{repair.label}</Badge>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy || repairing || !!repairBlocked}
-                    onClick={requestRepair}
-                    title={repairBlocked || "Request a governed doctor/repair run for this agent"}
-                  >
-                    <Wrench className="size-3.5" aria-hidden /> Repair now
-                  </Button>
-                  {repairStatus?.cooldown_sec ? (
-                    <span className="text-ink-muted">cooldown {repairStatus.cooldown_sec}s</span>
-                  ) : null}
-                  {repairStatus?.inflight_count ? (
-                    <span className="text-ink-muted">{repairStatus.inflight_count} inflight</span>
-                  ) : null}
-                  {repair.nextEligibleMs && (
-                    <span className="ml-auto font-mono text-xs text-ink-muted">
-                      next eligible {fmtDateTime(repair.nextEligibleMs)}
-                    </span>
-                  )}
-                </div>
-                <div
-                  className={cn(
-                    "mt-row-gap rounded-control border px-inline py-field-gap",
-                    repairOperations.tone === "good"
-                      ? "border-status-good/30 bg-status-good/5"
-                      : repairOperations.tone === "warn"
-                        ? "border-status-warn/40 bg-status-warn/10"
-                        : repairOperations.tone === "bad"
-                          ? "border-status-bad/40 bg-status-bad/5"
-                          : "border-line-subtle bg-surface-sunken/60",
-                  )}
-                >
-                  <div
-                    className={cn(
-                      "text-xs font-semibold",
-                      repairOperations.tone === "good"
-                        ? "text-status-good"
-                        : repairOperations.tone === "warn"
-                          ? "text-status-warn"
-                          : repairOperations.tone === "bad"
-                            ? "text-status-bad"
-                            : "text-ink-muted",
-                    )}
-                  >
-                    Repair operations
-                  </div>
-                  <div className="mt-0.5 text-xs text-ink-muted" title={repairOperations.detail}>
-                    <span className="font-medium text-ink-secondary">{repairOperations.label}</span>
-                    {repairOperations.detail ? ` · ${repairOperations.detail}` : ""}
-                  </div>
-                </div>
-                <div className="mt-row-gap grid gap-field-gap md:grid-cols-4">
-                  <RepairCommandCell
-                    label="next action"
-                    value={`${repairDecision.label} · ${repairDecision.detail}`}
-                    tone={repairDecision.tone}
-                  />
-                  <RepairCommandCell label="contract" value={repairCommand.contract} />
-                  <RepairCommandCell
-                    label="latest"
-                    value={repairCommand.latest}
-                    tone={repair.state === "failed" ? "bad" : repair.state === "completed" ? "good" : "muted"}
-                  />
-                  <RepairCommandCell
-                    label="cooldown"
-                    value={repairCommand.cooldown}
-                    tone={repairCommand.cooldown === "eligible now" ? "good" : "warn"}
-                  />
-                </div>
-                <div className="mt-1 text-ink-muted">{repair.detail}</div>
-                {(repairStatus?.history || []).length > 0 && (
-                  <ul className="mt-row-gap space-y-1.5">
-                    {(repairStatus?.history || []).slice(0, 5).map((row, i) => (
-                      <li
-                        key={`${row.seq || row.ts_unix_ms || i}-${row.phase || "event"}`}
-                        className="rounded-control border border-line-subtle bg-surface-sunken/60 p-inline"
-                      >
-                        <div className="flex flex-wrap items-center gap-row-gap">
-                          <Badge
-                            tone={
-                              row.phase === "completed"
-                                ? "good"
-                                : row.phase === "failed"
-                                  ? "bad"
-                                  : row.phase === "queued"
-                                    ? "accent"
-                                    : "neutral"
-                            }
-                          >
-                            {row.phase || "event"}
-                          </Badge>
-                          {row.mode ? (
-                            <Badge tone="neutral">{row.mode === "degraded" ? "doctor" : "config"}</Badge>
-                          ) : null}
-                          {row.correlation_id ? (
-                            <span className="font-mono text-xs text-ink-muted">{clip(row.correlation_id, 24)}</span>
-                          ) : null}
-                          <span className="ml-auto font-mono text-xs text-ink-muted">{fmtTime(row.ts_unix_ms)}</span>
-                        </div>
-                        {row.reason && <div className="mt-1 text-ink-muted">{row.reason}</div>}
-                        {incidentLineageLabel(row) && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() =>
-                              row.root_incident_id
-                                ? openIncident(row.root_incident_id)
-                                : row.incident_id
-                                  ? openIncident(row.incident_id)
-                                  : undefined
-                            }
-                            className="mt-1 text-xs text-ink-muted"
-                            title="Open this repair incident"
-                          >
-                            {incidentLineageLabel(row)}
-                          </Button>
-                        )}
-                        {row.error && <div className="mt-1 text-status-bad">{row.error}</div>}
-                        {(row.applied || []).length > 0 && (
-                          <div className="mt-1 text-ink-muted">applied {(row.applied || []).join(", ")}</div>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              {/* posture */}
-              <StatGrid>
-                <StatTile icon={ShieldCheck} label="ask policy" value={askPolicy || "—"} />
-                <StatTile
-                  icon={ShieldCheck}
-                  label="allowed"
-                  value={
-                    posture?.allow_rate != null
-                      ? `${Math.round(posture.allow_rate * 100)}%`
-                      : (posture?.allowed ?? "—")
-                  }
-                  tone="accent"
-                />
-                <StatTile
-                  icon={AlertTriangle}
-                  label="denial rate"
-                  value={
-                    posture?.denial_rate != null ? `${Math.round(posture.denial_rate * 100)}%` : "—"
-                  }
-                />
-                <StatTile icon={X} label="hard-denied" value={posture?.hard_denied ?? "—"} />
-              </StatGrid>
-              <p className="text-xs text-ink-muted">
-                Capabilities default to <span className="text-status-good">allow</span> — only the denials below
-                were ever blocked. This agent can use any tool that isn&apos;t explicitly restricted.
-              </p>
-
-              {(overrides.runtime.length > 0 || overrides.generic.length > 0) && (
-                <div className="rounded-control border border-line-subtle bg-surface-sunken/60 p-inline">
-                  <div className="mb-field-gap text-xs text-ink-muted">
-                    runtime policy overlay
-                  </div>
-                  {overrides.runtime.length === 0 ? (
-                    <div className="text-xs text-ink-muted">
-                      no known runtime knob is overridden; only generic agent config keys are set
-                    </div>
-                  ) : (
-                    <ul className="space-y-1.5">
-                      {overrides.runtime.map((row) => (
-                        <li key={row.key} className="rounded-control border border-line-subtle bg-surface-sunken/60 p-inline text-xs">
-                          <div className="flex flex-wrap items-center gap-row-gap">
-                            <span className="font-mono text-ink-secondary">{row.key}</span>
-                            <Badge tone={row.valid ? "accent" : "bad"}>{row.valid ? row.label : "invalid"}</Badge>
-                            <span className="font-mono text-ink-muted">{row.value}</span>
-                          </div>
-                          <div className={cn("mt-1 text-ink-muted", !row.valid && "text-status-bad")}>
-                            {row.valid ? row.effect : row.issue}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {overrides.generic.length > 0 && (
-                    <div className="mt-row-gap text-xs text-ink-muted">
-                      {overrides.generic.length} generic agent config key(s) are also present and may affect
-                      config-aware tools/plugins.
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {fail && (
-                <div className="rounded-control border border-status-bad/40 bg-status-bad/5 p-inline text-xs">
-                  <span className="font-medium text-status-bad">Last failed run:</span>{" "}
-                  <span className="font-mono text-ink-muted">{clip(fail.correlation_id || "run", 60)}</span>{" "}
-                  · {fail.started_unix_ms ? fmtTime(fail.started_unix_ms) : "—"}
-                </div>
-              )}
-            </div>
-          </AccordionContent>
-        </AccordionItem>
-      </Accordion>
-
-      {/* denied capabilities — the healthy "nothing denied" state stays plain;
-          a non-empty list folds behind its count so it never floods the page. */}
-      <div>
-        {!denials ? (
-          <>
-            <div className="mb-field-gap text-xs text-ink-muted">capability denials</div>
-            <LoadingState label="capability denials" />
-          </>
-        ) : denials.length === 0 ? (
-          <div className="text-xs text-ink-muted">no capability was denied to this agent</div>
-        ) : (
-          <Accordion type="single" collapsible>
-            <AccordionItem value="denials">
-              <AccordionTrigger className="text-xs text-ink-muted">
-                {denials.length} capability denial{denials.length === 1 ? "" : "s"}
-              </AccordionTrigger>
-              <AccordionContent>
-                <ul className="space-y-1">
-                  {denials.slice(0, 40).map((d, i) => (
-                    <li key={i} className="flex items-start gap-row-gap text-xs">
-                      <span
-                        className={cn(
-                          "rounded-control px-field-gap py-0.5 font-mono text-xs",
-                          d.hard_denied ? "bg-status-bad/15 text-status-bad" : "bg-surface-sunken text-ink-secondary",
-                        )}
-                      >
-                        {d.capability || "?"}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-ink-muted" title={d.reason}>
-                        {d.tool ? `${d.tool} — ` : ""}
-                        {d.reason || (d.hard_denied ? "hard-denied" : "denied")}
-                      </span>
-                      <span className="ml-auto shrink-0 font-mono text-xs text-ink-muted opacity-70">
-                        {fmtTime(d.ts_unix_ms)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </AccordionContent>
-            </AccordionItem>
-          </Accordion>
-        )}
-      </div>
-
-      {/* approvals — human gates are the positive/negative counterpart to policy denials. */}
-      <div>
-        {!approvals ? (
-          <>
-            <div className="mb-field-gap text-xs text-ink-muted">human approvals</div>
-            <LoadingState label="human approvals" />
-          </>
-        ) : approvals.length === 0 ? (
-          <div className="text-xs text-ink-muted">
-            no human approval request is attributed to this agent
-          </div>
-        ) : (
-          <Accordion type="single" collapsible>
-            <AccordionItem value="approvals">
-              <AccordionTrigger className="text-xs text-ink-muted">
-                {approvals.length} human approval{approvals.length === 1 ? "" : "s"}
-              </AccordionTrigger>
-              <AccordionContent>
-                <ul className="space-y-1">
-                  {approvals.slice(0, 40).map((a, i) => (
-                    <li key={a.approval_id || i} className="flex items-start gap-row-gap text-xs">
-                      <span
-                        className={cn(
-                          "rounded-control px-field-gap py-0.5 font-mono text-xs",
-                          a.status === "granted"
-                            ? "bg-status-good/15 text-status-good"
-                            : a.status === "denied" || a.status === "timeout"
-                              ? "bg-status-bad/15 text-status-bad"
-                              : "bg-status-warn/15 text-status-warn",
-                        )}
-                      >
-                        {a.status || "pending"}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-ink-muted" title={a.reason}>
-                        {a.capability || a.tool || "capability"}
-                        {a.tool ? ` · ${a.tool}` : ""}
-                        {a.reason ? ` — ${a.reason}` : ""}
-                        {a.resolved_by ? ` (${a.resolved_by})` : ""}
-                      </span>
-                      <span className="ml-auto shrink-0 font-mono text-xs text-ink-muted opacity-70">
-                        {fmtTime(a.ts_unix_ms)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </AccordionContent>
-            </AccordionItem>
-          </Accordion>
-        )}
-      </div>
-
-      {/* tool errors */}
-      <div>
-        {!toolErrors ? (
-          <>
-            <div className="mb-field-gap text-xs text-ink-muted">tool errors</div>
-            <LoadingState label="tool errors" />
-          </>
-        ) : toolErrors.length === 0 ? (
-          <div className="text-xs text-ink-muted">no tool errors recorded for this agent</div>
-        ) : (
-          <Accordion type="single" collapsible>
-            <AccordionItem value="tool-errors">
-              <AccordionTrigger className="text-xs text-ink-muted">
-                {toolErrors.length} tool error{toolErrors.length === 1 ? "" : "s"}
-              </AccordionTrigger>
-              <AccordionContent>
-                <ul className="space-y-1">
-                  {toolErrors.slice(0, 40).map((t, i) => (
-                    <li key={i} className="flex items-start gap-row-gap text-xs">
-                      <span className="rounded-control bg-status-bad/15 px-field-gap py-0.5 font-mono text-xs text-status-bad">
-                        {t.tool || "?"}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-ink-muted" title={t.output}>
-                        {clip(t.output || "error", 120)}
-                      </span>
-                      <span className="ml-auto shrink-0 font-mono text-xs text-ink-muted opacity-70">
-                        {fmtTime(t.ts_unix_ms)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </AccordionContent>
-            </AccordionItem>
-          </Accordion>
-        )}
-      </div>
-
-      {/* The self-repair workbench stays in `components/AgentRepair.tsx` — the
-          incident page renders it too, so this tab imports it rather than
-          owning a second copy. */}
       <AgentRepair
         slug={slug}
         profile={profile}
@@ -595,60 +148,246 @@ export function AgentDiagPanel({
         taskModelChain={taskModelChain}
         onApplied={onChanged}
       />
+
+      <Accordion type="single" collapsible>
+        <AccordionItem value="detail">
+          <AccordionTrigger>
+            How repairs went, and who can wake it
+            <ChevronDown className="size-4 shrink-0 text-ink-muted" aria-hidden />
+          </AccordionTrigger>
+          <AccordionContent>
+            <div className="grid gap-gutter pb-block">
+              <div className="flex flex-wrap items-start justify-between gap-inline">
+                <p className="min-w-0 max-w-prose flex-1 text-sm text-ink-secondary">
+                  {plain(repair.label)}. {plain(repair.detail)}
+                </p>
+                <Button
+                  size="sm"
+                  disabled={busy || repairing || !!repairBlocked}
+                  onClick={requestRepair}
+                  title={plain(repairBlocked) || "Ask a doctor to look at this agent"}
+                >
+                  Repair now
+                </Button>
+              </div>
+              <Facts
+                rows={[
+                  ["Next step", plain(`${repairDecision.label}: ${repairDecision.detail}`)],
+                  ["In general", plain([repairOperations.label, repairOperations.detail].filter(Boolean).join(": "))],
+                  ["Agreed on", plain(repairCommand.contract)],
+                  ["Latest", plain(repairCommand.latest)],
+                  ["Next try", repair.nextEligibleMs ? plain(whenNext(repair.nextEligibleMs)) : plain(repairCommand.cooldown)],
+                  ["Waits between tries", repairStatus?.cooldown_sec ? duration(`${repairStatus.cooldown_sec}s`) : undefined],
+                  ["Running now", repairStatus?.inflight_count ? count(repairStatus.inflight_count, "repair") : undefined],
+                ]}
+              />
+              {latest.length > 0 && (
+                <ul aria-label="Past repairs" className="divide-y divide-line-subtle">
+                  {latest.slice(0, 5).map((row, i) => (
+                    <li key={`${row.seq || row.ts_unix_ms || i}-${row.phase || "event"}`} className="py-field-gap text-sm">
+                      <p className="flex flex-wrap items-center gap-x-row-gap gap-y-1">
+                        <Badge tone={row.phase === "completed" ? "good" : row.phase === "failed" ? "bad" : row.phase === "queued" ? "accent" : "neutral"}>
+                          {plain(row.phase || "event")}
+                        </Badge>
+                        <span className="text-ink-secondary">
+                          {row.mode ? (row.mode === "degraded" ? "By a doctor" : "Settings") : ""}
+                        </span>
+                        <time className="ml-auto text-xs text-ink-muted" title={fmtDateTime(row.ts_unix_ms)}>
+                          {fmtWhen(row.ts_unix_ms)}
+                        </time>
+                      </p>
+                      {row.reason && <p className="mt-0.5 break-words text-ink-secondary">{plain(row.reason)}</p>}
+                      {row.error && <p className="mt-0.5 break-words text-status-bad">{row.error}</p>}
+                      {(row.applied || []).length > 0 && <p className="mt-0.5 text-ink-muted">Changed {(row.applied || []).join(", ")}</p>}
+                      {row.correlation_id && (
+                        <p className="mt-0.5 text-xs text-ink-muted">
+                          Run ID <code className="font-mono">{clip(row.correlation_id, 24)}</code>
+                        </p>
+                      )}
+                      {incidentLineageLabel(row) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const id = row.root_incident_id || row.incident_id;
+                            if (id) openIncident(id);
+                          }}
+                          className="mt-0.5 rounded text-left font-medium text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus-ring"
+                          title="Open this repair incident"
+                        >
+                          {plain(incidentLineageLabel(row))}
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div>
+                <h3 className="text-sm font-medium text-ink-primary">Who can wake it</h3>
+                <p className="mt-1 text-sm text-ink-secondary">
+                  {plain(wakePolicy.status)}. {plain(wakePolicy.detail)}
+                </p>
+                <Facts
+                  className="mt-field-gap"
+                  rows={(
+                    [
+                      ["You", wakePolicy.operatorAllowed, ""],
+                      ["A schedule", wakePolicy.scheduleAllowed, ""],
+                      ["A channel", wakePolicy.channelAllowed, ""],
+                      ["Another agent", wakePolicy.delegationAllowed, wakePolicy.delegationDetail],
+                    ] as [string, boolean, string | undefined][]
+                  ).map(([who, allowed, note]) => [
+                    who,
+                    <span key={who} className={allowed ? undefined : "text-status-bad"}>
+                      {allowed ? "Yes" : "No"}
+                      {note ? `, ${note}` : ""}
+                    </span>,
+                  ])}
+                />
+              </div>
+
+              <div>
+                <h3 className="text-sm font-medium text-ink-primary">The policy for all agents</h3>
+                <Facts
+                  className="mt-field-gap"
+                  rows={[
+                    ["When it must ask", askPolicy ? plain(askPolicy) : "Not known"],
+                    ["Allowed", pct(posture?.allow_rate) ?? posture?.allowed ?? "Not known"],
+                    ["Refused", pct(posture?.denial_rate) ?? "Not known"],
+                    ["Never allowed", posture?.hard_denied ?? "Not known"],
+                  ]}
+                />
+                <p className="mt-field-gap max-w-prose text-sm text-ink-muted">
+                  An agent may use every tool that is not forbidden. Only what is listed under “What it was refused” was ever blocked.
+                </p>
+              </div>
+
+              {(overrides.runtime.length > 0 || overrides.generic.length > 0) && (
+                <div>
+                  <h3 className="text-sm font-medium text-ink-primary">Settings of its own</h3>
+                  <ul className="mt-field-gap grid gap-field-gap text-sm">
+                    {overrides.runtime.map((row) => (
+                      <li key={row.key}>
+                        <code className="break-all font-mono text-xs text-ink-primary">
+                          {row.key}={row.value}
+                        </code>{" "}
+                        <span className={row.valid ? "text-ink-muted" : "text-status-bad"}>{plain(row.valid ? row.effect : row.issue)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {overrides.generic.length > 0 && (
+                    <p className="mt-field-gap text-sm text-ink-muted">
+                      {count(overrides.generic.length, "other setting")} for tools and plugins. The Mind tab lists them.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
+
+      <Section title="What it was refused">
+        <Evidence
+          name="denials"
+          rows={denials}
+          loading="capability denials"
+          none="Nothing was ever refused."
+          title={(n) => `${count(n, "time")} it wanted something it may not do`}
+          row={(d) => ({
+            what: d.tool || d.capability || "Not known",
+            why: d.reason || (d.hard_denied ? "Never allowed" : "Not allowed"),
+            code: d.capability,
+            badge: d.hard_denied ? { label: "Never allowed", tone: "bad" } : null,
+            ms: d.ts_unix_ms,
+          })}
+        />
+        <Evidence
+          name="approvals"
+          rows={approvals}
+          loading="human approvals"
+          none="It never had to ask you."
+          title={(n) => `${count(n, "time")} it asked for permission`}
+          row={(a) => ({
+            what: a.tool || a.capability || "Not known",
+            why: `${a.reason || ""}${a.resolved_by ? ` (${a.resolved_by})` : ""}`,
+            code: a.capability,
+            badge:
+              a.status === "granted"
+                ? { label: "Granted", tone: "good" }
+                : { label: plain(a.status || "pending"), tone: a.status === "denied" || a.status === "timeout" ? "bad" : "warn" },
+            ms: a.ts_unix_ms,
+          })}
+        />
+        <Evidence
+          name="tool-errors"
+          rows={toolErrors}
+          loading="tool errors"
+          none="No tool failed."
+          title={(n) => `${count(n, "time")} a tool failed`}
+          row={(t) => ({ what: t.tool || "Not known", why: clip(t.output || "It gave no reason", 120), ms: t.ts_unix_ms, full: t.output })}
+        />
+      </Section>
+
+      <DiagCapabilityPanel
+        slug={slug}
+        profile={profile}
+        toolCatalog={toolCatalog}
+        edictLevels={edictLevels}
+        agentPermissions={agentPermissions}
+        busy={busy}
+        onChanged={onChanged}
+      />
     </div>
   );
 }
 
-// ───────────────────────────── sub-views ─────────────────────────────
-
-function MiniPolicy({ label, allowed, note }: { label: string; allowed: boolean; note?: string }) {
-  return (
-    <div className="rounded-control border border-line-subtle bg-surface-raised px-inline py-field-gap">
-      <div className="flex items-center gap-field-gap">
-        <Badge tone={allowed ? "good" : "bad"}>{allowed ? "allowed" : "blocked"}</Badge>
-        <span className="text-xs font-semibold text-ink-muted">{label}</span>
-      </div>
-      {note && (
-        <div className="mt-field-gap truncate text-xs text-ink-muted" title={note}>
-          {note}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function RepairCommandCell({
-  label,
-  value,
-  tone = "muted",
+/** One list of evidence: loading, none, or a count that opens the newest forty. */
+function Evidence<T>({
+  name,
+  rows,
+  loading,
+  none,
+  title,
+  row,
 }: {
-  label: string;
-  value: string;
-  tone?: "good" | "bad" | "warn" | "muted" | "accent";
+  name: string;
+  rows: T[] | null;
+  loading: string;
+  none: string;
+  title: (n: number) => string;
+  row: (r: T) => { what: string; why?: string; code?: string; full?: string; badge?: { label: string; tone: BadgeTone } | null; ms?: number };
 }) {
+  if (!rows) return <LoadingState label={loading} className="min-h-0 justify-start" />;
+  if (rows.length === 0) return <p className="text-sm text-ink-muted">{none}</p>;
   return (
-    <div
-      title={value}
-      className={cn(
-        "min-w-0 rounded-control border border-line-subtle bg-surface-sunken/60 px-inline py-field-gap",
-        tone === "good" && "border-status-good/30 bg-status-good/5",
-        tone === "bad" && "border-status-bad/30 bg-status-bad/5",
-        tone === "warn" && "border-status-warn/40 bg-status-warn/10",
-        tone === "accent" && "border-accent/40 bg-accent/5",
-      )}
-    >
-      <div className="text-xs font-semibold text-ink-muted">{label}</div>
-      <div
-        className={cn(
-          "mt-0.5 truncate text-xs text-ink-secondary",
-          tone === "good" && "text-status-good",
-          tone === "bad" && "text-status-bad",
-          tone === "warn" && "text-status-warn",
-          tone === "accent" && "text-accent",
-        )}
-      >
-        {value}
-      </div>
-    </div>
+    <Accordion type="single" collapsible>
+      <AccordionItem value={name}>
+        <AccordionTrigger>
+          {title(rows.length)}
+          <ChevronDown className="size-4 shrink-0 text-ink-muted" aria-hidden />
+        </AccordionTrigger>
+        <AccordionContent>
+          <ul className="divide-y divide-line-subtle">
+            {rows.slice(0, 40).map((r, i) => {
+              const v = row(r);
+              return (
+                <li key={i} className="flex items-start gap-inline py-field-gap text-sm">
+                  <span className="min-w-0 flex-1" title={v.full}>
+                    <span className="text-ink-primary">{v.what}</span>
+                    {v.why && <span className="block break-words text-ink-muted">{v.why}</span>}
+                    {v.code && v.code !== v.what && <code className="font-mono text-xs text-ink-muted">{v.code}</code>}
+                  </span>
+                  {v.badge && <Badge tone={v.badge.tone}>{v.badge.label}</Badge>}
+                  <time className="shrink-0 text-xs text-ink-muted" title={fmtDateTime(v.ms)}>
+                    {fmtWhen(v.ms)}
+                  </time>
+                </li>
+              );
+            })}
+          </ul>
+        </AccordionContent>
+      </AccordionItem>
+    </Accordion>
   );
 }

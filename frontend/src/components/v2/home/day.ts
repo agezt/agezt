@@ -68,16 +68,15 @@ export interface Mark<W extends Work> {
   works: W[];
 }
 
-/** The narrowest mark, in percent of the day: a quarter of an hour. Most work takes
- *  seconds and would be invisible at its true width. */
-const NARROWEST = 100 / 96;
-
-export function marks<W extends Work>(works: W[], day: Day, now: number): Mark<W>[] {
+/** `narrowest` is the least a mark may measure, in percent of the day. Most work takes
+ *  seconds and would be invisible at its true width; how much of the day a visible mark
+ *  covers depends on how wide the strip is drawn. */
+export function marks<W extends Work>(works: W[], day: Day, now: number, narrowest = 100 / 96): Mark<W>[] {
   const out: Mark<W>[] = [];
   for (const w of [...works].sort((a, b) => a.started_unix_ms - b.started_unix_ms)) {
-    const left = Math.min(at(w.started_unix_ms, day), 100 - NARROWEST);
+    const left = Math.min(at(w.started_unix_ms, day), 100 - narrowest);
     const until = outcome(w.status) === "running" ? now : w.completed_unix_ms || w.started_unix_ms;
-    const right = Math.max(left + NARROWEST, at(until, day));
+    const right = Math.max(left + narrowest, at(until, day));
     const last = out[out.length - 1];
     if (last && left < last.left + last.width) {
       last.width = Math.max(last.width, right - last.left);

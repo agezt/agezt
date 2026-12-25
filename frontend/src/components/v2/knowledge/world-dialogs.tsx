@@ -1,69 +1,37 @@
-// The World forms — ONE implementation, both shells (V2-3f-2).
-//
-// WHY THIS EXISTS
-//
-// The World row's three writes — teach the model a new entity, connect two
-// known entities, tune an entity's aliases and attributes — sat inside a
-// hand-rolled `role="dialog"` (`WorldModal`) on the legacy page: its own
-// focus trap, its own Escape handling, its own scroll lock, and a
-// `WorldChipPicker` that re-implemented the pressed-button picker for every
-// field. That modal was the one debt `src/ds.v2.test.ts` still carried for
-// `features/world/components/page.tsx`.
-//
-// So the three forms are Radix Dialogs on the V2 skin, written ONCE, and BOTH
-// shells open them: the V2 row (`components/v2/knowledge/world.tsx`) and the
-// legacy page (`features/world/components/page.tsx`), which the console still
-// serves while the V2 flag is off. The legacy modal and its chip picker are
-// gone; the ledger entry left with them.
-//
-// THE FOLDS ARE GONE, ON PURPOSE
-//
-// The legacy edit form folded aliases and attributes behind two disclosures
-// inside a dialog that was already the thing the operator opened. Each section
-// is drawn flat now — a dialog is fold enough, and a labelled region that
-// shares a name with the control inside it is an accessible name that answers
-// to two elements.
-//
-// The rules — the kinds and verbs, the alias split, the attrs merge, the fact
-// count, the relate validity, the sentence a relation toast prints — come from
-// `lib/world.ts`; this file is presentation and the four posts.
+// The three forms that write to the world: add something, connect two things, change
+// what is known about one of them.
 import * as React from "react";
-import { Globe, Pencil, Plus, RefreshCw, Save, SlidersHorizontal, Tags, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { postAction, postJSON } from "@/app/api";
-import { cn } from "@/app/utils";
 import { useUI } from "@/components/feedback";
-import { Badge, Button } from "@/components/ui/v2/button";
+import { Button } from "@/components/ui/v2/button";
+import { Disclosure } from "@/components/ui/v2/disclosure";
 import { FilterChips } from "@/components/ui/v2/filter-chips";
 import { Field } from "@/components/ui/v2/field";
+import { Input } from "@/components/ui/v2/input";
 import {
   Dialog,
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/v2/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/v2/select";
 import {
   WORLD_KINDS,
   WORLD_VERBS,
   worldAliases,
   worldAttrs,
-  worldFactCount,
   worldRelateLabel,
   worldRelateValid,
+  worldVerb,
   type WorldEntity,
 } from "@/lib/world";
+import { capital } from "./words";
 
-const INPUT_CLASS =
-  "h-control w-full rounded-control border border-line-control bg-surface-inset px-inline text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-50";
-
-/**
- * Teach the world model an entity — a person, project, device, …
- *
- * Name + kind post to `world_add`; the entity then participates in recall and
- * relations like any other. Name is required; Enter in the field adds it too.
- */
-function WorldAddForm({ onAdded }: { onAdded: () => void }) {
+function AddForm({ onAdded }: { onAdded: () => void }) {
   const { toast } = useUI();
   const [name, setName] = React.useState("");
   const [kind, setKind] = React.useState("person");
@@ -75,7 +43,7 @@ function WorldAddForm({ onAdded }: { onAdded: () => void }) {
     setSubmitting(true);
     try {
       await postJSON("/api/world/add", { name: name.trim(), kind });
-      toast(`Added ${kind} “${name.trim()}”`, "success");
+      toast(`Added “${name.trim()}”`, "success");
       setName("");
       onAdded();
     } catch (e) {
@@ -86,55 +54,46 @@ function WorldAddForm({ onAdded }: { onAdded: () => void }) {
   }
 
   return (
-    <div className="flex flex-col gap-block">
-      <div className="grid gap-field-gap">
-        <span className="text-xs font-medium text-ink-primary">Entity kind</span>
-        <FilterChips
-          ariaLabel="Entity kind"
-          items={WORLD_KINDS.map((k) => ({ id: k, label: k }))}
-          value={kind}
-          onChange={setKind}
-        />
-      </div>
-      <Field id="world-add-name" label="Entity name">
-        <input
-          id="world-add-name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") void add();
-          }}
-          placeholder="Name (e.g. Acme Corp, my-repo, Ada)"
-          className={INPUT_CLASS}
-        />
-      </Field>
-      <div className="flex justify-end">
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={() => void add()}
-          disabled={!valid || submitting}
-          title="Add entity"
-        >
-          {submitting ? <RefreshCw className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />} Add entity
+    <>
+      <DialogBody className="flex flex-col gap-block">
+        <Field id="world-add-name" label="Name">
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void add();
+            }}
+            placeholder="Ada, the blue car, the Lisbon trip"
+            autoComplete="off"
+          />
+        </Field>
+        <div className="grid gap-field-gap">
+          <span className="text-xs font-medium text-ink-primary">What it is</span>
+          <FilterChips
+            ariaLabel="What it is"
+            items={WORLD_KINDS.map((k) => ({ id: k, label: capital(k) }))}
+            value={kind}
+            onChange={setKind}
+          />
+        </div>
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="primary" onClick={() => void add()} disabled={!valid || submitting}>
+          {submitting ? "Adding…" : "Add"}
         </Button>
-      </div>
-    </div>
+      </DialogFooter>
+    </>
   );
 }
 
-/**
- * Connect two entities with a verb — building the knowledge GRAPH from the UI,
- * not just its nodes. from/verb/to post to `world_relate`; from and to may not
- * be the same entity (a self-edge is not a relation the model wants).
- */
-function WorldRelateForm({ names, onRelated }: { names: string[]; onRelated: () => void }) {
+function RelateForm({ names, onRelated }: { names: string[]; onRelated: () => void }) {
   const { toast } = useUI();
-  const [from, setFrom] = React.useState(names[0] || "");
+  const [from, setFrom] = React.useState("");
   const [verb, setVerb] = React.useState("relates_to");
-  const [to, setTo] = React.useState(names[1] || "");
+  const [to, setTo] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
   const valid = worldRelateValid(from, to);
+  const choices = React.useMemo(() => [...new Set(names)].sort((a, b) => a.localeCompare(b)), [names]);
 
   async function relate() {
     if (!valid) return;
@@ -151,64 +110,74 @@ function WorldRelateForm({ names, onRelated }: { names: string[]; onRelated: () 
   }
 
   return (
-    <div className="flex flex-col gap-block">
-      <div className="grid gap-field-gap">
-        <span className="text-xs font-medium text-ink-primary">Relation from</span>
-        <FilterChips
-          ariaLabel="Relation from"
-          items={names.map((n) => ({ id: n, label: n }))}
-          value={from}
-          onChange={setFrom}
-        />
-      </div>
-      <div className="grid gap-field-gap">
-        <span className="text-xs font-medium text-ink-primary">Relation verb</span>
-        <FilterChips
-          ariaLabel="Relation verb"
-          items={WORLD_VERBS.map((v) => ({ id: v, label: v.replace(/_/g, " ") }))}
-          value={verb}
-          onChange={setVerb}
-        />
-      </div>
-      <div className="grid gap-field-gap">
-        <span className="text-xs font-medium text-ink-primary">Relation to</span>
-        <FilterChips
-          ariaLabel="Relation to"
-          items={names.map((n) => ({ id: n, label: n }))}
-          value={to}
-          onChange={setTo}
-        />
-      </div>
-      <div className="flex justify-end">
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={() => void relate()}
-          disabled={!valid || submitting}
-          title="Relate entities"
-        >
-          {submitting ? <RefreshCw className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />} Relate
+    <>
+      <DialogBody className="grid gap-block sm:grid-cols-3">
+        <Pick label="First" value={from} onChange={setFrom} choices={choices} />
+        <Pick label="How" value={verb} onChange={setVerb} choices={WORLD_VERBS} say={worldVerb} />
+        <Pick label="Second" value={to} onChange={setTo} choices={choices} />
+        <p className="text-sm text-ink-muted sm:col-span-3" aria-live="polite">
+          {valid
+            ? `It will say: ${worldRelateLabel(from, verb, to)}.`
+            : from && from === to
+              ? "Choose two different ones."
+              : "Choose both."}
+        </p>
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="primary" onClick={() => void relate()} disabled={!valid || submitting}>
+          {submitting ? "Connecting…" : "Connect"}
         </Button>
-      </div>
+      </DialogFooter>
+    </>
+  );
+}
+
+function Pick({
+  label,
+  value,
+  onChange,
+  choices,
+  say = (c) => c,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  choices: readonly string[];
+  say?: (choice: string) => string;
+}) {
+  return (
+    <div className="grid min-w-0 gap-field-gap">
+      <span className="text-xs font-medium text-ink-primary" aria-hidden>
+        {label}
+      </span>
+      <Select value={value || undefined} onValueChange={onChange}>
+        <SelectTrigger aria-label={label} className="w-full">
+          <SelectValue placeholder="Choose one" />
+        </SelectTrigger>
+        <SelectContent>
+          {choices.map((c) => (
+            <SelectItem key={c} value={c}>
+              {say(c)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }
 
 /**
- * Edit an entity's aliases and attributes in place (M730) — the "tune what the
- * agent knows about X" surface. Identity (kind/name) is content-addressed and
- * immutable, so it is read-only here; aliases (comma-separated) and attrs
- * (key/value rows, add/remove) are the full editable state and post to
- * `world_edit`, which REPLACES them (so removing one sticks, unlike a re-add).
+ * The name and the kind are what the daemon knows a thing by, so they cannot change here.
+ * The other names and the facts are sent whole and replace what was there, which is why
+ * removing one works.
  */
-function WorldEditForm({ entity, onSaved }: { entity: WorldEntity; onSaved: () => void }) {
+function EditForm({ entity, onSaved }: { entity: WorldEntity; onSaved: () => void }) {
   const { toast } = useUI();
   const [aliases, setAliases] = React.useState<string>((entity.aliases || []).join(", "));
   const [pairs, setPairs] = React.useState<{ k: string; v: string }[]>(
     Object.entries(entity.attrs || {}).map(([k, v]) => ({ k, v: String(v) })),
   );
   const [submitting, setSubmitting] = React.useState(false);
-  const facts = worldFactCount(pairs, aliases);
 
   const setPair = (i: number, field: "k" | "v", val: string) =>
     setPairs((p) => p.map((pair, j) => (j === i ? { ...pair, [field]: val } : pair)));
@@ -234,125 +203,79 @@ function WorldEditForm({ entity, onSaved }: { entity: WorldEntity; onSaved: () =
   }
 
   return (
-    <div className="flex flex-col gap-block">
-      <div className="flex flex-wrap items-center justify-between gap-field-gap">
-        <div className="flex min-w-0 items-center gap-field-gap">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-control border border-line-default bg-surface-sunken">
-            <Globe className="size-4 text-ink-muted" />
-          </span>
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-ink-primary">
-              {entity.name || entity.id || "Entity"}
-            </div>
-            <div className="text-xs text-ink-muted">
-              {pairs.length} attribute{pairs.length === 1 ? "" : "s"} ·{" "}
-              {aliases.trim() ? "aliases set" : "no aliases"}
-            </div>
-          </div>
-        </div>
-        <Badge tone={pairs.length > 0 || aliases.trim() ? "accent" : "neutral"}>{facts} facts</Badge>
-      </div>
-
-      <section className="rounded-control border border-line-subtle bg-surface-sunken p-inline">
-        <h3 className="flex items-center gap-field-gap text-base font-semibold text-ink-primary">
-          <Tags className="size-3.5 text-accent" /> Aliases
-        </h3>
-        <p className="mt-0.5 truncate text-xs text-ink-muted">{aliases.trim() || "no aliases"}</p>
-        <Field id="world-edit-aliases" label="Aliases (comma-separated)" className="mt-field-gap">
-          <input
-            id="world-edit-aliases"
-            aria-label="Edit entity aliases"
+    <>
+      <DialogBody className="flex flex-col gap-block">
+        <Field id="world-edit-aliases" label="Other names" description="Separate them with commas.">
+          <Input
             value={aliases}
             onChange={(e) => setAliases(e.target.value)}
-            placeholder="e.g. the portfolio, the repos"
-            className={INPUT_CLASS}
+            placeholder="the boss, Ada K."
+            autoComplete="off"
           />
         </Field>
-      </section>
-
-      <section className="rounded-control border border-line-subtle bg-surface-sunken p-inline">
-        <h3 className="flex items-center gap-field-gap text-base font-semibold text-ink-primary">
-          <SlidersHorizontal className="size-3.5 text-accent" /> Attributes
-        </h3>
-        <p className="mt-0.5 text-xs text-ink-muted">
-          {pairs.length ? `${pairs.length} configured` : "none"}
-        </p>
-        <div className="mt-field-gap flex flex-col gap-field-gap">
-          {pairs.length === 0 && (
-            <span className="text-xs italic text-ink-muted">none - add a preference or constraint</span>
-          )}
+        <div className="flex flex-col gap-field-gap" role="group" aria-label="Facts">
+          <span className="text-xs font-medium text-ink-primary">Facts</span>
+          {pairs.length === 0 && <p className="text-sm text-ink-muted">None yet. For example: birthday, 12 May.</p>}
           {pairs.map((p, i) => (
             <div key={i} className="flex items-center gap-field-gap">
-              <input
+              <Input
                 value={p.k}
                 onChange={(e) => setPair(i, "k", e.target.value)}
-                placeholder="key"
-                aria-label={`Attribute key ${i + 1}`}
-                className={cn(INPUT_CLASS, "w-32")}
+                placeholder="What"
+                aria-label={`Fact ${i + 1}, what`}
+                className="w-2/5"
               />
-              <input
+              <Input
                 value={p.v}
                 onChange={(e) => setPair(i, "v", e.target.value)}
-                placeholder="value"
-                aria-label={`Attribute value ${i + 1}`}
-                className={cn(INPUT_CLASS, "min-w-0 flex-1")}
+                placeholder="Value"
+                aria-label={`Fact ${i + 1}, value`}
+                className="min-w-0 flex-1"
               />
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => removePair(i)}
-                title="Remove attribute"
-                aria-label={`Remove attribute ${i + 1}`}
-              >
-                <X className="size-3.5" />
+              <Button variant="ghost" size="icon" onClick={() => removePair(i)} title="Remove" aria-label={`Remove fact ${i + 1}`}>
+                <X />
               </Button>
             </div>
           ))}
-          <Button variant="ghost" size="sm" className="w-fit" onClick={addPair}>
-            <Plus className="size-3" /> add attribute
+          <Button size="sm" className="w-fit" onClick={addPair}>
+            <Plus className="size-3.5" /> Add a fact
           </Button>
         </div>
-      </section>
-
-      <div className="flex items-center justify-end">
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={() => void save()}
-          disabled={submitting}
-          title="Save aliases & attributes"
-        >
-          {submitting ? <RefreshCw className="size-3.5 animate-spin" /> : <Save className="size-3.5" />} Save
+        <Disclosure summary="Details">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-block gap-y-1 px-field-gap pb-field-gap text-sm">
+            <dt className="text-ink-muted">Kind</dt>
+            <dd className="text-ink-primary">{capital(entity.kind || "not said")}</dd>
+            {entity.weight != null && (
+              <>
+                <dt className="text-ink-muted">Weight</dt>
+                <dd className="text-ink-primary">{entity.weight}; it grows when this comes up and fades when it does not</dd>
+              </>
+            )}
+            <dt className="text-ink-muted">ID</dt>
+            <dd className="min-w-0 break-all font-mono text-xs text-ink-primary">{entity.id}</dd>
+          </dl>
+        </Disclosure>
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="primary" onClick={() => void save()} disabled={submitting}>
+          {submitting ? "Saving…" : "Save"}
         </Button>
-      </div>
-    </div>
+      </DialogFooter>
+    </>
   );
 }
 
-/** The dialog header: an icon plate beside the title and its sentence. */
-function DialogHead({
-  icon: Icon,
-  title,
-  description,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  description: string;
-}) {
+function Head({ title, description }: { title: string; description: string }) {
   return (
     <DialogHeader>
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-control border border-line-default bg-surface-sunken">
-        <Icon className="size-4 text-ink-muted" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <DialogTitle>{title}</DialogTitle>
+      <div className="min-w-0 flex-1 pr-gutter">
+        <DialogTitle className="break-words">{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </div>
     </DialogHeader>
   );
 }
 
-/** Add an entity — the shared dialog. */
 export function WorldAddDialog({
   open,
   onOpenChange,
@@ -365,20 +288,13 @@ export function WorldAddDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="md">
-        <DialogHead
-          icon={Plus}
-          title="Add entity"
-          description="Teach the world model a new entity — a person, project, device or idea."
-        />
-        <DialogBody>
-          <WorldAddForm onAdded={onAdded} />
-        </DialogBody>
+        <Head title="Add something" description="Someone or something your agents should know about." />
+        <AddForm onAdded={onAdded} />
       </DialogContent>
     </Dialog>
   );
 }
 
-/** Relate two entities — the shared dialog. */
 export function WorldRelateDialog({
   open,
   onOpenChange,
@@ -392,21 +308,14 @@ export function WorldRelateDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="md">
-        <DialogHead
-          icon={Globe}
-          title="Relate entities"
-          description="Connect two known entities with a verb — the edge joins the graph immediately."
-        />
-        <DialogBody>
-          <WorldRelateForm names={names} onRelated={onRelated} />
-        </DialogBody>
+      <DialogContent size="lg">
+        <Head title="Connect two" description="Say how one is related to the other." />
+        <RelateForm names={names} onRelated={onRelated} />
       </DialogContent>
     </Dialog>
   );
 }
 
-/** Tune one entity's aliases and attributes — the shared dialog. */
 export function WorldEditDialog({
   open,
   onOpenChange,
@@ -420,13 +329,9 @@ export function WorldEditDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="lg">
-        <DialogHead
-          icon={Pencil}
-          title={`Edit ${entity?.name || "entity"}`}
-          description="Tune aliases and attributes without cluttering the entity list."
-        />
-        <DialogBody>{entity ? <WorldEditForm entity={entity} onSaved={onSaved} /> : null}</DialogBody>
+      <DialogContent size="md">
+        <Head title={entity?.name || "Change"} description="What your agents know." />
+        {entity ? <EditForm entity={entity} onSaved={onSaved} /> : null}
       </DialogContent>
     </Dialog>
   );

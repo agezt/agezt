@@ -15,50 +15,29 @@ export const Converse: Record<string, HelpTopic> = {
   voice: {
     title: "Voice",
     intro:
-      "Hands-free conversation — the \"talk to AGEZT\" surface. Start it and just speak: it listens until you pause, runs your agent, and speaks the answer back sentence-by-sentence. Talk over it any time and it stops to listen.",
+      "Talk instead of writing. It listens until you pause, does the work, and says the answer aloud. Talk over it at any time, and it stops and listens.",
     sections: [
       {
-        heading: "The loop",
+        heading: "In a conversation",
         items: [
-          {
-            term: "Listening (VAD)",
-            desc: "After you start, the mic stays open and voice-activity detection waits for you to speak, then for a short trailing silence that marks the end of your turn — no push-to-talk.",
-          },
-          {
-            term: "Streaming speech",
-            desc: "The answer is spoken as it streams, one sentence at a time, instead of waiting for the whole reply — so it starts talking back almost immediately.",
-          },
-          {
-            term: "Barge-in",
-            desc: "Start talking while it's speaking and it stops instantly and listens — just like interrupting a person.",
-          },
-          {
-            term: "The orb",
-            desc: "The central orb reflects the current phase (idle, listening, thinking, speaking) and pulses with your mic level so you can see it's hearing you.",
-          },
+          { term: "The face", desc: "It shows what goes on: it looks at you while it listens, looks about while it thinks, and grows with your voice, so you see that it hears you." },
+          { term: "Your turn", desc: "Just speak. A short pause ends your turn; there is nothing to hold down." },
+          { term: "Interrupting", desc: "Start to talk while it speaks, and it stops at once." },
+          { term: "What was said", desc: "Both sides are written under the face as you go." },
         ],
       },
       {
-        heading: "Controls",
+        heading: "Choices",
         items: [
-          {
-            term: "Wake word",
-            desc: "Toggle on to require saying \"agezt\" (or \"jarvis\") before a turn — fully hands-free. Off by default; turns start as soon as you speak after Start.",
-          },
-          {
-            term: "Agent",
-            desc: "Pick which roster agent answers, or leave on Default routing to let the daemon decide. Locked while a session is running.",
-          },
-          {
-            term: "High-quality voice",
-            desc: "When the daemon has a TTS backend configured (AGEZT_TTS_*), replies use that natural voice; otherwise it falls back to the browser's built-in speech.",
-          },
+          { term: "Who answers", desc: "The console's own assistant, or one of your agents. It cannot be changed while you talk." },
+          { term: "Wait for its name", desc: "Each turn starts only when you say \"agezt\" or \"jarvis\". Off, it starts as soon as you speak." },
+          { term: "Voice setup", desc: "Hearing turns your speech into text, Voice says the answers. A change takes effect after a restart." },
         ],
       },
     ],
     tips: [
-      "Voice input needs an STT backend (AGEZT_STT_*) for transcription; without it the browser's own recognition is used where available.",
-      "The same conversation runs through the normal governed agent loop — tools, policy, and memory all apply.",
+      "To be heard you need a hearing provider. Without a voice provider, answers use the browser's own voice.",
+      "What you say is handled like a written message: the same tools, rules and memory.",
     ],
     related: [
       { id: "agents", label: "Agents" },
@@ -68,28 +47,19 @@ export const Converse: Record<string, HelpTopic> = {
 
   jarvis: {
     title: "Jarvis",
-    intro:
-      "Your operator-side companion. Where Chat is the long-form conversation, Jarvis is the 'what's my agent doing right now?' glance — readiness, recent runs, and one-click nudges.",
+    intro: "Your assistant at a glance: what it is doing, who can help, and a few things to ask with one press.",
     sections: [
       {
-        heading: "What it answers",
+        heading: "On this page",
         items: [
-          { term: "Who's online", desc: "The roster, with each agent's readiness chip — green for ready, dim for offline or paused." },
-          { term: "What's running", desc: "The most recent runs with their status and the active correlation id, refreshed every ten seconds." },
-          { term: "Quick prompts", desc: "Four one-click starters (summarize, diagnose, blockers, stand-up note) so a small nudge doesn't need a fresh sentence." },
-        ],
-      },
-      {
-        heading: "How it talks to Chat",
-        items: [
-          { term: "Quick prompts", desc: "Send to the same ChatEngine the floating MiniChat uses — there's only one thread per conversation across Jarvis, Chat, and MiniChat." },
-          { term: "Open chat", desc: "Switches the active conversation thread and jumps you to Talk › Chat to read the stream." },
+          { term: "Ask me to", desc: "Each line starts a new chat with that request and takes you there. While an answer is being written, it waits in line." },
+          { term: "Lately", desc: "The last five runs, with who did them. Press one to read what happened." },
+          { term: "Who can help", desc: "Your agents. One that sleeps is paused. Press one to open it." },
+          { term: "Voice needs setup", desc: "Shown until the assistant can both hear and speak." },
         ],
       },
     ],
-    tips: [
-      "Jarvis pulls from /api/agents and /api/runs every 30 / 10 seconds; the numbers will lag a real-time change by at most that long.",
-    ],
+    tips: ["The runs refresh every ten seconds and the agents every thirty."],
     related: [
       { id: "chat", label: "Chat" },
       { id: "runs", label: "Runs" },
@@ -100,34 +70,36 @@ export const Converse: Record<string, HelpTopic> = {
   chat: {
     title: "Chat",
     intro:
-      "Full-page conversation surface bound to the same ChatEngine that powers the floating MiniChat. One active thread across the two — switch in Chat, the MiniChat keeps the same conversation.",
+      "Ask for something and watch it being done. The chat you can open beside any page is this same conversation.",
     sections: [
       {
-        heading: "Left rail",
+        heading: "Conversations",
         items: [
-          { term: "Threads", desc: "Pinned conversations first, then by recency. Pin / rename / delete via the hover buttons." },
-          { term: "Active thread", desc: "Highlighted in the rail. Its title is auto-derived from the first user message; rename via the + button." },
+          { term: "The list", desc: "Pinned ones first, then by when they were last used. The three dots on a row pin, rename or delete it. On a phone the list is behind the button at the top left." },
+          { term: "From your channels", desc: "What people wrote to your agents on Telegram, Slack and the like. Open one to follow it and answer there." },
         ],
       },
       {
-        heading: "Top bar",
+        heading: "The answer",
         items: [
-          { term: "Model / Agent / Profile / Persona", desc: "Per-conversation overrides — change once, that thread runs with the new identity until you reset it." },
-          { term: "Auto-approve forge / Trust web content", desc: "Session-scoped trust grants. Auto-approve skips HITL prompts when the agent forges new tools; trust web skips the prompt-injection guard for operator-driven research loops." },
-          { term: "Stop / New", desc: "Stop halts the active run; New starts a fresh thread (the previous one is preserved)." },
+          { term: "Used, wanted to use", desc: "One line for each tool. Press it to see what went in and what came back. A badge shows only when it failed or was not allowed." },
+          { term: "Continue, Start over", desc: "After a failure: go on from where it stopped, or from the beginning." },
+          { term: "Your own message", desc: "The pencil changes it and asks again from there. What came after it is replaced." },
         ],
       },
       {
-        heading: "Composer",
+        heading: "The box",
         items: [
-          { term: "Enter to send, Shift+Enter for newline", desc: "Standard. While a run streams, Enter queues the message — M962 — and it sends as the run finishes." },
-          { term: "Queue indicator", desc: "Shows the front queued message and whether it auto-sends or waits. Open Chat to manage the queue manually." },
+          { term: "Who, which model, where", desc: "The agent that answers, the model it uses, and where commands run. Each conversation keeps its own." },
+          { term: "Identity", desc: "Tell it who to be in this conversation only." },
+          { term: "Attach", desc: "Hand it a skill, a memory or an older run to read first." },
+          { term: "Enter", desc: "Sends; Shift+Enter starts a new line. While it works, your next message waits and is sent when it is done." },
         ],
       },
     ],
     tips: [
-      "State persists per browser: same store as MiniChat, so switching between the two never loses your place.",
-      "History briefing (M925) keeps long threads from silently losing their start — the daemon folds older turns into one summary.",
+      "Conversations are kept in this browser. The runs they start are kept by the daemon.",
+      "In a long conversation the older half is carried as a summary, which you can open and read.",
     ],
     related: [
       { id: "jarvis", label: "Jarvis" },
@@ -139,112 +111,103 @@ export const Converse: Record<string, HelpTopic> = {
   artifacts: {
     title: "Artifacts & Files",
     intro:
-      "The showroom for everything your agents produce: reports, charts, generated pages, code, data files — bucketed by what each artifact IS, with a live preview per type and a fullscreen viewer for the big screen.",
+      "Everything your agents made: reports, pictures, pages, code and data, newest first. The workspace, the folder they work in, is one press away.",
     sections: [
       {
-        heading: "Two modes",
+        heading: "Made for you",
         items: [
           {
-            term: "Gallery",
-            desc: "Everything the daemon stored, bucketed by what each artifact IS — image, svg, html, pdf, markdown, json, code, text — with a live preview per type. Search filters by name, caption, source or sender.",
-          },
-          {
-            term: "File manager",
-            desc: "The same store browsed by PATH instead of by kind: a folder tree, a listing, and a detail pane. This was the separate 'Files' view until the two were merged; #files still opens the console straight into this mode.",
-          },
-          {
-            term: "Collect",
-            desc: "Reaps stale artifacts older than 30 days. It dry-runs first and tells you the count and bytes, so the confirm is an informed one; the most recent files are always kept.",
-          },
-          {
-            term: "Show run outputs",
-            desc: "Large tool outputs are offloaded to the artifact store and would otherwise bury real files, so they are hidden until you ask. Nothing is lost — the bytes stay reachable from the run that produced them.",
-          },
-        ],
-      },
-      {
-        heading: "The gallery",
-        items: [
-          {
-            term: "Category sections",
-            desc: "Artifacts are bucketed by type — Images, SVG, HTML, Markdown, JSON, Code, PDF, Text, Other. Pictures show themselves as thumbnails; everything else shows a type icon over its name, so a wall of outputs reads at a glance.",
-          },
-          {
-            term: "Category chips",
-            desc: "Each chip carries a live count; click to focus one category, click again to go back to all. Counts follow the search box, so 'report' + HTML shows exactly the generated report pages.",
+            term: "Kinds",
+            desc: "The chips show how many files there are of each kind. Choose one to see only those.",
           },
           {
             term: "Search",
-            desc: "Matches name, caption, source channel, and sender — the fields a human remembers an artifact by.",
+            desc: "Looks at the name, the caption, where a file came from and who sent it.",
+          },
+          {
+            term: "What runs kept for themselves",
+            desc: "Long results of tools are stored too. They are hidden so they do not bury the rest; the button under the files shows them.",
+          },
+          {
+            term: "Delete old files",
+            desc: "Under More actions. It counts the files older than 30 days first and asks before it deletes them. The newest files are always kept.",
           },
         ],
       },
       {
-        heading: "The viewer",
+        heading: "Looking at a file",
         items: [
           {
-            term: "Live previews",
-            desc: "Markdown renders formatted; JSON is pretty-printed; code and text show monospaced; PDFs embed. HTML runs live inside a sandboxed frame — scripts may execute, but the frame has no same-origin access, so it can never reach the console's token or API.",
+            term: "Preview",
+            desc: "Pictures, web pages, documents, code, data and PDF open in place. Web pages are shown without running their scripts. Text over 2 MB is not shown; download it.",
           },
           {
-            term: "Fullscreen",
-            desc: "The expand button grows the viewer to fill the monitor — a generated dashboard or chart at its intended size. Esc closes.",
+            term: "Download and delete",
+            desc: "At the top of the preview. Deleting asks first.",
           },
           {
-            term: "Download & delete",
-            desc: "Every artifact downloads with its original name. Delete removes the index entry; the underlying bytes are garbage-collected once nothing else references them.",
+            term: "Show in workspace",
+            desc: "Appears when the file still lies in the folder where the agent wrote it.",
+          },
+        ],
+      },
+      {
+        heading: "Workspace",
+        items: [
+          {
+            term: "Folders and files",
+            desc: "Open a folder to go into it, and use the path above the list to go back. Choose a file to read or download it.",
           },
         ],
       },
     ],
-    tips: [
-      "Files is the flat manager (everything in arrival order); Artifacts is the same store re-cut by type — use whichever matches the question in your head.",
-      "Text previews are capped at 2 MB; bigger artifacts offer a download instead.",
-    ],
     related: [
-      { id: "data", label: "Data Lake" },
+      { id: "data", label: "Data" },
     ],
   },
 
   data: {
-    title: "Data Lake",
+    title: "Data",
     intro:
-      "Your personal structured-data store. Agents create and fill collections with the db tool; this page is where you browse, edit, and search them.",
+      "The lists your agents keep for you, such as expenses, contacts and tasks. You can read, search and change everything in them.",
     sections: [
       {
-        heading: "Collections",
+        heading: "Lists",
         items: [
           {
-            term: "Sidebar",
-            desc: "Lists every collection with a record count. Built-in collections (seeded at startup) carry a lock icon; agents can create more at any time.",
+            term: "The shelf",
+            desc: "All lists with how many records each holds. Some come with agezt; your agents make others when they need them.",
           },
           {
-            term: "Bespoke views",
-            desc: "Known schemas get purpose-built layouts — expenses, calendar, tasks, habits, notes, bookmarks, contacts. Everything else falls back to a generic table with columns inferred from the records.",
+            term: "Views",
+            desc: "Expenses, calendar, tasks, habits, notes, bookmarks and contacts each have a view of their own. Any other list is a table.",
           },
         ],
       },
       {
-        heading: "Editing records",
+        heading: "Records",
         items: [
           {
-            term: "Add / edit / delete",
-            desc: "Use the Add button or the pencil on any row to open the record editor; the trash icon deletes. The editor coerces values sensibly — numbers, booleans (\"true\"/\"1\"/\"yes\" all work), and comma-separated tags.",
+            term: "Add, change, delete",
+            desc: "Use Add for a new record and the buttons beside each one to change or delete it. Deleting asks first.",
           },
           {
             term: "Search",
-            desc: "Filters the current collection's records as you type.",
+            desc: "Looks through every record of the open list.",
+          },
+          {
+            term: "From",
+            desc: "When several agents write to a list, choose one to see only what came from it.",
           },
         ],
       },
     ],
     tips: [
-      "Ask the agent in Chat to log something (\"track this expense…\") and watch the matching collection update here.",
+      "Ask an agent in Chat to keep track of something, and the list appears here.",
     ],
     related: [
       { id: "artifacts", label: "Artifacts & Files" },
       { id: "memory", label: "Memory" },
     ],
   },
-
 };

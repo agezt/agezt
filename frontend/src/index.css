@@ -427,7 +427,15 @@ kbd {
   box-shadow: 0 0 12px -2px color-mix(in oklch, var(--accent) 30%, transparent);
 }
 
-/* React Flow surface blends with the theme. */
+/* React Flow paints its buttons for a light page unless it is told the colours. */
+.react-flow {
+  --xy-controls-button-background-color: var(--surface-raised);
+  --xy-controls-button-background-color-hover: var(--surface-sunken);
+  --xy-controls-button-color: var(--ink-primary);
+  --xy-controls-button-color-hover: var(--ink-primary);
+  --xy-controls-button-border-color: var(--line-subtle);
+}
+
 .react-flow__attribution {
   display: none;
 }

@@ -1,23 +1,8 @@
-// The Talk session — the shape the V2 Talk surface consumes.
+// What the Talk surface needs from the chat engine.
 //
-// WHY THIS EXISTS
-//
-// The frontend has TWO boundary rules (src/boundaries.test.ts):
-//
-//   R1  a feature does not reach into another feature;
-//   R2  the shared layer does not reach up into a feature — `components/` and
-//       `lib/` must not import `features/`.
-//
-// The V2 Talk surface lives in the shared layer (`components/v2/talk/`), so it
-// may NOT import the chat feature's session hook. If it did, the design
-// system would know about a feature — and the rule exists precisely because
-// that is how a design system turns into a dependency graph.
-//
-// So the surface declares the shape it needs, and the application supplies it.
-// This file is that declaration: a structural interface, not a re-export.
-//
-// The chat engine itself is unchanged — the same store, the same queue, the
-// same steering. Only the WIRING moved.
+// The surface lives in the shared layer, which may not import a feature
+// (src/boundaries.test.ts). So it declares the shape here, and the application hands in
+// the session that `useChatSession` makes.
 import type { Conversation, Msg } from "@/lib/conversations";
 import type { QueuedMsg } from "@/lib/queue";
 import type { AttachRef } from "@/lib/attach";
@@ -65,6 +50,10 @@ export interface TalkSession {
   setConvFilter: (v: string) => void;
   startNewChat: () => void;
   selectConversation: (id: string) => void;
+  /** The row's menu. It is drawn only where all three are given. */
+  renameConversation?: (id: string, title: string) => void;
+  togglePin?: (id: string) => void;
+  removeConversation?: (id: string) => void;
 
   // The pending follow-ups.
   queue: QueuedMsg[];

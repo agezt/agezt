@@ -34,7 +34,6 @@ import {
   rawURL,
   textKind,
   tooLargeReason,
-  windowGroups,
   type ArtifactCategory,
   type ArtifactEntry,
 } from "@/lib/artifacts";
@@ -135,10 +134,10 @@ describe("CATEGORY_META", () => {
     ]);
     expect(CATEGORY_META.map((m) => m.label)).toEqual([
       "Images",
-      "SVG",
-      "HTML",
-      "Markdown",
-      "JSON",
+      "Drawings",
+      "Web pages",
+      "Documents",
+      "Data",
       "Code",
       "PDF",
       "Text",
@@ -201,32 +200,11 @@ describe("matchesQuery", () => {
   });
 });
 
-describe("windowGroups", () => {
-  const group = (key: ArtifactCategory, n: number) => ({
-    key,
-    entries: Array.from({ length: n }, (_, i) => entry({ id: `${key}-${i}` })),
-  });
-
-  it("keeps the window at 60 cards, the collect cutoff at 30 days and the preview cap at 2 MiB", () => {
+describe("the limits", () => {
+  it("shows 60 cards at a time, offers files over 30 days old for deletion and previews up to 2 MiB", () => {
     expect(ARTIFACT_CARD_WINDOW).toBe(60);
     expect(COLLECT_DAYS).toBe(30);
     expect(previewMaxBytes).toBe(2 * 1024 * 1024);
-  });
-
-  it("spends one card budget across groups in order and keeps each group's total", () => {
-    const out = windowGroups([group("image", 3), group("json", 3), group("text", 2)], 4);
-    expect(out.map((g) => [g.key, g.entries.length, g.total])).toEqual([
-      ["image", 3, 3],
-      ["json", 1, 3],
-    ]);
-    expect(out[1].entries[0].id).toBe("json-0");
-  });
-
-  it("drops everything at a zero budget and passes everything through under the budget", () => {
-    expect(windowGroups([group("image", 2)], 0)).toEqual([]);
-    const all = windowGroups([group("image", 2), group("json", 1)], 60);
-    expect(all.map((g) => g.entries.length)).toEqual([2, 1]);
-    expect(all.map((g) => g.total)).toEqual([2, 1]);
   });
 });
 
@@ -301,14 +279,14 @@ describe("tooLargeReason", () => {
 describe("the shared confirm and toast sentences", () => {
   it("names the artifact, or its id, in the delete confirmation", () => {
     expect(artifactDeleteConfirm({ id: "a1", name: "report.html" })).toEqual({
-      title: "Delete artifact?",
-      message: "report.html",
+      title: "Delete “report.html”?",
+      message: "The file is deleted for good. This cannot be undone.",
       confirmLabel: "Delete",
       danger: true,
     });
     expect(artifactDeleteConfirm({ id: "a1" })).toEqual({
-      title: "Delete artifact?",
-      message: "a1",
+      title: "Delete “a1”?",
+      message: "The file is deleted for good. This cannot be undone.",
       confirmLabel: "Delete",
       danger: true,
     });
@@ -316,24 +294,24 @@ describe("the shared confirm and toast sentences", () => {
 
   it("pluralizes the collect confirmation and carries the cutoff and the size", () => {
     expect(artifactCollectConfirm(1, 2048)).toEqual({
-      title: "Collect 1 stale file?",
-      message: "Permanently delete artifacts older than 30 days (~2.0 KB). The most recent files are kept.",
-      confirmLabel: "Collect",
+      title: "Delete 1 old file?",
+      message: "It is older than 30 days and takes up about 2.0 KB. The newest files are kept. This cannot be undone.",
+      confirmLabel: "Delete",
       danger: true,
     });
     expect(artifactCollectConfirm(3, 2048, 7)).toEqual({
-      title: "Collect 3 stale files?",
-      message: "Permanently delete artifacts older than 7 days (~2.0 KB). The most recent files are kept.",
-      confirmLabel: "Collect",
+      title: "Delete 3 old files?",
+      message: "They are older than 7 days and take up about 2.0 KB. The newest files are kept. This cannot be undone.",
+      confirmLabel: "Delete",
       danger: true,
     });
   });
 
   it("words the nothing-to-collect and done toasts", () => {
-    expect(artifactCollectNothingToast()).toBe("Nothing to collect — no files older than 30 days.");
-    expect(artifactCollectNothingToast(7)).toBe("Nothing to collect — no files older than 7 days.");
-    expect(artifactCollectDoneToast(1, 2048)).toBe("Collected 1 file (~2.0 KB).");
-    expect(artifactCollectDoneToast(2, 2048)).toBe("Collected 2 files (~2.0 KB).");
+    expect(artifactCollectNothingToast()).toBe("Nothing to delete: no file is older than 30 days");
+    expect(artifactCollectNothingToast(7)).toBe("Nothing to delete: no file is older than 7 days");
+    expect(artifactCollectDoneToast(1, 2048)).toBe("Deleted 1 file, about 2.0 KB");
+    expect(artifactCollectDoneToast(2, 2048)).toBe("Deleted 2 files, about 2.0 KB");
   });
 
   it("is the shared byte formatter under the artifact domain's name", () => {

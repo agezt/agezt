@@ -68,7 +68,7 @@ strip at the top of the page — the tabs are ordinary views with their own
 - **Agents** — Agents (everything that runs by itself), Roster (who your agents are),
   Overseer (what they do right now and who asks for help), Skills, Capabilities
   (*Marketplace* · *Execution Profiles*), Sandbox.
-- **Knowledge** — Memory, World, Data & Files (*Data Lake* · *Artifacts & Files*),
+- **Knowledge** — Memory, World, Data & Files (*Data* · *Artifacts & Files*),
   Journal (*Analyst* · *Reflect*).
 - **Connections** — Providers & Models (*Models & Keys*: this is where API keys live),
   Routing (*Fallback Chains*), Channels, Integrations (*MCP Servers* · *ACP Agents* ·

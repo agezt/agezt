@@ -522,16 +522,16 @@ export const SKILL_ACTIONS: Record<
   SkillAction,
   { path: WritePath | NativeWritePath; success: string; params?: Record<string, string> }
 > = {
-  promote: { path: "/api/skill/promote", success: "Workshop gate advanced" },
+  promote: { path: "/api/skill/promote", success: "Skill approved" },
   reject: {
     path: "/api/skill/archive",
-    success: "Proposal rejected",
+    success: "Skill rejected",
     params: { reason: "workshop reject" },
   },
   quarantine: { path: "/api/skill/quarantine", success: "Skill quarantined" },
   revert: { path: "/api/skill/revert", success: "Skill reverted" },
   share: { path: "/api/skill/share", success: "Skill shared with every agent" },
-  retire: { path: "/api/skill/quarantine", success: "Idle skill retired" },
+  retire: { path: "/api/skill/quarantine", success: "Skill retired" },
 };
 
 /**
@@ -549,7 +549,7 @@ export function skillActionConfirm(action: SkillAction, skill: Skill): SkillConf
       return null;
     case "reject":
       return {
-        title: `Reject proposal ${name}?`,
+        title: `Reject ${name}?`,
         message: "It will be archived and kept in history.",
         confirmLabel: "Reject",
         danger: true,
@@ -572,14 +572,14 @@ export function skillActionConfirm(action: SkillAction, skill: Skill): SkillConf
       return {
         title: "Share this skill with every agent?",
         message: skill.agent
-          ? `${name} is private to "${skill.agent}". Sharing moves it into the pool every agent retrieves.`
-          : `${name} moves into the pool every agent retrieves.`,
+          ? `${name} is private to "${skill.agent}". Sharing lets every agent use it.`
+          : `${name} can then be used by every agent.`,
         confirmLabel: "Share",
       };
     case "retire":
       return {
-        title: `Retire idle skill ${name}?`,
-        message: "It's pulled from the retrieval pool (quarantined). Reversible — promote it again to restore.",
+        title: `Retire ${name}?`,
+        message: "No agent will use it any more. You can approve it again later.",
         confirmLabel: "Retire",
         danger: true,
       };

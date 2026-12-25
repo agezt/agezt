@@ -1,6 +1,8 @@
-// microcents → dollar string. The kernel tracks spend in microcents (1e-9 USD).
+// A price as people write it. The kernel tracks spend in units of 1e-9 USD; under a cent
+// the exact amount is the only one that says anything.
 export function money(mc?: number): string {
-  return "$" + ((mc || 0) / 1e9).toFixed(4);
+  if (!mc) return "$0";
+  return "$" + (mc / 1e9).toFixed(mc >= 1e7 ? 2 : 4);
 }
 
 // rate (0..1) → integer percent string, or "—" when there's nothing to rate.

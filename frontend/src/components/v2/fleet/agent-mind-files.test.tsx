@@ -7,7 +7,7 @@
 // V2-3e-7e moves the Mind tab up. Two of its three lists are windows over data
 // the shell already read; this one is the exception — it fires
 // `/api/skill/files` per bundle, on expand, and it has three outcomes that must
-// stay distinct: the paths, "no bundled files", and the read's own error. A
+// stay distinct: the paths, "This skill came without files.", and the read's own error. A
 // panel that swallowed the failure into an empty list would report a broken
 // bundle as an empty one, which is the defect these tests are here to prevent.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,14 +27,14 @@ describe("the file panel's workdir", () => {
   it("prints the agent's own subdir", () => {
     render(<MindFiles workdir="/srv/ops" skills={[]} />);
 
-    expect(screen.getByText("workdir")).toBeTruthy();
+    expect(screen.getByText("Work folder")).toBeTruthy();
     expect(screen.getByText("/srv/ops")).toBeTruthy();
   });
 
   it("says the workspace root is the answer when there is no subdir", () => {
     render(<MindFiles skills={[]} />);
 
-    expect(screen.getByText("(workspace root — no dedicated subdir)")).toBeTruthy();
+    expect(screen.getByText("The shared workspace")).toBeTruthy();
   });
 });
 
@@ -48,8 +48,8 @@ describe("the file panel's bundle list", () => {
   it("says an agent with no bundles owns none, rather than drawing an empty list", () => {
     render(<MindFiles workdir="/srv/ops" skills={[]} />);
 
-    expect(screen.getByText("skill bundle files")).toBeTruthy();
-    expect(screen.getByText("this agent owns no private skill bundles")).toBeTruthy();
+    expect(screen.getByText("Files of its skills")).toBeTruthy();
+    expect(screen.getByText("It has no skills of its own.")).toBeTruthy();
   });
 });
 
@@ -86,7 +86,7 @@ describe("the file panel's disclosure", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Alpha" }));
 
-    await waitFor(() => expect(screen.getByText("no bundled files")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("This skill came without files.")).toBeTruthy());
   });
 
   it("shows the read's error text, not an empty list", async () => {
@@ -100,6 +100,6 @@ describe("the file panel's disclosure", () => {
 
     await waitFor(() => expect(screen.getByText("skill bundle is unreadable")).toBeTruthy());
     // The failure is not reported as "no files": the two are different answers.
-    expect(screen.queryByText("no bundled files")).toBeNull();
+    expect(screen.queryByText("This skill came without files.")).toBeNull();
   });
 });

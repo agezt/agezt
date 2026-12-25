@@ -146,7 +146,7 @@ export function marketCensus(packs: Pack[] | null | undefined): {
 /** The page's own sentence about the catalogue — both surfaces lead with it. */
 export function marketCatalogueSentence(packs: Pack[] | null | undefined): string {
   const c = marketCensus(packs);
-  return `${c.packs} pack${c.packs === 1 ? "" : "s"} · ${c.installed} installed`;
+  return `${c.packs} pack${c.packs === 1 ? "" : "s"}, ${c.installed} installed`;
 }
 
 /** The sources panel's sentence about how many remote marketplaces are wired. */
@@ -228,16 +228,16 @@ export function marketVisiblePacks(
  */
 export function marketTrustTitle(signed?: boolean): string {
   return signed
-    ? "Signed — publisher-attested bytes"
-    : "Unsigned — installable, but no publisher signature";
+    ? "Its publisher signed it"
+    : "Nobody signed it; it can still be installed";
 }
 
 type VetTone = { tone: "good" | "warn" | "bad"; label: string; icon: LucideIcon };
 
 const VET_TONES: Record<string, VetTone> = {
-  clean: { tone: "good", label: "Security: clean", icon: ShieldCheck },
-  caution: { tone: "warn", label: "Security: review", icon: ShieldAlert },
-  danger: { tone: "bad", label: "Security: risky", icon: ShieldAlert },
+  clean: { tone: "good", label: "Looks safe", icon: ShieldCheck },
+  caution: { tone: "warn", label: "Worth a look", icon: ShieldAlert },
+  danger: { tone: "bad", label: "Risky", icon: ShieldAlert },
 };
 
 /**
@@ -268,7 +268,7 @@ export function marketFindingTone(severity: string | undefined): "bad" | "warn" 
 // stripFrontmatter drops a leading YAML block so the rendered README shows the
 // instructional body, not the raw metadata header.
 function stripFrontmatter(md: string): string {
-  const m = md.match(/^---\n[\s\S]*?\n---\n?/);
+  const m = md.match(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/);
   return m ? md.slice(m[0].length) : md;
 }
 

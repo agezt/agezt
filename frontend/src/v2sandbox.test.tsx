@@ -112,61 +112,47 @@ function answer(projects: unknown[], fileContent = "def add(a,b): return a+b") {
   });
 }
 
-/** Open one project's file browser, by project name. */
+/** Open one project's files, by project name. */
 function browse(name: string) {
-  const row = screen.getAllByRole("row").find((r) => within(r).queryByText(name));
-  if (!row) throw new Error(`no row for the project ${name}`);
-  fireEvent.click(within(row).getByRole("button", { name: "Browse" }));
+  fireEvent.click(within(screen.getByRole("list", { name: "Projects" })).getByRole("button", { name }));
+}
+
+function deleteItem(name: string) {
+  fireEvent.keyDown(screen.getByRole("button", { name: `Actions for project ${name}` }), { key: "Enter" });
+  return screen.getByRole("menuitem", { name: "Delete project" });
 }
 
 describe("the V2 sandbox row", () => {
   it("says the sandbox is empty rather than showing a blank page", async () => {
     answer([]);
     render(withUI(<SandboxV2 />));
-    await waitFor(() => expect(screen.getByText("No sandbox projects yet")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("No projects yet")).toBeTruthy());
     // Both journal-backed logs are on the page, and each says it has nothing.
-    expect(screen.getAllByText("no entries yet")).toHaveLength(2);
+    expect(await screen.findByText("No program ran yet.")).toBeTruthy();
+    expect(await screen.findByText("Nothing was stopped.")).toBeTruthy();
   });
 
-  it("counts the projects in the page's own sentence", async () => {
-    answer([CALC]);
-    render(withUI(<SandboxV2 />));
-    await waitFor(() => expect(screen.getByText(/1 project —/)).toBeTruthy());
+  it("counts the projects and what they weigh together", async () => {
     answer([CALC, NOISY]);
     render(withUI(<SandboxV2 />));
-    await waitFor(() => expect(screen.getByText(/2 projects —/)).toBeTruthy());
+    expect(await screen.findByText("2 projects, 174 B")).toBeTruthy();
   });
 
-  it("prints the projects as a table whose columns say what they count", async () => {
+  it("counts what the agent wrote apart from what tools left", async () => {
     answer([NOISY, CALC]);
     render(withUI(<SandboxV2 />));
-    const table = await screen.findByRole("table", { name: /sandbox projects the agents built/i });
-    for (const column of ["Project", "Authored", "Generated", "Size", "Modified", "Actions"]) {
-      expect(within(table).getByRole("columnheader", { name: column })).toBeTruthy();
-    }
-    const row = within(table).getAllByRole("row")[1];
-    // The row is the census: 2 authored, 3 generated, and the size on disk.
-    expect(within(row).getByText("repo")).toBeTruthy();
-    expect(within(row).getByText("2")).toBeTruthy();
-    expect(within(row).getByText("3")).toBeTruthy();
-    expect(within(row).getByText("150 B")).toBeTruthy();
+    const [repo, calc] = Array.from((await screen.findByRole("list", { name: "Projects" })).children) as HTMLElement[];
+    expect(within(repo).getByText(/^2 files, 3 more left by tools, 150 B, changed /)).toBeTruthy();
+    expect(within(calc).getByText(/^1 file, 24 B, changed /)).toBeTruthy();
   });
 
-  it("leads with the census in tiles, so the totals are read before the rows", async () => {
-    answer([NOISY, CALC]);
+  it("reads the time of a project as seconds, not milliseconds", async () => {
+    // Read as milliseconds, every project was last changed in January 1970.
+    answer([CALC]);
     render(withUI(<SandboxV2 />));
-    await waitFor(() => expect(screen.getByText("Authored files")).toBeTruthy());
-    // 2 authored in `repo` + 1 in `calc`; 3 generated; 150 + 24 bytes. Each tile
-    // is found by the hint that says what it counts, so the assertion cannot
-    // accidentally read a row's number.
-    expect(within(screen.getByTitle("What the agents wrote")).getByText("3")).toBeTruthy();
-    expect(
-      within(screen.getByTitle(/VCS internals, vendored dependencies/)).getByText("3"),
-    ).toBeTruthy();
-    expect(
-      within(screen.getByTitle("The total size of every project")).getByText("174 B"),
-    ).toBeTruthy();
+    expect((await screen.findByText(/^1 file, 24 B, changed /)).getAttribute("title")).toContain("2023");
   });
+
 
   it("keeps the files out of the table until a project is opened", async () => {
     answer([NOISY]);
@@ -174,7 +160,7 @@ describe("the V2 sandbox row", () => {
     await waitFor(() => expect(screen.getByText("repo")).toBeTruthy());
     expect(screen.queryByText("main.py")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Browse" }));
+    browse("repo");
     await waitFor(() => expect(screen.getByText("main.py")).toBeTruthy());
     expect(screen.getByText("README.md")).toBeTruthy();
     // The generated files are folded away, and the browser says how much it shows.
@@ -186,10 +172,10 @@ describe("the V2 sandbox row", () => {
     answer([NOISY]);
     render(withUI(<SandboxV2 />));
     await waitFor(() => expect(screen.getByText("repo")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "Browse" }));
+    browse("repo");
     await waitFor(() => expect(screen.getByText("main.py")).toBeTruthy());
 
-    expect(screen.getByText("Show generated files (3)")).toBeTruthy();
+    expect(screen.getByText("Show what tools left (3)")).toBeTruthy();
     fireEvent.click(screen.getByRole("switch"));
     await waitFor(() => expect(screen.getByText(".git/config")).toBeTruthy());
     expect(screen.getByText("5 of 5 files")).toBeTruthy();
@@ -199,10 +185,10 @@ describe("the V2 sandbox row", () => {
     answer([NOISY]);
     render(withUI(<SandboxV2 />));
     await waitFor(() => expect(screen.getByText("repo")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "Browse" }));
+    browse("repo");
     await waitFor(() => expect(screen.getByText("main.py")).toBeTruthy());
 
-    fireEvent.change(screen.getByLabelText("Filter files"), { target: { value: "readme" } });
+    fireEvent.change(screen.getByLabelText("Search files"), { target: { value: "readme" } });
     expect(screen.getByText("README.md")).toBeTruthy();
     expect(screen.queryByText("main.py")).toBeNull();
     expect(screen.getByText("1 of 5 files")).toBeTruthy();
@@ -226,14 +212,14 @@ describe("the V2 sandbox row", () => {
 
     // An empty project is empty whatever the filter says.
     browse("empty");
-    await waitFor(() => expect(screen.getByText("empty project")).toBeTruthy());
-    fireEvent.change(screen.getByLabelText("Filter files"), { target: { value: "zzz" } });
-    expect(screen.getByText("empty project")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("This project has no files.")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Search files"), { target: { value: "zzz" } });
+    expect(screen.getByText("This project has no files.")).toBeTruthy();
 
     // A filter that matches nothing is a different fact.
     browse("repo");
     await waitFor(() => expect(screen.getByText("main.py")).toBeTruthy());
-    fireEvent.change(screen.getByLabelText("Filter files"), { target: { value: "zzz" } });
+    fireEvent.change(screen.getByLabelText("Search files"), { target: { value: "zzz" } });
     expect(screen.getByText("No file matches that filter.")).toBeTruthy();
 
     // And a project whose every file is tool-generated says so, and names the
@@ -242,7 +228,7 @@ describe("the V2 sandbox row", () => {
     await waitFor(() =>
       expect(
         screen.getByText(
-          "Every file here is tool-generated — use “Show generated files” to browse them.",
+          "Tools made every file here. Turn on “Show what tools left” to see them.",
         ),
       ).toBeTruthy(),
     );
@@ -252,7 +238,7 @@ describe("the V2 sandbox row", () => {
     answer([CALC]);
     render(withUI(<SandboxV2 />));
     await waitFor(() => expect(screen.getByText("calc")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "Browse" }));
+    browse("calc");
     await waitFor(() => expect(screen.getByText("add.py")).toBeTruthy());
 
     fireEvent.click(screen.getByText("add.py"));
@@ -265,15 +251,15 @@ describe("the V2 sandbox row", () => {
     answer([{ name: "big", files, file_count: files.length, total_bytes: 250, modified_unix: 1 }]);
     render(withUI(<SandboxV2 />));
     await waitFor(() => expect(screen.getByText("big")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "Browse" }));
+    browse("big");
 
     await waitFor(() => expect(screen.getByText("src/f0.py")).toBeTruthy());
     expect(screen.getByText("src/f59.py")).toBeTruthy();
     expect(screen.queryByText("src/f60.py")).toBeNull();
     expect(screen.getByText("250 of 250 files")).toBeTruthy();
     // The footer offers the next window, and says how big it is.
-    expect(screen.getByRole("button", { name: "Load 60 more files" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Load 60 more files" }));
+    expect(screen.getByRole("button", { name: "Show 60 more files" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show 60 more files" }));
     await waitFor(() => expect(screen.getByText("src/f60.py")).toBeTruthy());
   });
 
@@ -294,9 +280,9 @@ describe("the V2 sandbox row", () => {
     expect(screen.getByText("p059")).toBeTruthy();
     expect(screen.queryByText("p060")).toBeNull();
     // The census is drawn over the FULL list, not over the window.
-    expect(within(screen.getByTitle("Every persistent project an agent built with code_exec")).getByText("250")).toBeTruthy();
+    expect(screen.getByText(/^250 projects, /)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Load 60 more projects" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show 60 more projects" }));
     await waitFor(() => expect(screen.getByText("p060")).toBeTruthy());
   });
 
@@ -305,7 +291,7 @@ describe("the V2 sandbox row", () => {
     render(withUI(<SandboxV2 />));
     await waitFor(() => expect(screen.getByText("calc")).toBeTruthy());
 
-    fireEvent.click(screen.getByTitle("Delete project"));
+    fireEvent.click(deleteItem("calc"));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/sandbox/delete", { project: "calc" }),
     );
@@ -330,7 +316,7 @@ describe("the V2 sandbox row", () => {
     render(withUI(<SandboxV2 />));
     await waitFor(() => expect(screen.getByText("calc")).toBeTruthy());
 
-    fireEvent.click(screen.getByTitle("Delete project"));
+    fireEvent.click(deleteItem("calc"));
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     expect(postAction).not.toHaveBeenCalled();
   });
@@ -344,7 +330,7 @@ describe("the V2 sandbox row", () => {
     await waitFor(() => expect(screen.getByText("daemon unreachable")).toBeTruthy());
     // An error is not a dead end: the row offers the retry.
     expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
-    expect(screen.queryByText("No sandbox projects yet")).toBeNull();
+    expect(screen.queryByText("No projects yet")).toBeNull();
 
     // …and the retry is REAL. A button that only looked like one would leave
     // the operator with a dead page and nothing to press.
@@ -367,8 +353,9 @@ describe("the V2 sandbox row", () => {
     await waitFor(() => expect(screen.getByText("calc")).toBeTruthy());
     // The legacy panel drew a failed read as an empty list; this one says so —
     // and the OTHER log, which read fine, still says it has nothing.
-    await waitFor(() => expect(screen.getByText("journal read failed")).toBeTruthy());
-    expect(screen.getAllByText("no entries yet")).toHaveLength(1);
+    await waitFor(() => expect(screen.getByText(/journal read failed/)).toBeTruthy());
+    expect(screen.queryByText("No program ran yet.")).toBeNull();
+    expect(screen.getByText("Nothing was stopped.")).toBeTruthy();
   });
 
   it("paints an exit code the daemon never recorded as a failure, not a clean run", async () => {
@@ -386,16 +373,10 @@ describe("the V2 sandbox row", () => {
       return NO_LOGS(path);
     });
     render(withUI(<SandboxV2 />));
-    await waitFor(() => expect(screen.getByText("exit 0")).toBeTruthy());
-    // `getByText` trims, so the third badge reads "exit" — the code was never
-    // recorded. Its TONE is what this test is about.
-    const badges = screen.getAllByText(/^exit/).map((b) => b.className);
-    expect(badges).toHaveLength(3);
-    expect(badges[0]).toContain("status-good");
-    expect(badges[1]).toContain("status-bad");
-    // No exit code at all is not a clean run — `Number(null)` is 0, and the
-    // badge must not say otherwise.
-    expect(badges[2]).toContain("status-bad");
+    const [good, bad, unknown] = Array.from((await screen.findByRole("list", { name: "Programs that ran" })).children) as HTMLElement[];
+    expect(within(good).queryByText(/Failed|not known/)).toBeNull();
+    expect(within(bad).getByText("Failed with code 1").className).toContain("status-bad");
+    expect(within(unknown).getByText("How it ended is not known").className).toContain("status-bad");
   });
 
   it("loads the next page of a log on the daemon's own cursor", async () => {
@@ -415,13 +396,13 @@ describe("the V2 sandbox row", () => {
       return NO_LOGS(path);
     });
     render(withUI(<SandboxV2 />));
-    await waitFor(() => expect(screen.getByText("code_exec")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Ran python with code_exec")).toBeTruthy());
 
-    const more = screen.getByRole("button", { name: "Load 50 more" });
+    const more = screen.getByRole("button", { name: "Show older" });
     await act(async () => {
       fireEvent.click(more);
     });
-    await waitFor(() => expect(screen.getByText("shell")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Ran sh with shell")).toBeTruthy());
     expect(getJSON).toHaveBeenCalledWith("/api/warden_log", expect.objectContaining({ cursor: "c1" }));
   });
 });

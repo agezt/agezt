@@ -1,103 +1,41 @@
-// V2 Config Center — Admin › Config Center (V2-3h).
+// Config Center: every setting of AGEZT.
 //
-// WHY THIS EXISTS
-//
-// Config Center is the editable companion to the read-only Config inventory:
-// schema-driven sections (one per channel/area) backed by the daemon's config
-// store + vault, a quick-action deck for the common routes, and the agent
-// runtime configuration store. The legacy page answered with glass cards, a
-// hand-rolled `ConfigModal`, a legacy `<Disclosure>` and every rule copied
-// inline.
-//
-// This is the same contract on the V2 layer:
-//
-//   - the sections are grouped into Core / Channels / Skills & Plugins with a
-//     sticky section nav and a search box; registered sections carry their
-//     provenance;
-//   - each setting row is the SHARED `./configcenter-field` — one
-//     implementation the legacy page renders too — and its edit form is the
-//     shared Radix dialog;
-//   - the quick-config cards open the shared `./configcenter-dialogs` quick
-//     dialog, and the agent runtime key form is the shared agent dialog —
-//     again the same ones the legacy page opens;
-//   - reload boundaries sit above the deck, the agent runtime config folds
-//     inside an Accordion, and the effective inventory folds at the foot;
-//   - a failed read is an `ErrorState` with a retry, the first load is the
-//     shared `LoadingState`, an empty search is the shared `EmptyState`.
-//
-// The rules moved UP to `lib/configcenter.ts` (R2) and the legacy page reads
-// the same copy: the types, categories and icons, the reload-boundary folds,
-// the search filter, the quick-action builder, the field derivations, the
-// save toasts and the agent-runtime rules.
+// There are more than two hundred settings, so the page never lists them all: it opens on
+// what people look for most, the groups stand on the left, and a search looks in all of them.
 import * as React from "react";
-import {
-  ArrowRight,
-  Plus,
-  RefreshCw,
-  RotateCw,
-  Search,
-  Shield,
-  SlidersHorizontal,
-  Trash2,
-  Zap,
-} from "lucide-react";
+import { ChevronRight, RefreshCw } from "lucide-react";
 import { getJSON, postJSON } from "@/app/api";
 import { cn } from "@/app/utils";
+import { ConfigInventory } from "@/components/ConfigInventory";
 import { useUI } from "@/components/feedback";
 import { Badge, Button } from "@/components/ui/v2/button";
+import { Disclosure } from "@/components/ui/v2/disclosure";
+import { ErrorState, LoadingState, Page, Section as PageSection } from "@/components/ui/v2/page";
+import { SearchInput } from "@/components/ui/v2/search";
 import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/v2/controls";
-import { EmptyState, ErrorState, LoadingState, Page } from "@/components/ui/v2/page";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableHeaderRow,
-  TableRow,
-} from "@/components/ui/v2/table";
-import { ConfigInventory } from "@/components/ConfigInventory";
-import { FieldRow, type ConfigToastFn } from "./configcenter-field";
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/v2/select";
 import { AgentRuntimeKeyDialog, QuickConfigDialog } from "./configcenter-dialogs";
+import { FieldRow, type ConfigToastFn } from "./configcenter-field";
 import {
   CATEGORY_ORDER,
-  CONFIG_AGENT_ADD_LABEL,
-  CONFIG_AGENT_ALL_ELIGIBLE,
-  CONFIG_AGENT_DELETED_TOAST,
-  CONFIG_AGENT_EMPTY,
-  CONFIG_AGENT_LOADING,
-  CONFIG_AGENT_MASKED,
-  CONFIG_AGENT_PANEL_TITLE,
-  CONFIG_BOUNDARIES_TITLE,
-  CONFIG_EFFECTIVE_SUMMARY,
-  CONFIG_EMPTY_TITLE,
-  CONFIG_REFRESH_LABEL,
-  CONFIG_SEARCH_LABEL,
-  CONFIG_SEARCH_PLACEHOLDER,
-  agentConfigAccessLines,
   agentConfigDeleteAsk,
-  agentConfigRatingTone,
-  agentConfigRuntimeSummary,
-  agentConfigScopeLabel,
+  agentConfigRating,
+  agentConfigReaders,
   buildQuickConfigActions,
-  configAgentLoadFailed,
-  configEmptyHint,
   configFilterSections,
   configGroupSections,
-  configSectionSetCount,
-  configSetCount,
-  envPreview,
-  iconFor,
+  configNoMatch,
+  configWindow,
   isRegistered,
   reloadBoundariesFromSections,
-  sectionDomID,
-  summarizeAgentConfigEntries,
-  summarizeReloadBoundaries,
+  reloadBoundariesSentence,
   type AgentConfigEntry,
   type QuickConfigAction,
   type ReloadBoundary,
@@ -105,21 +43,31 @@ import {
   type ValueEntry,
 } from "@/lib/configcenter";
 
-const SEARCH_CLASS =
-  "h-7 w-44 rounded-control border border-line-control bg-surface-inset pl-7 pr-2 text-xs text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring sm:w-56";
+const LIST = "divide-y divide-line-subtle border-y border-line-subtle";
+/** How many settings a search draws at once. */
+const WINDOW = 40;
+/** A group with more sections than this opens on demand in the list on the left. */
+const LONG_GROUP = 14;
+
+/** The parts that are not a section of settings. */
+const COMMON = "·common";
+const AGENTS = "·agents";
+const EFFECTIVE = "·effective";
+const EXTRA: { id: string; name: string }[] = [
+  { id: AGENTS, name: "Values for agents" },
+  { id: EFFECTIVE, name: "What AGEZT runs with" },
+];
 
 export function ConfigCenterV2() {
-  const { toast, confirm } = useUI();
+  const { toast } = useUI();
   const [sections, setSections] = React.useState<Section[] | null>(null);
-  const [reloadBoundaries, setReloadBoundaries] = React.useState<ReloadBoundary[]>([]);
+  const [boundaries, setBoundaries] = React.useState<ReloadBoundary[]>([]);
   const [values, setValues] = React.useState<Record<string, ValueEntry>>({});
   const [err, setErr] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [query, setQuery] = React.useState("");
-  const [activeQuick, setActiveQuick] = React.useState<QuickConfigAction | null>(null);
-  const [agentEntries, setAgentEntries] = React.useState<AgentConfigEntry[] | null>(null);
-  const [agentBusy, setAgentBusy] = React.useState(false);
-  const [agentOpen, setAgentOpen] = React.useState(false);
+  const [limit, setLimit] = React.useState(WINDOW);
+  const [part, setPart] = React.useState(COMMON);
 
   const loadValues = React.useCallback(async () => {
     const v = await getJSON("/api/config/values");
@@ -132,19 +80,16 @@ export function ConfigCenterV2() {
     setLoading(true);
     try {
       const [sch] = await Promise.all([getJSON("/api/config/schema"), loadValues()]);
-      const nextSections: Section[] = (sch.sections ?? []).map((s) => ({
+      const next: Section[] = (sch.sections ?? []).map((s) => ({
         id: s.id,
         name: s.name,
         help: s.help,
         source: s.source,
         fields: s.fields ?? [],
       }));
-      setSections(nextSections);
-      const boundaries: ReloadBoundary[] = (sch.reload_boundaries ?? []).map((b) => ({
-        apply: b.apply,
-        envs: b.envs ?? [],
-      }));
-      setReloadBoundaries(boundaries.length ? boundaries : reloadBoundariesFromSections(nextSections));
+      const given = (sch.reload_boundaries ?? []).map((b) => ({ apply: b.apply, envs: b.envs ?? [] }));
+      setSections(next);
+      setBoundaries(given.length ? given : reloadBoundariesFromSections(next));
       setErr(null);
     } catch (e) {
       setErr((e as Error).message);
@@ -153,485 +98,320 @@ export function ConfigCenterV2() {
     }
   }, [loadValues]);
 
-  const loadAgent = React.useCallback(async () => {
-    const res = await getJSON("/api/configcenter/list");
-    setAgentEntries(res.entries || []);
-  }, []);
-
-  const refreshAgent = React.useCallback(() => {
-    void loadAgent().catch((e) => {
-      toast(configAgentLoadFailed((e as Error).message), "error");
-      setAgentEntries([]);
-    });
-  }, [loadAgent, toast]);
-
   React.useEffect(() => {
     void reload();
   }, [reload]);
 
-  React.useEffect(() => {
-    refreshAgent();
-  }, [refreshAgent]);
-
-  async function removeAgent(entry: AgentConfigEntry) {
-    if (!(await confirm(agentConfigDeleteAsk(entry)))) return;
-    setAgentBusy(true);
-    try {
-      await postJSON("/api/configcenter/delete", { key: entry.key });
-      await loadAgent();
-      toast(CONFIG_AGENT_DELETED_TOAST, "success");
-    } catch (e) {
-      toast((e as Error).message, "error");
-    } finally {
-      setAgentBusy(false);
-    }
-  }
-
-  const setCount = React.useMemo(() => configSetCount(values), [values]);
-  const boundarySummary = React.useMemo(
-    () =>
-      reloadBoundaries.length
-        ? reloadBoundaries
-        : sections
-          ? reloadBoundariesFromSections(sections)
-          : [],
-    [reloadBoundaries, sections],
-  );
-  const filtered = React.useMemo(
-    () => (sections ? configFilterSections(sections, query) : []),
-    [sections, query],
-  );
-  const grouped = React.useMemo(() => configGroupSections(filtered), [filtered]);
-  const quickActions = React.useMemo(
-    () => buildQuickConfigActions(sections || [], values),
-    [sections, values],
-  );
-  const agentSummary = React.useMemo(
-    () => summarizeAgentConfigEntries(agentEntries || []),
-    [agentEntries],
-  );
-
-  const jumpTo = (id: string) => {
-    const el = typeof document !== "undefined" ? document.getElementById(sectionDomID(id)) : null;
-    el?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-  };
+  const groups = React.useMemo(() => configGroupSections(sections || []), [sections]);
+  const found = React.useMemo(() => configFilterSections(sections || [], query), [sections, query]);
+  const searching = query.trim() !== "";
+  const { shown, hidden } = configWindow(found, limit);
+  const section = sections?.find((s) => s.id === part);
+  const total = React.useMemo(() => (sections || []).reduce((n, s) => n + s.fields.length, 0), [sections]);
+  const list = (s: Section) => <Settings key={s.id} section={s} values={values} onSaved={loadValues} toast={toast} />;
 
   return (
     <Page
-      icon={SlidersHorizontal}
       title="Config Center"
-      width="readable"
-      mode="scroll"
+      description="Every setting of AGEZT."
       className="gap-block"
       actions={
-        <>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-ink-muted" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={CONFIG_SEARCH_PLACEHOLDER}
-              className={SEARCH_CLASS}
-              aria-label={CONFIG_SEARCH_LABEL}
-            />
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void reload()}
-            disabled={loading}
-            aria-label={CONFIG_REFRESH_LABEL}
-          >
-            <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />{" "}
-            {CONFIG_REFRESH_LABEL}
-          </Button>
-        </>
+        <Button variant="ghost" size="icon" onClick={() => void reload()} disabled={loading} title="Refresh" aria-label="Refresh">
+          <RefreshCw className={loading ? "animate-spin motion-reduce:animate-none" : undefined} />
+        </Button>
       }
     >
-      <div className="flex flex-col gap-block">
-        {sections && <ReloadBoundarySummary boundaries={boundarySummary} setCount={setCount} />}
-
-        {sections && quickActions.length > 0 && (
-          <QuickConfigDeck actions={quickActions} onPick={setActiveQuick} />
-        )}
-        {activeQuick && (
-          <QuickConfigDialog
-            key={activeQuick.id}
-            action={activeQuick}
-            values={values}
-            onSaved={loadValues}
-            toast={toast}
-            onClose={() => setActiveQuick(null)}
+      {err ? (
+        <ErrorState title="The settings could not be read" message={err} onRetry={() => void reload()} />
+      ) : !sections ? (
+        <LoadingState label="Config Center" />
+      ) : (
+        <>
+          <SearchInput
+            label="Search settings"
+            placeholder={`Search ${total} settings`}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setLimit(WINDOW);
+            }}
           />
-        )}
-
-        <AgentRuntimeConfigPanel
-          entries={agentEntries}
-          summary={agentSummary}
-          busy={agentBusy}
-          onRefresh={refreshAgent}
-          onAdd={() => setAgentOpen(true)}
-          onRemove={(entry) => void removeAgent(entry)}
-        />
-        {agentOpen && (
-          <AgentRuntimeKeyDialog
-            open={agentOpen}
-            onOpenChange={setAgentOpen}
-            onSaved={loadAgent}
-            toast={toast}
-          />
-        )}
-
-        {err ? (
-          <ErrorState message={err} onRetry={() => void reload()} />
-        ) : !sections ? (
-          <LoadingState label="Config Center" />
-        ) : filtered.length === 0 ? (
-          <EmptyState
-            icon={Search}
-            title={CONFIG_EMPTY_TITLE}
-            description={configEmptyHint(query)}
-          />
-        ) : (
-          <div className="grid gap-block lg:grid-cols-[12rem_minmax(0,1fr)]">
-            <nav className="hidden self-start lg:sticky lg:top-2 lg:block" aria-label="Config sections">
-              <div className="flex flex-col gap-block">
-                {CATEGORY_ORDER.filter((c) => grouped[c]?.length).map((cat) => (
-                  <div key={cat}>
-                    <div className="mb-1 px-row-gap text-xs font-semibold text-ink-muted">
-                      {cat}
-                    </div>
-                    <div className="flex flex-col gap-0.5">
-                      {grouped[cat].map((sec) => {
-                        const Icon = iconFor(sec);
-                        return (
-                          <button
-                            key={sec.id}
-                            type="button"
-                            onClick={() => jumpTo(sec.id)}
-                            className="flex w-full items-center gap-row-gap rounded-control px-row-gap py-field-gap text-left text-xs text-ink-secondary transition-colors hover:bg-surface-sunken hover:text-ink-primary"
-                          >
-                            <Icon className="size-3.5 shrink-0 text-ink-muted" />
-                            <span className="truncate">{sec.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
+          {searching ? (
+            found.length === 0 ? (
+              <p className="text-sm text-ink-muted">{configNoMatch(query)}</p>
+            ) : (
+              <div className="flex flex-col gap-section pt-block">
+                {shown.map(list)}
+                {hidden > 0 && (
+                  <Button className="w-fit" onClick={() => setLimit(limit + WINDOW)}>
+                    Show more of the {hidden} others
+                  </Button>
+                )}
               </div>
-            </nav>
-
-            <div className="flex min-w-0 flex-col gap-section">
-              {CATEGORY_ORDER.filter((c) => grouped[c]?.length).map((cat) => (
-                <section key={cat} className="flex flex-col gap-row-gap">
-                  <h3 className="text-base font-semibold text-ink-primary">{cat}</h3>
-                  {grouped[cat].map((sec) => (
-                    <SectionCard
-                      key={sec.id + (query.trim() ? "·q" : "")}
-                      section={sec}
-                      values={values}
-                      onSaved={loadValues}
-                      toast={toast}
-                    />
-                  ))}
-                </section>
-              ))}
+            )
+          ) : (
+            <div className="grid gap-section pt-block lg:grid-cols-[13rem_minmax(0,1fr)]">
+              <Chooser groups={groups} part={part} onChoose={setPart} />
+              <div className="min-w-0">
+                {section ? (
+                  list(section)
+                ) : part === AGENTS ? (
+                  <AgentValues toast={toast} />
+                ) : part === EFFECTIVE ? (
+                  <PageSection title="What AGEZT runs with">
+                    <ConfigInventory />
+                  </PageSection>
+                ) : (
+                  <Common sections={sections} boundaries={boundaries} values={values} onSaved={loadValues} toast={toast} />
+                )}
+              </div>
             </div>
-          </div>
-        )}
-
-        <Accordion
-          type="single"
-          collapsible
-          className="rounded-control border border-line-subtle bg-surface-raised px-inline"
-        >
-          <AccordionItem value="effective" className="border-b-0">
-            <AccordionTrigger>
-              <span className="truncate text-xs font-semibold text-ink-primary">
-                {CONFIG_EFFECTIVE_SUMMARY}
-              </span>
-            </AccordionTrigger>
-            <AccordionContent>
-              <ConfigInventory />
-            </AccordionContent>
-          </AccordionItem>
-        </Accordion>
-      </div>
+          )}
+        </>
+      )}
     </Page>
   );
 }
 
-function ReloadBoundarySummary({
-  boundaries,
-  setCount,
+/** What to look at: a list beside the settings, and one field on a small screen. */
+function Chooser({
+  groups,
+  part,
+  onChoose,
 }: {
-  boundaries: ReloadBoundary[];
-  setCount: number;
+  groups: Record<string, Section[]>;
+  part: string;
+  onChoose: (part: string) => void;
 }) {
-  const summary = summarizeReloadBoundaries(boundaries);
-  if (summary.live + summary.restart === 0) return null;
-  const live = boundaries.find((b) => b.apply === "live")?.envs || [];
-  const restart = boundaries.find((b) => b.apply === "restart")?.envs || [];
+  const [open, setOpen] = React.useState<Record<string, boolean>>({});
+  const shown = CATEGORY_ORDER.filter((c) => groups[c]?.length);
+  const item = (id: string, name: string) => (
+    <li key={id}>
+      <button
+        type="button"
+        onClick={() => onChoose(id)}
+        aria-current={part === id ? "true" : undefined}
+        className={cn(
+          "w-full truncate rounded-control px-row-gap py-1.5 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring",
+          part === id ? "bg-surface-inset font-medium text-ink-primary" : "text-ink-secondary hover:bg-surface-sunken hover:text-ink-primary",
+        )}
+      >
+        {name}
+      </button>
+    </li>
+  );
+  const heading = "px-row-gap text-sm font-semibold text-ink-primary";
   return (
-    <section className="flex flex-wrap items-center gap-row-gap rounded-control border border-line-subtle bg-surface-raised px-inline py-field-gap text-xs">
-      <div className="mr-1 flex items-center gap-row-gap font-medium text-ink-primary">
-        <RefreshCw className="size-3.5 text-accent" />
-        <span>{CONFIG_BOUNDARIES_TITLE}</span>
+    <>
+      <nav aria-label="Groups of settings" className="hidden flex-col gap-block self-start lg:flex">
+        <ul>{item(COMMON, "Common")}</ul>
+        {shown.map((c) => {
+          const long = groups[c].length > LONG_GROUP;
+          const isOpen = open[c] ?? (!long || groups[c].some((s) => s.id === part));
+          return (
+            <div key={c}>
+              {long ? (
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpen((o) => ({ ...o, [c]: !isOpen }))}
+                  className={cn(heading, "flex w-full items-center gap-1 rounded-control py-1 text-left outline-none hover:bg-surface-sunken focus-visible:ring-2 focus-visible:ring-focus-ring")}
+                >
+                  <span className="flex-1">{c}</span>
+                  <ChevronRight className={cn("size-4 text-ink-muted transition-transform motion-reduce:transition-none", isOpen && "rotate-90")} aria-hidden />
+                </button>
+              ) : (
+                <h2 className={cn(heading, "py-1")}>{c}</h2>
+              )}
+              {isOpen && <ul>{groups[c].map((s) => item(s.id, s.name))}</ul>}
+            </div>
+          );
+        })}
+        <div>
+          <h2 className={cn(heading, "py-1")}>More</h2>
+          <ul>{EXTRA.map((e) => item(e.id, e.name))}</ul>
+        </div>
+      </nav>
+      <div className="lg:hidden">
+        <Select value={part} onValueChange={onChoose}>
+          <SelectTrigger aria-label="Group of settings" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={COMMON}>Common</SelectItem>
+            {shown.map((c) => (
+              <SelectGroup key={c}>
+                <SelectLabel>{c}</SelectLabel>
+                {groups[c].map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.name}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            ))}
+            <SelectGroup>
+              <SelectLabel>More</SelectLabel>
+              {EXTRA.map((e) => (
+                <SelectItem key={e.id} value={e.id}>
+                  {e.name}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
       </div>
-      <Badge tone="accent" title={envPreview(live)}>
-        <Zap className="size-2.5" /> {summary.live} live
-      </Badge>
-      <Badge tone="neutral" title={envPreview(restart)}>
-        <RotateCw className="size-2.5" /> {summary.restart} restart
-      </Badge>
-      {setCount > 0 && <span className="text-ink-muted">{setCount} configured</span>}
-    </section>
+    </>
   );
 }
 
-function QuickConfigDeck({
-  actions,
-  onPick,
-}: {
-  actions: QuickConfigAction[];
-  onPick: (action: QuickConfigAction) => void;
-}) {
-  return (
-    <section className="grid gap-block sm:grid-cols-2 xl:grid-cols-3">
-      {actions.map((action) => {
-        const Icon = action.icon;
-        return (
-          <button
-            key={action.id}
-            type="button"
-            onClick={() => onPick(action)}
-            className={cn(
-              "group flex min-h-28 flex-col rounded-xl border border-line-subtle bg-surface-raised p-block text-left shadow-e1 transition-colors hover:border-accent/60",
-              action.tone === "good" && "border-status-good/30",
-              action.tone === "warn" && "border-status-warn/30",
-            )}
-          >
-            <span className="flex items-start gap-row-gap">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-control border border-accent/30 bg-accent/10 text-accent">
-                <Icon className="size-4.5" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-ink-primary">
-                  {action.title}
-                </span>
-                <span className="mt-0.5 block text-xs text-ink-muted">{action.detail}</span>
-              </span>
-              <Badge
-                tone={
-                  action.tone === "good" ? "good" : action.tone === "warn" ? "warn" : "accent"
-                }
-              >
-                {action.configured}/{action.total}
-              </Badge>
-            </span>
-            <span className="mt-auto inline-flex items-center gap-field-gap pt-block text-xs font-medium text-accent">
-              Configure <ArrowRight className="size-3" />
-            </span>
-          </button>
-        );
-      })}
-    </section>
-  );
-}
-
-function SectionCard({
-  section,
-  values,
-  onSaved,
-  toast,
-}: {
-  section: Section;
+interface ValuesProps {
   values: Record<string, ValueEntry>;
   onSaved: () => Promise<void>;
   toast: ConfigToastFn;
-}) {
-  const Icon = iconFor(section);
-  const registered = isRegistered(section);
-  const setCount = configSectionSetCount(section, values);
+}
+
+function Settings({ section, ...props }: ValuesProps & { section: Section }) {
   return (
-    <section
-      id={sectionDomID(section.id)}
-      aria-label={`Config section: ${section.name}`}
-      className="scroll-mt-2 rounded-control border border-line-subtle bg-surface-raised"
-    >
-      <div className="flex items-center gap-row-gap border-b border-line-subtle px-inline py-row-gap">
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-control border border-line-default bg-surface-sunken">
-          <Icon className="size-3.5 text-ink-muted" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold text-ink-primary">{section.name}</div>
-          <div className="text-xs text-ink-muted">
-            {setCount}/{section.fields.length} set
-            {registered && (
-              <span className="ml-row-gap">Registered by {section.source}</span>
-            )}
-          </div>
-        </div>
+    <section aria-label={section.name} className="flex flex-col gap-inline">
+      <div>
+        <h2 className="text-lg font-semibold text-ink-primary">{section.name}</h2>
+        {section.help && <p className="max-w-prose text-sm text-ink-muted">{section.help}</p>}
+        {isRegistered(section) && <p className="text-sm text-ink-muted">Added by {section.source}</p>}
       </div>
-      <div className="flex flex-col gap-row-gap px-inline py-block">
-        {section.help && <p className="text-xs text-ink-muted">{section.help}</p>}
+      <ul aria-label={`Settings of ${section.name}`} className={LIST}>
         {section.fields.map((f) => (
-          <FieldRow
-            key={f.env}
-            field={f}
-            entry={values[f.env]}
-            onSaved={onSaved}
-            toast={toast}
-          />
+          <FieldRow key={f.env} field={f} entry={props.values[f.env]} onSaved={props.onSaved} toast={props.toast} />
         ))}
-      </div>
+      </ul>
     </section>
   );
 }
 
-function AgentRuntimeConfigPanel({
-  entries,
-  summary,
-  busy,
-  onRefresh,
-  onAdd,
-  onRemove,
-}: {
-  entries: AgentConfigEntry[] | null;
-  summary: ReturnType<typeof summarizeAgentConfigEntries>;
-  busy: boolean;
-  onRefresh: () => void;
-  onAdd: () => void;
-  onRemove: (entry: AgentConfigEntry) => void;
-}) {
+/** What people look for most. Each opens a form with the settings that belong together, even
+ *  when they stand in different groups. */
+function Common({ sections, boundaries, ...props }: ValuesProps & { sections: Section[]; boundaries: ReloadBoundary[] }) {
+  const [active, setActive] = React.useState<QuickConfigAction | null>(null);
+  const actions = React.useMemo(() => buildQuickConfigActions(sections), [sections]);
+  const live = boundaries.filter((b) => b.apply === "live").flatMap((b) => b.envs);
   return (
-    <section className="rounded-control border border-line-subtle bg-surface-raised px-inline">
-      <Accordion type="single" collapsible>
-        <AccordionItem value="agent" className="border-b-0">
-          <AccordionTrigger>
-            <span className="flex min-w-0 flex-1 items-center gap-row-gap">
-              <Shield className="size-4 shrink-0 text-accent" />
-              <span
-                role="heading"
-                aria-level={3}
-                className="truncate text-xs font-semibold text-ink-primary"
+    <section aria-label="Common" className="flex flex-col gap-section">
+      {actions.length > 0 && (
+        <ul aria-label="Common settings" className={LIST}>
+          {actions.map((a) => (
+            <li key={a.id}>
+              <button
+                type="button"
+                onClick={() => setActive(a)}
+                className="flex w-full items-center gap-inline rounded-control py-inline text-left outline-none transition-colors hover:bg-surface-sunken focus-visible:ring-2 focus-visible:ring-focus-ring"
               >
-                {CONFIG_AGENT_PANEL_TITLE}
-              </span>
-              <span className="ml-auto truncate text-xs font-normal text-ink-muted">
-                {agentConfigRuntimeSummary(entries !== null, summary)}
-              </span>
-            </span>
-          </AccordionTrigger>
-          <AccordionContent>
-            <div className="flex flex-col gap-row-gap">
-              <div className="flex flex-wrap items-center gap-row-gap">
-                {entries && (
-                  <div className="flex flex-wrap gap-field-gap">
-                    <Badge tone="neutral">{summary.total} total</Badge>
-                    <Badge tone="accent">{summary.identityBound} identity-bound</Badge>
-                    <Badge tone="neutral">{summary.shared} shared</Badge>
-                    <Badge tone="warn">{summary.restricted} restricted</Badge>
-                    <Badge tone="bad">{summary.secret} secret</Badge>
-                  </div>
-                )}
-                <span className="ml-auto flex items-center gap-row-gap">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={onRefresh}
-                    disabled={busy}
-                    aria-label="Refresh agent config"
-                  >
-                    <RefreshCw className={cn("size-3.5", busy && "animate-spin")} /> Refresh
-                  </Button>
-                  <Button size="sm" variant="primary" onClick={onAdd} disabled={busy}>
-                    <Plus className="size-3.5" /> {CONFIG_AGENT_ADD_LABEL}
-                  </Button>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-base font-semibold text-ink-primary">{a.title}</span>
+                  <span className="block text-sm text-ink-muted">{a.about}</span>
                 </span>
-              </div>
-
-              {!entries ? (
-                <div className="py-row-gap text-xs text-ink-muted">{CONFIG_AGENT_LOADING}</div>
-              ) : entries.length === 0 ? (
-                <div className="py-row-gap text-xs text-ink-muted">{CONFIG_AGENT_EMPTY}</div>
-              ) : (
-                <div className="overflow-hidden rounded-control border border-line-subtle">
-                  <Table caption="Agent runtime config">
-                    <TableHead>
-                      <TableHeaderRow>
-                        <TableHeaderCell>Key</TableHeaderCell>
-                        <TableHeaderCell>Value</TableHeaderCell>
-                        <TableHeaderCell>Rating</TableHeaderCell>
-                        <TableHeaderCell>Access</TableHeaderCell>
-                        <TableHeaderCell align="right">Actions</TableHeaderCell>
-                      </TableHeaderRow>
-                    </TableHead>
-                    <TableBody>
-                      {entries.map((entry) => {
-                        const access = agentConfigAccessLines(entry);
-                        return (
-                          <TableRow key={entry.key}>
-                            <TableCell>
-                              <div className="min-w-0">
-                                <div
-                                  className="truncate font-mono text-xs text-ink-primary"
-                                  title={entry.key}
-                                >
-                                  {entry.key}
-                                </div>
-                                <div className="truncate text-xs text-ink-muted">
-                                  {agentConfigScopeLabel(entry)}
-                                  {entry.description ? ` · ${entry.description}` : ""}
-                                </div>
-                              </div>
-                            </TableCell>
-                            <TableCell mono>
-                              <span
-                                className="block truncate"
-                                title={entry.rating === "secret" ? undefined : entry.value}
-                              >
-                                {entry.rating === "secret"
-                                  ? CONFIG_AGENT_MASKED
-                                  : entry.value || "—"}
-                              </span>
-                            </TableCell>
-                            <TableCell>
-                              <Badge tone={agentConfigRatingTone(entry.rating)}>
-                                {entry.rating || "internal"}
-                              </Badge>
-                            </TableCell>
-                            <TableCell>
-                              <div className="min-w-0 text-xs text-ink-muted">
-                                {access.allow && <div className="truncate">{access.allow}</div>}
-                                {access.deny && <div className="truncate">{access.deny}</div>}
-                                {access.allEligible && CONFIG_AGENT_ALL_ELIGIBLE}
-                              </div>
-                            </TableCell>
-                            <TableCell align="right">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => onRemove(entry)}
-                                disabled={busy}
-                                title="Delete agent config"
-                                aria-label={`Delete agent config ${entry.key}`}
-                              >
-                                <Trash2 className="size-3.5 text-status-bad" />
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
-            </div>
-          </AccordionContent>
-        </AccordionItem>
-      </Accordion>
+                <ChevronRight className="size-4 shrink-0 text-ink-muted" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Disclosure summary="When a change takes effect">
+        <div className="flex max-w-prose flex-col gap-field-gap px-field-gap pt-field-gap text-sm text-ink-secondary">
+          <p>{reloadBoundariesSentence(boundaries)} The form of each setting says which it is.</p>
+          {live.length > 0 && (
+            <p>
+              At once: <span className="break-words font-mono text-xs text-ink-muted">{live.join(", ")}</span>
+            </p>
+          )}
+        </div>
+      </Disclosure>
+      {active && <QuickConfigDialog key={active.id} action={active} {...props} onClose={() => setActive(null)} />}
     </section>
+  );
+}
+
+/** Values the agents can look up while they work, and which of them may. */
+function AgentValues({ toast }: { toast: ConfigToastFn }) {
+  const { confirm } = useUI();
+  const [entries, setEntries] = React.useState<AgentConfigEntry[] | null>(null);
+  const [err, setErr] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [adding, setAdding] = React.useState(false);
+
+  const load = React.useCallback(async () => {
+    try {
+      const res = await getJSON("/api/configcenter/list");
+      setEntries(res.entries || []);
+      setErr(null);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function remove(entry: AgentConfigEntry) {
+    if (!(await confirm(agentConfigDeleteAsk(entry)))) return;
+    setBusy(true);
+    try {
+      await postJSON("/api/configcenter/delete", { key: entry.key });
+      await load();
+      toast(`${entry.key} removed`, "success");
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <PageSection
+      title="Values for agents"
+      aside={
+        <Button onClick={() => setAdding(true)} disabled={busy}>
+          Add a value
+        </Button>
+      }
+    >
+      <p className="-mt-field-gap max-w-prose text-sm text-ink-muted">
+        What your agents can look up while they work, such as an address or a customer number.
+      </p>
+      {err ? (
+        <ErrorState title="The values could not be read" message={err} onRetry={() => void load()} />
+      ) : !entries ? (
+        <LoadingState label="Values" />
+      ) : entries.length === 0 ? (
+        <p className="text-sm text-ink-muted">There are none yet.</p>
+      ) : (
+        <ul aria-label="Values for agents" className={LIST}>
+          {entries.map((entry) => {
+            const secret = entry.rating === "secret";
+            const rating = agentConfigRating(entry.rating);
+            return (
+              <li key={entry.key} aria-label={entry.key} className="flex items-start gap-inline py-inline">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-field-gap">
+                    <span className="break-all text-sm font-medium text-ink-primary">{entry.key}</span>
+                    {(secret || entry.rating === "restricted") && (
+                      <Badge tone="neutral" title={rating.meaning}>
+                        {rating.label}
+                      </Badge>
+                    )}
+                  </div>
+                  {entry.description && <p className="max-w-prose text-sm text-ink-muted">{entry.description}</p>}
+                  <p className="break-all text-sm text-ink-secondary">{secret ? "Stored, not shown" : entry.value || "Empty"}</p>
+                  <p className="text-xs text-ink-muted">{secret ? rating.meaning : agentConfigReaders(entry)}</p>
+                </div>
+                <Button size="sm" variant="ghost" onClick={() => void remove(entry)} disabled={busy} aria-label={`Remove ${entry.key}`}>
+                  Remove
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {adding && <AgentRuntimeKeyDialog open onOpenChange={setAdding} onSaved={load} toast={toast} />}
+    </PageSection>
   );
 }

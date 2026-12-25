@@ -1,63 +1,15 @@
-// V2-3e-7h — the Activity panel, the sixth and LAST panel, moved up out of
-// `features/agents/components/AgentActivity.tsx`.
-//
-// WHY THIS TAB MOVES WHOLE
-//
-// The Activity tab is the per-agent drill-in (M941): a summary band (the
-// operational state, the live pulse, the run count, the spend and the last
-// activity) over three views — the journal-derived activity timeline, the
-// agent's own runs with inline run detail, and a live raw-log tail filtered
-// from the SSE stream. It re-fetches on any event attributable to the agent.
-//
-// THE FEED IS BORROWED, NOT MOVED
-//
-// 7f left this slice a question: `activity` shares the Roster surface's live
-// feed, so does the feed move or is it borrowed? The feed is an app context
-// (`useEvents`), not a file, and the rules that read it already live in the
-// shared layer (`lib/agentactivity.ts`, V2-3e-4). So nothing moves but the
-// panel itself: it reads the same context the legacy file read.
-//
-// TWO CALLERS, ONE IMPLEMENTATION
-//
-// It was never a child of `agentdetail/`: M953 extracted it from the Roster
-// page so the Roster inline drill-in and the Command Center share one copy.
-// Both callers remain — the shell (`components/v2/fleet/agent-detail.tsx`,
-// which now imports the panel directly) and the legacy Roster page, which
-// imports this file from the V2 layer. R2 only forbids shared → feature, so a
-// feature importing a shared component is the allowed direction.
-//
-// WHAT DID NOT COME UP
-//
-// `components/RunDetail.tsx` (`RunDetailLoader`) and `components/IncidentBadges.tsx`
-// are root-shared components with other callers, so they keep their homes and
-// this file imports them from there — the same division 7g made for
-// `AgentRepair`.
-//
-// WHAT CHANGED
-//
-// The vocabulary. The legacy file borrowed `SkeletonList`, the legacy `Badge`
-// + `statusVariant`, `ErrorText` and a hand-rolled strip of `<button>`s; here
-// the states are the V2 `LoadingState`/`EmptyState`/`ErrorState`, a status is
-// the V2 `Badge`, the three views are one Radix `ViewTabs` root (so the
-// trigger and the panel are paired and an inactive view is not in the DOM),
-// and a clickable row is a real `<button aria-expanded>` rather than a `<div>`
-// with an `onClick`.
-//
-// WHAT DID NOT CHANGE
-//
-// The endpoints (`/api/agents/activity` with `{ ref, limit: "60" }` and
-// `/api/runs`), every label and sentence, the 700 ms debounce, the summary
-// rules (`lib/agentactivity.ts`) and the focus/inline semantics: a focused run
-// stays in ONE top panel and is never duplicated inline.
-import { useEffect, useMemo, useState } from "react";
-import { Activity, ListTree, ScrollText } from "lucide-react";
+// What an agent did: its story from the journal, its runs, and the live events. It reads
+// again shortly after any event that belongs to this agent. A run opened from elsewhere is
+// shown once, at the top, and never a second time inside a list.
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { getJSON } from "@/app/api";
-import { fmtTime } from "@/app/utils";
+import { cn, fmtDateTime, fmtWhen } from "@/app/utils";
 import { money } from "@/app/format";
 import { useEvents } from "@/app/events";
 import { Badge, Button, type BadgeTone } from "@/components/ui/v2/button";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
 import { ViewTabPanel, ViewTabs, type TabItem } from "@/components/ui/v2/tabs";
+import { count, plain, whenPast } from "@/components/v2/fleet/words";
 import { RunDetailLoader } from "@/components/RunDetail";
 import { IncidentBadges } from "@/components/IncidentBadges";
 import {
@@ -100,30 +52,36 @@ interface RunLite {
 
 type DrillTab = "activity" | "runs" | "logs";
 
-/**
- * The V2 badge tone for the fold's tone name.
- *
- * The activity rules (`lib/agentactivity.ts`) return a NAME — this map is the
- * panel's own vocabulary, the same division the Mind and Diagnostics panels
- * made for their tones. "muted" is the neutral badge; every other tone has a
- * V2 badge tone of the same name.
- */
-function activityTone(tone: "accent" | "good" | "warn" | "muted"): BadgeTone {
-  return tone === "muted" ? "neutral" : tone;
+function runStatusBadge(status?: string): { label: string; tone: BadgeTone } | null {
+  const s = (status || "").toLowerCase();
+  if (s === "completed") return null;
+  if (s === "failed" || s === "abandoned") return { label: plain(s), tone: "bad" };
+  if (s === "running") return { label: "Running", tone: "accent" };
+  return { label: plain(s) || "Not known", tone: "neutral" };
 }
 
-/**
- * The V2 badge tone for a run status.
- *
- * The legacy file asked `statusVariant` in the primitive layer; a V2 panel
- * may not import that layer, so the same four answers are spelled here.
- */
-function runStatusTone(status?: string): BadgeTone {
-  const s = (status || "").toLowerCase();
-  if (s === "completed") return "good";
-  if (s === "failed" || s === "abandoned") return "bad";
-  if (s === "running") return "accent";
-  return "neutral";
+/** One line of a list. It opens the run behind it, when there is one. */
+function Line({ open, onToggle, children }: { open: boolean; onToggle?: () => void; children: ReactNode }) {
+  const cls = "-mx-2 flex w-[calc(100%+1rem)] items-start gap-inline rounded-lg px-2 py-field-gap text-left text-sm";
+  if (!onToggle) return <div className={cls}>{children}</div>;
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={onToggle}
+      className={cn(cls, "outline-none transition-colors hover:bg-surface-sunken focus-visible:ring-2 focus-visible:ring-focus-ring")}
+    >
+      {children}
+    </button>
+  );
+}
+
+function When({ ms }: { ms?: number }) {
+  return (
+    <time className="shrink-0 text-xs text-ink-muted" title={fmtDateTime(ms)}>
+      {fmtWhen(ms)}
+    </time>
+  );
 }
 
 export function AgentActivityPanel({
@@ -198,50 +156,31 @@ export function AgentActivityPanel({
   const totalSpent = (runs || []).reduce((s, r) => s + (r.spent_mc || 0), 0);
   const lastActive = items && items.length > 0 ? items[0].ts_unix_ms : undefined;
 
-  // A count rides the strip only when it is a positive number: `undefined` is
-  // "not loaded yet" and zero is "nothing to show", and neither is a reason to
-  // open a view.
-  const countBadge = (count: number | undefined) =>
-    count !== undefined && count > 0 ? (
-      <Badge tone="neutral" className="ml-0.5 px-1 py-0 font-mono">
-        {count}
-      </Badge>
-    ) : undefined;
+  // Not loaded and empty both carry no number: neither is a reason to look.
+  const countBadge = (n: number | undefined) =>
+    n ? <span className="text-xs tabular-nums text-ink-muted">{n}</span> : undefined;
 
   const views: TabItem[] = [
-    { id: "activity", label: "Activity", icon: Activity, badge: countBadge(items?.length) },
-    { id: "runs", label: "Runs", icon: ListTree, badge: countBadge(runs?.length) },
-    { id: "logs", label: "Logs", icon: ScrollText, badge: countBadge(logs.length) },
+    { id: "activity", label: "Activity", badge: countBadge(items?.length) },
+    { id: "runs", label: "Runs", badge: countBadge(runs?.length) },
+    { id: "logs", label: "Logs", badge: countBadge(logs.length) },
   ];
 
+  const toggle = (corr: string | undefined, focused: boolean, open: boolean) =>
+    corr
+      ? () => {
+          if (focused) setFocusedRun(null);
+          else setInlineRun(open ? null : corr);
+        }
+      : undefined;
+
   return (
-    <div className="flex flex-col gap-row-gap rounded-control border border-line-subtle bg-surface-sunken/40 p-inline">
-      {/* summary band */}
-      <div className="flex flex-wrap items-center gap-x-row-gap gap-y-field-gap text-xs text-ink-muted">
-        <Badge tone={activityTone(operationalState.tone)} title={operationalState.detail}>
-          {operationalState.value}
-        </Badge>
-        <Badge tone={activityTone(pulse.tone)} title={pulse.detail}>
-          {pulse.value}
-        </Badge>
-        <span>
-          <span className="font-mono text-ink-primary">{runCount}</span> runs
-        </span>
-        <span>
-          <span className="font-mono text-ink-primary">{money(totalSpent)}</span> spent
-        </span>
-        <span>
-          last active{" "}
-          <span className="font-mono text-ink-secondary">
-            {lastActive ? fmtTime(lastActive) : "—"}
-          </span>
-        </span>
-        {(pulse.doctorEvents > 0 || pulse.delegations > 0 || pulse.mailboxEvents > 0) && (
-          <span className="truncate" title={pulse.detail}>
-            {pulse.detail}
-          </span>
-        )}
-      </div>
+    <div className="flex flex-col gap-block">
+      {(runs || !err) && <p className="text-sm text-ink-secondary" title={pulse.detail}>
+        {plain(operationalState.value)}, {pulse.value}. {runs ? `${count(runCount, "run")}, ${money(totalSpent)} spent.` : ""}{" "}
+        {lastActive ? `Last active ${whenPast(lastActive)}.` : ""}{" "}
+        {pulse.doctorEvents > 0 || pulse.delegations > 0 || pulse.mailboxEvents > 0 ? `${plain(pulse.detail)}.` : ""}
+      </p>}
 
       {err && (
         <ErrorState
@@ -252,80 +191,41 @@ export function AgentActivityPanel({
       )}
 
       {focusedRun && (
-        <div className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
-          <div className="mb-field-gap flex items-center gap-row-gap text-xs text-ink-muted">
-            <span>focused run</span>
-            <span className="font-mono normal-case text-ink-secondary">{focusedRun}</span>
-            <Button
-              className="ml-auto"
-              size="sm"
-              variant="ghost"
-              onClick={() => setFocusedRun(null)}
-              title="Close focused run"
-            >
-              close
+        <section aria-label="The run you opened" className="rounded-xl border border-line-subtle bg-surface-raised p-block">
+          <div className="mb-inline flex items-center justify-between gap-inline">
+            <p className="min-w-0 truncate text-sm font-medium text-ink-primary">
+              {runs?.find((r) => r.correlation_id === focusedRun)?.intent || "The run you opened"}
+            </p>
+            <Button size="sm" variant="ghost" onClick={() => setFocusedRun(null)} aria-label="Close focused run">
+              Close
             </Button>
           </div>
           <RunDetailLoader correlationId={focusedRun} status="running" />
-        </div>
+        </section>
       )}
 
-      {/* tabs */}
-      <ViewTabs
-        value={tab}
-        items={views}
-        onValueChange={(id) => setTab(id as DrillTab)}
-        label="Activity views"
-      >
-        <ViewTabPanel value="activity">
+      <ViewTabs value={tab} items={views} onValueChange={(id) => setTab(id as DrillTab)} label="Activity views">
+        <ViewTabPanel value="activity" className="pt-inline">
           {!items ? (
-            <LoadingState label="activity" />
+            err ? null : <LoadingState label="activity" />
           ) : items.length === 0 ? (
-            <EmptyState icon={Activity} title="no recorded activity yet" />
+            <EmptyState title="Nothing yet" description="What this agent does shows up here, newest first." />
           ) : (
-            <ul className="flex flex-col gap-field-gap">
+            <ul className="divide-y divide-line-subtle">
               {items.map((a) => {
                 const focused = !!a.correlation_id && focusedRun === a.correlation_id;
                 const open = !!a.correlation_id && inlineRun === a.correlation_id && !focused;
-                const body = (
-                  <>
-                    <span className="shrink-0 rounded-control bg-surface-inset px-field-gap py-0.5 font-mono text-xs text-accent">
-                      {a.kind}
-                    </span>
-                    <span className="min-w-0 text-ink-secondary">{a.summary}</span>
-                    {focused && <Badge tone="accent">focused</Badge>}
-                    <span className="ml-auto shrink-0 font-mono text-xs text-ink-muted">
-                      {fmtTime(a.ts_unix_ms)}
-                    </span>
-                  </>
-                );
                 return (
                   <li key={a.seq}>
-                    {a.correlation_id ? (
-                      <button
-                        type="button"
-                        aria-expanded={focused || open}
-                        onClick={() => {
-                          if (focused) {
-                            setFocusedRun(null);
-                            return;
-                          }
-                          setInlineRun(open ? null : (a.correlation_id ?? null));
-                        }}
-                        className="flex w-full items-start gap-row-gap rounded-control text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                      >
-                        {body}
-                      </button>
-                    ) : (
-                      <div className="flex items-start gap-row-gap rounded-control text-xs">
-                        {body}
-                      </div>
-                    )}
-                    {open && (
-                      <div className="mt-field-gap pl-inline">
-                        <RunDetailLoader correlationId={a.correlation_id} />
-                      </div>
-                    )}
+                    <Line open={focused || open} onToggle={toggle(a.correlation_id, focused, open)}>
+                      <span className="min-w-0 flex-1">
+                        <span className="block break-words text-ink-primary">{a.summary || a.kind}</span>
+                        <span className="block font-mono text-xs text-ink-muted">{a.kind}</span>
+                      </span>
+                      {focused && <Badge tone="accent">Open above</Badge>}
+                      <When ms={a.ts_unix_ms} />
+                    </Line>
+                    {open && <RunDetailLoader correlationId={a.correlation_id} />}
                   </li>
                 );
               })}
@@ -333,56 +233,29 @@ export function AgentActivityPanel({
           )}
         </ViewTabPanel>
 
-        <ViewTabPanel value="runs">
+        <ViewTabPanel value="runs" className="pt-inline">
           {!runs ? (
-            <LoadingState label="runs" />
+            err ? null : <LoadingState label="runs" />
           ) : runs.length === 0 ? (
-            <EmptyState icon={ListTree} title="this agent has no runs yet" />
+            <EmptyState title="No runs yet" description="Every time this agent wakes, that run is listed here." />
           ) : (
-            <ul className="flex flex-col gap-field-gap">
+            <ul className="divide-y divide-line-subtle">
               {runs.map((r, i) => {
                 const focused = !!r.correlation_id && focusedRun === r.correlation_id;
-                const open = inlineRun === r.correlation_id && !focused;
-                const body = (
-                  <>
-                    <Badge tone={runStatusTone(r.status)}>{r.status || "?"}</Badge>
-                    <span className="min-w-0 truncate text-ink-secondary">
-                      {r.intent || r.correlation_id || "run"}
-                    </span>
-                    {focused && <Badge tone="accent">focused</Badge>}
-                    <span className="ml-auto shrink-0 font-mono text-xs text-ink-muted">
-                      {r.spent_mc ? money(r.spent_mc) + " · " : ""}
-                      {fmtTime(r.started_unix_ms)}
-                    </span>
-                  </>
-                );
+                const open = !!r.correlation_id && inlineRun === r.correlation_id && !focused;
+                const badge = runStatusBadge(r.status);
                 return (
                   <li key={r.correlation_id || i}>
-                    {r.correlation_id ? (
-                      <button
-                        type="button"
-                        aria-expanded={focused || open}
-                        onClick={() => {
-                          if (focused) {
-                            setFocusedRun(null);
-                            return;
-                          }
-                          setInlineRun(open ? null : (r.correlation_id ?? null));
-                        }}
-                        className="flex w-full items-center gap-row-gap rounded-control text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                      >
-                        {body}
-                      </button>
-                    ) : (
-                      <div className="flex items-center gap-row-gap rounded-control text-xs">
-                        {body}
-                      </div>
-                    )}
-                    {open && (
-                      <div className="mt-field-gap pl-inline">
-                        <RunDetailLoader correlationId={r.correlation_id} status={r.status} />
-                      </div>
-                    )}
+                    <Line open={focused || open} onToggle={toggle(r.correlation_id, focused, open)}>
+                      <span className="min-w-0 flex-1">
+                        <span className="block break-words text-ink-primary">{r.intent || r.correlation_id || "Untitled run"}</span>
+                        {!!r.spent_mc && <span className="block text-xs text-ink-muted">{money(r.spent_mc)}</span>}
+                      </span>
+                      {focused && <Badge tone="accent">Open above</Badge>}
+                      {badge && <Badge tone={badge.tone}>{badge.label}</Badge>}
+                      <When ms={r.started_unix_ms} />
+                    </Line>
+                    {open && <RunDetailLoader correlationId={r.correlation_id} status={r.status} />}
                   </li>
                 );
               })}
@@ -390,23 +263,21 @@ export function AgentActivityPanel({
           )}
         </ViewTabPanel>
 
-        <ViewTabPanel value="logs">
+        <ViewTabPanel value="logs" className="pt-inline">
           {logs.length === 0 ? (
-            <EmptyState icon={ScrollText} title="no live events from this agent yet" />
+            <EmptyState title="No live events yet" description="The raw events of this agent stream in here while it works." />
           ) : (
-            <ul className="flex flex-col gap-field-gap">
+            <ul className="divide-y divide-line-subtle">
               {logs.map((e, i) => (
-                <li key={e.id || e.seq || i} className="flex items-start gap-row-gap text-xs">
-                  <span className="shrink-0 rounded-control bg-surface-inset px-field-gap py-0.5 font-mono text-xs text-accent">
-                    {e.kind}
-                  </span>
-                  {isIncidentFamilyEvent(e) && <IncidentBadges item={incidentBadgeItem(e)} mono />}
-                  <span className="min-w-0 truncate text-ink-secondary">
-                    {incidentEventSummary(e) || e.subject || ""}
-                  </span>
-                  <span className="ml-auto shrink-0 font-mono text-xs text-ink-muted">
-                    {fmtTime(e.ts_unix_ms)}
-                  </span>
+                <li key={e.id || e.seq || i}>
+                  <Line open={false}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words text-ink-primary">{incidentEventSummary(e) || e.subject || e.kind}</span>
+                      {(incidentEventSummary(e) || e.subject) && <span className="block font-mono text-xs text-ink-muted">{e.kind}</span>}
+                    </span>
+                    {isIncidentFamilyEvent(e) && <IncidentBadges item={incidentBadgeItem(e)} mono />}
+                    <When ms={e.ts_unix_ms} />
+                  </Line>
                 </li>
               ))}
             </ul>

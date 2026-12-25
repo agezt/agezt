@@ -33,7 +33,7 @@ describe("ChatGPTSignInCard", () => {
 
   it("renders disconnected state and the two CTAs", async () => {
     render(withUI(<ChatGPTSignInCard />));
-    await waitFor(() => expect(screen.getByText("not connected")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Do you pay for ChatGPT?")).toBeTruthy());
     expect(screen.getByRole("button", { name: /sign in with chatgpt/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /import from codex cli/i })).toBeTruthy();
   });
@@ -41,7 +41,7 @@ describe("ChatGPTSignInCard", () => {
   it("renders connected state with email when the daemon reports it", async () => {
     mockedPostJSON.mockResolvedValueOnce({ connected: true, email: "owner@example.com" } as never);
     render(withUI(<ChatGPTSignInCard />));
-    await waitFor(() => expect(screen.getByText(/connected/i)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("ChatGPT is connected")).toBeTruthy());
     expect(screen.getByText(/owner@example\.com/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /disconnect chatgpt/i })).toBeTruthy();
   });
@@ -49,15 +49,18 @@ describe("ChatGPTSignInCard", () => {
   it("fires onChanged once when the initial status reports connected", async () => {
     mockedPostJSON.mockResolvedValueOnce({ connected: true, email: "owner@example.com" } as never);
     const onChanged = vi.fn();
-    render(withUI(<ChatGPTSignInCard onChanged={onChanged} />));
+    const onSignedIn = vi.fn();
+    render(withUI(<ChatGPTSignInCard onChanged={onChanged} onSignedIn={onSignedIn} />));
     await waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
+    // Nobody signed in just now: a wizard must not move on by itself.
+    expect(onSignedIn).not.toHaveBeenCalled();
   });
 
   it("does NOT fire onChanged on initial mount when the daemon is disconnected", async () => {
     const onChanged = vi.fn();
     render(withUI(<ChatGPTSignInCard onChanged={onChanged} />));
     // give the refresh + state-update a couple of ticks to settle
-    await waitFor(() => expect(screen.getByText("not connected")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Do you pay for ChatGPT?")).toBeTruthy());
     expect(onChanged).not.toHaveBeenCalled();
   });
 
@@ -97,7 +100,8 @@ describe("ChatGPTSignInCard", () => {
       return { connected: false, email: "" };
     });
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
-    render(withUI(<ChatGPTSignInCard />));
+    const onSignedIn = vi.fn();
+    render(withUI(<ChatGPTSignInCard onSignedIn={onSignedIn} />));
     // Click the button — opens the confirm modal. Confirm it.
     fireEvent.click(screen.getByRole("button", { name: /sign in with chatgpt/i }));
     const confirmBtn = await screen.findByRole("button", { name: /continue/i });
@@ -107,7 +111,8 @@ describe("ChatGPTSignInCard", () => {
     await waitFor(() =>
       expect(mockedPostJSON).toHaveBeenCalledWith("/api/provider/oauth/start", { provider: "chatgpt" }),
     );
-    await waitFor(() => expect(screen.getByText(/connected/i)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("ChatGPT is connected")).toBeTruthy());
+    await waitFor(() => expect(onSignedIn).toHaveBeenCalledOnce(), { timeout: 4000 });
     openSpy.mockRestore();
   });
 
@@ -158,7 +163,7 @@ describe("ChatGPTSignInCard", () => {
     mockedPostJSON.mockResolvedValue({ connected: true, email: "owner@example.com" } as never);
     const onChanged = vi.fn();
     render(withUI(<ChatGPTSignInCard onChanged={onChanged} />));
-    await waitFor(() => expect(screen.getByText(/connected/i)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("ChatGPT is connected")).toBeTruthy());
     // One call on initial mount is allowed; a second one on the same edge
     // would mean the connectedRef wiring didn't help and stale closure still
     // fires. Wait a tick for any queued effect to settle.

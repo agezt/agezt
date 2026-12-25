@@ -1,28 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 Runs row and a run's own address.
+// The Runs page and the address of a run (`#runs/<id>`). The harness ran one intent, so the
+// list has a row to open.
 //
-// WHY THIS SPEC EXISTS
-//
-// V2-3b2 turns the Runs list into a TABLE and gives every run an address of
-// its own: `#runs/<correlation_id>`. Three things have to hold in a real
-// browser, not just in a unit test:
-//
-//   1. THE TABLE: the Runs row is a real table — a caption, column headers,
-//      one row per run — not a stack of styled divs.
-//   2. THE ADDRESS: a run's row is a LINK to `#runs/<id>`, and that address
-//      opens the run's own page. A detail with no address cannot be
-//      bookmarked, shared, or linked to.
-//   3. THE ROW DOES NOT MOVE: the address is a hash PREFIX, not a view id.
-//      The nav still shows the Runs row and no row per run, and the Runs row
-//      stays the current destination while a run is open.
-//
-// The harness seeds one run (`agt run "hello e2e" -q`), so the table has a
-// row to click.
-//
-// Run with `scripts/nav-audit.ps1` (boots a keyless demo daemon on :18799) or
-// `make webui-e2e`; consumes `AGEZT_WEBUI_URL` from the harness like the
-// other specs.
+// Runs with `scripts/webui-e2e.sh` (or `make webui-e2e`), which starts a keyless demo daemon
+// and sets `AGEZT_WEBUI_URL`.
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
@@ -42,25 +24,20 @@ async function openConsole(page: Page, hash = "#/runs") {
 test.describe("Agezt Web UI — the V2 Runs row and a run's address", () => {
   test.setTimeout(5 * 60_000);
 
-  test("shows the Runs row as a real table", async ({ page }) => {
+  test("lists the runs by what they were for", async ({ page }) => {
     expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
     await openConsole(page);
 
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "runs");
-    const table = page.getByRole("table");
-    await expect(table).toBeVisible();
-
-    // A table with no caption is a grid of numbers with no name.
-    await expect(table.locator("caption")).toHaveCount(1);
-    await expect(table.getByRole("columnheader", { name: /Status/ })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: /Intent/ })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: /Phase/ })).toBeVisible();
+    const list = page.getByRole("list", { name: "Runs", exact: true });
+    await expect(list).toBeVisible();
+    await expect(list.getByRole("listitem").filter({ hasText: "hello e2e" }).first()).toBeVisible();
   });
 
   test("gives every run a link to its own address", async ({ page }) => {
     await openConsole(page);
 
-    const link = page.getByRole("table").getByRole("link").first();
+    const link = page.getByRole("list", { name: "Runs", exact: true }).getByRole("link").first();
     await expect(link).toBeVisible();
     const href = await link.getAttribute("href");
     expect(href, "a run's row must link to its own address").toMatch(/^#runs\/.+/);
@@ -69,7 +46,7 @@ test.describe("Agezt Web UI — the V2 Runs row and a run's address", () => {
   test("opens the run's own page at that address", async ({ page }) => {
     await openConsole(page);
 
-    const link = page.getByRole("table").getByRole("link").first();
+    const link = page.getByRole("list", { name: "Runs", exact: true }).getByRole("link").first();
     const href = (await link.getAttribute("href"))!;
     await link.click();
 
@@ -77,8 +54,8 @@ test.describe("Agezt Web UI — the V2 Runs row and a run's address", () => {
     await expect(page).toHaveURL(new RegExp(`${href.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "run");
 
-    // The run's own page: the phases, and a way back to the list.
-    await expect(page.getByRole("heading", { name: "Phases" })).toBeVisible();
+    // The run's own page: its steps, and a way back to the list.
+    await expect(page.getByRole("heading", { name: "How it went" })).toBeVisible();
     const back = page.getByRole("link", { name: /All runs/ });
     await expect(back).toHaveAttribute("href", "#runs");
   });
@@ -93,7 +70,7 @@ test.describe("Agezt Web UI — the V2 Runs row and a run's address", () => {
     await expect(nav.getByRole("button", { name: "Runs", exact: true })).toHaveCount(1);
 
     // And the address is in the URL, so the browser's back button works.
-    const link = page.getByRole("table").getByRole("link").first();
+    const link = page.getByRole("list", { name: "Runs", exact: true }).getByRole("link").first();
     await link.click();
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "run");
     await page.goBack();

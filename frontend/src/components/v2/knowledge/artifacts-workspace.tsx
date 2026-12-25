@@ -1,491 +1,133 @@
-// The artifacts workspace — the 3-pane file manager, ONE implementation, both
-// shells (V2-3f-4).
-//
-// WHY THIS EXISTS
-//
-// The Artifacts row has two ways to look at the same store: the gallery (by
-// kind) and the file manager (by path). The file manager — folder tree on the
-// left, file list in the middle, file detail/preview on the right — lived in
-// the feature (`features/artifacts/components/FileManagerWorkspace.tsx`) on the
-// legacy `Workspace` primitive, legacy `Badge` / `EmptyState` / `ErrorText` and
-// flat colours the V2 layer may not borrow.
-//
-// So it moves here ONCE as a V2 surface: the feature file becomes a thin
-// re-export barrel, the legacy page and the V2 gallery render this same
-// component, and the preview cap / sentinel come from `lib/artifacts.ts`.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import {
-  ChevronDown,
-  ChevronRight,
-  Download,
-  File as FileIcon,
-  FileText,
-  Folder,
-  FolderOpen,
-  Home,
-  Loader2,
-  RefreshCw,
-  Search,
-} from "lucide-react";
-import { cn, fmtTime } from "@/app/utils";
+// The agents' workspace: the open folder on the left, the chosen file on the right. On a
+// narrow screen the file takes the place of the folder.
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, Download, File as FileIcon, Folder, Loader2, RefreshCw } from "lucide-react";
+import { authHeaders } from "@/app/api";
+import { cn, fmtWhen } from "@/app/utils";
 import { MonacoView } from "@/components/MonacoView";
-import { Badge, Button } from "@/components/ui/v2/button";
-import { EmptyState } from "@/components/ui/v2/page";
-import {
-  basename,
-  fetchFileBlob,
-  isPathSafe,
-  parentPath,
-  rawFileURL,
-  useFileTree,
-  type FileNode,
-} from "@/lib/files";
+import { Button } from "@/components/ui/v2/button";
+import { ErrorState } from "@/components/ui/v2/page";
+import { SearchInput } from "@/components/ui/v2/search";
+import { basename, fetchFileBlob, isPathSafe, parentPath, rawFileURL, useFileTree, type FileNode } from "@/lib/files";
 import { humanSize, previewMaxBytes, textKind, tooLargeReason } from "@/lib/artifacts";
 
-// TEXT_LANGS is the set of textKind values the detail pane previews inline.
+// The kinds of file that can be shown as text.
 const TEXT_LANGS = new Set(["markdown", "json", "code", "text"]);
 
-// `initialPath` opens the workspace directly on a file instead of at the root.
-// The Artifacts viewer offers "file manager" for any artifact whose ref is
-// path-shaped; before the 2026-09 merge that button navigated to
-// `#files?path=…` and the workspace ignored the query entirely, so it always
-// landed on the root — the affordance looked like it worked and didn't.
+/** `initialPath` opens the workspace on that file, in its folder. */
 export function ArtifactsWorkspace({ initialPath = "" }: { initialPath?: string } = {}) {
-  const [cwd, setCwd] = useState(() => initialPath.includes("/") ? initialPath.slice(0, initialPath.lastIndexOf("/")) : "");
+  const [cwd, setCwd] = useState(() => parentPath(initialPath));
   const [selected, setSelected] = useState<string | null>(initialPath || null);
   const [query, setQuery] = useState("");
   const tree = useFileTree(cwd);
-
-  // Breadcrumb segments — root + each folder component.
   const crumbs = useMemo(() => cwd.split("/").filter(Boolean), [cwd]);
 
-  // Filtered list of the current directory (folders + immediate files only;
-  // the user navigates with the tree for deep dives).
-  const listed = useMemo(() => {
-    const all = tree.data?.nodes ?? [];
-    if (!query) return all;
-    const q = query.toLowerCase();
-    return all.filter((n) => n.name.toLowerCase().includes(q));
-  }, [tree.data, query]);
+  const nodes = useMemo(
+    () =>
+      [...(tree.data?.nodes ?? [])].sort(
+        (a, b) => Number(b.type === "dir") - Number(a.type === "dir") || a.name.localeCompare(b.name),
+      ),
+    [tree.data],
+  );
+  const listed = nodes.filter((n) => n.name.toLowerCase().includes(query.trim().toLowerCase()));
 
-  // Whenever cwd changes (and the data has loaded), drop a selection that no
-  // longer exists. The detail panel stays in "select a file" state.
-  useEffect(() => {
-    if (selected && !listed.some((n) => n.path === selected && n.type === "file")) {
-      setSelected(null);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cwd, listed]);
+  function go(path: string) {
+    setCwd(path);
+    setSelected(null);
+    setQuery("");
+  }
 
   return (
-    <div className="flex h-full min-h-0 flex-1 gap-3">
-      <aside className="flex w-60 min-h-0 shrink-0 flex-col gap-2">
-        <PaneColumn
-          title="Folders"
-          actions={
-            <Button
-              variant="ghost"
-              size="sm"
-              className="px-1"
-              onClick={tree.reload}
-              title="Reload"
-              aria-label="Reload tree"
-            >
-              <RefreshCw className={cn("size-3.5", tree.loading && "animate-spin")} />
-            </Button>
-          }
-        >
-          <div className="p-1">
-            {tree.error && (
-              <p role="alert" className="px-2 py-1 text-xs text-status-bad">
-                {tree.error}
-              </p>
-            )}
-            {/* Workspace folders tree. role="tree" + the inner treeitems use
-                roving tabindex (ArrowDown/Up cycle items, Tab moves between
-                regions). Only directory nodes appear here — files are in the
-                middle pane where you click to open them. */}
-            <div role="tree" aria-label="Workspace folders">
-              {/* The workspace root is a synthetic level-1 item so screen-reader
-                  users land inside the tree on the same first row a sighted
-                  user sees. Disclosure control is implicit: the root is always
-                  "expanded" (showing its children directly in this view), so
-                  aria-expanded isn't meaningful here. */}
-              <div
-                role="treeitem"
-                aria-level={1}
-                aria-selected={cwd === ""}
-                tabIndex={cwd === "" ? 0 : -1}
-                onClick={() => {
-                  setCwd("");
-                  setSelected(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    setCwd("");
-                    setSelected(null);
-                  }
-                }}
-                className={cn(
-                  "flex w-full cursor-pointer items-center gap-1.5 rounded-control px-2 py-1 text-left text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
-                  cwd === "" ? "bg-accent/10 text-accent" : "text-ink-muted hover:bg-surface-sunken hover:text-ink-primary",
+    <div className="grid gap-section lg:grid-cols-[20rem_minmax(0,1fr)]">
+      <section aria-label="Folder" className={cn("min-w-0 flex-col gap-inline", selected ? "hidden lg:flex" : "flex")}>
+        <div className="flex items-center gap-field-gap">
+          <nav aria-label="Where you are" className="flex min-w-0 flex-1 flex-wrap items-center text-sm">
+            {["Workspace", ...crumbs].map((c, i) => (
+              <span key={i} className="flex min-w-0 items-center">
+                {i > 0 && (
+                  <span aria-hidden className="text-ink-muted">
+                    /
+                  </span>
                 )}
-              >
-                <Home className="size-3.5 shrink-0" aria-hidden="true" /> workspace root
-              </div>
-              {tree.data?.nodes
-                .filter((n) => n.type === "dir")
-                .map((n) => (
-                  <TreeRow key={n.path} node={n} current={cwd} onPick={(p) => setCwd(p)} level={1} />
+                <button
+                  type="button"
+                  onClick={() => go(crumbs.slice(0, i).join("/"))}
+                  aria-current={i === crumbs.length ? "location" : undefined}
+                  className={cn(
+                    "truncate rounded-control px-1.5 py-0.5 outline-none hover:bg-surface-sunken focus-visible:ring-2 focus-visible:ring-focus-ring",
+                    i === crumbs.length ? "font-medium text-ink-primary" : "text-ink-secondary",
+                  )}
+                >
+                  {c}
+                </button>
+              </span>
+            ))}
+          </nav>
+          <Button variant="ghost" size="icon" onClick={tree.reload} title="Refresh" aria-label="Reload folder">
+            <RefreshCw className={cn(tree.loading && "animate-spin")} />
+          </Button>
+        </div>
+
+        {tree.error ? (
+          <ErrorState title="The folder could not be read" message={tree.error} onRetry={tree.reload} />
+        ) : tree.loading ? (
+          <p className="text-sm text-ink-muted">Loading…</p>
+        ) : nodes.length === 0 ? (
+          <p className="text-sm text-ink-muted">This folder is empty.</p>
+        ) : (
+          <>
+            <SearchInput label="Search this folder" value={query} onChange={(e) => setQuery(e.target.value)} className="sm:w-full" />
+            {listed.length === 0 ? (
+              <p role="status" className="text-sm text-ink-muted">
+                Nothing in this folder matches “{query.trim()}”. Folders inside it are not searched.
+              </p>
+            ) : (
+              <ul className="lg:max-h-[65vh] lg:overflow-y-auto">
+                {listed.map((n) => (
+                  <li key={n.path}>
+                    <Row node={n} on={selected === n.path} onOpen={() => (n.type === "dir" ? go(n.path) : setSelected(n.path))} />
+                  </li>
                 ))}
-            </div>
-          </div>
-        </PaneColumn>
-      </aside>
-      <section className="flex w-[28rem] min-h-0 shrink-0 flex-col gap-2">
-        <PaneColumn
-          title={
-            <Breadcrumb crumbs={crumbs} onJump={(i) => setCwd(crumbs.slice(0, i).join("/"))} />
-          }
-          actions={
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-1.5 top-1/2 size-3 -translate-y-1/2 text-ink-muted" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="filter"
-                aria-label="Filter files"
-                className="w-28 rounded-full border border-line-control bg-surface-inset py-0.5 pl-6 pr-2 text-xs text-ink-primary outline-none placeholder:text-ink-muted"
-              />
-            </div>
-          }
-        >
-          {!tree.data?.nodes.length ? (
-            <p className="px-3 py-6 text-center text-xs text-ink-muted">
-              {tree.loading ? "loading…" : "Empty folder"}
-            </p>
-          ) : listed.length === 0 ? (
-            // The user typed a filter but it matched nothing in the current
-            // directory. Don't render an empty <ul> — explain why and steer
-            // them toward the tree (search is scoped to cwd, not recursive).
-            <p
-              className="px-3 py-6 text-center text-xs text-ink-muted"
-              role="status"
-              aria-live="polite"
-            >
-              No matches for{" "}
-              <span className="font-mono text-ink-primary/80">“{query}”</span>
-              {cwd ? (
-                <>
-                  {" "}in <span className="font-mono">{cwd || "~"}</span>
-                </>
-              ) : (
-                " in the workspace root"
-              )}
-              . The filter only scans the current folder — expand a directory
-              in the tree on the left to look inside it.
-            </p>
-          ) : (
-            <ul className="divide-y divide-line-subtle">
-              {listed.map((n) =>
-                n.type === "file" ? (
-                  <li key={n.path} className={cn("transition-colors", selected === n.path && "bg-accent/10")}>
-                    <button
-                      type="button"
-                      onClick={() => setSelected(n.path)}
-                      className={cn(
-                        "flex w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors",
-                        "hover:bg-surface-sunken outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
-                        selected === n.path ? "text-accent" : "text-ink-primary",
-                      )}
-                    >
-                      <FileIcon className="size-3.5 shrink-0" />
-                      <span className="min-w-0 flex-1 truncate font-mono">{n.name}</span>
-                      <span className="text-xs text-ink-muted">{humanSize(n.size)}</span>
-                      <span className="text-xs text-ink-muted">{fmtTime(n.modified_ms)}</span>
-                    </button>
-                  </li>
-                ) : (
-                  <li key={n.path} className="flex items-center gap-2 px-3 py-1.5 text-xs text-ink-muted">
-                    <Folder className="size-3.5 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate font-mono">{n.name}</span>
-                  </li>
-                ),
-              )}
-            </ul>
-          )}
-        </PaneColumn>
+              </ul>
+            )}
+          </>
+        )}
       </section>
-      <section className="flex min-w-0 flex-1 flex-col gap-2">
-        <PaneColumn title="Preview">
-          {selected ? (
-            <FileDetail path={selected} />
-          ) : (
-            <div className="flex h-full min-h-[200px] items-center justify-center p-6">
-              <EmptyState
-                icon={FileText}
-                title="Select a file"
-                description="Pick a file from the list to preview it. Code, JSON, and Markdown open in the editor; binaries offer Download."
-              />
-            </div>
-          )}
-        </PaneColumn>
+
+      <section aria-label="File" className={cn("min-w-0", !selected && "hidden lg:block")}>
+        {selected ? (
+          <FileDetail path={selected} modified={nodes.find((n) => n.path === selected)?.modified_ms} onBack={() => setSelected(null)} />
+        ) : (
+          <p className="rounded-xl bg-surface-sunken p-gutter text-sm text-ink-muted">Choose a file to see what is in it.</p>
+        )}
       </section>
     </div>
   );
 }
 
-// PaneColumn is the standard "title row + scrollable body" of one workspace
-// column: the card is the pane, the header is fixed and the body owns the
-// remaining height so only this region scrolls.
-function PaneColumn({
-  title,
-  actions,
-  children,
-}: {
-  title?: ReactNode;
-  actions?: ReactNode;
-  children: ReactNode;
-}) {
+function Row({ node, on, onOpen }: { node: FileNode; on: boolean; onOpen: () => void }) {
+  const Icon = node.type === "dir" ? Folder : FileIcon;
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-control border border-line-default bg-surface-raised/40">
-      {(title !== undefined || actions !== undefined) && (
-        <div className="flex items-center gap-2 border-b border-line-default px-inline py-block text-xs font-semibold text-ink-secondary">
-          <span className="min-w-0 flex-1 truncate">{title}</span>
-          {actions}
-        </div>
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-current={on ? "true" : undefined}
+      title={node.path}
+      className={cn(
+        "flex w-full items-center gap-field-gap rounded-control px-field-gap py-1.5 text-left text-sm text-ink-primary outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring",
+        on ? "bg-surface-inset font-medium" : "hover:bg-surface-sunken",
       )}
-      <div className="min-h-0 flex-1 overflow-auto">{children}</div>
-    </div>
-  );
-}
-
-// TreeRow is a single collapsible folder row in the left pane. Single level of
-// disclosure; the user expands into the list view if they want to go deeper.
-// Cheaper than a full tree walker when most folders stay unexpanded.
-//
-// A11y: implements the WAI-ARIA tree pattern
-// (https://www.w3.org/ARIA/apg/patterns/treeview/). Roaming tabindex — only
-// the focused item is in the tab order; siblings carry tabIndex={-1} so
-// Tab/Shift+Tab move BETWEEN regions (Folders → file list → preview pane), not
-// within a region.
-function TreeRow({
-  node,
-  current,
-  onPick,
-  level,
-}: {
-  node: FileNode;
-  current: string;
-  onPick: (p: string) => void;
-  level: number;
-}) {
-  const [open, setOpen] = useState(false);
-  const subtree = useFileTree(open ? node.path : "");
-  const on = current === node.path || current.startsWith(node.path + "/");
-  // The expanded-children group lives at level + 1. Only render once the
-  // subtree has resolved (or returned an error) — rendering an empty group
-  // would expose a confusing "no children" disclosure to screen readers.
-  const childDirs = open && subtree.data?.nodes ? subtree.data.nodes.filter((n) => n.type === "dir") : [];
-  const rowRef = useRef<HTMLDivElement | null>(null);
-
-  // Find all visible treeitems in DOM order, starting from this row's ancestor
-  // tree. Each row is its own component instance, so we reach up to the
-  // role="tree" root, then walk its treeitems in document order.
-  const collectVisibleRows = (): HTMLElement[] => {
-    const start = rowRef.current;
-    if (!start) return [];
-    const treeRoot = start.closest('[role="tree"]') as HTMLElement | null;
-    if (!treeRoot) return [start];
-    const out: HTMLElement[] = [];
-    // jsdom-friendly walk: `querySelectorAll` returns nodes in document order,
-    // and `:scope >` is avoided because jsdom's CSS engine doesn't honour it
-    // reliably.
-    const allTreeitems = Array.from(treeRoot.querySelectorAll('[role="treeitem"]'));
-    allTreeitems.forEach((el) => out.push(el as HTMLElement));
-    return out;
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const rows = collectVisibleRows();
-    const idx = rows.findIndex((r) => r === rowRef.current);
-    if (idx < 0) return;
-
-    switch (e.key) {
-      case "ArrowDown": {
-        e.preventDefault();
-        const next = rows[idx + 1];
-        if (next) next.focus();
-        break;
-      }
-      case "ArrowUp": {
-        e.preventDefault();
-        const prev = rows[idx - 1];
-        if (prev) prev.focus();
-        break;
-      }
-      case "Home": {
-        e.preventDefault();
-        rows[0]?.focus();
-        break;
-      }
-      case "End": {
-        e.preventDefault();
-        rows[rows.length - 1]?.focus();
-        break;
-      }
-      case "ArrowRight": {
-        e.preventDefault();
-        if (!open) {
-          setOpen(true);
-          onPick(node.path);
-        }
-        // If we already had children, focus the first one.
-        else if (rows[idx + 1]) {
-          rows[idx + 1].focus();
-        }
-        break;
-      }
-      case "ArrowLeft": {
-        e.preventDefault();
-        if (open) {
-          setOpen(false);
-        } else {
-          // Collapsed + ArrowLeft: focus the parent. Walk up to the enclosing
-          // treeitem (skipping the row container so the parent's rowRef matches
-          // a treeitem).
-          const parent = rowRef.current?.parentElement?.closest('[role="treeitem"]') as HTMLElement | null;
-          parent?.focus();
-        }
-        break;
-      }
-      case "Enter":
-      case " ": {
-        e.preventDefault();
-        // Enter/Space toggle disclosure, matching the click affordance.
-        setOpen((v) => !v);
-        onPick(node.path);
-        break;
-      }
-    }
-  };
-
-  return (
-    <>
-      <div
-        ref={rowRef}
-        role="treeitem"
-        aria-level={level + 1}
-        // aria-expanded applies only when the disclosure has effect. A folder
-        // that hasn't been opened yet still has potential children — until we
-        // know it doesn't, we declare it expandable.
-        aria-expanded={open || subtree.data === null ? true : childDirs.length > 0}
-        aria-selected={on}
-        tabIndex={on ? 0 : -1}
-        onClick={() => {
-          setOpen((v) => !v);
-          onPick(node.path);
-        }}
-        onKeyDown={handleKeyDown}
-        className={cn(
-          "flex w-full cursor-pointer items-center gap-1 rounded-control px-2 py-1 text-left text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
-          on ? "bg-accent/10 text-accent" : "text-ink-primary/90 hover:bg-surface-sunken",
-        )}
-        title={node.path}
-      >
-        {open ? (
-          <ChevronDown className="size-3 shrink-0 text-ink-muted" aria-hidden="true" />
-        ) : (
-          <ChevronRight className="size-3 shrink-0 text-ink-muted" aria-hidden="true" />
-        )}
-        {open ? (
-          <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
-        ) : (
-          <Folder className="size-3.5 shrink-0" aria-hidden="true" />
-        )}
-        <span className="min-w-0 flex-1 truncate font-mono">{node.name}</span>
-      </div>
-      {open && (
-        <div role="group" aria-label={`${node.name} contents`} className="ml-4 border-l border-line-subtle pl-2">
-          {/* Subtree-loading state: an open folder whose child fetch hasn't
-              resolved yet. Without it a screen-reader expanding a folder hears
-              silence until the network call lands. */}
-          {subtree.loading && subtree.data === null && (
-            <p className="flex items-center gap-1.5 px-2 py-1 text-xs text-ink-muted" role="status">
-              <Loader2 className="size-3 animate-spin" /> loading…
-            </p>
-          )}
-          {/* Subtree error state (S1.4): previously the only feedback was
-              silent absence of children. Show a one-liner + a Retry so the
-              operator can recover without reloading the whole panel. */}
-          {subtree.error && (
-            <div className="flex items-center justify-between gap-2 px-2 py-1 text-xs text-ink-muted">
-              <span className="truncate">couldn't list: {subtree.error}</span>
-              <Button
-                variant="secondary"
-                size="sm"
-                className="h-5 px-1.5 text-xs"
-                onClick={subtree.reload}
-                title={`Retry listing ${node.path}`}
-              >
-                retry
-              </Button>
-            </div>
-          )}
-          {/* Tree's disclosure state once the fetch resolves. When a folder
-              turns out to be empty, render an explicit "empty" line so the
-              row above stays meaningful as a disclosure anchor. */}
-          {!subtree.loading && !subtree.error && subtree.data !== null && childDirs.length === 0 && (
-            <p className="px-2 py-1 text-xs text-ink-muted" role="note">
-              empty
-            </p>
-          )}
-          {childDirs.map((child) => (
-            // Key on the path so React can keep subtree state stable across
-            // re-renders. The child's level is current + 1.
-            <TreeRow key={child.path} node={child} current={current} onPick={onPick} level={level + 1} />
-          ))}
-        </div>
+    >
+      <Icon className="size-4 shrink-0 text-ink-muted" aria-hidden />
+      <span className="min-w-0 flex-1 truncate">{node.name}</span>
+      {node.type !== "dir" && (
+        <span className="shrink-0 text-xs font-normal tabular-nums text-ink-muted">{humanSize(node.size)}</span>
       )}
-    </>
+    </button>
   );
 }
 
-// Breadcrumb renders the path segments as clickable chips — the standard
-// "you are here" affordance for a tree browser.
-function Breadcrumb({ crumbs, onJump }: { crumbs: string[]; onJump: (i: number) => void }) {
-  return (
-    <div className="flex min-w-0 items-center gap-0.5">
-      <button
-        type="button"
-        onClick={() => onJump(0)}
-        className="rounded-control px-1.5 py-0.5 font-mono text-xs text-ink-muted hover:bg-surface-sunken hover:text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-        title="workspace root"
-      >
-        ~
-      </button>
-      {crumbs.map((c, i) => (
-        <span key={i} className="flex min-w-0 items-center gap-0.5">
-          <ChevronRight className="size-3 shrink-0 text-ink-muted/60" />
-          <button
-            type="button"
-            onClick={() => onJump(i + 1)}
-            className="truncate rounded-control px-1.5 py-0.5 font-mono text-xs text-ink-primary/80 hover:bg-surface-sunken outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-            title={crumbs.slice(0, i + 1).join("/")}
-          >
-            {c}
-          </button>
-        </span>
-      ))}
-    </div>
-  );
-}
-
-// FileDetail renders the right-hand preview. Text-shaped files are read and
-// shown via MonacoView; binary / over-cap files get a Download-only fallback
-// so a giant log doesn't freeze the UI.
-function FileDetail({ path }: { path: string }) {
+function FileDetail({ path, modified, onBack }: { path: string; modified?: number; onBack: () => void }) {
   const [content, setContent] = useState<string | null>(null);
   const [size, setSize] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -499,40 +141,30 @@ function FileDetail({ path }: { path: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    // Reset every piece of detail state when the path switches, so a brief
-    // mismatched render of the old file's content never flashes on screen.
+    // The old file must not show under the new name.
     setErr(null);
     setContent(null);
     setSize(null);
     setLoading(false);
 
     if (!isPathSafe(path)) {
-      // Belt-and-braces: the route also rejects unsafe paths. Surface the
-      // rejection here so the operator sees WHY the preview is empty instead of
-      // a stale one.
-      setErr("Unsafe path");
+      setErr("This path leads out of the workspace, so it is not opened.");
       return () => {
         cancelled = true;
       };
     }
     if (!TEXT_LANGS.has(kind)) {
-      // Binary/over-cap kinds already render an explicit "use Download" CTA via
-      // the JSX below; there's nothing to fetch, so leave every detail state
-      // cleared and return.
       return () => {
         cancelled = true;
       };
     }
 
     setLoading(true);
-    fetch(rawFileURL(path), { headers: {} })
+    fetch(rawFileURL(path), { headers: authHeaders() })
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const lenHeader = parseInt(r.headers.get("content-length") || "0", 10) || null;
-        // Pre-flight cap check. If we already know the body is too big to
-        // preview, refuse to call r.text() — saving a 50 MB round-trip on
-        // huge log files. The "too_large:<n>" sentinel is how the render block
-        // recognises this and shows the Download CTA.
+        // Known to be too large: do not read the body at all.
         const pre = tooLargeReason(lenHeader);
         if (pre) {
           setSize(lenHeader);
@@ -544,9 +176,7 @@ function FileDetail({ path }: { path: string }) {
       })
       .then((t) => {
         if (cancelled || t === null) return;
-        // Post-body check: Content-Length lied, was missing, or the server
-        // truncated it differently than we expected. Catches streaming
-        // responses that didn't carry a header.
+        // The header can be missing or wrong, so the body is measured too.
         const post = tooLargeReason(null, t.length);
         if (post) {
           setSize(t.length);
@@ -555,7 +185,7 @@ function FileDetail({ path }: { path: string }) {
         }
         setContent(t);
       })
-      .catch((e: Error) => !cancelled && setErr(e.message))
+      .catch((e: Error) => !cancelled && setErr(`The file could not be read: ${e.message}`))
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
@@ -574,64 +204,47 @@ function FileDetail({ path }: { path: string }) {
       a.remove();
       URL.revokeObjectURL(href);
     } catch (e: unknown) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(`The download failed: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
 
-  const parent = parentPath(path);
-
+  const tooLarge = err?.startsWith("too_large:") ?? false;
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2 border-b border-line-default px-3 py-2">
-        <Badge tone="accent">{kind || "file"}</Badge>
-        <span className="min-w-0 flex-1 truncate font-mono text-xs text-ink-primary" title={path}>
-          {path}
-        </span>
-        {parent && <span className="text-xs text-ink-muted">in {parent || "~"}</span>}
-        <Button variant="ghost" size="sm" onClick={download} title="Download">
-          <Download className="size-3" /> download
+    <div className="flex min-w-0 flex-col gap-inline">
+      <div className="flex items-center gap-field-gap">
+        <Button variant="ghost" size="icon" className="lg:hidden" onClick={onBack} title="Back to the folder" aria-label="Back to the folder">
+          <ArrowLeft />
+        </Button>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate font-medium text-ink-primary" title={path}>
+            {basename(path)}
+          </h2>
+          {modified ? <p className="text-xs text-ink-muted">Changed {fmtWhen(modified)}</p> : null}
+        </div>
+        <Button size="sm" onClick={() => void download()}>
+          <Download className="size-3.5" /> Download
         </Button>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto p-3">
-        {/* "too_large:<bytes>" is a sentinel the useEffect sets after either a
-            Content-Length pre-check or a post-body check fires; both indicate
-            the file is past the inline preview cap and we should show the
-            Download-CTA EmptyState instead of a raw error string. */}
-        {err && !err.startsWith("too_large:") && (
-          <p className="py-6 text-center text-xs text-ink-muted">{err}</p>
-        )}
-        {!err && loading && (
-          <p className="flex items-center justify-center gap-2 py-6 text-xs text-ink-muted">
-            <Loader2 className="size-3.5 animate-spin" /> loading…
-          </p>
-        )}
-        {((err && err.startsWith("too_large:")) || (!err && !loading && content === null)) && (
-          <div className="flex h-full items-center justify-center py-10">
-            <EmptyState
-              icon={Download}
-              title="Binary file"
-              description={
-                size !== null && size > previewMaxBytes
-                  ? `File is too large to preview inline (${humanSize(size)}); preview is disabled past ${humanSize(previewMaxBytes)}. Download to inspect.`
-                  : "No inline preview for this file type — use Download."
-              }
-              action={
-                <Button variant="secondary" size="sm" onClick={download}>
-                  <Download className="size-3.5" /> Download
-                </Button>
-              }
-            />
-          </div>
-        )}
-        {!err && !loading && content !== null && (
-          <MonacoView
-            value={content}
-            path={path}
-            readOnly
-            height={Math.min(560, content.split("\n").length * 18 + 60)}
-          />
-        )}
-      </div>
+      {err && !tooLarge && (
+        <p role="alert" className="text-sm text-status-bad">
+          {err}
+        </p>
+      )}
+      {loading && !err && (
+        <p className="flex items-center gap-field-gap text-sm text-ink-muted">
+          <Loader2 className="size-4 animate-spin" /> Loading…
+        </p>
+      )}
+      {(tooLarge || (!err && !loading && content === null)) && (
+        <p className="rounded-xl bg-surface-sunken p-gutter text-sm text-ink-muted">
+          {tooLarge && size !== null
+            ? `This file is too large to show here (${humanSize(size)}; the limit is ${humanSize(previewMaxBytes)}). Download it instead.`
+            : "This kind of file cannot be shown here. Download it instead."}
+        </p>
+      )}
+      {!loading && content !== null && (
+        <MonacoView value={content} path={path} readOnly height={Math.min(560, content.split("\n").length * 18 + 60)} />
+      )}
     </div>
   );
 }

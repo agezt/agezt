@@ -1,23 +1,7 @@
 // @vitest-environment jsdom
 //
-// The V2 Workflows row — the list, as a table you can scan.
-//
-// WHAT THIS FILE IS
-//
-// The legacy Workflows view was one 1,537-line page: a stack of glass cards
-// (one per workflow, each carrying six badges) and a React Flow canvas.
-//
-// In V2-3c-5 the LIST became a TABLE (`components/v2/automate/workflows.tsx`)
-// and the shared derivations moved UP to `lib/workflows.ts`, so the V2 layer
-// and the legacy view read the SAME rules instead of two copies of them.
-//
-// THE HAND-OFF IS AN ADDRESS
-//
-// The V2 layer may not import a feature (src/boundaries.test.ts, R2), so the
-// table cannot call the legacy canvas. It addresses it instead:
-// `#workflows/<name>` opens a graph, `#workflows/_new` asks for the create
-// flow. The legacy canvas reads that same address, so both consoles open the
-// same graph — the last test in this file is the one that matters most.
+// The Workflows page: what each row says, the counts on the chips, what the menu does, and
+// that a workflow is opened by its address.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -97,25 +81,28 @@ function list() {
   };
 }
 
-describe("the V2 workflows table", () => {
-  it("renders the list as a real table with its columns", async () => {
+/** Opens the menu of a workflow and picks from it. */
+async function pick(name: string, item: string) {
+  fireEvent.keyDown(screen.getByRole("button", { name: `More for ${name}` }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+}
+
+describe("the list of workflows", () => {
+  it("says what each one does, what starts it, how big it is and how it last went", async () => {
     getJSON.mockResolvedValue(list());
     render(withUI(<WorkflowsV2 />));
-    const table = await screen.findByRole("table", { name: "The workflows the daemon holds" });
-    expect(within(table).getByRole("columnheader", { name: /Status/ })).toBeTruthy();
-    expect(within(table).getByRole("columnheader", { name: /Workflow/ })).toBeTruthy();
-    expect(within(table).getByRole("columnheader", { name: /Trigger/ })).toBeTruthy();
-    expect(within(table).getByRole("columnheader", { name: /Size/ })).toBeTruthy();
-    expect(within(table).getByRole("columnheader", { name: /Last run/ })).toBeTruthy();
-    // The row says what it is, what starts it, how big it is and whether it
-    // worked last — the six questions a badge-stacked card could not answer.
-    expect(within(table).getByText("triage")).toBeTruthy();
-    expect(within(table).getByText("smoke pipeline")).toBeTruthy();
-    expect(within(table).getByText("event (on memory.>)")).toBeTruthy();
-    expect(within(table).getByText("10 node(s)")).toBeTruthy();
-    expect(within(table).getByText(/completed/)).toBeTruthy();
-    expect(within(table).getByText("never run")).toBeTruthy();
-    // with_runs folds the journal once, so the list can say whether it worked.
+    const rows = within(await screen.findByRole("list", { name: "Workflows" })).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    const [triage, heartbeat] = rows;
+    expect(within(triage).getByText("triage")).toBeTruthy();
+    expect(within(triage).getByText("smoke pipeline")).toBeTruthy();
+    expect(within(triage).getByText("memory.>")).toBeTruthy();
+    expect(triage.textContent).toContain("10 steps");
+    expect(triage.textContent).toMatch(/Last run .*, took 2.5 s/);
+    expect(heartbeat.textContent).toContain("every 30 seconds");
+    expect(heartbeat.textContent).toContain("Never run.");
+    expect(within(heartbeat).getByText("Off")).toBeTruthy();
+    // with_runs folds the journal once, so the list can say how it last went.
     expect(getJSON).toHaveBeenCalledWith("/api/workflows", { with_runs: "true" });
   });
 
@@ -126,13 +113,13 @@ describe("the V2 workflows table", () => {
       name: "Filter the workflows by how they start",
     });
     expect(within(chips).getByRole("button", { name: /^All/ }).textContent).toMatch(/All\s*2/);
-    expect(within(chips).getByRole("button", { name: /^reactive/ }).textContent).toMatch(
-      /reactive\s*1/,
+    expect(within(chips).getByRole("button", { name: /^When something happens/ }).textContent).toMatch(
+      /When something happens\s*1/,
     );
-    expect(within(chips).getByRole("button", { name: /^draft/ }).textContent).toMatch(/draft\s*1/);
+    expect(within(chips).getByRole("button", { name: /^Off/ }).textContent).toMatch(/Off\s*1/);
     // A bucket with no workflows says "0" rather than disappearing.
-    expect(within(chips).getByRole("button", { name: /^on demand/ }).textContent).toMatch(
-      /on demand\s*0/,
+    expect(within(chips).getByRole("button", { name: /^On request/ }).textContent).toMatch(
+      /On request\s*0/,
     );
   });
 
@@ -142,7 +129,7 @@ describe("the V2 workflows table", () => {
     const chips = await screen.findByRole("group", {
       name: "Filter the workflows by how they start",
     });
-    fireEvent.click(within(chips).getByRole("button", { name: /^reactive/ }));
+    fireEvent.click(within(chips).getByRole("button", { name: /^When something happens/ }));
     await waitFor(() => expect(screen.queryByText("heartbeat")).toBeNull());
     expect(screen.getByText("triage")).toBeTruthy();
   });
@@ -159,18 +146,18 @@ describe("the V2 workflows table", () => {
     const chips = await screen.findByRole("group", {
       name: "Filter the workflows by how they start",
     });
-    fireEvent.click(within(chips).getByRole("button", { name: /^on demand/ }));
-    await waitFor(() => expect(screen.getByText("Nothing in this bucket")).toBeTruthy());
+    fireEvent.click(within(chips).getByRole("button", { name: /^On request/ }));
+    await waitFor(() => expect(screen.getByText("No workflow of this kind")).toBeTruthy());
   });
 });
 
-describe("the V2 workflows table — the actions", () => {
+describe("the list of workflows — the actions", () => {
   it("opens the canvas by ADDRESS, not by a call it may not make", async () => {
     getJSON.mockResolvedValue(list());
     render(withUI(<WorkflowsV2 />));
-    const table = await screen.findByRole("table", { name: "The workflows the daemon holds" });
-    fireEvent.click(within(table).getByTitle("Open triage on the canvas"));
-    // The address is the hand-off: the V2 layer may not import the feature.
+    const l = await screen.findByRole("list", { name: "Workflows" });
+    expect(within(l).getByRole("link", { name: "triage" }).getAttribute("href")).toBe("#workflows/triage");
+    await pick("triage", "Open on the canvas");
     expect(location.hash).toBe("#workflows/triage");
   });
 
@@ -184,15 +171,17 @@ describe("the V2 workflows table — the actions", () => {
   it("disables an armed workflow and enables a disarmed one", async () => {
     getJSON.mockResolvedValue(list());
     render(withUI(<WorkflowsV2 />));
-    const table = await screen.findByRole("table", { name: "The workflows the daemon holds" });
-    fireEvent.click(within(table).getByRole("button", { name: "Disable triage" }));
+    const l = await screen.findByRole("list", { name: "Workflows" });
+    expect(l).toBeTruthy();
+    await pick("triage", "Turn off");
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/workflows/enable", {
         ref: "triage",
         enabled: "false",
       }),
     );
-    fireEvent.click(within(table).getByRole("button", { name: "Enable heartbeat" }));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await pick("heartbeat", "Turn on");
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/workflows/enable", {
         ref: "heartbeat",
@@ -204,8 +193,9 @@ describe("the V2 workflows table — the actions", () => {
   it("confirms before it removes a workflow", async () => {
     getJSON.mockResolvedValue(list());
     render(withUI(<WorkflowsV2 />));
-    const table = await screen.findByRole("table", { name: "The workflows the daemon holds" });
-    fireEvent.click(within(table).getByRole("button", { name: "Remove triage" }));
+    const l = await screen.findByRole("list", { name: "Workflows" });
+    expect(l).toBeTruthy();
+    await pick("triage", "Remove");
     // The confirmation stands between the click and the daemon.
     expect(postAction).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));

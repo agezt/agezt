@@ -1,10 +1,4 @@
-// The World model's rules and wire views — the pure layer both shells read.
-//
-// V2-3f-2 moved the counting, filtering, parsing, clamping and confirmation
-// rules UP out of the legacy page so the V2 layer can use them without
-// importing a feature (R2: `src/boundaries.test.ts`). This file pins every
-// rule, the wire shapes `parseWorldJSON` normalises, and the one-line views
-// (`worldLogOp`, `worldImportSummary`) the two surfaces print.
+// The world's rules: counting, finding, reading a file, the questions and the picture.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { postJSON, postAction } = vi.hoisted(() => ({
@@ -31,12 +25,14 @@ import {
   worldEmptyMatch,
   worldEntityNames,
   worldExportJSON,
-  worldFactCount,
   worldForgetEntityConfirm,
   worldForgetRelationConfirm,
   worldImportSummary,
   worldImportTone,
+  worldGraphEntities,
+  worldLayout,
   worldLogOp,
+  worldLogWords,
   worldRelateLabel,
   worldRelateValid,
   worldRelationCount,
@@ -282,10 +278,10 @@ describe("worldEntityNames and worldRelationCount", () => {
 
 describe("the sentence and form rules", () => {
   it("spells the empty-match sentence with the trimmed query and the kind", () => {
-    expect(worldEmptyMatch("", "")).toBe("no entities match");
-    expect(worldEmptyMatch("  ada ", "")).toBe("no entities match “ada”");
-    expect(worldEmptyMatch("", "person")).toBe("no entities match in person");
-    expect(worldEmptyMatch("zzz", "repo")).toBe("no entities match “zzz” in repo");
+    expect(worldEmptyMatch("", "")).toBe("Nothing matches.");
+    expect(worldEmptyMatch("  ada ", "")).toBe("Nothing matches “ada”.");
+    expect(worldEmptyMatch("", "person")).toBe("Nothing matches among “person”.");
+    expect(worldEmptyMatch("zzz", "repo")).toBe("Nothing matches “zzz” among “repo”.");
   });
 
   it("splits aliases on commas, trims them and drops blanks", () => {
@@ -306,12 +302,6 @@ describe("the sentence and form rules", () => {
     expect(worldAttrs([])).toEqual({});
   });
 
-  it("counts facts as every attribute row plus every non-blank alias", () => {
-    expect(worldFactCount([], "")).toBe(0);
-    expect(worldFactCount([{ k: "a", v: "1" }, { k: "b", v: "2" }], "x, y")).toBe(4);
-    expect(worldFactCount([], "one, , two ,")).toBe(2);
-  });
-
   it("validates a relation only when both endpoints are set and differ", () => {
     expect(worldRelateValid("Ada", "AGEZT")).toBe(true);
     expect(worldRelateValid("Ada", "Ada")).toBe(false);
@@ -328,14 +318,14 @@ describe("the sentence and form rules", () => {
 
   it("builds the entity forget confirmation with the entity's name when known", () => {
     expect(worldForgetEntityConfirm("Ada")).toEqual({
-      title: "Forget this entity?",
-      message: "“Ada” and its relations will be permanently removed from the world model.",
+      title: "Forget “Ada”?",
+      message: "Your agents stop knowing about it, and its connections go with it. You cannot take this back here.",
       confirmLabel: "Forget",
       danger: true,
     });
     expect(worldForgetEntityConfirm()).toEqual({
-      title: "Forget this entity?",
-      message: "This entity and its relations will be permanently removed from the world model.",
+      title: "Forget this?",
+      message: "Your agents stop knowing about it, and its connections go with it. You cannot take this back here.",
       confirmLabel: "Forget",
       danger: true,
     });
@@ -343,9 +333,9 @@ describe("the sentence and form rules", () => {
   });
 
   it("builds the relation forget confirmation naming the edge", () => {
-    expect(worldForgetRelationConfirm("Ada", "owns", "AGEZT")).toEqual({
-      title: "Forget this relation?",
-      message: "“Ada owns AGEZT” will be removed from the world model.",
+    expect(worldForgetRelationConfirm("Ada", "depends_on", "AGEZT")).toEqual({
+      title: "Forget this connection?",
+      message: "“Ada depends on AGEZT” goes away. Both sides stay.",
       confirmLabel: "Forget",
       danger: true,
     });
@@ -414,13 +404,13 @@ describe("worldImportSummary and worldImportTone", () => {
   it("pluralises entities and prints the relation part only when the file had relations", () => {
     expect(
       worldImportSummary({ entities: 2, importedEntities: 2, relations: 1, importedRelations: 1 }),
-    ).toBe("Imported 2/2 entities + 1/1 relation");
+    ).toBe("Imported 2 entries and 1 connection");
     expect(
       worldImportSummary({ entities: 1, importedEntities: 1, relations: 2, importedRelations: 1 }),
-    ).toBe("Imported 1/1 entity + 1/2 relations");
+    ).toBe("Imported 1 entry and 1 of 2 connections");
     expect(
       worldImportSummary({ entities: 3, importedEntities: 1, relations: 0, importedRelations: 0 }),
-    ).toBe("Imported 1/3 entities");
+    ).toBe("Imported 1 of 3 entries");
   });
 
   it("is success when anything was taken and error when nothing was", () => {
@@ -469,5 +459,67 @@ describe("worldLogOp — the real /api/world_log fields", () => {
       label: undefined,
       ts_unix_ms: undefined,
     });
+  });
+});
+
+describe("worldLogWords", () => {
+  const names = { "ent-1": "Ada", "ent-2": "AGEZT" };
+
+  it("tells an operation as a sentence and names both ends of a connection", () => {
+    expect(worldLogWords({ op: "create", what: "entity", label: "Ada [person]" }, names)).toBe("Learned: Ada (person)");
+    expect(worldLogWords({ op: "create", what: "relation", label: "ent-1 depends_on ent-2" }, names)).toBe(
+      "Learned: Ada depends on AGEZT",
+    );
+    expect(worldLogWords({ op: "forget", what: "entity", label: "The old_laptop" }, names)).toBe("Forgot: The old_laptop");
+  });
+
+  it("does not print the hash of one that was forgotten", () => {
+    const gone = "0a".repeat(32);
+    expect(worldLogWords({ op: "create", what: "relation", label: `ent-1 owns ${gone}` }, names)).toBe(
+      "Learned: Ada owns something forgotten",
+    );
+  });
+
+  it("says so when the row carries no name, and reads an unknown operation off its own word", () => {
+    expect(worldLogWords({ op: "forget", what: "relation", label: "" }, names)).toBe("Forgot: a connection");
+    expect(worldLogWords({}, names)).toBe("Changed: something without a name");
+    expect(worldLogWords({ op: "rewound", label: "Ada" }, names)).toBe("Rewound: Ada");
+  });
+});
+
+describe("the picture of the world", () => {
+  it("draws the best connected first, then the weightiest, and never one without an id", () => {
+    const ents = [
+      { id: "a", weight: 1 },
+      { id: "b", weight: 9 },
+      { id: "c", weight: 2 },
+      { weight: 99 },
+    ];
+    expect(worldGraphEntities(ents, [{ from: "a", to: "c" }], 3).map((e) => e.id)).toEqual(["c", "a", "b"]);
+    expect(worldGraphEntities(ents, [], 1).map((e) => e.id)).toEqual(["b"]);
+  });
+
+  it("puts no name on top of another, and draws the same picture every time", () => {
+    const ids = Array.from({ length: 40 }, (_, i) => `e${i}`);
+    const edges = ids.map((id, i) => ({ from: id, to: `e${(i * 7) % 5}` }));
+    const box = { w: 100, h: 50 };
+    const at = worldLayout(ids, edges, box);
+    expect(worldLayout(ids, edges, box)).toEqual(at);
+    for (const a of ids) {
+      for (const b of ids) {
+        if (a >= b) continue;
+        const apart = Math.abs(at[a].x - at[b].x) >= box.w * 0.95 || Math.abs(at[a].y - at[b].y) >= box.h * 0.95;
+        expect(apart, `${a} and ${b}`).toBe(true);
+      }
+    }
+  });
+
+  it("places one, two and unconnected names at real positions", () => {
+    for (const ids of [["a"], ["a", "b"], ["a", "b", "c"]]) {
+      const at = Object.values(worldLayout(ids, []));
+      expect(at).toHaveLength(ids.length);
+      for (const p of at) expect(Number.isFinite(p.x) && Number.isFinite(p.y)).toBe(true);
+    }
+    expect(worldLayout([], [])).toEqual({});
   });
 });

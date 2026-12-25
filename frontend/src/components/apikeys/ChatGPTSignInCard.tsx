@@ -1,17 +1,10 @@
-// ChatGPTSignInCard.tsx — the OAuth-backed ChatGPT subscription login card.
-// Re-used by Models & Keys and the Setup wizard. Handles the full flow: status
-// poll on mount, "sign in" button (gated behind a confirm), browser authorize
-// tab, status polling until done, a "cancel" affordance while polling, and a
-// "disconnect" affordance when active.
-//
-// Independent of any surrounding wizard — caller wires the success via
-// `onChanged()` and is free to advance/reset its own UI.
-
+// Signing in with a ChatGPT subscription instead of pasting an API key: one row for
+// Models & Keys and for Setup. It opens the sign-in in a new tab, asks the daemon until
+// that is done, and tells its caller through `onChanged`.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { KeyRound, RefreshCw, X } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { postJSON } from "@/app/api";
 import { Button } from "@/components/ui/v2/button";
-import { Badge } from "@/components/ui/v2/button";
 import { useUI } from "@/components/feedback";
 
 export interface ChatGPTSignInCardProps {
@@ -21,6 +14,11 @@ export interface ChatGPTSignInCardProps {
    * catalog / picks the ChatGPT provider as default.
    */
   onChanged?: () => void;
+  /**
+   * Called only when the person has just signed in here. `onChanged` also fires for a
+   * connection that was there before, which must not move a wizard on by itself.
+   */
+  onSignedIn?: () => void;
   /** Compact presentation — drops the bottom status line. */
   compact?: boolean;
   /** Override the polling timeout in seconds (default 180s). */
@@ -32,7 +30,7 @@ export interface ChatGPTSignInCardProps {
  * key. Backed by the same login Codex CLI uses; gated behind a one-time
  * acknowledgement. Returns nothing — `onChanged` is fired when status changes.
  */
-export function ChatGPTSignInCard({ onChanged, compact = false, pollTimeoutSec = 180 }: ChatGPTSignInCardProps) {
+export function ChatGPTSignInCard({ onChanged, onSignedIn, compact = false, pollTimeoutSec = 180 }: ChatGPTSignInCardProps) {
   const { toast, confirm } = useUI();
   const [connected, setConnected] = useState(false);
   const [email, setEmail] = useState("");
@@ -58,6 +56,11 @@ export function ChatGPTSignInCard({ onChanged, compact = false, pollTimeoutSec =
   useEffect(() => {
     onChangedRef.current = onChanged;
   }, [onChanged]);
+
+  const onSignedInRef = useRef(onSignedIn);
+  useEffect(() => {
+    onSignedInRef.current = onSignedIn;
+  }, [onSignedIn]);
 
   const refresh = useCallback(async () => {
     try {
@@ -95,7 +98,7 @@ export function ChatGPTSignInCard({ onChanged, compact = false, pollTimeoutSec =
     const ok = await confirm({
       title: "Sign in with ChatGPT?",
       message:
-        "This connects your ChatGPT subscription via the same login Codex CLI uses. It relies on an unofficial OpenAI backend — it may stop working or violate OpenAI's terms, and only ever uses your own account. Continue?",
+        "AGEZT signs in the way the Codex CLI does and uses only your own account. OpenAI does not offer this officially, so it may stop working, and it may go against their terms. Continue?",
       confirmLabel: "Continue",
       danger: true,
     });
@@ -122,6 +125,7 @@ export function ChatGPTSignInCard({ onChanged, compact = false, pollTimeoutSec =
           setStatus("");
           await refresh();
           onChangedRef.current?.();
+          onSignedInRef.current?.();
           return;
         }
         if (st.status === "error") throw new Error(st.error || "authorization failed");
@@ -148,6 +152,7 @@ export function ChatGPTSignInCard({ onChanged, compact = false, pollTimeoutSec =
       toast("Imported ChatGPT login from Codex CLI", "success");
       await refresh();
       onChangedRef.current?.();
+      onSignedInRef.current?.();
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {
@@ -171,44 +176,41 @@ export function ChatGPTSignInCard({ onChanged, compact = false, pollTimeoutSec =
   }
 
   return (
-    <div className="glass rounded-xl p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <KeyRound className="size-4 text-accent" />
-        <span className="text-sm font-medium text-ink-primary">Sign in with ChatGPT</span>
-        {connected ? (
-          <Badge tone="good">connected{email ? ` · ${email}` : ""}</Badge>
-        ) : (
-          <Badge tone="neutral">not connected</Badge>
+    <section aria-label="ChatGPT" className="flex flex-wrap items-center gap-x-block gap-y-inline">
+      <div className="min-w-0 flex-1 basis-60">
+        <p className="text-sm font-medium text-ink-primary">
+          {connected ? "ChatGPT is connected" : "Do you pay for ChatGPT?"}
+        </p>
+        <p className="break-words text-sm text-ink-muted">
+          {connected ? email || "Your plan is used, without an API key." : "A Plus or Pro plan works here, without an API key."}
+        </p>
+        {!compact && status && (
+          <p className="mt-1 text-sm text-ink-secondary" aria-live="polite">
+            {status}
+          </p>
         )}
-        <div className="ml-auto flex items-center gap-2">
-          {connected ? (
-            <Button variant="ghost" size="sm" onClick={disconnect} disabled={busy} aria-label="Disconnect ChatGPT">
-              Disconnect
-            </Button>
-          ) : (
-            <>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={importCodex}
-                disabled={busy}
-                title="Use a local `codex login` session"
-              >
-                Import from Codex CLI
-              </Button>
-              {busy ? (
-                <Button variant="ghost" size="sm" onClick={cancel} aria-label="Cancel ChatGPT sign-in">
-                  <X className="size-3.5" /> Cancel
-                </Button>
-              ) : null}
-              <Button size="sm" onClick={signIn} disabled={busy} aria-label="Sign in with ChatGPT">
-                {busy ? <RefreshCw className="size-3.5 animate-spin" /> : <KeyRound className="size-3.5" />} Sign in with ChatGPT
-              </Button>
-            </>
-          )}
-        </div>
       </div>
-      {!compact && status && <p className="mt-1.5 text-xs text-ink-muted" aria-live="polite">{status}</p>}
-    </div>
+      <div className="flex flex-wrap items-center gap-field-gap">
+        {connected ? (
+          <Button variant="ghost" onClick={disconnect} disabled={busy} aria-label="Disconnect ChatGPT">
+            Disconnect
+          </Button>
+        ) : (
+          <>
+            <Button variant="ghost" onClick={importCodex} disabled={busy} title="Uses the login that `codex login` made on this computer">
+              Import from Codex CLI
+            </Button>
+            {busy && (
+              <Button variant="ghost" onClick={cancel} aria-label="Cancel ChatGPT sign-in">
+                Cancel
+              </Button>
+            )}
+            <Button onClick={signIn} disabled={busy}>
+              {busy && <RefreshCw className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />} Sign in with ChatGPT
+            </Button>
+          </>
+        )}
+      </div>
+    </section>
   );
 }

@@ -14,92 +14,37 @@ export const Agents: Record<string, HelpTopic> = {
   agents: {
     title: "Agents",
     intro:
-      "Your whole autonomous fleet in one place. The Fleet tab is a complete census of every agent and automation you own — each card spelling out how it gets triggered — so the page is full and useful even when nothing is running. The Live tab is the run monitor.",
+      "Everything that runs by itself, in one list: your agents, and the orders, schedules and workflows that work without you.",
     sections: [
       {
-        heading: "Fleet — the census",
-        paragraphs: [
-          "Every durable agent/automation appears as a card, whatever its kind, with its trigger front and centre. This is what you have, at rest.",
-        ],
+        heading: "The list",
         items: [
-          {
-            term: "Roster agents",
-            desc: "Persistent identities (soul, model, budget). They wake by delegation or a direct run unless a standing order / schedule is bound to them.",
-          },
-          {
-            term: "Standing orders",
-            desc: "Durable wake rules that fire on a cron schedule or a journal event subject.",
-          },
-          {
-            term: "Schedules",
-            desc: "Typed cron jobs — interval, daily, once, window, or continuous — each with its next fire time and target.",
-          },
-          {
-            term: "Workflows",
-            desc: "DAGs whose trigger node is manual, cron, event, or webhook.",
-          },
-          {
-            term: "System engines",
-            desc: "The always-on workers: Pulse (the proactive heartbeat), Reaper (the read-only sentinel), and Overseer (the live supervisor).",
-          },
+          { term: "Agents", desc: "The ones with a name and a face. Each works when you, a schedule, an event or another agent asks." },
+          { term: "Standing orders", desc: "What to do every time something happens." },
+          { term: "Schedules", desc: "What to do at a set time." },
+          { term: "Workflows", desc: "Fixed steps, started by hand, at a time, by an event or by a web address." },
+          { term: "Parts of the system", desc: "Pulse, Reaper and Overseer, which are always there." },
         ],
       },
       {
-        heading: "Reading a card",
+        heading: "A row",
         items: [
-          {
-            term: "Trigger chips",
-            desc: "The answer to 'how does this run?' — cron specs, event subjects, webhook, cadence, or 'manual / delegated' when nothing wakes it automatically.",
-          },
-          {
-            term: "State pill",
-            desc: "running (a run is happening) · armed (enabled with an automatic trigger) · manual (enabled but you must start it) · paused (disabled) · retired (graveyard).",
-          },
-          {
-            term: "Filters & search",
-            desc: "Narrow by kind (roster / standing / schedules / workflows / system) or running-now, or type to search names, models, and triggers.",
-          },
+          { term: "What wakes it", desc: "Said in words under the name, with the next time when there is one." },
+          { term: "Open it", desc: "A click shows what it is, what it may use and what wakes it. From there you can wake it, pause it or open its own page." },
+          { term: "A word beside the name", desc: "Only when something is not as it should be: paused, retired, or in need of repair." },
         ],
       },
       {
-        heading: "The detail panel",
+        heading: "Finding one",
         items: [
-          {
-            term: "Command Center (roster agents)",
-            desc: "Opening a roster agent unfolds its full per-agent console: Overview (status, budgets, how it runs), Soul (identity core), Triggers (standing wake rules and schedules, with history), Activity/Runs/Logs, Memory (its private records), Skills, Diagnostics (capability denials + tool errors — what went wrong), and Files.",
-          },
-          {
-            term: "How does this run?",
-            desc: "A plain-language explanation of each trigger and exactly what you'd do to fire it (the cron, the event, the webhook URL, or the run command).",
-          },
-          {
-            term: "Manage",
-            desc: "Jumps to the page that edits this kind — Roster, Standing, Schedules, or Flow Studio.",
-          },
-          {
-            term: "View live",
-            desc: "For a running roster agent, opens its live delegation graph on the Live tab.",
-          },
-        ],
-      },
-      {
-        heading: "Live — the run monitor",
-        items: [
-          {
-            term: "Run cards",
-            desc: "Every lead run with its sub-agent fleet, delegation depth, iterations, and spend. Running sorts first, then most recent.",
-          },
-          {
-            term: "Delegation graph",
-            desc: "Click a card for a live graph of the run's delegation tree; select any node to read that sub-run's full detail.",
-          },
+          { term: "Search", desc: "Looks at names, models and what wakes each one." },
+          { term: "Show", desc: "Narrows the list to one kind or one state, with how many there are." },
         ],
       },
     ],
     tips: [
-      "The Fleet tab fills from the durable list endpoints, so you see your army even when nothing is executing — that's the point.",
-      "A 'manual / delegated' agent isn't broken — it's reserve force. Arm it from Standing (give an order that agent + a cron/event trigger) or reference it from a schedule.",
-      "Only lead runs get cards on the Live tab — sub-agents fold into their parent's tree.",
+      "An agent that nothing wakes is not broken. It waits until somebody asks.",
+      "If a part of the list could not be read, the page says which one.",
     ],
     related: [
       { id: "roster", label: "Roster" },
@@ -112,31 +57,39 @@ export const Agents: Record<string, HelpTopic> = {
   agent: {
     title: "Agent identity page",
     intro:
-      "Everything about one agent on a single deep-linkable page (#agent/<slug>): who it is, how it runs, what it has done and will do, and a self-repair console.",
+      "One agent on its own page: who it is, what it does now, when it wakes next, and everything you can change about it.",
     sections: [
       {
-        heading: "Tabs",
+        heading: "At the top",
         items: [
-          { term: "Overview", desc: "How it's triggered, run/spend stats, today's budget, identity (model, fallbacks, scope), and its most recent failure." },
-          { term: "Soul", desc: "The agent's identity core — who it is, how it should act, and what role it owns. Edit it in Roster, or let a self-repair run rewrite it." },
-          { term: "Triggers", desc: "Standing orders and schedules that fire it, plus a forecast of its upcoming runs (what it will do next)." },
-          { term: "Model", desc: "Its primary model, fallback chain, the global per-task chain its task type resolves to, and the provider activity its runs produced." },
-          { term: "Activity and Comms", desc: "What it has done (runs, consults, memory) and its board mailbox — messages it sent, was addressed, or received." },
-          { term: "Diagnostics and Files", desc: "Capability posture and denials, tool errors, plus its workdir and skill/script bundle files." },
+          { term: "The face", desc: "It works, sleeps or worries as the agent does." },
+          { term: "Wake now, Pause", desc: "Start it at once, or keep it from starting. The menu beside them has the rest." },
+          { term: "At a glance", desc: "What it did, what it spent today, whether it is well, and its model, which you can change right there." },
+        ],
+      },
+      {
+        heading: "The tabs",
+        items: [
+          { term: "Overview", desc: "What wakes it, what it may spend and what others wait for." },
+          { term: "Activity", desc: "What it did, its runs, and its live events." },
+          { term: "Wiring", desc: "Its schedules, orders and messages, and which messages may wake it." },
+          { term: "Mind", desc: "Who it is, its rules and tasks, and its own memory, skills and files." },
+          { term: "Model", desc: "What it thinks with, and what happened when a model did not answer." },
+          { term: "Diagnostics", desc: "Its health, how to repair it, what it was refused and what it may do." },
         ],
       },
       {
         heading: "Repair",
         items: [
-          { term: "Self-repair", desc: "Runs the agent as itself on a brief built from its own failures; it fixes its own scripts and files with its tools." },
-          { term: "Auto-apply and Undo", desc: "Identity changes (soul/model/fallbacks) the run proposes are applied to its profile automatically; Undo reverts them." },
-          { term: "Iterate by N", desc: "Runs several repair rounds back-to-back, each shown what the previous round already tried so it builds on it." },
+          { term: "Call a doctor", desc: "Another agent looks at what went wrong and keeps to your policy." },
+          { term: "Self-repair", desc: "The agent works on its own files. If it changes who it is, that applies at once and Undo takes it back." },
+          { term: "Run rounds", desc: "Several repairs in a row, each knowing how the one before ended." },
         ],
       },
     ],
     tips: [
-      "Open this page by clicking any agent's avatar or name in the Roster, or the “Page” button in the Fleet detail panel.",
-      "The URL is shareable and survives a reload — bookmark an agent you watch often.",
+      "The address of this page can be kept or shared.",
+      "Retire keeps everything and can be undone. Remove cannot.",
     ],
     related: [
       { id: "roster", label: "Roster" },
@@ -147,46 +100,30 @@ export const Agents: Record<string, HelpTopic> = {
   roster: {
     title: "Roster",
     intro:
-      "The agent-identity console: create, edit, pause, retire, and revive named agents — each with its own soul, model, cost ceiling, and memory scope.",
+      "Your team: each agent with its face, what it is for and when it wakes next. Here you make, change, pause and retire them.",
     sections: [
       {
-        heading: "Agent cards",
+        heading: "The team",
         items: [
-          {
-            term: "Identity",
-            desc: "A deterministic-color avatar, immutable slug, live status, and identity-card summary: kind, sleep/wake/work/repair rail, lifecycle, task contract, model, and private skills.",
-          },
-          {
-            term: "Authority",
-            desc: "Tool allow/deny posture, trust ceiling, workspace, memory scope, data-lake access, config overrides, noise budget, and schedule pressure.",
-          },
-          {
-            term: "Operations",
-            desc: "Mailbox backlog, lineage, delegation route, retry/self-repair governance, next wake, health, and current live work when the agent is awake.",
-          },
-          {
-            term: "Activity",
-            desc: "Opens a per-agent timeline: runs, delegations, memory writes, and board messages attributed to that agent.",
-          },
-          {
-            term: "Lifecycle buttons",
-            desc: "Edit, Pause/Resume, Retire/Revive, Remove. Retire moves the identity to the graveyard and is reversible; Remove can also clean selected standing orders, schedules, private/authored memory, skills, config, workspace, and dependent sub-agents.",
-          },
+          { term: "Your agents", desc: "The ones you made. A click opens the page of an agent." },
+          { term: "Built-in guardians", desc: "The ones that came with agezt and look after it." },
+          { term: "Retired", desc: "They do not work any more, and you can bring them back." },
+          { term: "A word on a card", desc: "Only when something is off, with a line that says what." },
         ],
       },
       {
-        heading: "Creating agents",
+        heading: "What you can do",
         items: [
-          {
-            term: "New Agent",
-            desc: "Set slug (fixed forever after creation), soul, model, task type, budget (dollar amounts), and memory scope.",
-          },
+          { term: "The menu on a card", desc: "Wake now, Pause, Edit, Repair, Retire, Remove." },
+          { term: "Quiet guardians", desc: "Offered when the guardians say or do more than they need to. It lowers how often they write and speak." },
+          { term: "New agent", desc: "A short name and a few words about who it is are enough. The short name cannot be changed later." },
+          { term: "Retire or remove", desc: "Both first show what the agent is bound to. Retire keeps all of it; Remove asks what to delete with it." },
         ],
       },
     ],
     tips: [
-      "Before creating a new agent, check whether an existing one can be updated — near-duplicates fragment memory and budgets.",
-      "Run any agent from the CLI with `agt run --agent <slug>`.",
+      "Look for an agent you can change before you make a new one. Two that do the same split what they know.",
+      "From the command line: `agt run --agent <slug>`.",
     ],
     related: [
       { id: "agents", label: "Agents" },
@@ -197,32 +134,20 @@ export const Agents: Record<string, HelpTopic> = {
   overseer: {
     title: "Overseer",
     intro:
-      "The supervisory dashboard: active runs, roster status, and open help requests — one glance to know whether the fleet needs you.",
+      "Everybody at once: who asks for help, who works, what just happened, and a switch for each agent.",
     sections: [
       {
-        heading: "Panels",
+        heading: "The parts",
         items: [
-          {
-            term: "Stat cards",
-            desc: "Active runs, enabled agents, and open help requests.",
-          },
-          {
-            term: "Active runs",
-            desc: "Each in-flight run with its agent chip and model. Click through to the run detail.",
-          },
-          {
-            term: "Needs attention",
-            desc: "Open help requests from the agent board, with routing info, surfaced so a stuck agent never waits unnoticed.",
-          },
-          {
-            term: "Recent activity",
-            desc: "A ticker of significant events only — task started/completed/failed, sub-agent spawned, council consensus, board posts — not the raw firehose.",
-          },
+          { term: "Asking for help", desc: "What an agent wrote on the board and nobody answered yet." },
+          { term: "Working now", desc: "Each run that goes on, with who does it and what it uses." },
+          { term: "Just now", desc: "The last ten things that matter: runs that began or ended, helpers, repairs, messages." },
+          { term: "Everybody", desc: "A switch pauses or resumes an agent. The menu retires it." },
         ],
       },
     ],
     tips: [
-      "The Overseer nav item carries a live badge with the number of runs in flight, visible from any page.",
+      "The page keeps itself up to date. It says Offline when the live connection is down.",
     ],
     related: [
       { id: "agents", label: "Agents" },
@@ -233,38 +158,28 @@ export const Agents: Record<string, HelpTopic> = {
   council: {
     title: "Council",
     intro:
-      "Multi-model deliberation: pose a question to a panel of models from your keyed providers, let them debate across rounds, and read the chair's synthesis of consensus and dissent.",
+      "Several models answer one hard question, read each other's answers, and give you one verdict. Use it where a single opinion is not enough.",
     sections: [
       {
-        heading: "Convening",
+        heading: "Asking",
         items: [
-          {
-            term: "Members",
-            desc: "Badges show each seat and the model occupying it — drawn from providers that have keys.",
-          },
-          {
-            term: "Question & rounds",
-            desc: "Write the question, choose 0–5 deliberation rounds (in later rounds members see each other's opinions), and click Convene.",
-          },
+          { term: "The question", desc: "Write what is hard to decide and press Ask the council. You can leave the page; they go on, and it is here when you come back." },
+          { term: "Rounds", desc: "First each one says what it thinks. In every round after that, 1 to 5, they answer each other." },
+          { term: "Edit seats", desc: "Each seat is a name and a model. Two different models are the least that can disagree." },
         ],
       },
       {
-        heading: "Reading the result",
+        heading: "Reading the answer",
         items: [
-          {
-            term: "Consensus & dissent",
-            desc: "The chair's synthesis appears first; genuine disagreement is preserved in a separate dissent block rather than papered over.",
-          },
-          {
-            term: "Transcript",
-            desc: "Every member's opinion, grouped by round, including any per-member errors.",
-          },
+          { term: "The verdict", desc: "What they settled on comes first. Who saw it differently is written under it." },
+          { term: "The rounds", desc: "What each seat said, round by round, and who could not answer." },
+          { term: "Asked before", desc: "Older questions open again as they were." },
         ],
       },
     ],
     tips: [
-      "Council needs at least one keyed provider — an empty member list means no credentials are configured yet.",
-      "More rounds cost more: every member is a real model call per round.",
+      "A model can sit here only if its provider has a key.",
+      "Every seat is a real model call in every round, so more seats and rounds cost more.",
     ],
     related: [
       { id: "models", label: "Models" },
@@ -274,80 +189,51 @@ export const Agents: Record<string, HelpTopic> = {
   mcp: {
     title: "MCP Servers",
     intro:
-      "Attach Model Context Protocol servers — local (stdio) or remote (HTTP) — and their tools go live for agents immediately as mcp_<name>_<tool>, no restart.",
+      "Programs and services that give your agents more tools, for example for GitHub, a database or a browser.",
     sections: [
       {
-        heading: "Adding a server",
+        heading: "Your servers",
         items: [
-          {
-            term: "Popular gallery",
-            desc: "A curated catalog of verified presets, searchable and grouped by category — one click prefills the register form.",
-          },
-          {
-            term: "Register form",
-            desc: "stdio tab: command, args, env. HTTP tab: URL plus auth headers (write-only). Both take an optional tool allowlist and a lazy checkbox.",
-          },
-          {
-            term: "Name rule",
-            desc: "Server names must be short lowercase alphanumerics (no dashes/underscores) because the name becomes part of tool ids and policy mapping.",
-          },
+          { term: "Turn on, Turn off", desc: "Counts at once. Turning on starts a program on this computer or connects to an address; the question says which." },
+          { term: "Settings", desc: "What it runs, which keys it was given, and whether it turns on when AGEZT starts." },
         ],
       },
       {
-        heading: "Managing servers",
+        heading: "Adding one",
         items: [
-          {
-            term: "Attach / detach",
-            desc: "Bring a server's tools in or out of circulation live. Confirmation dialogs spell out exactly what changes.",
-          },
-          {
-            term: "Lazy mode",
-            desc: "Collapses a server's whole tool set into a single mcp_<name> dispatcher tool — keeps the agent's tool list small for servers with dozens of tools.",
-          },
-          {
-            term: "Auto-attach",
-            desc: "Toggle whether the server attaches automatically on daemon start.",
-          },
+          { term: "A known server", desc: "The form is filled in. Add only what it needs, such as a key or a folder." },
+          { term: "Add your own", desc: "A command that starts a program, or the address of a service." },
+          { term: "Only these tools", desc: "Gives your agents a part of what the server can do." },
+          { term: "Offer all its tools as one", desc: "For a server with very many tools. It keeps the list an agent reads short." },
         ],
       },
     ],
     tips: [
-      "stdio servers run with a scrubbed environment — secrets you didn't explicitly pass don't leak into them.",
+      "A program sees only the keys you gave it, not the others.",
     ],
     related: [
       { id: "policy", label: "Policy" },
+      { id: "connections", label: "Connections" },
     ],
   },
 
   acp: {
     title: "ACP Agents",
     intro:
-      "External coding agents that speak the Agent Client Protocol — Gemini CLI, Claude Code's adapter, Codex, and friends. Agezt detects the ones installed on this host and can delegate a task to any of them via the acp_agent tool.",
+      "Coding programs on this computer that your agents can hand work to, such as Gemini CLI, Claude Code or Codex. ACP is the language they share.",
     sections: [
       {
-        heading: "What you see",
+        heading: "The list",
         items: [
-          {
-            term: "Census",
-            desc: "A headcount of how many ACP agents are installed versus known to the catalog, so you can tell at a glance what this host can reach.",
-          },
-          {
-            term: "Per-agent cards",
-            desc: "Each detected agent shows its binary, install state, and a copy-ready usage hint for the acp_agent tool. Missing agents show how to install them.",
-          },
-          {
-            term: "Re-scan",
-            desc: "The refresh button re-probes the host (LookPath + version checks); detection is read-only and runs in the Go backend (kernel/acpcatalog).",
-          },
+          { term: "Installed", desc: "Found on this computer, with the command that starts it. The default one comes first." },
+          { term: "Not installed", desc: "Copy the command, run it in a terminal, then press Refresh." },
         ],
       },
       {
         heading: "Using one",
         items: [
-          {
-            term: "Delegation",
-            desc: "An agent calls the acp_agent tool naming an installed ACP agent and a task; the external agent runs it and returns the result, governed by the same policy and budget as any other tool.",
-          },
+          { term: "Ask an agent", desc: "Tell it to give the work to one of them by name. The same rules and the same budget count for it." },
+          { term: "The default", desc: "Is used when no name is given. It is set in the environment of AGEZT, as AGEZT_ACP_AGENT_CMD." },
         ],
       },
     ],
@@ -360,32 +246,26 @@ export const Agents: Record<string, HelpTopic> = {
   sandbox: {
     title: "Sandbox",
     intro:
-      "Persistent projects agents built with the code_exec tool — their files visible, previewable, and downloadable instead of buried on disk.",
+      "What your agents built by running code, and what those programs did.",
     sections: [
       {
         heading: "Projects",
         items: [
-          {
-            term: "Project cards",
-            desc: "Each shows file count, total size, and last-modified time, with a collapsible file list.",
-          },
-          {
-            term: "File preview",
-            desc: "Toggle any file open to read it inline (fetched on first open, cached after). Previews cap at 256 KiB with a truncation notice.",
-          },
-          {
-            term: "Download",
-            desc: "Grab any single file directly.",
-          },
-          {
-            term: "Remove project",
-            desc: "Deletes the project from the sandbox (with confirmation). Past runs that created it remain in the journal.",
-          },
+          { term: "A project", desc: "A folder of files an agent wrote. The line under its name counts them; what tools left behind is counted apart." },
+          { term: "Its files", desc: "A click shows the text, up to the first 256 KiB. The button beside it downloads the file." },
+          { term: "Delete project", desc: "Deletes the folder for good, after it asked you." },
+        ],
+      },
+      {
+        heading: "What they did",
+        items: [
+          { term: "Programs that ran", desc: "Who ran what, with a word only when it failed." },
+          { term: "Connections that were stopped", desc: "Where a program wanted to go and was not let through." },
         ],
       },
     ],
     tips: [
-      "Ask the agent to \"build me a script that…\" in Chat — the resulting project appears here.",
+      "Ask for \"a script that…\" in Chat, and the project shows up here.",
     ],
     related: [
       { id: "artifacts", label: "Artifacts & Files" },

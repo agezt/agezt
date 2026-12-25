@@ -22,7 +22,14 @@ import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { Check } from "lucide-react";
 import { cn } from "@/app/utils";
 
-const DropdownMenu = DropdownMenuPrimitive.Root;
+/**
+ * Never modal. A modal menu turns the pointer off for the whole page while it is open,
+ * and a dialog opened from one of its items records that as the state to go back to: when
+ * the dialog closes, nothing on the page can be pressed any more.
+ */
+const DropdownMenu = (props: Omit<React.ComponentProps<typeof DropdownMenuPrimitive.Root>, "modal">) => (
+  <DropdownMenuPrimitive.Root {...props} modal={false} />
+);
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
 const DropdownMenuGroup = DropdownMenuPrimitive.Group;
 const DropdownMenuPortal = DropdownMenuPrimitive.Portal;
@@ -59,7 +66,7 @@ const DropdownMenuItem = React.forwardRef<
     ref={ref}
     className={cn(
       "flex cursor-pointer select-none items-center gap-row-gap rounded-control px-row-gap py-field-gap text-sm outline-none",
-      "focus:bg-surface-sunken",
+      "focus:bg-surface-sunken data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       tone === "danger" ? "text-status-bad focus:bg-status-bad/10" : "text-ink-primary",
       "[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-ink-muted",
       className,

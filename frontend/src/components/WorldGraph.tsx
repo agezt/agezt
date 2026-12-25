@@ -1,77 +1,144 @@
-import { useMemo } from "react";
-import { ReactFlow, Background, Controls, MarkerType, type Node, type Edge } from "@xyflow/react";
-import { clip } from "@/app/utils";
-import type {
-  WorldListResponseEdgesItem,
-  WorldListResponseEntitiesItem,
-} from "@/app/api/types.generated";
-
+// The world as a picture: names, with a line and a verb between those that are connected.
+//
+// Connected names stand near each other. Dragging moves the picture and the buttons
+// zoom; the wheel scrolls the page, because the picture sits in the middle of one.
+import * as React from "react";
+import {
+  BaseEdge,
+  Controls,
+  Handle,
+  MarkerType,
+  Position,
+  ReactFlow,
+  useInternalNode,
+  type Edge,
+  type EdgeProps,
+  type InternalNode,
+  type Node,
+  type NodeProps,
+} from "@xyflow/react";
+import { worldGraphEntities, worldLayout, worldVerb } from "@/lib/world";
+import type { WorldListResponseEdgesItem, WorldListResponseEntitiesItem } from "@/app/api/types.generated";
 
 type Entity = {
   id: WorldListResponseEntitiesItem["id"];
   name?: WorldListResponseEntitiesItem["name"];
   kind?: WorldListResponseEntitiesItem["kind"];
-  weight?: WorldListResponseEntitiesItem["weight"];};
+  weight?: WorldListResponseEntitiesItem["weight"];
+};
 type WorldEdge = {
   from: WorldListResponseEdgesItem["from"];
   to: WorldListResponseEdgesItem["to"];
-  verb?: WorldListResponseEdgesItem["verb"];};
+  verb?: WorldListResponseEdgesItem["verb"];
+};
+type Thing = Node<{ name: string; kind: string }, "thing">;
 
-const MAX = 40;
+function ThingNode({ data }: NodeProps<Thing>) {
+  return (
+    <div
+      className="flex w-40 flex-col items-center rounded-xl border border-line-default bg-surface-raised px-3 py-1.5 text-center shadow-e1"
+      title={data.name}
+    >
+      <span className="line-clamp-2 break-words text-sm font-medium leading-tight text-ink-primary">{data.name}</span>
+      <span className="text-xs text-ink-muted">{data.kind}</span>
+      {/* React Flow draws no line without handles; ours start at the border instead. */}
+      <Handle type="target" position={Position.Top} className="invisible" />
+      <Handle type="source" position={Position.Bottom} className="invisible" />
+    </div>
+  );
+}
 
-// WorldGraph lays entities on a circle and draws relations between them — a
-// node-link view of the world model, rendered with React Flow (CSP-safe, no
-// external libs beyond the bundled React Flow).
+/** Where the line from the middle of `a` towards the middle of `b` leaves `a`. */
+function borderPoint(a: InternalNode, b: InternalNode): { x: number; y: number } {
+  const w = (a.measured.width ?? 0) / 2;
+  const h = (a.measured.height ?? 0) / 2;
+  const ax = a.internals.positionAbsolute.x + w;
+  const ay = a.internals.positionAbsolute.y + h;
+  const dx = b.internals.positionAbsolute.x + (b.measured.width ?? 0) / 2 - ax;
+  const dy = b.internals.positionAbsolute.y + (b.measured.height ?? 0) / 2 - ay;
+  const t = Math.min(dx ? w / Math.abs(dx) : Infinity, dy ? h / Math.abs(dy) : Infinity, 1);
+  return { x: ax + dx * t, y: ay + dy * t };
+}
+
+function StraightEdge({ source, target, label, markerEnd }: EdgeProps) {
+  const a = useInternalNode(source);
+  const b = useInternalNode(target);
+  if (!a || !b) return null;
+  const from = borderPoint(a, b);
+  const to = borderPoint(b, a);
+  return (
+    <BaseEdge
+      path={`M${from.x},${from.y}L${to.x},${to.y}`}
+      markerEnd={markerEnd}
+      label={label}
+      labelX={(from.x + to.x) / 2}
+      labelY={(from.y + to.y) / 2}
+      labelStyle={{ fontSize: 11, fill: "var(--ink-secondary)" }}
+      labelBgStyle={{ fill: "var(--surface-sunken)" }}
+      labelBgPadding={[4, 2]}
+      style={{ stroke: "var(--line-control)" }}
+    />
+  );
+}
+
+// React Flow paints its buttons for a light page unless it is told the colours.
+const CONTROLS = {
+  "--xy-controls-button-background-color": "var(--surface-raised)",
+  "--xy-controls-button-background-color-hover": "var(--surface-sunken)",
+  "--xy-controls-button-color": "var(--ink-primary)",
+  "--xy-controls-button-color-hover": "var(--ink-primary)",
+  "--xy-controls-button-border-color": "var(--line-subtle)",
+} as React.CSSProperties;
+
+const nodeTypes = { thing: ThingNode };
+const edgeTypes = { straight: StraightEdge };
+
 export function WorldGraph({ entities, edges }: { entities: Entity[]; edges: WorldEdge[] }) {
-  const { nodes, rfEdges } = useMemo(() => {
-    const ents = (entities || []).filter((e) => e && e.id).slice(0, MAX);
-    const n = ents.length;
-    const R = Math.max(140, n * 22);
-    const present = new Set(ents.map((e) => e.id));
-    const nodes: Node[] = ents.map((e, i) => {
-      const a = (2 * Math.PI * i) / n - Math.PI / 2;
-      return {
-        id: e.id,
-        position: { x: R * Math.cos(a), y: R * Math.sin(a) },
-        data: { label: clip((e.kind ? e.kind + ": " : "") + (e.name || e.id), 22) },
-        style: {
-          fontSize: 11,
-          padding: 6,
-          borderRadius: 8,
-          border: "1px solid var(--accent)",
-          background: "var(--surface-raised)",
-          color: "var(--ink-primary)",
-          width: 150,
-        },
-      };
-    });
-    const rfEdges: Edge[] = (edges || [])
-      .filter((ed) => ed && present.has(ed.from) && present.has(ed.to) && ed.from !== ed.to)
-      .map((ed, i) => ({
-        id: `${ed.from}->${ed.to}-${i}`,
-        source: ed.from,
-        target: ed.to,
-        label: ed.verb,
-        markerEnd: { type: MarkerType.ArrowClosed },
-        style: { stroke: "var(--line-default)" },
+  const { nodes, lines } = React.useMemo(() => {
+    const drawn = worldGraphEntities(entities, edges);
+    const at = worldLayout(
+      drawn.map((e) => e.id),
+      edges,
+    );
+    const nodes: Thing[] = drawn.map((e) => ({
+      id: e.id,
+      type: "thing",
+      position: at[e.id],
+      data: { name: e.name || e.id, kind: e.kind || "" },
+    }));
+    const lines: Edge[] = edges
+      .filter((e) => at[e.from] && at[e.to] && e.from !== e.to)
+      .map((e, i) => ({
+        id: `${e.from}-${e.to}-${i}`,
+        type: "straight",
+        source: e.from,
+        target: e.to,
+        label: worldVerb(e.verb ?? ""),
+        markerEnd: { type: MarkerType.ArrowClosed, color: "var(--line-control)" },
       }));
-    return { nodes, rfEdges };
+    return { nodes, lines };
   }, [entities, edges]);
 
-  if (nodes.length < 2) {
-    return <div className="flex h-full items-center justify-center text-ink-muted">not enough entities to graph</div>;
-  }
   return (
     <ReactFlow
+      // A new set of names is a new picture, and is fitted to the frame again.
+      key={nodes.map((n) => n.id).join()}
       nodes={nodes}
-      edges={rfEdges}
+      edges={lines}
+      nodeTypes={nodeTypes}
+      edgeTypes={edgeTypes}
       fitView
-      proOptions={{ hideAttribution: true }}
+      fitViewOptions={{ padding: 0.06, minZoom: 0.62, maxZoom: 1.1 }}
       nodesConnectable={false}
+      nodesDraggable={false}
+      nodesFocusable={false}
+      edgesFocusable={false}
       elementsSelectable={false}
+      zoomOnScroll={false}
+      preventScrolling={false}
       minZoom={0.1}
+      style={CONTROLS}
     >
-      <Background gap={16} color="var(--line-default)" />
       <Controls showInteractive={false} />
     </ReactFlow>
   );

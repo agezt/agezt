@@ -1,46 +1,7 @@
-// The two marketplace dialogs — ONE implementation, both shells.
-//
-// WHY THIS EXISTS
-//
-// The legacy marketplace page hand-rolled its dialogs: a `MarketModal` div
-// with `role="dialog"` and `aria-modal`, an overlay that closed on click, and
-// no focus trap, no Escape handling and no focus restore. It was on the
-// hand-rolled-dialog ledger (`src/ds.v2.test.ts`) for exactly that reason, and
-// the ledger entry is paid HERE — by deleting the hand-rolled modal and drawing
-// both dialogs on the V2 Radix skin instead.
-//
-// Both shells render these: the V2 row
-// (`components/v2/fleet/market.tsx`) and the legacy page
-// (`features/market/components/page.tsx`), which the console still serves while
-// the V2 flag is off. The operator sees the same dialog either way, so a fix to
-// one is a fix to both — and there is no second modal left to drift.
-//
-// Every sentence, tone and threshold these dialogs draw with comes from
-// `lib/market.ts`; this file is presentation only.
-//
-// It also carries `MarketProgressList` — the streamed install/uninstall steps.
-// That is not a dialog, but it is the same kind of thing: one rendering both
-// shells draw, so a step that shows a red shield in one surface cannot show a
-// green tick in the other.
+// The marketplace's two dialogs, where packs come from and one pack in full, and the steps an
+// install prints while it runs.
 import * as React from "react";
-import {
-  Check,
-  Download,
-  Globe,
-  Package,
-  Plus,
-  RefreshCw,
-  RotateCw,
-  Server,
-  ShieldAlert,
-  ShieldCheck,
-  ShieldQuestion,
-  Sparkles,
-  Store,
-  Terminal,
-  Trash2,
-  TrendingUp,
-} from "lucide-react";
+import { Check, RotateCw, Trash2, X } from "lucide-react";
 import {
   Dialog,
   DialogBody,
@@ -51,10 +12,12 @@ import {
 } from "@/components/ui/v2/dialog";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { Field } from "@/components/ui/v2/field";
+import { Input } from "@/components/ui/v2/input";
+import { ActionsMenu, Unread } from "@/components/v2/fleet/parts";
+import { count, plain } from "@/components/v2/fleet/words";
 import { Markdown } from "@/components/Markdown";
 import {
   compactCount,
-  marketFindingTitle,
   marketFindingTone,
   marketPackContents,
   marketReadme,
@@ -67,19 +30,14 @@ import {
   type PackDetails,
 } from "@/lib/market";
 
-/**
- * The remote-marketplace sources panel: what is wired, what a sync reports, and
- * the form that adds one.
- *
- * The add form's fields are the DIALOG's own state — they are dialog-local, and
- * the surface behind it only ever hears `onAdd`. `onAdd` resolves true when the
- * daemon accepted the source, so a rejected URL keeps what the operator typed
- * instead of wiping it.
- */
+/** Where packs come from. `onAdd` answers true when the source was taken, so a refused address
+ *  stays in the form. */
 export function MarketSourcesDialog({
   open,
   onOpenChange,
   sources,
+  error,
+  onRetry,
   syncing,
   onAdd,
   onRemove,
@@ -88,8 +46,10 @@ export function MarketSourcesDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   sources: MarketSource[];
+  /** Why the list could not be read. */
+  error?: string | null;
+  onRetry?: () => void;
   syncing: boolean;
-  /** Resolves true when the daemon accepted the source, so the form can clear. */
   onAdd: (url: string, name: string) => Promise<boolean>;
   onRemove: (name: string) => void;
   onSync: (name?: string) => void;
@@ -116,121 +76,67 @@ export function MarketSourcesDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="md">
         <DialogHeader>
-          <Globe className="mt-0.5 size-4 shrink-0 text-ink-muted" />
           <div className="min-w-0 flex-1">
-            <DialogTitle>Remote marketplaces</DialogTitle>
-            <DialogDescription>{marketSourceSentence(sources.length)}</DialogDescription>
+            <DialogTitle>Sources</DialogTitle>
+            <DialogDescription>
+              Packs come from here. Every pack is checked before it is installed, and you see what was found.
+            </DialogDescription>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={syncing || sources.length === 0}
-            onClick={() => onSync()}
-            title="Sync every source"
-          >
-            <RotateCw className={syncing ? "size-3.5 animate-spin" : "size-3.5"} />
-            Sync all
+          <Button size="sm" disabled={syncing || sources.length === 0} onClick={() => onSync()} title="Look for new packs in every source">
+            {syncing ? "Syncing…" : "Sync all"}
           </Button>
         </DialogHeader>
 
         <DialogBody className="space-y-block">
-          <p className="rounded-control border border-accent/30 bg-accent/5 p-inline text-xs leading-relaxed text-ink-muted">
-            Remote packs are verified on sync: content is SHA-256 pinned, signatures are checked against a
-            source&apos;s pinned key, and every pack runs the same pre-install security review as built-ins.
-            Unsigned packs still install (default-allow), just flagged.
-          </p>
-
-          {sources.length === 0 ? (
-            <p className="rounded-control border border-line-default bg-surface-sunken p-inline text-xs text-ink-muted">
-              No remote sources yet. Add a marketplace.json URL below; its packs appear in the gallery after
-              sync.
-            </p>
+          {error ? (
+            <Unread reads={[{ what: "your sources", error }]} onRetry={() => onRetry?.()} />
+          ) : sources.length === 0 ? (
+            <p className="text-sm text-ink-muted">No source yet. The built-in packs are always there.</p>
           ) : (
-            <ul className="space-y-field-gap">
+            <ul aria-label={marketSourceSentence(sources.length)} className="divide-y divide-line-subtle">
               {sources.map((s) => (
-                <li
-                  key={s.name}
-                  className="flex items-center gap-row-gap rounded-control border border-line-subtle px-row-gap py-field-gap text-xs"
-                >
-                  <span className="font-medium text-ink-primary">{s.name}</span>
-                  <span className="min-w-0 flex-1 truncate font-mono text-ink-muted">{s.url}</span>
-                  {s.pubkey ? (
-                    <ShieldCheck
-                      className="size-3.5 shrink-0 text-status-good"
-                      aria-label="signer key pinned"
-                    />
-                  ) : (
-                    <ShieldQuestion
-                      className="size-3.5 shrink-0 text-ink-muted"
-                      aria-label="no signer key pinned"
-                    />
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={syncing}
-                    onClick={() => onSync(s.name)}
-                    title="Sync"
-                    aria-label={`Sync ${s.name}`}
-                  >
-                    <RotateCw className="size-3.5" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => onRemove(s.name)}
-                    title="Remove"
-                    aria-label={`Remove ${s.name}`}
-                  >
-                    <Trash2 className="size-3.5 text-status-bad" />
-                  </Button>
+                <li key={s.name} className="flex items-center gap-inline py-field-gap text-sm">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-ink-primary">{s.name}</p>
+                    <p className="break-all font-mono text-xs text-ink-muted">{s.url}</p>
+                    <p className="text-xs text-ink-muted">{s.pubkey ? "Signatures are checked against its key" : "It has no key, so signatures cannot be checked"}</p>
+                  </div>
+                  <ActionsMenu
+                    of={s.name}
+                    actions={[
+                      { label: "Sync", icon: RotateCw, disabled: syncing, onSelect: () => onSync(s.name) },
+                      { label: "Remove", icon: Trash2, danger: true, onSelect: () => onRemove(s.name) },
+                    ]}
+                  />
                 </li>
               ))}
             </ul>
           )}
 
-          <div className="grid gap-field-gap border-t border-line-default pt-block sm:grid-cols-[1fr_10rem_auto] sm:items-end">
+          <form
+            className="grid gap-block border-t border-line-subtle pt-block sm:grid-cols-[1fr_10rem_auto] sm:items-end"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submit();
+            }}
+          >
             <Field id="market-source-url" label="Marketplace URL">
-              <input
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://.../marketplace.json"
-                className="h-control w-full rounded-control border border-line-control bg-surface-inset px-inline text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-              />
+              <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/marketplace.json" />
             </Field>
             <Field id="market-source-name" label="Source name">
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="name"
-                className="h-control w-full rounded-control border border-line-control bg-surface-inset px-inline text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-              />
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Optional" />
             </Field>
-            <Button
-              variant="primary"
-              size="md"
-              disabled={!url.trim() || adding}
-              onClick={() => void submit()}
-            >
-              <Plus className="size-3.5" />
+            <Button type="submit" variant="primary" disabled={!url.trim() || adding}>
               Add
             </Button>
-          </div>
+          </form>
         </DialogBody>
       </DialogContent>
     </Dialog>
   );
 }
 
-/**
- * The full pack page: the security review in full, the contents, and the pack's
- * README rendered — so the operator can read exactly what the agent will be
- * instructed with BEFORE installing, the way a serious registry shows a package
- * page.
- *
- * It is a dialog rather than a route because a pack is not an address: the
- * operator opens it from a row, reads it, and returns to the same row.
- */
+/** One pack in full, so what an agent will be told can be read before it is installed. */
 export function MarketPackDialog({
   open,
   onOpenChange,
@@ -256,162 +162,96 @@ export function MarketPackDialog({
   const vet = d?.vet;
   const findings = vet?.findings ?? [];
   const tone = marketVetTone(vet?.verdict);
-  const VetIcon = tone.icon;
+  const facts = [
+    pack.category,
+    pack.version && `version ${pack.version}`,
+    pack.signed ? "signed by its publisher" : "not signed",
+    pack.featured && "editor’s pick",
+    (pack.downloads ?? 0) > 0 && `installed ${compactCount(pack.downloads ?? 0)} times`,
+  ].filter(Boolean);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg">
         <DialogHeader>
-          <Store className="mt-0.5 size-4 shrink-0 text-ink-muted" />
           <div className="min-w-0 flex-1">
-            <DialogTitle className="flex flex-wrap items-center gap-row-gap">
-              <span>{pack.name}</span>
-              <span className="font-mono text-xs font-normal text-ink-muted">{pack.version}</span>
-              {pack.signed ? (
-                <span title={marketTrustTitle(true)}>
-                  <ShieldCheck className="size-3.5 text-status-good" aria-label="signed" />
-                </span>
-              ) : (
-                <span title={marketTrustTitle(false)}>
-                  <ShieldQuestion className="size-3.5 text-ink-muted" aria-label="unsigned" />
-                </span>
-              )}
-              {pack.featured && (
-                <Sparkles className="size-3.5 text-accent" aria-label="editor's pick" />
-              )}
-            </DialogTitle>
+            <DialogTitle>{pack.name}</DialogTitle>
             {pack.description && <DialogDescription>{pack.description}</DialogDescription>}
           </div>
         </DialogHeader>
 
-        <DialogBody className="space-y-block">
-          <div className="flex flex-wrap items-center gap-row-gap">
-            {pack.category && <Badge tone="neutral">{pack.category}</Badge>}
-            {vet && (
-              <Badge tone={tone.tone} title={marketFindingTitle(findings.length)}>
-                <VetIcon className="size-3" />
-                {tone.label}
-                {findings.length > 0 ? ` (${findings.length})` : ""}
-              </Badge>
-            )}
-            {(pack.downloads ?? 0) > 0 && (
-              <Badge tone="neutral">
-                <TrendingUp className="size-3" />
-                {compactCount(pack.downloads ?? 0)} installs
-              </Badge>
-            )}
-            <div className="ml-auto flex items-center gap-row-gap">
-              {pack.installed ? (
-                <>
-                  {pack.update_available && (
-                    <Button variant="primary" size="sm" disabled={busy} onClick={onInstall}>
-                      {busy ? (
-                        <RefreshCw className="size-3.5 animate-spin" />
-                      ) : (
-                        <RotateCw className="size-3.5" />
-                      )}
-                      Update
-                    </Button>
-                  )}
-                  <Button variant="danger" size="sm" disabled={busy} onClick={onUninstall}>
-                    <Trash2 className="size-3.5" />
-                    Uninstall
-                  </Button>
-                </>
-              ) : (
-                <Button variant="primary" size="sm" disabled={busy} onClick={onInstall}>
-                  {busy ? (
-                    <RefreshCw className="size-3.5 animate-spin" />
-                  ) : (
-                    <Download className="size-3.5" />
-                  )}
-                  Install
+        <DialogBody className="space-y-gutter">
+          <div className="flex flex-wrap items-center justify-between gap-inline">
+            <p className="min-w-0 text-sm text-ink-muted" title={marketTrustTitle(pack.signed)}>
+              {plain(facts.join(", "))}
+            </p>
+            <span className="flex gap-field-gap">
+              {(!pack.installed || pack.update_available) && (
+                <Button variant="primary" disabled={busy} onClick={onInstall}>
+                  {pack.installed ? "Update" : "Install"}
                 </Button>
               )}
-            </div>
+              {pack.installed && (
+                <Button variant="danger" disabled={busy} onClick={onUninstall}>
+                  Uninstall
+                </Button>
+              )}
+            </span>
           </div>
 
           {progress && progress.length > 0 && <MarketProgressList steps={progress} />}
 
-          {findings.length > 0 && (
+          {vet && (
             <section className="space-y-field-gap">
-              <h3 className="text-base font-semibold text-ink-primary">
-                Security review
+              <h3 className="flex flex-wrap items-center gap-row-gap text-base font-semibold text-ink-primary">
+                Security review <Badge tone={tone.tone}>{tone.label}</Badge>
               </h3>
-              <ul className="space-y-field-gap">
-                {findings.map((f, i) => {
-                  const severity = marketFindingTone(f.severity);
-                  return (
-                    <li
-                      key={i}
-                      className={
-                        severity === "bad"
-                          ? "flex items-start gap-row-gap rounded-control border border-status-bad/30 bg-status-bad/5 px-row-gap py-field-gap text-xs"
-                          : severity === "warn"
-                            ? "flex items-start gap-row-gap rounded-control border border-status-warn/30 bg-status-warn/5 px-row-gap py-field-gap text-xs"
-                            : "flex items-start gap-row-gap rounded-control border border-line-default bg-surface-sunken px-row-gap py-field-gap text-xs"
-                      }
-                    >
-                      <Badge tone={severity}>{f.severity}</Badge>
-                      <span className="min-w-0 text-ink-secondary">
-                        <span className="font-mono text-ink-muted">{f.where}</span> — {f.detail}
+              {findings.length === 0 ? (
+                <p className="text-sm text-ink-muted">Nothing risky was found.</p>
+              ) : (
+                <ul className="divide-y divide-line-subtle">
+                  {findings.map((f, i) => (
+                    <li key={i} className="flex items-start gap-row-gap py-field-gap text-sm">
+                      <Badge tone={marketFindingTone(f.severity)}>{plain(f.severity)}</Badge>
+                      <span className="min-w-0 break-words text-ink-secondary">
+                        {f.detail} <code className="font-mono text-xs text-ink-muted">{f.where}</code>
                       </span>
                     </li>
-                  );
-                })}
-              </ul>
+                  ))}
+                </ul>
+              )}
             </section>
           )}
 
           <section className="grid gap-block sm:grid-cols-3">
-            <ContentColumn icon={Package} label="Skills" count={contents.skills}>
-              {detail === "loading" || !d ? (
-                <span className="text-ink-muted">loading…</span>
-              ) : d.skills.length === 0 ? (
-                <span className="text-ink-muted">none</span>
-              ) : (
-                d.skills.map((s, i) => (
-                  <div key={i} className="text-ink-primary">
-                    {s.name}
-                    {s.description && (
-                      <span className="block text-xs text-ink-muted">{s.description}</span>
-                    )}
-                  </div>
-                ))
-              )}
+            <ContentColumn label="Skills" n={contents.skills} loading={!d}>
+              {(d?.skills ?? []).map((s, i) => (
+                <li key={i}>
+                  <span className="break-words text-ink-primary">{s.name}</span>
+                  {s.description && <span className="block text-ink-muted">{s.description}</span>}
+                </li>
+              ))}
             </ContentColumn>
-            <ContentColumn icon={Server} label="MCP servers" count={contents.mcp}>
-              {d && d.mcp_servers.length > 0 ? (
-                d.mcp_servers.map((m, i) => (
-                  <div key={i} className="text-ink-primary">
-                    {m}
-                  </div>
-                ))
-              ) : (
-                <span className="text-ink-muted">none</span>
-              )}
+            <ContentColumn label="MCP servers" n={contents.mcp} loading={!d}>
+              {(d?.mcp_servers ?? []).map((m, i) => (
+                <li key={i} className="break-words text-ink-primary">
+                  {m}
+                </li>
+              ))}
             </ContentColumn>
-            <ContentColumn icon={Terminal} label="CLI tools" count={contents.tools}>
-              {d && d.tools.length > 0 ? (
-                d.tools.map((t, i) => (
-                  <div key={i} className="font-mono text-ink-primary">
-                    {t}
-                  </div>
-                ))
-              ) : (
-                <span className="text-ink-muted">none</span>
-              )}
+            <ContentColumn label="Command line tools" n={contents.tools} loading={!d}>
+              {(d?.tools ?? []).map((t, i) => (
+                <li key={i}>
+                  <code className="font-mono text-xs text-ink-primary">{t}</code>
+                </li>
+              ))}
             </ContentColumn>
           </section>
 
           {readme && (
             <section className="space-y-field-gap">
-              <h3 className="text-base font-semibold text-ink-primary">
-                Readme
-              </h3>
-              <div className="rounded-control border border-line-default bg-surface-sunken p-inline">
-                <Markdown source={readme} />
-              </div>
+              <h3 className="text-base font-semibold text-ink-primary">Readme</h3>
+              <Markdown source={readme} />
             </section>
           )}
         </DialogBody>
@@ -420,45 +260,50 @@ export function MarketPackDialog({
   );
 }
 
-/** One contents column: a labelled list, or the word "none". */
+/** What the catalogue counts for this kind, and the names once they were read. */
 function ContentColumn({
-  icon: Icon,
   label,
-  count,
+  n,
+  loading,
   children,
 }: {
-  icon: React.ComponentType<{ className?: string }>;
   label: string;
-  /** The catalogue's own count for this column — read before the contents load. */
-  count: number;
-  children: React.ReactNode;
+  n: number;
+  loading: boolean;
+  children: React.ReactNode[];
 }) {
   return (
-    <div className="space-y-field-gap">
-      <div className="flex items-center gap-field-gap text-xs font-semibold text-ink-muted">
-        <Icon className="size-3" />
-        {label}
-        <span className="tabular-nums opacity-70">({count})</span>
-      </div>
-      <div className="space-y-field-gap text-xs">{children}</div>
+    <div className="space-y-field-gap text-sm">
+      <h3 className="font-medium text-ink-primary">
+        {label} <span className="font-normal tabular-nums text-ink-muted">{n}</span>
+      </h3>
+      {loading && n > 0 ? (
+        <p className="text-ink-muted">Loading…</p>
+      ) : children.length === 0 ? (
+        <p className="text-ink-muted">{n > 0 ? `${count(n, "name")} could not be read.` : "None."}</p>
+      ) : (
+        <ul className="space-y-field-gap">{children}</ul>
+      )}
     </div>
   );
 }
 
-/** The streamed install/uninstall steps (vet/skill/mcp/tool/done), as they land. */
+/** The steps of an install, as they land. */
 export function MarketProgressList({ steps }: { steps: MarketStep[] }) {
   return (
-    <ul className="space-y-field-gap rounded-control border border-line-subtle bg-surface-sunken px-row-gap py-field-gap text-xs">
+    <ul aria-label="Progress" className="mt-field-gap space-y-1 rounded-xl bg-surface-sunken p-inline text-sm">
       {steps.map((s, i) => (
-        <li key={i} className="flex items-center gap-row-gap font-mono">
+        <li key={i} className="flex items-start gap-field-gap">
           {s.ok ? (
-            <Check className="size-3 shrink-0 text-status-good" />
+            <Check className="mt-0.5 size-4 shrink-0 text-status-good" aria-label="Done" />
           ) : (
-            <ShieldAlert className="size-3 shrink-0 text-status-bad" />
+            <X className="mt-0.5 size-4 shrink-0 text-status-bad" aria-label="Failed" />
           )}
-          <span className="text-ink-muted">{s.stage}</span>
-          {s.name && <span className="text-ink-primary">{s.name}</span>}
-          {s.detail && <span className="truncate text-ink-muted">— {s.detail}</span>}
+          <span className="min-w-0 break-words text-ink-primary">
+            {plain(s.stage)}
+            {s.name ? ` ${s.name}` : ""}
+            {s.detail && <span className="text-ink-muted">: {s.detail}</span>}
+          </span>
         </li>
       ))}
     </ul>

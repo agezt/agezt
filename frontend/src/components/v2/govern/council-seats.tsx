@@ -1,35 +1,9 @@
-// V2 Council seats — the membership editor, written once, opened by both shells.
-//
-// WHY THIS EXISTS
-//
-// The legacy Council page carried its own `CouncilModal`: a `div` with
-// `role="dialog"`, `aria-modal`, a backdrop and no focus trap, no Escape
-// handling, no scroll lock and no focus restore — the file's whole entry on the
-// `ds.v2` hand-rolled-dialog ledger. Inside it sat the per-seat model picker,
-// which was the legacy `components/ModelPicker.tsx` (its own hand-rolled modal,
-// still on the ledger for the other surfaces that use it).
-//
-// So the editor moves here, onto Radix Dialog and the shared V2 model picker:
-// focus trap, Escape, scroll lock, focus restore and `aria-modal` done once, and
-// one rule about which models a seat may name.
-//
-// ONE IMPLEMENTATION, TWO SURFACES
-//
-// The legacy console page and the V2 Council surface both render THIS dialog. The
-// legacy page is not deleted in this slice — the legacy console still has its own
-// Council row — but its editor is this component, so the two cannot drift and
-// there is no second copy of the rule that decides a membership may be saved
-// (`councilSeatsValid`, in `lib/council.ts`).
-//
-// WHAT DID NOT CHANGE
-//
-// The endpoint (`/api/council/set`), the payload (`members: [{seat, model}]`),
-// the refusal to save a seat with no model, the "Add seat" / "N seats" wording
-// the legacy tests read, and the daemon's own report of models it does not know
-// (the caller toasts `unknown_models` — this dialog does not second-guess it).
+// Who sits on the council: a name and a model for each seat. A seat without a model cannot
+// be saved, because the daemon refuses it too (`councilSeatsValid`).
 import * as React from "react";
-import { Plus, RefreshCw, Users, X } from "lucide-react";
-import { Badge, Button } from "@/components/ui/v2/button";
+import { Plus, X } from "lucide-react";
+import { Face } from "@/components/Face";
+import { Button } from "@/components/ui/v2/button";
 import {
   Dialog,
   DialogBody,
@@ -44,17 +18,10 @@ import { councilSeatsValid, type CouncilSeat } from "@/lib/council";
 
 /** The single-line control a seat name is typed into. */
 const INPUT_CLASS =
-  "h-control w-32 shrink-0 rounded-control border border-line-default bg-surface-sunken px-row-gap text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:border-accent";
+  "h-control w-32 shrink-0 rounded-control border border-line-control bg-surface-raised px-row-gap text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring";
 
-/**
- * The membership editor.
- *
- * The caller owns `open` and closes the dialog itself once the write lands, so a
- * failed write can leave the editor up with the error toasted instead of
- * vanishing under the operator. The DRAFT is this component's: it is seeded from
- * `members` every time the dialog opens, so a cancelled edit leaves nothing
- * behind and a reload while the dialog is open cannot clobber what was typed.
- */
+/** The caller closes it once the write is done, so a write that fails leaves what was typed.
+ *  The draft starts from `members` each time it opens. */
 export function CouncilSeatsDialog({
   open,
   onOpenChange,
@@ -97,18 +64,16 @@ export function CouncilSeatsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg">
         <DialogHeader>
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent/10 text-accent">
-            <Users className="size-4" />
-          </span>
           <div className="min-w-0">
             <DialogTitle>Council seats</DialogTitle>
-            <DialogDescription>Pick the named models that deliberate as a panel.</DialogDescription>
+            <DialogDescription>Different models see different things. Give each one a name.</DialogDescription>
           </div>
         </DialogHeader>
 
         <DialogBody className="grid gap-field-gap">
           {draft.map((m, i) => (
             <div key={i} className="flex flex-wrap items-center gap-row-gap">
+              <Face slug={m.seat} size={32} />
               <input
                 value={m.seat}
                 onChange={(e) => setSeat(i, e.target.value)}
@@ -124,7 +89,7 @@ export function CouncilSeatsDialog({
               <button
                 type="button"
                 onClick={() => removeSeat(i)}
-                title="Remove member"
+                title="Remove this seat"
                 aria-label={`Remove ${m.seat.trim() || `seat ${i + 1}`}`}
                 className="flex size-7 shrink-0 items-center justify-center rounded-control text-ink-muted transition-colors hover:text-status-bad focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               >
@@ -137,16 +102,16 @@ export function CouncilSeatsDialog({
             <Button variant="ghost" size="sm" onClick={addSeat}>
               <Plus className="size-3.5" /> Add seat
             </Button>
-            <Badge tone="neutral" className="ml-auto">
-              {draft.length} seats
-            </Badge>
+            <span className="ml-auto text-sm text-ink-muted">
+              {draft.length} {draft.length === 1 ? "seat" : "seats"}
+            </span>
           </div>
 
           {!valid && (
-            <p className="text-xs text-ink-muted">
+            <p className="text-sm text-ink-muted">
               {draft.length === 0
-                ? "A council needs at least one seat — add one and give it a model."
-                : "Each seat must have a model selected."}
+                ? "A council needs at least one seat. Add one and give it a model."
+                : "Each seat needs a model."}
             </p>
           )}
         </DialogBody>
@@ -156,7 +121,6 @@ export function CouncilSeatsDialog({
             Cancel
           </Button>
           <Button variant="primary" onClick={() => onSave(draft)} disabled={saving || !valid}>
-            {saving ? <RefreshCw className="size-3.5 animate-spin" /> : null}
             {saving ? "Saving…" : "Save"}
           </Button>
         </DialogFooter>

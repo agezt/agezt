@@ -1,116 +1,80 @@
-// V2 Backups — Admin › Backups (V2-3h).
-//
-// WHY THIS EXISTS
-//
-// Backups surfaces the daemon's rollback checkpoints: the list, the run / kind
-// filter, and a confirm before a checkpoint is applied. The legacy page
-// answered with a hand-rolled `Confirm`, a native `<select>` and a hand-styled
-// `<table>`, with the row derivations and filter copied inline.
-//
-// This is the same contract on the V2 layer:
-//
-//   - the row derivations, the filter, the restore ask and the restore toast
-//     come from `lib/backup.ts` (R2), which the legacy page reads too;
-//   - the checkpoints are one TABLE (shared `Table`), the kind filter is the
-//     shared Radix `Select`, the run filter is a `Field` around an input;
-//   - the restore confirmation is the shared `./backup-dialogs` Radix dialog,
-//     which the legacy page opens too — the legacy `Confirm` is gone;
-//   - a failed read is an `ErrorState` with a retry, the first load is the
-//     shared `LoadingState`, an empty list is the shared `EmptyState`.
-//
-// The row this view reads is the DAEMON's row, as the generated catalogue
-// renders it (`RollbackCheckpointsResponse["checkpoints"][number]`).
+// Backups: what was kept before something was changed, newest first, each with one button
+// that brings it back.
 import * as React from "react";
-import { Archive, ArrowDownToLine, Filter, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { getJSON, postJSON } from "@/app/api";
-import { fmtAgo, fmtTime } from "@/app/utils";
+import { fmtDateTime, fmtWhen } from "@/app/utils";
 import { useUI } from "@/components/feedback";
-import { Badge, Button } from "@/components/ui/v2/button";
-import { Label } from "@/components/ui/v2/controls";
+import { Button } from "@/components/ui/v2/button";
+import { Disclosure } from "@/components/ui/v2/disclosure";
 import { Field } from "@/components/ui/v2/field";
+import { FilterChips } from "@/components/ui/v2/filter-chips";
+import { Input } from "@/components/ui/v2/input";
 import { EmptyState, ErrorState, LoadingState, Page } from "@/components/ui/v2/page";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/v2/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableHeaderRow,
-  TableRow,
-} from "@/components/ui/v2/table";
+import { openRun } from "@/lib/runnav";
 import { BackupRestoreDialog } from "./backup-dialogs";
 import {
-  BACKUP_ALL_KINDS,
-  BACKUP_ALREADY_RESTORED_TITLE,
   BACKUP_DESCRIPTION,
   BACKUP_EMPTY_HINT,
   BACKUP_EMPTY_TITLE,
-  BACKUP_KIND_LABEL,
-  BACKUP_LIST_LABEL,
-  BACKUP_REFRESHING_LABEL,
-  BACKUP_REFRESH_LABEL,
-  BACKUP_RESTORED_BADGE,
-  BACKUP_RUN_FILTER_LABEL,
-  BACKUP_RUN_FILTER_PLACEHOLDER,
   backupAlreadyApplied,
+  backupBlocked,
   backupFilter,
+  backupKindLabel,
   backupKinds,
-  backupRestoredPath,
+  backupName,
   backupRestoredToast,
   backupRunQuery,
-  backupSubjectLabel,
   type BackupCheckpoint,
 } from "@/lib/backup";
 
-const INPUT_CLASS =
-  "h-control w-full rounded-control border border-line-control bg-surface-inset px-inline text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-50";
+/** How many backups are drawn at once. */
+const WINDOW = 60;
 
 export function BackupsV2() {
   const { toast } = useUI();
   const [checkpoints, setCheckpoints] = React.useState<BackupCheckpoint[] | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
-  const [runFilter, setRunFilter] = React.useState("");
-  const [kindFilter, setKindFilter] = React.useState("all");
+  // The run the list was read for, apart from what is being typed.
+  const [run, setRun] = React.useState("");
+  const [draft, setDraft] = React.useState("");
+  const [kind, setKind] = React.useState("all");
+  const [limit, setLimit] = React.useState(WINDOW);
   const [pending, setPending] = React.useState<BackupCheckpoint | null>(null);
   const [applying, setApplying] = React.useState(false);
 
-  async function fetchCheckpoints(runFilterValue: string) {
+  const load = React.useCallback(async () => {
     setLoading(true);
-    setError(null);
     try {
-      const r = await getJSON("/api/rollback/checkpoints", backupRunQuery(runFilterValue));
+      const r = await getJSON("/api/rollback/checkpoints", backupRunQuery(run));
       setCheckpoints(r.checkpoints || []);
+      setError(null);
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setLoading(false);
     }
-  }
-
-  function refresh() {
-    return fetchCheckpoints(runFilter);
-  }
+  }, [run]);
 
   React.useEffect(() => {
-    void fetchCheckpoints("");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    void load();
+  }, [load]);
+
+  function onlyRun(id: string) {
+    setRun(id.trim());
+    setDraft(id.trim());
+    setKind("all");
+    setLimit(WINDOW);
+  }
 
   async function apply(cp: BackupCheckpoint) {
     setApplying(true);
     try {
       await postJSON("/api/rollback/apply", { id: cp.id });
-      toast(backupRestoredToast(cp.id), "success");
+      toast(backupRestoredToast(cp), "success");
       setPending(null);
-      await refresh();
+      await load();
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {
@@ -119,166 +83,127 @@ export function BackupsV2() {
   }
 
   const kinds = React.useMemo(() => backupKinds(checkpoints || []), [checkpoints]);
-  const filtered = React.useMemo(
-    () => backupFilter(checkpoints || [], kindFilter),
-    [checkpoints, kindFilter],
-  );
-  const empty = checkpoints === null || filtered.length === 0;
+  const listed = React.useMemo(() => backupFilter(checkpoints || [], kind), [checkpoints, kind]);
 
   return (
     <Page
-      icon={Archive}
       title="Backups"
       description={BACKUP_DESCRIPTION}
-      width="wide"
-      mode="scroll"
       className="gap-block"
       actions={
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => void refresh()}
-          disabled={loading}
-          aria-label={loading ? BACKUP_REFRESHING_LABEL : BACKUP_REFRESH_LABEL}
-        >
-          <RefreshCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} />{" "}
-          {loading ? BACKUP_REFRESHING_LABEL : BACKUP_REFRESH_LABEL}
+        <Button variant="ghost" size="icon" onClick={() => void load()} disabled={loading} title="Refresh" aria-label="Refresh">
+          <RefreshCw className={loading ? "animate-spin motion-reduce:animate-none" : undefined} />
         </Button>
       }
     >
-      <div className="flex flex-col gap-block">
-        <div className="flex flex-wrap items-end gap-block">
-          <Field
-            id="backup-run-filter"
-            label={
-              <span className="inline-flex items-center gap-field-gap">
-                <Filter className="size-3" /> {BACKUP_RUN_FILTER_LABEL}
-              </span>
-            }
-            className="min-w-56 flex-1"
-          >
-            <input
-              value={runFilter}
-              onChange={(e) => setRunFilter(e.target.value)}
-              placeholder={BACKUP_RUN_FILTER_PLACEHOLDER}
-              className={INPUT_CLASS}
-            />
-          </Field>
-          <div className="grid gap-field-gap">
-            <Label htmlFor="backup-kind-filter">{BACKUP_KIND_LABEL}</Label>
-            <Select value={kindFilter} onValueChange={setKindFilter}>
-              <SelectTrigger
-                id="backup-kind-filter"
-                aria-label={BACKUP_KIND_LABEL}
-                className="w-48"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{BACKUP_ALL_KINDS}</SelectItem>
-                {kinds.map(([k]) => (
-                  <SelectItem key={k} value={k}>
-                    {k}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+      {run && (
+        <div className="flex flex-wrap items-center gap-row-gap text-sm text-ink-secondary">
+          <span className="min-w-0 break-all">Only what the run {run} changed</span>
+          <Button size="sm" onClick={() => onlyRun("")}>
+            Show all
+          </Button>
         </div>
-
-        {error ? (
-          <ErrorState message={error} onRetry={() => void refresh()} />
-        ) : checkpoints === null && loading ? (
-          <LoadingState label="checkpoints" />
-        ) : empty ? (
-          <EmptyState icon={Archive} title={BACKUP_EMPTY_TITLE} description={BACKUP_EMPTY_HINT} />
+      )}
+      {error ? (
+        <ErrorState title="The backups could not be read" message={error} onRetry={() => void load()} />
+      ) : checkpoints === null ? (
+        <LoadingState label="Backups" />
+      ) : checkpoints.length === 0 ? (
+        run ? (
+          <p className="text-sm text-ink-muted">Nothing was kept for this run.</p>
         ) : (
-          <div>
-            <Table caption={BACKUP_LIST_LABEL}>
-              <TableHead>
-                <TableHeaderRow>
-                  <TableHeaderCell className="w-32">When</TableHeaderCell>
-                  <TableHeaderCell className="w-28">ID</TableHeaderCell>
-                  <TableHeaderCell className="w-28">Run</TableHeaderCell>
-                  <TableHeaderCell className="w-36">Kind</TableHeaderCell>
-                  <TableHeaderCell>Target</TableHeaderCell>
-                  <TableHeaderCell className="w-28">Before</TableHeaderCell>
-                  <TableHeaderCell align="right" className="w-32">
-                    Actions
-                  </TableHeaderCell>
-                </TableHeaderRow>
-              </TableHead>
-              <TableBody>
-                {filtered.map((cp) => {
-                    const applied = backupAlreadyApplied(cp);
-                    const path = backupRestoredPath(cp);
-                    return (
-                      <TableRow key={cp.id}>
-                        <TableCell className="text-xs text-ink-muted">
-                          <div>{fmtAgo(cp.created_ms)}</div>
-                          <div className="text-xs">{fmtTime(cp.created_ms)}</div>
-                        </TableCell>
-                        <TableCell mono>
-                          <span className="block truncate" title={cp.id}>
-                            {cp.id.slice(0, 12)}
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          <span className="block truncate text-xs text-ink-secondary">
-                            {cp.run_id || "—"}
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          <Badge tone="neutral">{cp.kind || "—"}</Badge>
-                        </TableCell>
-                        <TableCell>
-                          <div className="min-w-0">
-                            <div className="truncate text-xs text-ink-secondary">
-                              {backupSubjectLabel(cp)}
-                            </div>
-                            {path && (
-                              <div className="truncate text-xs text-ink-muted">{path}</div>
-                            )}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          {applied ? (
-                            <Badge tone="neutral">{BACKUP_RESTORED_BADGE}</Badge>
-                          ) : (
-                            <span className="text-xs text-ink-secondary">
-                              {cp.before_status || "—"}
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell align="right">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setPending(cp)}
-                            disabled={applied || applying}
-                            title={applied ? BACKUP_ALREADY_RESTORED_TITLE : undefined}
-                            aria-label={`Restore checkpoint ${cp.id}`}
-                          >
-                            <ArrowDownToLine className="size-3.5" /> Restore
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-      </div>
+          <EmptyState title={BACKUP_EMPTY_TITLE} description={BACKUP_EMPTY_HINT} />
+        )
+      ) : (
+        <>
+          {kinds.length > 1 && (
+            <FilterChips
+              ariaLabel="Kind of backup"
+              value={kind}
+              onChange={(k) => {
+                setKind(k);
+                setLimit(WINDOW);
+              }}
+              items={[
+                { id: "all", label: "All", count: checkpoints.length },
+                ...kinds.map(([id, count]) => ({ id, label: backupKindLabel(id, true), count })),
+              ]}
+            />
+          )}
+          <ul aria-label="Backups" className="divide-y divide-line-subtle border-y border-line-subtle">
+            {listed.slice(0, limit).map((cp) => (
+              <Backup key={cp.id} cp={cp} onRestore={() => setPending(cp)} />
+            ))}
+          </ul>
+          {listed.length > limit && (
+            <Button className="w-fit" onClick={() => setLimit(limit + WINDOW)}>
+              Show more of the {listed.length - limit} others
+            </Button>
+          )}
+        </>
+      )}
+
+      {(run || (checkpoints?.length ?? 0) > 0) && (
+        <Disclosure summary="Only one run">
+          <form
+            className="flex max-w-xl flex-wrap items-end gap-field-gap px-field-gap pt-field-gap"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onlyRun(draft);
+            }}
+          >
+            <Field id="backup-run" label="ID of the run" className="min-w-56 flex-1">
+              <Input value={draft} onChange={(e) => setDraft(e.target.value)} autoComplete="off" />
+            </Field>
+            <Button type="submit">Show</Button>
+          </form>
+        </Disclosure>
+      )}
 
       {pending && (
-        <BackupRestoreDialog
-          cp={pending}
-          busy={applying}
-          onCancel={() => setPending(null)}
-          onConfirm={() => void apply(pending)}
-        />
+        <BackupRestoreDialog cp={pending} busy={applying} onCancel={() => setPending(null)} onConfirm={() => void apply(pending)} />
       )}
     </Page>
+  );
+}
+
+function Backup({ cp, onRestore }: { cp: BackupCheckpoint; onRestore: () => void }) {
+  const { name, folder } = backupName(cp);
+  const blocked = backupBlocked(cp);
+  const file = cp.kind === "file.snapshot";
+  return (
+    <li aria-label={name} className="flex flex-wrap items-center gap-x-inline gap-y-field-gap py-inline">
+      <div className="min-w-0 flex-1 basis-56">
+        <p className="break-words text-sm font-medium text-ink-primary [overflow-wrap:anywhere]">{name}</p>
+        <p className="text-sm text-ink-muted [overflow-wrap:anywhere]">
+          {file ? folder || "File" : backupKindLabel(cp.kind)}
+          {!file && cp.before_status && `, it was “${cp.before_status}”`}
+        </p>
+        {blocked && <p className="text-sm text-ink-muted">{blocked}</p>}
+      </div>
+      <span className="text-sm text-ink-muted" title={fmtDateTime(cp.created_ms)}>
+        {fmtWhen(cp.created_ms)}
+      </span>
+      <div className="flex items-center justify-end gap-1 sm:w-52">
+        {cp.run_id && (
+          <Button variant="ghost" size="sm" onClick={() => openRun(cp.run_id!)} aria-label={`Open the run that changed ${name}`}>
+            Open run
+          </Button>
+        )}
+        <span className="sm:w-28 sm:text-right">
+          {backupAlreadyApplied(cp) ? (
+            <span className="text-sm text-ink-muted" title={fmtDateTime(cp.applied_ms!)}>
+              Brought back
+            </span>
+          ) : (
+            !blocked && (
+              <Button size="sm" onClick={onRestore} aria-label={`Bring back ${name}`}>
+                Bring back
+              </Button>
+            )
+          )}
+        </span>
+      </div>
+    </li>
   );
 }

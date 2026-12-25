@@ -1,69 +1,19 @@
-// V2 Fallback Chains — Connect › Routing (V2-3g-2), the second slice of the
-// Connect section.
+// Fallback chains: lists of models that stand in for each other, in order.
 //
-// WHY THIS EXISTS
-//
-// Routing is the named fallback ladder editor: a chain is an ordered list of
-// model ids, anywhere a model is chosen a `@<name>` reference expands to the
-// list at run time, one chain may be the default, and the daemon reports who
-// still references each chain (agents, task types) plus any dangling names. The
-// legacy page answered with a stack of glass cards, hand-rolled `prompt()` /
-// `confirm()` asks through the old UI provider, a hand-styled list and local
-// rule copies.
-//
-// This is the same contract on the V2 layer:
-//
-//   - the page heads with its title and description; the actions are New chain,
-//     Save (enabled only when the draft differs from the saved set) and Reload;
-//   - a dangling-reference notice names every `@name` some agent or task type
-//     still points at but no chain defines;
-//   - every chain is a section: its `@name`, the default badge, its model
-//     count, the agent/task usage badges (titled with who references it), and
-//     its three actions (make/unset default, rename, delete);
-//   - the ladder is a TABLE — primary first, then 1..n, each model with its
-//     catalog health badge when it cannot run — whose rows move up/down and
-//     remove; a chain with no models shows the warning it cannot be saved that
-//     way; a chain whose primary (or every model) has no keyed provider shows
-//     the health warning;
-//   - adding a model is the shared V2 `ModelPicker` (only runnable models are
-//     offered; no chain-of-chains here);
-//   - the rename and delete asks are the shared Radix dialogs in
-//     `./chains-dialogs`, written once and opened by the legacy page too.
-//
-// The rules moved UP to `lib/chains.ts` (R2) and the legacy page reads the
-// same copy: usage normalisation and readers, the ordering, the dirty test,
-// the free new name, the default toggle, the save validation and its toast
-// sentences, the add/duplicate rule, the health verdict and every sentence.
+// The page is a draft of all chains together: nothing counts until Save, which sends the
+// whole set. A model that cannot run is marked where it stands in the list.
 import * as React from "react";
-import {
-  AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  Pencil,
-  Plus,
-  RefreshCw,
-  Route,
-  Save,
-  Star,
-  Trash2,
-  Users,
-  Waypoints,
-  X,
-  Zap,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, MoreHorizontal, Plus, RefreshCw, X } from "lucide-react";
 import { getJSON, postJSON } from "@/app/api";
 import { useUI } from "@/components/feedback";
 import { Badge, Button } from "@/components/ui/v2/button";
-import { EmptyState, ErrorState, LoadingState, Page } from "@/components/ui/v2/page";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableHeaderRow,
-  TableRow,
-} from "@/components/ui/v2/table";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/v2/dropdown-menu";
+import { EmptyState, ErrorState, LoadingState, Page } from "@/components/ui/v2/page";
 import { ModelPicker } from "@/components/v2/model-picker";
 import { DeleteChainDialog, RenameChainDialog } from "./chains-dialogs";
 import {
@@ -76,14 +26,14 @@ import {
   chainHasModel,
   chainHealth,
   chainHealthWarning,
-  chainModelCountLabel,
   chainModelHealthLabel,
   chainModelHealthTitle,
   chainNames,
+  chainRef,
   chainTasksTitle,
   chainToggleDefault,
   chainUsageFor,
-  chainUsageLabel,
+  chainUsedBy,
   chainWithModel,
   chainsDangling,
   chainsDanglingSentence,
@@ -139,17 +89,19 @@ export function ChainsV2() {
     void reload();
   }, [reload]);
 
-  // The catalog drives the per-model health badges; a missing catalog hides
-  // them rather than inventing them.
+  // The catalog says which models can run. Without it nothing is marked: a mark that was
+  // not checked would be a guess.
   React.useEffect(() => {
     getJSON("/api/catalog")
       .then(setCat)
-      .catch(() => {
-        /* health is best-effort — a missing catalog just hides the badges */
-      });
+      .catch(() => {});
   }, []);
 
-  const names = React.useMemo(() => chainNames(chains), [chains]);
+  // The default as it was saved leads: a click on "Use as the default" must not move the card.
+  const names = React.useMemo(
+    () => chainNames(chains).sort((a, b) => Number(b === savedDef) - Number(a === savedDef)),
+    [chains, savedDef],
+  );
   const dangling = React.useMemo(() => chainsDangling(usage), [usage]);
   const dirty = React.useMemo(
     () => chainsDirty(chains, savedChains, def, savedDef),
@@ -195,74 +147,57 @@ export function ChainsV2() {
 
   return (
     <Page
-      icon={Waypoints}
       title="Fallback Chains"
       description={CHAINS_DESCRIPTION}
-      width="wide"
-      mode="scroll"
+      className="gap-section"
       actions={
         <>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={addChain}
-            title="Create a new fallback chain"
-          >
-            <Plus className="size-3.5" /> New chain
+          {dirty ? (
+            <Button
+              variant="ghost"
+              disabled={saving}
+              onClick={() => {
+                setChains(savedChains);
+                setDef(savedDef);
+              }}
+            >
+              Undo changes
+            </Button>
+          ) : (
+            // Reading again would drop a draft, so it is offered only when there is none.
+            <Button variant="ghost" size="icon" onClick={() => void reload()} disabled={loading} title="Refresh" aria-label="Refresh">
+              <RefreshCw className={loading ? "animate-spin motion-reduce:animate-none" : undefined} />
+            </Button>
+          )}
+          <Button onClick={addChain} disabled={!loaded}>
+            <Plus className="size-4" /> New chain
           </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => void save()}
-            disabled={!dirty || saving}
-            title="Save chains"
-          >
-            {saving ? (
-              <RefreshCw className="size-3.5 animate-spin" />
-            ) : (
-              <Save className="size-3.5" />
-            )}{" "}
-            Save
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void reload()}
-            disabled={loading}
-            title="Reload"
-            aria-label="Reload"
-          >
-            <RefreshCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} />
+          <Button variant="primary" onClick={() => void save()} disabled={!dirty || saving}>
+            {saving && <RefreshCw className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />} Save changes
           </Button>
         </>
       }
     >
       {dangling.length > 0 && (
-        <div className="flex items-start gap-row-gap rounded-control border border-status-warn/40 bg-status-warn/10 px-inline py-row-gap text-xs text-status-warn">
-          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-          <span>{chainsDanglingSentence(dangling)}</span>
-        </div>
+        <p role="alert" className="max-w-prose text-sm text-status-warn">
+          {chainsDanglingSentence(dangling)}
+        </p>
       )}
 
       {err ? (
-        <ErrorState message={err} onRetry={() => void reload()} />
+        <ErrorState title="The chains could not be read" message={err} onRetry={() => void reload()} />
       ) : !loaded ? (
         <LoadingState label="Fallback chains" />
       ) : names.length === 0 ? (
         <EmptyState
-          icon={Waypoints}
           title={CHAINS_EMPTY_TITLE}
           description={CHAINS_EMPTY_HINT}
-          action={
-            <Button variant="secondary" size="sm" onClick={addChain}>
-              <Plus className="size-3.5" /> Create a chain
-            </Button>
-          }
+          action={<Button onClick={addChain}>Create a chain</Button>}
         />
       ) : (
-        <div className="space-y-block">
+        <div className="grid items-start gap-block lg:grid-cols-2">
           {names.map((name) => (
-            <ChainCard
+            <Chain
               key={name}
               name={name}
               models={chains[name] || []}
@@ -315,8 +250,8 @@ export function ChainsV2() {
   );
 }
 
-/** One chain: its heading, its ladder table, its warnings and its add-model row. */
-function ChainCard({
+/** One chain: who works with it, its models in order, and where the next one is added. */
+function Chain({
   name,
   models,
   isDefault,
@@ -343,155 +278,91 @@ function ChainCard({
 }) {
   const agents = usage.agents ?? [];
   const tasks = usage.tasks ?? [];
-  const health = chainHealth(cat, models);
-  const warning = chainHealthWarning(health);
+  const warning = chainHealthWarning(chainHealth(cat, models));
+  const who = [agents.length > 0 && chainAgentsTitle(agents), tasks.length > 0 && chainTasksTitle(tasks)]
+    .filter(Boolean)
+    .join(". ");
 
   return (
     <section
-      aria-label={`@${name}`}
-      className="rounded-control border border-line-subtle bg-surface-raised"
+      aria-label={name}
+      className="flex min-w-0 flex-col gap-inline rounded-xl border border-line-subtle bg-surface-raised p-block"
     >
-      <header className="flex flex-wrap items-center gap-row-gap border-b border-line-subtle px-inline py-row-gap">
-        <h2 className="font-mono text-lg font-semibold text-ink-primary">@{name}</h2>
-        {isDefault && (
-          <Badge tone="accent">
-            <Star className="size-2.5" /> default
-          </Badge>
-        )}
-        <span className="text-xs text-ink-muted">{chainModelCountLabel(models)}</span>
-        {agents.length > 0 && (
-          <span title={chainAgentsTitle(agents)}>
-            <Badge tone="neutral">
-              <Users className="size-2.5" /> {chainUsageLabel(agents.length, "agent")}
-            </Badge>
-          </span>
-        )}
-        {tasks.length > 0 && (
-          <span title={chainTasksTitle(tasks)}>
-            <Badge tone="neutral">
-              <Route className="size-2.5" /> {chainUsageLabel(tasks.length, "task")}
-            </Badge>
-          </span>
-        )}
-        <div className="ml-auto flex items-center gap-row-gap">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onMakeDefault}
-            title={isDefault ? "Unset as default chain" : "Use as the default chain"}
-          >
-            <Star className={isDefault ? "size-3.5 fill-accent text-accent" : "size-3.5"} />
-          </Button>
-          <Button variant="ghost" size="sm" onClick={onRename} title="Rename chain">
-            <Pencil className="size-3.5" />
-          </Button>
-          <Button variant="ghost" size="sm" onClick={onDelete} title="Delete chain">
-            <Trash2 className="size-3.5" />
-          </Button>
+      <div className="flex items-start gap-inline">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-row-gap">
+            <h2 className="min-w-0 break-words text-lg font-semibold text-ink-primary">{name}</h2>
+            {isDefault && <Badge tone="accent">Default</Badge>}
+          </div>
+          <p className="text-sm text-ink-muted" title={who || undefined}>
+            {chainUsedBy(usage)}
+          </p>
         </div>
-      </header>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label={`More for ${name}`}>
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={onMakeDefault}>
+              {isDefault ? "Do not use as the default" : "Use as the default"}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onRename}>Rename</DropdownMenuItem>
+            <DropdownMenuItem tone="danger" onSelect={onDelete}>
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
 
-      {models.length > 0 ? (
-        <Table caption={`The ordered fallback ladder for @${name}`}>
-          <TableHead>
-            <TableHeaderRow>
-              <TableHeaderCell className="w-28">Order</TableHeaderCell>
-              <TableHeaderCell>Model</TableHeaderCell>
-              <TableHeaderCell className="w-36" align="right">
-                Actions
-              </TableHeaderCell>
-            </TableHeaderRow>
-          </TableHead>
-          <TableBody>
-            {models.map((m, i) => {
-              const status = cat ? modelHealth(cat, m) : null;
-              const label = status ? chainModelHealthLabel(status) : null;
-              return (
-                <TableRow key={`${m}-${i}`}>
-                  <TableCell>
-                    {i === 0 ? (
-                      <Badge tone="accent">
-                        <Zap className="size-2.5" /> primary
-                      </Badge>
-                    ) : (
-                      <Badge tone="neutral">
-                        <ArrowDown className="size-2.5" /> {i}
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex min-w-0 flex-wrap items-center gap-row-gap">
-                      <span className="font-mono text-xs text-ink-primary">{m}</span>
-                      {status && label && (
-                        <span title={chainModelHealthTitle(status)}>
-                          <Badge tone={status === "nokey" ? "warn" : "bad"}>{label}</Badge>
-                        </span>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell align="right">
-                    <div className="flex items-center justify-end gap-row-gap">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => onMove(i, -1)}
-                        disabled={i === 0}
-                        title="Move up"
-                      >
-                        <ArrowUp className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => onMove(i, 1)}
-                        disabled={i === models.length - 1}
-                        title="Move down"
-                      >
-                        <ArrowDown className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => onRemove(i)}
-                        title="Remove"
-                      >
-                        <X className="size-3.5" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+      {models.length === 0 ? (
+        <p className="text-sm text-status-warn">{CHAINS_EMPTY_CHAIN_HINT}</p>
       ) : (
-        <p className="px-inline py-row-gap text-xs text-status-warn">
-          {CHAINS_EMPTY_CHAIN_HINT}
-        </p>
+        <ol aria-label={`Models of ${name}, in order`} className="divide-y divide-line-subtle">
+          {models.map((m, i) => {
+            const health = cat ? modelHealth(cat, m) : null;
+            const label = health ? chainModelHealthLabel(health) : null;
+            return (
+              <li key={`${m}-${i}`} className="flex items-center gap-row-gap py-field-gap">
+                <span className="w-5 shrink-0 text-right text-sm tabular-nums text-ink-muted">{i + 1}</span>
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-row-gap">
+                  <span className="min-w-0 break-all text-sm text-ink-primary">{m}</span>
+                  {health && label && (
+                    <Badge tone={health === "nokey" ? "warn" : "bad"} title={chainModelHealthTitle(health)}>
+                      {label}
+                    </Badge>
+                  )}
+                </span>
+                <span className="flex shrink-0 items-center">
+                  <Button variant="ghost" size="icon" className="size-8" onClick={() => onMove(i, -1)} disabled={i === 0} title="Move up" aria-label={`Move ${m} up`}>
+                    <ArrowUp />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="size-8" onClick={() => onMove(i, 1)} disabled={i === models.length - 1} title="Move down" aria-label={`Move ${m} down`}>
+                    <ArrowDown />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="size-8" onClick={() => onRemove(i)} title="Remove" aria-label={`Remove ${m}`}>
+                    <X />
+                  </Button>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
       )}
 
-      {warning && (
-        <div
-          className={
-            health === "all"
-              ? "mx-inline my-row-gap flex items-start gap-row-gap rounded-control border border-status-bad/40 bg-status-bad/10 px-inline py-row-gap text-xs text-status-bad"
-              : "mx-inline my-row-gap flex items-start gap-row-gap rounded-control border border-status-warn/40 bg-status-warn/10 px-inline py-row-gap text-xs text-status-warn"
-          }
-        >
-          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-          <span>{warning}</span>
-        </div>
-      )}
+      {warning && <p className="text-sm text-status-warn">{warning}</p>}
 
-      <div className="flex items-center gap-row-gap border-t border-line-subtle px-inline py-row-gap text-xs text-ink-muted">
-        <Plus className="size-3" />
+      <div className="flex flex-wrap items-center justify-between gap-x-block gap-y-field-gap">
         <ModelPicker
           value=""
-          activeModel={models.length ? "add a fallback model" : "add the primary model"}
+          activeModel={models.length ? "Add a stand-in" : "Add the first model"}
           onChange={onAdd}
           allowChains={false}
-          label={`Add a model to @${name}`}
+          label={`Add a model to ${name}`}
         />
+        {/* How a chain is written where only text can be typed, such as a setting. */}
+        <code className="break-all font-mono text-xs text-ink-muted">{chainRef(name)}</code>
       </div>
     </section>
   );

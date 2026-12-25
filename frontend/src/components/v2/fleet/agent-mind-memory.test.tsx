@@ -59,7 +59,7 @@ describe("the memory list's states", () => {
     expect(screen.getByText("No private memory yet")).toBeTruthy();
     expect(
       screen.getByText(
-        "Records this agent writes to its private scope (ops) appear here. Shared knowledge lives in the Memory page.",
+        "What this agent learns for itself shows up here. What everyone shares is on the Memory page.",
       ),
     ).toBeTruthy();
   });
@@ -69,8 +69,8 @@ describe("the memory list's scope line", () => {
   it("prints the scope, the count and nothing else", () => {
     list({ scope: "ops", records: [record({ id: "m1" }), record({ id: "m2" })] });
 
-    const header = screen.getByText(/record\(s\)/);
-    expect(header.textContent).toBe("private to scope ops · 2 record(s)");
+    const header = screen.getByText(/only this agent reads/);
+    expect(header.textContent).toBe("2 notes only this agent reads, kept under ops");
   });
 });
 
@@ -78,10 +78,8 @@ describe("the memory list's rows", () => {
   it("prints the type, the subject, the confidence and how long ago it was seen", () => {
     list();
 
-    expect(screen.getByText("fact")).toBeTruthy();
     expect(screen.getByText("deploy target")).toBeTruthy();
-    expect(screen.getByText("conf 0.85")).toBeTruthy();
-    expect(screen.getByText("3m ago")).toBeTruthy();
+    expect(screen.getByText("fact, 85% sure, 3 minutes ago")).toBeTruthy();
     expect(screen.getByText("prod runs from /srv/ops")).toBeTruthy();
   });
 
@@ -94,12 +92,12 @@ describe("the memory list's rows", () => {
   });
 
   it("prints a row for a record the daemon left partly blank", () => {
-    // No confidence is not "0.00 confidence": a number the daemon did not send
+    // No confidence is not "0% sure": a number the daemon did not send
     // is a number this list must not invent.
     list({ records: [record({ confidence: undefined, subject: undefined, content: undefined })] });
 
-    expect(screen.getByText("fact")).toBeTruthy();
-    expect(screen.queryByText(/conf /)).toBeNull();
+    expect(screen.getByText(/^fact, /)).toBeTruthy();
+    expect(screen.queryByText(/% sure/)).toBeNull();
   });
 });
 
@@ -134,17 +132,17 @@ describe("the memory list's window", () => {
 
     expect(screen.getAllByRole("listitem")).toHaveLength(60);
     expect(screen.getByText("60 of 61 memory records")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Load 1 more" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show 1 more" })).toBeTruthy();
   });
 
   it("grows one window at a time and says when the list is drained", () => {
     list({ records: many(61) });
 
-    fireEvent.click(screen.getByRole("button", { name: "Load 1 more" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show 1 more" }));
 
     expect(screen.getAllByRole("listitem")).toHaveLength(61);
-    expect(screen.getByText("— end of memory records —")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Load / })).toBeNull();
+    expect(screen.getByText("All 61 memory records shown")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Show / })).toBeNull();
   });
 
   it("adds a full window, never the whole remainder", () => {
@@ -154,15 +152,15 @@ describe("the memory list's window", () => {
     // a 121-row list in one go, because that is the DOM the window exists to
     // hold back.
     expect(screen.getByText("60 of 121 memory records")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Load 60 more" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show 60 more" }));
     expect(screen.getAllByRole("listitem")).toHaveLength(120);
-    expect(screen.getByRole("button", { name: "Load 1 more" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show 1 more" })).toBeTruthy();
   });
 
   it("draws no load-more row for a list that fits the window", () => {
     list({ records: many(3) });
 
-    expect(screen.queryByRole("button", { name: /^Load / })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Show / })).toBeNull();
     expect(screen.queryByText(/of 3 memory records/)).toBeNull();
   });
 });

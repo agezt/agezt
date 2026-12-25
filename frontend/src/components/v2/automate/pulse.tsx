@@ -1,69 +1,13 @@
-// V2 pulse console — the proactive heartbeat, on the V2 primitives.
-//
-// WHY THIS EXISTS
-//
-// The pulse console was one component with everything in it: the dial, the
-// cadence, the observer set, the three forms (a disk watch, a command probe,
-// quiet hours) and a hand-rolled `role="dialog"` modal wrapped around each
-// form.
-//
-// The forms are the part that had to move. The hand-rolled modal is the one
-// entry the `ds.v2` ledger still carries for
-// `features/autonomy/components/Autonomy.tsx`, and a hand-rolled dialog is a
-// hand-rolled focus trap, a hand-rolled Escape handler and a hand-rolled
-// overlay — three chances to get the details subtly wrong, once per form.
-//
-// So the console moves here, onto the V2 primitives:
-//
-//   - the three forms are Radix Dialogs (focus trap, Escape, scroll lock,
-//     focus restore, `aria-modal`, the portal);
-//   - the dial and the cadence are Radix ToggleGroups — real radiogroups, not
-//     a row of buttons with `aria-pressed`;
-//   - every input is a `Field` (label + description + error wired with
-//     `aria-describedby`).
-//
-// ONE IMPLEMENTATION, TWO SURFACES
-//
-// The V2 console renders this console, and the legacy console page renders
-// THIS console too — so there is one implementation of the pulse rules, not
-// two that could drift, and the legacy page's hand-rolled modal is gone with
-// the forms.
-//
-// WHAT DID NOT CHANGE
-//
-// The daemon bodies, the endpoints, the clamps (a watch needs a path, a probe
-// needs a name and a command, quiet hours need a window), the runtime-only
-// nature of the cadence and the dial, and the fact that "Beat now" works even
-// while the pulse is paused — an explicit one-off override.
-//
-// The derivations the console needs — the dial's fallback, the cadence label,
-// the quiet window, the observer verdicts — live in `lib/autonomy.ts`, so a
-// feature and a V2 surface can both reach them without importing each other
-// (src/boundaries.test.ts, R2).
+// The heartbeat: how often the daemon looks around by itself, what it looks at, and how
+// much of it reaches a person.
 import * as React from "react";
-import {
-  Activity,
-  Bell,
-  Eye,
-  Gauge,
-  Heart,
-  MessagesSquare,
-  Moon,
-  Pause,
-  Play,
-  Plus,
-  RefreshCw,
-  X,
-  Zap,
-} from "lucide-react";
+import { Plus, RefreshCw, X } from "lucide-react";
 import { getJSON, postAction } from "@/app/api";
-import { cn, fmtWhen } from "@/app/utils";
 import { useUI } from "@/components/feedback";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/v2/controls";
 import {
   Dialog,
-  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -71,6 +15,10 @@ import {
   DialogTitle,
 } from "@/components/ui/v2/dialog";
 import { Field, Form } from "@/components/ui/v2/field";
+import { Input } from "@/components/ui/v2/input";
+import { Section } from "@/components/ui/v2/page";
+import { useNow } from "@/components/v2/observe/people";
+import { every, moment, plural, sentence } from "@/components/v2/observe/words";
 import {
   PULSE_CADENCE_PRESETS,
   PULSE_DIALS,
@@ -81,55 +29,59 @@ import {
   pulseObserverRemovable,
   pulseQuietEnabled,
   pulseQuietWindow,
+  type PulseDial,
   type PulseStatus,
 } from "@/lib/autonomy";
+import { CHOICE } from "./parts";
 
-/**
- * The pulse console.
- *
- * It renders nothing until the daemon has answered — a console that shows an
- * empty heartbeat before the first poll says "the pulse is off" when it is
- * only "the daemon has not answered yet".
- */
+const DIALS: Record<PulseDial, { label: string; says: string }> = {
+  quiet: { label: "Only alerts", says: "You hear from it only when something is wrong." },
+  balanced: { label: "What matters", says: "You hear about what is worth knowing. The rest is collected." },
+  chatty: { label: "Everything", says: "You hear about all it notices, the small things too." },
+};
+
+/** What an observer looks at. */
+function watched(name: string): string {
+  if (name === "self:health") return "Its own health";
+  if (name === "system:reaper") return "Dead or stuck agents";
+  if (name === "system:disk") return "Disk space";
+  if (name.startsWith("probe:")) return `The command “${name.slice(6)}”`;
+  return name;
+}
+
 export function PulseControlV2() {
   const ui = useUI();
+  const now = useNow(10_000);
   const [st, setSt] = React.useState<PulseStatus | null>(null);
+  const [failed, setFailed] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [beating, setBeating] = React.useState(false);
-  // Which watch form is open: a disk, a command, or none.
   const [watchKind, setWatchKind] = React.useState<"" | "disk" | "probe">("");
   const [quietOpen, setQuietOpen] = React.useState(false);
 
   async function load() {
     try {
       setSt(await getJSON("/api/pulse"));
-    } catch {
-      setSt(null);
+      setFailed("");
+    } catch (e) {
+      setFailed((e as Error).message);
     }
   }
 
   React.useEffect(() => {
-    load();
+    void load();
     const id = setInterval(load, 6000);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /**
-   * Pause or resume the heartbeat.
-   *
-   * Pausing suppresses NEW beats — the work already in flight finishes — and
-   * the daemon goes reactive-only until it is resumed.
-   */
   async function toggle() {
     if (!st) return;
     setBusy(true);
     try {
       await postAction(st.paused ? "/api/pulse/resume" : "/api/pulse/pause", {});
       ui.toast(
-        st.paused
-          ? "Pulse resumed - proactivity is back on"
-          : "Pulse paused - the daemon is reactive-only",
+        st.paused ? "It looks around again" : "It no longer looks around by itself",
         "success",
       );
       await load();
@@ -140,18 +92,12 @@ export function PulseControlV2() {
     }
   }
 
-  /**
-   * Fire one heartbeat on demand.
-   *
-   * The agent checks its observers and may raise an initiative immediately,
-   * without waiting for the cadence. It works even while the pulse is paused:
-   * an explicit one-off override.
-   */
+  /** Works while it is paused too: this one time was asked for. */
   async function beatNow() {
     setBeating(true);
     try {
       await postAction("/api/pulse/beat", {});
-      ui.toast("Heartbeat triggered - the agent is checking in now", "success");
+      ui.toast("It looks around now", "success");
       setTimeout(load, 1500);
     } catch (e) {
       ui.toast((e as Error).message, "error");
@@ -160,38 +106,34 @@ export function PulseControlV2() {
     }
   }
 
-  /**
-   * Retune how often the agent checks in. An error may come after the change took
-   * effect (it could not be saved), so the page shows what applies now either way.
-   */
+  /** After an error the change may still apply (it could not be saved), so what holds now
+   *  is read either way. */
   async function setCadence(seconds: string) {
     try {
       await postAction("/api/pulse/cadence", { seconds });
-      ui.toast(`Heartbeat now every ${cadenceLabel(Number(seconds))}`, "success");
+      ui.toast(`It looks around ${every(Number(seconds))}`, "success");
     } catch (e) {
       ui.toast((e as Error).message, "error");
     }
     await load();
   }
 
-  /** Change how proactive/chatty the agent is. */
   async function setDial(dial: string) {
     try {
       await postAction("/api/pulse/dial", { dial });
-      ui.toast(`Proactivity dial → ${dial}`, "success");
+      ui.toast(`It tells you: ${DIALS[dial as PulseDial].label.toLowerCase()}`, "success");
     } catch (e) {
       ui.toast((e as Error).message, "error");
     }
     await load();
   }
 
-  /** Deliver the briefs the pulse is holding now, instead of waiting. */
   async function flushDigest() {
     try {
       const r = await postAction("/api/pulse/flush", {});
       const n = r?.flushed ?? 0;
       ui.toast(
-        n > 0 ? `Flushed ${n} held brief${n === 1 ? "" : "s"}` : "Nothing held in the digest",
+        n > 0 ? `Sent ${plural(n, "message")}` : "Nothing was held back",
         n > 0 ? "success" : "info",
       );
       await load();
@@ -200,17 +142,11 @@ export function PulseControlV2() {
     }
   }
 
-  /**
-   * Stop watching a disk or a command, without a restart.
-   *
-   * Only runtime-added observers offer this — the built-in `self:health`
-   * observer cannot be removed.
-   */
   async function removeObserver(name: string) {
     if (
       !(await ui.confirm({
-        title: `Stop watching ${name}?`,
-        message: "The agent will no longer check this on each beat.",
+        title: `Stop watching ${watched(name).toLowerCase()}?`,
+        message: "It is no longer looked at. You can add it again.",
         confirmLabel: "Stop watching",
         danger: true,
       }))
@@ -218,250 +154,156 @@ export function PulseControlV2() {
       return;
     try {
       await postAction("/api/pulse/unwatch", { name });
-      ui.toast(`Stopped watching ${name}`, "success");
+      ui.toast("It is no longer watched", "success");
       await load();
     } catch (e) {
       ui.toast((e as Error).message, "error");
     }
   }
 
-  if (!st) return null;
+  async function clearQuiet() {
+    try {
+      await setQuiet("");
+      ui.toast("Quiet hours are off", "success");
+    } catch (e) {
+      ui.toast((e as Error).message, "error");
+    }
+    await load();
+  }
+
+  // Before the first answer nothing is known, so nothing is claimed.
+  if (!st) {
+    return failed ? (
+      <Section title="Heartbeat">
+        <p role="alert" className="text-sm text-status-bad">
+          It could not be read ({failed}). It is tried again by itself.
+        </p>
+      </Section>
+    ) : null;
+  }
   if (!st.enabled) {
     return (
-      <div className="flex items-center gap-row-gap rounded-control border border-line-default bg-surface-raised px-block py-inline text-xs text-ink-muted">
-        <RadioGlyph />
-        Pulse is disabled on this daemon (set <code className="rounded bg-surface-sunken px-1">AGEZT_PULSE</code>{" "}
-        to enable the proactive heartbeat).
-      </div>
+      <Section title="Heartbeat">
+        <p className="text-sm text-ink-muted">
+          It is turned off, so nothing is noticed between runs. To turn it on, set <code className="font-mono text-xs">AGEZT_PULSE</code> and
+          start the daemon again.
+        </p>
+      </Section>
     );
   }
 
   const paused = !!st.paused;
   const curSec = pulseCadenceSeconds(st);
-  const digest = pulseDigestPending(st);
-  const observers = st.observers ?? [];
+  const held = pulseDigestPending(st);
+  const dial = pulseDial(st);
+  const preset = (PULSE_CADENCE_PRESETS as readonly number[]).includes(curSec);
 
   return (
-    <div className="rounded-control border border-line-default bg-surface-raised">
-      <div className="flex flex-wrap items-center gap-row-gap px-block py-block">
-        <Heart
-          className={cn(
-            "size-4",
-            paused ? "text-ink-muted" : "animate-pulse fill-current text-status-bad",
-          )}
-        />
-        <span className="text-sm font-semibold text-ink-primary">Proactive heartbeat</span>
-        <Badge tone={paused ? "neutral" : "good"}>{paused ? "paused" : "running"}</Badge>
-        <span className="text-xs text-ink-muted">
-          {st.beats ?? 0} beat{st.beats === 1 ? "" : "s"}
-          {st.observers != null
-            ? ` · ${st.observers.length} observer${st.observers.length === 1 ? "" : "s"}`
-            : ""}
-          {st.last_tick_ms ? ` · last ${fmtWhen(st.last_tick_ms)}` : ""}
-        </span>
-
-        <div className="ml-auto flex flex-wrap items-center gap-row-gap">
-          {/* The dial: a real radiogroup, not a row of pressed buttons. */}
-          <ToggleGroup
-            type="single"
-            value={pulseDial(st)}
-            onValueChange={(v) => {
-              if (v) void setDial(v);
-            }}
-            aria-label="Proactivity dial"
-            title="How proactive the agent is (quiet=alerts only, chatty=digests too)"
-            className="rounded-control border border-line-default bg-surface-sunken p-0.5"
-          >
-            {PULSE_DIALS.map((d) => (
-              <ToggleGroupItem key={d} value={d} aria-label={d}>
-                <Bell />
-                {d}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-
-          {/* The cadence: the presets, plus the live value when it is not one. */}
-          <ToggleGroup
-            type="single"
-            value={String(curSec)}
-            onValueChange={(v) => {
-              if (v) void setCadence(v);
-            }}
-            aria-label="Heartbeat cadence"
-            title="How often the agent checks in (live; resets to the default on restart)"
-            className="rounded-control border border-line-default bg-surface-sunken p-0.5"
-          >
-            {!PULSE_CADENCE_PRESETS.includes(curSec as (typeof PULSE_CADENCE_PRESETS)[number]) &&
-              curSec > 0 && (
-                <span className="inline-flex h-7 items-center gap-field-gap rounded-control bg-surface-raised px-row-gap text-xs text-ink-muted">
-                  <Gauge />
-                  {cadenceLabel(curSec)}
-                </span>
-              )}
-            {PULSE_CADENCE_PRESETS.map((s) => (
-              <ToggleGroupItem key={s} value={String(s)} aria-label={cadenceLabel(s)}>
-                {cadenceLabel(s)}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-
-          {digest > 0 && (
-            <Button
-              variant="ghost"
-              onClick={flushDigest}
-              title="Deliver the briefs the agent is holding in its digest now"
-            >
-              <MessagesSquare />
-              Flush digest ({digest})
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            onClick={beatNow}
-            disabled={beating}
-            title="Trigger one heartbeat now (think now)"
-          >
-            {beating ? <RefreshCw className="animate-spin" /> : <Zap />}
-            Beat now
-          </Button>
-          <Button
-            variant={paused ? "primary" : "ghost"}
-            onClick={toggle}
-            disabled={busy}
-            title={paused ? "Resume the heartbeat" : "Pause the heartbeat"}
-          >
-            {busy ? (
-              <RefreshCw className="animate-spin" />
-            ) : paused ? (
-              <Play />
-            ) : (
-              <Pause />
-            )}
-            {paused ? "Resume" : "Pause"}
-          </Button>
-        </div>
-      </div>
-
-      {/* The live observer set — each is polled on every beat. */}
-      {observers.length > 0 && (
-        <div className="flex flex-wrap items-center gap-field-gap border-t border-line-default px-block py-block text-xs text-ink-muted">
-          <span>observers:</span>
-          {observers.map((name, i) => (
-            <span
-              key={`${name}-${i}`}
-              className="inline-flex items-center gap-field-gap rounded-control border border-line-default bg-surface-sunken px-row-gap py-0.5 font-mono"
-            >
-              {name}
-              {pulseObserverRemovable(st, name) && (
-                <button
-                  type="button"
-                  onClick={() => removeObserver(name)}
-                  className="text-ink-muted transition-colors hover:text-status-bad"
-                  title={`Stop watching ${name}`}
-                  aria-label={`Stop watching ${name}`}
-                >
-                  <X className="size-3" />
-                </button>
-              )}
-            </span>
-          ))}
-        </div>
+    <Section title="Heartbeat" aside={paused && <Badge tone="warn">Paused</Badge>}>
+      {failed && (
+        <p role="alert" className="text-sm text-status-bad">
+          It could not be read again ({failed}). This is how it was the last time.
+        </p>
       )}
-
-      {/* Add a watch — a disk, or a command the agent runs each beat. */}
-      <div className="flex flex-wrap items-center gap-field-gap border-t border-line-default px-block py-block text-xs text-ink-muted">
-        <span>watch:</span>
-        <button
-          type="button"
-          onClick={() => setWatchKind("disk")}
-          className="inline-flex items-center gap-field-gap text-accent transition-opacity hover:opacity-80"
-          title="Have the agent watch a disk and alert when it's low on space"
-        >
-          <Eye className="size-3" /> a disk
-        </button>
-        <button
-          type="button"
-          onClick={() => setWatchKind("probe")}
-          className="inline-flex items-center gap-field-gap text-accent transition-opacity hover:opacity-80"
-          title="Have the agent run a command each beat and alert when its pass/fail flips (e.g. CI, a build)"
-        >
-          <Activity className="size-3" /> a command
-        </button>
-      </div>
-
-      {/* Quiet hours: during the window only alert/act briefs break through. */}
-      <div className="flex flex-wrap items-center gap-field-gap border-t border-line-default px-block py-block text-xs text-ink-muted">
-        <span className="inline-flex items-center gap-field-gap">
-          <Moon className="size-3" /> quiet hours:
-        </span>
-        {pulseQuietEnabled(st) ? (
-          <>
-            <span className="inline-flex items-center gap-field-gap rounded-control border border-line-default bg-surface-sunken px-row-gap py-0.5 font-mono">
-              {pulseQuietWindow(st)}
-              <button
-                type="button"
-                onClick={() => setQuiet("")}
-                className="text-ink-muted transition-colors hover:text-status-bad"
-                title="Turn off quiet hours"
-                aria-label="Clear quiet hours"
-              >
-                <X className="size-3" />
-              </button>
-            </span>
-            <span>only alerts break through</span>
-          </>
-        ) : (
-          <span>off - the agent may notify any hour</span>
-        )}
-        <Button variant="ghost" className="ml-auto" onClick={() => setQuietOpen(true)}>
-          <Moon /> Set
+      <p className="text-sm text-ink-secondary">
+        {paused
+          ? "It does not look around by itself. Agents work only when they are asked or due."
+          : `It looks around ${curSec > 0 ? every(curSec) : "from time to time"}.`}
+        {st.last_tick_ms ? ` Last look ${moment(st.last_tick_ms, now)}.` : ""}
+        {st.beats ? ` ${plural(st.beats, "look")} since the start.` : ""}
+      </p>
+      <div className="flex flex-wrap gap-field-gap">
+        <Button size="sm" onClick={() => void beatNow()} disabled={beating}>
+          {beating && <RefreshCw className="size-3.5 animate-spin" />}
+          Look now
         </Button>
+        <Button size="sm" onClick={() => void toggle()} disabled={busy}>
+          {paused ? "Resume" : "Pause"}
+        </Button>
+        {held > 0 && (
+          <Button size="sm" onClick={() => void flushDigest()} title="These were held back to be sent together later">
+            Send {plural(held, "held message")}
+          </Button>
+        )}
       </div>
 
-      <PulseWatchDiskDialog
-        open={watchKind === "disk"}
-        onOpenChange={(open) => setWatchKind(open ? "disk" : "")}
-        onAdded={load}
-      />
-      <PulseWatchCommandDialog
-        open={watchKind === "probe"}
-        onOpenChange={(open) => setWatchKind(open ? "probe" : "")}
-        onAdded={load}
-      />
-      <PulseQuietHoursDialog
-        open={quietOpen}
-        onOpenChange={setQuietOpen}
-        onChanged={load}
-      />
+      <Setting title="What it tells you" hint={DIALS[dial].says}>
+        <ToggleGroup type="single" value={dial} onValueChange={(v) => v && void setDial(v)} aria-label="What it tells you">
+          {PULSE_DIALS.map((d) => (
+            <ToggleGroupItem key={d} value={d} className={CHOICE}>
+              {DIALS[d].label}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </Setting>
+
+      <Setting title="How often" hint="Until the daemon starts again; then the default returns.">
+        <ToggleGroup type="single" value={String(curSec)} onValueChange={(v) => v && void setCadence(v)} aria-label="How often it looks around">
+          {!preset && curSec > 0 && <span className="px-inline text-sm text-ink-primary">Now {every(curSec)}</span>}
+          {PULSE_CADENCE_PRESETS.map((s) => (
+            <ToggleGroupItem key={s} value={String(s)} className={CHOICE} aria-label={sentence(every(s))}>
+              {cadenceLabel(s).replace(/(\d+)(s|m|h)/, (_, n, u) => `${n} ${u === "m" ? "min" : u}`)}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </Setting>
+
+      <Setting title="Quiet hours" hint={pulseQuietEnabled(st) ? "Only alerts come through then." : "Off. It may write to you at any hour."}>
+        {pulseQuietEnabled(st) && <span className="text-sm font-medium text-ink-primary">{pulseQuietWindow(st).replace("–", " to ")}</span>}
+        <Button size="sm" onClick={() => setQuietOpen(true)}>
+          {pulseQuietEnabled(st) ? "Change" : "Set quiet hours"}
+        </Button>
+        {pulseQuietEnabled(st) && (
+          <Button size="sm" variant="ghost" onClick={() => void clearQuiet()} aria-label="Turn off quiet hours">
+            Turn off
+          </Button>
+        )}
+      </Setting>
+
+      <Setting title="What it watches">
+        <ul className="w-full" aria-label="What it watches">
+          {(st.observers ?? []).map((name, i) => (
+            <li key={`${name}-${i}`} className="flex min-h-8 items-center justify-between gap-field-gap text-sm text-ink-primary" title={name}>
+              {watched(name)}
+              {pulseObserverRemovable(st, name) && (
+                <Button size="icon" variant="ghost" className="size-8" onClick={() => void removeObserver(name)} aria-label={`Stop watching ${watched(name).toLowerCase()}`} title="Stop watching">
+                  <X />
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+        <Button size="sm" onClick={() => setWatchKind("disk")}>
+          <Plus className="size-3.5" /> Watch a disk
+        </Button>
+        <Button size="sm" onClick={() => setWatchKind("probe")}>
+          <Plus className="size-3.5" /> Watch a command
+        </Button>
+      </Setting>
+
+      <PulseWatchDiskDialog open={watchKind === "disk"} onOpenChange={(open) => setWatchKind(open ? "disk" : "")} onAdded={load} />
+      <PulseWatchCommandDialog open={watchKind === "probe"} onOpenChange={(open) => setWatchKind(open ? "probe" : "")} onAdded={load} />
+      <PulseQuietHoursDialog open={quietOpen} onOpenChange={setQuietOpen} onChanged={load} />
+    </Section>
+  );
+}
+
+function Setting({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div className="border-t border-line-subtle pt-inline">
+      <h3 className="text-sm font-medium text-ink-primary">{title}</h3>
+      <div className="mt-field-gap flex flex-wrap items-center gap-field-gap">{children}</div>
+      {hint && <p className="mt-field-gap text-xs text-ink-muted">{hint}</p>}
     </div>
   );
 }
 
-/**
- * Set or clear quiet hours.
- *
- * `spec` is "START-END" on a 24h clock (e.g. "22-7"); an empty spec clears it.
- */
-async function setQuiet(spec: string) {
-  try {
-    const r = await postAction("/api/pulse/quiet", { hours: spec });
-    return r?.quiet ? `Quiet hours set to ${r.quiet}` : "Quiet hours cleared";
-  } catch {
-    return null;
-  }
+/** `spec` is two hours of the day, such as "22-7"; an empty one turns quiet hours off. */
+async function setQuiet(spec: string): Promise<string> {
+  const r = await postAction("/api/pulse/quiet", { hours: spec });
+  return r?.quiet ? `Quiet hours: ${r.quiet}` : "Quiet hours are off";
 }
 
-/** The pulse icon, used by the "the pulse is disabled" notice. */
-function RadioGlyph() {
-  return <Activity className="size-3.5" aria-hidden="true" />;
-}
-
-/**
- * The disk watch form.
- *
- * The agent alerts when free space on a path drops below the threshold. It
- * takes effect on the next beat.
- */
 function PulseWatchDiskDialog({
   open,
   onOpenChange,
@@ -480,12 +322,12 @@ function PulseWatchDiskDialog({
     if (!path.trim()) return;
     setBusy(true);
     try {
-      const r = await postAction("/api/pulse/watch", {
+      await postAction("/api/pulse/watch", {
         path: path.trim(),
         min_pct: pct,
       });
       ui.toast(
-        `Now watching ${r?.observer || path.trim()} - alerts under ${pct}% free`,
+        `It now watches ${path.trim()} and warns below ${pct}% free`,
         "success",
       );
       setPath("");
@@ -504,10 +346,9 @@ function PulseWatchDiskDialog({
       <DialogContent size="md">
         <DialogHeader>
           <div>
-            <DialogTitle>Watch disk</DialogTitle>
+            <DialogTitle>Watch a disk</DialogTitle>
             <DialogDescription>
-              The agent checks this path on every beat and alerts when free space drops below the
-              threshold.
+              It looks at the free space every time and warns you when it gets low.
             </DialogDescription>
           </div>
         </DialogHeader>
@@ -516,26 +357,26 @@ function PulseWatchDiskDialog({
           noValidate
           className="grid gap-block px-gutter py-block"
         >
-          <Field id="pulse-watch-path" label="Disk path" required>
-            <input
+          <Field id="pulse-watch-path" label="Disk or folder" required>
+            <Input
               value={path}
               onChange={(e) => setPath(e.target.value)}
-              placeholder="path (e.g. / or C:\\)"
-              className="h-control rounded-control border border-line-control bg-surface-sunken px-row-gap font-mono text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+              placeholder={"C:\\ or /data"}
+              className="font-mono"
             />
           </Field>
           <Field
             id="pulse-watch-pct"
-            label="Alert under %"
+            label="Warn when less than this is free, in percent"
             description="Between 1 and 99."
           >
-            <input
+            <Input
               type="number"
               min={1}
               max={99}
               value={pct}
               onChange={(e) => setPct(e.target.value)}
-              className="h-control w-24 rounded-control border border-line-control bg-surface-sunken px-row-gap text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+              className="w-24"
             />
           </Field>
           <DialogFooter>
@@ -543,7 +384,7 @@ function PulseWatchDiskDialog({
               Cancel
             </Button>
             <Button variant="primary" onClick={addWatch} disabled={!path.trim() || busy}>
-              <Plus />
+              <Plus className="size-4" />
               Watch
             </Button>
           </DialogFooter>
@@ -553,12 +394,6 @@ function PulseWatchDiskDialog({
   );
 }
 
-/**
- * The command-probe watch form.
- *
- * The agent runs the command on each beat and alerts when its pass/fail flips
- * — e.g. watch CI, or a build.
- */
 function PulseWatchCommandDialog({
   open,
   onOpenChange,
@@ -577,12 +412,12 @@ function PulseWatchCommandDialog({
     if (!name.trim() || !command.trim()) return;
     setBusy(true);
     try {
-      const r = await postAction("/api/pulse/probe", {
+      await postAction("/api/pulse/probe", {
         name: name.trim(),
         command: command.trim(),
       });
       ui.toast(
-        `Now watching ${r?.observer || name.trim()} - alerts when it flips`,
+        `It now watches ${name.trim()}`,
         "success",
       );
       setName("");
@@ -601,9 +436,9 @@ function PulseWatchCommandDialog({
       <DialogContent size="md">
         <DialogHeader>
           <div>
-            <DialogTitle>Watch command</DialogTitle>
+            <DialogTitle>Watch a command</DialogTitle>
             <DialogDescription>
-              The agent runs this command on every beat and alerts when its pass/fail flips.
+              It runs this command every time and tells you when it starts to fail, or works again.
             </DialogDescription>
           </div>
         </DialogHeader>
@@ -612,20 +447,19 @@ function PulseWatchCommandDialog({
           noValidate
           className="grid gap-block px-gutter py-block"
         >
-          <Field id="pulse-probe-name" label="Probe name" required>
-            <input
+          <Field id="pulse-probe-name" label="Name" required>
+            <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="name (e.g. ci)"
-              className="h-control rounded-control border border-line-control bg-surface-sunken px-row-gap text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+              placeholder="tests"
             />
           </Field>
-          <Field id="pulse-probe-command" label="Probe command" required>
-            <input
+          <Field id="pulse-probe-command" label="Command" required>
+            <Input
               value={command}
               onChange={(e) => setCommand(e.target.value)}
-              placeholder="command (e.g. make test)"
-              className="h-control rounded-control border border-line-control bg-surface-sunken px-row-gap font-mono text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+              placeholder="make test"
+              className="font-mono"
             />
           </Field>
           <DialogFooter>
@@ -637,7 +471,7 @@ function PulseWatchCommandDialog({
               onClick={addProbe}
               disabled={!name.trim() || !command.trim() || busy}
             >
-              <Plus />
+              <Plus className="size-4" />
               Watch
             </Button>
           </DialogFooter>
@@ -647,12 +481,6 @@ function PulseWatchCommandDialog({
   );
 }
 
-/**
- * The quiet hours form.
- *
- * During the window only alert/act briefs break through, whatever the dial
- * says — so the agent does not ping the operator overnight.
- */
 function PulseQuietHoursDialog({
   open,
   onOpenChange,
@@ -670,8 +498,7 @@ function PulseQuietHoursDialog({
     if (!spec.trim()) return;
     setBusy(true);
     try {
-      const message = await setQuiet(spec.trim());
-      if (message) ui.toast(message, "success");
+      ui.toast(await setQuiet(spec.trim()), "success");
       setSpec("");
       onOpenChange(false);
       await onChanged();
@@ -689,22 +516,22 @@ function PulseQuietHoursDialog({
           <div>
             <DialogTitle>Quiet hours</DialogTitle>
             <DialogDescription>
-              A 24h window on a 24h clock, like 22-7. Only alerts break through it.
+              During these hours only alerts reach you.
             </DialogDescription>
           </div>
         </DialogHeader>
         <Form onSubmit={save} noValidate className="grid gap-block px-gutter py-block">
           <Field
             id="pulse-quiet-window"
-            label="Quiet hours window"
-            description="START-END on a 24h clock."
+            label="From hour to hour"
+            description="Two hours of the day with a dash: 22-7 is from ten at night to seven in the morning."
             required
           >
-            <input
+            <Input
               value={spec}
               onChange={(e) => setSpec(e.target.value)}
               placeholder="22-7"
-              className="h-control rounded-control border border-line-control bg-surface-sunken px-row-gap font-mono text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+              className="font-mono"
             />
           </Field>
           <DialogFooter>

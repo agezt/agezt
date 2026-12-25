@@ -1,19 +1,10 @@
 // @vitest-environment jsdom
-// The V2 Approvals row, the V2 bell, and the legacy page that shares their rules.
+// The Approvals page and the bell in the header.
 //
-// WHAT THIS FILE IS
-//
-// V2-3d-1 turns the human-in-the-loop queue into two TABLES (what is waiting,
-// what was decided), moves the bell onto a Radix Popover, and moves the rules
-// both of them read UP to `lib/approvals.ts`. The legacy console page keeps its
-// cards until V2-4 — so the last test in this file is the one that matters
-// most: the legacy page renders the SAME label, the SAME tool line and the SAME
-// history bucket as the V2 table. A copy would be a second implementation of the
-// rules, and the two would drift.
-//
-// THE BEHAVIOUR IS THE SAME CONTRACT the legacy page had: the same endpoints,
-// the same payloads, the same "a failed decision must not leave the row stuck
-// busy", and the same refusal to call an unread queue empty.
+// A yes may only be given where the person sees what it allows: the page shows the whole
+// request before its buttons, and the bell offers a yes only for a request that fits on
+// its card. A decision that failed leaves the request there, and a queue that could not
+// be read is never called empty.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -130,46 +121,72 @@ async function emit(kind: string) {
   });
 }
 
-describe("the V2 approvals row — what is waiting", () => {
-  it("renders the queue as a table, and prints the tool only when it differs", async () => {
-    mockQueue([PENDING, { id: "a2", capability: "shell.exec", tool_name: "shell.exec" }]);
-    render(withUI(<ApprovalsV2 />));
+/** A small request the bell may take a yes for. */
+const SMALL = { id: "a1", capability: "file.write", tool_name: "fs", reason: "save the notes", input: '{"path":"notes.md"}', actor: "scribe", effect_class: "reversible" };
 
-    await waitFor(() =>
-      expect(screen.getByText("file.delete — clean the build dir")).toBeTruthy(),
-    );
-    const table = screen.getByRole("table", {
-      name: "The approvals waiting for your decision",
-    });
-    expect(within(table).getByRole("columnheader", { name: /Request/ })).toBeTruthy();
-    expect(within(table).getByRole("columnheader", { name: /Expires/ })).toBeTruthy();
-    // The tool line only earns its space when it says something the capability
-    // name does not already say.
-    expect(screen.getAllByText(/^tool: /)).toHaveLength(1);
-    expect(screen.getByText(/^tool: fs$/)).toBeTruthy();
-    // And the effect class is the daemon's own reversibility grade.
-    expect(screen.getByText("irreversible")).toBeTruthy();
+const queueOnPage = () => screen.findByRole("region", { name: "Waiting for you" });
+
+describe("Approvals: what waits", () => {
+  it("shows the whole request before its buttons, with nothing to unfold", async () => {
+    mockQueue([PENDING]);
+    render(withUI(<ApprovalsV2 />));
+    const approve = await screen.findByRole("button", { name: /Approve file\.delete/ });
+    const region = await queueOnPage();
+    expect(region.querySelector("[aria-expanded]")).toBeNull();
+    // Who, what with, the exact input, what it changes and touches, whether it can be
+    // undone, how sure the agent is, what could go wrong and the question itself.
+    for (const text of [
+      "agent-run-77 asks for file.delete",
+      "Clean the build dir",
+      "fs",
+      /"path": "\/tmp\/build"/,
+      "removes 12 files",
+      "fs:/tmp/build",
+      "No, this cannot be undone.",
+      "restore from backup",
+      "delete the build directory",
+      "deleting the wrong directory",
+      "82%",
+      "12%",
+      "Physical 0.40",
+      "Delete /tmp/build?",
+    ]) {
+      const el = within(region).getByText(text);
+      expect(el.compareDocumentPosition(approve) & Node.DOCUMENT_POSITION_FOLLOWING, String(text)).toBeTruthy();
+    }
+    expect(within(region).getByRole("link", { name: "Open the run" }).getAttribute("href")).toBe("#runs/corr-77");
+  });
+
+  it("does not call an action safe when the daemon did not say", async () => {
+    mockQueue([{ id: "a2", capability: "shell.exec", tool_name: "shell.exec" }]);
+    render(withUI(<ApprovalsV2 />));
+    expect(await screen.findByText("Not known.")).toBeTruthy();
+    expect(screen.getByText("The agent sent no input with this request.")).toBeTruthy();
+  });
+
+  it("shows a long input whole", async () => {
+    const input = "line ".repeat(2000) + "the end";
+    mockQueue([{ ...PENDING, input }]);
+    render(withUI(<ApprovalsV2 />));
+    expect((await screen.findByText(/the end$/)).textContent).toBe(input);
   });
 
   it("grants through /api/decide and says so", async () => {
     mockQueue([PENDING]);
     render(withUI(<ApprovalsV2 />));
-    await waitFor(() => expect(screen.getByText(/file\.delete/)).toBeTruthy());
+    await screen.findByRole("button", { name: /Approve file\.delete/ });
 
-    fireEvent.click(screen.getByRole("button", { name: /Grant file\.delete/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Approve file\.delete/ }));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/decide", { id: "a1", decision: "grant" }),
     );
-    // The toast is the only `status` live region on the page — the history
-    // chips also carry the word "Granted", so the role is what names it.
-    expect((await screen.findByRole("status")).textContent).toContain("Granted");
+    expect((await screen.findByText("Approved", { selector: "[role=status] *, [role=status]" })).textContent).toContain("Approved");
   });
 
   it("keeps a grant for the run or for good, only when the daemon offers it", async () => {
     mockQueue([{ ...PENDING, correlation_id: "run-1", rememberable: true }]);
     render(withUI(<ApprovalsV2 />));
-    fireEvent.click(await screen.findByRole("button", { name: /Details for file\.delete/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Allow for this run" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Allow for this run" }));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/decide", {
         id: "a1",
@@ -196,7 +213,7 @@ describe("the V2 approvals row — what is waiting", () => {
   it("does not offer to keep a grant the daemon says is one-off", async () => {
     mockQueue([PENDING]);
     render(withUI(<ApprovalsV2 />));
-    fireEvent.click(await screen.findByRole("button", { name: /Details for file\.delete/ }));
+    await screen.findByRole("button", { name: /Approve file\.delete/ });
     expect(screen.queryByRole("button", { name: /Always allow/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Allow for this run" })).toBeNull();
   });
@@ -204,7 +221,7 @@ describe("the V2 approvals row — what is waiting", () => {
   it("denies through /api/decide and says so", async () => {
     mockQueue([PENDING]);
     render(withUI(<ApprovalsV2 />));
-    await waitFor(() => expect(screen.getByText(/file\.delete/)).toBeTruthy());
+    await screen.findByRole("button", { name: /Approve file\.delete/ });
 
     fireEvent.click(screen.getByRole("button", { name: /Deny file\.delete/ }));
     await waitFor(() =>
@@ -217,9 +234,9 @@ describe("the V2 approvals row — what is waiting", () => {
     postAction.mockRejectedValue(new Error("policy service unavailable"));
     mockQueue([PENDING]);
     render(withUI(<ApprovalsV2 />));
-    await waitFor(() => expect(screen.getByText(/file\.delete/)).toBeTruthy());
+    await screen.findByRole("button", { name: /Approve file\.delete/ });
 
-    fireEvent.click(screen.getByRole("button", { name: /Grant file\.delete/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Approve file\.delete/ }));
     expect((await screen.findByRole("status")).textContent).toContain(
       "policy service unavailable",
     );
@@ -228,7 +245,7 @@ describe("the V2 approvals row — what is waiting", () => {
     // And the buttons come back: a failure must not leave the row stuck busy.
     await waitFor(() =>
       expect(
-        (screen.getByRole("button", { name: /Grant file\.delete/ }) as HTMLButtonElement).disabled,
+        (screen.getByRole("button", { name: /Approve file\.delete/ }) as HTMLButtonElement).disabled,
       ).toBe(false),
     );
   });
@@ -239,42 +256,26 @@ describe("the V2 approvals row — what is waiting", () => {
     getJSON.mockRejectedValue(new Error("daemon unreachable"));
     render(withUI(<ApprovalsV2 />));
 
-    expect(await screen.findByText("The queue could not be read")).toBeTruthy();
-    expect(screen.queryByText(/No agent is waiting on your eyes/)).toBeNull();
+    expect(await screen.findByText("The requests could not be read")).toBeTruthy();
+    expect(screen.queryByText("Nothing waits for you")).toBeNull();
     // The count does not claim a zero it cannot stand behind.
-    expect(screen.getByText("unread")).toBeTruthy();
+    expect(screen.getByText("Unread")).toBeTruthy();
   });
 
-  it("says the policy engine is auto-deciding when nothing is queued", async () => {
-    mockQueue([], []);
-    render(withUI(<ApprovalsV2 />));
-    await waitFor(() =>
-      expect(screen.getByText(/No agent is waiting on your eyes/)).toBeTruthy(),
+  it("does not say that nothing waits before it knows", async () => {
+    let answer: (v: unknown) => void = () => {};
+    getJSON.mockImplementation((path: string) =>
+      path === "/api/approvals" ? new Promise((r) => (answer = r)) : Promise.resolve({ approvals: [], next_cursor: "" }),
     );
-  });
-
-  it("opens the decision context under the row", async () => {
-    mockQueue([PENDING]);
     render(withUI(<ApprovalsV2 />));
-    await waitFor(() => expect(screen.getByText(/file\.delete/)).toBeTruthy());
-
-    fireEvent.click(screen.getByRole("button", { name: /Details for file\.delete/ }));
-    // The question the daemon wants answered, the reading that would cost, what
-    // it would change, what it touches, how it could be undone, how sure the
-    // agent is — and the exact input the model passed to the tool.
-    expect(screen.getByText("Delete /tmp/build?")).toBeTruthy();
-    expect(screen.getByText("deleting the wrong directory")).toBeTruthy();
-    expect(screen.getByText(/removes 12 files/)).toBeTruthy();
-    expect(screen.getByText("fs:/tmp/build")).toBeTruthy();
-    expect(screen.getByText("restore from backup")).toBeTruthy();
-    expect(screen.getByText("confidence 82%")).toBeTruthy();
-    expect(screen.getByText("ambiguity 12%")).toBeTruthy();
-    expect(screen.getByText("physical 0.40")).toBeTruthy();
-    expect(screen.getByText(/"path": "\/tmp\/build"/)).toBeTruthy();
+    expect(await screen.findByText(/Loading what waits for you/)).toBeTruthy();
+    expect(screen.queryByText("Nothing waits for you")).toBeNull();
+    await act(async () => answer({ pending: [] }));
+    expect(await screen.findByText("Nothing waits for you")).toBeTruthy();
   });
 });
 
-describe("the V2 approvals row — what was decided", () => {
+describe("Approvals: what was decided", () => {
   it("counts the verdicts on the chips and shows a timeout as its own verdict", async () => {
     mockQueue([], [
       decision({ approval_id: "h1", status: "granted", reason: "install deps" }),
@@ -282,18 +283,19 @@ describe("the V2 approvals row — what was decided", () => {
     ]);
     render(withUI(<ApprovalsV2 />));
 
-    const chips = await screen.findByRole("group", { name: "Filter the decisions by verdict" });
+    const chips = await screen.findByRole("group", { name: "Filter the decisions by answer" });
     expect(within(chips).getByRole("button", { name: /^All/ })).toBeTruthy();
-    // A request nobody answered is visible — the legacy history had no bucket
-    // for it, so it was invisible and, when drawn, read as a denial.
     await waitFor(() => expect(screen.getByText("net.fetch")).toBeTruthy());
+    // Nobody answered: that is not a denial by the person.
+    expect(screen.getByText(/nobody answered in time/)).toBeTruthy();
+    expect(screen.getByText(/Approved by operator/)).toBeTruthy();
 
-    fireEvent.click(within(chips).getByRole("button", { name: /^Timed out/ }));
+    fireEvent.click(within(chips).getByRole("button", { name: /^No answer/ }));
     expect(screen.getByText("net.fetch")).toBeTruthy();
-    expect(screen.queryByText("install deps")).toBeNull();
+    expect(screen.queryByText("Install deps")).toBeNull();
 
-    fireEvent.click(within(chips).getByRole("button", { name: /^Granted/ }));
-    expect(screen.getByText("install deps")).toBeTruthy();
+    fireEvent.click(within(chips).getByRole("button", { name: /^Approved/ }));
+    expect(screen.getByText("Install deps")).toBeTruthy();
     expect(screen.queryByText("net.fetch")).toBeNull();
   });
 
@@ -301,9 +303,9 @@ describe("the V2 approvals row — what was decided", () => {
     mockQueue([], [decision({ status: "granted" })]);
     render(withUI(<ApprovalsV2 />));
 
-    const chips = await screen.findByRole("group", { name: "Filter the decisions by verdict" });
+    const chips = await screen.findByRole("group", { name: "Filter the decisions by answer" });
     fireEvent.click(within(chips).getByRole("button", { name: /^Denied/ }));
-    expect(await screen.findByText("No denied decisions on record yet")).toBeTruthy();
+    expect(await screen.findByText("Nothing was denied yet.")).toBeTruthy();
   });
 
   it("asks for the next page when the log has one", async () => {
@@ -334,30 +336,30 @@ describe("the V2 approvals row — what was decided", () => {
   });
 });
 
-describe("the V2 approvals bell", () => {
+describe("the approvals bell", () => {
   it("badges the count and opens the queue in a real popover", async () => {
     mockQueue([PENDING]);
     render(withUI(<ApprovalsBellV2 />));
 
     const trigger = await screen.findByRole("button", {
-      name: "1 request awaiting approval",
+      name: "Approvals, 1 waiting for you",
     });
     // A real disclosure: the hand-rolled panel had neither attribute.
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
 
     fireEvent.click(trigger);
-    expect(await screen.findByText("file.delete — clean the build dir")).toBeTruthy();
+    expect(await screen.findByText("file.delete: clean the build dir")).toBeTruthy();
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("approves from the bell", async () => {
-    mockQueue([PENDING]);
+    mockQueue([SMALL]);
     render(withUI(<ApprovalsBellV2 />));
     fireEvent.click(
-      await screen.findByRole("button", { name: "1 request awaiting approval" }),
+      await screen.findByRole("button", { name: "Approvals, 1 waiting for you" }),
     );
-    fireEvent.click(await screen.findByRole("button", { name: /Approve file\.delete/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Approve file\.write/ }));
 
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/decide", { id: "a1", decision: "grant" }),
@@ -366,34 +368,61 @@ describe("the V2 approvals bell", () => {
 
   it("keeps the row and says why when a decision fails", async () => {
     postAction.mockRejectedValue(new Error("policy service unavailable"));
-    mockQueue([PENDING]);
+    mockQueue([SMALL]);
     render(withUI(<ApprovalsBellV2 />));
     fireEvent.click(
-      await screen.findByRole("button", { name: "1 request awaiting approval" }),
+      await screen.findByRole("button", { name: "Approvals, 1 waiting for you" }),
     );
-    fireEvent.click(await screen.findByRole("button", { name: /Approve file\.delete/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Approve file\.write/ }));
 
-    // The legacy bell swallowed this: the row stayed and nothing said why.
     expect(await screen.findByText("policy service unavailable")).toBeTruthy();
-    expect(screen.getByText("file.delete — clean the build dir")).toBeTruthy();
+    expect(screen.getByText("file.write: save the notes")).toBeTruthy();
+  });
+
+  it("shows what a yes would allow", async () => {
+    mockQueue([SMALL]);
+    render(withUI(<ApprovalsBellV2 />));
+    fireEvent.click(await screen.findByRole("button", { name: "Approvals, 1 waiting for you" }));
+    expect(await screen.findByText('{"path":"notes.md"}')).toBeTruthy();
+    expect(screen.getByText("Asked by scribe with the tool fs")).toBeTruthy();
+  });
+
+  it.each([
+    ["cannot be undone", { effect_class: "irreversible" }],
+    ["wants to be confirmed", { confirmation_prompt: "Type DELETE" }],
+    ["could mean something harmful", { harmful_interpretation: "wipes the disk" }],
+    ["is too long to show whole", { input: "x".repeat(241) }],
+  ])("sends a request that %s to its own page instead of offering a yes", async (_what, over) => {
+    mockQueue([{ ...SMALL, ...over }]);
+    render(withUI(<ApprovalsBellV2 />));
+    fireEvent.click(await screen.findByRole("button", { name: "Approvals, 1 waiting for you" }));
+    const review = await screen.findByRole("link", { name: "Review file.write: save the notes" });
+    expect(review.getAttribute("href")).toBe("#approvals");
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Deny/ }));
+    await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/decide", { id: "a1", decision: "deny" }));
+    // Going to the page puts the card away.
+    fireEvent.click(await screen.findByRole("link", { name: /^Review/ }));
+    await waitFor(() => expect(screen.queryByRole("link", { name: /^Review/ })).toBeNull());
   });
 
   it("opens on an empty queue too, and answers the question there", async () => {
     mockQueue([], []);
     render(withUI(<ApprovalsBellV2 />));
 
-    const trigger = await screen.findByRole("button", { name: "Approvals — nothing is waiting" });
+    const trigger = await screen.findByRole("button", { name: "Approvals, nothing is waiting" });
     fireEvent.click(trigger);
-    expect(await screen.findByText(/Nothing is waiting on you/)).toBeTruthy();
+    expect(await screen.findByText(/Nothing waits for you/)).toBeTruthy();
   });
 
   it("says so when the queue could not be read", async () => {
     getJSON.mockRejectedValue(new Error("daemon unreachable"));
     render(withUI(<ApprovalsBellV2 />));
 
-    const trigger = await screen.findByRole("button", { name: "Approvals — nothing is waiting" });
+    const trigger = await screen.findByRole("button", { name: "Approvals, could not be read" });
     fireEvent.click(trigger);
-    expect(await screen.findByText(/The queue could not be read/)).toBeTruthy();
+    expect(screen.queryByText(/Nothing waits for you/)).toBeNull();
+    expect(await screen.findByText(/The requests could not be read/)).toBeTruthy();
   });
 });
 

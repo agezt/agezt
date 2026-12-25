@@ -77,7 +77,7 @@ export function Disclosure({
       >
         {/* Children stay mounted when collapsed (visually clipped by the 0fr
             grid row + overflow) so lazy data and role-based queries survive. */}
-        <div id={regionId} className={cn("overflow-hidden", contentClassName)}>
+        <div id={regionId} inert={!open} className={cn("overflow-hidden", contentClassName)}>
           <div className="pt-1">{children}</div>
         </div>
       </div>

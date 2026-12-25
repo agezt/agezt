@@ -163,10 +163,8 @@ beforeEach(() => {
   );
 });
 
-/** The table's body rows, in order — the header row excluded. */
 function packRows(): HTMLElement[] {
-  const table = screen.getByRole("table", { name: "The capability packs the catalogue lists" });
-  return within(table).getAllByRole("row").slice(1);
+  return Array.from(screen.getByRole("list", { name: "Packs" }).children) as HTMLElement[];
 }
 
 /** The pack each body row is for, in order. */
@@ -178,54 +176,48 @@ describe("the V2 marketplace row", () => {
   it("says the catalogue is empty rather than showing a blank page", async () => {
     answer([]);
     render(withUI(<MarketV2 />));
-    await waitFor(() => expect(screen.getByText("The catalogue is empty")).toBeTruthy());
-    expect(screen.queryByRole("table")).toBeNull();
+    await waitFor(() => expect(screen.getByText("No packs yet")).toBeTruthy());
+    expect(screen.queryByRole("list", { name: "Packs" })).toBeNull();
   });
 
   it("counts the catalogue in the page's own sentence", async () => {
     answer([PACK_A, PACK_B]);
     render(withUI(<MarketV2 />));
-    await waitFor(() => expect(screen.getByText(/2 packs · 1 installed/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("2 packs, 1 installed.")).toBeTruthy());
   });
 
-  it("prints the packs as a table whose columns say what they count", async () => {
+  it("says what is in each pack, and nothing about what is not", async () => {
     answer([PACK_A, PACK_B]);
     render(withUI(<MarketV2 />));
-    const table = await screen.findByRole("table", {
-      name: "The capability packs the catalogue lists",
-    });
-    for (const column of ["Pack", "Category", "Contents", "Installs", "Actions"]) {
-      expect(within(table).getByRole("columnheader", { name: column })).toBeTruthy();
-    }
-    const row = within(table).getAllByRole("row")[1];
-    expect(within(row).getByRole("button", { name: "pack-a" })).toBeTruthy();
-    expect(within(row).getByText("1.2.0")).toBeTruthy();
-    expect(within(row).getByText("research")).toBeTruthy();
-    // The compact download signal, and the three content counts.
-    expect(within(row).getByText("4.2k")).toBeTruthy();
-    expect(within(row).getByTitle("Skills").textContent).toBe("2");
-    expect(within(row).getByTitle("MCP servers").textContent).toBe("1");
-    expect(within(row).getByTitle("CLI tools").textContent).toBe("0");
+    await screen.findByRole("list", { name: "Packs" });
+
+    const [a, b] = packRows();
+    expect(within(a).getByRole("button", { name: "pack-a" })).toBeTruthy();
+    // No tools and no signature are not worth a word in a list.
+    expect(within(a).getByText("2 skills, 1 MCP server, version 1.2.0, signed, installed 4.2k times")).toBeTruthy();
+    expect(within(b).getByText("1 skill, 3 command line tools, version 0.9.0, installed 900 times")).toBeTruthy();
+    expect(within(b).getByText("Installed")).toBeTruthy();
   });
 
-  it("leads with the census in tiles, so the totals are read before the rows", async () => {
-    answer([PACK_A, PACK_B, { name: "pack-c", version: "1.0.0", signed: true, update_available: true }]);
+  it("says when updates wait, in the sentence and on the pack", async () => {
+    answer([PACK_A, PACK_B, { name: "pack-c", version: "1.0.0", signed: true, installed: true, update_available: true }]);
     render(withUI(<MarketV2 />));
-    await waitFor(() => expect(screen.getByText("Packs")).toBeTruthy());
-    // Each tile is found by the hint that says what it counts, so the assertion
-    // cannot accidentally read a row's number.
-    expect(
-      within(screen.getByTitle("Every capability pack the catalogue lists — built-in and remote")).getByText("3"),
-    ).toBeTruthy();
-    expect(
-      within(screen.getByTitle("Packs whose skills and MCP servers this daemon already serves")).getByText("1"),
-    ).toBeTruthy();
-    expect(
-      within(screen.getByTitle(/Ed25519 over canonical bytes/)).getByText("2"),
-    ).toBeTruthy();
-    expect(
-      within(screen.getByTitle(/whose catalogued version is newer/)).getByText("1"),
-    ).toBeTruthy();
+    expect(await screen.findByText("3 packs, 2 installed, 1 update waiting.")).toBeTruthy();
+    const c = screen.getByText("pack-c").closest("li")!;
+    expect(within(c).getByText("Update ready")).toBeTruthy();
+    expect(within(c).getByRole("button", { name: "Update" })).toBeTruthy();
+  });
+
+  it("says the sources could not be read instead of saying there are none", async () => {
+    const usual = getJSON.getMockImplementation()!;
+    getJSON.mockImplementation((path: string, ...rest: unknown[]) =>
+      path === "/api/market/sources" ? Promise.reject(new Error("sources locked")) : path === "/api/market" ? Promise.resolve({ packs: [PACK_A] }) : usual(path, ...rest),
+    );
+    render(withUI(<MarketV2 />));
+    fireEvent.click(await screen.findByRole("button", { name: "Sources" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText(/sources locked/)).toBeTruthy();
+    expect(within(dialog).queryByText(/No source yet/)).toBeNull();
   });
 
   it("filters by search query", async () => {
@@ -242,11 +234,11 @@ describe("the V2 marketplace row", () => {
     render(withUI(<MarketV2 />));
     await waitFor(() => expect(screen.getByText("pack-a")).toBeTruthy());
     const chips = screen.getByRole("group", { name: "Filter packs by category" });
-    expect(within(chips).getByRole("button", { name: "all" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(within(chips).getByRole("button", { name: "research" }));
+    expect(within(chips).getByRole("button", { name: "All" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(within(chips).getByRole("button", { name: "Research" }));
     await waitFor(() => expect(screen.queryByText("pack-b")).toBeNull());
     expect(screen.getByText("pack-a")).toBeTruthy();
-    expect(within(chips).getByRole("button", { name: "research" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(chips).getByRole("button", { name: "Research" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("filters to installed packs only, on the switch", async () => {
@@ -291,11 +283,9 @@ describe("the V2 marketplace row", () => {
     expect(screen.getByText("p059")).toBeTruthy();
     expect(screen.queryByText("p060")).toBeNull();
     // The census is drawn over the FULL list, not over the window.
-    expect(
-      within(screen.getByTitle("Every capability pack the catalogue lists — built-in and remote")).getByText("250"),
-    ).toBeTruthy();
+    expect(screen.getByText("250 packs, 0 installed.")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Load 60 more packs" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show 60 more" }));
     await waitFor(() => expect(screen.getByText("p060")).toBeTruthy());
   });
 
@@ -307,7 +297,7 @@ describe("the V2 marketplace row", () => {
     render(withUI(<MarketV2 />));
     await waitFor(() => expect(screen.getByText("daemon unreachable")).toBeTruthy());
     expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
-    expect(screen.queryByText("The catalogue is empty")).toBeNull();
+    expect(screen.queryByText("No packs yet")).toBeNull();
 
     // …and the retry is REAL.
     answer([PACK_A]);
@@ -372,7 +362,7 @@ describe("the V2 marketplace row", () => {
     answer([PACK_B]);
     render(withUI(<MarketV2 />));
     await waitFor(() => expect(screen.getByText("pack-b")).toBeTruthy());
-    fireEvent.click(screen.getByTitle("Uninstall"));
+    fireEvent.click(screen.getByRole("button", { name: "Uninstall" }));
     await waitFor(() =>
       expect(streamMarket).toHaveBeenCalledWith(
         "/api/market/uninstall",
@@ -396,7 +386,7 @@ describe("the V2 marketplace row", () => {
     answer([PACK_B]);
     render(withUI(<MarketV2 />));
     await waitFor(() => expect(screen.getByText("pack-b")).toBeTruthy());
-    fireEvent.click(screen.getByTitle("Uninstall"));
+    fireEvent.click(screen.getByRole("button", { name: "Uninstall" }));
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     expect(streamMarket).not.toHaveBeenCalled();
   });
@@ -444,8 +434,8 @@ describe("the V2 marketplace row", () => {
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("Security review")).toBeTruthy();
     expect(within(dialog).getByText(/reads ~\/.ssh/)).toBeTruthy();
-    expect(within(dialog).getByText(/Security: review/)).toBeTruthy();
-    expect(within(dialog).getByText("4.2k installs")).toBeTruthy();
+    expect(within(dialog).getByText("Worth a look")).toBeTruthy();
+    expect(within(dialog).getByText(/installed 4\.2k times/)).toBeTruthy();
     // The three contents columns carry the catalogue's own counts.
     expect(within(dialog).getByText("Skills")).toBeTruthy();
     expect(within(dialog).getByText("risky")).toBeTruthy();
@@ -510,8 +500,9 @@ describe("the V2 marketplace row", () => {
     await waitFor(() => expect(screen.getByText("pack-a")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /Sources/ }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("1 configured source")).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Remove hub" }));
+    expect(within(dialog).getByRole("list", { name: "1 configured source" })).toBeTruthy();
+    fireEvent.keyDown(within(dialog).getByRole("button", { name: "Actions for hub" }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/market/source/remove", { name: "hub" }),
     );
@@ -531,7 +522,8 @@ describe("the V2 marketplace row", () => {
     await waitFor(() => expect(screen.getByText("pack-a")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /Sources/ }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Remove hub" }));
+    fireEvent.keyDown(within(dialog).getByRole("button", { name: "Actions for hub" }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove" }));
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     expect(postJSON).not.toHaveBeenCalled();
   });

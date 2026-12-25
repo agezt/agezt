@@ -132,30 +132,39 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-const tile = (hint: string) => within(screen.getByTitle(hint));
+/** One status filter, by its word and its count. */
+const chip = (name: string) =>
+  within(screen.getByRole("group", { name: "Show" })).getByRole("button", {
+    name: new RegExp(`^${name.replace(/ (?=\d+$)/, "\\s*")}$`),
+  });
+const waiting = () => screen.getByRole("list", { name: "Skills waiting for your yes" });
+
+/** A skill's menu item, opening the menu when it is closed. */
+function menuItem(skill: string, item: string): HTMLElement {
+  if (!screen.queryByRole("menu")) {
+    fireEvent.keyDown(screen.getByRole("button", { name: `Actions for skill ${skill}` }), { key: "Enter" });
+  }
+  return screen.getByRole("menuitem", { name: item });
+}
 
 async function renderRow() {
   render(<SkillsV2 />);
-  await waitFor(() => expect(screen.getByText("deploy-release")).toBeTruthy());
+  await screen.findByRole("list", { name: "All skills" });
 }
 
-/** The table's body rows, in order — the header row excluded. */
+/** The library's rows, in order. */
 function skillRows(): HTMLElement[] {
-  const table = screen.getByRole("table", { name: "The skills this fleet has learned, and the state each one is in" });
-  return within(table)
-    .getAllByRole("row")
-    .filter((r) => within(r).queryAllByRole("columnheader").length === 0);
+  return Array.from(screen.getByRole("list", { name: "All skills" }).children) as HTMLElement[];
 }
 
 describe("the V2 skills row", () => {
-  it("leads with the census in tiles, so the totals are read before the rows", async () => {
+  it("counts each status on its filter, and the filter narrows the list", async () => {
     await renderRow();
-    expect(tile("Every skill in the library").getByText("6")).toBeTruthy();
-    expect(tile("Skills the retrieval pool can reach").getByText("1")).toBeTruthy();
-    expect(tile("Skills being proven before they go active").getByText("1")).toBeTruthy();
-    expect(tile("Proposals that have not entered shadow yet").getByText("1")).toBeTruthy();
-    expect(tile("Skills pulled from the retrieval pool").getByText("1")).toBeTruthy();
-    expect(tile("Skills the hygiene read calls stale").getByText("1")).toBeTruthy();
+    expect(skillRows()).toHaveLength(6);
+    for (const name of ["In use 1", "Being tested 1", "Draft 1", "Quarantined 1"]) expect(chip(name)).toBeTruthy();
+    fireEvent.click(chip("Quarantined 1"));
+    expect(skillRows()).toHaveLength(1);
+    expect(within(skillRows()[0]).getByText("old-note")).toBeTruthy();
   });
 
   it("does not call a skill with no status a draft, and names the statuses it does not know", async () => {
@@ -164,37 +173,27 @@ describe("the V2 skills row", () => {
     // skill with no status and one with a status this console has never heard
     // of, and neither may land in a known bucket.
     await renderRow();
-    expect(tile("Proposals that have not entered shadow yet").getByText("1")).toBeTruthy();
+    expect(chip("Draft 1")).toBeTruthy();
     expect(
       screen.getByText("2 skills carry a status this console does not know: 1 retired, 1 (none)."),
     ).toBeTruthy();
-    // The known buckets plus the unknown ones ARE the total — the property the
-    // legacy bar broke.
-    expect(tile("Every skill in the library").getByText("6")).toBeTruthy();
+    expect(skillRows()).toHaveLength(6);
+    expect(within(skillRows()[5]).getByText("No status")).toBeTruthy();
   });
 
-  it("prints the skills as a table whose columns say what they count", async () => {
+  it("says what a skill did, whose it is, and its state only when it is not in use", async () => {
     await renderRow();
-    const table = screen.getByRole("table", { name: "The skills this fleet has learned, and the state each one is in" });
-    for (const column of ["Skill", "Status", "Owner", "Triggers", "Usage", "Risk"]) {
-      expect(within(table).getByRole("columnheader", { name: column })).toBeTruthy();
-    }
     const deploy = skillRows()[0];
     expect(within(deploy).getByRole("button", { name: "deploy-release" })).toBeTruthy();
-    expect(within(deploy).getByText("active")).toBeTruthy();
-    expect(within(deploy).getByText("release-bot")).toBeTruthy();
-    expect(within(deploy).getByText(/used 4×/)).toBeTruthy();
+    expect(within(deploy).queryByText("In use")).toBeNull();
+    expect(within(deploy).getByText("ship a tagged build")).toBeTruthy();
+    expect(within(deploy).getByText("Used 4 times, 3 went well, only for release-bot")).toBeTruthy();
+    const triage = skillRows()[1];
+    expect(within(triage).getByText("Being tested")).toBeTruthy();
+    expect(within(triage).getByText("High risk")).toBeTruthy();
+    expect(within(triage).getByText("Worked in 6 of 8 tests")).toBeTruthy();
   });
 
-  it("says how many triggers a row hid instead of silently drawing three", async () => {
-    await renderRow();
-    const deploy = skillRows()[0];
-    expect(within(deploy).getByText("deploy")).toBeTruthy();
-    expect(within(deploy).getByText("ship")).toBeTruthy();
-    expect(within(deploy).getByText("release")).toBeTruthy();
-    expect(within(deploy).queryByText("tag")).toBeNull();
-    expect(within(deploy).getByText("+1 more")).toBeTruthy();
-  });
 
   it("opens a skill's own details, and closes them again", async () => {
     await renderRow();
@@ -204,7 +203,6 @@ describe("the V2 skills row", () => {
     fireEvent.click(toggle);
     await waitFor(() => expect(screen.getByText(/step 1/)).toBeTruthy());
     expect(screen.getByText(/step 2/)).toBeTruthy();
-    // The whole trigger list is here, including the one the row hid.
     expect(screen.getByText("deploy, ship, release, tag")).toBeTruthy();
     // This skill's own fields — and not another skill's.
     expect(screen.queryByText(RISKY_BODY)).toBeNull();
@@ -217,9 +215,7 @@ describe("the V2 skills row", () => {
     await renderRow();
     fireEvent.click(within(skillRows()[1]).getByRole("button", { name: "triage-bug" }));
     await waitFor(() => expect(screen.getByText("prompt-injection")).toBeTruthy());
-    // "high risk" is also this row's Risk column and the workshop queue's badge,
-    // so the finding codes are what identifies the summary.
-    expect(screen.getAllByText("high risk").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("High risk").length).toBeGreaterThan(0);
     // The first four codes are drawn; the rest are named, not swallowed.
     expect(screen.getByText(/more findings? not shown/)).toBeTruthy();
   });
@@ -248,7 +244,7 @@ describe("the V2 skills row", () => {
     // line 150 — was not in it at all. The signed line is what identifies the
     // preview: the procedure body below it holds the same text unsigned.
     await waitFor(() => expect(screen.getByText("+ line 150 changed")).toBeTruthy());
-    expect(screen.getByText(/more diff lines? not shown/)).toBeTruthy();
+    expect(screen.getByText(/more lines? not shown/)).toBeTruthy();
   });
 
   it("says a proposal is waiting, and says how many the workshop hid", async () => {
@@ -264,23 +260,23 @@ describe("the V2 skills row", () => {
       return Promise.reject(new Error(`unexpected ${path}`));
     });
     render(<SkillsV2 />);
-    await waitFor(() => expect(screen.getByText("Forge Workshop")).toBeTruthy());
-    const workshop = screen.getByText("Forge Workshop").closest("section")!;
+    await screen.findByText("Waiting for your yes");
+    const workshop = waiting();
 
-    expect(screen.getByText("7 pending")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Waiting for your yes" }).closest("section")!.textContent).toContain("7");
     // The proposals are also rows in the table, so the queue is read inside its
     // own section.
     expect(within(workshop).getByText("proposal 0")).toBeTruthy();
     expect(within(workshop).getByText("proposal 4")).toBeTruthy();
-    // THE DEFECT: the legacy panel said "7 pending" and drew five.
+    // The count says seven and five are drawn, so the rest must be named.
     expect(within(workshop).queryByText("proposal 5")).toBeNull();
-    expect(screen.getByText(/2 more proposals not shown/)).toBeTruthy();
+    expect(screen.getByText(/2 more skills wait/)).toBeTruthy();
   });
 
   it("advances a gate without asking, and asks before it rejects a proposal", async () => {
     await renderRow();
-    const workshop = screen.getByText("Forge Workshop").closest("section")!;
-    fireEvent.click(within(workshop).getAllByRole("button", { name: "Apply" })[0]);
+    const workshop = waiting();
+    fireEvent.click(within(workshop).getAllByRole("button", { name: "Approve" })[0]);
     await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/skill/promote", { id: "s2" }));
     // Promote advances a gate the daemon owns — no dialog in front of it.
     expect(confirm).not.toHaveBeenCalled();
@@ -293,7 +289,7 @@ describe("the V2 skills row", () => {
   it("does not run an action the operator declined", async () => {
     confirm.mockResolvedValue(false);
     await renderRow();
-    const workshop = screen.getByText("Forge Workshop").closest("section")!;
+    const workshop = waiting();
     fireEvent.click(within(workshop).getAllByRole("button", { name: "Reject" })[0]);
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     expect(postAction).not.toHaveBeenCalled();
@@ -309,34 +305,33 @@ describe("the V2 skills row", () => {
     await renderRow();
 
     fireEvent.click(within(skillRows()[0]).getByRole("button", { name: "deploy-release" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: /Quarantine/ })).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /Quarantine/ }));
+    fireEvent.click(menuItem("deploy-release", "Quarantine"));
     await waitFor(() => expect(postAction).toHaveBeenCalledTimes(1));
 
-    const workshop = screen.getByText("Forge Workshop").closest("section")!;
-    fireEvent.click(within(workshop).getAllByRole("button", { name: "Apply" })[0]);
+    const workshop = waiting();
+    fireEvent.click(within(workshop).getAllByRole("button", { name: "Approve" })[0]);
     await waitFor(() => expect(postAction).toHaveBeenCalledTimes(2));
 
     // Both are in flight, and BOTH controls say so.
-    expect((screen.getByRole("button", { name: /Quarantine/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect((within(workshop).getAllByRole("button", { name: "Apply" })[0] as HTMLButtonElement).disabled).toBe(true);
+    expect(menuItem("deploy-release", "Quarantine").getAttribute("aria-disabled")).toBe("true");
+    expect((within(workshop).getAllByRole("button", { name: "Approve", hidden: true })[0] as HTMLButtonElement).disabled).toBe(true);
 
     releases.forEach((release) => release());
     await waitFor(() =>
-      expect((screen.getByRole("button", { name: /Quarantine/ }) as HTMLButtonElement).disabled).toBe(false),
+      expect(menuItem("deploy-release", "Quarantine").getAttribute("aria-disabled")).toBeNull(),
     );
-    expect((within(workshop).getAllByRole("button", { name: "Apply" })[0] as HTMLButtonElement).disabled).toBe(false);
+    expect((within(workshop).getAllByRole("button", { name: "Approve", hidden: true })[0] as HTMLButtonElement).disabled).toBe(false);
   });
   it("offers a filter over more than four skills, and counts what it matched", async () => {
     await renderRow();
-    const input = screen.getByLabelText("Filter skills");
-    expect(screen.queryByText("1/6")).toBeNull();
+    const input = screen.getByLabelText("Search skills");
+    expect(screen.queryByText("1 of 6 skills")).toBeNull();
     fireEvent.change(input, { target: { value: "shadow" } });
-    await waitFor(() => expect(screen.getByText("1/6")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("1 of 6 skills")).toBeTruthy());
 
     fireEvent.change(input, { target: { value: "zzz" } });
-    await waitFor(() => expect(screen.getByText('No skills match "zzz"')).toBeTruthy());
-    expect(screen.queryByRole("table")).toBeNull();
+    await waitFor(() => expect(screen.getByText("No skill matches “zzz”")).toBeTruthy());
+    expect(screen.queryByRole("list", { name: "All skills" })).toBeNull();
   });
 
   it("draws no filter over a library of four or fewer", async () => {
@@ -346,8 +341,8 @@ describe("the V2 skills row", () => {
       return Promise.reject(new Error(`unexpected ${path}`));
     });
     render(<SkillsV2 />);
-    await waitFor(() => expect(screen.getByText("deploy-release")).toBeTruthy());
-    expect(screen.queryByLabelText("Filter skills")).toBeNull();
+    await waitFor(() => expect(screen.getAllByText("deploy-release")[0]).toBeTruthy());
+    expect(screen.queryByLabelText("Search skills")).toBeNull();
   });
 
   it("says there are no skills rather than printing an empty table", async () => {
@@ -357,8 +352,8 @@ describe("the V2 skills row", () => {
       return Promise.reject(new Error(`unexpected ${path}`));
     });
     render(<SkillsV2 />);
-    await waitFor(() => expect(screen.getByText("No skills learned yet")).toBeTruthy());
-    expect(screen.queryByRole("table")).toBeNull();
+    await waitFor(() => expect(screen.getByText("No skills yet")).toBeTruthy());
+    expect(screen.queryByRole("list", { name: "All skills" })).toBeNull();
   });
 
   it("reports a failed library read instead of rendering an empty page, and the retry is real", async () => {
@@ -369,7 +364,7 @@ describe("the V2 skills row", () => {
     });
     render(<SkillsV2 />);
     await waitFor(() => expect(screen.getByText("daemon unreachable")).toBeTruthy());
-    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("list", { name: "All skills" })).toBeNull();
 
     getJSON.mockImplementation((path: string) => {
       if (path === "/api/skills") return Promise.resolve(LIBRARY);
@@ -377,7 +372,7 @@ describe("the V2 skills row", () => {
       return Promise.reject(new Error(`unexpected ${path}`));
     });
     fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
-    await waitFor(() => expect(screen.getByText("deploy-release")).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText("deploy-release")[0]).toBeTruthy());
     expect(screen.queryByText("daemon unreachable")).toBeNull();
   });
 
@@ -391,12 +386,11 @@ describe("the V2 skills row", () => {
     });
     render(<SkillsV2 />);
     await waitFor(() => expect(screen.getByText(/hygiene unavailable/)).toBeTruthy());
-    expect(screen.getByText("could not be read")).toBeTruthy();
+    expect(screen.getByText(/^Could not read which skills are not used any more/)).toBeTruthy();
     // The library is still the daemon's own answer — one failed read does not
     // blank the page.
-    expect(screen.getByText("deploy-release")).toBeTruthy();
-    // And the tile does not print a zero it cannot know.
-    expect(tile("Skills the hygiene read calls stale").getByText("?")).toBeTruthy();
+    expect(screen.getAllByText("deploy-release")[0]).toBeTruthy();
+    expect(screen.queryByText(/not used lately/)).toBeNull();
 
     getJSON.mockImplementation((path: string) => {
       if (path === "/api/skills") return Promise.resolve(LIBRARY);
@@ -404,12 +398,13 @@ describe("the V2 skills row", () => {
       return Promise.reject(new Error(`unexpected ${path}`));
     });
     fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
-    await waitFor(() => expect(screen.getByText("1 stale")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("1 skill was not used lately")).toBeTruthy());
   });
 
   it("retires an idle skill through the shared confirmation", async () => {
     await renderRow();
-    fireEvent.click(screen.getByRole("button", { name: /Retire/ }));
+    fireEvent.click(screen.getByText("1 skill was not used lately"));
+    fireEvent.click(screen.getByRole("button", { name: "Retire" }));
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     expect(confirm.mock.calls[0][0]).toMatchObject({ confirmLabel: "Retire", danger: true });
     expect(postAction).toHaveBeenCalledWith("/api/skill/quarantine", { id: "s4" });
@@ -449,13 +444,13 @@ describe("the shared author dialog", () => {
 
   it("opens as a MODAL with its six fields flat, and Escape closes it", async () => {
     await renderRow();
-    fireEvent.click(screen.getByRole("button", { name: /Author skill/ }));
+    fireEvent.click(screen.getByRole("button", { name: "New skill" }));
     const dialog = await screen.findByRole("dialog");
     // Radix puts `aria-hidden` on everything outside the panel but never writes
     // `aria-modal` itself, so the V2 skin does (see `ui/v2/dialog.tsx`).
     expect(dialog.getAttribute("aria-modal")).toBe("true");
-    expect(within(dialog).getByText("Author skill")).toBeTruthy();
-    for (const label of ["Skill name", "Description", "Body (the procedure)", "Triggers", "Tools required", "Private to agent"]) {
+    expect(within(dialog).getByText("New skill")).toBeTruthy();
+    for (const label of ["Skill name", "Description", "Steps", "Used for", "Tools it needs", "Only for one agent"]) {
       expect(within(dialog).getByLabelText(label)).toBeTruthy();
     }
     // The legacy form folded these behind four disclosures inside a dialog that
@@ -468,19 +463,19 @@ describe("the shared author dialog", () => {
 
   it("needs a name and a body, then posts the trimmed payload and closes", async () => {
     await renderRow();
-    fireEvent.click(screen.getByRole("button", { name: /Author skill/ }));
+    fireEvent.click(screen.getByRole("button", { name: "New skill" }));
     const dialog = await screen.findByRole("dialog");
     const create = () => within(dialog).getByRole("button", { name: /Create skill/ }) as HTMLButtonElement;
     expect(create().disabled).toBe(true);
 
     fireEvent.change(within(dialog).getByLabelText("Skill name"), { target: { value: "  deploy-release  " } });
     expect(create().disabled).toBe(true);
-    fireEvent.change(within(dialog).getByLabelText("Body (the procedure)"), { target: { value: "  ship it  " } });
+    fireEvent.change(within(dialog).getByLabelText("Steps"), { target: { value: "  ship it  " } });
     expect(create().disabled).toBe(false);
 
     fireEvent.change(within(dialog).getByLabelText("Description"), { target: { value: "release flow" } });
-    fireEvent.change(within(dialog).getByLabelText("Triggers"), { target: { value: " deploy , ship ,, release " } });
-    fireEvent.change(within(dialog).getByLabelText("Tools required"), { target: { value: "shell," } });
+    fireEvent.change(within(dialog).getByLabelText("Used for"), { target: { value: " deploy , ship ,, release " } });
+    fireEvent.change(within(dialog).getByLabelText("Tools it needs"), { target: { value: "shell," } });
     fireEvent.click(create());
 
     await waitFor(() =>
@@ -498,10 +493,10 @@ describe("the shared author dialog", () => {
 
   it("omits an optional field the operator left blank", async () => {
     await renderRow();
-    fireEvent.click(screen.getByRole("button", { name: /Author skill/ }));
+    fireEvent.click(screen.getByRole("button", { name: "New skill" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Skill name"), { target: { value: "tidy" } });
-    fireEvent.change(within(dialog).getByLabelText("Body (the procedure)"), { target: { value: "clean up" } });
+    fireEvent.change(within(dialog).getByLabelText("Steps"), { target: { value: "clean up" } });
     fireEvent.click(within(dialog).getByRole("button", { name: /Create skill/ }));
 
     await waitFor(() =>
@@ -512,10 +507,10 @@ describe("the shared author dialog", () => {
   it("reports a write that failed and keeps the draft on screen", async () => {
     postJSON.mockRejectedValueOnce(new Error("empty body"));
     await renderRow();
-    fireEvent.click(screen.getByRole("button", { name: /Author skill/ }));
+    fireEvent.click(screen.getByRole("button", { name: "New skill" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Skill name"), { target: { value: "x" } });
-    fireEvent.change(within(dialog).getByLabelText("Body (the procedure)"), { target: { value: "y" } });
+    fireEvent.change(within(dialog).getByLabelText("Steps"), { target: { value: "y" } });
     fireEvent.click(within(dialog).getByRole("button", { name: /Create skill/ }));
 
     await waitFor(() => expect(toast).toHaveBeenCalledWith("empty body", "error"));
@@ -531,18 +526,18 @@ describe("the shared author dialog", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Revise deploy-release")).toBeTruthy();
     expect((within(dialog).getByLabelText("Skill name") as HTMLInputElement).value).toBe("deploy-release");
-    expect((within(dialog).getByLabelText("Triggers") as HTMLInputElement).value).toBe("deploy, ship, release, tag");
+    expect((within(dialog).getByLabelText("Used for") as HTMLInputElement).value).toBe("deploy, ship, release, tag");
     expect(within(dialog).getByRole("button", { name: /Save as new version/ })).toBeTruthy();
 
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-    fireEvent.click(screen.getByRole("button", { name: /Author skill/ }));
+    fireEvent.click(screen.getByRole("button", { name: "New skill" }));
     const fresh = await screen.findByRole("dialog");
     // A dialog that kept the previous skill's text would silently revise the
     // wrong thing.
     expect((within(fresh).getByLabelText("Skill name") as HTMLInputElement).value).toBe("");
-    expect((within(fresh).getByLabelText("Triggers") as HTMLInputElement).value).toBe("");
+    expect((within(fresh).getByLabelText("Used for") as HTMLInputElement).value).toBe("");
   });
 });
 

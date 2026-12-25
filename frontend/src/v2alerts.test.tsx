@@ -52,7 +52,7 @@ describe("alerts", () => {
 
     rerender(<Console page />);
     expect(screen.getByText("the model refused")).toBeTruthy();
-    expect(screen.getByText("new")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "New" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open the run" }).getAttribute("href")).toBe("#runs/run-1");
     expect(await screen.findByRole("button", { name: "Alerts" })).toBeTruthy();
 
@@ -63,7 +63,7 @@ describe("alerts", () => {
     unmount();
     render(<Console page />);
     expect(await screen.findByText("the model refused")).toBeTruthy();
-    expect(screen.queryByText("new")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "New" })).toBeNull();
   });
 
   it("says when nothing went wrong, and does not say it when it could not find out", async () => {

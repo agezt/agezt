@@ -19,11 +19,11 @@ describe("health", () => {
     render(<HealthV2 />);
     const rows = within(await screen.findByRole("list", { name: "Needs attention" })).getAllByRole("listitem");
     expect(rows.map((r) => r.textContent)).toEqual([
-      "Disk space1% freefree someBackup",
-      "Model providernone set uprun itSetup",
+      "Disk spaceBroken1% freeFree someBackup",
+      "Model providerWorth a lookNone set upRun itSetup",
     ]);
     expect(screen.getByRole("link", { name: "Setup" }).getAttribute("href")).toBe("#setup");
-    expect(screen.getByText("Passed (1)")).toBeTruthy();
+    expect(within(screen.getByRole("list", { name: "Fine" })).getByText("30 registered")).toBeTruthy();
     expect(screen.queryByText("All is well")).toBeNull();
   });
 
@@ -35,6 +35,13 @@ describe("health", () => {
     answer = () => Promise.resolve({ checks: [ok] });
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
     expect(await screen.findByText("All is well")).toBeTruthy();
+  });
+
+  it("does not call it well when nothing was checked", async () => {
+    answer = () => Promise.resolve({ checks: [] });
+    render(<HealthV2 />);
+    expect(await screen.findByText("Nothing was checked")).toBeTruthy();
+    expect(screen.queryByText("All is well")).toBeNull();
   });
 
   it("counts a verdict it does not know as a problem, and links only to pages that exist", () => {

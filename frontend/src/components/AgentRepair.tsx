@@ -1,9 +1,8 @@
 import { useRef, useState } from "react";
-import { Wrench, Play, Square, RotateCcw, Undo2, AlertTriangle, CheckCircle2, Repeat } from "lucide-react";
+import { Square, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/v2/button";
-import { Badge } from "@/components/ui/v2/button";
-import { EmptyState } from "@/components/ui/v2/page";
-import { ErrorText } from "@/components/JsonView";
+import { Input } from "@/components/ui/v2/input";
+import { Section } from "@/components/ui/v2/page";
 import { useUI } from "@/components/feedback";
 import { getJSON, postJSON } from "@/app/api";
 import { cn, clip, fmtTime } from "@/app/utils";
@@ -76,12 +75,10 @@ export function repairReadinessPassport(
   };
 }
 
-// AgentRepair (M960) is the Self-Repair / Iterate tab: it runs the agent AS
-// ITSELF on a brief built from its own recent failures, lets it fix its own
-// skills/scripts/workdir files with its tools, and — per the owner's "fully
-// autonomous" choice — auto-applies any identity change (soul / model /
-// fallbacks) it proposes, with a one-click Undo as the reversal valve. "Iterate
-// ×N" runs N rounds back-to-back, each shown the prior round's outcome.
+// Repairing an agent, two ways. A doctor works inside the policy (retry, health, owner). Or
+// the agent works on itself: it runs on a brief made from its own failures, may edit its own
+// files, and a change to who it is (soul, model, backups) is applied at once, with Undo.
+// "Rounds" runs that several times, each knowing how the one before ended.
 export function AgentRepair({
   slug,
   profile,
@@ -267,130 +264,107 @@ export function AgentRepair({
   const evidence = (fail ? 1 : 0) + (denials?.length || 0) + (toolErrors?.length || 0) + (configIssues?.length || 0);
   const readiness = repairReadinessPassport(profile, evidence);
 
+  const found = [
+    fail && "its last run failed",
+    denials?.length && `it was refused ${denials.length} time${denials.length === 1 ? "" : "s"}`,
+    toolErrors?.length && `${toolErrors.length} tool error${toolErrors.length === 1 ? "" : "s"}`,
+    configIssues.length && `${configIssues.length} wrong setting${configIssues.length === 1 ? "" : "s"}`,
+  ].filter(Boolean) as string[];
+
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line-default bg-surface-sunken/30 p-2.5">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
-            <AlertTriangle className="size-3" /> governed doctor run
-          </div>
-          <div className="mt-0.5 text-xs text-ink-muted">
-            Queue the runtime repair path with this agent's retry, health, owner, and policy guardrails.
-          </div>
-          <div
-            title={readiness.detail}
-            className={cn(
-              "mt-2 inline-flex max-w-full items-center gap-1.5 rounded-md border border-line-default bg-surface-raised px-2 py-1 text-xs",
-              readiness.tone === "good" && "border-status-good/30 bg-status-good/10 text-status-good",
-              readiness.tone === "warn" && "border-status-warn/40 bg-status-warn/10 text-status-warn",
-              readiness.tone === "bad" && "border-status-bad/40 bg-status-bad/10 text-status-bad",
-            )}
-          >
-            <span className="font-medium">{readiness.value}</span>
-            <span className="truncate text-ink-muted">{readiness.detail}</span>
-          </div>
-        </div>
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={requestingRepair || !!governedRepairBlocked}
-          onClick={requestGovernedRepair}
-          title={governedRepairBlocked || "Request a governed doctor/repair run for this agent"}
-        >
-          <Wrench className="size-3.5" /> Repair now
-        </Button>
-      </div>
-
-      {/* What's wrong — the case for repair. */}
-      <div className="rounded-lg border border-line-default bg-surface-sunken/30 p-2.5">
-        <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
-          <Wrench className="size-3" /> self-repair evidence
-        </div>
-        {evidence === 0 ? (
-          <p className="text-xs text-ink-muted">
-            No failures, denials, or tool errors recorded — a repair run will hunt for latent weaknesses (unclear soul, missing
-            skills, brittle scripts) instead.
-          </p>
-        ) : (
-          <div className="flex flex-wrap gap-1.5 text-xs">
-            {fail && <Badge tone="bad">last run failed</Badge>}
-            {(denials?.length || 0) > 0 && <Badge tone="neutral">{denials!.length} denial(s)</Badge>}
-            {(toolErrors?.length || 0) > 0 && <Badge tone="neutral">{toolErrors!.length} tool error(s)</Badge>}
-            {(configIssues?.length || 0) > 0 && <Badge tone="bad">{configIssues!.length} config issue(s)</Badge>}
-          </div>
-        )}
-      </div>
-
-      {/* Controls. */}
-      <div className="flex flex-wrap items-center gap-2">
-        {!running ? (
-          <>
-            <Button size="sm" onClick={() => selfRepair(1)}>
-              <Play className="size-3.5" /> Self-repair
-            </Button>
-            <div className="flex items-center gap-1 rounded-md border border-line-default bg-surface-sunken/40 px-1.5 py-0.5">
-              <Repeat className="size-3 text-ink-muted" />
-              <span className="text-xs text-ink-muted">Iterate</span>
-              <input
-                type="number"
-                min={2}
-                max={9}
-                value={iterN}
-                onChange={(e) => setIterN(Math.max(2, Math.min(9, Number(e.target.value) || 2)))}
-                className="w-10 rounded border border-line-default bg-surface-raised px-1 py-0.5 text-center text-xs outline-none focus:border-accent"
-              />
-              <Button size="sm" variant="ghost" onClick={() => selfRepair(iterN)} title={`Run ${iterN} repair rounds back-to-back`}>
-                ×{iterN}
-              </Button>
-            </div>
-          </>
-        ) : (
-          <Button size="sm" variant="ghost" onClick={stop} title="Abort the repair run">
-            <Square className="size-3.5" /> Stop{round ? ` (round ${round})` : ""}
-          </Button>
-        )}
-        {turn && !running && (
-          <Button size="sm" variant="ghost" onClick={() => selfRepair(1)} title="Run another round">
-            <RotateCcw className="size-3.5" /> Again
-          </Button>
-        )}
-      </div>
-
-      <p className="text-xs text-ink-muted">
-        Runs as <span className="font-mono text-ink-primary/80">{slug}</span> through the governed loop (policy/HITL apply). It
-        edits its own files; durable changes it proposes (soul/model/fallbacks/task routing/config overrides) are applied automatically
-        — Undo reverts the profile fields.
+    <Section title="Repair">
+      <p className="max-w-prose text-sm text-ink-secondary">
+        {found.length > 0
+          ? `To look at: ${found.join(", ")}.`
+          : "Nothing broken right now. A repair would look for weak spots: an unclear soul, a missing skill, a brittle script."}
       </p>
 
-      {err && <ErrorText>{err}</ErrorText>}
+      <div className="grid gap-block md:grid-cols-2">
+        <div className="grid content-start gap-field-gap rounded-xl border border-line-subtle bg-surface-raised p-block">
+          <h3 className="font-medium text-ink-primary">Call a doctor</h3>
+          <p className="text-sm text-ink-muted" title={readiness.detail}>
+            Another agent looks at what went wrong and keeps to your policy.{" "}
+            {governedRepairBlocked ? sentence(governedRepairBlocked) : sentence(readiness.detail)}
+          </p>
+          <div>
+            <Button
+              size="sm"
+              disabled={requestingRepair || !!governedRepairBlocked}
+              onClick={requestGovernedRepair}
+              title={governedRepairBlocked ? sentence(governedRepairBlocked) : undefined}
+            >
+              Call a doctor
+            </Button>
+          </div>
+        </div>
 
-      {/* Applied-change banner + Undo. */}
+        <div className="grid content-start gap-field-gap rounded-xl border border-line-subtle bg-surface-raised p-block">
+          <h3 className="font-medium text-ink-primary">Let it repair itself</h3>
+          <p className="text-sm text-ink-muted">
+            It works on its own files. If it changes who it is, such as its soul or model, that applies at once and you can undo it.
+          </p>
+          <div className="flex flex-wrap items-center gap-field-gap">
+            {running ? (
+              <Button size="sm" onClick={stop}>
+                <Square className="size-3.5" /> Stop{round ? ` (round ${round})` : ""}
+              </Button>
+            ) : (
+              <>
+                <Button size="sm" onClick={() => selfRepair(1)}>
+                  {turn ? "Once more" : "Self-repair"}
+                </Button>
+                <label className="ml-field-gap flex items-center gap-field-gap text-sm text-ink-muted">
+                  or
+                  <Input
+                    type="number"
+                    min={2}
+                    max={9}
+                    value={iterN}
+                    onChange={(e) => setIterN(Math.max(2, Math.min(9, Number(e.target.value) || 2)))}
+                    aria-label="Repair rounds"
+                    className="h-8 w-16"
+                  />
+                </label>
+                <Button size="sm" variant="ghost" onClick={() => selfRepair(iterN)}>
+                  Run {iterN} rounds
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {err && (
+        <p role="alert" className="break-words text-sm text-status-bad">
+          {err}
+        </p>
+      )}
+
       {applied && (
-        <div className="flex items-start gap-2 rounded-lg border border-status-good/40 bg-status-good/5 p-2.5">
-          <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-status-good" />
+        <div className="flex items-start gap-inline rounded-xl bg-status-good/10 px-block py-inline">
           <div className="min-w-0 flex-1">
-            <div className="text-xs font-medium text-status-good">Applied to its identity</div>
-            <div className="text-xs text-ink-muted">{proposalSummary(applied.prop)}</div>
+            <p className="text-sm font-medium text-ink-primary">It changed who it is</p>
+            <p className="break-words text-sm text-ink-secondary">{proposalSummary(applied.prop)}</p>
             {applied.prop.soul !== undefined && (
-              <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap rounded bg-surface-sunken p-1.5 font-mono text-xs text-ink-primary/80">
+              <pre className="mt-field-gap max-h-32 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-ink-secondary">
                 {clip(applied.prop.soul, 600)}
               </pre>
             )}
           </div>
-          <Button size="sm" variant="ghost" onClick={undo} title="Revert to the previous identity">
+          <Button size="sm" onClick={undo}>
             <Undo2 className="size-3.5" /> Undo
           </Button>
         </div>
       )}
 
-      {/* Live run transcript. */}
       {turn && <RepairTranscript turn={turn} running={running} />}
-
-      {!turn && !running && evidence === 0 && (
-        <EmptyState icon={Wrench} title="Nothing broken right now" description="You can still run a repair pass to harden this agent proactively." />
-      )}
-    </div>
+    </Section>
   );
+}
+
+function sentence(text: string): string {
+  const t = text.replace(/ · /g, ", ");
+  return t ? `${t.charAt(0).toUpperCase()}${t.slice(1)}.` : "";
 }
 
 // stripForEdit drops fields agents/edit rejects (id/slug/enabled/retired are
@@ -428,44 +402,28 @@ export function stripForEdit(p: AgentProfile): Record<string, unknown> {
 function RepairTranscript({ turn, running }: { turn: ChatTurn; running: boolean }) {
   const text = turnText(turn);
   return (
-    <div className="space-y-2 rounded-lg border border-line-default bg-surface-sunken/20 p-2.5">
-      <div className="flex items-center gap-1.5 text-xs text-ink-muted">
-        {running && <span className="size-1.5 animate-pulse rounded-full bg-accent" />}
-        repair run {turn.status === "error" ? "— error" : running ? "— working…" : "— done"}
-      </div>
-
-      {/* Tool calls the agent made (what it actually changed). */}
+    <div className="grid gap-field-gap rounded-xl bg-surface-sunken p-block">
+      <p className="text-sm font-medium text-ink-primary" role="status">
+        {turn.status === "error" ? "The repair stopped with an error" : running ? "Working on it…" : "Done"}
+      </p>
       {turn.tools.length > 0 && (
-        <ul className="space-y-1">
+        <ul className="grid gap-1 text-sm">
           {turn.tools.map((c) => (
-            <li key={c.callId} className="flex items-start gap-2 text-xs">
-              <span
-                className={cn(
-                  "rounded px-1.5 py-0.5 font-mono text-xs",
-                  c.error ? "bg-status-bad/15 text-status-bad" : c.allow === false ? "bg-status-bad/10 text-status-bad" : "bg-surface-raised text-ink-primary/80",
-                )}
-              >
-                {c.tool}
-              </span>
+            <li key={c.callId} className="flex items-start gap-field-gap">
+              <code className={cn("shrink-0 font-mono text-xs", c.error || c.allow === false ? "text-status-bad" : "text-ink-primary")}>{c.tool}</code>
               <span className="min-w-0 flex-1 truncate text-ink-muted" title={c.output || c.input}>
+                {c.hardDenied ? "Not allowed. " : ""}
                 {clip(c.output || c.input || "", 120)}
               </span>
-              {c.hardDenied && <AlertTriangle className="size-3 shrink-0 text-status-bad" />}
             </li>
           ))}
         </ul>
       )}
-
-      {text && (
-        <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded bg-surface-raised p-2 font-mono text-xs text-ink-primary/85">{text}</pre>
-      )}
-
+      {text && <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-ink-secondary">{text}</pre>}
       {turn.status === "done" && (
-        <div className="text-xs text-ink-muted">
-          {turn.iters ? `${turn.iters} iteration(s)` : ""}
-          {turn.model ? ` · ${turn.model}` : ""}
-          {turn.ts ? ` · ${fmtTime(turn.ts)}` : ""}
-        </div>
+        <p className="text-xs text-ink-muted">
+          {[turn.iters && `${turn.iters} step${turn.iters === 1 ? "" : "s"}`, turn.model, turn.ts && fmtTime(turn.ts)].filter(Boolean).join(", ")}
+        </p>
       )}
     </div>
   );

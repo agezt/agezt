@@ -1,71 +1,16 @@
-// V2 Policy — the capability control center, as tables an operator can scan.
+// Policy: what agents may do.
 //
-// WHY THIS EXISTS
-//
-// The legacy page was 766 lines of stacked cards and five hand-rolled modals.
-// It showed the trust ladder as a grid of chips whose only affordance was the
-// level itself, the hard-deny list as a paragraph of inline spans, and the
-// decision log as a flat list of one-line sentences with no run to open.
-//
-// Three things were missing rather than merely ugly:
-//
-//   - a deny rule you cannot remove said NOTHING about why. The daemon ships
-//     rules as the safety floor and only `runtime<N>` rules are removable, so
-//     the legacy list drew a silent gap where a control should be. This table
-//     says "shipped by the daemon" in the cell where the button is missing.
-//   - the decision log had a correlation id and no way to use it. Every row is
-//     one run, and the row now opens it.
-//   - the posture sentence and the exception rows were computed in the same
-//     component as the layout. They are now `policyPosture`, so the sentence
-//     and the rows cannot disagree.
-//
-// WHAT CHANGED, AND WHAT DID NOT
-//
-//   - the daemon's contract is untouched: `/api/edict_show`, `/api/edict/test`,
-//     `/api/edict/set_mode`, `/api/edict/set_level`, `/api/edict/deny_add`,
-//     `/api/edict/deny_rm`, `/api/redact/test`, `/api/policy`, `/api/policy_log`;
-//   - the rules are shared with the legacy page through `lib/policy.ts`, and the
-//     five forms are the SAME components it renders (R2: the V2 layer may not
-//     import a feature);
-//   - the decision log is PAGED. `/api/policy_log` answers `next_cursor`, and
-//     the legacy page asked for 40 rows and ignored the cursor — so a busy
-//     daemon's older decisions were simply not on the page;
-//   - the ask-mode chip reads the shared verdict, so an ask mode this console
-//     cannot name is neutral, never green.
+// It opens with the answer in one sentence, then the things that are set differently from
+// the rest, then what is always blocked. What was decided so far is the last part.
 import * as React from "react";
-import {
-  CheckCircle2,
-  EyeOff,
-  FlaskConical,
-  History,
-  Plus,
-  RefreshCw,
-  Shield,
-  ShieldAlert,
-  SlidersHorizontal,
-  Trash2,
-  XCircle,
-} from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import { postAction } from "@/app/api";
 import { useCursorPager } from "@/app/cursor-pager";
-import { pct } from "@/app/format";
-import { clip, fmtWhen } from "@/app/utils";
+import { fmtWhen } from "@/app/utils";
 import { useUI } from "@/components/feedback";
-import { Page, EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
 import { Badge, Button } from "@/components/ui/v2/button";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/v2/controls";
-import { StatGrid, StatTile } from "@/components/ui/v2/tiles";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableHeaderRow,
-  TableRow,
-} from "@/components/ui/v2/table";
-import { usePanel } from "@/lib/usePanel";
-import { openRun } from "@/lib/runnav";
+import { Disclosure } from "@/components/ui/v2/disclosure";
+import { EmptyState, ErrorState, LoadingState, Page, Section } from "@/components/ui/v2/page";
 import {
   PolicyDenyDialog,
   PolicyLevelDialog,
@@ -73,19 +18,23 @@ import {
   PolicyRedactDialog,
   PolicyTestDialog,
 } from "@/components/v2/govern/policy-dialogs";
+import { openRun } from "@/lib/runnav";
+import { usePanel } from "@/lib/usePanel";
 import {
-  POLICY_LEVELS,
+  policyAskingOff,
   policyCapabilityNames,
+  policyCapabilityTitle,
   policyDeniedByCapability,
   policyDenyRemovable,
   policyLevelLabel,
   policyLevelRows,
-  policyLevelShort,
   policyLevelTone,
   policyLogVerdict,
   policyModeLabel,
-  policyModeTone,
   policyPosture,
+  policyReason,
+  policySentence,
+  policyStatsSentence,
   usePolicyShow,
   type PolicyDenyRule,
   type PolicyLevelRow,
@@ -95,99 +44,16 @@ import {
 
 /** How many decisions the first log page asks for. */
 const LOG_PAGE = 40;
+/** How many of them the page shows before it is asked for more. */
+const LOG_FIRST = 8;
 
-/**
- * The ramp the stacked posture bar is painted in, from locked-down to
- * autonomous. It is a RAMP, not the tone rule: `policyLevelTone` says how a
- * level's chip reads, and this says how a segment of a bar reads next to its
- * neighbours.
- */
-const LEVEL_BAR: Record<string, string> = {
-  L0: "bg-status-bad",
-  L1: "bg-status-warn",
-  L2: "bg-status-warn/70",
-  L3: "bg-accent",
-  L4: "bg-status-good",
-};
-
-/** The tone each segment's count is printed in, matching the bar. */
-const LEVEL_TEXT: Record<string, string> = {
-  L0: "text-status-bad",
-  L1: "text-status-warn",
-  L2: "text-status-warn",
-  L3: "text-accent",
-  L4: "text-status-good",
-};
-
-/** The section heading every block on this page wears. */
-const SECTION_TITLE = "text-lg font-semibold text-ink-primary";
-
-/** The capabilities table — one shape, used for the exceptions and for the fold. */
-function LevelTable({
-  rows,
-  busy,
-  onEdit,
-  caption,
-}: {
-  rows: PolicyLevelRow[];
-  busy: string | null;
-  onEdit: (capability: string, level: string) => void;
-  caption: string;
-}) {
-  return (
-    <Table caption={caption}>
-      <TableHead>
-        <TableHeaderRow>
-          <TableHeaderCell>Capability</TableHeaderCell>
-          <TableHeaderCell className="w-28">Trust level</TableHeaderCell>
-          <TableHeaderCell className="w-40">What it does</TableHeaderCell>
-          <TableHeaderCell className="w-36" align="right">
-            Actions
-          </TableHeaderCell>
-        </TableHeaderRow>
-      </TableHead>
-      <TableBody>
-        {rows.map(([capability, level]) => (
-          <TableRow key={capability}>
-            <TableCell mono>{capability}</TableCell>
-            <TableCell>
-              <Badge tone={policyLevelTone(level)} title={policyLevelLabel(level)}>
-                {level}
-              </Badge>
-            </TableCell>
-            <TableCell className="text-xs text-ink-muted">{policyLevelShort(level) || "—"}</TableCell>
-            <TableCell align="right">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onEdit(capability, level)}
-                disabled={busy === capability}
-                aria-label={`Change the trust level of ${capability}`}
-              >
-                Change
-              </Button>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
-}
+const LIST = "divide-y divide-line-subtle";
 
 export function PolicyV2() {
   const ui = useUI();
   const { show, error: showError, loading, reload } = usePolicyShow();
   const stats = usePanel<PolicyStats>("/api/policy");
-  const {
-    paged: decisions,
-    error: logError,
-    loading: logLoading,
-    loadMore,
-    loadingMore,
-    moreError,
-    hasMore,
-    reload: reloadLog,
-  } = useCursorPager<PolicyLogEntry>("/api/policy_log", "decisions", "seq", LOG_PAGE);
+  const log = useCursorPager<PolicyLogEntry>("/api/policy_log", "decisions", "seq", LOG_PAGE);
 
   const [busy, setBusy] = React.useState<string | null>(null);
   const [modeOpen, setModeOpen] = React.useState(false);
@@ -196,16 +62,22 @@ export function PolicyV2() {
   const [testOpen, setTestOpen] = React.useState(false);
   const [redactOpen, setRedactOpen] = React.useState(false);
 
-  async function act(key: string, path: Parameters<typeof postAction>[0], params: Record<string, string>, success: string) {
+  /** Sends a change and re-reads the policy. False when it did not land: the dialog stays. */
+  async function act(
+    key: string,
+    path: Parameters<typeof postAction>[0],
+    params: Record<string, string>,
+    success: string,
+  ): Promise<boolean> {
     setBusy(key);
     try {
       await postAction(path, params);
       ui.toast(success, "success");
       await reload();
+      return true;
     } catch (e) {
-      // A write that did not land is not a write: the dialog stays up and the
-      // operator can try again, rather than the surface pretending it worked.
       ui.toast((e as Error).message, "error");
+      return false;
     } finally {
       setBusy(null);
     }
@@ -215,369 +87,137 @@ export function PolicyV2() {
   const capabilities = policyCapabilityNames(rows);
   const posture = policyPosture(rows);
   const denies: PolicyDenyRule[] = show?.hard_deny ?? [];
+  const own = denies.filter(policyDenyRemovable);
+  const shipped = denies.filter((r) => !policyDenyRemovable(r));
   const askMode = show?.ask_policy || "";
-  const deniedBy = policyDeniedByCapability(stats.data);
-  const present = POLICY_LEVELS.map((l) => l.value).filter((v) => posture.counts[v] > 0);
-  const total = rows.length || 1;
+  const askingOff = policyAskingOff(rows, askMode);
+  const edit = ([capability, level]: PolicyLevelRow) => setEditingCap({ capability, level });
 
   return (
     <Page
-      icon={Shield}
       title="Policy"
-      description="What agents may do — each capability's trust level, the ask mode, the hard-deny floor and the decisions on record."
-      width="full"
+      description="What your agents may do, and what they must ask you first."
+      className="gap-section"
       actions={
-        <>
-          <span className="text-xs text-ink-muted">ask mode</span>
-          <Badge tone={policyModeTone(askMode)} title="What the engine does when a capability asks for a human">
-            {policyModeLabel(askMode)}
-          </Badge>
-          <Button
-            variant="ghost"
-            onClick={() => setModeOpen(true)}
-            disabled={!show || busy === "mode"}
-            aria-label="Policy mode"
-          >
-            <SlidersHorizontal className="size-3.5" /> Policy mode
-          </Button>
-          <Button variant="ghost" onClick={() => void reload()} disabled={loading} aria-label="Reload" title="Reload">
-            <RefreshCw className={loading ? "animate-spin" : undefined} />
-          </Button>
-        </>
+        <Button variant="ghost" size="icon" onClick={() => void reload()} disabled={loading} aria-label="Refresh" title="Refresh">
+          <RefreshCw className={loading ? "animate-spin motion-reduce:animate-none" : undefined} />
+        </Button>
       }
     >
       {showError && (
         <ErrorState
           title="The policy could not be read"
-          message={`${showError} — the levels below are not a real answer.`}
+          message={show ? `${showError}. What you see is from the last time it worked.` : showError}
           onRetry={() => void reload()}
         />
       )}
 
-      {/* ── The trust ladder ────────────────────────────────────────────── */}
-      <section className="grid gap-field-gap">
-        <div className="flex flex-wrap items-center justify-between gap-field-gap">
-          <h2 className={SECTION_TITLE}>Capabilities</h2>
-          <Badge tone="neutral">{rows.length} governed</Badge>
-        </div>
-
-        {rows.length === 0 ? (
-          loading && !show ? (
-            <LoadingState label="the governed capabilities" />
-          ) : (
+      {!show ? (
+        !showError && <LoadingState label="the policy" />
+      ) : (
+        <>
+          {rows.length === 0 ? (
             <EmptyState
-              icon={Shield}
-              title="No governed capabilities"
-              description="Capabilities appear here once the edict engine governs tools at runtime."
+              title="Nothing is under a policy yet"
+              description="What agents can do shows up here once AGEZT has tools to give them."
             />
-          )
-        ) : (
-          <>
-            {/* The posture: one sentence, then the spread across the ladder. */}
-            <div className="grid gap-field-gap rounded-xl border border-line-subtle bg-surface-raised p-inline">
-              <p className="text-sm text-ink-secondary">
-                {posture.exceptions.length > 0 ? (
-                  <>
-                    <span className="font-medium text-ink-primary">{posture.exceptions.length}</span>{" "}
-                    {posture.exceptions.length === 1 ? "capability" : "capabilities"} sit outside the dominant level{" "}
-                    <span className="font-medium text-ink-primary">{policyLevelLabel(posture.dominant)}</span>.
-                  </>
-                ) : (
-                  <>
-                    All <span className="font-medium text-ink-primary">{rows.length}</span> capabilities sit at{" "}
-                    <span className="font-medium text-ink-primary">{policyLevelLabel(posture.dominant)}</span>.
-                  </>
-                )}
-              </p>
-              <div className="flex h-2 overflow-hidden rounded-full bg-surface-sunken">
-                {present.map((level) => (
-                  <div
-                    key={level}
-                    className={LEVEL_BAR[level]}
-                    style={{ width: `${(posture.counts[level] / total) * 100}%` }}
-                    title={`${posture.counts[level]} at ${level}`}
-                  />
-                ))}
+          ) : (
+            <div className="flex flex-col gap-block">
+              <p className="max-w-3xl font-display text-xl font-semibold text-ink-primary">{policySentence(rows, askMode)}</p>
+              {askingOff > 0 && (
+                <p className="max-w-prose text-sm text-status-warn">
+                  {askingOff === 1 ? "One thing is" : `${askingOff} things are`} set to ask, but asking is off, so{" "}
+                  {askingOff === 1 ? "it runs" : "they run"} without a question.
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-x-inline gap-y-field-gap text-sm text-ink-secondary">
+                <p>
+                  When something needs your yes: <span className="font-medium text-ink-primary">{policyModeLabel(askMode)}</span>
+                </p>
+                <Button size="sm" onClick={() => setModeOpen(true)} disabled={busy === "mode"} aria-label="Change what happens when something needs your yes">
+                  Change
+                </Button>
               </div>
-              <div className="flex flex-wrap items-center gap-x-block gap-y-field-gap text-xs">
-                {present.map((level) => (
-                  <span key={level} className="inline-flex items-center gap-field-gap">
-                    <span className={`size-2 rounded-full ${LEVEL_BAR[level]}`} />
-                    <span className={`font-semibold tabular-nums ${LEVEL_TEXT[level]}`}>{posture.counts[level]}</span>
-                    <span className="text-ink-muted">{level}</span>
-                  </span>
-                ))}
-              </div>
+
+              {posture.exceptions.length > 0 && (
+                <Levels label="Set differently from the rest" rows={posture.exceptions} busy={busy} onEdit={edit} />
+              )}
+              <Disclosure
+                summary={
+                  posture.exceptions.length > 0
+                    ? `The other ${posture.uniform.length}: ${policyLevelLabel(posture.dominant).toLowerCase()}`
+                    : `All ${posture.uniform.length} things agents can do`
+                }
+              >
+                <Levels
+                  label="Set like most"
+                  rows={posture.uniform}
+                  busy={busy}
+                  onEdit={edit}
+                  // The fold's title has said the level already.
+                  sameLevel
+                  className="px-field-gap"
+                />
+              </Disclosure>
             </div>
+          )}
 
-            {posture.exceptions.length > 0 && (
-              <LevelTable
-                rows={posture.exceptions}
-                busy={busy}
-                onEdit={(capability, level) => setEditingCap({ capability, level })}
-                caption="The capabilities that do not sit at the dominant trust level"
-              />
-            )}
-
-            {posture.uniform.length > 0 && (
-              <Accordion type="single" collapsible>
-                <AccordionItem value="uniform">
-                  <AccordionTrigger>
-                    {posture.exceptions.length > 0
-                      ? `${posture.uniform.length} more at ${policyLevelLabel(posture.dominant)}`
-                      : `All ${posture.uniform.length} capabilities — expand to adjust one`}
-                  </AccordionTrigger>
-                  <AccordionContent>
-                    <LevelTable
-                      rows={posture.uniform}
-                      busy={busy}
-                      onEdit={(capability, level) => setEditingCap({ capability, level })}
-                      caption="The capabilities at the dominant trust level"
-                    />
-                  </AccordionContent>
-                </AccordionItem>
-              </Accordion>
-            )}
-
-            <div>
-              <Button variant="ghost" onClick={() => setTestOpen(true)}>
-                <FlaskConical className="size-3.5" /> Test decision
+          <Section
+            title="Always blocked"
+            aside={
+              <Button onClick={() => setDenyOpen(true)}>
+                <Plus className="size-4" /> Block a phrase
               </Button>
-            </div>
-          </>
-        )}
-      </section>
-
-      {/* ── The hard-deny floor ─────────────────────────────────────────── */}
-      <section className="grid gap-field-gap">
-        <div className="flex flex-wrap items-center justify-between gap-field-gap">
-          <h2 className={SECTION_TITLE}>Hard-deny rules</h2>
-          <Badge tone={denies.length > 0 ? "bad" : "neutral"}>{denies.length} active</Badge>
-        </div>
-
-        {denies.length === 0 ? (
-          <EmptyState
-            icon={ShieldAlert}
-            title="No hard-deny rules"
-            description="Nothing is blocked outright — every call is decided by its trust level alone."
-          />
-        ) : (
-          <Table caption="The hard-deny rules blocking tool input outright">
-            <TableHead>
-              <TableHeaderRow>
-                <TableHeaderCell className="w-48">Rule</TableHeaderCell>
-                <TableHeaderCell>Blocks input containing</TableHeaderCell>
-                <TableHeaderCell className="w-56">Applies to</TableHeaderCell>
-                <TableHeaderCell className="w-48" align="right">
-                  Actions
-                </TableHeaderCell>
-              </TableHeaderRow>
-            </TableHead>
-            <TableBody>
-              {denies.map((rule, i) => {
-                const name = rule.name || `rule-${i}`;
-                const removable = policyDenyRemovable(rule);
-                return (
-                  <TableRow key={name}>
-                    <TableCell mono>{name}</TableCell>
-                    <TableCell className="truncate font-mono text-xs text-ink-secondary">
-                      <span title={rule.substring || ""}>{rule.substring ? `“${rule.substring}”` : "—"}</span>
-                    </TableCell>
-                    <TableCell className="truncate text-xs text-ink-muted">
-                      <span title={(rule.applies_to || []).join(", ")}>
-                        {rule.applies_to && rule.applies_to.length > 0 ? rule.applies_to.join(", ") : "all capabilities"}
-                      </span>
-                    </TableCell>
-                    <TableCell align="right">
-                      {removable ? (
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          disabled={busy === name}
-                          aria-label={`Remove the deny rule ${name}`}
-                          title="Removing a rule loosens the policy"
-                          onClick={() =>
-                            void act(name, "/api/edict/deny_rm", { name }, "Deny rule removed")
-                          }
-                        >
-                          <Trash2 className="size-3.5" /> Remove
-                        </Button>
-                      ) : (
-                        // The silent gap the legacy list drew: a rule with no
-                        // control and no reason. The reason is the whole answer.
-                        <span className="text-xs text-ink-muted" title="Only rules added from this console can be removed">
-                          shipped by the daemon
-                        </span>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        )}
-
-        <div>
-          <Button variant="ghost" onClick={() => setDenyOpen(true)}>
-            <Plus className="size-3.5" /> Add deny rule
-          </Button>
-        </div>
-      </section>
-
-      {/* ── The secret scrubber ─────────────────────────────────────────── */}
-      <section className="flex flex-wrap items-center gap-row-gap rounded-xl border border-line-subtle bg-surface-raised p-inline">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent/10 text-accent">
-          <EyeOff className="size-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-semibold text-ink-primary">Secret redaction</h2>
-          <p className="text-xs text-ink-muted">Check what the scrubber catches before it leaves the daemon.</p>
-        </div>
-        <Button variant="ghost" onClick={() => setRedactOpen(true)}>
-          <EyeOff className="size-3.5" /> Probe
-        </Button>
-      </section>
-
-      {/* ── What the engine decided ─────────────────────────────────────── */}
-      <section className="grid gap-field-gap">
-        <div className="flex flex-wrap items-center justify-between gap-field-gap">
-          <h2 className={SECTION_TITLE}>Decisions</h2>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              stats.reload();
-              reloadLog();
-            }}
-            aria-label="Reload the decisions"
+            }
           >
-            <RefreshCw className={stats.loading ? "animate-spin" : undefined} /> Reload
+            <p className="-mt-field-gap max-w-prose text-sm text-ink-muted">
+              An action whose input has one of these phrases in it is refused, whatever else is allowed.
+            </p>
+            {denies.length === 0 && <p className="text-sm text-ink-muted">Nothing is blocked by a phrase.</p>}
+            {own.length > 0 && (
+              <ul aria-label="Phrases you blocked" className={`${LIST} border-y border-line-subtle`}>
+                {own.map((rule, i) => {
+                  const name = rule.name || `rule-${i}`;
+                  return (
+                    <Phrase key={name} rule={rule}>
+                      <Button
+                        size="sm"
+                        disabled={busy === name}
+                        aria-label={`Stop blocking “${rule.substring}”`}
+                        onClick={() => void act(name, "/api/edict/deny_rm", { name }, `“${rule.substring}” is no longer blocked`)}
+                      >
+                        Remove
+                      </Button>
+                    </Phrase>
+                  );
+                })}
+              </ul>
+            )}
+            {shipped.length > 0 && (
+              <Disclosure summary={`${shipped.length} ${shipped.length === 1 ? "phrase" : "phrases"} blocked by AGEZT itself`}>
+                <p className="px-field-gap text-sm text-ink-muted">They stop the worst mistakes and cannot be removed here.</p>
+                <ul aria-label="Phrases blocked by AGEZT itself" className={`${LIST} px-field-gap`}>
+                  {shipped.map((rule, i) => (
+                    <Phrase key={rule.name || i} rule={rule} />
+                  ))}
+                </ul>
+              </Disclosure>
+            )}
+          </Section>
+        </>
+      )}
+
+      <Section title="Try it">
+        <p className="-mt-field-gap max-w-prose text-sm text-ink-muted">Both only answer a question. Nothing is run or changed.</p>
+        <div className="flex flex-wrap gap-field-gap">
+          <Button onClick={() => setTestOpen(true)} disabled={capabilities.length === 0}>
+            Would this be allowed?
           </Button>
+          <Button onClick={() => setRedactOpen(true)}>Would this secret be removed?</Button>
         </div>
+      </Section>
 
-        {stats.error ? (
-          <ErrorState title="The decision counters could not be read" message={stats.error} onRetry={stats.reload} />
-        ) : (
-          <StatGrid>
-            <StatTile icon={CheckCircle2} label="allowed" tone="good" value={stats.data?.allowed ?? 0} hint="Calls the engine let through" />
-            <StatTile
-              icon={XCircle}
-              label="denied"
-              tone="bad"
-              value={stats.data?.denied ?? 0}
-              hint={stats.data?.hard_denied ? `${stats.data.hard_denied} of them by a hard-deny rule` : undefined}
-            />
-            <StatTile
-              icon={ShieldAlert}
-              label="denial rate"
-              tone="warn"
-              value={pct(stats.data?.denial_rate, stats.data?.total)}
-              hint="Denials as a share of every decision in the window"
-            />
-            <StatTile
-              icon={History}
-              label="decisions in the window"
-              tone="muted"
-              value={stats.data?.total ?? 0}
-              hint="Every decision the engine made in the measured window"
-            />
-          </StatGrid>
-        )}
-
-        {deniedBy.length > 0 && (
-          <Table caption="The capabilities that were denied, most denied first">
-            <TableHead>
-              <TableHeaderRow>
-                <TableHeaderCell>Capability</TableHeaderCell>
-                <TableHeaderCell className="w-28" align="right">
-                  Denied
-                </TableHeaderCell>
-              </TableHeaderRow>
-            </TableHead>
-            <TableBody>
-              {deniedBy.map(([name, n]) => (
-                <TableRow key={name}>
-                  <TableCell mono>{name}</TableCell>
-                  <TableCell align="right">
-                    <Badge tone="bad">{n}</Badge>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-
-        {logError ? (
-          <ErrorState title="The decision log could not be read" message={logError} onRetry={reloadLog} />
-        ) : logLoading && decisions.length === 0 ? (
-          <LoadingState label="the decision log" />
-        ) : decisions.length === 0 ? (
-          <EmptyState
-            icon={History}
-            title="No decisions on record yet"
-            description="The log fills as the engine answers calls. An empty log on a fresh install is normal."
-          />
-        ) : (
-          <Table caption="The policy decisions the engine already made">
-            <TableHead>
-              <TableHeaderRow>
-                <TableHeaderCell className="w-28">Verdict</TableHeaderCell>
-                <TableHeaderCell className="w-48">Capability</TableHeaderCell>
-                <TableHeaderCell className="w-40">Tool</TableHeaderCell>
-                <TableHeaderCell>Reason</TableHeaderCell>
-                <TableHeaderCell className="w-32">When</TableHeaderCell>
-                <TableHeaderCell className="w-28" align="right">
-                  Run
-                </TableHeaderCell>
-              </TableHeaderRow>
-            </TableHead>
-            <TableBody>
-              {decisions.map((ev, i) => {
-                const verdict = policyLogVerdict(ev);
-                const key = ev.seq != null ? String(ev.seq) : `row-${i}`;
-                return (
-                  <TableRow key={key}>
-                    <TableCell>
-                      <Badge tone={verdict.tone}>{verdict.label}</Badge>
-                    </TableCell>
-                    <TableCell mono>{ev.capability || "—"}</TableCell>
-                    <TableCell className="truncate" mono>
-                      <span title={ev.tool || ""}>{clip(ev.tool || "—", 24)}</span>
-                    </TableCell>
-                    <TableCell className="truncate text-xs text-ink-muted">
-                      <span title={ev.reason || ""}>{ev.reason || "—"}</span>
-                    </TableCell>
-                    <TableCell mono>{fmtWhen(ev.ts_unix_ms) || "—"}</TableCell>
-                    <TableCell align="right">
-                      {ev.correlation_id ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => openRun(ev.correlation_id!)}
-                          title={ev.correlation_id}
-                        >
-                          Open
-                        </Button>
-                      ) : (
-                        <span className="text-xs text-ink-muted">—</span>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        )}
-
-        {hasMore && (
-          <div className="flex items-center justify-center">
-            <Button variant="ghost" onClick={() => void loadMore()} disabled={loadingMore}>
-              {loadingMore ? "Loading…" : "Load older decisions"}
-            </Button>
-          </div>
-        )}
-        {moreError && <p className="text-xs text-status-bad">{moreError}</p>}
-      </section>
+      <Decisions stats={stats} log={log} />
 
       <PolicyModeDialog
         open={modeOpen}
@@ -585,7 +225,9 @@ export function PolicyV2() {
         current={askMode}
         busy={busy === "mode"}
         onPick={(mode) => {
-          void act("mode", "/api/edict/set_mode", { mode }, `Ask mode → ${mode}`).then(() => setModeOpen(false));
+          void act("mode", "/api/edict/set_mode", { mode }, `When something needs your yes: ${policyModeLabel(mode)}`).then(
+            (landed) => landed && setModeOpen(false),
+          );
         }}
       />
 
@@ -600,9 +242,12 @@ export function PolicyV2() {
         onPick={(level) => {
           const cap = editingCap?.capability;
           if (!cap) return;
-          void act(cap, "/api/edict/set_level", { capability: cap, level }, `${cap} → ${level}`).then(() =>
-            setEditingCap(null),
-          );
+          void act(
+            cap,
+            "/api/edict/set_level",
+            { capability: cap, level },
+            `${policyCapabilityTitle(cap)}: ${policyLevelLabel(level).toLowerCase()}`,
+          ).then((landed) => landed && setEditingCap(null));
         }}
       />
 
@@ -610,9 +255,9 @@ export function PolicyV2() {
         open={denyOpen}
         onOpenChange={setDenyOpen}
         capabilities={capabilities}
-        onAdded={(rule) => {
+        onAdded={(phrase) => {
           setDenyOpen(false);
-          ui.toast(`Deny rule added — “${rule}” is now blocked`, "success");
+          ui.toast(`“${phrase}” is now blocked`, "success");
           void reload();
         }}
         onError={(m) => ui.toast(m, "error")}
@@ -622,5 +267,166 @@ export function PolicyV2() {
 
       <PolicyRedactDialog open={redactOpen} onOpenChange={setRedactOpen} />
     </Page>
+  );
+}
+
+/** Things agents can do, each with its level and a way to change it. */
+function Levels({
+  label,
+  rows,
+  busy,
+  onEdit,
+  sameLevel = false,
+  className,
+}: {
+  label: string;
+  rows: PolicyLevelRow[];
+  busy: string | null;
+  onEdit: (row: PolicyLevelRow) => void;
+  sameLevel?: boolean;
+  className?: string;
+}) {
+  return (
+    <ul aria-label={label} className={`${LIST} ${className ?? "border-y border-line-subtle"}`}>
+      {rows.map((row) => {
+        const [capability, level] = row;
+        const title = policyCapabilityTitle(capability);
+        return (
+          <li key={capability} className="flex items-center gap-inline py-row-gap">
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-sm font-medium text-ink-primary">{title}</p>
+              {title !== capability && <p className="break-all font-mono text-xs text-ink-muted">{capability}</p>}
+            </div>
+            {!sameLevel && <Badge tone={policyLevelTone(level)}>{policyLevelLabel(level)}</Badge>}
+            <Button
+              size="sm"
+              variant={sameLevel ? "ghost" : "secondary"}
+              onClick={() => onEdit(row)}
+              disabled={busy === capability}
+              aria-label={`Change ${title}`}
+            >
+              Change
+            </Button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Phrase({ rule, children }: { rule: PolicyDenyRule; children?: React.ReactNode }) {
+  const scope = rule.applies_to ?? [];
+  return (
+    <li className="flex items-center gap-inline py-row-gap" title={rule.name}>
+      <div className="min-w-0 flex-1">
+        <code className="break-all font-mono text-sm text-ink-primary">{rule.substring || rule.name}</code>
+        <p className="text-xs text-ink-muted">
+          {scope.length > 0 ? `Only for: ${scope.map(policyCapabilityTitle).join(", ")}` : "In everything they do"}
+        </p>
+      </div>
+      {children}
+    </li>
+  );
+}
+
+/** What was decided so far: the counts, what is refused most, and the log. */
+function Decisions({
+  stats,
+  log,
+}: {
+  stats: ReturnType<typeof usePanel<PolicyStats>>;
+  log: ReturnType<typeof useCursorPager<PolicyLogEntry>>;
+}) {
+  const [all, setAll] = React.useState(false);
+  const shown = all ? log.paged : log.paged.slice(0, LOG_FIRST);
+  const deniedBy = policyDeniedByCapability(stats.data);
+  const counts = stats.data ? policyStatsSentence(stats.data) : "";
+  return (
+    <Section
+      title="What was decided"
+      aside={
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => {
+            stats.reload();
+            log.reload();
+          }}
+          aria-label="Refresh the decisions"
+          title="Refresh the decisions"
+        >
+          <RefreshCw className={stats.loading ? "animate-spin motion-reduce:animate-none" : undefined} />
+        </Button>
+      }
+    >
+      {stats.error ? (
+        <ErrorState title="The counts could not be read" message={stats.error} onRetry={stats.reload} />
+      ) : (
+        counts && (
+          <div className="text-sm text-ink-secondary">
+            <p>{counts}</p>
+            {deniedBy.length > 0 && (
+              <p>Refused most: {deniedBy.slice(0, 5).map(([name, n]) => `${policyCapabilityTitle(name)} (${n})`).join(", ")}.</p>
+            )}
+          </div>
+        )
+      )}
+
+      {log.error ? (
+        <ErrorState title="The decisions could not be read" message={log.error} onRetry={log.reload} />
+      ) : log.loading && log.paged.length === 0 ? (
+        <LoadingState label="the decisions" className="min-h-24" />
+      ) : log.paged.length === 0 ? (
+        <p className="text-sm text-ink-muted">No decision yet. The first thing an agent does will show up here.</p>
+      ) : (
+        <ul aria-label="Decisions" className={`${LIST} border-y border-line-subtle`}>
+          {shown.map((ev, i) => {
+            const verdict = policyLogVerdict(ev);
+            const reason = policyReason(ev.reason);
+            return (
+              <li key={ev.seq != null ? String(ev.seq) : `row-${i}`} className="flex items-start gap-inline py-row-gap">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-row-gap gap-y-1">
+                    <span className="text-sm font-medium text-ink-primary">
+                      {ev.capability ? policyCapabilityTitle(ev.capability) : "Something without a name"}
+                    </span>
+                    {!ev.allow && <Badge tone={verdict.tone}>{verdict.label}</Badge>}
+                  </div>
+                  <p className="break-words text-sm text-ink-muted" title={ev.reason || undefined}>
+                    {[ev.tool && ev.tool !== ev.capability && `Tool ${ev.tool}`, reason].filter(Boolean).join(". ")}
+                  </p>
+                </div>
+                <span className="shrink-0 pt-0.5 text-xs text-ink-muted">{fmtWhen(ev.ts_unix_ms)}</span>
+                {/* The column stays when a decision belongs to no run, so the times line up. */}
+                <span className="w-20 shrink-0 text-right">
+                  {ev.correlation_id && (
+                    <Button variant="ghost" size="sm" onClick={() => openRun(ev.correlation_id!)}>
+                      Open run
+                    </Button>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {log.paged.length > shown.length ? (
+        <Button className="w-fit" onClick={() => setAll(true)}>
+          Show {log.paged.length - shown.length} more
+        </Button>
+      ) : (
+        log.hasMore && (
+          <Button className="w-fit" onClick={() => void log.loadMore()} disabled={log.loadingMore}>
+            {log.loadingMore ? "Loading…" : "Load older decisions"}
+          </Button>
+        )
+      )}
+      {log.moreError && (
+        <p role="alert" className="text-sm text-status-bad">
+          {log.moreError}
+        </p>
+      )}
+    </Section>
   );
 }

@@ -501,17 +501,14 @@ type _pin_ToolCall = Expect<
 >;
 
 // ── the browser's own vocabulary ──────────────────────────────────────────
-// @own lib/configcenter.ts:QuickConfigAction | the browser's quick-action card (icon, counters, tone), not a daemon row
 // @own lib/agentdetailcapability.ts:WorkflowToolAccessSummary | the browser's badge summary, not the daemon's next_action row
 // @own lib/agentdetailcomms.ts:AgentInboxPrioritySummary | the browser's badge summary, not the daemon's next_action row
 // @own lib/agentdetaillifecycle.ts:AgentLifecycleActionResultSummary | the browser's badge summary, not the daemon's next_action row
 // @own lib/agentdetaillifecycle.ts:AgentLifecycleLedgerEntry | the browser's ledger entry, not the daemon's next_action row
 // @own lib/agentdetaillifecycle.ts:AgentRemovalCascade | the browser's boolean rollup of the daemon's impact row
-// @own lib/rosterremoval.ts:AgentRemovalDecisionSummary | the browser's badge summary, not the daemon's next_action row
 // @own lib/mcp.ts:CatalogEntry | the browser's MCP preset catalogue, not the daemon's server registry
 // @own lib/connections.ts:ConnectionCustomState | the custom-provider form draft, not the daemon's provider catalog row
 // @own lib/schedules.ts:ScheduleTargetCounts | the browser's own counts, not a daemon row
-// @own lib/channels.ts:ChannelCounts | the browser's own census counts, not a daemon row
 // @own features/voice/components/VoiceSetup.test.tsx:TestProvider | a test fixture for the browser's voice catalogue
 // @own v2memory.test.tsx:ApiOpts | the V2 Memory test's mock-routing options, not a daemon row
 // @own features/voice/lib/voiceCatalog.ts:SpeechProvider | the browser's voice catalogue, not the daemon's model catalogue

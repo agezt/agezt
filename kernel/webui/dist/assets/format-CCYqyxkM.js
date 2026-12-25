@@ -1,0 +1,1 @@
+function e(e){return e?`$`+(e/1e9).toFixed(e>=1e7?2:4):`$0`}function t(e){return Object.keys(e).sort((t,n)=>(e[n]||0)-(e[t]||0))}function n(e){return e==null||Number.isNaN(e)||e<0?`—`:e===0?`0 B`:e<1024?`${e} B`:e<1024**2?`${(e/1024).toFixed(1)} KB`:e<1024**3?`${(e/1024**2).toFixed(1)} MB`:e<1024**4?`${(e/1024**3).toFixed(2)} GB`:`${(e/1024**4).toFixed(2)} TB`}export{n,e as r,t};

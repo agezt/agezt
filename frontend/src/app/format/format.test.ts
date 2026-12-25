@@ -3,10 +3,10 @@ import { money, pct, byDescValue, fmtCount } from "@/app/format";
 
 describe("money", () => {
   it("renders microcents (1e-9 USD) as a 4-dp dollar string", () => {
-    expect(money(0)).toBe("$0.0000");
+    expect(money(0)).toBe("$0");
     expect(money(1_000_000)).toBe("$0.0010"); // 1e6 microcents = $0.001
-    expect(money(5_000_000_000)).toBe("$5.0000");
-    expect(money(undefined)).toBe("$0.0000");
+    expect(money(5_000_000_000)).toBe("$5.00");
+    expect(money(undefined)).toBe("$0");
   });
 });
 

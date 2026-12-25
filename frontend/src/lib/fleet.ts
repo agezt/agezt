@@ -732,40 +732,22 @@ export const FLEET_ROW_WINDOW = 60;
 /** How many profiles one `/api/agents` page asks for (the daemon's cursor). */
 export const FLEET_ROSTER_PAGE_SIZE = 100;
 
-/** What each archetype is called. The icon is presentation and stays in the surface. */
-export const FLEET_KIND_LABEL: Record<FleetKind, string> = {
-  roster: "Roster agent",
-  standing: "Standing order",
-  schedule: "Schedule",
-  workflow: "Workflow",
-  system: "System engine",
-};
-
-/** What each resting state is called. */
-export const FLEET_STATE_LABEL: Record<FleetState, string> = {
-  running: "running",
-  armed: "armed",
-  manual: "manual",
-  paused: "paused",
-  retired: "retired",
-};
-
 /** The filter buckets the Directory offers, in the order they are drawn. The
  *  count each one carries is the bucket's size, which is what the legacy chips
  *  showed too. */
 export const FLEET_FILTER_LABELS: { id: FleetEntityFilter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "guardians", label: "Guardians" },
-  { id: "direct", label: "Direct" },
-  { id: "subagents", label: "Sub-agents" },
-  { id: "repair", label: "Repair" },
-  { id: "graveyard", label: "Inactive" },
-  { id: "roster", label: "Roster" },
-  { id: "standing", label: "Standing" },
+  { id: "all", label: "Everything" },
+  { id: "running", label: "Running now" },
+  { id: "repair", label: "Needs repair" },
+  { id: "roster", label: "All agents" },
+  { id: "direct", label: "Your agents" },
+  { id: "subagents", label: "Helpers" },
+  { id: "guardians", label: "Built-in guardians" },
+  { id: "graveyard", label: "Retired" },
+  { id: "standing", label: "Standing orders" },
   { id: "schedule", label: "Schedules" },
   { id: "workflow", label: "Workflows" },
-  { id: "system", label: "System" },
-  { id: "running", label: "Running" },
+  { id: "system", label: "Parts of the system" },
 ];
 
 /**

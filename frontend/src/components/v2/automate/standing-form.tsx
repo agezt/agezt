@@ -1,56 +1,7 @@
-// V2 standing order form — one form, written once, used by both surfaces.
-//
-// WHY THIS EXISTS
-//
-// The legacy Standing view carried TWO forms in one 1,030-line page: a
-// `NewOrderForm` (name, trigger, plan, mode, agent, cooldown) and an
-// `EditOrderForm` (name, plan, mode, agent, assure, cooldown) that posted a
-// DIFFERENT body to a DIFFERENT endpoint — plus a hand-rolled `role="dialog"`
-// modal around each. Two forms for one order is two places for the rules to
-// drift, and the hand-rolled modal is the one entry the `ds.v2` ledger still
-// carries for that file.
-//
-// So the form moves here, onto the V2 primitives:
-//
-//   - the modal is a Radix Dialog (focus trap, Escape, scroll lock, focus
-//     restore) instead of a div with `role="dialog"`;
-//   - the trigger kind and the autonomy mode are Radix ToggleGroups (real
-//     radiogroups) instead of styled button grids with `aria-pressed`;
-//   - the roster agent is a Radix Select (a real listbox) instead of the
-//     legacy picker;
-//   - every field is a `Field` (label + description + error wired with
-//     `aria-describedby`, invalid marked with `aria-invalid`).
-//
-// ONE IMPLEMENTATION, TWO SURFACES
-//
-// The legacy console page and the V2 table both render THIS form. The legacy
-// page is not deleted in this slice — the legacy console still has its own
-// Standing orders row — but its forms ARE this component, so the two surfaces
-// cannot drift apart and there is no copy of the create/edit logic anywhere in
-// the tree.
-//
-// THE TWO MODES, ONE BODY
-//
-// The create and the edit post different bodies to different endpoints, and
-// the daemon's contracts differ: the edit posts the FULL editable state (an
-// empty value CLEARS the field) and does not touch the triggers, while the
-// create posts a fresh order with exactly one wake rule. So the form has two
-// modes, and the mode decides:
-//
-//   - which fields are editable (the triggers are not editable in an edit);
-//   - which endpoint the body goes to;
-//   - which body shape it is.
-//
-// What did NOT change: the daemon arguments, the field names, the mailbox
-// presets, and the guarantee that an empty value in an edit CLEARS the field
-// rather than leaving it alone.
-//
-// The derivations the form needs (the initiative enforcement sentence, the
-// roster's verdict on an agent) live in `lib/standing.ts`, so a feature and a
-// V2 surface can both reach them without importing each other
-// (src/boundaries.test.ts, R2).
+// The form for a standing order, new or existing. An edit sends the whole state (an empty
+// field clears it) and leaves alone what wakes the order: the daemon does not change that.
 import * as React from "react";
-import { Anchor, Clock, Plus, RefreshCw, Save, Users, Zap } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { postJSON } from "@/app/api";
 import { Button } from "@/components/ui/v2/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/v2/controls";
@@ -71,6 +22,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/v2/select";
+import { CHOICE } from "@/components/v2/automate/parts";
+import { triggerWords } from "@/components/v2/automate/rhythm";
+import { cronWords, sentence } from "@/components/v2/observe/words";
 import {
   INITIATIVE_MODES,
   initiativeEnforcement,
@@ -89,6 +43,13 @@ import {
  * sentinel the form maps back to "" — an order that runs as no roster agent.
  */
 const NONE = "__none__";
+
+/** What an order may do, by the mode the daemon enforces. */
+const MODES: Record<string, { label: string; says: string }> = {
+  inform: { label: "Only report", says: "It uses no tools. It thinks and tells you." },
+  ask: { label: "Ask first", says: "Everything that changes something needs your yes." },
+  act_or_ask: { label: "Act, ask when unsure", says: "It acts as far as it is trusted, and asks beyond that." },
+};
 
 export interface StandingFormProps {
   /** Called after the daemon accepted the order, with its name. */
@@ -154,13 +115,7 @@ function FieldSelect({
   );
 }
 
-/**
- * The standing order form, as a dialog.
- *
- * The caller owns the open state, because the open state belongs to the
- * surface that owns the button that opens it: the V2 table's "New order"
- * action and the legacy page's own "New order" button.
- */
+/** The form in a dialog. The page that opens it owns whether it is open. */
 export function StandingFormDialog({
   open,
   onOpenChange,
@@ -232,10 +187,7 @@ export function StandingForm({
     [agents],
   );
 
-  // The roster's verdict on the bound agent — the same refusal the list shows
-  // on the row. It is a WARNING here, not a refusal: the legacy form let a
-  // managed sub-agent be bound, and the order then shows why it cannot fire.
-  // Changing that would be a rule change, and this slice changes no rules.
+  // A warning, not a refusal: the order may be kept, and its row says why it cannot run.
   const agentIssue = agent.trim()
     ? standingResumeIssue({ id: editId ?? "", agent: agent.trim() }, agentBySlug)
     : "";
@@ -297,43 +249,41 @@ export function StandingForm({
     }
   }
 
+  const nameOf = (slug: string) => agentBySlug.get(slug)?.name || slug;
+
   const agentOptions = agents.map((a) => ({
     value: a.slug,
-    label: a.slug,
+    label: a.name && a.name !== a.slug ? `${a.name} (${a.slug})` : a.slug,
     disabled: false,
   }));
 
   return (
     <Form
       onSubmit={() => void save()}
-      // The form validates ITSELF — a name, a wake rule, and the clamps — and
-      // reports through the `Field` contract. The browser's own validation is
-      // opted out of on purpose: a native bubble is a second, inconsistent
-      // error channel, and it would BLOCK the legacy contract that a negative
-      // assure is clamped to 0 rather than refused.
+      // The fields say themselves what is wrong. The browser's own check would also stop a
+      // negative number of tries, which is taken as none.
       noValidate
       className="flex min-h-0 flex-1 flex-col overflow-hidden"
     >
       <DialogBody className="flex flex-col gap-block">
         {/* IDENTITY */}
-        <div className="grid gap-field-gap sm:grid-cols-2">
+        <div className="grid gap-block">
           <Field
             id={`${uid}-name`}
-            label="Order name"
+            label="Name"
             required
-            description="What the operator calls this wake rule."
           >
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Morning briefing"
-              className="h-control w-full rounded-control border border-line-default bg-surface-sunken px-row-gap text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:border-accent"
+              placeholder="Morning briefing"
+              className="h-control w-full rounded-control border border-line-control bg-surface-raised px-row-gap text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
             />
           </Field>
 
           <div className="grid gap-field-gap">
             <span id={`${uid}-mode-label`} className="text-xs font-medium text-ink-primary">
-              Initiative mode
+              What it may do
             </span>
             <ToggleGroup
               type="single"
@@ -342,39 +292,31 @@ export function StandingForm({
               aria-labelledby={`${uid}-mode-label`}
             >
               {INITIATIVE_MODES.map((m) => (
-                <ToggleGroupItem key={m.value} value={m.value}>
-                  {m.label}
+                <ToggleGroupItem key={m.value} value={m.value} className={CHOICE}>
+                  {MODES[m.value]?.label ?? m.label}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
-            <span className="text-xs text-ink-muted">{initiativeEnforcement(mode)}</span>
+            <span className="text-xs text-ink-muted">{MODES[mode]?.says ?? initiativeEnforcement(mode)}</span>
           </div>
         </div>
 
         {/* THE WAKE RULE */}
         <div className="grid gap-field-gap">
           <span id={`${uid}-trigger-label`} className="text-xs font-medium text-ink-primary">
-            Trigger type
+            What wakes it
           </span>
           {editing ? (
             // The triggers are not editable in an edit — the daemon keeps them
             // as they are — so they are SHOWN, not offered.
             <div className="flex flex-wrap items-center gap-field-gap">
               {(readonlyTriggers ?? []).map((t, i) => (
-                <span
-                  key={i}
-                  className="inline-flex items-center gap-row-gap rounded-full border border-line-subtle bg-surface-raised px-inline py-0.5 text-xs text-ink-secondary"
-                >
-                  {t.type === "event" ? (
-                    <Zap className="size-3 text-accent" />
-                  ) : (
-                    <Clock className="size-3 text-accent" />
-                  )}
-                  {t.type === "event" ? t.subject : t.schedule}
+                <span key={i} className="text-sm text-ink-primary">
+                  {sentence(triggerWords(t, nameOf).words)} <code className="font-mono text-xs text-ink-muted">{t.type === "event" ? t.subject : t.schedule}</code>
                 </span>
               ))}
               <span className="text-xs text-ink-muted">
-                The wake rule is not editable here — remove and recreate the order to change it.
+                To change this, remove the order and make a new one.
               </span>
             </div>
           ) : (
@@ -385,24 +327,24 @@ export function StandingForm({
                 onValueChange={(value) => value && setTriggerType(value as StandingTriggerType)}
                 aria-labelledby={`${uid}-trigger-label`}
               >
-                <ToggleGroupItem value="cron">schedule</ToggleGroupItem>
-                <ToggleGroupItem value="event">event</ToggleGroupItem>
+                <ToggleGroupItem value="cron" className={CHOICE}>A time</ToggleGroupItem>
+                <ToggleGroupItem value="event" className={CHOICE}>Something that happens</ToggleGroupItem>
               </ToggleGroup>
               <Field
                 id={`${uid}-trigger`}
-                label="Trigger value"
+                label={triggerType === "cron" ? "When (cron)" : "Which event"}
                 required
                 description={
                   triggerType === "cron"
-                    ? "A cron expression, e.g. 0 9 * * *"
-                    : "A journal event subject, e.g. run.failed"
+                    ? cronWords(triggerValue) ? `It wakes ${cronWords(triggerValue)}.` : "Minute, hour, day, month, weekday. 0 9 * * * is every day at 09:00."
+                    : "The subject of the event, as the Live Stream shows it."
                 }
               >
                 <input
                   value={triggerValue}
                   onChange={(e) => setTriggerValue(e.target.value)}
-                  placeholder={triggerType === "cron" ? "0 9 * * *" : "run.failed"}
-                  className="h-control w-full rounded-control border border-line-default bg-surface-sunken px-row-gap font-mono text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:border-accent"
+                  placeholder={triggerType === "cron" ? "0 9 * * *" : "task.failed"}
+                  className="h-control w-full rounded-control border border-line-control bg-surface-raised px-row-gap font-mono text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
                 />
               </Field>
             </>
@@ -413,16 +355,16 @@ export function StandingForm({
         <div className="grid gap-field-gap">
           <Field
             id={`${uid}-agent`}
-            label="Run as agent"
-            description="The roster identity the firing runs as — it uses that profile's soul, model chain, memory and budget."
+            label="Agent"
+            description="It does the work with its own character, model, memory and budget."
             error={agentIssue || undefined}
           >
             <FieldSelect
               value={agent || NONE}
               onValueChange={(v) => setAgent(v === NONE ? "" : v)}
-              placeholder="No roster agent"
+              placeholder="No agent in particular"
             >
-              <SelectItem value={NONE}>No roster agent</SelectItem>
+              <SelectItem value={NONE}>No agent in particular</SelectItem>
               {agentOptions.map((a) => (
                 <SelectItem key={a.value} value={a.value} disabled={a.disabled}>
                   {a.label}
@@ -436,41 +378,40 @@ export function StandingForm({
 
           {!editing && (
             <div className="flex flex-wrap items-center gap-field-gap">
-              <span className="text-xs text-ink-muted">Mailbox trigger</span>
+              <span className="text-xs text-ink-muted">Or wake it when it gets</span>
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
                 disabled={!agent.trim()}
-                title={agent.trim() ? `Use board.dm.${agent.trim()}` : "Select an agent first"}
+                title={agent.trim() ? `Use board.dm.${agent.trim()}` : "Choose an agent first"}
                 onClick={() => applyMailboxPreset("dm")}
               >
-                <Anchor className="size-3.5" /> DM
+                A message
               </Button>
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
                 disabled={!agent.trim()}
-                title={agent.trim() ? `Use board.help.${agent.trim()}` : "Select an agent first"}
+                title={agent.trim() ? `Use board.help.${agent.trim()}` : "Choose an agent first"}
                 onClick={() => applyMailboxPreset("help")}
               >
-                <Users className="size-3.5" /> Help
+                A call for help
               </Button>
             </div>
           )}
 
           <Field
             id={`${uid}-plan`}
-            label="Order plan"
-            description="What the agent should do each time this fires."
+            label="What it does then"
           >
             <textarea
               value={plan}
               onChange={(e) => setPlan(e.target.value)}
-              placeholder="What the agent should do each time this fires..."
+              placeholder="Read what failed, find out why and tell me."
               rows={4}
-              className="w-full resize-y rounded-control border border-line-default bg-surface-sunken p-row-gap text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:border-accent"
+              className="w-full resize-y rounded-control border border-line-control bg-surface-raised p-row-gap text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
             />
           </Field>
         </div>
@@ -479,30 +420,30 @@ export function StandingForm({
         <div className="grid gap-field-gap sm:grid-cols-2">
           <Field
             id={`${uid}-cooldown`}
-            label="Event cooldown (seconds)"
-            description="The smallest gap between event-triggered firings. 0 uses the daemon default."
+            label="Pause between two events (seconds)"
+            description="Events that come sooner do not wake it. 0 uses the usual pause."
           >
             <input
               type="number"
               min={0}
               value={cooldownSec}
               onChange={(e) => setCooldownSec(e.target.value)}
-              className="h-control w-full rounded-control border border-line-default bg-surface-sunken px-row-gap text-sm text-ink-primary outline-none focus-visible:border-accent"
+              className="h-control w-full rounded-control border border-line-control bg-surface-raised px-row-gap text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             />
           </Field>
 
           {editing && (
             <Field
               id={`${uid}-assure`}
-              label="Assure (retries)"
-              description="Do-it-for-sure: each firing verifies completion and retries the gap up to this many times. 0 is a single pass."
+              label="Extra tries"
+              description="The result is checked, and what is missing is tried again this many times. 0 means it is done once."
             >
               <input
                 type="number"
                 min={0}
                 value={assure}
                 onChange={(e) => setAssure(e.target.value)}
-                className="h-control w-full rounded-control border border-line-default bg-surface-sunken px-row-gap text-sm text-ink-primary outline-none focus-visible:border-accent"
+                className="h-control w-full rounded-control border border-line-control bg-surface-raised px-row-gap text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               />
             </Field>
           )}
@@ -516,13 +457,7 @@ export function StandingForm({
           </Button>
         )}
         <Button type="submit" variant="primary" size="sm" disabled={!valid || submitting}>
-          {submitting ? (
-            <RefreshCw className="size-3.5 animate-spin" />
-          ) : editing ? (
-            <Save className="size-3.5" />
-          ) : (
-            <Plus className="size-3.5" />
-          )}
+          {submitting && <RefreshCw className="size-3.5 animate-spin" />}
           {editing ? "Save changes" : "Create order"}
         </Button>
       </DialogFooter>

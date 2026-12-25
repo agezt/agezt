@@ -85,20 +85,33 @@ function panel(props: Partial<React.ComponentProps<typeof AgentWiringPanel>> = {
   return { onAction, onCreateMailboxWake, onManage, onFocusRun, onChanged };
 }
 
+/** Open a row's menu and return one of its items. */
+function menuItem(of: string, item: string): HTMLElement {
+  const trigger = screen.getByRole("button", { name: `Actions for ${of}`, hidden: true });
+  if (trigger.getAttribute("aria-expanded") !== "true") {
+    const other = screen.queryByRole("menu");
+    if (other) fireEvent.keyDown(other, { key: "Escape" });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+  }
+  return screen.getByRole("menuitem", { name: item });
+}
+
+const SCHEDULE = "schedule wakes ops";
+
 describe("the trigger band", () => {
   it("says how the agent runs when nothing triggers it", () => {
     panel();
 
-    expect(screen.getByText("how this agent is triggered")).toBeTruthy();
-    expect(screen.getByText("No automatic triggers — runs manually or via delegation.")).toBeTruthy();
+    expect(screen.getByText("What wakes it")).toBeTruthy();
+    expect(screen.getByText("Nothing by itself. It works when you or another agent asks.")).toBeTruthy();
   });
 
-  it("draws one chip per trigger instead of the sentence", () => {
+  it("says each trigger in words, with the raw one beside it", () => {
     panel({ triggers: [trigger({ label: "0 3 * * *" }), trigger({ mode: "event", label: "on task.failed" })] });
 
     expect(screen.getByText("0 3 * * *")).toBeTruthy();
     expect(screen.getByText("on task.failed")).toBeTruthy();
-    expect(screen.queryByText("No automatic triggers — runs manually or via delegation.")).toBeNull();
+    expect(screen.queryByText("Nothing by itself. It works when you or another agent asks.")).toBeNull();
   });
 });
 
@@ -106,16 +119,13 @@ describe("the mailbox wake subjects", () => {
   it("prints the three subjects, and arms the one with no binding", () => {
     const { onCreateMailboxWake } = panel({ orders: [order()] });
 
-    // The dm subject is bound by the standing order above, so its row is armed
-    // and offers nothing — its subject is therefore named TWICE, once by the row
-    // and once by the binding's trigger, which is what "bound" means here. The
-    // other two are idle and offer the arm.
-    expect(screen.getAllByText("board.dm.ops").length).toBe(2);
-    expect(screen.getByText("board.help.ops")).toBeTruthy();
-    expect(screen.getByText("board.broadcast")).toBeTruthy();
-    // Both the bound subject row and the binding itself wear the word.
-    expect(screen.getAllByText("armed").length).toBe(2);
-    expect(screen.getAllByText("idle").length).toBe(2);
+    // The order above binds the direct message, so that row names it and offers nothing.
+    expect(screen.getByText(/Set up by “night watch”/).getAttribute("title")).toBe("board.dm.ops");
+    expect(screen.queryByRole("button", { name: "Arm DM mailbox wake for ops" })).toBeNull();
+    expect(screen.getAllByText("Does not wake it.").map((el) => el.getAttribute("title"))).toEqual([
+      "board.help.ops",
+      "board.broadcast",
+    ]);
 
     fireEvent.click(screen.getByRole("button", { name: "Arm Broadcast mailbox wake for ops" }));
 
@@ -127,7 +137,7 @@ describe("the mailbox wake subjects", () => {
 
     const arm = screen.getByRole("button", { name: "Arm DM mailbox wake for ops" });
     expect(arm.hasAttribute("disabled")).toBe(true);
-    expect(screen.getAllByText("resume this agent before arming mailbox wake").length).toBe(3);
+    expect(screen.getAllByText(/^Resume this agent before arming mailbox wake/).length).toBe(3);
   });
 
   it("hands the refusal to the owner the refusal names", () => {
@@ -135,7 +145,7 @@ describe("the mailbox wake subjects", () => {
       profile: profile({ kind: "subagent", parent_agent: "lead" } as Partial<AgentProfile>),
     });
 
-    expect(screen.getAllByText("managed sub-agent; arm mailbox wake on lead").length).toBe(3);
+    expect(screen.getAllByText(/^Managed sub-agent; arm mailbox wake on lead/).length).toBe(3);
     expect(screen.getAllByRole("button", { name: "Open parent agent lead" }).length).toBe(3);
   });
 });
@@ -144,17 +154,17 @@ describe("the upcoming runs", () => {
   it("draws nothing at all when no schedule binds the agent", () => {
     panel();
 
-    expect(screen.queryByText("upcoming runs")).toBeNull();
+    expect(screen.queryByText("Schedules")).toBeNull();
   });
 
   it("runs, pauses and removes a binding with the daemon's own path", () => {
     const { onAction } = panel({ schedules: [schedule()] });
 
-    expect(screen.getByText("upcoming runs")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Run schedule sch-1" }));
+    expect(screen.getByText("Schedules")).toBeTruthy();
+    fireEvent.click(menuItem(SCHEDULE, "Run now"));
     expect(onAction).toHaveBeenCalledWith("/api/schedule/run", { id: "sch-1" }, "ran sch-1");
 
-    fireEvent.click(screen.getByRole("button", { name: "Pause schedule sch-1" }));
+    fireEvent.click(menuItem(SCHEDULE, "Pause"));
     expect(onAction).toHaveBeenCalledWith(
       "/api/schedule/enable",
       { id: "sch-1", enabled: "false" },
@@ -165,24 +175,24 @@ describe("the upcoming runs", () => {
   it("asks before removing a binding, and says what will stop", () => {
     const { onAction } = panel({ schedules: [schedule()] });
 
-    fireEvent.click(screen.getByRole("button", { name: "Remove schedule sch-1" }));
+    fireEvent.click(menuItem(SCHEDULE, "Remove"));
 
     const [path, params, success, opts] = onAction.mock.calls[0];
     expect(path).toBe("/api/schedule/remove");
     expect(params).toEqual({ id: "sch-1" });
     expect(success).toBe("removed sch-1");
-    expect(opts.confirm.title).toBe("Remove this schedule binding?");
+    expect(opts.confirm.title).toBe("Remove this schedule?");
     expect(opts.confirm.confirmLabel).toBe("Remove");
     expect(opts.confirm.danger).toBe(true);
-    expect(opts.confirm.message).toContain("will stop:");
-    expect(opts.confirm.message).toContain("sch-1");
+    expect(opts.confirm.message).toContain("will stop for good:");
+    expect(opts.confirm.message).toContain("wakes ops, every hour");
   });
 
   it("shows the paused binding as paused, and offers to resume it", () => {
     const { onAction } = panel({ schedules: [schedule({ enabled: false })] });
 
-    expect(screen.getByText("paused")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Resume schedule sch-1" }));
+    expect(screen.getByText("Paused")).toBeTruthy();
+    fireEvent.click(menuItem(SCHEDULE, "Resume"));
     expect(onAction).toHaveBeenCalledWith(
       "/api/schedule/enable",
       { id: "sch-1", enabled: "true" },
@@ -195,24 +205,24 @@ describe("the standing orders", () => {
   it("names the empty state instead of drawing nothing", () => {
     panel();
 
-    expect(screen.getByText("standing orders firing this agent")).toBeTruthy();
-    expect(screen.getByText("No standing orders bind this agent")).toBeTruthy();
+    expect(screen.getByText("Standing orders")).toBeTruthy();
+    expect(screen.getByText(/^None\. A standing order/)).toBeTruthy();
   });
 
   it("fires, pauses and removes a binding through the shell", () => {
     const { onAction } = panel({ orders: [order()] });
 
-    fireEvent.click(screen.getByTitle("Fire now"));
+    fireEvent.click(menuItem("standing order night watch", "Fire now"));
     expect(onAction).toHaveBeenCalledWith("/api/standing/fire", { id: "ord-1" }, "fired night watch");
 
-    fireEvent.click(screen.getByTitle("Pause"));
+    fireEvent.click(menuItem("standing order night watch", "Pause"));
     expect(onAction).toHaveBeenCalledWith(
       "/api/standing/enable",
       { id: "ord-1", enabled: "false" },
       "paused",
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Remove standing order ord-1" }));
+    fireEvent.click(menuItem("standing order night watch", "Remove"));
     const [path, params, success, opts] = onAction.mock.calls[2];
     expect(path).toBe("/api/standing/remove");
     expect(params).toEqual({ id: "ord-1" });
@@ -220,37 +230,34 @@ describe("the standing orders", () => {
     expect(opts.confirm.message).toBe("night watch will stop waking ops.");
   });
 
-  it("prints the binding's triggers as the words the daemon gave them", () => {
+  it("says an order's triggers in words, and keeps the daemon's own in the title", () => {
     panel({
       orders: [order({ triggers: [{ type: "event", subject: "board.dm.ops" }, { type: "schedule", schedule: "0 * * * *" }] } as Partial<ApiOrder>)],
     });
 
-    // The event subject is also a mailbox row, so it is named twice: the binding
-    // and the row that says which wake subject it watches.
-    expect(screen.getAllByText("board.dm.ops").length).toBe(2);
-    expect(screen.getByText("0 * * * *")).toBeTruthy();
+    expect(screen.getByTitle("board.dm.ops, 0 * * * *").textContent).toMatch(/every hour/i);
   });
 
   it("opens the firing history on demand, and closes it again", async () => {
     mocked.getJSON.mockResolvedValue({ events: [{ seq: 7, kind: "standing.fired", ts_unix_ms: 1_700_000_000_000 }] });
     panel({ orders: [order()] });
 
-    fireEvent.click(screen.getByText("firing history"));
+    fireEvent.click(screen.getByText("When it fired"));
 
     await waitFor(() => expect(mocked.getJSON).toHaveBeenCalledWith("/api/standing/why", { id: "ord-1" }));
-    await waitFor(() => expect(screen.getByText("fired")).toBeTruthy());
-    expect(screen.getByText("hide history")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("Fired")).toBeTruthy());
+    expect(screen.getByText("Hide history")).toBeTruthy();
 
-    fireEvent.click(screen.getByText("hide history"));
-    expect(screen.queryByText("fired")).toBeNull();
+    fireEvent.click(screen.getByText("Hide history"));
+    expect(screen.queryByText("Fired")).toBeNull();
   });
 
   it("says a probe found nothing rather than drawing an empty block", async () => {
     panel({ orders: [order()] });
 
-    fireEvent.click(screen.getByText("firing history"));
+    fireEvent.click(screen.getByText("When it fired"));
 
-    await waitFor(() => expect(screen.getByText("no history yet")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("It has not fired yet.")).toBeTruthy());
   });
 });
 
@@ -263,16 +270,16 @@ describe("the two probes", () => {
     mocked.getJSON.mockReturnValue(new Promise(() => {}));
     panel({ orders: [order()] });
 
-    fireEvent.click(screen.getByText("firing history"));
+    fireEvent.click(screen.getByText("When it fired"));
 
-    expect(screen.getByText("reading…")).toBeTruthy();
+    expect(screen.getByText("Loading…")).toBeTruthy();
   });
 
   it("says the history could not be read, and repeats the daemon's own words", async () => {
     mocked.getJSON.mockRejectedValue(new Error("standing log unavailable"));
     panel({ orders: [order()] });
 
-    fireEvent.click(screen.getByText("firing history"));
+    fireEvent.click(screen.getByText("When it fired"));
 
     await waitFor(() => expect(screen.getByText("This order's history could not be read")).toBeTruthy());
     expect(screen.getByText("standing log unavailable")).toBeTruthy();
@@ -293,7 +300,7 @@ describe("the two probes", () => {
     // The dry run answers in seconds and the schedule's own field is in
     // milliseconds, so the two would print the same wall clock only if the ×1000
     // were dropped; this asks for the converted one.
-    await waitFor(() => expect(screen.getByText(fmtDateTime(1_700_000_000 * 1000))).toBeTruthy());
+    await waitFor(() => expect(screen.getByTitle(fmtDateTime(1_700_000_000 * 1000))).toBeTruthy());
   });
 
   it("falls back to the schedule's own next run when the dry run is empty", async () => {
@@ -305,15 +312,15 @@ describe("the two probes", () => {
     // daemon's `next_run_unix` is seconds and `fleet.ts` is what multiplies by
     // 1000 when a surface wants milliseconds — so the row prints the same time
     // whether the dry run answered or not.
-    await waitFor(() => expect(screen.getByText(fmtDateTime(1_700_000_000 * 1000))).toBeTruthy());
-    expect(screen.queryByText("no upcoming runs")).toBeNull();
+    await waitFor(() => expect(screen.getByTitle(fmtDateTime(1_700_000_000 * 1000))).toBeTruthy());
+    expect(screen.queryByText("No next time.")).toBeNull();
   });
 
   it("says nothing could be forecast rather than turning a healthy row red", async () => {
     mocked.getJSON.mockRejectedValue(new Error("cron parser said no"));
     panel({ schedules: [schedule({ next_run_unix: undefined })] });
 
-    await waitFor(() => expect(screen.getByText("no upcoming runs")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("No next time.")).toBeTruthy());
     expect(screen.queryByText("cron parser said no")).toBeNull();
   });
 });
@@ -330,9 +337,9 @@ describe("the hand-offs and the busy flag", () => {
   it("locks every write while the shell is writing", () => {
     panel({ busy: true, orders: [order()], schedules: [schedule()] });
 
-    expect(screen.getByRole("button", { name: "Run schedule sch-1" }).hasAttribute("disabled")).toBe(true);
-    expect(screen.getByRole("button", { name: "Remove schedule sch-1" }).hasAttribute("disabled")).toBe(true);
-    expect(screen.getByRole("button", { name: "Remove standing order ord-1" }).hasAttribute("disabled")).toBe(true);
-    expect(screen.getByTitle("Fire now").hasAttribute("disabled")).toBe(true);
+    expect(menuItem(SCHEDULE, "Run now").getAttribute("aria-disabled")).toBe("true");
+    expect(menuItem(SCHEDULE, "Remove").getAttribute("aria-disabled")).toBe("true");
+    expect(menuItem("standing order night watch", "Remove").getAttribute("aria-disabled")).toBe("true");
+    expect(menuItem("standing order night watch", "Fire now").getAttribute("aria-disabled")).toBe("true");
   });
 });

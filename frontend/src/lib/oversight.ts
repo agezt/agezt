@@ -206,7 +206,7 @@ export function oversightEventLine(e: AgentEvent): {
       };
     case "task.completed":
       return {
-        label: `Run completed${p.iters ? ` (${p.iters} iters)` : ""}`,
+        label: `Run completed${p.iters ? ` in ${p.iters} step${p.iters === 1 ? "" : "s"}` : ""}`,
         tone: "good",
         icon: "run-completed",
       };
@@ -220,13 +220,13 @@ export function oversightEventLine(e: AgentEvent): {
       };
     case "task.continued":
       return {
-        label: "Run auto-continued past the iteration limit",
+        label: "Run went on past its step limit",
         tone: "neutral",
         icon: "run-continued",
       };
     case "subagent.spawned":
       return {
-        label: `Sub-agent spawned: ${clip(asText(p.task), LABEL_CLIP) || p.child_correlation || "delegated"}`,
+        label: `Helper started: ${clip(asText(p.task), LABEL_CLIP) || p.child_correlation || "delegated"}`,
         tone: "info",
         icon: "subagent",
       };
@@ -333,11 +333,11 @@ export function oversightRetireConfirm(ref: string): {
 } {
   return {
     title: `Retire ${ref}?`,
-    message: "Move this durable agent to the graveyard.",
+    message: "It stops working and moves to the retired agents.",
     target: `Agent ${ref}`,
     impact: "Stops new wakes and delegation, and pauses its standing orders and schedules.",
     recovery:
-      "The identity and history are preserved. Revive the agent later; paused triggers must be re-enabled explicitly.",
+      "The identity and history are preserved. You can bring it back later; paused triggers must be re-enabled explicitly.",
     confirmLabel: "Retire agent",
     danger: true,
   };
@@ -348,7 +348,7 @@ export function oversightRetireReport(
   ref: string,
   res: Pick<AgentRetireResponse, "standing_paused" | "schedules_paused">,
 ): string {
-  return `Retired ${ref} — paused ${counted(res.standing_paused, "standing order")} and ${counted(
+  return `Retired ${ref}. Paused ${counted(res.standing_paused, "standing order")} and ${counted(
     res.schedules_paused,
     "schedule",
   )}.`;
@@ -387,8 +387,8 @@ export function oversightReviveReport(
       )} are still paused; re-enable them explicitly`,
     );
   }
-  if (left.length === 0) return `Revived ${ref} — nothing is left paused.`;
-  return `Revived ${ref} — ${left.join(". ")}.`;
+  if (left.length === 0) return `${ref} is back, and nothing is left paused.`;
+  return `${ref} is back. ${left.map((l) => l.charAt(0).toUpperCase() + l.slice(1)).join(". ")}.`;
 }
 
 /**

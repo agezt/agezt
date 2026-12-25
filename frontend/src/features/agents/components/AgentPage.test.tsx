@@ -112,8 +112,7 @@ describe("AgentPage", () => {
   it("renders the full AgentDetail command center with all tabs", async () => {
     render(withUI(<AgentPage slug="researcher" onNavigate={vi.fn()} />));
 
-    // AgentDetail renders the slug as a font-mono heading.
-    expect(await screen.findByText("researcher")).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
 
     // The tab list should have exactly the six grouped tabs. A tab is a Radix
     // trigger now (V2-3e-7b): role="tab", not a button carrying aria-pressed.
@@ -130,9 +129,7 @@ describe("AgentPage", () => {
     // The Wake button should be present (it's a direct_callable agent).
     expect(screen.getByRole("button", { name: /Wake researcher/i })).toBeTruthy();
 
-    // The header is a metric glance layer: Presence / Next wake / Runs /
-    // Spend today / Health widgets plus the inline Model card.
-    for (const label of ["Presence", "Next wake", "Runs", "Spend today", "Health"]) {
+    for (const label of ["Work done", "Spent today", "Health"]) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
   });

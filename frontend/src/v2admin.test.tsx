@@ -1,41 +1,6 @@
 // @vitest-environment jsdom
-// The V2 Admin rows — Admin › Setup, Config Center and Backups (V2-3h): the
-// three surfaces, the shared dialogs the legacy pages open too, and the rules
-// moved up to `lib/{setup,configcenter,backup}.ts`.
-//
-// WHAT THIS FILE IS
-//
-// V2-3h is the last slice of the Admin section. It moves three surfaces
-// (`components/v2/admin/setup.tsx`, `configcenter.tsx`, `backup.tsx`) onto the
-// V2 layer, moves the Config Center field row and the three dialogs (quick
-// config, agent runtime key, restore confirmation) out of the hand-rolled
-// `ConfigModal` / `Confirm` panels into shared Radix dialogs that BOTH shells
-// open, and moves the three pages' rules, view types and payload builders UP
-// into `lib/setup.ts`, `lib/configcenter.ts` and `lib/backup.ts` (R2: the V2
-// layer may not import a feature). This file pins:
-//
-//   - Setup: the six-step walk (access → provider → key → model → routing →
-//     Telegram → done) with its exact payloads, the custom-password checks and
-//     the Back path, the keyless/credentialed paths, the missing-key guard,
-//     the provider search, the empty-catalog Sync, the routing modes (task
-//     chips, default chain, simple), the fallback toggle, the overlay Skip and
-//     the failure toasts;
-//   - Config Center: the grouped sections, reload boundaries, quick deck and
-//     empty search, the shared field row (edit save toast, secret presence,
-//     explicit clear, read-only/pinned/locked rows), the quick-config dialog,
-//     the agent runtime panel (summary, accordion, badges, table, masked
-//     secret, access lines, delete confirm/cancel/error, refresh, add key),
-//     the effective inventory accordion, and loading/error/refresh;
-//   - Backups: the table and its states, the kind filter, the run filter and
-//     refresh query, the restore dialog flow (cancel, confirm, busy, error),
-//     and the already-restored guard;
-//   - the shared dialogs written once: `BackupRestoreDialog`,
-//     `QuickConfigDialog`, `AgentRuntimeKeyDialog` (incl. the rating that
-//     survives a save and the error that keeps the form);
-//   - the wiring: `App.tsx` renders all three (and SetupV2 as the first-run
-//     overlay), the barrels and the ratchets point at the lib files, `types.ts`
-//     and `features/setup/lib/setup.ts` are gone and the ds.v2 ledger entry is
-//     paid.
+// Setup, Config Center and Backups: what each page shows for every answer of the daemon, the
+// exact bodies its forms send, and what happens when something fails.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { existsSync, readFileSync } from "node:fs";
@@ -65,6 +30,9 @@ vi.mock("@/components/feedback", () => {
   return { useUI: () => ui };
 });
 
+const { openRun } = vi.hoisted(() => ({ openRun: vi.fn() }));
+vi.mock("@/lib/runnav", () => ({ openRun }));
+
 import { SetupV2 } from "@/components/v2/admin/setup";
 import { ConfigCenterV2 } from "@/components/v2/admin/configcenter";
 import { BackupsV2 } from "@/components/v2/admin/backup";
@@ -74,36 +42,14 @@ import {
   QuickConfigDialog,
 } from "@/components/v2/admin/configcenter-dialogs";
 import {
-  CONFIG_AGENT_DIALOG_TITLE,
-  CONFIG_AGENT_EMPTY,
-  CONFIG_AGENT_LOADING,
-  CONFIG_AGENT_MASKED,
-  CONFIG_AGENT_PANEL_TITLE,
-  CONFIG_BOUNDARIES_TITLE,
-  CONFIG_EFFECTIVE_SUMMARY,
-  CONFIG_EMPTY_TITLE,
-  CONFIG_SEARCH_LABEL,
   agentConfigDeleteAsk,
   buildQuickConfigActions,
-  configEmptyHint,
   type AgentConfigEntry,
   type Field,
   type Section,
   type ValueEntry,
 } from "@/lib/configcenter";
-import {
-  BACKUP_ALREADY_RESTORED_TITLE,
-  BACKUP_EMPTY_HINT,
-  BACKUP_EMPTY_TITLE,
-  BACKUP_IRREVERSIBLE,
-  BACKUP_LIST_LABEL,
-  BACKUP_RESTORE_TITLE,
-  BACKUP_RESTORED_BADGE,
-  BACKUP_RESTORING,
-  backupRestoreAsk,
-  backupRestoredToast,
-  type BackupCheckpoint,
-} from "@/lib/backup";
+import { BACKUP_EMPTY_HINT, BACKUP_EMPTY_TITLE, type BackupCheckpoint } from "@/lib/backup";
 import {
   SETUP_KEYLESS_READY_TEXT,
   SETUP_KEY_SAVED_READY_TEXT,
@@ -181,7 +127,7 @@ const SETUP_CATALOG = {
       env: ["MINIMAX_API_KEY"],
       credentialed: false,
       model_count: 2,
-      models: [model({ id: "MiniMax-M2" }), model({ id: "MiniMax-M2-Light" })],
+      models: [model({ id: "MiniMax-M2", name: "" }), model({ id: "MiniMax-M2-Light", name: "" })],
     }),
   ],
   provider_count: 1,
@@ -200,10 +146,16 @@ function setupGet(
   return Promise.reject(new Error("unexpected " + path));
 }
 
+/** The order the wizard says the models are tried in. */
+function ladder(): (string | null)[] {
+  const list = screen.getByText("Tried in this order").parentElement!.querySelector("ol")!;
+  return [...list.querySelectorAll("li > span:last-child")].map((n) => n.textContent);
+}
+
 async function keepDefaultPassword() {
-  await waitFor(() => expect(screen.getByText("Console access")).toBeTruthy());
-  fireEvent.click(screen.getByRole("button", { name: "Keep default password" }));
-  await waitFor(() => expect(screen.getByText("Choose a provider")).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Protect this console" })).toBeTruthy());
+  fireEvent.click(screen.getByRole("button", { name: "Keep the current one" }));
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Connect an AI service" })).toBeTruthy());
 }
 
 async function walkToRouting(over: Parameters<typeof setupGet>[1] = {}) {
@@ -217,10 +169,10 @@ async function walkToRouting(over: Parameters<typeof setupGet>[1] = {}) {
     expect(screen.getByRole("button", { name: "Use model MiniMax-M2" })).toBeTruthy(),
   );
   fireEvent.click(screen.getByRole("button", { name: "Use model MiniMax-M2" }));
-  await waitFor(() => expect(screen.getByText("Fallbacks and routing")).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Choose a stand-in" })).toBeTruthy());
   // Wait for the routing/chains reads to settle so the chip list is final.
   await waitFor(() =>
-    expect(screen.queryByRole("button", { name: "Route plan through setup chain" })).toBeNull(),
+    expect(screen.queryByRole("button", { name: "Use the stand-ins for plan" })).toBeNull(),
   );
 }
 
@@ -234,7 +186,7 @@ describe("SetupV2 — the six-step walk", () => {
     await keepDefaultPassword();
 
     // Provider: pick minimax, paste its key, Use minimax.
-    fireEvent.click(screen.getByRole("button", { name: "Pick minimax" }));
+    fireEvent.click(screen.getByRole("button", { name: /^minimax/ }));
     fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-secret-123" } });
     fireEvent.click(screen.getByRole("button", { name: "Use minimax" }));
 
@@ -267,12 +219,12 @@ describe("SetupV2 — the six-step walk", () => {
 
     // Routing step: the default ladder includes the suggested fallback; the
     // task mode routes chat/code through @main and keeps the existing task.
-    await waitFor(() => expect(screen.getByText("Fallbacks and routing")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Choose a stand-in" })).toBeTruthy());
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Route plan through setup chain" })).toBeNull(),
+      expect(screen.queryByRole("button", { name: "Use the stand-ins for plan" })).toBeNull(),
     );
-    expect(screen.getByText("2 models in ladder")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Save routing" }));
+    expect(ladder()).toEqual(["MiniMax-M2", "MiniMax-M2-Light"]);
+    fireEvent.click(screen.getByRole("button", { name: "Save and go on" }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/chains/set", {
         chains: { main: ["MiniMax-M2", "MiniMax-M2-Light"] },
@@ -284,12 +236,12 @@ describe("SetupV2 — the six-step walk", () => {
     });
 
     // Telegram: one field alone is an error; both save the two account bodies.
-    await waitFor(() => expect(screen.getByText("Telegram operator channel")).toBeTruthy());
-    fireEvent.change(screen.getByLabelText("Telegram chat id"), { target: { value: "12345" } });
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Talk to them on Telegram" })).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Telegram chat ID"), { target: { value: "12345" } });
     fireEvent.click(screen.getByRole("button", { name: "Save Telegram" }));
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith(
-        "Telegram bot token and chat id are both required",
+        "Telegram needs both the bot token and your chat ID",
         "error",
       ),
     );
@@ -304,7 +256,7 @@ describe("SetupV2 — the six-step walk", () => {
     }
 
     // Done card names the provider readiness line and starts chatting.
-    await waitFor(() => expect(screen.getByText("You're ready")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "You're ready" })).toBeTruthy());
     expect(screen.getByText(new RegExp(SETUP_KEY_SAVED_READY_TEXT))).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Start chatting" }));
     expect(onDone).toHaveBeenCalledTimes(1);
@@ -313,41 +265,41 @@ describe("SetupV2 — the six-step walk", () => {
   it("checks the custom password pair and lets Back return to the catalog step", async () => {
     getJSON.mockImplementation((path: string) => setupGet(path));
     render(<SetupV2 />);
-    await waitFor(() => expect(screen.getByText("Console access")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Protect this console" })).toBeTruthy());
 
     // Empty password → toast, no write.
-    fireEvent.click(screen.getByRole("button", { name: "Set console password" }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("type a password first (or Skip)", "error"));
+    fireEvent.click(screen.getByRole("button", { name: "Save the password" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Type a password first", "error"));
     expect(postJSON).not.toHaveBeenCalledWith("/api/config/set", expect.anything());
 
     // Mismatched pair → toast, no write.
-    fireEvent.change(screen.getByLabelText("Console password"), { target: { value: "hunter2" } });
-    fireEvent.change(screen.getByLabelText("Repeat console password"), {
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "hunter2" } });
+    fireEvent.change(screen.getByLabelText("The same password again"), {
       target: { value: "hunter3" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Set console password" }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("passwords don't match", "error"));
+    fireEvent.click(screen.getByRole("button", { name: "Save the password" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("The two passwords are not the same", "error"));
     expect(postJSON).not.toHaveBeenCalledWith("/api/config/set", expect.anything());
 
     // Matching pair trims and posts the password, then the provider step opens.
-    fireEvent.change(screen.getByLabelText("Repeat console password"), {
+    fireEvent.change(screen.getByLabelText("The same password again"), {
       target: { value: "hunter2" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Set console password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save the password" }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/config/set", {
         name: "AGEZT_WEB_PASSWORD",
         value: "hunter2",
       }),
     );
-    await waitFor(() => expect(screen.getByText("Choose a provider")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Connect an AI service" })).toBeTruthy());
 
     // Back walks one step back: provider → access → catalog.
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    await waitFor(() => expect(screen.getByText("Console access")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Protect this console" })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    await waitFor(() => expect(screen.getByText("Model catalog")).toBeTruthy());
-    expect(screen.getByRole("button", { name: "Sync catalog" })).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Get the list of AI models" })).toBeTruthy());
+    expect(screen.getByRole("button", { name: "Get the list" })).toBeTruthy();
   });
 
   it("finishes a keyless/local provider without claiming a key was saved", async () => {
@@ -371,8 +323,8 @@ describe("SetupV2 — the six-step walk", () => {
     await keepDefaultPassword();
 
     // The provider row carries the local badge and no key field.
-    expect(screen.getByText("local")).toBeTruthy();
-    expect(screen.getByText("ollama-local is keyless (local) — nothing to paste.")).toBeTruthy();
+    expect(screen.getByText("Needs no key")).toBeTruthy();
+    expect(screen.getByText("ollama-local needs no key. Nothing to paste.")).toBeTruthy();
     expect(screen.queryByLabelText("API key")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Use ollama-local" }));
@@ -384,23 +336,23 @@ describe("SetupV2 — the six-step walk", () => {
     expect(postJSON.mock.calls.some(([p]) => p === "/api/provider/keys/add")).toBe(false);
 
     fireEvent.click(screen.getByRole("button", { name: "Use model llama3.2" }));
-    await waitFor(() => expect(screen.getByText("Fallbacks and routing")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Choose a stand-in" })).toBeTruthy());
 
     // Simple mode writes no chain and no routing.
-    fireEvent.click(screen.getByRole("button", { name: /Simple/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Continue without routing" }));
-    await waitFor(() => expect(screen.getByText("Telegram operator channel")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Use only this model/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Go on" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Talk to them on Telegram" })).toBeTruthy());
     expect(postJSON.mock.calls.some(([p]) => p === "/api/chains/set")).toBe(false);
     expect(postJSON.mock.calls.some(([p]) => p === "/api/routing/set")).toBe(false);
 
-    fireEvent.click(screen.getByRole("button", { name: "Skip Telegram" }));
-    await waitFor(() => expect(screen.getByText("You're ready")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "You're ready" })).toBeTruthy());
     expect(screen.getByText(new RegExp(SETUP_KEYLESS_READY_TEXT))).toBeTruthy();
     expect(screen.queryByText(new RegExp(SETUP_KEY_SAVED_READY_TEXT))).toBeNull();
 
-    // "Add another provider" returns to the provider step.
-    fireEvent.click(screen.getByRole("button", { name: "Add another provider" }));
-    await waitFor(() => expect(screen.getByText("Choose a provider")).toBeTruthy());
+    // "Connect another service" returns to the provider step.
+    fireEvent.click(screen.getByRole("button", { name: "Connect another service" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Connect an AI service" })).toBeTruthy());
   });
 
   it("uses a stored credential without asking for a key again", async () => {
@@ -423,8 +375,8 @@ describe("SetupV2 — the six-step walk", () => {
     render(<SetupV2 />);
     await keepDefaultPassword();
 
-    expect(screen.getByText("keyed")).toBeTruthy();
-    expect(screen.getByText("A stored credential is already active for minimax.")).toBeTruthy();
+    expect(screen.getByText("Ready to use")).toBeTruthy();
+    expect(screen.getByText("A key for minimax is already saved. Nothing to paste.")).toBeTruthy();
     expect(screen.queryByLabelText("API key")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Use minimax" }));
     await waitFor(() =>
@@ -439,13 +391,13 @@ describe("SetupV2 — the six-step walk", () => {
       expect(screen.getByRole("button", { name: "Use model MiniMax-M2" })).toBeTruthy(),
     );
     fireEvent.click(screen.getByRole("button", { name: "Use model MiniMax-M2" }));
-    await waitFor(() => expect(screen.getByText("Fallbacks and routing")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /Simple/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Continue without routing" }));
-    await waitFor(() => expect(screen.getByText("Telegram operator channel")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "Skip Telegram" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Choose a stand-in" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Use only this model/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Go on" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Talk to them on Telegram" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
 
-    await waitFor(() => expect(screen.getByText("You're ready")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "You're ready" })).toBeTruthy());
     expect(screen.getByText(new RegExp(SETUP_STORED_READY_TEXT))).toBeTruthy();
   });
 
@@ -454,7 +406,7 @@ describe("SetupV2 — the six-step walk", () => {
     render(<SetupV2 />);
     await keepDefaultPassword();
     fireEvent.click(screen.getByRole("button", { name: "Use minimax" }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("paste the API key first", "error"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Paste the key first", "error"));
     expect(postJSON.mock.calls.some(([p]) => p === "/api/provider/keys/add")).toBe(false);
     expect(screen.queryByRole("button", { name: "Use model MiniMax-M2" })).toBeNull();
   });
@@ -463,13 +415,13 @@ describe("SetupV2 — the six-step walk", () => {
     getJSON.mockImplementation((path: string) => setupGet(path));
     render(<SetupV2 />);
     await keepDefaultPassword();
-    expect(screen.getByRole("button", { name: "Pick minimax" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^minimax/ })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Search providers"), { target: { value: "zzz" } });
-    await waitFor(() => expect(screen.getByText("No providers match this search.")).toBeTruthy());
-    expect(screen.queryByRole("button", { name: "Pick minimax" })).toBeNull();
+    await waitFor(() => expect(screen.getByText("No service matches this search.")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: /^minimax/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Use minimax" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Search providers"), { target: { value: "" } });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Pick minimax" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: /^minimax/ })).toBeTruthy());
     expect(screen.getByRole("button", { name: "Use minimax" })).toBeTruthy();
   });
 
@@ -478,26 +430,57 @@ describe("SetupV2 — the six-step walk", () => {
       .mockResolvedValueOnce({ providers: [], provider_count: 0 })
       .mockImplementation((path: string) => setupGet(path));
     render(<SetupV2 />);
-    await waitFor(() => expect(screen.getByText("Model catalog")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "Sync catalog" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Get the list of AI models" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Get the list" }));
     await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/catalog/sync", {}));
-    await waitFor(() => expect(screen.getByText("Console access")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Protect this console" })).toBeTruthy());
   });
 
-  it("offers Skip in overlay mode", async () => {
+  it("opens the first run on a welcome that can be skipped, and asks one thing after it", async () => {
     getJSON.mockImplementation((path: string) => setupGet(path));
     const onSkip = vi.fn();
     render(<SetupV2 overlay onSkip={onSkip} />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Skip setup" })).toBeTruthy());
+    // The welcome has the page: no question and no field yet.
+    const title = screen.getByRole("heading", { level: 1, name: "Welcome to AGEZT" });
+    expect(document.activeElement).toBe(title);
+    expect(screen.queryByRole("textbox")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Skip setup" }));
     expect(onSkip).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Get started" }));
+    const step = await screen.findByRole("heading", { level: 1, name: "Protect this console" });
+    await waitFor(() => expect(document.activeElement).toBe(step));
+    // It can still be skipped from any question.
+    expect(screen.getByRole("button", { name: "Skip setup" })).toBeTruthy();
+  });
+
+  it("goes to the chat from the last page, as its button says", async () => {
+    getJSON.mockImplementation((path: string) => setupGet(path));
+    location.hash = "setup";
+    await walkToRouting();
+    fireEvent.click(screen.getByRole("button", { name: /Use only this model/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Go on" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start chatting" }));
+    expect(location.hash).toBe("#chat");
+  });
+
+  it("does not leave the service step because ChatGPT was connected before", async () => {
+    getJSON.mockImplementation((path: string) => setupGet(path));
+    postJSON.mockImplementation((path: string) =>
+      Promise.resolve(path === "/api/provider/oauth/status" ? { connected: true, email: "me@example.com" } : {}),
+    );
+    render(<SetupV2 />);
+    await keepDefaultPassword();
+    await waitFor(() => expect(screen.getByText("ChatGPT is connected")).toBeTruthy());
+    expect(screen.getByRole("heading", { name: "Connect an AI service" })).toBeTruthy();
   });
 
   it("toasts the daemon message when the catalog read fails", async () => {
     getJSON.mockRejectedValue(new Error("catalog down"));
     render(<SetupV2 />);
     await waitFor(() => expect(toast).toHaveBeenCalledWith("catalog down", "error"));
-    expect(screen.getByText("Model catalog")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Get the list of AI models" })).toBeTruthy();
   });
 });
 
@@ -506,36 +489,36 @@ describe("SetupV2 — routing details", () => {
     await walkToRouting();
 
     // Both chips start pressed from the daemon's task list.
-    const chat = screen.getByRole("button", { name: "Route chat through setup chain" });
-    const code = screen.getByRole("button", { name: "Route code through setup chain" });
+    const chat = screen.getByRole("button", { name: "Use the stand-ins for chat" });
+    const code = screen.getByRole("button", { name: "Use the stand-ins for code" });
     expect(chat.getAttribute("aria-pressed")).toBe("true");
     expect(code.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(chat);
     expect(
       screen
-        .getByRole("button", { name: "Route chat through setup chain" })
+        .getByRole("button", { name: "Use the stand-ins for chat" })
         .getAttribute("aria-pressed"),
     ).toBe("false");
     // Toggle it back on (the add branch), then off again for the save below.
-    fireEvent.click(screen.getByRole("button", { name: "Route chat through setup chain" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use the stand-ins for chat" }));
     expect(
       screen
-        .getByRole("button", { name: "Route chat through setup chain" })
+        .getByRole("button", { name: "Use the stand-ins for chat" })
         .getAttribute("aria-pressed"),
     ).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Route chat through setup chain" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use the stand-ins for chat" }));
     expect(
       screen
-        .getByRole("button", { name: "Route chat through setup chain" })
+        .getByRole("button", { name: "Use the stand-ins for chat" })
         .getAttribute("aria-pressed"),
     ).toBe("false");
 
     // The suggested fallback is on by default; remove it.
-    fireEvent.click(screen.getByRole("button", { name: "Remove fallback MiniMax-M2-Light" }));
-    expect(screen.getByRole("button", { name: "Add fallback MiniMax-M2-Light" })).toBeTruthy();
-    expect(screen.getByText("1 model in ladder")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove stand-in MiniMax-M2-Light" }));
+    expect(screen.getByRole("button", { name: "Add stand-in MiniMax-M2-Light" })).toBeTruthy();
+    expect(ladder()).toEqual(["MiniMax-M2"]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Save routing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save and go on" }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/chains/set", {
         chains: { main: ["MiniMax-M2"] },
@@ -552,8 +535,8 @@ describe("SetupV2 — routing details", () => {
       chains: { chains: { main: ["old"] }, default: "main" },
       routing: { task_types: ["chat"], chains: {} },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Default chain/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Save routing" }));
+    fireEvent.click(screen.getByRole("button", { name: /For everything/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save and go on" }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/chains/set", {
         chains: { main: ["old"], "main-2": ["MiniMax-M2", "MiniMax-M2-Light"] },
@@ -561,7 +544,7 @@ describe("SetupV2 — routing details", () => {
       }),
     );
     expect(postJSON.mock.calls.some(([p]) => p === "/api/routing/set")).toBe(false);
-    await waitFor(() => expect(screen.getByText("Telegram operator channel")).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Talk to them on Telegram" })).toBeTruthy());
   });
 
   it("stays on routing and toasts when the chain write fails", async () => {
@@ -571,9 +554,9 @@ describe("SetupV2 — routing details", () => {
         : Promise.resolve({}),
     );
     await walkToRouting();
-    fireEvent.click(screen.getByRole("button", { name: "Save routing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save and go on" }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("chain boom", "error"));
-    expect(screen.queryByText("Telegram operator channel")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Talk to them on Telegram" })).toBeNull();
     expect(postJSON.mock.calls.some(([p]) => p === "/api/routing/set")).toBe(false);
   });
 });
@@ -660,514 +643,438 @@ function ccGet(
   return Promise.reject(new Error("unexpected " + path));
 }
 
-function sectionCard(name: string): HTMLElement {
-  return screen.getByLabelText(`Config section: ${name}`);
-}
-
 async function renderConfigCenter(over: Parameters<typeof ccGet>[1] = {}) {
   getJSON.mockImplementation((path: string) => ccGet(path, over));
   render(<ConfigCenterV2 />);
-  await waitFor(() => expect(sectionCard("Provider & Model")).toBeTruthy());
-  return { dialog: () => screen.getByRole("dialog") };
+  await screen.findByRole("list", { name: "Common settings" });
 }
 
-describe("ConfigCenterV2 — the page and its sections", () => {
-  it("renders the grouped sections, reload boundaries, quick deck and provenance", async () => {
+const nav = () => screen.getByRole("navigation", { name: "Groups of settings" });
+/** Opens one group from the list on the left. */
+function openPart(name: string) {
+  fireEvent.click(within(nav()).getByRole("button", { name }));
+}
+const setting = (name: string) => screen.getByRole("listitem", { name });
+const search = (value: string) => fireEvent.change(screen.getByLabelText("Search settings"), { target: { value } });
+const reads = (path: string) => getJSON.mock.calls.filter(([p]) => p === path).length;
+
+describe("Config Center: finding a setting", () => {
+  it("opens on what people look for most and lists the groups beside it", async () => {
     await renderConfigCenter();
-
     expect(screen.getByRole("heading", { level: 1, name: "Config Center" })).toBeTruthy();
-    // Reload boundaries fold from the sections when the schema sends none.
-    expect(screen.getByText(CONFIG_BOUNDARIES_TITLE)).toBeTruthy();
-    expect(screen.getByText("2 live")).toBeTruthy();
-    expect(screen.getByText("3 restart")).toBeTruthy();
-    expect(screen.getByText("2 configured")).toBeTruthy();
-    expect(screen.getByTitle("AGEZT_MODEL, AGEZT_PROVIDER")).toBeTruthy();
-    expect(
-      screen.getByTitle("AGEZT_TELEGRAM_CHAT_ID, AGEZT_TELEGRAM_TOKEN, AGEZT_X_WEATHER_UNITS"),
-    ).toBeTruthy();
+    const common = screen.getByRole("list", { name: "Common settings" });
+    // A task without a setting in this schema is not offered.
+    expect(within(common).getAllByRole("button").map((b) => b.querySelector("span span")?.textContent)).toEqual([
+      "The model your agents think with",
+      "Telegram",
+      "Plugins and skills",
+    ]);
+    expect(within(nav()).getAllByRole("heading").map((h) => h.textContent)).toEqual([
+      "General",
+      "Channels",
+      "Plugins and skills",
+      "More",
+    ]);
+    // No setting is listed before a group is chosen.
+    expect(screen.queryByText("AGEZT_MODEL")).toBeNull();
+  });
 
-    // Category headings and the section cards underneath them.
-    expect(screen.getByRole("heading", { level: 3, name: "Core" })).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 3, name: "Channels" })).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 3, name: "Skills & Plugins" })).toBeTruthy();
-    expect(sectionCard("Telegram")).toBeTruthy();
-    expect(sectionCard("Weather Skill")).toBeTruthy();
-    expect(screen.getByText("Registered by weather-skill")).toBeTruthy();
-    // The non-secret value is visible as compact state, not an input.
-    expect(screen.getByText("deepseek-chat")).toBeTruthy();
+  it("shows one group at a time, with its help and where it came from", async () => {
+    await renderConfigCenter();
+    openPart("Provider & Model");
+    expect(within(nav()).getByRole("button", { name: "Provider & Model" }).getAttribute("aria-current")).toBe("true");
+    expect(screen.getByText("Applies live.")).toBeTruthy();
+    expect(within(setting("Model")).getByText("deepseek-chat")).toBeTruthy();
+    expect(within(setting("Model")).getByText("AGEZT_MODEL")).toBeTruthy();
+    expect(within(setting("Provider")).getByText("Not set")).toBeTruthy();
+    // The value is text, not a field that could be changed by accident.
     expect(screen.queryByDisplayValue("deepseek-chat")).toBeNull();
 
-    // The quick deck carries one card per populated area with its counters;
-    // the areas with no fields in this schema drop out.
-    const deck = screen.getByRole("button", { name: /Brain route/ });
-    expect(within(deck).getByText("1/2")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Telegram ops/ })).toBeTruthy();
-    const ext = screen.getByRole("button", { name: /Extensions/ });
-    expect(within(ext).getByText("0/1")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Console access/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Fallbacks/ })).toBeNull();
-
-    // The sticky nav lists every visible section and its button jumps to it.
-    const nav = screen.getByRole("navigation", { name: "Config sections" });
-    const navWeather = within(nav).getByRole("button", { name: "Weather Skill" });
-    fireEvent.click(navWeather);
-    expect(sectionCard("Weather Skill").id).toBe("cfg-section-weather-skill");
+    openPart("Weather Skill");
+    expect(screen.getByText("Added by weather-skill")).toBeTruthy();
+    expect(screen.queryByRole("listitem", { name: "Model" })).toBeNull();
   });
 
-  it("filters the fields by the search box and shows the empty state", async () => {
-    await renderConfigCenter();
-    fireEvent.change(screen.getByLabelText(CONFIG_SEARCH_LABEL), { target: { value: "weather" } });
-    await waitFor(() => expect(screen.queryByLabelText("Config section: Telegram")).toBeNull());
-    expect(sectionCard("Weather Skill")).toBeTruthy();
-    expect(screen.queryByLabelText("Config section: Provider & Model")).toBeNull();
-
-    fireEvent.change(screen.getByLabelText(CONFIG_SEARCH_LABEL), {
-      target: { value: "zzz-nomatch" },
+  it("folds a long group and opens it on demand", async () => {
+    const many = ["telegram", "email", "slack", "discord", "whatsapp", "matrix", "sms", "signal", "teams", "webhook", "ntfy", "pushover", "gotify", "line", "zulip"];
+    await renderConfigCenter({
+      schema: {
+        sections: [
+          ...CC_SCHEMA.sections,
+          ...many.slice(1).map((id) => ({ id, name: `Channel ${id}`, source: "builtin", fields: [fieldRow(`AGEZT_${id}`, id, "restart")] })),
+        ],
+      },
     });
-    await waitFor(() => expect(screen.getByText(CONFIG_EMPTY_TITLE)).toBeTruthy());
-    expect(screen.getByText(configEmptyHint("zzz-nomatch"))).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText(CONFIG_SEARCH_LABEL), { target: { value: "" } });
-    await waitFor(() => expect(sectionCard("Telegram")).toBeTruthy());
+    expect(within(nav()).queryByRole("button", { name: "Channel zulip" })).toBeNull();
+    const channels = within(nav()).getByRole("button", { name: "Channels" });
+    expect(channels.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(channels);
+    openPart("Channel zulip");
+    expect(setting("zulip")).toBeTruthy();
   });
 
-  it("shows Loading while the schema is pending and an ErrorState with a retry when it fails", async () => {
+  it("searches in all groups at once, and says when nothing matches", async () => {
+    await renderConfigCenter();
+    search("weather");
+    expect(setting("Units")).toBeTruthy();
+    expect(screen.queryByRole("listitem", { name: "Model" })).toBeNull();
+    search("AGEZT_MODEL");
+    expect(setting("Model")).toBeTruthy();
+    expect(screen.queryByRole("listitem", { name: "Provider" })).toBeNull();
+    search("zzz-nomatch");
+    expect(screen.getByText("No setting matches “zzz-nomatch”.")).toBeTruthy();
+    search("");
+    expect(screen.getByRole("list", { name: "Common settings" })).toBeTruthy();
+  });
+
+  it("draws a long result in parts", async () => {
+    const fields = Array.from({ length: 50 }, (_, i) => fieldRow(`AGEZT_N${i}`, `Number ${i}`, "restart"));
+    await renderConfigCenter({ schema: { sections: [...CC_SCHEMA.sections, { id: "big", name: "Big", source: "builtin", fields }] } });
+    search("number");
+    const list = screen.getByRole("list", { name: "Settings of Big" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(40);
+    fireEvent.click(screen.getByRole("button", { name: "Show more of the 10 others" }));
+    expect(within(screen.getByRole("list", { name: "Settings of Big" })).getAllByRole("listitem")).toHaveLength(50);
+  });
+
+  it("says when a change takes effect, from the settings when the daemon sends no answer of its own", async () => {
+    await renderConfigCenter();
+    fireEvent.click(screen.getByRole("button", { name: "When a change takes effect" }));
+    expect(screen.getByText(/A change to 2 settings takes effect at once\. The other 3 need AGEZT/)).toBeTruthy();
+    expect(screen.getByText("AGEZT_MODEL, AGEZT_PROVIDER")).toBeTruthy();
+  });
+
+  it("shows that it is loading, then an error with a way to try again", async () => {
     let resolveSchema!: (v: unknown) => void;
-    const schemaPromise = new Promise<unknown>((r) => {
+    const pending = new Promise<unknown>((r) => {
       resolveSchema = r;
     });
-    getJSON.mockImplementation((path: string) =>
-      path === "/api/config/schema" ? schemaPromise : ccGet(path),
-    );
+    getJSON.mockImplementation((path: string) => (path === "/api/config/schema" ? pending : ccGet(path)));
     render(<ConfigCenterV2 />);
     expect(await screen.findByText("Loading Config Center…")).toBeTruthy();
     resolveSchema(CC_SCHEMA);
-    await waitFor(() => expect(sectionCard("Provider & Model")).toBeTruthy());
-    expect(screen.queryByText("Loading Config Center…")).toBeNull();
+    await screen.findByRole("list", { name: "Common settings" });
     cleanup();
 
-    // Now the schema rejects: the error state names it and the retry re-reads.
-    getJSON.mockReset();
     let fail = true;
     getJSON.mockImplementation((path: string) =>
-      path === "/api/config/schema" && fail
-        ? Promise.reject(new Error("schema down"))
-        : ccGet(path),
+      path === "/api/config/schema" && fail ? Promise.reject(new Error("schema down")) : ccGet(path),
     );
     render(<ConfigCenterV2 />);
     expect(await screen.findByText("schema down")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Refresh" })).toBeTruthy();
-
+    // A list that could not be read is not shown as an empty one.
+    expect(screen.queryByLabelText("Search settings")).toBeNull();
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
-    await waitFor(() => expect(sectionCard("Provider & Model")).toBeTruthy());
+    await screen.findByRole("list", { name: "Common settings" });
     expect(screen.queryByText("schema down")).toBeNull();
-    expect(
-      getJSON.mock.calls.filter(([p]) => p === "/api/config/schema").length,
-    ).toBeGreaterThanOrEqual(2);
   });
 
-  it("refreshes the schema and values on Refresh", async () => {
+  it("reads the settings and their values again on Refresh", async () => {
     await renderConfigCenter();
-    const before = getJSON.mock.calls.filter(([p]) => p === "/api/config/schema").length;
+    const before = [reads("/api/config/schema"), reads("/api/config/values")];
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    await waitFor(() =>
-      expect(
-        getJSON.mock.calls.filter(([p]) => p === "/api/config/schema").length,
-      ).toBeGreaterThan(before),
-    );
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy();
+    await waitFor(() => expect(reads("/api/config/schema")).toBe(before[0] + 1));
+    expect(reads("/api/config/values")).toBe(before[1] + 1);
   });
 });
 
-describe("ConfigCenterV2 — the shared field row", () => {
-  it("edits a non-secret field in the shared dialog and reports applied live", async () => {
+describe("Config Center: changing a setting", () => {
+  it("saves a new value, says that it is in effect and reads the values again", async () => {
     await renderConfigCenter();
+    openPart("Provider & Model");
     postJSON.mockResolvedValueOnce({ env: "AGEZT_MODEL", saved: true, applied: "live" });
-    const valuesBefore = getJSON.mock.calls.filter(([p]) => p === "/api/config/values").length;
-
-    fireEvent.click(screen.getByRole("button", { name: "Edit Model" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("heading", { name: "Model" })).toBeTruthy();
+    const before = reads("/api/config/values");
+    fireEvent.click(screen.getByRole("button", { name: "Change Model" }));
+    const dialog = await screen.findByRole("dialog", { name: "Model" });
     expect(within(dialog).getByText("AGEZT_MODEL")).toBeTruthy();
-    const input = within(dialog).getByDisplayValue("deepseek-chat") as HTMLInputElement;
-
-    // The Save button stays disabled until the draft is dirty.
-    const save = within(dialog).getByTitle("Save") as HTMLButtonElement;
+    expect(within(dialog).getByText("Takes effect at once.")).toBeTruthy();
+    const input = within(dialog).getByLabelText("Value") as HTMLInputElement;
+    expect(input.value).toBe("deepseek-chat");
+    // There is nothing to save until something changed.
+    const save = within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     fireEvent.change(input, { target: { value: "deepseek-reasoner" } });
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
-
     await waitFor(() =>
-      expect(postJSON).toHaveBeenCalledWith("/api/config/set", {
-        name: "AGEZT_MODEL",
-        value: "deepseek-reasoner",
-      }),
+      expect(postJSON).toHaveBeenCalledWith("/api/config/set", { name: "AGEZT_MODEL", value: "deepseek-reasoner" }),
     );
-    await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Model applied live", "success"),
-    );
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Model is saved and in effect", "success"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    // onSaved re-reads the values after the write.
-    expect(
-      getJSON.mock.calls.filter(([p]) => p === "/api/config/values").length,
-    ).toBeGreaterThan(valuesBefore);
+    expect(reads("/api/config/values")).toBeGreaterThan(before);
   });
 
-  it("cancels the edit dialog without posting", async () => {
+  it("keeps the form and what was typed when it could not be saved", async () => {
     await renderConfigCenter();
-    fireEvent.click(screen.getByRole("button", { name: "Edit Model" }));
+    openPart("Provider & Model");
+    postJSON.mockRejectedValueOnce(new Error("read-only store"));
+    fireEvent.click(screen.getByRole("button", { name: "Change Model" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByDisplayValue("deepseek-chat"), {
-      target: { value: "changed" },
-    });
+    fireEvent.change(within(dialog).getByLabelText("Value"), { target: { value: "other" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("read-only store", "error"));
+    expect((within(dialog).getByLabelText("Value") as HTMLInputElement).value).toBe("other");
+  });
+
+  it("closes on Cancel without saving", async () => {
+    await renderConfigCenter();
+    openPart("Provider & Model");
+    fireEvent.click(screen.getByRole("button", { name: "Change Model" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Value"), { target: { value: "changed" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(postJSON).not.toHaveBeenCalled();
   });
 
-  it("never shows a secret value and clears it with an explicit empty write", async () => {
-    await renderConfigCenter();
-    // The row itself renders no password input.
-    expect(document.querySelector('input[type="password"]')).toBeNull();
+  it("offers a choice as buttons and sends the one that was picked", async () => {
+    await renderConfigCenter({
+      schema: {
+        sections: [
+          ...CC_SCHEMA.sections,
+          {
+            id: "security",
+            name: "Security",
+            source: "builtin",
+            fields: [
+              fieldRow("AGEZT_ALLOW_ALL", "Allow all", "restart", { type: "bool" }),
+              fieldRow("AGEZT_MODE", "Mode", "restart", { type: "select", options: ["", "ask", "deny"] }),
+            ],
+          },
+        ],
+      },
+    });
+    openPart("Security");
+    fireEvent.click(screen.getByRole("button", { name: "Change Mode" }));
+    let group = await screen.findByRole("group", { name: "Mode" });
+    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual(["Not set", "ask", "deny"]);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change Allow all" }));
+    group = await screen.findByRole("group", { name: "Allow all" });
+    expect(within(group).getByRole("button", { name: "Not set" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(within(group).getByRole("button", { name: "Off" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/config/set", { name: "AGEZT_ALLOW_ALL", value: "off" }));
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit Bot token" }));
+  it("never shows a secret, and removes it only with its own button", async () => {
+    await renderConfigCenter({ values: ccValues({ AGEZT_TELEGRAM_TOKEN: { value: "leaked-by-mistake" } }) });
+    openPart("Telegram");
+    expect(within(setting("Bot token")).getByText("Stored")).toBeTruthy();
+    expect(document.body.innerHTML).not.toContain("leaked-by-mistake");
+
+    fireEvent.click(screen.getByRole("button", { name: "Change Bot token" }));
     const dialog = await screen.findByRole("dialog");
-    const pw = document.querySelector('input[type="password"]') as HTMLInputElement;
-    expect(pw).toBeTruthy();
-    expect(pw.value).toBe("");
-    expect(within(dialog).getByText(/set — type a new value to replace/)).toBeTruthy();
+    const field = within(dialog).getByLabelText("Value") as HTMLInputElement;
+    expect(field.type).toBe("password");
+    expect(field.value).toBe("");
+    expect(within(dialog).getByText("One is stored. What you type here replaces it.")).toBeTruthy();
+    // An empty form cannot wipe it.
+    expect((within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-    postJSON.mockResolvedValueOnce({
-      env: "AGEZT_TELEGRAM_TOKEN",
-      saved: true,
-      applied: "restart",
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Clear Bot token" }));
-    await waitFor(() =>
-      expect(postJSON).toHaveBeenCalledWith("/api/config/set", {
-        name: "AGEZT_TELEGRAM_TOKEN",
-        value: "",
-      }),
-    );
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Bot token cleared", "success"));
+    postJSON.mockResolvedValueOnce({ env: "AGEZT_TELEGRAM_TOKEN", saved: true, applied: "restart" });
+    fireEvent.click(screen.getByRole("button", { name: "Remove Bot token" }));
+    await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/config/set", { name: "AGEZT_TELEGRAM_TOKEN", value: "" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Bot token removed", "success"));
   });
 
-  it("renders read-only and env-pinned fields non-editable and locked secrets without Clear", async () => {
-    getJSON.mockImplementation((path: string) =>
-      ccGet(path, {
-        schema: {
-          sections: [
-            {
-              id: "sys",
-              name: "System Managed",
-              source: "sys",
-              fields: [
-                fieldRow("AGEZT_X_RO", "Read only", "restart", { read_only: true }),
-                fieldRow("AGEZT_X_PINNED", "Pinned", "live"),
-                fieldRow("AGEZT_X_LOCKED", "Locked secret", "restart", {
-                  type: "password",
-                  secret: true,
-                  locked: true,
-                }),
-              ],
-            },
-          ],
-        },
-        values: {
-          fields: [
-            { env: "AGEZT_X_RO", secret: false, env_pinned: false, set: true, value: "system-value" },
-            { env: "AGEZT_X_PINNED", secret: false, env_pinned: true, set: true, value: "gpt-4o" },
-            { env: "AGEZT_X_LOCKED", secret: true, env_pinned: false, set: true },
-          ],
-        },
-      }),
-    );
-    render(<ConfigCenterV2 />);
-    await waitFor(() => expect(sectionCard("System Managed")).toBeTruthy());
-
-    // Read-only: the value is displayed as managed text and there is no editor.
-    // The chip, the badge and the status line all say read-only.
-    const sys = sectionCard("System Managed");
-    expect(within(sys).getAllByText("read-only")).toHaveLength(3);
-    expect(screen.getByText("system-value")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Edit Read only" })).toBeNull();
-    expect(screen.queryByDisplayValue("system-value")).toBeNull();
-
-    // Env-pinned: the external chip and the value, still no editor.
-    expect(within(sys).getAllByText("external")).toHaveLength(3);
-    expect(screen.getByText("gpt-4o")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Edit Pinned" })).toBeNull();
-    expect(screen.queryByDisplayValue("gpt-4o")).toBeNull();
-
-    // Locked secret: the locked chip, an Edit button, and no Clear button.
-    expect(screen.getByText("locked")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Edit Locked secret" })).toBeTruthy();
-    expect(screen.queryByTitle("Clear (remove from vault)")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Clear Locked secret" })).toBeNull();
+  it("does not offer to change what is set elsewhere, nor to remove what must stay", async () => {
+    await renderConfigCenter({
+      schema: {
+        sections: [
+          ...CC_SCHEMA.sections,
+          {
+            id: "sys",
+            name: "System",
+            source: "sys",
+            fields: [
+              fieldRow("AGEZT_X_RO", "Fixed", "restart", { read_only: true }),
+              fieldRow("AGEZT_X_PINNED", "Pinned", "live"),
+              fieldRow("AGEZT_X_LOCKED", "Locked secret", "restart", { type: "password", secret: true, locked: true }),
+            ],
+          },
+        ],
+      },
+      values: {
+        fields: [
+          { env: "AGEZT_X_RO", secret: false, env_pinned: false, set: true, value: "system-value" },
+          { env: "AGEZT_X_PINNED", secret: false, env_pinned: true, set: true, value: "gpt-4o" },
+          { env: "AGEZT_X_LOCKED", secret: true, env_pinned: false, set: true },
+        ],
+      },
+    });
+    openPart("System");
+    expect(within(setting("Fixed")).getByText("system-value")).toBeTruthy();
+    expect(within(setting("Fixed")).getByText("Set by AGEZT itself")).toBeTruthy();
+    expect(within(setting("Fixed")).queryByRole("button")).toBeNull();
+    expect(within(setting("Pinned")).getByText("gpt-4o")).toBeTruthy();
+    expect(within(setting("Pinned")).getByText("Set in the environment of AGEZT")).toBeTruthy();
+    expect(within(setting("Pinned")).queryByRole("button")).toBeNull();
+    expect(within(setting("Locked secret")).getAllByRole("button").map((b) => b.textContent)).toEqual(["Change"]);
   });
 });
 
-describe("ConfigCenterV2 — the quick config dialog", () => {
-  it("opens from a deck card, renders its rows, saves through the shared row and closes", async () => {
+describe("Config Center: a common task", () => {
+  it("opens its settings in one form, saves one of them and closes", async () => {
     await renderConfigCenter();
-    fireEvent.click(screen.getByRole("button", { name: /Brain route/ }));
-    const quick = await screen.findByRole("dialog");
-    expect(within(quick).getByRole("heading", { name: "Brain route" })).toBeTruthy();
-    expect(within(quick).getByText("Provider, default model, fallback chain")).toBeTruthy();
-    expect(within(quick).getByText("PROVIDER")).toBeTruthy();
-    expect(within(quick).getByText("MODEL")).toBeTruthy();
-    expect(within(quick).getByText("deepseek-chat")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /The model your agents think with/ }));
+    const quick = await screen.findByRole("dialog", { name: "The model your agents think with" });
+    const rows = within(quick).getByRole("list", { name: "The model your agents think with" });
+    expect(within(rows).getAllByRole("listitem").map((li) => li.getAttribute("aria-label"))).toEqual(["Provider", "Model"]);
 
-    // Saving from inside the quick dialog re-reads the values and toasts.
     postJSON.mockResolvedValueOnce({ env: "AGEZT_MODEL", saved: true, applied: "live" });
-    fireEvent.click(within(quick).getByRole("button", { name: "Edit Model" }));
-    await waitFor(() => expect(screen.getByDisplayValue("deepseek-chat")).toBeTruthy());
-    const input = screen.getByDisplayValue("deepseek-chat") as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "deepseek-reasoner" } });
-    fireEvent.click(screen.getByTitle("Save"));
+    fireEvent.click(within(quick).getByRole("button", { name: "Change Model" }));
+    fireEvent.change(await screen.findByDisplayValue("deepseek-chat"), { target: { value: "deepseek-reasoner" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
-      expect(postJSON).toHaveBeenCalledWith("/api/config/set", {
-        name: "AGEZT_MODEL",
-        value: "deepseek-reasoner",
-      }),
+      expect(postJSON).toHaveBeenCalledWith("/api/config/set", { name: "AGEZT_MODEL", value: "deepseek-reasoner" }),
     );
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Model applied live", "success"));
-    await waitFor(() => expect(screen.queryByTitle("Save")).toBeNull());
-
-    // The footer Close closes the quick dialog itself.
-    const closes = within(quick).getAllByRole("button", { name: "Close" });
-    const footerClose = closes.find((b) => b.textContent === "Close")!;
-    fireEvent.click(footerClose);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
+    fireEvent.click(within(quick).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("closes the quick dialog on Escape", async () => {
+  it("closes on Escape", async () => {
     await renderConfigCenter();
-    fireEvent.click(screen.getByRole("button", { name: /Brain route/ }));
+    fireEvent.click(screen.getByRole("button", { name: /The model your agents think with/ }));
     expect(await screen.findByRole("dialog")).toBeTruthy();
     fireEvent.keyDown(document.body, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });
 
-describe("ConfigCenterV2 — the agent runtime config panel", () => {
+describe("Config Center: values for agents", () => {
   const ENTRIES: AgentConfigEntry[] = [
-    {
-      key: "shared/provider-token",
-      value: "tok-123",
-      rating: "secret",
-      allowed_agents: ["ops"],
-    },
-    {
-      key: "agent/planner/runtime",
-      value: "mode=plan",
-      rating: "restricted",
-      description: "plans",
-    },
+    { key: "shared/provider-token", value: "leaked-by-mistake", rating: "secret", allowed_agents: ["ops"] },
+    { key: "crm/address", value: "https://crm.example.test", rating: "restricted", description: "Where customers are kept", excluded_agents: ["guest"] },
+    { key: "office/hours", value: "9 to 18", rating: "internal" },
   ];
 
-  it("shows the summary in the trigger, folds its content, and renders the table", async () => {
+  it("shows each value, who may read it, and never a secret one", async () => {
     await renderConfigCenter({ entries: ENTRIES });
-    expect(await screen.findByText("2 runtime keys · 1 secret")).toBeTruthy();
-    expect(
-      screen.getByRole("heading", { level: 3, name: CONFIG_AGENT_PANEL_TITLE }),
-    ).toBeTruthy();
-
-    // The accordion starts closed: the table is not mounted until expanded.
-    expect(screen.queryByText("shared/provider-token")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Agent Runtime Config/ }));
-
-    const table = await screen.findByRole("table", { name: "Agent runtime config" });
-    expect(screen.getByText("2 total")).toBeTruthy();
-    expect(screen.getByText("1 identity-bound")).toBeTruthy();
-    expect(screen.getByText("1 shared")).toBeTruthy();
-    expect(screen.getByText("1 restricted")).toBeTruthy();
-    expect(screen.getByText("1 secret")).toBeTruthy();
-
-    const rows = within(table).getAllByRole("row");
-    // header + two entries
-    expect(rows).toHaveLength(3);
-    expect(within(table).getByText("shared/provider-token")).toBeTruthy();
-    expect(within(table).getByText("agent/planner/runtime")).toBeTruthy();
-    // A secret value is masked; the other value is shown.
-    expect(within(table).getByText(CONFIG_AGENT_MASKED)).toBeTruthy();
-    expect(within(table).queryByText("tok-123")).toBeNull();
-    expect(within(table).getByText("mode=plan")).toBeTruthy();
-    // Scope and description line.
-    expect(within(table).getByText("identity-bound")).toBeTruthy();
-    expect(within(table).getByText("agent namespace · plans")).toBeTruthy();
-    // Access lines: allow list vs all-eligible.
-    expect(within(table).getByText("allow: ops")).toBeTruthy();
-    expect(within(table).getByText("all eligible agents")).toBeTruthy();
-    expect(
-      within(table).getByRole("button", { name: "Delete agent config shared/provider-token" }),
-    ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Refresh agent config" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Add runtime key/ })).toBeTruthy();
+    // They are read when they are looked at.
+    expect(reads("/api/configcenter/list")).toBe(0);
+    openPart("Values for agents");
+    const list = await screen.findByRole("list", { name: "Values for agents" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(setting("shared/provider-token")).getByText("Stored, not shown")).toBeTruthy();
+    expect(within(setting("shared/provider-token")).getByText("Secret")).toBeTruthy();
+    expect(document.body.innerHTML).not.toContain("leaked-by-mistake");
+    expect(within(setting("crm/address")).getByText("https://crm.example.test")).toBeTruthy();
+    expect(within(setting("crm/address")).getByText("Ask me")).toBeTruthy();
+    expect(within(setting("crm/address")).getByText("All agents but not guest")).toBeTruthy();
+    // The usual kind has no mark.
+    expect(within(setting("office/hours")).queryByText("Internal")).toBeNull();
+    expect(within(setting("office/hours")).getByText("All agents")).toBeTruthy();
   });
 
-  it("asks before deleting, honours cancel, deletes on confirm and toasts a failure", async () => {
+  it("asks before it removes one, and says when that failed", async () => {
     await renderConfigCenter({ entries: ENTRIES });
-    expect(await screen.findByText("2 runtime keys · 1 secret")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Agent Runtime Config/ }));
-    await screen.findByRole("table", { name: "Agent runtime config" });
-
-    // Cancel: confirm resolves false, no delete is posted.
+    openPart("Values for agents");
+    const button = await screen.findByRole("button", { name: "Remove crm/address" });
     confirm.mockResolvedValueOnce(false);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Delete agent config shared/provider-token" }),
-    );
-    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
-    expect(confirm.mock.calls[0][0]).toEqual(agentConfigDeleteAsk(ENTRIES[0]));
-    expect(postJSON).not.toHaveBeenCalledWith("/api/configcenter/delete", expect.anything());
+    fireEvent.click(button);
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith(agentConfigDeleteAsk(ENTRIES[1])));
+    expect(postJSON).not.toHaveBeenCalled();
 
-    // Confirm: deletes, reloads the list and toasts.
     confirm.mockResolvedValueOnce(true);
-    const listBefore = getJSON.mock.calls.filter(([p]) => p === "/api/configcenter/list").length;
-    fireEvent.click(
-      screen.getByRole("button", { name: "Delete agent config shared/provider-token" }),
-    );
-    await waitFor(() =>
-      expect(postJSON).toHaveBeenCalledWith("/api/configcenter/delete", {
-        key: "shared/provider-token",
-      }),
-    );
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Agent config deleted", "success"));
-    expect(
-      getJSON.mock.calls.filter(([p]) => p === "/api/configcenter/list").length,
-    ).toBeGreaterThan(listBefore);
+    const before = reads("/api/configcenter/list");
+    fireEvent.click(button);
+    await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/configcenter/delete", { key: "crm/address" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("crm/address removed", "success"));
+    expect(reads("/api/configcenter/list")).toBeGreaterThan(before);
 
-    // A failed delete toasts the daemon's message.
     confirm.mockResolvedValueOnce(true);
-    postJSON.mockImplementation((path: string) =>
-      path === "/api/configcenter/delete"
-        ? Promise.reject(new Error("delete boom"))
-        : Promise.resolve({}),
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Delete agent config agent/planner/runtime" }),
-    );
+    postJSON.mockRejectedValueOnce(new Error("delete boom"));
+    fireEvent.click(screen.getByRole("button", { name: "Remove office/hours" }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("delete boom", "error"));
   });
 
-  it("refreshes the agent list from the panel and adds a runtime key through the shared dialog", async () => {
+  it("adds one with the exact body and reads the list again", async () => {
     await renderConfigCenter({ entries: [] });
-    expect(await screen.findByText("no runtime keys yet")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Agent Runtime Config/ }));
-    expect(await screen.findByText(CONFIG_AGENT_EMPTY)).toBeTruthy();
-
-    const listBefore = getJSON.mock.calls.filter(([p]) => p === "/api/configcenter/list").length;
-    fireEvent.click(screen.getByRole("button", { name: "Refresh agent config" }));
-    await waitFor(() =>
-      expect(
-        getJSON.mock.calls.filter(([p]) => p === "/api/configcenter/list").length,
-      ).toBeGreaterThan(listBefore),
-    );
-
-    // Add: the shared dialog validates and posts the exact body.
-    fireEvent.click(screen.getByRole("button", { name: /Add runtime key/ }));
+    openPart("Values for agents");
+    expect(await screen.findByText("There are none yet.")).toBeTruthy();
+    const before = reads("/api/configcenter/list");
+    fireEvent.click(screen.getByRole("button", { name: "Add a value" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("heading", { name: CONFIG_AGENT_DIALOG_TITLE })).toBeTruthy();
-    const save = within(dialog).getByRole("button", { name: "Save agent config" }) as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
-
-    fireEvent.change(within(dialog).getByLabelText("Agent config key"), {
-      target: { value: "agent/planner/runtime" },
-    });
-    fireEvent.change(within(dialog).getByLabelText("Agent config value"), {
-      target: { value: "mode=plan" },
-    });
-    expect(save.disabled).toBe(false);
-    const rating = within(dialog).getByRole("group", { name: "Agent config rating" });
-    fireEvent.click(within(rating).getByRole("button", { name: "restricted" }));
-    fireEvent.change(within(dialog).getByLabelText("Allowed agents"), {
-      target: { value: "planner, ops" },
-    });
-    fireEvent.change(within(dialog).getByLabelText("Denied agents"), {
-      target: { value: "blocked" },
-    });
-    fireEvent.change(within(dialog).getByLabelText("Agent config description"), {
-      target: { value: "plans" },
-    });
-    fireEvent.click(save);
-
-    await waitFor(() =>
-      expect(postJSON).toHaveBeenCalledWith("/api/configcenter/set", {
-        key: "agent/planner/runtime",
-        value: "mode=plan",
-        rating: "restricted",
-        description: "plans",
-        allowed_agents: ["planner", "ops"],
-        excluded_agents: ["blocked"],
-      }),
-    );
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Agent config saved", "success"));
+    fillAgentValue(dialog);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/configcenter/set", AGENT_VALUE_BODY));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("crm/address saved", "success"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(
-      getJSON.mock.calls.filter(([p]) => p === "/api/configcenter/list").length,
-    ).toBeGreaterThan(listBefore + 1);
+    expect(reads("/api/configcenter/list")).toBeGreaterThan(before);
   });
 
-  it("shows loading while the list is pending and the failure toast with the empty sentence", async () => {
-    let resolveList!: (v: unknown) => void;
-    const pending = new Promise<unknown>((r) => {
-      resolveList = r;
+  it("shows an error, not an empty list, when the values cannot be read", async () => {
+    let fail = true;
+    getJSON.mockImplementation((path: string) =>
+      path === "/api/configcenter/list" && fail ? Promise.reject(new Error("nope")) : ccGet(path, { entries: ENTRIES }),
+    );
+    render(<ConfigCenterV2 />);
+    await screen.findByRole("list", { name: "Common settings" });
+    openPart("Values for agents");
+    expect(await screen.findByText("nope")).toBeTruthy();
+    expect(screen.queryByText("There are none yet.")).toBeNull();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+    expect(await screen.findByRole("list", { name: "Values for agents" })).toBeTruthy();
+  });
+});
+
+describe("Config Center: what AGEZT runs with", () => {
+  it("is read only when it is opened, and lists the settings by name", async () => {
+    await renderConfigCenter({
+      inventory: { env: { AGEZT_MODEL: true, AGEZT_HOME: true, AGEZT_UNUSED: false }, model: "MiniMax-M2", tool_count: 3, plugin_count: 0, paths: { base: "/home/agezt" } },
     });
-    getJSON.mockImplementation((path: string) =>
-      path === "/api/configcenter/list" ? pending : ccGet(path),
-    );
-    render(<ConfigCenterV2 />);
-    expect(await screen.findByText("loading…")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Agent Runtime Config/ }));
-    expect(await screen.findByText(CONFIG_AGENT_LOADING)).toBeTruthy();
-    resolveList({ entries: [] });
-    await waitFor(() => expect(screen.getByText("no runtime keys yet")).toBeTruthy());
-    expect(screen.getByText(CONFIG_AGENT_EMPTY)).toBeTruthy();
-    cleanup();
-
-    getJSON.mockReset();
-    getJSON.mockImplementation((path: string) =>
-      path === "/api/configcenter/list"
-        ? Promise.reject(new Error("nope"))
-        : ccGet(path),
-    );
-    render(<ConfigCenterV2 />);
-    await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Agent config load failed: nope", "error"),
-    );
-    expect(await screen.findByText("no runtime keys yet")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Agent Runtime Config/ }));
-    await waitFor(() => expect(screen.getByText(CONFIG_AGENT_EMPTY)).toBeTruthy());
+    expect(reads("/api/config")).toBe(0);
+    openPart("What AGEZT runs with");
+    expect(await screen.findByText("MiniMax-M2")).toBeTruthy();
+    expect(reads("/api/config")).toBe(1);
+    expect(screen.getByText("AGEZT_MODEL")).toBeTruthy();
+    expect(screen.getByText("AGEZT_HOME")).toBeTruthy();
+    expect(screen.queryByText(/AGEZT_UNUSED/)).toBeNull();
+    expect(screen.getByText("/home/agezt")).toBeTruthy();
   });
 });
 
-describe("ConfigCenterV2 — the effective configuration fold", () => {
-  it("mounts the inventory when the accordion opens", async () => {
-    await renderConfigCenter();
-    expect(getJSON.mock.calls.some(([p]) => p === "/api/config")).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: /Effective configuration/ }));
-    await waitFor(() =>
-      expect(getJSON.mock.calls.some(([p]) => p === "/api/config")).toBe(true),
-    );
-  });
-});
+const AGENT_VALUE_BODY = {
+  key: "crm/address",
+  value: "https://crm.example.test",
+  rating: "restricted",
+  description: "customers",
+  allowed_agents: ["planner", "ops"],
+  excluded_agents: ["guest"],
+};
+
+function fillAgentValue(dialog: HTMLElement) {
+  const fill = (label: string, value: string) => fireEvent.change(within(dialog).getByLabelText(label), { target: { value } });
+  const save = within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  fill("Name", "crm/address");
+  // A name alone is not enough.
+  expect(save.disabled).toBe(true);
+  fill("Value", "https://crm.example.test");
+  expect(save.disabled).toBe(false);
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Ask me" }));
+  fill("Only these agents", "planner, ops");
+  fill("Never these agents", "guest");
+  fill("What it is for", "customers");
+}
 
 // ══════════════════════════════════ Backups ═════════════════════════════════
 
 function checkpoint(over: Partial<BackupCheckpoint> = {}): BackupCheckpoint {
   return {
     id: "rb-abc123",
-    kind: "config.setting",
-    action: "config.set",
+    kind: "file.snapshot",
+    action: "file.write",
     run_id: "run-1",
-    subject_id: "settings",
-    subject_name: "agentzt/config.yaml",
-    before_status: "paused",
+    subject_id: "f1",
+    subject_name: "reports/november.md",
+    before: { abs_path: "/work/reports/november.md", exists: true },
     created_ms: Date.now() - 60_000,
     ...over,
   };
@@ -1180,10 +1087,11 @@ const BACKUP_ROWS = {
       id: "rb-def456",
       kind: "skill.status",
       action: "skill.set",
-      run_id: "run-2",
+      run_id: undefined,
       subject_id: "skill-1",
-      subject_name: "ops",
-      before_status: undefined,
+      subject_name: "digest",
+      before: undefined,
+      before_status: "paused",
       created_ms: Date.now() - 120_000,
       applied_ms: Date.now() - 60_000,
     }),
@@ -1193,366 +1101,221 @@ const BACKUP_ROWS = {
 
 function backupsGet(rows: unknown = BACKUP_ROWS) {
   return (path: string) =>
-    path === "/api/rollback/checkpoints"
-      ? Promise.resolve(rows)
-      : Promise.reject(new Error("unexpected " + path));
+    path === "/api/rollback/checkpoints" ? Promise.resolve(rows) : Promise.reject(new Error("unexpected " + path));
 }
 
 async function renderBackups(rows: unknown = BACKUP_ROWS) {
   getJSON.mockImplementation(backupsGet(rows));
   render(<BackupsV2 />);
-  await waitFor(() => expect(screen.getByRole("table", { name: BACKUP_LIST_LABEL })).toBeTruthy());
-  return { table: screen.getByRole("table", { name: BACKUP_LIST_LABEL }) };
+  return screen.findByRole("list", { name: "Backups" });
 }
 
-describe("BackupsV2 — the table and its states", () => {
-  it("renders the checkpoints with their derivations and the already-restored guard", async () => {
-    const { table } = await renderBackups();
-
+describe("Backups: the list", () => {
+  it("names what was changed, where it is, and what was brought back already", async () => {
+    const list = await renderBackups();
     expect(screen.getByRole("heading", { level: 1, name: "Backups" })).toBeTruthy();
-    const rows = within(table).getAllByRole("row");
-    expect(rows).toHaveLength(3);
-    expect(within(table).getByText("rb-abc123")).toBeTruthy();
-    expect(within(table).getByText("rb-def456")).toBeTruthy();
-    expect(within(table).getByText("run-1")).toBeTruthy();
-    expect(within(table).getByText("run-2")).toBeTruthy();
-    expect(within(table).getByText("config.setting")).toBeTruthy();
-    expect(within(table).getByText("skill.status")).toBeTruthy();
-    expect(within(table).getByText("agentzt/config.yaml")).toBeTruthy();
-    expect(within(table).getByText("ops")).toBeTruthy();
-    expect(within(table).getByText("paused")).toBeTruthy();
-    expect(within(table).getByText(BACKUP_RESTORED_BADGE)).toBeTruthy();
-
-    const first = within(table).getByRole("button", {
-      name: "Restore checkpoint rb-abc123",
-    }) as HTMLButtonElement;
-    const second = within(table).getByRole("button", {
-      name: "Restore checkpoint rb-def456",
-    }) as HTMLButtonElement;
-    expect(first.disabled).toBe(false);
-    expect(second.disabled).toBe(true);
-    expect(second.getAttribute("title")).toBe(BACKUP_ALREADY_RESTORED_TITLE);
-
-    // The mount read carried no run query.
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    const file = within(list).getByRole("listitem", { name: "november.md" });
+    expect(within(file).getByText("reports")).toBeTruthy();
+    expect(within(file).getByRole("button", { name: "Bring back november.md" })).toBeTruthy();
+    const skill = within(list).getByRole("listitem", { name: "digest" });
+    expect(within(skill).getByText("Skill, it was “paused”")).toBeTruthy();
+    expect(within(skill).getByText("Brought back")).toBeTruthy();
+    // It is done once, and there is no run to open.
+    expect(within(skill).queryByRole("button")).toBeNull();
     expect(getJSON).toHaveBeenCalledWith("/api/rollback/checkpoints", undefined);
   });
 
-  it("filters by kind with the shared Select and restores with All kinds", async () => {
-    const { table } = await renderBackups();
-    fireEvent.click(screen.getByRole("combobox", { name: "Kind" }));
-    fireEvent.click(await screen.findByRole("option", { name: "skill.status" }));
-    await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(2));
-    expect(within(table).getByText("rb-def456")).toBeTruthy();
-    expect(within(table).queryByText("rb-abc123")).toBeNull();
-
-    fireEvent.click(screen.getByRole("combobox", { name: "Kind" }));
-    fireEvent.click(await screen.findByRole("option", { name: "All kinds" }));
-    await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(3));
-    expect(within(table).getByText("rb-abc123")).toBeTruthy();
-  });
-
-  it("sends the trimmed run id on Refresh", async () => {
+  it("opens the run that made the change", async () => {
     await renderBackups();
-    fireEvent.change(screen.getByLabelText(/Run ID/), { target: { value: "  run-1  " } });
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    await waitFor(() =>
-      expect(getJSON).toHaveBeenCalledWith("/api/rollback/checkpoints", { run_id: "run-1" }),
-    );
-    // The button returns to its idle label once the read settles.
-    await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Open the run that changed november.md" }));
+    expect(openRun).toHaveBeenCalledWith("run-1");
   });
 
-  it("shows the empty state when the daemon keeps no checkpoints", async () => {
+  it("does not offer to bring back a setting whose old value was not kept", async () => {
+    await renderBackups({
+      checkpoints: [checkpoint({ kind: "config.setting", subject_name: "AGEZT_TOKEN", before: { rollbackable: false }, run_id: "" })],
+      count: 1,
+    });
+    expect(screen.getByText("Only noted. The old value was not kept.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Bring back AGEZT_TOKEN" })).toBeNull();
+  });
+
+  it("narrows by kind, and offers that only when there are several", async () => {
+    const list = await renderBackups();
+    const kinds = screen.getByRole("group", { name: "Kind of backup" });
+    fireEvent.click(within(kinds).getByRole("button", { name: /Skills/ }));
+    expect(within(list).getAllByRole("listitem").map((li) => li.getAttribute("aria-label"))).toEqual(["digest"]);
+    fireEvent.click(within(kinds).getByRole("button", { name: /All/ }));
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    cleanup();
+    await renderBackups({ checkpoints: [checkpoint()], count: 1 });
+    expect(screen.queryByRole("group", { name: "Kind of backup" })).toBeNull();
+  });
+
+  it("asks for one run by its trimmed ID and goes back to all", async () => {
+    await renderBackups();
+    fireEvent.change(screen.getByLabelText("ID of the run"), { target: { value: "  run-1  " } });
+    // Typing alone reads nothing.
+    expect(getJSON).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    await waitFor(() => expect(getJSON).toHaveBeenLastCalledWith("/api/rollback/checkpoints", { run_id: "run-1" }));
+    expect(screen.getByText("Only what the run run-1 changed")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    await waitFor(() => expect(getJSON).toHaveBeenLastCalledWith("/api/rollback/checkpoints", undefined));
+  });
+
+  it("tells an empty list from a run that changed nothing", async () => {
     getJSON.mockImplementation(backupsGet({ checkpoints: [], count: 0 }));
     render(<BackupsV2 />);
-    await waitFor(() => expect(screen.getByText(BACKUP_EMPTY_TITLE)).toBeTruthy());
+    expect(await screen.findByText(BACKUP_EMPTY_TITLE)).toBeTruthy();
     expect(screen.getByText(BACKUP_EMPTY_HINT)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy();
+    cleanup();
+    await renderBackups();
+    getJSON.mockImplementation(backupsGet({ checkpoints: [], count: 0 }));
+    fireEvent.change(screen.getByLabelText("ID of the run"), { target: { value: "run-9" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(await screen.findByText("Nothing was kept for this run.")).toBeTruthy();
+    expect(screen.queryByText(BACKUP_EMPTY_TITLE)).toBeNull();
   });
 
-  it("walks the restore dialog: cancel, confirm, busy and refresh", async () => {
-    await renderBackups();
+  it("draws a long list in parts", async () => {
+    const many = Array.from({ length: 70 }, (_, i) => checkpoint({ id: `rb-${i}`, subject_name: `f${i}.md` }));
+    const list = await renderBackups({ checkpoints: many, count: 70 });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(60);
+    fireEvent.click(screen.getByRole("button", { name: "Show more of the 10 others" }));
+    expect(within(list).getAllByRole("listitem")).toHaveLength(70);
+  });
 
-    // Cancel leaves everything untouched.
-    fireEvent.click(screen.getByRole("button", { name: "Restore checkpoint rb-abc123" }));
-    let dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("heading", { name: BACKUP_RESTORE_TITLE })).toBeTruthy();
-    expect(
-      within(dialog).getByText(new RegExp(BACKUP_IRREVERSIBLE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))),
-    ).toBeTruthy();
+  it("shows that it is loading, then an error with a way to try again", async () => {
+    getJSON.mockReturnValue(new Promise(() => {}));
+    render(<BackupsV2 />);
+    expect(screen.getByText("Loading Backups…")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Refresh" }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    let fail = true;
+    getJSON.mockImplementation((path: string) => (fail ? Promise.reject(new Error("backups down")) : backupsGet()(path)));
+    render(<BackupsV2 />);
+    expect(await screen.findByText("backups down")).toBeTruthy();
+    expect(screen.queryByText(BACKUP_EMPTY_TITLE)).toBeNull();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+    expect(await screen.findByRole("list", { name: "Backups" })).toBeTruthy();
+  });
+});
+
+describe("Backups: bringing one back", () => {
+  const open = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Bring back november.md" }));
+    return screen.findByRole("dialog", { name: "Bring back november.md?" });
+  };
+
+  it("does nothing on Cancel; on yes it is sent once, says so and reads the list again", async () => {
+    await renderBackups();
+    let dialog = await open();
+    expect(within(dialog).getByText(/changed in it since then is lost\. This cannot be undone from here\./)).toBeTruthy();
+    expect(within(dialog).getByText("/work/reports/november.md")).toBeTruthy();
+    expect(within(dialog).getByText("rb-abc123")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(postJSON).not.toHaveBeenCalled();
 
-    // Confirm: busy shows Restoring…, then the apply posts and the list reloads.
-    let resolveApply!: (v: unknown) => void;
+    let finish!: (v: unknown) => void;
     postJSON.mockImplementationOnce(
       () =>
         new Promise<unknown>((r) => {
-          resolveApply = r;
+          finish = r;
         }),
     );
-    const readsBefore = getJSON.mock.calls.length;
-    fireEvent.click(screen.getByRole("button", { name: "Restore checkpoint rb-abc123" }));
-    dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
-    await waitFor(() =>
-      expect(postJSON).toHaveBeenCalledWith("/api/rollback/apply", { id: "rb-abc123" }),
-    );
-    const busyBtn = within(dialog).getByRole("button", { name: new RegExp(BACKUP_RESTORING) }) as HTMLButtonElement;
-    expect(busyBtn.disabled).toBe(true);
-    expect((within(dialog).getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(true);
-
-    resolveApply({});
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(backupRestoredToast("rb-abc123"), "success"));
+    const before = getJSON.mock.calls.length;
+    dialog = await open();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Bring it back" }));
+    await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/rollback/apply", { id: "rb-abc123" }));
+    // While it runs it can neither be sent again nor be closed.
+    for (const name of ["Bring it back", "Cancel"]) {
+      expect((within(dialog).getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
+    }
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    finish({});
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("november.md is back", "success"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(getJSON.mock.calls.length).toBeGreaterThan(readsBefore);
+    expect(getJSON.mock.calls.length).toBeGreaterThan(before);
   });
 
-  it("keeps the dialog open and toasts when the restore fails", async () => {
+  it("stays open with what the daemon said when it failed", async () => {
     await renderBackups();
     postJSON.mockRejectedValueOnce(new Error("restore boom"));
-    fireEvent.click(screen.getByRole("button", { name: "Restore checkpoint rb-abc123" }));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
+    const dialog = await open();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Bring it back" }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("restore boom", "error"));
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(
-      (within(screen.getByRole("dialog")).getByRole("button", { name: "Restore" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(false);
+    expect((within(dialog).getByRole("button", { name: "Bring it back" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("renders an ErrorState with a retry that re-reads", async () => {
-    let fail = true;
-    getJSON.mockImplementation((path: string) => {
-      if (path === "/api/rollback/checkpoints" && fail) {
-        return Promise.reject(new Error("checkpoints down"));
-      }
-      return backupsGet()(path);
-    });
-    render(<BackupsV2 />);
-    expect(await screen.findByText("checkpoints down")).toBeTruthy();
-    const retry = screen.getByRole("button", { name: /Try again/ });
-
-    fail = false;
-    fireEvent.click(retry);
-    await waitFor(() =>
-      expect(screen.getByRole("table", { name: BACKUP_LIST_LABEL })).toBeTruthy(),
+  it("warns when it deletes a file that did not exist then", () => {
+    render(
+      <BackupRestoreDialog cp={checkpoint({ before: { exists: false } })} busy={false} onCancel={vi.fn()} onConfirm={vi.fn()} />,
     );
-    expect(screen.queryByText("checkpoints down")).toBeNull();
-    expect(screen.getByText("rb-abc123")).toBeTruthy();
-  });
-
-  it("shows the loading label on the first read", async () => {
-    let resolveRows!: (v: unknown) => void;
-    const pending = new Promise<unknown>((r) => {
-      resolveRows = r;
-    });
-    getJSON.mockImplementation(() => pending);
-    render(<BackupsV2 />);
-    expect(screen.getByRole("button", { name: "Refreshing…" })).toBeTruthy();
-    expect(screen.getByText("Loading checkpoints…")).toBeTruthy();
-    resolveRows(BACKUP_ROWS);
-    await waitFor(() =>
-      expect(screen.getByRole("table", { name: BACKUP_LIST_LABEL })).toBeTruthy(),
-    );
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy();
+    const dialog = screen.getByRole("dialog", { name: "Delete november.md?" });
+    expect(within(dialog).getByText(/There was no such file on .+ deletes it/)).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Delete it" })).toBeTruthy();
   });
 });
 
-// ═══════════════════════════ the shared dialogs ═════════════════════════════
+// ═══════════════════════════ the forms on their own ═════════════════════════
 
-describe("BackupRestoreDialog — written once, both shells", () => {
-  it("names the restored file, the timestamp and the irreversibility, and fires its handlers", () => {
-    const cp = checkpoint({ before: { abs_path: "/tmp/agentzt/config.yaml" } });
-    const onCancel = vi.fn();
-    const onConfirm = vi.fn();
-    render(<BackupRestoreDialog cp={cp} busy={false} onCancel={onCancel} onConfirm={onConfirm} />);
-    const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByRole("heading", { name: BACKUP_RESTORE_TITLE })).toBeTruthy();
-    expect(
-      within(dialog).getByText(
-        /^\/tmp\/agentzt\/config\.yaml will be restored to its state at .+\. This action can't be undone from this screen\.$/,
-      ),
-    ).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(onCancel).toHaveBeenCalledTimes(1);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
-    expect(onConfirm).toHaveBeenCalledTimes(1);
-    // The built dialog and the lib ask agree on every sentence.
-    const ask = backupRestoreAsk(cp, "now");
-    expect(ask.danger).toBe(true);
-  });
-
-  it("disables both actions while busy and ignores Escape while busy", () => {
-    const cp = checkpoint();
-    const onCancel = vi.fn();
-    const onConfirm = vi.fn();
-    const { rerender } = render(
-      <BackupRestoreDialog cp={cp} busy onCancel={onCancel} onConfirm={onConfirm} />,
-    );
-    const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByRole("button", { name: BACKUP_RESTORING })).toBeTruthy();
-    expect(
-      (within(dialog).getByRole("button", { name: BACKUP_RESTORING }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-    expect(
-      (within(dialog).getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-    fireEvent.keyDown(document.body, { key: "Escape" });
-    expect(onCancel).not.toHaveBeenCalled();
-
-    rerender(<BackupRestoreDialog cp={cp} busy={false} onCancel={onCancel} onConfirm={onConfirm} />);
-    fireEvent.keyDown(document.body, { key: "Escape" });
-    expect(onCancel).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("AgentRuntimeKeyDialog — written once, both shells", () => {
-  it("saves the exact body, closes, resets the fields and keeps the rating", async () => {
+describe("the form for a value agents can read", () => {
+  it("empties itself after a save but keeps the kind, which the next value often shares", async () => {
     const onOpenChange = vi.fn();
     const onSaved = vi.fn().mockResolvedValue(undefined);
-    render(
-      <AgentRuntimeKeyDialog open onOpenChange={onOpenChange} onSaved={onSaved} toast={toast} />,
-    );
+    render(<AgentRuntimeKeyDialog open onOpenChange={onOpenChange} onSaved={onSaved} toast={toast} />);
     const dialog = screen.getByRole("dialog");
-    const save = within(dialog).getByRole("button", {
-      name: "Save agent config",
-    }) as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
-    // Only one of key/value is not enough.
-    fireEvent.change(within(dialog).getByLabelText("Agent config key"), {
-      target: { value: "agent/planner/runtime" },
-    });
-    expect(save.disabled).toBe(true);
-    fireEvent.change(within(dialog).getByLabelText("Agent config value"), {
-      target: { value: "mode=plan" },
-    });
-    expect(save.disabled).toBe(false);
-
-    const rating = within(dialog).getByRole("group", { name: "Agent config rating" });
-    const buttons = within(rating).getAllByRole("button");
-    expect(buttons.map((b) => b.textContent)).toEqual(["public", "internal", "restricted", "secret"]);
-    expect(within(rating).getByRole("button", { name: "internal" }).getAttribute("aria-pressed")).toBe(
-      "true",
-    );
-    fireEvent.click(within(rating).getByRole("button", { name: "restricted" }));
-    expect(
-      within(rating).getByRole("button", { name: "restricted" }).getAttribute("aria-pressed"),
-    ).toBe("true");
-    fireEvent.change(within(dialog).getByLabelText("Allowed agents"), {
-      target: { value: "planner, ops" },
-    });
-    fireEvent.change(within(dialog).getByLabelText("Denied agents"), {
-      target: { value: "blocked" },
-    });
-    fireEvent.change(within(dialog).getByLabelText("Agent config description"), {
-      target: { value: "plans" },
-    });
-    fireEvent.click(save);
-
-    await waitFor(() =>
-      expect(postJSON).toHaveBeenCalledWith("/api/configcenter/set", {
-        key: "agent/planner/runtime",
-        value: "mode=plan",
-        rating: "restricted",
-        description: "plans",
-        allowed_agents: ["planner", "ops"],
-        excluded_agents: ["blocked"],
-      }),
-    );
+    expect(within(dialog).getAllByRole("radio").map((r) => r.getAttribute("value"))).toEqual(["public", "internal", "restricted", "secret"]);
+    expect(within(dialog).getByRole("radio", { name: "Internal" }).getAttribute("aria-checked")).toBe("true");
+    fillAgentValue(dialog);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/configcenter/set", AGENT_VALUE_BODY));
     expect(onOpenChange).toHaveBeenCalledWith(false);
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-    expect(toast).toHaveBeenCalledWith("Agent config saved", "success");
-
-    // Everything except the rating resets; the rating survives the save.
-    await waitFor(() =>
-      expect((within(dialog).getByLabelText("Agent config key") as HTMLInputElement).value).toBe(""),
-    );
-    expect((within(dialog).getByLabelText("Agent config value") as HTMLInputElement).value).toBe("");
-    expect((within(dialog).getByLabelText("Allowed agents") as HTMLInputElement).value).toBe("");
-    expect((within(dialog).getByLabelText("Denied agents") as HTMLInputElement).value).toBe("");
-    expect(
-      (within(dialog).getByLabelText("Agent config description") as HTMLInputElement).value,
-    ).toBe("");
-    expect(
-      within(dialog).getByRole("button", { name: "restricted" }).getAttribute("aria-pressed"),
-    ).toBe("true");
+    for (const label of ["Name", "Value", "Only these agents", "Never these agents", "What it is for"]) {
+      expect((within(dialog).getByLabelText(label) as HTMLInputElement).value, label).toBe("");
+    }
+    expect(within(dialog).getByRole("radio", { name: "Ask me" }).getAttribute("aria-checked")).toBe("true");
   });
 
-  it("toasts the failure and keeps the form open", async () => {
+  it("keeps what was typed when it could not be saved", async () => {
     const onOpenChange = vi.fn();
-    const onSaved = vi.fn().mockResolvedValue(undefined);
+    const onSaved = vi.fn();
     postJSON.mockRejectedValueOnce(new Error("store locked"));
-    render(
-      <AgentRuntimeKeyDialog open onOpenChange={onOpenChange} onSaved={onSaved} toast={toast} />,
-    );
+    render(<AgentRuntimeKeyDialog open onOpenChange={onOpenChange} onSaved={onSaved} toast={toast} />);
     const dialog = screen.getByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Agent config key"), {
-      target: { value: "agent/ops/runtime" },
-    });
-    fireEvent.change(within(dialog).getByLabelText("Agent config value"), {
-      target: { value: "v" },
-    });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save agent config" }));
+    fillAgentValue(dialog);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("store locked", "error"));
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
-    expect((within(dialog).getByLabelText("Agent config key") as HTMLInputElement).value).toBe(
-      "agent/ops/runtime",
-    );
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("crm/address");
   });
 
-  it("closes on Cancel without touching the store", () => {
+  it("closes on Cancel without saving", () => {
     const onOpenChange = vi.fn();
-    render(
-      <AgentRuntimeKeyDialog
-        open
-        onOpenChange={onOpenChange}
-        onSaved={vi.fn()}
-        toast={toast}
-      />,
-    );
+    render(<AgentRuntimeKeyDialog open onOpenChange={onOpenChange} onSaved={vi.fn()} toast={toast} />);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(postJSON).not.toHaveBeenCalled();
   });
 });
 
-describe("QuickConfigDialog — written once, both shells", () => {
-  const values: Record<string, ValueEntry> = {
-    AGEZT_PROVIDER: { env: "AGEZT_PROVIDER", secret: false, env_pinned: false, set: false, value: "" },
-    AGEZT_MODEL: { env: "AGEZT_MODEL", secret: false, env_pinned: false, set: true, value: "deepseek-chat" },
-  };
-
-  it("renders the action's rows and closes from the footer or Escape", () => {
-    const action = buildQuickConfigActions(CC_SCHEMA.sections, values).find(
-      (a) => a.id === "provider",
-    )!;
-    const onSaved = vi.fn().mockResolvedValue(undefined);
+describe("the form of a common task", () => {
+  it("shows the settings of the task and closes from its button or Escape", () => {
+    const values = Object.fromEntries(ccValues().fields.map((f) => [f.env, f])) as Record<string, ValueEntry>;
+    const action = buildQuickConfigActions(CC_SCHEMA.sections).find((a) => a.id === "provider")!;
     const onClose = vi.fn();
-    render(
-      <QuickConfigDialog
-        action={action}
-        values={values}
-        onSaved={onSaved}
-        toast={toast}
-        onClose={onClose}
-      />,
-    );
-    const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByRole("heading", { name: "Brain route" })).toBeTruthy();
-    expect(within(dialog).getByText("Provider, default model, fallback chain")).toBeTruthy();
-    expect(within(dialog).getByText("PROVIDER")).toBeTruthy();
-    expect(within(dialog).getByText("MODEL")).toBeTruthy();
-    expect(within(dialog).getByText("deepseek-chat")).toBeTruthy();
-    expect(within(dialog).getByText("not set")).toBeTruthy();
-
-    const closes = within(dialog).getAllByRole("button", { name: "Close" });
-    fireEvent.click(closes.find((b) => b.textContent === "Close")!);
+    render(<QuickConfigDialog action={action} values={values} onSaved={vi.fn()} toast={toast} onClose={onClose} />);
+    expect(within(setting("Model")).getByText("deepseek-chat")).toBeTruthy();
+    expect(within(setting("Provider")).getByText("Not set")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(onClose).toHaveBeenCalledTimes(1);
-
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(2);
   });
@@ -1625,15 +1388,11 @@ describe("V2-3h — the wiring and the one copy of the rules", () => {
       "export function buildQuickConfigActions",
       "export function configFieldManaged",
       "export function configFieldDirty",
-      "export function configFieldStatusText",
       "export function configSaveBody",
       "export function configSaveToast",
-      "export function agentConfigScopeLabel",
-      "export function summarizeAgentConfigEntries",
-      "export function agentConfigRuntimeSummary",
+      "export function agentConfigReaders",
       "export function agentConfigFormBody",
       "export function agentConfigDeleteAsk",
-      "export function agentConfigAccessLines",
     ]) {
       expect(cc).toContain(fn);
     }
@@ -1641,12 +1400,12 @@ describe("V2-3h — the wiring and the one copy of the rules", () => {
     for (const fn of [
       "export type BackupCheckpoint",
       "export function backupRestoredPath",
-      "export function backupSubjectLabel",
+      "export function backupName",
+      "export function backupBlocked",
       "export function backupAlreadyApplied",
       "export function backupRunQuery",
       "export function backupKinds",
       "export function backupFilter",
-      "export function backupRestoreTarget",
       "export function backupRestoreAsk",
       "export function backupRestoredToast",
     ]) {
@@ -1689,7 +1448,6 @@ describe("V2-3h — the wiring and the one copy of the rules", () => {
     expect(cc).toContain("configFilterSections(");
     expect(cc).toContain("configGroupSections(");
     expect(cc).toContain("buildQuickConfigActions(");
-    expect(cc).toContain("agentConfigRuntimeSummary(");
     expect(cc).toContain("reloadBoundariesFromSections(");
     expect(cc).toContain("agentConfigDeleteAsk(");
     expect(backup).toContain("backupFilter(");
@@ -1728,7 +1486,6 @@ describe("V2-3h — the wiring and the one copy of the rules", () => {
     expect(dialogs).toContain("export function BackupRestoreDialog");
     expect(dialogs).toContain('from "@/components/ui/v2/dialog"');
     expect(dialogs).toContain("backupRestoreAsk(");
-    expect(dialogs).toContain("BACKUP_RESTORING");
 
     const surface = readFileSync("src/components/v2/admin/backup.tsx", "utf8");
     expect(surface).toContain('from "./backup-dialogs"');
@@ -1742,7 +1499,6 @@ describe("V2-3h — the wiring and the one copy of the rules", () => {
     const payload = readFileSync("src/app/api/payloadtypes.ratchet.test.ts", "utf8");
     expect(payload).toContain('import type { Section } from "@/lib/configcenter"');
     expect(payload).toContain("// @pin lib/configcenter.ts:Section |");
-    expect(payload).toContain("// @own lib/configcenter.ts:QuickConfigAction |");
     expect(payload).not.toContain("@own components/configcenter/page.tsx");
     expect(payload).not.toContain("@pin components/configcenter/page.tsx");
 

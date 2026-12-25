@@ -53,6 +53,12 @@ describe("marks", () => {
     expect(got.map((m) => m.works.length)).toEqual([2, 1]);
   });
 
+  it("holds more work in one mark where the strip is narrow", () => {
+    const works = [work(9), work(10)];
+    expect(marks(works, day, noon)).toHaveLength(2);
+    expect(marks(works, day, noon, 8)).toHaveLength(1);
+  });
+
   it("draws running work up to now", () => {
     const [m] = marks([work(6, { status: "running", completed_unix_ms: 0 })], day, noon);
     expect(m.left).toBe(25);

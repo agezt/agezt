@@ -1,25 +1,8 @@
 // @vitest-environment jsdom
-//
-// The V2 Talk surface's contract.
-//
-// WHY THIS FILE EXISTS
-//
-// V2-3a is the first slice where the strangler moves a SURFACE: the Chat page,
-// the docked chat peek and Jarvis are drawn by the V2 layer, and Voice stops
-// being a destination and becomes a mode of Chat.
-//
-// Three promises are held here:
-//
-//   1. THE FOLD: `voice` still resolves — to Chat, in voice mode — and the V2
-//      nav no longer shows it as a row of its own. The address survives; the
-//      rival destination does not.
-//   2. THE DOCKED PEEK: the peek is a COLUMN in the layout, not a layer over
-//      it. It is not modal: it does not trap the focus, it does not dim the
-//      console, and the operator never loses the page they are reading.
-//   3. THE PRIMITIVES: the pickers are a real combobox and a real listbox, and
-//      the mode switch is a real toggle group — not a styled div.
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+// Chat, the chat beside the page, and Jarvis: what an address opens, who is shown to
+// answer and how it goes, and that a list that could not be read is never an empty one.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NAV, NAV_GROUPS } from "@/nav";
 
 // The shared widgets the Talk surface draws around its own parts. They are the
@@ -28,17 +11,26 @@ import { NAV, NAV_GROUPS } from "@/nav";
 vi.mock("@/components/SuggestionsBar", () => ({ SuggestionsBar: () => <span data-testid="suggestions" /> }));
 vi.mock("@/components/ChannelSessions", () => ({ ChannelSessions: () => <span data-testid="channels" /> }));
 vi.mock("@/components/AttachPicker", () => ({ AttachPicker: () => <span data-testid="attach-picker" /> }));
+const { answers, chat } = vi.hoisted(() => ({
+  answers: {} as Record<string, unknown>,
+  chat: { busy: false, messages: [] as unknown[], newChat: vi.fn(), send: vi.fn(), enqueue: vi.fn() },
+}));
+vi.mock("@/lib/chatStore", () => ({ useChat: () => chat }));
 vi.mock("@/app/api", () => ({
   getJSON: async (path: string) => {
     if (path === "/api/prompts") return { prompts: [] };
     if (path === "/api/suggestions") return { suggestions: [] };
     if (path === "/api/catalog") return { providers: [] };
-    if (path === "/api/agents") return { profiles: [] };
-    return {};
+    if (path === "/api/agents") return { profiles: [{ slug: "guardian-code", name: "Code", enabled: true }] };
+    const answer = answers[path];
+    if (answer instanceof Error) throw answer;
+    return answer ?? {};
   },
   postAction: async () => ({}),
 }));
 
+import { UIProvider } from "@/components/feedback";
+import { JarvisV2 } from "@/components/v2/talk/jarvis";
 import { ChatPeek } from "@/components/v2/talk/peek";
 import { TalkSurface } from "@/components/v2/talk/surface";
 import { Combobox, filterOptions } from "@/components/ui/v2/combobox";
@@ -46,6 +38,11 @@ import { v2RowsFor, v2TalkMode, v2ViewFor } from "@/components/v2/talk/routing";
 import type { TalkSession } from "@/components/v2/talk/session";
 
 afterEach(cleanup);
+beforeEach(() => {
+  for (const k of Object.keys(answers)) delete answers[k];
+  Object.assign(chat, { busy: false, messages: [] });
+  for (const f of [chat.newChat, chat.send, chat.enqueue]) f.mockReset();
+});
 
 /** A session with nothing in it — the surface's own behaviour is the subject. */
 function emptySession(overrides: Partial<TalkSession> = {}): TalkSession {
@@ -248,5 +245,127 @@ describe("the Talk surface", () => {
     expect(box.value).toBe("hello");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(sent).toEqual(["hello"]);
+  });
+});
+
+describe("an answer", () => {
+  const turn = (over: object) => ({
+    role: "assistant" as const,
+    turn: { status: "done" as const, streamedText: "Hi", reasoning: "", tools: [], iters: 1, costMicrocents: 0, ...over },
+  });
+  const show = (over: object, session: Partial<TalkSession> = {}) =>
+    render(<TalkSurface session={emptySession({ messages: [turn(over)], ...session })} />);
+  const mood = () => document.querySelector(".msg-in svg[data-mood]")?.getAttribute("data-mood");
+
+  it("has the face and the name of who answered, and the mood of how it goes", async () => {
+    show({ status: "streaming" }, { busy: true, agent: "guardian-code" });
+    expect(mood()).toBe("working");
+    expect(await screen.findAllByText("Code")).not.toHaveLength(0);
+    expect(screen.queryByText("guardian-code")).toBeNull();
+    cleanup();
+    show({ status: "error", error: "the model is gone" });
+    expect(mood()).toBe("trouble");
+    expect(screen.getByText("the model is gone")).toBeTruthy();
+    cleanup();
+    show({});
+    expect(mood()).toBe("idle");
+  });
+
+  it("keeps the name of who answered after the conversation goes to another agent", () => {
+    show({ agent: "old-agent" }, { agent: "guardian-code" });
+    expect(screen.getByText("old-agent")).toBeTruthy();
+  });
+
+  it("marks a tool only when it failed or was not allowed, and opens on the detail", () => {
+    const call = (callId: string, over: object) => ({ callId, tool: "shell", allow: true, input: `{"command":"ls ${callId}"}`, output: "fine", ...over });
+    show({ tools: [call("a", {}), call("b", { allow: false }), call("c", { error: true, output: "boom" })] });
+    const lines = screen.getAllByRole("button", { name: /shell/ }).map((b) => b.textContent);
+    expect(lines).toEqual(["Used shellls a", "Wanted to use shellls bNot allowed", "Used shellls cFailed"]);
+    expect(screen.queryByText("boom")).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: /shell/ })[2]);
+    expect(screen.getByText("boom")).toBeTruthy();
+  });
+
+  it("prints the cost in dollars, from the daemon's billionths", () => {
+    show({ costMicrocents: 420_000_000 });
+    expect(screen.getByText("$0.42")).toBeTruthy();
+  });
+
+  it("offers to go on or start over only after a failure", () => {
+    const calls: string[] = [];
+    const on = { retry: () => calls.push("retry"), continueRun: () => calls.push("continue") };
+    show({ status: "error" }, on);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+    expect(calls).toEqual(["continue", "retry"]);
+    cleanup();
+    show({}, on);
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  });
+});
+
+describe("the conversation list", () => {
+  it("deletes a conversation only after it is confirmed", async () => {
+    const removed: string[] = [];
+    const conversation = { id: "c1", title: "Lisbon", messages: [], updatedAt: 1 };
+    render(
+      <UIProvider>
+        <TalkSurface
+          session={emptySession({
+            store: { conversations: [conversation], activeId: "c1" },
+            renameConversation: () => {},
+            togglePin: () => {},
+            removeConversation: (id) => removed.push(id),
+          })}
+        />
+      </UIProvider>,
+    );
+    for (const answer of ["Cancel", "Delete"]) {
+      fireEvent.keyDown(screen.getByRole("button", { name: "More for Lisbon" }), { key: "Enter" });
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+      fireEvent.click(await screen.findByRole("button", { name: answer }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(removed).toEqual(answer === "Cancel" ? [] : ["c1"]);
+    }
+  });
+});
+
+describe("Jarvis", () => {
+  it("says that a list could not be read, and not that it is empty", async () => {
+    answers["/api/runs"] = new Error("offline");
+    render(<JarvisV2 />);
+    expect(await screen.findByText(/Could not read the runs/)).toBeTruthy();
+    expect(screen.queryByText(/Nothing yet/)).toBeNull();
+    // What runs is not known, so it is not claimed.
+    expect(screen.getByText("I am here.")).toBeTruthy();
+  });
+
+  it("does not say that voice needs setup when it could not ask", async () => {
+    answers["/api/voice/status"] = new Error("offline");
+    render(<JarvisV2 />);
+    expect(await screen.findByText(/Could not read whether voice is ready/)).toBeTruthy();
+    expect(screen.queryByText("Voice needs setup")).toBeNull();
+  });
+
+  it("counts what runs, and stops asking for voice setup once it is ready", async () => {
+    answers["/api/runs"] = { runs: [{ correlation_id: "r1", status: "running", intent: "Tidy up" }] };
+    answers["/api/voice/status"] = { stt: { configured: true }, tts: { configured: true } };
+    render(<JarvisV2 />);
+    expect(await screen.findByText("I am here. One thing is running.")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Talk by voice" })).toBeTruthy();
+    expect(screen.queryByText("Voice needs setup")).toBeNull();
+  });
+
+  it("asks in a chat of its own, and waits in line while an answer is written", async () => {
+    render(<JarvisV2 />);
+    const starter = screen.getByRole("button", { name: /Draft a stand-up note/ });
+    fireEvent.click(starter);
+    await waitFor(() => expect(chat.send).toHaveBeenCalledWith("Draft a stand-up note from today's events"));
+    expect(chat.newChat).toHaveBeenCalledTimes(1);
+
+    chat.busy = true;
+    fireEvent.click(starter);
+    expect(chat.enqueue).toHaveBeenCalledTimes(1);
+    expect(chat.newChat).toHaveBeenCalledTimes(1);
   });
 });

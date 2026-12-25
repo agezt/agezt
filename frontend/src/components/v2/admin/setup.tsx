@@ -1,62 +1,37 @@
-// V2 Setup — Admin › Setup (V2-3h).
+// Setup: the few questions that make a new install work. A password, an AI service with
+// its key, a model, what stands in for it, and Telegram for who wants it.
 //
-// WHY THIS EXISTS
-//
-// Setup is the first-run wizard: sync the model catalog, set the console
-// password, add a provider key, pick a model, build the fallback ladder /
-// routing and optionally wire Telegram. The legacy page answered with glass
-// cards, a legacy `<Button>` / `<Badge>` / `<Input>` vocabulary and every rule
-// copied inline (the six steps, their arithmetic, the submit payloads, the
-// input checks and the "what just happened" line).
-//
-// This is the same contract on the V2 layer:
-//
-//   - the rules moved UP to `lib/setup.ts` (R2) and the legacy page reads the
-//     same copy: the step list and its arithmetic, the provider ranking, the
-//     fallback ladder, the task routing merge, the checks and the payloads;
-//   - the four check calls, the progress bar and the stepper are the V2
-//     primitives (`Badge`, `Button`, `Page`);
-//   - the provider key field and the ChatGPT sign-in card are the shared
-//     `components/apikeys` widgets (one implementation, both shells);
-//   - the wizard renders as a plain view under `<Page title="Setup">` and as
-//     the full-screen first-run overlay when the App shell asks for it.
+// It opens as a full-screen layer on the first run (`overlay`) and as a page after that.
+// One question is on screen at a time; every answer is written when it is given, so
+// leaving half way loses nothing.
 import * as React from "react";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  LockKeyhole,
-  Plus,
-  RefreshCw,
-  Route,
-  Search,
-  Send,
-  ShieldCheck,
-  Wand2,
-  Waypoints,
-  X,
-} from "lucide-react";
+import { ArrowLeft, Check, RefreshCw } from "lucide-react";
 import { getJSON, postJSON } from "@/app/api";
 import { cn } from "@/app/utils";
+import { Face } from "@/components/Face";
+import { ChatGPTSignInCard } from "@/components/apikeys/index";
 import { useUI } from "@/components/feedback";
-import { Badge, Button } from "@/components/ui/v2/button";
-import { Page } from "@/components/ui/v2/page";
-import { ApiKeyField, ChatGPTSignInCard } from "@/components/apikeys/index";
+import { Button } from "@/components/ui/v2/button";
+import { Field } from "@/components/ui/v2/field";
+import { Input } from "@/components/ui/v2/input";
+import { LoadingState, Page } from "@/components/ui/v2/page";
+import { SearchInput } from "@/components/ui/v2/search";
+import { SecretInput } from "@/components/v2/connect/secret-input";
+import type { FaceShape } from "@/lib/agent";
+import { goToView } from "@/lib/nav";
 import {
   DEFAULT_WEB_PASSWORD,
   SETUP_CHATGPT_READY_TEXT,
   SETUP_KEYLESS_READY_TEXT,
   SETUP_KEY_SAVED_READY_TEXT,
-  SETUP_OVERLAY_DETAIL,
-  SETUP_OVERLAY_HEADING,
   SETUP_READY_TEXT,
-  SETUP_STEPS,
   SETUP_STEP_COUNT,
-  SETUP_STEP_ORDER,
   SETUP_STORED_READY_TEXT,
+  SETUP_WELCOME_NEED,
+  SETUP_WELCOME_TEXT,
+  SETUP_WELCOME_TITLE,
   defaultSetupFallbacks,
   providerKeyEnv,
-  rankProviders,
   setupFallbackCandidates,
   setupKeyAddBody,
   setupKeyProblem,
@@ -66,11 +41,11 @@ import {
   setupPasswordProblem,
   setupPreviousStep,
   setupProviderBadge,
+  setupProviderChoices,
   setupProviderConfigBody,
   setupRoutingPlan,
   setupRoutingProblem,
   setupStepDetail,
-  setupStepIndex,
   setupStepNumber,
   setupStepProgress,
   setupStepTitle,
@@ -84,9 +59,6 @@ import {
   type SetupRoutingResp,
   type SetupStep,
 } from "@/lib/setup";
-
-const INPUT_CLASS =
-  "h-control w-full rounded-control border border-line-control bg-surface-inset px-inline text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-50";
 
 export function SetupV2({
   overlay = false,
@@ -118,6 +90,11 @@ export function SetupV2({
   const [telegramChatID, setTelegramChatID] = React.useState("");
   const [pwVal, setPwVal] = React.useState("");
   const [pwVal2, setPwVal2] = React.useState("");
+  // The first run opens on a welcome, not on a question.
+  const [welcome, setWelcome] = React.useState(overlay);
+  const [modelQuery, setModelQuery] = React.useState("");
+  const headingRef = React.useRef<HTMLHeadingElement>(null);
+  const lastScreen = React.useRef("");
 
   const loadCatalog = React.useCallback(async () => {
     setLoading(true);
@@ -137,8 +114,8 @@ export function SetupV2({
     void loadCatalog();
   }, [loadCatalog]);
 
-  const providers = React.useMemo(
-    () => rankProviders(cat?.providers || [], query),
+  const { shown: providers, total: providerTotal } = React.useMemo(
+    () => setupProviderChoices(cat?.providers || [], query),
     [cat, query],
   );
   const fallbackCandidates = React.useMemo(
@@ -166,7 +143,6 @@ export function SetupV2({
     [routingInfo?.task_types, routingTasks],
   );
   const pickedKeyEnv = picked ? providerKeyEnv(picked) : null;
-  const currentStep = SETUP_STEPS[Math.min(setupStepIndex(step), SETUP_STEP_COUNT - 1)];
 
   React.useEffect(() => {
     if (providers.length === 0) {
@@ -217,9 +193,7 @@ export function SetupV2({
     }
   }
 
-  // Called by the ChatGPT sign-in card after a successful OAuth. Picks the
-  // chatgpt provider, reloads the catalog, and advances the wizard to the
-  // model step (NOT routing — the operator still picks the model).
+  // After a ChatGPT sign-in: its provider is picked and the next question is the model.
   const onChatGPTConnected = React.useCallback(async () => {
     setBusy(true);
     try {
@@ -328,7 +302,7 @@ export function SetupV2({
 
   async function applyRouting() {
     if (!selectedModel) {
-      ui.toast("pick a model first", "error");
+      ui.toast("Choose a model first", "error");
       setStep("model");
       return;
     }
@@ -392,13 +366,6 @@ export function SetupV2({
     setStep("provider");
   }
 
-  // commitTelegram is the per-field submit handed to ApiKeyField — fires when
-  // the operator presses Enter or clicks Save. Setting the trimmed value into
-  // state lets applyTelegram() (which validates both fields together) run.
-  function commitTelegram(value: string) {
-    setTelegramToken(value);
-  }
-
   async function applyTelegram() {
     const token = telegramToken.trim();
     const chat = telegramChatID.trim();
@@ -436,608 +403,514 @@ export function SetupV2({
       onDone();
       return;
     }
-    // Drop the operator on the Overview (system health / dashboard), the
-    // closest "ready to use" landing surface.
-    if (location.hash.replace(/^#\/?/, "") !== "overview") location.hash = "overview";
+    goToView("chat");
   }
 
-  const body = (
-    <div className="mx-auto grid w-full max-w-5xl gap-block p-block lg:grid-cols-[17rem_minmax(0,1fr)]">
-      <aside className="rounded-xl border border-line-subtle bg-surface-raised p-block shadow-e1">
-        <div className="flex items-start gap-row-gap">
-          <div className="flex size-9 items-center justify-center rounded-control bg-accent/10 text-accent">
-            <Wand2 className="size-5" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="font-display text-lg font-semibold leading-tight text-ink-primary">
-              {SETUP_OVERLAY_HEADING}
-            </h2>
-            <p className="mt-1 text-xs text-ink-muted">{SETUP_OVERLAY_DETAIL}</p>
-          </div>
-        </div>
+  // A new screen takes the focus to its heading, so the keyboard and a screen reader
+  // start there and not on a button that is gone. The page itself does not steal it.
+  const screen = welcome ? "welcome" : step;
+  React.useEffect(() => {
+    const before = lastScreen.current;
+    lastScreen.current = screen;
+    if (overlay || (before && before !== screen)) headingRef.current?.focus();
+  }, [screen, overlay]);
 
-        <div className="mt-block rounded-control border border-line-subtle bg-surface-sunken px-inline py-row-gap">
-          <div className="flex items-center justify-between gap-row-gap text-xs">
-            <span className="font-medium text-ink-muted">
-              Step {setupStepNumber(step)} / {SETUP_STEP_COUNT}
-            </span>
-            {step === "done" ? (
-              <Badge tone="good">done</Badge>
-            ) : (
-              <Badge tone="accent">{currentStep.label}</Badge>
-            )}
-          </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line-subtle">
-            <div
-              className="h-full rounded-full bg-accent transition-all"
-              style={{ width: `${setupStepProgress(step)}%` }}
-            />
-          </div>
-        </div>
+  const Heading = overlay ? "h1" : "h2";
+  // The first read decides where to begin; until then no step is shown, so the page does
+  // not open on one question and jump to another.
+  const starting = cat === null && loading;
+  const providerName = picked ? picked.name || picked.id : "";
+  const models = picked?.models || [];
+  const mq = modelQuery.trim().toLowerCase();
+  const modelHits = mq
+    ? models.filter((m) => m.id.toLowerCase().includes(mq) || (m.name || "").toLowerCase().includes(mq))
+    : models;
 
-        <Stepper step={step} />
-        {overlay && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="mt-block"
-            onClick={onSkip}
-            aria-label="Skip setup"
-          >
-            <X className="size-3.5" /> Skip for now
+  const wizard = (
+    <div className="flex w-full max-w-xl flex-col gap-section">
+      <div className="flex flex-col gap-block">
+        <div
+          role="progressbar"
+          aria-label="Setup progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(setupStepProgress(step))}
+          aria-valuetext={`Step ${setupStepNumber(step)} of ${SETUP_STEP_COUNT}`}
+          className="h-1 overflow-hidden rounded-full bg-surface-inset"
+        >
+          <div
+            className="h-full rounded-full bg-ink-primary transition-[width] duration-300 motion-reduce:transition-none"
+            style={{ width: `${setupStepProgress(step)}%` }}
+          />
+        </div>
+        {step !== "catalog" && step !== "done" && (
+          <Button size="sm" variant="ghost" onClick={goBack} className="-ml-row-gap w-fit">
+            <ArrowLeft className="size-4" /> Back
           </Button>
         )}
-      </aside>
+        <div>
+          {step === "done" && <Crew className="mb-block" />}
+          <Heading
+            ref={headingRef}
+            tabIndex={-1}
+            className={cn("font-display font-semibold text-ink-primary outline-none", overlay ? "text-2xl" : "text-xl")}
+          >
+            {setupStepTitle(step)}
+          </Heading>
+          <p className="mt-field-gap text-base text-ink-muted">{setupStepDetail(step)}</p>
+        </div>
+      </div>
 
-      <div className="flex min-w-0 flex-col gap-block">
-        <div className="flex flex-wrap items-center gap-row-gap">
-          {step !== "catalog" && step !== "done" && (
-            <Button size="sm" variant="ghost" onClick={goBack} aria-label="Back">
-              <ArrowLeft className="size-3.5" /> Back
+      {step === "catalog" && (
+        <div className="flex flex-wrap items-center gap-inline">
+          <Button variant="primary" onClick={() => void syncCatalog()} disabled={busy}>
+            {busy && <Spinner />}
+            {busy ? "Getting the list…" : "Get the list"}
+          </Button>
+          {(cat?.providers?.length ?? 0) > 0 && (
+            <Button variant="ghost" onClick={() => setStep("access")}>
+              Keep the one I have
             </Button>
           )}
-          <div className="min-w-0">
-            <div className="text-xs font-semibold text-ink-muted">
-              {setupStepDetail(step)}
-            </div>
-            <h3 className="font-display text-xl font-semibold leading-tight text-ink-primary">
-              {setupStepTitle(step)}
-            </h3>
-          </div>
         </div>
+      )}
 
+      {step === "access" && (
+        <form
+          className="flex flex-col gap-block"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void applyPassword();
+          }}
+        >
+          <Field id="setup-password" label="New password">
+            <SecretInput what="password" value={pwVal} onChange={(e) => setPwVal(e.target.value)} />
+          </Field>
+          <Field id="setup-password-repeat" label="The same password again">
+            <SecretInput what="repeated password" value={pwVal2} onChange={(e) => setPwVal2(e.target.value)} />
+          </Field>
+          <div className="flex flex-wrap items-center gap-field-gap">
+            <Button type="submit" variant="primary" disabled={busy}>
+              {busy && <Spinner />} Save the password
+            </Button>
+            <Button variant="ghost" onClick={() => void applyDefaultPassword()} disabled={busy}>
+              Keep the current one
+            </Button>
+          </div>
+          <p className="text-sm text-ink-muted">
+            A new install starts with the password{" "}
+            <code className="rounded-control bg-surface-inset px-1.5 py-0.5 font-mono text-ink-primary">
+              {DEFAULT_WEB_PASSWORD}
+            </code>
+            , which anyone can guess.
+          </p>
+        </form>
+      )}
+
+      {step === "provider" && (
         <div className="flex flex-col gap-block">
-          {step === "catalog" && (
-            <Card title="Model catalog">
-              <p className="text-sm text-ink-muted">
-                One-time offline sync of the provider/model list. No key needed.
-              </p>
-              <div className="mt-2 flex items-center gap-row-gap">
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() => void syncCatalog()}
-                  disabled={busy}
-                  aria-label="Sync catalog"
-                >
-                  <RefreshCw className={cn("size-3.5", busy && "animate-spin")} /> Sync
-                  models.dev
-                </Button>
-                {loading && <span className="text-xs text-ink-muted">checking…</span>}
-              </div>
-            </Card>
-          )}
-
-          {step === "access" && (
-            <Card title="Console access">
-              <div className="grid gap-block md:grid-cols-[1fr_1fr]">
-                <div className="rounded-control border border-accent/40 bg-accent/5 p-block">
-                  <div className="flex items-center gap-row-gap text-sm font-medium text-ink-primary">
-                    <ShieldCheck className="size-4 text-accent" />
-                    Default local password
-                  </div>
-                  <p className="mt-1 text-sm text-ink-muted">
-                    The loopback console starts with{" "}
-                    <code className="rounded bg-surface-sunken px-1 font-mono text-ink-primary">
-                      {DEFAULT_WEB_PASSWORD}
-                    </code>
-                    . You can keep it for first run or replace it now.
-                  </p>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => void applyDefaultPassword()}
-                    className="mt-3"
-                    aria-label="Keep default password"
-                  >
-                    Keep default <ArrowRight className="size-3.5" />
-                  </Button>
-                </div>
-                <div className="rounded-control border border-line-default bg-surface-sunken p-block">
-                  <div className="flex items-center gap-row-gap text-sm font-medium text-ink-primary">
-                    <LockKeyhole className="size-4 text-accent" />
-                    Choose password
-                  </div>
-                  <div className="mt-2 flex flex-col gap-row-gap">
-                    <input
-                      type="password"
-                      value={pwVal}
-                      onChange={(e) => setPwVal(e.target.value)}
-                      placeholder="new console password"
-                      aria-label="Console password"
-                      className={INPUT_CLASS}
-                    />
-                    <input
-                      type="password"
-                      value={pwVal2}
-                      onChange={(e) => setPwVal2(e.target.value)}
-                      placeholder="repeat password"
-                      aria-label="Repeat console password"
-                      className={INPUT_CLASS}
-                    />
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onClick={() => void applyPassword()}
-                      disabled={busy}
-                      aria-label="Set console password"
-                    >
-                      {busy ? (
-                        <RefreshCw className="size-3.5 animate-spin" />
-                      ) : (
-                        <ArrowRight className="size-3.5" />
-                      )}{" "}
-                      Set and continue
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </Card>
-          )}
-
-          {step === "provider" && (
-            <Card title="Choose a provider">
-              {/* Independent ChatGPT sign-in card. Same component Models & Keys
-                  uses; OAuth completion picks chatgpt as the provider and
-                  advances the wizard to the model step. */}
-              <div className="mb-block">
-                <ChatGPTSignInCard onChanged={() => void onChatGPTConnected()} compact />
-              </div>
-
-              <div className="flex items-center gap-row-gap rounded-control border border-line-default bg-surface-sunken px-row-gap">
-                <Search className="size-3.5 text-ink-muted" />
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="search providers — minimax, anthropic, openai, ollama-local…"
-                  aria-label="Search providers"
-                  className="w-full bg-transparent py-field-gap text-sm text-ink-primary outline-none placeholder:text-ink-muted"
-                />
-              </div>
-              <ul className="mt-2 max-h-52 space-y-1 overflow-y-auto">
-                {providers.slice(0, 40).map((p) => {
-                  const badge = setupProviderBadge(p);
-                  return (
-                    <li key={p.id}>
-                      <button
-                        type="button"
-                        className={cn(
-                          "flex w-full items-center gap-row-gap rounded-control px-row-gap py-field-gap text-left text-sm hover:bg-accent/10",
-                          picked?.id === p.id && "bg-accent/15",
-                        )}
-                        onClick={() => {
-                          setPicked(p);
-                          setSelectedModel("");
-                          setFallbackModels([]);
-                          setFallbackInitFor("");
-                        }}
-                        aria-label={`Pick ${p.id}`}
-                      >
-                        <span className="font-mono">{p.id}</span>
-                        {badge === "keyed" && <Badge tone="good">keyed</Badge>}
-                        {badge === "local" && <Badge tone="neutral">local</Badge>}
-                        <span className="ml-auto text-xs text-ink-muted">
-                          {p.model_count ?? 0} models
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-                {providers.length === 0 && (
-                  <li className="rounded-control border border-dashed border-line-default bg-surface-sunken px-row-gap py-row-gap text-xs text-ink-muted">
-                    No providers match this search.
-                  </li>
-                )}
-              </ul>
-              {picked && (
-                <div className="mt-3 flex flex-col gap-row-gap border-t border-line-subtle pt-3">
-                  {picked.credentialed ? (
-                    <div className="rounded-control border border-status-good/30 bg-status-good/10 px-row-gap py-row-gap text-xs text-status-good">
-                      A stored credential is already active for {picked.id}.
-                    </div>
-                  ) : pickedKeyEnv ? (
-                    <ApiKeyField
-                      env={pickedKeyEnv}
-                      value={keyVal}
-                      onChange={setKeyVal}
-                      onSubmit={() => void applyKey()}
-                      busy={busy}
-                      hint="paste your key"
-                      className="rounded-control border border-line-default bg-surface-sunken p-inline"
-                      ariaLabel="API key"
-                    />
-                  ) : (
-                    <p className="text-xs text-ink-muted">
-                      {picked.id} is keyless (local) — nothing to paste.
-                    </p>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    className="w-fit"
-                    onClick={() => void applyKey()}
-                    disabled={busy}
-                  >
-                    <ArrowRight className="size-3.5" /> Use {picked.id}
-                  </Button>
-                </div>
-              )}
-            </Card>
-          )}
-
-          {step === "model" && picked && (
-            <Card title={`Pick a model for ${picked.id}`}>
-              <ul className="max-h-60 space-y-1 overflow-y-auto">
-                {(picked.models || []).slice(0, 60).map((m) => (
-                  <li key={m.id}>
+          <SearchInput
+            label="Search providers"
+            placeholder={`Search ${cat?.providers?.length ?? 0} services`}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="sm:w-full"
+          />
+          {providers.length === 0 ? (
+            <p className="text-sm text-ink-muted">No service matches this search.</p>
+          ) : (
+            <ul aria-label="AI services" className="divide-y divide-line-subtle border-y border-line-subtle">
+              {providers.map((p) => {
+                const on = picked?.id === p.id;
+                const badge = setupProviderBadge(p);
+                return (
+                  <li key={p.id} className={cn(on && "-mx-inline rounded-xl bg-surface-sunken px-inline")}>
                     <button
                       type="button"
-                      className="flex w-full items-center gap-row-gap rounded-control px-row-gap py-field-gap text-left text-sm hover:bg-surface-sunken disabled:opacity-50"
-                      onClick={() => void applyModel(m.id)}
-                      disabled={busy}
-                      aria-label={`Use model ${m.id}`}
+                      aria-pressed={on}
+                      onClick={() => {
+                        setPicked(p);
+                        setKeyVal("");
+                        setSelectedModel("");
+                        setFallbackModels([]);
+                        setFallbackInitFor("");
+                      }}
+                      className="flex w-full items-center gap-inline rounded-control py-inline text-left outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                     >
-                      <span className="font-mono">{m.id}</span>
-                      {m.name && <span className="text-xs text-ink-muted">{m.name}</span>}
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-primary">{p.name || p.id}</span>
+                      <span className="shrink-0 text-xs text-ink-muted">
+                        {badge === "keyed" ? "Ready to use" : badge === "local" ? "Needs no key" : modelCount(p.model_count ?? 0)}
+                      </span>
                     </button>
+                    {on && (
+                      <form
+                        className="flex flex-col gap-inline pb-block"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void applyKey();
+                        }}
+                      >
+                        {badge === "keyed" ? (
+                          <p className="text-sm text-ink-muted">A key for {providerName} is already saved. Nothing to paste.</p>
+                        ) : pickedKeyEnv ? (
+                          <Field
+                            id="setup-provider-key"
+                            label="API key"
+                            description={
+                              <>
+                                You make one on the website of {providerName}. It is kept on the computer where AGEZT runs.{" "}
+                                {picked?.doc && /^https?:/.test(picked.doc) && (
+                                  <a href={picked.doc} target="_blank" rel="noreferrer" className="font-medium text-accent hover:underline">
+                                    Open their help
+                                  </a>
+                                )}
+                              </>
+                            }
+                          >
+                            <SecretInput
+                              value={keyVal}
+                              disabled={busy}
+                              onChange={(e) => setKeyVal(e.target.value)}
+                              placeholder="Paste your key"
+                            />
+                          </Field>
+                        ) : (
+                          <p className="text-sm text-ink-muted">{providerName} needs no key. Nothing to paste.</p>
+                        )}
+                        <Button type="submit" variant="primary" disabled={busy} className="w-fit">
+                          {busy && <Spinner />} Use {providerName}
+                        </Button>
+                      </form>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {providerTotal > providers.length && (
+            <p className="text-sm text-ink-muted">
+              {query.trim()
+                ? `These are the first ${providers.length} of ${providerTotal}. Type more of the name.`
+                : "Yours is not here? Search for it."}
+            </p>
+          )}
+          <ChatGPTSignInCard onSignedIn={() => void onChatGPTConnected()} />
+        </div>
+      )}
+
+      {step === "model" && picked && (
+        <div className="flex flex-col gap-block">
+          {models.length > 8 && (
+            <SearchInput
+              label={`Search the models of ${providerName}`}
+              value={modelQuery}
+              onChange={(e) => setModelQuery(e.target.value)}
+              className="sm:w-full"
+            />
+          )}
+          {modelHits.length > 0 ? (
+            <ul aria-label={`Models of ${providerName}`} className="divide-y divide-line-subtle border-y border-line-subtle">
+              {modelHits.slice(0, MODEL_LIMIT).map((m) => (
+                <li key={m.id}>
+                  <button
+                    type="button"
+                    onClick={() => void applyModel(m.id)}
+                    disabled={busy}
+                    aria-label={`Use model ${m.id}`}
+                    className="group flex w-full items-center gap-inline rounded-control py-inline text-left outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-ink-primary">{m.name || m.id}</span>
+                      {m.name && m.name !== m.id && (
+                        <span className="block truncate font-mono text-xs text-ink-muted">{m.id}</span>
+                      )}
+                    </span>
+                    <span className="shrink-0 text-sm font-medium text-accent opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none">
+                      Use this one
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : models.length === 0 ? (
+            <p className="text-sm text-ink-muted">
+              No models are listed for {providerName}. Go back to the first step and get the list again.
+            </p>
+          ) : (
+            <p className="text-sm text-ink-muted">No model matches this search.</p>
+          )}
+          {modelHits.length > MODEL_LIMIT && (
+            <p className="text-sm text-ink-muted">
+              These are the first {MODEL_LIMIT} of {modelHits.length}. Search for the others.
+            </p>
+          )}
+        </div>
+      )}
+
+      {step === "routing" && selectedModel && (
+        <div className="flex flex-col gap-section">
+          <div role="group" aria-label="Use the stand-ins for" className="flex flex-col gap-field-gap">
+            <Choice
+              on={routingMode === "tasks"}
+              title="For the main kinds of work"
+              detail="Chat, code and the others you leave chosen below."
+              onClick={() => setRoutingMode("tasks")}
+            />
+            <Choice
+              on={routingMode === "default"}
+              title="For everything"
+              detail="Any work whose agent has no models of its own."
+              onClick={() => setRoutingMode("default")}
+            />
+            <Choice
+              on={routingMode === "simple"}
+              title="Use only this model"
+              detail="When it does not answer, the work fails."
+              onClick={() => setRoutingMode("simple")}
+            />
+          </div>
+
+          {routingMode !== "simple" && (
+            <div className="flex flex-col gap-inline">
+              <h3 className="text-base font-semibold text-ink-primary">Tried in this order</h3>
+              <ol className="flex flex-col gap-field-gap text-sm text-ink-primary">
+                {modelChain.map((m, i) => (
+                  <li key={m} className="flex items-baseline gap-inline">
+                    <span className="w-4 shrink-0 text-right tabular-nums text-ink-muted">{i + 1}</span>
+                    <span className="min-w-0 break-words">{modelLabel(cat, m)}</span>
                   </li>
                 ))}
-                {(picked.models || []).length === 0 && (
-                  <li className="text-xs text-ink-muted">
-                    No models listed for this provider — re-sync the catalog.
-                  </li>
-                )}
-              </ul>
-            </Card>
+              </ol>
+              {fallbackCandidates.length > 0 ? (
+                <div role="group" aria-label="Stand-in models" className="mt-field-gap grid gap-field-gap sm:grid-cols-2">
+                  {fallbackCandidates.map((c) => {
+                    const on = effectiveFallbackModels.includes(c.id);
+                    return (
+                      <button
+                        key={`${c.provider_id}/${c.id}`}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => toggleFallback(c.id)}
+                        aria-label={`${on ? "Remove" : "Add"} stand-in ${c.id}`}
+                        className={cn(CHOICE, on ? CHOICE_ON : CHOICE_OFF)}
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm text-ink-primary">{c.name || c.id}</span>
+                          <span className="block truncate text-xs text-ink-muted">{c.provider_name || c.provider_id}</span>
+                        </span>
+                        {on && <Check className="size-4 shrink-0 text-accent" aria-hidden />}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-sm text-ink-muted">
+                  No other model is ready yet. Connect a second service later and it can stand in.
+                </p>
+              )}
+            </div>
           )}
 
-          {step === "routing" && selectedModel && (
-            <Card title="Fallbacks and routing">
-              <div className="rounded-control border border-line-default bg-surface-sunken p-inline">
-                <div className="flex items-center gap-row-gap text-xs">
-                  <Route className="size-3.5 text-accent" />
-                  <Badge tone="accent">primary</Badge>
-                  <span className="min-w-0 truncate font-mono">{selectedModel}</span>
-                </div>
-                {modelChain.slice(1).map((m, i) => (
-                  <div key={m} className="mt-1 flex items-center gap-row-gap pl-5 text-xs">
-                    <Waypoints className="size-3 text-ink-muted" />
-                    <Badge tone="neutral">fallback {i + 1}</Badge>
-                    <span className="min-w-0 truncate font-mono">{m}</span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-3">
-                <div className="mb-1 flex items-center gap-field-gap text-xs font-semibold text-ink-muted">
-                  <Plus className="size-3" />
-                  Fallback models
-                </div>
-                {fallbackCandidates.length > 0 ? (
-                  <div className="grid gap-1 sm:grid-cols-2">
-                    {fallbackCandidates.map((c) => {
-                      const on = effectiveFallbackModels.includes(c.id);
-                      return (
-                        <button
-                          key={`${c.provider_id}/${c.id}`}
-                          type="button"
-                          onClick={() => toggleFallback(c.id)}
-                          aria-label={`${on ? "Remove" : "Add"} fallback ${c.id}`}
-                          className={cn(
-                            "flex min-w-0 items-center gap-row-gap rounded-control border px-row-gap py-field-gap text-left text-xs transition-colors",
-                            on
-                              ? "border-accent bg-accent/10"
-                              : "border-line-default bg-surface-sunken hover:border-accent/60",
-                          )}
-                        >
-                          <Check
-                            className={cn(
-                              "size-3.5 shrink-0",
-                              on ? "text-accent" : "text-transparent",
-                            )}
-                          />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate font-mono">{c.id}</span>
-                            <span className="block truncate text-xs text-ink-muted">
-                              {c.provider_name || c.provider_id}
-                            </span>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="rounded-control border border-dashed border-line-default bg-surface-sunken px-row-gap py-row-gap text-xs text-ink-muted">
-                    No extra runnable models found yet.
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-3 grid gap-field-gap sm:grid-cols-3">
-                <ModeButton
-                  active={routingMode === "simple"}
-                  icon={Check}
-                  title="Simple"
-                  detail="primary model only"
-                  onClick={() => setRoutingMode("simple")}
-                />
-                <ModeButton
-                  active={routingMode === "default"}
-                  icon={Waypoints}
-                  title="Default chain"
-                  detail="use this ladder globally"
-                  onClick={() => setRoutingMode("default")}
-                />
-                <ModeButton
-                  active={routingMode === "tasks"}
-                  icon={Route}
-                  title="Core routing"
-                  detail="route selected task types"
-                  onClick={() => setRoutingMode("tasks")}
-                />
-              </div>
-
-              {routingMode === "tasks" && (
-                <div className="mt-3 flex flex-wrap gap-field-gap">
-                  {routeTaskChoices.map((task) => (
+          {routingMode === "tasks" && (
+            <div className="flex flex-col gap-inline">
+              <h3 className="text-base font-semibold text-ink-primary">Kinds of work</h3>
+              <div className="flex flex-wrap gap-field-gap">
+                {routeTaskChoices.map((task) => {
+                  const on = effectiveRoutingTasks.includes(task);
+                  return (
                     <button
                       key={task}
                       type="button"
                       onClick={() => toggleTask(task)}
-                      aria-pressed={effectiveRoutingTasks.includes(task)}
-                      aria-label={`Route ${task} through setup chain`}
+                      aria-pressed={on}
+                      aria-label={`Use the stand-ins for ${task}`}
                       className={cn(
-                        "inline-flex items-center gap-field-gap rounded-full border px-2 py-1 text-xs transition-colors",
-                        effectiveRoutingTasks.includes(task)
-                          ? "border-accent bg-accent/10 text-accent"
-                          : "border-line-default bg-surface-sunken text-ink-muted",
+                        "inline-flex h-8 items-center rounded-full px-inline text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring",
+                        on ? "bg-ink-primary font-medium text-ink-inverted" : "bg-surface-inset text-ink-secondary hover:text-ink-primary",
                       )}
                     >
-                      <Check
-                        className={cn(
-                          "size-3",
-                          effectiveRoutingTasks.includes(task)
-                            ? "text-accent"
-                            : "text-transparent",
-                        )}
-                      />
-                      <span className="font-mono">{task}</span>
+                      {task}
                     </button>
-                  ))}
-                </div>
-              )}
-
-              <div className="mt-3 flex items-center gap-row-gap">
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() => void applyRouting()}
-                  disabled={busy}
-                  aria-label={
-                    routingMode === "simple" ? "Continue without routing" : "Save routing"
-                  }
-                >
-                  {busy ? (
-                    <RefreshCw className="size-3.5 animate-spin" />
-                  ) : (
-                    <ArrowRight className="size-3.5" />
-                  )}{" "}
-                  {routingMode === "simple" ? "Continue" : "Save routing"}
-                </Button>
-                <span className="text-xs text-ink-muted">
-                  {modelChain.length} model{modelChain.length === 1 ? "" : "s"} in ladder
-                </span>
+                  );
+                })}
               </div>
-            </Card>
+            </div>
           )}
 
-          {step === "telegram" && (
-            <Card title="Telegram operator channel">
-              <p className="text-sm text-ink-muted">
-                Add a bot token and chat id if you want AGEZT to send operator notifications and
-                receive messages after restart.
-              </p>
-              <div className="mt-3 grid gap-row-gap md:grid-cols-[1fr_1fr_auto] md:items-end">
-                <ApiKeyField
-                  env="AGEZT_TELEGRAM_BOT_TOKEN"
-                  value={telegramToken}
-                  onChange={setTelegramToken}
-                  onSubmit={commitTelegram}
-                  busy={busy}
-                  hint="123456:ABC…"
-                  link="https://t.me/BotFather"
-                  ariaLabel="Telegram bot token"
-                />
-                <label className="flex flex-col gap-field-gap text-xs text-ink-muted">
-                  Chat id or allowlist
-                  <input
-                    value={telegramChatID}
-                    onChange={(e) => setTelegramChatID(e.target.value)}
-                    placeholder="123456789 or 111,222"
-                    aria-label="Telegram chat id"
-                    className={INPUT_CLASS}
-                  />
-                </label>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() => void applyTelegram()}
-                  disabled={busy}
-                  aria-label="Save Telegram"
-                >
-                  {busy ? (
-                    <RefreshCw className="size-3.5 animate-spin" />
-                  ) : (
-                    <Send className="size-3.5" />
-                  )}{" "}
-                  Save
-                </Button>
-              </div>
-              <div className="mt-3 flex items-center gap-row-gap">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setStep("done")}
-                  aria-label="Skip Telegram"
-                >
-                  Skip Telegram
-                </Button>
-                <span className="text-xs text-ink-muted">
-                  Telegram changes are stored now and become live after restart.
-                </span>
-              </div>
-            </Card>
-          )}
-
-          {step === "done" && (
-            <Card title="Setup complete">
-              <p className="flex items-start gap-row-gap text-sm text-ink-secondary">
-                <Check className="mt-0.5 size-4 shrink-0 text-status-good" />
-                <span>
-                  {providerReadyText}; model and routing are set. The daemon is ready to use the
-                  selected model.
-                </span>
-              </p>
-              <div className="mt-3 flex gap-row-gap">
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={finishSetup}
-                  aria-label="Start chatting"
-                >
-                  Start chatting <ArrowRight className="size-3.5" />
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setStep("provider")}
-                  aria-label="Add another provider"
-                >
-                  Add another provider
-                </Button>
-              </div>
-            </Card>
-          )}
+          <Button variant="primary" onClick={() => void applyRouting()} disabled={busy} className="w-fit">
+            {busy && <Spinner />}
+            {routingMode === "simple" ? "Go on" : "Save and go on"}
+          </Button>
         </div>
-      </div>
+      )}
+
+      {step === "telegram" && (
+        <form
+          className="flex flex-col gap-block"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void applyTelegram();
+          }}
+        >
+          <Field
+            id="setup-telegram-token"
+            label="Telegram bot token"
+            description={
+              <>
+                Write to{" "}
+                <a href="https://t.me/BotFather" target="_blank" rel="noreferrer" className="font-medium text-accent hover:underline">
+                  BotFather
+                </a>{" "}
+                on Telegram, make a bot, and paste the token it answers with.
+              </>
+            }
+          >
+            <SecretInput
+              what="token"
+              value={telegramToken}
+              disabled={busy}
+              onChange={(e) => setTelegramToken(e.target.value)}
+            />
+          </Field>
+          <Field
+            id="setup-telegram-chat"
+            label="Telegram chat ID"
+            description="Who may talk to your agents. Several IDs are separated by commas."
+          >
+            <Input value={telegramChatID} disabled={busy} onChange={(e) => setTelegramChatID(e.target.value)} placeholder="123456789" />
+          </Field>
+          <div className="flex flex-wrap items-center gap-field-gap">
+            <Button type="submit" variant="primary" disabled={busy}>
+              {busy && <Spinner />} Save Telegram
+            </Button>
+            <Button variant="ghost" onClick={() => setStep("done")}>
+              Not now
+            </Button>
+          </div>
+          <p className="text-sm text-ink-muted">It starts to work after the next restart of AGEZT.</p>
+        </form>
+      )}
+
+      {step === "done" && (
+        <div className="flex flex-col gap-block">
+          <p className="text-sm text-ink-primary">
+            {providerReadyText}
+            {selectedModel && (
+              <>
+                , and your agents think with <span className="font-medium">{modelLabel(cat, selectedModel)}</span>
+              </>
+            )}
+            .
+          </p>
+          <div className="flex flex-wrap items-center gap-field-gap">
+            <Button variant="primary" onClick={finishSetup}>
+              Start chatting
+            </Button>
+            <Button variant="ghost" onClick={() => setStep("provider")}>
+              Connect another service
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  const opening = (
+    <div className="flex w-full max-w-xl flex-col items-start gap-block">
+      <Crew />
+      <h1 ref={headingRef} tabIndex={-1} className="font-display text-3xl font-semibold text-ink-primary outline-none">
+        {SETUP_WELCOME_TITLE}
+      </h1>
+      <p className="text-lg text-ink-secondary">{SETUP_WELCOME_TEXT}</p>
+      <p className="text-base text-ink-muted">{SETUP_WELCOME_NEED}</p>
+      <Button variant="primary" onClick={() => setWelcome(false)} className="mt-field-gap h-11 px-gutter text-base">
+        Get started
+      </Button>
     </div>
   );
 
   if (overlay) {
     return (
-      <div className="fixed inset-0 z-[200] flex items-start justify-center overflow-y-auto bg-surface-canvas/95 pt-10 backdrop-blur-sm">
-        {body}
-      </div>
+      <section
+        aria-label="First setup"
+        className="fixed inset-0 z-[200] flex flex-col overflow-y-auto bg-surface-canvas px-gutter pb-section"
+      >
+        <div className="flex h-16 shrink-0 items-center justify-between">
+          <span className="font-display text-lg font-bold text-ink-primary" aria-hidden>
+            agezt
+          </span>
+          {step !== "done" && (
+            <Button variant="ghost" onClick={onSkip}>
+              Skip setup
+            </Button>
+          )}
+        </div>
+        <div className={cn("mx-auto flex w-full max-w-xl", welcome ? "my-auto" : "pt-section")}>
+          {welcome ? opening : starting ? <Looking /> : wizard}
+        </div>
+      </section>
     );
   }
   return (
-    <Page icon={Wand2} title="Setup" width="full" mode="scroll">
-      {body}
+    <Page title="Setup" description="Go through the first questions again. What you do not change stays as it is.">
+      {starting ? <Looking /> : wizard}
     </Page>
   );
 }
 
-function Stepper({ step }: { step: SetupStep }) {
-  const at = SETUP_STEP_ORDER.indexOf(step);
-  return (
-    <ol className="mt-block grid gap-field-gap text-xs sm:grid-cols-5 lg:flex lg:flex-col">
-      {SETUP_STEPS.map((s, i) => {
-        const Icon = s.icon;
-        const done = SETUP_STEP_ORDER.indexOf(s.id) < at;
-        const cur = s.id === step;
-        return (
-          <li
-            key={s.id}
-            className={cn(
-              "flex min-w-0 items-center gap-row-gap rounded-control border px-row-gap py-row-gap",
-              done && "border-status-good/30 bg-status-good/10 text-status-good",
-              cur && "border-accent/40 bg-accent/10 text-accent",
-              !done && !cur && "border-line-default bg-surface-sunken text-ink-muted",
-            )}
-          >
-            <span
-              className={cn(
-                "flex size-6 shrink-0 items-center justify-center rounded-control border bg-surface-raised",
-                done && "border-status-good/40",
-                cur && "border-accent/40",
-                !done && !cur && "border-line-default",
-              )}
-            >
-              {done ? <Check className="size-3.5" /> : <Icon className="size-3.5" />}
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate font-medium">{s.label}</span>
-              <span className="block truncate text-xs opacity-75">{s.detail}</span>
-            </span>
-            <span className="ml-auto hidden text-xs opacity-60 sm:inline lg:hidden">{i + 1}</span>
-          </li>
-        );
-      })}
-    </ol>
-  );
+const MODEL_LIMIT = 40;
+
+const CHOICE =
+  "flex min-w-0 items-center gap-inline rounded-xl border p-inline text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring";
+const CHOICE_ON = "border-accent bg-accent/10";
+const CHOICE_OFF = "border-line-default bg-surface-raised hover:border-line-control";
+
+const modelCount = (n: number) => `${n} model${n === 1 ? "" : "s"}`;
+
+/** What the catalog calls a model; its id when the catalog has no name for it. */
+function modelLabel(cat: SetupCatalog | null, id: string): string {
+  // Several services list the same model, and some of them repeat the id as its name.
+  for (const p of cat?.providers || []) {
+    const hit = (p.models || []).find((m) => m.id === id);
+    if (hit?.name && hit.name !== id) return hit.name;
+  }
+  return id;
 }
 
-function ModeButton({
-  active,
-  icon: Icon,
-  title,
-  detail,
-  onClick,
-}: {
-  active: boolean;
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  detail: string;
-  onClick: () => void;
-}) {
+function Spinner() {
+  return <RefreshCw className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />;
+}
+
+function Looking() {
+  return <LoadingState label="setup" className="w-full" />;
+}
+
+/** A few of the faces that will work here. */
+function Crew({ className }: { className?: string }) {
   return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "flex min-w-0 items-center gap-row-gap rounded-control border px-row-gap py-row-gap text-left transition-colors",
-        active
-          ? "border-accent bg-accent/10 text-accent"
-          : "border-line-default bg-surface-sunken text-ink-muted hover:border-accent/60",
-      )}
-    >
-      <Icon className="size-4 shrink-0" />
-      <span className="min-w-0">
-        <span className="block truncate text-sm font-medium">{title}</span>
-        <span className="block truncate text-xs">{detail}</span>
+    <div className={cn("flex items-end gap-field-gap", className)} aria-hidden>
+      {CREW.map(([slug, shape, size]) => (
+        <Face key={slug} slug={slug} shape={shape} size={size} />
+      ))}
+    </div>
+  );
+}
+const CREW: [string, FaceShape, number][] = [
+  ["reporter", "circle", 56],
+  ["agezt", "arch", 72],
+  ["release", "drop", 56],
+  ["guardian-health", "hexagon", 48],
+];
+
+/** One of several answers to the same question. */
+function Choice({ on, title, detail, onClick }: { on: boolean; title: string; detail: string; onClick: () => void }) {
+  return (
+    <button type="button" aria-pressed={on} onClick={onClick} className={cn(CHOICE, on ? CHOICE_ON : CHOICE_OFF)}>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium text-ink-primary">{title}</span>
+        <span className="block text-sm text-ink-muted">{detail}</span>
       </span>
+      {on && <Check className="size-4 shrink-0 text-accent" aria-hidden />}
     </button>
-  );
-}
-
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="rounded-xl border border-line-subtle bg-surface-raised p-block">
-      <div className="mb-2 text-xs font-semibold text-ink-muted">
-        {title}
-      </div>
-      {children}
-    </section>
   );
 }

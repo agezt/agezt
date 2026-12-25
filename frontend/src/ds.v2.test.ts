@@ -417,8 +417,7 @@ describe("one implementation, two shells", () => {
     )
       .map(rel)
       .sort();
-    expect(importers, "the card, the Wiring panel and the Overview panel draw the SAME chip").toEqual([
-      "components/v2/fleet/agent-overview-panel.tsx",
+    expect(importers, "the Wiring panel draws the raw trigger; every other surface says it in words").toEqual([
       "components/v2/fleet/agent-wiring-panel.tsx",
     ]);
   });

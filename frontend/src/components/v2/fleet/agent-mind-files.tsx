@@ -1,73 +1,33 @@
-// The Mind tab's file panel — where this agent's work lives, and what is in
-// each of its private skill bundles.
-//
-// WHY THIS EXISTS
-//
-// V2-3e-7e moves the AgentDetail Mind tab up into the V2 layer, one list at a
-// time. This is the third: what `features/agents/components/agentdetail/
-// FilesTab.tsx` drew. It differs from the other two in two ways that are the
-// reason it is not simply another windowed list: it has no write and no window,
-// and it keeps ONE read of its own — `/api/skill/files`, fired per bundle, only
-// when the operator opens that row.
-//
-// WHY THE READ STAYS HERE
-//
-// The shell owns the agent's feeds so a tab badge and the list under it cannot
-// be two answers. A bundle's file list is not one of those feeds: it is fetched
-// on expand, for the one bundle that was expanded, and folding it into the shell
-// would mean reading every bundle's files for every agent on every tab.
-//
-// WHAT DID NOT CHANGE
-//
-// Every word, the `{ id }` parameter of the files read, the expand/collapse
-// behaviour, and the three states of an expanded row: paths, "no bundled files",
-// or the read's own error text — never an empty list standing in for a failure.
+// Where the agent works, and the files that came with each of its skills. A skill's files are
+// read only when its row is opened.
 import { useEffect, useState } from "react";
-import { ChevronRight, FolderOpen } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { getJSON } from "@/app/api";
 import { cn } from "@/app/utils";
-import { ErrorState, LoadingState } from "@/components/ui/v2/page";
-import { DetailRow } from "@/components/ui/v2/rows";
+import { ErrorState, LoadingState, Section } from "@/components/ui/v2/page";
+import { Facts } from "@/components/v2/fleet/parts";
 import { type SkillLite } from "@/lib/agentdetail";
 
 export function MindFiles({ workdir, skills }: { workdir?: string; skills: SkillLite[] | null }) {
   const [openId, setOpenId] = useState<string | null>(null);
   return (
     <div className="flex flex-col gap-block">
-      <DetailRow
-        label="workdir"
-        value={
-          workdir ? (
-            <span className="font-mono">{workdir}</span>
-          ) : (
-            "(workspace root — no dedicated subdir)"
-          )
-        }
-      />
-      <div>
-        <div className="mb-field-gap text-xs text-ink-muted">
-          skill bundle files
-        </div>
+      <Facts rows={[["Work folder", workdir ? <code className="font-mono text-xs">{workdir}</code> : "The shared workspace"]]} />
+      <Section title="Files of its skills">
         {!skills ? (
           <LoadingState label="skills" />
         ) : skills.length === 0 ? (
-          <div className="text-xs text-ink-muted">
-            this agent owns no private skill bundles
-          </div>
+          <p className="text-sm text-ink-muted">It has no skills of its own.</p>
         ) : (
-          <ul className="flex flex-col gap-row-gap">
+          <ul className="divide-y divide-line-subtle">
             {skills.map((s) => (
-              <li
-                key={s.id}
-                className="rounded-xl border border-line-subtle bg-surface-raised p-inline"
-              >
+              <li key={s.id} className="py-field-gap">
                 <button
                   type="button"
                   aria-expanded={openId === s.id}
                   onClick={() => setOpenId(openId === s.id ? null : (s.id ?? null))}
-                  className="flex w-full items-center gap-row-gap text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                  className="flex w-full items-center gap-row-gap rounded-lg py-1 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                 >
-                  <FolderOpen className="size-3.5 text-ink-muted" aria-hidden />
                   <span className="font-medium text-ink-primary">{s.name}</span>
                   <ChevronRight
                     className={cn(
@@ -82,7 +42,7 @@ export function MindFiles({ workdir, skills }: { workdir?: string; skills: Skill
             ))}
           </ul>
         )}
-      </div>
+      </Section>
     </div>
   );
 }
@@ -105,12 +65,12 @@ function SkillFiles({ id }: { id: string }) {
   if (err) return <ErrorState message={err} />;
   if (!files) return <LoadingState label="bundle files" />;
   if (files.length === 0)
-    return <div className="mt-field-gap pl-5 text-xs text-ink-muted">no bundled files</div>;
+    return <p className="mt-field-gap text-sm text-ink-muted">This skill came without files.</p>;
   return (
-    <ul className="mt-field-gap flex flex-col gap-field-gap pl-5">
+    <ul className="mt-field-gap flex flex-col gap-field-gap ">
       {files.map((f, i) => (
         <li key={i} className="flex items-center gap-row-gap font-mono text-xs text-ink-muted">
-          <span className="truncate">{f}</span>
+          <span className="min-w-0 break-all">{f}</span>
         </li>
       ))}
     </ul>

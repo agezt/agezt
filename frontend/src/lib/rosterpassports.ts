@@ -15,63 +15,6 @@ export function agentLifecycleSummary(profile: Pick<AgentProfile, "lifecycle">):
   return "persistent";
 }
 
-export function agentGraveyardStats(profiles: AgentProfile[]): {
-  count: number;
-  custom: number;
-  system: number;
-  subagents: number;
-  withReason: number;
-  oldest?: AgentProfile;
-} {
-  const retired = profiles.filter((p) => p.retired);
-  const sorted = [...retired].sort((a, b) => {
-    const am = a.retired_ms || Number.MAX_SAFE_INTEGER;
-    const bm = b.retired_ms || Number.MAX_SAFE_INTEGER;
-    if (am !== bm) return am - bm;
-    return a.slug.localeCompare(b.slug);
-  });
-  return {
-    count: retired.length,
-    custom: retired.filter((p) => agentIdentityKind(p) === "custom").length,
-    system: retired.filter((p) => agentIdentityKind(p) === "system").length,
-    subagents: retired.filter((p) => agentIdentityKind(p) === "subagent").length,
-    withReason: retired.filter((p) => !!p.retired_reason?.trim()).length,
-    oldest: sorted[0],
-  };
-}
-
-export function agentGraveyardCleanupPassport(
-  profiles: Pick<AgentProfile, "retired" | "system" | "retired_reason">[],
-): { label: string; detail: string; tone: "good" | "warn" | "muted" } {
-  const retired = profiles.filter((p) => p.retired);
-  if (retired.length === 0) {
-    return {
-      label: "graveyard empty",
-      detail: "no retired identities are waiting for revive or removal",
-      tone: "muted",
-    };
-  }
-  const protectedCount = retired.filter((p) => p.system).length;
-  const removable = retired.length - protectedCount;
-  const missingReason = retired.filter((p) => !p.retired_reason?.trim()).length;
-  const label = removable > 0
-    ? `${removable} removable`
-    : protectedCount > 0
-      ? "system protected"
-      : "review only";
-  const detail = [
-    `${retired.length} retired`,
-    removable > 0 ? `${removable} can be removed` : "",
-    protectedCount > 0 ? `${protectedCount} system protected` : "",
-    missingReason > 0 ? `${missingReason} without reason` : "all have reasons",
-  ].filter(Boolean).join(" · ");
-  return {
-    label,
-    detail,
-    tone: removable > 0 || missingReason > 0 ? "warn" : "good",
-  };
-}
-
 export function agentTaskProgressSummary(tasks?: AgentTask[]): string {
   const active = (tasks || []).filter((t) => t.status !== "retired");
   if (active.length === 0) return "";
@@ -143,14 +86,6 @@ export function rosterRepairIssue(profile: Pick<AgentProfile, "retired" | "kind"
     return owner ? `managed sub-agent; request repair through ${owner}` : "managed sub-agent; request repair through its parent/owner";
   }
   return "";
-}
-
-export function agentHealthIssueSummary(status: Pick<AgentCardRuntimeSummary, "configIssues">): string {
-  const issues = status.configIssues || [];
-  if (issues.length === 0) return "";
-  const first = issues[0] || "configuration issue";
-  if (issues.length === 1) return first;
-  return `${issues.length} issues · ${first}`;
 }
 
 export function rosterWaitingMailboxCounts(messages: RosterBoardMessage[], agents: string[] = []): Record<string, number> {

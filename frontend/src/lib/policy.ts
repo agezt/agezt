@@ -1,25 +1,5 @@
-// policy — the capability control center's derivations, in ONE place.
-//
-// WHY THIS EXISTS
-//
-// The Policy page was a 766-line file that owned the trust ladder, the ask
-// mode, the hard-deny list, the decision verdict, the redaction verdict and the
-// decision log in ONE component. Every rule in it was written once, for that
-// page — which is exactly the shape the V2 layer cannot migrate: the V2 layer
-// may not import a feature at all (src/boundaries.test.ts, R2), so a V2 policy
-// surface could not have reused a single one of them.
-//
-// So the rules MOVED UP here, and every surface reads the same copy:
-//
-//   - the trust ladder (L0..L4) and the ask modes are the shared vocabulary;
-//   - the posture — how the governed capabilities spread across the ladder,
-//     which level dominates and which rows are the EXCEPTIONS — is one pure
-//     function, so two surfaces cannot disagree about what "the dominant
-//     level" means;
-//   - the three verdicts (a dry-run decision, a redaction probe, a logged
-//     decision) are pure functions with one implementation;
-//   - `/api/edict_show` is read by ONE reader (`usePolicyShow`) that the
-//     legacy page and the V2 surface both use.
+// Policy: what agents may do. The trust levels and ask modes with their words, the one
+// sentence the page opens with, the verdicts, and the reader of the policy itself.
 //
 // WHAT THE DAEMON ACTUALLY SENDS (kernel/app/edict)
 //
@@ -125,17 +105,15 @@ export type PolicyStats = {
 };
 
 /**
- * The trust ladder (edict L0..L4). Lower is more restrictive.
- *
- * The label carries BOTH halves on purpose: the code an operator reads in the
- * log ("L2") and the word that says what it does ("ask-first").
+ * The trust levels, from the strictest down. `label` is what the level does; `value` is
+ * what the daemon and its log call it.
  */
 export const POLICY_LEVELS: { value: string; label: string }[] = [
-  { value: "L0", label: "L0 · deny" },
-  { value: "L1", label: "L1 · ask" },
-  { value: "L2", label: "L2 · ask-first" },
-  { value: "L3", label: "L3 · ask-scoped" },
-  { value: "L4", label: "L4 · allow" },
+  { value: "L0", label: "Never" },
+  { value: "L1", label: "Ask every time" },
+  { value: "L2", label: "Ask the first time" },
+  { value: "L3", label: "Ask once for each target" },
+  { value: "L4", label: "Without asking" },
 ];
 
 /** The engine-wide ask modes, in the order an operator reads them. */
@@ -152,19 +130,9 @@ export function policyLevelTone(level: string): PolicyTone {
   return "accent";
 }
 
-/** The full label of a trust level — "L4 · allow" — or the raw level. */
+/** What a level does, in words. A level this console does not know keeps its own name. */
 export function policyLevelLabel(level: string): string {
   return POLICY_LEVELS.find((l) => l.value === level)?.label || level;
-}
-
-/**
- * The word half of a trust level's label — "allow" — or "" for a level this
- * console does not know. An unknown level has no word to print, and inventing
- * one would be a rule the daemon never stated.
- */
-export function policyLevelShort(level: string): string {
-  const label = POLICY_LEVELS.find((l) => l.value === level)?.label;
-  return label ? label.replace(/^L\d · /, "") : "";
 }
 
 /**
@@ -181,10 +149,58 @@ export function policyModeTone(mode: string): PolicyTone {
   return "neutral";
 }
 
-/** The operator-facing word for an ask mode. */
+/** What happens when an action is set to ask. An unread or unknown mode says so. */
 export function policyModeLabel(mode: string): string {
-  if (mode === "allow") return "autonomous";
-  return mode || "unknown";
+  if (mode === "prompt") return "AGEZT asks you and waits";
+  if (mode === "allow") return "It runs without asking";
+  if (mode === "deny") return "It is refused";
+  return mode ? `Not known (${mode})` : "Not known yet";
+}
+
+/** What the capabilities are, in the words of a person. The daemon's list may grow; a
+ *  name that is not here is shown as it is. */
+const CAPABILITIES: Record<string, string> = {
+  acp_agent: "Hand work to an outside coding agent",
+  board: "Write to other agents",
+  "browser.action": "Click and type in a browser",
+  "browser.read": "Read web pages in a browser",
+  "code.exec": "Write and run code",
+  coding: "Let a coding agent change a copy of a project",
+  "config.read": "Read the settings",
+  "config.write": "Change the settings",
+  delegate: "Hand work to other agents",
+  "file.delete": "Delete files",
+  "file.list": "List files",
+  "file.read": "Read files",
+  "file.write": "Write files",
+  "homeassistant.call": "Switch things in your home",
+  "homeassistant.read": "See the state of your home",
+  "http.get": "Fetch from the web",
+  "http.post": "Send to the web",
+  introspect: "See how AGEZT is doing",
+  "market.install": "Install packs from the marketplace",
+  "mcp.call": "Use the tools of MCP servers",
+  "mcp.install": "Add MCP servers",
+  memory: "Remember and recall",
+  notify: "Send you messages",
+  oversee: "Stop, pause and wake other agents",
+  "provider.call": "Use AI models",
+  remote_run: "Run work on another AGEZT",
+  research: "Research a question on the web",
+  "runs.read": "Look at past runs",
+  schedule: "Plan work for later",
+  shell: "Run commands",
+  skill: "Change what they know how to do",
+  standing: "Set up work that starts by itself",
+  "tool.forge": "Make new tools",
+  "web.search": "Search the web",
+  workboard: "Keep the task board",
+  "workflow.manage": "Change and run workflows",
+  world: "Keep the map of people and things",
+};
+
+export function policyCapabilityTitle(capability: string): string {
+  return CAPABILITIES[capability] ?? capability;
 }
 
 /**
@@ -239,6 +255,48 @@ export function policyPosture(rows: readonly PolicyLevelRow[]): PolicyPosture {
   };
 }
 
+/** What an action set to a level really does while the engine is in an ask mode. */
+type PolicyEffect = "free" | "ask" | "never" | "unknown";
+
+function policyEffect(level: string, mode: string): PolicyEffect {
+  if (level === "L0") return "never";
+  if (level === "L4") return "free";
+  if (mode === "allow") return "free";
+  if (mode === "prompt") return "ask";
+  if (mode === "deny") return "never";
+  return "unknown";
+}
+
+/**
+ * The one sentence of the page: what agents may do as things are set now.
+ *
+ * It joins the levels with the ask mode, because a level alone does not say what happens:
+ * with asking switched off, everything that is set to ask runs. What cannot be told is
+ * said, and never counted among what is allowed or asked.
+ */
+export function policySentence(rows: readonly PolicyLevelRow[], mode: string): string {
+  const n: Record<PolicyEffect, number> = { free: 0, ask: 0, never: 0, unknown: 0 };
+  for (const [, level] of rows) n[policyEffect(level, mode)]++;
+  const total = rows.length;
+  if (total === 0) return "";
+  if (n.free === total) return "Agents may do everything without asking you.";
+  if (n.ask === total) return "Agents ask you before everything they do.";
+  if (n.never === total) return "Agents may do nothing.";
+  const parts = [
+    n.free > 0 && `may do ${n.free} of ${total} things without asking`,
+    n.ask > 0 && `ask you before ${n.ask}${n.free > 0 ? " more" : ` of ${total} things`}`,
+    n.never > 0 && `may never do ${n.never}${n.free + n.ask > 0 ? "" : ` of ${total} things`}`,
+    n.unknown > 0 && `have ${n.unknown} set to ask, and how that is answered is not known`,
+  ].filter(Boolean) as string[];
+  const last = parts.pop()!;
+  return `Agents ${parts.length > 0 ? `${parts.join(", ")} and ${last}` : last}.`;
+}
+
+/** Why the levels alone would mislead: some are set to ask and nobody is asked. */
+export function policyAskingOff(rows: readonly PolicyLevelRow[], mode: string): number {
+  return mode === "allow" ? rows.filter(([, level]) => level !== "L0" && level !== "L4").length : 0;
+}
+
 /** The capability names, in the same order as the rows. */
 export function policyCapabilityNames(rows: readonly PolicyLevelRow[]): string[] {
   return rows.map(([capability]) => capability);
@@ -274,19 +332,16 @@ export function policyDenyRemovable(rule: PolicyDenyRule): boolean {
 }
 
 /**
- * The operator-facing verdict of a dry-run decision: a hard deny, a plain deny,
- * an ask (the call is allowed but would pause for approval), or a clean allow.
- *
- * The ORDER is the rule. A hard deny is a hard deny even when the engine also
- * says the call would ask; and `decision === "deny"` with `requires_approval`
- * is an ASK, not a denial — the legacy page got that right and it is the one
- * sentence an operator reads to know whether they will be interrupted.
+ * The verdict of a dry run. The order is the rule: a block wins over everything, and a
+ * "deny" that requires approval is a question, not a refusal. `would_ask` alone means the
+ * level says ask while the ask mode lets it run, which is not a question either.
  */
 export function policyDecisionOutcome(d: PolicyDecision): { label: string; tone: PolicyTone } {
-  if (d.hard_denied) return { label: "DENY · hard", tone: "bad" };
-  if (d.decision === "deny" && !d.requires_approval) return { label: "DENY", tone: "bad" };
-  if (d.requires_approval || d.would_ask) return { label: "ASK", tone: "accent" };
-  return { label: "ALLOW", tone: "good" };
+  if (d.hard_denied) return { label: "Blocked", tone: "bad" };
+  if (d.decision === "deny" && !d.requires_approval) return { label: "Refused", tone: "bad" };
+  if (d.requires_approval) return { label: "Asks you first", tone: "accent" };
+  if (d.would_ask) return { label: "Runs, because asking is off", tone: "warn" };
+  return { label: "Allowed", tone: "good" };
 }
 
 /**
@@ -296,15 +351,40 @@ export function policyDecisionOutcome(d: PolicyDecision): { label: string; tone:
  * be true and useless, because nothing would ever be scrubbed.
  */
 export function policyRedactOutcome(r: PolicyRedaction): { label: string; tone: PolicyTone } {
-  if (!r.enabled) return { label: "redactor OFF", tone: "bad" };
-  if (r.would_redact) return { label: "would redact", tone: "good" };
-  return { label: "no match", tone: "neutral" };
+  if (!r.enabled) return { label: "The filter is off", tone: "bad" };
+  if (r.would_redact) return { label: "It would be removed", tone: "good" };
+  return { label: "Nothing found", tone: "neutral" };
 }
 
 /** The verdict of one journaled decision. */
 export function policyLogVerdict(e: PolicyLogEntry): { label: string; tone: PolicyTone } {
-  if (e.allow) return { label: "allow", tone: "good" };
-  return e.hard_denied ? { label: "DENY(hard)", tone: "bad" } : { label: "DENY", tone: "bad" };
+  if (e.allow) return { label: "Allowed", tone: "good" };
+  return e.hard_denied ? { label: "Blocked", tone: "bad" } : { label: "Refused", tone: "bad" };
+}
+
+/** The daemon's reason for a decision, without its shorthand for levels and modes. */
+export function policyReason(reason: string | undefined): string {
+  const r = (reason ?? "").trim();
+  // A run that is held to a lower level than the policy says so in its own words.
+  if (/ceiling/i.test(r)) return r;
+  const set = /^capability set to (L\d)/.exec(r);
+  if (set) return `Set to “${policyLevelLabel(set[1])}”`;
+  if (/AskPolicy=AskDeny/.test(r)) return "Set to ask, and asking is answered with no";
+  if (/AskPolicy=AskAllow/.test(r)) return "Set to ask, and asking is off";
+  if (/AskPolicy=AskPrompt/.test(r)) return "Needed your approval";
+  return r;
+}
+
+/** The counters as a sentence. */
+export function policyStatsSentence(s: PolicyStats): string {
+  const total = s.total ?? 0;
+  if (total === 0) return "";
+  const denied = s.denied ?? 0;
+  const hours = Math.round((s.window_ms ?? 0) / 3_600_000);
+  const when = hours >= 1 ? ` in the last ${hours === 1 ? "hour" : `${hours} hours`}` : "";
+  const refused = denied === 0 ? "none refused" : `${denied} refused (${Math.max(1, Math.round((s.denial_rate ?? denied / total) * 100))}%)`;
+  const hard = s.hard_denied ? `, ${s.hard_denied} of them by a blocked phrase` : "";
+  return `${total} decisions${when}: ${s.allowed ?? 0} allowed, ${refused}${hard}.`;
 }
 
 /** The capabilities that were denied, most-denied first, with their counts. */
@@ -314,16 +394,10 @@ export function policyDeniedByCapability(stats?: PolicyStats | null): [string, n
 }
 
 /**
- * The live policy posture, read once for every surface that shows it.
+ * The policy as it is now.
  *
- * The legacy page and the V2 surface both need the same three things — the
- * show payload, a way to re-read it after an action, and the error when the
- * read failed — and they used to carry two copies of the same fetch. One
- * reader, two surfaces.
- *
- * There is no poll and no event subscription on purpose: the legacy page had
- * neither, and a policy page that re-read itself would be a page that moves
- * under the operator while they are choosing a level.
+ * It does not poll on purpose: a page that re-reads itself would move under the person
+ * who is choosing a level.
  */
 export function usePolicyShow(): {
   show: PolicyShow | null;

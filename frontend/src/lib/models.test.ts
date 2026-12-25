@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import {
-  MODELS_DESCRIPTION_UNSYNCED,
   MODELS_TITLE,
   flattenModels,
   filterModels,
@@ -16,6 +15,8 @@ import {
   modelsCostLabel,
   modelsEmptyCopy,
   modelsFilterProviders,
+  modelsOfferCount,
+  modelsOfferOrder,
   modelsProviderCount,
   modelsProviderCountLabel,
   modelsProviderKeyEnv,
@@ -235,6 +236,9 @@ describe("modelsContextLabel", () => {
   it("renders the page's context label: k-rounded, raw under 1k, dash for none", () => {
     expect(modelsContextLabel(64000)).toBe("64k");
     expect(modelsContextLabel(128000)).toBe("128k");
+    expect(modelsContextLabel(1_000_000)).toBe("1M");
+    expect(modelsContextLabel(1_048_576)).toBe("1M");
+    expect(modelsContextLabel(1_500_000)).toBe("1.5M");
     expect(modelsContextLabel(999)).toBe("999");
     expect(modelsContextLabel(0)).toBe("—");
     expect(modelsContextLabel(undefined)).toBe("—");
@@ -315,20 +319,34 @@ describe("modelsTotalCount", () => {
   });
 });
 
+describe("modelsOfferOrder / modelsOfferCount", () => {
+  const all = ["zeta", "openai", "alpha", "chatgpt", "anthropic", "groq"].map((id) => ({ id }));
+
+  it("leads with the well-known services, and leaves out the ready ones and ChatGPT", () => {
+    const some = all.map((p) => (p.id === "groq" ? { ...p, credentialed: true } : p));
+    expect(modelsOfferOrder(some).map((p) => p.id)).toEqual(["anthropic", "openai", "alpha", "zeta"]);
+  });
+
+  it("shows the well-known ones, or a few of the rest when hardly any of them is left", () => {
+    expect(modelsOfferCount(modelsOfferOrder(all))).toBe(3);
+    expect(modelsOfferCount([{ id: "zeta" }, { id: "openai" }])).toBe(8);
+  });
+});
+
 describe("modelsCensus", () => {
   it("reads as a sentence with the sync recency", () => {
     expect(modelsCensus(2, 2, Date.now())).toBe(
-      "2 providers · 2 models · synced just now from models.dev",
+      "The list has 2 services with 2 models. It was updated from models.dev just now.",
     );
   });
 
   it("says never synced when the timestamp is absent", () => {
-    expect(modelsCensus(2, 2, null)).toBe("2 providers · 2 models · never synced from models.dev");
+    expect(modelsCensus(2, 2, null)).toBe("The list has 2 services with 2 models. It was never updated from models.dev.");
   });
 
   it("groups the model count with the locale separator", () => {
     expect(modelsCensus(2, 2100, null)).toBe(
-      `2 providers · ${(2100).toLocaleString()} models · never synced from models.dev`,
+      "The list has 2 services with 2,100 models. It was never updated from models.dev.",
     );
   });
 });
@@ -421,41 +439,38 @@ describe("modelsFilterProviders", () => {
 
 describe("sync toasts", () => {
   it("names the provider and model counts", () => {
-    expect(modelsSyncedToast(21, 210)).toBe("Synced 21 providers · 210 models");
+    expect(modelsSyncedToast(21, 210)).toBe("The list is up to date: 21 services, 210 models");
   });
 
   it("reports zero for absent counts", () => {
-    expect(modelsSyncedToast(undefined, null)).toBe("Synced 0 providers · 0 models");
+    expect(modelsSyncedToast(undefined, null)).toBe("The list is up to date: 0 services, 0 models");
   });
 
   it("prefixes a failure with Sync failed:", () => {
-    expect(modelsSyncFailedToast("daemon unreachable")).toBe("Sync failed: daemon unreachable");
+    expect(modelsSyncFailedToast("daemon unreachable")).toBe("The list could not be updated: daemon unreachable");
   });
 });
 
 describe("modelsEmptyCopy", () => {
   it("names the unmatched query while searching", () => {
     expect(modelsEmptyCopy("gpt")).toEqual({
-      title: "No models match",
-      description: "Nothing matches “gpt”.",
+      title: "Nothing found",
+      description: "No service and no model matches “gpt”.",
     });
   });
 
   it("points at Sync when the catalog is empty", () => {
     expect(modelsEmptyCopy("")).toEqual({
-      title: "No providers in the catalog",
-      description: "Click “Sync models” to pull the catalog from models.dev.",
+      title: "The list is empty",
+      description: "Get it from models.dev to see which AI services and models there are.",
     });
   });
 });
 
 describe("modelsAddKeyTitle / modelsAddKeyPayload", () => {
-  it("names the dialog after the env var", () => {
-    expect(modelsAddKeyTitle("OPENAI_API_KEY")).toBe("Add OPENAI_API_KEY key");
+  it("names the dialog after the service", () => {
+    expect(modelsAddKeyTitle("OpenAI")).toBe("Add a key for OpenAI");
     expect(MODELS_TITLE).toBe("Models & Keys");
-    expect(MODELS_DESCRIPTION_UNSYNCED).toBe(
-      "Every provider and model the daemon knows, synced from models.dev",
-    );
   });
 
   it("trims label and value and carries the active flag", () => {

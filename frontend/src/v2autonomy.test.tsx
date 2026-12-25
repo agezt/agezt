@@ -1,29 +1,7 @@
 // @vitest-environment jsdom
-// The V2 Autonomy row — the feed table and the pulse console both consoles use.
 //
-// WHAT THIS FILE IS
-//
-// The legacy Autonomy view was one 833-line file: the feed, the pulse console
-// (dial, cadence, observers, three forms) and a hand-rolled `role="dialog"`
-// modal wrapped around each form.
-//
-// In V2-3c-4 the pulse console MOVED to the V2 layer
-// (`components/v2/automate/pulse.tsx`) on the Radix primitives, the feed
-// became a TABLE (`components/v2/automate/autonomy.tsx`), and the shared
-// derivations moved UP to `lib/autonomy.ts`. So the tests moved with them:
-// they are here now, written against the V2 markup — Radix Dialogs for the
-// three forms, Radix ToggleGroups for the dial and the cadence, and a `Field`
-// for every input.
-//
-// THE BEHAVIOUR IS THE SAME CONTRACT the legacy console had: the same daemon
-// bodies, the same refusals, the same runtime-only cadence and dial, and the
-// same "Beat now works even while the pulse is paused".
-//
-// THE TWO SURFACES SHARE ONE CONSOLE
-//
-// The last test in this file is the one that matters most: the legacy console
-// page renders THIS pulse console, not a copy of it. A copy would be a second
-// implementation of the same rules, and the two would drift.
+// The Autonomy page: the heartbeat with its controls (what each one sends, and that looking
+// once works while it is paused), and the list of what happened by itself.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -87,17 +65,17 @@ describe("the V2 pulse console — the heartbeat", () => {
   it("renders nothing meaningful when pulse is disabled", async () => {
     getJSON.mockResolvedValue({ enabled: false });
     render(withUI(<PulseControlV2 />));
-    await waitFor(() => expect(screen.getByText(/Pulse is disabled/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/It is turned off/)).toBeTruthy());
   });
 
   it("shows running status with beats + observers, a cadence selector and a Pause button", async () => {
     getJSON.mockResolvedValue(pulse());
     render(withUI(<PulseControlV2 />));
-    await waitFor(() => expect(screen.getByText("running")).toBeTruthy());
-    expect(screen.getByText(/12 beats · 3 observers/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/It looks around every 30 seconds\..*12 looks since the start/)).toBeTruthy());
+    expect(within(screen.getByRole("list", { name: "What it watches" })).getAllByRole("listitem")).toHaveLength(3);
     // The cadence is a real radio group now, not a row of pressed buttons.
-    const group = screen.getByLabelText("Heartbeat cadence");
-    expect(within(group).getByRole("radio", { name: "30s" }).getAttribute("aria-checked")).toBe(
+    const group = screen.getByLabelText("How often it looks around");
+    expect(within(group).getByRole("radio", { name: "Every 30 seconds" }).getAttribute("aria-checked")).toBe(
       "true",
     );
     expect(screen.getByRole("button", { name: /Pause/ })).toBeTruthy();
@@ -113,7 +91,7 @@ describe("the V2 pulse console — the heartbeat", () => {
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/pulse/pause", {}),
     );
-    await waitFor(() => expect(screen.getByText("paused")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Paused")).toBeTruthy());
   });
 
   it("resumes via /api/pulse/resume when paused", async () => {
@@ -129,27 +107,27 @@ describe("the V2 pulse console — the heartbeat", () => {
   it("triggers an on-demand heartbeat via /api/pulse/beat (M756)", async () => {
     getJSON.mockResolvedValue(pulse({ beats: 7 }));
     render(withUI(<PulseControlV2 />));
-    await waitFor(() => expect(screen.getByRole("button", { name: /Beat now/ })).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /Beat now/ }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Look now" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Look now" }));
     await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/pulse/beat", {}));
   });
 
   it("offers Beat now even while paused (explicit override)", async () => {
     getJSON.mockResolvedValue(pulse({ paused: true, beats: 0 }));
     render(withUI(<PulseControlV2 />));
-    await waitFor(() => expect(screen.getByRole("button", { name: /Beat now/ })).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /Beat now/ }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Look now" })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Look now" }));
     await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/pulse/beat", {}));
   });
 
   it("changes the cadence live via /api/pulse/cadence (M757)", async () => {
     getJSON.mockResolvedValue(pulse({ beats: 4, cadence_ms: 60000 }));
     render(withUI(<PulseControlV2 />));
-    const group = await screen.findByLabelText("Heartbeat cadence");
-    expect(within(group).getByRole("radio", { name: "1m" }).getAttribute("aria-checked")).toBe(
+    const group = await screen.findByLabelText("How often it looks around");
+    expect(within(group).getByRole("radio", { name: "Every minute" }).getAttribute("aria-checked")).toBe(
       "true",
     );
-    fireEvent.click(within(group).getByRole("radio", { name: "5m" }));
+    fireEvent.click(within(group).getByRole("radio", { name: "Every 5 minutes" }));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/pulse/cadence", { seconds: "300" }),
     );
@@ -158,8 +136,8 @@ describe("the V2 pulse console — the heartbeat", () => {
   it("shows a non-preset cadence as the current option", async () => {
     getJSON.mockResolvedValue(pulse({ beats: 0, cadence_ms: 45000 })); // 45s, not a preset
     render(withUI(<PulseControlV2 />));
-    const group = await screen.findByLabelText("Heartbeat cadence");
-    expect(within(group).getByText("45s")).toBeTruthy();
+    const group = await screen.findByLabelText("How often it looks around");
+    expect(within(group).getByText("Now every 45 seconds")).toBeTruthy();
     // No preset claims to be the current one.
     expect(
       within(group)
@@ -171,11 +149,11 @@ describe("the V2 pulse console — the heartbeat", () => {
   it("changes the proactivity dial live via /api/pulse/dial (M758)", async () => {
     getJSON.mockResolvedValue(pulse({ beats: 1, dial: "balanced" }));
     render(withUI(<PulseControlV2 />));
-    const group = await screen.findByLabelText("Proactivity dial");
+    const group = await screen.findByLabelText("What it tells you");
     expect(
-      within(group).getByRole("radio", { name: /balanced/ }).getAttribute("aria-checked"),
+      within(group).getByRole("radio", { name: "What matters" }).getAttribute("aria-checked"),
     ).toBe("true");
-    fireEvent.click(within(group).getByRole("radio", { name: /chatty/ }));
+    fireEvent.click(within(group).getByRole("radio", { name: "Everything" }));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/pulse/dial", { dial: "chatty" }),
     );
@@ -184,9 +162,9 @@ describe("the V2 pulse console — the heartbeat", () => {
   it("defaults the dial selector to balanced when status omits it", async () => {
     getJSON.mockResolvedValue(pulse({ beats: 0 }));
     render(withUI(<PulseControlV2 />));
-    const group = await screen.findByLabelText("Proactivity dial");
+    const group = await screen.findByLabelText("What it tells you");
     expect(
-      within(group).getByRole("radio", { name: /balanced/ }).getAttribute("aria-checked"),
+      within(group).getByRole("radio", { name: "What matters" }).getAttribute("aria-checked"),
     ).toBe("true");
   });
 
@@ -194,7 +172,7 @@ describe("the V2 pulse console — the heartbeat", () => {
     postAction.mockResolvedValue({ flushed: 3 });
     getJSON.mockResolvedValue(pulse({ beats: 5, digest_pending: 3 }));
     render(withUI(<PulseControlV2 />));
-    const btn = await screen.findByRole("button", { name: /Flush digest \(3\)/ });
+    const btn = await screen.findByRole("button", { name: "Send 3 held messages" });
     fireEvent.click(btn);
     await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/pulse/flush", {}));
   });
@@ -202,8 +180,8 @@ describe("the V2 pulse console — the heartbeat", () => {
   it("hides the Flush digest button when the digest is empty", async () => {
     getJSON.mockResolvedValue(pulse({ beats: 5, digest_pending: 0 }));
     render(withUI(<PulseControlV2 />));
-    await screen.findByLabelText("Proactivity dial");
-    expect(screen.queryByRole("button", { name: /Flush digest/ })).toBeNull();
+    await screen.findByLabelText("What it tells you");
+    expect(screen.queryByRole("button", { name: /held message/ })).toBeNull();
   });
 });
 
@@ -215,12 +193,12 @@ describe("the V2 pulse console — the forms", () => {
     // The form stays off the main card until the disk dialog is opened.
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: /a disk/ }));
-    const dialog = screen.getByRole("dialog", { name: "Watch disk" });
+    const dialog = screen.getByRole("dialog", { name: "Watch a disk" });
     expect(dialog).toBeTruthy();
-    fireEvent.change(within(dialog).getByLabelText("Disk path"), {
+    fireEvent.change(within(dialog).getByLabelText("Disk or folder"), {
       target: { value: "/data" },
     });
-    fireEvent.change(within(dialog).getByLabelText("Alert under %"), {
+    fireEvent.change(within(dialog).getByLabelText("Warn when less than this is free, in percent"), {
       target: { value: "15" },
     });
     fireEvent.click(within(dialog).getByRole("button", { name: /Watch/ }));
@@ -237,12 +215,12 @@ describe("the V2 pulse console — the forms", () => {
     getJSON.mockResolvedValue(pulse({ beats: 2 }));
     render(withUI(<PulseControlV2 />));
     fireEvent.click(await screen.findByRole("button", { name: /a command/ }));
-    const dialog = screen.getByRole("dialog", { name: "Watch command" });
+    const dialog = screen.getByRole("dialog", { name: "Watch a command" });
     expect(dialog).toBeTruthy();
-    fireEvent.change(within(dialog).getByLabelText("Probe name"), {
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /^Name/ }), {
       target: { value: "ci" },
     });
-    fireEvent.change(within(dialog).getByLabelText("Probe command"), {
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /^Command/ }), {
       target: { value: "make test" },
     });
     fireEvent.click(within(dialog).getByRole("button", { name: /Watch/ }));
@@ -257,10 +235,10 @@ describe("the V2 pulse console — the forms", () => {
   it("sets quiet hours in a real dialog via /api/pulse/quiet (M770)", async () => {
     getJSON.mockResolvedValue(pulse({ beats: 1, quiet: { enabled: false } }));
     render(withUI(<PulseControlV2 />));
-    fireEvent.click(await screen.findByRole("button", { name: "Set" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Set quiet hours" }));
     const dialog = screen.getByRole("dialog", { name: "Quiet hours" });
     expect(dialog).toBeTruthy();
-    fireEvent.change(within(dialog).getByLabelText("Quiet hours window"), {
+    fireEvent.change(within(dialog).getByLabelText("From hour to hour"), {
       target: { value: "22-7" },
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "Set" }));
@@ -274,11 +252,23 @@ describe("the V2 pulse console — the forms", () => {
       pulse({ beats: 1, quiet: { enabled: true, start: 22, end: 7, spec: "22-7" } }),
     );
     render(withUI(<PulseControlV2 />));
-    await waitFor(() => expect(screen.getByText("22:00–07:00")).toBeTruthy());
-    fireEvent.click(screen.getByLabelText("Clear quiet hours"));
+    await waitFor(() => expect(screen.getByText("22:00 to 07:00")).toBeTruthy());
+    fireEvent.click(screen.getByLabelText("Turn off quiet hours"));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/pulse/quiet", { hours: "" }),
     );
+  });
+
+  it("says so when the quiet hours could not be set, and keeps the dialog", async () => {
+    getJSON.mockResolvedValue(pulse({ quiet: { enabled: false } }));
+    postAction.mockRejectedValue(new Error("not two hours"));
+    render(withUI(<PulseControlV2 />));
+    fireEvent.click(await screen.findByRole("button", { name: "Set quiet hours" }));
+    const dialog = screen.getByRole("dialog", { name: "Quiet hours" });
+    fireEvent.change(within(dialog).getByLabelText("From hour to hour"), { target: { value: "x" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Set" }));
+    expect(await screen.findByText("not two hours")).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Quiet hours" })).toBeTruthy();
   });
 
   it("lists observers and removes a runtime-added watch via /api/pulse/unwatch (M769)", async () => {
@@ -287,10 +277,10 @@ describe("the V2 pulse console — the forms", () => {
     );
     render(withUI(<PulseControlV2 />));
     // Both observers are listed; only the runtime-added one offers a remove control.
-    await waitFor(() => expect(screen.getByText("self:health")).toBeTruthy());
-    expect(screen.getByText("probe:ci")).toBeTruthy();
-    expect(screen.queryByLabelText("Stop watching self:health")).toBeNull();
-    fireEvent.click(screen.getByLabelText("Stop watching probe:ci"));
+    await waitFor(() => expect(screen.getByText("Its own health")).toBeTruthy());
+    expect(screen.getByText("The command “ci”")).toBeTruthy();
+    expect(screen.queryByLabelText("Stop watching its own health")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Stop watching the command “ci”"));
     // Confirm the modal, then it posts the unwatch.
     fireEvent.click(await screen.findByRole("button", { name: "Stop watching" }));
     await waitFor(() =>
@@ -299,7 +289,7 @@ describe("the V2 pulse console — the forms", () => {
   });
 });
 
-describe("the V2 autonomy table", () => {
+describe("the list of what it did", () => {
   /** A feed the daemon might send. */
   function feed(items: Record<string, unknown>[], count = items.length) {
     getJSON.mockImplementation((url: string) => {
@@ -309,7 +299,7 @@ describe("the V2 autonomy table", () => {
     });
   }
 
-  it("renders the feed as a real table with its columns", async () => {
+  it("says what happened, to whom and with what result", async () => {
     feed([
       {
         seq: 7,
@@ -328,19 +318,11 @@ describe("the V2 autonomy table", () => {
       },
     ]);
     render(withUI(<AutonomyV2 />));
-    const table = await screen.findByRole("table", {
-      name: "The self-directed events the daemon recorded",
-    });
-    expect(table).toBeTruthy();
-    expect(within(table).getByRole("columnheader", { name: /Category/ })).toBeTruthy();
-    expect(within(table).getByRole("columnheader", { name: /Event/ })).toBeTruthy();
-    expect(within(table).getByRole("columnheader", { name: /Detail/ })).toBeTruthy();
-    expect(within(table).getByRole("columnheader", { name: /When/ })).toBeTruthy();
-    expect(within(table).getByRole("columnheader", { name: /Lineage/ })).toBeTruthy();
-    // The row says what happened, and what it said.
-    expect(within(table).getByText("a doctor run repaired an agent")).toBeTruthy();
+    const list = await screen.findByRole("list", { name: "What it did" });
+    expect(list).toBeTruthy();
+    expect(within(list).getByText("A doctor run repaired an agent")).toBeTruthy();
     expect(
-      within(table).getByText("builder · applied model, config_overrides"),
+      within(list).getByText("builder · applied model, config_overrides"),
     ).toBeTruthy();
   });
 
@@ -352,14 +334,14 @@ describe("the V2 autonomy table", () => {
     ]);
     render(withUI(<AutonomyV2 />));
     const chips = await screen.findByRole("group", {
-      name: "Filter the autonomous events by category",
+      name: "Filter by kind",
     });
     expect(within(chips).getByRole("button", { name: /^All/ }).textContent).toMatch(/All\s*3/);
-    expect(within(chips).getByRole("button", { name: /^skill/ }).textContent).toMatch(
-      /skill\s*2/,
+    expect(within(chips).getByRole("button", { name: /^Skills/ }).textContent).toMatch(
+      /Skills\s*2/,
     );
-    expect(within(chips).getByRole("button", { name: /^pulse/ }).textContent).toMatch(
-      /pulse\s*1/,
+    expect(within(chips).getByRole("button", { name: /^Messages to you/ }).textContent).toMatch(
+      /Messages to you\s*1/,
     );
   });
 
@@ -370,13 +352,13 @@ describe("the V2 autonomy table", () => {
     ]);
     render(withUI(<AutonomyV2 />));
     const chips = await screen.findByRole("group", {
-      name: "Filter the autonomous events by category",
+      name: "Filter by kind",
     });
-    fireEvent.click(within(chips).getByRole("button", { name: /^skill/ }));
+    fireEvent.click(within(chips).getByRole("button", { name: /^Skills/ }));
     await waitFor(() =>
-      expect(screen.queryByText("a briefing was sent")).toBeNull(),
+      expect(screen.queryByText("A briefing was sent")).toBeNull(),
     );
-    expect(screen.getByText("a skill was learned")).toBeTruthy();
+    expect(screen.getByText("A skill was learned")).toBeTruthy();
   });
 
   it("folds a burst of identical consecutive events into one row", async () => {
@@ -386,30 +368,27 @@ describe("the V2 autonomy table", () => {
       { seq: 3, kind: "info", category: "skill", title: "a skill was promoted" },
     ]);
     render(withUI(<AutonomyV2 />));
-    const table = await screen.findByRole("table", {
-      name: "The self-directed events the daemon recorded",
-    });
-    expect(within(table).getAllByText("a skill was promoted")).toHaveLength(1);
-    expect(within(table).getByText("×3")).toBeTruthy();
+    const list = await screen.findByRole("list", { name: "What it did" });
+    expect(within(list).getAllByText("A skill was promoted")).toHaveLength(1);
+    expect(within(list).getByText(", 3 times")).toBeTruthy();
   });
 
   it("says so when nothing autonomous has happened yet", async () => {
     feed([]);
     render(withUI(<AutonomyV2 />));
-    await waitFor(() => expect(screen.getByText("Nothing autonomous yet")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Nothing yet")).toBeTruthy());
   });
 
-  it("renders the shared pulse console above the feed", async () => {
+  it("renders the shared pulse console beside the list", async () => {
     getJSON.mockImplementation((url: string) => {
       if (url === "/api/pulse") return Promise.resolve(pulse({ beats: 2 }));
       if (url === "/api/autonomy") return Promise.resolve({ items: [], count: 0 });
       return Promise.resolve({});
     });
     render(withUI(<AutonomyV2 />));
-    // The SAME console the legacy page renders — not a copy of it.
-    await waitFor(() => expect(screen.getByText("Proactive heartbeat")).toBeTruthy());
-    expect(screen.getByLabelText("Heartbeat cadence")).toBeTruthy();
-    expect(screen.getByLabelText("Proactivity dial")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("Heartbeat")).toBeTruthy());
+    expect(screen.getByLabelText("How often it looks around")).toBeTruthy();
+    expect(screen.getByLabelText("What it tells you")).toBeTruthy();
   });
 
   it("shows the repair incident trees for the doctor rows", async () => {
@@ -433,7 +412,7 @@ describe("the V2 autonomy table", () => {
       },
     ]);
     render(withUI(<AutonomyV2 />));
-    await waitFor(() => expect(screen.getByText("Repair incident trees")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/How the repairs went/)).toBeTruthy());
     expect(screen.getAllByText("builder").length).toBeGreaterThan(0);
     expect(screen.getByText("infra-lead")).toBeTruthy();
   });

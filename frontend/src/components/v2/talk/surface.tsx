@@ -1,54 +1,40 @@
-// V2 Talk surface — the Chat page and the Chat peek, one component.
+// The conversation: the Chat page, and the same thing in a narrow column (the peek).
 //
-// WHY THIS EXISTS
+//   page: the conversation list, the thread in a readable column, the composer.
+//   peek: the thread and the composer. No list and no heading: the page beside it has
+//         its own.
 //
-// The Talk section is the console's busiest surface and the first one the
-// strangler moves (docs/CONSOLE-V2-PLAN.md §6, V2-3a). The legacy Chat page
-// (`features/chat/impl/Chat.tsx`, 464 lines plus 1,700 lines of sub-modules)
-// owns its layout, its thread, its composer, its conversation list and its
-// three hand-rolled pickers.
-//
-// V2-3a writes the FRAME on the semantic tokens and moves the controls onto
-// primitives. The behaviour underneath is the legacy behaviour: the same
-// store, the same engine, the same queue, the same steering.
-//
-// THE TWO VARIANTS
-//
-//   page — the full-page conversation: the conversation list on the left, the
-//          thread in the middle, the composer at the bottom.
-//   peek — the docked column (O3): the same thread and the same composer in a
-//          narrower viewport, without the conversation list.
-//
-// ONE COMPONENT, TWO WIDTHS
-//
-// The peek is not a second chat. It is the same component at a narrower
-// viewport, which is why the thread, the composer and the engine are shared
-// here instead of being written twice.
-//
-// THE SESSION COMES IN
-//
-// The surface does not import the chat feature: the shared layer may not
-// reach up into a feature (src/boundaries.test.ts, R2). The application hands
-// it the session — see `session.ts` for why.
-//
-// THE MODE SWITCH
-//
-// Voice is not a rival destination any more: it is a MODE of Chat (§4.2, C2).
-// The switch writes the hash, so `#voice` stays a real address and the
-// browser's back button walks the modes.
+// The session comes in from the application, because the shared layer may not import a
+// feature (src/boundaries.test.ts); see session.ts. Voice is a mode of Chat with its own
+// address (#voice), and its pane comes in the same way.
 import * as React from "react";
-import { ArrowDown, MessageSquare, Mic, Plus, Search, X } from "lucide-react";
+import { ArrowDown, Mic, MessageSquare, MoreHorizontal, PanelLeft, Pin, Plus } from "lucide-react";
 import { cn } from "@/app/utils";
 import { getJSON } from "@/app/api";
-import { filterConversations, sortConversations } from "@/lib/conversations";
+import { filterConversations, sortConversations, type Conversation } from "@/lib/conversations";
+import { useUI } from "@/components/feedback";
+import { Face } from "@/components/Face";
 import { SuggestionsBar } from "@/components/SuggestionsBar";
 import { ChannelSessions } from "@/components/ChannelSessions";
 import { Button } from "@/components/ui/v2/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/v2/controls";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/v2/dialog";
+import { Disclosure } from "@/components/ui/v2/disclosure";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/v2/dropdown-menu";
+import { SearchInput } from "@/components/ui/v2/search";
 import { Thread } from "./thread";
 import { Composer } from "./composer";
+import { HOUSE_FACE, useAgentNames } from "./names";
 import type { TalkMode } from "./routing";
 import type { TalkSession } from "./session";
+
+/** The width a line of an answer is comfortable to read at, with room for the face. */
+const COLUMN = "mx-auto w-full max-w-[40rem]";
 
 export function TalkSurface({
   session,
@@ -61,24 +47,33 @@ export function TalkSurface({
   variant?: "page" | "peek";
   mode?: TalkMode;
   onModeChange?: (mode: TalkMode) => void;
-  /**
-   * The voice surface, handed in by the application.
-   *
-   * The Voice cockpit is a feature (`features/voice`), and the shared layer
-   * may not import a feature — so the application passes it as a node.
-   */
+  /** The voice pane, handed in by the application. */
   voicePane?: React.ReactNode;
 }) {
-  // The scroll state is LOCAL, not the session's: the page and the peek are
-  // two scroll containers over one conversation, and a shared ref would mean
-  // one of them scrolls the other.
+  // Local, not the session's: the page and the peek are two scroll containers over one
+  // conversation, and with a shared state one would scroll the other.
   const [pinned, setPinned] = React.useState(true);
+  const [listOpen, setListOpen] = React.useState(false);
   const scrollRef = React.useRef<HTMLDivElement>(null);
+  const nameOf = useAgentNames();
+  const empty = session.messages.length === 0;
 
   React.useEffect(() => {
     const el = scrollRef.current;
     if (el && pinned) el.scrollTop = el.scrollHeight;
   }, [session.messages, session.busy, pinned]);
+
+  // The room changes without a new message too: suggestions come in under the thread, or
+  // the box grows with what is typed. The end stays in view then as well.
+  React.useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !pinned || typeof ResizeObserver === "undefined") return;
+    const seen = new ResizeObserver(() => {
+      el.scrollTop = el.scrollHeight;
+    });
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [pinned, empty]);
 
   function onScroll() {
     const el = scrollRef.current;
@@ -95,201 +90,171 @@ export function TalkSurface({
   if (mode === "voice") {
     return (
       <div className="flex h-full min-h-0 flex-col" data-talk-mode="voice">
-        {onModeChange && <ModeSwitch mode={mode} onModeChange={onModeChange} />}
-        <div className="min-h-0 flex-1 overflow-auto">{voicePane}</div>
+        {onModeChange && (
+          <div className="flex justify-end pt-inline">
+            <ModeSwitch mode={mode} onModeChange={onModeChange} />
+          </div>
+        )}
+        <div className="min-h-0 flex-1">{voicePane}</div>
       </div>
     );
   }
 
-  const shown = sortConversations(filterConversations(session.store.conversations, session.convFilter));
+  const list = (
+    <ConversationList session={session} onOpened={() => setListOpen(false)} />
+  );
 
   return (
     <div className="flex h-full min-h-0" data-talk-variant={variant}>
       {variant === "page" && (
-        <aside
-          aria-label="Conversations"
-          className="hidden w-52 shrink-0 flex-col border-r border-line-subtle pr-row-gap md:flex"
-        >
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={session.startNewChat}
-            className="mx-row-gap mb-row-gap w-auto self-start"
-          >
-            <Plus className="size-3.5" /> New chat
-          </Button>
-          {session.store.conversations.length > 1 && (
-            <div className="relative mb-row-gap">
-              <Search className="pointer-events-none absolute left-row-gap top-1/2 size-3 -translate-y-1/2 text-ink-muted" />
-              <input
-                value={session.convFilter}
-                onChange={(e) => session.setConvFilter(e.target.value)}
-                placeholder="Search chats…"
-                aria-label="Search conversations"
-                className="h-7 w-full rounded-control border border-line-default bg-surface-sunken pl-block pr-block text-xs text-ink-primary outline-none focus-visible:border-accent"
-              />
-              {session.convFilter && (
-                <button
-                  type="button"
-                  onClick={() => session.setConvFilter("")}
-                  aria-label="Clear conversation search"
-                  className="absolute right-field-gap top-1/2 -translate-y-1/2 text-ink-muted transition-colors hover:text-ink-primary"
-                >
-                  <X className="size-3" />
-                </button>
-              )}
-            </div>
-          )}
-          <div className="min-h-0 flex-1 space-y-field-gap overflow-auto">
-            {shown.length === 0 ? (
-              <p className="px-row-gap py-block text-center text-xs text-ink-muted">
-                No chats match “{session.convFilter.trim()}”
-              </p>
-            ) : (
-              shown.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => session.selectConversation(c.id)}
-                  aria-current={c.id === session.store.activeId ? "page" : undefined}
-                  className={cn(
-                    "flex w-full items-center gap-row-gap rounded-control px-row-gap py-field-gap text-left text-xs transition-colors",
-                    c.id === session.store.activeId
-                      ? "bg-accent/10 font-medium text-accent"
-                      : "text-ink-muted hover:bg-surface-sunken hover:text-ink-primary",
-                  )}
-                >
-                  <span className="truncate">{c.title || "New chat"}</span>
-                  {c.pinned && <span className="ml-auto shrink-0 text-accent">★</span>}
-                </button>
-              ))
-            )}
-          </div>
-          {/* Channel-originated sessions (Telegram/Slack/…) — follow them live. */}
-          <ChannelSessions />
-        </aside>
+        <>
+          <aside aria-label="Conversations" className="hidden w-60 shrink-0 flex-col pr-block pt-inline md:flex">
+            {list}
+          </aside>
+          <Dialog open={listOpen} onOpenChange={setListOpen}>
+            <DialogContent
+              size="sm"
+              hideClose
+              className="left-0 top-0 h-full max-h-none w-72 translate-x-0 translate-y-0 rounded-none border-0 bg-surface-canvas p-inline"
+            >
+              <DialogTitle className="sr-only">Your conversations</DialogTitle>
+              {list}
+            </DialogContent>
+          </Dialog>
+        </>
       )}
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-row-gap pt-row-gap">
-          <MessageSquare className="size-4 text-ink-muted" />
-          <h1 className="font-display text-sm font-semibold text-ink-primary">Chat</h1>
-          {onModeChange && <ModeSwitch mode={mode} onModeChange={onModeChange} />}
-          {variant === "page" && (
+        {variant === "page" && (
+          <header className="flex items-center gap-row-gap py-inline">
             <Button
               variant="ghost"
-              size="sm"
-              onClick={session.startNewChat}
-              className="ml-auto"
-              title="Start a new conversation"
+              size="icon"
+              className="-ml-2 md:hidden"
+              onClick={() => setListOpen(true)}
+              aria-label="Show conversations"
+              title="Show conversations"
             >
-              <Plus className="size-3.5" /> New chat
+              <PanelLeft />
             </Button>
-          )}
-        </div>
+            <h1 className="text-lg font-semibold text-ink-primary">Chat</h1>
+            <div className="ml-auto flex items-center gap-field-gap">
+              {onModeChange && <ModeSwitch mode={mode} onModeChange={onModeChange} />}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="md:hidden"
+                onClick={session.startNewChat}
+                aria-label="Start a new chat"
+                title="Start a new chat"
+              >
+                <Plus />
+              </Button>
+            </div>
+          </header>
+        )}
 
-        <div className="relative min-h-0 flex-1">
-          <div ref={scrollRef} onScroll={onScroll} className="h-full overflow-auto">
-            {session.messages.length === 0 ? (
-              <TalkEmptyState onPick={session.setInput} />
-            ) : (
-              <div className="space-y-block py-row-gap">
-                {session.messages.map((m, i) => {
-                  const isLast = i === session.messages.length - 1;
-                  const canRetry =
-                    isLast && !session.busy && m.role === "assistant" && m.turn.status === "error";
-                  const canRegenerate =
-                    isLast && !session.busy && m.role === "assistant" && m.turn.status === "done";
-                  return (
-                    <div key={i} className="msg-in">
-                      {session.historySummary && session.historySummary.upto === i && i > 0 && (
-                        <SummaryDivider summary={session.historySummary} />
-                      )}
-                      <Thread
-                        messages={[m]}
-                        busy={session.busy && isLast}
-                        agent={session.agent}
-                        onRetry={canRetry ? session.retry : undefined}
-                        onContinue={canRetry ? session.continueRun : undefined}
-                        onRegenerate={canRegenerate ? session.retry : undefined}
-                        onEdit={
-                          !session.busy && m.role === "user"
-                            ? (text) => session.editAndResend(i, text)
-                            : undefined
-                        }
-                      />
-                    </div>
-                  );
-                })}
-              </div>
+        {/* An empty chat holds the greeting and the composer together in the middle; the
+            first message moves the composer down. It is the same element in both, so what
+            is typed and the focus stay. */}
+        <div className={cn("flex min-h-0 flex-1 flex-col", empty && "justify-center")}>
+          <div className={cn("relative min-h-0", !empty && "flex-1")}>
+            <div ref={scrollRef} onScroll={onScroll} className="h-full overflow-y-auto overflow-x-hidden">
+              {empty ? (
+                <div className={cn(COLUMN, variant === "peek" && "px-inline")}>
+                  <Greeting agent={session.agent} name={nameOf(session.agent)} onPick={session.setInput} small={variant === "peek"} />
+                </div>
+              ) : (
+                <div className={cn(COLUMN, "space-y-section py-block", variant === "peek" && "px-inline")}>
+                  {session.messages.map((m, i) => {
+                    const isLast = i === session.messages.length - 1;
+                    const settled = isLast && !session.busy && m.role === "assistant";
+                    const canRetry = settled && m.turn.status === "error";
+                    const canRegenerate = settled && m.turn.status === "done";
+                    return (
+                      <div key={i} className="msg-in">
+                        {session.historySummary && session.historySummary.upto === i && i > 0 && (
+                          <SummaryDivider summary={session.historySummary} />
+                        )}
+                        <Thread
+                          messages={[m]}
+                          busy={session.busy && isLast}
+                          agent={session.agent}
+                          nameOf={nameOf}
+                          onRetry={canRetry ? session.retry : undefined}
+                          onContinue={canRetry ? session.continueRun : undefined}
+                          onRegenerate={canRegenerate ? session.retry : undefined}
+                          onEdit={
+                            !session.busy && m.role === "user"
+                              ? (text) => session.editAndResend(i, text)
+                              : undefined
+                          }
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            {!pinned && !empty && (
+              <Button
+                size="sm"
+                onClick={jumpToLatest}
+                className="absolute bottom-field-gap left-1/2 -translate-x-1/2 rounded-full shadow-e2"
+              >
+                <ArrowDown className="size-3.5" /> Jump to latest
+              </Button>
             )}
           </div>
-          {!pinned && session.messages.length > 0 && (
-            <button
-              type="button"
-              onClick={jumpToLatest}
-              title="Jump to latest"
-              className="absolute bottom-row-gap left-1/2 inline-flex -translate-x-1/2 items-center gap-row-gap rounded-control border border-line-default bg-surface-overlay px-row-gap py-field-gap text-xs text-ink-secondary shadow-e2 transition-colors hover:text-ink-primary"
-            >
-              <ArrowDown className="size-3.5" /> Jump to latest
-            </button>
-          )}
-        </div>
 
-        <div className="pb-block pt-row-gap">
-          {session.messages.length > 0 && (
-            <div className="mb-row-gap">
+          <div className={cn(COLUMN, "shrink-0 pt-field-gap", variant === "peek" && "px-inline pb-inline")}>
+            {!empty && (
               <SuggestionsBar
                 sessionId={session.store.activeId}
                 recentTools={lastAssistantTools(session.messages)}
                 busy={session.busy}
                 onPick={session.setInput}
               />
-            </div>
-          )}
-          <Composer
-            input={session.input}
-            setInput={session.setInput}
-            onKeyDown={session.onKeyDown}
-            doSend={session.doSend}
-            busy={session.busy}
-            stop={session.stop}
-            model={session.model}
-            setModel={session.setModel}
-            activeModel={session.activeModel}
-            agent={session.agent}
-            setAgent={session.setAgent}
-            executionProfile={session.executionProfile}
-            setExecutionProfile={session.setExecutionProfile}
-            conversationPersona={session.conversationPersona}
-            setConversationPersona={session.setConversationPersona}
-            queue={session.queue}
-            removeQueued={session.removeQueued}
-            reorderQueued={session.reorderQueued}
-            clearQueue={session.clearQueue}
-            sendQueuedNow={session.sendQueuedNow}
-            attached={session.attached}
-            attachOpen={session.attachOpen}
-            setAttachOpen={session.setAttachOpen}
-            addAttachment={session.addAttachment}
-            removeAttachment={session.removeAttachment}
-            onPickPrompt={session.setInput}
-            compact={variant === "peek"}
-          />
+            )}
+            <Composer
+              input={session.input}
+              setInput={session.setInput}
+              onKeyDown={session.onKeyDown}
+              doSend={session.doSend}
+              busy={session.busy}
+              stop={session.stop}
+              model={session.model}
+              setModel={session.setModel}
+              activeModel={session.activeModel}
+              agent={session.agent}
+              agentName={nameOf(session.agent)}
+              setAgent={session.setAgent}
+              executionProfile={session.executionProfile}
+              setExecutionProfile={session.setExecutionProfile}
+              conversationPersona={session.conversationPersona}
+              setConversationPersona={session.setConversationPersona}
+              queue={session.queue}
+              removeQueued={session.removeQueued}
+              reorderQueued={session.reorderQueued}
+              clearQueue={session.clearQueue}
+              sendQueuedNow={session.sendQueuedNow}
+              attached={session.attached}
+              attachOpen={session.attachOpen}
+              setAttachOpen={session.setAttachOpen}
+              addAttachment={session.addAttachment}
+              removeAttachment={session.removeAttachment}
+              onPickPrompt={session.setInput}
+              compact={variant === "peek"}
+            />
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-/** The Text/Voice switch — two modes of one surface. */
-function ModeSwitch({
-  mode,
-  onModeChange,
-}: {
-  mode: TalkMode;
-  onModeChange: (mode: TalkMode) => void;
-}) {
+/** Text or voice: two modes of one surface. */
+function ModeSwitch({ mode, onModeChange }: { mode: TalkMode; onModeChange: (mode: TalkMode) => void }) {
   return (
     <ToggleGroup
       type="single"
@@ -298,7 +263,7 @@ function ModeSwitch({
         if (v) onModeChange(v as TalkMode);
       }}
       aria-label="Talk mode"
-      className=""
+      className="rounded-xl bg-surface-sunken p-0.5"
     >
       <ToggleGroupItem value="text" aria-label="Text mode">
         <MessageSquare /> Text
@@ -310,70 +275,244 @@ function ModeSwitch({
   );
 }
 
-/** The empty thread: what to ask first. */
-function TalkEmptyState({ onPick }: { onPick: (text: string) => void }) {
-  const [chips, setChips] = React.useState<{ title: string; text: string }[]>([]);
+/** Pinned first, then by the day they were last used. */
+function grouped(conversations: Conversation[], now: number): [string, Conversation[]][] {
+  const today = new Date(now).setHours(0, 0, 0, 0);
+  const groups = new Map<string, Conversation[]>();
+  for (const c of conversations) {
+    const at = c.updatedAt;
+    const group = c.pinned
+      ? "Pinned"
+      : at >= today
+        ? "Today"
+        : at >= today - 6 * 86_400_000
+          ? "This week"
+          : "Earlier";
+    groups.set(group, [...(groups.get(group) ?? []), c]);
+  }
+  return [...groups.entries()];
+}
+
+function ConversationList({ session, onOpened }: { session: TalkSession; onOpened: () => void }) {
+  const all = session.store.conversations;
+  const shown = sortConversations(filterConversations(all, session.convFilter));
+  const query = session.convFilter.trim();
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-inline">
+      <Button
+        onClick={() => {
+          session.startNewChat();
+          onOpened();
+        }}
+        className="w-full justify-start"
+      >
+        <Plus className="size-4" /> New chat
+      </Button>
+      {all.length > 1 && (
+        <SearchInput
+          label="Search conversations"
+          value={session.convFilter}
+          onChange={(e) => session.setConvFilter(e.target.value)}
+          className="sm:w-full"
+        />
+      )}
+      <div className="min-h-0 flex-1 space-y-inline overflow-y-auto">
+        {shown.length === 0 && query && (
+          <p className="px-row-gap text-sm text-ink-muted">No conversation has “{query}” in it.</p>
+        )}
+        {grouped(shown, Date.now()).map(([group, rows]) => (
+          <section key={group} aria-label={group}>
+            <p aria-hidden className="px-row-gap pb-1 text-xs text-ink-muted">{group}</p>
+            <ul>
+              {rows.map((c) => (
+                <ConversationRow
+                  key={c.id}
+                  conversation={c}
+                  active={c.id === session.store.activeId}
+                  session={session}
+                  onOpened={onOpened}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+      {/* What people wrote on Telegram, Slack and the rest. */}
+      <ChannelSessions />
+    </div>
+  );
+}
+
+function ConversationRow({
+  conversation: c,
+  active,
+  session,
+  onOpened,
+}: {
+  conversation: Conversation;
+  active: boolean;
+  session: TalkSession;
+  onOpened: () => void;
+}) {
+  const title = c.title || "New chat";
+  const { renameConversation, togglePin, removeConversation } = session;
+  return (
+    <li
+      className={cn(
+        "group flex items-center rounded-lg transition-colors",
+        active ? "bg-surface-inset" : "hover:bg-surface-sunken",
+      )}
+    >
+      <button
+        type="button"
+        onClick={() => {
+          session.selectConversation(c.id);
+          onOpened();
+        }}
+        aria-current={active ? "page" : undefined}
+        title={title}
+        className={cn(
+          "min-w-0 flex-1 truncate rounded-lg px-row-gap py-1.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring",
+          active ? "font-medium text-ink-primary" : "text-ink-secondary",
+        )}
+      >
+        {title}
+      </button>
+      {renameConversation && togglePin && removeConversation && (
+        <RowMenu
+          title={title}
+          pinned={!!c.pinned}
+          onPin={() => togglePin(c.id)}
+          onRename={(next) => renameConversation(c.id, next)}
+          onRemove={() => removeConversation(c.id)}
+        />
+      )}
+    </li>
+  );
+}
+
+function RowMenu({
+  title,
+  pinned,
+  onPin,
+  onRename,
+  onRemove,
+}: {
+  title: string;
+  pinned: boolean;
+  onPin: () => void;
+  onRename: (title: string) => void;
+  onRemove: () => void;
+}) {
+  const ui = useUI();
+  async function rename() {
+    const next = await ui.prompt({ title: "Rename this conversation", initial: title, confirmLabel: "Rename" });
+    if (next !== null) onRename(next);
+  }
+  async function remove() {
+    const ok = await ui.confirm({
+      title: "Delete this conversation?",
+      target: title,
+      impact: "Its messages are removed from this browser. The runs it started stay under Runs.",
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (ok) onRemove();
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`More for ${title}`}
+          className="mr-1 shrink-0 rounded-md p-1 text-ink-muted opacity-0 outline-none transition-opacity hover:text-ink-primary focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus-ring group-hover:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100"
+        >
+          {pinned ? <Pin className="size-4" /> : <MoreHorizontal className="size-4" />}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={onPin}>{pinned ? "Unpin" : "Pin to the top"}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void rename()}>Rename</DropdownMenuItem>
+        <DropdownMenuItem className="text-status-bad" onSelect={() => void remove()}>
+          Delete
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+const STARTERS = [
+  "What can you help me with?",
+  "What did my agents do today?",
+  "Send me a short news summary every morning at 8",
+].map((text) => ({ title: text, text }));
+
+function partOfDay(hour: number): string {
+  if (hour < 5) return "Good night";
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+/** The empty chat: who answers, and three ways to begin. The person's own saved prompts
+ *  come first, then what the daemon remembers, then the general ones. */
+function Greeting({
+  agent,
+  name,
+  small,
+  onPick,
+}: {
+  agent: string;
+  name: string;
+  small: boolean;
+  onPick: (text: string) => void;
+}) {
+  const [starters, setStarters] = React.useState<{ title: string; text: string }[]>([]);
   React.useEffect(() => {
     let live = true;
-    const examples = DEFAULT_EXAMPLES.map((text) => ({ title: text, text }));
-    getJSON("/api/prompts")
-      .then((r) => {
-        if (!live) return;
-        const saved = r.prompts || [];
-        if (saved.length > 0) {
-          setChips(saved);
-          return;
-        }
-        getJSON("/api/suggestions")
-          .then((d) => {
-            if (!live) return;
-            const mem = (d.suggestions || [])
-              .filter((s: { category?: string }) => s.category === "memory")
-              .map((s: { label: string; prompt: string }) => ({ title: s.label, text: s.prompt }));
-            setChips(mem.length > 0 ? mem : examples);
-          })
-          .catch(() => setChips(examples));
-      })
-      .catch(() => setChips(examples));
+    async function load() {
+      const saved = (await getJSON("/api/prompts")).prompts ?? [];
+      if (saved.length > 0) return saved;
+      const known = (await getJSON("/api/suggestions")).suggestions ?? [];
+      const remembered = known
+        .filter((s) => s.category === "memory")
+        .map((s) => ({ title: s.label, text: s.prompt }));
+      return remembered.length > 0 ? remembered : STARTERS;
+    }
+    load()
+      .catch(() => STARTERS)
+      .then((found) => {
+        if (live) setStarters(found.slice(0, 3));
+      });
     return () => {
       live = false;
     };
   }, []);
 
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-block text-center">
-      <div className="flex size-12 items-center justify-center rounded-control bg-accent/15 text-accent">
-        <MessageSquare className="size-6" />
-      </div>
-      <div>
-        <h2 className="font-display text-lg font-semibold text-ink-primary">Talk to your agent</h2>
-        <p className="mt-field-gap text-sm text-ink-muted">
-          Type an intent and watch it run — streaming answer, live tool calls, real cost.
-        </p>
-      </div>
-      <div className="flex max-w-2xl flex-wrap justify-center gap-row-gap">
-        {chips.map((p, i) => (
-          <button
-            key={`${p.title}-${i}`}
-            type="button"
-            onClick={() => onPick(p.text)}
-            title={p.text}
-            className="rounded-control border border-line-default bg-surface-sunken px-block py-field-gap text-xs text-ink-secondary transition-colors hover:border-accent hover:text-accent"
-          >
-            {p.title}
-          </button>
+    <div className="pb-inline">
+      <Face slug={agent || HOUSE_FACE} size={small ? 48 : 72} label={name} />
+      <h2 className={cn("mt-inline font-semibold text-ink-primary", small ? "text-xl" : "text-2xl")}>
+        {partOfDay(new Date().getHours())}. What can I do for you?
+      </h2>
+      {/* The room is held while the starters load, so the composer does not jump. */}
+      <ul className="-mx-row-gap mt-inline min-h-28">
+        {starters.map((p, i) => (
+          <li key={`${p.title}-${i}`}>
+            <button
+              type="button"
+              onClick={() => onPick(p.text)}
+              title={p.text}
+              className="max-w-full truncate rounded-lg px-row-gap py-1.5 text-left text-base text-accent outline-none transition-colors hover:bg-surface-sunken focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring"
+            >
+              {p.title}
+            </button>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 }
-
-const DEFAULT_EXAMPLES = [
-  "What can you do?",
-  "Summarize my recent runs",
-  "Turn off the living room light",
-  "What's the weather in Istanbul?",
-];
 
 /** The tool names the last assistant turn used, to tailor the suggestions. */
 function lastAssistantTools(messages: { role: string; turn?: { tools: { tool?: string }[] } }[]): string[] {
@@ -386,29 +525,20 @@ function lastAssistantTools(messages: { role: string; turn?: { tools: { tool?: s
   return [];
 }
 
-/** The fold point in a long thread: what the agent now knows about the older half. */
+/** Where a long thread was folded: what the agent now carries of the older half. */
 function SummaryDivider({ summary }: { summary: { upto: number; text: string } }) {
-  const [open, setOpen] = React.useState(false);
   return (
-    <div className="mb-block">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        title="Older messages were condensed into a briefing the agent carries — click to read it"
-        className="flex w-full items-center gap-row-gap text-xs text-ink-muted transition-colors hover:text-ink-primary"
-      >
-        <span className="h-px flex-1 bg-line-subtle" />
-        <span>
-          {summary.upto} older message{summary.upto === 1 ? "" : "s"} summarized for the agent
+    <Disclosure
+      className="mb-block border-t border-line-subtle pt-field-gap"
+      summary={
+        <span className="font-normal text-ink-muted">
+          The agent remembers the {summary.upto} older message{summary.upto === 1 ? "" : "s"} as a summary
         </span>
-        <span className="h-px flex-1 bg-line-subtle" />
-      </button>
-      {open && (
-        <div className="mx-block mt-row-gap whitespace-pre-wrap break-words rounded-control border border-line-subtle bg-surface-sunken px-block py-row-gap text-xs leading-relaxed text-ink-secondary">
-          {summary.text}
-        </div>
-      )}
-    </div>
+      }
+    >
+      <p className="whitespace-pre-wrap break-words px-field-gap pb-field-gap text-sm text-ink-secondary">
+        {summary.text}
+      </p>
+    </Disclosure>
   );
 }

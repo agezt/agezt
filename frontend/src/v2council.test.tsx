@@ -1,26 +1,5 @@
 // @vitest-environment jsdom
-// The V2 Council row, the two components it shares with the legacy page, and the
-// legacy page itself.
-//
-// WHAT THIS FILE IS
-//
-// V2-3d-4 moves the council's rules up to `lib/council.ts` + `lib/councilStore.ts`,
-// writes the V2 surface (`components/v2/govern/council.tsx`), and turns the two
-// things the legacy page drew by hand into shared V2 components:
-//
-//   - `CouncilSeatsDialog` — the membership editor. It was a hand-rolled
-//     `role="dialog"` div, the file's whole entry on the `ds.v2` ledger;
-//   - `CouncilLiveView` — the deliberation. Its seat monograms carried two raw
-//     `oklch()` hues, the file's whole entry on the `tokens.v2` ledger.
-//
-// So the last describe block is the one that matters most: the legacy page
-// renders the SAME dialog and the SAME deliberation as the V2 row. A copy would
-// be a second implementation of both rules, and the two would drift.
-//
-// THE BEHAVIOUR IS THE SAME CONTRACT the legacy page had: the same endpoints, the
-// same payloads, the same "a seat with no model cannot be saved", and the same
-// store — a run seeded the instant Convene is pressed, and re-openable from the
-// journal afterwards.
+// The Council page: the seats, the question, the verdict, and the questions asked before.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -72,6 +51,7 @@ beforeEach(() => {
   postJSON.mockResolvedValue({ saved: true });
 });
 
+const PAST = "Questions asked before, newest first";
 const PLANNER = { seat: "Planner", model: "gpt-4o" };
 const CRITIC = { seat: "Critic", model: "claude-opus" };
 
@@ -138,23 +118,22 @@ describe("the V2 Council row — the table of seats", () => {
     expect(within(dialog).getByRole("button", { name: "Choose the model for Planner" })).toBeTruthy();
   });
 
-  it("counts the seats and the past convenings on its tiles", async () => {
+  it("draws one row for each seat, and one for each question asked before", async () => {
     mockReads({ past: [convened("wc-old", "Postgres or SQLite?")] });
     render(withUI(<CouncilV2 />));
 
-    const seats = await screen.findByTitle("The named models that deliberate as a panel");
-    expect(seats.textContent).toContain("2");
-    const past = screen.getByTitle("The most recent council.convened events the journal still holds");
-    expect(past.textContent).toContain("1");
+    const seats = await screen.findByRole("table", { name: /The seats on the council/ });
+    expect(within(seats).getAllByRole("row").slice(1)).toHaveLength(2);
+    const past = await screen.findByRole("list", { name: PAST });
+    expect(within(past).getAllByRole("listitem")).toHaveLength(1);
   });
 
-  it("lists the past convenings newest first, though the journal sends the oldest first", async () => {
+  it("lists the questions newest first, though the journal sends the oldest first", async () => {
     mockReads({ past: [convened("wc-old", "The old one?", 1), convened("wc-new", "The new one?", 2)] });
     render(withUI(<CouncilV2 />));
 
-    const table = await screen.findByRole("table", { name: /council convenings the journal still holds/ });
-    const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows.map((r) => r.textContent)).toEqual([
+    const past = await screen.findByRole("list", { name: PAST });
+    expect(within(past).getAllByRole("listitem").map((r) => r.textContent)).toEqual([
       expect.stringContaining("The new one?"),
       expect.stringContaining("The old one?"),
     ]);
@@ -164,8 +143,8 @@ describe("the V2 Council row — the table of seats", () => {
     mockReads({ membersError: new Error("daemon unreachable") });
     render(withUI(<CouncilV2 />));
 
-    expect(await screen.findByText("The council membership could not be read")).toBeTruthy();
-    expect(screen.getByText(/an empty table here would mean you have no keyed providers/)).toBeTruthy();
+    expect(await screen.findByText("The council's seats could not be read")).toBeTruthy();
+    expect(screen.getByText(/daemon unreachable\. This does not mean that you have no seats/)).toBeTruthy();
     // The legacy page printed "No keyed providers — add an API key…" here.
     expect(screen.queryByText(/No keyed providers/)).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
@@ -176,14 +155,14 @@ describe("the V2 Council row — the table of seats", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Planner")).toBeTruthy();
-    expect(screen.queryByText("The council membership could not be read")).toBeNull();
+    expect(screen.queryByText("The council's seats could not be read")).toBeNull();
   });
 
   it("says an empty council is an empty council, and offers the seat", async () => {
     mockReads({ members: [] });
     render(withUI(<CouncilV2 />));
 
-    expect(await screen.findByText("No seats are configured")).toBeTruthy();
+    expect(await screen.findByText("Nobody sits on the council yet")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Add a seat/ }));
     expect(screen.getByRole("dialog", { name: "Council seats" })).toBeTruthy();
   });
@@ -236,7 +215,7 @@ describe("the V2 Council row — the question and its rounds", () => {
     await screen.findByRole("table");
     fireEvent.change(screen.getByLabelText("Council question"), { target: { value: "Should we ship?" } });
     fireEvent.click(screen.getByRole("radio", { name: "3 rounds" }));
-    fireEvent.click(screen.getByRole("button", { name: /Convene/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask the council" }));
 
     // The run exists before the POST answers.
     expect(screen.getByText("Convening the council…")).toBeTruthy();
@@ -257,10 +236,10 @@ describe("the V2 Council row — the question and its rounds", () => {
 
     await screen.findByRole("table");
     fireEvent.change(screen.getByLabelText("Council question"), { target: { value: "Ship?" } });
-    fireEvent.click(screen.getByRole("button", { name: /Convene/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask the council" }));
 
     expect(await screen.findByText("The council did not answer")).toBeTruthy();
-    expect(screen.getByText(/the deliberation streams over events on its own/)).toBeTruthy();
+    expect(screen.getByText(/if a verdict comes, it shows up here/)).toBeTruthy();
     expect(toast).toHaveBeenCalledWith("request timed out", "error");
   });
 });
@@ -284,7 +263,7 @@ describe("the V2 Council row — the seat editor", () => {
         ],
       }),
     );
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Saved — unknown models: nope-1", "info"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Saved, but the daemon does not know: nope-1", "info"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
@@ -298,7 +277,7 @@ describe("the V2 Council row — the seat editor", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: /Add seat/ }));
 
     expect(within(dialog).getByText("3 seats")).toBeTruthy();
-    expect(within(dialog).getByText("Each seat must have a model selected.")).toBeTruthy();
+    expect(within(dialog).getByText("Each seat needs a model.")).toBeTruthy();
     const save = within(dialog).getByRole("button", { name: "Save" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
   });
@@ -320,7 +299,7 @@ describe("the V2 Council row — the seat editor", () => {
 });
 
 describe("the V2 Council row — the journal", () => {
-  it("lists the past convenings as a table and replays one on click", async () => {
+  it("lists the questions asked before and opens one again on click", async () => {
     const corr = "wc-past-1";
     mockReads({
       past: [convened(corr, "Postgres or SQLite?")],
@@ -337,16 +316,11 @@ describe("the V2 Council row — the journal", () => {
     });
     render(withUI(<CouncilV2 />));
 
-    const table = await screen.findByRole("table", {
-      name: "The council convenings the journal still holds, newest first",
-    });
-    const row = within(table)
-      .getAllByRole("row")
-      .filter((r) => r.textContent?.includes("Postgres or SQLite?"))[0];
-    // The shape of the convening, in the columns that name it: 2 seats, 2 rounds.
-    expect(within(row).getAllByText("2")).toHaveLength(2);
+    const past = await screen.findByRole("list", { name: PAST });
+    const row = within(past).getByRole("button", { name: /Postgres or SQLite\?/ });
+    expect(row.textContent).toContain("2 seats, 2 rounds");
 
-    fireEvent.click(within(row).getByRole("button", { name: /Postgres or SQLite\?/ }));
+    fireEvent.click(row);
     expect(await screen.findByText("SQLite for a single node.")).toBeTruthy();
     expect(screen.getByText("Verdict reached")).toBeTruthy();
   });
@@ -369,8 +343,8 @@ describe("the V2 Council row — the journal", () => {
       screen.getByRole("table", { name: "The seats on the council and the model that speaks for each" }),
     ).toBeTruthy();
     // …and it must not borrow the membership's sentence for its own failure.
-    expect(screen.queryByText("The council membership could not be read")).toBeNull();
-    expect(screen.queryByRole("table", { name: /convenings the journal/ })).toBeNull();
+    expect(screen.queryByText("The council's seats could not be read")).toBeNull();
+    expect(screen.queryByRole("list", { name: PAST })).toBeNull();
   });
 });
 
@@ -417,10 +391,13 @@ describe("the shared deliberation view", () => {
     expect(await screen.findByText("Verdict reached")).toBeTruthy();
     expect(screen.getByText("Ship on Friday.")).toBeTruthy();
     expect(screen.getByText("Critic prefers Monday.")).toBeTruthy();
-    expect(screen.getByText("error: rate limited")).toBeTruthy();
+    expect(screen.getByText("Could not answer: rate limited")).toBeTruthy();
     expect(screen.getByText("Opening positions")).toBeTruthy();
+    // The face says how each seat is.
+    expect(screen.getByRole("img", { name: "Planner has spoken" }).getAttribute("data-mood")).toBe("idle");
+    expect(screen.getByRole("img", { name: "Critic could not answer" }).getAttribute("data-mood")).toBe("trouble");
     // A seat that errored says so on its node too.
-    expect(screen.getByTitle("error: rate limited")).toBeTruthy();
+    expect(screen.getByTitle("Critic could not answer: rate limited")).toBeTruthy();
   });
 
   it("shows the research brief the panel was grounded in", async () => {
@@ -446,8 +423,8 @@ describe("the shared deliberation view", () => {
     });
 
     render(withUI(<CouncilV2 />));
-    expect(await screen.findByText("Research brief")).toBeTruthy();
-    fireEvent.click(screen.getByText("Research brief"));
+    expect(await screen.findByText("What they were given to read")).toBeTruthy();
+    fireEvent.click(screen.getByText("What they were given to read"));
     expect(screen.getByText(/RESEARCH BRIEF — live web results/)).toBeTruthy();
   });
 });

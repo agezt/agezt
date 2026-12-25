@@ -1,25 +1,13 @@
-// V2 workflow run history — what the workflow has done, and how to replay it.
-//
-// WHY THIS EXISTS
-//
-// The run history was a drawer inside the canvas: a heading, a refresh button
-// and a list of runs, each a button that replays the run's node events onto
-// the canvas so the operator can see what happened without leaving the graph.
-//
-// The behaviour did not need reinventing; the SURFACE did. This is the V2
-// version of the same list, on the V2 tokens, and it is exported on its own so
-// the canvas can dock it beside the graph.
-//
-// THE FOLD IS THE DAEMON'S
-//
-// The runs come from `/api/workflows/runs` — the daemon folds the journal —
-// so the list is one request, not a journal read per run. The panel never
-// computes a run's status; it shows what the daemon said.
+// The past runs of a workflow. Picking one shows on the canvas how it went.
 import * as React from "react";
 import { RefreshCw } from "lucide-react";
 import { getJSON } from "@/app/api";
 import { clip } from "@/app/utils";
 import { Badge, Button } from "@/components/ui/v2/button";
+import { Section } from "@/components/ui/v2/page";
+import { useNow } from "@/components/v2/observe/people";
+import { runBadge } from "@/components/v2/observe/story";
+import { moment, plural, sentence, took } from "@/components/v2/observe/words";
 import { workflowRunSourceLabel } from "@/lib/workflowcanvas";
 import type { WfRun } from "@/lib/workflows";
 
@@ -38,15 +26,19 @@ export function WorkflowRunsPanel({
   onReplay: (run: WfRun) => void;
   onError: (msg: string) => void;
 }) {
+  const now = useNow();
   const [runs, setRuns] = React.useState<WfRun[] | null>(null);
+  const [failed, setFailed] = React.useState(false);
 
   const load = React.useCallback(async () => {
     try {
       const d = await getJSON("/api/workflows/runs", { ref: name });
       setRuns(d.runs || []);
+      setFailed(false);
     } catch (e) {
+      // Not an empty list: that would say it never ran.
+      setFailed(true);
       onError((e as Error).message);
-      setRuns([]);
     }
   }, [name, onError]);
 
@@ -55,59 +47,50 @@ export function WorkflowRunsPanel({
   }, [load]);
 
   return (
-    <div className="rounded-control border border-line-default bg-surface-raised p-field-gap">
-      <div className="mb-field-gap flex items-center gap-row-gap">
-        <span className="text-xs font-semibold text-ink-muted">Run history</span>
-        <Button size="sm" variant="ghost" onClick={load} aria-label="Refresh runs">
+    <Section
+      title="Past runs"
+      aside={
+        <Button size="icon" variant="ghost" onClick={load} aria-label="Refresh runs" title="Refresh">
           <RefreshCw />
         </Button>
-      </div>
-      {runs === null && <div className="text-xs text-ink-muted">loading…</div>}
-      {runs !== null && runs.length === 0 && (
-        <div className="text-xs text-ink-muted">
-          No runs yet — Save &amp; Run records the first arc in the journal.
-        </div>
+      }
+    >
+      {failed ? (
+        <p className="text-sm text-status-bad">The past runs could not be read.</p>
+      ) : runs === null ? (
+        <p className="text-sm text-ink-muted">Loading…</p>
+      ) : (
+        runs.length === 0 && <p className="text-sm text-ink-muted">No runs yet. Save and run it, and it is listed here.</p>
       )}
-      <ul className="max-h-36 space-y-field-gap overflow-y-auto">
+      <ul className="max-h-48 divide-y divide-line-subtle overflow-y-auto">
         {(runs || []).map((r) => {
-          const when = r.started_ms ? new Date(r.started_ms).toLocaleString() : "?";
-          const dur =
-            r.finished_ms && r.started_ms
-              ? ` · ${((r.finished_ms - r.started_ms) / 1000).toFixed(1)}s`
-              : "";
-          const source = workflowRunSourceLabel(r);
+          const badge = runBadge(r.status);
+          const took_ = r.finished_ms && r.started_ms ? `, took ${took(r.finished_ms - r.started_ms)}` : "";
           return (
             <li key={r.correlation_id}>
               <button
                 type="button"
-                className="flex w-full items-center gap-row-gap rounded-control px-row-gap py-field-gap text-left text-xs text-ink-primary transition-colors hover:bg-surface-sunken"
+                className="flex w-full items-start gap-inline rounded-lg px-field-gap py-row-gap text-left outline-none transition-colors hover:bg-surface-sunken focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring"
                 onClick={() => onReplay(r)}
                 aria-label={`Replay run ${r.correlation_id}`}
+                title={r.correlation_id}
               >
-                <Badge
-                  tone={r.status === "completed" ? "good" : r.status === "failed" ? "bad" : "neutral"}
-                >
-                  {r.status}
-                </Badge>
-                <span className="text-ink-muted">{when}</span>
-                <span>
-                  {(r.node_events || []).length} node(s){dur}
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm text-ink-primary">
+                    {r.started_ms ? sentence(moment(r.started_ms, now)) : "At a time that is not known"}
+                    {took_}
+                  </span>
+                  <span className="block text-xs text-ink-muted">
+                    Started by <span>{workflowRunSourceLabel(r)}</span>, {plural((r.node_events || []).length, "step")}
+                  </span>
+                  {r.error && <span className="block break-words text-sm text-status-bad">{clip(r.error, 200)}</span>}
                 </span>
-                <span
-                  className="rounded-control bg-surface-sunken px-field-gap py-0.5 font-mono text-xs text-ink-muted"
-                  title={`runner: ${source}`}
-                >
-                  {source}
-                </span>
-                {r.error && <span className="truncate text-status-bad">{clip(r.error, 40)}</span>}
-                <span className="ml-auto font-mono text-xs text-ink-muted">
-                  {clip(r.correlation_id, 18)}
-                </span>
+                {badge && <Badge tone={badge.tone}>{badge.word}</Badge>}
               </button>
             </li>
           );
         })}
       </ul>
-    </div>
+    </Section>
   );
 }

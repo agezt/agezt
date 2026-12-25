@@ -1,14 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Settings2,
-  Ear,
-  Volume2,
-  RefreshCw,
-  Check,
-  Laptop,
-  Cloud,
-  Sliders,
-} from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { getJSON, postJSON } from "@/app/api";
 import { Button } from "@/components/ui/v2/button";
 import { Badge } from "@/components/ui/v2/button";
@@ -33,12 +24,9 @@ import {
   type SpeechProvider,
 } from "@/features/voice/lib/voiceCatalog";
 
-// VoiceSetup is the friendly "set it up right here" panel inside the Voice
-// cockpit — pick who listens and who talks, no trip to the Config Center and no
-// wall of environment variables. It turns the daemon's voice config (the 7
-// AGEZT_STT_*/AGEZT_TTS_* fields) into two warm cards: choose a provider, choose
-// a model (and a voice), drop in a key if it's a hosted one. The raw fields are
-// still there for custom endpoints, tucked under "Advanced".
+// Who listens and who talks. Each half is a provider, a model, a voice where there is a
+// choice, and a key where the provider wants one. They are the AGEZT_STT_* and AGEZT_TTS_*
+// settings; the raw fields are in the fold, for a server that is not in the list.
 
 type SchemaSection = {
   id: ConfigSchemaResponseSectionsItem["id"];
@@ -59,6 +47,11 @@ const FALLBACK: Field[] = [
   { env: "AGEZT_TTS_VOICE", label: "Voice", type: "text", secret: false, required: false, apply: "restart", help: "voice name, an ElevenLabs/Cartesia voice_id, or blank for Deepgram." },
   { env: "AGEZT_TTS_KEY", label: "Synthesis API key", type: "password", secret: true, required: false, apply: "restart", help: "Bearer/API token for hosted APIs; empty for a local server." },
 ];
+
+const CHOICE =
+  "inline-flex min-h-8 max-w-full items-center gap-field-gap rounded-full border px-row-gap py-1 text-left text-sm outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-focus-ring";
+const CHOSEN = "border-accent bg-accent/10 font-medium text-ink-primary";
+const OPEN = "border-line-default text-ink-secondary hover:bg-surface-sunken";
 
 type Half = "stt" | "tts";
 const ENVS: Record<Half, { provider: string; url: string; model: string; voice?: string; key: string }> = {
@@ -110,8 +103,8 @@ export function VoiceSetup() {
       try {
         const r = await postJSON("/api/config/set", { name: env, value });
         await loadValues();
-        if (r?.env_pinned) toast(`${env} is pinned in the environment — unset it to change here`, "info");
-        else if (!quiet) toast("Saved — restart to apply", "success");
+        if (r?.env_pinned) toast(`${env} is set in the environment. Unset it there to change it here`, "info");
+        else if (!quiet) toast("Saved. Restart to use it", "success");
         return true;
       } catch (e) {
         toast((e as Error).message, "error");
@@ -138,7 +131,6 @@ export function VoiceSetup() {
   const sttReady = halfReady("stt", STT_PROVIDERS);
   const ttsReady = halfReady("tts", TTS_PROVIDERS);
   const ready = sttReady && ttsReady;
-  const readyCount = Number(sttReady) + Number(ttsReady);
 
   const fieldsByEnv = useMemo(() => {
     const m: Record<string, Field> = {};
@@ -147,40 +139,23 @@ export function VoiceSetup() {
   }, [fields]);
 
   return (
-    <section className="rounded-xl border border-border bg-card/70 p-3 shadow-e1">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-2">
-          <span
-            className={cn(
-              "grid size-9 shrink-0 place-items-center rounded-lg border",
-              ready ? "border-good/40 bg-good/5 text-good" : "border-warn/40 bg-warn/5 text-warn",
-            )}
-          >
-            <Settings2 className="size-4" />
-          </span>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-base font-semibold">Voice setup</h3>
-              <Badge tone={ready ? "good" : "neutral"}>{readyCount}/2 ready</Badge>
-            </div>
-            <p className="mt-1 max-w-3xl text-xs leading-relaxed text-muted">
-              {ready
-                ? "AGEZT can hear you and talk back. Pick a different provider any time; restart applies the change."
-                : "Choose who listens and who talks. Hosted options need a key; local ones run on this machine."}
-            </p>
-          </div>
-        </div>
-        <Button size="sm" variant="ghost" onClick={refresh} disabled={busy} aria-label="Refresh voice setup">
-          <RefreshCw className={busy ? "size-3.5 animate-spin" : "size-3.5"} /> Refresh
+    <div>
+      <div className="flex items-start justify-between gap-inline">
+        <p className="max-w-prose text-sm text-ink-muted">
+          {ready
+            ? "It can hear you and talk back. A change takes effect after a restart."
+            : "Choose who listens and who talks. Services on the web need a key; local ones run on this computer."}
+        </p>
+        <Button size="icon" variant="ghost" onClick={refresh} disabled={busy} aria-label="Refresh voice setup" title="Refresh">
+          <RefreshCw className={busy ? "animate-spin" : undefined} />
         </Button>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="mt-block grid gap-section">
         <SpeechHalf
           half="stt"
-          icon={Ear}
           title="Hearing"
-          subtitle="Speech -> text, so AGEZT understands you"
+          subtitle="Turns your speech into text."
           providers={STT_PROVIDERS}
           values={values}
           fieldsByEnv={fieldsByEnv}
@@ -192,9 +167,8 @@ export function VoiceSetup() {
         />
         <SpeechHalf
           half="tts"
-          icon={Volume2}
           title="Voice"
-          subtitle="Text -> speech, so AGEZT talks back"
+          subtitle="Says the answers aloud."
           providers={TTS_PROVIDERS}
           values={values}
           fieldsByEnv={fieldsByEnv}
@@ -205,13 +179,12 @@ export function VoiceSetup() {
           toast={toast}
         />
       </div>
-    </section>
+    </div>
   );
 }
 
 function SpeechHalf({
   half,
-  icon: Icon,
   title,
   subtitle,
   providers,
@@ -224,7 +197,6 @@ function SpeechHalf({
   toast,
 }: {
   half: Half;
-  icon: typeof Ear;
   title: string;
   subtitle: string;
   providers: SpeechProvider[];
@@ -262,7 +234,7 @@ function SpeechHalf({
       const vs = voicesFor(p, keepModel);
       if (vs.length && !vs.some((x) => x.id === voiceVal) && !(await saveConfig(envs.voice, vs[0].id, true))) return;
     }
-    toast(`${title}: ${p.name} selected — restart to apply`, "success");
+    toast(`${title}: ${p.name} chosen. Restart to use it`, "success");
   }
 
   async function pickModel(id: string) {
@@ -271,7 +243,7 @@ function SpeechHalf({
       const vs = voicesFor(selected, id);
       if (vs.length && !vs.some((x) => x.id === voiceVal) && !(await saveConfig(envs.voice, vs[0].id, true))) return;
     }
-    toast("Saved — restart to apply", "success");
+    toast("Saved. Restart to use it", "success");
   }
 
   const voiceList = voicesFor(selected, modelVal);
@@ -281,28 +253,23 @@ function SpeechHalf({
     .filter((f): f is Field => !!f);
 
   return (
-    <div className="flex flex-col rounded-xl border border-border bg-panel/40 p-4">
-      <div className="mb-3 flex items-start gap-2.5">
-        <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg ring-1 ring-inset", ready ? "bg-good/15 text-good ring-good/30" : "bg-accent/10 text-accent ring-accent/30")}>
-          <Icon className="size-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h4 className="text-sm font-semibold text-foreground">{title}</h4>
-            <Badge tone={ready ? "good" : "warn"}>{ready ? "ready" : "not set up"}</Badge>
-          </div>
-          <p className="text-xs text-muted">{subtitle}</p>
+    <div className="flex flex-col">
+      <div className="mb-row-gap">
+        <div className="flex items-center gap-field-gap">
+          <h4 className="text-lg font-semibold text-ink-primary">{title}</h4>
+          {!ready && <Badge tone="warn">Not set up</Badge>}
         </div>
+        <p className="text-sm text-ink-muted">{subtitle}</p>
       </div>
 
       {pinned ? (
-        <div className="rounded-lg border border-dashed border-border bg-card/50 px-3 py-2 text-xs text-muted">
-          Set from the environment ({envs.url.replace("AGEZT_", "")}). Unset it to choose here.
-        </div>
+        <p className="text-sm text-ink-secondary">
+          Set from the environment (<code className="font-mono text-xs">{envs.url}</code>). Unset it there to choose here.
+        </p>
       ) : (
         <>
           {/* Provider chooser */}
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-field-gap">
             {providers.map((p) => {
               const active = !customActive && selected?.id === p.id;
               return (
@@ -311,12 +278,9 @@ function SpeechHalf({
                   type="button"
                   disabled={busy}
                   onClick={() => pickProvider(p)}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors disabled:opacity-50",
-                    active ? "border-accent bg-accent/10 text-accent" : "border-border text-foreground/80 hover:bg-card",
-                  )}
+                  aria-pressed={active}
+                  className={cn(CHOICE, active ? CHOSEN : OPEN)}
                 >
-                  {p.local ? <Laptop className="size-3" /> : <Cloud className="size-3" />}
                   {p.name}
                 </button>
               );
@@ -325,19 +289,17 @@ function SpeechHalf({
               type="button"
               disabled={busy}
               onClick={() => setCustomOpen((o) => !o)}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors disabled:opacity-50",
-                customActive ? "border-accent bg-accent/10 text-accent" : "border-border text-foreground/80 hover:bg-card",
-              )}
+              aria-pressed={customActive}
+              className={cn(CHOICE, customActive ? CHOSEN : OPEN)}
             >
-              <Sliders className="size-3" /> Custom…
+              Custom
             </button>
           </div>
 
           {/* Selected-provider detail: blurb, model + voice pickers, key */}
           {selected && !customActive && (
             <div className="mt-3 space-y-3">
-              <p className="text-xs text-muted">{selected.blurb}</p>
+              <p className="text-sm text-ink-muted">{selected.blurb}</p>
 
               <PickRow label="Model">
                 <StyledSelect
@@ -388,14 +350,12 @@ function SpeechHalf({
               {selected.needsKey ? (
                 <KeyField env={envs.key} hint={selected.keyHint} link={selected.keyLink} entry={values[envs.key]} busy={busy} saveConfig={saveConfig} />
               ) : (
-                <p className="inline-flex items-center gap-1.5 text-xs text-good">
-                  <Check className="size-3" /> No API key needed — runs locally.
-                </p>
+                <p className="text-sm text-ink-muted">No API key needed. It runs on this computer.</p>
               )}
             </div>
           )}
 
-          {!selected && !customActive && <p className="mt-3 text-xs text-muted">Pick a provider above to get started.</p>}
+          {!selected && !customActive && <p className="mt-field-gap text-sm text-ink-muted">Choose one to start.</p>}
         </>
       )}
 
@@ -407,8 +367,8 @@ function SpeechHalf({
 
 function PickRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[4rem_1fr] items-center gap-2">
-      <span className="text-xs font-medium text-muted">{label}</span>
+    <div className="grid items-start gap-field-gap sm:grid-cols-[4rem_minmax(0,1fr)]">
+      <span className="pt-1.5 text-sm text-ink-muted">{label}</span>
       {children}
     </div>
   );
@@ -426,7 +386,7 @@ function StyledSelect({
   disabled: boolean;
 }) {
   return (
-    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Voice option">
+    <div className="flex flex-wrap gap-field-gap" role="group" aria-label="Voice option">
       {options.map(([v, label, note]) => (
         <button
           key={v}
@@ -435,15 +395,10 @@ function StyledSelect({
           aria-pressed={value === v}
           onClick={() => onChange(v)}
           title={note ? `${label} - ${note}` : label}
-          className={cn(
-            "inline-flex min-h-8 max-w-full items-center gap-1 rounded-md border px-2 text-left text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-            value === v
-              ? "border-accent bg-accent/15 text-accent"
-              : "border-border bg-surface text-muted hover:border-accent/60 hover:text-foreground",
-          )}
+          className={cn(CHOICE, value === v ? CHOSEN : OPEN)}
         >
           <span className="truncate">{label}</span>
-          {note && <span className="truncate text-xs text-muted">{note}</span>}
+          {note && <span className="truncate text-sm text-ink-muted">{note}</span>}
         </button>
       ))}
     </div>
@@ -506,12 +461,12 @@ function CustomEndpoint({
   toast: (text: string, kind?: "success" | "error" | "info") => void;
 }) {
   return (
-    <div className="mt-3 border-t border-border/60 pt-2">
+    <div className="mt-field-gap">
       <Disclosure
         open={open}
         onOpenChange={onToggle}
-        summary={<span className="text-xs font-normal text-muted">Advanced · custom endpoint</span>}
-        summaryClassName="px-0 py-1"
+        summary={<span className="font-normal text-ink-muted">Your own server</span>}
+        summaryClassName="-mx-field-gap w-[calc(100%+1rem)]"
       >
         <div className="mt-1 space-y-3">
           {fields.map((f) => (

@@ -1,46 +1,6 @@
-// V2 schedule form — one form, written once, used by both surfaces.
-//
-// WHY THIS EXISTS
-//
-// The legacy Schedules view carried a 596-line form inside a 30-line
-// hand-rolled modal: five custom "choice picker" groups (each one a div of
-// buttons with its own `aria-pressed` bookkeeping), a hand-rolled unit
-// picker, a hand-rolled "when" strip, and its own time conversions. It was
-// a form that had to be MIGRATED, not a form that could be reused — and the
-// V2 Schedules table (V2-3c-1) landed with no way to create or edit a
-// schedule, because a form is not a field on a list.
-//
-// So the form moves here, onto the V2 primitives:
-//
-//   - the modal is a Radix Dialog (focus trap, Escape, scroll lock, focus
-//     restore) instead of a div with `role="dialog"`;
-//   - the pickers are a Radix Select (a real listbox, with typeahead) and a
-//     Radix ToggleGroup (a real radiogroup) instead of styled button grids;
-//   - every field is a `Field` (label + description + error wired with
-//     `aria-describedby`, invalid marked with `aria-invalid`).
-//
-// ONE IMPLEMENTATION, TWO SURFACES
-//
-// The legacy console page and the V2 table both render THIS form. The
-// legacy page is not deleted in this slice — the legacy console still has
-// its own Schedules row — but its form section is this component, so the
-// two surfaces cannot drift apart and there is no copy of the create/edit
-// logic anywhere in the tree.
-//
-// The derivations the form needs (the intent hint, the payload contract,
-// the cadence phrase, the time conversions) live in `lib/schedules.ts`, so
-// a feature and a V2 surface can both reach them without importing each
-// other (src/boundaries.test.ts, R2).
+// The form for a schedule, new or existing: what is done, who does it and when.
 import * as React from "react";
-import {
-  Bot,
-  CalendarClock,
-  GitFork,
-  Plus,
-  RefreshCw,
-  ShieldCheck,
-  Wrench,
-} from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { postJSON } from "@/app/api";
 import { cn } from "@/app/utils";
 import { Button } from "@/components/ui/v2/button";
@@ -62,6 +22,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/v2/select";
+import { CHOICE } from "@/components/v2/automate/parts";
+import { scheduleRhythm } from "@/components/v2/automate/rhythm";
 import {
   FALLBACK_SYSTEM_TASK_INFO,
   FALLBACK_SYSTEM_TASKS,
@@ -71,16 +33,13 @@ import {
   minutesToTime,
   scheduleAgentDisabled,
   scheduleAgentStateLabel,
-  scheduleFormCadenceLabel,
   scheduleInitialMode,
-  scheduleIntentFieldHint,
   schedulePayloadContract,
   scheduleSelectedAgentIssue,
   scheduleSystemTaskLabel,
   scheduleSystemTaskPresetLabel,
   scheduleToolAgentIssue,
   scheduleWorkflowLabel,
-  systemTaskExecutionLabel,
   timeToMinutes,
   unixToLocalInput,
   type ScheduleAgent,
@@ -101,20 +60,20 @@ import {
 const NONE = "__none__";
 
 /** The four things a schedule can run. */
-const TARGETS: { value: ScheduleTarget; label: string; detail: string; icon: React.ReactNode }[] = [
-  { value: "agent", label: "Agent task", detail: "Wake a roster identity", icon: <Bot className="size-3.5" /> },
-  { value: "workflow", label: "Workflow", detail: "Trigger a saved graph", icon: <GitFork className="size-3.5" /> },
-  { value: "system_task", label: "System task", detail: "Daemon cron job", icon: <ShieldCheck className="size-3.5" /> },
-  { value: "tool", label: "Tool", detail: "Typed tool call", icon: <Wrench className="size-3.5" /> },
+const TARGETS: { value: ScheduleTarget; label: string; detail: string}[] = [
+  { value: "agent", label: "Agent task", detail: "An agent does it" },
+  { value: "workflow", label: "Workflow", detail: "Run its steps" },
+  { value: "system_task", label: "Upkeep", detail: "Keeps the daemon tidy" },
+  { value: "tool", label: "Tool", detail: "Use one tool directly" },
 ];
 
 /** The cadence kinds, as the operator reads them. */
 const MODES: { value: ScheduleMode; label: string }[] = [
-  { value: "interval", label: "every…" },
-  { value: "continuous", label: "cycle…" },
-  { value: "window", label: "within window…" },
-  { value: "daily", label: "daily at…" },
-  { value: "once", label: "once at…" },
+  { value: "interval", label: "Every" },
+  { value: "continuous", label: "Again after" },
+  { value: "window", label: "Between hours" },
+  { value: "daily", label: "Every day at" },
+  { value: "once", label: "Once" },
 ];
 
 export interface ScheduleFormProps {
@@ -189,13 +148,7 @@ function FieldSelect({
   );
 }
 
-/**
- * The schedule form, as a dialog.
- *
- * The caller owns the open state, because the open state belongs to the
- * surface that owns the button that opens it: the V2 table's "New
- * schedule" action and the legacy page's own "New schedule" button.
- */
+/** The form in a dialog. The page that opens it owns whether it is open. */
 export function ScheduleFormDialog({
   open,
   onOpenChange,
@@ -338,13 +291,24 @@ export function ScheduleForm({
       (target === "tool" && toolRef.trim() !== "") ||
       intent.trim() !== "");
   const showRunAsAgent = target === "workflow" || target === "tool";
-  const taskLabel = target === "agent" ? "Agent task" : "Schedule label";
-  const taskHint = scheduleIntentFieldHint(target);
+  const taskLabel = target === "agent" ? "Agent task" : "Name";
+  const taskHint = target === "agent" ? "The agent gets these words each time." : "Only a name for the list. It does not change what runs.";
   const selectedAgentIssue = scheduleSelectedAgentIssue(agentRef, agents);
   const selectedToolAgentIssue = target === "tool" ? scheduleToolAgentIssue(toolRef, agentRef, agents) : "";
   const payloadContract = schedulePayloadContract(target, payloadText);
-  const payloadInvalid = payloadContract.includes("invalid");
-  const formCadence = scheduleFormCadenceLabel(mode, everyN, everyUnit, dailyAt, windowStart, windowEnd, onceAt);
+  const payloadInvalid = payloadContract.includes("not valid");
+  const formCadence = `It runs ${scheduleRhythm(
+    {
+      mode,
+      interval_sec: intervalSec,
+      at_minutes: (mode === "daily" ? timeToMinutes(dailyAt) : windowStartMinutes) ?? undefined,
+      end_minutes: windowEndMinutes ?? undefined,
+      days: mode === "window" ? windowDays : 0,
+      tz: mode === "window" ? windowTz : "",
+      next_run_unix: Math.floor(Date.parse(onceAt) / 1000) || undefined,
+    },
+    Date.now(),
+  )}.`;
 
   /** The agents a schedule may be bound to, with the state they are in. */
   const agentOptions = agents.map((a) => ({
@@ -385,7 +349,7 @@ export function ScheduleForm({
           try {
             args.payload = JSON.parse(payloadText);
           } catch (e) {
-            onError(`Invalid workflow payload JSON: ${(e as Error).message}`);
+            onError(`The input for the workflow is not valid JSON: ${(e as Error).message}`);
             return;
           }
         }
@@ -398,7 +362,7 @@ export function ScheduleForm({
           try {
             args.payload = JSON.parse(payloadText);
           } catch (e) {
-            onError(`Invalid tool payload JSON: ${(e as Error).message}`);
+            onError(`The input for the tool is not valid JSON: ${(e as Error).message}`);
             return;
           }
         }
@@ -415,7 +379,7 @@ export function ScheduleForm({
           args.cooldown_sec = intervalSec;
         } else if (mode === "window") {
           if (windowStartMinutes === null || windowEndMinutes === null || windowStartMinutes >= windowEndMinutes) {
-            onError("Invalid window time range");
+            onError("The time window must end after it starts");
             return;
           }
           args.interval_sec = intervalSec;
@@ -430,7 +394,7 @@ export function ScheduleForm({
         } else {
           const ms = Date.parse(onceAt);
           if (Number.isNaN(ms)) {
-            onError("Invalid date/time");
+            onError("Choose a date and a time");
             return;
           }
           args.once_at_unix = Math.floor(ms / 1000);
@@ -482,7 +446,7 @@ export function ScheduleForm({
         {/* WHAT IT RUNS */}
         <div className="grid gap-field-gap">
           <span id={`${uid}-target-label`} className="text-xs font-medium text-ink-primary">
-            Schedule target
+            What runs
           </span>
           <ToggleGroup
             type="single"
@@ -491,8 +455,11 @@ export function ScheduleForm({
             aria-labelledby={`${uid}-target-label`}
           >
             {TARGETS.map((t) => (
-              <ToggleGroupItem key={t.value} value={t.value}>
-                {t.icon}
+              <ToggleGroupItem
+                key={t.value}
+                value={t.value}
+                className="h-auto flex-1 basis-40 justify-start rounded-xl border-line-default px-inline py-row-gap data-[state=on]:border-ink-primary data-[state=on]:ring-1 data-[state=on]:ring-ink-primary"
+              >
                 <span className="grid gap-0.5 text-left">
                   <span className="font-medium text-ink-primary">{t.label}</span>
                   <span className="text-xs text-ink-muted">{t.detail}</span>
@@ -506,16 +473,16 @@ export function ScheduleForm({
         {target === "agent" && (
           <Field
             id={`${uid}-agent`}
-            label="Roster agent"
-            description="The identity cron wakes. Managed sub-agents cannot be woken directly."
+            label="Agent"
+            description="Helpers that belong to another agent cannot be chosen."
             error={selectedAgentIssue || undefined}
           >
             <FieldSelect
               value={agentRef || NONE}
               onValueChange={(v) => setAgentRef(v === NONE ? "" : v)}
-              placeholder="No roster agent"
+              placeholder="No agent in particular"
             >
-              <SelectItem value={NONE}>No roster agent</SelectItem>
+              <SelectItem value={NONE}>No agent in particular</SelectItem>
               {agentOptions.map((a) => (
                 <SelectItem key={a.value} value={a.value} disabled={a.disabled}>
                   {a.label}
@@ -532,14 +499,14 @@ export function ScheduleForm({
           <Field
             id={`${uid}-workflow`}
             label="Workflow"
-            description="The saved graph this schedule triggers."
+            description="Every step of it runs each time."
           >
             <FieldSelect
               value={workflowRef || NONE}
               onValueChange={(v) => setWorkflowRef(v === NONE ? "" : v)}
-              placeholder="Select workflow"
+              placeholder="Choose a workflow"
             >
-              <SelectItem value={NONE}>Select workflow</SelectItem>
+              <SelectItem value={NONE}>Choose a workflow</SelectItem>
               {workflows.map((w) => (
                 <SelectItem key={w.name} value={w.name} disabled={w.enabled === false}>
                   {scheduleWorkflowLabel(workflows, w.name)}
@@ -557,10 +524,10 @@ export function ScheduleForm({
           <div className="grid gap-field-gap">
             <Field
               id={`${uid}-system-task`}
-              label="System task"
-              description={selectedSystemTaskInfo?.description || "A typed daemon cron job."}
+              label="Upkeep task"
+              description={selectedSystemTaskInfo?.description || "The daemon does this without an agent."}
             >
-              <FieldSelect value={systemTask} onValueChange={setSystemTask} placeholder="Select system task">
+              <FieldSelect value={systemTask} onValueChange={setSystemTask} placeholder="Choose a task">
                 {effectiveSystemTasks.map((task) => (
                   <SelectItem key={task} value={task}>
                     {scheduleSystemTaskLabel(effectiveSystemTaskInfo, task)}
@@ -572,20 +539,20 @@ export function ScheduleForm({
               </FieldSelect>
             </Field>
             <p className="text-xs leading-snug text-ink-muted">
-              {systemTaskExecutionLabel(selectedSystemTaskInfo)}
-              {selectedSystemTaskInfo?.effect ? ` - ${selectedSystemTaskInfo.effect}` : ""}
+              {selectedSystemTaskInfo?.uses_llm ? "It uses a model. " : "It uses no model, so it costs nothing. "}
+              {selectedSystemTaskInfo?.effect}
             </p>
           </div>
         )}
 
         {target === "tool" && (
-          <Field id={`${uid}-tool`} label="Tool" description="The typed tool call this schedule makes.">
+          <Field id={`${uid}-tool`} label="Tool" description="It is used directly, without an agent deciding.">
             <FieldSelect
               value={toolRef || NONE}
               onValueChange={(v) => setToolRef(v === NONE ? "" : v)}
-              placeholder="Select tool"
+              placeholder="Choose a tool"
             >
-              <SelectItem value={NONE}>Select tool</SelectItem>
+              <SelectItem value={NONE}>Choose a tool</SelectItem>
               {tools.map((t) => (
                 <SelectItem key={t.name} value={t.name}>
                   {t.name}
@@ -604,30 +571,28 @@ export function ScheduleForm({
             value={intent}
             onChange={(e) => setIntent(e.target.value)}
             placeholder={
-              target === "agent" ? "Task to hand to the selected agent when this fires..." : "Optional schedule label..."
+              target === "agent" ? "Read my mails and send me the three that matter" : "A name for it, if you want one"
             }
             rows={3}
-            className="w-full resize-y rounded-control border border-line-default bg-surface-sunken p-row-gap text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:border-accent"
+            className="w-full resize-y rounded-control border border-line-control bg-surface-raised p-row-gap text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
           />
         </Field>
 
-        {/* THE DAEMON'S OWN CRON PRESETS */}
-        {!editing && (
-          <div className="rounded-control border border-line-subtle bg-surface-sunken px-row-gap py-field-gap">
-            <div className="mb-field-gap flex items-center gap-row-gap text-xs font-semibold text-ink-muted">
-              <Wrench className="size-3" /> Daemon cron presets
+        {!editing && target === "system_task" && (
+          <div>
+            <div className="mb-field-gap text-xs font-medium text-ink-primary">
+              Ready-made upkeep
             </div>
             <div className="flex flex-wrap gap-field-gap">
               {SYSTEM_TASK_QUICK_PRESETS.filter((preset) => effectiveSystemTasks.includes(preset.task)).map(
                 (preset) => (
                   <Button
                     key={preset.task}
-                    variant="ghost"
                     size="sm"
-                    title={`Create typed system task schedule: ${scheduleSystemTaskPresetLabel(preset.task, effectiveSystemTaskInfo)}`}
+                    
                     onClick={() => applySystemTaskPreset(preset.task, preset.label)}
                   >
-                    <RefreshCw className="size-3.5" /> {scheduleSystemTaskPresetLabel(preset.task, effectiveSystemTaskInfo)}
+                    {scheduleSystemTaskPresetLabel(preset.task, effectiveSystemTaskInfo).replace(" · ", ", ")}
                   </Button>
                 ),
               )}
@@ -635,29 +600,21 @@ export function ScheduleForm({
           </div>
         )}
 
-        {/* ONE CADENCE CONFIRMATION LINE */}
-        <div className="flex flex-wrap items-center gap-row-gap text-sm text-ink-muted">
-          <span className="inline-flex items-center gap-row-gap">
-            <CalendarClock className="size-3.5 text-accent" /> {formCadence}
-          </span>
-          {payloadInvalid && <span className="text-status-bad">{payloadContract}</span>}
-        </div>
-
         {/* WHO IT RUNS AS */}
         {showRunAsAgent && (
           <div className={cn("grid gap-field-gap", target === "workflow" && "sm:grid-cols-2")}>
             <Field
               id={`${uid}-run-as`}
-              label="Run as agent"
-              description="Which identity the call runs under. The system identity is the daemon's own policy boundary."
+              label="In whose name"
+              description="The rules and the budget of this agent apply. Without one, the daemon's own do."
               error={selectedAgentIssue || selectedToolAgentIssue || undefined}
             >
               <FieldSelect
                 value={agentRef || NONE}
                 onValueChange={(v) => setAgentRef(v === NONE ? "" : v)}
-                placeholder="System identity"
+                placeholder="The daemon itself"
               >
-                <SelectItem value={NONE}>System identity</SelectItem>
+                <SelectItem value={NONE}>The daemon itself</SelectItem>
                 {agentOptions.map((a) => (
                   <SelectItem key={a.value} value={a.value} disabled={a.disabled}>
                     {a.label}
@@ -666,12 +623,12 @@ export function ScheduleForm({
               </FieldSelect>
             </Field>
             {target === "workflow" && (
-              <Field id={`${uid}-model`} label="Model override" description="Leave empty to use the agent's own model.">
+              <Field id={`${uid}-model`} label="Model" description="Leave it empty to use the agent's own.">
                 <input
                   value={modelRef}
                   onChange={(e) => setModelRef(e.target.value)}
-                  placeholder="agent/default model"
-                  className="h-control w-full rounded-control border border-line-default bg-surface-sunken px-row-gap text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:border-accent"
+                  placeholder="The agent's own"
+                  className="h-control w-full rounded-control border border-line-control bg-surface-raised px-row-gap text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
                 />
               </Field>
             )}
@@ -679,12 +636,12 @@ export function ScheduleForm({
         )}
 
         {target === "agent" && (
-          <Field id={`${uid}-model`} label="Model override" description="Leave empty to use the agent's own model.">
+          <Field id={`${uid}-model`} label="Model" description="Leave it empty to use the agent's own.">
             <input
               value={modelRef}
               onChange={(e) => setModelRef(e.target.value)}
-              placeholder="agent/default model"
-              className="h-control w-full rounded-control border border-line-default bg-surface-sunken px-row-gap text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:border-accent"
+              placeholder="The agent's own"
+              className="h-control w-full rounded-control border border-line-control bg-surface-raised px-row-gap text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
             />
           </Field>
         )}
@@ -693,7 +650,7 @@ export function ScheduleForm({
         {(target === "workflow" || target === "tool") && (
           <Field
             id={`${uid}-payload`}
-            label={target === "workflow" ? "Workflow payload JSON" : "Tool payload JSON"}
+            label={target === "workflow" ? "Input for the workflow (JSON)" : "Input for the tool (JSON)"}
             description={payloadContract}
             error={payloadInvalid ? payloadContract : undefined}
           >
@@ -702,7 +659,7 @@ export function ScheduleForm({
               onChange={(e) => setPayloadText(e.target.value)}
               placeholder='{"force":true}'
               rows={3}
-              className="w-full resize-y rounded-control border border-line-default bg-surface-sunken p-row-gap font-mono text-xs text-ink-primary outline-none placeholder:text-ink-muted focus-visible:border-accent"
+              className="w-full resize-y rounded-control border border-line-control bg-surface-raised p-row-gap font-mono text-xs text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
             />
           </Field>
         )}
@@ -723,7 +680,7 @@ export function ScheduleForm({
             aria-labelledby={`${uid}-mode-label`}
           >
             {MODES.map((m) => (
-              <ToggleGroupItem key={m.value} value={m.value}>
+              <ToggleGroupItem key={m.value} value={m.value} className={CHOICE}>
                 {m.label}
               </ToggleGroupItem>
             ))}
@@ -733,7 +690,7 @@ export function ScheduleForm({
             <div className="flex flex-wrap items-end gap-field-gap">
               <Field
                 id={`${uid}-amount`}
-                label={mode === "continuous" ? "Cycle cooldown amount" : "Interval amount"}
+                label={mode === "continuous" ? "How long after" : "How often"}
               >
                 <input
                   type="number"
@@ -743,24 +700,24 @@ export function ScheduleForm({
                     setEveryN(e.target.value);
                     setTimingDirty(true);
                   }}
-                  className="h-control w-24 rounded-control border border-line-default bg-surface-sunken px-row-gap text-sm text-ink-primary outline-none focus-visible:border-accent"
+                  className="h-control w-24 rounded-control border border-line-control bg-surface-raised px-row-gap text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                 />
               </Field>
               <UnitPicker
-                label={mode === "continuous" ? "Cycle cooldown unit" : "Interval unit"}
+                label="Unit"
                 value={everyUnit}
                 onChange={(unit) => {
                   setEveryUnit(unit);
                   setTimingDirty(true);
                 }}
               />
-              {mode === "continuous" && <span className="text-sm text-ink-muted">after each completed run</span>}
+              {mode === "continuous" && <span className="text-sm text-ink-muted">after it has finished</span>}
             </div>
           )}
 
           {mode === "window" && (
             <div className="flex flex-wrap items-end gap-field-gap">
-              <Field id={`${uid}-window-amount`} label="Window interval amount">
+              <Field id={`${uid}-window-amount`} label="How often">
                 <input
                   type="number"
                   min={1}
@@ -769,18 +726,18 @@ export function ScheduleForm({
                     setEveryN(e.target.value);
                     setTimingDirty(true);
                   }}
-                  className="h-control w-24 rounded-control border border-line-default bg-surface-sunken px-row-gap text-sm text-ink-primary outline-none focus-visible:border-accent"
+                  className="h-control w-24 rounded-control border border-line-control bg-surface-raised px-row-gap text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                 />
               </Field>
               <UnitPicker
-                label="Window interval unit"
+                label="Unit"
                 value={everyUnit}
                 onChange={(unit) => {
                   setEveryUnit(unit);
                   setTimingDirty(true);
                 }}
               />
-              <Field id={`${uid}-window-start`} label="Window start time">
+              <Field id={`${uid}-window-start`} label="From">
                 <input
                   type="time"
                   value={windowStart}
@@ -788,10 +745,10 @@ export function ScheduleForm({
                     setWindowStart(e.target.value);
                     setTimingDirty(true);
                   }}
-                  className="h-control rounded-control border border-line-default bg-surface-sunken px-row-gap text-sm text-ink-primary outline-none focus-visible:border-accent"
+                  className="h-control rounded-control border border-line-control bg-surface-raised px-row-gap text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                 />
               </Field>
-              <Field id={`${uid}-window-end`} label="Window end time">
+              <Field id={`${uid}-window-end`} label="To">
                 <input
                   type="time"
                   value={windowEnd}
@@ -799,14 +756,14 @@ export function ScheduleForm({
                     setWindowEnd(e.target.value);
                     setTimingDirty(true);
                   }}
-                  className="h-control rounded-control border border-line-default bg-surface-sunken px-row-gap text-sm text-ink-primary outline-none focus-visible:border-accent"
+                  className="h-control rounded-control border border-line-control bg-surface-raised px-row-gap text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                 />
               </Field>
             </div>
           )}
 
           {mode === "daily" && (
-            <Field id={`${uid}-daily`} label="Daily time">
+            <Field id={`${uid}-daily`} label="Time">
               <input
                 type="time"
                 value={dailyAt}
@@ -814,13 +771,13 @@ export function ScheduleForm({
                   setDailyAt(e.target.value);
                   setTimingDirty(true);
                 }}
-                className="h-control rounded-control border border-line-default bg-surface-sunken px-row-gap text-sm text-ink-primary outline-none focus-visible:border-accent"
+                className="h-control rounded-control border border-line-control bg-surface-raised px-row-gap text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               />
             </Field>
           )}
 
           {mode === "once" && (
-            <Field id={`${uid}-once`} label="Once date and time">
+            <Field id={`${uid}-once`} label="Date and time">
               <input
                 type="datetime-local"
                 value={onceAt}
@@ -828,15 +785,17 @@ export function ScheduleForm({
                   setOnceAt(e.target.value);
                   setTimingDirty(true);
                 }}
-                className="h-control rounded-control border border-line-default bg-surface-sunken px-row-gap text-sm text-ink-primary outline-none focus-visible:border-accent"
+                className="h-control rounded-control border border-line-control bg-surface-raised px-row-gap text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               />
             </Field>
           )}
         </div>
 
+        {/* What will be saved, in one line, once the fields say something. */}
+        {validTiming && <p className="text-sm font-medium text-ink-primary">{formCadence}</p>}
         {editing && (
           <p className="text-xs text-ink-muted">
-            Editing saves the selected job target and optional label. Cadence is only changed when you edit the timing controls.
+            When it runs changes only if you change it here.
           </p>
         )}
       </DialogBody>
@@ -848,7 +807,7 @@ export function ScheduleForm({
           </Button>
         )}
         <Button variant="primary" size="sm" type="submit" disabled={!valid || submitting}>
-          {submitting ? <RefreshCw className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}{" "}
+          {submitting && <RefreshCw className="size-3.5 animate-spin" />}
           {editing ? "Save changes" : "Create schedule"}
         </Button>
       </DialogFooter>
@@ -884,17 +843,10 @@ function UnitPicker({
         onValueChange={(v) => v && onChange(v as "minutes" | "hours")}
         aria-labelledby={`${uid}-unit-label`}
       >
-        <ToggleGroupItem value="minutes">minutes</ToggleGroupItem>
-        <ToggleGroupItem value="hours">hours</ToggleGroupItem>
+        <ToggleGroupItem value="minutes" className={CHOICE}>minutes</ToggleGroupItem>
+        <ToggleGroupItem value="hours" className={CHOICE}>hours</ToggleGroupItem>
       </ToggleGroup>
     </div>
   );
 }
 
-/**
- * The agent's name, with its slug.
- *
- * The same shape `lib/schedules.ts` prints in the table: "Researcher
- * (researcher)" — so the form and the list say the same thing about the
- * same agent.
- */

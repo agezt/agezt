@@ -1,27 +1,7 @@
 // @vitest-environment jsdom
 //
-// The V2 workflow canvas panels — the node form, the copilot, the run history
-// and the create flow.
-//
-// WHAT THIS FILE IS
-//
-// In V2-3c-6a the Workflows canvas PANELS moved to the V2 layer:
-//
-//   - the node configuration form (`workflow-node-panel.tsx`),
-//   - the copilot (`workflow-copilot.tsx`),
-//   - the run history (`workflow-runs.tsx`),
-//   - the create flow (`workflow-create.tsx`).
-//
-// They are written on the Radix primitives, and the legacy console renders
-// THEM — so the last test here is the one that matters most: the legacy
-// console's create flow is a real Radix dialog, not the hand-rolled overlay
-// it used to be.
-//
-// WHAT DID NOT CHANGE
-//
-// The daemon's contract: the same endpoints, the same field keys, the same
-// refusals ("not a number", "invalid JSON") and the same promise the copilot
-// makes — what it returns is UNSAVED.
+// The panels of the workflow canvas: the form of a step, the description that gets drawn
+// (never saved by itself), the past runs, and the form for a new workflow.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -103,27 +83,45 @@ describe("the V2 node panel", () => {
     );
     // Every field is a Field: the label points at the control, so clicking the
     // label focuses it and the control has an accessible name.
-    expect(screen.getByLabelText("URL (templated)")).toBeTruthy();
-    expect(screen.getByLabelText("Body (templated)")).toBeTruthy();
+    expect(screen.getByLabelText("Address")).toBeTruthy();
+    expect(screen.getByLabelText("Body")).toBeTruthy();
     // A choice is a REAL listbox, not a row of pressed buttons.
     expect(screen.getByRole("combobox", { name: "Method" })).toBeTruthy();
     // The reliability rules are the shared ones: an HTTP node can fail, so it
     // gets retries.
-    expect(screen.getByLabelText("Retries on failure (0..5)")).toBeTruthy();
+    expect(screen.getByLabelText("Extra tries")).toBeTruthy();
   });
 
   it("gives a boolean a switch, not a pair of pressed buttons", () => {
     render(
       withUI(
         <WorkflowNodePanel
-          node={{ id: "start", data: { wfType: "trigger", label: "", config: {}, settings: {} } }}
+          node={{ id: "start", data: { wfType: "trigger", label: "", config: { kind: "webhook" }, settings: {} } }}
           onApply={vi.fn()}
           onDelete={vi.fn()}
           onError={vi.fn()}
         />,
       ),
     );
-    expect(screen.getByRole("switch", { name: /Reply mode/ })).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "The caller waits for the result" })).toBeTruthy();
+  });
+
+  it("asks only for what belongs to the way a workflow starts", async () => {
+    render(
+      withUI(
+        <WorkflowNodePanel
+          node={{ id: "start", data: { wfType: "trigger", label: "", config: { kind: "cron", interval_sec: 60 }, settings: {} } }}
+          onApply={vi.fn()}
+          onDelete={vi.fn()}
+          onError={vi.fn()}
+        />,
+      ),
+    );
+    expect((screen.getByLabelText("Every how many seconds") as HTMLInputElement).value).toBe("60");
+    expect(screen.queryByLabelText("Secret")).toBeNull();
+    await pickOption("What starts it", "A web call");
+    expect(screen.getByLabelText("Secret")).toBeTruthy();
+    expect(screen.queryByLabelText("Every how many seconds")).toBeNull();
   });
 
   it("applies the configuration the operator typed", async () => {
@@ -139,7 +137,7 @@ describe("the V2 node panel", () => {
       ),
     );
     await pickOption("Method", "POST");
-    fireEvent.change(screen.getByLabelText("URL (templated)"), {
+    fireEvent.change(screen.getByLabelText("Address"), {
       target: { value: "https://api.example.com/x" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Apply node config" }));
@@ -163,11 +161,11 @@ describe("the V2 node panel", () => {
         />,
       ),
     );
-    fireEvent.change(screen.getByLabelText("Timeout seconds per attempt (0 = none)"), {
+    fireEvent.change(screen.getByLabelText("Give up after (seconds)"), {
       target: { value: "abc" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Apply node config" }));
-    expect(onError).toHaveBeenCalledWith("Timeout seconds per attempt (0 = none): not a number");
+    expect(onError).toHaveBeenCalledWith("Give up after (seconds): not a number");
     expect(onApply).not.toHaveBeenCalled();
   });
 
@@ -180,18 +178,18 @@ describe("the V2 node panel", () => {
     render(
       withUI(
         <WorkflowNodePanel
-          node={{ id: "start", data: { wfType: "trigger", label: "", config: {}, settings: {} } }}
+          node={{ id: "start", data: { wfType: "trigger", label: "", config: { kind: "cron" }, settings: {} } }}
           onApply={onApply}
           onDelete={vi.fn()}
           onError={onError}
         />,
       ),
     );
-    fireEvent.change(screen.getByLabelText("Interval seconds (cron)"), {
+    fireEvent.change(screen.getByLabelText("Every how many seconds"), {
       target: { value: "abc" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Apply node config" }));
-    expect(onError).toHaveBeenCalledWith("Interval seconds (cron): not a number");
+    expect(onError).toHaveBeenCalledWith("Every how many seconds: not a number");
     expect(onApply).not.toHaveBeenCalled();
   });
 
@@ -227,7 +225,7 @@ describe("the V2 node panel", () => {
         />,
       ),
     );
-    expect(screen.getByText("the trigger is permanent")).toBeTruthy();
+    expect(screen.getByText("Every workflow has this step.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Delete node" })).toBeNull();
   });
 });
@@ -246,7 +244,7 @@ describe("the V2 copilot", () => {
       ),
     );
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText("Workflow copilot")).toBeTruthy();
+    expect(within(dialog).getByText("Describe the workflow")).toBeTruthy();
     expect(within(dialog).getByLabelText("Copilot description")).toBeTruthy();
   });
 
@@ -288,7 +286,7 @@ describe("the V2 copilot", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Draft with copilot" }));
     expect(postJSON).not.toHaveBeenCalled();
-    expect(onError).toHaveBeenCalledWith("describe the workflow first");
+    expect(onError).toHaveBeenCalledWith("Say first what it should do");
     expect(onDraft).not.toHaveBeenCalled();
   });
 });
@@ -311,9 +309,9 @@ describe("the V2 run history", () => {
     getJSON.mockResolvedValue({ runs: [run], count: 1 });
     const onReplay = vi.fn();
     render(withUI(<WorkflowRunsPanel name="wire-flow" onReplay={onReplay} onError={vi.fn()} />));
-    await waitFor(() => expect(screen.getByText("failed")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Failed")).toBeTruthy());
     expect(getJSON).toHaveBeenCalledWith("/api/workflows/runs", { ref: "wire-flow" });
-    expect(screen.getByText(/1 node\(s\)/)).toBeTruthy();
+    expect(screen.getByText(/1 step/)).toBeTruthy();
     expect(screen.getByText("agent ops")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Replay run run-001" }));
     expect(onReplay).toHaveBeenCalledWith(run);
@@ -323,6 +321,15 @@ describe("the V2 run history", () => {
     getJSON.mockResolvedValue({ runs: [], count: 0 });
     render(withUI(<WorkflowRunsPanel name="x" onReplay={vi.fn()} onError={vi.fn()} />));
     await waitFor(() => expect(screen.getByText(/No runs yet/)).toBeTruthy());
+  });
+
+  it("does not claim that nothing ran when the runs could not be read", async () => {
+    getJSON.mockRejectedValue(new Error("journal is locked"));
+    const onError = vi.fn();
+    render(withUI(<WorkflowRunsPanel name="x" onReplay={vi.fn()} onError={onError} />));
+    await waitFor(() => expect(onError).toHaveBeenCalledWith("journal is locked"));
+    expect(screen.getByText("The past runs could not be read.")).toBeTruthy();
+    expect(screen.queryByText(/No runs yet/)).toBeNull();
   });
 });
 

@@ -1,38 +1,15 @@
-// V2 workflow canvas — the whole editor, on the V2 primitives.
+// The canvas of one workflow: draw it, save it, run it and watch it run.
 //
-// WHY THIS EXISTS
-//
-// The canvas was one branch of a 1,497-line page: the editor state, the live
-// SSE subscription, the save and run paths, the toolbar, the graph and the
-// panels around it. V2-3c-6a moved the **panels**; this slice moves the rest.
-//
-// So the canvas is ONE component now, and both consoles render it:
-//
-//   - the legacy console's Workflows page opens it (its list is still the
-//     legacy card list — that surface is V2-4's business);
-//   - the V2 console opens it from the ADDRESS (`#workflows/<name>`), so the
-//     graph you were editing yesterday has a URL in either console.
-//
-// ONE IMPLEMENTATION, TWO SURFACES
-//
-// There is no second canvas to drift: the editor state, the live arc, the
-// save and run paths, the copilot, the run history and the node form are one
-// component, and both consoles point it at the same graph.
-//
-// WHAT DID NOT CHANGE
-//
-// The daemon's contract: the same endpoints (`/api/workflows/show`, `/save`,
-// `/run`, `/test_node`, `/draft`, `/refine`, `/runs`), the same wire shape,
-// the same refusals, and the same promise — the copilot's answer comes back
-// **unsaved**, and Save is what persists it.
+// The copilot's answer is never saved by itself: it lands on the canvas to be looked at,
+// and Save keeps it.
 import * as React from "react";
-import { ArrowLeft, History, Network, Play, Save, Sparkles } from "lucide-react";
+import { ArrowLeft, History, Play, Save, Sparkles } from "lucide-react";
 import { useEdgesState, useNodesState, type Edge as RFEdge } from "@xyflow/react";
 import { getJSON, postJSON } from "@/app/api";
 import { useEvents } from "@/app/events";
 import { useUI } from "@/components/feedback";
 import { Button } from "@/components/ui/v2/button";
-import { Page } from "@/components/ui/v2/page";
+import { ErrorState, Page } from "@/components/ui/v2/page";
 import { WorkflowCopilotDialog } from "@/components/v2/automate/workflow-copilot";
 import {
   WorkflowGraph,
@@ -44,6 +21,7 @@ import {
 } from "@/components/v2/automate/workflow-graph";
 import { WorkflowNodePanel, type WorkflowNodeData } from "@/components/v2/automate/workflow-node-panel";
 import { WorkflowRunsPanel } from "@/components/v2/automate/workflow-runs";
+import { plural, took } from "@/components/v2/observe/words";
 import { workflowRunStatus } from "@/lib/workflowcanvas";
 import type { Wf, WfRunNodeEvent } from "@/lib/workflows";
 
@@ -81,6 +59,9 @@ export function WorkflowCanvasV2({
   );
   const [selected, setSelected] = React.useState<string | null>(null);
   const [running, setRunning] = React.useState(false);
+  // A workflow that could not be read must not be saved over with an empty canvas.
+  const [loadError, setLoadError] = React.useState("");
+  const [attempt, setAttempt] = React.useState(0);
   const [copilotOpen, setCopilotOpen] = React.useState(false);
   const [runsOpen, setRunsOpen] = React.useState(false);
   // The live status of each node in the running arc, and the last-run data
@@ -100,7 +81,8 @@ export function WorkflowCanvasV2({
       try {
         const d = await getJSON("/api/workflows/show", { ref: name });
         if (cancelled) return;
-        if (!d.workflow) return;
+        if (!d.workflow) throw new Error("the daemon has no workflow of this name");
+        setLoadError("");
         const { nodes: ns, edges: es } = toFlow(d.workflow);
         setNodes(ns);
         setEdges(es);
@@ -108,14 +90,14 @@ export function WorkflowCanvasV2({
         setNodeStatus({});
         setWf(d.workflow);
       } catch (e) {
-        if (!cancelled) uiRef.current.toast((e as Error).message, "error");
+        if (!cancelled) setLoadError((e as Error).message);
       }
     })();
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name]);
+  }, [name, attempt]);
 
   // Live node status from the journal arc while a run is in flight.
   React.useEffect(
@@ -136,12 +118,12 @@ export function WorkflowCanvasV2({
           if (ev.kind === "workflow.completed") {
             setRunning(false);
             uiRef.current.toast(
-              `run completed — ${((ev.payload?.executed as string[]) || []).length} node(s)`,
+              `The run is done: ${plural(((ev.payload?.executed as string[]) || []).length, "step")}`,
               "success",
             );
           } else if (ev.kind === "workflow.failed") {
             setRunning(false);
-            uiRef.current.toast(`run failed: ${ev.payload?.error ?? "see the journal"}`, "error");
+            uiRef.current.toast(`The run failed: ${ev.payload?.error ?? "no reason was given"}`, "error");
           }
         }
       }),
@@ -186,7 +168,7 @@ export function WorkflowCanvasV2({
     const graph = fromFlow(name, wf?.description || "", nodes, edges);
     try {
       await postJSON("/api/workflows/save", { workflow: graph });
-      ui.toast(`${name} saved`, "success");
+      ui.toast(`${name} is saved`, "success");
       return true;
     } catch (e) {
       ui.toast((e as Error).message, "error");
@@ -209,7 +191,7 @@ export function WorkflowCanvasV2({
     setNodeRunInfo({});
     try {
       await postJSON("/api/workflows/run", { ref: name, payload: {}, async: true });
-      ui.toast("run started — watching it live on the canvas", "info");
+      ui.toast("The run started. The canvas shows how far it is.", "info");
     } catch (e) {
       ui.toast((e as Error).message, "error");
       setRunning(false);
@@ -223,44 +205,39 @@ export function WorkflowCanvasV2({
 
   return (
     <Page mode="fill" width="full">
-      <div className="flex flex-wrap items-center gap-row-gap">
-        <Button variant="ghost" size="sm" aria-label="Back to list" onClick={onClose}>
+      <div className="flex flex-wrap items-center gap-x-inline gap-y-field-gap pt-inline">
+        <Button variant="ghost" size="icon" aria-label="Back to list" title="All workflows" onClick={onClose}>
           <ArrowLeft />
         </Button>
-        <Network className="size-4 text-accent" />
-        <span className="font-mono text-sm text-ink-primary">{name}</span>
-        <span className="text-xs text-ink-muted">
-          {nodes.length} node(s) · {edges.length} edge(s)
-        </span>
-        <span className="ml-auto flex items-center gap-row-gap">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setCopilotOpen(true)}
-            aria-label="Toggle copilot"
-          >
-            <Sparkles />
-            Copilot
+        <div className="min-w-0 flex-1 basis-40">
+          <h1 className="truncate text-xl font-semibold text-ink-primary">{name}</h1>
+          <p className="text-sm text-ink-muted">
+            {plural(nodes.length, "step")}, {plural(edges.length, "link")}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-field-gap">
+          <Button size="sm" variant="ghost" onClick={() => setCopilotOpen(true)} aria-label="Toggle copilot" disabled={!!loadError}>
+            <Sparkles className="size-4" />
+            Describe it
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setRunsOpen((v) => !v)}
-            aria-label="Toggle run history"
-          >
-            <History />
-            Runs
+          <Button size="sm" variant="ghost" onClick={() => setRunsOpen((v) => !v)} aria-label="Toggle run history" aria-expanded={runsOpen}>
+            <History className="size-4" />
+            Past runs
           </Button>
-          <Button variant="ghost" size="sm" onClick={saveGraph} aria-label="Save workflow">
-            <Save />
+          <Button size="sm" onClick={saveGraph} aria-label="Save workflow" disabled={!wf || !!loadError}>
+            <Save className="size-4" />
             Save
           </Button>
-          <Button variant="primary" size="sm" onClick={runGraph} disabled={running} aria-label="Run workflow">
-            <Play />
-            {running ? "Running…" : "Save & Run"}
+          <Button size="sm" variant="primary" onClick={runGraph} disabled={running || !wf || !!loadError} aria-label="Run workflow">
+            <Play className="size-4" />
+            {running ? "Running…" : "Save and run"}
           </Button>
-        </span>
+        </div>
       </div>
+
+      {loadError && (
+        <ErrorState title="This workflow could not be opened" message={loadError} onRetry={() => setAttempt((n) => n + 1)} />
+      )}
 
       <WorkflowCopilotDialog
         open={copilotOpen}
@@ -275,7 +252,7 @@ export function WorkflowCanvasV2({
           setNodeStatus({});
           setWf((cur) => (cur ? { ...cur, description: draft.description || cur.description } : cur));
           ui.toast(
-            `copilot drafted ${draft.nodes?.length ?? 0} node(s) — review the canvas, then Save`,
+            `Drafted ${plural(draft.nodes?.length ?? 0, "step")}. Look at them, then save.`,
             "success",
           );
         }}
@@ -292,10 +269,10 @@ export function WorkflowCanvasV2({
             setNodeRunInfo(info);
             const dur =
               run.finished_ms && run.started_ms
-                ? ` in ${((run.finished_ms - run.started_ms) / 1000).toFixed(1)}s`
+                ? `, took ${took(run.finished_ms - run.started_ms)}`
                 : "";
             ui.toast(
-              `replaying ${run.status} run${dur} — ${(run.node_events || []).length} node event(s)`,
+              `The canvas shows how that run went${dur}`,
               "info",
             );
           }}
@@ -303,7 +280,7 @@ export function WorkflowCanvasV2({
         />
       )}
 
-      <WorkflowGraph
+      {!loadError && <WorkflowGraph
         nodes={nodes}
         edges={edges}
         onNodesChange={onNodesChange}
@@ -328,9 +305,9 @@ export function WorkflowCanvasV2({
                     data,
                   });
                   const extra =
-                    (res.port ? ` — port ${res.port}` : "") +
-                    ((res.attempts ?? 1) > 1 ? ` — ${res.attempts} attempts` : "");
-                  ui.toast(`node test ok${extra}`, "success");
+                    (res.port ? `, went on to “${res.port}”` : "") +
+                    ((res.attempts ?? 1) > 1 ? `, after ${res.attempts} tries` : "");
+                  ui.toast(`The step works${extra}`, "success");
                 } catch (e) {
                   ui.toast((e as Error).message, "error");
                 }
@@ -343,7 +320,7 @@ export function WorkflowCanvasV2({
                       : n,
                   ),
                 );
-                ui.toast("node updated — Save to persist", "success");
+                ui.toast("Changed on the canvas. Save to keep it.", "success");
               }}
               onDelete={() => {
                 setNodes((ns) => ns.filter((n) => n.id !== selectedNode.id));
@@ -354,7 +331,7 @@ export function WorkflowCanvasV2({
             />
           ) : null
         }
-      />
+      />}
     </Page>
   );
 }

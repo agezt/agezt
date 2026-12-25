@@ -1,24 +1,6 @@
 // @vitest-environment jsdom
-// The V2 Data Lake row — Knowledge › Data & Files › `data` — and the shared
-// record editor the legacy page opens too.
-//
-// WHAT THIS FILE IS
-//
-// V2-3f-3 is the third slice of Knowledge: it moves the Data Lake surface onto
-// the V2 layer (`components/v2/knowledge/data.tsx`), moves its rules and wire
-// views UP into `lib/data.ts` (R2: the V2 layer may not import a feature), and
-// writes the one write form ONCE as a Radix dialog
-// (`components/v2/knowledge/data-dialogs.tsx`) that BOTH shells open — the
-// legacy page keeps no hand-rolled modal of its own.
-//
-// So this file pins:
-//
-//   - the V2 surface: what it reads, what it draws, what it POSTs, and every
-//     state a failed, empty or windowed read lands on;
-//   - the seven bespoke views and the inferred default table;
-//   - the shared record editor: its fields, its coercion and its payloads;
-//   - the wiring: `App.tsx` renders DataV2, and it reads the shared rules and
-//     opens the shared dialog.
+// The Data Lake page: the shelf, the records of one collection in each of its shapes, the
+// search and the author filter, the form, and what each says when a read fails.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { existsSync, readFileSync } from "node:fs";
@@ -44,11 +26,14 @@ vi.mock("@/components/feedback", () => ({
   }),
 }));
 
+vi.mock("@/components/v2/knowledge/who", async (original) => ({
+  ...(await original<typeof import("@/components/v2/knowledge/who")>()),
+  useAgentNames: () => new Map([["researcher", "Researcher"]]),
+}));
+
 import { DataV2 } from "@/components/v2/knowledge/data";
 import {
   dataDeleteConfirm,
-  dataRecordAttribution,
-  dataRecordEditTitle,
   fmtMoney,
 } from "@/lib/data";
 
@@ -106,10 +91,7 @@ function rail() {
   return screen.getByRole("complementary", { name: "Collections" });
 }
 
-function tileText(label: string) {
-  const el = screen.getByText(label);
-  return el.parentElement?.parentElement?.textContent ?? "";
-}
+const heading = (name: string) => screen.getByRole("heading", { name }).closest("section")!;
 
 /** The list rows of the records panel (the collection rail's own <li> excluded). */
 function panelItems() {
@@ -157,13 +139,14 @@ describe("DataV2 — the collections and the records panel", () => {
   it("draws the page, the collection rail, the header and the records table", async () => {
     render(<DataV2 />);
 
-    expect(screen.getByRole("heading", { level: 1, name: "Data Lake" })).toBeTruthy();
-    expect(screen.getByText("The structured collections agents build and fill")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Data" })).toBeTruthy();
+    expect(screen.getByText("The lists your agents keep for you, such as expenses, contacts and tasks.")).toBeTruthy();
 
     const table = await screen.findByRole("table", { name: NOTES_TABLE });
     expect(within(rail()).getByText("Notes")).toBeTruthy();
     expect(within(rail()).getByText("3")).toBeTruthy();
     expect(within(rail()).getByText("Notes").closest("button")?.getAttribute("aria-current")).toBe("true");
+    expect(screen.getByRole("heading", { level: 2, name: "Notes" })).toBeTruthy();
     expect(screen.getByText("Scratch notes")).toBeTruthy();
 
     expect(getJSON).toHaveBeenCalledWith("/api/data/collections");
@@ -202,7 +185,7 @@ describe("DataV2 — the collections and the records panel", () => {
     getJSON.mockReturnValueOnce(d.promise);
     render(<DataV2 />);
 
-    expect(screen.getByText("Loading collections…")).toBeTruthy();
+    expect(screen.getByText("Loading lists…")).toBeTruthy();
     const reload = screen.getByRole("button", { name: "Reload collections" }) as HTMLButtonElement;
     expect(reload.disabled).toBe(true);
 
@@ -210,7 +193,7 @@ describe("DataV2 — the collections and the records panel", () => {
       d.resolve({ collections: [NOTES] });
     });
     await screen.findByRole("table", { name: NOTES_TABLE });
-    expect(screen.queryByText("Loading collections…")).toBeNull();
+    expect(screen.queryByText("Loading lists…")).toBeNull();
     expect((screen.getByRole("button", { name: "Reload collections" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -228,7 +211,7 @@ describe("DataV2 — the collections and the records panel", () => {
     });
     render(<DataV2 />);
 
-    expect(await screen.findByText("The data lake could not be read")).toBeTruthy();
+    expect(await screen.findByText("The lists could not be read")).toBeTruthy();
     expect(screen.getByText("daemon down")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("table", { name: NOTES_TABLE })).toBeTruthy();
@@ -253,6 +236,63 @@ describe("DataV2 — the collections and the records panel", () => {
     expect(screen.getByText("records down")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("table", { name: NOTES_TABLE })).toBeTruthy();
+  });
+
+  it("never shows the records of one collection under another", async () => {
+    const slow = deferred<{ records: unknown[] }>();
+    const logs = { ...NOTES, name: "logs", title: "Logs", count: 1 };
+    getJSON.mockImplementation((path: string, params?: Record<string, string>) => {
+      if (path === "/api/data/collections") return Promise.resolve({ collections: [NOTES, logs] });
+      if (params?.collection === "notes") return slow.promise;
+      return Promise.resolve({ records: [{ id: "l1", fields: { title: "Log entry", body: "today" } }] });
+    });
+    render(<DataV2 />);
+    await screen.findByText("Loading records…");
+    fireEvent.click(within(rail()).getByText("Logs").closest("button")!);
+    expect(await screen.findByText("Log entry")).toBeTruthy();
+
+    // the answer for the notes comes after the person has moved on
+    await act(async () => slow.resolve({ records: RECORDS }));
+    expect(screen.getByText("Log entry")).toBeTruthy();
+    expect(screen.queryByText("Ops note")).toBeNull();
+  });
+
+  it("keeps the open collection when a write to the last one ends late", async () => {
+    const saving = deferred<object>();
+    postAction.mockReturnValue(saving.promise);
+    const logs = { ...NOTES, name: "logs", title: "Logs", count: 1 };
+    getJSON.mockImplementation((path: string, params?: Record<string, string>) => {
+      if (path === "/api/data/collections") return Promise.resolve({ collections: [NOTES, logs] });
+      return Promise.resolve({
+        records: params?.collection === "notes" ? RECORDS : [{ id: "l1", fields: { title: "Log entry" } }],
+      });
+    });
+    render(<DataV2 />);
+    await screen.findByText("Ops note");
+    fireEvent.click(screen.getByRole("button", { name: "Delete Ops note" }));
+    await waitFor(() => expect(postAction).toHaveBeenCalled());
+    fireEvent.click(within(rail()).getByText("Logs").closest("button")!);
+    await screen.findByText("Log entry");
+
+    await act(async () => saving.resolve({}));
+    expect(toast).toHaveBeenCalledWith("Deleted", "success");
+    expect(screen.getByText("Log entry")).toBeTruthy();
+    expect(screen.queryByText("Paper")).toBeNull();
+  });
+
+  it("starts another collection without the author filter of the last one", async () => {
+    const logs = { ...NOTES, name: "logs", title: "Logs", count: 1 };
+    getJSON.mockImplementation((path: string, params?: Record<string, string>) => {
+      if (path === "/api/data/collections") return Promise.resolve({ collections: [NOTES, logs] });
+      return Promise.resolve({
+        records: params?.collection === "notes" ? RECORDS : [{ id: "l1", fields: { title: "Log entry" }, created_by: "planner" }],
+      });
+    });
+    render(<DataV2 />);
+    await screen.findByText("Ops note");
+    fireEvent.click(within(screen.getByRole("group", { name: "Filter records by agent" })).getByRole("button", { name: "Ops" }));
+    fireEvent.click(within(rail()).getByText("Logs").closest("button")!);
+    expect(await screen.findByText("Log entry")).toBeTruthy();
   });
 
   it("shows LoadingState while records arrive for the active collection", async () => {
@@ -287,23 +327,20 @@ describe("DataV2 — the collections and the records panel", () => {
 
     fail = true;
     fireEvent.click(screen.getByRole("button", { name: "Reload collections" }));
-    expect(await screen.findByText("The collections could not be refreshed")).toBeTruthy();
+    expect(await screen.findByText("The lists could not be read")).toBeTruthy();
     expect(screen.getByText("refresh down")).toBeTruthy();
     // the table stays under the error
     expect(screen.getByRole("table", { name: NOTES_TABLE })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(screen.queryByText("The collections could not be refreshed")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("The lists could not be read")).toBeNull());
   });
 
-  it("shows the No collections empty state when the list is empty", async () => {
+  it("says there are no lists when the list is empty", async () => {
     serve([], []);
     render(<DataV2 />);
 
-    expect(await screen.findByText("No collections")).toBeTruthy();
-    expect(
-      screen.getByText("Built-in collections seed at startup; agents can create more with the db tool."),
-    ).toBeTruthy();
+    expect(await screen.findByText("No lists yet")).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByRole("button", { name: /add/i })).toBeNull();
   });
@@ -312,15 +349,25 @@ describe("DataV2 — the collections and the records panel", () => {
     serve([NOTES], []);
     render(<DataV2 />);
 
-    expect(await screen.findByText("No records yet")).toBeTruthy();
-    expect(
-      screen.getByText('Add one by hand, or ask an agent to fill "notes" with the db tool.'),
-    ).toBeTruthy();
+    expect(await screen.findByText("Nothing in this list yet")).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
-    expect(screen.getByRole("button", { name: /add/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add the first one" }));
+    expect(await screen.findByRole("dialog", { name: "Add to Notes" })).toBeTruthy();
   });
 
-  it("shows the No records for this writer empty state when the writer filter hides every row", async () => {
+  it("says that a search found nothing instead of calling the list empty", async () => {
+    getJSON.mockImplementation((path: string, params?: Record<string, string>) =>
+      Promise.resolve(path === "/api/data/collections" ? { collections: [NOTES] } : { records: params?.search ? [] : RECORDS }),
+    );
+    render(<DataV2 />);
+    await screen.findByText("Ops note");
+    fireEvent.change(screen.getByLabelText("Search Notes"), { target: { value: "zzz" } });
+    expect(await screen.findByText("Nothing here matches “zzz”.", {}, { timeout: 1500 })).toBeTruthy();
+    expect(screen.queryByText("Nothing in this list yet")).toBeNull();
+    expect(screen.getByLabelText("Search Notes")).toBeTruthy();
+  });
+
+  it("says when nothing is from the chosen author, and shows everything again on request", async () => {
     let query = "";
     getJSON.mockImplementation((path: string, params?: Record<string, string>) => {
       if (path === "/api/data/collections") return Promise.resolve({ collections: [NOTES] });
@@ -344,13 +391,14 @@ describe("DataV2 — the collections and the records panel", () => {
     await screen.findByText("Ops note");
 
     const chips = screen.getByRole("group", { name: "Filter records by agent" });
-    fireEvent.click(within(chips).getByRole("button", { name: "ops" }));
+    fireEvent.click(within(chips).getByRole("button", { name: "Ops" }));
     expect(screen.queryByText("Paper")).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("Search records"), { target: { value: "paper" } });
+    fireEvent.change(screen.getByLabelText(/^Search /), { target: { value: "paper" } });
     await waitFor(() => expect(query).toBe("paper"), { timeout: 1500 });
-    expect(await screen.findByText("No records for this writer")).toBeTruthy();
-    expect(screen.getByText("Clear the writer filter or pick another agent.")).toBeTruthy();
+    expect(await screen.findByText(/Nothing here is from ops\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show everything" }));
+    expect(screen.getByText("Paper")).toBeTruthy();
   });
 });
 
@@ -367,7 +415,7 @@ describe("DataV2 — search, the writer filter and the default table", () => {
     render(<DataV2 />);
     await screen.findByRole("table", { name: NOTES_TABLE });
 
-    const input = screen.getByLabelText("Search records");
+    const input = screen.getByLabelText(/^Search /);
     fireEvent.change(input, { target: { value: "  disk  " } });
     // not fired synchronously: the debounce owns the request
     expect(calls.some((p) => p?.search === "disk")).toBe(false);
@@ -384,25 +432,25 @@ describe("DataV2 — search, the writer filter and the default table", () => {
     );
   });
 
-  it("filters the visible rows through the writer FilterChips and back to all writers", async () => {
+  it("filters the visible rows through the writer FilterChips and back to everyone", async () => {
     render(<DataV2 />);
     await screen.findByText("Ops note");
 
     const chips = screen.getByRole("group", { name: "Filter records by agent" });
-    expect(within(chips).getByRole("button", { name: "All writers" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(chips).getByRole("button", { name: "From anyone" }).getAttribute("aria-pressed")).toBe("true");
 
-    fireEvent.click(within(chips).getByRole("button", { name: "ops" }));
+    fireEvent.click(within(chips).getByRole("button", { name: "Ops" }));
     expect(screen.getByText("Ops note")).toBeTruthy();
     expect(screen.getByText("Research note")).toBeTruthy();
     expect(screen.queryByText("Planner note")).toBeNull();
-    expect(within(chips).getByRole("button", { name: "ops" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(chips).getByRole("button", { name: "Ops" }).getAttribute("aria-pressed")).toBe("true");
 
-    fireEvent.click(within(chips).getByRole("button", { name: "All writers" }));
+    fireEvent.click(within(chips).getByRole("button", { name: "From anyone" }));
     expect(screen.getByText("Planner note")).toBeTruthy();
   });
 
-  it("omits the writer FilterChips group when no record names a writer", async () => {
-    serve([NOTES], [{ id: "r1", fields: { title: "Orphan", body: "" } }]);
+  it("offers no authors when there is only one, or none is named", async () => {
+    serve([NOTES], [{ id: "r1", fields: { title: "Orphan", body: "" }, created_by: "ops" }]);
     render(<DataV2 />);
     await screen.findByText("Orphan");
     expect(screen.queryByRole("group", { name: "Filter records by agent" })).toBeNull();
@@ -431,46 +479,44 @@ describe("DataV2 — search, the writer filter and the default table", () => {
     const cells = within(rows[1])
       .getAllByRole("cell")
       .map((c) => c.textContent);
-    expect(cells.slice(0, 5)).toEqual(["2026-09-01", "seed", "a, b", '{"k":1}', "✓"]);
-    expect(within(rows[2]).getByText("✗")).toBeTruthy();
+    expect(cells.slice(0, 5)).toEqual(["2026-09-01", "seed", "a, b", '{"k":1}', "Yes"]);
+    expect(within(rows[2]).getByText("No")).toBeTruthy();
   });
 
-  it("prints the writer badge with attribution and the detailed edit tooltip", async () => {
+  it("says who a record is from, by name, with the rest on hover", async () => {
     render(<DataV2 />);
     const table = await screen.findByRole("table", { name: NOTES_TABLE });
-    const rows = within(table).getAllByRole("row");
-    const researchRow = rows[2];
-
-    const badge = within(researchRow).getByText("ops:corr-3");
-    expect(badge.getAttribute("title")).toBe(dataRecordAttribution(RECORDS[1]));
-    const edit = within(researchRow).getByRole("button", { name: "edit record" });
-    expect(edit.getAttribute("title")).toBe(dataRecordEditTitle(RECORDS[1]));
+    const cells = (i: number) => within(within(table).getAllByRole("row")[i]).getAllByRole("cell");
+    expect(within(table).getByRole("columnheader", { name: "From" })).toBeTruthy();
+    // the last one to touch it signs the row
+    expect(cells(2)[2].textContent).toBe("ops");
+    expect(cells(2)[2].querySelector("[title]")!.getAttribute("title")).toMatch(/^Added by Researcher\. Changed by ops, /);
   });
 });
 
 // ───────────────────────────── the record dialog ─────────────────────────────
 
 describe("DataV2 — the shared record dialog", () => {
-  it("opens the Add dialog with the collection title, fields and view description", async () => {
+  it("opens the Add dialog with the collection title, and the fields of the collection", async () => {
     render(<DataV2 />);
     await screen.findByRole("table", { name: NOTES_TABLE });
 
-    fireEvent.click(screen.getByRole("button", { name: /add/i }));
-    const dialog = await screen.findByRole("dialog", { name: "Add Notes record" });
-    expect(within(dialog).getByText("table · 2 fields")).toBeTruthy();
-    expect(within(dialog).getByLabelText(/^title/)).toBeTruthy();
-    expect(within(dialog).getByLabelText(/^body/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add to Notes" });
+    expect(within(dialog).getByText("What you leave empty stays empty.")).toBeTruthy();
+    expect(within(dialog).getByLabelText(/^title/i)).toBeTruthy();
+    expect(within(dialog).getByLabelText(/^body/i)).toBeTruthy();
   });
 
-  it("inserts a new record through the dialog and toasts record added", async () => {
+  it("inserts a new record through the dialog and says it was added", async () => {
     render(<DataV2 />);
     await screen.findByRole("table", { name: NOTES_TABLE });
 
-    fireEvent.click(screen.getByRole("button", { name: /add/i }));
-    const dialog = await screen.findByRole("dialog", { name: "Add Notes record" });
-    fireEvent.change(within(dialog).getByLabelText(/^title/), { target: { value: "New note" } });
-    fireEvent.change(within(dialog).getByLabelText(/^body/), { target: { value: "ship it" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: /add/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add to Notes" });
+    fireEvent.change(within(dialog).getByLabelText(/^title/i), { target: { value: "New note" } });
+    fireEvent.change(within(dialog).getByLabelText(/^body/i), { target: { value: "ship it" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
 
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/data/insert", {
@@ -478,7 +524,7 @@ describe("DataV2 — the shared record dialog", () => {
         record: { title: "New note", body: "ship it" },
       }),
     );
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("record added", "success"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Added", "success"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(getJSON.mock.calls.filter((c) => c[0] === "/api/data/records").length).toBeGreaterThan(1);
   });
@@ -487,14 +533,15 @@ describe("DataV2 — the shared record dialog", () => {
     render(<DataV2 />);
     const table = await screen.findByRole("table", { name: NOTES_TABLE });
     const rows = within(table).getAllByRole("row");
-    fireEvent.click(within(rows[1]).getByRole("button", { name: "edit record" }));
+    fireEvent.click(within(rows[1]).getByRole("button", { name: /^Change / }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Edit Notes record" });
-    expect(within(dialog).getByText("table · 2 fields · id r1")).toBeTruthy();
-    expect((within(dialog).getByLabelText(/^title/) as HTMLInputElement).value).toBe("Ops note");
-    expect((within(dialog).getByLabelText(/^body/) as HTMLInputElement).value).toBe("disk");
+    const dialog = await screen.findByRole("dialog", { name: "Change “Ops note”" });
+    expect(within(dialog).getByText("Record ID r1")).toBeTruthy();
+    expect(within(dialog).getByText(/^Added by ops, /)).toBeTruthy();
+    expect((within(dialog).getByLabelText(/^title/i) as HTMLInputElement).value).toBe("Ops note");
+    expect((within(dialog).getByLabelText(/^body/i) as HTMLInputElement).value).toBe("disk");
 
-    fireEvent.change(within(dialog).getByLabelText(/^title/), { target: { value: "Changed" } });
+    fireEvent.change(within(dialog).getByLabelText(/^title/i), { target: { value: "Changed" } });
     fireEvent.click(within(dialog).getByRole("button", { name: /save/i }));
 
     await waitFor(() =>
@@ -504,11 +551,11 @@ describe("DataV2 — the shared record dialog", () => {
         record: { title: "Changed", body: "disk" },
       }),
     );
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("record updated", "success"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Saved", "success"));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("coerces every declared field type on submit, canonicalizing dates at the source", async () => {
+  it("sends every declared field as its type", async () => {
     serve(
       [
         {
@@ -530,21 +577,20 @@ describe("DataV2 — the shared record dialog", () => {
       [],
     );
     render(<DataV2 />);
-    await screen.findByText("No records yet");
-    fireEvent.click(screen.getByRole("button", { name: /add/i }));
-    const dialog = await screen.findByRole("dialog", { name: "Add Log record" });
+    await screen.findByText("Nothing in this list yet");
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add to Log" });
 
-    fireEvent.change(within(dialog).getByLabelText(/^date/), { target: { value: "2026-9-5" } });
-    fireEvent.change(within(dialog).getByLabelText(/^amount/), { target: { value: "12.50" } });
-    fireEvent.change(within(dialog).getByLabelText(/^count/), { target: { value: "3" } });
-    fireEvent.change(within(dialog).getByLabelText(/^done/), { target: { value: "yes" } });
-    expect(within(dialog).getByLabelText(/^done/).getAttribute("placeholder")).toBe("true / false");
-    expect(within(dialog).getByLabelText(/^tags/).getAttribute("placeholder")).toBe("comma,separated");
-    fireEvent.change(within(dialog).getByLabelText(/^tags/), { target: { value: " a, b ,, c " } });
-    const noteField = within(dialog).getByLabelText(/^note/);
+    fireEvent.change(within(dialog).getByLabelText(/^date/i), { target: { value: "2026-09-05" } });
+    fireEvent.change(within(dialog).getByLabelText(/^amount/i), { target: { value: "12.50" } });
+    fireEvent.change(within(dialog).getByLabelText(/^count/i), { target: { value: "3" } });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Done" }));
+    expect(within(dialog).getByText("Separate them with commas.")).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText(/^tags/i), { target: { value: " a, b ,, c " } });
+    const noteField = within(dialog).getByLabelText(/^note/i);
     expect(noteField.tagName).toBe("TEXTAREA");
     fireEvent.change(noteField, { target: { value: "  hi  " } });
-    fireEvent.click(within(dialog).getByRole("button", { name: /add/i }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
 
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/data/insert", {
@@ -561,6 +607,28 @@ describe("DataV2 — the shared record dialog", () => {
     );
   });
 
+  it("edits a day written in another spelling as text and sends it in the one spelling", async () => {
+    serve(
+      [{ ...NOTES, fields: [{ name: "date", type: "date", label: "Date" }, { name: "done", type: "bool", label: "Done" }] }],
+      [{ id: "r1", fields: { date: "2026-9-5", done: "yes" } }],
+    );
+    render(<DataV2 />);
+    const table = await screen.findByRole("table", { name: NOTES_TABLE });
+    fireEvent.click(within(table).getByRole("button", { name: /^Change / }));
+    const dialog = await screen.findByRole("dialog");
+    // a date picker would show an empty day here, and saving would lose the stored one
+    expect((within(dialog).getByLabelText("Date") as HTMLInputElement).value).toBe("2026-9-5");
+    expect(within(dialog).getByRole("checkbox", { name: "Done" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(postJSON).toHaveBeenCalledWith("/api/data/update", {
+        collection: "notes",
+        id: "r1",
+        record: { date: "2026-09-05", done: true },
+      }),
+    );
+  });
+
   it("infers the dialog fields from the record's keys when the schema has none", async () => {
     serve(
       [{ name: "log", title: "Log", view: "table", fields: null, builtin: false, count: 1 }],
@@ -568,23 +636,23 @@ describe("DataV2 — the shared record dialog", () => {
     );
     render(<DataV2 />);
     const table = await screen.findByRole("table", { name: "Records in Log" });
-    fireEvent.click(within(within(table).getAllByRole("row")[1]).getByRole("button", { name: "edit record" }));
-    const dialog = await screen.findByRole("dialog", { name: "Edit Log record" });
-    expect(within(dialog).getByLabelText("date")).toBeTruthy();
-    expect(within(dialog).getByLabelText("note")).toBeTruthy();
+    fireEvent.click(within(within(table).getAllByRole("row")[1]).getByRole("button", { name: /^Change / }));
+    const dialog = await screen.findByRole("dialog", { name: "Change “2026-09-01”" });
+    expect(within(dialog).getByLabelText("Date")).toBeTruthy();
+    expect(within(dialog).getByLabelText("Note")).toBeTruthy();
   });
 
   it("closes on Cancel without posting, and on the built-in Close button", async () => {
     render(<DataV2 />);
     await screen.findByRole("table", { name: NOTES_TABLE });
-    fireEvent.click(screen.getByRole("button", { name: /add/i }));
-    let dialog = await screen.findByRole("dialog", { name: "Add Notes record" });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    let dialog = await screen.findByRole("dialog", { name: "Add to Notes" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(postJSON).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: /add/i }));
-    dialog = await screen.findByRole("dialog", { name: "Add Notes record" });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    dialog = await screen.findByRole("dialog", { name: "Add to Notes" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
@@ -593,30 +661,30 @@ describe("DataV2 — the shared record dialog", () => {
     postJSON.mockRejectedValueOnce(new Error("conflict"));
     render(<DataV2 />);
     await screen.findByRole("table", { name: NOTES_TABLE });
-    fireEvent.click(screen.getByRole("button", { name: /add/i }));
-    const dialog = await screen.findByRole("dialog", { name: "Add Notes record" });
-    fireEvent.click(within(dialog).getByRole("button", { name: /add/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add to Notes" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
 
     await waitFor(() => expect(toast).toHaveBeenCalledWith("conflict", "error"));
-    expect(screen.getByRole("dialog", { name: "Add Notes record" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Add to Notes" })).toBeTruthy();
   });
 });
 
 // ───────────────────────────── delete ─────────────────────────────
 
 describe("DataV2 — deleting a record", () => {
-  it("asks the shared confirmation, deletes on confirm and toasts record deleted", async () => {
+  it("asks the shared confirmation, deletes on confirm and says so", async () => {
     render(<DataV2 />);
     const table = await screen.findByRole("table", { name: NOTES_TABLE });
     const rows = within(table).getAllByRole("row");
-    fireEvent.click(within(rows[1]).getByRole("button", { name: "delete record" }));
+    fireEvent.click(within(rows[1]).getByRole("button", { name: /^Delete / }));
 
     await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
     expect(confirm.mock.calls[0][0]).toEqual(dataDeleteConfirm(RECORDS[0]));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/data/delete", { collection: "notes", id: "r1" }),
     );
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("record deleted", "success"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Deleted", "success"));
     expect(getJSON.mock.calls.filter((c) => c[0] === "/api/data/collections").length).toBeGreaterThan(1);
   });
 
@@ -625,7 +693,7 @@ describe("DataV2 — deleting a record", () => {
     render(<DataV2 />);
     const table = await screen.findByRole("table", { name: NOTES_TABLE });
     const rows = within(table).getAllByRole("row");
-    fireEvent.click(within(rows[1]).getByRole("button", { name: "delete record" }));
+    fireEvent.click(within(rows[1]).getByRole("button", { name: /^Delete / }));
 
     await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
     expect(postAction).not.toHaveBeenCalled();
@@ -637,7 +705,7 @@ describe("DataV2 — deleting a record", () => {
     render(<DataV2 />);
     const table = await screen.findByRole("table", { name: NOTES_TABLE });
     const rows = within(table).getAllByRole("row");
-    fireEvent.click(within(rows[1]).getByRole("button", { name: "delete record" }));
+    fireEvent.click(within(rows[1]).getByRole("button", { name: /^Delete / }));
 
     await waitFor(() => expect(toast).toHaveBeenCalledWith("locked", "error"));
     expect(screen.getByText("Ops note")).toBeTruthy();
@@ -675,18 +743,13 @@ describe("DataV2 — the bespoke views", () => {
     render(<DataV2 />);
     await screen.findByText("canon");
 
-    // EXACT, not `toContain`: "115,00" contains "15,00", so a substring check
-    // lets the Total value satisfy the This-month tile (m156 escaped on it).
-    expect(tileText("Total")).toBe("Total" + fmtMoney(115));
-    expect(tileText("This month")).toBe("This month" + fmtMoney(15));
-    expect(tileText("Records")).toBe("Records3");
+    // EXACT, not `toContain`: "115,00" contains "15,00".
+    const tile = (label: string) => screen.getByText(label).parentElement!.parentElement!.textContent;
+    expect(tile("In total")).toBe("In total" + fmtMoney(115));
+    expect(tile("This month")).toBe("This month" + fmtMoney(15));
 
-    const cats = screen.getByRole("region", { name: "Expenses by category" });
-    const catItems = within(cats).getAllByRole("listitem");
-    expect(catItems.map((li) => li.textContent)).toEqual([
-      `travel${fmtMoney(100)}`,
-      `food${fmtMoney(15)}`,
-    ]);
+    const cats = within(heading("Where it went")).getAllByRole("listitem");
+    expect(cats.map((li) => li.textContent)).toEqual([`Travel${fmtMoney(100)}`, `Food${fmtMoney(15)}`]);
 
     const noncanon = screen.getByText("noncanon");
     const canon = screen.getByText("canon");
@@ -723,16 +786,16 @@ describe("DataV2 — the bespoke views", () => {
     render(<DataV2 />);
     await screen.findByText("Ship");
 
-    expect(screen.getByText("To do · 2")).toBeTruthy();
-    expect(screen.getByText("Done · 1")).toBeTruthy();
+    expect(heading("To do").textContent).toContain("To do2");
+    expect(heading("Done").textContent).toContain("Done1");
     expect(panelItems()).toHaveLength(3);
     const ship = screen.getByText("Ship").closest("li")!;
-    expect(within(ship).getByText("high")).toBeTruthy();
-    expect(within(ship).getByText("2026-10-01")).toBeTruthy();
-    expect(within(ship).getByRole("button", { name: "mark done" })).toBeTruthy();
-    expect(within(screen.getByText("Archive").closest("li")!).getByRole("button", { name: "mark not done" })).toBeTruthy();
+    expect(within(ship).getByText("High")).toBeTruthy();
+    expect(within(ship).getByText(/^due 1 Oct/)).toBeTruthy();
+    expect(within(ship).getByRole("button", { name: "Mark Ship done" })).toBeTruthy();
+    expect(within(screen.getByText("Archive").closest("li")!).getByRole("button", { name: /^Mark .* not done$/ })).toBeTruthy();
 
-    fireEvent.click(within(ship).getByRole("button", { name: "mark done" }));
+    fireEvent.click(within(ship).getByRole("button", { name: /^Mark .* done$/ }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/data/update", {
         collection: "tasks",
@@ -740,10 +803,10 @@ describe("DataV2 — the bespoke views", () => {
         record: { done: true },
       }),
     );
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("record updated", "success"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Saved", "success"));
 
     const doneRow = screen.getByText("Archive").closest("li")!;
-    fireEvent.click(within(doneRow).getByRole("button", { name: "mark not done" }));
+    fireEvent.click(within(doneRow).getByRole("button", { name: /^Mark .* not done$/ }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/data/update", {
         collection: "tasks",
@@ -753,7 +816,7 @@ describe("DataV2 — the bespoke views", () => {
     );
   });
 
-  it("draws the calendar view with Upcoming above Past, canonically dated", async () => {
+  it("draws the calendar view with what comes up above the past, canonically dated", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-05T12:00:00Z"));
     serve(
@@ -782,16 +845,15 @@ describe("DataV2 — the bespoke views", () => {
     render(<DataV2 />);
     await screen.findByText("past-sep");
 
-    expect(screen.getByText("Upcoming · 2")).toBeTruthy();
-    expect(screen.getByText("Past · 2")).toBeTruthy();
+    expect(heading("Coming up").textContent).toContain("Coming up2");
+    expect(heading("Past").textContent).toContain("Past2");
     const today = screen.getByText("today-oct");
     const future = screen.getByText("future-oct");
     expect(today.compareDocumentPosition(future) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const past = screen.getByText("past-sep").closest("li")!;
-    // the day plate prints the stored spelling's tail, not a rewritten date
-    expect(within(past).getByText("9-20")).toBeTruthy();
-    expect(within(past).getByText("09:00")).toBeTruthy();
-    expect(within(past).getByText("· Room A")).toBeTruthy();
+    expect(past.textContent).toMatch(/^20 Sept?past-sep09:00, Room A$/);
+    // what is no date is shown as it was written
+    expect(screen.getByText("garbage-date").closest("li")!.textContent).toContain("xyz");
     // garbage date keys to "" and lands in Past, not Upcoming
     expect(screen.getByText("garbage-date").closest("ul")!.textContent).not.toContain("today-oct");
   });
@@ -825,11 +887,7 @@ describe("DataV2 — the bespoke views", () => {
     const big = screen.getByText("Big");
     const small = screen.getByText("Small");
     expect(big.compareDocumentPosition(small) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const card = big.closest<HTMLElement>("div.rounded-xl")!;
-    expect(within(card).getByText("12")).toBeTruthy();
-    expect(within(card).getByText("day streak")).toBeTruthy();
-    expect(within(card).getByText("weekly")).toBeTruthy();
-    expect(within(card).getByText("· last 2026-09-02")).toBeTruthy();
+    expect(big.closest("li")!.textContent).toMatch(/^Big12 days in a rowweekly, last on 2 Sept?( 2026)?$/);
   });
 
   it("draws the notes view with cards, untitled fallback and tags", async () => {
@@ -857,7 +915,7 @@ describe("DataV2 — the bespoke views", () => {
     await screen.findByText("Idea");
 
     expect(screen.getByText("line one")).toBeTruthy();
-    expect(screen.getByText("untitled")).toBeTruthy();
+    expect(screen.getByText("Untitled")).toBeTruthy();
     expect(screen.getByText("no title")).toBeTruthy();
     for (const tag of ["a", "b", "c", "d"]) expect(screen.getByText(tag)).toBeTruthy();
   });
@@ -886,13 +944,13 @@ describe("DataV2 — the bespoke views", () => {
     render(<DataV2 />);
     await screen.findByText("Safe");
 
-    const link = screen.getByRole("link", { name: /example\.com/ });
+    const link = screen.getByRole("link", { name: "Safe" });
     expect(link.getAttribute("href")).toBe("https://example.com");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noreferrer");
     expect(screen.getByText("ref")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /javascript/i })).toBeNull();
-    expect(screen.getByTitle("blocked non-navigable URL")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Unsafe" })).toBeNull();
+    expect(screen.getByTitle("This address cannot be opened safely")).toBeTruthy();
   });
 
   it("draws the contacts view ordered by name with mailto and phone", async () => {
@@ -923,7 +981,7 @@ describe("DataV2 — the bespoke views", () => {
     const ada = screen.getByText("Ada");
     const zed = screen.getByText("Zed");
     expect(ada.compareDocumentPosition(zed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const card = ada.closest<HTMLElement>("div.rounded-xl")!;
+    const card = ada.closest("li")!;
     expect(within(card).getByText("Analytical")).toBeTruthy();
     const mail = within(card).getByRole("link", { name: /ada@example\.com/ });
     expect(mail.getAttribute("href")).toBe("mailto:ada@example.com");
@@ -937,7 +995,7 @@ describe("DataV2 — the 60-row window", () => {
   const MANY = Array.from({ length: 61 }, (_, i) => ({
     id: `r${i}`,
     fields: { title: `Note ${i}`, body: "body" },
-    created_by: "notes:corr-1",
+    created_by: i === 0 ? "planner" : "notes:corr-1",
   }));
 
   const MANY_COLLECTION = {
@@ -952,16 +1010,15 @@ describe("DataV2 — the 60-row window", () => {
     count: 61,
   };
 
-  it("windows the table at 60 rows, grows on request and marks the end", async () => {
+  it("windows the table at 60 rows, grows on request", async () => {
     serve([MANY_COLLECTION], MANY);
     render(<DataV2 />);
     const table = await screen.findByRole("table", { name: "Records in Many" });
     expect(within(table).getAllByRole("row")).toHaveLength(61); // header + 60
 
-    fireEvent.click(screen.getByRole("button", { name: "Load 1 more records" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show 1 more" }));
     expect(within(screen.getByRole("table", { name: "Records in Many" })).getAllByRole("row")).toHaveLength(62);
-    expect(screen.getByText("— end of records —")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Load 1 more records" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show 1 more" })).toBeNull();
   });
 
   it("restarts the window from the top when the search query changes", async () => {
@@ -969,10 +1026,9 @@ describe("DataV2 — the 60-row window", () => {
     render(<DataV2 />);
     await screen.findByRole("table", { name: "Records in Many" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Load 1 more records" }));
-    expect(screen.getByText("— end of records —")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show 1 more" }));
 
-    fireEvent.change(screen.getByLabelText("Search records"), { target: { value: "Note" } });
+    fireEvent.change(screen.getByLabelText(/^Search /), { target: { value: "Note" } });
     await waitFor(
       () =>
         expect(
@@ -980,8 +1036,7 @@ describe("DataV2 — the 60-row window", () => {
         ).toHaveLength(61),
       { timeout: 1500 },
     );
-    expect(screen.getByRole("button", { name: "Load 1 more records" })).toBeTruthy();
-    expect(screen.queryByText("— end of records —")).toBeNull();
+    expect(screen.getByRole("button", { name: "Show 1 more" })).toBeTruthy();
   });
 
   it("restarts the window when the writer filter changes", async () => {
@@ -989,15 +1044,15 @@ describe("DataV2 — the 60-row window", () => {
     render(<DataV2 />);
     await screen.findByRole("table", { name: "Records in Many" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Load 1 more records" }));
-    expect(screen.getByText("— end of records —")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show 1 more" }));
 
     const chips = screen.getByRole("group", { name: "Filter records by agent" });
-    fireEvent.click(within(chips).getByRole("button", { name: "notes" }));
+    fireEvent.click(within(chips).getByRole("button", { name: "Planner" }));
+    fireEvent.click(within(chips).getByRole("button", { name: "From anyone" }));
     expect(
       within(screen.getByRole("table", { name: "Records in Many" })).getAllByRole("row"),
     ).toHaveLength(61);
-    expect(screen.getByRole("button", { name: "Load 1 more records" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show 1 more" })).toBeTruthy();
   });
 
   it("budgets the tasks view's pending and done sections inside one window", async () => {
@@ -1020,23 +1075,21 @@ describe("DataV2 — the 60-row window", () => {
     render(<DataV2 />);
     await screen.findByText("P0");
 
-    expect(screen.getByText("To do · 40")).toBeTruthy();
-    expect(screen.getByText("Done · 30")).toBeTruthy();
+    expect(heading("To do").textContent).toContain("To do40");
+    expect(heading("Done").textContent).toContain("Done30");
     expect(panelItems()).toHaveLength(60); // 40 pending + 20 done
     expect(screen.queryByText("D20")).toBeNull();
     expect(screen.getByText("D19")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Load 10 more records" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show 10 more" }));
     expect(panelItems()).toHaveLength(70);
     expect(screen.getByText("D29")).toBeTruthy();
-    expect(screen.getByText("— end of records —")).toBeTruthy();
   });
 
   it("renders no window footer when the list fits inside 60 rows", async () => {
     render(<DataV2 />);
     await screen.findByRole("table", { name: NOTES_TABLE });
-    expect(screen.queryByRole("button", { name: /Load .* more records/ })).toBeNull();
-    expect(screen.queryByText("— end of records —")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Show .* more$/ })).toBeNull();
   });
 });
 

@@ -1,66 +1,24 @@
-// The MCP rules — moved UP from `features/mcp/components/page.tsx` in V2-3g-4
-// so BOTH shells (the V2 surface and the legacy page) read the same copy.
-//
-// The pure rule tests used to live in `Mcp.test.tsx`; they moved here with the
-// rules. The surface tests are in `src/v2integrations.test.tsx` and
-// `src/features/mcp/components/Mcp.test.tsx`; a second copy of these rules
-// would be a second place where a server is validated, posted and announced.
+// The rules of the MCP Servers page: checks, the body that is sent, and the sentences.
 import { describe, expect, it } from "vitest";
 import {
   CATALOG,
   CATEGORY_LABELS,
-  MCP_BADGE_AUTO_ATTACH,
-  MCP_BADGE_LAZY,
-  MCP_BADGE_REGISTERED,
-  MCP_CATALOG_ADDED_BADGE,
-  MCP_CATALOG_BUTTON,
-  MCP_CATALOG_REMOTE_BADGE,
-  MCP_CATALOG_USE,
-  MCP_DESCRIPTION,
-  MCP_EMPTY_HINT,
-  MCP_EMPTY_TITLE,
-  MCP_FORM_ADVANCED_LABEL,
-  MCP_FORM_CANCEL_LABEL,
-  MCP_FORM_DIALOG_DESCRIPTION,
-  MCP_FORM_DIALOG_FALLBACK_TITLE,
-  MCP_FORM_ENV_LABEL,
-  MCP_FORM_HEADERS_LABEL,
-  MCP_FORM_LAZY_LABEL,
-  MCP_FORM_NAME_LABEL,
-  MCP_FORM_REMOTE_LABEL,
-  MCP_FORM_STDIO_LABEL,
-  MCP_FORM_TOOL_ALLOW_LABEL,
-  MCP_FORM_TRANSPORT_LABEL,
-  MCP_FORM_URL_LABEL,
-  MCP_HOW_ATTACH_TITLE,
-  MCP_LIST_LABEL,
-  MCP_REGISTER_BUTTON,
-  MCP_TITLE,
   filterCatalog,
   mcpAdvancedConfigured,
-  mcpAdvancedSummary,
-  mcpAriaAttach,
-  mcpAriaDetach,
-  mcpAriaEnable,
-  mcpAriaRemove,
   mcpAttachConfirm,
   mcpAttachToast,
-  mcpAttachedBadge,
   mcpCatalogCats,
   mcpCatalogEmpty,
   mcpCatalogPrefill,
-  mcpCensus,
   mcpCommandLine,
   mcpCreatedToast,
   mcpDetachConfirm,
   mcpDetachToast,
-  mcpEnableTitle,
   mcpEnableToast,
   mcpFormLazy,
   mcpFormRemote,
-  mcpFormSecretCount,
-  mcpFormToolCount,
   mcpFormValid,
+  mcpNeedsHint,
   mcpRegisterPayload,
   mcpRegisterTitle,
   mcpRemoveConfirm,
@@ -75,6 +33,7 @@ import {
   type CatalogCategory,
   type CatalogEntry,
   type MCPServer,
+  mcpToolsLabel,
 } from "@/lib/mcp";
 
 describe("serverNameOk", () => {
@@ -205,57 +164,47 @@ describe("mcpCatalogCats", () => {
 
 describe("mcpCatalogEmpty", () => {
   it("names the trimmed query in the empty sentence", () => {
-    expect(mcpCatalogEmpty("  nope  ")).toBe("No presets match “nope”.");
-    expect(mcpCatalogEmpty("")).toBe("No presets match “”.");
+    expect(mcpCatalogEmpty("  nope  ")).toBe("No server matches “nope”.");
+    expect(mcpCatalogEmpty("")).toBe("No server matches “”.");
   });
 });
 
-describe("the copy constants", () => {
-  it("carries the one-copy words both shells read", () => {
-    expect(MCP_TITLE).toBe("MCP Servers");
-    expect(MCP_DESCRIPTION).toBe("self-install Model Context Protocol servers");
-    expect(MCP_CATALOG_BUTTON).toBe("Popular servers");
-    expect(MCP_REGISTER_BUTTON).toBe("Register server");
-    expect(MCP_HOW_ATTACH_TITLE).toBe("How MCP attach works");
-    expect(MCP_EMPTY_TITLE).toBe("No MCP servers yet");
-    expect(MCP_EMPTY_HINT).toContain("mcp tool");
-    expect(MCP_LIST_LABEL).toBe("MCP servers");
-    expect(MCP_BADGE_REGISTERED).toBe("registered");
-    expect(MCP_BADGE_AUTO_ATTACH).toBe("auto-attach");
-    expect(MCP_BADGE_LAZY).toBe("lazy");
-    expect(MCP_CATALOG_REMOTE_BADGE).toBe("remote");
-    expect(MCP_CATALOG_ADDED_BADGE).toBe("added");
-    expect(MCP_CATALOG_USE).toBe("Use");
-    expect(MCP_FORM_TRANSPORT_LABEL).toBe("Transport");
-    expect(MCP_FORM_STDIO_LABEL).toBe("Local (stdio)");
-    expect(MCP_FORM_REMOTE_LABEL).toBe("Remote (HTTP)");
-    expect(MCP_FORM_NAME_LABEL).toBe("Server name");
-    expect(MCP_FORM_URL_LABEL).toBe("Server URL");
-    expect(MCP_FORM_ADVANCED_LABEL).toBe("Advanced guardrails");
-    expect(MCP_FORM_ENV_LABEL).toBe("Server environment");
-    expect(MCP_FORM_HEADERS_LABEL).toBe("Server headers");
-    expect(MCP_FORM_TOOL_ALLOW_LABEL).toBe("Server tool allowlist");
-    expect(MCP_FORM_LAZY_LABEL).toBe("Lazy dispatcher");
-    expect(MCP_FORM_CANCEL_LABEL).toBe("Cancel");
-    expect(MCP_FORM_DIALOG_FALLBACK_TITLE).toBe("Register MCP server");
-    expect(MCP_FORM_DIALOG_DESCRIPTION).toContain("Model Context Protocol server");
+describe("the words of the known servers", () => {
+  it("are plain: no dash asides, no names of environment variables", () => {
+    for (const e of CATALOG) {
+      expect(`${e.description} ${e.needs ?? ""}`, e.name).not.toMatch(/ — | · |\(env\)|_[A-Z]+_/);
+      expect(e.description, e.name).toMatch(/\.$/);
+    }
+  });
+  it("say what is needed for every server that asks for a key or a header", () => {
+    for (const e of CATALOG) {
+      if (e.env?.length || e.headers?.length) expect(e.needs, e.name).toBeTruthy();
+    }
   });
 });
 
-describe("the census and the row views", () => {
-  it("counts servers and attached ones", () => {
-    const servers: MCPServer[] = [
-      { id: "1", name: "a", attached: true },
-      { id: "2", name: "b", attached: true },
-      { id: "3", name: "c", attached: false },
-    ];
-    expect(mcpCensus(servers)).toBe("3 server(s) · 2 attached");
-    expect(mcpCensus([])).toBe("0 server(s) · 0 attached");
+describe("mcpNeedsHint", () => {
+  const hint = (name: string) => mcpNeedsHint(CATALOG.find((e) => e.name === name));
+  it("names the field for what is needed", () => {
+    expect(hint("brave")).toBe("It needs a key. Fill that in under Keys and settings.");
+    expect(hint("githubremote")).toBe("It needs an access token. Fill that in under Headers.");
+    for (const name of ["filesystem", "postgres", "redis", "supabase", "neon", "stripe", "obsidian"]) {
+      expect(hint(name), name).toMatch(/in place of the example/);
+    }
+    // Nothing in the form can hold a sign-in.
+    expect(hint("linear")).toBe("It needs a sign-in in the browser the first time.");
+    expect(hint("time")).toBeNull();
+    expect(mcpNeedsHint(undefined)).toBeNull();
   });
+});
 
-  it("labels the attached badge with its tool count, 0 when absent", () => {
-    expect(mcpAttachedBadge(2)).toBe("attached · 2 tools");
-    expect(mcpAttachedBadge(undefined)).toBe("attached · 0 tools");
+describe("the row", () => {
+  it("says how many tools a server gives, only while it is on and has said so", () => {
+    expect(mcpToolsLabel({ attached: true, tool_count: 1 })).toBe("1 tool");
+    expect(mcpToolsLabel({ attached: true, tool_count: 26 })).toBe("26 tools");
+    expect(mcpToolsLabel({ attached: true, tool_count: 0 })).toBe("0 tools");
+    expect(mcpToolsLabel({ attached: true })).toBeNull();
+    expect(mcpToolsLabel({ attached: false, tool_count: 4 })).toBeNull();
   });
 
   it("prints the launch line: the URL for http, command + args for stdio", () => {
@@ -274,72 +223,50 @@ describe("the action rules", () => {
   const stdio: MCPServer = { id: "1", name: "fake", command: "python", args: ["server.py"], attached: false };
   const http: MCPServer = { id: "2", name: "remote", transport: "http", url: "https://x.test/mcp", attached: false };
 
-  it("names each action's aria label from the server", () => {
-    expect(mcpAriaAttach("fake")).toBe("Attach fake");
-    expect(mcpAriaDetach("fake")).toBe("Detach fake");
-    expect(mcpAriaRemove("fake")).toBe("Remove fake");
-    expect(mcpAriaEnable("fake", true)).toBe("Disable auto-attach for fake");
-    expect(mcpAriaEnable("fake", false)).toBe("Enable auto-attach for fake");
-    expect(mcpAriaEnable("fake", undefined)).toBe("Enable auto-attach for fake");
+  it("asks before turning on and names the exact program or address", () => {
+    const program = mcpAttachConfirm(stdio);
+    expect(program.title).toBe("Turn on fake?");
+    expect(program.confirmLabel).toBe("Turn on");
+    expect(program.message).toContain("starts the program “python” on this computer");
+    expect(program.message).toContain("no keys but the ones you gave it");
+    const service = mcpAttachConfirm(http);
+    expect(service.title).toBe("Turn on remote?");
+    expect(service.message).toContain("connects to “https://x.test/mcp”");
+    expect(service.message).not.toContain("program");
+    // A server with no command or address says so with an empty name, never "undefined".
+    expect(mcpAttachConfirm({ id: "3", name: "bare" }).message).toContain("the program “” on");
+    expect(mcpAttachConfirm({ id: "4", name: "barehttp", transport: "http" }).message).toContain("connects to “”");
   });
 
-  it("titles the auto-attach toggle by its current state", () => {
-    expect(mcpEnableTitle(true)).toBe("Auto-attach at daemon start: ON");
-    expect(mcpEnableTitle(false)).toBe("Auto-attach at daemon start: OFF");
-    expect(mcpEnableTitle(undefined)).toBe("Auto-attach at daemon start: OFF");
-  });
-
-  it("asks before attaching and names the exact process or endpoint", () => {
-    expect(mcpAttachConfirm(stdio)).toEqual({
-      title: "Attach fake?",
-      message:
-        'The daemon spawns "python" now; every run will be offered its tools as mcp_fake_<tool>. The process gets a scrubbed environment.',
-      confirmLabel: "Attach",
-    });
-    expect(mcpAttachConfirm(http)).toEqual({
-      title: "Attach remote?",
-      message:
-        'The daemon connects to "https://x.test/mcp" now (Streamable HTTP); every run will be offered its tools as mcp_remote_<tool>.',
-      confirmLabel: "Attach",
-    });
-    // A server with no command/url still names the empty string rather than undefined.
-    expect(mcpAttachConfirm({ id: "3", name: "bare" }).message).toContain('The daemon spawns "" now');
-    expect(mcpAttachConfirm({ id: "4", name: "barehttp", transport: "http" }).message).toContain(
-      'The daemon connects to "" now',
-    );
-  });
-
-  it("asks before detaching and removing, as the dangerous pair", () => {
+  it("asks before turning off and removing, as the dangerous pair", () => {
     expect(mcpDetachConfirm("fake")).toEqual({
-      title: "Detach fake?",
-      message: "The server process stops and its tools vanish from the next run. You can re-attach later.",
-      confirmLabel: "Detach",
+      title: "Turn off fake?",
+      message: "It stops, and your agents can no longer use its tools. You can turn it on again.",
+      confirmLabel: "Turn off",
       danger: true,
     });
     expect(mcpRemoveConfirm("fake")).toEqual({
-      title: "Remove server fake?",
-      message: "It is detached first if live, then the registration is deleted. Past activity stays in the journal.",
+      title: "Remove fake?",
+      message: "It stops if it is on, and its settings and keys are deleted. What it did stays in the log.",
       confirmLabel: "Remove",
       danger: true,
     });
   });
 
-  it("counts the tools the attach answered with", () => {
-    expect(mcpAttachToast("other", { tools: ["a", "b", "c"] })).toBe("other attached — 3 tool(s) live");
-    expect(mcpAttachToast("other", { tools: [] })).toBe("other attached — 0 tool(s) live");
-    expect(mcpAttachToast("other", {})).toBe("other attached — 0 tool(s) live");
-    expect(mcpAttachToast("other", null)).toBe("other attached — 0 tool(s) live");
-    expect(mcpAttachToast("other", undefined)).toBe("other attached — 0 tool(s) live");
+  it("counts the tools the answer names, and says it when there are none", () => {
+    expect(mcpAttachToast("other", { tools: ["a", "b", "c"] })).toBe("other is on with 3 tools");
+    expect(mcpAttachToast("other", { tools: ["a"] })).toBe("other is on with 1 tool");
+    for (const none of [{ tools: [] }, {}, null, undefined]) {
+      expect(mcpAttachToast("other", none)).toBe("other is on, but it has no tools");
+    }
   });
 
-  it("announces detach, remove, enable and create", () => {
-    expect(mcpDetachToast("fake")).toBe("fake detached");
+  it("announces the other changes", () => {
+    expect(mcpDetachToast("fake")).toBe("fake is off");
     expect(mcpRemoveToast("fake")).toBe("fake removed");
-    expect(mcpEnableToast("fake", true)).toBe("fake will auto-attach at start");
-    expect(mcpEnableToast("fake", false)).toBe("fake will not auto-attach at start");
-    expect(mcpCreatedToast("everything")).toBe(
-      "server everything registered — attach it to make its tools callable",
-    );
+    expect(mcpEnableToast("fake", true)).toBe("fake turns on when AGEZT starts");
+    expect(mcpEnableToast("fake", false)).toBe("fake stays off when AGEZT starts");
+    expect(mcpCreatedToast("everything")).toBe("everything added. Turn it on to use its tools.");
   });
 });
 
@@ -361,35 +288,24 @@ describe("the register form's rules", () => {
     expect(mcpFormValid({ name: "githubremote", transport: "http", command: "npx" })).toBe(false);
   });
 
-  it("counts secrets and tools and reads the lazy flag", () => {
-    expect(mcpFormSecretCount({ env: "A=1\nB=2\n# x\nbad" })).toBe(2);
-    expect(mcpFormSecretCount({ transport: "http", headers: "Authorization: Bearer x\nX: 1" })).toBe(2);
-    expect(mcpFormSecretCount({})).toBe(0);
-    expect(mcpFormToolCount({ tool_allow: "create_issue, search_code  get_file" })).toBe(3);
-    expect(mcpFormToolCount({})).toBe(0);
+  it("reads the one-tool switch", () => {
     expect(mcpFormLazy({ lazy: "true" })).toBe(true);
     expect(mcpFormLazy({ lazy: "" })).toBe(false);
     expect(mcpFormLazy({})).toBe(false);
   });
 
-  it("opens the advanced block only when a field is configured, and summarises it", () => {
+  it("opens More options only for what is behind it", () => {
     expect(mcpAdvancedConfigured({})).toBe(false);
-    expect(mcpAdvancedConfigured({ env: "A=1" })).toBe(true);
-    expect(mcpAdvancedConfigured({ headers: "X: 1" })).toBe(true);
+    // Keys and headers are in plain sight, so they do not open it.
+    expect(mcpAdvancedConfigured({ env: "A=1", headers: "X: 1" })).toBe(false);
     expect(mcpAdvancedConfigured({ tool_allow: "t" })).toBe(true);
     expect(mcpAdvancedConfigured({ lazy: "true" })).toBe(true);
-    expect(mcpAdvancedSummary({ env: "A=1", tool_allow: "a b", lazy: "true" })).toBe(
-      "1 secret · 2 tools · lazy on",
-    );
-    expect(mcpAdvancedSummary({ transport: "http", headers: "A: 1\nB: 2" })).toBe(
-      "2 secret · 0 tools · lazy off",
-    );
   });
 
   it("titles the dialog with the preset's name or the fallback", () => {
-    expect(mcpRegisterTitle({ name: "everything" })).toBe("Register everything");
-    expect(mcpRegisterTitle({})).toBe("Register MCP server");
-    expect(mcpRegisterTitle(undefined)).toBe("Register MCP server");
+    expect(mcpRegisterTitle({ name: "everything" })).toBe("Add everything");
+    expect(mcpRegisterTitle({})).toBe("Add an MCP server");
+    expect(mcpRegisterTitle(undefined)).toBe("Add an MCP server");
   });
 
   it("builds the stdio payload: command, args, env, allowlist, lazy — no url", () => {

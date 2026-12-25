@@ -1,37 +1,14 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 Policy row, and the shared Radix dialogs it opens.
+// The Policy page in a real browser: it mounts, says what agents may do, its dialogs close
+// with Escape, and the two questions and a blocked phrase go to the daemon and back. The
+// phrase is removed in the same test, so the daemon's home is left as it was found.
 //
-// WHY THIS SPEC EXISTS
+// What the demo daemon governs is its own business, so the dialog for one action is opened
+// only when there is one. Every other state is held by `src/v2policy.test.tsx`.
 //
-// V2-3d-2 turns the capability control center into a posture sentence plus the
-// exceptions that break it, a hard-deny table that says why a rule cannot be
-// removed, and a paged decision log. Five things have to hold in a real browser,
-// not just in jsdom:
-//
-//   1. THE ROW MOUNTS, with its four sections.
-//   2. THE DIALOGS ARE REAL DIALOGS: a Radix Dialog with a focus trap and Escape
-//      dismissal. The five hand-rolled `role="dialog"` divs they replaced had
-//      an Escape listener and a backdrop click and nothing else.
-//   3. THE REDACTION PROBE really round-trips: the text goes out in a POST body
-//      and a verdict comes back. It is read-only, so it needs no seed at all.
-//   4. A DENY RULE really round-trips: added through the UI, it appears in the
-//      table with a Remove control, and removing it takes it away again. The
-//      rule is removed in the same test, so the throwaway daemon home is left
-//      as it was found.
-//   5. ONE DIALOG, ONE COPY — a second implementation of the rule that
-//      builds a deny spec would be a second copy that drifts.
-//
-// WHAT THIS SPEC CANNOT SEED, AND WHY THAT IS NOT A GAP
-//
-// Whether the demo daemon governs any capability is its own business, so the
-// trust-level dialog is exercised only when there is a capability to change.
-// The posture, the exception split and the level dialog's own behaviour are
-// held by the unit tests (`src/lib/policy.test.ts`, `src/v2policy.test.tsx`),
-// which run against a fixture.
-//
-// Run with `scripts/webui-e2e.sh` (boots a keyless demo daemon) or `make
-// webui-e2e`; consumes `AGEZT_WEBUI_URL` from the harness like the other specs.
+// Run with `scripts/webui-e2e.sh` (boots a keyless demo daemon) or `make webui-e2e`; it
+// reads `AGEZT_WEBUI_URL` from the harness like the other specs.
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
@@ -48,7 +25,7 @@ async function openConsole(page: Page, hash = "#/policy") {
   await page.waitForSelector("[data-view-root]", { timeout: 20_000 });
 }
 
-test.describe("Agezt Web UI — the V2 Policy row", () => {
+test.describe("Agezt Web UI: Policy", () => {
   test.setTimeout(5 * 60_000);
 
   test("mounts the row with its sections", async ({ page }) => {
@@ -57,69 +34,55 @@ test.describe("Agezt Web UI — the V2 Policy row", () => {
 
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "policy");
     await expect(page.getByRole("heading", { name: "Policy", level: 1 })).toBeVisible();
-    // `exact` matters: the fold's Accordion header is an <h3> whose name
-    // CONTAINS "capabilities", so a loose match would resolve to two headings.
-    await expect(page.getByRole("heading", { name: "Capabilities", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Hard-deny rules", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Decisions", exact: true })).toBeVisible();
-    await expect(page.getByText("Secret redaction")).toBeVisible();
+    for (const name of ["Always blocked", "Try it", "What was decided"]) {
+      await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+    }
   });
 
-  test("states the posture it actually has", async ({ page }) => {
+  test("says in a sentence what agents may do", async ({ page }) => {
     await openConsole(page);
-
-    // The demo daemon governs a few dozen capabilities at ONE level, so the
-    // real shape is the uniform posture: a sentence, and the whole list folded.
-    // The other two shapes are the empty state and the exceptions table.
-    const empty = page.getByText("No governed capabilities");
-    const fold = page.getByRole("button", { name: /capabilities — expand to adjust one/ });
-    const exceptions = page.getByRole("table", {
-      name: "The capabilities that do not sit at the dominant trust level",
-    });
-    await expect(empty.or(fold).or(exceptions).first()).toBeVisible();
+    // Either nothing is governed, or the sentence and the fold with the rest are there.
+    const empty = page.getByText("Nothing is under a policy yet");
+    const fold = page.getByRole("button", { name: /^(All \d+ things agents can do|The other \d+: )/ });
+    await expect(empty.or(fold).first()).toBeVisible();
   });
 
-  test("the ask-mode chip never claims a mode it was not told", async ({ page }) => {
+  test("never claims an answer it was not told", async ({ page }) => {
     await openConsole(page);
-
-    // The chip is one of the four words the shared verdict can print. What it
-    // must never be is a green "autonomous" while the read has not landed.
-    const chip = page.getByText(/^(autonomous|prompt|deny|unknown)$/).first();
-    await expect(chip).toBeVisible();
-    const mode = (await chip.textContent())?.trim();
-    expect(["autonomous", "prompt", "deny", "unknown"]).toContain(mode);
+    const line = page.getByText(/^When something needs your yes:/);
+    await expect(line).toHaveText(
+      /: (AGEZT asks you and waits|It runs without asking|It is refused|Not known yet)$/,
+    );
   });
 
   test("the mode dialog is a real dialog that Escape closes", async ({ page }) => {
     await openConsole(page);
 
-    await page.getByRole("button", { name: "Policy mode" }).click();
+    await page.getByRole("button", { name: "Change what happens when something needs your yes" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("radiogroup", { name: "Ask mode" })).toBeVisible();
+    await expect(dialog.getByRole("radio")).toHaveCount(3);
 
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
-  test("the trust-level dialog is a radiogroup that Escape closes", async ({ page }) => {
+  test("the dialog for one action offers five answers and Escape closes it", async ({ page }) => {
     await openConsole(page);
 
-    const change = page.getByRole("button", { name: /^Change the trust level of / }).first();
-    if ((await change.count()) === 0) {
-      // A uniform posture folds every capability, so the controls are behind
-      // the fold until it is opened.
-      const fold = page.getByRole("button", { name: /capabilities — expand to adjust one/ });
-      if ((await fold.count()) === 0) {
-        test.skip(true, "the demo daemon governs no capability, so there is no level to change");
-      }
-      await fold.click();
+    // The list of all actions is folded, and what is folded cannot be clicked.
+    const fold = page.getByRole("button", { name: /^(All \d+ things agents can do|The other \d+: )/ });
+    const nothing = page.getByText("Nothing is under a policy yet");
+    await expect(nothing.or(fold).first()).toBeVisible();
+    if (await nothing.isVisible()) {
+      test.skip(true, "the demo daemon governs no action, so there is nothing to change");
     }
-    await change.click();
+    await fold.click();
+    await page.getByRole("list", { name: "Set like most" }).getByRole("button", { name: /^Change / }).first().click();
 
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    // Five levels, one of them checked — the current one.
+    // One of the five is checked: the one that counts now.
     await expect(dialog.getByRole("radio")).toHaveCount(5);
     await expect(dialog.locator("[role=radio][aria-checked=true]")).toHaveCount(1);
 
@@ -130,7 +93,7 @@ test.describe("Agezt Web UI — the V2 Policy row", () => {
   test("the redaction probe really round-trips", async ({ page }) => {
     await openConsole(page);
 
-    await page.getByRole("button", { name: "Probe" }).click();
+    await page.getByRole("button", { name: "Would this secret be removed?" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
 
@@ -151,48 +114,43 @@ test.describe("Agezt Web UI — the V2 Policy row", () => {
     // is always there; a "no match" here would mean the fixture stopped being a
     // secret, and a "redactor OFF" would mean the run could no longer prove
     // anything at all. Neither is a pass.
-    await dialog.getByLabel("Redaction test text").fill("sk-1234567890abcdefghijklmnop");
+    await dialog.getByLabel("Text to check").fill("sk-1234567890abcdefghijklmnop");
     await dialog.getByRole("button", { name: "Check" }).click();
-    await expect(dialog.getByText(/^would redact$/)).toBeVisible();
+    await expect(dialog.getByText("It would be removed", { exact: true })).toBeVisible();
 
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
-  test("a deny rule round-trips through the table, and says why the floor stays", async ({ page }) => {
+  test("a blocked phrase goes to the daemon and back, and the ones AGEZT ships stay", async ({ page }) => {
     await openConsole(page);
 
-    // Add a runtime rule through the UI.
-    await page.getByRole("button", { name: /Add deny rule/ }).click();
+    await page.getByRole("button", { name: "Block a phrase" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    await dialog.getByLabel("Deny rule substring").fill("e2e-blocked-substring");
-    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await dialog.getByLabel("Phrase to block").fill("e2e-blocked-phrase");
+    await dialog.getByRole("button", { name: "Block it" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    // It lands in the table with a Remove control — a runtime rule is one this
-    // console may remove.
-    const row = page.getByRole("row", { name: /runtime/ }).filter({ hasText: "e2e-blocked-substring" });
-    await expect(row).toBeVisible();
-    await expect(row.getByRole("button", { name: /Remove the deny rule/ })).toBeVisible();
+    const own = page.getByRole("list", { name: "Phrases you blocked" });
+    await expect(own.getByText("e2e-blocked-phrase")).toBeVisible();
 
-    // A rule the daemon ships has no control, and says so in the cell where the
-    // control would be — the legacy list drew a silent gap.
-    const floor = page.getByRole("row").filter({ hasText: "shipped by the daemon" });
-    await expect(floor.first()).toBeVisible();
+    // The ones AGEZT ships are listed without a button.
+    await page.getByRole("button", { name: /blocked by AGEZT itself$/ }).click();
+    const shipped = page.getByRole("list", { name: "Phrases blocked by AGEZT itself" });
+    await expect(shipped.getByRole("listitem").first()).toBeVisible();
+    await expect(shipped.getByRole("button")).toHaveCount(0);
 
-    // Remove it again, so the throwaway daemon home is left as it was found.
-    await row.getByRole("button", { name: /Remove the deny rule/ }).click();
-    await expect(page.getByText("e2e-blocked-substring")).toHaveCount(0);
+    // Removed again, so the daemon's home is left as it was found.
+    await page.getByRole("button", { name: "Stop blocking “e2e-blocked-phrase”" }).click();
+    await expect(page.getByRole("list", { name: "Phrases you blocked" })).toHaveCount(0);
   });
 
-  test("the decision log pages on the daemon's cursor", async ({ page }) => {
+  test("lists what was decided, or says that nothing was", async ({ page }) => {
     await openConsole(page);
-
-    const log = page.getByRole("table", { name: "The policy decisions the engine already made" });
-    const empty = page.getByText("No decisions on record yet");
-    // The demo echo provider never calls a tool, so the log is normally empty —
-    // and an empty log says so instead of showing a blank panel.
+    const log = page.getByRole("list", { name: "Decisions" });
+    const empty = page.getByText(/^No decision yet\./);
+    // The demo provider never calls a tool, so there is normally nothing.
     await expect(log.or(empty)).toBeVisible();
   });
 });

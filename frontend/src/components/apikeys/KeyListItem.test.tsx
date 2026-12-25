@@ -12,10 +12,10 @@ describe("KeyListItem", () => {
         <KeyListItem keyInfo={{ label: "work", active: true, last4: "…1111" }} />
       </ul>,
     );
-    expect(screen.getByText("active")).toBeTruthy();
+    expect(screen.getByText("In use")).toBeTruthy();
     expect(screen.getByText("work")).toBeTruthy();
     expect(screen.getByText("…1111")).toBeTruthy();
-    expect(screen.queryByText("activate")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Use / })).toBeNull();
   });
 
   it("shows the activate button when key is inactive and fires onActivate", () => {
@@ -28,7 +28,7 @@ describe("KeyListItem", () => {
         />
       </ul>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Activate personal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use personal" }));
     expect(onActivate).toHaveBeenCalledOnce();
   });
 
@@ -56,7 +56,7 @@ describe("KeyListItem", () => {
         />
       </ul>,
     );
-    expect((screen.getByRole("button", { name: "Activate x" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Use x" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Remove x" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

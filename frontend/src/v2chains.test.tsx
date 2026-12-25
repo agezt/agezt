@@ -1,33 +1,6 @@
 // @vitest-environment jsdom
-// The V2 Routing row — Connect › `chains` — and the shared rename/delete
-// dialogs the legacy page opens too.
-//
-// WHAT THIS FILE IS
-//
-// V2-3g-2 is the second slice of Connect: it moves the Fallback Chains surface
-// (`components/v2/connect/chains.tsx`) and the rename/delete asks that used to
-// be the old `useUI()` provider's `prompt()`/`confirm()` pair
-// (`chains-dialogs.tsx`) onto the V2 layer, and moves the page's rules UP into
-// `lib/chains.ts` (R2: the V2 layer may not import a feature). This file pins:
-//
-//   - the page: its heading and description, the sorted chain sections, the
-//     default badge, the model count, the usage badges with their hover titles,
-//     and the dangling-reference notice;
-//   - the ladder table: primary first, then 1..n, the per-model health badges,
-//     the up/down/remove row actions with their disabled ends, the empty-chain
-//     warning, and the all-bad / primary-bad health warnings;
-//   - the add-model picker: only runnable models are offered, a pick appends
-//     the model's id, a duplicate only toasts;
-//   - the three states: the first-load spinner, the error state with a retry,
-//     and the empty state that creates the first chain;
-//   - saving: disabled until dirty, the validation toast, the exact payload,
-//     the count toast, the unknown-models info toast, and the failure toast;
-//   - the shared Radix dialogs: the rename dialog's slug and collision
-//     validation, the trim, the Enter commit, the no-op same-name close; the
-//     delete dialog's reference summary and the default clearing;
-//   - the wiring: `App.tsx` renders ChainsV2, it opens the one dialog pair and
-//     reads the one copy of the rules, and `ds.v2`'s MIGRATED list covers
-//     `components/v2/connect/`.
+// The Fallback Chains page: the chains and their models in order, the marks on a model that
+// cannot run, the draft and the exact body a save sends, and the two dialogs.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
@@ -154,89 +127,85 @@ beforeEach(() => {
 afterEach(cleanup);
 
 function region(name: string): HTMLElement {
-  return screen.getByRole("region", { name: `@${name}` });
+  return screen.getByRole("region", { name });
 }
+
+/** The models of a chain as the page lists them. */
+const ladder = (name: string) =>
+  within(screen.getByRole("list", { name: `Models of ${name}, in order` })).getAllByRole("listitem");
+
+/** Opens the menu of a chain and picks an entry. */
+async function pick(chain: string, entry: string) {
+  fireEvent.keyDown(within(region(chain)).getByRole("button", { name: `More for ${chain}` }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: entry }));
+}
+
+const saveButton = () => screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement;
 
 // ───────────────────────────── the page and the sections ─────────────────────────────
 
 describe("ChainsV2 — the page and the chain sections", () => {
   it("renders the heading, description, sorted sections, default badge, counts and usage", async () => {
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
 
     expect(
       screen.getByRole("heading", { level: 1, name: "Fallback Chains" }),
     ).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Named model ladders — pick @name anywhere a model is chosen, edit it here once",
-      ),
-    ).toBeTruthy();
-
     // Sorted by name even though the daemon listed "slow" first.
-    const regions = screen.getAllByRole("region");
-    expect(regions.map((r) => r.getAttribute("aria-label"))).toEqual(["@fast", "@slow"]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["fast", "slow"]);
 
     const fast = region("fast");
-    expect(within(fast).getByRole("heading", { level: 2, name: "@fast" })).toBeTruthy();
-    expect(within(fast).getByText("default")).toBeTruthy();
-    expect(within(fast).getByText("2 models")).toBeTruthy();
-    expect(within(fast).getByText("2 agents")).toBeTruthy();
-    expect(within(fast).getByText("1 task")).toBeTruthy();
-    expect(within(fast).getByTitle("Referenced by: writer, coder")).toBeTruthy();
-    expect(within(fast).getByTitle("Task types: summarise")).toBeTruthy();
+    expect(within(fast).getByText("Default")).toBeTruthy();
+    const used = within(fast).getByText("Used by 2 agents and for 1 kind of work");
+    expect(used.getAttribute("title")).toBe("Agents: writer, coder. Kinds of work: summarise");
+    // How to write it in a setting.
+    expect(within(fast).getByText("@fast")).toBeTruthy();
 
-    const slow = region("slow");
-    expect(within(slow).queryByText("default")).toBeNull();
-    expect(within(slow).getByText("1 model")).toBeTruthy();
+    expect(within(region("slow")).queryByText("Default")).toBeNull();
+    expect(within(region("slow")).getByText("Not used yet")).toBeTruthy();
+  });
+
+  it("puts the default chain first, whatever its name", async () => {
+    mockAPI({ chainsData: makeChainsData({ default: "slow" }) });
+    render(<ChainsV2 />);
+    await screen.findByRole("heading", { level: 2, name: "slow" });
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["slow", "fast"]);
   });
 
   it("shows the dangling-reference notice naming every undefined @name", async () => {
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
-    expect(screen.getByText(/Dangling reference: @gone is used somewhere/)).toBeTruthy();
+    await screen.findByRole("heading", { level: 2, name: "fast" });
+    expect(screen.getByText(/“gone” is still used somewhere, but there is no such chain/)).toBeTruthy();
   });
 
   it("draws no dangling notice when nothing dangles", async () => {
     mockAPI({ chainsData: makeChainsData({ usage: {} }) });
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
-    expect(screen.queryByText(/Dangling reference/)).toBeNull();
+    await screen.findByRole("heading", { level: 2, name: "fast" });
+    expect(screen.queryByText(/is still used somewhere/)).toBeNull();
   });
 
-  it("renders each ladder as a table: primary first, then 1..n, with health badges", async () => {
+  it("lists the models of a chain in order and marks the ones that cannot run", async () => {
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
 
-    const fast = region("fast");
-    const table = within(fast).getByRole("table", {
-      name: "The ordered fallback ladder for @fast",
-    });
-    const rows = within(table).getAllByRole("row");
-    // header + two models
-    expect(rows).toHaveLength(3);
-    expect(within(rows[1]).getByText("primary")).toBeTruthy();
-    expect(within(rows[1]).getByText("deepseek-chat")).toBeTruthy();
-    expect(within(rows[2]).getByText("1")).toBeTruthy();
-    expect(within(rows[2]).getByText("gpt-4o")).toBeTruthy();
-
-    // gpt-4o's provider has no key — the ladder says so; the keyed row has no badge.
-    expect(within(rows[2]).getByText("no key")).toBeTruthy();
-    expect(
-      within(rows[2]).getByTitle("No keyed provider — add an API key under Models"),
-    ).toBeTruthy();
-    expect(within(rows[1]).queryByText("no key")).toBeNull();
+    const [first, second] = ladder("fast");
+    expect(within(first).getByText("deepseek-chat")).toBeTruthy();
+    expect(within(second).getByText("gpt-4o")).toBeTruthy();
+    // gpt-4o has no key: the list says so where it stands. What can run has no mark.
+    expect(within(second).getByText("No key").getAttribute("title")).toBe("Add a key for its service in Models & Keys");
+    expect(within(first).queryByText("No key")).toBeNull();
   });
 
   it("warns when a chain has no models — it cannot be saved that way", async () => {
     mockAPI({ chainsData: makeChainsData({ chains: { empty: [] }, default: "", usage: {} }) });
     render(<ChainsV2 />);
-    const empty = await screen.findByRole("region", { name: "@empty" });
-    expect(within(empty).getByText("0 models")).toBeTruthy();
+    const empty = await screen.findByRole("region", { name: "empty" });
     expect(
-      within(empty).getByText("Empty chain — add at least one model before saving."),
+      within(empty).getByText("This chain has no model yet. Add one before you save."),
     ).toBeTruthy();
-    expect(within(empty).queryByRole("table")).toBeNull();
+    expect(within(empty).queryByRole("list")).toBeNull();
   });
 
   it("draws the all-bad, primary-bad and ok health verdicts separately", async () => {
@@ -252,26 +221,26 @@ describe("ChainsV2 — the page and the chain sections", () => {
       }),
     });
     render(<ChainsV2 />);
-    await screen.findByRole("region", { name: "@allbad" });
+    await screen.findByRole("region", { name: "allbad" });
 
     expect(
       within(region("allbad")).getByText(
-        "No model in this chain has a keyed provider — runs using it will fall through to the daemon default.",
+        "None of these models can run now, so work with this chain goes to the default model.",
       ),
     ).toBeTruthy();
     expect(
-      within(region("allbad")).getAllByText("no key").length,
+      within(region("allbad")).getAllByText("No key").length,
     ).toBeGreaterThanOrEqual(2);
 
     expect(
       within(region("primarybad")).getByText(
-        "The primary model can't run (no keyed provider) — a fallback will be used first.",
+        "The first model cannot run now, so the next one is used from the start.",
       ),
     ).toBeTruthy();
 
     const ok = region("ok");
-    expect(within(ok).queryByText(/has a keyed provider/)).toBeNull();
-    expect(within(ok).queryByText(/The primary model can't run/)).toBeNull();
+    expect(within(ok).queryByText(/None of these models can run/)).toBeNull();
+    expect(within(ok).queryByText(/The first model cannot run/)).toBeNull();
   });
 
   it("shows the loading state while the chain set is in flight", () => {
@@ -287,45 +256,45 @@ describe("ChainsV2 — the page and the chain sections", () => {
     mockAPI({ chainsError: "chains offline" });
     render(<ChainsV2 />);
     await screen.findByText("chains offline");
-    expect(screen.queryByText("No fallback chains yet")).toBeNull();
+    expect(screen.queryByText("No chain yet")).toBeNull();
 
     mockAPI();
     fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
   });
 
   it("shows the empty state and creates the first chain from it", async () => {
     // The daemon's chain map is nullable; a null answer reads as the empty set.
     mockAPI({ chainsData: makeChainsData({ chains: null, default: "", usage: {} }) });
     render(<ChainsV2 />);
-    expect(await screen.findByText("No fallback chains yet")).toBeTruthy();
+    expect(await screen.findByText("No chain yet")).toBeTruthy();
     expect(
       screen.getByText(
-        "A chain is a reusable model ladder — define it once, pick @name anywhere a model is chosen.",
+        "A chain is a list of models. Choose it where you would choose one model, and when the first does not answer, the next one takes over.",
       ),
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Create a chain/ }));
-    const created = await screen.findByRole("region", { name: "@new-chain" });
-    expect(within(created).getByText("0 models")).toBeTruthy();
+    const created = await screen.findByRole("region", { name: "new-chain" });
+    expect(within(created).getByText(/has no model yet/)).toBeTruthy();
     // Creating a chain is a draft change: Save is enabled.
-    expect((screen.getByTitle("Save chains") as HTMLButtonElement).disabled).toBe(false);
+    expect(saveButton().disabled).toBe(false);
   });
 
   it("treats a failed catalog read as 'no health to show' — it never hides the chains", async () => {
     mockAPI({ catalogError: "catalog offline" });
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
-    expect(within(region("fast")).queryByText("no key")).toBeNull();
-    expect(screen.queryByText(/has a keyed provider/)).toBeNull();
+    await screen.findByRole("heading", { level: 2, name: "fast" });
+    expect(within(region("fast")).queryByText("No key")).toBeNull();
+    expect(screen.queryByText(/None of these models can run/)).toBeNull();
     expect(screen.queryByText("catalog offline")).toBeNull();
   });
 
   it("reloads on demand", async () => {
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
     const before = getJSON.mock.calls.filter((c) => c[0] === "/api/chains").length;
-    fireEvent.click(screen.getByTitle("Reload"));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => {
       const after = getJSON.mock.calls.filter((c) => c[0] === "/api/chains").length;
       expect(after).toBe(before + 1);
@@ -338,29 +307,29 @@ describe("ChainsV2 — the page and the chain sections", () => {
 describe("ChainsV2 — editing the draft", () => {
   it("adds a chain under the first free new-chain name", async () => {
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
 
-    fireEvent.click(screen.getByTitle("Create a new fallback chain"));
-    await screen.findByRole("region", { name: "@new-chain" });
+    fireEvent.click(screen.getByRole("button", { name: "New chain" }));
+    await screen.findByRole("region", { name: "new-chain" });
 
-    fireEvent.click(screen.getByTitle("Create a new fallback chain"));
-    await screen.findByRole("region", { name: "@new-chain-2" });
+    fireEvent.click(screen.getByRole("button", { name: "New chain" }));
+    await screen.findByRole("region", { name: "new-chain-2" });
   });
 
   it("keeps Save disabled until something changes", async () => {
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
-    expect((screen.getByTitle("Save chains") as HTMLButtonElement).disabled).toBe(true);
+    await screen.findByRole("heading", { level: 2, name: "fast" });
+    expect(saveButton().disabled).toBe(true);
 
     fireEvent.click(within(region("fast")).getAllByTitle("Remove")[0]);
     await waitFor(() =>
-      expect((screen.getByTitle("Save chains") as HTMLButtonElement).disabled).toBe(false),
+      expect(saveButton().disabled).toBe(false),
     );
   });
 
   it("moves a model up and down, and the ends cannot move further", async () => {
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
     const fast = region("fast");
     const up = within(fast).getAllByTitle("Move up") as HTMLButtonElement[];
     const down = within(fast).getAllByTitle("Move down") as HTMLButtonElement[];
@@ -369,62 +338,49 @@ describe("ChainsV2 — editing the draft", () => {
     expect(down[0].disabled).toBe(false);
     expect(down[1].disabled).toBe(true);
 
-    const table = within(fast).getByRole("table", {
-      name: "The ordered fallback ladder for @fast",
-    });
     fireEvent.click(down[0]);
-    await waitFor(() => {
-      const rows = within(table).getAllByRole("row");
-      expect(within(rows[1]).getByText("gpt-4o")).toBeTruthy();
-      expect(within(rows[1]).getByText("primary")).toBeTruthy();
-    });
-    // And back up again: the primary returns to the top.
-    fireEvent.click(within(region("fast")).getAllByTitle("Move up")[1]);
-    await waitFor(() => {
-      const rows = within(table).getAllByRole("row");
-      expect(within(rows[1]).getByText("deepseek-chat")).toBeTruthy();
-    });
+    await waitFor(() => expect(within(ladder("fast")[0]).getByText("gpt-4o")).toBeTruthy());
+    // And back up again.
+    fireEvent.click(within(region("fast")).getByRole("button", { name: "Move deepseek-chat up" }));
+    await waitFor(() => expect(within(ladder("fast")[0]).getByText("deepseek-chat")).toBeTruthy());
+  });
+
+  it("undoes the changes of the draft without asking the daemon", async () => {
+    render(<ChainsV2 />);
+    await screen.findByRole("heading", { level: 2, name: "fast" });
+    fireEvent.click(within(region("fast")).getAllByTitle("Remove")[0]);
+    // Reading again would drop the draft, so it is not offered beside one.
+    expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
+    const reads = getJSON.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Undo changes" }));
+    expect(ladder("fast")).toHaveLength(2);
+    expect(saveButton().disabled).toBe(true);
+    expect(getJSON.mock.calls.length).toBe(reads);
   });
 
   it("removes a model from the ladder and the next one becomes primary", async () => {
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
     const fast = region("fast");
 
     fireEvent.click(within(fast).getAllByTitle("Remove")[0]);
-    await waitFor(() => {
-      const table = within(region("fast")).getByRole("table", {
-        name: "The ordered fallback ladder for @fast",
-      });
-      const rows = within(table).getAllByRole("row");
-      expect(rows).toHaveLength(2);
-      expect(within(rows[1]).getByText("gpt-4o")).toBeTruthy();
-      expect(within(rows[1]).getByText("primary")).toBeTruthy();
-    });
-    expect(within(region("fast")).getByText("1 model")).toBeTruthy();
+    await waitFor(() => expect(ladder("fast")).toHaveLength(1));
+    expect(within(ladder("fast")[0]).getByText("gpt-4o")).toBeTruthy();
   });
 
   it("makes a chain the default and clears it again, and Save follows", async () => {
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
 
-    // fast starts as the default; its button says "unset".
-    expect(within(region("fast")).getByTitle("Unset as default chain")).toBeTruthy();
-    expect(within(region("slow")).getByTitle("Use as the default chain")).toBeTruthy();
+    await pick("slow", "Use as the default");
+    await waitFor(() => expect(within(region("slow")).getByText("Default")).toBeTruthy());
+    expect(within(region("fast")).queryByText("Default")).toBeNull();
+    expect(saveButton().disabled).toBe(false);
 
-    fireEvent.click(within(region("slow")).getByTitle("Use as the default chain"));
-    await waitFor(() => {
-      expect(within(region("slow")).getByText("default")).toBeTruthy();
-    });
-    expect(within(region("fast")).queryByText("default")).toBeNull();
-    expect((screen.getByTitle("Save chains") as HTMLButtonElement).disabled).toBe(false);
-
-    // Tapping the default chain again clears the default entirely.
-    fireEvent.click(within(region("slow")).getByTitle("Unset as default chain"));
-    await waitFor(() => {
-      expect(within(region("slow")).queryByText("default")).toBeNull();
-    });
-    expect(within(region("slow")).getByTitle("Use as the default chain")).toBeTruthy();
+    // The same entry takes it back, and then there is no default at all.
+    await pick("slow", "Do not use as the default");
+    await waitFor(() => expect(within(region("slow")).queryByText("Default")).toBeNull());
+    expect(within(region("fast")).queryByText("Default")).toBeNull();
   });
 
   it("adds a runnable model through the shared V2 picker, and never offers an unkeyed one", async () => {
@@ -436,9 +392,9 @@ describe("ChainsV2 — editing the draft", () => {
       }),
     });
     render(<ChainsV2 />);
-    const slow = await screen.findByRole("region", { name: "@slow" });
+    const slow = await screen.findByRole("region", { name: "slow" });
 
-    fireEvent.click(within(slow).getByRole("button", { name: "Add a model to @slow" }));
+    fireEvent.click(within(slow).getByRole("button", { name: "Add a model to slow" }));
     const listbox = await screen.findByRole("listbox");
     // The keyed model is offered; the unkeyed gpt-4o (already in the ladder) is not.
     const option = within(listbox).getByRole("option", { name: /DeepSeek Chat/ });
@@ -449,15 +405,9 @@ describe("ChainsV2 — editing the draft", () => {
     expect(within(listbox).getAllByRole("option")).toHaveLength(1);
 
     fireEvent.click(option);
-    await waitFor(() => {
-      const table = within(region("slow")).getByRole("table", {
-        name: "The ordered fallback ladder for @slow",
-      });
-      expect(within(table).getByText("deepseek-chat")).toBeTruthy();
-      expect(within(table).getAllByRole("row")).toHaveLength(3);
-    });
-    expect(within(region("slow")).getByText("2 models")).toBeTruthy();
-    expect((screen.getByTitle("Save chains") as HTMLButtonElement).disabled).toBe(false);
+    await waitFor(() => expect(ladder("slow")).toHaveLength(2));
+    expect(within(ladder("slow")[1]).getByText("deepseek-chat")).toBeTruthy();
+    expect(saveButton().disabled).toBe(false);
   });
 
   it("refuses a duplicate model with an info toast instead of doubling it", async () => {
@@ -469,23 +419,20 @@ describe("ChainsV2 — editing the draft", () => {
       }),
     });
     render(<ChainsV2 />);
-    await screen.findByRole("region", { name: "@fast" });
+    await screen.findByRole("region", { name: "fast" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Add a model to @fast" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a model to fast" }));
     const listbox = await screen.findByRole("listbox");
     fireEvent.click(within(listbox).getByRole("option", { name: /DeepSeek Chat/ }));
 
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith(
-        "deepseek-chat is already in “fast”",
+        "deepseek-chat is in “fast” already",
         "info",
       ),
     );
-    const table = within(region("fast")).getByRole("table", {
-      name: "The ordered fallback ladder for @fast",
-    });
-    expect(within(table).getAllByRole("row")).toHaveLength(2);
-    expect((screen.getByTitle("Save chains") as HTMLButtonElement).disabled).toBe(true);
+    expect(ladder("fast")).toHaveLength(1);
+    expect(saveButton().disabled).toBe(true);
   });
 });
 
@@ -494,10 +441,10 @@ describe("ChainsV2 — editing the draft", () => {
 describe("ChainsV2 — saving", () => {
   it("posts the whole chain set and the default on save, toasts the count, and goes clean", async () => {
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
 
     fireEvent.click(within(region("fast")).getAllByTitle("Move down")[0]);
-    fireEvent.click(screen.getByTitle("Save chains"));
+    fireEvent.click(saveButton());
 
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/chains/set", {
@@ -509,22 +456,22 @@ describe("ChainsV2 — saving", () => {
       }),
     );
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Saved 2 fallback chains", "success"),
+      expect(toast).toHaveBeenCalledWith("Saved 2 chains", "success"),
     );
     await waitFor(() =>
-      expect((screen.getByTitle("Save chains") as HTMLButtonElement).disabled).toBe(true),
+      expect(saveButton().disabled).toBe(true),
     );
   });
 
   it("toasts the count in singular for one chain", async () => {
     postJSON.mockResolvedValue({ applied: "live", chain_count: 1, default: "", saved: true });
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
 
     fireEvent.click(within(region("fast")).getAllByTitle("Remove")[0]);
-    fireEvent.click(screen.getByTitle("Save chains"));
+    fireEvent.click(saveButton());
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Saved 1 fallback chain", "success"),
+      expect(toast).toHaveBeenCalledWith("Saved 1 chain", "success"),
     );
   });
 
@@ -537,13 +484,13 @@ describe("ChainsV2 — saving", () => {
       unknown_models: ["ghost"],
     });
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
 
     fireEvent.click(within(region("fast")).getAllByTitle("Remove")[0]);
-    fireEvent.click(screen.getByTitle("Save chains"));
+    fireEvent.click(saveButton());
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith(
-        "Saved — but 1 model(s) aren't in the catalog: ghost",
+        "Saved. One model is not in the list of models: ghost",
         "info",
       ),
     );
@@ -551,10 +498,10 @@ describe("ChainsV2 — saving", () => {
 
   it("blocks a save with an empty chain and says which chain to fill", async () => {
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
 
-    fireEvent.click(screen.getByTitle("Create a new fallback chain"));
-    fireEvent.click(screen.getByTitle("Save chains"));
+    fireEvent.click(screen.getByRole("button", { name: "New chain" }));
+    fireEvent.click(saveButton());
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith(
         "Add at least one model to: new-chain",
@@ -567,10 +514,10 @@ describe("ChainsV2 — saving", () => {
   it("reports a failed save as the daemon's message", async () => {
     postJSON.mockRejectedValue(new Error("daemon busy"));
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
 
     fireEvent.click(within(region("fast")).getAllByTitle("Remove")[0]);
-    fireEvent.click(screen.getByTitle("Save chains"));
+    fireEvent.click(saveButton());
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith("daemon busy", "error"),
     );
@@ -582,10 +529,10 @@ describe("ChainsV2 — saving", () => {
 describe("ChainsV2 — the shared rename dialog", () => {
   it("opens on the chain name, holds the slug and collision errors inline, then renames and follows the default", async () => {
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
 
-    fireEvent.click(within(region("fast")).getByTitle("Rename chain"));
-    const dialog = await screen.findByRole("dialog", { name: "Rename chain “fast”" });
+    await pick("fast", "Rename");
+    const dialog = await screen.findByRole("dialog", { name: "Rename “fast”" });
     const input = within(dialog).getByLabelText("Chain name") as HTMLInputElement;
     expect(input.value).toBe("fast");
 
@@ -593,7 +540,7 @@ describe("ChainsV2 — the shared rename dialog", () => {
     fireEvent.change(input, { target: { value: "Fast" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
     expect(within(dialog).getByRole("alert").textContent).toContain(
-      "use lower-case letters, digits, and dashes (e.g. fast-cheap)",
+      "Use lower-case letters, digits and dashes, for example fast-cheap",
     );
 
     // A name that already exists is refused too.
@@ -607,19 +554,19 @@ describe("ChainsV2 — the shared rename dialog", () => {
     fireEvent.change(input, { target: { value: "  quick  " } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    const quick = await screen.findByRole("region", { name: "@quick" });
-    expect(within(quick).getByText("default")).toBeTruthy();
-    expect(within(quick).getByText("2 models")).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "@fast" })).toBeNull();
-    expect((screen.getByTitle("Save chains") as HTMLButtonElement).disabled).toBe(false);
+    const quick = await screen.findByRole("region", { name: "quick" });
+    expect(within(quick).getByText("Default")).toBeTruthy();
+    expect(ladder("quick")).toHaveLength(2);
+    expect(screen.queryByRole("region", { name: "fast" })).toBeNull();
+    expect(saveButton().disabled).toBe(false);
   });
 
   it("commits on Enter and closes on Cancel without changing anything", async () => {
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
 
-    fireEvent.click(within(region("fast")).getByTitle("Rename chain"));
-    let dialog = await screen.findByRole("dialog", { name: "Rename chain “fast”" });
+    await pick("fast", "Rename");
+    let dialog = await screen.findByRole("dialog", { name: "Rename “fast”" });
     // The field's accessible name is the label, not only the <label for> match.
     expect(within(dialog).getByRole("textbox", { name: "Chain name" })).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText("Chain name"), {
@@ -628,41 +575,41 @@ describe("ChainsV2 — the shared rename dialog", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(region("fast")).toBeTruthy();
-    expect((screen.getByTitle("Save chains") as HTMLButtonElement).disabled).toBe(true);
+    expect(saveButton().disabled).toBe(true);
 
-    fireEvent.click(within(region("fast")).getByTitle("Rename chain"));
-    dialog = await screen.findByRole("dialog", { name: "Rename chain “fast”" });
+    await pick("fast", "Rename");
+    dialog = await screen.findByRole("dialog", { name: "Rename “fast”" });
     const input = within(dialog).getByLabelText("Chain name");
     fireEvent.change(input, { target: { value: "quick" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(await screen.findByRole("region", { name: "@quick" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "quick" })).toBeTruthy();
   });
 
   it("closes as a no-op when the name did not change", async () => {
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
 
-    fireEvent.click(within(region("fast")).getByTitle("Rename chain"));
-    const dialog = await screen.findByRole("dialog", { name: "Rename chain “fast”" });
+    await pick("fast", "Rename");
+    const dialog = await screen.findByRole("dialog", { name: "Rename “fast”" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(region("fast")).toBeTruthy();
-    expect((screen.getByTitle("Save chains") as HTMLButtonElement).disabled).toBe(true);
+    expect(saveButton().disabled).toBe(true);
   });
 });
 
 describe("ChainsV2 — the shared delete dialog", () => {
   it("names who still references the chain before asking", async () => {
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
 
-    fireEvent.click(within(region("fast")).getByTitle("Delete chain"));
-    const dialog = await screen.findByRole("dialog", { name: "Delete chain “fast”?" });
+    await pick("fast", "Delete");
+    const dialog = await screen.findByRole("dialog", { name: "Delete “fast”?" });
 
     expect(
       within(dialog).getByText(
-        "Still referenced by 2 agents (writer, coder) and 1 task (summarise) — those will fall through to the default chain (or the daemon model).",
+        "It is still used by 2 agents (writer, coder) and 1 kind of work (summarise). That work goes to the default chain, or to the default model.",
       ),
     ).toBeTruthy();
 
@@ -673,22 +620,21 @@ describe("ChainsV2 — the shared delete dialog", () => {
 
   it("deletes the chain on confirm, clears the default with it, and marks dirty", async () => {
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
 
-    fireEvent.click(within(region("fast")).getByTitle("Delete chain"));
-    const dialog = await screen.findByRole("dialog", { name: "Delete chain “fast”?" });
+    await pick("fast", "Delete");
+    const dialog = await screen.findByRole("dialog", { name: "Delete “fast”?" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await waitFor(() => expect(screen.queryByRole("region", { name: "@fast" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("region", { name: "fast" })).toBeNull());
     const slow = region("slow");
     // fast was the default, so the deletion clears it.
-    expect(within(slow).queryByText("default")).toBeNull();
-    expect(within(slow).getByTitle("Use as the default chain")).toBeTruthy();
-    expect((screen.getByTitle("Save chains") as HTMLButtonElement).disabled).toBe(false);
+    expect(within(slow).queryByText("Default")).toBeNull();
+    expect(saveButton().disabled).toBe(false);
 
     // The cleared default is what the daemon is told, not just what the badge hides.
-    fireEvent.click(screen.getByTitle("Save chains"));
+    fireEvent.click(saveButton());
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/chains/set", {
         chains: { slow: ["deepseek-chat"] },
@@ -699,13 +645,13 @@ describe("ChainsV2 — the shared delete dialog", () => {
 
   it("words the plain fall-through sentence for an unreferenced chain", async () => {
     render(<ChainsV2 />);
-    await screen.findByRole("heading", { level: 2, name: "@fast" });
+    await screen.findByRole("heading", { level: 2, name: "fast" });
 
-    fireEvent.click(within(region("slow")).getByTitle("Delete chain"));
-    const dialog = await screen.findByRole("dialog", { name: "Delete chain “slow”?" });
+    await pick("slow", "Delete");
+    const dialog = await screen.findByRole("dialog", { name: "Delete “slow”?" });
     expect(
       within(dialog).getByText(
-        "References to @slow will fall through to the default chain (or the daemon model).",
+        "Nothing uses it. What asks for it later goes to the default chain, or to the default model.",
       ),
     ).toBeTruthy();
   });
@@ -735,9 +681,9 @@ describe("the shared Routing dialogs on their own", () => {
         onRename={onRename}
       />,
     );
-    const dialog = await screen.findByRole("dialog", { name: "Rename chain “fast”" });
+    const dialog = await screen.findByRole("dialog", { name: "Rename “fast”" });
     expect(
-      within(dialog).getByText(/Only the chain's own name changes/),
+      within(dialog).getByText(/Only the name changes/),
     ).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText("Chain name"), {
       target: { value: "  quick  " },
@@ -759,10 +705,10 @@ describe("the shared Routing dialogs on their own", () => {
         onDelete={onDelete}
       />,
     );
-    const dialog = await screen.findByRole("dialog", { name: "Delete chain “fast”?" });
+    const dialog = await screen.findByRole("dialog", { name: "Delete “fast”?" });
     expect(
       within(dialog).getByText(
-        "Still referenced by 1 agent (writer) — those will fall through to the default chain (or the daemon model).",
+        "It is still used by 1 agent (writer). That work goes to the default chain, or to the default model.",
       ),
     ).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
@@ -811,7 +757,7 @@ describe("ChainsV2 — the wiring and the one copy of the rules", () => {
       "chainUsageLabel",
       "chainAgentsTitle",
       "chainTasksTitle",
-      "chainModelCountLabel",
+      "chainUsedBy",
       "chainHealth",
       "chainHealthWarning",
       "chainModelHealthLabel",

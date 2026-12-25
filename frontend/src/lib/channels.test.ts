@@ -23,7 +23,6 @@ import {
   CHANNEL_REMOVE_MESSAGE,
   CHANNEL_SAVE_HINT,
   CHANNEL_STEPS_TITLE,
-  CHANNEL_TEST_LABEL,
   CHANNEL_TEST_NOT_LIVE_TOAST,
   CHANNEL_TEST_TEXT,
   CHANNELS_DELIVERY_EMPTY,
@@ -40,13 +39,12 @@ import {
   channelAccountNameError,
   channelAccountTitle,
   channelAccounts,
-  channelCarriesMedia,
-  channelCensus,
-  channelCounts,
+  channelAbility,
+  channelFilter,
+  channelNamed,
   channelDeliveryLoadMoreLabel,
   channelDeliveryMoreError,
   channelDeliveryRow,
-  channelDirectionLabel,
   channelDraftSeed,
   channelFieldWrites,
   channelGatewayArgs,
@@ -70,7 +68,6 @@ import {
   channelRemoveConfirm,
   channelRemovePayload,
   channelProblems,
-  channelRoundtrip,
   channelSaveToast,
   channelShowSteps,
   channelStatus,
@@ -110,47 +107,32 @@ describe("the shared copy", () => {
     expect(POPULAR_CHANNELS).toEqual(["telegram", "email", "slack", "discord", "whatsapp"]);
   });
 
-  it("pins every sentence both shells show", () => {
-    expect(CHANNELS_START_HERE).toBe("Nothing connected yet — start with one of these:");
-    expect(CHANNELS_EMPTY_TITLE).toBe("No channels");
-    expect(CHANNELS_EMPTY_HINT).toBe("The daemon reported no communication channels.");
-    expect(CHANNEL_ACCOUNT_SLUG_ERROR).toBe(
-      "Account name must be a slug: lowercase letters/digits/-/_ (max 32)",
-    );
-    expect(CHANNEL_ACCOUNT_NAME_PLACEHOLDER).toBe("e.g. work, personal — blank = default account");
-    expect(CHANNEL_SAVE_HINT).toBe("Secrets are stored in the vault. Restart to apply.");
-    expect(CHANNEL_NO_FIELDS).toBe("No configurable fields.");
-    expect(CHANNEL_STEPS_TITLE).toBe("What you'll need");
-    expect(CHANNEL_TEST_LABEL).toBe("Test:");
+  it("keeps the text of the test message", () => {
     expect(CHANNEL_TEST_TEXT).toBe("✅ AGEZT test message");
-    expect(CHANNEL_TEST_NOT_LIVE_TOAST).toBe(
-      "Configure and restart first — the account must be live to test",
-    );
-    expect(CHANNEL_ACCOUNT_REMOVED_TOAST).toBe("Account removed — restart to apply");
-    expect(CHANNEL_REMOVE_ACCOUNT_TITLE).toBe("Remove account");
-    expect(CHANNEL_REMOVE_MESSAGE).toBe(
-      "This deletes the account's stored credentials. Restart to apply.",
-    );
-    expect(CHANNEL_QR_ALT).toBe("login QR");
-    expect(CHANNEL_QR_CAPTION).toBe("Scan with WhatsApp → Linked devices, then re-check.");
-    expect(CHANNEL_QR_NO_IMAGE).toBe("no QR available");
-    expect(CHANNEL_GATEWAY_PROBE_FAILED).toBe("probe failed");
-    expect(CHANNEL_OAUTH_CLIENT_MISSING).toBe("Enter the OAuth client id and client secret first");
-    expect(CHANNEL_OAUTH_INSTANCE_MISSING).toBe("Enter your instance URL first");
-    expect(CHANNEL_OAUTH_OPENING).toBe("Opening provider…");
-    expect(CHANNEL_OAUTH_WAITING).toBe("Waiting for you to authorize in the new tab…");
-    expect(CHANNEL_OAUTH_CONNECTED).toBe("Connected ✓");
-    expect(CHANNEL_OAUTH_START_FAILED).toBe("could not start OAuth");
-    expect(CHANNEL_OAUTH_AUTHORIZE_FAILED).toBe("authorization failed");
-    expect(CHANNEL_OAUTH_TIMED_OUT).toBe("timed out waiting for authorization");
-    expect(CHANNELS_DELIVERY_TITLE).toBe("Delivery log");
     expect(CHANNELS_DELIVERY_PAGE).toBe(50);
-    expect(CHANNELS_DELIVERY_LOADING).toBe("loading…");
-    expect(CHANNELS_DELIVERY_EMPTY).toBe("no entries yet");
-    expect(CHANNELS_DELIVERY_FILTERED_EMPTY).toBe(
-      "nothing in the loaded pages — load more to search further back",
-    );
-    expect(CHANNELS_DELIVERY_END).toBe("— end of delivery log —");
+  });
+
+  it("writes plain sentences: no dash asides, dot chains or arrows", () => {
+    for (const text of [
+      CHANNELS_START_HERE, CHANNELS_EMPTY_TITLE, CHANNELS_EMPTY_HINT, CHANNEL_ACCOUNT_SLUG_ERROR,
+      CHANNEL_ACCOUNT_NAME_PLACEHOLDER, CHANNEL_SAVE_HINT, CHANNEL_NO_FIELDS, CHANNEL_STEPS_TITLE,
+      CHANNEL_TEST_NOT_LIVE_TOAST, CHANNEL_ACCOUNT_REMOVED_TOAST, CHANNEL_REMOVE_ACCOUNT_TITLE,
+      CHANNEL_REMOVE_MESSAGE, CHANNEL_QR_ALT, CHANNEL_QR_CAPTION, CHANNEL_QR_NO_IMAGE,
+      CHANNEL_GATEWAY_PROBE_FAILED, CHANNEL_OAUTH_CLIENT_MISSING, CHANNEL_OAUTH_INSTANCE_MISSING,
+      CHANNEL_OAUTH_OPENING, CHANNEL_OAUTH_WAITING, CHANNEL_OAUTH_CONNECTED, CHANNEL_OAUTH_START_FAILED,
+      CHANNEL_OAUTH_AUTHORIZE_FAILED, CHANNEL_OAUTH_TIMED_OUT, CHANNELS_DELIVERY_TITLE,
+      CHANNELS_DELIVERY_LOADING, CHANNELS_DELIVERY_EMPTY, CHANNELS_DELIVERY_FILTERED_EMPTY,
+      CHANNELS_DELIVERY_END,
+    ]) {
+      expect(text).toMatch(/^[A-Z]/);
+      expect(text).not.toMatch(/ — | · |→/);
+    }
+  });
+
+  it("says on a removal and on a save that a restart is needed", () => {
+    expect(CHANNEL_SAVE_HINT).toMatch(/after a restart/);
+    expect(CHANNEL_REMOVE_MESSAGE).toMatch(/after a restart/);
+    expect(CHANNEL_ACCOUNT_REMOVED_TOAST).toMatch(/after a restart/);
   });
 });
 
@@ -172,73 +154,50 @@ describe("accounts and their status", () => {
     ).toEqual([{ label: "", configured: true, live: false, fields }]);
   });
 
-  it("channelStatus is live > configured·restart > needs setup", () => {
-    expect(channelStatus(true, true)).toEqual({ label: "live", tone: "good", live: true });
-    expect(channelStatus(true, false)).toEqual({ label: "live", tone: "good", live: true });
-    expect(channelStatus(false, true)).toEqual({
-      label: "configured · restart",
-      tone: "warn",
-      live: false,
-    });
-    expect(channelStatus(undefined, true)).toEqual({
-      label: "configured · restart",
-      tone: "warn",
-      live: false,
-    });
-    expect(channelStatus(false, false)).toEqual({
-      label: "needs setup",
-      tone: "warn",
-      live: false,
-    });
-    expect(channelStatus()).toEqual({ label: "needs setup", tone: "warn", live: false });
+  it("channelStatus says what is off, and only a working one is live", () => {
+    expect(channelStatus(true, true)).toEqual({ label: "Working", tone: "good", live: true });
+    expect(channelStatus(true, true, "ready")).toEqual({ label: "Working", tone: "good", live: true });
+    expect(channelStatus(true, false)).toEqual({ label: "Working", tone: "good", live: true });
+    for (const live of [false, undefined]) {
+      expect(channelStatus(live, true)).toEqual({ label: "Restart needed", tone: "warn", live: false });
+    }
+    // It runs with the old values until the restart.
+    expect(channelStatus(true, true, "restart_required").label).toBe("Restart needed");
+    expect(channelStatus(false, true, "needs_setup").label).toBe("Setup not finished");
+    expect(channelStatus(false, false, "needs_setup")).toEqual({ label: "Not set up", tone: "warn", live: false });
+    expect(channelStatus()).toEqual({ label: "Not set up", tone: "warn", live: false });
   });
 
   it("says of a channel that gets nothing why, and not that it is live", () => {
-    expect(channelStatus(true, true, "not_connected").label).toBe("not connected");
-    expect(channelStatus(false, true, "stopped").label).toBe("stopped");
-    expect(channelStatus(true, true, "not_delivered").label).toBe("last message lost");
-    expect(channelRoundtrip({ roundtrip_status: "not_connected" }, true)).toBeNull();
+    expect(channelStatus(true, true, "not_connected").label).toBe("Not connected");
+    expect(channelStatus(false, true, "stopped").label).toBe("Stopped");
+    expect(channelStatus(true, true, "not_delivered").label).toBe("Last message lost");
     const bad = { label: "work", probe: { problem: "login refused" } } as ChannelAccount;
-    const rows = [{ kind: "email", display: "Email", live: true, probe: { roundtrip_status: "not_connected" } }];
-    expect(channelCounts(rows as ChannelRow[]).live).toBe(0);
     expect(channelProblems([bad])).toEqual(["login refused"]);
     expect(channelProblems([{ label: "" }, bad])).toEqual(["work: login refused"]);
   });
 
-  it("channelRoundtrip maps the probe verdict and hides setup-first on an unconfigured row", () => {
-    expect(channelRoundtrip(undefined, true)).toBeNull();
-    expect(channelRoundtrip({ roundtrip_ready: true }, true)).toBeNull();
-    expect(channelRoundtrip({ roundtrip_status: "ready" }, false)).toEqual({
-      label: "roundtrip ready",
-      title: "ready",
-      tone: "good",
-    });
-    expect(channelRoundtrip({ roundtrip_status: "restart_required" }, false)).toEqual({
-      label: "restart first",
-      title: "restart required",
-      tone: "warn",
-    });
-    expect(channelRoundtrip({ roundtrip_status: "needs_setup" }, false)).toBeNull();
-    expect(channelRoundtrip({ roundtrip_status: "needs_setup" }, undefined)).toBeNull();
-    expect(channelRoundtrip({ roundtrip_status: "needs_setup" }, true)).toEqual({
-      label: "setup first",
-      title: "setup required",
-      tone: "warn",
-    });
+  it("channelAccountCountLabel says how many of the accounts work", () => {
+    expect(channelAccountCountLabel([account({ live: true })])).toBe("1 account, all working");
+    expect(channelAccountCountLabel([account({ live: true }), account({ label: "b" })])).toBe("2 accounts, 1 working");
+    expect(channelAccountCountLabel([account(), account({ label: "b" })])).toBe("2 accounts, none working");
+    // A process that runs and cannot log in does not count.
+    const stuck = account({ live: true, probe: { roundtrip_status: "not_connected" } as ChannelAccount["probe"] });
+    expect(channelAccountCountLabel([stuck, account({ live: true })])).toBe("2 accounts, 1 working");
   });
 
-  it("channelAccountCountLabel appends the live count only when there is one", () => {
-    expect(channelAccountCountLabel([account({ label: "a" })])).toBe("1 accounts");
-    expect(channelAccountCountLabel([account({ live: true }), account({ label: "b" })])).toBe(
-      "2 accounts · 1 live",
+  it("channelAbility says in one line what a channel can do", () => {
+    expect(channelAbility({ duplex: true })).toBe("Chat both ways");
+    expect(channelAbility({ duplex: false })).toBe("Only sends to you");
+    expect(channelAbility({ duplex: true, media: { image_in: true } })).toBe("Chat both ways, with pictures");
+    expect(channelAbility({ duplex: true, media: { image_out: true, voice_in: true } })).toBe(
+      "Chat both ways, with pictures and voice",
     );
-    expect(channelAccountCountLabel([account(), account({ label: "b" })])).toBe("2 accounts");
   });
 
-  it("channelDirectionLabel words the duplex flag", () => {
-    expect(channelDirectionLabel(true)).toBe("two-way");
-    expect(channelDirectionLabel(false)).toBe("outbound only");
-    expect(channelDirectionLabel(undefined)).toBe("outbound only");
+  it("channelNamed puts the account beside the channel", () => {
+    expect(channelNamed("Telegram", "")).toBe("Telegram");
+    expect(channelNamed("Telegram", "work")).toBe("Telegram (work)");
   });
 });
 
@@ -258,33 +217,12 @@ describe("the grid order and the census", () => {
     expect(rows.map((r) => r.display)).toEqual(["Beta", "Slack", "Alpha", "Zeta", "Delta"]);
   });
 
-  it("channelCarriesMedia is true for any single modality", () => {
-    expect(channelCarriesMedia(undefined)).toBe(false);
-    expect(channelCarriesMedia({})).toBe(false);
-    expect(channelCarriesMedia({ image_in: false, image_out: false, voice_in: false, voice_out: false })).toBe(false);
-    expect(channelCarriesMedia({ image_in: true })).toBe(true);
-    expect(channelCarriesMedia({ image_out: true })).toBe(true);
-    expect(channelCarriesMedia({ voice_in: true })).toBe(true);
-    expect(channelCarriesMedia({ voice_out: true })).toBe(true);
-  });
-
-  it("channelCounts tallies all five counts", () => {
-    const counted = channelCounts([
-      row({ live: true, configured: true, probe: { roundtrip_status: "ready" }, media: { image_in: true } }),
-      row({ configured: true, probe: { roundtrip_status: "restart_required" } }),
-      row({ probe: { roundtrip_status: "ready" }, media: { voice_out: true } }),
-    ]);
-    expect(counted).toEqual({ total: 3, live: 1, configured: 2, roundtripReady: 2, media: 2 });
-    expect(channelCounts([])).toEqual({ total: 0, live: 0, configured: 0, roundtripReady: 0, media: 0 });
-  });
-
-  it("channelCensus is the one-line sentence carrying all five counts", () => {
-    expect(
-      channelCensus([
-        row({ live: true, configured: true, probe: { roundtrip_status: "ready" }, media: { image_in: true } }),
-        row({ kind: "email", display: "Email" }),
-      ]),
-    ).toBe("2 channels · 1 live · 1 configured · 1 round-trip ready · 1 carry media");
+  it("channelFilter looks at the name, the kind and the description, and keeps all without a query", () => {
+    const some = [row({ kind: "sms", display: "SMS (Twilio)" }), row({ kind: "irc", display: "IRC", description: "any ircd" })];
+    expect(channelFilter(some, " ")).toBe(some);
+    expect(channelFilter(some, "twil").map((r) => r.kind)).toEqual(["sms"]);
+    expect(channelFilter(some, "IRCD").map((r) => r.kind)).toEqual(["irc"]);
+    expect(channelFilter(some, "zzz")).toEqual([]);
   });
 });
 
@@ -295,14 +233,14 @@ describe("media views", () => {
     expect(
       channelMediaViews({ image_in: true, image_out: true, voice_in: false, voice_out: true }),
     ).toEqual([
-      { kind: "image", title: "Image receive + send", direction: "both" },
-      { kind: "voice", title: "Voice send", direction: "out" },
+      { kind: "image", title: "Receives and sends pictures", direction: "both" },
+      { kind: "voice", title: "Sends voice", direction: "out" },
     ]);
     expect(channelMediaViews({ image_out: true })).toEqual([
-      { kind: "image", title: "Image send", direction: "out" },
+      { kind: "image", title: "Sends pictures", direction: "out" },
     ]);
     expect(channelMediaViews({ voice_in: true })).toEqual([
-      { kind: "voice", title: "Voice receive", direction: "in" },
+      { kind: "voice", title: "Receives voice", direction: "in" },
     ]);
   });
 });
@@ -382,11 +320,11 @@ describe("the connect form's rules", () => {
 
   it("channelSaveToast words the save result", () => {
     expect(channelSaveToast("Telegram", "work", 2)).toEqual({
-      message: "Saved Telegram · work — restart to apply",
+      message: "Telegram (work) is saved. It works after a restart of AGEZT.",
       kind: "success",
     });
     expect(channelSaveToast("Telegram", "", 1)).toEqual({
-      message: "Saved Telegram — restart to apply",
+      message: "Telegram is saved. It works after a restart of AGEZT.",
       kind: "success",
     });
     expect(channelSaveToast("Telegram", "work", 0)).toEqual({
@@ -396,10 +334,10 @@ describe("the connect form's rules", () => {
   });
 
   it("channelAccountTitle names the add and edit dialog", () => {
-    expect(channelAccountTitle("Telegram", true, "")).toBe("Add Telegram");
-    expect(channelAccountTitle("Telegram", true, "work")).toBe("Add Telegram · work");
+    expect(channelAccountTitle("Telegram", true, "")).toBe("Connect Telegram");
+    expect(channelAccountTitle("Telegram", true, "work")).toBe("Connect Telegram (work)");
     expect(channelAccountTitle("Telegram", false, "")).toBe("Edit Telegram");
-    expect(channelAccountTitle("Telegram", false, "bot2")).toBe("Edit Telegram · bot2");
+    expect(channelAccountTitle("Telegram", false, "bot2")).toBe("Edit Telegram (bot2)");
   });
 
   it("channelShowSteps opens the list only for a new account with setup steps", () => {
@@ -412,7 +350,7 @@ describe("the connect form's rules", () => {
   it("channelRemovePayload and channelRemoveConfirm build the removal ask", () => {
     expect(channelRemovePayload("telegram", "work")).toEqual({ kind: "telegram", label: "work" });
     expect(channelRemoveConfirm("Telegram", "work")).toEqual({
-      title: "Remove Telegram · work?",
+      title: "Remove Telegram (work)?",
       message: CHANNEL_REMOVE_MESSAGE,
       confirmLabel: "Remove",
       danger: true,
@@ -436,12 +374,12 @@ describe("the connect form's rules", () => {
       to: "42",
       text: CHANNEL_TEST_TEXT,
     });
-    expect(channelTestSentToast("Telegram", "")).toBe("Test sent via Telegram");
-    expect(channelTestSentToast("Telegram", "work")).toBe("Test sent via Telegram · work");
+    expect(channelTestSentToast("Telegram", "")).toBe("Test sent with Telegram");
+    expect(channelTestSentToast("Telegram", "work")).toBe("Test sent with Telegram (work)");
     expect(channelTestFailedToast("Telegram", "boom")).toBe("Telegram: boom");
     expect(channelTestButtonTitle(true)).toBe("Send a test message now");
-    expect(channelTestButtonTitle(false)).toBe("Live accounts only — configure + restart first");
-    expect(channelTestButtonTitle()).toBe("Live accounts only — configure + restart first");
+    expect(channelTestButtonTitle(false)).toBe("This account does not work yet");
+    expect(channelTestButtonTitle()).toBe("This account does not work yet");
   });
 });
 
@@ -524,11 +462,11 @@ describe("OAuth connect", () => {
     });
     expect(channelOAuthStatusPayload("st-1")).toEqual({ state: "st-1" });
     expect(channelOAuthConnectedToast("Slack", "work")).toEqual({
-      message: "Connected Slack · work — restart to apply",
+      message: "Slack (work) is connected. It works after a restart of AGEZT.",
       kind: "success",
     });
     expect(channelOAuthConnectedToast("Slack", "")).toEqual({
-      message: "Connected Slack — restart to apply",
+      message: "Slack is connected. It works after a restart of AGEZT.",
       kind: "success",
     });
   });
@@ -570,23 +508,23 @@ describe("the gateway QR and connection probe", () => {
     expect(channelGatewayVerdict({ status: "" })).toBeNull();
     expect(channelGatewayVerdict({ connected: true })).toEqual({
       kind: "ok",
-      text: "✓ logged in & ready",
+      text: "Logged in and ready",
     });
     expect(channelGatewayVerdict({ connected: true, status: "WORKING" })).toEqual({
       kind: "ok",
-      text: "✓ logged in & ready",
+      text: "Logged in and ready",
     });
     expect(channelGatewayVerdict({ connected: false })).toEqual({
       kind: "warn",
-      text: "not logged in (scan the QR)",
+      text: "Not logged in (scan the QR code)",
     });
     expect(channelGatewayVerdict({ connected: false, status: "SCAN_QR_CODE" })).toEqual({
       kind: "warn",
-      text: "not logged in (SCAN_QR_CODE)",
+      text: "Not logged in (SCAN_QR_CODE)",
     });
     expect(channelGatewayVerdict({ status: "WORKING" })).toEqual({
       kind: "warn",
-      text: "not logged in (WORKING)",
+      text: "Not logged in (WORKING)",
     });
   });
 
@@ -653,6 +591,6 @@ describe("the delivery log", () => {
   it("channelDeliveryLoadMoreLabel / channelDeliveryMoreError word the pager", () => {
     expect(channelDeliveryLoadMoreLabel()).toBe("Load 50 more");
     expect(channelDeliveryLoadMoreLabel(10)).toBe("Load 10 more");
-    expect(channelDeliveryMoreError("boom")).toBe("couldn't load more: boom");
+    expect(channelDeliveryMoreError("boom")).toBe("Could not load more: boom");
   });
 });

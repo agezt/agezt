@@ -62,6 +62,10 @@ beforeAll(() => {
 // A tab is selected on POINTER DOWN — the event a real click starts with — so a
 // test that fires only `click` never switches tabs. Radix does this so a drag
 // that starts on a tab and ends elsewhere does not select it.
+function headerMenu(name: string) {
+  fireEvent.keyDown(screen.getByRole("button", { name: `Actions for ${name}` }), { key: "Enter" });
+}
+
 function openTab(name: RegExp | string) {
   fireEvent.mouseDown(screen.getByRole("tab", { name }));
 }
@@ -74,7 +78,7 @@ function openTab(name: RegExp | string) {
  * its rows opens the fold first (the legacy `Disclosure` kept them mounted).
  */
 async function openDiagFold() {
-  fireEvent.click(await screen.findByRole("button", { name: /Health, policy & repair detail/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "How repairs went, and who can wake it" }));
 }
 
 afterEach(cleanup);
@@ -210,6 +214,14 @@ beforeEach(() => {
   });
 });
 
+/** Open a row's menu and return one of its items. */
+function rowItem(of: RegExp, item: string): HTMLElement {
+  fireEvent.keyDown(screen.getByRole("button", { name: of }), { key: "Enter" });
+  return screen.getByRole("menuitem", { name: item });
+}
+
+const scheduleItem = (item: string) => rowItem(/^Actions for schedule/, item);
+
 describe("AgentDetail shell", () => {
   it("renders exactly the six grouped detail tabs", () => {
     render(
@@ -260,21 +272,13 @@ describe("AgentDetail shell", () => {
       ),
     );
 
-    // Glance layer: one MetricWidget per fact.
-    expect(screen.getByText("Presence")).toBeTruthy();
-    expect(screen.getByText("Next wake")).toBeTruthy();
-    expect(screen.getByText("Runs")).toBeTruthy();
-    expect(screen.getByText("Spend today")).toBeTruthy();
-    expect(screen.getByText("Health")).toBeTruthy();
+    expect(screen.getByText("Wakes when you ask")).toBeTruthy();
+    for (const label of ["Work done", "Spent today", "Health"]) expect(screen.getByText(label)).toBeTruthy();
     // Model card with the in-place editor.
     expect(screen.getByTitle("Edit model and fallback chain")).toBeTruthy();
-    // Overview holds the single identity card and the lifecycle disclosure.
-    expect(screen.getByText("identity")).toBeTruthy();
-    expect(screen.getByText("How does this run?")).toBeTruthy();
-    expect(screen.getByText("today's spend")).toBeTruthy();
-    expect(screen.getByText("per-run ceiling")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Lifecycle intervention" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Manage in Roster/ })).toBeTruthy();
+    for (const name of ["About it", "What wakes it", "What it may spend"]) expect(screen.getByRole("heading", { name })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Change how it ends, retire or remove it" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Edit in Roster/ })).toBeTruthy();
     // The old prose walls are gone.
     expect(screen.queryByText("All details")).toBeNull();
     expect(screen.queryByText("More actions")).toBeNull();
@@ -303,8 +307,8 @@ describe("AgentDetail shell", () => {
     fireEvent.click(screen.getByRole("button", { name: /Most recent failure/ }));
     const tablist = screen.getByRole("tablist", { name: "ops detail sections" });
     expect(within(tablist).getByRole("tab", { name: /Activity/ }).getAttribute("aria-selected")).toBe("true");
-    await waitFor(() => expect(screen.getByText(/focused run/)).toBeTruthy());
-    expect(screen.getAllByText(/run-bad/).length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getByRole("region", { name: "The run you opened" })).toBeTruthy());
+    expect(getJSON).toHaveBeenCalledWith("/api/journal", expect.objectContaining({ correlation_id: "run-bad" }));
   });
 
   it("pauses and resumes the agent from the header action rail", async () => {
@@ -444,14 +448,25 @@ describe("AgentDetail lifecycle intervention", () => {
         subagents: true,
       },
     );
-    expect(plan.cleanupPlan).toEqual(["1 standing", "1 private memory", "1 skill", "1 sub-agent", "1 sub-agent skill"]);
-    expect(plan.keepPlan).toEqual(["1 schedule", "1 authored shared memory", "1 config", "shared config access refs", "1 workflow reference", "2 mailbox/audit messages", "1 sub-agent schedule", "1 sub-agent workflow reference", "1 sub-agent mailbox/audit messages"]);
+    expect(plan.cleanupPlan).toEqual(["1 standing order", "1 private note", "1 skill", "1 helper", "1 skill of its helpers"]);
+    const kept = [
+      "1 schedule",
+      "1 shared note it wrote",
+      "1 setting",
+      "its access to shared settings",
+      "1 workflow reference",
+      "2 messages",
+      "1 schedule of its helpers",
+      "1 workflow reference of its helpers",
+      "1 message of its helpers",
+    ];
+    expect(plan.keepPlan).toEqual(kept);
     expect(plan.blockedBySubagents).toBe(false);
     expect(agentRemovalRiskLabel(plan)).toBe("retains dependent resources after identity deletion");
     expect(agentLifecycleInterventionSummary({ retired: false, system: false }, plan)).toEqual({
       disposition: "active identity",
       retire: "retire moves the identity to the graveyard and pauses its direct standing/schedule wakes while preserving audit, soul, memory, skills, config, mailbox, and workspace",
-      remove: "remove deletes the identity, cleans 5 groups, and leaves 1 schedule, 1 authored shared memory, 1 config, shared config access refs, 1 workflow reference, 2 mailbox/audit messages, 1 sub-agent schedule, 1 sub-agent workflow reference, 1 sub-agent mailbox/audit messages",
+      remove: `remove deletes the identity, cleans 5 groups, and leaves ${kept.join(", ")}`,
       tone: "warn",
     });
     expect(
@@ -578,7 +593,7 @@ describe("AgentDetail lifecycle intervention", () => {
     await waitFor(() =>
       expect(within(tablist).getByRole("tab", { name: /Activity/ }).getAttribute("aria-selected")).toBe("true"),
     );
-    await waitFor(() => expect(screen.getByText(/focused run/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("region", { name: "The run you opened" })).toBeTruthy());
     expect(getJSON).toHaveBeenCalledWith("/api/journal", {
       correlation_id: "wake-1",
       limit: "5000",
@@ -609,8 +624,8 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    const quiet = screen.getByRole("button", { name: "Quiet guardian guardian-health" });
-    expect(quiet.title).toBe("Apply quiet system guardian policy to this agent");
+    headerMenu("guardian-health");
+    expect(screen.getByRole("menuitem", { name: /^Quiet this guardian/ })).toBeTruthy();
     unmount();
 
     render(
@@ -628,7 +643,8 @@ describe("AgentDetail lifecycle intervention", () => {
         />,
       ),
     );
-    expect(screen.queryByRole("button", { name: "Quiet guardian ops" })).toBeNull();
+    headerMenu("ops");
+    expect(screen.queryByRole("menuitem", { name: /^Quiet this guardian/ })).toBeNull();
   });
 
   it("can quiet a noisy system guardian from the header action rail", async () => {
@@ -665,7 +681,8 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Quiet guardian guardian-routing" }));
+    headerMenu("guardian-routing");
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Quiet this guardian/ }));
 
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/agents/capabilities", {
@@ -707,7 +724,8 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "Retire ops" }));
+    headerMenu("ops");
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Retire/ }));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/agents/retire", {
         ref: "ops",
@@ -759,11 +777,8 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    // The panel lives inside the Overview "Lifecycle intervention" disclosure;
-    // children stay mounted, and the summary button expands it.
-    fireEvent.click(screen.getByRole("button", { name: "Lifecycle intervention" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change how it ends, retire or remove it" }));
     expect(screen.getByLabelText("ops lifecycle ledger")).toBeTruthy();
-    expect(screen.getByText("Lifecycle ledger")).toBeTruthy();
     expect(screen.getByText("alive · persistent")).toBeTruthy();
     expect(screen.getByText("graveyard available")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Manage" }));
@@ -778,10 +793,10 @@ describe("AgentDetail lifecycle intervention", () => {
       expect(getJSON.mock.calls.filter((c) => c[0] === "/api/agents/impact").length).toBeGreaterThanOrEqual(2),
     );
     await waitFor(() =>
-      expect((screen.getByLabelText(/Dependent sub-agents/) as HTMLInputElement).checked).toBe(true),
+      expect((screen.getByLabelText(/Its helpers/) as HTMLInputElement).checked).toBe(true),
     );
     fireEvent.click(screen.getByRole("button", { name: "Keep all" }));
-    await waitFor(() => expect(screen.getByText("blocked: dependent sub-agents would be orphaned")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/It still has helpers/)).toBeTruthy());
     expect(screen.getByText(/remove blocked until dependent sub-agents are included/)).toBeTruthy();
     expect(screen.getByText("night watch")).toBeTruthy();
     expect(screen.getByText("ops-worker [parent]")).toBeTruthy();
@@ -811,14 +826,15 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Lifecycle intervention" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change how it ends, retire or remove it" }));
     fireEvent.click(screen.getByRole("button", { name: "Manage" }));
     expect(await screen.findByText("protected system identity")).toBeTruthy();
     expect(screen.getByText("hard remove is blocked for system identities; pause or retire instead")).toBeTruthy();
     expect(await screen.findByText("System identity protection")).toBeTruthy();
     expect(screen.getByText(/System agents cannot be permanently removed/)).toBeTruthy();
     expect(screen.queryByText("Remove identity and cleanup")).toBeNull();
-    expect(screen.getByRole("button", { name: "Retire guardian-health" })).toBeTruthy();
+    headerMenu("guardian-health");
+    expect(screen.getByRole("menuitem", { name: /^Retire/ })).toBeTruthy();
   });
 
   it("does not wake a managed sub-agent directly from the identity header", async () => {
@@ -847,8 +863,8 @@ describe("AgentDetail lifecycle intervention", () => {
 
     const wake = screen.getByRole("button", { name: "Wake worker" }) as HTMLButtonElement;
     expect(wake.disabled).toBe(true);
-    expect(wake.title).toBe("managed sub-agent; wake lead instead");
-    expect(screen.getByText("managed sub-agent; wake lead instead")).toBeTruthy();
+    expect(wake.title).toBe("Managed sub-agent; wake lead instead");
+    expect(screen.getByText(/Managed sub-agent; wake lead instead/)).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Open wake owner lead" }));
     expect(location.hash).toBe("#agent/lead");
     fireEvent.click(wake);
@@ -902,17 +918,18 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    expect(screen.getByText("Now")).toBeTruthy();
-    expect(screen.getAllByText("using tool").length).toBeGreaterThan(0);
+    const now = screen.getByRole("region", { name: "Working now" });
+    expect(now.textContent).toContain("sched-ops");
+    expect(screen.getAllByText(/using tool/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/check disks/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("shell.exec").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("gpt-5").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/shell\.exec/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/gpt-5/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/corr-1/).length).toBeGreaterThan(0);
     // Identity card on the overview reflects the cycle lifecycle contract.
     expect(screen.getAllByText(/1\/3 cycles complete; retires at max cycles/).length).toBeGreaterThan(0);
     // The Now panel's Inspect opens the focused run on the Activity tab.
-    fireEvent.click(screen.getByTitle("Inspect the active run in this agent"));
-    expect(screen.getByText(/focused run/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Inspect active run" }));
+    expect(screen.getByRole("region", { name: "The run you opened" })).toBeTruthy();
     await waitFor(() =>
       expect(getJSON).toHaveBeenCalledWith("/api/journal", {
         correlation_id: "corr-1",
@@ -1039,8 +1056,8 @@ describe("AgentDetail lifecycle intervention", () => {
       ),
     );
 
-    expect(screen.getByText("Pause wakes")).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("Pause frequent schedules for ops"));
+    headerMenu("ops");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Pause frequent schedules" }));
     fireEvent.click(await screen.findByRole("button", { name: "Pause schedules" }));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/schedule/enable", { id: "sch-fast", enabled: "false" }),
@@ -1073,9 +1090,9 @@ describe("AgentDetail lifecycle intervention", () => {
     );
 
     openTab(/Wiring/);
-    expect(screen.getAllByText("board.dm.ops").length).toBeGreaterThan(0);
-    expect(screen.getByText("board.help.ops")).toBeTruthy();
-    expect(screen.getByText("board.broadcast")).toBeTruthy();
+    for (const subject of ["board.dm.ops", "board.help.ops", "board.broadcast"]) {
+      expect(screen.getAllByTitle(subject).length, subject).toBeGreaterThan(0);
+    }
     expect(screen.getAllByText("ops mailbox").length).toBeGreaterThan(0);
   });
 
@@ -1139,11 +1156,10 @@ describe("AgentDetail lifecycle intervention", () => {
     );
 
     openTab(/Wiring/);
-    expect(await screen.findByText("seen by researcher")).toBeTruthy();
+    expect(await screen.findByText(/^Seen by researcher/)).toBeTruthy();
     expect(screen.getByText("handled")).toBeTruthy();
     expect(screen.getByText("please check")).toBeTruthy();
     expect(screen.queryByText("not mine")).toBeNull();
-    expect(screen.getByText("seen")).toBeTruthy();
   });
 
   it("replies to a waiting mailbox message as the agent", async () => {
@@ -1310,8 +1326,8 @@ describe("AgentDetail lifecycle intervention", () => {
     );
 
     openTab(/Wiring/);
-    fireEvent.click(await screen.findByRole("button", { name: /Open Board/ }));
-    expect(location.hash).toBe("#board?agent=researcher");
+    const board = await screen.findByRole("link", { name: /Open board/ });
+    expect(board.getAttribute("href")).toBe("#board?agent=researcher");
   });
 
   it("arms an idle mailbox wake from the wiring tab", async () => {
@@ -1375,7 +1391,7 @@ describe("AgentDetail lifecycle intervention", () => {
     );
 
     openTab(/Wiring/);
-    expect((await screen.findAllByText("channel wake blocked; arm mailbox wake on lead")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/^Channel wake blocked; arm mailbox wake on lead/)).length).toBeGreaterThan(0);
     const arm = screen.getByRole("button", { name: "Arm DM mailbox wake for worker" }) as HTMLButtonElement;
     expect(arm.disabled).toBe(true);
     fireEvent.click(screen.getAllByRole("button", { name: "Open parent agent lead" })[0]);
@@ -1402,7 +1418,7 @@ describe("AgentDetail lifecycle intervention", () => {
     );
 
     openTab(/Wiring/);
-    fireEvent.click(screen.getByRole("button", { name: "Resume schedule sch-1" }));
+    fireEvent.click(scheduleItem("Resume"));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/schedule/enable", {
         id: "sch-1",
@@ -1429,9 +1445,9 @@ describe("AgentDetail lifecycle intervention", () => {
     );
 
     openTab(/Wiring/);
-    expect(screen.getAllByText("runs workflow nightly-sync as ops").length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("button", { name: "Remove schedule sch-flow" }));
-    expect(screen.getByText("Schedule sch-flow will stop: runs workflow nightly-sync as ops.")).toBeTruthy();
+    expect(screen.getAllByTitle("runs workflow nightly-sync as ops").length).toBeGreaterThan(0);
+    fireEvent.click(scheduleItem("Remove"));
+    expect(screen.getByText(/^It will stop for good: runs workflow nightly-sync as ops, /)).toBeTruthy();
   });
 
   it("can remove a bound schedule from the wiring tab", async () => {
@@ -1452,8 +1468,8 @@ describe("AgentDetail lifecycle intervention", () => {
     );
 
     openTab(/Wiring/);
-    fireEvent.click(screen.getByRole("button", { name: "Remove schedule sch-1" }));
-    expect(screen.getByText("Remove this schedule binding?")).toBeTruthy();
+    fireEvent.click(scheduleItem("Remove"));
+    expect(screen.getByText("Remove this schedule?")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/schedule/remove", {
@@ -1488,8 +1504,8 @@ describe("AgentDetail lifecycle intervention", () => {
     );
 
     openTab(/Wiring/);
-    fireEvent.click(screen.getByRole("button", { name: "Remove standing order so-1" }));
-    expect(screen.getByText("Remove this standing order binding?")).toBeTruthy();
+    fireEvent.click(rowItem(/^Actions for standing order/, "Remove"));
+    expect(screen.getByText("Remove this standing order?")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/standing/remove", {
@@ -1536,14 +1552,12 @@ describe("AgentDetail lifecycle intervention", () => {
     expect(screen.getByText("ops-worker: agents/ops-worker")).toBeTruthy();
     expect(screen.getByText("ops-worker: worker-flow/delegate [tool]")).toBeTruthy();
     expect(screen.getByText("ops-worker: dm received (msg-2)")).toBeTruthy();
-    expect(screen.getByText("will clean")).toBeTruthy();
-    expect(screen.getByText("will keep")).toBeTruthy();
-    expect(screen.getByText("retains dependent resources after identity deletion")).toBeTruthy();
+    expect(screen.getByText(/^Deletes the agent and .* Keeps /)).toBeTruthy();
     expect(screen.getByLabelText(/Standing orders/).closest("label")?.textContent).toContain("2");
     expect(screen.getByLabelText(/Schedules/).closest("label")?.textContent).toContain("2");
     expect(screen.getByLabelText(/Private memory/).closest("label")?.textContent).toContain("2");
     expect(screen.getByLabelText(/Private skills/).closest("label")?.textContent).toContain("2");
-    expect(screen.getByLabelText(/Agent config/).closest("label")?.textContent).toContain("2");
+    expect(screen.getByLabelText(/^Settings/).closest("label")?.textContent).toContain("2");
 
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     expect(screen.getByText("Remove agent ops?")).toBeTruthy();
@@ -1608,17 +1622,20 @@ describe("AgentDetail lifecycle intervention", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Manage" }));
     await waitFor(() => expect(screen.getByText("ops-worker [parent]")).toBeTruthy());
-    expect(screen.getByText(/Remove plan: delete identity; clean 1 standing, 1 schedule, 1 private memory, 1 skill, 1 config, shared config access refs, 1 workspace, 1 sub-agent, 1 sub-agent standing, 1 sub-agent schedule, 1 sub-agent private memory, 1 sub-agent skill, 1 sub-agent config, 1 sub-agent workspace; keep 1 authored shared memory, 1 workflow reference, 1 sub-agent authored shared memory, 1 sub-agent workflow reference/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Deletes the agent and 1 standing order, 1 schedule, 1 private note, 1 skill, 1 setting, its access to shared settings, 1 work folder, 1 helper, .*\. Keeps 1 shared note it wrote, 1 workflow reference, 1 shared note of its helpers, 1 workflow reference of its helpers, 1 message of its helpers\./,
+      ),
+    ).toBeTruthy();
 
     // Wait for the post-aux impact refetch so the cascade toggle below is not
     // reset back to defaults after we uncheck it.
     await waitFor(() =>
       expect(getJSON.mock.calls.filter((c) => c[0] === "/api/agents/impact").length).toBeGreaterThanOrEqual(2),
     );
-    fireEvent.click(screen.getByLabelText(/Dependent sub-agents/));
+    fireEvent.click(screen.getByLabelText(/Its helpers/));
     expect(screen.getByLabelText(/Private memory/).closest("label")?.textContent).toContain("1");
-    expect(screen.getByText("blocked: dependent sub-agents would be orphaned")).toBeTruthy();
-    expect(screen.getByText(/Dependent sub-agents must be retired with this removal/)).toBeTruthy();
+    expect(screen.getByText(/It still has helpers\. Tick/)).toBeTruthy();
     const remove = screen.getByRole("button", { name: "Remove" }) as HTMLButtonElement;
     expect(remove.disabled).toBe(true);
     fireEvent.click(remove);
@@ -1691,12 +1708,10 @@ describe("AgentDetail capability control", () => {
 
     openTab(/Diagnostics/);
     await openDiagFold();
-    expect((await screen.findAllByText(/doctor guardian-doctor/)).length).toBeGreaterThan(0);
-    expect(screen.getByText("Repair operations")).toBeTruthy();
-    expect(screen.getAllByText("repair failing").length).toBeGreaterThan(0);
-    expect(screen.getAllByTitle(/up to 3 attempts/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("failed · doctor · tool denied").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("cooldown 90s").length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/up to 3 attempts.*doctor guardian-doctor/i)).length).toBeGreaterThan(0);
+    expect(screen.getByText(/^Repair failing: /)).toBeTruthy();
+    expect(screen.getByText("Failed, doctor, tool denied")).toBeTruthy();
+    expect(screen.getByText("90 seconds")).toBeTruthy();
   });
 
   it("requests a governed repair run from the diagnostics tab", async () => {
@@ -1723,9 +1738,7 @@ describe("AgentDetail capability control", () => {
     await openDiagFold();
     // The Diagnostics tab renders the repair center first, then the
     // AgentRepair workbench stacked below — two "Repair now" entry points.
-    const repairButtons = await screen.findAllByRole("button", { name: "Repair now" });
-    expect(repairButtons.length).toBe(2);
-    fireEvent.click(repairButtons[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "Repair now" }));
 
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/agents/repair", {
@@ -1757,8 +1770,7 @@ describe("AgentDetail capability control", () => {
     );
 
     openTab(/Diagnostics/);
-    const repairButtons = await screen.findAllByRole("button", { name: "Repair now" });
-    fireEvent.click(repairButtons[repairButtons.length - 1]);
+    fireEvent.click(await screen.findByRole("button", { name: "Call a doctor" }));
 
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/agents/repair", {
@@ -1788,11 +1800,11 @@ describe("AgentDetail capability control", () => {
 
     openTab(/Diagnostics/);
     await openDiagFold();
-    const repairButtons = await screen.findAllByRole("button", { name: "Repair now" }) as HTMLButtonElement[];
+    const repairButtons = await screen.findAllByRole("button", { name: /^(Repair now|Call a doctor)$/ }) as HTMLButtonElement[];
     expect(repairButtons.length).toBe(2);
     for (const btn of repairButtons) {
       expect(btn.disabled).toBe(true);
-      expect(btn.title).toContain("managed sub-agent; request repair through its parent/owner");
+      expect(btn.title).toContain("Managed sub-agent; request repair through its parent/owner");
       fireEvent.click(btn);
     }
     expect(postJSON).not.toHaveBeenCalledWith("/api/agents/repair", expect.anything());
@@ -1910,9 +1922,9 @@ describe("AgentDetail capability control", () => {
     // second payload for the same field.
     expect(screen.queryByTitle("Choose model")).toBeNull();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-    expect(screen.getByText("primary model")).toBeTruthy();
-    expect(screen.getByText("fallback chain")).toBeTruthy();
-    expect(screen.getByText(/edited from the model card above this panel/)).toBeTruthy();
+    expect(screen.getByText("First model")).toBeTruthy();
+    expect(screen.getByText("Backup models")).toBeTruthy();
+    expect(screen.getByText("Change the model at the top of this page.")).toBeTruthy();
   });
 
   it("updates tool policy without dropping the existing profile identity", async () => {
@@ -1950,12 +1962,12 @@ describe("AgentDetail capability control", () => {
 
     openTab(/Diagnostics/);
     expect((await screen.findAllByText("memory")).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("not in agent allowlist").length).toBeGreaterThan(0);
-    expect(screen.getByText("Config center access")).toBeTruthy();
+    expect(screen.getAllByText("Not in agent allowlist").length).toBeGreaterThan(0);
+    expect(screen.getByText(/^System settings it can read/)).toBeTruthy();
     expect(screen.getByText("agent/ops/runtime")).toBeTruthy();
-    expect(screen.getByText("owned · allowlisted")).toBeTruthy();
+    expect(screen.getByText("Owned, allowlisted")).toBeTruthy();
     expect(screen.getByText("secret:value")).toBeTruthy();
-    expect(screen.getByText("excluded")).toBeTruthy();
+    expect(screen.getByText("Excluded")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Allow ops for secret:value" }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/configcenter/access", {
@@ -1965,13 +1977,13 @@ describe("AgentDetail capability control", () => {
       }),
     );
     chooseDetailOption("Trust ceiling", /L3/);
-    fireEvent.change(screen.getByLabelText("Tool allow"), { target: { value: "memory, shell" } });
-    fireEvent.change(screen.getByLabelText("Tool deny"), { target: { value: "notify, browser" } });
-    fireEvent.change(screen.getByLabelText("Memory scope"), { target: { value: "team/ops" } });
-    fireEvent.change(screen.getByLabelText("Workspace subdir"), { target: { value: "agents/ops-lab" } });
-    fireEvent.change(screen.getByLabelText("Max/run ($)"), { target: { value: "0.25" } });
-    fireEvent.change(screen.getByLabelText("Max/day ($)"), { target: { value: "2.5" } });
-    fireEvent.change(screen.getByLabelText("Config overrides"), { target: { value: "AGEZT_MODE=new\nAGEZT_PROVIDER=openai" } });
+    fireEvent.change(screen.getByLabelText("Tools it may use"), { target: { value: "memory, shell" } });
+    fireEvent.change(screen.getByLabelText("Tools it may not use"), { target: { value: "notify, browser" } });
+    fireEvent.change(screen.getByLabelText("Where its memory is kept"), { target: { value: "team/ops" } });
+    fireEvent.change(screen.getByLabelText("Work folder"), { target: { value: "agents/ops-lab" } });
+    fireEvent.change(screen.getByLabelText("Highest cost of a run ($)"), { target: { value: "0.25" } });
+    fireEvent.change(screen.getByLabelText("Highest cost of a day ($)"), { target: { value: "2.5" } });
+    fireEvent.change(screen.getByLabelText("Settings of its own"), { target: { value: "AGEZT_MODE=new\nAGEZT_PROVIDER=openai" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(postJSON).toHaveBeenCalledWith(
@@ -1997,7 +2009,7 @@ describe("AgentDetail capability control", () => {
         return Promise.resolve({
           wake_access: { status: "direct", direct_callable: true, direct_allowed: true, schedule_allowed: true, channel_allowed: true, operator_allowed: true, delegation_allowed: true, delegation_scope: "any" },
           permissions: [
-            { name: "workflow", capability: "workflow", allowed: true, ask: true, status: "L2", source: "edict", reason: "requires approval" },
+            { name: "workflow", capability: "workflow", allowed: true, ask: true, status: "L2", source: "edict", reason: "Requires approval" },
           ],
           config_entries: [],
         });
@@ -2035,8 +2047,8 @@ describe("AgentDetail capability control", () => {
     );
 
     openTab(/Diagnostics/);
-    expect(await screen.findByText("workflow chains ask-gated")).toBeTruthy();
-    expect(screen.getAllByText("requires approval").length).toBeGreaterThan(0);
+    expect(await screen.findByText(/^Workflow chains ask-gated/)).toBeTruthy();
+    expect(screen.getAllByText("Requires approval").length).toBeGreaterThan(0);
   });
 
   it("edits tool policy from the effective access table", async () => {
@@ -2112,7 +2124,7 @@ describe("AgentDetail capability control", () => {
     );
 
     openTab(/Diagnostics/);
-    fireEvent.change(await screen.findByLabelText("Tool deny"), { target: { value: "memory" } });
+    fireEvent.change(await screen.findByLabelText("Tools it may not use"), { target: { value: "memory" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(screen.getByText("Tool memory cannot be both allowed and denied")).toBeTruthy());
@@ -2144,10 +2156,10 @@ describe("AgentDetail capability control", () => {
     );
 
     openTab(/Diagnostics/);
-    fireEvent.change(await screen.findByLabelText("Max/run ($)"), { target: { value: "-1" } });
+    fireEvent.change(await screen.findByLabelText("Highest cost of a run ($)"), { target: { value: "-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    await waitFor(() => expect(screen.getByText("Max/run must be a dollar amount like 0.05")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("The highest cost of a run must be an amount like 0.05")).toBeTruthy());
     expect(postJSON).not.toHaveBeenCalledWith("/api/agents/capabilities", expect.anything());
   });
 
@@ -2178,8 +2190,8 @@ describe("AgentDetail capability control", () => {
     );
 
     openTab(/Diagnostics/);
-    fireEvent.change(await screen.findByLabelText("Tool allow"), { target: { value: "memory, Memory, shell" } });
-    fireEvent.change(screen.getByLabelText("Tool deny"), { target: { value: "notify, NOTIFY" } });
+    fireEvent.change(await screen.findByLabelText("Tools it may use"), { target: { value: "memory, Memory, shell" } });
+    fireEvent.change(screen.getByLabelText("Tools it may not use"), { target: { value: "notify, NOTIFY" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() =>
@@ -2223,7 +2235,7 @@ describe("AgentDetail capability control", () => {
     );
 
     openTab(/Diagnostics/);
-    fireEvent.click(await screen.findByRole("button", { name: "Quiet system preset" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Quiet guardian" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() =>
@@ -2276,7 +2288,7 @@ describe("AgentDetail capability control", () => {
     );
 
     openTab(/Diagnostics/);
-    fireEvent.click(await screen.findByRole("button", { name: "High-impact lockdown" }));
+    fireEvent.click(await screen.findByRole("button", { name: "No risky tools" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() =>
@@ -2330,7 +2342,7 @@ describe("AgentDetail capability control", () => {
     );
 
     openTab(/Diagnostics/);
-    fireEvent.click(await screen.findByRole("button", { name: "Open lab preset" }));
+    fireEvent.click(await screen.findByRole("button", { name: "No limits" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() =>
@@ -2383,14 +2395,10 @@ describe("AgentDetail capability control", () => {
 
     openTab(/Diagnostics/);
     await openDiagFold();
-    expect((await screen.findAllByText("managed by lead")).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("operator").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("schedule").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("channel").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("delegation").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("manager: lead")).toBeTruthy();
-    expect(screen.getAllByText("blocked").length).toBeGreaterThanOrEqual(3);
-    expect(screen.getAllByText("allowed").length).toBeGreaterThanOrEqual(1);
+    expect(await screen.findByText(/Managed by lead/)).toBeTruthy();
+    const gate = (who: string) => screen.getByText(who, { selector: "dt" }).nextElementSibling?.textContent;
+    expect(["You", "A schedule", "A channel"].map(gate)).toEqual(["No", "No", "No"]);
+    expect(gate("Another agent")).toBe("Yes, manager: lead");
     expect((screen.getByRole("button", { name: "Wake worker" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
@@ -2425,7 +2433,7 @@ describe("AgentDetail tasklist controls", () => {
     );
 
     openTab(/Mind/);
-    expect(screen.getByText("1 todo · 1 doing · 1 blocked")).toBeTruthy();
+    expect(screen.getByText("1 todo, 1 doing, 1 blocked")).toBeTruthy();
     expect(screen.getByText("1 done")).toBeTruthy();
     expect(screen.getByText("fix deploy")).toBeTruthy();
     // The tone comes from the shared rule (`lib/agentdetailtasks.ts`) and is
@@ -2433,7 +2441,7 @@ describe("AgentDetail tasklist controls", () => {
     // `blocked` is the row an operator is looking for. A board that painted
     // every status alike would still print the same four words.
     const blockedRow = screen.getByText("fix deploy").closest("li")!;
-    expect(within(blockedRow).getByText("blocked").className).toContain("text-status-bad");
+    expect(within(blockedRow).getByText("Blocked").className).toContain("text-status-bad");
   });
 
   it("adds a new cycle task from the mind tab", async () => {
@@ -2457,7 +2465,7 @@ describe("AgentDetail tasklist controls", () => {
 
     openTab(/Mind/);
     fireEvent.change(screen.getByLabelText("New agent task"), { target: { value: "check queue" } });
-    chooseDetailOption("New task scope", /Every cycle/);
+    chooseDetailOption("New task scope", "Every round");
     fireEvent.click(screen.getByRole("button", { name: /Add task/ }));
 
     await waitFor(() =>
@@ -2499,7 +2507,7 @@ describe("AgentDetail tasklist controls", () => {
 
     openTab(/Mind/);
     expect(screen.getByText("check queue")).toBeTruthy();
-    fireEvent.click(screen.getByTitle("Mark done"));
+    fireEvent.click(rowItem(/^Actions for task check queue/, "Mark as done"));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/agents/task", {
         ref: "ops",
@@ -2537,7 +2545,7 @@ describe("AgentDetail tasklist controls", () => {
     );
 
     openTab(/Mind/);
-    fireEvent.click(screen.getByTitle("Remove task"));
+    fireEvent.click(rowItem(/^Actions for task/, "Remove"));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/agents/task", {
         ref: "ops",

@@ -1,28 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 Standing orders row.
+// The Standing orders page and its form. The harness made one order ("e2e standing", at 08:00
+// every day), so the list has a row.
 //
-// WHY THIS SPEC EXISTS
-//
-// V2-3c-3 turns the Standing orders view into a TABLE and moves its forms
-// onto the V2 primitives. Four things have to hold in a real browser, not
-// just in a unit test:
-//
-//   1. THE TABLE: the Standing orders row is a real table — a caption, column
-//      headers, one row per wake rule — not a stack of styled cards.
-//   2. THE COUNTS: the filter chips carry the counts, so "Attention 3" is
-//      visible before the operator opens the bucket.
-//   3. THE FORM IS A DIALOG: a Radix dialog with the trigger kind as a real
-//      radio group — the legacy hand-rolled `role="dialog"` modal is gone.
-//   4. ONE FORM, ONE COPY: the row's "New order" opens this dialog — a copy
-//      would be a second implementation of the same rules.
-//
-// The harness seeds one standing order (`agt standing add --name "e2e
-// standing" --cron "0 8 * * *"`), so the table has a row to render.
-//
-// Run with `scripts/webui-e2e.sh` (boots a keyless demo daemon) or `make
-// webui-e2e`; consumes `AGEZT_WEBUI_URL` from the harness like the other
-// specs.
+// Runs with `scripts/webui-e2e.sh` (or `make webui-e2e`), which starts a keyless demo daemon
+// and sets `AGEZT_WEBUI_URL`.
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
@@ -42,28 +24,14 @@ async function openConsole(page: Page, hash = "#/standing") {
 test.describe("Agezt Web UI — the V2 Standing orders row", () => {
   test.setTimeout(5 * 60_000);
 
-  test("shows the Standing orders row as a real table", async ({ page }) => {
+  test("lists the orders with what wakes each one", async ({ page }) => {
     expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
     await openConsole(page);
 
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "standing");
-
-    const table = page.getByRole("table", { name: /The standing orders the daemon holds/ });
-    await expect(table).toBeVisible();
-
-    // A table with no caption is a grid of numbers with no name.
-    await expect(table.locator("caption")).toHaveCount(1);
-    await expect(table.getByRole("columnheader", { name: /Status/ })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: /Order/ })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: /Wake rule/ })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: /Autonomy/ })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: /Runs as/ })).toBeVisible();
-    await expect(table.getByRole("columnheader", { name: /Attention/ })).toBeVisible();
-
-    // The seeded standing order is a row, and it says what wakes it.
-    await expect(table.getByRole("row")).not.toHaveCount(1);
-    await expect(table.getByText(/e2e standing/).first()).toBeVisible();
-    await expect(table.getByText("0 8 * * *").first()).toBeVisible();
+    const row = page.getByRole("list", { name: "Standing orders" }).getByRole("listitem").filter({ hasText: "e2e standing" }).first();
+    await expect(row).toBeVisible();
+    await expect(row).toContainText("every day at 08:00");
   });
 
   test("counts the standing orders on the filter chips", async ({ page }) => {
@@ -74,7 +42,7 @@ test.describe("Agezt Web UI — the V2 Standing orders row", () => {
     // The count is the whole list, so it is never zero on a daemon that holds
     // an order — the number itself belongs to the daemon, not to this spec.
     await expect(chips.getByRole("button", { name: /^All/ })).toHaveText(/All\s*[1-9]\d*/);
-    await expect(chips.getByRole("button", { name: /^Attention/ })).toBeVisible();
+    await expect(chips.getByRole("button", { name: /^Needs attention/ })).toBeVisible();
   });
 
   test("keeps the Triggers row where it was", async ({ page }) => {
@@ -98,25 +66,25 @@ test.describe("Agezt Web UI — the V2 standing order form", () => {
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     // The trigger kind is a radio group, not a grid of styled buttons.
-    await expect(dialog.getByRole("radio", { name: "schedule" })).toBeVisible();
-    await expect(dialog.getByRole("radio", { name: "event" })).toBeVisible();
+    await expect(dialog.getByRole("radio", { name: "A time" })).toBeVisible();
+    await expect(dialog.getByRole("radio", { name: "Something that happens" })).toBeVisible();
     await expect(dialog.getByRole("button", { name: /Create order/ })).toBeVisible();
   });
 
-  test("creates a standing order through the form, and the table shows it", async ({ page }) => {
+  test("creates a standing order through the form, and the list shows it", async ({ page }) => {
     await openConsole(page);
 
     await page.getByRole("button", { name: /New order/ }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Order name").fill("v2 e2e standing");
-    await dialog.getByLabel("Trigger value").fill("0 9 * * *");
+    await dialog.getByRole("textbox", { name: /^Name/ }).fill("v2 e2e standing");
+    await dialog.getByRole("textbox", { name: /^When/ }).fill("0 9 * * *");
     await dialog.getByRole("button", { name: /Create order/ }).click();
 
     // The dialog closes on success.
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    const table = page.getByRole("table", { name: /The standing orders the daemon holds/ });
-    await expect(table.getByText("v2 e2e standing").first()).toBeVisible({ timeout: 20_000 });
+    const list = page.getByRole("list", { name: "Standing orders" });
+    await expect(list.getByText("v2 e2e standing").first()).toBeVisible({ timeout: 20_000 });
   });
 
 });

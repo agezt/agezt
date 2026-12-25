@@ -1,90 +1,52 @@
-// V2 Autonomy — the daemon's own diary, as a table you can scan.
-//
-// WHY THIS EXISTS
-//
-// Autonomy is the "living organism" pane: a curated, newest-first timeline of
-// everything the daemon did ON ITS OWN — schedules and standing orders
-// firing, skills learned and promoted, do-it-for-sure completion checks,
-// pulse briefings.
-//
-// The legacy view rendered that timeline as a stack of glass CARDS, one per
-// event, each with its own icon, its own badge and its own inline detail
-// line. A card per event is fine when there are three events a day. It stops
-// being fine when a batch of sixteen skills is promoted at boot: the wall of
-// identical cards buries the one singleton event the operator actually wanted.
-//
-// So this is a TABLE:
-//
-//   - one row per event, with the columns an operator scans (what kind of
-//     thing it was, what happened, what it said, when it happened, and who it
-//     belongs to);
-//   - the counts on the FILTER CHIPS, so "doctor 2" is visible before the
-//     operator opens the bucket;
-//   - a BURST of identical consecutive events folds into one row with a
-//     "×16" badge — the legacy folding rule, kept exactly.
-//
-// THE PULSE CONSOLE
-//
-// The heartbeat console above the feed moved to
-// `components/v2/automate/pulse.tsx` — Radix dialogs for its three forms, and
-// real radio groups for the dial and the cadence. The legacy console page
-// renders THAT console, so there is one implementation of the pulse rules and
-// the hand-rolled `role="dialog"` modal is gone from the tree.
-//
-// THE SHARED DERIVATIONS
-//
-// The category icons and tones, the counts, the folding and the doctor
-// incident trees all come from `lib/autonomy.ts` — the SAME functions the
-// legacy view used, moved up out of `features/` so that the V2 layer can
-// reach them without importing a feature (src/boundaries.test.ts, R2).
+// Autonomy: what the daemon did without being asked, and the heartbeat that makes it look.
 import * as React from "react";
-import { RefreshCw, Waves } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { getJSON } from "@/app/api";
-import { fmtWhen } from "@/app/utils";
 import { useEvents } from "@/app/events";
+import { cn } from "@/app/utils";
 import { DoctorIncidentTrees } from "@/components/DoctorIncidentTrees";
-import { openIncident } from "@/lib/incidentnav";
-import { Page, EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
-import { Badge, Button, type BadgeTone } from "@/components/ui/v2/button";
+import { Face } from "@/components/Face";
+import { Button } from "@/components/ui/v2/button";
+import { Disclosure } from "@/components/ui/v2/disclosure";
 import { FilterChips } from "@/components/ui/v2/filter-chips";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableHeaderRow,
-  TableRow,
-} from "@/components/ui/v2/table";
+import { EmptyState, ErrorState, LoadingState, Page, Section } from "@/components/ui/v2/page";
 import { PulseControlV2 } from "@/components/v2/automate/pulse";
+import { useAgents, useNow, type Agents } from "@/components/v2/observe/people";
+import { moment, plural, sentence } from "@/components/v2/observe/words";
 import {
   autonomyCategoryCounts,
   autonomyCategoryMeta,
+  autonomyEventMatches,
   doctorIncidentLabel,
   doctorIncidentTrees,
   groupConsecutive,
   groupDetail,
-  autonomyEventMatches,
+  type AutonomyGroup,
   type AutonomyItem,
-  type AutonomyTone,
 } from "@/lib/autonomy";
+import { openIncident } from "@/lib/incidentnav";
+import { Machine } from "./parts";
 
-/** The feed's shape, as the daemon sends it. */
 type Feed = {
   items?: AutonomyItem[] | null;
   count?: number;
 };
 
-/** The tone vocabulary of the V2 layer, applied to a category's tone key. */
-const TONE_CLASS: Record<AutonomyTone, BadgeTone> = {
-  accent: "accent",
-  good: "good",
-  warn: "warn",
-  muted: "neutral",
+const CATEGORIES: Record<string, string> = {
+  schedule: "Schedules",
+  standing: "Standing orders",
+  assure: "Checked work",
+  skill: "Skills",
+  pulse: "Messages to you",
+  board: "Agents' board",
+  doctor: "Repairs",
+  delegation: "Handed over",
 };
 
 export function AutonomyV2() {
   const { subscribe } = useEvents();
+  const agents = useAgents();
+  const now = useNow();
   const [feed, setFeed] = React.useState<Feed | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(false);
@@ -110,8 +72,7 @@ export function AutonomyV2() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The live tail: a matching event pulls the feed again, debounced so a
-  // burst of events is one refresh.
+  // An event that belongs here reads the list again; a burst of them reads it once.
   React.useEffect(() => {
     let t: ReturnType<typeof setTimeout> | undefined;
     const off = subscribe((e) => {
@@ -138,121 +99,97 @@ export function AutonomyV2() {
 
   return (
     <Page
-      icon={Waves}
       title="Autonomy"
-      description="A live timeline of everything the daemon did on its own - schedules, standing orders, learned skills, pulse briefings."
-      width="full"
+      description="What happened without anybody asking for it."
+      width="wide"
       actions={
-        <>
-          <span className="text-xs text-ink-muted">
-            {feed ? `${feed.count ?? 0} self-directed event${feed.count === 1 ? "" : "s"}` : ""}
-          </span>
-          <Button variant="ghost" onClick={reload} disabled={loading} title="Reload">
-            <RefreshCw className={loading ? "animate-spin" : undefined} />
-          </Button>
-        </>
+        <Button size="icon" variant="ghost" onClick={() => void reload()} disabled={loading} title="Refresh" aria-label="Refresh">
+          <RefreshCw className={cn(loading && "animate-spin")} />
+        </Button>
       }
     >
-      <PulseControlV2 />
-
-      {cats.length > 0 && (
-        <FilterChips
-          items={[
-            { id: "all", label: "All", count: feed?.count ?? feed?.items?.length ?? 0 },
-            ...cats.map((c) => ({ id: c.id, label: c.label, count: c.count })),
-          ]}
-          value={cat}
-          onChange={setCat}
-          ariaLabel="Filter the autonomous events by category"
-        />
-      )}
-
-      {doctorIncidents.length > 0 && (cat === "all" || cat === "doctor") && (
-        <div className="rounded-control border border-line-default bg-surface-raised px-block py-block">
-          <div className="mb-field-gap text-sm font-medium text-ink-primary">
-            Repair incident trees
-          </div>
-          <DoctorIncidentTrees trees={doctorIncidents} compact onOpenIncident={openIncident} />
-        </div>
-      )}
-
-      {err ? (
-        <ErrorState message={err} onRetry={reload} />
-      ) : !feed ? (
-        <LoadingState label="Autonomy" />
-      ) : rows.length === 0 ? (
-        <EmptyState
-          icon={Waves}
-          title="Nothing autonomous yet"
-          description="When a schedule or standing order fires, a skill is learned, or a do-it-for-sure check runs, it shows here. The system is quiet, not asleep."
-        />
-      ) : (
-        <Table caption="The self-directed events the daemon recorded">
-          <TableHead>
-            <TableHeaderRow>
-              <TableHeaderCell className="w-40">Category</TableHeaderCell>
-              <TableHeaderCell className="w-64">Event</TableHeaderCell>
-              <TableHeaderCell>Detail</TableHeaderCell>
-              <TableHeaderCell className="w-32">When</TableHeaderCell>
-              <TableHeaderCell className="w-56">Lineage</TableHeaderCell>
-              <TableHeaderCell className="w-28" align="right">
-                Actions
-              </TableHeaderCell>
-            </TableHeaderRow>
-          </TableHead>
-          <TableBody>
-            {rows.map((g) => {
-              const it = g.head;
-              const meta = autonomyCategoryMeta(it.category);
-              const Icon = meta.icon;
-              const burst = g.items.length > 1;
-              const detail = burst ? groupDetail(g) : it.detail;
-              const lineage = doctorIncidentLabel(it);
-              return (
-                <TableRow key={it.seq}>
-                  <TableCell>
-                    <span className="inline-flex items-center gap-field-gap">
-                      <Icon className="size-4 shrink-0 text-ink-muted" />
-                      <Badge tone={TONE_CLASS[meta.tone]}>{it.category}</Badge>
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    <span className="inline-flex items-center gap-field-gap">
-                      <span className="truncate font-medium text-ink-primary">{it.title}</span>
-                      {burst && (
-                        <span
-                          className="rounded-control bg-accent/10 px-field-gap py-0.5 text-xs font-semibold tabular-nums text-accent"
-                          title={`${g.items.length} consecutive “${it.title}” events folded together`}
-                        >
-                          ×{g.items.length}
-                        </span>
-                      )}
-                    </span>
-                  </TableCell>
-                  <TableCell className="truncate text-ink-secondary" >
-                    <span title={detail}>{detail}</span>
-                  </TableCell>
-                  <TableCell mono>{fmtWhen(it.ts_unix_ms)}</TableCell>
-                  <TableCell className="truncate text-xs text-ink-muted">
-                    <span title={lineage}>{lineage}</span>
-                  </TableCell>
-                  <TableCell align="right">
-                    {it.incident_id && (
-                      <Button
-                        variant="ghost"
-                        onClick={() => openIncident(it.incident_id!)}
-                        title="Open this incident"
-                      >
-                        Open
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      )}
+      <div className="grid gap-section pt-field-gap lg:grid-cols-[minmax(0,1.7fr)_minmax(18rem,1fr)]">
+        <Section title="What it did">
+          {cats.length > 0 && (
+            <FilterChips
+              items={[
+                { id: "all", label: "All", count: feed?.count ?? feed?.items?.length ?? 0 },
+                ...cats.map((c) => ({ id: c.id, label: CATEGORIES[c.id] ?? sentence(c.label), count: c.count })),
+              ]}
+              value={cat}
+              onChange={setCat}
+              ariaLabel="Filter by kind"
+            />
+          )}
+          {doctorIncidents.length > 0 && (cat === "all" || cat === "doctor") && (
+            <Disclosure summary={`How the repairs went (${doctorIncidents.length})`}>
+              <DoctorIncidentTrees trees={doctorIncidents} compact onOpenIncident={openIncident} />
+            </Disclosure>
+          )}
+          {err && feed && (
+            <p role="alert" className="text-sm text-status-bad">
+              This could not be read again ({err}). It is the list from the last time.
+            </p>
+          )}
+          {err && !feed ? (
+            <ErrorState title="What it did could not be read" message={err} onRetry={() => void reload()} />
+          ) : !feed ? (
+            <LoadingState label="what it did" />
+          ) : rows.length === 0 ? (
+            <EmptyState
+              title="Nothing yet"
+              description="Schedules and standing orders that ran, skills it learned and repairs it made are listed here."
+              action={
+                <a href="#schedules" className="text-sm font-medium text-accent hover:underline">
+                  Plan something
+                </a>
+              }
+            />
+          ) : (
+            <ul aria-label="What it did" className="divide-y divide-line-subtle">
+              {rows.map((g) => (
+                <Deed key={g.head.seq} group={g} agents={agents} now={now} />
+              ))}
+            </ul>
+          )}
+        </Section>
+        <PulseControlV2 />
+      </div>
     </Page>
+  );
+}
+
+function Deed({ group: g, agents, now }: { group: AutonomyGroup; agents: Agents; now: number }) {
+  const it = g.head;
+  const many = g.items.length > 1;
+  const detail = many ? groupDetail(g) : it.detail;
+  const lineage = doctorIncidentLabel(it);
+  const who = it.agent ? agents.name(it.agent) : "";
+  return (
+    <li className="flex items-start gap-inline py-row-gap">
+      {it.agent ? <Face slug={it.agent} size={32} /> : <Machine icon={autonomyCategoryMeta(it.category).icon} />}
+      <div className="min-w-0 flex-1">
+        <p className="break-words text-sm font-medium text-ink-primary">
+          {sentence(it.title)}
+          {many && <span className="font-normal text-ink-muted">, {plural(g.items.length, "time")}</span>}
+        </p>
+        {detail && <p className="line-clamp-2 break-words text-sm text-ink-muted">{detail}</p>}
+        <p className="break-words text-xs text-ink-muted">
+          {[who, moment(it.ts_unix_ms, now), lineage.replaceAll(" · ", ", ")].filter(Boolean).join(", ")}
+        </p>
+      </div>
+      {it.incident_id ? (
+        <Button size="sm" variant="ghost" onClick={() => openIncident(it.incident_id!)}>
+          Open the repair
+        </Button>
+      ) : (
+        !many &&
+        it.correlation_id?.startsWith("run-") && (
+          <a href={`#runs/${encodeURIComponent(it.correlation_id)}`} className="shrink-0 py-1 text-sm font-medium text-accent hover:underline">
+            Open the run
+          </a>
+        )
+      )}
+    </li>
   );
 }

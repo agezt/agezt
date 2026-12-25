@@ -1,46 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 Roster row, the form it opens, its two confirmations, and the rules
-// underneath them.
+// The Roster in a real browser: the team, a failed read, the form, and the two confirmations.
 //
-// WHY THIS SPEC EXISTS
+// The reads are answered by `page.route`: one agent of the person's own with a soul and tools,
+// one built-in guardian, one retired agent with a reason, and one helper another agent manages.
+// Writes are caught too. The last test of the first group routes nothing.
 //
-// V2-3e-6a turns "which identities do I have, and what is each one bound to?"
-// into ONE table with the buckets as its filter row. V2-3e-6b gives that row the
-// one thing it could not do — create and edit an identity — through a single
-// Radix form. Five things have to hold in a real browser, in a
-// real page — not in jsdom:
-//
-//   1. THE ROW MOUNTS, and a row opens its OWN configuration
-//      and its soul.
-//   2. A CATALOGUE READ THAT FAILED IS NAMED. The legacy page answered a failed
-//      `/api/board`, `/api/skills` or `/api/schedules` with an empty list, so a
-//      daemon that could not answer the board drew a roster with an empty inbox
-//      — indistinguishable from a roster that has none. The numbers it fed stay
-//      on screen and the failure is said out loud.
-//   3. A FAILED ROSTER READ IS AN ERROR, not an empty roster.
-//   4. THE TWO CONFIRMATIONS ARE ONE IMPLEMENTATION. Both are Radix dialogs,
-//      so Escape, the focus trap and the scroll lock are the library's — a
-//      hand-rolled `role="dialog"` panel in the page flow owns none of that.
-//   5. THE FORM WRITES WHAT THE OPERATOR AGREED TO. The task contract is on
-//      screen before the write, the slug is never editable, a fold the operator
-//      did not open is not in the DOM, Escape abandons the draft without
-//      writing, and a `@chain` model is offered and drops the per-agent ladder
-//      the daemon would ignore.
-//
-// WHAT THIS SPEC SEEDS, AND WHY
-//
-// A bare demo daemon's roster is whatever the shipped guardians are — not a
-// fixture this spec can count. So the four reads are answered by `page.route`,
-// chosen for the RULE rather than for realism: one direct identity with a soul,
-// a workdir and two allowed tools, one shipped guardian, one retired identity
-// with a reason, and one managed sub-agent.
-//
-// The last test deliberately routes NOTHING: it reads the real daemon's own
-// answers and proves the row mounts against whatever that daemon says.
-//
-// Run with `scripts/webui-e2e.sh` (boots a keyless demo daemon) or `make
-// webui-e2e`; consumes `AGEZT_WEBUI_URL` from the harness like the other specs.
+// Run with `scripts/webui-e2e.sh` or `make webui-e2e`; it reads `AGEZT_WEBUI_URL`.
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
@@ -132,8 +98,6 @@ const CATALOG = {
 /** The daemon's named fallback chains — what a `@name` model value expands to. */
 const CHAINS = { chains: { fast: ["gpt-5", "gpt-5-mini"] } };
 
-const TABLE = "Every identity in the roster, with what it is bound to and what needs attention";
-
 /** Every write the page performed, in order. `postAction` carries its params in the query. */
 const posted: Array<{ path: string; query: Record<string, string>; body: unknown }> = [];
 
@@ -176,56 +140,37 @@ async function openConsole(page: Page) {
   await expect(page.getByRole("heading", { name: "Roster", level: 1 })).toBeVisible();
 }
 
+/** Open an agent's menu and pick one of its actions. */
+async function pick(page: Page, name: string, item: string | RegExp) {
+  await page.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
 test.beforeEach(() => {
   expect(WEBUI_URL, "AGEZT_WEBUI_URL must be set by the harness").toBeTruthy();
 });
 
-test.describe("Agezt Web UI — the V2 Roster row", () => {
+test.describe("Agezt Web UI: the Roster", () => {
   test.setTimeout(5 * 60_000);
 
-  test("mounts the row with its buckets, its table and an identity's own details", async ({ page }) => {
+  test("shows each agent under its group, and opens an agent's own page", async ({ page }) => {
     await seed(page);
     await openConsole(page);
-
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "roster");
 
-    // The chips ARE the census: the same numbers the legacy metric cards printed,
-    // and an empty bucket is not offered at all. A real browser puts a space
-    // between the label and the count, so the name is matched by shape.
-    const chips = page.getByRole("group", { name: "Filter the roster" });
-    await expect(chips.getByRole("button", { name: /^All\s*4$/ })).toBeVisible();
-    await expect(chips.getByRole("button", { name: /^Direct\s*1$/ })).toBeVisible();
-    await expect(chips.getByRole("button", { name: /^System\s*1$/ })).toBeVisible();
-    await expect(chips.getByRole("button", { name: /^Sub-agents\s*1$/ })).toBeVisible();
-    await expect(chips.getByRole("button", { name: /^Graveyard\s*1$/ })).toBeVisible();
-    await expect(chips.getByRole("button", { name: /^Inbox\s*1$/ })).toBeVisible();
-    // Nobody in this fixture is paused, and an empty bucket is not a choice.
-    await expect(chips.getByRole("button", { name: /^Paused/ })).toHaveCount(0);
+    const mine = page.getByRole("region", { name: "Your agents" });
+    await expect(mine.getByRole("button", { name: "Researcher", exact: true })).toBeVisible();
+    await expect(mine.getByText("reads things and reports back")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Built-in guardians" }).getByRole("button", { name: "Guardian · Health", exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Retired" }).getByText(/superseded by researcher/)).toBeVisible();
+    // Working as it should is not worth a word.
+    await expect(mine.getByText("enabled")).toHaveCount(0);
 
-    const table = page.getByRole("table", { name: TABLE });
-    // Four identities and the header row.
-    await expect(table.getByRole("row")).toHaveCount(5);
-
-    const researcher = table.getByRole("row").filter({ hasText: "researcher" });
-    await expect(researcher).toHaveCount(1);
-    await expect(researcher.getByText("custom")).toBeVisible();
-    await expect(researcher.getByText("enabled")).toBeVisible();
-    await expect(researcher.getByText("cycle 1/3")).toBeVisible();
-
-    // The slug itself is the disclosure.
-    await researcher.getByRole("button", { name: "researcher", exact: true }).click();
-    await expect(page.getByText("You are the researcher.")).toBeVisible();
-    await expect(page.getByText("/work/research")).toBeVisible();
-    await expect(page.getByText("2 allow")).toBeVisible();
-    await expect(page.getByText("L3", { exact: true })).toBeVisible();
-
-    // The graveyard is its own band, and a retired identity is reviveable there.
-    await expect(page.getByText("Agent graveyard")).toBeVisible();
-    await expect(page.getByText("1 retired identity")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Revive from graveyard ghost" })).toBeVisible();
+    await mine.getByRole("button", { name: "Researcher", exact: true }).click();
+    await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "agent");
   });
 
-  test("names a catalogue read that failed instead of dropping it from the roster", async ({ page }) => {
+  test("names a read that failed, and still shows the team", async ({ page }) => {
     await seed(page);
     await page.route(
       (url) => url.pathname === "/api/board",
@@ -234,16 +179,9 @@ test.describe("Agezt Web UI — the V2 Roster row", () => {
     );
     await openConsole(page);
 
-    // Exactly ONE report — a page that blanked everything would be reporting a
-    // failure the other reads did not have.
+    await expect(page.getByRole("alert").filter({ hasText: "Could not read" })).toHaveCount(1);
     await expect(page.getByText(/board unavailable/)).toHaveCount(1);
-    await expect(page.getByText("The roster is incomplete")).toBeVisible();
-    await expect(page.getByText("1 read failed")).toBeVisible();
-    // The rest of the roster is still the daemon's own answer.
-    await expect(page.getByRole("table", { name: TABLE }).getByRole("row")).toHaveCount(5);
-    // And the inbox bucket is not silently "empty": a failed read is not a count
-    // of zero, so the chip that would promise inbox rows is not offered.
-    await expect(page.getByRole("group", { name: "Filter the roster" }).getByRole("button", { name: /^Inbox/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Researcher", exact: true })).toBeVisible();
   });
 
   test("reports a failed roster read instead of drawing an empty roster", async ({ page }) => {
@@ -255,40 +193,40 @@ test.describe("Agezt Web UI — the V2 Roster row", () => {
     );
     await openConsole(page);
 
-    await expect(page.getByText("The roster could not be read")).toBeVisible();
     await expect(page.getByText(/agents endpoint down/)).toBeVisible();
-    await expect(page.getByRole("table")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Try again/ })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Your agents" })).toHaveCount(0);
     await expect(page.getByText("No agents yet")).toHaveCount(0);
   });
 
-  test("filters the table by a bucket, and the chip's count is the number of rows it shows", async ({ page }) => {
+  test("offers only the filters that would show something, and counts them", async ({ page }) => {
     await seed(page);
     await openConsole(page);
 
-    const chips = page.getByRole("group", { name: "Filter the roster" });
-    const table = page.getByRole("table", { name: TABLE });
-    await chips.getByRole("button", { name: /^Graveyard\s*1$/ }).click();
-    await expect(table.getByRole("row")).toHaveCount(2);
-    await expect(table.getByRole("button", { name: "ghost", exact: true })).toBeVisible();
+    const chips = page.getByRole("group").filter({ has: page.getByRole("button", { name: /^All/ }) });
+    await expect(chips.getByRole("button", { name: /^Retired\s*1$/ })).toBeVisible();
+    // Nobody in this fixture is paused, and an empty filter is not a choice.
+    await expect(chips.getByRole("button", { name: /^Paused/ })).toHaveCount(0);
 
-    await chips.getByRole("button", { name: /^All\s*4$/ }).click();
-    await expect(table.getByRole("row")).toHaveCount(5);
+    await chips.getByRole("button", { name: /^Retired\s*1$/ }).click();
+    await expect(page.getByRole("button", { name: "Ghost", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Researcher", exact: true })).toHaveCount(0);
   });
 
   test("retires an identity with the reason the operator typed, drawing only the groups it has", async ({ page }) => {
     await seed(page);
     await openConsole(page);
 
-    await page.getByRole("button", { name: "Retire researcher" }).click();
+    await pick(page, "Researcher", "Retire");
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText("Standing orders")).toBeVisible();
     await expect(dialog.getByText("Private skills")).toBeVisible();
     // The impact had eight groups; the other eleven are not drawn as zeroes.
-    await expect(dialog.getByText("Sub-agent workspace")).toHaveCount(0);
-    await expect(dialog.getByText("Authored shared memory")).toHaveCount(0);
+    await expect(dialog.getByText("Work folders of its helpers")).toHaveCount(0);
+    await expect(dialog.getByText("Shared memory it wrote")).toHaveCount(0);
 
-    await dialog.getByLabel("Retirement reason").fill("  superseded  ");
+    await dialog.getByLabel("Why").fill("  superseded  ");
     await dialog.getByRole("button", { name: "Retire" }).click();
 
     await expect.poll(() => posted.map((p) => p.path)).toEqual(["/api/agents/retire"]);
@@ -302,14 +240,12 @@ test.describe("Agezt Web UI — the V2 Roster row", () => {
     await seed(page);
     await openConsole(page);
 
-    await page.getByRole("button", { name: "Remove researcher" }).click();
+    await pick(page, "Researcher", "Remove");
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     // The draft opens cleaning what this identity owns, and says what outlives it.
-    await expect(dialog.getByText("remove with retained resources")).toBeVisible();
-    await expect(
-      dialog.getByText("delete identity · clean 7 groups · keep 1 workflow reference, 1 mailbox/audit messages"),
-    ).toBeVisible();
+    await expect(dialog.getByRole("status")).toContainText("Deletes the agent and 1 standing order");
+    await expect(dialog.getByRole("status")).toContainText("Keeps 1 workflow reference, 1 message.");
 
     await dialog.getByRole("button", { name: "Remove" }).click();
 
@@ -335,13 +271,12 @@ test.describe("Agezt Web UI — the V2 Roster row", () => {
     // in the daemon's own words rather than drawing an empty roster.
     await openConsole(page);
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
-    await expect(page.getByText("The roster is incomplete")).toHaveCount(0);
-    await expect(page.getByText("The roster could not be read")).toHaveCount(0);
-    await expect(page.getByRole("table", { name: TABLE })).toBeVisible();
+    await expect(page.getByText(/Could not read/)).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Built-in guardians" })).toBeVisible();
   });
 });
 
-test.describe("Agezt Web UI — the roster form", () => {
+test.describe("Agezt Web UI: the agent form", () => {
   test.setTimeout(5 * 60_000);
 
   test("creates an identity from the row, and closes when the write has answered", async ({ page }) => {
@@ -355,7 +290,7 @@ test.describe("Agezt Web UI — the roster form", () => {
     // The sentence the operator is about to agree to is on screen, not behind a
     // fold — the legacy form hid it inside "Tools, tasks & overrides".
     await expect(dialog.locator('[aria-label="Task contract preview"]')).toContainText(
-      "persistent agent · stays alive after runs · no durable tasks",
+      "Persistent agent, stays alive after runs, no durable tasks",
     );
 
     const create = dialog.getByRole("button", { name: "Create agent" });
@@ -363,7 +298,7 @@ test.describe("Agezt Web UI — the roster form", () => {
     await dialog.getByLabel("Agent slug").fill("BAD SLUG");
     await expect(create).toBeDisabled();
     // The operator is TOLD why, not just shown a disabled button.
-    await expect(dialog.getByText(/use lower-case letters, digits, dot, dash or underscore/)).toBeVisible();
+    await expect(dialog.getByText(/Use lower-case letters, digits, dot, dash or underscore/)).toBeVisible();
 
     await dialog.getByLabel("Agent slug").fill("scribe-2");
     await dialog.getByLabel("Agent soul").fill("You dig deep.");
@@ -386,7 +321,7 @@ test.describe("Agezt Web UI — the roster form", () => {
     await seed(page);
     await openConsole(page);
 
-    await page.getByRole("button", { name: "Edit researcher" }).click();
+    await pick(page, "Researcher", "Edit");
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
 
@@ -418,7 +353,7 @@ test.describe("Agezt Web UI — the roster form", () => {
     // A closed fold is not in the DOM at all: the optional policy detail is not
     // something a screen reader or a test should have to walk past.
     await expect(dialog.getByLabel("Retry attempts")).toHaveCount(0);
-    await dialog.getByRole("button", { name: /Resilience & repair/ }).click();
+    await dialog.getByRole("button", { name: "When it fails" }).click();
     await expect(dialog.getByLabel("Retry attempts")).toBeVisible();
 
     await page.keyboard.press("Escape");
@@ -446,7 +381,7 @@ test.describe("Agezt Web UI — the roster form", () => {
     // A chain carries its own fallback ladder, so the per-agent field would be a
     // value the daemon ignores — it is not offered.
     await expect(form.getByLabel("Fallback models")).toHaveCount(0);
-    await expect(form.getByText("chain is self-contained — fallbacks come from @fast")).toBeVisible();
+    await expect(form.getByText("This chain has its own backup models: @fast")).toBeVisible();
 
     await form.getByLabel("Agent slug").fill("chained");
     await form.getByRole("button", { name: "Create agent" }).click();

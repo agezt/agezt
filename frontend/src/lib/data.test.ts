@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// Pure-logic tests for the Data Lake's shared rules — the rules BOTH the V2
-// surface and the legacy page read from `lib/data.ts`.
+// The Data Lake's rules, without a page around them.
 import { describe, expect, it } from "vitest";
 import {
   DATA_RECORD_WINDOW,
@@ -13,12 +12,12 @@ import {
   dataLakeAgents,
   dataRecordAttribution,
   dataRecordDialogTitle,
-  dataRecordEditTitle,
-  dataRecordWriter,
+  dataRecordName,
   expenseSummary,
   fieldDefsFor,
   filterDataRecordsByAgent,
   fmtCell,
+  fmtDay,
   fmtMoney,
   habitRows,
   num,
@@ -40,7 +39,7 @@ const rec = (id: string, fields: Record<string, unknown> = {}, extra: Partial<Da
 });
 
 describe("the record window", () => {
-  it("is 60 rows, the shared constant both shells read", () => {
+  it("is 60 rows, as the page expects", () => {
     expect(DATA_RECORD_WINDOW).toBe(60);
   });
 
@@ -60,8 +59,8 @@ describe("cell and value formatting", () => {
   it("prints missing values as empty, booleans as check/cross, arrays joined and objects JSON", () => {
     expect(fmtCell(null)).toBe("");
     expect(fmtCell(undefined)).toBe("");
-    expect(fmtCell(true)).toBe("✓");
-    expect(fmtCell(false)).toBe("✗");
+    expect(fmtCell(true)).toBe("Yes");
+    expect(fmtCell(false)).toBe("No");
     expect(fmtCell(["a", "b"])).toBe("a, b");
     expect(fmtCell({ a: 1 })).toBe('{"a":1}');
     expect(fmtCell(42)).toBe("42");
@@ -115,13 +114,6 @@ describe("cell and value formatting", () => {
 });
 
 describe("record provenance", () => {
-  it("prints the writer as updated_by over created_by over unknown", () => {
-    expect(dataRecordWriter({ updated_by: "ops", created_by: "researcher" })).toBe("ops");
-    expect(dataRecordWriter({ created_by: "researcher" })).toBe("researcher");
-    expect(dataRecordWriter({})).toBe("unknown");
-    expect(dataRecordWriter({ created_by: "", updated_by: "" })).toBe("unknown");
-  });
-
   it("reduces an actor id to its agent prefix, leaving a bare name intact", () => {
     expect(dataLakeActorAgent("researcher:corr-2")).toBe("researcher");
     expect(dataLakeActorAgent("planner")).toBe("planner");
@@ -131,12 +123,30 @@ describe("record provenance", () => {
     expect(dataLakeActorAgent("   ")).toBe("");
   });
 
-  it("builds the attribution sentence for created-only, updated and both", () => {
-    expect(dataRecordAttribution({ created_by: "researcher" })).toBe("created by researcher");
-    expect(dataRecordAttribution({})).toBe("creator unknown");
-    expect(dataRecordAttribution({ updated_by: "ops" })).toBe("creator unknown · updated by ops");
-    const both = dataRecordAttribution({ created_by: "researcher", updated_by: "ops" });
-    expect(both).toBe("created by researcher · updated by ops");
+  it("says who added a record and who changed it last", () => {
+    expect(dataRecordAttribution({ created_by: "researcher:run-1" })).toBe("Added by researcher.");
+    expect(dataRecordAttribution({})).toBe("");
+    expect(dataRecordAttribution({ updated_by: "ops" })).toBe("Changed by ops.");
+    expect(dataRecordAttribution({ created_by: "a", updated_by: "ops", created_ms: 1000 }, (x) => x.toUpperCase())).toMatch(
+      /^Added by A, .+\. Changed by OPS\.$/,
+    );
+  });
+
+  it("names a record by its title, its name or its first words, and only then by its id", () => {
+    expect(dataRecordName(rec("r", { body: "x", title: "Ops note" }))).toBe("Ops note");
+    expect(dataRecordName(rec("r", { amount: 3, item: "Coffee" }))).toBe("Coffee");
+    expect(dataRecordName(rec("r", { amount: 3, host: "atlas" }))).toBe("atlas");
+    expect(dataRecordName(rec("r", { amount: 3 }))).toBe("r");
+    expect(dataRecordName(rec("r", { title: "a".repeat(90) })).length).toBeLessThanOrEqual(61);
+  });
+
+  it("writes a stored day the way people read it, in any spelling", () => {
+    const now = new Date(2026, 8, 1);
+    expect(fmtDay("2026-10-05", now)).toBe("5 Oct");
+    expect(fmtDay("2026-10-5", now)).toBe("5 Oct");
+    expect(fmtDay("2025-12-31T10:00", now)).toBe("31 Dec 2025");
+    expect(fmtDay("next week", now)).toBe("next week");
+    expect(fmtDay(undefined, now)).toBe("");
   });
 
   it("lists the distinct writer agents, sorted and with blanks dropped", () => {
@@ -167,12 +177,6 @@ describe("record provenance", () => {
     expect(filterDataRecordsByAgent(records, "nobody")).toEqual([]);
   });
 
-  it("builds the edit tooltip with the creator, the time and the updater when known", () => {
-    expect(dataRecordEditTitle({ created_by: "ops", created_ms: 1000 })).toMatch(/^edit · added by ops /);
-    expect(dataRecordEditTitle({ created_by: "ops", created_ms: 1000 })).not.toContain("updated by");
-    expect(dataRecordEditTitle({ created_by: "ops", updated_by: "researcher" })).toContain(" · updated by researcher");
-    expect(dataRecordEditTitle({})).toMatch(/^edit · added by \? /);
-  });
 });
 
 describe("field inference and the record form", () => {
@@ -267,16 +271,16 @@ describe("field inference and the record form", () => {
 
 describe("the dialog title and delete confirmation", () => {
   it("titles the record dialog Add/Edit + the collection's display name", () => {
-    expect(dataRecordDialogTitle({ name: "notes", title: "Notes" }, null)).toBe("Add Notes record");
-    expect(dataRecordDialogTitle({ name: "notes", title: "Notes" }, rec("r1"))).toBe("Edit Notes record");
-    expect(dataRecordDialogTitle({ name: "notes" }, null)).toBe("Add notes record");
-    expect(dataRecordDialogTitle({ name: "notes", title: "" }, rec("r1"))).toBe("Edit notes record");
+    expect(dataRecordDialogTitle({ name: "notes", title: "Notes" }, null)).toBe("Add to Notes");
+    expect(dataRecordDialogTitle({ name: "notes", title: "Notes" }, rec("r1", { title: "Idea" }))).toBe("Change “Idea”");
+    expect(dataRecordDialogTitle({ name: "notes" }, null)).toBe("Add to notes");
+    expect(dataRecordDialogTitle({ name: "notes", title: "" }, rec("r1"))).toBe("Change “r1”");
   });
 
-  it("asks ONE delete confirmation naming the record id", () => {
-    expect(dataDeleteConfirm(rec("rec-9"))).toEqual({
-      title: "Delete record?",
-      message: "rec-9",
+  it("asks before a delete, naming the record and saying it is final", () => {
+    expect(dataDeleteConfirm(rec("rec-9", { title: "Idea" }))).toEqual({
+      title: "Delete “Idea”?",
+      message: "It is deleted for good. This cannot be undone.",
       confirmLabel: "Delete",
       danger: true,
     });
@@ -299,7 +303,7 @@ describe("expenseSummary", () => {
     ]);
   });
 
-  it("groups a missing category under uncategorized and sums currency strings", () => {
+  it("groups a missing category under Other and sums currency strings", () => {
     const s = expenseSummary(
       [
         rec("a", { amount: "$1,200.50" }),
@@ -309,7 +313,7 @@ describe("expenseSummary", () => {
       new Date(2026, 8, 6),
     );
     expect(s.total).toBe(1204.5);
-    expect(s.categories).toEqual([{ category: "uncategorized", amount: 1204.5 }]);
+    expect(s.categories).toEqual([{ category: "Other", amount: 1204.5 }]);
   });
 
   it("orders recent records by canonical day, newest first, with unreadable dates last", () => {

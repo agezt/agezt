@@ -10,7 +10,7 @@
 // them, or that dropped one of its rules, would be silent. The tests below pin:
 //
 //   1. the WORDS — every sentence the operator reads and the two fallback
-//      chains ("this agent has no runs yet", "no live events…", the pulse
+//      chains ("No runs yet", "no live events…", the pulse
 //      detail that only prints when there is something to say);
 //   2. the RULES — `lib/agentactivity.ts` is still the source of the summary
 //      (the panel only maps its tone NAME to a V2 badge tone), the filter that
@@ -25,7 +25,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import type { AgentEvent } from "@/app/events";
-import { fmtTime } from "@/app/utils";
+import { fmtDateTime } from "@/app/utils";
 import { money } from "@/app/format";
 
 const h = vi.hoisted(() => {
@@ -178,23 +178,10 @@ function withEvents(events: AgentEvent[]) {
 describe("the summary band", () => {
   it("says awake with the live run, the count, the spend and the last activity", async () => {
     panel();
-    await waitFor(() => expect(screen.getByText("awake")).toBeTruthy());
-
-    // The operational state and the pulse are the fold's tone names mapped to
-    // V2 badge tones — accent for awake, good for a live run, and the detail
-    // rides the badge's tooltip.
-    expect(screen.getByText("awake").className).toContain("text-accent");
-    expect(screen.getByText("awake").getAttribute("title")).toBe("1 active run");
-    expect(screen.getByText("1 live run").className).toContain("text-status-good");
-    expect(screen.getByText("1 live run").getAttribute("title")).toBe("1 active run");
-    // The counts are THIS agent's alone: the other identity's run is neither
-    // counted in 2 runs nor in the spend.
-    expect(screen.getByText("runs").textContent).toBe("2 runs");
-    expect(screen.getByText("spent").textContent).toBe(`${money(1_500_000_000)} spent`);
-    expect(screen.getByText("last active").textContent).toBe(`last active ${fmtTime(3_600_000)}`);
-    // No doctor/delegation/mailbox signal, so the long detail line stays folded
-    // into the tooltip.
-    expect(screen.queryByText("1 active run")).toBeNull();
+    const line = await screen.findByText(/^Awake, 1 live run\./);
+    expect(line.getAttribute("title")).toBe("1 active run");
+    expect(line.textContent).toContain(`2 runs, ${money(1_500_000_000)} spent.`);
+    expect(line.textContent).toContain("Last active ");
   });
 
   it("says quiet and sleeping when there are no runs and no live events", async () => {
@@ -204,21 +191,15 @@ describe("the summary band", () => {
       return Promise.resolve({});
     });
     panel();
-    await screen.findByText("no recorded activity yet");
+    await screen.findByText("Nothing yet");
 
-    const asleep = screen.getByText("sleeping");
-    expect(asleep.className).toContain("text-ink-secondary");
-    expect(asleep.getAttribute("title")).toBe(
-      "no active run, repair, delegation, or mailbox event in the current live tail",
-    );
-    const quiet = screen.getByText("quiet");
-    expect(quiet.className).toContain("text-ink-secondary");
-    expect(quiet.getAttribute("title")).toBe(
+    const line = screen.getByText(/^Sleeping, quiet\./);
+    expect(line.getAttribute("title")).toBe(
       "no live run, doctor, delegation, or mailbox activity in the current event tail",
     );
-    expect(screen.getByText("runs").textContent).toBe("0 runs");
-    expect(screen.getByText("spent").textContent).toBe("$0.0000 spent");
-    expect(screen.getByText("last active").textContent).toBe("last active —");
+    expect(line.textContent).toContain("0 runs, $0 spent.");
+    // It was never active, so there is no time to give.
+    expect(line.textContent).not.toContain("Last active");
   });
 
   it("says self-repair and prints the detail when the tail carries a doctor signal", async () => {
@@ -239,13 +220,8 @@ describe("the summary band", () => {
     ]);
     panel();
 
-    const state = screen.getByText("self-repair");
-    expect(state.className).toContain("text-status-warn");
-    expect(state.getAttribute("title")).toBe("1 doctor/repair · 1 incident-linked");
-    const pulse = screen.getByText("1 doctor signal");
-    expect(pulse.className).toContain("text-status-warn");
-    // The detail is printed in the band because there is doctor activity.
-    expect(screen.getByText("1 doctor/repair · 1 incident-linked")).toBeTruthy();
+    const line = screen.getByText(/^Self-repair, 1 doctor signal\./);
+    expect(line.textContent).toContain("1 doctor/repair, 1 incident-linked.");
   });
 
   it("says delegating and prints the detail when the tail carries a delegation", async () => {
@@ -259,10 +235,7 @@ describe("the summary band", () => {
     ]);
     panel();
 
-    const state = screen.getByText("delegating");
-    expect(state.className).toContain("text-status-good");
-    expect(state.getAttribute("title")).toBe("1 delegation");
-    expect(screen.getByText("1 delegation", { selector: "span.truncate" })).toBeTruthy();
+    expect(screen.getByText(/^Delegating, .*1 delegation\.$/)).toBeTruthy();
   });
 
   it("says mailbox active and prints the detail when the tail carries a mailbox event", async () => {
@@ -283,11 +256,7 @@ describe("the summary band", () => {
     ]);
     panel();
 
-    const state = screen.getByText("mailbox active");
-    expect(state.className).toContain("text-status-good");
-    expect(state.getAttribute("title")).toBe("1 mailbox");
-    expect(screen.getByText("1 mailbox event").getAttribute("title")).toBe("1 mailbox");
-    expect(screen.getByText("1 mailbox", { selector: "span.truncate" })).toBeTruthy();
+    expect(screen.getByText(/^Mailbox active, 1 mailbox event\..*1 mailbox\.$/)).toBeTruthy();
   });
 
   it("folds an incident-only signal into the tooltip, not into the band", async () => {
@@ -311,11 +280,9 @@ describe("the summary band", () => {
     // `agent.retry` is incident-linked but neither a doctor signal nor a
     // delegation nor a mailbox event: the state is warn, the pulse stays quiet,
     // and the detail rides the tooltip only.
-    const state = screen.getByText("self-repair");
-    expect(state.className).toContain("text-status-warn");
-    expect(state.getAttribute("title")).toBe("1 incident-linked");
-    expect(screen.getByText("quiet").getAttribute("title")).toBe("1 incident-linked");
-    expect(screen.queryByText("1 incident-linked")).toBeNull();
+    const line = screen.getByText(/^Self-repair, quiet\./);
+    expect(line.getAttribute("title")).toBe("1 incident-linked");
+    expect(line.textContent).not.toContain("incident-linked");
   });
 });
 
@@ -346,7 +313,7 @@ describe("the view strip", () => {
     expect(screen.queryByText("started a run: check disks")).toBeNull();
 
     openView(/Logs/);
-    expect(await screen.findByText("no live events from this agent yet")).toBeTruthy();
+    expect(await screen.findByText("No live events yet")).toBeTruthy();
     expect(screen.queryByText("nightly sweep")).toBeNull();
   });
 
@@ -368,7 +335,7 @@ describe("the view strip", () => {
 
     panel({ initialTab: "logs" });
     expect(viewsTab(/Logs/).getAttribute("aria-selected")).toBe("true");
-    expect(await screen.findByText("no live events from this agent yet")).toBeTruthy();
+    expect(await screen.findByText("No live events yet")).toBeTruthy();
   });
 
   it("carries the count on a tab, no count while loading, and none at zero", async () => {
@@ -418,7 +385,7 @@ describe("the view strip", () => {
       return Promise.resolve({});
     });
     panel();
-    await screen.findByText("no recorded activity yet");
+    await screen.findByText("Nothing yet");
     expect(within(strip()).getAllByRole("tab").map((t) => t.textContent)).toEqual([
       "Activity",
       "Runs",
@@ -436,7 +403,7 @@ describe("the activity timeline", () => {
     expect(rows).toHaveLength(2);
     expect(within(rows[0]).getByText("task.received")).toBeTruthy();
     expect(within(rows[0]).getByText("started a run: check disks")).toBeTruthy();
-    expect(within(rows[0]).getByText(fmtTime(3_600_000))).toBeTruthy();
+    expect(within(rows[0]).getByTitle(fmtDateTime(3_600_000))).toBeTruthy();
     const row = within(rows[0]).getByRole("button");
     expect(row.getAttribute("aria-expanded")).toBe("false");
 
@@ -444,7 +411,7 @@ describe("the activity timeline", () => {
     expect(within(rows[1]).queryByRole("button")).toBeNull();
     expect(within(rows[1]).getByText("note")).toBeTruthy();
     expect(within(rows[1]).getByText("background note")).toBeTruthy();
-    expect(within(rows[1]).getByText(fmtTime(7_200_000))).toBeTruthy();
+    expect(within(rows[1]).getByTitle(fmtDateTime(7_200_000))).toBeTruthy();
   });
 
   it("opens the run inline under its row and closes it on a second click", async () => {
@@ -470,11 +437,9 @@ describe("the activity timeline", () => {
   it("keeps a focused run in one top panel instead of duplicating inline detail", async () => {
     panel({ initialOpenRun: "corr-1" });
 
-    await waitFor(() => expect(screen.getByText(/focused run/)).toBeTruthy());
-    expect(screen.getByText("awake")).toBeTruthy();
-    expect(screen.getByText("1 live run")).toBeTruthy();
-    expect(screen.getByText("focused")).toBeTruthy();
-    expect(screen.getAllByText(/corr-1/).length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getByRole("region", { name: "The run you opened" })).toBeTruthy());
+    expect(screen.getByText(/^Awake, 1 live run/)).toBeTruthy();
+    expect(screen.getByText("Open above")).toBeTruthy();
     await waitFor(() => expect(screen.getAllByText(/phase timeline/)).toHaveLength(1));
 
     const row = screen.getByRole("button", { name: /started a run: check disks/ });
@@ -482,13 +447,13 @@ describe("the activity timeline", () => {
     expect(row.getAttribute("aria-expanded")).toBe("true");
     // Clicking the focused row closes the focus — it never opens a second copy.
     fireEvent.click(row);
-    await waitFor(() => expect(screen.queryByText(/focused run/)).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("region", { name: "The run you opened" })).toBeNull());
     expect(screen.queryAllByText(/phase timeline/)).toHaveLength(0);
 
     // A second click opens the run inline instead.
     fireEvent.click(row);
     await waitFor(() => expect(screen.getAllByText(/phase timeline/)).toHaveLength(1));
-    expect(screen.queryByText("focused run")).toBeNull();
+    expect(screen.queryByRole("region", { name: "The run you opened" })).toBeNull();
   });
 
   it("says the empty state when no activity was recorded", async () => {
@@ -498,7 +463,7 @@ describe("the activity timeline", () => {
       return Promise.resolve({});
     });
     panel();
-    expect(await screen.findByText("no recorded activity yet")).toBeTruthy();
+    expect(await screen.findByText("Nothing yet")).toBeTruthy();
   });
 });
 
@@ -506,17 +471,16 @@ describe("the focused run panel", () => {
   it("prints the focused header, the correlation and a close control that clears it", async () => {
     panel({ initialOpenRun: "corr-1" });
 
-    expect(await screen.findByText("focused run")).toBeTruthy();
-    expect(screen.getAllByText("corr-1").length).toBeGreaterThan(0);
-    const close = screen.getByRole("button", { name: "close" });
-    expect(close.getAttribute("title")).toBe("Close focused run");
+    expect(await screen.findByRole("region", { name: "The run you opened" })).toBeTruthy();
+    expect(h.getJSON).toHaveBeenCalledWith("/api/journal", { correlation_id: "corr-1", limit: "5000" });
+    const close = screen.getByRole("button", { name: "Close focused run" });
     await waitFor(() => expect(screen.getByText("phase timeline")).toBeTruthy());
     // The top panel is handed the running state whatever the run row says.
     expect(screen.getByText("running")).toBeTruthy();
-    expect(screen.getByText("focused")).toBeTruthy();
+    expect(screen.getByText("Open above")).toBeTruthy();
 
     fireEvent.click(close);
-    expect(screen.queryByText("focused run")).toBeNull();
+    expect(screen.queryByRole("region", { name: "The run you opened" })).toBeNull();
   });
 
   it("follows a new initialOpenRun, clears the inline run and switches view", async () => {
@@ -525,15 +489,15 @@ describe("the focused run panel", () => {
     const row = await screen.findByRole("button", { name: /started a run: check disks/ });
     fireEvent.click(row);
     await waitFor(() => expect(screen.getAllByText(/phase timeline/)).toHaveLength(1));
-    expect(screen.queryByText("focused run")).toBeNull();
+    expect(screen.queryByRole("region", { name: "The run you opened" })).toBeNull();
 
     rerender(
       <UIProvider>
         <AgentActivityPanel slug="ops" initialOpenRun="corr-2" initialTab="runs" />
       </UIProvider>,
     );
-    await waitFor(() => expect(screen.getByText("focused run")).toBeTruthy());
-    expect(screen.getByText("corr-2")).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole("region", { name: "The run you opened" })).toBeTruthy());
+    expect(within(screen.getByRole("region", { name: "The run you opened" })).getByText("nightly sweep")).toBeTruthy();
     expect(viewsTab(/Runs/).getAttribute("aria-selected")).toBe("true");
     await waitFor(() =>
       expect(h.getJSON).toHaveBeenCalledWith("/api/journal", {
@@ -559,8 +523,8 @@ describe("the focused run panel", () => {
         <AgentActivityPanel slug="ops" initialTab="logs" />
       </UIProvider>,
     );
-    expect(screen.getByText("focused run")).toBeTruthy();
-    expect(screen.getByText("corr-2")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "The run you opened" })).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "The run you opened" })).getByText("nightly sweep")).toBeTruthy();
   });
 });
 
@@ -571,20 +535,22 @@ describe("the runs view", () => {
 
     const rows = screen.getAllByRole("listitem");
     expect(rows).toHaveLength(2);
-    expect(within(rows[0]).getByText("running").className).toContain("text-accent");
+    expect(within(rows[0]).getByText("Running").className).toContain("text-accent");
     expect(within(rows[0]).getByText("check disks")).toBeTruthy();
     expect(
-      within(rows[0]).getByText(`${money(1_500_000_000)} · ${fmtTime(3_600_000)}`),
+      within(rows[0]).getByText(money(1_500_000_000)),
     ).toBeTruthy();
-    expect(within(rows[1]).getByText("completed").className).toContain("text-status-good");
+    expect(within(rows[0]).getByTitle(fmtDateTime(3_600_000))).toBeTruthy();
+    // Done is what a run normally is, so it carries no word.
+    expect(within(rows[1]).queryByText(/completed/i)).toBeNull();
     expect(within(rows[1]).getByText("nightly sweep")).toBeTruthy();
-    expect(within(rows[1]).getByText(fmtTime(10_800_000))).toBeTruthy();
+    expect(within(rows[1]).getByTitle(fmtDateTime(10_800_000))).toBeTruthy();
     // Another identity's run is filtered out entirely.
     expect(screen.queryByText("not ours")).toBeNull();
     expect(viewsTab(/Runs/).textContent).toBe("Runs2");
   });
 
-  it("badges every status tone and falls back to the correlation id, then 'run'", async () => {
+  it("badges every status tone and falls back to the correlation id, then 'Untitled run'", async () => {
     h.getJSON.mockImplementation((path: string) => {
       if (path === "/api/agents/activity") return Promise.resolve({ activity: [] });
       if (path === "/api/runs") {
@@ -605,15 +571,15 @@ describe("the runs view", () => {
     await screen.findByText("failed one");
 
     const row = (text: string) => screen.getByText(text).closest("li") as HTMLElement;
-    expect(within(row("failed one")).getByText("failed").className).toContain("text-status-bad");
-    expect(within(row("abandoned one")).getByText("abandoned").className).toContain("text-status-bad");
-    expect(within(row("queued one")).getByText("queued").className).toContain("text-ink-secondary");
-    expect(within(row("no status")).getByText("?").className).toContain("text-ink-secondary");
+    expect(within(row("failed one")).getByText("Failed").className).toContain("text-status-bad");
+    expect(within(row("abandoned one")).getByText("Abandoned").className).toContain("text-status-bad");
+    expect(within(row("queued one")).getByText("Queued").className).toContain("text-ink-secondary");
+    expect(within(row("no status")).getByText("Not known").className).toContain("text-ink-secondary");
     // No intent → the correlation id names the row; no correlation → "run".
     expect(within(row("c-nointent")).getByText("c-nointent")).toBeTruthy();
-    const nameless = within(row("run"));
-    expect(nameless.getByText("run")).toBeTruthy();
-    expect(nameless.getByText("?")).toBeTruthy();
+    const nameless = within(row("Untitled run"));
+    expect(nameless.getByText("Untitled run")).toBeTruthy();
+    expect(nameless.getByText("Not known")).toBeTruthy();
     // A row with no correlation id is not a control.
     expect(nameless.queryByRole("button")).toBeNull();
   });
@@ -633,7 +599,7 @@ describe("the runs view", () => {
     expect(row.getAttribute("aria-expanded")).toBe("true");
     // The row badge and the detail card both say completed — the loader got the
     // row's status as its fallback.
-    expect(screen.getAllByText("completed").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/completed/i).length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(row);
     await waitFor(() => expect(screen.queryByText("phase timeline")).toBeNull());
@@ -643,13 +609,13 @@ describe("the runs view", () => {
   it("closes the focus when the focused run's own row is clicked, without opening inline", async () => {
     panel({ initialTab: "runs", initialOpenRun: "corr-1" });
 
-    await waitFor(() => expect(screen.getByText("focused")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Open above")).toBeTruthy());
     const row = screen.getByRole("button", { name: /check disks/ });
     expect(row.getAttribute("aria-expanded")).toBe("true");
     expect(await screen.findByText("phase timeline")).toBeTruthy();
 
     fireEvent.click(row);
-    await waitFor(() => expect(screen.queryByText("focused run")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("region", { name: "The run you opened" })).toBeNull());
     expect(screen.queryByText("phase timeline")).toBeNull();
   });
 
@@ -662,7 +628,7 @@ describe("the runs view", () => {
       return Promise.resolve({});
     });
     panel({ initialTab: "runs" });
-    expect(await screen.findByText("this agent has no runs yet")).toBeTruthy();
+    expect(await screen.findByText("No runs yet")).toBeTruthy();
   });
 });
 
@@ -709,19 +675,19 @@ describe("the logs view", () => {
     // the filter is the lib rule over the correlations the run list folded.
     await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(3));
     const rows = screen.getAllByRole("listitem");
-    expect(within(rows[0]).getByText("task.received", { selector: "span.shrink-0" })).toBeTruthy();
-    expect(within(rows[0]).getByText("task.received", { selector: "span.truncate" })).toBeTruthy();
-    expect(within(rows[0]).getByText(fmtTime(11))).toBeTruthy();
+    expect(within(rows[0]).getByText("task.received", { selector: "span.font-mono" })).toBeTruthy();
+    expect(within(rows[0]).getByText("task.received", { selector: "span.text-ink-primary" })).toBeTruthy();
+    expect(within(rows[0]).getByTitle(fmtDateTime(11))).toBeTruthy();
 
     // An incident-family event carries its source and phase badges beside the
     // summarised sentence.
     expect(within(rows[1]).getByText("operator")).toBeTruthy();
     expect(within(rows[1]).getByText("requested")).toBeTruthy();
     expect(within(rows[1]).getByText("ops · agent.wake")).toBeTruthy();
-    expect(within(rows[1]).getByText("agent.wake", { selector: "span.shrink-0" })).toBeTruthy();
+    expect(within(rows[1]).getByText("agent.wake", { selector: "span.font-mono" })).toBeTruthy();
 
     expect(within(rows[2]).getByText("tool.call")).toBeTruthy();
-    expect(within(rows[2]).getByText(fmtTime(14))).toBeTruthy();
+    expect(within(rows[2]).getByTitle(fmtDateTime(14))).toBeTruthy();
     // The foreign event is filtered out: not listed, not counted.
     expect(screen.queryByText("board.posted")).toBeNull();
     expect(viewsTab(/Logs/).textContent).toBe("Logs3");
@@ -735,7 +701,7 @@ describe("the logs view", () => {
     const rows = await screen.findAllByRole("listitem");
     expect(rows).toHaveLength(1);
     expect(within(rows[0]).getByText("heartbeat")).toBeTruthy();
-    expect(within(rows[0]).getByText(fmtTime(44))).toBeTruthy();
+    expect(within(rows[0]).getByTitle(fmtDateTime(44))).toBeTruthy();
   });
 
   it("says the empty log state when no live event belongs to the agent", async () => {
@@ -750,7 +716,7 @@ describe("the logs view", () => {
       } as AgentEvent,
     ]);
     panel({ initialTab: "logs" });
-    expect(await screen.findByText("no live events from this agent yet")).toBeTruthy();
+    expect(await screen.findByText("No live events yet")).toBeTruthy();
   });
 });
 

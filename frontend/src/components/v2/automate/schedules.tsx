@@ -1,92 +1,34 @@
-// V2 Schedules — the trigger fleet, as a table you can scan.
-//
-// WHY THIS EXISTS
-//
-// The legacy Schedules view was a stack of CARDS, one per schedule, and each
-// card carried its own inline row of badges: the cadence, the source, the
-// target, the agent, the workflow, the tool, the model, the assure count, the
-// last status, the frequency warning, the target health, the next-fire
-// countdown, the fire preview, and the raw-fields disclosure.
-//
-// A card that carries twelve badges is not a row. It is a paragraph with a
-// border around it, and the operator cannot compare two schedules without
-// reading both of them end to end. Which one fires soonest? Which two are
-// blocked? Which ones did the agent arm for itself? Those are questions a
-// COLUMN answers and a card does not.
-//
-// So this is a TABLE:
-//
-//   - one row per schedule, with the columns an operator scans (whether it is
-//     active, what it does, how often, what it runs, when it fires next, how
-//     it last went);
-//   - the counts on the FILTER CHIPS, so "Attention 3" is visible before the
-//     operator opens the bucket;
-//   - the schedule's own details are NOT a link to nowhere: this slice is the
-//     list, and the create/edit form lands in V2-3c-2.
-//
-// THE SHARED DERIVATIONS
-//
-// Every count, label, health passport and attention reason in this file comes
-// from `lib/schedules.ts` — the SAME functions the legacy view used, moved up
-// out of `features/` so that the V2 layer can reach them without importing a
-// feature (src/boundaries.test.ts, R2). There is one copy of each derivation,
-// and it is the copy the legacy view still uses, so the two surfaces cannot
-// drift apart.
-//
-// WHAT IS NOT HERE YET
-//
-// New schedule / Edit. The form is V2-3c-2: it is a 596-line legacy form with
-// its own hand-rolled dialog, and a form is not a field on a list. The actions
-// that do NOT need the form — run now, pause/resume, remove — are all here.
+// Schedules: what gets done by itself, and when. The soonest comes first.
 import * as React from "react";
-import {
-  AlertTriangle,
-  CalendarClock,
-  Infinity as InfinityIcon,
-  Pause,
-  Pencil,
-  Play,
-  Plus,
-  RefreshCw,
-  Trash2,
-  Zap,
-} from "lucide-react";
-import { getJSON, postAction, type WritePath, type NativeWritePath } from "@/app/api";
+import { GitFork, Plus, RefreshCw, Settings2, Wrench } from "lucide-react";
+import { getJSON, postAction, type NativeWritePath, type WritePath } from "@/app/api";
 import { useScheduleFiresPager } from "@/app/cursor-pager";
-import { cn, fmtDateTime } from "@/app/utils";
+import { cn } from "@/app/utils";
+import { Face } from "@/components/Face";
 import { useUI, type ConfirmOptions } from "@/components/feedback";
-import { Page, EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
-import { Button, Badge, type BadgeTone } from "@/components/ui/v2/button";
+import { Badge, Button, type BadgeTone } from "@/components/ui/v2/button";
+import { Disclosure } from "@/components/ui/v2/disclosure";
+import { DropdownMenuItem } from "@/components/ui/v2/dropdown-menu";
 import { FilterChips } from "@/components/ui/v2/filter-chips";
+import { EmptyState, ErrorState, LoadingState, Page, Section } from "@/components/ui/v2/page";
+import { DetailRow } from "@/components/ui/v2/rows";
 import { ScheduleFormDialog } from "@/components/v2/automate/schedule-form";
+import { useAgents, type Agents } from "@/components/v2/observe/people";
+import { distance, moment, plural, sentence, took } from "@/components/v2/observe/words";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableHeaderRow,
-  TableRow,
-} from "@/components/ui/v2/table";
-import {
-  DUE_SOON_MS,
   FALLBACK_SYSTEM_TASK_INFO,
   FALLBACK_SYSTEM_TASKS,
   SCHEDULE_ROW_WINDOW,
-  agentLabel,
   filterScheduleItems,
   scheduleActionTitle,
   scheduleAttentionCount,
   scheduleAttentionReasons,
-  scheduleCounts,
   scheduleFireMeta,
   scheduleNeedsAttention,
   scheduleResumeIssue,
   scheduleTargetCounts,
   scheduleTargetHealthPassport,
-  scheduleTargetLabel,
   systemTaskDisplayName,
-  untilLabel,
   type Sched,
   type ScheduleAgent,
   type ScheduleFire,
@@ -95,15 +37,9 @@ import {
   type ScheduleTool,
   type ScheduleWorkflow,
 } from "@/lib/schedules";
+import { Machine, RowMenu } from "./parts";
+import { scheduleRhythm } from "./rhythm";
 
-/**
- * The schedule row, as this table prints it.
- *
- * A NARROWING of the daemon's own schedule row — the fields this table reads,
- * taken from `lib/schedules.ts` (which is itself a narrowing of the generated
- * catalog) — not a hand-written copy. A renamed daemon field is a compile
- * error here instead of a column that silently goes blank.
- */
 type ScheduleRow = Pick<
   Sched,
   | "id"
@@ -130,34 +66,42 @@ type ScheduleRow = Pick<
   | "assure"
 >;
 
-/** How many schedule rows render at once. The daemon sends the whole list. */
 const ROW_WINDOW = SCHEDULE_ROW_WINDOW;
-
-/** How many recent firings the pager holds. */
 const FIRE_PAGE_SIZE = 20;
 
-/** The status word, and the tone it reads as. */
-function statusTone(status: string | undefined): BadgeTone {
-  switch ((status || "").toLowerCase()) {
-    case "ok":
-    case "success":
-    case "succeeded":
-    case "completed":
-      return "good";
+/** How the last time went, when that is worth a word. */
+function lastTime(status = ""): { word: string; tone: BadgeTone } | null {
+  switch (status.toLowerCase()) {
     case "error":
     case "failed":
     case "failure":
-      return "bad";
+      return { word: "Failed last time", tone: "bad" };
     case "running":
     case "started":
-      return "accent";
+      return { word: "Running", tone: "accent" };
     default:
-      return "neutral";
+      return null;
   }
+}
+
+/** What does the work, where no agent does it. */
+function taskOf(s: Pick<Sched, "target" | "workflow" | "system_task" | "tool">, info: ScheduleSystemTaskInfo[]): string {
+  if (s.target === "workflow" && s.workflow) return `Run the workflow ${s.workflow}`;
+  if (s.target === "system_task") return systemTaskDisplayName(s.system_task, info);
+  if (s.target === "tool" && s.tool) return `Use the tool ${s.tool}`;
+  return "";
+}
+
+/** The soonest first, then what waits for nothing, then what is paused. */
+function byNext(a: ScheduleRow, b: ScheduleRow): number {
+  const at = (s: ScheduleRow) => (s.enabled === false ? Infinity : s.next_run_unix || Number.MAX_SAFE_INTEGER);
+  const [x, y] = [at(a), at(b)];
+  return x === y ? 0 : x - y;
 }
 
 export function SchedulesV2() {
   const ui = useUI();
+  const people = useAgents();
   const [items, setItems] = React.useState<ScheduleRow[] | null>(null);
   const [profiles, setProfiles] = React.useState<ScheduleAgent[]>([]);
   const [workflows, setWorkflows] = React.useState<ScheduleWorkflow[]>([]);
@@ -171,15 +115,11 @@ export function SchedulesV2() {
   const [busy, setBusy] = React.useState<string | null>(null);
   const [targetFilter, setTargetFilter] = React.useState<ScheduleTargetFilter>("all");
   const [rowWin, setRowWin] = React.useState(ROW_WINDOW);
-  // A coarse clock, so the "fires in …" countdown stays live without a refetch.
+  // Keeps "in 5 minutes" true between two reads.
   const [now, setNow] = React.useState(() => Date.now());
-  // The create/edit form (V2-3c-2): ONE form, shared with the legacy console.
   const [creating, setCreating] = React.useState(false);
   const [editing, setEditing] = React.useState<ScheduleRow | null>(null);
 
-  // The recent firings are cursor-paginated by their own pager — the schedule
-  // list and the fire history are two different things, and one fetch of
-  // `/api/schedules` says nothing about what fired.
   const {
     paged: fireRows,
     loadMore: loadMoreFires,
@@ -234,13 +174,6 @@ export function SchedulesV2() {
     setRowWin(ROW_WINDOW);
   }, [targetFilter]);
 
-  /**
-   * One action on one schedule.
-   *
-   * The actions that end or change real work (remove) are confirmed; the ones
-   * that merely fire a job (run now) are not, because the operator asked for
-   * exactly that.
-   */
   async function act(
     id: string,
     path: WritePath | NativeWritePath,
@@ -260,13 +193,7 @@ export function SchedulesV2() {
     }
   }
 
-  /**
-   * Pause every ENABLED schedule that needs attention.
-   *
-   * A schedule that needs attention is one whose target is missing or blocked,
-   * or whose cadence is noisy. Left alone they keep firing into a wall; the
-   * operator's one-click answer is to stop them until the wall is fixed.
-   */
+  /** Stops the ones that cannot do their work, until somebody has looked at them. */
   async function pauseAttentionSchedules() {
     const targets = (items || []).filter(
       (s) =>
@@ -274,13 +201,13 @@ export function SchedulesV2() {
         scheduleNeedsAttention(s, profiles, workflows, tools, systemTaskInfo),
     );
     if (targets.length === 0) {
-      ui.toast("No enabled attention schedules to pause", "success");
+      ui.toast("They are all paused already", "success");
       return;
     }
     const ok = await ui.confirm({
-      title: `Pause ${targets.length} attention schedule${targets.length === 1 ? "" : "s"}?`,
+      title: `Pause ${plural(targets.length, "schedule")}?`,
       message:
-        "Schedules with missing targets, blocked agent/tool policy, or noisy cadence will stop firing until resumed.",
+        "The ones that cannot run, or run too often, do nothing more until you resume them.",
       confirmLabel: "Pause them",
     });
     if (!ok) return;
@@ -289,10 +216,7 @@ export function SchedulesV2() {
       await Promise.all(
         targets.map((s) => postAction("/api/schedule/enable", { id: s.id, enabled: "false" })),
       );
-      ui.toast(
-        `Paused ${targets.length} attention schedule${targets.length === 1 ? "" : "s"}`,
-        "success",
-      );
+      ui.toast(`Paused ${plural(targets.length, "schedule")}`, "success");
       await reload();
     } catch (e) {
       ui.toast((e as Error).message, "error");
@@ -301,236 +225,151 @@ export function SchedulesV2() {
     }
   }
 
-  const counts = React.useMemo(
-    () => (items ? scheduleCounts(items, now) : null),
-    [items, now],
-  );
   const targets = React.useMemo(() => (items ? scheduleTargetCounts(items) : null), [items]);
   const attention = React.useMemo(
-    () =>
-      items ? scheduleAttentionCount(items, profiles, workflows, tools, systemTaskInfo) : 0,
+    () => (items ? scheduleAttentionCount(items, profiles, workflows, tools, systemTaskInfo) : 0),
     [items, profiles, workflows, tools, systemTaskInfo],
   );
   const shown = React.useMemo(
     () =>
       items
-        ? filterScheduleItems(items, targetFilter, profiles, workflows, tools, systemTaskInfo)
+        ? [...filterScheduleItems(items, targetFilter, profiles, workflows, tools, systemTaskInfo)].sort(byNext)
         : [],
     [items, targetFilter, profiles, workflows, tools, systemTaskInfo],
   );
-  const visible = React.useMemo(() => shown.slice(0, rowWin), [shown, rowWin]);
 
-  const chips: { id: ScheduleTargetFilter; label: string; count: number }[] = [
-    { id: "all", label: "All", count: items?.length ?? 0 },
-    { id: "attention", label: "Attention", count: attention },
-    { id: "agent", label: "Agent", count: targets?.agent ?? 0 },
-    { id: "workflow", label: "Workflow", count: targets?.workflow ?? 0 },
-    { id: "system_task", label: "System task", count: targets?.systemTask ?? 0 },
-    { id: "tool", label: "Tool", count: targets?.tool ?? 0 },
-  ];
+  const chips = [
+    { id: "all" as ScheduleTargetFilter, label: "All", count: items?.length ?? 0 },
+    { id: "attention" as ScheduleTargetFilter, label: "Needs attention", count: attention },
+    { id: "agent" as ScheduleTargetFilter, label: "Agents", count: targets?.agent ?? 0 },
+    { id: "workflow" as ScheduleTargetFilter, label: "Workflows", count: targets?.workflow ?? 0 },
+    { id: "system_task" as ScheduleTargetFilter, label: "Upkeep", count: targets?.systemTask ?? 0 },
+    { id: "tool" as ScheduleTargetFilter, label: "Tools", count: targets?.tool ?? 0 },
+  ].filter((c) => c.id === "all" || c.count > 0 || c.id === targetFilter);
+
+  const newSchedule = (
+    <Button variant="primary" onClick={() => setCreating(true)}>
+      <Plus className="size-4" /> New schedule
+    </Button>
+  );
 
   return (
     <Page
-      icon={CalendarClock}
       title="Schedules"
-      description={
-        counts
-          ? `${counts.total} schedule${counts.total === 1 ? "" : "s"} · ${counts.enabled} enabled · ${counts.paused} paused`
-          : undefined
-      }
-      width="wide"
+      description="What gets done by itself, and when."
+      className="gap-section"
       actions={
         <>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => setCreating(true)}
-            title="Create a schedule"
-          >
-            <Plus className="size-3.5" /> New schedule
+          <Button size="icon" variant="ghost" onClick={() => void reload()} disabled={loading} title="Refresh" aria-label="Refresh">
+            <RefreshCw className={cn(loading && "animate-spin")} />
           </Button>
-          {attention > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => void pauseAttentionSchedules()}
-              disabled={busy === "attention"}
-              title="Pause the enabled schedules that need attention"
-            >
-              <Pause className="size-3.5" /> Pause attention
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={reload}
-            disabled={loading}
-            title="Reload"
-            aria-label="Reload the schedule list"
-          >
-            <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
-          </Button>
+          {items && items.length > 0 && newSchedule}
         </>
       }
     >
-      {err ? (
-        <ErrorState
-          title="The schedule list could not be read"
-          message={err}
-          onRetry={() => void reload()}
-        />
+      {err && items && (
+        <p role="alert" className="rounded-xl bg-status-bad/10 px-inline py-row-gap text-sm text-status-bad">
+          The schedules could not be read again ({err}). This is the list from the last time.
+        </p>
+      )}
+      {err && !items ? (
+        <ErrorState title="The schedules could not be read" message={err} onRetry={() => void reload()} />
       ) : !items ? (
-        <LoadingState label="Schedules" />
+        <LoadingState label="schedules" />
       ) : items.length === 0 ? (
         <EmptyState
-          icon={CalendarClock}
-          title="No schedules yet"
-          description="Every cron-like job the daemon holds shows up here — the ones it arms for itself included."
+          title="Nothing is planned yet"
+          description="Give an agent something to do every morning, every hour or once. It shows up here with the time it is due."
+          action={newSchedule}
         />
       ) : (
-        <>
-          <FilterChips
-            items={chips}
-            value={targetFilter}
-            onChange={setTargetFilter}
-            ariaLabel="Filter schedules by target"
-          />
-
-          {fires.length > 0 && (
-            <section className="flex flex-col gap-field-gap">
-              <h2 className="text-lg font-semibold text-ink-primary">Recent firings</h2>
-              <div>
-                <Table caption="The schedule firings the daemon has recorded, most recent first.">
-                  <TableHead>
-                    <TableHeaderRow>
-                      <TableHeaderCell className="w-24">Status</TableHeaderCell>
-                      <TableHeaderCell>Action</TableHeaderCell>
-                      <TableHeaderCell className="w-40">When</TableHeaderCell>
-                      <TableHeaderCell>Details</TableHeaderCell>
-                    </TableHeaderRow>
-                  </TableHead>
-                  <TableBody>
-                    {fires.map((f, idx) => (
-                      <TableRow key={f.correlation_id || `${f.schedule_id || "fire"}-${idx}`}>
-                        <TableCell>
-                          <Badge tone={statusTone(f.status)}>{f.status || "fired"}</Badge>
-                        </TableCell>
-                        <TableCell>
-                          {f.action || f.intent || f.schedule_id || f.correlation_id || "Scheduled job"}
-                        </TableCell>
-                        <TableCell mono className="text-ink-muted">
-                          {f.fired_unix_ms ? fmtDateTime(f.fired_unix_ms) : "time unknown"}
-                        </TableCell>
-                        <TableCell className="text-xs text-ink-muted">
-                          {scheduleFireMeta(f).join(" · ")}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-              {hasMoreFires && (
-                <div className="flex items-center gap-field-gap">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={loadingMoreFires}
-                    onClick={() => void loadMoreFires()}
-                  >
-                    {loadingMoreFires ? "Loading…" : "Load more firings"}
-                  </Button>
-                  {firesError && <span className="text-xs text-status-bad">{firesError}</span>}
-                </div>
-              )}
-            </section>
-          )}
-
-          {shown.length === 0 ? (
-            <EmptyState
-              icon={AlertTriangle}
-              title="No matching schedules"
-              description="Try a different filter — the counts on the chips say where the schedules are."
-            />
-          ) : (
-            <div>
-              <Table caption="The schedules the daemon holds. Each row is one job.">
-                <TableHead>
-                  <TableHeaderRow>
-                    <TableHeaderCell className="w-28">Status</TableHeaderCell>
-                    <TableHeaderCell>Schedule</TableHeaderCell>
-                    <TableHeaderCell className="w-32">Cadence</TableHeaderCell>
-                    <TableHeaderCell className="w-44">Target</TableHeaderCell>
-                    <TableHeaderCell className="w-36">Next fire</TableHeaderCell>
-                    <TableHeaderCell className="w-28">Last</TableHeaderCell>
-                    <TableHeaderCell align="right" className="w-28">
-                      <span className="sr-only">Actions</span>
-                    </TableHeaderCell>
-                  </TableHeaderRow>
-                </TableHead>
-                <TableBody>
-                  {visible.map((s) => (
-                    <ScheduleRowView
-                      key={s.id}
-                      row={s}
-                      profiles={profiles}
-                      workflows={workflows}
-                      tools={tools}
-                      systemTaskInfo={systemTaskInfo}
-                      now={now}
-                      busy={busy === s.id}
-                      onRunNow={() =>
-                        void act(s.id, "/api/schedule/run", undefined, { success: "Schedule triggered" })
-                      }
-                      onEdit={() => setEditing(s)}
-                      onToggleEnabled={() =>
-                        void act(
-                          s.id,
-                          "/api/schedule/enable",
-                          { enabled: s.enabled === false ? "true" : "false" },
-                          { success: s.enabled === false ? "Schedule resumed" : "Schedule paused" },
-                        )
-                      }
-                      onRemove={() =>
-                        void act(s.id, "/api/schedule/remove", undefined, {
-                          confirm: {
-                            title: "Remove this schedule?",
-                            message: s.intent
-                              ? `“${s.intent}” will stop firing and be permanently deleted.`
-                              : "This schedule will stop firing and be permanently deleted.",
-                            confirmLabel: "Remove",
-                            danger: true,
-                          },
-                          success: "Schedule removed",
-                        })
-                      }
-                    />
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-
-          {shown.length > rowWin && (
-            <div className="flex items-center justify-center gap-field-gap">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setRowWin((w) => w + ROW_WINDOW)}
-              >
-                Load more schedules
+        <div className="flex flex-col gap-row-gap">
+          <div className="flex flex-wrap items-center justify-between gap-field-gap">
+            <FilterChips items={chips} value={targetFilter} onChange={setTargetFilter} ariaLabel="Filter the schedules" />
+            {attention > 0 && targetFilter === "attention" && (
+              <Button size="sm" onClick={() => void pauseAttentionSchedules()} disabled={busy === "attention"}>
+                Pause them all
               </Button>
-            </div>
+            )}
+          </div>
+          {shown.length === 0 ? (
+            <EmptyState title="Nothing of this kind" action={<Button onClick={() => setTargetFilter("all")}>Show all schedules</Button>} />
+          ) : (
+            <ul aria-label="Schedules" className="divide-y divide-line-subtle">
+              {shown.slice(0, rowWin).map((s) => (
+                <ScheduleItem
+                  key={s.id}
+                  row={s}
+                  agents={people}
+                  profiles={profiles}
+                  workflows={workflows}
+                  tools={tools}
+                  systemTaskInfo={systemTaskInfo}
+                  now={now}
+                  busy={busy === s.id}
+                  onRunNow={() => void act(s.id, "/api/schedule/run", undefined, { success: "It starts now" })}
+                  onEdit={() => setEditing(s)}
+                  onToggleEnabled={() =>
+                    void act(
+                      s.id,
+                      "/api/schedule/enable",
+                      { enabled: s.enabled === false ? "true" : "false" },
+                      { success: s.enabled === false ? "Schedule resumed" : "Schedule paused" },
+                    )
+                  }
+                  onRemove={() =>
+                    void act(s.id, "/api/schedule/remove", undefined, {
+                      confirm: {
+                        title: "Remove this schedule?",
+                        message: `“${s.intent || taskOf(s, systemTaskInfo) || s.id}” is deleted for good and does not run again.`,
+                        confirmLabel: "Remove",
+                        danger: true,
+                      },
+                      success: "Schedule removed",
+                    })
+                  }
+                />
+              ))}
+            </ul>
           )}
-        </>
+          {shown.length > rowWin && (
+            <Button className="self-start" onClick={() => setRowWin((w) => w + ROW_WINDOW)}>
+              Load more schedules
+            </Button>
+          )}
+        </div>
       )}
 
-      {/* The create/edit form: ONE implementation, shared with the legacy
-          console page (V2-3c-2). */}
+      {fires.length > 0 && (
+        <Section title="Done lately">
+          <ul aria-label="Done lately" className="divide-y divide-line-subtle">
+            {fires.map((f, i) => (
+              <Fire key={f.correlation_id || `${f.schedule_id || "fire"}-${i}`} fire={f} agents={people} now={now} info={systemTaskInfo} />
+            ))}
+          </ul>
+          {hasMoreFires && (
+            <Button className="self-start" disabled={loadingMoreFires} onClick={() => void loadMoreFires()}>
+              {loadingMoreFires ? "Loading…" : "Show older"}
+            </Button>
+          )}
+          {firesError && <p className="text-sm text-status-bad">{firesError}</p>}
+          <Disclosure summary="How each was run">
+            <ul className="grid gap-1 px-field-gap text-xs text-ink-muted">
+              {fires.map((f, i) => (
+                <li key={i} className="break-words">
+                  {moment(f.fired_unix_ms, now)}: {scheduleFireMeta(f).join(", ").replaceAll(" · ", ", ")}
+                </li>
+              ))}
+            </ul>
+          </Disclosure>
+        </Section>
+      )}
+
       <ScheduleFormDialog
         open={creating}
         onOpenChange={setCreating}
         title="New schedule"
-        description="A cron-like job the daemon runs: an agent wake, a workflow, a system task, or a typed tool call."
+        description="Say what should be done, who does it and when."
         onCancel={() => setCreating(false)}
         onCreated={() => {
           setCreating(false);
@@ -551,7 +390,7 @@ export function SchedulesV2() {
           onOpenChange={(open) => {
             if (!open) setEditing(null);
           }}
-          title={`Edit ${editing.intent || editing.id}`}
+          title="Edit schedule"
           onCancel={() => setEditing(null)}
           editId={editing.id}
           initialIntent={editing.intent}
@@ -594,15 +433,18 @@ export function SchedulesV2() {
   );
 }
 
-/**
- * One schedule, as a row.
- *
- * The row carries what the operator compares — is it active, what does it do,
- * how often, what does it run, when does it fire, how did it last go — and the
- * three actions that need no form.
- */
-function ScheduleRowView({
+const TARGET_ICON = { workflow: GitFork, system_task: Settings2, tool: Wrench } as const;
+
+/** The face of the agent that does it, or a sign that no agent does. */
+function Doer({ target, agent, asleep, trouble }: { target?: string; agent?: string; asleep?: boolean; trouble?: boolean }) {
+  const icon = !agent && target ? TARGET_ICON[target as keyof typeof TARGET_ICON] : undefined;
+  if (icon) return <Machine icon={icon} />;
+  return <Face slug={agent || "agezt"} mood={trouble ? "trouble" : asleep ? "asleep" : "idle"} size={32} />;
+}
+
+function ScheduleItem({
   row,
+  agents,
   profiles,
   workflows,
   tools,
@@ -615,6 +457,7 @@ function ScheduleRowView({
   onRemove,
 }: {
   row: ScheduleRow;
+  agents: Agents;
   profiles: ScheduleAgent[];
   workflows: ScheduleWorkflow[];
   tools: ScheduleTool[];
@@ -626,147 +469,103 @@ function ScheduleRowView({
   onToggleEnabled: () => void;
   onRemove: () => void;
 }) {
+  const [open, setOpen] = React.useState(false);
   const paused = row.enabled === false;
-  const attentionReasons = scheduleAttentionReasons(
-    row,
-    profiles,
-    workflows,
-    tools,
-    systemTaskInfo,
-  );
-  const health = scheduleTargetHealthPassport(row, profiles, workflows, tools, systemTaskInfo);
+  const reasons = scheduleAttentionReasons(row, profiles, workflows, tools, systemTaskInfo);
+  const blocked = scheduleTargetHealthPassport(row, profiles, workflows, tools, systemTaskInfo).tone === "bad";
   const resumeIssue = scheduleResumeIssue(row, profiles);
-  const title = scheduleActionTitle(row);
-  const nextMs = row.next_run_unix ? row.next_run_unix * 1000 : 0;
-  const dueSoon = !!nextMs && nextMs - now <= DUE_SOON_MS;
-
-  // The target, named. A schedule that runs a workflow says which workflow; a
-  // schedule that wakes an agent says which agent.
-  const target =
-    row.target === "workflow"
-      ? row.workflow || "workflow"
-      : row.target === "system_task"
-        ? systemTaskDisplayName(row.system_task, systemTaskInfo)
-        : row.target === "tool"
-          ? row.tool || "tool"
-          : row.agent
-            ? agentLabel(profiles, row.agent)
-            : scheduleTargetLabel(row);
+  const means = taskOf(row, systemTaskInfo);
+  // The daemon names an upkeep task that nobody named by its code; the label says it better.
+  const named = row.intent === `System task ${row.system_task}` ? "" : row.intent;
+  const task = sentence(named || means || "A task without a description");
+  const last = lastTime(row.last_status);
+  const nextMs = !paused && row.next_run_unix ? row.next_run_unix * 1000 : 0;
+  // A task that an agent, the house agent or nobody in particular does.
+  const who = row.agent || !row.target || row.target === "agent" ? agents.name(row.agent) : "";
+  const label = scheduleActionTitle(row);
 
   return (
-    <TableRow>
-      <TableCell>
-        <div className="flex flex-wrap items-center gap-row-gap">
-          <Badge tone={paused ? "neutral" : "good"}>{paused ? "paused" : "active"}</Badge>
-          {attentionReasons.length > 0 && <Badge tone="warn">attention</Badge>}
-          {health.tone === "bad" && <Badge tone="bad">blocked</Badge>}
-        </div>
-        {attentionReasons.length > 0 && (
-          <p className="mt-1 max-w-[30rem] text-xs leading-tight text-status-warn">
-            {attentionReasons.join(" · ")}
+    <li className="py-inline">
+      <div className="flex items-start gap-inline">
+        <Doer target={row.target} agent={row.agent} asleep={!last || last.tone !== "accent"} trouble={blocked} />
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-3 break-words text-base font-medium text-ink-primary">{task}</p>
+          {means && means !== task && <p className="break-words text-sm text-ink-secondary">{means}</p>}
+          <p className="text-sm text-ink-muted">
+            {who ? `${who}, ${scheduleRhythm(row, now)}` : sentence(scheduleRhythm(row, now))}
           </p>
-        )}
-      </TableCell>
-
-      <TableCell>
-        <div className="font-medium text-ink-primary">{title}</div>
-        {row.intent && title !== row.intent && (
-          <div className="truncate text-xs text-ink-muted">{row.intent}</div>
-        )}
-        {row.source === "agent" && (
-          <div className="mt-0.5 text-xs text-accent">armed by the agent</div>
-        )}
-      </TableCell>
-
-      <TableCell>
-        <div className="flex flex-wrap items-center gap-row-gap">
-          <Badge>{row.cadence || row.mode || "?"}</Badge>
-          {row.mode === "continuous" && (
-            <InfinityIcon className="size-3 text-accent" aria-label="continuous" />
+          {reasons.length > 0 && <p className="mt-0.5 break-words text-sm text-status-warn">{reasons.map((r) => `${sentence(r)}.`).join(" ")}</p>}
+          {(paused || blocked || last) && (
+            <p className="mt-field-gap flex flex-wrap gap-field-gap">
+              {paused && <Badge>Paused</Badge>}
+              {blocked && <Badge tone="bad">Cannot run</Badge>}
+              {last && <Badge tone={last.tone}>{last.word}</Badge>}
+            </p>
           )}
-          {(row.assure ?? 0) > 0 && <Badge tone="info">assured {row.assure}×</Badge>}
+          {nextMs > 0 && <p className="mt-0.5 text-sm text-ink-primary sm:hidden">Next {moment(nextMs, now)}</p>}
         </div>
-      </TableCell>
-
-      <TableCell>
-        <div className="truncate text-ink-primary" title={health.detail}>
-          {target}
-        </div>
-        {row.model && (
-          <div className="truncate font-mono text-xs text-ink-muted">model {row.model}</div>
-        )}
-      </TableCell>
-
-      <TableCell>
-        {paused || !nextMs ? (
-          <span className="text-ink-muted">—</span>
-        ) : (
-          <>
-            <div className="mono text-xs">{fmtDateTime(nextMs)}</div>
-            <div className={cn("text-xs", dueSoon ? "text-accent" : "text-ink-muted")}>
-              {untilLabel(nextMs, now)}
-            </div>
-          </>
-        )}
-      </TableCell>
-
-      <TableCell>
-        {row.last_status ? (
-          <Badge tone={statusTone(row.last_status)}>{row.last_status}</Badge>
-        ) : (
-          <span className="text-ink-muted">—</span>
-        )}
-        {(row.fires ?? 0) > 0 && (
-          <div className="text-xs text-ink-muted">
-            {row.fires} run{row.fires === 1 ? "" : "s"}
+        {nextMs > 0 && (
+          <div className="hidden shrink-0 text-right sm:block">
+            <p className="text-sm font-medium text-ink-primary">{nextMs < now - 60_000 ? "Late" : sentence(distance(nextMs, now))}</p>
+            <p className="text-xs text-ink-muted">{moment(nextMs, now)}</p>
           </div>
         )}
-      </TableCell>
-
-      <TableCell align="right">
-        <div className="flex items-center justify-end gap-row-gap">
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={onRunNow}
-            title="Run now"
-            aria-label={`Run this schedule now: ${title}`}
-          >
-            <Play className="size-3.5" />
+        <div className="flex shrink-0 items-center gap-1">
+          <Button size="sm" className="hidden sm:inline-flex" disabled={busy} onClick={onRunNow} aria-label={`Run now: ${label}`}>
+            Run now
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy || (paused && !!resumeIssue)}
-            onClick={onToggleEnabled}
-            title={paused ? resumeIssue || "Resume" : "Pause"}
-            aria-label={paused ? `Resume this schedule: ${title}` : `Pause this schedule: ${title}`}
-          >
-            {paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={onEdit}
-            title="Edit"
-            aria-label={`Edit this schedule: ${title}`}
-          >
-            <Pencil className="size-3.5" />
-          </Button>
-          <Button
-            variant="danger"
-            size="sm"
-            disabled={busy}
-            onClick={onRemove}
-            title="Remove"
-            aria-label={`Remove this schedule: ${title}`}
-          >
-            <Trash2 className="size-3.5" />
-          </Button>
+          <RowMenu label={`More for: ${label}`} disabled={busy}>
+            <DropdownMenuItem className="sm:hidden" onSelect={onRunNow}>
+              Run now
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onEdit}>Edit</DropdownMenuItem>
+            <DropdownMenuItem disabled={paused && !!resumeIssue} onSelect={onToggleEnabled} title={paused ? resumeIssue || undefined : undefined}>
+              {paused ? "Resume" : "Pause"}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setOpen((v) => !v)}>{open ? "Hide details" : "Details"}</DropdownMenuItem>
+            <DropdownMenuItem tone="danger" onSelect={onRemove}>
+              Remove
+            </DropdownMenuItem>
+          </RowMenu>
         </div>
-      </TableCell>
-    </TableRow>
+      </div>
+      {open && (
+        <div className="mt-row-gap grid gap-field-gap rounded-xl bg-surface-sunken p-inline sm:ml-[3.125rem]">
+          <DetailRow label="Has run" value={row.fires ? plural(row.fires, "time") : "Not yet"} />
+          <DetailRow label="Last time" value={row.last_status && sentence(row.last_status)} />
+          <DetailRow label="Model" value={row.model && <code className="font-mono">{row.model}</code>} />
+          <DetailRow label="Checked" value={(row.assure ?? 0) > 0 ? `The result is checked, with up to ${plural(row.assure ?? 0, "more try", "more tries")}` : ""} />
+          <DetailRow label="Made by" value={row.source === "agent" ? "An agent made this for itself" : row.source} />
+          <DetailRow label="Input" value={row.payload != null && <code className="break-all font-mono">{JSON.stringify(row.payload)}</code>} />
+          <DetailRow label="Schedule ID" value={<code className="break-all font-mono">{row.id}</code>} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Fire({ fire: f, agents, now, info }: { fire: ScheduleFire; agents: Agents; now: number; info: ScheduleSystemTaskInfo[] }) {
+  const last = lastTime(f.status);
+  const what = f.action || f.intent || taskOf(f, info) || "A task without a description";
+  return (
+    <li className="flex items-start gap-inline py-row-gap">
+      <Doer target={f.target} agent={f.agent} trouble={last?.tone === "bad"} />
+      <div className="min-w-0 flex-1">
+        {f.correlation_id ? (
+          <a href={`#runs/${encodeURIComponent(f.correlation_id)}`} title="Open the run" className="line-clamp-2 break-words text-sm font-medium text-ink-primary hover:underline">
+            {what}
+          </a>
+        ) : (
+          <p className="line-clamp-2 break-words text-sm font-medium text-ink-primary">{what}</p>
+        )}
+        {last?.tone === "bad" && f.reason && <p className="break-words text-sm text-ink-muted">{sentence(f.reason)}</p>}
+        <p className="text-xs text-ink-muted">
+          {[f.agent && agents.name(f.agent), f.fired_unix_ms ? moment(f.fired_unix_ms, now) : "time not known", f.duration_ms ? `took ${took(f.duration_ms)}` : ""]
+            .filter(Boolean)
+            .join(", ")}
+        </p>
+      </div>
+      {last && <Badge tone={last.tone}>{last.tone === "bad" ? "Failed" : last.word}</Badge>}
+    </li>
   );
 }

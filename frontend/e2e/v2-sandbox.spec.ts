@@ -2,45 +2,10 @@ import { test, expect, type Page } from "@playwright/test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-// The V2 Sandbox row, and the rules it shares with the sandbox library.
+// The Sandbox page against the real daemon: projects, their files, a failed log, a delete.
 //
-// WHY THIS SPEC EXISTS
-//
-// V2-3e-1 turns "what did the agents build?" into a census in tiles, a table of
-// projects, and one project's files below it — and moves every rule it draws
-// into `lib/sandbox.ts`. Four things have to hold against the REAL daemon, in a
-// real browser — not in jsdom:
-//
-//   1. THE ROW MOUNTS, and the numbers it leads with are the
-//      ones the operator came for: how many projects, how many files an agent
-//      WROTE, how many a tool left behind.
-//   2. THE FILE BROWSER KEEPS THE LEGACY CONTRACT EXACTLY — generated files
-//      folded away by default, a filter, a toggle that reveals them, and a
-//      file's content under its row. The rule that decides which files those
-//      are lives in ONE place now; a second copy would be a second answer.
-//   3. A READ THAT FAILED IS REPORTED. The legacy log panel drew an empty list
-//      when `/api/warden_log` rejected, which is how a dead endpoint read as
-//      "nothing ran". The V2 row says which read failed, and the read that DID
-//      answer stays silent about failures it did not have.
-//   4. THE GUARDED DELETE NAMES ITS BLAST RADIUS before anything durable
-//      changes: the confirmation says how many files go with the project, and
-//      declining leaves the project on disk.
-//
-// WHAT THIS SPEC SEEDS, AND WHY
-//
-// `scripts/webui-e2e.sh` seeds a run, a schedule, a standing order and a
-// workflow — and no sandbox project, because a project is built by an agent
-// running code_exec and the demo daemon never does. So this spec writes its own
-// fixtures where the daemon reads them: `$AGEZT_HOME/sandbox/projects/<name>`,
-// the exact root `kernel/controlplane/app_operations.go` hands the service. The
-// harness exports `AGEZT_HOME` to the Playwright process before it starts, and
-// the daemon lists the directory on every request — so a file written before
-// the page opens is a project the page can see.
-//
-// The fixtures are chosen for the RULE, not for realism: two files an agent
-// wrote (one source, one text) and two a tool left behind (VCS internals, a
-// vendored dependency), so "authored 2 / generated 2" is a claim a wrong rule
-// cannot produce by accident.
+// The demo daemon never runs code, so this spec writes its own project where the daemon reads
+// them, `$AGEZT_HOME/sandbox/projects/<name>`: two files an agent wrote and two a tool left.
 //
 // Run with `scripts/webui-e2e.sh` (boots a keyless demo daemon) or `make
 // webui-e2e`; consumes `AGEZT_WEBUI_URL` from the harness like the other specs.
@@ -113,73 +78,55 @@ test.afterEach(() => {
   if (project) dropProject(project);
 });
 
-test.describe("Agezt Web UI — the V2 Sandbox row", () => {
+test.describe("Agezt Web UI: the Sandbox", () => {
   test.setTimeout(5 * 60_000);
 
-  test("mounts the row with its census, its project table and both journals", async ({ page }) => {
+  test("lists the projects and both logs", async ({ page }) => {
     await openConsole(page);
-
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "sandbox");
-    await expect(page.getByText("1 project — what the agents built")).toBeVisible();
+    await expect(page.getByText(/^1 project, /)).toBeVisible();
 
-    // The census is drawn ABOVE the table: how much is there, before the
-    // operator reads a row. The tiles are found by their tooltip, which is
-    // unique per measurement — a bare "2" would match the row's cells too.
-    await expect(page.locator('[title="Every persistent project an agent built with code_exec"]')).toContainText("1");
-    await expect(page.locator('[title="What the agents wrote"]')).toContainText("2");
-    await expect(
-      page.locator(
-        '[title="VCS internals, vendored dependencies, caches and build output — on disk, but not what an agent wrote"]',
-      ),
-    ).toContainText("2");
+    const projects = page.getByRole("list", { name: "Projects" });
+    await expect(projects.getByRole("button", { name: project, exact: true })).toBeVisible();
+    await expect(projects.getByText(/^2 files, 2 more left by tools, .* changed /)).toBeVisible();
 
-    // The row says the same three numbers the legacy card said, and opens the
-    // browser.
-    const projects = page.getByRole("table", { name: "The sandbox projects the agents built" });
-    const row = projects.getByRole("row").filter({ hasText: project });
-    await expect(row).toHaveCount(1);
-    await expect(row.locator('[title="Files the agents wrote"]')).toHaveText("2");
-    await expect(row.locator('[title="Files a tool left behind"]')).toHaveText("2");
-    await expect(row.getByRole("button", { name: "Browse", exact: true })).toBeVisible();
-
-    // The two journal-backed logs are the same two the legacy page carried.
-    await expect(page.getByText("Sandbox executions")).toBeVisible();
-    await expect(page.getByText("Blocked egress")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Programs that ran" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Connections that were stopped" })).toBeVisible();
   });
 
   test("the browser folds generated files away, filters, and reads a file", async ({ page }) => {
     await openConsole(page);
 
-    const projects = page.getByRole("table", { name: "The sandbox projects the agents built" });
-    await projects.getByTitle(`Browse ${project}`).click();
+    const projects = page.getByRole("list", { name: "Projects" });
+    await projects.getByRole("button", { name: project, exact: true }).click();
 
     // Folded away by default — a clone or an install must not bury the work.
     await expect(page.getByText("2 of 4 files")).toBeVisible();
-    const files = page.getByRole("table", { name: `The files inside ${project}` });
-    await expect(files.getByRole("row").filter({ hasText: "src/main.py" })).toHaveCount(1);
-    await expect(files.getByRole("row").filter({ hasText: "README.md" })).toHaveCount(1);
-    await expect(files.getByRole("row").filter({ hasText: ".git/config" })).toHaveCount(0);
-    await expect(files.getByRole("row").filter({ hasText: "left-pad" })).toHaveCount(0);
+    const files = page.getByRole("list", { name: `Files in ${project}` });
+    await expect(files.getByRole("listitem").filter({ hasText: "src/main.py" })).toHaveCount(1);
+    await expect(files.getByRole("listitem").filter({ hasText: "README.md" })).toHaveCount(1);
+    await expect(files.getByRole("listitem").filter({ hasText: ".git/config" })).toHaveCount(0);
+    await expect(files.getByRole("listitem").filter({ hasText: "left-pad" })).toHaveCount(0);
 
     // The toggle reveals them; nothing is deleted or unreachable.
-    await expect(page.getByText("Show generated files (2)")).toBeVisible();
-    await page.getByRole("switch", { name: "Show generated files" }).click();
+    await expect(page.getByText("Show what tools left (2)")).toBeVisible();
+    await page.getByRole("switch", { name: /Show what tools left/ }).click();
     await expect(page.getByText("4 of 4 files")).toBeVisible();
-    await expect(files.getByRole("row").filter({ hasText: ".git/config" })).toHaveCount(1);
+    await expect(files.getByRole("listitem").filter({ hasText: ".git/config" })).toHaveCount(1);
 
     // The filter narrows what is left, and the window restarts at the top.
-    await page.getByRole("switch", { name: "Show generated files" }).click();
-    await page.getByLabel("Filter files").fill("readme");
+    await page.getByRole("switch", { name: /Show what tools left/ }).click();
+    await page.getByLabel("Search files").fill("readme");
     await expect(page.getByText("1 of 4 files")).toBeVisible();
-    await expect(files.getByRole("row").filter({ hasText: "README.md" })).toHaveCount(1);
-    await expect(files.getByRole("row").filter({ hasText: "src/main.py" })).toHaveCount(0);
+    await expect(files.getByRole("listitem").filter({ hasText: "README.md" })).toHaveCount(1);
+    await expect(files.getByRole("listitem").filter({ hasText: "src/main.py" })).toHaveCount(0);
 
     // A filter that matched nothing says so, instead of drawing an empty table.
-    await page.getByLabel("Filter files").fill("no-such-file");
+    await page.getByLabel("Search files").fill("no-such-file");
     await expect(page.getByText("No file matches that filter.")).toBeVisible();
 
     // A file's content arrives under its row.
-    await page.getByLabel("Filter files").fill("");
+    await page.getByLabel("Search files").fill("");
     await files.getByTitle("Show src/main.py").click();
     await expect(page.locator("pre").filter({ hasText: "hello from the e2e sandbox" })).toBeVisible();
   });
@@ -197,23 +144,24 @@ test.describe("Agezt Web UI — the V2 Sandbox row", () => {
 
     // Exactly ONE report: the read that failed says so, and the read that
     // answered does not borrow its failure.
-    await expect(page.getByText("warden log unavailable")).toHaveCount(1);
-    await expect(page.getByText("Sandbox executions")).toBeVisible();
-    await expect(page.getByText("Blocked egress")).toBeVisible();
+    await expect(page.getByText(/warden log unavailable/)).toHaveCount(1);
+    await expect(page.getByText("Programs that ran")).toBeVisible();
+    await expect(page.getByText("Connections that were stopped")).toBeVisible();
 
     // The read above them is a different request and still answers — a page
     // that blanked everything would be reporting three failures when one
     // happened.
-    await expect(page.getByRole("table", { name: "The sandbox projects the agents built" })).toBeVisible();
-    await expect(page.locator('[title="What the agents wrote"]')).toContainText("2");
+    await expect(page.getByRole("list", { name: "Projects" })).toBeVisible();
+    await expect(page.getByText(/^2 files, 2 more left by tools/)).toBeVisible();
   });
 
   test("deleting a project names its blast radius, and declining changes nothing", async ({ page }) => {
     await openConsole(page);
 
-    const projects = page.getByRole("table", { name: "The sandbox projects the agents built" });
-    const row = projects.getByRole("row").filter({ hasText: project });
-    await row.getByRole("button", { name: "Delete project" }).click();
+    const projects = page.getByRole("list", { name: "Projects" });
+    const row = projects.getByRole("listitem").filter({ hasText: project });
+    await row.getByRole("button", { name: `Actions for project ${project}` }).click();
+    await page.getByRole("menuitem", { name: "Delete project" }).click();
 
     // The confirmation names the target and what goes with it, before anything
     // durable changes.
@@ -232,11 +180,12 @@ test.describe("Agezt Web UI — the V2 Sandbox row", () => {
     expect(fs.existsSync(path.join(projectsRoot(), project))).toBe(true);
 
     // Confirming removes it, and the answer is the daemon's own.
-    await row.getByRole("button", { name: "Delete project" }).click();
+    await row.getByRole("button", { name: `Actions for project ${project}` }).click();
+    await page.getByRole("menuitem", { name: "Delete project" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("status").filter({ hasText: `Deleted "${project}"` })).toBeVisible();
-    await expect(projects.getByRole("row").filter({ hasText: project })).toHaveCount(0);
+    await expect(projects.getByRole("listitem").filter({ hasText: project })).toHaveCount(0);
     expect(fs.existsSync(path.join(projectsRoot(), project))).toBe(false);
   });
 });

@@ -77,7 +77,7 @@ describe("Voice view", () => {
   it("renders the header, orb prompt, and start control", async () => {
     render(withUI(<Voice />));
     expect(screen.getByRole("heading", { name: "Voice", level: 1 })).toBeTruthy();
-    expect(screen.getByText(/hands-free conversation/i)).toBeTruthy();
+    expect(screen.getByText(/A hands-free conversation/)).toBeTruthy();
     expect(await screen.findByRole("button", { name: /start talking/i })).toBeTruthy();
   });
 
@@ -136,7 +136,7 @@ describe("Voice view", () => {
 
   it("opens voice setup with Hearing + Voice provider pickers", async () => {
     render(withUI(<Voice />));
-    fireEvent.click(screen.getByRole("button", { name: /setup/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Voice setup" }));
     await waitFor(() => expect(getJSON).toHaveBeenCalledWith("/api/config/values"));
     expect(screen.getAllByText("Voice setup").length).toBeGreaterThanOrEqual(1);
     // Opened in the setup modal because nothing is configured — both halves present.
@@ -148,7 +148,7 @@ describe("Voice view", () => {
 
   it("selects a provider and writes its endpoint + model to the daemon", async () => {
     render(withUI(<Voice />));
-    fireEvent.click(screen.getByRole("button", { name: /setup/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Voice setup" }));
     await waitFor(() => expect(screen.getAllByText("Voice setup").length).toBeGreaterThanOrEqual(1));
     // Click the first OpenAI chip (Hearing half).
     fireEvent.click(screen.getAllByRole("button", { name: "OpenAI" })[0]);
@@ -158,7 +158,7 @@ describe("Voice view", () => {
 
   it("selects a native provider and writes its dialect (ElevenLabs)", async () => {
     render(withUI(<Voice />));
-    fireEvent.click(screen.getByRole("button", { name: /setup/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Voice setup" }));
     await waitFor(() => expect(screen.getAllByText("Voice setup").length).toBeGreaterThanOrEqual(1));
     // Second ElevenLabs chip is the Voice (TTS) half.
     fireEvent.click(screen.getAllByRole("button", { name: "ElevenLabs" })[1]);
@@ -185,10 +185,9 @@ describe("Voice view", () => {
       return Promise.resolve({});
     });
     render(withUI(<Voice />));
-    fireEvent.click(screen.getByRole("button", { name: /setup/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Voice setup" }));
 
-    expect(await screen.findByText("0/2 ready")).toBeTruthy();
-    expect(screen.getAllByText("not set up")).toHaveLength(2);
+    expect(await screen.findAllByText("Not set up")).toHaveLength(2);
   });
 
   it("renders every live session phase, transcript role, streaming append, and fatal-error stop", async () => {
@@ -202,15 +201,16 @@ describe("Voice view", () => {
 
     expect(createBrowserVoiceIO).toHaveBeenCalledWith({ agent: "ops" });
     expect(options).toEqual({ wakeWords: ["agezt", "jarvis"], agent: "ops" });
-    for (const [state, label] of [
-      ["waking", /Listening for "agezt"/],
-      ["listening", "Listening…"],
-      ["thinking", "Thinking…"],
-      ["speaking", "Speaking…"],
-      ["idle", "Idle"],
+    for (const [state, label, mood] of [
+      ["waking", /Listening for "agezt"/, "asleep"],
+      ["listening", "Listening…", "asking"],
+      ["thinking", "Thinking…", "working"],
+      ["speaking", "Speaking…", "idle"],
+      ["idle", "Idle", "idle"],
     ] as const) {
       act(() => callbacks.onState(state));
       expect(screen.getByText(label)).toBeTruthy();
+      expect(document.querySelector("svg[data-mood]")?.getAttribute("data-mood")).toBe(mood);
     }
     act(() => {
       callbacks.onLevel(0.9);
@@ -249,8 +249,8 @@ describe("Voice view", () => {
     });
     render(withUI(<Voice />));
     const unsupported = await screen.findByRole("button", { name: /set up hearing/i });
-    expect(screen.getByText(/microphone capture unsupported/)).toBeTruthy();
-    expect(screen.getByText(/Speaking: unavailable/)).toBeTruthy();
+    expect(screen.getByText(/This browser cannot use the microphone/)).toBeTruthy();
+    expect(screen.getByText(/Answers come in writing only/)).toBeTruthy();
     fireEvent.click(unsupported);
     expect(start).not.toHaveBeenCalled();
   });
@@ -276,7 +276,7 @@ describe("Voice view", () => {
       canSpeak: true,
     });
     render(withUI(<Voice />));
-    expect(await screen.findByText("Speaking: natural provider")).toBeTruthy();
+    expect(await screen.findByText(/Answers come in a natural voice/)).toBeTruthy();
   });
 
   it("renders fully ready local providers without requiring keys", async () => {
@@ -298,9 +298,9 @@ describe("Voice view", () => {
       return Promise.resolve({});
     });
     render(withUI(<Voice />));
-    fireEvent.click(screen.getByRole("button", { name: /setup/i }));
-    expect(await screen.findByText("2/2 ready")).toBeTruthy();
-    expect(screen.getAllByText(/No API key needed/)).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Voice setup" }));
+    await waitFor(() => expect(screen.getAllByText(/No API key needed/)).toHaveLength(2));
+    expect(screen.queryByText("Not set up")).toBeNull();
   });
 
   it("edits model, catalog voice, and API key through a selected hosted TTS provider", async () => {
@@ -320,7 +320,7 @@ describe("Voice view", () => {
       return Promise.resolve({});
     });
     render(withUI(<Voice />));
-    fireEvent.click(screen.getByRole("button", { name: /setup/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Voice setup" }));
     const ttsCard = (await screen.findByRole("heading", { name: "Voice", level: 4 })).closest(".flex.flex-col") as HTMLElement;
 
     fireEvent.click(within(ttsCard).getByRole("button", { name: /TTS-1\s*fast/ }));
@@ -357,7 +357,7 @@ describe("Voice view", () => {
       return Promise.resolve({});
     });
     render(withUI(<Voice />));
-    fireEvent.click(screen.getByRole("button", { name: /setup/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Voice setup" }));
     const voiceInput = await screen.findByDisplayValue("old-voice");
     fireEvent.blur(voiceInput);
     const before = postJSON.mock.calls.length;
@@ -387,7 +387,7 @@ describe("Voice view", () => {
       return Promise.resolve({});
     });
     render(withUI(<Voice />));
-    fireEvent.click(screen.getByRole("button", { name: /setup/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Voice setup" }));
     expect(await screen.findByText(/Set from the environment/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Refresh voice setup/i }));
 
@@ -405,8 +405,8 @@ describe("Voice view", () => {
     });
     postJSON.mockRejectedValueOnce(new Error("cannot save"));
     render(withUI(<Voice />));
-    fireEvent.click(screen.getByRole("button", { name: /setup/i }));
-    expect((await screen.findAllByText(/Advanced · custom endpoint/)).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Voice setup" }));
+    expect((await screen.findAllByText(/Your own server/)).length).toBeGreaterThan(0);
     fireEvent.click(screen.getAllByRole("button", { name: /Custom/ })[0]);
     fireEvent.click(screen.getAllByRole("button", { name: "OpenAI" })[0]);
     await waitFor(() => expect(postJSON).toHaveBeenCalled());
@@ -427,7 +427,7 @@ describe("Voice view", () => {
     });
     postJSON.mockResolvedValueOnce({ env_pinned: true });
     render(withUI(<Voice />));
-    fireEvent.click(screen.getByRole("button", { name: /setup/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Voice setup" }));
     const key = await screen.findByPlaceholderText(/sk-/);
     fireEvent.change(key, { target: { value: "secret" } });
     fireEvent.click(screen.getAllByRole("button", { name: "Save" })[0]);

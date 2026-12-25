@@ -81,11 +81,11 @@ test.describe("nav screenshots", () => {
     // "text > 20 chars" heuristic gives it, so each view carries a marker we
     // can wait on explicitly.
     const CONTENT_MARKER: Record<string, string> = {
-      research: 'textarea[placeholder*="safest way to migrate"]',
-      analyst: 'select',
-      reflect: 'h2:has-text("Reflect")',
-      backup: 'button:has-text("Refresh")',
-      memory: 'button:has-text("Teach"), h3:has-text("No memories yet")',
+      research: 'textarea[placeholder*="Istanbul to Lisbon"]',
+      analyst: 'section:has-text("What happens most"), p:has-text("Nothing has happened yet")',
+      reflect: 'h2:has-text("Lessons"), p:has-text("Nothing to look back on yet")',
+      backup: 'ul[aria-label="Backups"], p:has-text("Nothing was kept yet")',
+      memory: 'button:has-text("Teach"), p:has-text("No notes yet")',
     };
     // Forbid the placeholder everywhere.
     for (const v of VIEWS) {

@@ -1,38 +1,6 @@
 // @vitest-environment jsdom
-// The V2 Integrations rows — Connect › Integrations (V2-3g-4): MCP Servers,
-// ACP Agents and Connections, the shared MCP register dialog the legacy page
-// opens too, and the rules moved up to `lib/{mcp,acp,connections}.ts`.
-//
-// WHAT THIS FILE IS
-//
-// V2-3g-4 is the last slice of the Connect section. It moves three surfaces
-// (`components/v2/connect/mcp.tsx`, `acp.tsx`, `connections.tsx`) onto the V2
-// layer, moves the MCP register form out of the hand-rolled `McpModal` +
-// inline `NewServerForm` into the shared Radix dialog (`mcp-dialogs.tsx`) that
-// BOTH shells open, and moves the three pages' rules, view types and payload
-// builders UP into `lib/mcp.ts`, `lib/acp.ts` and `lib/connections.ts` (R2:
-// the V2 layer may not import a feature). This file pins:
-//
-//   - MCP: the table (census subtitle, state badges, transport, launch line,
-//     actions), the four actions with their confirms/toasts (attach, detach,
-//     enable, remove), the failure toast, the expanding details row, the three
-//     states (loading, error + retry, empty), the preset catalogue (chips,
-//     search, added badge, Use prefill, empty sentence) and the shared register
-//     dialog (validation, stdio/http payloads, advanced guardrails, lazy
-//     toggle, prefill, cancel, error);
-//   - ACP: the three stat tiles, each agent card (badges, default star,
-//     version, launch/install copy + toasts, usage hints, docs link), the host
-//     accordion with and without a default, refresh, and the three states;
-//   - Connections: the Status cards (counts, items, +N more, the four actions
-//     and their targets), the error-with-retry the legacy page never had, the
-//     loading state and Refresh; the Provider Keys tab (preamble, filter,
-//     keyless one-click connect, keyed attach with its env combobox / model
-//     combobox / default-brain checkbox, the exact payloads and toasts, the
-//     custom provider card with its validation, family toggle, payloads and
-//     reset), and its error state;
-//   - the wiring: `App.tsx` renders all three, the MCP row opens the one
-//     dialog, the barrel and the ratchets point at the lib files, `types.ts` is
-//     gone and the ds.v2 ledger entry is paid.
+// MCP Servers, ACP Agents and Connections: what each page shows for every answer of the
+// daemon, the exact bodies its forms send, and what happens when something fails.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { existsSync, readFileSync } from "node:fs";
@@ -63,22 +31,19 @@ import { McpRegisterDialog } from "@/components/v2/connect/mcp-dialogs";
 import { AcpV2 } from "@/components/v2/connect/acp";
 import { ConnectionsV2 } from "@/components/v2/connect/connections";
 import {
-  ACP_HOST_HINT,
-  ACP_HOST_NO_DEFAULT_HINT,
+  ACP_NO_DEFAULT_HINT,
   ACP_TITLE,
 } from "@/lib/acp";
 import {
   CONNECTIONS_TITLE,
   connectionCustomConnectPayload,
   connectionCustomKeyPayload,
-  connectionCustomSeed,
   connectionDefaultModelBody,
   connectionDefaultProviderBody,
 } from "@/lib/connections";
 import {
   CATALOG,
   MCP_CATALOG_FILTER_LABEL,
-  MCP_FORM_DIALOG_DESCRIPTION,
   MCP_FORM_NAME_HELP,
   MCP_TITLE,
   mcpAttachConfirm,
@@ -156,46 +121,36 @@ async function renderMcp(servers: unknown = mcpTwo) {
   return { dialog: () => screen.getByRole("dialog") };
 }
 
-describe("McpV2 — the table and its states", () => {
-  it("renders the census subtitle, state badges, transport, launch line and actions", async () => {
+const server = (name: string) => screen.getByRole("region", { name });
+
+describe("MCP Servers: the list and its states", () => {
+  it("shows each server with its tools or that it is off, and the one button that changes it", async () => {
     await renderMcp();
     expect(getJSON).toHaveBeenCalledWith("/api/mcp");
-    expect(screen.getByText("2 server(s) · 1 attached")).toBeTruthy();
-    expect(screen.getByText("attached · 2 tools")).toBeTruthy();
-    expect(screen.getByText("registered")).toBeTruthy();
-    expect(screen.getByText("auto-attach")).toBeTruthy();
-    expect(screen.getByText("python server.py")).toBeTruthy();
-    expect(screen.getAllByText("stdio").length).toBe(2);
-    // Attach only for detached, Detach only for attached
-    expect(screen.queryByRole("button", { name: "Attach fake" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Detach fake" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Attach other" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Detach other" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Disable auto-attach for fake" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Enable auto-attach for other" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Remove other" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Details fake" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Popular servers/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Register server/ })).toBeTruthy();
+    expect(within(server("fake")).getByText("2 tools")).toBeTruthy();
+    expect(within(server("fake")).getByText("does things")).toBeTruthy();
+    // On is the normal state and has no mark.
+    expect(within(server("fake")).queryByText("Off")).toBeNull();
+    expect(within(server("other")).getByText("Off")).toBeTruthy();
+    // Without a description, what it runs stands in for one.
+    expect(within(server("other")).getByText("npx -y srv")).toBeTruthy();
+
+    expect(screen.getByRole("button", { name: "Turn off fake" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Turn on fake" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Turn on other" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Turn off other" })).toBeNull();
   });
 
-  it("shows a remote badge and the URL for an http server", async () => {
+  it("shows the address of a server on the web", async () => {
     await renderMcp({
       servers: [
-        {
-          id: "01R",
-          name: "remote",
-          transport: "http",
-          url: "https://api.example.com/mcp",
-          enabled: false,
-          attached: false,
-        },
+        { id: "01R", name: "remote", transport: "http", url: "https://api.example.com/mcp", enabled: false, attached: false },
       ],
     });
-    expect(screen.getAllByText("remote").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("https://api.example.com/mcp")).toBeTruthy();
-    expect(screen.getByText("registered")).toBeTruthy();
+    expect(within(server("remote")).getByText("https://api.example.com/mcp")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Settings of remote" }));
+    expect(within(server("remote")).getByText("Address")).toBeTruthy();
+    expect(within(server("remote")).queryByText("Command")).toBeNull();
   });
 
   it("renders the shared LoadingState before the daemon answers", async () => {
@@ -214,12 +169,12 @@ describe("McpV2 — the table and its states", () => {
     expect(getJSON).toHaveBeenCalledTimes(2);
   });
 
-  it("renders the shared EmptyState when nothing is registered", async () => {
+  it("offers the known servers at once when there is none yet", async () => {
     getJSON.mockResolvedValue({ servers: [], count: 0, attached_count: 0 });
     render(<McpV2 />);
-    expect(await screen.findByText("No MCP servers yet")).toBeTruthy();
-    expect(screen.getByText(/Register one here/)).toBeTruthy();
-    expect(screen.getByText("0 server(s) · 0 attached")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Choose a server to start with" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Your servers" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Add everything" })).toBeTruthy();
   });
 
   it("refresh re-reads /api/mcp", async () => {
@@ -230,16 +185,16 @@ describe("McpV2 — the table and its states", () => {
   });
 });
 
-describe("McpV2 — the actions", () => {
+describe("MCP Servers: the actions", () => {
   it("attach asks for confirmation, posts the ref, reports the tool count and reloads", async () => {
     postAction.mockResolvedValue({ tools: ["mcp_other_a", "mcp_other_b", "mcp_other_c"] });
     await renderMcp();
     const other = mcpTwo.servers[1] as unknown as MCPServer;
-    fireEvent.click(screen.getByRole("button", { name: "Attach other" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on other" }));
     await waitFor(() => expect(confirm).toHaveBeenCalledWith(mcpAttachConfirm(other)));
     await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/mcp/attach", { ref: "other" }));
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("other attached — 3 tool(s) live", "success"),
+      expect(toast).toHaveBeenCalledWith("other is on with 3 tools", "success"),
     );
     expect(getJSON.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
@@ -247,30 +202,33 @@ describe("McpV2 — the actions", () => {
   it("attach stopped by the confirm posts nothing", async () => {
     confirm.mockResolvedValue(false);
     await renderMcp();
-    fireEvent.click(screen.getByRole("button", { name: "Attach other" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on other" }));
     await waitFor(() => expect(confirm).toHaveBeenCalled());
     expect(postAction).not.toHaveBeenCalled();
   });
 
   it("detach posts /api/mcp/detach with its own confirm and toast", async () => {
     await renderMcp();
-    fireEvent.click(screen.getByRole("button", { name: "Detach fake" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn off fake" }));
     await waitFor(() =>
       expect(confirm).toHaveBeenCalledWith(
         expect.objectContaining({
-          title: "Detach fake?",
-          confirmLabel: "Detach",
+          title: "Turn off fake?",
+          confirmLabel: "Turn off",
           danger: true,
         }),
       ),
     );
     await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/mcp/detach", { ref: "fake" }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("fake detached", "success"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("fake is off", "success"));
   });
 
   it("auto-attach toggle posts /api/mcp/enable with the flipped flag and its toast", async () => {
     await renderMcp();
-    fireEvent.click(screen.getByRole("button", { name: "Disable auto-attach for fake" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings of fake" }));
+    const starts = screen.getByRole("switch", { name: "Turn on when AGEZT starts" });
+    expect(starts.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(starts);
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/mcp/enable", {
         ref: "fake",
@@ -278,9 +236,10 @@ describe("McpV2 — the actions", () => {
       }),
     );
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("fake will not auto-attach at start", "success"),
+      expect(toast).toHaveBeenCalledWith("fake stays off when AGEZT starts", "success"),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Enable auto-attach for other" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings of other" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Turn on when AGEZT starts" }));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/mcp/enable", {
         ref: "other",
@@ -288,17 +247,18 @@ describe("McpV2 — the actions", () => {
       }),
     );
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("other will auto-attach at start", "success"),
+      expect(toast).toHaveBeenCalledWith("other turns on when AGEZT starts", "success"),
     );
   });
 
   it("remove asks with its own confirm, posts /api/mcp/remove and toasts", async () => {
     await renderMcp();
+    fireEvent.click(screen.getByRole("button", { name: "Settings of other" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove other" }));
     await waitFor(() =>
       expect(confirm).toHaveBeenCalledWith(
         expect.objectContaining({
-          title: "Remove server other?",
+          title: "Remove other?",
           confirmLabel: "Remove",
           danger: true,
         }),
@@ -311,28 +271,28 @@ describe("McpV2 — the actions", () => {
   it("a failed action toasts the daemon's message as an error", async () => {
     postAction.mockRejectedValue(new Error("attach exploded"));
     await renderMcp();
-    fireEvent.click(screen.getByRole("button", { name: "Attach other" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on other" }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("attach exploded", "error"));
   });
 
-  it("expands and collapses the details row with env, headers, tools and description", async () => {
+  it("opens and closes the settings of a server: its command, what it was given, its tools", async () => {
     await renderMcp();
-    const btn = screen.getByRole("button", { name: "Details fake" });
+    const btn = screen.getByRole("button", { name: "Settings of fake" });
     expect(btn.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("GITHUB_TOKEN")).toBeNull();
     fireEvent.click(btn);
     expect(btn.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByText("env: GITHUB_TOKEN")).toBeTruthy();
-    expect(screen.getByText("headers: Authorization")).toBeTruthy();
-    expect(screen.getByText("tools: create_issue, get_file")).toBeTruthy();
-    expect(screen.getByText("does things")).toBeTruthy();
+    for (const text of ["python server.py", "GITHUB_TOKEN", "Authorization", "create_issue, get_file"]) {
+      expect(within(server("fake")).getByText(text)).toBeTruthy();
+    }
     fireEvent.click(btn);
     expect(btn.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByText("env: GITHUB_TOKEN")).toBeNull();
+    expect(screen.queryByText("GITHUB_TOKEN")).toBeNull();
   });
 });
 
-describe("McpV2 — the preset catalogue", () => {
-  it("filters by category chip and search, marks added presets, and Use opens the prefilled dialog", async () => {
+describe("MCP Servers: the known servers", () => {
+  it("narrows by kind and search, marks what you have, and opens the form filled in", async () => {
     await renderMcp({
       servers: [
         {
@@ -346,11 +306,10 @@ describe("McpV2 — the preset catalogue", () => {
         },
       ],
     });
-    fireEvent.click(screen.getByRole("button", { name: /Popular servers/ }));
-    const list = await screen.findByRole("list", { name: "Popular servers" });
+    const list = await screen.findByRole("list", { name: "Known servers" });
     expect(within(list).getByText("firecrawl")).toBeTruthy();
-    expect(within(list).getByText("added")).toBeTruthy();
-    const fireBtn = within(list).getByRole("button", { name: "Use firecrawl" }) as HTMLButtonElement;
+    expect(within(list).getByText("Added")).toBeTruthy();
+    const fireBtn = within(list).getByRole("button", { name: "Add firecrawl" }) as HTMLButtonElement;
     expect(fireBtn.disabled).toBe(true);
 
     const chips = screen.getByRole("group", { name: MCP_CATALOG_FILTER_LABEL });
@@ -358,62 +317,61 @@ describe("McpV2 — the preset catalogue", () => {
     expect(within(list).queryByText("firecrawl")).toBeNull();
     expect(within(list).getByText("mongodb")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("Search catalog"), { target: { value: "qdrant" } });
+    fireEvent.change(screen.getByLabelText("Search servers"), { target: { value: "qdrant" } });
     expect(within(list).getByText("qdrant")).toBeTruthy();
     expect(within(list).queryByText("mongodb")).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("Search catalog"), { target: { value: "nope" } });
-    expect(screen.getByText("No presets match “nope”.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Search servers"), { target: { value: "nope" } });
+    expect(screen.getByText("No server matches “nope”.")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("Search catalog"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Search servers"), { target: { value: "" } });
     fireEvent.click(within(chips).getByRole("button", { name: /^All/ }));
-    fireEvent.click(within(list).getByRole("button", { name: "Use everything" }));
+    // The list went away with the search that found nothing, so it is looked up again.
+    fireEvent.click(screen.getByRole("button", { name: "Add everything" }));
 
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Register everything")).toBeTruthy();
-    expect((within(dialog).getByLabelText("Server name") as HTMLInputElement).value).toBe(
+    expect(within(dialog).getByText("Add everything")).toBeTruthy();
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe(
       "everything",
     );
-    expect((within(dialog).getByLabelText("Server command") as HTMLInputElement).value).toBe(
+    expect((within(dialog).getByLabelText("Command") as HTMLInputElement).value).toBe(
       "npx",
     );
-    expect((within(dialog).getByLabelText("Server arguments") as HTMLInputElement).value).toBe(
+    expect((within(dialog).getByLabelText("What follows the command") as HTMLInputElement).value).toBe(
       "-y @modelcontextprotocol/server-everything",
     );
-    expect(screen.queryByRole("list", { name: "Popular servers" })).toBeNull();
   });
 });
 
-describe("McpRegisterDialog — the shared register form", () => {
+describe("MCP Servers: the form", () => {
   it("validates the name and command, submits the stdio payload, and reports the created name", async () => {
     const onCreated = vi.fn();
     const onError = vi.fn();
     const onOpenChange = vi.fn();
     getJSON.mockResolvedValue({ servers: [], count: 0, attached_count: 0 });
     render(<McpV2 />);
-    await screen.findByText("No MCP servers yet");
-    fireEvent.click(screen.getByRole("button", { name: /Register server/ }));
+    await screen.findByText("Choose a server to start with");
+    fireEvent.click(screen.getByRole("button", { name: "Add your own" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Register MCP server")).toBeTruthy();
-    expect(within(dialog).getByText(MCP_FORM_DIALOG_DESCRIPTION)).toBeTruthy();
+    expect(within(dialog).getByText("Add an MCP server")).toBeTruthy();
 
     const submit = () =>
-      within(dialog).getByRole("button", { name: /Register server/ }) as HTMLButtonElement;
+      within(dialog).getByRole("button", { name: "Add server" }) as HTMLButtonElement;
     expect(submit().disabled).toBe(true);
 
-    fireEvent.change(within(dialog).getByLabelText("Server name"), {
+    fireEvent.change(within(dialog).getByLabelText("Name"), {
       target: { value: "my_server" },
     });
-    fireEvent.change(within(dialog).getByLabelText("Server command"), {
+    fireEvent.change(within(dialog).getByLabelText("Command"), {
       target: { value: "npx" },
     });
     expect(submit().disabled).toBe(true); // underscore name invalid
     expect(within(dialog).getByRole("alert").textContent).toBe(MCP_FORM_NAME_HELP);
 
-    fireEvent.change(within(dialog).getByLabelText("Server name"), {
+    fireEvent.change(within(dialog).getByLabelText("Name"), {
       target: { value: "everything" },
     });
-    fireEvent.change(within(dialog).getByLabelText("Server arguments"), {
+    fireEvent.change(within(dialog).getByLabelText("What follows the command"), {
       target: { value: "-y @modelcontextprotocol/server-everything" },
     });
     expect(submit().disabled).toBe(false);
@@ -431,7 +389,7 @@ describe("McpRegisterDialog — the shared register form", () => {
     );
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith(
-        "server everything registered — attach it to make its tools callable",
+        "everything added. Turn it on to use its tools.",
         "success",
       ),
     );
@@ -439,7 +397,7 @@ describe("McpRegisterDialog — the shared register form", () => {
     await waitFor(() =>
       expect(getJSON.mock.calls.length).toBeGreaterThanOrEqual(2),
     );
-    // The direct form's callbacks (the same contract the legacy page passes)
+    // The direct form's callbacks (what the page passes)
     const { unmount } = render(
       <McpRegisterDialog open onOpenChange={onOpenChange} onCreated={onCreated} onError={onError} />,
     );
@@ -459,36 +417,35 @@ describe("McpRegisterDialog — the shared register form", () => {
       />,
     );
     const dialog = screen.getByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Remote (HTTP)" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "A service on the web" }));
     const submit = () =>
-      within(dialog).getByRole("button", { name: /Register server/ }) as HTMLButtonElement;
-    fireEvent.change(within(dialog).getByLabelText("Server name"), {
+      within(dialog).getByRole("button", { name: "Add server" }) as HTMLButtonElement;
+    fireEvent.change(within(dialog).getByLabelText("Name"), {
       target: { value: "githubremote" },
     });
-    expect(within(dialog).queryByLabelText("Server command")).toBeNull();
+    expect(within(dialog).queryByLabelText("Command")).toBeNull();
     expect(submit().disabled).toBe(true);
 
-    fireEvent.change(within(dialog).getByLabelText("Server URL"), {
+    fireEvent.change(within(dialog).getByLabelText("Address"), {
       target: { value: "not a url" },
     });
     expect(submit().disabled).toBe(true);
-    fireEvent.change(within(dialog).getByLabelText("Server URL"), {
+    fireEvent.change(within(dialog).getByLabelText("Address"), {
       target: { value: "https://api.example.com/mcp" },
     });
     expect(submit().disabled).toBe(false);
 
-    fireEvent.click(within(dialog).getByRole("button", { name: /Advanced guardrails/ }));
-    fireEvent.change(within(dialog).getByLabelText("Server headers"), {
-      target: { value: "Authorization: Bearer ghp_x" },
+    fireEvent.click(within(dialog).getByRole("button", { name: "More options" }));
+    fireEvent.change(within(dialog).getByLabelText("Headers"), {
+      target: { value: "Authorization: Bearer x" },
     });
-    fireEvent.change(within(dialog).getByLabelText("Server tool allowlist"), {
+    fireEvent.change(within(dialog).getByLabelText("Only these tools"), {
       target: { value: "create_issue, search_code" },
     });
-    const lazy = within(dialog).getByRole("button", { name: /Lazy dispatcher/ });
-    expect(lazy.getAttribute("aria-pressed")).toBe("false");
+    const lazy = within(dialog).getByRole("switch", { name: "Offer all its tools as one" });
+    expect(lazy.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(lazy);
-    expect(lazy.getAttribute("aria-pressed")).toBe("true");
-    expect(within(dialog).getByText("1 secret · 2 tools · lazy on")).toBeTruthy();
+    expect(lazy.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(submit());
 
     await waitFor(() =>
@@ -497,7 +454,7 @@ describe("McpRegisterDialog — the shared register form", () => {
           name: "githubremote",
           description: "",
           url: "https://api.example.com/mcp",
-          headers: { Authorization: "Bearer ghp_x" },
+          headers: { Authorization: "Bearer x" },
           tool_allow: ["create_issue", "search_code"],
           lazy: true,
         },
@@ -507,7 +464,7 @@ describe("McpRegisterDialog — the shared register form", () => {
     expect(posted.server.command).toBeUndefined();
   });
 
-  it("opens the advanced block when a prefill carries headers and shows the prefilled fields", () => {
+  it("starts filled in from a known server and says what it needs", () => {
     const entry = CATALOG.find((e) => e.name === "githubremote")!;
     render(
       <McpRegisterDialog
@@ -519,15 +476,15 @@ describe("McpRegisterDialog — the shared register form", () => {
       />,
     );
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText("Register githubremote")).toBeTruthy();
-    expect((within(dialog).getByLabelText("Server URL") as HTMLInputElement).value).toBe(
+    expect(within(dialog).getByText("Add githubremote")).toBeTruthy();
+    expect((within(dialog).getByLabelText("Address") as HTMLInputElement).value).toBe(
       "https://api.githubcopilot.com/mcp/",
     );
-    expect(within(dialog).getByLabelText("Server headers")).toBeTruthy();
+    expect(within(dialog).getByLabelText("Headers")).toBeTruthy();
     expect(
-      (within(dialog).getByLabelText("Server headers") as HTMLTextAreaElement).value,
+      (within(dialog).getByLabelText("Headers") as HTMLTextAreaElement).value,
     ).toBe("Authorization: ");
-    expect(within(dialog).getByText("1 secret · 0 tools · lazy off")).toBeTruthy();
+    expect(within(dialog).getByText("It needs an access token. Fill that in under Headers.")).toBeTruthy();
   });
 
   it("reports a failed register through onError and does not call onCreated", async () => {
@@ -538,13 +495,13 @@ describe("McpRegisterDialog — the shared register form", () => {
       <McpRegisterDialog open onOpenChange={() => {}} onCreated={onCreated} onError={onError} />,
     );
     const dialog = screen.getByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Server name"), {
+    fireEvent.change(within(dialog).getByLabelText("Name"), {
       target: { value: "git" },
     });
-    fireEvent.change(within(dialog).getByLabelText("Server command"), {
+    fireEvent.change(within(dialog).getByLabelText("Command"), {
       target: { value: "uvx" },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: /Register server/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add server" }));
     await waitFor(() => expect(onError).toHaveBeenCalledWith("bad server name"));
     expect(onCreated).not.toHaveBeenCalled();
   });
@@ -593,79 +550,68 @@ async function renderAcp(inv: unknown = acpInventory) {
   return inv as typeof acpInventory;
 }
 
-describe("AcpV2 — the inventory", () => {
-  it("renders the heading, description and the three stat tiles", async () => {
+describe("ACP Agents: what is installed and what is not", () => {
+  it("lists the installed programs first and the others after them", async () => {
     await renderAcp();
     expect(getJSON).toHaveBeenCalledWith("/api/acp/agents");
-    expect(screen.getByText(/external coding agents that speak/i)).toBeTruthy();
-    expect(screen.getByText("catalog")).toBeTruthy();
-    expect(screen.getAllByText("installed").length).toBeGreaterThanOrEqual(2); // tile + badge
-    expect(screen.getAllByText("missing").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("2")).toBeTruthy();
-    expect(screen.getAllByText("1").length).toBe(2);
+    const installed = await screen.findByRole("list", { name: "Installed" });
+    const others = screen.getByRole("list", { name: "Not installed" });
+    expect(within(installed).getByText("Gemini CLI")).toBeTruthy();
+    expect(within(installed).getByText("Gemini native ACP agent")).toBeTruthy();
+    expect(within(installed).getByText("0.50.0").getAttribute("title")).toBe("C:\\tools\\gemini.exe");
+    expect(within(installed).getByText("Default")).toBeTruthy();
+    expect(within(others).getByText("Codex")).toBeTruthy();
+    expect(within(others).queryByText("Default")).toBeNull();
+    const help = within(installed).getByRole("link", { name: "Help for Gemini CLI" });
+    expect(help.getAttribute("href")).toBe("https://example.test/docs");
   });
 
-  it("shows each agent's metadata, badges, default star, versions, hints and docs link", async () => {
-    await renderAcp();
-    await screen.findByText("Gemini CLI");
+  it("says so when none is installed, and still offers the others", async () => {
+    await renderAcp({ ...acpInventory, agents: [acpInventory.agents[1]], installed_count: 0 });
+    expect(await screen.findByText("None of them is installed on this computer yet.")).toBeTruthy();
     expect(screen.getByText("Codex")).toBeTruthy();
-    expect(screen.getByText("gemini")).toBeTruthy();
-    expect(screen.getByText("codex-acp")).toBeTruthy();
-    expect(screen.getByText("0.50.0")).toBeTruthy();
-    const geminiCard = screen.getByRole("region", { name: "Gemini CLI" });
-    expect(within(geminiCard).getByTitle("Configured default ACP agent")).toBeTruthy();
-    const codexCard = screen.getByRole("region", { name: "Codex" });
-    expect(within(codexCard).queryByTitle("Configured default ACP agent")).toBeNull();
-    expect(screen.getByText("Gemini native ACP agent")).toBeTruthy();
-    expect(screen.getByText(/default acp agent/i)).toBeTruthy();
-    expect(screen.getByText(/Install: npx --yes/)).toBeTruthy();
-    const docs = screen.getByRole("link", { name: /docs/i });
-    expect(docs.getAttribute("href")).toBe("https://example.test/docs");
-    expect(docs.getAttribute("title")).toBe("Open docs");
   });
 
-  it("copies the launch command and the install command, each with its toast", async () => {
+  it("copies the command that starts one and the command that installs one", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.assign(navigator, { clipboard: { writeText } });
     await renderAcp();
-    const launch = await screen.findByTitle("Copy launch command");
-    expect(launch.textContent).toContain("gemini --acp");
-    fireEvent.click(launch);
+    expect(await screen.findByText("gemini --acp")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Copy the command that starts Gemini CLI" }));
     expect(writeText).toHaveBeenCalledWith("gemini --acp");
-    expect(toast).toHaveBeenCalledWith("command copied", "success");
-    const install = screen.getByTitle("Copy install command");
-    expect(install.textContent).toContain("npx --yes @agentclientprotocol/codex-acp");
-    fireEvent.click(install);
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Command copied", "success"));
+    expect(screen.getByText("npx --yes @agentclientprotocol/codex-acp")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Copy the command that installs Codex" }));
     expect(writeText).toHaveBeenCalledWith("npx --yes @agentclientprotocol/codex-acp");
-    expect(toast).toHaveBeenCalledWith("install command copied", "success");
   });
 
-  it("summarises the host disclosure and shows OS + hint once opened", async () => {
+  it("does not say copied when the browser refused", async () => {
+    Object.assign(navigator, { clipboard: { writeText: vi.fn(() => Promise.reject(new Error("denied"))) } });
     await renderAcp();
-    const trigger = screen.getByRole("button", {
-      name: /Host & usage · no default agent configured/,
-    });
-    fireEvent.click(trigger);
-    expect(await screen.findByText("windows")).toBeTruthy();
-    expect(screen.getByText(ACP_HOST_NO_DEFAULT_HINT)).toBeTruthy();
-    expect(screen.getByText(ACP_HOST_HINT)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Copy the command that starts Gemini CLI" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("The command could not be copied", "error"));
+    expect(toast).not.toHaveBeenCalledWith("Command copied", "success");
   });
 
-  it("names the configured default in the host disclosure", async () => {
-    await renderAcp({ ...acpInventory, os: "linux", active_command: "gemini --acp" });
-    const trigger = screen.getByRole("button", { name: "Host & usage" });
-    expect(trigger.textContent).toBe("Host & usage");
-    fireEvent.click(trigger);
-    expect(await screen.findByText("linux")).toBeTruthy();
-    expect(screen.getByText("gemini --acp")).toBeTruthy();
-    expect(screen.getByText(/^default:/)).toBeTruthy();
-    expect(screen.queryByText(ACP_HOST_NO_DEFAULT_HINT)).toBeNull();
+  it("tells how to name one, how to set the default, and which system was searched", async () => {
+    await renderAcp();
+    fireEvent.click(await screen.findByRole("button", { name: "How agents use them" }));
+    expect(screen.getByText(ACP_NO_DEFAULT_HINT)).toBeTruthy();
+    expect(screen.getByText("gemini")).toBeTruthy();
+    expect(screen.getByText(/Searched on windows/)).toBeTruthy();
   });
 
-  it("re-scans the host from the refresh button", async () => {
+  it("names the default command when one is set", async () => {
+    await renderAcp({ ...acpInventory, os: "linux", active_command: "my-agent --acp" });
+    fireEvent.click(await screen.findByRole("button", { name: "How agents use them" }));
+    expect(screen.getByText("my-agent --acp")).toBeTruthy();
+    expect(screen.queryByText(ACP_NO_DEFAULT_HINT)).toBeNull();
+  });
+
+  it("searches again from the refresh button", async () => {
     await renderAcp();
     getJSON.mockClear();
-    fireEvent.click(screen.getByTitle("Re-scan host"));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(getJSON).toHaveBeenCalledWith("/api/acp/agents"));
   });
 
@@ -693,8 +639,7 @@ describe("AcpV2 — the inventory", () => {
       installed_count: 0,
       missing_count: 0,
     });
-    expect(await screen.findByText("No ACP agents in the catalog")).toBeTruthy();
-    expect(screen.getByText("The catalog is empty.")).toBeTruthy();
+    expect(await screen.findByText("No program is known")).toBeTruthy();
   });
 });
 
@@ -762,99 +707,74 @@ async function renderConnections(over: Partial<Record<string, unknown>> = {}) {
   await screen.findByRole("heading", { name: CONNECTIONS_TITLE });
 }
 
-async function openKeysTab() {
-  fireEvent.mouseDown(screen.getByRole("tab", { name: /provider keys/i }));
-  await screen.findByText(/env var names are taken from the catalog/i);
+async function openProviders() {
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Add a provider" }));
+  await screen.findByRole("button", { name: "Add another service" });
 }
 
-describe("ConnectionsV2 — the Status tab", () => {
-  it("renders the four cards with counts, items and actions", async () => {
+/** Opens the form for the key of a provider. */
+async function openKey(button: string) {
+  fireEvent.click(screen.getByRole("button", { name: button }));
+  return screen.findByRole("dialog");
+}
+
+const row = (name: string) => screen.getByRole("region", { name });
+
+describe("Connections: the overview", () => {
+  it("names what works in four rows and says what does not", async () => {
     await renderConnections();
     await screen.findByText("DeepSeek");
-    expect(getJSON).toHaveBeenCalledWith("/api/catalog");
-    expect(getJSON).toHaveBeenCalledWith("/api/channels");
-    expect(getJSON).toHaveBeenCalledWith("/api/mcp");
-    expect(getJSON).toHaveBeenCalledWith("/api/nodes");
-    expect(screen.getByText(/What's actually wired up/)).toBeTruthy();
-
-    const prov = screen.getByRole("region", { name: "AI Providers" });
-    expect(within(prov).getByText("DeepSeek")).toBeTruthy();
-    expect(prov.textContent).toContain("1");
-    expect(prov.textContent).toContain("keyed");
-    expect(prov.textContent).toContain("/ 3");
-    expect(within(prov).getByRole("button", { name: /Add provider/ })).toBeTruthy();
-
-    const chan = screen.getByRole("region", { name: "Channels" });
-    expect(within(chan).getByText("Telegram")).toBeTruthy();
-    expect(within(chan).getByText("IRC (restart to start)")).toBeTruthy();
-    expect(chan.textContent).toContain("live");
-    expect(chan.textContent).toContain("/ 2");
-    expect(within(chan).getByRole("button", { name: /Manage channels/ })).toBeTruthy();
-
-    const mcp = screen.getByRole("region", { name: "MCP Servers" });
-    expect(within(mcp).getByText("fetch")).toBeTruthy();
-    expect(mcp.textContent).toContain("attached");
-    expect(within(mcp).getByRole("button", { name: /Manage MCP/ })).toBeTruthy();
-
-    const nodes = screen.getByRole("region", { name: "Nodes" });
-    expect(within(nodes).getByText("local (local)")).toBeTruthy();
-    expect(within(nodes).getByText("nodeB")).toBeTruthy();
-    expect(nodes.textContent).toContain("reachable");
-    expect(nodes.textContent).toContain("/ 2");
-    expect(within(nodes).getByRole("button", { name: /Manage nodes/ })).toBeTruthy();
+    for (const path of ["/api/catalog", "/api/channels", "/api/mcp", "/api/nodes"]) {
+      expect(getJSON).toHaveBeenCalledWith(path);
+    }
+    // Only a provider with a key counts.
+    expect(within(row("AI providers")).getByRole("heading").textContent).toBe("AI providers1");
+    expect(within(row("AI providers")).queryByText(/OpenAI/)).toBeNull();
+    expect(within(row("Channels")).getByText("Telegram")).toBeTruthy();
+    expect(within(row("Channels")).getByText("IRC is set up, and works after AGEZT is started again.")).toBeTruthy();
+    expect(within(row("MCP servers")).getByText("fetch")).toBeTruthy();
+    expect(within(row("Computers running AGEZT")).getByText("local (this one), nodeB")).toBeTruthy();
   });
 
-  it("'Add provider' switches to the Provider Keys panel without touching the address", async () => {
-    location.hash = "";
-    await renderConnections();
-    await screen.findByText("DeepSeek");
-    fireEvent.click(screen.getByRole("button", { name: /add provider/i }));
-    await screen.findByText(/env var names are taken from the catalog/i);
-    expect(location.hash).not.toBe("#quickconnect");
-    expect(
-      screen.getByRole("tab", { name: /provider keys/i }).getAttribute("aria-selected"),
-    ).toBe("true");
-  });
-
-  it("the section actions navigate by hash", async () => {
+  it("goes to the other tab for a provider and to the own page of everything else", async () => {
     await renderConnections();
     await screen.findByText("DeepSeek");
     location.hash = "";
-    fireEvent.click(screen.getByRole("button", { name: /manage channels/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Open Channels" }));
     expect(location.hash).toBe("#channels");
-    fireEvent.click(screen.getByRole("button", { name: /manage mcp/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Open MCP Servers" }));
     expect(location.hash).toBe("#mcp");
-    fireEvent.click(screen.getByRole("button", { name: /manage nodes/i }));
-    expect(location.hash).toBe("#config");
+    fireEvent.click(screen.getByRole("button", { name: "Open Config Center" }));
+    expect(location.hash).toBe("#configcenter");
+    location.hash = "";
+    fireEvent.click(within(row("AI providers")).getByRole("button", { name: "Add a provider" }));
+    await screen.findByRole("button", { name: "Add another service" });
+    expect(location.hash).toBe("");
+    expect(screen.getByRole("tab", { name: "Add a provider" }).getAttribute("aria-selected")).toBe("true");
   });
 
-  it("shows each section's empty hint when there is nothing to list", async () => {
+  it("says it for each kind when there is nothing", async () => {
     await renderConnections({
       "/api/catalog": { providers: [] },
       "/api/channels": { channels: [] },
       "/api/mcp": { servers: [] },
       "/api/nodes": { nodes: [] },
     });
-    expect(await screen.findByText("No provider connected")).toBeTruthy();
-    expect(screen.getByText("No channel live")).toBeTruthy();
-    expect(screen.getByText("No MCP server attached")).toBeTruthy();
-    expect(screen.getByText("No peer nodes configured")).toBeTruthy();
+    expect(await screen.findByText("None is ready, so your agents cannot think yet.")).toBeTruthy();
+    expect(screen.getByText("None is connected.")).toBeTruthy();
+    expect(screen.getByText("None is on.")).toBeTruthy();
+    expect(screen.getByText("None is set up.")).toBeTruthy();
   });
 
-  it("folds more than eight items behind +N more", async () => {
-    const many = Array.from({ length: 10 }, (_, i) => ({
-      id: `p${i}`,
-      name: `Provider ${i}`,
-      credentialed: true,
-    }));
+  it("turns more than eight names into a number", async () => {
+    const many = Array.from({ length: 10 }, (_, i) => ({ id: `p${i}`, name: `Provider ${i}`, credentialed: true }));
     await renderConnections({ "/api/catalog": { providers: many } });
-    const prov = await screen.findByRole("region", { name: "AI Providers" });
-    expect(prov.textContent).toContain("+2 more");
-    expect(within(prov).getByText("Provider 7")).toBeTruthy();
-    expect(within(prov).queryByText("Provider 8")).toBeNull();
+    await screen.findByRole("region", { name: "AI providers" });
+    expect(within(row("AI providers")).getByText(/Provider 7 and 2 more$/)).toBeTruthy();
+    expect(within(row("AI providers")).queryByText(/Provider 8/)).toBeNull();
   });
 
-  it("a failed read renders the ErrorState with a retry that re-reads all four", async () => {
+  it("shows an error, never empty rows, when one of the four cannot be read", async () => {
     let fail = true;
     getJSON.mockImplementation((path: string) => {
       if (path === "/api/channels" && fail) return Promise.reject(new Error("channels down"));
@@ -862,7 +782,8 @@ describe("ConnectionsV2 — the Status tab", () => {
     });
     render(<ConnectionsV2 />);
     expect(await screen.findByText("channels down")).toBeTruthy();
-    expect(screen.queryByText("No provider connected")).toBeNull();
+    expect(screen.queryByText("None is connected.")).toBeNull();
+    expect(screen.queryByText(/None is ready/)).toBeNull();
     fail = false;
     getJSON.mockClear();
     fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
@@ -870,14 +791,14 @@ describe("ConnectionsV2 — the Status tab", () => {
     expect(getJSON).toHaveBeenCalledTimes(4);
   });
 
-  it("shows the shared LoadingState before the four reads answer", async () => {
+  it("shows that it is loading before the four answers", async () => {
     getJSON.mockReturnValue(new Promise(() => {}));
     const { unmount } = render(<ConnectionsV2 />);
     expect(await screen.findByText("Loading Connections…")).toBeTruthy();
     unmount();
   });
 
-  it("Refresh re-reads the four sources", async () => {
+  it("reads the four again on Refresh", async () => {
     await renderConnections();
     await screen.findByText("DeepSeek");
     getJSON.mockClear();
@@ -886,42 +807,27 @@ describe("ConnectionsV2 — the Status tab", () => {
   });
 });
 
-describe("ConnectionsV2 — the Provider Keys tab", () => {
-  it("shows the preamble, the filter, the keyless and keyed splits and the custom card", async () => {
+describe("Connections: adding a provider", () => {
+  it("lists the ones that need a key apart from the ones that do not", async () => {
     await renderConnections();
-    await openKeysTab();
-    expect(screen.getByLabelText("Filter providers")).toBeTruthy();
-    expect(screen.getByText("DEEPSEEK_API_KEY")).toBeTruthy();
-    expect(screen.getByText("OPENAI_API_KEY")).toBeTruthy();
-
-    const keyless = screen.getByRole("region", { name: "Keyless (local runtimes)" });
-    expect(within(keyless).getByText("Ollama")).toBeTruthy();
-    expect(within(keyless).getByText("ollama")).toBeTruthy();
-    expect(within(keyless).getByText("http://localhost:11434/v1")).toBeTruthy();
-    expect(within(keyless).getByRole("button", { name: "Connect" })).toBeTruthy();
-
-    const keyed = screen.getByRole("region", { name: "API-key providers" });
-    expect(within(keyed).getByText("DeepSeek")).toBeTruthy();
-    expect(within(keyed).getByText("OpenAI")).toBeTruthy();
-    expect(within(keyed).getByText("keyed")).toBeTruthy();
-    expect(within(keyed).getByText("1 models")).toBeTruthy();
-    expect(within(keyed).getByText("2 models")).toBeTruthy();
-    expect(within(keyed).getByTitle("Replace DeepSeek key")).toBeTruthy();
-    expect(within(keyed).getByTitle("Save OpenAI key")).toBeTruthy();
-    expect(within(keyed).getByRole("button", { name: "Replace key" })).toBeTruthy();
-    expect(within(keyed).getByRole("button", { name: "Save key" })).toBeTruthy();
-
-    const custom = screen.getByRole("region", { name: "Anything else" });
-    expect(within(custom).getByText("Custom provider")).toBeTruthy();
-    expect(within(custom).getByText("Any OpenAI- or Anthropic-compatible API")).toBeTruthy();
-    expect(within(custom).getByRole("button", { name: "Connect custom provider" })).toBeTruthy();
+    await openProviders();
+    const keyed = screen.getByRole("list", { name: "Services that need a key" });
+    expect(within(keyed).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "DeepSeekHas a keyReplace key",
+      "OpenAIAdd key",
+    ]);
+    const local = screen.getByRole("list", { name: "Services that need no key" });
+    expect(within(local).getByText("Ollama")).toBeTruthy();
+    expect(within(local).getByText("http://localhost:11434/v1")).toBeTruthy();
+    expect(within(local).getByRole("button", { name: "Connect to Ollama" })).toBeTruthy();
   });
 
-  it("attaches a key to a catalog-known provider with the catalog's env and refreshes", async () => {
+  it("stores a key under the name from the catalog and reads the list again", async () => {
     await renderConnections();
-    await openKeysTab();
-    const keyed = screen.getByRole("region", { name: "API-key providers" });
-    fireEvent.change(within(keyed).getByLabelText("OpenAI key"), { target: { value: "sk-test" } });
+    await openProviders();
+    const dialog = await openKey("Add a key for OpenAI");
+    expect(within(dialog).getByText("OPENAI_API_KEY")).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText("Key"), { target: { value: "not-a-real-key" } });
     let release: () => void = () => {};
     postJSON.mockImplementationOnce(
       () =>
@@ -929,80 +835,122 @@ describe("ConnectionsV2 — the Provider Keys tab", () => {
           release = () => resolve({});
         }),
     );
-    fireEvent.click(within(keyed).getByRole("button", { name: "Save key" }));
-    // While the attach is in flight the row's save button is disabled.
-    const saveBtn = within(keyed).getByRole("button", { name: "Save key" }) as HTMLButtonElement;
-    await waitFor(() => expect(saveBtn.disabled).toBe(true));
+    getJSON.mockClear();
+    const save = within(dialog).getByRole("button", { name: "Save key" }) as HTMLButtonElement;
+    fireEvent.click(save);
+    // It cannot be sent twice.
+    await waitFor(() => expect(save.disabled).toBe(true));
     release();
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/provider/keys/add", {
         provider: "openai",
         env: "OPENAI_API_KEY",
         label: "default",
-        value: "sk-test",
+        value: "not-a-real-key",
         active: true,
       }),
     );
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Keyed OpenAI", "success"));
-    expect(getJSON.mock.calls.filter((c) => c[0] === "/api/catalog").length).toBeGreaterThanOrEqual(
-      2,
-    );
+    expect(postJSON).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("OpenAI is ready", "success"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(getJSON).toHaveBeenCalledWith("/api/catalog");
   });
 
-  it("refuses an empty key with the error toast and posts nothing", async () => {
+  it("refuses an empty key, posts nothing and stays open", async () => {
     await renderConnections();
-    await openKeysTab();
-    const keyed = screen.getByRole("region", { name: "API-key providers" });
-    fireEvent.click(within(keyed).getByRole("button", { name: "Save key" }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Paste a key first", "error"));
+    await openProviders();
+    const dialog = await openKey("Add a key for OpenAI");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save key" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Paste the key first", "error"));
     expect(postJSON).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
-  it("picks the default model from the combobox and sets it as default brain in one step", async () => {
+  it("keeps the form and what was typed when the key could not be stored", async () => {
     await renderConnections();
-    await openKeysTab();
-    const keyed = screen.getByRole("region", { name: "API-key providers" });
-    fireEvent.click(within(keyed).getByRole("button", { name: "OpenAI default model" }));
-    const listbox = await screen.findByRole("listbox", { name: "OpenAI default model" });
-    fireEvent.click(within(listbox).getByRole("option", { name: "gpt-4o-mini" }));
-    await waitFor(() =>
-      expect(within(keyed).getByRole("button", { name: "OpenAI default model" }).textContent).toBe(
-        "gpt-4o-mini",
-      ),
-    );
-    const checkbox = within(keyed).getByRole("checkbox", {
-      name: "Set OpenAI as default brain",
-    });
-    fireEvent.click(checkbox);
-    expect(checkbox.getAttribute("aria-checked")).toBe("true");
-    fireEvent.change(within(keyed).getByLabelText("OpenAI key"), { target: { value: "sk-test" } });
-    fireEvent.click(within(keyed).getByRole("button", { name: "Save key" }));
+    await openProviders();
+    const dialog = await openKey("Add a key for OpenAI");
+    fireEvent.change(within(dialog).getByLabelText("Key"), { target: { value: "not-a-real-key" } });
+    postJSON.mockRejectedValueOnce(new Error("vault is locked"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save key" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("OpenAI: vault is locked", "error"));
+    expect((within(dialog).getByLabelText("Key") as HTMLInputElement).value).toBe("not-a-real-key");
+  });
 
+  it("makes the provider and a chosen model the default in the same step", async () => {
+    await renderConnections();
+    await openProviders();
+    const dialog = await openKey("Add a key for OpenAI");
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Use OpenAI for all agents by default" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Model: gpt-4o" }));
+    const listbox = await screen.findByRole("listbox", { name: "Model" });
+    fireEvent.click(within(listbox).getByRole("option", { name: "gpt-4o-mini" }));
+    await waitFor(() => expect(within(dialog).getByText("gpt-4o-mini")).toBeTruthy());
+    fireEvent.change(within(dialog).getByLabelText("Key"), { target: { value: "not-a-real-key" } });
+    fireEvent.click(within(dialog).getByText("Save key"));
+    await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/provider/reload", {}));
+    expect(postJSON.mock.calls.map((c) => c[0])).toEqual([
+      "/api/provider/keys/add",
+      "/api/config/set",
+      "/api/config/set",
+      "/api/provider/reload",
+    ]);
+    expect(postJSON).toHaveBeenCalledWith("/api/config/set", connectionDefaultProviderBody("openai"));
+    expect(postJSON).toHaveBeenCalledWith("/api/config/set", connectionDefaultModelBody("gpt-4o-mini"));
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith("OpenAI is ready, and your agents use it by default", "success"),
+    );
+  });
+
+  it("asks which key it is when a provider has several, and takes a model that is typed", async () => {
+    await renderConnections({
+      "/api/catalog": {
+        providers: [
+          { id: "multi", name: "Multi", credentialed: false, env: ["A_KEY", "B_KEY"], family: "openai-compatible", models: [], model_count: 0 },
+        ],
+      },
+    });
+    await openProviders();
+    const dialog = await openKey("Add a key for Multi");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Which key: A_KEY" }));
+    const listbox = await screen.findByRole("listbox", { name: "Which key" });
+    fireEvent.click(within(listbox).getByRole("option", { name: "B_KEY" }));
+    fireEvent.click(await within(dialog).findByRole("checkbox", { name: "Use Multi for all agents by default" }));
+    const model = within(dialog).getByLabelText("Model") as HTMLInputElement;
+    // Without a model nothing becomes the default, and the form says so.
+    expect(within(dialog).getByText("Without a model the default stays as it is.")).toBeTruthy();
+    fireEvent.change(model, { target: { value: "m-1" } });
+    fireEvent.change(within(dialog).getByLabelText("Key"), { target: { value: "k-1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save key" }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/provider/keys/add", {
-        provider: "openai",
-        env: "OPENAI_API_KEY",
+        provider: "multi",
+        env: "B_KEY",
         label: "default",
-        value: "sk-test",
+        value: "k-1",
         active: true,
       }),
     );
-    expect(postJSON).toHaveBeenCalledWith("/api/config/set", connectionDefaultProviderBody("openai"));
-    expect(postJSON).toHaveBeenCalledWith(
-      "/api/config/set",
-      connectionDefaultModelBody("gpt-4o-mini"),
-    );
-    expect(postJSON).toHaveBeenCalledWith("/api/provider/reload", {});
-    await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Keyed OpenAI — now the default brain", "success"),
-    );
+    await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/config/set", { name: "AGEZT_MODEL", value: "m-1" }));
   });
 
-  it("connects a keyless local runtime in one click with the empty-env payload", async () => {
+  it("does not claim a default when no model was given", async () => {
+    await renderConnections({
+      "/api/catalog": { providers: [{ id: "bare", name: "Bare", env: ["A_KEY"], models: [] }] },
+    });
+    await openProviders();
+    const dialog = await openKey("Add a key for Bare");
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Use Bare for all agents by default" }));
+    fireEvent.change(within(dialog).getByLabelText("Key"), { target: { value: "k-1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save key" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Bare is ready", "success"));
+    expect(postJSON.mock.calls.map((c) => c[0])).toEqual(["/api/provider/keys/add"]);
+  });
+
+  it("connects a service without a key in one click", async () => {
     await renderConnections();
-    await openKeysTab();
-    const keyless = screen.getByRole("region", { name: "Keyless (local runtimes)" });
-    fireEvent.click(within(keyless).getByRole("button", { name: "Connect" }));
+    await openProviders();
+    fireEvent.click(screen.getByRole("button", { name: "Connect to Ollama" }));
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/provider/connect", {
         id: "ollama",
@@ -1013,229 +961,139 @@ describe("ConnectionsV2 — the Provider Keys tab", () => {
         npm: "@ai-sdk/openai-compatible",
       }),
     );
-    await waitFor(() => expect(toast).toHaveBeenCalledWith("Connected Ollama", "success"));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("Ollama is ready", "success"));
   });
 
-  it("labels a credentialed keyless runtime Reconnect and shows the no-key note without an api", async () => {
+  it("offers to connect again to one that is connected", async () => {
     await renderConnections({
-      "/api/catalog": {
-        providers: [
-          { id: "local", name: "Local", credentialed: true, env: [], family: "ollama", models: [] },
-        ],
-      },
+      "/api/catalog": { providers: [{ id: "local", name: "Local", credentialed: true, env: [], family: "ollama", models: [] }] },
     });
-    await openKeysTab();
-    const keyless = screen.getByRole("region", { name: "Keyless (local runtimes)" });
-    expect(within(keyless).getByText("local runtime · no key required")).toBeTruthy();
-    expect(within(keyless).getByRole("button", { name: "Reconnect" })).toBeTruthy();
+    await openProviders();
+    expect(screen.getByRole("button", { name: "Connect again to Local" })).toBeTruthy();
   });
 
-  it("offers a multi-env provider a combobox and a free-text model input", async () => {
-    await renderConnections({
-      "/api/catalog": {
-        providers: [
-          {
-            id: "multi",
-            name: "Multi",
-            credentialed: false,
-            env: ["A_KEY", "B_KEY"],
-            family: "openai-compatible",
-            models: [],
-            model_count: 0,
-          },
-        ],
-      },
-    });
-    await openKeysTab();
-    const keyed = screen.getByRole("region", { name: "API-key providers" });
-    const envBtn = within(keyed).getByRole("button", { name: "Multi env" });
-    expect(envBtn.textContent).toBe("A_KEY");
-    fireEvent.click(envBtn);
-    const listbox = await screen.findByRole("listbox", { name: "Multi env" });
-    fireEvent.click(within(listbox).getByRole("option", { name: "B_KEY" }));
-    await waitFor(() =>
-      expect(within(keyed).getByRole("button", { name: "Multi env" }).textContent).toBe("B_KEY"),
-    );
-
-    const model = within(keyed).getByLabelText("Multi default model") as HTMLInputElement;
-    expect(model.value).toBe("");
-    const cb = within(keyed).getByRole("checkbox", {
-      name: "Set Multi as default brain",
-    }) as HTMLButtonElement;
-    expect(cb.disabled).toBe(true);
-    fireEvent.change(model, { target: { value: "m-1" } });
-    expect(cb.disabled).toBe(false);
-    fireEvent.click(cb);
-    fireEvent.change(within(keyed).getByLabelText("Multi key"), { target: { value: "k-1" } });
-    fireEvent.click(within(keyed).getByRole("button", { name: "Save key" }));
-    await waitFor(() =>
-      expect(postJSON).toHaveBeenCalledWith("/api/provider/keys/add", {
-        provider: "multi",
-        env: "B_KEY",
-        label: "default",
-        value: "k-1",
-        active: true,
-      }),
-    );
-    expect(postJSON).toHaveBeenCalledWith("/api/config/set", {
-      name: "AGEZT_MODEL",
-      value: "m-1",
-    });
-  });
-
-  it("filters the providers by name or id and restores them when cleared", async () => {
+  it("narrows by name or id, and says when nothing matches", async () => {
     await renderConnections();
-    await openKeysTab();
-    fireEvent.change(screen.getByLabelText("Filter providers"), { target: { value: "open" } });
-    const keyed = screen.getByRole("region", { name: "API-key providers" });
-    expect(within(keyed).getByText("OpenAI")).toBeTruthy();
-    expect(within(keyed).queryByText("DeepSeek")).toBeNull();
-    expect(screen.queryByRole("region", { name: "Keyless (local runtimes)" })).toBeNull();
-    fireEvent.change(screen.getByLabelText("Filter providers"), { target: { value: "" } });
-    expect(within(keyed).getByText("DeepSeek")).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Keyless (local runtimes)" })).toBeTruthy();
+    await openProviders();
+    const search = screen.getByLabelText("Search providers");
+    fireEvent.change(search, { target: { value: "open" } });
+    expect(screen.getByText("OpenAI")).toBeTruthy();
+    expect(screen.queryByText("DeepSeek")).toBeNull();
+    expect(screen.queryByText("Ollama")).toBeNull();
+    fireEvent.change(search, { target: { value: "nope" } });
+    expect(screen.getByText("No provider matches “nope”.")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.getByText("DeepSeek")).toBeTruthy();
+    expect(screen.getByText("Ollama")).toBeTruthy();
   });
 
-  it("a failed catalog read renders the ErrorState with a retry that re-reads", async () => {
+  it("draws a long list in parts", async () => {
+    const many = Array.from({ length: 50 }, (_, i) => ({ id: `p${i}`, name: `Provider ${i}`, env: ["A_KEY"] }));
+    await renderConnections({ "/api/catalog": { providers: many } });
+    await openProviders();
+    const list = screen.getByRole("list", { name: "Services that need a key" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(12);
+    fireEvent.click(screen.getByRole("button", { name: "Show more of the 38 others" }));
+    expect(within(list).getAllByRole("listitem")).toHaveLength(42);
+  });
+
+  it("shows an error with a way to try again when the list cannot be read", async () => {
     let fail = true;
     getJSON.mockImplementation((path: string) => {
       if (path === "/api/catalog" && fail) return Promise.reject(new Error("no catalog"));
       return connectionsGet(path);
     });
     render(<ConnectionsV2 />);
-    // The Status tab fails with the same catalog error instead of four empty cards.
-    expect(await screen.findByText("no catalog")).toBeTruthy();
-    fireEvent.mouseDown(screen.getByRole("tab", { name: /provider keys/i }));
-    // The Keys tab reads the catalog itself and fails the same way.
-    const retry = await screen.findByRole("button", { name: /Try again/ });
+    expect(await screen.findByText("The connections could not be read")).toBeTruthy();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Add a provider" }));
+    expect(await screen.findByText("The providers could not be read")).toBeTruthy();
     expect(screen.getByText("no catalog")).toBeTruthy();
     fail = false;
-    getJSON.mockClear();
-    fireEvent.click(retry);
-    expect(await screen.findByText(/env var names are taken from the catalog/i)).toBeTruthy();
-    expect(screen.getByText("DEEPSEEK_API_KEY")).toBeTruthy();
-    expect(getJSON).toHaveBeenCalledWith("/api/catalog");
+    fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
+    expect(await screen.findByRole("button", { name: "Add a key for OpenAI" })).toBeTruthy();
   });
 });
 
-describe("ConnectionsV2 — the custom provider card", () => {
+describe("Connections: a service that is not listed", () => {
   async function openCustom() {
     await renderConnections();
-    await openKeysTab();
-    return screen.getByRole("region", { name: "Anything else" });
+    await openProviders();
+    return openKey("Add another service");
   }
+  const fill = (dialog: HTMLElement, label: string, value: string) =>
+    fireEvent.change(within(dialog).getByLabelText(label), { target: { value } });
+  const ENV = "Name the key is stored under";
 
-  it("refuses a blank form and an invalid env var without posting", async () => {
-    const custom = await openCustom();
-    fireEvent.click(within(custom).getByRole("button", { name: "Connect custom provider" }));
+  it("refuses an empty form and a bad name for the key, and posts nothing", async () => {
+    const dialog = await openCustom();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }));
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Fill name, URL, model and key", "error"),
+      expect(toast).toHaveBeenCalledWith("Fill in the name, the address, the model and the key", "error"),
     );
-    expect(postJSON).not.toHaveBeenCalled();
-
-    fireEvent.change(within(custom).getByLabelText("Provider name"), {
-      target: { value: "My Prov" },
-    });
-    fireEvent.change(within(custom).getByLabelText("Base URL"), {
-      target: { value: "https://api.myprov.test/v1" },
-    });
-    fireEvent.change(within(custom).getByLabelText("Env var"), { target: { value: "lower" } });
-    fireEvent.change(within(custom).getByLabelText("Model"), { target: { value: "my-model" } });
-    fireEvent.change(within(custom).getByLabelText("API key"), { target: { value: "sk-custom" } });
-    fireEvent.click(within(custom).getByRole("button", { name: "Connect custom provider" }));
+    fill(dialog, "Name", "My Prov");
+    fill(dialog, "Address", "https://api.myprov.test/v1");
+    fill(dialog, ENV, "lower");
+    fill(dialog, "Model", "my-model");
+    fill(dialog, "Key", "not-a-real-key");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }));
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith(
-        "Key env must be UPPER_SNAKE (e.g. MYPROV_API_KEY)",
-        "error",
-      ),
+      expect(toast).toHaveBeenCalledWith(expect.stringMatching(/only capital letters/), "error"),
     );
     expect(postJSON).not.toHaveBeenCalled();
   });
 
-  it("connects with the family toggle, exact payloads, default writes and resets the form", async () => {
-    const custom = await openCustom();
-    expect(within(custom).getByText("custom-provider")).toBeTruthy();
-    fireEvent.change(within(custom).getByLabelText("Provider name"), {
-      target: { value: "My Prov" },
-    });
-    expect(within(custom).getByText("my-prov")).toBeTruthy();
-    fireEvent.change(within(custom).getByLabelText("Base URL"), {
-      target: { value: "https://api.myprov.test/v1" },
-    });
-    fireEvent.change(within(custom).getByLabelText("Model"), {
-      target: { value: "my-model" },
-    });
-    fireEvent.change(within(custom).getByLabelText("API key"), {
-      target: { value: "sk-custom" },
-    });
-    const group = within(custom).getByRole("group", { name: "Compatibility" });
+  it("connects, stores the key and makes it the default, with the exact bodies", async () => {
+    const dialog = await openCustom();
+    fill(dialog, "Name", "My Prov");
+    expect(within(dialog).getByText("my-prov")).toBeTruthy();
+    // The name the key gets when nobody types one.
+    expect((within(dialog).getByLabelText(ENV) as HTMLInputElement).placeholder).toBe("MY_PROV_API_KEY");
+    fill(dialog, "Address", "https://api.myprov.test/v1");
+    fill(dialog, "Model", "my-model");
+    fill(dialog, "Key", "not-a-real-key");
+    const group = within(dialog).getByRole("group", { name: "It speaks like" });
     const anthropic = within(group).getByRole("button", { name: "Anthropic" });
     const openai = within(group).getByRole("button", { name: "OpenAI" });
     expect(openai.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(anthropic);
     expect(anthropic.getAttribute("aria-pressed")).toBe("true");
     expect(openai.getAttribute("aria-pressed")).toBe("false");
-
-    const cb = within(custom).getByRole("checkbox", {
-      name: "Set custom provider as default brain",
-    }) as HTMLButtonElement;
-    expect(cb.disabled).toBe(false);
-    fireEvent.click(cb);
-    expect(cb.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Use it for all agents by default" }));
 
     const state = {
       name: "My Prov",
       api: "https://api.myprov.test/v1",
       env: "",
       model: "my-model",
-      key: "sk-custom",
+      key: "not-a-real-key",
       family: "anthropic" as const,
       makeDefault: true,
     };
-    fireEvent.click(within(custom).getByRole("button", { name: "Connect custom provider" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }));
+    await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/provider/reload", {}));
+    expect(postJSON.mock.calls).toEqual([
+      ["/api/provider/connect", connectionCustomConnectPayload(state)],
+      ["/api/provider/keys/add", connectionCustomKeyPayload(state)],
+      ["/api/config/set", { name: "AGEZT_PROVIDER", value: "my-prov" }],
+      ["/api/config/set", { name: "AGEZT_MODEL", value: "my-model" }],
+      ["/api/provider/reload", {}],
+    ]);
     await waitFor(() =>
-      expect(postJSON).toHaveBeenCalledWith("/api/provider/connect", connectionCustomConnectPayload(state)),
+      expect(toast).toHaveBeenCalledWith("My Prov is ready, and your agents use it by default", "success"),
     );
-    expect(postJSON).toHaveBeenCalledWith(
-      "/api/provider/keys/add",
-      connectionCustomKeyPayload(state),
-    );
-    expect(postJSON).toHaveBeenCalledWith("/api/config/set", {
-      name: "AGEZT_PROVIDER",
-      value: "my-prov",
-    });
-    expect(postJSON).toHaveBeenCalledWith("/api/config/set", {
-      name: "AGEZT_MODEL",
-      value: "my-model",
-    });
-    expect(postJSON).toHaveBeenCalledWith("/api/provider/reload", {});
-    await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith("Connected My Prov — now the default brain", "success"),
-    );
-    await waitFor(() =>
-      expect((within(custom).getByLabelText("Provider name") as HTMLInputElement).value).toBe(""),
-    );
-    expect(within(custom).getByText("custom-provider")).toBeTruthy();
-    expect(connectionCustomSeed().family).toBe("openai-compatible");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("toasts the daemon's message when the connect fails", async () => {
-    const custom = await openCustom();
+  it("says what the daemon said when it fails, and keeps what was typed", async () => {
+    const dialog = await openCustom();
     postJSON.mockRejectedValueOnce(new Error("boom"));
-    fireEvent.change(within(custom).getByLabelText("Provider name"), {
-      target: { value: "My Prov" },
-    });
-    fireEvent.change(within(custom).getByLabelText("Base URL"), {
-      target: { value: "https://api.myprov.test/v1" },
-    });
-    fireEvent.change(within(custom).getByLabelText("Model"), {
-      target: { value: "my-model" },
-    });
-    fireEvent.change(within(custom).getByLabelText("API key"), {
-      target: { value: "sk-custom" },
-    });
-    fireEvent.click(within(custom).getByRole("button", { name: "Connect custom provider" }));
+    fill(dialog, "Name", "My Prov");
+    fill(dialog, "Address", "https://api.myprov.test/v1");
+    fill(dialog, "Model", "my-model");
+    fill(dialog, "Key", "not-a-real-key");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Connect" }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("My Prov: boom", "error"));
+    expect((within(dialog).getByLabelText("Name") as HTMLInputElement).value).toBe("My Prov");
   });
 });
 
@@ -1273,7 +1131,6 @@ describe("V2-3g-4 — the wiring and the one copy of the rules", () => {
       "export function serverNameOk",
       "export const CATALOG",
       "export function filterCatalog",
-      "export function mcpCensus",
       "export function mcpCommandLine",
       "export function mcpAttachConfirm",
       "export function mcpRegisterPayload",
@@ -1284,7 +1141,6 @@ describe("V2-3g-4 — the wiring and the one copy of the rules", () => {
     const conn = readFileSync("src/lib/connections.ts", "utf8");
     for (const fn of [
       "export function connectionSections",
-      "export function connectionStripCounts",
       "export function connectionAttachProblem",
       "export function connectionAttachPayload",
       "export function connectionCustomProblem",
@@ -1294,7 +1150,7 @@ describe("V2-3g-4 — the wiring and the one copy of the rules", () => {
       expect(conn).toContain(fn);
     }
     const acp = readFileSync("src/lib/acp.ts", "utf8");
-    for (const fn of ["export function acpHostSummary", "export function acpCopiedToast", "export function acpInstalledTone", "export function acpMissingTone"]) {
+    for (const fn of ["export function acpGroups"]) {
       expect(acp).toContain(fn);
     }
   });
@@ -1305,6 +1161,7 @@ describe("V2-3g-4 — the wiring and the one copy of the rules", () => {
       ["mcp-dialogs.tsx", "@/lib/mcp"],
       ["acp.tsx", "@/lib/acp"],
       ["connections.tsx", "@/lib/connections"],
+      ["connections-dialogs.tsx", "@/lib/connections"],
     ];
     for (const [file, lib] of specs) {
       const src = readFileSync(`src/components/v2/connect/${file}`, "utf8");
@@ -1324,7 +1181,6 @@ describe("V2-3g-4 — the wiring and the one copy of the rules", () => {
     expect(surfaces[2]).toMatch(/<Page[\s\S]{0,200}title="Connections"/);
     expect(surfaces[0]).toContain('from "./mcp-dialogs"');
     expect(surfaces[0]).toContain("McpRegisterDialog");
-    expect(surfaces[0]).toContain("mcpCensus(servers)");
   });
 
   it("writes the MCP register dialog once and the surface opens it", () => {

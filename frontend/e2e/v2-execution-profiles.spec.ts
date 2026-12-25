@@ -1,41 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The V2 Execution Profiles row, its rules, its two dialogs and its data machine.
+// Execution Profiles in a real browser: the two groups, the checks, and the two dialogs.
 //
-// WHY THIS SPEC EXISTS
+// The inventory, the report and the config values are answered by `page.route`: one profile a
+// run can use, one it cannot, and one warning with a fix. The last test routes nothing and
+// reads the real daemon.
 //
-// V2-3e-2b turns "what can this daemon actually run an agent under?" into a
-// census in tiles, a table of profiles, a health section that leads with the
-// problems, and two dialogs. Four things have to hold against a real browser, in
-// a real page — not in jsdom:
-//
-//   1. THE ROW MOUNTS, and the numbers it leads with are the
-//      ones the operator came for: how many profiles exist, how many a run may
-//      be routed to, how many are selectable, and how many checks are warning.
-//   2. THE TWO FORMS ARE REAL DIALOGS — one implementation — and Escape
-//      closes them. The 37 backend fields are not in the page's
-//      scroll at all until a dialog is opened.
-//   3. EVERY CONTROL'S NAME RESOLVES TO ONE THING. A fold is a labelled region,
-//      so a fold and a field inside it sharing a name is a name that answers to
-//      two elements; the Daytona fold used to be named exactly like the field it
-//      contains.
-//   4. A SAVE WRITES ONLY WHAT CHANGED, and a read that failed is reported with
-//      a retry that is real.
-//
-// WHAT THIS SPEC SEEDS, AND WHY
-//
-// `scripts/webui-e2e.sh` seeds a run, a schedule, a standing order and a
-// workflow. It seeds no execution profiles, and what a bare demo daemon
-// advertises is not a fixture this spec can rely on — so the inventory, the
-// health report and the config values are answered by `page.route`, chosen for
-// the RULE rather than for realism: one supported profile that is routed and
-// selectable, one planned profile that is degraded and is not.
-//
-// The last test deliberately routes NOTHING: it reads the real daemon's own
-// answers and proves the row mounts against whatever that daemon says.
-//
-// Run with `scripts/webui-e2e.sh` (boots a keyless demo daemon) or `make
-// webui-e2e`; consumes `AGEZT_WEBUI_URL` from the harness like the other specs.
+// Run with `scripts/webui-e2e.sh` or `make webui-e2e`; it reads `AGEZT_WEBUI_URL`.
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
@@ -219,10 +190,10 @@ test.beforeEach(() => {
   server.deny = "";
 });
 
-test.describe("Agezt Web UI — the V2 Execution Profiles row", () => {
+test.describe("Agezt Web UI: Execution Profiles", () => {
   test.setTimeout(5 * 60_000);
 
-  test("mounts the row with its census, its profile table and its health section", async ({ page }) => {
+  test("groups the profiles by whether a run can use them, and folds the checks that can wait", async ({ page }) => {
     await seed(page);
     await openConsole(page);
 
@@ -230,52 +201,27 @@ test.describe("Agezt Web UI — the V2 Execution Profiles row", () => {
       "data-view",
       "execution-profiles",
     );
-    await expect(
-      page.getByText("linux/amd64 — what this daemon can run an agent under."),
-    ).toBeVisible();
+    await expect(page.getByText("Where an agent can work, on this linux/amd64 computer or away from it.")).toBeVisible();
 
-    // The census is drawn ABOVE the table: what can I actually run, before the
-    // operator reads a row. The tiles are found by their tooltip, which is
-    // unique per measurement — a bare "2" would match a row's cells too.
-    await expect(
-      page.locator('[title="Every execution profile the daemon advertises"]'),
-    ).toContainText("2");
-    await expect(
-      page.locator('[title="Profiles a run may currently be routed to"]'),
-    ).toContainText("1");
-    await expect(
-      page.locator('[title="Profiles the health report calls routable"]'),
-    ).toContainText("1");
-    await expect(
-      page.locator('[title="Profiles whose backends this host can actually run"]'),
-    ).toContainText("1");
-    await expect(page.locator('[title="Health checks that need a look"]')).toContainText("1");
-    await expect(page.locator('[title="Health checks that failed"]')).toContainText("0");
+    const ready = page.getByRole("list", { name: "Ready to use" });
+    await expect(ready.getByRole("button", { name: "Local host" })).toBeVisible();
+    await expect(ready.getByText("Degraded")).toHaveCount(0);
+    const away = page.getByRole("list", { name: "Not available for runs" });
+    await expect(away.getByRole("button", { name: "Docker/OCI" })).toBeVisible();
 
-    // The table says the same things the legacy card said, in one line each.
-    const profiles = page.getByRole("table", {
-      name: "The execution profiles this daemon can run an agent under",
-    });
-    const local = profiles.getByRole("row").filter({ hasText: "Local host" });
-    await expect(local).toHaveCount(1);
-    await expect(local.getByText("supported")).toBeVisible();
-    await expect(local.getByText("routed", { exact: true })).toBeVisible();
-    await expect(local.getByText("selectable")).toBeVisible();
-
-    const docker = profiles.getByRole("row").filter({ hasText: "Docker/OCI" });
-    await expect(docker.getByText("planned")).toBeVisible();
-    await expect(docker.getByText("degraded")).toBeVisible();
-    await expect(docker.getByText("not routed")).toBeVisible();
-    await expect(docker.getByText("selectable")).toHaveCount(0);
-
-    // The health section leads with the problem; the passing check is folded.
+    // A warning about a place no run can use is folded, and so is everything that passed.
+    await expect(page.getByText("Nothing is wrong with the ones a run can use.")).toBeVisible();
+    const later = page.getByRole("button", { name: "1 about the ones a run cannot use" });
+    await expect(later).toHaveAttribute("aria-expanded", "false");
+    await later.click();
     await expect(page.getByText("Docker/OCI profile")).toBeVisible();
     await expect(
       page.getByText("wire this backend into the tool execution path before advertising it as selectable"),
     ).toBeVisible();
-    await expect(page.getByText("local runtime profile")).toHaveCount(0);
-    await page.getByRole("button", { name: "1 passing" }).click();
-    await expect(page.getByText("local runtime profile")).toBeVisible();
+    const passed = page.getByRole("button", { name: "1 passed" });
+    await expect(passed).toHaveAttribute("aria-expanded", "false");
+    await passed.click();
+    await expect(page.getByText("Local runtime profile")).toBeVisible();
   });
 
   test("opens a profile's details, and closes them again", async ({ page }) => {
@@ -283,13 +229,13 @@ test.describe("Agezt Web UI — the V2 Execution Profiles row", () => {
     await openConsole(page);
 
     await page.getByRole("button", { name: "Local host" }).click();
-    await expect(page.getByText("host network")).toBeVisible();
-    await expect(page.getByText("tool-specific")).toBeVisible();
+    await expect(page.getByText("Host network")).toBeVisible();
+    await expect(page.getByText("Tool-specific")).toBeVisible();
     // This profile's own fields — and not the other profile's.
-    await expect(page.getByText("container cleanup")).toHaveCount(0);
+    await expect(page.getByText("Container cleanup")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Local host" }).click();
-    await expect(page.getByText("host network")).toHaveCount(0);
+    await expect(page.getByText("Host network")).toHaveCount(0);
   });
 
   test("keeps the 37 backend fields out of the page until the dialog is opened", async ({ page }) => {
@@ -305,23 +251,23 @@ test.describe("Agezt Web UI — the V2 Execution Profiles row", () => {
     await seed(page);
     await openConsole(page);
 
-    await page.getByRole("button", { name: "Backend config" }).click();
+    await page.getByRole("button", { name: "Set up" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveAttribute("aria-modal", "true");
-    await expect(dialog.getByText("37 configuration values — saved ones apply on the next run.")).toBeVisible();
+    await expect(dialog.getByText("What you save is used from the next run on.")).toBeVisible();
 
     // SSH, Kubernetes, Modal and Daytona are enabled, so their folds arrive
     // open; Docker is disabled, so its fold is one line until it is opened.
     await expect(dialog.getByLabel("SSH Target")).toBeVisible();
     await expect(dialog.getByLabel("K8s Pod")).toBeVisible();
     await expect(dialog.getByLabel("Docker Runtime")).toHaveCount(0);
-    await dialog.getByRole("button", { name: "Docker/OCI" }).click();
+    await dialog.getByRole("button", { name: /^Docker\/OCI/ }).click();
     await expect(dialog.getByLabel("Docker Runtime")).toBeVisible();
 
     // The defect this slice fixes: the fold was a labelled region named exactly
     // like the field inside it, so one accessible name answered to two elements.
-    await expect(dialog.getByRole("region", { name: "Daytona", exact: true })).toBeVisible();
+    await expect(dialog.getByRole("region", { name: /^Daytona/ })).toBeVisible();
     await expect(dialog.getByRole("textbox", { name: "Daytona Sandbox", exact: true })).toHaveCount(1);
 
     // The behaviour a hand-rolled panel never had: Escape closes it.
@@ -340,7 +286,7 @@ test.describe("Agezt Web UI — the V2 Execution Profiles row", () => {
     await expect(dialog.getByText("Nothing to save.")).toBeVisible();
 
     await dialog.getByLabel("Deny").fill("docker");
-    await expect(dialog.getByText("1 value to save")).toBeVisible();
+    await expect(dialog.getByText("1 change to save")).toBeVisible();
     await dialog.getByRole("button", { name: "Save run policy" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -380,12 +326,12 @@ test.describe("Agezt Web UI — the V2 Execution Profiles row", () => {
     // failure the other reads did not have.
     await expect(page.getByText("execution profiles unavailable")).toHaveCount(1);
     await expect(page.getByRole("button", { name: /Try again/ })).toBeVisible();
-    await expect(page.getByRole("table")).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Ready to use" })).toHaveCount(0);
 
     fail = false;
     await page.getByRole("button", { name: /Try again/ }).click();
     await expect(
-      page.getByRole("table", { name: "The execution profiles this daemon can run an agent under" }),
+      page.getByRole("list", { name: "Ready to use" }),
     ).toBeVisible();
     await expect(page.getByText("execution profiles unavailable")).toHaveCount(0);
   });
@@ -397,10 +343,10 @@ test.describe("Agezt Web UI — the V2 Execution Profiles row", () => {
     await expect(page.getByText("Something went wrong")).toHaveCount(0);
 
     // The two dialogs open against the real config, whatever it holds.
-    await page.getByRole("button", { name: "Backend config" }).click();
+    await page.getByRole("button", { name: "Set up" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText("37 configuration values — saved ones apply on the next run.")).toBeVisible();
+    await expect(dialog.getByText("What you save is used from the next run on.")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });

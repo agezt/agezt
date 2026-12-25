@@ -1,10 +1,18 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Mic, Square, Radio, Loader2, Volume2, Ear, Sparkles, Settings2, X, type LucideIcon } from "lucide-react";
-import { Page, EmptyState, LoadingState } from "@/components/ui/v2/page";
+// Voice: talk instead of writing. It listens until you pause, runs the agent, and says the
+// answer as it comes; it stops the moment you talk over it. The loop itself is in
+// lib/voiceSession. Here are its face, what was said, and the few things to choose.
+import { useEffect, useRef, useState } from "react";
+import { Mic, Square, X } from "lucide-react";
+import { Page } from "@/components/ui/v2/page";
 import { Button } from "@/components/ui/v2/button";
+import { Label, Switch } from "@/components/ui/v2/controls";
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/v2/dialog";
+import { Face } from "@/components/Face";
 import { useUI } from "@/components/feedback";
 import { getJSON } from "@/app/api";
 import { cn } from "@/app/utils";
+import type { FaceMood } from "@/lib/agent";
+import { useConsoleName } from "@/lib/brand";
 import { VoiceSession, createBrowserVoiceIO, type VoiceState } from "@/features/voice/lib/voiceSession";
 import { getVoiceReadiness, type VoiceReadiness } from "@/features/voice/lib/voiceStatus";
 import { VoiceSetup } from "@/features/voice/components/VoiceSetup";
@@ -12,53 +20,37 @@ import { VoiceSetup } from "@/features/voice/components/VoiceSetup";
 const WAKE_KEY = "agezt.voice.wake";
 const AGENT_KEY = "agezt.voice.agent";
 const WAKE_WORDS = ["agezt", "jarvis"];
+/** The console's own assistant has no agent record; this is what its face is drawn from. */
+const HOUSE_FACE = "agezt";
 
 type Line = { role: "you" | "agezt"; text: string };
 
-function VoiceModal({
-  title,
-  icon: Icon,
-  onClose,
-  children,
-}: {
-  title: string;
-  icon: LucideIcon;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-5xl rounded-xl border border-border bg-panel shadow-2xl">
-        <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-          <Icon className="size-4 text-accent" />
-          <h2 className="text-lg font-semibold text-foreground">{title}</h2>
-          <Button className="ml-auto" size="icon" variant="ghost" onClick={onClose} aria-label={`Close ${title}`}>
-            <X className="size-4" />
-          </Button>
-        </div>
-        <div className="max-h-[78vh] overflow-y-auto p-4">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-// stateLabel + stateHue describe the orb for each phase of the loop.
-const STATE_META: Record<VoiceState, { label: string; hue: string; pulse: boolean }> = {
-  idle: { label: "Idle", hue: "var(--muted)", pulse: false },
-  waking: { label: `Listening for "${WAKE_WORDS[0]}"…`, hue: "var(--warn)", pulse: true },
-  listening: { label: "Listening…", hue: "var(--accent)", pulse: true },
-  thinking: { label: "Thinking…", hue: "var(--accent-2)", pulse: true },
-  speaking: { label: "Speaking…", hue: "var(--good)", pulse: true },
+const STATE: Record<VoiceState, { label: string; mood: FaceMood }> = {
+  idle: { label: "Idle", mood: "idle" },
+  waking: { label: `Listening for "${WAKE_WORDS[0]}"…`, mood: "asleep" },
+  listening: { label: "Listening…", mood: "asking" },
+  thinking: { label: "Thinking…", mood: "working" },
+  speaking: { label: "Speaking…", mood: "idle" },
 };
 
-// Voice is the hands-free conversational mode — the "talk to Jarvis" surface. You
-// start it, speak, and it listens (VAD), runs the agent, and speaks the answer
-// back sentence-by-sentence, stopping the moment you talk over it (barge-in). The
-// whole loop lives in lib/voiceSession; this view is its cockpit: an animated orb
-// that reflects the current phase + mic level, the running transcript, and the
-// controls (wake word, agent, start/stop).
+/** What stands in the way of being heard, or nothing. `undefined` is "not read yet" and
+ *  `null` is "could not be read". */
+function hearing(r: VoiceReadiness | null | undefined): string {
+  if (r === undefined) return "Checking whether I can hear you…";
+  if (r === null) return "Could not read whether voice is ready.";
+  if (!r.browserInput) return "This browser cannot use the microphone.";
+  return r.serverSTT ? "" : "Hearing is not set up yet.";
+}
+
+function speaking(r: VoiceReadiness | null | undefined): string {
+  if (!r) return "";
+  if (r.serverTTS) return "Answers come in a natural voice.";
+  return r.browserTTS ? "Answers come in the browser's own voice." : "Answers come in writing only.";
+}
+
 export function Voice() {
   const ui = useUI();
+  const { name: house } = useConsoleName();
   const [on, setOn] = useState(false);
   const [state, setState] = useState<VoiceState>("idle");
   const [level, setLevel] = useState(0);
@@ -71,8 +63,6 @@ export function Voice() {
   const sessionRef = useRef<VoiceSession | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
-  // Load the roster for the optional agent picker (degrade silently — Voice works
-  // with the daemon's default routing when none is chosen).
   useEffect(() => {
     getJSON("/api/agents")
       .then((r) => setAgents((r.profiles ?? []).filter((p) => p.enabled !== false).map((p) => ({ slug: p.slug, name: p.name }))))
@@ -97,8 +87,8 @@ export function Voice() {
       setSetupOpen(true);
       ui.toast(
         readiness && !readiness.browserInput
-          ? "This browser cannot capture microphone audio for Voice mode"
-          : "Set up a transcription provider before starting Voice mode",
+          ? "This browser cannot use the microphone"
+          : "To be heard, choose who turns your speech into text first",
         "info",
       );
       return;
@@ -136,168 +126,108 @@ export function Voice() {
     setLevel(0);
   }
 
-  const meta = STATE_META[state];
-  // The orb breathes with the mic level while active; a gentle idle size otherwise.
-  const scale = on ? 1 + Math.min(level * 2.5, 0.6) : 1;
-
-  const StateIcon = useMemo(() => {
-    switch (state) {
-      case "waking":
-        return Ear;
-      case "listening":
-        return Mic;
-      case "thinking":
-        return Loader2;
-      case "speaking":
-        return Volume2;
-      default:
-        return Radio;
-    }
-  }, [state]);
+  const now = STATE[state];
+  // The face leans in with the voice it hears.
+  const scale = on ? 1 + Math.min(level * 1.2, 0.25) : 1;
+  const face = agent || HOUSE_FACE;
+  const answers = [{ slug: "", name: house }, ...agents];
 
   return (
     <Page
-      icon={Radio}
       title="Voice"
-      description="Hands-free conversation — speak, and AGEZT listens, thinks, and talks back. Interrupt any time."
-      className="gap-5"
+      description="A hands-free conversation. Talk over it at any time, and it listens."
       actions={
-        <>
-          <Button variant="ghost" onClick={() => setSetupOpen(true)}>
-            <Settings2 className="size-4" /> Setup
-          </Button>
-          {on ? (
-            <Button variant="danger" onClick={stopSession}>
-              <Square className="size-4" /> Stop
-            </Button>
-          ) : (
-            <Button variant="primary" onClick={startSession} disabled={readiness === undefined}>
-              <Mic className="size-4" /> {readiness === undefined ? "Checking voice…" : readiness?.canListen ? "Start talking" : "Set up hearing"}
-            </Button>
-          )}
-        </>
+        <Button variant="ghost" onClick={() => setSetupOpen(true)}>
+          Voice setup
+        </Button>
       }
+      className="gap-section"
     >
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card/60 px-3 py-2 text-xs text-muted">
-        <span className={readiness?.canListen ? "text-good" : "text-warn"}>
-          Hearing: {readiness === undefined ? "checking…" : readiness?.serverSTT ? "provider ready" : "setup required"}
+      <section aria-label="Conversation by voice" className="flex flex-col items-center gap-inline pt-block text-center">
+        <span className="transition-transform duration-100 ease-out motion-reduce:transform-none" style={{ transform: `scale(${scale})` }}>
+          <Face slug={face} mood={now.mood} size={168} />
         </span>
-        <span aria-hidden>·</span>
-        <span className={readiness?.canSpeak ? "text-good" : "text-warn"}>
-          Speaking: {readiness === undefined ? "checking…" : readiness?.serverTTS ? "natural provider" : readiness?.browserTTS ? "browser fallback" : "unavailable"}
-        </span>
-        {readiness && !readiness.browserInput && <span className="text-warn">· microphone capture unsupported</span>}
-      </div>
+        <p role="status" className="mt-field-gap font-display text-xl font-semibold text-ink-primary">
+          {on ? now.label : "Talk with me"}
+        </p>
+        {on ? (
+          <Button variant="danger" onClick={stopSession}>
+            <Square className="size-4" /> Stop
+          </Button>
+        ) : (
+          <Button variant="primary" onClick={startSession} disabled={readiness === undefined}>
+            <Mic className="size-4" />
+            {readiness === undefined ? "Checking voice…" : readiness?.canListen ? "Start talking" : "Set up hearing"}
+          </Button>
+        )}
+        <p className="text-sm text-ink-muted">
+          {hearing(readiness)} {speaking(readiness)}
+        </p>
+      </section>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-        {/* Orb + controls */}
-        <div className="glass flex flex-col items-center gap-6 rounded-xl p-8">
-          <div className="grid h-56 w-full place-items-center">
-            <div
-              className="grid place-items-center rounded-full transition-transform duration-100 ease-out"
-              style={{
-                width: 160,
-                height: 160,
-                transform: `scale(${scale})`,
-                background: `radial-gradient(circle at 50% 40%, ${meta.hue}, transparent 70%)`,
-                boxShadow: on ? `0 0 60px -10px ${meta.hue}` : "none",
-              }}
-            >
-              <span
-                className={`grid size-20 place-items-center rounded-full bg-surface/70 ring-1 ring-inset ring-border ${
-                  meta.pulse ? "animate-pulse" : ""
-                }`}
-                style={{ color: meta.hue }}
-              >
-                <StateIcon className={`size-8 ${state === "thinking" ? "animate-spin" : ""}`} />
-              </span>
-            </div>
-          </div>
-          <div className="text-center">
-            <div className="text-sm font-semibold" style={{ color: on ? meta.hue : undefined }}>
-              {on ? meta.label : "Tap start, then just talk"}
-            </div>
-            <div className="mt-1 text-xs text-muted">
-              {wake ? `Say "${WAKE_WORDS[0]}" to begin a turn · interrupt to barge in` : "Speak after Start · interrupt to barge in"}
-            </div>
-          </div>
-
-          <div className="flex w-full flex-col gap-3 border-t border-border pt-4 text-sm">
-            <label className="flex items-center justify-between gap-3">
-              <span className="flex items-center gap-2 text-muted">
-                <Sparkles className="size-4" /> Wake word
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={wake}
-                onClick={() => setWake((w) => !w)}
-                className={`relative h-5 w-9 rounded-full transition-colors ${wake ? "bg-accent" : "bg-border"}`}
-              >
-                <span className={`absolute top-0.5 size-4 rounded-full bg-white transition-all ${wake ? "left-[18px]" : "left-0.5"}`} />
-              </button>
-            </label>
-            <div className="flex flex-col gap-1.5">
-              <span className="text-muted">Agent</span>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Voice agent">
-                {[{ slug: "", name: "Default routing" }, ...agents].map((a) => {
-                  const selected = agent === a.slug;
-                  return (
-                    <button
-                      key={a.slug || "default"}
-                      type="button"
-                      aria-pressed={selected}
-                      disabled={on}
-                      onClick={() => setAgent(a.slug)}
-                      className={cn(
-                        "inline-flex h-7 items-center rounded-md border px-2 text-xs font-medium transition-colors disabled:opacity-50",
-                        selected
-                          ? "border-accent bg-accent/15 text-accent"
-                          : "border-border bg-surface text-muted hover:border-accent/60 hover:text-foreground",
-                      )}
-                    >
-                      {a.name || a.slug}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Transcript */}
-        <div className="glass flex max-h-[28rem] min-h-[16rem] flex-col overflow-hidden rounded-xl">
-          <div className="border-b border-border px-4 py-3 text-xs font-semibold text-muted">Conversation</div>
-          <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto p-4">
-            {lines.length === 0 ? (
-              <EmptyState
-                icon={Mic}
-                title="Your conversation will appear here"
-                description="Press Start talking, then just speak — AGEZT answers out loud and in text."
-              />
+      {lines.length > 0 && (
+        <div ref={scrollRef} className="mx-auto max-h-96 w-full max-w-[40rem] space-y-block overflow-y-auto">
+          {lines.map((l, i) =>
+            l.role === "you" ? (
+              <p key={i} className="ml-auto w-fit max-w-[85%] break-words rounded-2xl rounded-br-md bg-surface-inset px-block py-row-gap text-base text-ink-primary">
+                {l.text}
+              </p>
             ) : (
-              lines.map((l, i) => (
-                <div key={i} className={l.role === "you" ? "text-right" : "text-left"}>
-                  <div
-                    className={`inline-block max-w-[85%] rounded-xl px-3 py-2 text-sm ${
-                      l.role === "you" ? "bg-accent/15 text-fg" : "bg-surface ring-1 ring-inset ring-border"
-                    }`}
-                  >
-                    <div className="mb-0.5 text-xs text-muted">{l.role === "you" ? "You" : "AGEZT"}</div>
-                    {l.text}
-                  </div>
-                </div>
-              ))
-            )}
+              <div key={i} className="flex gap-inline">
+                <Face slug={face} size={32} />
+                <p className="min-w-0 flex-1 break-words pt-1 text-base text-ink-primary">{l.text}</p>
+              </div>
+            ),
+          )}
+        </div>
+      )}
+
+      <section aria-label="Choices" className="mx-auto grid w-full max-w-[40rem] gap-block">
+        <div>
+          <p className="text-sm font-semibold text-ink-primary">Who answers</p>
+          <div className="mt-field-gap flex flex-wrap gap-field-gap" role="group" aria-label="Voice agent">
+            {answers.map((a) => (
+              <button
+                key={a.slug}
+                type="button"
+                aria-pressed={agent === a.slug}
+                disabled={on}
+                onClick={() => setAgent(a.slug)}
+                className={cn(
+                  "inline-flex h-9 max-w-full items-center gap-field-gap rounded-full border pl-1 pr-inline text-sm outline-none transition-colors disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-focus-ring",
+                  agent === a.slug
+                    ? "border-accent bg-accent/10 font-medium text-ink-primary"
+                    : "border-line-default text-ink-secondary hover:bg-surface-sunken",
+                )}
+              >
+                <Face slug={a.slug || HOUSE_FACE} size={26} />
+                <span className="truncate">{a.name || a.slug}</span>
+              </button>
+            ))}
           </div>
         </div>
-      </div>
+        <div className="flex items-center justify-between gap-block">
+          <Label htmlFor="voice-wake" className="text-sm">
+            Wait for its name
+            <span className="block font-normal text-ink-muted">Each turn starts when you say “{WAKE_WORDS[0]}” or “{WAKE_WORDS[1]}”.</span>
+          </Label>
+          <Switch id="voice-wake" checked={wake} onCheckedChange={setWake} />
+        </div>
+      </section>
 
-      {setupOpen && (
-        <VoiceModal title="Voice setup" icon={Settings2} onClose={() => setSetupOpen(false)}>
-          <VoiceSetup />
-        </VoiceModal>
-      )}
+      <Dialog open={setupOpen} onOpenChange={setSetupOpen}>
+        <DialogContent size="lg" hideClose aria-describedby={undefined}>
+          <DialogHeader className="items-center">
+            <DialogTitle className="flex-1">Voice setup</DialogTitle>
+            <Button size="icon" variant="ghost" onClick={() => setSetupOpen(false)} aria-label="Close Voice setup">
+              <X />
+            </Button>
+          </DialogHeader>
+          <DialogBody>
+            <VoiceSetup />
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
     </Page>
   );
 }

@@ -215,12 +215,9 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-/** The table's body rows, in order — the header row excluded. */
-function profileRows(): HTMLElement[] {
-  const table = screen.getByRole("table", {
-    name: "The execution profiles this daemon can run an agent under",
-  });
-  return within(table).getAllByRole("row").slice(1);
+/** The rows of one group. */
+function group(name: "Ready to use" | "Not available for runs"): HTMLElement[] {
+  return Array.from(screen.getByRole("list", { name }).children) as HTMLElement[];
 }
 
 async function renderRow() {
@@ -229,22 +226,13 @@ async function renderRow() {
 }
 
 describe("the V2 execution-profiles row", () => {
-  it("leads with the census in tiles, so the totals are read before the rows", async () => {
+  it("puts a failure in view, and folds a warning about a place no run can use", async () => {
     await renderRow();
-    // Each tile is found by the hint that says what it counts, so an assertion
-    // cannot accidentally read a row's number.
-    const tile = (hint: string) => within(screen.getByTitle(hint));
-    expect(tile("Every execution profile the daemon advertises").getByText("2")).toBeTruthy();
-    expect(tile("Profiles a run may currently be routed to").getByText("1")).toBeTruthy();
-    expect(tile("Profiles the health report calls routable").getByText("1")).toBeTruthy();
-    expect(tile("Profiles whose backends this host can actually run").getByText("1")).toBeTruthy();
-    expect(tile("Health checks that need a look").getByText("1")).toBeTruthy();
-    expect(tile("Health checks that failed").getByText("0")).toBeTruthy();
-
-    // The same tiles, over a report that actually FAILED a check. A census
-    // only ever read against a clean report cannot tell a tile that counts
-    // failures from a tile that prints a zero — both answer `0` there.
+    expect(screen.getByText("Nothing is wrong with the ones a run can use.")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Checks to look at" })).toBeNull();
+    expect(screen.getByText("1 about the ones a run cannot use")).toBeTruthy();
     cleanup();
+
     const failing = {
       ...report,
       fail_count: 1,
@@ -267,73 +255,72 @@ describe("the V2 execution-profiles row", () => {
       return Promise.reject(new Error(`unexpected ${path}`));
     });
     render(<ExecutionProfilesV2 />);
-    await waitFor(() => expect(screen.getByText("Local host")).toBeTruthy());
-
-    expect(within(screen.getByTitle("Health checks that failed")).getByText("1")).toBeTruthy();
-    // A failing check does not move a number this tile does not own.
-    expect(within(screen.getByTitle("Health checks that need a look")).getByText("1")).toBeTruthy();
+    const list = await screen.findByRole("list", { name: "Checks to look at" });
+    expect(within(list).getByText("Local sandbox runtime")).toBeTruthy();
+    expect(within(list).getByText("Fail").className).toContain("status-bad");
+    expect(screen.getByText("1 to look at")).toBeTruthy();
   });
 
   it("names the host this daemon runs on", async () => {
     await renderRow();
-    expect(screen.getByText("linux/amd64 — what this daemon can run an agent under.")).toBeTruthy();
+    expect(screen.getByText("Where an agent can work, on this linux/amd64 computer or away from it.")).toBeTruthy();
   });
 
-  it("prints the profiles as a table whose columns say what they count", async () => {
+  it("groups the profiles by whether a run can use them, and says why not", async () => {
     await renderRow();
-    const table = screen.getByRole("table", {
-      name: "The execution profiles this daemon can run an agent under",
-    });
-    for (const column of ["Profile", "Status", "Isolation", "Routing", "Checks"]) {
-      expect(within(table).getByRole("columnheader", { name: column })).toBeTruthy();
-    }
-    const [local, docker] = profileRows();
+    const [local] = group("Ready to use");
+    const [docker] = group("Not available for runs");
     expect(within(local).getByRole("button", { name: "Local host" })).toBeTruthy();
-    expect(within(local).getByText("supported")).toBeTruthy();
-    expect(within(local).getByText("routed")).toBeTruthy();
-    expect(within(local).getByText("selectable")).toBeTruthy();
-    expect(within(local).queryByText("degraded")).toBeNull();
+    expect(within(local).queryByText("Degraded")).toBeNull();
+    expect(within(docker).getByRole("button", { name: "Docker/OCI" })).toBeTruthy();
+    expect(within(docker).getByText("Container execution is not routed yet")).toBeTruthy();
+    fireEvent.click(within(docker).getByRole("button", { name: "Docker/OCI" }));
+    expect(within(docker).getByText("Planned")).toBeTruthy();
+    expect(within(docker).getByText("Asked for container, gets not routed")).toBeTruthy();
+  });
 
-    // A planned, degraded, unrouted profile says all three, and is NOT
-    // selectable even though the daemon answered the check.
-    expect(within(docker).getByText("planned")).toBeTruthy();
-    expect(within(docker).getByText("degraded")).toBeTruthy();
-    expect(within(docker).getByText("not routed")).toBeTruthy();
-    expect(within(docker).queryByText("selectable")).toBeNull();
+  it("says once that a usable profile is degraded", async () => {
+    getJSON.mockImplementation((path: string) => {
+      if (path === "/api/execution_profiles")
+        return Promise.resolve({ ...inventory, profiles: [{ ...inventory.profiles[0], status: "degraded", degraded: true }] });
+      if (path === "/api/execution_profile_check") return Promise.resolve(report);
+      return Promise.resolve({ fields: configFields() });
+    });
+    await renderRow();
+    expect(within(group("Ready to use")[0]).getAllByText("Degraded")).toHaveLength(1);
   });
 
   it("opens a profile's details and its own checks, and closes them again", async () => {
     await renderRow();
-    const toggle = within(profileRows()[0]).getByRole("button", { name: "Local host" });
+    const toggle = within(group("Ready to use")[0]).getByRole("button", { name: "Local host" });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
 
     fireEvent.click(toggle);
-    await waitFor(() => expect(screen.getByText("host network")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Host network")).toBeTruthy());
     // The stored fields, once — and the check that belongs to this profile.
-    for (const term of ["isolation", "tools", "backends", "limits", "filesystem", "network", "secrets", "cleanup"]) {
-      expect(screen.getByText(term)).toBeTruthy();
+    for (const term of ["Isolation", "Tools", "Runs with", "Limits", "Files", "Network", "Secrets", "Afterwards"]) {
+      expect(screen.getByText(term, { selector: "dt" })).toBeTruthy();
     }
-    expect(screen.getByText("local runtime profile")).toBeTruthy();
+    expect(within(group("Ready to use")[0]).getByText("Local runtime profile")).toBeTruthy();
     // This profile's own fields — and not the other profile's.
-    expect(screen.getByText("tool-specific")).toBeTruthy();
-    expect(screen.queryByText("container cleanup")).toBeNull();
-    expect(screen.queryByText("bind mount")).toBeNull();
+    expect(screen.getByText("Tool-specific")).toBeTruthy();
+    expect(screen.queryByText("Container cleanup")).toBeNull();
+    expect(screen.queryByText("Bind mount")).toBeNull();
 
-    fireEvent.click(within(profileRows()[0]).getByRole("button", { name: "Local host" }));
-    await waitFor(() => expect(screen.queryByText("host network")).toBeNull());
+    fireEvent.click(within(group("Ready to use")[0]).getByRole("button", { name: "Local host" }));
+    await waitFor(() => expect(screen.queryByText("Host network")).toBeNull());
   });
 
-  it("shows the health problems first and folds everything that passed", async () => {
+  it("says how to fix a check, and folds everything that passed", async () => {
     await renderRow();
-    expect(screen.getByText("Health checks")).toBeTruthy();
-    expect(screen.getByText("1 warn")).toBeTruthy();
-    // The warning is on screen; the passing check is behind one line.
-    expect(screen.getByText("Docker/OCI profile")).toBeTruthy();
-    expect(screen.getByText(/wire this backend into the tool execution path/)).toBeTruthy();
-    expect(screen.queryByText("local runtime profile")).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "1 passing" }));
-    await waitFor(() => expect(screen.getByText("local runtime profile")).toBeTruthy());
+    const later = screen.getByRole("list", { name: "Checks of the ones a run cannot use", hidden: true });
+    expect(within(later).getByText("Docker/OCI profile")).toBeTruthy();
+    expect(within(later).getByText("Warning")).toBeTruthy();
+    expect(within(later).getByText(/wire this backend into the tool execution path/)).toBeTruthy();
+    expect(within(later).queryByText("Local runtime profile")).toBeNull();
+    const passed = screen.getByRole("list", { name: "Checks that passed", hidden: true });
+    expect(within(passed).getByText("Local runtime profile")).toBeTruthy();
+    expect(screen.getByText("1 passed")).toBeTruthy();
   });
 
   it("says there are no profiles rather than printing an empty table", async () => {
@@ -346,7 +333,7 @@ describe("the V2 execution-profiles row", () => {
     });
     render(<ExecutionProfilesV2 />);
     await waitFor(() => expect(screen.getByText("No execution profiles")).toBeTruthy());
-    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Ready to use" })).toBeNull();
   });
 
   it("reports a failed read instead of rendering an empty page, and the retry is real", async () => {
@@ -358,7 +345,7 @@ describe("the V2 execution-profiles row", () => {
     });
     render(<ExecutionProfilesV2 />);
     await waitFor(() => expect(screen.getByText("daemon unreachable")).toBeTruthy());
-    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Ready to use" })).toBeNull();
 
     getJSON.mockImplementation((path: string) => {
       if (path === "/api/execution_profiles") return Promise.resolve(inventory);
@@ -401,7 +388,7 @@ describe("the V2 execution-profiles row", () => {
     expect((screen.getByRole("button", { name: "Save run policy" }) as HTMLButtonElement).disabled).toBe(true);
 
     fireEvent.change(screen.getByLabelText("Deny"), { target: { value: "docker" } });
-    await waitFor(() => expect(screen.getByText("1 value to save")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("1 change to save")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Save run policy" }));
 
     // The WHOLE list, not "this one is absent": a Save that also rewrote the
@@ -421,11 +408,11 @@ describe("the V2 execution-profiles row", () => {
 
   it("opens the backend folds the daemon's own enabled flags ask for", async () => {
     await renderRow();
-    fireEvent.click(screen.getByRole("button", { name: "Backend config" }));
+    fireEvent.click(screen.getByRole("button", { name: "Set up" }));
     // The form says how many values it holds, from the one list it is built
     // from — a count written down anywhere else would drift from the form.
     expect(
-      screen.getByText("37 configuration values — saved ones apply on the next run."),
+      screen.getByText("What you save is used from the next run on."),
     ).toBeTruthy();
     // SSH, Kubernetes, Modal and Daytona are enabled, so their folds arrive
     // open; Docker is disabled, so its fold is one line until it is opened.
@@ -435,12 +422,13 @@ describe("the V2 execution-profiles row", () => {
     expect(screen.queryByLabelText("Docker Runtime")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Docker/OCI" }));
+    expect(screen.getByText("Changes here are used after agezt restarts.")).toBeTruthy();
     await waitFor(() => expect(screen.getByLabelText("Docker Runtime")).toBeTruthy());
   });
 
   it("saves exactly the backend values that changed", async () => {
     await renderRow();
-    fireEvent.click(screen.getByRole("button", { name: "Backend config" }));
+    fireEvent.click(screen.getByRole("button", { name: "Set up" }));
     fireEvent.change(await screen.findByLabelText("SSH Target"), {
       target: { value: "ops@example.com" },
     });
@@ -448,7 +436,7 @@ describe("the V2 execution-profiles row", () => {
     fireEvent.click(screen.getByLabelText("Remote Secret Policy"));
     fireEvent.click(screen.getByRole("option", { name: "metadata" }));
 
-    await waitFor(() => expect(screen.getByText("2 values to save")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("2 changes to save")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Save backend config" }));
 
     await waitFor(() => expect(postJSON.mock.calls.length).toBe(2));
@@ -498,7 +486,7 @@ describe("the V2 execution-profiles row", () => {
     // own change.
     expect(((await screen.findByLabelText("Deny")) as HTMLInputElement).value).toBe("docker");
     expect((screen.getByLabelText("Allow") as HTMLInputElement).value).toBe("local,warden,docker");
-    expect(screen.getByText("1 value to save")).toBeTruthy();
+    expect(screen.getByText("1 change to save")).toBeTruthy();
   });
 
   it("refreshes an untouched BACKEND draft when a fresh read brings new values", async () => {
@@ -506,7 +494,7 @@ describe("the V2 execution-profiles row", () => {
     // updaters ran, a backend value that arrived after mount never reached the
     // draft — and the fold that follows its enabled flag never opened.
     await renderRow();
-    fireEvent.click(screen.getByRole("button", { name: "Backend config" }));
+    fireEvent.click(screen.getByRole("button", { name: "Set up" }));
     expect(((await screen.findByLabelText("SSH Target")) as HTMLInputElement).value).toBe(
       "deploy@example.com",
     );
@@ -518,7 +506,7 @@ describe("the V2 execution-profiles row", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reload" }));
     await waitFor(() => expect(configLoads()).toBe(before + 1));
 
-    fireEvent.click(screen.getByRole("button", { name: "Backend config" }));
+    fireEvent.click(screen.getByRole("button", { name: "Set up" }));
     expect(((await screen.findByLabelText("SSH Target")) as HTMLInputElement).value).toBe(
       "moved@example.com",
     );
@@ -526,14 +514,14 @@ describe("the V2 execution-profiles row", () => {
 
   it("writes the daemon's default as the EMPTY string when the blank choice is picked", async () => {
     await renderRow();
-    fireEvent.click(screen.getByRole("button", { name: "Backend config" }));
+    fireEvent.click(screen.getByRole("button", { name: "Set up" }));
     fireEvent.click(screen.getByRole("button", { name: "Remote AGEZT" }));
     // The daemon holds "deny"; picking the blank choice means "the daemon's own
     // default", and the model has no unset — so the write is the empty string.
     fireEvent.click(screen.getByLabelText("Remote Secret Policy"));
     fireEvent.click(screen.getByRole("option", { name: "default (deny)" }));
 
-    await waitFor(() => expect(screen.getByText("1 value to save")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("1 change to save")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Save backend config" }));
     await waitFor(() => expect(postJSON.mock.calls.length).toBe(1));
     expect(postJSON.mock.calls.map((c) => c[1])).toEqual([
@@ -544,7 +532,7 @@ describe("the V2 execution-profiles row", () => {
   it("names the blank choice for what the daemon's default means, and shows a value it does not offer", async () => {
     server.values["AGEZT_REMOTE_ARTIFACT_BYTES"] = "sideways";
     await renderRow();
-    fireEvent.click(screen.getByRole("button", { name: "Backend config" }));
+    fireEvent.click(screen.getByRole("button", { name: "Set up" }));
     fireEvent.click(screen.getByRole("button", { name: "Remote AGEZT" }));
 
     // An empty value must read as the daemon's default, in the field's own
@@ -559,12 +547,12 @@ describe("the V2 execution-profiles row", () => {
   it("draws a pinned value disabled and says the environment owns it", async () => {
     server.pinned["AGEZT_EXEC_SSH_TARGET"] = true;
     await renderRow();
-    fireEvent.click(screen.getByRole("button", { name: "Backend config" }));
+    fireEvent.click(screen.getByRole("button", { name: "Set up" }));
     // The label carries the pin, so it reads "SSH Target external".
     const target = (await screen.findByLabelText(/^SSH Target/)) as HTMLInputElement;
     expect(target.disabled).toBe(true);
     // A control that looks editable and is not wastes the operator's time.
-    expect(screen.getAllByText("external").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Set outside").length).toBeGreaterThan(0);
   });
 
   it("says both sides are pinned when the environment owns the whole policy", async () => {
@@ -573,14 +561,13 @@ describe("the V2 execution-profiles row", () => {
     await renderRow();
     fireEvent.click(screen.getByRole("button", { name: "Run policy" }));
     await screen.findByLabelText(/^Allow/);
-    expect(screen.getByText("Both sides are pinned by the environment.")).toBeTruthy();
+    expect(screen.getByText("Both are set outside this console.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Save run policy" }) as HTMLButtonElement).disabled).toBe(
       true,
     );
-    expect(screen.getAllByText("external").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Set outside").length).toBeGreaterThan(0);
     // The dialog's own badge says who owns this form — and a pinned form is not
     // "live", whatever the fields say.
-    expect(screen.queryByText("live")).toBeNull();
     expect((screen.getByLabelText(/^Allow/) as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByLabelText(/^Deny/) as HTMLInputElement).disabled).toBe(true);
   });

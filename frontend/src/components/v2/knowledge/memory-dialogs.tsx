@@ -1,277 +1,126 @@
-// The Memory write forms — ONE implementation, both shells (V2-3f-5).
+// The two forms that write a note: teach a new one, change an old one.
 //
-// WHY THIS EXISTS
-//
-// Memory is the one Knowledge surface that writes: teach the agent a fact and
-// revise (supersede) an existing one sat inside a hand-rolled `role="dialog"`
-// (`MemoryModal`) on the legacy page — its own Escape listener, its own
-// overlay and close button, and a legacy `Disclosure` block (`MemoryFormBlock`)
-// that repeated the same title/meta/badge header for every field group. That
-// modal was the one debt `src/ds.v2.test.ts` still carried for
-// `features/memory/components/page.tsx`.
-//
-// So the two forms are Radix Dialogs on the V2 skin, written ONCE, and BOTH
-// shells open them: the V2 row (`components/v2/knowledge/memory.tsx`) and the
-// legacy page (`features/memory/components/page.tsx`), which the console still
-// serves while the V2 flag is off. The legacy modal, its disclosure blocks and
-// its type picker are gone; the ledger entry left with them.
-//
-// THE FOLDS ARE GONE, ON PURPOSE (the same call as world-dialogs): a dialog is
-// already the thing the operator opened, so each form is a flat stack of two
-// labelled fields and the type picker.
-//
-// The rules — the payload builders, the headings, the type vocabulary, the
-// confirm/toast sentences — come from `lib/memory.ts`; this file is
-// presentation and the two posts.
+// A stored note never changes. Changing it writes a new one and marks the old one as
+// replaced, so the old text stays in the history.
 import * as React from "react";
-import { Brain, Pencil, Plus, RefreshCw, Save } from "lucide-react";
 import { postJSON } from "@/app/api";
-import { cn } from "@/app/utils";
-import { Badge, Button } from "@/components/ui/v2/button";
+import { cn, fmtDateTime } from "@/app/utils";
+import { Button } from "@/components/ui/v2/button";
+import { Disclosure } from "@/components/ui/v2/disclosure";
 import {
   Dialog,
   DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/v2/dialog";
 import { Field } from "@/components/ui/v2/field";
+import { Input } from "@/components/ui/v2/input";
 import {
   MEMORY_TEACH_TITLE,
   MEM_TYPE_META,
-  memoryReviseHeading,
+  memoryRecordScope,
   memoryReviseTitle,
   memorySupersedePayload,
   memoryTeachPayload,
   type MemRecord,
 } from "@/lib/memory";
+import { whoName, type AgentNames } from "./who";
+import { capital } from "./words";
 
-const INPUT_CLASS =
-  "h-control w-full rounded-control border border-line-control bg-surface-inset px-inline text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-50";
+const NO_NAMES: AgentNames = new Map();
 
-const TEXTAREA_CLASS =
-  "min-h-20 w-full resize-y rounded-control border border-line-control bg-surface-inset px-inline py-row-gap text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-50";
-
-/**
- * The record-type picker: three pressed-buttons, one of which is on.
- *
- * It is a toggle group by semantics (`aria-pressed` on each button inside one
- * named group), not a radio group: the control says "these are the three types
- * you can pick", and the test — like the legacy picker — reads `aria-pressed`
- * off the chosen button.
- */
-function MemoryTypePicker({
-  value,
-  onChange,
-  label,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  label: string;
-}) {
+function TypePicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
-    <div className="flex flex-wrap items-center gap-field-gap" role="group" aria-label={label}>
-      {MEM_TYPE_META.map((m) => {
-        const Icon = m.icon;
-        const on = value === m.type;
-        return (
-          <button
-            key={m.type}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onChange(m.type)}
-            className={cn(
-              "inline-flex h-7 items-center gap-field-gap rounded-control border px-row-gap text-xs font-medium transition-colors",
-              "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
-              on
-                ? "border-accent bg-accent/10 text-accent"
-                : "border-line-default text-ink-muted hover:border-line-control hover:text-ink-primary",
-            )}
-          >
-            <Icon className="size-3.5" />
-            {m.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-// TeachFactForm lets the owner teach the agent a durable fact or preference from
-// the UI (M718) — the write side of the knowledge browser. It posts to memory_add
-// (tagged source=operator) so the fact is recalled into future runs like any other.
-function TeachFactForm({
-  onAdded,
-  onError,
-}: {
-  onAdded: (subject: string) => void;
-  onError: (msg: string) => void;
-}) {
-  const [subject, setSubject] = React.useState("");
-  const [content, setContent] = React.useState("");
-  const [type, setType] = React.useState("FACT");
-  const [submitting, setSubmitting] = React.useState(false);
-
-  const valid = content.trim() !== "";
-
-  async function add() {
-    if (!valid) return;
-    setSubmitting(true);
-    try {
-      await postJSON("/api/memory/add", memoryTeachPayload(content, subject, type));
-      onAdded(subject.trim());
-    } catch (e) {
-      onError((e as Error).message);
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-block">
-      <div className="flex flex-wrap items-center justify-between gap-row-gap">
-        <div className="flex min-w-0 items-center gap-field-gap">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-control border border-accent/30 bg-accent/10 text-accent">
-            <Brain className="size-4" />
-          </span>
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-ink-primary">
-              {subject.trim() || "New memory"}
-            </div>
-            <div className="text-xs text-ink-muted">{type.toLowerCase()} record</div>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-field-gap">
-          <Badge tone={valid ? "good" : "warn"}>{valid ? "content ready" : "needs content"}</Badge>
-          <Badge tone={type === "PREFERENCE" ? "accent" : "neutral"}>{type.toLowerCase()}</Badge>
-        </div>
-      </div>
-
-      <Field id="memory-teach-content" label="Memory content" required>
-        <textarea
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          placeholder="The fact to remember"
-          className={TEXTAREA_CLASS}
-        />
-      </Field>
-
-      <Field id="memory-teach-subject" label="Memory subject">
-        <input
-          value={subject}
-          onChange={(e) => setSubject(e.target.value)}
-          placeholder="Subject (optional, e.g. Owner's timezone)"
-          className={INPUT_CLASS}
-        />
-      </Field>
-
-      <div className="grid gap-field-gap">
-        <span className="text-xs font-medium text-ink-primary">Memory type</span>
-        <MemoryTypePicker value={type} onChange={setType} label="Memory type" />
-      </div>
-
-      <div className="flex items-center justify-end">
-        <Button variant="primary" size="sm" onClick={() => void add()} disabled={!valid || submitting}>
-          {submitting ? <RefreshCw className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />} Remember it
-        </Button>
+    <div className="grid gap-field-gap">
+      <span className="text-xs font-medium text-ink-primary">Kind of note</span>
+      <div className="flex flex-wrap items-center gap-field-gap" role="group" aria-label="Kind of note">
+        {MEM_TYPE_META.map((m) => {
+          const on = value === m.type;
+          return (
+            <button
+              key={m.type}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onChange(m.type)}
+              className={cn(
+                "inline-flex h-8 items-center rounded-full px-inline text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus-ring",
+                on ? "bg-ink-primary font-medium text-ink-inverted" : "bg-surface-inset text-ink-secondary hover:text-ink-primary",
+              )}
+            >
+              {capital(m.label)}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
 }
 
-// ReviseFactForm revises a stored fact (M731). Memory is content-addressed and
-// immutable, so "editing" means SUPERSEDING: a new record is written and the old
-// one's superseded_by points to it (history retained; recall uses the new one). The
-// form prefills the current subject/type/content; Save posts memory_supersede with
-// the old id. Revising to identical content is a backend no-op.
-function ReviseFactForm({
-  record,
-  onRevised,
+/** The fields both forms share, and the one button that saves them. */
+function NoteForm({
+  start,
+  submit,
+  placeholder,
+  onSave,
   onError,
+  children,
 }: {
-  record: MemRecord;
-  onRevised: () => void;
+  start: { content: string; subject: string; type: string };
+  submit: string;
+  placeholder?: string;
+  onSave: (content: string, subject: string, type: string) => Promise<void>;
   onError: (msg: string) => void;
+  children?: React.ReactNode;
 }) {
-  const [subject, setSubject] = React.useState(record.subject ?? "");
-  const [content, setContent] = React.useState(record.content ?? "");
-  const [type, setType] = React.useState((record.type || "FACT").toUpperCase());
-  const [submitting, setSubmitting] = React.useState(false);
-
+  const [content, setContent] = React.useState(start.content);
+  const [subject, setSubject] = React.useState(start.subject);
+  const [type, setType] = React.useState(start.type);
+  const [saving, setSaving] = React.useState(false);
   const valid = content.trim() !== "";
+  const id = React.useId();
 
   async function save() {
-    if (!valid || !record.id) return;
-    setSubmitting(true);
+    if (!valid) return;
+    setSaving(true);
     try {
-      await postJSON("/api/memory/supersede", memorySupersedePayload(record, content, subject, type));
-      onRevised();
+      await onSave(content, subject, type);
     } catch (e) {
       onError((e as Error).message);
     } finally {
-      setSubmitting(false);
+      setSaving(false);
     }
   }
 
   return (
-    <div className="flex flex-col gap-block">
-      <div className="flex flex-wrap items-center justify-between gap-row-gap">
-        <div className="flex min-w-0 items-center gap-field-gap">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-control border border-accent/30 bg-accent/10 text-accent">
-            <Pencil className="size-4" />
-          </span>
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-ink-primary">
-              {memoryReviseHeading({ id: record.id, subject })}
-            </div>
-            <div className="text-xs text-ink-muted">supersedes current record</div>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-field-gap">
-          <Badge tone={valid ? "good" : "warn"}>{valid ? "revision ready" : "needs content"}</Badge>
-          {record.confidence != null ? (
-            <Badge tone="accent">{Math.round(record.confidence * 100)}%</Badge>
-          ) : null}
-        </div>
-      </div>
-
-      <Field id="memory-revise-content" label="Revise memory content" required>
-        <textarea
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          className={TEXTAREA_CLASS}
-        />
-      </Field>
-
-      <Field id="memory-revise-subject" label="Revise memory subject">
-        <input
-          value={subject}
-          onChange={(e) => setSubject(e.target.value)}
-          placeholder="Subject (optional)"
-          className={INPUT_CLASS}
-        />
-      </Field>
-
-      <div className="grid gap-field-gap">
-        <span className="text-xs font-medium text-ink-primary">Revise memory type</span>
-        <MemoryTypePicker value={type} onChange={setType} label="Revise memory type" />
-      </div>
-
-      <p className="text-xs text-ink-muted">
-        A revision writes a replacement record and keeps the previous version for audit.
-      </p>
-
-      <div className="flex items-center justify-end">
-        <Button variant="primary" size="sm" onClick={() => void save()} disabled={!valid || submitting}>
-          {submitting ? <RefreshCw className="size-3.5 animate-spin" /> : <Save className="size-3.5" />} Save revision
+    <>
+      <DialogBody className="flex flex-col gap-block">
+        <Field id={`${id}-text`} label="Note" required>
+          <textarea
+            rows={4}
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            placeholder={placeholder}
+            className="w-full resize-y rounded-control border border-line-control bg-surface-raised px-inline py-row-gap text-base text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
+          />
+        </Field>
+        <Field id={`${id}-subject`} label="What it is about" description="Optional. A few words, such as “report format”.">
+          <Input value={subject} onChange={(e) => setSubject(e.target.value)} />
+        </Field>
+        <TypePicker value={type} onChange={setType} />
+        {children}
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="primary" onClick={() => void save()} disabled={!valid || saving}>
+          {saving ? "Saving…" : submit}
         </Button>
-      </div>
-    </div>
+      </DialogFooter>
+    </>
   );
 }
 
-/** Teach the agent a durable fact or preference — the shared dialog. */
 export function TeachFactDialog({
   open,
   onOpenChange,
@@ -287,32 +136,35 @@ export function TeachFactDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="md">
         <DialogHeader>
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-control border border-line-default bg-surface-sunken">
-            <Brain className="size-4 text-ink-muted" />
-          </span>
           <div className="min-w-0 flex-1">
             <DialogTitle>{MEMORY_TEACH_TITLE}</DialogTitle>
-            <DialogDescription>
-              Memory is content-addressed — teaching the same fact twice dedupes.
-            </DialogDescription>
+            <DialogDescription>Every agent can use it from its next piece of work on.</DialogDescription>
           </div>
         </DialogHeader>
-        <DialogBody>
-          <TeachFactForm onAdded={onAdded} onError={onError} />
-        </DialogBody>
+        <NoteForm
+          start={{ content: "", subject: "", type: "FACT" }}
+          submit="Remember it"
+          placeholder="I want weekly reports as three short paragraphs."
+          onSave={async (content, subject, type) => {
+            await postJSON("/api/memory/add", memoryTeachPayload(content, subject, type));
+            onAdded(subject.trim());
+          }}
+          onError={onError}
+        />
       </DialogContent>
     </Dialog>
   );
 }
 
-/** Revise a stored memory by superseding it — the shared dialog. */
 export function ReviseFactDialog({
   record,
+  names = NO_NAMES,
   onOpenChange,
   onRevised,
   onError,
 }: {
   record: MemRecord | null;
+  names?: AgentNames;
   onOpenChange: (open: boolean) => void;
   onRevised: () => void;
   onError: (msg: string) => void;
@@ -322,24 +174,64 @@ export function ReviseFactDialog({
       {record ? (
         <DialogContent size="md">
           <DialogHeader>
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-control border border-line-default bg-surface-sunken">
-              <Pencil className="size-4 text-ink-muted" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <DialogTitle>{memoryReviseTitle(record)}</DialogTitle>
-              <DialogDescription>A revision writes a replacement record and keeps the previous version for audit.</DialogDescription>
+            <div className="min-w-0 flex-1 pr-gutter">
+              <DialogTitle className="break-words">{memoryReviseTitle(record)}</DialogTitle>
+              <DialogDescription>Your text takes its place. The old one stays in the history.</DialogDescription>
             </div>
           </DialogHeader>
-          <DialogBody>
-            <ReviseFactForm
-              key={record.id ?? "memory"}
-              record={record}
-              onRevised={onRevised}
-              onError={onError}
-            />
-          </DialogBody>
+          <NoteForm
+            key={record.id ?? "memory"}
+            start={{
+              content: record.content ?? "",
+              subject: record.subject ?? "",
+              type: (record.type || "FACT").toUpperCase(),
+            }}
+            submit="Save"
+            onSave={async (content, subject, type) => {
+              if (!record.id) return;
+              await postJSON("/api/memory/supersede", memorySupersedePayload(record, content, subject, type));
+              onRevised();
+            }}
+            onError={onError}
+          >
+            <Disclosure summary="Details">
+              <Details record={record} names={names} />
+            </Disclosure>
+          </NoteForm>
         </DialogContent>
       ) : null}
     </Dialog>
+  );
+}
+
+function Details({ record: r, names }: { record: MemRecord; names: AgentNames }) {
+  const rows: [string, string | undefined][] = [
+    ["Written by", whoName(r.added_by, names)],
+    ["Written", fmtDateTime(r.created_ms)],
+    ["Last changed by", r.updated_by && r.updated_by !== r.added_by ? whoName(r.updated_by, names) : undefined],
+    ["Last used or confirmed", fmtDateTime(r.last_seen_ms)],
+    ["How sure", r.confidence == null ? undefined : `${Math.round(r.confidence * 100)}%`],
+    ["Used by", memoryRecordScope(r) ? `only ${whoName(memoryRecordScope(r), names)}` : "every agent"],
+    ...Object.entries(r.tags ?? {})
+      .filter(([k]) => k !== "scope")
+      .map(([k, v]): [string, string] => [capital(k), String(v)]),
+  ];
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-block gap-y-1 px-field-gap pb-field-gap text-sm">
+      {rows
+        .filter(([, v]) => v)
+        .map(([k, v]) => (
+          <React.Fragment key={k}>
+            <dt className="text-ink-muted">{k}</dt>
+            <dd className="min-w-0 break-words text-ink-primary">{v}</dd>
+          </React.Fragment>
+        ))}
+      {r.id && (
+        <>
+          <dt className="text-ink-muted">Note ID</dt>
+          <dd className="min-w-0 break-all font-mono text-xs text-ink-primary">{r.id}</dd>
+        </>
+      )}
+    </dl>
   );
 }

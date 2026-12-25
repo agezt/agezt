@@ -1,25 +1,10 @@
 // @vitest-environment jsdom
 //
-// The V2 Runs row and the run's own page (V2-3b2).
+// Runs: the list, a run's own address, and a run's own page.
 //
-// WHY THIS FILE EXISTS
-//
-// The legacy Runs view was a list of EXPANDABLE ROWS: clicking a row opened
-// the whole run detail — 878 lines of it — UNDER the row. Three promises are
-// held here instead:
-//
-//   1. THE ADDRESS: a run has ONE permanent address, `#runs/<correlation_id>`
-//      (`lib/runnav.ts`), and in the table it is a LINK — not a row state.
-//      A link can be copied, bookmarked and sent to a colleague; a row state
-//      cannot.
-//   2. THE ROW DOES NOT MOVE: the Runs row stays one row with one view id
-//      (`runs`), so the nav surface count does not change, the ⌘K palette does
-//      not grow an entry that needs a run id to mean anything, and a legacy
-//      `#runs/<id>` still lands on the Runs row.
-//   3. THE DETAIL IS A PAGE, AND IT READS THE JOURNAL: the browser keeps 300
-//      events — a window, not a history — so a run that finished an hour ago
-//      is gone from it. The run's own page reads the journal and folds the
-//      live events on top, so the arc reads in full either way.
+// A run has one permanent address, `#runs/<id>`, and a row of the list is a link to it.
+// Its page reads the journal, because the browser keeps only the last events it received
+// itself: a run that ended an hour ago is gone from there.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -190,12 +175,14 @@ vi.mock("@/app/events", () => ({
 }));
 
 /** Every action the surfaces posted, so a test can read what was sent. */
+let journalDown = false;
 const POSTED: { path: string; body: unknown }[] = [];
 
 vi.mock("@/app/api", () => ({
   getJSON: async (path: string, params?: Record<string, string>) => {
     if (path === "/api/runs") return RUNS;
     if (path === "/api/journal") {
+      if (journalDown) throw new Error("journal down");
       const arc = params?.correlation_id === "run-a" ? ARC_A : ARC_B;
       return { count: arc.length, head: 30, events: arc };
     }
@@ -226,7 +213,8 @@ vi.mock("@/app/api", () => ({
 }));
 
 import { RunsV2 } from "@/components/v2/observe/runs";
-import { RunDetailV2, runIsLive, runPaused, runSteps } from "@/components/v2/observe/run-detail";
+import { RunDetailV2 } from "@/components/v2/observe/run-detail";
+import { runIsLive, runPaused, storyOf } from "@/components/v2/observe/story";
 import { UIProvider } from "@/components/feedback";
 
 function withUI(node: ReactNode) {
@@ -236,6 +224,7 @@ function withUI(node: ReactNode) {
 afterEach(cleanup);
 beforeEach(() => {
   POSTED.length = 0;
+  journalDown = false;
   location.hash = "";
 });
 
@@ -291,25 +280,20 @@ describe("the nav keeps the Runs row", () => {
   });
 });
 
-// ── the table ───────────────────────────────────────────────────────────────
+// ── the list ────────────────────────────────────────────────────────────────
 
-describe("the Runs table", () => {
-  it("is a real table, with a caption and column headers", async () => {
+const theList = () => screen.findByRole("list", { name: "Runs" });
+
+describe("the list of runs", () => {
+  it("says of each run what it was, who did it and how it stands", async () => {
     render(withUI(<RunsV2 />));
-    await screen.findByRole("table");
-
-    const table = screen.getByRole("table");
-    // The caption is the table's NAME — a table without one is a grid of
-    // numbers with no idea what it is.
-    expect(table.querySelector("caption")?.textContent).toBeTruthy();
-    const status = within(table).getByRole("columnheader", { name: /Status/ });
-    expect(status).toBeTruthy();
-    // `scope="col"` is what makes it a column header rather than a floating
-    // word — the header's scope is part of the contract, not a detail.
-    expect(status.getAttribute("scope")).toBe("col");
-    expect(within(table).getByRole("columnheader", { name: /Intent/ })).toBeTruthy();
-    expect(within(table).getByRole("columnheader", { name: /Phase/ })).toBeTruthy();
-    expect(within(table).getByRole("columnheader", { name: /Duration/ })).toBeTruthy();
+    const rows = within(await theList()).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain("summarise the release notes");
+    expect(rows[0].textContent).toContain("took 1.2 s");
+    // Done is the normal state and needs no word; running does.
+    expect(within(rows[0]).queryByText("Running")).toBeNull();
+    expect(within(rows[1]).getByText("Running")).toBeTruthy();
   });
 
   it("gives every run a LINK to its own address", async () => {
@@ -320,19 +304,18 @@ describe("the Runs table", () => {
 
   it("counts the outcomes on the filter chips", async () => {
     render(withUI(<RunsV2 />));
-    await screen.findByRole("table");
+    await theList();
 
-    // The counts are on the chips — not on a second row of tiles.
     const all = screen.getByRole("button", { name: /All/ });
     expect(all.textContent).toContain("2");
     expect(screen.getByRole("button", { name: /Running/ }).textContent).toContain("1");
-    expect(screen.getByRole("button", { name: /Completed/ }).textContent).toContain("1");
+    expect(screen.getByRole("button", { name: /^Done/ }).textContent).toContain("1");
     expect(screen.getByRole("button", { name: /Failed/ }).textContent).toContain("0");
   });
 
   it("filters by outcome, and says so when a bucket is empty", async () => {
     render(withUI(<RunsV2 />));
-    await screen.findByRole("table");
+    await theList();
 
     fireEvent.click(screen.getByRole("button", { name: /Running/ }));
     await waitFor(() => {
@@ -341,12 +324,12 @@ describe("the Runs table", () => {
     expect(screen.getByRole("link", { name: "delete the temp files" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Failed/ }));
-    expect(await screen.findByText("No runs in this bucket")).toBeTruthy();
+    expect(await screen.findByText("No runs of this kind")).toBeTruthy();
   });
 
   it("searches the intent, the status and the run id", async () => {
     render(withUI(<RunsV2 />));
-    await screen.findByRole("table");
+    await theList();
 
     const box = screen.getByLabelText("Search the run history");
     fireEvent.change(box, { target: { value: "temp" } });
@@ -363,14 +346,14 @@ describe("the Runs table", () => {
 
   it("shows the LIVE phase of a run that is still going", async () => {
     render(withUI(<RunsV2 />));
-    await screen.findByRole("table");
-    // run-b is in the live buffer, and its latest phase is "using tool".
-    expect(await screen.findByText(/using tool/)).toBeTruthy();
+    await theList();
+    // run-b is in the live buffer, and it is using a tool.
+    expect(await screen.findByText("Using rm")).toBeTruthy();
   });
 
   it("stops a run only after it is confirmed", async () => {
     render(withUI(<RunsV2 />));
-    await screen.findByRole("table");
+    await theList();
 
     const stop = screen.getByRole("button", { name: /Stop this run/ });
     fireEvent.click(stop);
@@ -390,52 +373,76 @@ describe("the Runs table", () => {
 // ── the run's own page ──────────────────────────────────────────────────────
 
 describe("the run's own page", () => {
-  it("reads the run's arc from the JOURNAL, not from the live buffer", async () => {
+  const story = async () => (await screen.findByRole("heading", { name: "How it went" })).closest("section")!;
+
+  it("tells the run from the journal, not from what the browser saw", async () => {
     render(withUI(<RunDetailV2 runId="run-a" />));
-    // Run A is not in the live buffer at all — these phases come from the
-    // journal, which keeps the whole arc.
-    const phases = (await screen.findByRole("heading", { name: "Phases" })).closest("section")!;
-    expect(within(phases).getByText("started")).toBeTruthy();
-    expect(within(phases).getByText("using tool")).toBeTruthy();
-    expect(within(phases).getByText("completed")).toBeTruthy();
+    const steps = await story();
+    for (const said of ["Started", "Used shell", "ls", "Finished", "Was not allowed to use file.write"]) {
+      expect(within(steps).getByText(said), said).toBeTruthy();
+    }
   });
 
-  it("shows what the run cost and what it answered", async () => {
+  it("puts what was asked and the answer before the way to it", async () => {
     render(withUI(<RunDetailV2 runId="run-a" />));
-    expect(await screen.findByText("the notes are summarised")).toBeTruthy();
-    expect(screen.getByText("Tool calls")).toBeTruthy();
-    expect(screen.getByText("Iterations")).toBeTruthy();
+    expect((await screen.findByRole("heading", { level: 1, name: "summarise the release notes" }))).toBeTruthy();
+    const answer = await screen.findByText("the notes are summarised");
+    expect(answer.compareDocumentPosition(await story()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The machinery is there, behind a fold.
+    fireEvent.click(screen.getByRole("button", { name: "Technical details" }));
+    expect(screen.getByText("run-a")).toBeTruthy();
+    expect(screen.getByText("test-model")).toBeTruthy();
+    expect(screen.getByText("Rounds")).toBeTruthy();
+  });
+
+  it("names a run that is too old for the list from its own events", async () => {
+    const rows = RUNS.runs;
+    RUNS.runs = [];
+    try {
+      render(withUI(<RunDetailV2 runId="run-a" />));
+      expect(await screen.findByRole("heading", { level: 1, name: "summarise the release notes" })).toBeTruthy();
+    } finally {
+      RUNS.runs = rows;
+    }
   });
 
   it("shows every tool call with the policy's verdict", async () => {
     render(withUI(<RunDetailV2 runId="run-a" />));
-    const calls = (await screen.findByRole("heading", { name: /Tool calls/ })).closest("section")!;
-    expect(within(calls).getByText("shell")).toBeTruthy();
-    // The verdict is the point: a call that was denied reads differently from
-    // one that was allowed.
-    expect(within(calls).getByText("allowed")).toBeTruthy();
-    expect(within(calls).getByText("shell.exec")).toBeTruthy();
-    // And a HARD-DENIED call says so — not "allowed", and not "denied".
-    expect(within(calls).getByText("hard-denied")).toBeTruthy();
-    expect(within(calls).getByText("file.write")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Tool calls (2)" }));
+    const calls = within(screen.getByRole("list", { name: "Tool calls" })).getAllByRole("listitem");
+    expect(calls[0].textContent).toContain("shell");
+    expect(calls[0].textContent).toContain("The policy allowed it.");
+    expect(calls[0].textContent).toContain("shell.exec");
+    expect(calls[0].textContent).toContain("README.md");
+    // A rule nobody can overrule is not the same as a no.
+    expect(within(calls[1]).getByText("Forbidden")).toBeTruthy();
+    expect(calls[1].textContent).toContain("file.write");
+    expect(calls[1].textContent).not.toContain("allowed it");
   });
 
-  it("keeps the run's address, and a way back to the list", async () => {
+  it("keeps a way back to the list", async () => {
     render(withUI(<RunDetailV2 runId="run-a" />));
-    await screen.findByText("started");
-    const back = screen.getByRole("link", { name: /All runs/ });
-    expect(back.getAttribute("href")).toBe("#runs");
+    await story();
+    expect(screen.getByRole("link", { name: /All runs/ }).getAttribute("href")).toBe("#runs");
   });
 
-  it("offers the steer controls only while the run is in flight", async () => {
+  it("offers to step in only while the run goes", async () => {
     render(withUI(<RunDetailV2 runId="run-a" />));
-    await screen.findByText("started");
-    // Run A completed — there is nothing to steer.
+    await story();
     expect(screen.queryByRole("button", { name: /Pause/ })).toBeNull();
-
     cleanup();
     render(withUI(<RunDetailV2 runId="run-b" />));
     expect(await screen.findByRole("button", { name: /Pause/ })).toBeTruthy();
+  });
+
+  it("says that the history could not be read, and tries again", async () => {
+    journalDown = true;
+    render(withUI(<RunDetailV2 runId="run-a" />));
+    expect(await screen.findByText("The history of this run could not be read")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Pause/ })).toBeNull();
+    journalDown = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("the notes are summarised")).toBeTruthy();
   });
 
   it("pauses a run that is in flight", async () => {
@@ -447,41 +454,57 @@ describe("the run's own page", () => {
     });
   });
 
-  it("arms the cancel before it cancels — one stray click must not kill a run", async () => {
+  it("asks before it stops a run: one stray press must not end it", async () => {
     render(withUI(<RunDetailV2 runId="run-b" />));
-    const cancel = await screen.findByRole("button", { name: /Cancel/ });
-    fireEvent.click(cancel);
+    fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
     expect(POSTED).toHaveLength(0);
-    expect(screen.getByRole("button", { name: /Confirm cancel/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Yes, stop it for good" }));
+    await waitFor(() => expect(POSTED).toEqual([{ path: "/api/cancel_run", body: { correlation: "run-b" } }]));
   });
 
-  it("lists the checkpoints the daemon took, and offers to apply one", async () => {
+  it("tells a running run something", async () => {
+    render(withUI(<RunDetailV2 runId="run-b" />));
+    fireEvent.change(await screen.findByLabelText("Tell this run something"), { target: { value: " only /tmp " } });
+    fireEvent.click(screen.getByRole("button", { name: "Tell it" }));
+    await waitFor(() => expect(POSTED).toEqual([{ path: "/api/run/steer", body: { correlation: "run-b", directive: "only /tmp" } }]));
+  });
+
+  it("offers to undo what the run changed, and asks first", async () => {
     render(withUI(<RunDetailV2 runId="run-a" />));
-    await screen.findByText("started");
-    const toggle = screen.getByRole("button", { name: /Rollback/ });
-    fireEvent.click(toggle);
-    expect(await screen.findByText("notes.md")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Apply" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Undo what it changed (1)" }));
+    expect(screen.getByText("notes.md")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Undo notes.md" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(POSTED).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Go back" }));
+    await waitFor(() => expect(POSTED).toEqual([{ path: "/api/rollback/apply", body: { id: "cp-1" } }]));
   });
 });
 
 // ── the derived facts ───────────────────────────────────────────────────────
 
-describe("the run's phases", () => {
-  it("reads the arc in order, oldest first", () => {
-    const steps = runSteps([...ARC_A].reverse());
-    expect(steps.map((s) => s.phase)).toEqual([
-      "started",
-      "thinking",
-      "using tool",
-      "observed tool",
-      "completed",
+describe("the story of a run", () => {
+  it("reads in order, oldest first, without the machinery", () => {
+    expect(storyOf([...ARC_A].reverse()).map((s) => s.text)).toEqual([
+      "Started",
+      "Used shell",
+      "Finished",
+      "Was not allowed to use file.write",
+    ]);
+  });
+
+  it("tells a problem it has no words for", () => {
+    expect(storyOf([{ seq: 1, kind: "netguard.blocked", subject: "evil.example" } as AgentEvent])).toMatchObject([
+      { text: "Netguard blocked", detail: "evil.example", bad: true },
     ]);
   });
 
   it("knows whether the run is still going", () => {
     expect(runIsLive(ARC_B)).toBe(true);
     expect(runIsLive(ARC_A)).toBe(false);
+    expect(runIsLive([...ARC_B, { seq: 30, kind: "task.abandoned" } as AgentEvent])).toBe(false);
+    // Nothing recorded is not the same as still going.
+    expect(runIsLive([])).toBe(false);
   });
 
   it("reads the pause state from the run's OWN events, not from a local flag", () => {

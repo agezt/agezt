@@ -117,37 +117,35 @@ describe("the form's defaults", () => {
     });
 
     expect(screen.getByRole("radio", { name: /L2/ }).getAttribute("aria-checked")).toBe("true");
-    expect(inputValue("Tool allow")).toBe("memory");
-    expect(inputValue("Tool deny")).toBe("notify");
-    expect(inputValue("Memory scope")).toBe("agent/ops");
-    expect(inputValue("Workspace subdir")).toBe("agents/ops");
-    expect(inputValue("Max/run ($)")).toBe("0.05");
-    expect(inputValue("Max/day ($)")).toBe("0.5");
-    expect(inputValue("Config overrides")).toBe("AGEZT_MODE=quiet");
-    expect(inputValue("Cooldown (sec)")).toBe("3600");
-    expect(screen.getByRole("switch", { name: "Silent on success" }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByRole("switch", { name: "Memory writes" }).getAttribute("aria-checked")).toBe("true");
+    expect(inputValue("Tools it may use")).toBe("memory");
+    expect(inputValue("Tools it may not use")).toBe("notify");
+    expect(inputValue("Where its memory is kept")).toBe("agent/ops");
+    expect(inputValue("Work folder")).toBe("agents/ops");
+    expect(inputValue("Highest cost of a run ($)")).toBe("0.05");
+    expect(inputValue("Highest cost of a day ($)")).toBe("0.5");
+    expect(inputValue("Settings of its own")).toBe("AGEZT_MODE=quiet");
+    expect(inputValue("Seconds between two notices")).toBe("3600");
+    expect(screen.getByRole("switch", { name: "Say nothing when all went well" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("switch", { name: "Do not write to memory" }).getAttribute("aria-checked")).toBe("true");
     // The "blocked" caption is the switch's own second line, not a hidden input.
-    expect(screen.getByText("blocked")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: /Warning/ }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: "Warnings" }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("falls back to L4, an open posture and zero cooldown when the profile is silent", () => {
     panel();
 
     expect(screen.getByRole("radio", { name: /L4/ }).getAttribute("aria-checked")).toBe("true");
-    expect(inputValue("Tool allow")).toBe("");
-    expect(inputValue("Tool deny")).toBe("");
-    expect(inputValue("Memory scope")).toBe("");
-    expect(inputValue("Workspace subdir")).toBe("");
-    expect(inputValue("Max/run ($)")).toBe("");
-    expect(inputValue("Max/day ($)")).toBe("");
-    expect(inputValue("Config overrides")).toBe("");
-    expect(inputValue("Cooldown (sec)")).toBe("0");
-    expect(screen.getByRole("switch", { name: "Silent on success" }).getAttribute("aria-checked")).toBe("false");
-    expect(screen.getByRole("switch", { name: "Memory writes" }).getAttribute("aria-checked")).toBe("false");
-    expect(screen.getByText("allowed")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: /Info/ }).getAttribute("aria-checked")).toBe("true");
+    expect(inputValue("Tools it may use")).toBe("");
+    expect(inputValue("Tools it may not use")).toBe("");
+    expect(inputValue("Where its memory is kept")).toBe("");
+    expect(inputValue("Work folder")).toBe("");
+    expect(inputValue("Highest cost of a run ($)")).toBe("");
+    expect(inputValue("Highest cost of a day ($)")).toBe("");
+    expect(inputValue("Settings of its own")).toBe("");
+    expect(inputValue("Seconds between two notices")).toBe("0");
+    expect(screen.getByRole("switch", { name: "Say nothing when all went well" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("switch", { name: "Do not write to memory" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("radio", { name: "Everything" }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("reloads its drafts when the shell hands it a new profile", () => {
@@ -167,11 +165,11 @@ describe("the form's defaults", () => {
     );
     const { rerender } = render(ui(profile({ tool_allow: ["memory"], trust_ceiling: "L4" })));
 
-    expect(inputValue("Tool allow")).toBe("memory");
+    expect(inputValue("Tools it may use")).toBe("memory");
     rerender(ui(profile({ tool_allow: ["shell"], trust_ceiling: "L1", memory_scope: "team/ops" })));
 
-    expect(inputValue("Tool allow")).toBe("shell");
-    expect(inputValue("Memory scope")).toBe("team/ops");
+    expect(inputValue("Tools it may use")).toBe("shell");
+    expect(inputValue("Where its memory is kept")).toBe("team/ops");
     expect(screen.getByRole("radio", { name: /L1/ }).getAttribute("aria-checked")).toBe("true");
   });
 });
@@ -192,18 +190,18 @@ describe("saving the capability policy", () => {
     });
 
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Trust ceiling" })).getByRole("radio", { name: /L3/ }));
-    fireEvent.change(screen.getByLabelText("Tool allow"), { target: { value: "memory, shell" } });
-    fireEvent.change(screen.getByLabelText("Tool deny"), { target: { value: "notify, browser" } });
-    fireEvent.change(screen.getByLabelText("Memory scope"), { target: { value: " team/ops " } });
-    fireEvent.change(screen.getByLabelText("Workspace subdir"), { target: { value: " agents/ops-lab " } });
-    fireEvent.change(screen.getByLabelText("Max/run ($)"), { target: { value: "0.25" } });
-    fireEvent.change(screen.getByLabelText("Max/day ($)"), { target: { value: "2.5" } });
-    fireEvent.change(screen.getByLabelText("Config overrides"), {
+    fireEvent.change(screen.getByLabelText("Tools it may use"), { target: { value: "memory, shell" } });
+    fireEvent.change(screen.getByLabelText("Tools it may not use"), { target: { value: "notify, browser" } });
+    fireEvent.change(screen.getByLabelText("Where its memory is kept"), { target: { value: " team/ops " } });
+    fireEvent.change(screen.getByLabelText("Work folder"), { target: { value: " agents/ops-lab " } });
+    fireEvent.change(screen.getByLabelText("Highest cost of a run ($)"), { target: { value: "0.25" } });
+    fireEvent.change(screen.getByLabelText("Highest cost of a day ($)"), { target: { value: "2.5" } });
+    fireEvent.change(screen.getByLabelText("Settings of its own"), {
       target: { value: "AGEZT_MODE=new\nAGEZT_PROVIDER=openai" },
     });
-    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Notify level" })).getByRole("radio", { name: /Warning/ }));
-    fireEvent.change(screen.getByLabelText("Cooldown (sec)"), { target: { value: "120" } });
-    fireEvent.click(screen.getByRole("switch", { name: "Silent on success" }));
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Notify level" })).getByRole("radio", { name: "Warnings" }));
+    fireEvent.change(screen.getByLabelText("Seconds between two notices"), { target: { value: "120" } });
+    fireEvent.click(screen.getByRole("switch", { name: "Say nothing when all went well" }));
     save();
 
     await waitFor(() =>
@@ -262,7 +260,7 @@ describe("saving the capability policy", () => {
       profile: profile({ tool_allow: ["memory"], tool_deny: [] }),
     });
 
-    fireEvent.change(screen.getByLabelText("Tool deny"), { target: { value: "memory" } });
+    fireEvent.change(screen.getByLabelText("Tools it may not use"), { target: { value: "memory" } });
     save();
 
     await waitFor(() => expect(screen.getByText("Tool memory cannot be both allowed and denied")).toBeTruthy());
@@ -273,7 +271,7 @@ describe("saving the capability policy", () => {
   it("refuses a malformed config override line, naming the line", async () => {
     panel();
 
-    fireEvent.change(screen.getByLabelText("Config overrides"), { target: { value: "AGEZT_MODE=quiet\nFOO" } });
+    fireEvent.change(screen.getByLabelText("Settings of its own"), { target: { value: "AGEZT_MODE=quiet\nFOO" } });
     save();
 
     await waitFor(() => expect(screen.getByText("invalid config override: FOO")).toBeTruthy());
@@ -283,20 +281,20 @@ describe("saving the capability policy", () => {
   it("refuses a negative run budget before the daemon sees it", async () => {
     panel();
 
-    fireEvent.change(screen.getByLabelText("Max/run ($)"), { target: { value: "-1" } });
+    fireEvent.change(screen.getByLabelText("Highest cost of a run ($)"), { target: { value: "-1" } });
     save();
 
-    await waitFor(() => expect(screen.getByText("Max/run must be a dollar amount like 0.05")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("The highest cost of a run must be an amount like 0.05")).toBeTruthy());
     expect(mocked.postJSON).not.toHaveBeenCalled();
   });
 
   it("refuses a non-numeric daily budget before the daemon sees it", async () => {
     panel();
 
-    fireEvent.change(screen.getByLabelText("Max/day ($)"), { target: { value: "lots" } });
+    fireEvent.change(screen.getByLabelText("Highest cost of a day ($)"), { target: { value: "lots" } });
     save();
 
-    await waitFor(() => expect(screen.getByText("Max/day must be a dollar amount like 0.50")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("The highest cost of a day must be an amount like 0.50")).toBeTruthy());
     expect(mocked.postJSON).not.toHaveBeenCalled();
   });
 
@@ -320,12 +318,11 @@ describe("saving the capability policy", () => {
   it("flips both noise switches and saves the two flags", async () => {
     panel();
 
-    fireEvent.click(screen.getByRole("switch", { name: "Silent on success" }));
-    fireEvent.click(screen.getByRole("switch", { name: "Memory writes" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Say nothing when all went well" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Do not write to memory" }));
 
-    expect(screen.getByRole("switch", { name: "Silent on success" }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByRole("switch", { name: "Memory writes" }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByText("blocked")).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Say nothing when all went well" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("switch", { name: "Do not write to memory" }).getAttribute("aria-checked")).toBe("true");
     save();
 
     await waitFor(() =>
@@ -358,7 +355,7 @@ describe("the four policy presets", () => {
       }),
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Quiet system preset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Quiet guardian" }));
     save();
 
     await waitFor(() =>
@@ -387,7 +384,7 @@ describe("the four policy presets", () => {
   it("quiet system preset leaves a trust ceiling that is already stricter than L4 alone", async () => {
     panel({ profile: profile({ trust_ceiling: "L1" }) });
 
-    fireEvent.click(screen.getByRole("button", { name: "Quiet system preset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Quiet guardian" }));
     save();
 
     await waitFor(() =>
@@ -408,13 +405,13 @@ describe("the four policy presets", () => {
       }),
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Restricted worker preset" }));
+    fireEvent.click(screen.getByRole("button", { name: "Careful helper" }));
 
-    expect(inputValue("Tool allow")).toBe("memory, notify");
-    expect(inputValue("Tool deny")).toBe("");
-    expect(inputValue("Workspace subdir")).toBe("agents/ops");
-    expect(inputValue("Max/run ($)")).toBe("0.25");
-    expect(inputValue("Max/day ($)")).toBe("1");
+    expect(inputValue("Tools it may use")).toBe("memory, notify");
+    expect(inputValue("Tools it may not use")).toBe("");
+    expect(inputValue("Work folder")).toBe("agents/ops");
+    expect(inputValue("Highest cost of a run ($)")).toBe("0.25");
+    expect(inputValue("Highest cost of a day ($)")).toBe("1");
     save();
 
     await waitFor(() =>
@@ -454,7 +451,7 @@ describe("the four policy presets", () => {
       }),
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "High-impact lockdown" }));
+    fireEvent.click(screen.getByRole("button", { name: "No risky tools" }));
     save();
 
     await waitFor(() =>
@@ -492,7 +489,7 @@ describe("the four policy presets", () => {
       }),
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Open lab preset" }));
+    fireEvent.click(screen.getByRole("button", { name: "No limits" }));
     save();
 
     await waitFor(() =>
@@ -533,7 +530,7 @@ describe("the effective tool-access table", () => {
 
     const table = screen.getByRole("table", { name: "effective tool access" });
     const rows = within(table).getAllByRole("row");
-    expect(rows.slice(1).map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual([
+    expect(rows.slice(1).map((r) => within(r).getAllByRole("cell")[0].querySelector("code")?.textContent)).toEqual([
       "fetch",
       "memory",
       "notify",
@@ -541,13 +538,13 @@ describe("the effective tool-access table", () => {
       "shell",
     ]);
     expect(within(table).getByText("L2")).toBeTruthy();
-    expect(within(table).getByText("global Edict L2")).toBeTruthy();
-    expect(within(table).getByText("allowed")).toBeTruthy();
-    expect(within(table).getByText("no explicit Edict level")).toBeTruthy();
-    expect(within(table).getByText("agent denylist")).toBeTruthy();
-    expect(within(table).getByText("not in agent allowlist")).toBeTruthy();
-    expect(within(table).getByText("global Edict L0")).toBeTruthy();
-    expect(screen.getByText("2/5")).toBeTruthy();
+    expect(within(table).getByText("Global Edict L2")).toBeTruthy();
+    expect(within(table).getByText("Allowed", { selector: "span" })).toBeTruthy();
+    expect(within(table).getByText("No explicit Edict level")).toBeTruthy();
+    expect(within(table).getByText("Agent denylist")).toBeTruthy();
+    expect(within(table).getByText("Not in agent allowlist")).toBeTruthy();
+    expect(within(table).getByText("Global Edict L0")).toBeTruthy();
+    expect(screen.getByText("Tools, one by one: it can use 2 of 5")).toBeTruthy();
   });
 
   it("turns a row action into the matching allow, deny or clear draft edit", async () => {
@@ -562,13 +559,13 @@ describe("the effective tool-access table", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Allow shell" }));
-    expect(inputValue("Tool allow")).toBe("memory, shell");
+    expect(inputValue("Tools it may use")).toBe("memory, shell");
 
     fireEvent.click(screen.getByRole("button", { name: "Deny fetch" }));
-    expect(inputValue("Tool deny")).toBe("notify, fetch");
+    expect(inputValue("Tools it may not use")).toBe("notify, fetch");
 
     fireEvent.click(screen.getByRole("button", { name: "Clear memory policy" }));
-    expect(inputValue("Tool allow")).toBe("shell");
+    expect(inputValue("Tools it may use")).toBe("shell");
 
     save();
 
@@ -609,9 +606,9 @@ describe("the effective tool-access table", () => {
     expect(rows.length).toBe(2);
     expect(within(rows[1]).getAllByText("workflow").length).toBe(2);
     expect(within(rows[1]).getByText("L2")).toBeTruthy();
-    expect(within(table).getByText("requires approval")).toBeTruthy();
-    expect(screen.getByText("workflow chains ask-gated")).toBeTruthy();
-    expect(screen.getByText("1/1")).toBeTruthy();
+    expect(within(table).getByText("Requires approval")).toBeTruthy();
+    expect(screen.getByText(/^Workflow chains ask-gated/)).toBeTruthy();
+    expect(screen.getByText("Tools, one by one: it can use 1 of 1")).toBeTruthy();
   });
 
   it("says it is reading the effective access until both sources arrive", () => {
@@ -619,17 +616,17 @@ describe("the effective tool-access table", () => {
 
     expect(screen.getByText("Loading effective tool access…")).toBeTruthy();
     expect(screen.getByText("Loading config center entries…")).toBeTruthy();
-    expect(screen.getByText("workflow tool not registered")).toBeTruthy();
-    expect(within(screen.getByText("Effective tool access")).getByText("0/0")).toBeTruthy();
-    expect(within(screen.getByText("Config center access")).getByText("0/0")).toBeTruthy();
+    expect(screen.getByText(/^Workflow tool not registered/)).toBeTruthy();
+    expect(screen.getByText("Tools, one by one")).toBeTruthy();
+    expect(screen.getByText("System settings it can read")).toBeTruthy();
     expect(screen.queryByRole("table", { name: "effective tool access" })).toBeNull();
   });
 
   it("names the empty state when the daemon reports no tools at all", () => {
     panel({ toolCatalog: [], agentPermissions: snapshot() });
 
-    expect(screen.getByText("no registered tools are visible to this daemon")).toBeTruthy();
-    expect(screen.getByText("workflow tool not registered")).toBeTruthy();
+    expect(screen.getByText("This system has no tools yet.")).toBeTruthy();
+    expect(screen.getByText(/^Workflow tool not registered/)).toBeTruthy();
     expect(screen.queryByRole("table", { name: "effective tool access" })).toBeNull();
   });
 });
@@ -676,18 +673,18 @@ describe("the config-center access table", () => {
 
     const table = screen.getByRole("table", { name: "config center access" });
     const rows = within(table).getAllByRole("row");
-    expect(rows.slice(1).map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual([
+    expect(rows.slice(1).map((r) => within(r).getAllByRole("cell")[0].querySelector("code")?.textContent)).toEqual([
       "a-runtime",
       "m-global",
       "z-secret",
     ]);
-    expect(within(rows[1]).getByText("owned · allowlisted")).toBeTruthy();
-    expect(within(rows[1]).getByText("visible")).toBeTruthy();
-    expect(within(rows[1]).getByText("internal")).toBeTruthy();
-    expect(within(rows[3]).getByText("excluded")).toBeTruthy();
-    expect(within(rows[3]).getByText("blocked")).toBeTruthy();
+    expect(within(rows[1]).getByText("Owned, allowlisted")).toBeTruthy();
+    expect(within(rows[1]).getByText("Yes")).toBeTruthy();
+    expect(within(rows[1]).getByText("Internal")).toBeTruthy();
+    expect(within(rows[3]).getByText("Excluded")).toBeTruthy();
+    expect(within(rows[3]).getByText("No")).toBeTruthy();
     expect(within(rows[3]).getByTitle("listed · allow: ops")).toBeTruthy();
-    expect(screen.getByText("2/3")).toBeTruthy();
+    expect(screen.getByText("System settings it can read: 2 of 3")).toBeTruthy();
     expect(screen.getByTitle("a desc")).toBeTruthy();
   });
 
@@ -778,8 +775,8 @@ describe("the config-center access table", () => {
   it("names the empty access state instead of drawing a bare table", () => {
     panel({ agentPermissions: snapshot({ config_entries: [] }) });
 
-    expect(screen.getByText("no config center entries are visible to this daemon snapshot")).toBeTruthy();
+    expect(screen.getByText("No setting is shared with agents.")).toBeTruthy();
     expect(screen.queryByRole("table", { name: "config center access" })).toBeNull();
-    expect(within(screen.getByText("Config center access")).getByText("0/0")).toBeTruthy();
+    expect(screen.getByText("System settings it can read")).toBeTruthy();
   });
 });

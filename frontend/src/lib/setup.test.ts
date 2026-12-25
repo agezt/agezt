@@ -15,14 +15,13 @@ import {
   SETUP_CHATGPT_READY_TEXT,
   SETUP_KEYLESS_READY_TEXT,
   SETUP_KEY_SAVED_READY_TEXT,
-  SETUP_OVERLAY_DETAIL,
-  SETUP_OVERLAY_HEADING,
   SETUP_READY_TEXT,
   SETUP_STEPS,
   SETUP_STEP_COUNT,
   SETUP_STEP_ORDER,
   SETUP_STORED_READY_TEXT,
   SETUP_TITLE,
+  SETUP_WELCOME_TITLE,
   anyCredentialed,
   defaultSetupFallbacks,
   mergeSetupTaskRouting,
@@ -37,6 +36,7 @@ import {
   setupPasswordProblem,
   setupPreviousStep,
   setupProviderBadge,
+  setupProviderChoices,
   setupProviderConfigBody,
   setupRoutingPlan,
   setupRoutingProblem,
@@ -58,6 +58,7 @@ function provider(over: Partial<SetupProvider> = {}): SetupProvider {
     id: "x",
     name: "",
     env: [],
+    doc: "",
     credentialed: false,
     model_count: 0,
     models: [],
@@ -104,19 +105,18 @@ function fullModel(
 }
 
 describe("Setup — the copy and the six steps", () => {
-  it("names the wizard and its overlay in one place", () => {
+  it("names the wizard and its welcome in one place", () => {
     expect(SETUP_TITLE).toBe("Setup");
-    expect(SETUP_OVERLAY_HEADING).toBe("AGEZT setup");
-    expect(SETUP_OVERLAY_DETAIL).toBe("Access, provider, routing, Telegram.");
+    expect(SETUP_WELCOME_TITLE).toBe("Welcome to AGEZT");
     expect(DEFAULT_WEB_PASSWORD).toBe("agezt");
   });
 
   it("keeps the ready lines distinct", () => {
-    expect(SETUP_READY_TEXT).toBe("Provider ready");
-    expect(SETUP_CHATGPT_READY_TEXT).toBe("ChatGPT signed in");
-    expect(SETUP_STORED_READY_TEXT).toBe("Stored provider credential reused");
-    expect(SETUP_KEY_SAVED_READY_TEXT).toBe("Provider API key saved");
-    expect(SETUP_KEYLESS_READY_TEXT).toBe("Local/keyless provider selected");
+    expect(SETUP_READY_TEXT).toBe("Your AI service is connected");
+    expect(SETUP_CHATGPT_READY_TEXT).toBe("ChatGPT is connected");
+    expect(SETUP_STORED_READY_TEXT).toBe("Your saved key is in use");
+    expect(SETUP_KEY_SAVED_READY_TEXT).toBe("Your key is saved");
+    expect(SETUP_KEYLESS_READY_TEXT).toBe("Your local service needs no key");
   });
 
   it("defines six steps in a fixed order, followed by the closing card", () => {
@@ -139,22 +139,40 @@ describe("Setup — the copy and the six steps", () => {
       "done",
     ]);
     expect(SETUP_STEPS.map((s) => s.label)).toEqual([
-      "Catalog",
-      "Access",
-      "Provider",
-      "Model",
-      "Routing",
-      "Telegram",
+      "Get the list of AI models",
+      "Protect this console",
+      "Connect an AI service",
+      "Choose a model",
+      "Choose a stand-in",
+      "Talk to them on Telegram",
     ]);
-    expect(SETUP_STEPS.map((s) => s.detail)).toEqual([
-      "models.dev sync",
-      "console password",
-      "scoped key",
-      "primary brain",
-      "fallback ladder",
-      "operator channel",
-    ]);
-    for (const step of SETUP_STEPS) expect(step.icon).toBeTruthy();
+    // Each step says why it asks, in a sentence.
+    for (const step of SETUP_STEPS) expect(step.detail).toMatch(/\.$/);
+  });
+});
+
+describe("setupProviderChoices", () => {
+  const all = ["zeta", "openai", "alpha", "chatgpt", "anthropic", "google"].map((id) =>
+    provider({ id, env: [`${id.toUpperCase()}_API_KEY`] }),
+  );
+
+  it("leads with the ready and the well-known services, not with the letter A", () => {
+    const ready = all.map((p) => (p.id === "zeta" ? { ...p, credentialed: true } : p));
+    const { shown, total } = setupProviderChoices(ready, "");
+    expect(shown.map((p) => p.id)).toEqual(["zeta", "anthropic", "openai", "google"]);
+    expect(total).toBe(6);
+  });
+
+  it("offers ChatGPT as a service only once it is signed in", () => {
+    expect(setupProviderChoices(all, "").shown.some((p) => p.id === "chatgpt")).toBe(false);
+    const signedIn = all.map((p) => (p.id === "chatgpt" ? { ...p, credentialed: true } : p));
+    expect(setupProviderChoices(signedIn, "").shown[0].id).toBe("chatgpt");
+  });
+
+  it("shows what there is when hardly any is well known, and searches the whole list", () => {
+    const few = all.filter((p) => ["zeta", "alpha"].includes(p.id));
+    expect(setupProviderChoices(few, "").shown.map((p) => p.id)).toEqual(["alpha", "zeta"]);
+    expect(setupProviderChoices(all, "alph").shown.map((p) => p.id)).toEqual(["alpha"]);
   });
 });
 
@@ -191,18 +209,18 @@ describe("the step arithmetic", () => {
   });
 
   it("titles each step and the closing card", () => {
-    expect(setupStepTitle("catalog")).toBe("Catalog");
-    expect(setupStepTitle("provider")).toBe("Provider");
-    expect(setupStepTitle("telegram")).toBe("Telegram");
+    expect(setupStepTitle("catalog")).toBe("Get the list of AI models");
+    expect(setupStepTitle("provider")).toBe("Connect an AI service");
+    expect(setupStepTitle("telegram")).toBe("Talk to them on Telegram");
     expect(setupStepTitle("done")).toBe("You're ready");
-    expect(setupStepTitle("nope" as SetupStep)).toBe("Catalog");
+    expect(setupStepTitle("nope" as SetupStep)).toBe("Get the list of AI models");
   });
 
   it("details each step and the closing card", () => {
-    expect(setupStepDetail("catalog")).toBe("models.dev sync");
-    expect(setupStepDetail("routing")).toBe("fallback ladder");
-    expect(setupStepDetail("done")).toBe("Ready");
-    expect(setupStepDetail("nope" as SetupStep)).toBe("models.dev sync");
+    expect(setupStepDetail("catalog")).toBe(SETUP_STEPS[0].detail);
+    expect(setupStepDetail("routing")).toBe(SETUP_STEPS[4].detail);
+    expect(setupStepDetail("done")).toBe("Your agents can start.");
+    expect(setupStepDetail("nope" as SetupStep)).toBe(SETUP_STEPS[0].detail);
   });
 
   it("fills the progress bar in sixths and caps at 100%", () => {
@@ -227,17 +245,17 @@ describe("the step arithmetic", () => {
 
 describe("the input checks", () => {
   it("setupKeyProblem requires a pasted key", () => {
-    expect(setupKeyProblem("")).toBe("paste the API key first");
-    expect(setupKeyProblem("   ")).toBe("paste the API key first");
+    expect(setupKeyProblem("")).toBe("Paste the key first");
+    expect(setupKeyProblem("   ")).toBe("Paste the key first");
     expect(setupKeyProblem("sk-1")).toBeNull();
     expect(setupKeyProblem("  sk-1  ")).toBeNull();
   });
 
   it("setupPasswordProblem checks presence first and then the match", () => {
-    expect(setupPasswordProblem("", "")).toBe("type a password first (or Skip)");
-    expect(setupPasswordProblem("   ", "   ")).toBe("type a password first (or Skip)");
-    expect(setupPasswordProblem("hunter2", "")).toBe("passwords don't match");
-    expect(setupPasswordProblem("hunter2", "hunter3")).toBe("passwords don't match");
+    expect(setupPasswordProblem("", "")).toBe("Type a password first");
+    expect(setupPasswordProblem("   ", "   ")).toBe("Type a password first");
+    expect(setupPasswordProblem("hunter2", "")).toBe("The two passwords are not the same");
+    expect(setupPasswordProblem("hunter2", "hunter3")).toBe("The two passwords are not the same");
     expect(setupPasswordProblem(" hunter2 ", "hunter2")).toBeNull();
     expect(setupPasswordProblem("hunter2", " hunter2 ")).toBeNull();
   });
@@ -246,13 +264,13 @@ describe("the input checks", () => {
     expect(setupTelegramProblem("", "")).toBeNull();
     expect(setupTelegramProblem("  ", "  ")).toBeNull();
     expect(setupTelegramProblem("123:abc", "")).toBe(
-      "Telegram bot token and chat id are both required",
+      "Telegram needs both the bot token and your chat ID",
     );
     expect(setupTelegramProblem("", "12345")).toBe(
-      "Telegram bot token and chat id are both required",
+      "Telegram needs both the bot token and your chat ID",
     );
     expect(setupTelegramProblem("  ", "12345")).toBe(
-      "Telegram bot token and chat id are both required",
+      "Telegram needs both the bot token and your chat ID",
     );
     expect(setupTelegramProblem("123:abc", "12345")).toBeNull();
   });
@@ -261,7 +279,7 @@ describe("the input checks", () => {
     expect(setupRoutingProblem("simple", [])).toBeNull();
     expect(setupRoutingProblem("default", [])).toBeNull();
     expect(setupRoutingProblem("tasks", [])).toBe(
-      "select at least one task type, or choose Simple",
+      "Choose at least one kind of work, or use only this model",
     );
     expect(setupRoutingProblem("tasks", ["chat"])).toBeNull();
   });

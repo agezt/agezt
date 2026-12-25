@@ -1,73 +1,25 @@
-// V2 Directory — everything that runs, as one table.
+// The census: everything that runs by itself, grouped by what it is, with what wakes it.
+// A row opens in place: how it runs, its settings, and what can be done to it.
 //
-// WHY THIS EXISTS
-//
-// The legacy Agents page answered "what force do I have?" with a wall of glass
-// cards: one card per roster identity, standing order, schedule, workflow and
-// system engine, each carrying an avatar, a wake band, two info plates, a
-// description plate and two quick-action buttons — and a third column beside the
-// grid for the live event feed. The shape said the right thing (every archetype
-// in one census, with HOW it gets triggered in front) and the pieces did not:
-// a failing catalogue read drew a fleet with no workflows in it, a failing
-// roster read drew "No agents yet", and the detail for one entity was an aside
-// that pushed the grid sideways.
-//
-// So this is a TABLE of the fleet with the census in tiles above it:
-//
-//   - the tiles answer "what force is this?" before the operator reads a row —
-//     how much exists, how much is roster, how much is running now, how much is
-//     armed to fire on its own, how much needs repair and how much is retired;
-//   - a row says what the card said (kind, state, wake state, triggers, model,
-//     next/last run, issues) in one line, and opens its own details — how it
-//     runs, its kind's configuration, and the actions;
-//   - every read that could not be answered is NAMED. A census that silently
-//     drops a failed read is a census that lies.
-//
-// THE RULES ARE SHARED
-//
-// Every rule this row draws with — the census, the filters, the labels, the
-// wake-state descriptor and the four ops passports — comes from `lib/fleet.ts`,
-// which the legacy card and aside read too (`src/boundaries.test.ts`, R2). The
-// reading, the writes and the busy state come from `use-directory.ts`. This row
-// draws the answers; it does not fetch them.
+// A read that failed is named, because a census that drops a kind looks like one that has
+// none of it.
 import * as React from "react";
-import {
-  Activity,
-  AlertTriangle,
-  ArrowUpRight,
-  ChevronDown,
-  Coins,
-  Flame,
-  Network,
-  PauseCircle,
-  Play,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-  Wrench,
-  Zap,
-} from "lucide-react";
-import { fmtAgo, fmtDateTime } from "@/app/utils";
+import { ArrowUpRight, ChevronRight, Clock, HeartPulse, Pause, Play, Waypoints, Zap } from "lucide-react";
+import { cn, fmtDateTime } from "@/app/utils";
 import { money } from "@/app/format";
-import { Page, EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
+import { Face } from "@/components/Face";
 import { Badge, Button, type BadgeTone } from "@/components/ui/v2/button";
-import { StatGrid, StatTile } from "@/components/ui/v2/tiles";
-import { FilterChips } from "@/components/ui/v2/filter-chips";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableHeaderRow,
-  TableRow,
-} from "@/components/ui/v2/table";
+import { Disclosure } from "@/components/ui/v2/disclosure";
+import { EmptyState, ErrorState, LoadingState, Page, Section } from "@/components/ui/v2/page";
+import { SearchInput } from "@/components/ui/v2/search";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/v2/select";
+import { Facts, ReloadButton, Unread, Verbatim } from "@/components/v2/fleet/parts";
 import { useFleetDirectory } from "@/components/v2/fleet/use-directory";
+import { agentSigns, cadenceWords, count, plain, triggerWords, wakesOn, whenNext, whenPast } from "@/components/v2/fleet/words";
+import type { FaceMood } from "@/lib/agent";
 import {
   FLEET_FILTER_LABELS,
-  FLEET_KIND_LABEL,
   FLEET_ROW_WINDOW,
-  FLEET_STATE_LABEL,
   filterFleetEntities,
   fleetAgentAuthorityLabel,
   fleetAgentCapabilityLabel,
@@ -79,224 +31,78 @@ import {
   fleetAgentTaskContractLabel,
   fleetCensus,
   fleetEntityCanAct,
-  wakeStateDescriptor,
   type ApiProfile,
   type FleetEntity,
   type FleetEntityFilter,
-  type FleetState,
-  type FleetTrigger,
+  type FleetKind,
 } from "@/lib/fleet";
-import { fleetCardIssueSummary, summarizeAgentRuntimeStatus } from "@/lib/agentdetail";
+import { summarizeAgentRuntimeStatus } from "@/lib/agentdetail";
 import { openAgent } from "@/lib/agentnav";
-import type { Tone } from "@/lib/tone";
 
-const BADGE_TONE: Record<Tone, BadgeTone> = {
-  muted: "neutral",
-  accent: "accent",
-  good: "good",
-  warn: "warn",
-  bad: "bad",
+const GROUPS: { kind: FleetKind; title: string }[] = [
+  { kind: "roster", title: "Agents" },
+  { kind: "standing", title: "Standing orders" },
+  { kind: "schedule", title: "Schedules" },
+  { kind: "workflow", title: "Workflows" },
+  { kind: "system", title: "Parts of the system" },
+];
+
+/** What stands where a face would, for things that are not an agent. */
+const MARK: Record<FleetKind, React.ComponentType<{ className?: string }>> = {
+  roster: Zap,
+  standing: Zap,
+  schedule: Clock,
+  workflow: Waypoints,
+  system: HeartPulse,
 };
 
-/** How many triggers a row's cell draws before it says what it hid. */
-const TRIGGER_CELL_WINDOW = 3;
-
-/** The state pill's tone: running is the accent, armed is good, the rest are quiet. */
-function stateBadgeTone(state: FleetState): BadgeTone {
-  if (state === "running") return "accent";
-  if (state === "armed") return "good";
-  return "neutral";
+function field(e: FleetEntity, key: string): string {
+  const v = e.raw && typeof e.raw === "object" ? (e.raw as Record<string, unknown>)[key] : undefined;
+  return typeof v === "string" ? v : "";
 }
 
-/** A label/value pair in the expanded row — nothing prints for an empty value. */
-function Row({ label, value }: { label: string; value: React.ReactNode }) {
-  if (value == null || value === "") return null;
-  return (
-    <React.Fragment>
-      <dt className="text-ink-muted">{label}</dt>
-      <dd className="min-w-0 break-words text-ink-primary">{value}</dd>
-    </React.Fragment>
-  );
+function profileOf(e: FleetEntity): ApiProfile | null {
+  return e.kind === "roster" && e.raw && typeof e.raw === "object" ? (e.raw as ApiProfile) : null;
 }
 
-/** The roster identity's own runtime summary, or null for every other kind. */
-function runtimeOf(e: FleetEntity) {
-  if (e.kind !== "roster" || !e.raw || typeof e.raw !== "object") return null;
-  return summarizeAgentRuntimeStatus((e.raw as ApiProfile).status);
+/** The agent a thing belongs to or runs as; "" for the ones no agent stands behind. */
+function agentOf(e: FleetEntity): string {
+  return e.kind === "roster" ? e.slug : field(e, "agent");
 }
 
-/** One entity's triggers, in the words the detail block uses. */
-function TriggerList({ triggers }: { triggers: FleetTrigger[] }) {
-  return (
-    <div className="space-y-field-gap">
-      {triggers.map((t, i) => (
-        <div key={`${t.mode}-${i}`} className="min-w-0">
-          <div className="text-sm font-medium text-ink-primary">
-            {t.mode}
-            {t.label && t.label !== t.mode ? <span className="ml-1 font-mono text-ink-muted">· {t.label}</span> : null}
-            {t.via ? <span className="ml-1 text-ink-muted">via {t.via}</span> : null}
-          </div>
-          <div className="text-sm text-ink-muted">{t.needs}</div>
-        </div>
-      ))}
-    </div>
-  );
+/** What a row is called. A schedule is its work, not "Wake reporter: ...". */
+function titleOf(e: FleetEntity): string {
+  if (e.kind !== "schedule") return e.name;
+  if (field(e, "agent") && field(e, "intent")) return field(e, "intent");
+  return e.name.replace(/^Run system task (.*)$/, (_, task: string) => plain(task.replace(/_/g, " ")));
 }
 
-/** The expanded row: how it runs, then its kind's configuration, then the actions. */
-function DirectoryDetail({
-  e,
-  busy,
-  onWake,
-  onToggle,
-}: {
-  e: FleetEntity;
-  busy: boolean;
-  onWake: () => void;
-  onToggle: (next: boolean) => void;
-}) {
-  const runtime = runtimeOf(e);
-  const profile = e.kind === "roster" && e.raw && typeof e.raw === "object" ? (e.raw as ApiProfile) : null;
-  const raw = e.raw as Record<string, unknown> | null;
-  const str = (k: string) => (raw && typeof raw[k] === "string" ? (raw[k] as string) : undefined);
-  const num = (k: string) => (raw && typeof raw[k] === "number" ? (raw[k] as number) : undefined);
-  const repairOps = profile ? fleetAgentRepairOpsSummary(profile, runtime) : null;
-  const healthOps = profile ? fleetAgentHealthOpsSummary(e, runtime) : null;
-  const liveOps = profile ? fleetAgentLiveOpsSummary(e, runtime, e.triggers[0], repairOps) : null;
-  const canAct = fleetEntityCanAct(e);
-  const webhook = e.kind === "workflow" && raw?.["trigger_kind"] === "webhook";
+type Row = { mood: FaceMood; line: string; badge: { label: string; tone: BadgeTone; detail?: string } | null; when: string };
 
-  return (
-    <div className="space-y-block">
-      <section className="rounded-control border border-line-default bg-surface-sunken px-inline py-field-gap">
-        <div className="mb-field-gap flex items-center gap-row-gap text-xs font-semibold text-ink-muted">
-          <Activity className="size-3.5" /> How does this run?
-        </div>
-        <TriggerList triggers={e.triggers} />
-        {e.nextRunMs && (
-          <p className="mt-field-gap text-sm text-ink-muted">
-            Next fire: <span className="font-mono text-ink-primary">{fmtDateTime(e.nextRunMs)}</span>
-          </p>
-        )}
-        {webhook && (
-          <p className="mt-field-gap text-sm text-ink-muted">
-            Endpoint: <span className="font-mono text-ink-primary">POST /api/workflows/webhook</span> — the exact URL
-            and secret live in Flow Studio.
-          </p>
-        )}
-      </section>
-
-      <dl className="grid gap-field-gap text-xs sm:grid-cols-[10rem_minmax(0,1fr)]">
-        {e.kind === "roster" && profile && (
-          <>
-            <Row label="live ops" value={liveOps ? `${liveOps.value} — ${liveOps.detail}` : undefined} />
-            <Row label="identity" value={fleetAgentHierarchyLabel(profile)} />
-            <Row label="tasks" value={fleetAgentTaskContractLabel(profile)} />
-            <Row label="tools" value={<span className="font-mono">{fleetAgentCapabilityLabel(profile)}</span>} />
-            <Row label="authority" value={fleetAgentAuthorityLabel(profile)} />
-            <Row label="repair" value={fleetAgentResilienceLabel(profile)} />
-            <Row
-              label="health ops"
-              value={healthOps ? `${healthOps.value} — ${healthOps.detail}` : undefined}
-            />
-            <Row
-              label="repair ops"
-              value={repairOps ? `${repairOps.value} — ${repairOps.detail}` : undefined}
-            />
-            <Row label="model" value={e.model && <span className="font-mono">{e.model}</span>} />
-            <Row label="memory" value={str("memory_scope")} />
-            <Row label="workdir" value={str("workdir") && <span className="font-mono">{str("workdir")}</span>} />
-            <Row label="max / run" value={num("max_cost_mc") ? money(num("max_cost_mc") as number) : undefined} />
-            <Row label="last run" value={e.lastRunMs ? fmtAgo(e.lastRunMs) : "never"} />
-          </>
-        )}
-        {e.kind === "standing" && (
-          <>
-            <Row label="runs as" value={str("agent") && <span className="font-mono">{str("agent")}</span>} />
-            <Row
-              label="initiative"
-              value={
-                raw && raw["initiative"] && typeof (raw["initiative"] as Record<string, unknown>)["mode"] === "string"
-                  ? ((raw["initiative"] as Record<string, unknown>)["mode"] as string)
-                  : undefined
-              }
-            />
-            <Row label="plan" value={str("plan")} />
-          </>
-        )}
-        {e.kind === "schedule" && (
-          <>
-            <Row label="cadence" value={str("cadence")} />
-            <Row label="mode" value={str("mode") || "interval"} />
-            <Row label="source" value={str("source")} />
-            <Row label="next fire" value={e.nextRunMs ? fmtDateTime(e.nextRunMs) : "—"} />
-            <Row label="fires" value={typeof e.fires === "number" ? String(e.fires) : undefined} />
-            <Row label="last" value={str("last_status")} />
-            <Row label="intent" value={str("intent")} />
-          </>
-        )}
-        {e.kind === "workflow" && (
-          <>
-            <Row
-              label="trigger"
-              value={`${str("trigger_kind") || "manual"}${str("trigger_detail") ? ` (${str("trigger_detail")})` : ""}`}
-            />
-            <Row label="nodes" value={typeof num("node_count") === "number" ? String(num("node_count")) : undefined} />
-          </>
-        )}
-        {e.kind === "system" && <Row label="status" value={e.running ? "running" : e.state} />}
-      </dl>
-
-      {str("soul") && (
-        <div>
-          <div className="mb-field-gap text-xs text-ink-muted">soul</div>
-          <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-control border border-line-default bg-surface-sunken p-inline font-mono text-xs text-ink-secondary">
-            {str("soul")}
-          </pre>
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-row-gap">
-        {canAct && (
-          <>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={onWake} title={`Wake ${e.name} now`}>
-              <Zap className="size-3.5" />
-              Wake
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={busy}
-              onClick={() => onToggle(!e.enabled)}
-              title={e.enabled ? "Pause automatic wakes" : "Resume automatic wakes"}
-            >
-              {e.enabled ? <PauseCircle className="size-3.5" /> : <Play className="size-3.5" />}
-              {e.enabled ? "Pause" : "Resume"}
-            </Button>
-          </>
-        )}
-        {e.kind === "roster" && (
-          <Button variant="ghost" size="sm" onClick={() => openAgent(e.slug)} title={`Open ${e.name}'s identity page`}>
-            Open identity
-            <ArrowUpRight className="size-3.5" />
-          </Button>
-        )}
-        {e.manageView && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              location.hash = e.manageView;
-            }}
-            title={`Manage this ${FLEET_KIND_LABEL[e.kind].toLowerCase()}`}
-          >
-            Manage
-            <ArrowUpRight className="size-3.5" />
-          </Button>
-        )}
-      </div>
-    </div>
-  );
+function describe(e: FleetEntity, nameOf: (slug: string) => string): Row {
+  const p = profileOf(e);
+  if (p) {
+    const rt = summarizeAgentRuntimeStatus(p.status);
+    const signs = agentSigns(p, rt, { state: e.state, nameOf });
+    const next = e.running || !p.enabled || p.retired ? 0 : rt.nextWakeMs || 0;
+    const last = rt.lastActivityMs || e.lastRunMs || 0;
+    return {
+      mood: signs.mood,
+      line: e.retired || e.running || e.state === "paused" ? signs.line : e.state === "armed" ? wakesOn(e.triggers) : signs.line,
+      badge: e.retired
+        ? { label: "Retired", tone: "neutral" }
+        : signs.off,
+      when: next ? whenNext(next) : last ? whenPast(last) : "",
+    };
+  }
+  const owner = agentOf(e);
+  const said = wakesOn(e.triggers);
+  return {
+    mood: "asleep",
+    line: owner ? `${nameOf(owner)}, ${said.charAt(0).toLowerCase()}${said.slice(1)}` : said,
+    badge: e.state === "paused" ? { label: "Paused", tone: "neutral" } : null,
+    when: e.enabled && e.nextRunMs ? whenNext(e.nextRunMs) : "",
+  };
 }
 
 export function FleetDirectoryV2() {
@@ -321,8 +127,6 @@ export function FleetDirectoryV2() {
   const [openKeys, setOpenKeys] = React.useState<Record<string, boolean>>({});
   const [win, setWin] = React.useState(FLEET_ROW_WINDOW);
 
-  // Reset the render window whenever the filter changes, so a new query always
-  // starts from the top of its result set.
   React.useEffect(() => {
     setWin(FLEET_ROW_WINDOW);
   }, [q, filter]);
@@ -330,328 +134,320 @@ export function FleetDirectoryV2() {
   const census = fleetCensus(fleet);
   const query = q.trim();
   const matched = filterFleetEntities(fleet, filter, query);
-  const visible = matched.slice(0, win);
-  const chips = FLEET_FILTER_LABELS.map((f) => ({
-    id: f.id,
-    label: f.label,
-    count: filterFleetEntities(fleet, f.id).length,
-  }));
-  const failedReads = [
-    { label: "standing orders", err: catalogErrors.standing },
-    { label: "schedules", err: catalogErrors.schedules },
-    { label: "workflows", err: catalogErrors.workflows },
-    { label: "the Pulse engine", err: catalogErrors.pulse },
-  ].filter((r) => !!r.err);
+  const ordered = GROUPS.flatMap((g) => matched.filter((e) => e.kind === g.kind));
+  const visible = ordered.slice(0, win);
+  const names = new Map(fleet.filter((e) => e.kind === "roster").map((e) => [e.slug, e.name]));
+  const nameOf = (slug: string) => names.get(slug) ?? slug;
+
+  const sums = [
+    runsErr ? "" : `${census.running} running now`,
+    `${census.armed} waiting to wake`,
+    census.repair > 0 ? (census.repair === 1 ? "1 needs repair" : `${census.repair} need repair`) : "",
+    census.graveyard > 0 ? `${census.graveyard} retired` : "",
+  ].filter(Boolean);
 
   return (
     <Page
-      icon={Network}
       title="Agents"
-      description="Every agent and automation this console knows about, and how each one gets triggered."
-      width="full"
-      actions={
-        <Button variant="ghost" size="sm" onClick={() => reload()} disabled={loading} title="Reload">
-          <RefreshCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} />
-        </Button>
-      }
+      description="Everything that runs by itself, and what wakes it."
+      actions={<ReloadButton loading={loading} onClick={() => reload()} />}
     >
       {profilesErr ? (
-        <ErrorState
-          title="The roster could not be read"
-          message={`${profilesErr} — an empty census would have meant "no agents", which is not what a failed read means.`}
-          onRetry={() => reload()}
-        />
+        <ErrorState title="The agents could not be read" message={profilesErr} onRetry={() => reload()} />
       ) : !catalogLoaded ? (
-        // The census is not drawn until the catalogue read has ANSWERED. The
-        // fleet is never empty — the three system engines are always in it — so
-        // "is the fleet empty yet?" was the wrong question to gate on: it let a
-        // half-read census (roster 0, workflows 0) render as if it were the
-        // daemon's answer.
-        <LoadingState label="the fleet" />
+        // Until the catalogue has answered there is no census: the system's own parts are
+        // always in the list, so a half-read one would look complete.
+        <LoadingState label="what runs" />
       ) : (
         <>
-          <StatGrid className="sm:grid-cols-3 lg:grid-cols-6">
-            <StatTile icon={Network} label="Everything" value={census.total} hint="Every entity in the census" />
-            <StatTile
-              icon={ShieldCheck}
-              label="Roster"
-              value={census.roster}
-              hint="Persistent identities — woken by delegation, a standing order or a schedule"
-            />
-            <StatTile
-              icon={Activity}
-              label="Running"
-              value={runsErr ? "?" : census.running}
-              tone={runsErr ? "warn" : census.running > 0 ? "accent" : "muted"}
-              hint="Entities with a run in flight right now"
-            />
-            <StatTile
-              icon={Zap}
-              label="Armed"
-              value={census.armed}
-              tone={census.armed > 0 ? "good" : "muted"}
-              hint="Enabled, with an automatic trigger — they fire on their own"
-            />
-            <StatTile
-              icon={Wrench}
-              label="Needs repair"
-              value={census.repair}
-              tone={census.repair > 0 ? "bad" : "muted"}
-              hint="Roster identities whose daemon status asks for repair"
-            />
-            <StatTile
-              icon={Flame}
-              label="Inactive"
-              value={census.graveyard}
-              tone={census.graveyard > 0 ? "warn" : "muted"}
-              hint="Retired identities — inspectable, asleep"
-            />
-          </StatGrid>
+          <Unread
+            reads={[
+              { what: "what is running now", error: runsErr },
+              { what: "the standing orders", error: catalogErrors.standing },
+              { what: "the schedules", error: catalogErrors.schedules },
+              { what: "the workflows", error: catalogErrors.workflows },
+              { what: "the heartbeat", error: catalogErrors.pulse },
+            ]}
+            onRetry={() => reload()}
+          />
 
-          {runsErr && (
-            <p className="rounded-control border border-line-default bg-surface-sunken px-inline py-field-gap text-xs text-ink-muted">
-              <AlertTriangle className="mr-row-gap inline size-3.5 text-status-warn" />
-              {runsErr} — the census above is still the daemon&apos;s own answer, but &ldquo;running&rdquo; could not be
-              read, so that tile shows &ldquo;?&rdquo; rather than a number this console cannot stand behind.
-            </p>
-          )}
-
-          {failedReads.length > 0 && (
-            <section className="space-y-field-gap">
-              <div className="flex items-center gap-row-gap">
-                <AlertTriangle className="size-4 text-status-warn" />
-                <h2 className="text-lg font-semibold text-ink-primary">The census is incomplete</h2>
-                <Badge tone="warn">{failedReads.length} read{failedReads.length === 1 ? "" : "s"} failed</Badge>
-              </div>
-              <ul className="space-y-field-gap">
-                {failedReads.map((r) => (
-                  <li
-                    key={r.label}
-                    className="rounded-control border border-line-default bg-surface-sunken px-inline py-field-gap text-xs text-ink-muted"
-                  >
-                    <span className="font-medium text-ink-primary">{r.label}</span> could not be read: {r.err}. An empty
-                    list here would have meant &ldquo;none exist&rdquo;.
-                  </li>
+          <div className="flex flex-wrap items-center gap-inline">
+            <SearchInput label="Search what runs" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Select value={filter} onValueChange={(v) => setFilter(v as FleetEntityFilter)}>
+              <SelectTrigger aria-label="Show" className="w-full sm:w-56">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {FLEET_FILTER_LABELS.map((f) => (
+                  <SelectItem key={f.id} value={f.id}>
+                    {f.label} ({filterFleetEntities(fleet, f.id).length})
+                  </SelectItem>
                 ))}
-              </ul>
-              <Button variant="secondary" size="sm" onClick={() => reload()} title="Read the catalogue again">
-                <RefreshCw className="size-3.5" />
-                Try again
-              </Button>
-            </section>
+              </SelectContent>
+            </Select>
+            <p className="text-sm text-ink-muted" role="status">
+              {query || filter !== "all"
+                ? `${matched.length} of ${fleet.length} shown`
+                : `${count(census.total, "thing")} in all: ${sums.join(", ")}.`}
+            </p>
+          </div>
+
+          {matched.length === 0 ? (
+            <EmptyState
+              title={query ? `Nothing matches "${query}"` : "Nothing here"}
+              description="The search looks at names, descriptions, models and what wakes them."
+            />
+          ) : (
+            <div className="grid gap-section pt-inline">
+              {GROUPS.map((g) => {
+                const rows = visible.filter((e) => e.kind === g.kind);
+                if (rows.length === 0) return null;
+                return (
+                  <Section key={g.kind} title={g.title} aside={matched.filter((e) => e.kind === g.kind).length}>
+                    <ul aria-label={g.title} className="divide-y divide-line-subtle">
+                      {rows.map((e) => (
+                        <CensusRow
+                          key={e.key}
+                          e={e}
+                          nameOf={nameOf}
+                          open={!!openKeys[e.key]}
+                          busy={isBusy(e.key)}
+                          onToggleOpen={() => setOpenKeys((m) => ({ ...m, [e.key]: !m[e.key] }))}
+                          onWake={() => void wake(e)}
+                          onEnabled={(next) => void setEnabled(e, next)}
+                        />
+                      ))}
+                    </ul>
+                  </Section>
+                );
+              })}
+            </div>
           )}
 
-            <div className="flex flex-wrap items-center gap-field-gap">
-              <FilterChips
-                items={chips}
-                value={filter}
-                onChange={setFilter}
-                ariaLabel="Filter the fleet"
-              />
-              <div className="relative ml-auto w-64">
-                <Search className="pointer-events-none absolute left-inline top-1/2 size-3.5 -translate-y-1/2 text-ink-muted" />
-                <input
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder="search the fleet..."
-                  aria-label="Search the fleet"
-                  className="h-control w-full rounded-control border border-line-control bg-surface-inset pl-8 pr-12 text-sm text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                />
-                {query && (
-                  <span className="absolute right-inline top-1/2 -translate-y-1/2 text-xs tabular-nums text-ink-muted">
-                    {matched.length}/{fleet.length}
-                  </span>
-                )}
-              </div>
+          {(matched.length > win || hasMore) && (
+            <div className="flex flex-wrap items-center gap-inline">
+              {matched.length > win && (
+                <Button onClick={() => setWin((w) => w + FLEET_ROW_WINDOW)}>Show {matched.length - win} more</Button>
+              )}
+              {hasMore && (
+                <Button onClick={() => void loadMore()} disabled={loadingMore}>
+                  Load more agents
+                </Button>
+              )}
+              {moreError && (
+                <p role="alert" className="text-sm text-status-bad">
+                  {moreError}
+                </p>
+              )}
             </div>
-
-            {matched.length === 0 ? (
-              <EmptyState
-                icon={Search}
-                title={`Nothing matches "${query || filter}"`}
-                description="The filter reads names, descriptions, models and triggers."
-              />
-            ) : (
-              <Table caption="Every agent and automation in the fleet, with how each one gets triggered">
-                <TableHead>
-                  <TableHeaderRow>
-                    <TableHeaderCell className="w-[22rem]">Agent / automation</TableHeaderCell>
-                    <TableHeaderCell className="w-40">State</TableHeaderCell>
-                    <TableHeaderCell className="w-56">Triggers</TableHeaderCell>
-                    <TableHeaderCell className="w-36">Model</TableHeaderCell>
-                    <TableHeaderCell className="w-44">Next / last</TableHeaderCell>
-                    <TableHeaderCell className="w-28">Issues</TableHeaderCell>
-                    <TableHeaderCell className="w-40" align="right">
-                      Actions
-                    </TableHeaderCell>
-                  </TableHeaderRow>
-                </TableHead>
-                <TableBody>
-                  {visible.map((e) => {
-                    const expanded = !!openKeys[e.key];
-                    const runtime = runtimeOf(e);
-                    const issues = fleetCardIssueSummary(runtime);
-                    const wakeState = wakeStateDescriptor(e, e.triggers[0]);
-                    const shownTriggers = e.triggers.slice(0, TRIGGER_CELL_WINDOW);
-                    const hiddenTriggers = e.triggers.length - shownTriggers.length;
-                    const busy = isBusy(e.key);
-                    const canAct = fleetEntityCanAct(e);
-                    const timing = e.nextRunMs
-                      ? { label: "next", value: fmtDateTime(e.nextRunMs) }
-                      : { label: "last", value: e.lastRunMs ? fmtAgo(e.lastRunMs) : "never" };
-                    return (
-                      <React.Fragment key={e.key}>
-                        <TableRow>
-                          <TableCell>
-                            <div className="flex min-w-0 flex-wrap items-center gap-row-gap">
-                              <button
-                                type="button"
-                                aria-expanded={expanded}
-                                onClick={() => setOpenKeys((m) => ({ ...m, [e.key]: !m[e.key] }))}
-                                title={`Show ${e.name}`}
-                                className="inline-flex items-center gap-field-gap font-medium text-ink-primary outline-none transition-colors hover:text-accent focus-visible:ring-2 focus-visible:ring-focus-ring"
-                              >
-                                {e.name}
-                                <ChevronDown className={expanded ? "size-3.5 rotate-180" : "size-3.5"} />
-                              </button>
-                              <Badge tone="neutral">{FLEET_KIND_LABEL[e.kind]}</Badge>
-                              {e.system && (
-                                <Badge tone="accent" title="Shipped internal guardian — part of the daemon's self-healing fleet">
-                                  guardian
-                                </Badge>
-                              )}
-                            </div>
-                            {e.description && (
-                              <p className="mt-field-gap line-clamp-2 text-xs text-ink-muted">{e.description}</p>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex flex-col gap-field-gap">
-                              <Badge tone={stateBadgeTone(e.state)}>{FLEET_STATE_LABEL[e.state]}</Badge>
-                              <span className="text-xs text-ink-muted" title={wakeState.detail}>
-                                {wakeState.label}
-                              </span>
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            {shownTriggers.length === 0 ? (
-                              <span className="text-xs text-ink-muted">—</span>
-                            ) : (
-                              <span className="flex flex-wrap items-center gap-field-gap">
-                                {shownTriggers.map((t, i) => (
-                                  <span
-                                    key={`${t.mode}-${i}`}
-                                    title={t.needs}
-                                    className="rounded-control border border-line-default bg-surface-sunken px-field-gap py-0.5 font-mono text-xs text-ink-secondary"
-                                  >
-                                    {t.mode} · {t.label}
-                                  </span>
-                                ))}
-                                {hiddenTriggers > 0 && (
-                                  <span
-                                    className="text-xs text-ink-muted"
-                                    title={`${hiddenTriggers} more trigger${hiddenTriggers === 1 ? "" : "s"} — open the row for all of them`}
-                                  >
-                                    +{hiddenTriggers} more
-                                  </span>
-                                )}
-                              </span>
-                            )}
-                          </TableCell>
-                          <TableCell mono>{e.model || "—"}</TableCell>
-                          <TableCell>
-                            <span className="text-xs text-ink-muted">{timing.label}</span>{" "}
-                            <span className="text-xs text-ink-primary">{timing.value}</span>
-                          </TableCell>
-                          <TableCell>
-                            {issues.count > 0 ? (
-                              <Badge
-                                tone={issues.tone === "none" ? "neutral" : issues.tone}
-                                title={issues.detail}
-                              >
-                                {issues.count} issue{issues.count === 1 ? "" : "s"}
-                              </Badge>
-                            ) : (
-                              <span className="text-xs text-ink-muted">—</span>
-                            )}
-                          </TableCell>
-                          <TableCell align="right">
-                            {canAct ? (
-                              <span className="inline-flex items-center gap-row-gap">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  disabled={busy}
-                                  onClick={() => void wake(e)}
-                                  title={`Wake ${e.name} now`}
-                                >
-                                  <Zap className="size-3.5" />
-                                  Wake
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  disabled={busy}
-                                  onClick={() => void setEnabled(e, !e.enabled)}
-                                  title={e.enabled ? "Pause automatic wakes" : "Resume automatic wakes"}
-                                >
-                                  {e.enabled ? <PauseCircle className="size-3.5" /> : <Play className="size-3.5" />}
-                                  {e.enabled ? "Pause" : "Resume"}
-                                </Button>
-                              </span>
-                            ) : (
-                              <span className="text-xs text-ink-muted">—</span>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                        {expanded && (
-                          <TableRow>
-                            <TableCell colSpan={7}>
-                              <DirectoryDetail
-                                e={e}
-                                busy={busy}
-                                onWake={() => void wake(e)}
-                                onToggle={(next) => void setEnabled(e, next)}
-                              />
-                            </TableCell>
-                          </TableRow>
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            )}
-
-            {matched.length > win && (
-              <div className="flex justify-center">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setWin((w) => w + FLEET_ROW_WINDOW)}
-                  title="Draw more rows"
-                >
-                  Show more rows ({matched.length - win} hidden)
-                </Button>
-              </div>
-            )}
-
-            {hasMore && (
-              <div className="flex flex-col items-center gap-field-gap">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => void loadMore()}
-                  disabled={loadingMore}
-                  title="Ask the daemon for the next page of roster identities"
-                >
-                  Load more roster agents
-                </Button>
-                {moreError && <p className="text-xs text-ink-muted">{moreError}</p>}
-              </div>
-            )}
+          )}
         </>
       )}
     </Page>
+  );
+}
+
+function CensusRow({
+  e,
+  nameOf,
+  open,
+  busy,
+  onToggleOpen,
+  onWake,
+  onEnabled,
+}: {
+  e: FleetEntity;
+  nameOf: (slug: string) => string;
+  open: boolean;
+  busy: boolean;
+  onToggleOpen: () => void;
+  onWake: () => void;
+  onEnabled: (next: boolean) => void;
+}) {
+  const id = React.useId();
+  const row = describe(e, nameOf);
+  const owner = agentOf(e);
+  const Mark = MARK[e.kind];
+  return (
+    <li>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-labelledby={id}
+        onClick={onToggleOpen}
+        className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-inline rounded-lg px-2 py-inline text-left outline-none transition-colors hover:bg-surface-sunken focus-visible:ring-2 focus-visible:ring-focus-ring"
+      >
+        {owner ? (
+          <Face slug={owner} mood={row.mood} muted={e.retired} size={36} />
+        ) : (
+          <span className="grid size-9 shrink-0 place-items-center">
+            <Mark className="size-5 text-ink-muted" aria-hidden />
+          </span>
+        )}
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-row-gap gap-y-1">
+            <span id={id} className="min-w-0 break-words font-medium text-ink-primary">
+              {titleOf(e)}
+            </span>
+            {row.badge && (
+              <Badge tone={row.badge.tone} title={row.badge.detail}>
+                {row.badge.label}
+              </Badge>
+            )}
+          </span>
+          <span className="block break-words text-sm text-ink-muted">{row.line}</span>
+        </span>
+        {row.when && <span className="hidden shrink-0 text-sm text-ink-muted sm:block">{row.when}</span>}
+        <ChevronRight className={cn("size-4 shrink-0 text-ink-muted transition-transform motion-reduce:transition-none", open && "rotate-90")} aria-hidden />
+      </button>
+      {open && <CensusDetail e={e} nameOf={nameOf} busy={busy} onWake={onWake} onEnabled={onEnabled} />}
+    </li>
+  );
+}
+
+function CensusDetail({
+  e,
+  nameOf,
+  busy,
+  onWake,
+  onEnabled,
+}: {
+  e: FleetEntity;
+  nameOf: (slug: string) => string;
+  busy: boolean;
+  onWake: () => void;
+  onEnabled: (next: boolean) => void;
+}) {
+  const raw = e.raw as Record<string, unknown> | null;
+  const str = (k: string) => field(e, k);
+  const num = (k: string) => (raw && typeof raw[k] === "number" ? (raw[k] as number) : undefined);
+  const p = profileOf(e);
+  const runtime = p ? summarizeAgentRuntimeStatus(p.status) : null;
+  const repair = p ? fleetAgentRepairOpsSummary(p, runtime) : null;
+  const health = p ? fleetAgentHealthOpsSummary(e, runtime) : null;
+  const live = p ? fleetAgentLiveOpsSummary(e, runtime, e.triggers[0], repair) : null;
+  const both = (s: { value: string; detail: string } | null) => s && `${plain(s.value)}. ${plain(s.detail)}`;
+
+  return (
+    <div className="grid gap-block pb-block pl-0 sm:pl-12">
+      <div>
+        <h3 className="text-sm font-medium text-ink-primary">What wakes it</h3>
+        <ul className="mt-1 grid gap-1 text-sm">
+          {e.triggers.map((t, i) => (
+            <li key={`${t.mode}-${i}`}>
+              <span className="text-ink-primary">{plain(triggerWords(t))}</span>
+              <span className="block text-ink-muted">{t.needs}</span>
+            </li>
+          ))}
+        </ul>
+        {e.kind === "workflow" && raw?.["trigger_kind"] === "webhook" && (
+          <p className="mt-1 text-sm text-ink-muted">
+            The address starts with <code className="font-mono text-xs text-ink-primary">POST /api/workflows/webhook</code>. The full
+            one, with its secret, is on the workflow&apos;s own page.
+          </p>
+        )}
+      </div>
+
+      {p && (
+        <Facts
+          rows={[
+            ["What it does", e.description],
+            ["Model", e.model && <code className="font-mono text-xs">{e.model}</code>],
+            ["Highest cost a run", num("max_cost_mc") ? money(num("max_cost_mc")) : undefined],
+            ["Last run", e.lastRunMs ? <span title={fmtDateTime(e.lastRunMs)}>{whenPast(e.lastRunMs)}</span> : "Never"],
+          ]}
+        />
+      )}
+      {e.kind === "standing" && (
+        <Facts
+          rows={[
+            ["Runs as", str("agent") && nameOf(str("agent"))],
+            [
+              "On its own",
+              raw?.["initiative"] && typeof (raw["initiative"] as Record<string, unknown>)["mode"] === "string"
+                ? plain(((raw["initiative"] as Record<string, unknown>)["mode"] as string).replace("act_or_ask", "acts, and asks first when it may not").replace(/_/g, " "))
+                : undefined,
+            ],
+            ["What it does", str("plan")],
+          ]}
+        />
+      )}
+      {e.kind === "schedule" && (
+        <Facts
+          rows={[
+            ["What it does", str("intent") !== titleOf(e) && str("intent")],
+            ["Runs as", str("agent") && nameOf(str("agent"))],
+            ["How often", str("cadence") && plain(cadenceWords(str("cadence")))],
+            ["Next time", e.nextRunMs ? <span title={fmtDateTime(e.nextRunMs)}>{plain(whenNext(e.nextRunMs))}</span> : "Not known"],
+            ["Has run", typeof e.fires === "number" ? count(e.fires, "time") : undefined],
+            ["Last result", plain(str("last_status"))],
+            ["Made by", str("source") === "system" ? "The system" : plain(str("source"))],
+          ]}
+        />
+      )}
+      {e.kind === "workflow" && (
+        <Facts
+          rows={[
+            ["What it does", e.description],
+            ["Steps", num("node_count")],
+          ]}
+        />
+      )}
+      {e.kind === "system" && <Facts rows={[["What it does", e.description]]} />}
+
+      {p && (
+        <Disclosure summary="More about it" summaryClassName="-ml-1.5 w-fit text-ink-muted">
+          <div className="grid gap-inline pl-block pt-field-gap">
+            <Facts
+              rows={[
+                ["Now", both(live)],
+                ["Health", both(health)],
+                ["Repair", both(repair)],
+                ["Kind", plain(fleetAgentHierarchyLabel(p))],
+                ["Tasks", plain(fleetAgentTaskContractLabel(p))],
+                ["Tools", plain(fleetAgentCapabilityLabel(p))],
+                ["Authority", plain(fleetAgentAuthorityLabel(p))],
+                ["When it fails", plain(fleetAgentResilienceLabel(p))],
+                ["Memory", str("memory_scope") && <code className="font-mono text-xs">{str("memory_scope")}</code>],
+                ["Work folder", str("workdir") && <code className="font-mono text-xs">{str("workdir")}</code>],
+              ]}
+            />
+            {str("soul") && <Verbatim className="max-h-40">{str("soul")}</Verbatim>}
+          </div>
+        </Disclosure>
+      )}
+
+      <div className="flex flex-wrap items-center gap-field-gap">
+        {e.kind === "roster" && (
+          <Button size="sm" onClick={() => openAgent(e.slug)}>
+            Open its page
+          </Button>
+        )}
+        {fleetEntityCanAct(e) && (
+          <>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={onWake}>
+              <Zap className="size-3.5" />
+              Wake now
+            </Button>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => onEnabled(!e.enabled)}>
+              {e.enabled ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
+              {e.enabled ? "Pause" : "Resume"}
+            </Button>
+          </>
+        )}
+        {e.manageView && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              location.hash = e.manageView;
+            }}
+          >
+            Manage
+            <ArrowUpRight className="size-3.5" />
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }

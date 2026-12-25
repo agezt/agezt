@@ -1,26 +1,9 @@
 // @vitest-environment jsdom
 //
-// The V2 Observe surfaces' contract.
-//
-// WHY THIS FILE EXISTS
-//
-// V2-3b moves the Observe section: the Live Stream is drawn by the V2 layer, and the TIMELINE is a new surface with a
-// new permanent id (`timeline`).
-//
-// Three promises are held here:
-//
-//   1. THE TAXONOMY: an event is read as a PHASE (wake / plan / act / guard /
-//      outcome), a TONE and a SUMMARY — so a row says what happened, not only
-//      what the event is called. The legacy prefix categorisation cannot tell
-//      `approval.requested` (a gate) from `approval.granted` (an outcome);
-//      this one can.
-//   2. THE STORY: the Timeline groups the events into RUNS, in the order they
-//      happened, and names each run after what it was for.
-//   3. THE ROW: the Timeline is a row of its own beside the Live Stream, and
-//      the cut (V2-4) makes it a normal view of the one console — dispatched
-//      to the Timeline surface by the App.
+// The Live Stream and the Timeline: the same events, once raw and once as a story for
+// each run. The taxonomy behind both reads an event by what it means, not by its prefix.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { NAV, NAV_GROUPS } from "@/nav";
 import type { AgentEvent } from "@/app/events";
@@ -140,6 +123,9 @@ vi.mock("@/app/events", () => ({
       : { state: "disconnected", ageMs: null, label: "disconnected" },
 }));
 
+/** The end of the journal, as the daemon would answer it; null when it cannot. */
+let journalTail: AgentEvent[] | null = [];
+
 vi.mock("@/app/api", () => ({
   getJSON: async (path: string, params?: Record<string, string>) => {
     if (path === "/api/runs") return RUNS;
@@ -168,7 +154,8 @@ vi.mock("@/app/api", () => ({
           ],
         };
       }
-      return { count: 0, head: 15, events: [] };
+      if (!journalTail) throw new Error("journal down");
+      return { count: journalTail.length, head: 15, events: journalTail };
     }
     return {};
   },
@@ -181,7 +168,10 @@ import { LANES, laneCounts, laneOf, shortRunId, summarize, toneOf } from "@/comp
 import { groupByRun } from "@/components/v2/observe/groups";
 import { filterEvents, matchesFilters, NO_FILTERS } from "@/components/v2/observe/filters";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  journalTail = [];
+});
 
 describe("the event taxonomy", () => {
   it("reads a run's phases, not the event's namespace", () => {
@@ -239,14 +229,14 @@ describe("the event taxonomy", () => {
   it("summarises an event from what it carries", () => {
     expect(summarize(EVENTS[0])).toBe("summarise the release notes");
     expect(summarize(EVENTS[1])).toBe("called shell");
-    expect(summarize(EVENTS[2])).toBe("completed — done");
+    expect(summarize(EVENTS[2])).toBe("completed: done");
     expect(
       summarize({
         kind: "approval.requested",
         payload: { capability: "file.write", reason: "outside the workspace" },
       }),
-    ).toBe("file.write needs approval — outside the workspace");
-    expect(summarize({ kind: "task.failed", payload: { error: "boom" } })).toBe("failed — boom");
+    ).toBe("file.write needs approval: outside the workspace");
+    expect(summarize({ kind: "task.failed", payload: { error: "boom" } })).toBe("failed: boom");
     // With nothing to say, it falls back to the subject — never to nothing.
     expect(summarize({ kind: "", subject: "board.release" })).toBe("board.release");
     expect(summarize({ kind: "pulse.tick" })).toBe("pulse.tick");
@@ -276,6 +266,13 @@ describe("the timeline's grouping", () => {
     expect(groups[0].lanes).toEqual(["wake", "act", "outcome"]);
     expect(groups[0].startedAt).toBe(1_700_000_000_100);
     expect(groups[0].endedAt).toBe(1_700_000_001_200);
+  });
+
+  it("keeps a run together when another one came in between", () => {
+    const again: AgentEvent = { seq: 16, id: "e16", kind: "tool.invoked", correlation_id: "run-a", payload: {} };
+    const groups = groupByRun([...EVENTS, again]);
+    expect(groups.map((g) => g.runId)).toEqual(["run-a", "run-b", ""]);
+    expect(groups[0].events.map((e) => e.seq)).toEqual([10, 11, 12, 16]);
   });
 
   it("sorts by journal sequence, so a timeline never runs backwards", () => {
@@ -340,7 +337,7 @@ describe("the V2 Live Stream", () => {
     await screen.findByText("Live Stream");
 
     // The lane chips carry the counts of the WHOLE stream.
-    const guard = screen.getByRole("button", { name: /^Guard/ });
+    const guard = screen.getByRole("button", { name: /^Checks/ });
     expect(guard.textContent).toContain("1");
 
     fireEvent.click(guard);
@@ -361,6 +358,11 @@ describe("the V2 Live Stream", () => {
     expect(screen.queryByText("tool.invoked")).toBeNull();
   });
 
+  it("calls an event it has no words for by its kind, not by a code", async () => {
+    render(<LiveStreamV2 />);
+    expect(await screen.findByText("Pulse tick")).toBeTruthy();
+  });
+
   it("opens a row to show the payload", async () => {
     render(<LiveStreamV2 />);
     await screen.findByText("Live Stream");
@@ -372,51 +374,75 @@ describe("the V2 Live Stream", () => {
   });
 });
 
-describe("the V2 Timeline", () => {
-  it("groups the events into runs and names each run", async () => {
+describe("the Timeline", () => {
+  const stories = async () => within(await screen.findByRole("list", { name: "Stories" }));
+
+  it("tells one story for each run, the latest first, under what was asked", async () => {
     render(<TimelineV2 />);
-    expect(await screen.findByText("Timeline")).toBeTruthy();
-    // The run's name comes from the runs list, not from the correlation id.
-    // The header is found through the run's own control, so the assertion is
-    // about the HEADER and not about an event that happens to say the same
-    // thing.
-    const focusA = await screen.findByRole("button", { name: "focus run-a" });
-    expect(focusA.parentElement?.textContent).toContain("summarise the release notes");
-    const focusB = screen.getByRole("button", { name: "focus run-b" });
-    expect(focusB.parentElement?.textContent).toContain("delete the temp files");
-    // And the daemon's own event is its own thread.
-    expect(screen.getByText("The daemon itself")).toBeTruthy();
+    const names = (await stories()).getAllByRole("heading").map((h) => h.textContent);
+    await waitFor(async () =>
+      expect((await stories()).getAllByRole("heading").map((h) => h.textContent)).toEqual([
+        "delete the temp files",
+        "summarise the release notes",
+      ]),
+    );
+    expect(names).toHaveLength(2);
+    expect((await stories()).getByRole("link", { name: "summarise the release notes" }).getAttribute("href")).toBe("#runs/run-a");
+    // What belongs to no run is there too, apart.
+    expect(screen.getByRole("button", { name: "Not part of any run (1 event)" })).toBeTruthy();
   });
 
-  it("says what each event MEANS", async () => {
+  it("says what each step means", async () => {
     render(<TimelineV2 />);
-    await screen.findByText("Timeline");
-    expect(screen.getByText("called shell")).toBeTruthy();
-    expect(screen.getByText("completed — done")).toBeTruthy();
+    await stories();
+    expect(screen.getByText("Used shell")).toBeTruthy();
+    expect(screen.getByText("Finished")).toBeTruthy();
+    expect(screen.getByText("Asked for a yes to use file.write")).toBeTruthy();
   });
 
-  it("reads a focused run's full history from the journal", async () => {
+  it("knows what happened before the console was opened", async () => {
+    journalTail = [
+      { seq: 2, id: "e2", ts_unix_ms: 1_700_000_000_000, kind: "task.received", correlation_id: "run-old", payload: { intent: "count the sheep" } },
+    ];
     render(<TimelineV2 />);
-    await screen.findByText("Timeline");
-
-    // The journal holds an event the live buffer does not: the schedule that
-    // woke run-a.
-    expect(screen.queryByText("schedule nightly fired")).toBeNull();
-
-    const focus = screen.getByRole("button", { name: "focus run-a" });
-    fireEvent.click(focus);
-
-    expect(await screen.findByText("schedule nightly fired")).toBeTruthy();
-    // And the focused run's history carries the events the buffer also had.
-    expect(screen.getByText("called shell")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "count the sheep" })).toBeTruthy();
   });
 
-  it("filters by lane", async () => {
+  it("makes no story of a look of the heartbeat, though it has an ID", async () => {
+    journalTail = [
+      { seq: 1, id: "p1", ts_unix_ms: 1_700_000_000_000, kind: "pulse.tick", correlation_id: "pulse-1", payload: {} },
+      { seq: 2, id: "e2", ts_unix_ms: 1_700_000_000_000, kind: "task.received", correlation_id: "run-old", payload: { intent: "count the sheep" } },
+    ];
     render(<TimelineV2 />);
-    const wake = screen.getByRole("button", { name: /^Wake/ });
-    fireEvent.click(wake);
-    expect(screen.queryByText("called shell")).toBeNull();
-    const focusA = await screen.findByRole("button", { name: "focus run-a" });
-    expect(focusA.parentElement?.textContent).toContain("summarise the release notes");
+    await screen.findByRole("heading", { name: "count the sheep" });
+    expect(screen.queryByText("A run without a description")).toBeNull();
+    // It is not lost either: the one of the browser and this one are kept apart below.
+    expect(screen.getByRole("button", { name: "Not part of any run (2 events)" })).toBeTruthy();
+  });
+
+  it("reads the whole story of one run from the journal", async () => {
+    render(<TimelineV2 />);
+    // The journal holds an event that the live buffer does not: what woke run-a.
+    const story = await screen.findByRole("link", { name: "summarise the release notes" });
+    expect(screen.queryByText("Its schedule was due")).toBeNull();
+    fireEvent.click(within(story.closest("li")!).getByRole("button", { name: /^Read the whole story/ }));
+    expect(await screen.findByText("Its schedule was due")).toBeTruthy();
+    expect(screen.getByText("Used shell")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "delete the temp files" })).toBeNull();
+  });
+
+  it("filters by the part of a run", async () => {
+    render(<TimelineV2 />);
+    await stories();
+    fireEvent.click(screen.getByRole("button", { name: /^Start/ }));
+    expect(screen.queryByText("Used shell")).toBeNull();
+    expect(await screen.findByRole("link", { name: "summarise the release notes" })).toBeTruthy();
+  });
+
+  it("says when the past could not be read", async () => {
+    journalTail = null;
+    render(<TimelineV2 />);
+    expect((await screen.findByRole("alert")).textContent).toContain("journal down");
+    expect(screen.getByText("Used shell")).toBeTruthy();
   });
 });

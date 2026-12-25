@@ -91,6 +91,39 @@ test.describe("Agezt Web UI — the V2 shell", () => {
     }
   });
 
+  // "Visible" is not enough here: a panel below the fold is visible to Playwright and
+  // to nobody else.
+  for (const [width, height] of [[1280, 720], [390, 844]]) {
+    test(`opens every kind of dialog inside a ${width}x${height} window`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openConsole(page, "#/schedules");
+      const inside = async (what: string) => {
+        const dialog = page.getByRole("dialog");
+        await expect(dialog, what).toBeVisible();
+        await expect
+          .poll(async () => {
+            const b = (await dialog.boundingBox())!;
+            return b.x >= 0 && b.y >= 0 && b.x + b.width <= width && b.y + b.height <= height;
+          }, { message: `${what} lies inside the window` })
+          .toBe(true);
+        await page.keyboard.press("Escape");
+        await expect(dialog, what).toHaveCount(0);
+      };
+
+      await page.keyboard.press("ControlOrMeta+k");
+      await inside("the palette");
+      await page.getByRole("button", { name: "New schedule" }).first().click();
+      await inside("a form");
+      if (width < 1024) {
+        await page.getByRole("button", { name: "Open navigation menu" }).click();
+        await inside("the navigation");
+        return;
+      }
+      await page.getByRole("button", { name: "Stop everything" }).click();
+      await inside("a question");
+    });
+  }
+
   test("answers ⌘K with a real dialog", async ({ page }) => {
     await openConsole(page);
     await page.keyboard.press("ControlOrMeta+k");

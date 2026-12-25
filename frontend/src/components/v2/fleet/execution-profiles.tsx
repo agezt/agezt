@@ -1,80 +1,24 @@
-// V2 Execution Profiles — what this daemon can actually RUN an agent under.
-//
-// WHY THIS EXISTS
-//
-// The page answers one question: of the execution profiles this daemon
-// advertises, which ones can a run really be routed to, and what would it take
-// to make the others work? The legacy page answered it with a two-column wall —
-// a card per profile on the left, a card per health check on the right, and the
-// whole of the run policy and the backend configuration folded underneath.
-//
-// The shape was right and the pieces were not: a profile's status, its
-// isolation and its routability were three different ideas in three different
-// places, a check that passed was printed at the same volume as one that
-// failed, and the two forms that decide what an agent may run under were 37
-// fields of native controls in the same scroll as the answers.
-//
-// So this is a TABLE of profiles with the census in tiles above it:
-//
-//   - the tiles answer "what can I actually run?" before the operator reads a
-//     row — how many profiles exist, how many are routed, how many are
-//     selectable, how many are supported, and how many checks are warning or
-//     failing;
-//   - a profile row says the same things the card said (status, isolation,
-//     routing, its checks) in one line, and opens its own details;
-//   - the health checks are a section of their own, problems first, with
-//     everything that passed folded behind one line;
-//   - the run policy and the backend configuration are the SHARED dialogs
-//     (`execution-profile-dialogs.tsx`) the legacy page opens too.
-//
-// THE RULES ARE SHARED
-//
-// Every rule this row draws with — what a status is called, how the counts roll
-// up, what a config value means, and which writes a Save performs — comes from
-// `lib/executionprofiles.ts`, which the legacy page reads too
-// (src/boundaries.test.ts, R2). The reading, the drafts, the poll and the two
-// saves come from `use-execution-profile-config.ts`, which the legacy page uses
-// as well: this row draws the answers, it does not fetch them.
+// Where an agent's work can run: on this computer, in a sandbox, in a container, elsewhere.
+// Two groups answer the question, ready or not, and the checks below say what to fix.
 import * as React from "react";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ChevronDown,
-  RefreshCw,
-  Route,
-  Server,
-  Shield,
-  Terminal,
-  XOctagon,
-} from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { cn } from "@/app/utils";
 import { useUI } from "@/components/feedback";
-import { Page, EmptyState, ErrorState, LoadingState } from "@/components/ui/v2/page";
+import { Page, EmptyState, ErrorState, LoadingState, Section } from "@/components/ui/v2/page";
 import { Badge, Button, type BadgeTone } from "@/components/ui/v2/button";
-import { StatGrid, StatTile } from "@/components/ui/v2/tiles";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/v2/controls";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableHeaderRow,
-  TableRow,
-} from "@/components/ui/v2/table";
+import { Disclosure } from "@/components/ui/v2/disclosure";
 import {
   ExecutionBackendDialog,
   ExecutionPolicyDialog,
 } from "@/components/v2/fleet/execution-profile-dialogs";
+import { Facts, ReloadButton } from "@/components/v2/fleet/parts";
 import { useExecutionProfileConfig } from "@/components/v2/fleet/use-execution-profile-config";
+import { plain } from "@/components/v2/fleet/words";
 import {
   checksByProfileID,
   checkStatusTone,
   executionProfileCheckSplit,
-  executionProfileHealthBadge,
   executionProfileHost,
-  executionProfileIsolationChanged,
-  executionProfileRollup,
-  profileStatusTone,
   type ExecutionProfile,
   type ExecutionProfileCheck,
 } from "@/lib/executionprofiles";
@@ -88,82 +32,8 @@ const BADGE_TONE: Record<Tone, BadgeTone> = {
   bad: "bad",
 };
 
-function ChipList({ items }: { items: string[] }) {
-  return (
-    <span className="flex flex-wrap gap-1">
-      {items.map((item) => (
-        <span
-          key={item}
-          className="rounded-control border border-line-default bg-surface-sunken px-field-gap py-0.5 font-mono text-xs text-ink-secondary"
-        >
-          {item}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-/** One health check, at the volume its status deserves. */
-function CheckLine({ check }: { check: ExecutionProfileCheck }) {
-  const tone = checkStatusTone(check.status);
-  return (
-    <div className="rounded-control border border-line-default bg-surface-sunken px-inline py-field-gap text-xs">
-      <div className="flex min-w-0 flex-wrap items-center gap-row-gap">
-        <span className="min-w-0 truncate font-medium text-ink-primary">
-          {check.title || check.profile_id || "check"}
-        </span>
-        <Badge tone={BADGE_TONE[tone]}>{check.status || "unknown"}</Badge>
-        {check.backend && <Badge tone="neutral">{check.backend}</Badge>}
-        {check.routed && <Badge tone="accent">routed</Badge>}
-        {check.backend_available && <Badge tone="good">backend ready</Badge>}
-      </div>
-      {check.detail && <p className="mt-field-gap break-words text-ink-muted">{check.detail}</p>}
-      {check.next && (
-        <p className="mt-field-gap break-words border-t border-line-subtle pt-field-gap text-ink-secondary">
-          <span className="font-medium text-ink-primary">How to fix: </span>
-          {check.next}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** The row's details — the stored fields, once, with the empty ones skipped. */
-function ProfileDetails({ profile }: { profile: ExecutionProfile }) {
-  const rows: Array<[string, React.ReactNode]> = [];
-  const isolationChanged = executionProfileIsolationChanged(profile);
-  rows.push([
-    "isolation",
-    <span key="iso" className="font-mono">
-      <span className={isolationChanged ? "text-status-warn" : undefined}>
-        {profile.requested_isolation || "unknown"}
-      </span>
-      <span className="mx-1 text-ink-muted">→</span>
-      <span className={profile.degraded ? "text-status-warn" : undefined}>
-        {profile.effective_isolation || "unknown"}
-      </span>
-    </span>,
-  ]);
-  if ((profile.tools || []).length > 0) rows.push(["tools", <ChipList key="tools" items={profile.tools || []} />]);
-  if ((profile.backends || []).length > 0)
-    rows.push(["backends", <ChipList key="backends" items={profile.backends || []} />]);
-  if ((profile.limits || []).length > 0)
-    rows.push(["limits", <ChipList key="limits" items={profile.limits || []} />]);
-  if (profile.filesystem) rows.push(["filesystem", profile.filesystem]);
-  if (profile.network) rows.push(["network", profile.network]);
-  if (profile.secrets) rows.push(["secrets", profile.secrets]);
-  if (profile.cleanup) rows.push(["cleanup", profile.cleanup]);
-  return (
-    <dl className="grid gap-field-gap text-xs sm:grid-cols-[10rem_minmax(0,1fr)]">
-      {rows.map(([term, value]) => (
-        <React.Fragment key={term}>
-          <dt className="text-ink-muted">{term}</dt>
-          <dd className="min-w-0 text-ink-primary">{value}</dd>
-        </React.Fragment>
-      ))}
-    </dl>
-  );
-}
+/** "not_routed" is how the daemon spells it. */
+const words = (text?: string | null) => plain((text || "").replace(/_/g, " "));
 
 export function ExecutionProfilesV2() {
   const ui = useUI();
@@ -191,238 +61,101 @@ export function ExecutionProfilesV2() {
   const [openIds, setOpenIds] = React.useState<Record<string, boolean>>({});
 
   const checks = report?.checks || [];
-  const byProfile = React.useMemo(() => checksByProfileID(checks), [checks]);
-  const routable = React.useMemo(
-    () => new Set(report?.routable_run_profiles || []),
-    [report?.routable_run_profiles],
-  );
-  const rollup = executionProfileRollup(inventory, report);
+  const byProfile = checksByProfileID(checks);
+  const routable = new Set(report?.routable_run_profiles || []);
   const profiles = inventory?.profiles || [];
   const host = executionProfileHost(inventory);
   const { problems, passing } = executionProfileCheckSplit(checks);
-  const health = executionProfileHealthBadge(rollup);
+  // A warning about a place no run can use is not a problem yet; a failure always is.
+  const pressing = problems.filter((c) => c.status === "fail" || !c.profile_id || routable.has(c.profile_id));
+  const later = problems.filter((c) => !pressing.includes(c));
+  const groups = [
+    { title: "Ready to use", rows: profiles.filter((p) => routable.has(p.id || "")) },
+    { title: "Not available for runs", rows: profiles.filter((p) => !routable.has(p.id || "")) },
+  ];
 
   return (
     <Page
-      icon={Server}
       title="Execution Profiles"
-      description={host ? `${host} — what this daemon can run an agent under.` : undefined}
-      width="full"
+      description={host ? `Where an agent can work, on this ${host} computer or away from it.` : "Where an agent can work."}
       actions={
         <>
-          <Button variant="ghost" size="sm" onClick={() => setShowPolicy(true)}>
-            <Shield className="size-3.5" />
-            Run policy
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => setShowBackend(true)}>
-            <Terminal className="size-3.5" />
-            Backend config
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void reload()}
-            disabled={loading}
-            title="Reload"
-          >
-            <RefreshCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} />
-          </Button>
+          <ReloadButton onClick={() => void reload()} loading={loading} />
+          <Button onClick={() => setShowPolicy(true)}>Run policy</Button>
+          <Button onClick={() => setShowBackend(true)}>Set up</Button>
         </>
       }
     >
       {err ? (
-        <ErrorState message={err} onRetry={() => void reload()} />
+        <ErrorState title="The execution profiles could not be read" message={err} onRetry={() => void reload()} />
       ) : !inventory || !report ? (
         <LoadingState label="Execution profiles" />
       ) : (
         <>
-          <StatGrid className="sm:grid-cols-3 lg:grid-cols-6">
-            <StatTile
-              icon={Terminal}
-              label="Profiles"
-              value={rollup.total}
-              hint="Every execution profile the daemon advertises"
-            />
-            <StatTile
-              icon={Route}
-              label="Routed"
-              value={rollup.routed}
-              tone={rollup.routed > 0 ? "accent" : "muted"}
-              hint="Profiles a run may currently be routed to"
-            />
-            <StatTile
-              icon={CheckCircle2}
-              label="Selectable"
-              value={rollup.selectable}
-              tone={rollup.selectable > 0 ? "good" : "warn"}
-              hint="Profiles the health report calls routable"
-            />
-            <StatTile
-              icon={Shield}
-              label="Supported"
-              value={rollup.supported}
-              tone="good"
-              hint="Profiles whose backends this host can actually run"
-            />
-            <StatTile
-              icon={AlertTriangle}
-              label="Warnings"
-              value={rollup.warnings}
-              tone={rollup.warnings > 0 ? "warn" : "muted"}
-              hint="Health checks that need a look"
-            />
-            <StatTile
-              icon={XOctagon}
-              label="Failures"
-              value={rollup.failures}
-              tone={rollup.failures > 0 ? "bad" : "muted"}
-              hint="Health checks that failed"
-            />
-          </StatGrid>
-
-          {profiles.length === 0 ? (
+          {profiles.length === 0 && (
             <EmptyState
-              icon={Server}
               title="No execution profiles"
-              description="The daemon advertises none — check that it was built with an execution backend."
+              description="This system offers no place to run an agent. It may have been built without one."
             />
-          ) : (
-            <Table caption="The execution profiles this daemon can run an agent under">
-              <TableHead>
-                <TableHeaderRow>
-                  <TableHeaderCell className="w-[24rem]">Profile</TableHeaderCell>
-                  <TableHeaderCell className="w-40">Status</TableHeaderCell>
-                  <TableHeaderCell className="w-48">Isolation</TableHeaderCell>
-                  <TableHeaderCell className="w-40">Routing</TableHeaderCell>
-                  <TableHeaderCell className="w-28" align="right">
-                    Checks
-                  </TableHeaderCell>
-                </TableHeaderRow>
-              </TableHead>
-              <TableBody>
-                {profiles.map((profile) => {
-                  const id = profile.id || "profile";
-                  const tone = profileStatusTone(profile.status, profile.degraded);
-                  const own = byProfile[id] || [];
-                  const expanded = !!openIds[id];
-                  const changed = executionProfileIsolationChanged(profile);
-                  return (
-                    <React.Fragment key={id}>
-                      <TableRow>
-                        <TableCell>
-                          <div className="flex min-w-0 flex-wrap items-center gap-row-gap">
-                            <button
-                              type="button"
-                              aria-expanded={expanded}
-                              onClick={() => setOpenIds((m) => ({ ...m, [id]: !m[id] }))}
-                              title={`Show ${profile.name || id}`}
-                              className="inline-flex items-center gap-field-gap font-medium text-ink-primary outline-none transition-colors hover:text-accent focus-visible:ring-2 focus-visible:ring-focus-ring"
-                            >
-                              {profile.name || id}
-                              <ChevronDown
-                                className={expanded ? "size-3.5 rotate-180" : "size-3.5"}
-                              />
-                            </button>
-                            <span className="font-mono text-xs text-ink-muted">{id}</span>
-                          </div>
-                          {profile.summary && (
-                            <p className="mt-field-gap line-clamp-2 text-xs text-ink-muted">
-                              {profile.summary}
-                            </p>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex flex-wrap items-center gap-row-gap">
-                            <Badge tone={BADGE_TONE[tone]}>{profile.status || "unknown"}</Badge>
-                            {profile.degraded && <Badge tone="warn">degraded</Badge>}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <span className="font-mono text-xs text-ink-muted">
-                            {profile.requested_isolation || "unknown"}
-                            <span className="mx-1">→</span>
-                            <span className={changed || profile.degraded ? "text-status-warn" : undefined}>
-                              {profile.effective_isolation || "unknown"}
-                            </span>
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex flex-wrap items-center gap-row-gap">
-                            <Badge tone={profile.routed ? "accent" : "neutral"}>
-                              {profile.routed ? "routed" : "not routed"}
-                            </Badge>
-                            {routable.has(id) && <Badge tone="good">selectable</Badge>}
-                          </div>
-                        </TableCell>
-                        <TableCell align="right" className="tabular-nums">
-                          <span className="text-xs text-ink-muted">{own.length}</span>
-                        </TableCell>
-                      </TableRow>
-                      {expanded && (
-                        <TableRow>
-                          <TableCell colSpan={5}>
-                            <div className="space-y-block">
-                              <ProfileDetails profile={profile} />
-                              {profile.degrade_reason && (
-                                <p className="text-xs text-status-warn">{profile.degrade_reason}</p>
-                              )}
-                              {own.length > 0 && (
-                                <div className="space-y-field-gap">
-                                  {own.map((check) => (
-                                    <CheckLine key={check.id || check.title} check={check} />
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-              </TableBody>
-            </Table>
+          )}
+          {groups.map(
+            (g) =>
+              g.rows.length > 0 && (
+                <Section key={g.title} title={g.title} aside={g.rows.length}>
+                  <ul aria-label={g.title} className="divide-y divide-line-subtle">
+                    {g.rows.map((profile) => {
+                      const id = profile.id || "profile";
+                      return (
+                        <ProfileRow
+                          key={id}
+                          profile={profile}
+                          ready={routable.has(id)}
+                          checks={byProfile[id] || []}
+                          open={!!openIds[id]}
+                          onToggle={() => setOpenIds((m) => ({ ...m, [id]: !m[id] }))}
+                        />
+                      );
+                    })}
+                  </ul>
+                </Section>
+              ),
           )}
 
-          <section className="space-y-field-gap">
-            <div className="flex items-center gap-row-gap">
-              <Shield className="size-4 text-ink-muted" />
-              <h2 className="text-lg font-semibold text-ink-primary">Health checks</h2>
-              <Badge tone={BADGE_TONE[health.tone]}>{health.label}</Badge>
-            </div>
+          <Section title="Health checks" aside={pressing.length > 0 ? `${pressing.length} to look at` : undefined}>
             {checks.length === 0 ? (
-              <EmptyState
-                icon={Shield}
-                title="No health checks"
-                description="The daemon reported none — there is nothing to verify."
-              />
+              <p className="text-sm text-ink-muted">Nothing was checked.</p>
             ) : (
               <>
-                <div className="space-y-field-gap">
-                  {problems.map((check) => (
-                    <CheckLine key={check.id || `${check.profile_id}-${check.title}`} check={check} />
-                  ))}
-                </div>
+                {pressing.length === 0 ? (
+                  <p className="text-sm text-ink-secondary">Nothing is wrong with the ones a run can use.</p>
+                ) : (
+                  <ul aria-label="Checks to look at" className="divide-y divide-line-subtle">
+                    {pressing.map((check) => (
+                      <CheckLine key={check.id || `${check.profile_id}-${check.title}`} check={check} />
+                    ))}
+                  </ul>
+                )}
+                {later.length > 0 && (
+                  <Disclosure summary={`${later.length} about the ones a run cannot use`} summaryClassName="-ml-1.5 w-fit text-ink-muted">
+                    <ul aria-label="Checks of the ones a run cannot use" className="divide-y divide-line-subtle">
+                      {later.map((check) => (
+                        <CheckLine key={check.id || `${check.profile_id}-${check.title}`} check={check} />
+                      ))}
+                    </ul>
+                  </Disclosure>
+                )}
                 {passing.length > 0 && (
-                  <Accordion type="single" collapsible>
-                    <AccordionItem value="passing">
-                      <AccordionTrigger>{passing.length} passing</AccordionTrigger>
-                      <AccordionContent>
-                        <div className="space-y-field-gap">
-                          {passing.map((check) => (
-                            <CheckLine
-                              key={check.id || `${check.profile_id}-${check.title}`}
-                              check={check}
-                            />
-                          ))}
-                        </div>
-                      </AccordionContent>
-                    </AccordionItem>
-                  </Accordion>
+                  <Disclosure summary={`${passing.length} passed`} summaryClassName="-ml-1.5 w-fit text-ink-muted">
+                    <ul aria-label="Checks that passed" className="divide-y divide-line-subtle">
+                      {passing.map((check) => (
+                        <CheckLine key={check.id || `${check.profile_id}-${check.title}`} check={check} />
+                      ))}
+                    </ul>
+                  </Disclosure>
                 )}
               </>
             )}
-          </section>
+          </Section>
         </>
       )}
 
@@ -447,5 +180,97 @@ export function ExecutionProfilesV2() {
         onSave={() => void saveBackend()}
       />
     </Page>
+  );
+}
+
+function ProfileRow({
+  profile,
+  ready,
+  checks,
+  open,
+  onToggle,
+}: {
+  profile: ExecutionProfile;
+  ready: boolean;
+  checks: ExecutionProfileCheck[];
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const id = React.useId();
+  const asked = profile.requested_isolation || "unknown";
+  const gets = profile.effective_isolation || "unknown";
+  return (
+    <li>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-labelledby={id}
+        onClick={onToggle}
+        className="-mx-2 flex w-[calc(100%+1rem)] items-start gap-inline rounded-lg px-2 py-inline text-left outline-none transition-colors hover:bg-surface-sunken focus-visible:ring-2 focus-visible:ring-focus-ring"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-row-gap gap-y-1">
+            <span id={id} className="min-w-0 break-words font-medium text-ink-primary">
+              {profile.name || profile.id || "No name"}
+            </span>
+            {ready && profile.degraded && <Badge tone="warn">Degraded</Badge>}
+          </span>
+          {profile.summary && <span className="block text-sm text-ink-secondary">{profile.summary}</span>}
+          {profile.degrade_reason && <span className="block text-sm text-ink-muted">{plain(profile.degrade_reason)}</span>}
+        </span>
+        <ChevronDown className={cn("mt-1 size-4 shrink-0 text-ink-muted transition-transform", open && "rotate-180")} aria-hidden />
+      </button>
+      {open && (
+        <div className="grid gap-block pb-gutter pt-field-gap">
+          <Facts
+            rows={[
+              ["ID", profile.id && <code className="font-mono text-xs">{profile.id}</code>],
+              ["State", words(profile.status) || "Not known"],
+              ["Runs go here", profile.routed ? "Yes" : "No"],
+              ["Isolation", asked === gets ? words(gets) : `Asked for ${words(asked).toLowerCase()}, gets ${words(gets).toLowerCase()}`],
+              ["Tools", (profile.tools || []).join(", ")],
+              ["Runs with", (profile.backends || []).join(", ")],
+              ["Limits", (profile.limits || []).join(", ")],
+              ["Files", plain(profile.filesystem)],
+              ["Network", plain(profile.network)],
+              ["Secrets", plain(profile.secrets)],
+              ["Afterwards", plain(profile.cleanup)],
+            ]}
+          />
+          {checks.length > 0 && (
+            <ul aria-label={`Checks of ${profile.name || profile.id}`} className="divide-y divide-line-subtle border-t border-line-subtle">
+              {checks.map((check) => (
+                <CheckLine key={check.id || check.title} check={check} />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function CheckLine({ check }: { check: ExecutionProfileCheck }) {
+  const tone = checkStatusTone(check.status);
+  return (
+    <li className="py-field-gap text-sm">
+      <p className="flex flex-wrap items-center gap-x-row-gap gap-y-1">
+        <span className="min-w-0 break-words text-ink-primary">{plain(check.title || check.profile_id || "check")}</span>
+        {tone !== "good" && <Badge tone={BADGE_TONE[tone]}>{plain(check.status || "unknown")}</Badge>}
+      </p>
+      {check.detail && <p className="break-words text-ink-muted">{check.detail}</p>}
+      {check.backend && (
+        <p className="text-ink-muted">
+          {check.backend} {check.backend_available ? "is on this computer" : "was not found on this computer"}
+          {check.routed ? ", and runs go to it" : ""}
+        </p>
+      )}
+      {check.next && (
+        <p className="break-words text-ink-secondary">
+          <span className="font-medium text-ink-primary">To fix it: </span>
+          {check.next}
+        </p>
+      )}
+    </li>
   );
 }

@@ -19,7 +19,7 @@ describe("the Thinking Partners' rows, from the daemon's own fields", () => {
       events: [event(1, "webhook.delivered"), event(2, "task.failed", { error: "no key" })],
     });
     expect(rows.map((r) => [r.ts, r.note])).toEqual([
-      [1002, "failed — no key"],
+      [1002, "failed: no key"],
       [1001, undefined],
     ]);
     expect(rows[0].data).toEqual({ error: "no key" });
@@ -46,7 +46,7 @@ describe("the Thinking Partners' rows, from the daemon's own fields", () => {
     const rows = supersededRows(events, [{ id: "c", subject: "ops", content: "Prune daily." }]);
     expect(rows.map((r) => [r.supersedes, r.subject, r.content])).toEqual([
       ["b", "ops", "Prune daily."],
-      ["a", undefined, "(this memory is no longer in use)"],
+      ["a", undefined, "This note is no longer in use either."],
     ]);
   });
 

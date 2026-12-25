@@ -47,7 +47,6 @@ function message(over: Partial<BoardMessage> = {}): BoardMessage {
 
 function comms(props: Partial<React.ComponentProps<typeof WiringComms>> = {}) {
   const onFocusRun = vi.fn();
-  const onManage = vi.fn();
   const onChanged = vi.fn();
   render(
     <UIProvider>
@@ -56,74 +55,47 @@ function comms(props: Partial<React.ComponentProps<typeof WiringComms>> = {}) {
         messages={[]}
         escalations={[]}
         onFocusRun={onFocusRun}
-        onManage={onManage}
         onChanged={onChanged}
         {...props}
       />
     </UIProvider>,
   );
-  return { onFocusRun, onManage, onChanged };
-}
-
-/**
- * The number on a stat plate.
- *
- * Two things make a plain `getByText` the wrong tool here: "sent" and "received"
- * are both a tile label AND a row badge, and a tile's number is not inside the
- * label's own box — it is the `font-display` sibling underneath it. Reading
- * through the plate is what makes the assertion about the count rather than
- * about which of the two "sent"s the query happened to return.
- */
-function tileNumber(label: string): string {
-  const plate = screen
-    .getAllByText(label)
-    .map((el) => el.parentElement?.parentElement)
-    .find((el) => el?.querySelector("span.font-display") != null);
-  return plate?.querySelector("span.font-display")?.textContent?.trim() ?? "";
+  return { onFocusRun, onChanged };
 }
 
 describe("the mailbox's states", () => {
   it("says it is reading rather than drawing an empty list", () => {
     comms({ messages: null });
 
-    expect(screen.getByText("reading the mailbox…")).toBeTruthy();
-    expect(screen.queryByText("No messages")).toBeNull();
+    expect(screen.getByText("Loading the mailbox…")).toBeTruthy();
+    expect(screen.queryByText(/^No messages yet/)).toBeNull();
   });
 
   it("names the empty state and explains what would appear", () => {
     comms({ messages: [] });
 
-    expect(screen.getByText("No messages")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Board posts ops sent, was addressed (to: ops), or received as a broadcast appear here.",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText("No messages yet. What it sends and gets is listed here.")).toBeTruthy();
   });
 });
 
-describe("the four counts", () => {
-  it("counts waiting, received, sent and seen from the same list", () => {
+describe("what waits", () => {
+  it("counts only what others sent and it has not answered", () => {
     comms({
       messages: [
         message({ from: "lead", to: "ops", id: "m1" }),
         message({ from: "ops", to: "lead", id: "m2", acked_by: ["lead"] }),
         message({ from: "lead", to: "*", id: "m3" }),
         message({ from: "ops", to: "*", id: "m4", acked_by: ["ops"] }),
-        // A third agent's broadcast, and the reason this fixture is five
-        // messages and not four: with two ours and two theirs, "sent" and "not
-        // sent" are the same number and a count that inverted its filter would
-        // still read 2. One more from someone else makes the two answers differ.
+        // Three theirs and two ours, so a count that inverted its filter reads 2.
         message({ from: "planner", to: "*", id: "m5" }),
       ],
     });
 
-    // waiting is what nobody answered: m1, m3 and m5 (m2 and m4 are ours).
-    expect(tileNumber("waiting")).toBe("3");
-    // received counts the direct message plus both broadcasts that are not ours.
-    expect(tileNumber("received")).toBe("3");
-    expect(tileNumber("sent")).toBe("2");
-    expect(tileNumber("seen")).toBe("1");
+    // m1, m3 and m5; m2 and m4 are its own.
+    expect(screen.getByText(/^3 waiting/)).toBeTruthy();
+    expect(screen.getAllByText("Waiting")).toHaveLength(3);
+    // Seen is said once, by the other agent; its own mark on its own message is not news.
+    expect(screen.getAllByText(/seen by lead/i)).toHaveLength(1);
   });
 });
 
@@ -190,7 +162,7 @@ describe("the list's writes", () => {
   it("acknowledges a waiting message as this agent", async () => {
     const { onChanged } = comms({ messages: [message({ id: "m1" })] });
 
-    fireEvent.click(screen.getByRole("button", { name: /Ack/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark as seen" }));
 
     await waitFor(() =>
       expect(mocked.postJSON).toHaveBeenCalledWith("/api/board/ack", { id: "m1", by: "ops" }),
@@ -245,9 +217,9 @@ describe("the rows", () => {
     // Asked of the ROW, not of the page: a badge that said the right three words
     // on the wrong three rows is the mistake this rule is about, and a page-wide
     // "does the word appear" would pass it.
-    expect(within(rowWith("one")).getByText("sent")).toBeTruthy();
-    expect(within(rowWith("two")).getByText("received")).toBeTruthy();
-    expect(within(rowWith("three")).getByText("broadcast")).toBeTruthy();
+    expect(within(rowWith("one")).getByText("To lead")).toBeTruthy();
+    expect(within(rowWith("two")).getByText("From lead")).toBeTruthy();
+    expect(within(rowWith("three")).getByText("From lead, to everyone")).toBeTruthy();
   });
 
   it("prints who saw it, that it asked for help, and that it woke the agent", () => {
@@ -259,9 +231,9 @@ describe("the rows", () => {
       wokeMessages: { m2: { correlation_id: "run-9" } as never },
     });
 
-    expect(screen.getByText("seen by lead, ops")).toBeTruthy();
-    expect(screen.getByText("help")).toBeTruthy();
-    expect(screen.getByText("woke ops")).toBeTruthy();
+    expect(screen.getByText(/^Seen by lead, ops/)).toBeTruthy();
+    expect(screen.getByText("Asks for help")).toBeTruthy();
+    expect(screen.getByText("This message woke the agent")).toBeTruthy();
   });
 
   it("windowed the list at sixty rows, not at everything the daemon sent", () => {
@@ -311,18 +283,17 @@ describe("the causality lineage", () => {
 });
 
 describe("the hand-offs", () => {
-  it("opens the Board page from the priority band and from the footer", () => {
-    const { onManage } = comms({ messages: [] });
+  it("opens the board on this agent's own mailbox", () => {
+    comms({ messages: [] });
 
-    fireEvent.click(screen.getByRole("button", { name: /Open board/ }));
-    expect(onManage).toHaveBeenCalledWith("board");
+    expect(screen.getByRole("link", { name: /Open board/ }).getAttribute("href")).toBe("#board?agent=ops");
   });
 
-  it("prints the priority band's own label and detail", () => {
+  it("says what kind of messages wait", () => {
     comms({ messages: [message({ id: "m1", help: true, ts_unix_ms: Date.now() })] });
 
-    const band = screen.getByText("inbox priority summary").parentElement;
-    expect(band?.textContent).toContain("1 direct");
-    expect(band?.textContent).toContain("1 help");
+    const line = screen.getByText(/^1 waiting/);
+    expect(line.textContent).toContain("1 direct");
+    expect(line.textContent).toContain("1 help");
   });
 });

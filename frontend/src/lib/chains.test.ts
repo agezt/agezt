@@ -12,7 +12,7 @@ import {
   chainHasModel,
   chainHealth,
   chainHealthWarning,
-  chainModelCountLabel,
+  chainUsedBy,
   chainModelHealthLabel,
   chainModelHealthTitle,
   chainNames,
@@ -65,8 +65,8 @@ describe("validateChainName", () => {
   it("accepts slugs, rejects bad names", () => {
     expect(validateChainName("fast-cheap")).toBeNull();
     expect(validateChainName("f1")).toBeNull();
-    expect(validateChainName("")).toMatch(/required/);
-    expect(validateChainName("  ")).toMatch(/required/);
+    expect(validateChainName("")).toMatch(/needs a name/);
+    expect(validateChainName("  ")).toMatch(/needs a name/);
     expect(validateChainName("Fast")).toBeTruthy(); // uppercase
     expect(validateChainName("-bad")).toBeTruthy(); // leading dash
     expect(validateChainName("a b")).toBeTruthy(); // space
@@ -123,18 +123,14 @@ function catalog(credentialed: string[], unkeyed: string[] = []): ModelCatalog {
 }
 
 describe("Routing copy", () => {
-  it("pins the page and empty-state sentences", () => {
+  it("writes plain sentences, without the @ of a reference or a dash aside", () => {
     expect(CHAINS_TITLE).toBe("Fallback Chains");
-    expect(CHAINS_DESCRIPTION).toBe(
-      "Named model ladders — pick @name anywhere a model is chosen, edit it here once",
-    );
-    expect(CHAINS_EMPTY_TITLE).toBe("No fallback chains yet");
-    expect(CHAINS_EMPTY_HINT).toBe(
-      "A chain is a reusable model ladder — define it once, pick @name anywhere a model is chosen.",
-    );
-    expect(CHAINS_EMPTY_CHAIN_HINT).toBe(
-      "Empty chain — add at least one model before saving.",
-    );
+    for (const text of [CHAINS_DESCRIPTION, CHAINS_EMPTY_HINT, CHAINS_EMPTY_CHAIN_HINT]) {
+      expect(text).toMatch(/\.$/);
+    }
+    for (const text of [CHAINS_DESCRIPTION, CHAINS_EMPTY_TITLE, CHAINS_EMPTY_HINT, CHAINS_EMPTY_CHAIN_HINT]) {
+      expect(text).not.toMatch(/@| — | · /);
+    }
   });
 });
 
@@ -169,20 +165,20 @@ describe("usage", () => {
 
   it("words the dangling sentence for one name and for several", () => {
     expect(chainsDanglingSentence(["gone"])).toBe(
-      "Dangling reference: @gone is used somewhere but no longer defined — those references fall through to the default chain. Create the chain or update the reference.",
+      "“gone” is still used somewhere, but there is no such chain. That work goes to the default chain. Create it again, or choose another chain there.",
     );
     expect(chainsDanglingSentence(["gone", "lost"])).toBe(
-      "Dangling references: @gone, @lost are used somewhere but no longer defined — those references fall through to the default chain. Create the chains or update the reference.",
+      "“gone”, “lost” are still used somewhere, but there are no such chains. That work goes to the default chain. Create them again, or choose another chain there.",
     );
   });
 
   it("words the usage labels and hover titles", () => {
     expect(chainUsageLabel(1, "agent")).toBe("1 agent");
     expect(chainUsageLabel(2, "agent")).toBe("2 agents");
-    expect(chainUsageLabel(1, "task")).toBe("1 task");
-    expect(chainUsageLabel(3, "task")).toBe("3 tasks");
-    expect(chainAgentsTitle(["writer", "coder"])).toBe("Referenced by: writer, coder");
-    expect(chainTasksTitle(["summarise"])).toBe("Task types: summarise");
+    expect(chainUsageLabel(1, "task")).toBe("1 kind of work");
+    expect(chainUsageLabel(3, "task")).toBe("3 kinds of work");
+    expect(chainAgentsTitle(["writer", "coder"])).toBe("Agents: writer, coder");
+    expect(chainTasksTitle(["summarise"])).toBe("Kinds of work: summarise");
   });
 });
 
@@ -221,7 +217,7 @@ describe("the editor's derived rules", () => {
     expect(chainsSaveProblem({ fast: ["a"], slow: ["b"] })).toBeNull();
     // A bad slug wins over an empty chain: the name loop runs first.
     expect(chainsSaveProblem({ Fast: ["a"], empty: [] })).toBe(
-      "“Fast”: use lower-case letters, digits, and dashes (e.g. fast-cheap)",
+      "“Fast”: Use lower-case letters, digits and dashes, for example fast-cheap",
     );
     expect(chainsSaveProblem({ fast: ["a"], empty: [], "new-chain": [] })).toBe(
       "Add at least one model to: empty, new-chain",
@@ -230,24 +226,24 @@ describe("the editor's derived rules", () => {
 
   it("builds the save toast: a count on success, the unknown models as info", () => {
     expect(chainsSaveToast({ chain_count: 1 })).toEqual({
-      message: "Saved 1 fallback chain",
+      message: "Saved 1 chain",
       kind: "success",
     });
     expect(chainsSaveToast({ chain_count: 2 })).toEqual({
-      message: "Saved 2 fallback chains",
+      message: "Saved 2 chains",
       kind: "success",
     });
     expect(chainsSaveToast({ chain_count: 0 })).toEqual({
-      message: "Saved 0 fallback chains",
+      message: "Saved 0 chains",
       kind: "success",
     });
     // The wire type always carries a number; an absent count still reads as 0.
     expect(chainsSaveToast({ chain_count: undefined as unknown as number })).toEqual({
-      message: "Saved 0 fallback chains",
+      message: "Saved 0 chains",
       kind: "success",
     });
     expect(chainsSaveToast({ chain_count: 2, unknown_models: ["ghost", "fog"] })).toEqual({
-      message: "Saved — but 2 model(s) aren't in the catalog: ghost, fog",
+      message: "Saved. 2 models are not in the list of models: ghost, fog",
       kind: "info",
     });
   });
@@ -263,7 +259,7 @@ describe("the editor's derived rules", () => {
     // A duplicate or an empty id returns the SAME map.
     expect(chainWithModel(c, "fast", "a")).toBe(c);
     expect(chainWithModel(c, "fast", "")).toBe(c);
-    expect(chainDuplicateModelToast("fast", "a")).toBe("a is already in “fast”");
+    expect(chainDuplicateModelToast("fast", "a")).toBe("a is in “fast” already");
   });
 
   it("validates a rename: the slug first, then the collision", () => {
@@ -271,25 +267,25 @@ describe("the editor's derived rules", () => {
     expect(chainRenameError(c, "quick")).toBeNull();
     expect(chainRenameError(c, "slow")).toBe("A chain named “slow” already exists");
     expect(chainRenameError(c, "Quick")).toBe(
-      "use lower-case letters, digits, and dashes (e.g. fast-cheap)",
+      "Use lower-case letters, digits and dashes, for example fast-cheap",
     );
-    expect(chainRenameError(c, "")).toBe("name required");
-    expect(chainRenameTitle("fast")).toBe("Rename chain “fast”");
+    expect(chainRenameError(c, "")).toBe("A chain needs a name");
+    expect(chainRenameTitle("fast")).toBe("Rename “fast”");
   });
 
   it("words the delete question from who still references the chain", () => {
-    expect(chainDeleteTitle("fast")).toBe("Delete chain “fast”?");
+    expect(chainDeleteTitle("fast")).toBe("Delete “fast”?");
     expect(chainDeleteMessage("fast", {})).toBe(
-      "References to @fast will fall through to the default chain (or the daemon model).",
+      "Nothing uses it. What asks for it later goes to the default chain, or to the default model.",
     );
     expect(chainDeleteMessage("fast", { agents: ["writer"] })).toBe(
-      "Still referenced by 1 agent (writer) — those will fall through to the default chain (or the daemon model).",
+      "It is still used by 1 agent (writer). That work goes to the default chain, or to the default model.",
     );
     expect(chainDeleteMessage("fast", { tasks: ["summarise", "plan"] })).toBe(
-      "Still referenced by 2 tasks (summarise, plan) — those will fall through to the default chain (or the daemon model).",
+      "It is still used by 2 kinds of work (summarise, plan). That work goes to the default chain, or to the default model.",
     );
     expect(chainDeleteMessage("fast", { default: true })).toBe(
-      "Still referenced by the default chain — those will fall through to the default chain (or the daemon model).",
+      "It is still used by everything that names no chain. That work goes to the default model.",
     );
     expect(
       chainDeleteMessage("fast", {
@@ -298,14 +294,15 @@ describe("the editor's derived rules", () => {
         default: true,
       }),
     ).toBe(
-      "Still referenced by 2 agents (writer, coder) and 1 task (summarise) and the default chain — those will fall through to the default chain (or the daemon model).",
+      "It is still used by 2 agents (writer, coder) and 1 kind of work (summarise) and everything that names no chain. That work goes to the default model.",
     );
   });
 
-  it("counts models in words", () => {
-    expect(chainModelCountLabel([])).toBe("0 models");
-    expect(chainModelCountLabel(["a"])).toBe("1 model");
-    expect(chainModelCountLabel(["a", "b"])).toBe("2 models");
+  it("says in one line who works with a chain", () => {
+    expect(chainUsedBy({})).toBe("Not used yet");
+    expect(chainUsedBy({ agents: ["a", "b"] })).toBe("Used by 2 agents");
+    expect(chainUsedBy({ tasks: ["chat"] })).toBe("Used for 1 kind of work");
+    expect(chainUsedBy({ agents: ["a"], tasks: ["chat", "code"] })).toBe("Used by 1 agent and for 2 kinds of work");
   });
 });
 
@@ -332,21 +329,21 @@ describe("chain health", () => {
   it("words the warning and is silent when ok", () => {
     expect(chainHealthWarning("ok")).toBeNull();
     expect(chainHealthWarning("primary")).toBe(
-      "The primary model can't run (no keyed provider) — a fallback will be used first.",
+      "The first model cannot run now, so the next one is used from the start.",
     );
     expect(chainHealthWarning("all")).toBe(
-      "No model in this chain has a keyed provider — runs using it will fall through to the daemon default.",
+      "None of these models can run now, so work with this chain goes to the default model.",
     );
   });
 
   it("labels one model's health and explains it", () => {
     expect(chainModelHealthLabel("ok")).toBeNull();
-    expect(chainModelHealthLabel("nokey")).toBe("no key");
-    expect(chainModelHealthLabel("unknown")).toBe("unknown");
-    expect(chainModelHealthTitle("ok")).toBe("A keyed provider can run this model");
+    expect(chainModelHealthLabel("nokey")).toBe("No key");
+    expect(chainModelHealthLabel("unknown")).toBe("Not in the list");
+    expect(chainModelHealthTitle("ok")).toBe("This model can run");
     expect(chainModelHealthTitle("nokey")).toBe(
-      "No keyed provider — add an API key under Models",
+      "Add a key for its service in Models & Keys",
     );
-    expect(chainModelHealthTitle("unknown")).toBe("Not in the catalog — check the model id");
+    expect(chainModelHealthTitle("unknown")).toBe("No service in the list has a model with this ID");
   });
 });

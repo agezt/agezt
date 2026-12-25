@@ -88,7 +88,7 @@ describe("oversightEventLine", () => {
 
   it("counts the iterations a completed run took, and says nothing when there were none", () => {
     expect(oversightEventLine({ kind: "task.completed", payload: { iters: 3 } })).toEqual({
-      label: "Run completed (3 iters)",
+      label: "Run completed in 3 steps",
       tone: "good",
       icon: "run-completed",
     });
@@ -106,7 +106,7 @@ describe("oversightEventLine", () => {
 
   it("says an auto-continued run passed its iteration limit", () => {
     expect(oversightEventLine({ kind: "task.continued" })).toEqual({
-      label: "Run auto-continued past the iteration limit",
+      label: "Run went on past its step limit",
       tone: "neutral",
       icon: "run-continued",
     });
@@ -114,12 +114,12 @@ describe("oversightEventLine", () => {
 
   it("names a spawned sub-agent by its task, then its correlation, then the word delegated", () => {
     expect(oversightEventLine({ kind: "subagent.spawned", payload: { task: "read the log" } }).label).toBe(
-      "Sub-agent spawned: read the log",
+      "Helper started: read the log",
     );
     expect(
       oversightEventLine({ kind: "subagent.spawned", payload: { child_correlation: "child-1" } }).label,
-    ).toBe("Sub-agent spawned: child-1");
-    expect(oversightEventLine({ kind: "subagent.spawned" }).label).toBe("Sub-agent spawned: delegated");
+    ).toBe("Helper started: child-1");
+    expect(oversightEventLine({ kind: "subagent.spawned" }).label).toBe("Helper started: delegated");
   });
 
   it("reads a council consensus as information, not as a colour of its own", () => {
@@ -272,11 +272,11 @@ describe("oversightRetireConfirm", () => {
   it("names the target, the blast radius and the way back", () => {
     expect(oversightRetireConfirm("builder")).toEqual({
       title: "Retire builder?",
-      message: "Move this durable agent to the graveyard.",
+      message: "It stops working and moves to the retired agents.",
       target: "Agent builder",
       impact: "Stops new wakes and delegation, and pauses its standing orders and schedules.",
       recovery:
-        "The identity and history are preserved. Revive the agent later; paused triggers must be re-enabled explicitly.",
+        "The identity and history are preserved. You can bring it back later; paused triggers must be re-enabled explicitly.",
       confirmLabel: "Retire agent",
       danger: true,
     });
@@ -286,16 +286,16 @@ describe("oversightRetireConfirm", () => {
 describe("oversightRetireReport", () => {
   it("reports what the daemon says it paused, in the daemon's own numbers", () => {
     expect(oversightRetireReport("builder", { standing_paused: 3, schedules_paused: 1 })).toBe(
-      "Retired builder — paused 3 standing orders and 1 schedule.",
+      "Retired builder. Paused 3 standing orders and 1 schedule.",
     );
     expect(oversightRetireReport("builder", { standing_paused: 1, schedules_paused: 2 })).toBe(
-      "Retired builder — paused 1 standing order and 2 schedules.",
+      "Retired builder. Paused 1 standing order and 2 schedules.",
     );
   });
 
   it("reports a retirement that paused nothing as zero, not as nothing at all", () => {
     expect(oversightRetireReport("builder", { standing_paused: 0, schedules_paused: 0 })).toBe(
-      "Retired builder — paused 0 standing orders and 0 schedules.",
+      "Retired builder. Paused 0 standing orders and 0 schedules.",
     );
   });
 });
@@ -311,7 +311,7 @@ describe("oversightReviveReport", () => {
         standing_paused: 0,
         schedules_paused: 0,
       }),
-    ).toBe("Revived builder — the agent is paused; resume it when it should run again.");
+    ).toBe("builder is back. The agent is paused; resume it when it should run again.");
   });
 
   it("says what a revival left paused, because it does not re-enable them", () => {
@@ -322,7 +322,7 @@ describe("oversightReviveReport", () => {
         schedules_paused: 1,
       }),
     ).toBe(
-      "Revived builder — 2 standing orders and 1 schedule are still paused; re-enable them explicitly.",
+      "builder is back. 2 standing orders and 1 schedule are still paused; re-enable them explicitly.",
     );
   });
 
@@ -334,7 +334,7 @@ describe("oversightReviveReport", () => {
         schedules_paused: 0,
       }),
     ).toBe(
-      "Revived builder — the agent is paused; resume it when it should run again. 1 standing order and 0 schedules are still paused; re-enable them explicitly.",
+      "builder is back. The agent is paused; resume it when it should run again. 1 standing order and 0 schedules are still paused; re-enable them explicitly.",
     );
   });
 
@@ -345,12 +345,12 @@ describe("oversightReviveReport", () => {
         standing_paused: 0,
         schedules_paused: 0,
       }),
-    ).toBe("Revived builder — nothing is left paused.");
+    ).toBe("builder is back, and nothing is left paused.");
   });
 
   it("claims nothing about the agent when the daemon sent no profile", () => {
     expect(oversightReviveReport("builder", { standing_paused: 0, schedules_paused: 0 })).toBe(
-      "Revived builder — nothing is left paused.",
+      "builder is back, and nothing is left paused.",
     );
   });
 });

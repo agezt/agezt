@@ -1,50 +1,31 @@
-// V2 composer — the input row of a conversation.
+// The box a message is written in, with what decides who answers and how: the agent, the
+// model, where commands run, and an identity for this one conversation.
 //
-// WHY THIS EXISTS
-//
-// The legacy composer (`features/chat/impl/Chat.tsx`, the bottom third) is a
-// textarea, a send button, three pickers (model, agent, execution profile),
-// an attach button, a persona override, a saved-prompt launcher and a queue
-// panel — each one a hand-rolled popover with its own open state, its own
-// outside-click listener and its own Escape handling.
-//
-// V2-3a writes the row on the semantic tokens and moves the three pickers
-// onto real primitives:
-//
-//   - the MODEL picker is a `Combobox` (a searchable listbox in a dialog) —
-//     the plan listed Combobox as the primitive that lands with V2-3a's
-//     pickers;
-//   - the AGENT picker is the same `Combobox` over the roster;
-//   - the EXECUTION PROFILE picker is a Radix `Select`, because it is a
-//     short, fixed list with no search worth having.
-//
-// THE TWO GRAFTS
-//
-// The attach picker and the saved-prompt list are SHARED components used by
-// other surfaces; they keep their own implementation until the shared
-// components are migrated. Both are recorded as debt in the V2-3a evidence.
+// While a run is going, Enter lines the message up; it is sent when the run ends.
 import { useEffect, useState } from "react";
 import {
-  Bot,
+  ArrowDown,
+  ArrowUp,
+  Bookmark,
   ChevronDown,
-  ListPlus,
   Paperclip,
-  Send,
-  Sparkles,
   Square,
   Terminal,
-  Trash2,
+  UserPen,
   X,
 } from "lucide-react";
 import { cn } from "@/app/utils";
 import { getJSON } from "@/app/api";
+import { Face } from "@/components/Face";
 import { Combobox, type ComboboxOption } from "@/components/ui/v2/combobox";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/v2/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/v2/controls";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/v2/dropdown-menu";
 import { Button } from "@/components/ui/v2/button";
@@ -52,13 +33,18 @@ import { ModelPicker } from "@/components/v2/model-picker";
 import { AttachPicker } from "@/components/AttachPicker";
 import type { AttachRef } from "@/lib/attach";
 import type { QueuedMsg } from "@/lib/queue";
+import { HOUSE_FACE } from "./names";
 
-/** The execution profiles the console offers out of the box. */
-const EXEC_PROFILE_OPTIONS: { id: string; label: string }[] = [
-  { id: "", label: "tool defaults" },
-  { id: "local", label: "local" },
-  { id: "warden", label: "warden" },
+/** Where the commands of a run are carried out. */
+const PLACES: { id: string; label: string }[] = [
+  { id: "", label: "Where each tool normally runs" },
+  { id: "local", label: "On this computer" },
+  { id: "warden", label: "In a restricted process" },
 ];
+
+/** A choice in the row under the text: quiet until it is reached for. */
+const QUIET =
+  "inline-flex h-8 min-w-0 items-center gap-field-gap rounded-lg px-field-gap text-xs text-ink-muted outline-none transition-colors hover:bg-surface-sunken hover:text-ink-primary focus-visible:ring-2 focus-visible:ring-focus-ring data-[state=open]:bg-surface-sunken";
 
 export function Composer({
   input,
@@ -71,6 +57,7 @@ export function Composer({
   setModel,
   activeModel,
   agent,
+  agentName,
   setAgent,
   executionProfile,
   setExecutionProfile,
@@ -99,6 +86,8 @@ export function Composer({
   setModel: (v: string) => void;
   activeModel?: string;
   agent: string;
+  /** What `agent` is called; for "" the name of the console's own assistant. */
+  agentName: string;
   setAgent: (v: string) => void;
   executionProfile: string;
   setExecutionProfile: (v: string) => void;
@@ -115,9 +104,10 @@ export function Composer({
   addAttachment: (ref: AttachRef) => void;
   removeAttachment: (id: string) => void;
   onPickPrompt?: (text: string) => void;
-  /** The peek's narrow layout drops the labels. */
+  /** The peek: narrower, so the choices show without their words. */
   compact?: boolean;
 }) {
+  const ready = input.trim().length > 0;
   return (
     <div className="flex flex-col gap-field-gap">
       {attachOpen && (
@@ -140,100 +130,89 @@ export function Composer({
         />
       )}
 
-      {/* The composer row: the pickers, the textarea and the send button. */}
-      <div className="rounded-control border border-line-default bg-surface-raised p-field-gap">
-        <textarea
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={onKeyDown}
-          rows={2}
-          placeholder={busy ? "Queue a follow-up…" : "Ask the agent…"}
-          aria-label="Message the agent"
-          className={cn(
-            "w-full resize-none bg-transparent text-sm text-ink-primary outline-none placeholder:text-ink-muted",
-            compact ? "max-h-24" : "max-h-40",
-          )}
-        />
-
-        <div className="mt-field-gap flex flex-wrap items-center gap-row-gap">
-          <ModelPicker value={model} onChange={setModel} activeModel={activeModel} compact={compact} />
-          <AgentPicker value={agent} onChange={setAgent} compact={compact} />
-          <ExecProfilePicker value={executionProfile} onChange={setExecutionProfile} compact={compact} />
-
-          <button
-            type="button"
-            onClick={() => setAttachOpen(true)}
-            title="Attach a file"
-            aria-label="Attach a file"
-            className="inline-flex h-7 items-center gap-row-gap rounded-control px-row-gap text-xs text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink-primary"
-          >
-            <Paperclip className="size-3.5" />
-          </button>
-
-          <PersonaPicker value={conversationPersona} onChange={setConversationPersona} />
-
-          {onPickPrompt && <PromptLauncher onPick={onPickPrompt} />}
-
-          <div className="ml-auto flex items-center gap-row-gap">
-            {busy ? (
-              <Button variant="danger" size="sm" onClick={stop} title="Stop">
-                <Square className="size-3.5" />
-                <span className="sr-only">Stop</span>
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={doSend}
-                disabled={!input.trim()}
-                title="Send"
-              >
-                <Send className="size-3.5" />
-                <span className="sr-only">Send</span>
-              </Button>
-            )}
-          </div>
-        </div>
-
+      <div className="rounded-2xl border border-line-control bg-surface-raised p-field-gap shadow-e1 focus-within:ring-2 focus-within:ring-focus-ring">
         {attached.length > 0 && (
-          <div className="mt-field-gap flex flex-wrap items-center gap-row-gap">
+          <ul className="flex flex-wrap gap-field-gap px-field-gap pt-1">
             {attached.map((r) => (
-              <span
+              <li
                 key={r.id}
-                className="inline-flex items-center gap-row-gap rounded-control border border-line-default px-row-gap py-0.5 text-xs text-ink-secondary"
+                className="inline-flex max-w-full items-center gap-1 rounded-full bg-surface-inset py-0.5 pl-row-gap pr-1 text-xs text-ink-secondary"
               >
                 <span className="max-w-[12rem] truncate">{r.label || r.id}</span>
                 <button
                   type="button"
                   onClick={() => removeAttachment(r.id)}
                   aria-label={`Remove attachment ${r.label || r.id}`}
-                  className="text-ink-muted transition-colors hover:text-status-bad"
+                  className="rounded-full p-0.5 text-ink-muted outline-none hover:text-ink-primary focus-visible:ring-2 focus-visible:ring-focus-ring"
                 >
-                  <X className="size-3" />
+                  <X className="size-3.5" />
                 </button>
-              </span>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
+
+        <textarea
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={onKeyDown}
+          rows={compact ? 1 : 2}
+          placeholder={busy ? "What should come after this?" : `Ask ${agentName}`}
+          aria-label="Message the agent"
+          className={cn(
+            "field-sizing-content block w-full resize-none bg-transparent px-field-gap py-1.5 text-base text-ink-primary outline-none placeholder:text-ink-muted",
+            compact ? "max-h-32" : "max-h-60",
+          )}
+        />
+
+        <div className="mt-1 flex items-center gap-0.5">
+          <AgentPicker value={agent} name={agentName} onChange={setAgent} compact={compact} />
+          {/* The picker is shared and draws a frame; in here it is one of the quiet ones. */}
+          <span className="min-w-0 shrink [&>button]:h-8 [&>button]:max-w-full [&>button]:rounded-lg [&>button]:border-transparent [&>button]:bg-transparent [&>button]:text-ink-muted hover:[&>button]:bg-surface-sunken">
+            <ModelPicker value={model} onChange={setModel} activeModel={activeModel} compact={compact} />
+          </span>
+          <PlacePicker value={executionProfile} onChange={setExecutionProfile} />
+          <PersonaPicker value={conversationPersona} onChange={setConversationPersona} />
+          {onPickPrompt && <PromptLauncher onPick={onPickPrompt} />}
+          <button type="button" onClick={() => setAttachOpen(true)} title="Attach a skill, a memory or a run" aria-label="Attach a skill, a memory or a run" className={QUIET}>
+            <Paperclip className="size-4 shrink-0" />
+          </button>
+
+          <div className="ml-auto flex shrink-0 items-center gap-field-gap">
+            {busy && (
+              <Button variant="danger" size="icon" className="rounded-xl" onClick={stop} aria-label="Stop" title="Stop">
+                <Square />
+              </Button>
+            )}
+            {(!busy || ready) && (
+              <Button
+                variant="primary"
+                size="icon"
+                className="rounded-xl"
+                onClick={doSend}
+                disabled={!ready}
+                aria-label={busy ? "Send after this" : "Send"}
+                title={busy ? "Send after this" : "Send"}
+              >
+                <ArrowUp />
+              </Button>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );
 }
 
-/**
- * The agent picker — the roster, searchable.
- *
- * The MODEL picker used to be a local function beside this one. It moved to
- * `components/v2/model-picker.tsx` in V2-3d-4, because the Council's seat editor
- * chooses a model too and two copies would be two rules about which models are
- * offered (only credentialed providers can run).
- */
+/** Who answers: the console's own assistant, or one of the agents. */
 function AgentPicker({
   value,
+  name,
   onChange,
   compact,
 }: {
   value: string;
+  name: string;
   onChange: (v: string) => void;
   compact?: boolean;
 }) {
@@ -246,16 +225,15 @@ function AgentPicker({
     getJSON("/api/agents")
       .then((r) => {
         if (!live) return;
-        const profiles = (r.profiles || []) as { slug: string; name?: string; enabled?: boolean }[];
         setOptions([
-          { id: "", label: "house assistant", hint: "the daemon default" },
-          ...profiles
+          { id: "", label: "The console's own assistant", hint: "when nobody else is chosen" },
+          ...(r.profiles ?? [])
             .filter((p) => p.slug)
             .map((p) => ({
               id: p.slug,
               label: p.name || p.slug,
-              hint: p.enabled === false ? "disabled" : undefined,
-              group: "roster",
+              hint: p.enabled === false ? "paused" : undefined,
+              group: "Agents",
               keywords: p.slug,
             })),
         ]);
@@ -268,70 +246,57 @@ function AgentPicker({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        title="Choose agent"
-        aria-label="Choose agent"
-        className="inline-flex h-7 max-w-[12rem] items-center gap-row-gap rounded-control border border-line-default bg-surface-sunken px-row-gap text-xs text-ink-primary transition-colors hover:border-accent"
-      >
-        <Bot className="size-3.5 shrink-0 text-ink-muted" />
-        <span className="truncate">{value || "house"}</span>
-        <ChevronDown className="size-3 shrink-0 text-ink-muted" />
+      <button type="button" onClick={() => setOpen(true)} title={`${name} answers. Choose another`} aria-label="Choose agent" className={QUIET}>
+        <Face slug={value || HOUSE_FACE} size={20} />
+        <span className={cn("max-w-[10rem] truncate", compact ? "sr-only" : "max-sm:sr-only")}>{name}</span>
+        <ChevronDown className="size-3 shrink-0" />
       </button>
       <Combobox
         open={open}
         onOpenChange={setOpen}
         title="Choose agent"
-        description="Search the roster by agent name or slug."
-        placeholder="Search agents…"
+        description="Search the agents by name."
+        placeholder="Search agents"
         options={options}
         value={value}
         onChange={onChange}
-        emptyLabel="no agents in the roster"
+        emptyLabel="No agent found"
       />
-      {compact && <span className="sr-only">{value || "house"}</span>}
     </>
   );
 }
 
-/** The execution profile — a short fixed list, so a Select is enough. */
-function ExecProfilePicker({
-  value,
-  onChange,
-  compact,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  compact?: boolean;
-}) {
-  const options = EXEC_PROFILE_OPTIONS.some((o) => o.id === value)
-    ? EXEC_PROFILE_OPTIONS
-    : [...EXEC_PROFILE_OPTIONS, { id: value, label: value }];
+/** Where commands run. A profile this list does not know shows under its own name. */
+function PlacePicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const options = PLACES.some((o) => o.id === value) ? PLACES : [...PLACES, { id: value, label: value }];
+  const label = options.find((o) => o.id === value)!.label;
   return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger aria-label="Choose execution profile" title="Choose execution profile" className="h-7 w-auto">
-        <Terminal className="size-3.5 shrink-0 text-ink-muted" />
-        {!compact && (
-          <SelectValue placeholder="exec" />
-        )}
-        {compact && <span className="sr-only">execution profile</span>}
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((o) => (
-          <SelectItem key={o.id || "default"} value={o.id}>
-            {o.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label="Choose execution profile"
+          title={`Commands run: ${label.toLowerCase()}`}
+          className={cn(QUIET, value && "text-accent")}
+        >
+          <Terminal className="size-4 shrink-0" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuLabel>Where commands run</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
+          {options.map((o) => (
+            <DropdownMenuRadioItem key={o.id} value={o.id}>
+              {o.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
-/**
- * The conversation identity override: a per-thread identity that replaces the
- * daemon's default for every run in THIS conversation.
- */
+/** An identity for this one conversation, in place of the usual one. */
 function PersonaPicker({
   value,
   onChange,
@@ -354,29 +319,24 @@ function PersonaPicker({
       <PopoverTrigger asChild>
         <button
           type="button"
-          title={active ? "This conversation has a custom identity" : "Set an identity for this conversation"}
+          title={active ? "This conversation has its own identity" : "Give this conversation its own identity"}
           aria-label="Conversation identity"
-          className={cn(
-            "inline-flex h-7 items-center gap-row-gap rounded-control px-row-gap text-xs transition-colors",
-            active ? "text-accent" : "text-ink-muted hover:text-ink-primary",
-          )}
+          className={cn(QUIET, active && "text-accent")}
         >
-          <Bot className="size-3.5" />
-          <span className="hidden sm:inline">identity{active ? "" : ": default"}</span>
+          <UserPen className="size-4 shrink-0" />
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80">
-        <p className="text-xs text-ink-muted">
-          Identity for <span className="text-ink-secondary">this conversation</span> — it overrides the
-          daemon default identity for every run here. Leave it empty to use the default.
+        <p className="text-sm text-ink-secondary">
+          Who should answer in this conversation? It replaces the usual identity here. Empty means the usual one.
         </p>
         <textarea
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           spellCheck={false}
           aria-label="Conversation identity"
-          placeholder="e.g. You are a senior Go reviewer. Be blunt and specific…"
-          className="mt-field-gap h-28 w-full resize-none rounded-control border border-line-default bg-surface-sunken p-row-gap font-mono text-xs text-ink-primary outline-none placeholder:text-ink-muted focus-visible:border-accent"
+          placeholder="You are a patient travel planner. Offer two options at most."
+          className="mt-field-gap h-28 w-full resize-none rounded-control border border-line-control bg-surface-raised p-row-gap text-sm text-ink-primary outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
         />
         <div className="mt-field-gap flex items-center justify-end gap-row-gap">
           <Button
@@ -406,7 +366,7 @@ function PersonaPicker({
   );
 }
 
-/** The saved prompt library — one click from anywhere in a chat. */
+/** The saved prompts. Drawn only when there are some. */
 function PromptLauncher({ onPick }: { onPick: (text: string) => void }) {
   const [prompts, setPrompts] = useState<{ title: string; text: string }[]>([]);
 
@@ -433,10 +393,9 @@ function PromptLauncher({ onPick }: { onPick: (text: string) => void }) {
           type="button"
           title="Insert a saved prompt"
           aria-label="Insert a saved prompt"
-          className="inline-flex h-7 items-center gap-row-gap rounded-control px-row-gap text-xs text-ink-muted transition-colors hover:text-ink-primary"
+          className={QUIET}
         >
-          <Sparkles className="size-3.5" />
-          <span className="hidden sm:inline">prompts</span>
+          <Bookmark className="size-4 shrink-0" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-64 w-64 overflow-auto">
@@ -450,12 +409,7 @@ function PromptLauncher({ onPick }: { onPick: (text: string) => void }) {
   );
 }
 
-/**
- * The pending follow-ups, lined up while a run streams.
- *
- * The next one auto-sends when the run finishes; here the operator can reorder
- * it, drop one, clear the queue or — when idle — send the front now.
- */
+/** What was written while a run was going, in the order it will be sent. */
 function QueuePanel({
   queue,
   busy,
@@ -474,69 +428,42 @@ function QueuePanel({
   onSendNow: () => void;
 }) {
   return (
-    <div className="rounded-control border border-line-subtle bg-surface-sunken p-field-gap">
-      <div className="mb-field-gap flex items-center gap-row-gap text-xs text-ink-muted">
-        <ListPlus className="size-3.5" />
-        <span className="font-medium text-ink-secondary">Queue</span>
-        <span className="tabular-nums">{queue.length}</span>
-        <span>{busy ? "next sends when this run finishes" : "idle — send the next now"}</span>
-        <button
-          type="button"
-          onClick={onClear}
-          className="ml-auto inline-flex items-center gap-row-gap text-xs transition-colors hover:text-status-bad"
-          title="Clear the whole queue"
-        >
-          <Trash2 className="size-3" /> Clear
-        </button>
+    <section aria-label="Waiting messages" className="rounded-2xl bg-surface-sunken p-inline">
+      <div className="flex flex-wrap items-center gap-field-gap text-sm text-ink-muted">
+        <span>{busy ? "Sent when this run ends:" : "Not sent yet:"}</span>
+        <div className="ml-auto flex gap-field-gap">
+          {!busy && (
+            <Button size="sm" onClick={onSendNow}>
+              Send the first now
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" onClick={onClear}>
+            Clear
+          </Button>
+        </div>
       </div>
-      <ol className="space-y-field-gap">
+      <ol className="mt-1">
         {queue.map((m, i) => (
-          <li key={m.id} className="flex items-center gap-row-gap rounded-control bg-surface-raised px-row-gap py-field-gap text-xs">
-            <span className="w-4 shrink-0 text-center font-mono text-ink-muted">{i + 1}</span>
-            <span className="min-w-0 flex-1 truncate text-ink-secondary" title={m.text}>
+          <li key={m.id} className="flex items-center gap-1 text-sm">
+            <span className="min-w-0 flex-1 truncate text-ink-primary" title={m.text}>
               {m.text}
             </span>
-            {!busy && i === 0 && (
-              <button
-                type="button"
-                onClick={onSendNow}
-                className="shrink-0 text-accent transition-colors hover:underline"
-                title="Send this now"
-              >
-                <Send className="size-3.5" />
-              </button>
+            {queue.length > 1 && (
+              <>
+                <Button variant="ghost" size="icon" className="size-8" onClick={() => onUp(m.id)} disabled={i === 0} aria-label="Move up" title="Move up">
+                  <ArrowUp />
+                </Button>
+                <Button variant="ghost" size="icon" className="size-8" onClick={() => onDown(m.id)} disabled={i === queue.length - 1} aria-label="Move down" title="Move down">
+                  <ArrowDown />
+                </Button>
+              </>
             )}
-            <button
-              type="button"
-              onClick={() => onUp(m.id)}
-              disabled={i === 0}
-              className="shrink-0 text-ink-muted transition-colors enabled:hover:text-ink-primary disabled:opacity-30"
-              title="Move up"
-            >
-              <span aria-hidden>↑</span>
-              <span className="sr-only">Move up</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onDown(m.id)}
-              disabled={i === queue.length - 1}
-              className="shrink-0 text-ink-muted transition-colors enabled:hover:text-ink-primary disabled:opacity-30"
-              title="Move down"
-            >
-              <span aria-hidden>↓</span>
-              <span className="sr-only">Move down</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onRemove(m.id)}
-              className="shrink-0 text-ink-muted transition-colors hover:text-status-bad"
-              title="Remove"
-            >
-              <X className="size-3.5" />
-            </button>
+            <Button variant="ghost" size="icon" className="size-8" onClick={() => onRemove(m.id)} aria-label="Remove" title="Remove">
+              <X />
+            </Button>
           </li>
         ))}
       </ol>
-    </div>
+    </section>
   );
 }

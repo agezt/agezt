@@ -44,7 +44,7 @@ vi.mock("@/lib/chat", async (importOriginal) => {
 
 import { UIProvider } from "@/components/feedback";
 import { AgentDiagPanel } from "@/components/v2/fleet/agent-diag-panel";
-import { clip, fmtDateTime, fmtTime } from "@/app/utils";
+import { clip, fmtDateTime } from "@/app/utils";
 import { type AgentProfile } from "@/lib/agentshared";
 import {
   type AgentConfigOverrideSummary,
@@ -155,45 +155,35 @@ function panel(props: Partial<ComponentProps<typeof AgentDiagPanel>> = {}) {
 }
 
 async function openFold() {
-  fireEvent.click(await screen.findByRole("button", { name: /Health, policy & repair detail/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "How repairs went, and who can wake it" }));
 }
 
-function policyVerdict(label: string): string {
-  return screen.getByText(label).parentElement?.firstElementChild?.textContent?.trim() ?? "";
+/** The value beside a label. */
+function fact(label: string): string {
+  return screen.getByText(label, { selector: "dt" }).nextElementSibling?.textContent?.trim() ?? "";
 }
 
-function repairCell(label: string): string {
-  return screen.getByText(label).parentElement?.lastElementChild?.textContent?.trim() ?? "";
-}
-
-function tileValue(label: string): string {
-  const plate = screen
-    .getAllByText(label)
-    .map((el) => el.parentElement?.parentElement)
-    .find((el) => el?.querySelector("span.font-display") != null);
-  return plate?.querySelector("span.font-display")?.textContent?.trim() ?? "";
-}
+/** The panel's own button, then the workbench's. Both ask for the same governed run. */
+const REPAIR_BUTTONS = () =>
+  ["Repair now", "Call a doctor"].map((name) => screen.getByRole("button", { name }) as HTMLButtonElement);
 
 describe("the calm lead and the fold", () => {
   it("draws one health line before any fold opens and keeps the wall folded", () => {
     panel({ health: health({ state: "healthy", label: "healthy", detail: "3 runs, no failures" }) });
 
-    expect(screen.getByText("Capability control")).toBeTruthy();
-    expect(screen.getAllByText("healthy").length).toBe(1);
-    expect(screen.getAllByText("healthy")[0].className).toContain("text-status-good");
+    expect(screen.getByText("What it may do")).toBeTruthy();
+    expect(screen.getAllByText("Healthy")[0].className).toContain("text-status-good");
     expect(screen.getByText("3 runs, no failures")).toBeTruthy();
-    expect(screen.getByTitle("3 runs, no failures")).toBeTruthy();
 
-    const trigger = screen.getByRole("button", { name: /Health, policy & repair detail/ });
+    const trigger = screen.getByRole("button", { name: "How repairs went, and who can wake it" });
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByText("Repair operations")).toBeNull();
-    expect(screen.queryByText("runtime policy overlay")).toBeNull();
+    expect(screen.queryByText("Next step")).toBeNull();
+    expect(screen.queryByText("Settings of its own", { selector: "h3" })).toBeNull();
 
     fireEvent.click(trigger);
 
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByText("Repair operations")).toBeTruthy();
-    expect(screen.getAllByText("healthy").length).toBe(2);
+    expect(screen.getByText("Next step")).toBeTruthy();
   });
 
   it("hands the capability form the same profile and slug without a second Save", () => {
@@ -222,13 +212,11 @@ describe("the wake-policy card", () => {
 
     await openFold();
 
-    expect(screen.getByText("managed")).toBeTruthy();
-    expect(screen.getByText("managed by lead")).toBeTruthy();
-    expect(policyVerdict("operator")).toBe("blocked");
-    expect(policyVerdict("schedule")).toBe("blocked");
-    expect(policyVerdict("channel")).toBe("blocked");
-    expect(policyVerdict("delegation")).toBe("allowed");
-    expect(screen.getByText("manager: lead")).toBeTruthy();
+    expect(screen.getByText("Managed. Managed by lead")).toBeTruthy();
+    expect(fact("You")).toBe("No");
+    expect(fact("A schedule")).toBe("No");
+    expect(fact("A channel")).toBe("No");
+    expect(fact("Another agent")).toBe("Yes, manager: lead");
   });
 });
 
@@ -250,17 +238,17 @@ describe("the health card", () => {
 
     await openFold();
 
-    expect(screen.getByText("doctor").textContent).toBe("doctor guardian-doctor");
-    expect(screen.getByText("self-repair on")).toBeTruthy();
-    expect(screen.getByText("escalate").textContent).toBe("escalate lead");
-    expect(screen.getByText(/^last fail \d+m ago$/)).toBeTruthy();
+    expect(fact("Doctor")).toBe("guardian-doctor");
+    expect(fact("Repairs itself")).toBe("Yes");
+    expect(fact("Asks for help from")).toBe("lead");
+    expect(fact("Last failure")).toBe("5 minutes ago");
     // A failure is newer evidence than activity, so the activity stamp is not
     // printed beside it.
-    expect(screen.queryByText(/^last active /)).toBeNull();
-    expect(screen.getAllByText("2 failures in the window").length).toBe(2);
+    expect(screen.queryByText("Last active")).toBeNull();
+    expect(screen.getByText("2 failures in the window")).toBeTruthy();
     expect(screen.getByText("issue-4")).toBeTruthy();
     expect(screen.queryByText("issue-5")).toBeNull();
-    expect(screen.getAllByText("degraded").length).toBe(2);
+    expect(screen.getByText("Degraded").className).toContain("text-status-bad");
   });
 
   it("prints last active instead when no failure was recorded", async () => {
@@ -268,9 +256,9 @@ describe("the health card", () => {
 
     await openFold();
 
-    expect(screen.getByText(/^last active \d+h ago$/)).toBeTruthy();
-    expect(screen.queryByText(/^last fail /)).toBeNull();
-    expect(screen.queryByText("self-repair on")).toBeNull();
+    expect(fact("Last active")).toBe("2 hours ago");
+    expect(screen.queryByText("Last failure")).toBeNull();
+    expect(screen.queryByText("Repairs itself")).toBeNull();
   });
 });
 
@@ -322,24 +310,16 @@ describe("the repair command center", () => {
 
     await openFold();
 
-    expect(screen.getByText("repair failed")).toBeTruthy();
-    expect(screen.getByText("repair failed").className).toContain("text-status-bad");
-    expect(screen.getByText("repair in flight")).toBeTruthy();
-    expect(screen.getByText("last repair run failed")).toBeTruthy();
-    expect(screen.getByText("2 inflight")).toBeTruthy();
-    // One chip beside the repair button and one cell in the command grid.
-    expect(screen.getAllByText("cooldown 90s").length).toBe(2);
-    expect(screen.getByText(`next eligible ${fmtDateTime(nextEligible)}`)).toBeTruthy();
-
-    const nextAction = repairCell("next action");
-    expect(nextAction.startsWith("wait for cooldown · cooling down · phase failed")).toBe(true);
-    expect(repairCell("contract")).toBe(
-      "up to 3 attempts · backoff exponential · no delay · retry on error, timeout · doctor guardian-doctor · self-repair on 2x · escalate lead",
+    expect(screen.getByText("Repair failed. Last repair run failed")).toBeTruthy();
+    expect(fact("Running now")).toBe("2 repairs");
+    expect(fact("Waits between tries")).toBe("90 seconds");
+    expect(fact("In general")).toMatch(/^Repair in flight/);
+    expect(fact("Next try")).toMatch(/^In \d+ minutes$/);
+    expect(fact("Next step")).toMatch(/^Wait for cooldown: cooling down, phase failed/);
+    expect(fact("Agreed on")).toBe(
+      "Up to 3 attempts, backoff exponential, no delay, retry on error, timeout, doctor guardian-doctor, self-repair on 2x, escalate lead",
     );
-    expect(repairCell("latest")).toBe("failed · doctor · tool denied");
-    expect(repairCell("cooldown")).toBe("cooldown 90s");
-    // The operation band's line names the in-flight count before the contract.
-    expect(screen.getByText(/2 active repair · /)).toBeTruthy();
+    expect(fact("Latest")).toBe("Failed, doctor, tool denied");
   });
 
   it("says the decision has not arrived and the command has no events yet", async () => {
@@ -347,11 +327,11 @@ describe("the repair command center", () => {
 
     await openFold();
 
-    expect(repairCell("next action")).toBe("decision loading · repair status has not arrived yet");
-    expect(repairCell("contract")).toBe("single attempt; no run-level retry · no doctor · self-repair off");
-    expect(repairCell("latest")).toBe("no repair events yet");
-    expect(repairCell("cooldown")).toBe("eligible now");
-    expect(screen.getByText("manual repair")).toBeTruthy();
+    expect(fact("Next step")).toBe("Decision loading: repair status has not arrived yet");
+    expect(fact("Agreed on")).toBe("Single attempt; no run-level retry, no doctor, self-repair off");
+    expect(fact("Latest")).toBe("No repair events yet");
+    expect(fact("Next try")).toBe("Eligible now");
+    expect(fact("In general")).toMatch(/^Manual repair/);
   });
 
   it("requests a governed repair run and reports the accepted correlation", async () => {
@@ -361,7 +341,6 @@ describe("the repair command center", () => {
     await openFold();
     const repairButtons = screen.getAllByRole("button", { name: "Repair now" });
     // The panel's own button first, then the shared workbench's.
-    expect(repairButtons.length).toBe(2);
     fireEvent.click(repairButtons[0]);
 
     await waitFor(() =>
@@ -379,7 +358,7 @@ describe("the repair command center", () => {
     mocked.postJSON.mockResolvedValueOnce({});
 
     await openFold();
-    fireEvent.click(screen.getAllByRole("button", { name: "Repair now" })[0]);
+    fireEvent.click(REPAIR_BUTTONS()[0]);
 
     await waitFor(() => expect(screen.getByText("Repair accepted")).toBeTruthy());
     expect(onChanged).toHaveBeenCalled();
@@ -390,7 +369,7 @@ describe("the repair command center", () => {
     mocked.postJSON.mockRejectedValueOnce(new Error("repair queue unavailable"));
 
     await openFold();
-    fireEvent.click(screen.getAllByRole("button", { name: "Repair now" })[0]);
+    fireEvent.click(REPAIR_BUTTONS()[0]);
 
     await waitFor(() => expect(screen.getByText("repair queue unavailable")).toBeTruthy());
     expect(onChanged).not.toHaveBeenCalled();
@@ -400,11 +379,10 @@ describe("the repair command center", () => {
     panel({ profile: profile({ kind: "subagent", parent_agent: "lead", direct_callable: false }) });
 
     await openFold();
-    const repairButtons = screen.getAllByRole("button", { name: "Repair now" }) as HTMLButtonElement[];
-    expect(repairButtons.length).toBe(2);
+    const repairButtons = REPAIR_BUTTONS();
     for (const button of repairButtons) {
       expect(button.disabled).toBe(true);
-      expect(button.title).toBe("managed sub-agent; request repair through its parent/owner");
+      expect(button.title).toMatch(/^Managed sub-agent; request repair through its parent\/owner/);
       fireEvent.click(button);
     }
     expect(mocked.postJSON).not.toHaveBeenCalledWith("/api/agents/repair", expect.anything());
@@ -414,11 +392,10 @@ describe("the repair command center", () => {
     panel({ profile: profile({ retired: true }) });
 
     await openFold();
-    const repairButtons = screen.getAllByRole("button", { name: "Repair now" }) as HTMLButtonElement[];
-    expect(repairButtons.length).toBe(2);
+    const repairButtons = REPAIR_BUTTONS();
     for (const button of repairButtons) {
       expect(button.disabled).toBe(true);
-      expect(button.title).toBe("revive this agent before requesting repair");
+      expect(button.title).toMatch(/^Revive this agent before requesting repair/);
     }
     expect(mocked.postJSON).not.toHaveBeenCalled();
   });
@@ -427,9 +404,9 @@ describe("the repair command center", () => {
     panel({ busy: true });
 
     await openFold();
-    const repairButtons = screen.getAllByRole("button", { name: "Repair now" }) as HTMLButtonElement[];
+    const repairButtons = REPAIR_BUTTONS();
     expect(repairButtons[0].disabled).toBe(true);
-    expect(repairButtons[0].title).toBe("Request a governed doctor/repair run for this agent");
+    expect(repairButtons[0].title).toBe("Ask a doctor to look at this agent");
   });
 });
 
@@ -462,15 +439,15 @@ describe("the repair history", () => {
 
     await openFold();
 
-    expect(screen.getByText("completed")).toBeTruthy();
-    expect(screen.getByText("failed")).toBeTruthy();
-    expect(screen.getByText("config")).toBeTruthy();
-    expect(screen.getByText("doctor")).toBeTruthy();
+    expect(screen.getByText("Completed")).toBeTruthy();
+    expect(screen.getByText("Failed")).toBeTruthy();
+    expect(screen.getByText("Settings", { exact: true })).toBeTruthy();
+    expect(screen.getByText("By a doctor")).toBeTruthy();
     expect(screen.getByText(clip(corr, 24))).toBeTruthy();
-    expect(screen.getByText("patched routing")).toBeTruthy();
+    expect(screen.getByText("Patched routing")).toBeTruthy();
     expect(screen.getByText("doctor refused")).toBeTruthy();
-    expect(screen.getByText("applied soul, model")).toBeTruthy();
-    expect(screen.getByText(fmtTime(rowTime))).toBeTruthy();
+    expect(screen.getByText("Changed soul, model")).toBeTruthy();
+    expect(screen.getByTitle(fmtDateTime(rowTime))).toBeTruthy();
   });
 
   it("opens the root incident when one is named, else the row's own incident", async () => {
@@ -486,7 +463,7 @@ describe("the repair history", () => {
     await openFold();
 
     const lineage = screen.getAllByTitle("Open this repair incident");
-    expect(lineage.map((el) => el.textContent?.trim())).toEqual(["incident inc-12345", "incident inc-67890"]);
+    expect(lineage.map((el) => el.textContent?.trim())).toEqual(["Incident inc-12345", "Incident inc-67890"]);
     fireEvent.click(lineage[0]);
     expect(mocked.openIncident).toHaveBeenCalledWith("root-999");
     fireEvent.click(lineage[1]);
@@ -506,13 +483,13 @@ describe("the repair history", () => {
 
     await openFold();
 
-    expect(screen.getByText("step-1")).toBeTruthy();
-    expect(screen.getByText("step-5")).toBeTruthy();
-    expect(screen.queryByText("step-6")).toBeNull();
+    expect(screen.getByText("Step-1")).toBeTruthy();
+    expect(screen.getByText("Step-5")).toBeTruthy();
+    expect(screen.queryByText("Step-6")).toBeNull();
   });
 });
 
-describe("the posture tiles", () => {
+describe("the policy for all agents", () => {
   it("derives percentages from the rates and prints the raw counts otherwise", async () => {
     panel({
       askPolicy: "ask first",
@@ -521,24 +498,22 @@ describe("the posture tiles", () => {
 
     await openFold();
 
-    expect(tileValue("ask policy")).toBe("ask first");
-    expect(tileValue("allowed")).toBe("75%");
-    expect(tileValue("denial rate")).toBe("26%");
-    expect(tileValue("hard-denied")).toBe("4");
-    expect(screen.getByText(/Capabilities default to/).textContent).toContain(
-      "Capabilities default to allow — only the denials below were ever blocked.",
-    );
+    expect(fact("When it must ask")).toBe("Ask first");
+    expect(fact("Allowed")).toBe("75%");
+    expect(fact("Refused")).toBe("26%");
+    expect(fact("Never allowed")).toBe("4");
+    expect(screen.getByText(/^An agent may use every tool that is not forbidden\. Only what is listed/)).toBeTruthy();
   });
 
-  it("falls back to the allowed count and dashes when rates are absent", async () => {
+  it("falls back to the allowed count and says what is not known when rates are absent", async () => {
     panel({ askPolicy: null, posture: { allowed: 9 } });
 
     await openFold();
 
-    expect(tileValue("ask policy")).toBe("—");
-    expect(tileValue("allowed")).toBe("9");
-    expect(tileValue("denial rate")).toBe("—");
-    expect(tileValue("hard-denied")).toBe("—");
+    expect(fact("When it must ask")).toBe("Not known");
+    expect(fact("Allowed")).toBe("9");
+    expect(fact("Refused")).toBe("Not known");
+    expect(fact("Never allowed")).toBe("Not known");
   });
 
   it("names the empty posture when the daemon has sent no stats", async () => {
@@ -546,10 +521,10 @@ describe("the posture tiles", () => {
 
     await openFold();
 
-    expect(tileValue("ask policy")).toBe("—");
-    expect(tileValue("allowed")).toBe("—");
-    expect(tileValue("denial rate")).toBe("—");
-    expect(tileValue("hard-denied")).toBe("—");
+    expect(fact("When it must ask")).toBe("Not known");
+    expect(fact("Allowed")).toBe("Not known");
+    expect(fact("Refused")).toBe("Not known");
+    expect(fact("Never allowed")).toBe("Not known");
   });
 });
 
@@ -570,16 +545,13 @@ describe("the runtime-policy overlay", () => {
 
     await openFold();
 
-    expect(screen.getByText("runtime policy overlay")).toBeTruthy();
-    expect(screen.getByText("AGEZT_PROVIDER")).toBeTruthy();
-    expect(screen.getByText("openai")).toBeTruthy();
-    expect(screen.getByText("provider")).toBeTruthy();
-    expect(screen.getByText("routes calls to openai")).toBeTruthy();
-    expect(screen.getByText("AGEZT_BAD")).toBeTruthy();
-    expect(screen.getByText("invalid")).toBeTruthy();
-    expect(screen.getByText("must be a number")).toBeTruthy();
+    expect(screen.getByText("Settings of its own", { selector: "h3" })).toBeTruthy();
+    expect(screen.getByText("AGEZT_PROVIDER=openai")).toBeTruthy();
+    expect(screen.getByText("Routes calls to openai")).toBeTruthy();
+    expect(screen.getByText("AGEZT_BAD=x")).toBeTruthy();
+    expect(screen.getByText("Must be a number").className).toContain("text-status-bad");
     expect(
-      screen.getByText("2 generic agent config key(s) are also present and may affect config-aware tools/plugins."),
+      screen.getByText("2 other settings for tools and plugins. The Mind tab lists them."),
     ).toBeTruthy();
   });
 
@@ -588,12 +560,9 @@ describe("the runtime-policy overlay", () => {
 
     await openFold();
 
-    expect(screen.getByText("runtime policy overlay")).toBeTruthy();
+    expect(screen.getByText("Settings of its own", { selector: "h3" })).toBeTruthy();
     expect(
-      screen.getByText("no known runtime knob is overridden; only generic agent config keys are set"),
-    ).toBeTruthy();
-    expect(
-      screen.getByText("1 generic agent config key(s) are also present and may affect config-aware tools/plugins."),
+      screen.getByText("1 other setting for tools and plugins. The Mind tab lists them."),
     ).toBeTruthy();
   });
 
@@ -602,7 +571,7 @@ describe("the runtime-policy overlay", () => {
 
     await openFold();
 
-    expect(screen.queryByText("runtime policy overlay")).toBeNull();
+    expect(screen.queryByText("Settings of its own", { selector: "h3" })).toBeNull();
   });
 });
 
@@ -612,18 +581,17 @@ describe("the last failed run", () => {
 
     await openFold();
 
-    expect(screen.getByText("Last failed run:").parentElement?.textContent).toBe(
-      `Last failed run: run-fail-1 · ${fmtTime(1_700_000_000_000)}`,
-    );
+    expect(fact("Last failed run")).toBe("run-fail-1");
+    expect(fact("Last failure")).toMatch(/2023/);
   });
 
-  it("falls back to the word run and a dash when the row is bare", async () => {
+  it("says the run is not known when the row is bare", async () => {
     panel({ fail: {} });
 
     await openFold();
 
-    expect(screen.getByText("run")).toBeTruthy();
-    expect(screen.getByText("Last failed run:").parentElement?.textContent).toBe("Last failed run: run · —");
+    expect(fact("Last failed run")).toBe("Not known");
+    expect(screen.queryByText("Last failure")).toBeNull();
   });
 
   it("draws no failed-run block when there is no failure", async () => {
@@ -631,7 +599,7 @@ describe("the last failed run", () => {
 
     await openFold();
 
-    expect(screen.queryByText("Last failed run:")).toBeNull();
+    expect(screen.queryByText("Last failed run")).toBeNull();
   });
 });
 
@@ -639,9 +607,6 @@ describe("the three evidence lists", () => {
   it("says each list is reading until its fold arrives", () => {
     panel({ denials: null, approvals: null, toolErrors: null });
 
-    expect(screen.getByText("capability denials")).toBeTruthy();
-    expect(screen.getByText("human approvals")).toBeTruthy();
-    expect(screen.getByText("tool errors")).toBeTruthy();
     expect(screen.getByText("Loading capability denials…")).toBeTruthy();
     expect(screen.getByText("Loading human approvals…")).toBeTruthy();
     expect(screen.getByText("Loading tool errors…")).toBeTruthy();
@@ -650,9 +615,9 @@ describe("the three evidence lists", () => {
   it("names each empty list in its own words", () => {
     panel({ denials: [], approvals: [], toolErrors: [] });
 
-    expect(screen.getByText("no capability was denied to this agent")).toBeTruthy();
-    expect(screen.getByText("no human approval request is attributed to this agent")).toBeTruthy();
-    expect(screen.getByText("no tool errors recorded for this agent")).toBeTruthy();
+    expect(screen.getByText("Nothing was ever refused.")).toBeTruthy();
+    expect(screen.getByText("It never had to ask you.")).toBeTruthy();
+    expect(screen.getByText("No tool failed.")).toBeTruthy();
   });
 
   it("folds a non-empty denial list behind its count and mounts the rows when opened", () => {
@@ -662,19 +627,19 @@ describe("the three evidence lists", () => {
     ];
     panel({ denials: denied });
 
-    const trigger = screen.getByRole("button", { name: "2 capability denials" });
+    const trigger = screen.getByRole("button", { name: "2 times it wanted something it may not do" });
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByText("code.exec")).toBeNull();
 
     fireEvent.click(trigger);
 
     expect(screen.getByText("code.exec")).toBeTruthy();
-    expect(screen.getByText("shell — denied by policy")).toBeTruthy();
-    expect(screen.getByText("?")).toBeTruthy();
-    expect(screen.getByText("denied")).toBeTruthy();
-    expect(screen.getByText("code.exec").className).toContain("text-status-bad");
-    expect(screen.getByText("?").className).toContain("bg-surface-sunken");
-    expect(screen.getAllByText(fmtTime(1_700_000_000_000)).length).toBe(2);
+    expect(screen.getByText("shell")).toBeTruthy();
+    expect(screen.getByText("denied by policy")).toBeTruthy();
+    expect(screen.getByText("Not known")).toBeTruthy();
+    expect(screen.getByText("Not allowed")).toBeTruthy();
+    expect(screen.getByText("Never allowed").className).toContain("text-status-bad");
+    expect(screen.getAllByTitle(fmtDateTime(1_700_000_000_000)).length).toBe(2);
   });
 
   it("prints the singular count for one denial, one approval and one tool error", () => {
@@ -684,9 +649,9 @@ describe("the three evidence lists", () => {
       toolErrors: [{ tool: "shell", output: "boom", ts_unix_ms: 3 }],
     });
 
-    expect(screen.getByRole("button", { name: "1 capability denial" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "1 human approval" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "1 tool error" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "1 time it wanted something it may not do" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "1 time it asked for permission" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "1 time a tool failed" })).toBeTruthy();
   });
 
   it("prints approval statuses, resolution words and their tone classes", () => {
@@ -706,13 +671,14 @@ describe("the three evidence lists", () => {
     ];
     panel({ approvals });
 
-    fireEvent.click(screen.getByRole("button", { name: "4 human approvals" }));
+    fireEvent.click(screen.getByRole("button", { name: "4 times it asked for permission" }));
 
-    expect(screen.getByTitle("needs sign-off").textContent).toBe("code.exec · shell — needs sign-off (lead)");
-    expect(screen.getByText("granted").className).toContain("text-status-good");
-    expect(screen.getByText("denied").className).toContain("text-status-bad");
-    expect(screen.getByText("timeout").className).toContain("text-status-bad");
-    expect(screen.getByText("pending").className).toContain("text-status-warn");
+    expect(screen.getByText("needs sign-off (lead)")).toBeTruthy();
+    expect(screen.getByText("code.exec")).toBeTruthy();
+    expect(screen.getByText("Granted").className).toContain("text-status-good");
+    expect(screen.getByText("Denied").className).toContain("text-status-bad");
+    expect(screen.getByText("Timeout").className).toContain("text-status-bad");
+    expect(screen.getByText("Pending").className).toContain("text-status-warn");
   });
 
   it("prints a tool error's clipped output and the fallback words", () => {
@@ -723,11 +689,11 @@ describe("the three evidence lists", () => {
     ];
     panel({ toolErrors });
 
-    fireEvent.click(screen.getByRole("button", { name: "2 tool errors" }));
+    fireEvent.click(screen.getByRole("button", { name: "2 times a tool failed" }));
 
-    expect(screen.getByTitle(longOutput).textContent).toBe(clip(longOutput, 120));
-    expect(screen.getByText("error")).toBeTruthy();
-    expect(screen.getByText("?")).toBeTruthy();
+    expect(screen.getByTitle(longOutput).textContent).toBe(`shell${clip(longOutput, 120)}`);
+    expect(screen.getByText("It gave no reason")).toBeTruthy();
+    expect(screen.getByText("Not known")).toBeTruthy();
   });
 
   it("slices every evidence list at forty rows", () => {
@@ -744,16 +710,16 @@ describe("the three evidence lists", () => {
       toolErrors: many(41).map((n) => ({ tool: `tool-${n}`, output: `out-${n}`, ts_unix_ms: n })),
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "41 capability denials" }));
-    fireEvent.click(screen.getByRole("button", { name: "41 human approvals" }));
-    fireEvent.click(screen.getByRole("button", { name: "41 tool errors" }));
+    fireEvent.click(screen.getByRole("button", { name: "41 times it wanted something it may not do" }));
+    fireEvent.click(screen.getByRole("button", { name: "41 times it asked for permission" }));
+    fireEvent.click(screen.getByRole("button", { name: "41 times a tool failed" }));
 
-    expect(screen.getByTitle("deny-40")).toBeTruthy();
-    expect(screen.queryByTitle("deny-41")).toBeNull();
-    expect(screen.getByText("cap-40")).toBeTruthy();
+    expect(screen.getByText("deny-40")).toBeTruthy();
+    expect(screen.queryByText("deny-41")).toBeNull();
+    expect(screen.getAllByText("cap-40")[0]).toBeTruthy();
     expect(screen.queryByText("cap-41")).toBeNull();
-    expect(screen.getByTitle("approval-40")).toBeTruthy();
-    expect(screen.queryByTitle("approval-41")).toBeNull();
+    expect(screen.getByText("approval-40")).toBeTruthy();
+    expect(screen.queryByText("approval-41")).toBeNull();
     expect(screen.getByTitle("out-40")).toBeTruthy();
     expect(screen.queryByTitle("out-41")).toBeNull();
   });
@@ -765,13 +731,13 @@ describe("the self-repair workbench", () => {
 
     // The workbench's button is already there; the panel's own arrives with the
     // fold, so before opening there is exactly one.
-    expect(screen.getAllByRole("button", { name: "Repair now" }).length).toBe(1);
-    expect(screen.getByText("governed doctor run")).toBeTruthy();
-    expect(screen.getByText("self-repair evidence")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Repair now" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Call a doctor" })).toBeTruthy();
+    expect(screen.getByText("Let it repair itself")).toBeTruthy();
 
     await openFold();
 
-    expect(screen.getAllByRole("button", { name: "Repair now" }).length).toBe(2);
+    expect(screen.getByRole("button", { name: "Repair now" })).toBeTruthy();
   });
 
   it("hands the workbench the same failure, denial, tool-error and config-issue evidence", () => {
@@ -785,10 +751,9 @@ describe("the self-repair workbench", () => {
       health: health({ configIssues: ["issue-1"] }),
     });
 
-    expect(screen.getByText("last run failed")).toBeTruthy();
-    expect(screen.getByText("2 denial(s)")).toBeTruthy();
-    expect(screen.getByText("1 tool error(s)")).toBeTruthy();
-    expect(screen.getByText("1 config issue(s)")).toBeTruthy();
+    expect(
+      screen.getByText("To look at: its last run failed, it was refused 2 times, 1 tool error, 1 wrong setting."),
+    ).toBeTruthy();
   });
 
   it("hands the workbench the task model chain the shell folded", async () => {
@@ -833,6 +798,6 @@ describe("the self-repair workbench", () => {
 
     const root = container.firstElementChild;
     expect(root?.className).toContain("grid");
-    expect(within(container).getByText("governed doctor run")).toBeTruthy();
+    expect(within(container).getByRole("button", { name: "Call a doctor" })).toBeTruthy();
   });
 });

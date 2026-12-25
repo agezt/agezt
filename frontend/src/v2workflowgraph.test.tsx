@@ -1,24 +1,8 @@
 // @vitest-environment jsdom
 //
-// The V2 workflow GRAPH and the canvas around it (V2-3c-6b).
-//
-// WHAT THIS FILE IS
-//
-// In V2-3c-6a the canvas PANELS moved to the V2 layer (the node form, the
-// copilot, the run history, the create flow). V2-3c-6b moved the rest: the
-// React Flow host, the node view, the palette — and the editor state around
-// them (`components/v2/automate/workflow-graph.tsx` and
-// `.../workflow-canvas.tsx`).
-//
-// The shape of this file follows the two questions the slice has to answer:
-//
-//   1. DOES THE GRAPH SPEAK THE DAEMON'S SHAPE? The graph is a translation
-//      layer: the daemon stores a graph, React Flow draws a graph, and a node
-//      configuration is a contract with the daemon. A conversion that loses a
-//      port or a coordinate silently changes what gets stored.
-//   2. DO THE TWO CONSOLES SHARE ONE CANVAS? The legacy page and the V2
-//      table both open the SAME component, and the address is what carries
-//      the operator from one to the other.
+// The workflow canvas: that a graph survives the way from the daemon to React Flow and back
+// (a lost port would change what is stored), what a card says, and that the canvas saves
+// and runs only what it could read.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -216,7 +200,7 @@ describe("the node card wears the type's tone", () => {
     expect(card).toBeTruthy();
     // The TYPE (its label in the catalogue), the operator's own name and the
     // one-line gist of the configuration.
-    expect(within(card).getByText("HTTP")).toBeTruthy();
+    expect(within(card).getByText("Web request")).toBeTruthy();
     expect(within(card).getByText("Fetch the page")).toBeTruthy();
     expect(within(card).getByText("GET https://api.example.com/x")).toBeTruthy();
   });
@@ -261,10 +245,10 @@ describe("the node card wears the type's tone", () => {
         />,
       ),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Add HTTP node" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Web request node" }));
     expect(onAddNode).toHaveBeenCalledWith("http");
     // The trigger is the graph's start, not something you add.
-    expect(screen.queryByRole("button", { name: "Add Trigger node" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add Start node" })).toBeNull();
   });
 });
 
@@ -306,6 +290,39 @@ describe("the canvas", () => {
     expect(sent.nodes?.map((n) => n.id)).toEqual(["start", "fetch"]);
   });
 
+  it("cannot save over a workflow it could not read", async () => {
+    location.hash = "#workflows/nightly";
+    getJSON.mockRejectedValue(new Error("daemon is busy"));
+    render(withUI(<WorkflowCanvasV2 name="nightly" onClose={vi.fn()} />));
+    await waitFor(() => expect(screen.getByText("This workflow could not be opened")).toBeTruthy());
+    expect((screen.getByRole("button", { name: "Save workflow" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Run workflow" }) as HTMLButtonElement).disabled).toBe(true);
+    getJSON.mockResolvedValue({ workflow: nightly() });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.getByText("Every night")).toBeTruthy());
+    expect((screen.getByRole("button", { name: "Save workflow" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(postJSON).not.toHaveBeenCalled();
+  });
+
+  it("offers nothing of the workflow before when the next one cannot be read", async () => {
+    location.hash = "#workflows/nightly";
+    getJSON.mockImplementation((path: string, args?: { ref?: string }) =>
+      path !== "/api/workflows/show"
+        ? Promise.resolve({ workflows: [], count: 0 })
+        : args?.ref === "nightly"
+          ? Promise.resolve({ workflow: nightly() })
+          : Promise.reject(new Error("daemon is busy")),
+    );
+    const { rerender } = render(withUI(<WorkflowsV2 />));
+    await waitFor(() => expect(screen.getByText("Every night")).toBeTruthy());
+    // The app draws the page again when the address changes.
+    location.hash = "#workflows/other";
+    rerender(withUI(<WorkflowsV2 />));
+    await waitFor(() => expect(screen.getByText("This workflow could not be opened")).toBeTruthy());
+    expect((screen.getByRole("button", { name: "Save workflow" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Run workflow" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("runs what it saved, and says the run started", async () => {
     location.hash = "#workflows/nightly";
     getJSON.mockImplementation((path: string) =>
@@ -337,7 +354,7 @@ describe("the two consoles share one canvas", () => {
     render(withUI(<WorkflowsV2 />));
     // The table stands down and the canvas takes its place.
     await waitFor(() => expect(screen.getByRole("button", { name: "Back to list" })).toBeTruthy());
-    expect(screen.queryByRole("table", { name: "The workflows the daemon holds" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Workflows" })).toBeNull();
   });
 
   it("the create flow hands the canvas an UNSAVED graph", async () => {

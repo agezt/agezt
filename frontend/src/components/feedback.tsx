@@ -1,10 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { CheckCircle2, XCircle, Info, AlertTriangle, X } from "lucide-react";
+import { CheckCircle2, XCircle, Info, X } from "lucide-react";
 import { cn } from "@/app/utils";
+import { Button } from "@/components/ui/v2/button";
+import { Input } from "@/components/ui/v2/input";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from "@/components/ui/v2/dialog";
 
@@ -130,36 +133,34 @@ export function UIProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-const TOAST_STYLE: Record<ToastKind, { icon: typeof Info; ring: string; tint: string }> = {
-  success: { icon: CheckCircle2, ring: "border-status-good/40", tint: "text-status-good" },
-  error: { icon: XCircle, ring: "border-status-bad/40", tint: "text-status-bad" },
-  info: { icon: Info, ring: "border-accent/40", tint: "text-accent" },
+const TOAST_STYLE: Record<ToastKind, { icon: typeof Info; tint: string }> = {
+  success: { icon: CheckCircle2, tint: "text-status-good" },
+  error: { icon: XCircle, tint: "text-status-bad" },
+  info: { icon: Info, tint: "text-ink-muted" },
 };
 
 function Toaster({ toasts, onClose }: { toasts: Toast[]; onClose: (id: number) => void }) {
   if (toasts.length === 0) return null;
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-[100] flex w-[min(92vw,22rem)] flex-col gap-2">
+    <div className="pointer-events-none fixed bottom-4 right-4 z-[100] flex w-[min(92vw,24rem)] flex-col gap-field-gap">
       {toasts.map((t) => {
-        const s = TOAST_STYLE[t.kind];
-        const Icon = s.icon;
+        const { icon: Icon, tint } = TOAST_STYLE[t.kind];
         return (
           <div
             key={t.id}
-            className={cn(
-              "toast-in glass pointer-events-auto flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm",
-              s.ring,
-            )}
+            className="toast-in glass pointer-events-auto flex items-start gap-row-gap rounded-xl py-row-gap pl-inline pr-field-gap text-sm"
             role="status"
           >
-            <Icon className={cn("mt-0.5 size-4 shrink-0", s.tint)} />
-            <span className="min-w-0 flex-1 break-words text-ink-primary">{t.text}</span>
+            <Icon className={cn("mt-0.5 size-5 shrink-0", tint)} aria-hidden />
+            <span className="min-w-0 flex-1 break-words pt-px text-ink-primary">{t.text}</span>
             <button
+              type="button"
               onClick={() => onClose(t.id)}
-              className="shrink-0 text-ink-muted transition-colors hover:text-ink-primary"
+              className="shrink-0 rounded-md p-1 text-ink-muted outline-none transition-colors hover:text-ink-primary focus-visible:ring-2 focus-visible:ring-focus-ring"
               title="Dismiss"
+              aria-label="Dismiss"
             >
-              <X className="size-3.5" />
+              <X className="size-4" />
             </button>
           </div>
         );
@@ -186,37 +187,32 @@ function PromptModal({ opts, onResult }: { opts: PromptOptions; onResult: (v: st
         if (!open) onResult(null);
       }}
     >
-      <DialogContent size="sm" hideClose className="p-4">
-        <DialogTitle className="text-sm font-semibold text-ink-primary">{opts.title}</DialogTitle>
-        <DialogDescription
-          className={opts.message ? "mt-1 text-sm text-ink-muted" : "sr-only"}
-        >
-          {opts.message || "Enter a value and confirm."}
-        </DialogDescription>
-        <input
-          ref={inputRef}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") onResult(value);
-          }}
-          placeholder={opts.placeholder}
-          className="mt-3 w-full rounded-md border border-line-default bg-surface-canvas px-3 py-1.5 text-sm text-ink-primary outline-none transition-colors focus:border-accent"
-        />
-        <div className="mt-4 flex justify-end gap-2">
-          <button
-            onClick={() => onResult(null)}
-            className="rounded-md border border-line-default px-3 py-1.5 text-sm text-ink-muted transition-colors hover:text-ink-primary"
-          >
-            {opts.cancelLabel || "Cancel"}
-          </button>
-          <button
-            onClick={() => onResult(value)}
-            className="rounded-md bg-gradient-to-br from-accent to-accent2 px-3 py-1.5 text-sm font-medium text-white transition-[filter] hover:brightness-110"
-          >
-            {opts.confirmLabel || "OK"}
-          </button>
+      <DialogContent size="sm" hideClose>
+        <div className="px-gutter pt-gutter">
+          <DialogTitle>{opts.title}</DialogTitle>
+          <DialogDescription className={opts.message ? undefined : "sr-only"}>
+            {opts.message || "Write it and confirm."}
+          </DialogDescription>
+          <Input
+            ref={inputRef}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") onResult(value);
+            }}
+            placeholder={opts.placeholder}
+            aria-label={opts.title}
+            className="mt-inline"
+          />
         </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onResult(null)}>
+            {opts.cancelLabel || "Cancel"}
+          </Button>
+          <Button variant="primary" onClick={() => onResult(value)}>
+            {opts.confirmLabel || "OK"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -240,65 +236,34 @@ function ConfirmModal({ opts, onResult }: { opts: ConfirmOptions; onResult: (v: 
       <DialogContent
         size="sm"
         hideClose
-        className="p-4"
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           confirmRef.current?.focus();
         }}
       >
-        <div className="flex items-start gap-2.5">
-          {opts.danger && <AlertTriangle className="mt-0.5 size-5 shrink-0 text-status-bad" />}
-          <div className="min-w-0">
-            <DialogTitle className="text-sm font-semibold text-ink-primary">{opts.title}</DialogTitle>
-            <DialogDescription
-              className={opts.message ? "mt-1 block text-sm text-ink-muted" : "sr-only"}
-            >
-              {opts.message || "Confirm this action."}
-            </DialogDescription>
-            {(opts.target || opts.impact || opts.recovery) && (
-              <dl className="mt-3 space-y-2 rounded-lg border border-line-default/70 bg-surface-canvas/45 p-2.5 text-xs">
-                {opts.target && (
-                  <div>
-                    <dt className="font-semibold text-ink-muted">Target</dt>
-                    <dd className="mt-0.5 break-words text-ink-primary">{opts.target}</dd>
-                  </div>
-                )}
-                {opts.impact && (
-                  <div>
-                    <dt className="font-semibold text-ink-muted">Impact</dt>
-                    <dd className="mt-0.5 break-words text-ink-primary">{opts.impact}</dd>
-                  </div>
-                )}
-                {opts.recovery && (
-                  <div>
-                    <dt className="font-semibold text-ink-muted">Recovery</dt>
-                    <dd className="mt-0.5 break-words text-ink-primary">{opts.recovery}</dd>
-                  </div>
-                )}
-              </dl>
-            )}
-          </div>
+        <div className="min-h-0 overflow-auto px-gutter pt-gutter">
+          <DialogTitle>{opts.title}</DialogTitle>
+          {/* What it is about stands first, in ink: it is the part to check. */}
+          {opts.target && <p className="mt-field-gap break-words text-sm font-medium text-ink-primary">{opts.target}</p>}
+          <DialogDescription className={opts.message ? "mt-field-gap" : "sr-only"}>
+            {opts.message || "Confirm this action."}
+          </DialogDescription>
+          {opts.impact && <p className="mt-field-gap text-sm text-ink-secondary">{opts.impact}</p>}
+          {opts.recovery && <p className="mt-field-gap text-sm text-ink-muted">{opts.recovery}</p>}
         </div>
-        <div className="mt-4 flex justify-end gap-2">
-          <button
-            onClick={() => onResult(false)}
-            className="rounded-md border border-line-default px-3 py-1.5 text-sm text-ink-muted transition-colors hover:text-ink-primary"
-          >
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onResult(false)}>
             {opts.cancelLabel || "Cancel"}
-          </button>
-          <button
+          </Button>
+          <Button
             ref={confirmRef}
+            variant={opts.danger ? "danger" : "primary"}
             onClick={() => onResult(true)}
-            className={cn(
-              "rounded-md px-3 py-1.5 text-sm font-medium text-white",
-              opts.danger
-                ? "bg-status-bad transition-colors hover:bg-status-bad/85"
-                : "bg-gradient-to-br from-accent to-accent2 transition-[filter] hover:brightness-110",
-            )}
+            className={opts.danger ? "bg-status-bad text-ink-inverted" : undefined}
           >
             {opts.confirmLabel || "Confirm"}
-          </button>
-        </div>
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

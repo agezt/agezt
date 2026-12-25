@@ -1,1051 +1,428 @@
-// V2 run detail — one run, read as a flight recorder.
+// One run: what was asked, the answer, the way to it, and behind folds the machinery.
 //
-// WHY THIS EXISTS
-//
-// The legacy run detail was a ROW STATE: the Runs view expanded a row in
-// place and rendered `components/RunDetail.tsx` under it. That file was 878
-// lines — the largest single surface in the console — and it carried five
-// jobs at once:
-//
-//   1. the run's summary (status, model, tokens, cost);
-//   2. the phase timeline;
-//   3. the tool calls, with their policy verdicts;
-//   4. the steer controls (pause / step / resume / cancel / inject);
-//   5. the rollback drawer.
-//
-// The V2 detail keeps all five jobs and gives each one a SECTION, on the V2
-// tokens and the V2 primitives, and — the point of the whole slice — it
-// gives the run an ADDRESS.
-//
-// THE ADDRESS
-//
-// `#runs/<correlation_id>` is a permanent, bookmarkable address for one run
-// (see `lib/runnav.ts`). The Timeline's run headers link here; the ⌘K
-// palette's "Open run …" commands land here; a colleague can be sent a link
-// to the exact run that went sideways. The legacy detail had no address at
-// all: it was a row state, so it could not be shared.
-//
-// THE ARC
-//
-// The run's story is read from the JOURNAL (`/api/journal?correlation_id=…`),
-// not from the browser's live buffer. The browser keeps 300 events — a
-// window, not a history — so a run that finished an hour ago is gone from
-// it. The journal has the whole arc, and the live stream is folded on top so
-// a run that is still going keeps moving.
-//
-// THE FIVE SECTIONS
-//
-//   1. **The summary** — what the run was, what it cost, how it ended.
-//   2. **The phases** — the ordered story, one line per step.
-//   3. **The tool calls** — every governed call, with the policy's verdict.
-//   4. **The controls** — steer a run that is still in flight.
-//   5. **The rollback** — the checkpoints the daemon took, and the one-shot
-//      ability to restore them.
+// The story comes from the journal, because the browser keeps only the last events it
+// received itself; live events are laid on top, so a run that still goes keeps moving.
 import * as React from "react";
-import {
-  ArrowLeft,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  Download,
-  History,
-  Navigation,
-  OctagonX,
-  Pause,
-  Play,
-  RotateCcw,
-  Send,
-  ShieldCheck,
-  ShieldX,
-  StepForward,
-  Wrench,
-} from "lucide-react";
+import { ArrowLeft, Pause, Play, StepForward } from "lucide-react";
 import { getJSON, postAction, postJSON } from "@/app/api";
+import type { ArtifactListResponseEntriesItem, RollbackCheckpointsResponseCheckpointsItem, RunsListResponseRunsItem } from "@/app/api/types.generated";
 import { useEvents, type AgentEvent } from "@/app/events";
-import { RUN_EVENTS_LIMIT, mergeEvents, num, type ToolCall } from "@/lib/rundetail";
-import { cn, clip, fmtTime } from "@/app/utils";
-import { money } from "@/app/format";
-import { humanizeIntent } from "@/lib/intent";
+import { bytes, money } from "@/app/format";
+import { clip, fmtTime } from "@/app/utils";
+import { Face } from "@/components/Face";
+import { Markdown } from "@/components/Markdown";
 import { useUI } from "@/components/feedback";
-import { Page, EmptyState, LoadingState } from "@/components/ui/v2/page";
-import { Button, Badge, ButtonLink, type BadgeTone } from "@/components/ui/v2/button";
+import { Badge, Button, ButtonLink } from "@/components/ui/v2/button";
+import { Disclosure } from "@/components/ui/v2/disclosure";
+import { Input } from "@/components/ui/v2/input";
 import { JsonView } from "@/components/ui/v2/json";
-import { StatGrid, StatRow, StatTile } from "@/components/ui/v2/tiles";
-import { LANES, laneOf, shortRunId, summarize, toneOf } from "./kinds";
-import type {
-  ArtifactListResponseEntriesItem,
-  AutonomyFeedResponseItemsItem,
-} from "@/app/api/types.generated";
+import { ErrorState, LoadingState, Page, Section } from "@/components/ui/v2/page";
+import { DetailRow } from "@/components/ui/v2/rows";
+import { humanizeIntent } from "@/lib/intent";
+import { RUN_EVENTS_LIMIT, deriveDetail, mergeEvents, type RunDetail, type ToolCall } from "@/lib/rundetail";
+import { useAgents, useNow } from "./people";
+import { Steps } from "./steps";
+import { inOrder, plainly, runBadge, runIsLive, runPaused, storyOf } from "./story";
+import { listed, moment, plural, sentence, took } from "./words";
 
-/** The lane dot colour. */
-const LANE_DOT: Record<string, string> = {
-  wake: "bg-status-info",
-  plan: "bg-accent",
-  act: "bg-ink-muted",
-  guard: "bg-status-warn",
-  outcome: "bg-status-good",
-  other: "bg-line-strong",
-};
-
-/**
- * One step of a run's story.
- *
- * A step is a PHASE the run was in, with the detail that phase carries — the
- * legacy detail's `runPhaseSteps` vocabulary, re-derived here from the same
- * event kinds. It is derived (not stored) because the daemon journals events,
- * not phases: the phase is the console's READING of the events.
- *
- * The three names it borrows — kind, phase, detail — are the console's step
- * vocabulary, and the legacy `RunPhaseStep` was pinned to the daemon row that
- * carries the same three names. The V2 step keeps that promise: it NARROWS
- * that row instead of copying it, so a renamed daemon field is a compile error
- * here rather than a blank line on screen.
- */
-export type Step = Pick<
-  AutonomyFeedResponseItemsItem,
-  "kind" | "phase" | "detail"
-> & {
-  /** The step's identity in the list — the event's sequence number. */
-  key: string;
-  /** When it happened. */
-  ts?: number;
-};
-
-/** A payload field as a trimmed string. */
-function str(p: Record<string, unknown> | undefined, key: string): string {
-  const v = p?.[key];
-  return typeof v === "string" ? v.trim() : "";
-}
-
-/** A payload field as a finite number. */
-function n(p: Record<string, unknown> | undefined, key: string): number | undefined {
-  const v = p?.[key];
-  return typeof v === "number" && Number.isFinite(v) ? v : undefined;
-}
-
-/** The retry delay, in words. */
-function retryDelay(ms: number): string {
-  if (ms < 1000) return `${ms}ms`;
-  const sec = Math.round(ms / 1000);
-  if (sec < 60) return `${sec}s`;
-  const min = Math.floor(sec / 60);
-  const rem = sec % 60;
-  return rem > 0 ? `${min}m ${rem}s` : `${min}m`;
-}
-
-/**
- * The run's steps, derived from its event arc.
- *
- * The vocabulary is the legacy one — "started", "thinking", "using tool" — and
- * it is kept because it is the console's own language for a run's phases; the
- * V2 layer changes how the steps are PRINTED, not what they are.
- */
-export function runSteps(arc: AgentEvent[]): Step[] {
-  return [...arc]
-    .sort((a, b) => num(a.seq) - num(b.seq))
-    .map((e, i): Step | null => {
-      const p = (e.payload || {}) as Record<string, unknown>;
-      const iter = n(p, "iter");
-      const iterLabel = iter != null ? `iter ${iter}` : "";
-      switch (e.kind) {
-        case "task.received": {
-          const standing = str(p, "standing_name") || str(p, "standing_id");
-          return {
-            key: `${e.seq || i}:received`,
-            ts: e.ts_unix_ms,
-            kind: e.kind,
-            phase: "started",
-            detail: [
-              str(p, "intent") ? clip(str(p, "intent"), 100) : "",
-              str(p, "wake_source") ? `source: ${str(p, "wake_source")}` : "",
-              str(p, "wake_reason") ? `reason: ${str(p, "wake_reason")}` : "",
-              str(p, "schedule_id") ? `schedule: ${str(p, "schedule_id")}` : "",
-              standing ? `standing: ${standing}` : "",
-              str(p, "trigger_subject") ? `trigger: ${str(p, "trigger_subject")}` : "",
-              str(p, "parent_correlation") ? `parent: ${str(p, "parent_correlation")}` : "",
-            ]
-              .filter(Boolean)
-              .join(" · "),
-          };
-        }
-        case "llm.request":
-          return {
-            key: `${e.seq || i}:llm-request`,
-            ts: e.ts_unix_ms,
-            kind: e.kind,
-            phase: "thinking",
-            detail: [iterLabel, str(p, "model")].filter(Boolean).join(" · "),
-          };
-        case "llm.response":
-          return {
-            key: `${e.seq || i}:llm-response`,
-            ts: e.ts_unix_ms,
-            kind: e.kind,
-            phase: n(p, "tool_calls") ? "planned tools" : "answered",
-            detail: [iterLabel, str(p, "stop_reason")].filter(Boolean).join(" · "),
-          };
-        case "tool.invoked":
-          return {
-            key: `${e.seq || i}:tool-invoked`,
-            ts: e.ts_unix_ms,
-            kind: e.kind,
-            phase: "using tool",
-            detail: [iterLabel, str(p, "tool") || str(p, "name")].filter(Boolean).join(" · "),
-          };
-        case "tool.result":
-          return {
-            key: `${e.seq || i}:tool-result`,
-            ts: e.ts_unix_ms,
-            kind: e.kind,
-            phase: p.error ? "tool error" : "observed tool",
-            detail: [iterLabel, str(p, "tool") || str(p, "name")].filter(Boolean).join(" · "),
-          };
-        case "agent.retry":
-        case "provider.retry": {
-          const next = n(p, "next_attempt");
-          const max = n(p, "max_attempts");
-          const delay = n(p, "delay_ms");
-          const backoff = str(p, "backoff");
-          const retryOn = Array.isArray(p.retry_on)
-            ? (p.retry_on as unknown[]).map((v) => String(v).trim()).filter(Boolean)
-            : [];
-          return {
-            key: `${e.seq || i}:retry`,
-            ts: e.ts_unix_ms,
-            kind: e.kind,
-            phase: "retrying",
-            detail: [
-              next != null && max != null ? `attempt ${next}/${max}` : "",
-              delay && delay > 0 ? `wait ${retryDelay(delay)}` : "",
-              backoff ? `backoff ${backoff}` : "",
-              retryOn.length > 0 ? `retry_on ${retryOn.join(",")}` : "",
-              clip(str(p, "reason") || str(p, "error"), 100),
-            ]
-              .filter(Boolean)
-              .join(" · "),
-          };
-        }
-        case "task.continued":
-          return { key: `${e.seq || i}:continued`, ts: e.ts_unix_ms, kind: e.kind, phase: "continuing", detail: iterLabel };
-        case "run.paused":
-        case "run.stepped":
-          return { key: `${e.seq || i}:paused`, ts: e.ts_unix_ms, kind: e.kind, phase: "paused", detail: iterLabel };
-        case "run.resumed":
-          return { key: `${e.seq || i}:resumed`, ts: e.ts_unix_ms, kind: e.kind, phase: "resumed", detail: iterLabel };
-        case "run.steered":
-          return {
-            key: `${e.seq || i}:steered`,
-            ts: e.ts_unix_ms,
-            kind: e.kind,
-            phase: "steered",
-            detail: clip(str(p, "directive"), 100),
-          };
-        case "subagent.spawned":
-          return {
-            key: `${e.seq || i}:subagent-spawned`,
-            ts: e.ts_unix_ms,
-            kind: e.kind,
-            phase: "delegating",
-            detail: [
-              str(p, "task") ? clip(str(p, "task"), 100) : "",
-              str(p, "child_correlation") ? `child: ${str(p, "child_correlation")}` : "",
-              n(p, "depth") ? `depth: ${n(p, "depth")}` : "",
-              str(p, "agent") ? `agent: ${str(p, "agent")}` : "",
-              p.async ? "async" : "",
-            ]
-              .filter(Boolean)
-              .join(" · "),
-          };
-        case "subagent.completed":
-          return {
-            key: `${e.seq || i}:subagent-completed`,
-            ts: e.ts_unix_ms,
-            kind: e.kind,
-            phase: p.ok === false ? "delegation failed" : "delegation completed",
-            detail: [
-              str(p, "child_correlation") ? `child: ${str(p, "child_correlation")}` : "",
-              n(p, "chars") ? `${n(p, "chars")?.toLocaleString()} chars` : "",
-              str(p, "error") ? clip(str(p, "error"), 100) : "",
-              p.async ? "async" : "",
-            ]
-              .filter(Boolean)
-              .join(" · "),
-          };
-        case "task.completed":
-          return { key: `${e.seq || i}:completed`, ts: e.ts_unix_ms, kind: e.kind, phase: "completed" };
-        case "task.failed":
-          return {
-            key: `${e.seq || i}:failed`,
-            ts: e.ts_unix_ms,
-            kind: e.kind,
-            phase: "failed",
-            detail: clip(str(p, "reason") || str(p, "error"), 100),
-          };
-      }
-      return null;
-    })
-    .filter((s): s is Step => !!s);
-}
-
-/** Whether the run is still in flight — no terminal event yet. */
-export function runIsLive(arc: AgentEvent[]): boolean {
-  return !arc.some((e) => e.kind === "task.completed" || e.kind === "task.failed");
-}
-
-/** The run's pause state — the latest `run.paused`/`run.resumed` wins. */
-export function runPaused(arc: AgentEvent[]): boolean {
-  let paused = false;
-  for (const e of [...arc].sort((a, b) => num(a.seq) - num(b.seq))) {
-    if (e.kind === "run.paused" || e.kind === "run.stepped") paused = true;
-    else if (e.kind === "run.resumed") paused = false;
-  }
-  return paused;
-}
-
-/**
- * A remote artifact the run carried — a file that came from a PEER.
- *
- * The browser's own vocabulary: the daemon's artifact list is a different
- * thing (the files this install holds), and a run that read a peer's file is
- * a fact about the RUN, not about this install.
- *
- * The seven fields the artifact itself carries are a NARROWING of the daemon's
- * artifact row (`ArtifactListResponseEntriesItem`) — the same pin the legacy
- * `RemoteArtifact` carries — and the three fields the peer context adds are
- * the browser's own. The size is the daemon's: a peer that did not report one
- * reports zero, and zero reads as "unknown" rather than as "0 B".
- */
-export type RemoteArtifact = Pick<
-  ArtifactListResponseEntriesItem,
-  "id" | "ref" | "name" | "mime" | "kind" | "source" | "size"
-> & {
-  /** The peer the artifact came from. */
+/** A file a run brought from another node. Zero for `size` means that the node did not say. */
+export type RemoteArtifact = Pick<ArtifactListResponseEntriesItem, "id" | "ref" | "name" | "mime" | "kind" | "source" | "size"> & {
   peer: string;
-  /** The run on the peer that carried it. */
+  /** The run on the other node. */
   remoteCorrelation: string;
-  /** When the peer made it. */
   createdMs?: number;
 };
 
-/** The remote artifacts in a run's arc. */
 export function remoteArtifactsFromArc(arc: AgentEvent[]): RemoteArtifact[] {
-  const out: RemoteArtifact[] = [];
-  const seen = new Set<string>();
-  for (const e of [...arc].sort((a, b) => num(a.seq) - num(b.seq))) {
+  const out = new Map<string, RemoteArtifact>();
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  for (const e of inOrder(arc)) {
     const p = (e.payload || {}) as Record<string, unknown>;
     if (p.phase !== "peer_events_mirrored" || !Array.isArray(p.artifacts)) continue;
-    const peer = typeof p.remote_peer === "string" ? p.remote_peer : "";
-    const remoteCorrelation = typeof p.remote_correlation === "string" ? p.remote_correlation : "";
+    const peer = text(p.remote_peer);
     for (const raw of p.artifacts) {
       if (!raw || typeof raw !== "object") continue;
       const row = raw as Record<string, unknown>;
-      const id = typeof row.id === "string" ? row.id : "";
+      const id = text(row.id);
       if (!id) continue;
-      const corr = (typeof row.corr === "string" && row.corr) || remoteCorrelation;
-      const key = `${peer}\x00${corr}\x00${id}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({
+      const remoteCorrelation = text(row.corr) || text(p.remote_correlation);
+      const key = [peer, remoteCorrelation, id].join("\x00");
+      if (out.has(key)) continue;
+      out.set(key, {
         peer,
-        remoteCorrelation: corr,
+        remoteCorrelation,
         id,
-        ref: typeof row.ref === "string" ? row.ref : "",
-        name: typeof row.name === "string" ? row.name : "",
-        mime: typeof row.mime === "string" ? row.mime : "",
-        kind: typeof row.kind === "string" ? row.kind : "",
-        source: typeof row.source === "string" ? row.source : "",
-        // A peer that did not report a size reports zero, and zero is the
-        // daemon's "not reported" — `artifactSize` reads it as unknown.
+        ref: text(row.ref),
+        name: text(row.name),
+        mime: text(row.mime),
+        kind: text(row.kind),
+        source: text(row.source),
         size: typeof row.size === "number" ? row.size : 0,
         createdMs: typeof row.created_ms === "number" ? row.created_ms : undefined,
       });
     }
   }
-  return out;
+  return [...out.values()];
 }
 
-/** The artifact's size, in words. Zero means the peer did not report one. */
-function artifactSize(size?: number): string {
-  if (size == null || !Number.isFinite(size) || size <= 0) return "unknown";
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 ** 2) return `${(size / 1024).toFixed(1)} KB`;
-  if (size < 1024 ** 3) return `${(size / 1024 ** 2).toFixed(1)} MB`;
-  return `${(size / 1024 ** 3).toFixed(2)} GB`;
-}
+type RunRow = Pick<RunsListResponseRunsItem, "intent" | "status" | "duration_ms" | "agent" | "started_unix_ms" | "reason">;
 
-/** The command that fetches a peer artifact. */
-function artifactCommand(a: RemoteArtifact): string {
-  return `agt peers artifact-get ${a.peer || "<peer>"} ${a.id} <out_file>`;
-}
-
-/** The status word, and the tone it reads as. */
-function statusTone(status: string): BadgeTone {
-  switch ((status || "").toLowerCase()) {
-    case "running":
-      return "accent";
-    case "completed":
-      return "good";
-    case "failed":
-    case "abandoned":
-      return "bad";
-    default:
-      return "neutral";
-  }
-}
-
-/**
- * The run detail page.
- *
- * `runId` is the correlation id — the address's payload.
- */
 export function RunDetailV2({ runId }: { runId: string }) {
+  // A new address is a new page: nothing of the last run may stay on it.
+  return <Run key={runId} runId={runId} />;
+}
+
+function Run({ runId }: { runId: string }) {
   const { subscribe } = useEvents();
+  const agents = useAgents();
+  const now = useNow();
   const [arc, setArc] = React.useState<AgentEvent[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const [intent, setIntent] = React.useState("");
-  const [status, setStatus] = React.useState("");
-  const [durationMs, setDurationMs] = React.useState(0);
-  const fetched = React.useRef(false);
+  const [row, setRow] = React.useState<RunRow | null>(null);
 
-  // The run's own story, read from the JOURNAL — the history the browser's
-  // live buffer does not keep. The live events are folded on top, so a run
-  // that is still going keeps moving.
-  React.useEffect(() => {
-    if (fetched.current || !runId) return;
-    fetched.current = true;
+  const load = React.useCallback(() => {
     getJSON("/api/journal", { correlation_id: runId, limit: RUN_EVENTS_LIMIT })
       .then((d) => {
         setArc((prev) => mergeEvents(prev || [], d.events || []));
         setError(null);
       })
-      .catch((e) => setError((e as Error).message));
+      .catch((e: Error) => setError(e.message));
   }, [runId]);
+  React.useEffect(load, [load]);
 
-  React.useEffect(() => {
-    if (!runId) return;
-    return subscribe((e: AgentEvent) => {
-      if (e.correlation_id !== runId) return;
-      setArc((prev) => mergeEvents(prev || [], [e]));
-    });
-  }, [runId, subscribe]);
+  React.useEffect(
+    () =>
+      subscribe((e: AgentEvent) => {
+        if (e.correlation_id === runId) setArc((prev) => mergeEvents(prev || [], [e]));
+      }),
+    [runId, subscribe],
+  );
 
-  // The run's own row in the list — the intent, the status and the duration
-  // the daemon reports. They are read from `/api/runs` because the journal
-  // does not carry them in one place.
+  // The list knows the agent and the time it took. It holds only the latest runs, so
+  // everything this page needs from it has a fallback in the events.
   React.useEffect(() => {
-    if (!runId) return;
-    let live = true;
+    let stopped = false;
     getJSON("/api/runs", { limit: "100" })
       .then((d) => {
-        if (!live) return;
-        const row = (d.runs || []).find((r: { correlation_id?: string }) => r.correlation_id === runId);
-        if (!row) return;
-        setIntent(row.intent || "");
-        setStatus(row.status || "");
-        setDurationMs(row.duration_ms || 0);
+        const found = (d.runs || []).find((r) => r.correlation_id === runId);
+        if (!stopped && found) setRow(found);
       })
       .catch(() => {});
     return () => {
-      live = false;
+      stopped = true;
     };
   }, [runId]);
 
-  // The run's own summary, derived from its arc. The daemon is the source of
-  // truth; this is the browser's reading of it.
-  const detail = React.useMemo(() => {
-    if (!arc) return null;
-    const d = deriveRunDetail(arc);
-    return d;
-  }, [arc]);
+  const events = React.useMemo(() => inOrder(arc ?? []), [arc]);
+  const detail = React.useMemo(() => deriveDetail(events), [events]);
+  const story = React.useMemo(() => storyOf(events), [events]);
+  const artifacts = React.useMemo(() => remoteArtifactsFromArc(events), [events]);
 
-  const steps = React.useMemo(() => (arc ? runSteps(arc) : []), [arc]);
-  const artifacts = React.useMemo(() => (arc ? remoteArtifactsFromArc(arc) : []), [arc]);
-  const live = arc ? runIsLive(arc) : false;
-  const paused = arc ? runPaused(arc) : false;
+  const status = detail.status || (events.some((e) => e.kind === "task.abandoned") ? "abandoned" : row?.status) || "";
+  const live = runIsLive(events) && (status === "" || status === "running" || status === "paused");
+  const paused = runPaused(events);
+  const badge = runBadge(live && paused ? "paused" : status || (live ? "running" : ""));
 
-  const finalStatus = detail?.status || status;
-  const title = humanizeIntent(intent) || "Run";
+  const intent = row?.intent || String(events.find((e) => e.kind === "task.received")?.payload?.intent ?? "");
+  const title = humanizeIntent(intent);
+  const slug = row?.agent ?? "";
+  const startedMs = row?.started_unix_ms || events[0]?.ts_unix_ms;
+  const lastMs = events[events.length - 1]?.ts_unix_ms;
+  const durationMs = row?.duration_ms || (!live && startedMs && lastMs ? lastMs - startedMs : 0);
+  const failed = badge?.tone === "bad";
+  const why = detail.status === "failed" ? detail.answer : failed ? row?.reason : "";
 
   return (
-    <Page
-      icon={History}
-      title={title}
-      description={runId ? `run ${shortRunId(runId)} — ${runId}` : "this run"}
-      width="wide"
-      actions={
-        <>
-          {finalStatus && <Badge tone={statusTone(finalStatus)}>{finalStatus}</Badge>}
-          <ButtonLink variant="ghost" size="sm" href="#runs" title="Back to the run list">
-            <ArrowLeft className="size-3.5" />
-            All runs
-          </ButtonLink>
-        </>
-      }
-    >
-      {error ? (
-        <p
-          role="alert"
-          className="rounded-control border border-status-bad/40 bg-status-bad/10 px-inline py-field-gap text-xs text-status-bad"
-        >
-          This run&apos;s history could not be read from the journal: {error}. What is shown below is
-          only the part of it this browser has seen.
+    <Page className="gap-section">
+      <header className="pt-inline">
+        <ButtonLink variant="ghost" size="sm" href="#runs" className="-ml-row-gap">
+          <ArrowLeft className="size-4" />
+          All runs
+        </ButtonLink>
+        <div className="mt-inline flex items-start gap-inline">
+          <Face slug={slug || "agezt"} mood={live ? "working" : failed ? "trouble" : "idle"} size={48} />
+          <div className="min-w-0">
+            <h1 className="line-clamp-4 max-w-prose break-words text-2xl font-semibold text-ink-primary">
+              {title || (arc ? "A run without a description" : "Run")}
+            </h1>
+            <p className="mt-field-gap flex flex-wrap items-center gap-x-row-gap gap-y-1 text-base text-ink-muted">
+              <span>
+                {/* Without the list nobody says whose run it is, so nothing is claimed. */}
+                {listed([row ? agents.name(slug) : "", startedMs ? moment(startedMs, now) : ""].filter(Boolean)).replace(" and ", ", ")}
+                {durationMs && !live ? `, took ${took(durationMs)}` : ""}
+              </span>
+              {badge && <Badge tone={badge.tone}>{badge.word}</Badge>}
+            </p>
+          </div>
+        </div>
+      </header>
+
+      {error && arc && (
+        <p role="alert" className="rounded-xl bg-status-bad/10 px-inline py-row-gap text-sm text-status-bad">
+          The history of this run could not be read ({error}). Below is only the part this browser has seen.
         </p>
-      ) : null}
+      )}
 
       {!arc ? (
-        <LoadingState label="Run" />
+        error ? (
+          <ErrorState title="The history of this run could not be read" message={error} onRetry={load} />
+        ) : (
+          <LoadingState label="the run" />
+        )
       ) : (
         <>
-          <RunSummary detail={detail} durationMs={durationMs} />
+          {why ? (
+            <Section title="Why it failed">
+              <p className="max-w-prose whitespace-pre-wrap break-words text-base text-ink-primary">{why}</p>
+            </Section>
+          ) : (
+            detail.answer &&
+            detail.status !== "failed" && (
+              <Section title="The answer">
+                <Markdown source={detail.answer} className="max-w-prose break-words text-base text-ink-primary [&>:first-child]:mt-0" />
+              </Section>
+            )
+          )}
 
-          {live && <SteerPanel runId={runId} arc={arc} paused={paused} />}
+          {intent.trim() !== title && intent.trim() !== "" && (
+            <Disclosure summary="The whole request">
+              <p className="max-w-prose whitespace-pre-wrap break-words px-field-gap text-sm text-ink-secondary">{intent}</p>
+            </Disclosure>
+          )}
 
-          <PhasesSection steps={steps} />
+          {live && <StepIn runId={runId} paused={paused} />}
 
-          <ToolCallsSection toolCalls={detail?.toolCalls ?? []} />
+          <Section title="How it went">
+            {story.length === 0 ? (
+              <p className="text-sm text-ink-muted">Nothing was recorded for this run.</p>
+            ) : (
+              <Steps steps={story} className="max-w-prose" />
+            )}
+          </Section>
 
-          {artifacts.length > 0 && <ArtifactsSection artifacts={artifacts} />}
+          {artifacts.length > 0 && <RemoteFiles artifacts={artifacts} />}
 
-          <RollbackSection runId={runId} />
-
-          <RawEventsSection arc={arc} />
+          <div className="flex flex-col gap-field-gap">
+            <Disclosure summary={`Tool calls (${detail.toolCalls.length})`}>
+              {detail.toolCalls.length === 0 ? (
+                <p className="px-field-gap text-sm text-ink-muted">This run used no tools.</p>
+              ) : (
+                <ul aria-label="Tool calls" className="divide-y divide-line-subtle px-field-gap">
+                  {detail.toolCalls.map((c, i) => (
+                    <ToolCallRow key={c.callId || i} call={c} />
+                  ))}
+                </ul>
+              )}
+            </Disclosure>
+            <SavedStates runId={runId} />
+            <Disclosure summary="Technical details">
+              <Technical runId={runId} detail={detail} status={status} />
+            </Disclosure>
+            <AllEvents events={events} />
+          </div>
         </>
       )}
     </Page>
   );
 }
 
-/**
- * The run's summary — what it was, what it cost, how it ended.
- */
-function RunSummary({
-  detail,
-  durationMs,
-}: {
-  detail: RunSummaryModel | null;
-  durationMs: number;
-}) {
-  if (!detail) return null;
-  const delegations = detail.subagentsSpawned + detail.subagentsCompleted + detail.subagentsFailed;
+function Technical({ runId, detail: d, status }: { runId: string; detail: RunDetail; status: string }) {
+  const helpers = [
+    d.subagentsSpawned && `${d.subagentsSpawned} asked`,
+    d.subagentsCompleted && `${d.subagentsCompleted} finished`,
+    d.subagentsFailed && `${d.subagentsFailed} failed`,
+  ].filter(Boolean) as string[];
   return (
-    <section className="flex flex-col gap-block">
-      <StatGrid>
-        <StatTile
-          icon={Wrench}
-          label="Tool calls"
-          value={detail.toolCalls.length}
-          tone={detail.toolCalls.length ? "accent" : "muted"}
-          hint="how many governed tool calls this run made"
+    <div className="grid gap-field-gap px-field-gap">
+      <DetailRow label="Run ID" value={<code className="break-all font-mono">{runId}</code>} />
+      <DetailRow label="Status" value={status} />
+      <DetailRow label="Model" value={d.model && <code className="font-mono">{d.model}</code>} />
+      <DetailRow label="Rounds" value={d.iterations || undefined} />
+      <DetailRow label="Helpers" value={listed(helpers)} />
+      <DetailRow label="Cost" value={d.hasBudget ? money(d.costMicrocents) : "Not recorded"} />
+      {d.hasBudget && (
+        <DetailRow
+          label="Tokens"
+          value={`${d.inputTokens.toLocaleString("en")} read${d.cachedTokens ? ` (${d.cachedTokens.toLocaleString("en")} from the cache)` : ""}, ${d.outputTokens.toLocaleString("en")} written`}
         />
-        <StatTile
-          icon={CheckCircle2}
-          label="Iterations"
-          value={detail.iterations || "—"}
-          tone="muted"
-          hint="how many times the agent went around the loop"
-        />
-        <StatTile
-          icon={ShieldCheck}
-          label="Delegations"
-          value={delegations || "—"}
-          tone="muted"
-          hint="how many sub-agents this run spawned"
-        />
-        <StatTile
-          icon={History}
-          label="Duration"
-          value={durationMs ? `${durationMs}ms` : "—"}
-          tone="muted"
-          hint="how long the run took, as the daemon measured it"
-        />
-      </StatGrid>
-      <div className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
-        <dl className="grid gap-field-gap sm:grid-cols-2">
-          <StatRow label="Model" value={detail.model || "—"} mono />
-          <StatRow label="Status" value={detail.status || "—"} />
-          <StatRow
-            label="Tokens"
-            value={
-              detail.hasBudget
-                ? `${detail.inputTokens.toLocaleString()} in / ${detail.outputTokens.toLocaleString()} out${
-                    detail.cachedTokens ? ` (${detail.cachedTokens.toLocaleString()} cached)` : ""
-                  }`
-                : "—"
-            }
-          />
-          <StatRow label="Cost" value={detail.hasBudget ? money(detail.costMicrocents) : "—"} />
-        </dl>
-      </div>
-      {detail.answer && (
-        <section className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
-          <h2 className="text-lg font-semibold text-ink-primary">
-            {detail.status === "failed" ? "Error" : "Final answer"}
-          </h2>
-          <p className="mt-field-gap whitespace-pre-wrap break-words text-sm text-ink-primary">
-            {clip(detail.answer, 600)}
-          </p>
-        </section>
       )}
-    </section>
+    </div>
   );
 }
 
-/** The run's summary, as the browser derives it from the arc. */
-interface RunSummaryModel {
-  model?: string;
-  iterations: number;
-  inputTokens: number;
-  outputTokens: number;
-  cachedTokens: number;
-  costMicrocents: number;
-  hasBudget: boolean;
-  subagentsSpawned: number;
-  subagentsCompleted: number;
-  subagentsFailed: number;
-  status?: string;
-  answer?: string;
-  toolCalls: ToolCall[];
-}
-
-/**
- * The run's summary, derived from its arc.
- *
- * It is the same fold the legacy detail used (`lib/rundetail.ts`), re-derived
- * here because the legacy module is a LEGACY surface: importing it would pull
- * the legacy widgets into the V2 chunk. The rules are the same — later events
- * win, tool calls are grouped by call id.
- */
-function deriveRunDetail(arc: AgentEvent[]): RunSummaryModel {
-  const d: RunSummaryModel = {
-    iterations: 0,
-    inputTokens: 0,
-    outputTokens: 0,
-    cachedTokens: 0,
-    costMicrocents: 0,
-    hasBudget: false,
-    subagentsSpawned: 0,
-    subagentsCompleted: 0,
-    subagentsFailed: 0,
-    toolCalls: [],
-  };
-  const byCall = new Map<string, ToolCall>();
-  const call = (id: string): ToolCall => {
-    let c = byCall.get(id);
-    if (!c) {
-      c = { callId: id, tool: "" };
-      byCall.set(id, c);
-    }
-    return c;
-  };
-  for (const e of [...arc].sort((a, b) => num(a.seq) - num(b.seq))) {
-    const p = (e.payload || {}) as Record<string, unknown>;
-    switch (e.kind) {
-      case "llm.request":
-      case "llm.response":
-        d.iterations = Math.max(d.iterations, num(p.iter) + 1);
-        if (p.model) d.model = String(p.model);
-        break;
-      case "budget.consumed":
-        d.hasBudget = true;
-        d.costMicrocents += num(p.cost_microcents);
-        d.inputTokens += num(p.input_tokens);
-        d.outputTokens += num(p.output_tokens);
-        d.cachedTokens += num(p.cached_input_tokens);
-        if (p.model && !d.model) d.model = String(p.model);
-        break;
-      case "policy.decision": {
-        const c = call(String(p.call_id || ""));
-        if (p.tool) c.tool = String(p.tool);
-        if (p.capability) c.capability = String(p.capability);
-        c.allow = !!p.allow;
-        c.hardDenied = !!p.hard_denied;
-        break;
-      }
-      case "tool.invoked": {
-        const c = call(String(p.call_id || ""));
-        if (p.tool) c.tool = String(p.tool);
-        if (p.input != null) c.input = typeof p.input === "string" ? p.input : JSON.stringify(p.input);
-        break;
-      }
-      case "tool.result": {
-        const c = call(String(p.call_id || ""));
-        if (p.tool) c.tool = String(p.tool);
-        c.error = !!p.error;
-        if (p.output != null) c.output = String(p.output);
-        break;
-      }
-      case "subagent.spawned":
-        d.subagentsSpawned++;
-        break;
-      case "subagent.completed":
-        if (p.ok === false) d.subagentsFailed++;
-        else d.subagentsCompleted++;
-        break;
-      case "task.completed":
-        d.status = "completed";
-        if (p.answer != null) d.answer = String(p.answer);
-        break;
-      case "task.failed":
-        d.status = "failed";
-        if (p.error != null) d.answer = String(p.error);
-        break;
-    }
-  }
-  d.toolCalls = [...byCall.values()].filter((c) => c.callId !== "" || c.tool !== "");
-  return d;
-}
-
-/**
- * The steer controls — the cockpit for a run that is still in flight.
- *
- * The state is derived from the run's OWN event arc, so the panel agrees with
- * the daemon no matter who issued the action: a pause issued from the CLI
- * shows up here on the next event.
- */
-function SteerPanel({
-  runId,
-  arc,
-  paused,
-}: {
-  runId: string;
-  arc: AgentEvent[];
-  paused: boolean;
-}) {
+/** Steering a run that still goes. */
+function StepIn({ runId, paused }: { runId: string; paused: boolean }) {
   const ui = useUI();
+  const inputId = React.useId();
   const [directive, setDirective] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
-  // The destructive action arms on the first click and fires on the second —
-  // it kills the run for good, so one stray click must not do it.
-  const [confirmingCancel, setConfirmingCancel] = React.useState(false);
+  // Stopping is for good, so the first press only asks.
+  const [sure, setSure] = React.useState(false);
 
-  async function act(path: "/api/run/pause" | "/api/run/resume" | "/api/run/step", params?: Record<string, string>) {
+  async function act(path: "/api/run/pause" | "/api/run/resume" | "/api/run/step" | "/api/run/steer" | "/api/cancel_run", more?: Record<string, string>) {
     setBusy(true);
     setErr(null);
     try {
-      await postAction(path, { correlation: runId, ...params });
+      await postAction(path, { correlation: runId, ...more });
+      return true;
     } catch (e) {
       setErr((e as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
-  async function send() {
-    const d = directive.trim();
-    if (!d) return;
-    setBusy(true);
-    setErr(null);
-    try {
-      await postAction("/api/run/steer", { correlation: runId, directive: d });
-      setDirective("");
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
+  async function say(e: React.FormEvent) {
+    e.preventDefault();
+    const text = directive.trim();
+    if (text && (await act("/api/run/steer", { directive: text }))) setDirective("");
   }
 
-  async function cancelRun() {
-    if (!confirmingCancel) {
-      setConfirmingCancel(true);
-      return;
-    }
-    setConfirmingCancel(false);
-    setBusy(true);
-    setErr(null);
-    try {
-      await postAction("/api/cancel_run", { correlation: runId });
-      ui.toast("Run cancelled", "success");
-    } catch (e) {
-      setErr((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
+  async function stop() {
+    if (!sure) return setSure(true);
+    setSure(false);
+    if (await act("/api/cancel_run")) ui.toast("Run stopped", "success");
   }
 
   return (
-    <section className="rounded-control border border-accent/40 bg-accent/5 p-inline">
-      <header className="flex items-center gap-field-gap">
-        <Navigation className="size-3.5 text-accent" />
-        <h2 className="text-lg font-semibold text-accent">Steer this run</h2>
-        {paused && <Badge tone="warn">paused</Badge>}
-        <span className="ml-auto text-xs text-ink-muted">{arc.length} events so far</span>
-      </header>
-
-      <div className="mt-field-gap flex flex-wrap items-center gap-field-gap">
+    <Section title="Step in">
+      <form onSubmit={(e) => void say(e)} className="flex max-w-prose items-center gap-field-gap">
+        <label htmlFor={inputId} className="sr-only">
+          Tell this run something
+        </label>
+        <Input
+          id={inputId}
+          value={directive}
+          onChange={(e) => setDirective(e.target.value)}
+          placeholder="For example: only look at the database"
+          disabled={busy}
+          autoComplete="off"
+        />
+        <Button type="submit" variant="primary" disabled={busy || !directive.trim()}>
+          Tell it
+        </Button>
+      </form>
+      <div className="flex flex-wrap items-center gap-field-gap">
         {paused ? (
-          <Button variant="secondary" size="sm" disabled={busy} onClick={() => void act("/api/run/resume")}>
-            <Play className="size-3.5" /> Resume
+          <Button size="sm" disabled={busy} onClick={() => void act("/api/run/resume")}>
+            <Play className="size-3.5" /> Go on
           </Button>
         ) : (
-          <Button variant="secondary" size="sm" disabled={busy} onClick={() => void act("/api/run/pause")}>
+          <Button size="sm" disabled={busy} onClick={() => void act("/api/run/pause")}>
             <Pause className="size-3.5" /> Pause
           </Button>
         )}
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={busy}
-          onClick={() => void act("/api/run/step")}
-          title="Run exactly one more iteration, then pause"
-        >
-          <StepForward className="size-3.5" /> Step
+        <Button size="sm" disabled={busy} onClick={() => void act("/api/run/step")} title="Do exactly one more round, then pause">
+          <StepForward className="size-3.5" /> One step
         </Button>
-        <Button
-          variant={confirmingCancel ? "danger" : "ghost"}
-          size="sm"
-          disabled={busy}
-          onClick={() => void cancelRun()}
-          onBlur={() => setConfirmingCancel(false)}
-          title="Cancel this run (stops it for good, without halting the kernel)"
-          className={cn(confirmingCancel ? "bg-status-bad text-ink-inverted" : "text-status-bad")}
-        >
-          <OctagonX className="size-3.5" /> {confirmingCancel ? "Confirm cancel" : "Cancel"}
+        <Button size="sm" variant="danger" disabled={busy} onClick={() => void stop()} onBlur={() => setSure(false)}>
+          {sure ? "Yes, stop it for good" : "Stop"}
         </Button>
       </div>
-
-      <div className="mt-field-gap flex items-center gap-field-gap">
-        <label htmlFor="v2-run-directive" className="sr-only">
-          Inject a directive into this run
-        </label>
-        <input
-          id="v2-run-directive"
-          value={directive}
-          onChange={(e) => setDirective(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && void send()}
-          placeholder="Inject a directive — e.g. focus on the database schema"
-          disabled={busy}
-          className={cn(
-            "h-7 flex-1 rounded-control border border-line-default bg-surface-raised px-row-gap text-xs text-ink-primary",
-            "outline-none placeholder:text-ink-muted focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50",
-          )}
-        />
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={busy || directive.trim() === ""}
-          onClick={() => void send()}
-        >
-          <Send className="size-3.5" /> Send
-        </Button>
-      </div>
-
       {err && (
-        <p role="alert" className="mt-field-gap text-xs text-status-bad">
+        <p role="alert" className="text-sm text-status-bad">
           {err}
         </p>
       )}
-    </section>
+    </Section>
   );
 }
 
-/**
- * The phases — the run's ordered story.
- *
- * One line per step: WHEN, which lane the step belongs to, what the phase
- * was, and the detail it carried. The lane dot is the same vocabulary the
- * Timeline uses, so the two surfaces read alike.
- */
-function PhasesSection({ steps }: { steps: Step[] }) {
-  if (steps.length === 0) {
-    return (
-      <section className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
-        <h2 className="text-lg font-semibold text-ink-primary">Phases</h2>
-        <p className="mt-field-gap text-sm text-ink-muted">This run has no journalled steps.</p>
-      </section>
-    );
-  }
+/** One tool call. What it was given and gave back show when it is opened. */
+function ToolCallRow({ call: c }: { call: ToolCall }) {
+  const refused = c.allow === false;
   return (
-    <section className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
-      <header className="flex items-center justify-between gap-field-gap">
-        <h2 className="text-lg font-semibold text-ink-primary">Phases</h2>
-        <span className="text-xs text-ink-muted">{steps.length} steps</span>
-      </header>
-      <ol className="mt-field-gap flex flex-col gap-px">
-        {steps.map((s) => {
-          const lane = laneOf({ kind: s.kind });
-          const tone = toneOf(s.kind);
-          return (
-            <li
-              key={s.key}
-              className={cn(
-                "flex items-start gap-field-gap rounded-control px-row-gap py-field-gap text-sm",
-                tone === "bad" && "bg-status-bad/5",
-              )}
-            >
-              <span className="w-16 shrink-0 pt-0.5 font-mono text-xs text-ink-muted">
-                {fmtTime(s.ts)}
-              </span>
-              <span
-                className={cn("mt-1.5 size-1.5 shrink-0 rounded-full", LANE_DOT[lane] ?? LANE_DOT.other)}
-                title={LANES.find((l) => l.id === lane)?.label}
-              />
-              <span className="w-40 shrink-0 truncate text-ink-primary">{s.phase}</span>
-              <span className="min-w-0 flex-1 truncate text-xs text-ink-muted">
-                {s.detail || s.kind}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-    </section>
-  );
-}
-
-/**
- * The tool calls — every governed call, with the policy's verdict.
- *
- * The verdict is the POINT: a run that called a tool and was denied reads
- * differently from one that called it and was allowed. The arguments and the
- * result are one click away, so an autonomous run (a schedule, a standing
- * order) is inspectable here even though it never appeared in Chat.
- */
-function ToolCallsSection({ toolCalls }: { toolCalls: ToolCall[] }) {
-  return (
-    <section className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
-      <header className="flex items-center justify-between gap-field-gap">
-        <h2 className="text-lg font-semibold text-ink-primary">
-          Tool calls ({toolCalls.length})
-        </h2>
-      </header>
-      {toolCalls.length === 0 ? (
-        <p className="mt-field-gap text-sm text-ink-muted">This run made no tool calls.</p>
-      ) : (
-        <ul className="mt-field-gap flex flex-col gap-px">
-          {toolCalls.map((c, i) => (
-            <ToolCallRow key={c.callId || i} c={c} />
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-/** One tool call, with its verdict and its trace. */
-function ToolCallRow({ c }: { c: ToolCall }) {
-  const [open, setOpen] = React.useState(false);
-  const hasDetail = !!c.input || !!c.output;
-  return (
-    <li className="rounded-control border border-line-subtle bg-surface-sunken px-row-gap py-field-gap">
-      <button
-        type="button"
-        onClick={() => hasDetail && setOpen((o) => !o)}
-        aria-expanded={hasDetail ? open : undefined}
-        className={cn(
-          "flex w-full items-center gap-field-gap text-left text-sm",
-          !hasDetail && "cursor-default",
-          "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
-        )}
+    <li className="py-field-gap">
+      <Disclosure
+        summary={
+          <span className="flex min-w-0 items-center gap-row-gap">
+            <span className="shrink-0">{c.tool || "Tool"}</span>
+            {refused && <Badge tone="bad">{c.hardDenied ? "Forbidden" : "Not allowed"}</Badge>}
+            {c.error && <Badge tone="bad">Failed</Badge>}
+            {c.input && <code className="min-w-0 truncate font-mono text-xs font-normal text-ink-muted">{clip(c.input, 160)}</code>}
+          </span>
+        }
       >
-        {hasDetail ? (
-          open ? (
-            <ChevronDown className="size-3.5 shrink-0 text-ink-muted" />
-          ) : (
-            <ChevronRight className="size-3.5 shrink-0 text-ink-muted" />
-          )
-        ) : (
-          <Wrench className="size-3.5 shrink-0 text-ink-muted" />
-        )}
-        <span className="font-medium text-ink-primary">{c.tool || "tool"}</span>
-        {c.capability && <Badge tone="accent">{c.capability}</Badge>}
-        {c.allow === false ? (
-          <Badge tone="bad">
-            <ShieldX className="mr-1 size-3" />
-            {c.hardDenied ? "hard-denied" : "denied"}
-          </Badge>
-        ) : (
-          <Badge tone="good">
-            <ShieldCheck className="mr-1 size-3" />
-            allowed
-          </Badge>
-        )}
-        {c.error && <Badge tone="bad">error</Badge>}
-        {!open && c.output && <span className="truncate text-xs text-ink-muted">{clip(c.output, 100)}</span>}
-      </button>
-      {open && hasDetail && (
-        <div className="mt-field-gap grid gap-field-gap rounded-xl border border-line-subtle bg-surface-raised p-inline">
-          {c.input && (
-            <div>
-              <h3 className="text-base font-semibold text-ink-primary">Arguments</h3>
-              <JsonView data={parseMaybeJson(c.input)} className="mt-field-gap" />
-            </div>
-          )}
-          {c.output && (
-            <div>
-              <h3 className="text-base font-semibold text-ink-primary">
-                {c.error ? "Error" : "Result"}
-              </h3>
-              <JsonView data={parseMaybeJson(c.output)} className="mt-field-gap" />
-            </div>
-          )}
+        <div className="grid gap-row-gap px-field-gap pb-field-gap">
+          <p className="text-sm text-ink-muted">
+            {refused
+              ? c.hardDenied
+                ? "A rule that nobody can answer yes to forbids this."
+                : "The policy did not allow it."
+              : c.allow
+                ? "The policy allowed it."
+                : "The policy's answer was not recorded."}
+            {c.capability && (
+              <>
+                {" "}
+                It counts as <code className="font-mono text-xs">{c.capability}</code>.
+              </>
+            )}
+          </p>
+          {c.input && <Payload title="What it was given" text={c.input} />}
+          {c.output && <Payload title={c.error ? "The error" : "What it gave back"} text={c.output} />}
         </div>
-      )}
+      </Disclosure>
     </li>
   );
 }
 
-/**
- * A tool's argument or result, parsed when it is JSON.
- *
- * The daemon journals these as JSON text; printing it raw would show the
- * escaped form, which is unreadable. When it does not parse, the raw text is
- * what there is.
- */
-function parseMaybeJson(text: string): unknown {
-  const trimmed = text.trim();
-  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return text;
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    return text;
-  }
-}
-
-/** The remote artifacts the run carried — files that came from a peer. */
-function ArtifactsSection({ artifacts }: { artifacts: RemoteArtifact[] }) {
+function Payload({ title, text }: { title: string; text: string }) {
   return (
-    <section className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
-      <header className="flex items-center justify-between gap-field-gap">
-        <h2 className="flex items-center gap-field-gap text-lg font-semibold text-ink-primary">
-          <Download className="size-3.5 text-accent" />
-          Remote artifacts ({artifacts.length})
-        </h2>
-      </header>
-      <ul className="mt-field-gap flex flex-col gap-field-gap">
-        {artifacts.slice(0, 12).map((a) => (
-          <li
-            key={`${a.peer}:${a.remoteCorrelation}:${a.id}`}
-            className="rounded-control border border-line-subtle bg-surface-sunken px-row-gap py-field-gap text-xs"
-          >
-            <div className="flex min-w-0 items-center gap-field-gap">
-              <span className="min-w-0 flex-1 truncate font-medium text-ink-primary">
-                {a.name || a.id}
-              </span>
-              <Badge tone="accent">{a.peer || "peer"}</Badge>
-              <CopyCommandButton command={artifactCommand(a)} />
-            </div>
-            <div className="mt-field-gap flex flex-wrap items-center gap-x-row-gap gap-y-field-gap text-ink-muted">
-              <span>{a.kind || "artifact"}</span>
-              <span>{artifactSize(a.size)}</span>
-              {a.mime && <span>{a.mime}</span>}
-              {a.remoteCorrelation && <span className="font-mono">{a.remoteCorrelation}</span>}
-            </div>
-          </li>
-        ))}
-      </ul>
-      {artifacts.length > 12 && (
-        <p className="mt-field-gap text-xs text-ink-muted">
-          {artifacts.length - 12} more remote artifact(s)
-        </p>
-      )}
-    </section>
+    <div className="min-w-0">
+      <h3 className="text-xs font-medium text-ink-muted">{title}</h3>
+      <div className="mt-1 max-h-96 overflow-auto rounded-control bg-surface-sunken p-row-gap">
+        <Data text={text} />
+      </div>
+    </div>
   );
 }
 
-/** A button that copies a command to the clipboard. */
-function CopyCommandButton({ command }: { command: string }) {
+/** The daemon keeps these as text; JSON among them is read easier as a tree. */
+function Data({ text }: { text: string }) {
+  const trimmed = text.trim();
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    try {
+      return <JsonView data={JSON.parse(trimmed)} />;
+    } catch {
+      // Not JSON after all.
+    }
+  }
+  return <pre className="whitespace-pre-wrap break-words font-mono text-xs text-ink-secondary">{text}</pre>;
+}
+
+const FILES = 12;
+
+function RemoteFiles({ artifacts }: { artifacts: RemoteArtifact[] }) {
+  return (
+    <Section title="Files from other nodes">
+      <p className="max-w-prose text-sm text-ink-muted">They stay where they were made. The command fetches one to this computer.</p>
+      <ul className="divide-y divide-line-subtle">
+        {artifacts.slice(0, FILES).map((a) => (
+          <li key={`${a.peer}:${a.remoteCorrelation}:${a.id}`} className="flex flex-wrap items-center justify-between gap-field-gap py-inline">
+            <div className="min-w-0">
+              <p className="break-words text-sm font-medium text-ink-primary">{a.name || a.id}</p>
+              <p className="break-words text-xs text-ink-muted">
+                {[`From ${a.peer || "another node"}`, a.size > 0 ? bytes(a.size) : "size not known", a.mime || a.kind].filter(Boolean).join(", ")}
+                {a.remoteCorrelation && (
+                  <>
+                    , run ID there <code className="font-mono">{a.remoteCorrelation}</code>
+                  </>
+                )}
+              </p>
+            </div>
+            <CopyCommand command={`agt peers artifact-get ${a.peer || "<peer>"} ${a.id} <out_file>`} />
+          </li>
+        ))}
+      </ul>
+      {artifacts.length > FILES && <p className="text-sm text-ink-muted">And {plural(artifacts.length - FILES, "more file")}.</p>}
+    </Section>
+  );
+}
+
+function CopyCommand({ command }: { command: string }) {
   const [copied, setCopied] = React.useState(false);
   async function copy() {
     try {
@@ -1057,244 +434,143 @@ function CopyCommandButton({ command }: { command: string }) {
     }
   }
   return (
-    <button
-      type="button"
-      onClick={() => void copy()}
-      title={copied ? "Copied" : "Copy artifact-get command"}
-      aria-label="Copy artifact-get command"
-      className={cn(
-        "inline-flex size-7 shrink-0 items-center justify-center rounded-control border border-line-default text-ink-muted",
-        "outline-none transition-colors hover:border-accent hover:text-ink-primary focus-visible:ring-2 focus-visible:ring-focus-ring",
-      )}
-    >
-      <Copy className={cn("size-3.5", copied && "text-status-good")} />
-    </button>
+    <Button size="sm" onClick={() => void copy()} title={command}>
+      {copied ? "Copied" : "Copy the command"}
+    </Button>
   );
 }
 
-/**
- * The rollback drawer — the checkpoints the daemon took for this run.
- *
- * Applying a checkpoint is a ONE-SHOT: it cannot be undone, and the daemon
- * says so in the confirmation. The audit-only rows (the ones the daemon
- * recorded but cannot restore) are marked as such, because a checkpoint that
- * reads like a button and does nothing is a trap.
- */
-function RollbackSection({ runId }: { runId: string }) {
+type Checkpoint = RollbackCheckpointsResponseCheckpointsItem;
+
+/** What was there before the run changed it, and the way back to it. */
+function SavedStates({ runId }: { runId: string }) {
   const ui = useUI();
-  const [open, setOpen] = React.useState(false);
-  const [checkpoints, setCheckpoints] = React.useState<
-    {
-      id: string;
-      kind: string;
-      action?: string;
-      subject_id?: string;
-      subject_name?: string;
-      created_ms?: number;
-      applied_ms?: number;
-      before?: Record<string, unknown>;
-    }[]
-  >([]);
-  const [loading, setLoading] = React.useState(false);
+  const now = useNow();
+  const [states, setStates] = React.useState<Checkpoint[]>([]);
+  const [loaded, setLoaded] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
   const [busyId, setBusyId] = React.useState<string | null>(null);
 
   const load = React.useCallback(async () => {
-    if (!runId) return;
-    setLoading(true);
     setErr(null);
     try {
       const data = await getJSON("/api/rollback/checkpoints", { run_id: runId });
-      setCheckpoints(data.checkpoints || []);
+      setStates(data.checkpoints || []);
+      setLoaded(true);
     } catch (e) {
       setErr((e as Error).message);
-    } finally {
-      setLoading(false);
     }
   }, [runId]);
+  React.useEffect(() => void load(), [load]);
 
-  React.useEffect(() => {
-    void load();
-  }, [load]);
-
-  const unapplied = checkpoints.filter((c) => !c.applied_ms && !auditReason(c)).length;
-
-  async function apply(cp: (typeof checkpoints)[number]) {
-    const reason = auditReason(cp);
-    if (cp.applied_ms || reason) return;
+  async function apply(cp: Checkpoint) {
+    if (cp.applied_ms || onlyRecorded(cp)) return;
     const ok = await ui.confirm({
-      title: "Apply rollback checkpoint?",
-      message: "Restore the checkpointed state over the current state.",
-      target: rollbackSubject(cp),
-      impact: `${restoreText(cp)} from checkpoint ${cp.id}.`,
-      recovery:
-        "A checkpoint can be applied only once. Capture the current state separately if this rollback may need to be undone.",
-      confirmLabel: "Apply rollback",
+      title: "Go back to this state?",
+      message: "What is there now is replaced by what was there before the run.",
+      target: subjectOf(cp),
+      impact: `${restores(cp)} (saved state ${cp.id}).`,
+      recovery: "This works only once. Keep a copy of what is there now if you may want it back.",
+      confirmLabel: "Go back",
       danger: true,
     });
     if (!ok) return;
     setBusyId(cp.id);
     try {
       await postJSON("/api/rollback/apply", { id: cp.id });
-      ui.toast("Rollback applied", "success");
+      ui.toast("The earlier state is back", "success");
       await load();
     } catch (e) {
-      ui.toast(`Rollback failed: ${(e as Error).message}`, "error");
+      ui.toast(`It could not be undone: ${(e as Error).message}`, "error");
     } finally {
       setBusyId(null);
     }
   }
 
+  const open = states.filter((c) => !c.applied_ms && !onlyRecorded(c)).length;
   return (
-    <section className="overflow-hidden rounded-control border border-line-subtle bg-surface-raised">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className={cn(
-          "flex w-full items-center gap-field-gap px-inline py-inline text-left text-xs",
-          "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
-        )}
-      >
-        {open ? (
-          <ChevronDown className="size-3.5 text-ink-muted" />
+    <Disclosure summary={open ? `Undo what it changed (${open})` : "Undo what it changed"}>
+      <div className="px-field-gap">
+        {err ? (
+          <p role="alert" className="text-sm text-status-bad">
+            What it changed could not be read ({err}).{" "}
+            <button type="button" onClick={() => void load()} className="font-medium underline underline-offset-2">
+              Try again
+            </button>
+          </p>
+        ) : !loaded ? (
+          <p className="text-sm text-ink-muted">Loading…</p>
+        ) : states.length === 0 ? (
+          <p className="text-sm text-ink-muted">Nothing was saved that could be brought back.</p>
         ) : (
-          <ChevronRight className="size-3.5 text-ink-muted" />
-        )}
-        <RotateCcw className="size-3.5 text-accent" />
-        <span className="font-semibold text-ink-muted">Rollback</span>
-        <Badge tone={unapplied ? "accent" : "neutral"}>{unapplied}</Badge>
-        {loading && <span className="text-ink-muted">loading…</span>}
-      </button>
-      {open && (
-        <div className="border-t border-line-subtle px-inline py-inline">
-          {err ? (
-            <p role="alert" className="text-xs text-status-bad">
-              {err}
-            </p>
-          ) : checkpoints.length === 0 ? (
-            <p className="text-sm text-ink-muted">No checkpoints for this run.</p>
-          ) : (
-            <ul className="flex flex-col gap-field-gap">
-              {checkpoints.map((cp) => {
-                const reason = auditReason(cp);
-                const applied = !!cp.applied_ms;
-                return (
-                  <li
-                    key={cp.id}
-                    className="rounded-control border border-line-subtle bg-surface-sunken px-row-gap py-field-gap text-xs"
-                  >
-                    <div className="flex flex-wrap items-center gap-field-gap">
-                      <History className="size-3.5 text-ink-muted" />
-                      <span className="min-w-0 flex-1 truncate font-medium text-ink-primary">
-                        {rollbackSubject(cp)}
-                      </span>
-                      <Badge tone={cp.kind === "file.snapshot" ? "good" : "accent"}>{cp.kind}</Badge>
-                      {reason && <Badge tone="warn">audit only</Badge>}
-                      {applied && <Badge tone="good">applied</Badge>}
-                    </div>
-                    <div className="mt-field-gap flex flex-wrap items-center gap-x-row-gap gap-y-field-gap text-ink-muted">
-                      <span>{cp.action || "checkpoint"}</span>
-                      <span>{restoreText(cp)}</span>
-                      {cp.created_ms ? <span>{fmtTime(cp.created_ms)}</span> : null}
-                      {reason && <span className="text-status-warn">{reason}</span>}
-                    </div>
-                    <div className="mt-field-gap flex justify-end">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={applied || !!reason || busyId === cp.id}
-                        onClick={() => void apply(cp)}
-                      >
-                        <RotateCcw className={cn("size-3.5", busyId === cp.id && "animate-spin")} />
-                        Apply
+          <ul className="divide-y divide-line-subtle">
+            {states.map((cp) => {
+              const reason = onlyRecorded(cp);
+              return (
+                <li key={cp.id} className="flex flex-wrap items-center justify-between gap-field-gap py-row-gap">
+                  <div className="min-w-0">
+                    <p className="break-words text-sm font-medium text-ink-primary">{subjectOf(cp)}</p>
+                    <p className="break-words text-xs text-ink-muted">
+                      {[restores(cp), cp.action && `it was ${cp.action}`, moment(cp.created_ms, now)].filter(Boolean).join(", ")}
+                    </p>
+                    {reason && <p className="break-words text-xs text-status-warn">Cannot be undone here: {reason}</p>}
+                  </div>
+                  {cp.applied_ms ? (
+                    <Badge>Undone</Badge>
+                  ) : (
+                    !reason && (
+                      <Button size="sm" disabled={busyId === cp.id} onClick={() => void apply(cp)} aria-label={`Undo ${subjectOf(cp)}`}>
+                        Undo
                       </Button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      )}
-    </section>
+                    )
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </Disclosure>
   );
 }
 
-/** The checkpoint's subject — a name when it has one, an id otherwise. */
-function rollbackSubject(cp: { subject_name?: string; subject_id?: string; id: string }): string {
-  if (cp.subject_name) return cp.subject_name;
-  return cp.subject_id ? clip(cp.subject_id, 40) : cp.id;
+function subjectOf(cp: Checkpoint): string {
+  return cp.subject_name || (cp.subject_id ? clip(cp.subject_id, 40) : cp.id);
 }
 
-/** What applying the checkpoint would do, in words. */
-function restoreText(cp: { kind: string; before?: Record<string, unknown> }): string {
+function restores(cp: Checkpoint): string {
   const before = cp.before || {};
-  if (typeof before.status === "string") return `status -> ${before.status}`;
-  if (cp.kind === "workflow.snapshot") return "workflow snapshot";
-  if (cp.kind === "file.snapshot") {
-    return before.exists === false ? "remove created file" : "file content snapshot";
-  }
-  if (cp.kind === "config.setting") {
-    if (before.rollbackable === false) return "audit only";
-    return before.set === false ? "config -> unset" : "config -> previous value";
-  }
-  return cp.kind;
+  if (typeof before.status === "string") return `Sets the status back to ${before.status}`;
+  if (cp.kind === "workflow.snapshot") return "Brings the workflow back as it was";
+  if (cp.kind === "file.snapshot") return before.exists === false ? "Removes the file the run made" : "Brings back what was in the file";
+  if (cp.kind === "config.setting") return before.set === false ? "Clears the setting" : "Brings back the earlier setting";
+  return sentence(cp.kind);
 }
 
-/** Why a checkpoint can only be audited, not applied. */
-function auditReason(cp: { before?: Record<string, unknown> }): string {
+/** Why a state can only be looked at, or "" when it can be brought back. */
+function onlyRecorded(cp: Checkpoint): string {
   const reason = cp.before?.non_rollbackable_reason;
-  return typeof reason === "string" ? reason : "";
+  if (typeof reason === "string" && reason) return reason;
+  return cp.before?.rollbackable === false ? "the daemon only recorded it." : "";
 }
 
-/**
- * The raw events — the run's arc, one row per event.
- *
- * This is the bottom of the page because it is the bottom of the drill-down:
- * the summary, the phases and the tool calls are what an operator reads; the
- * raw journal is what they check when they do not believe the summary.
- */
-function RawEventsSection({ arc }: { arc: AgentEvent[] }) {
+/** The run as the journal holds it, for when the story above is doubted. */
+function AllEvents({ events }: { events: AgentEvent[] }) {
   const [open, setOpen] = React.useState(false);
   return (
-    <section className="overflow-hidden rounded-control border border-line-subtle bg-surface-raised">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className={cn(
-          "flex w-full items-center gap-field-gap px-inline py-inline text-left text-xs",
-          "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
-        )}
-      >
-        {open ? (
-          <ChevronDown className="size-3.5 text-ink-muted" />
-        ) : (
-          <ChevronRight className="size-3.5 text-ink-muted" />
-        )}
-        <span className="font-semibold text-ink-muted">
-          Raw events ({arc.length})
-        </span>
-      </button>
-      {open &&
-        (arc.length ? (
-          <ul className="flex flex-col gap-px border-t border-line-subtle px-inline py-field-gap text-xs">
-            {[...arc]
-              .sort((a, b) => num(a.seq) - num(b.seq))
-              .map((e, i) => (
-                <li key={e.id || i} className="flex items-center gap-field-gap">
-                  <span className="w-16 shrink-0 font-mono text-ink-muted">{fmtTime(e.ts_unix_ms)}</span>
-                  <span className="w-40 shrink-0 truncate font-mono text-ink-secondary">{e.kind || "?"}</span>
-                  <span className="min-w-0 flex-1 truncate text-ink-muted">{summarize(e)}</span>
-                </li>
-              ))}
-          </ul>
-        ) : (
-          <div className="border-t border-line-subtle px-inline py-inline">
-            <EmptyState icon={History} title="No events" description="This run journalled nothing." />
-          </div>
-        ))}
-    </section>
+    <Disclosure summary={`Every event (${events.length})`} open={open} onOpenChange={setOpen}>
+      {/* Built only when it is opened: a long run has thousands. */}
+      {open && (
+        <ul className="grid gap-1 px-field-gap text-xs">
+          {events.map((e, i) => (
+            <li key={e.id || i} className="flex items-baseline gap-inline">
+              <span className="w-16 shrink-0 tabular-nums text-ink-muted">{fmtTime(e.ts_unix_ms)}</span>
+              <code className="w-40 shrink-0 truncate font-mono text-ink-secondary">{e.kind || "?"}</code>
+              <span className="min-w-0 flex-1 truncate text-ink-muted">{plainly(e).text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Disclosure>
   );
 }

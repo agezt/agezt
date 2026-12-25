@@ -1,14 +1,10 @@
-import { X, Lightbulb, ArrowUpRight, type LucideIcon } from "lucide-react";
+import { X, type LucideIcon } from "lucide-react";
 import { helpTopicFor } from "@/app/help";
+import { Button } from "@/components/ui/v2/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/v2/dialog";
 
-// HelpDrawer — the in-app manual (M920). A right-hand sheet that slides in over
-// the current view (never squeezing it) and explains the page the operator is
-// on: what it shows, every control, and where to go next. Content lives in
-// lib/help.ts keyed by view id; this component owns all presentation.
-//
-// Width: full on phones, a comfortable 30rem column on tablets, and 40% of the
-// viewport on desktop — the agreed maximum so the page underneath stays legible.
+// The guide to the page that is open, in a sheet over its right side. The words are in
+// app/help, by view id; how they look is here.
 
 export interface HelpDrawerProps {
   open: boolean;
@@ -22,14 +18,14 @@ export interface HelpDrawerProps {
    * for a page that no longer goes by that name. Falls back to the topic title.
    */
   title?: string;
-  /** The view's nav icon, echoed in the drawer header. */
+  /** Accepted for the call site and not drawn: the navigation already shows it. */
   icon?: LucideIcon;
   onClose: () => void;
   /** Navigate to a related view (drawer stays open and re-renders its topic). */
   onNavigate?: (viewId: string) => void;
 }
 
-export function HelpDrawer({ open, viewId, group, title, icon: Icon, onClose, onNavigate }: HelpDrawerProps) {
+export function HelpDrawer({ open, viewId, group, title, onClose, onNavigate }: HelpDrawerProps) {
   if (!open) return null;
   const topic = helpTopicFor(viewId);
 
@@ -44,127 +40,67 @@ export function HelpDrawer({ open, viewId, group, title, icon: Icon, onClose, on
         size="full"
         hideClose
         aria-label={`Help: ${topic.title}`}
-        className="help-drawer fixed inset-y-0 right-0 left-auto top-0 h-full max-h-none w-full max-w-full translate-x-0 translate-y-0 flex-col rounded-none border-y-0 border-r-0 p-0 sm:w-[30rem] xl:w-[40vw]"
+        className="help-drawer help-drawer-in fixed inset-y-0 right-0 left-auto top-0 h-full max-h-none w-full max-w-full translate-x-0 translate-y-0 flex-col rounded-none border-y-0 border-r-0 p-0 sm:w-[30rem] xl:w-[34rem]"
       >
-        <DialogTitle className="sr-only">{title || topic.title}</DialogTitle>
-        {/* Header band: accent-tinted gradient with a giant ghost icon for depth. */}
-        <header className="relative shrink-0 overflow-hidden border-b border-line-default bg-gradient-to-br from-accent/15 via-surface-sunken to-surface-sunken">
-          {Icon && (
-            <Icon
-              aria-hidden
-              className="pointer-events-none absolute -bottom-10 -right-6 size-44 -rotate-12 text-accent opacity-[0.06]"
-            />
-          )}
-          <div className="relative p-5 pr-12">
-            <div className="flex items-center gap-2">
-              {group && (
-                <span className="rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-xs font-semibold text-accent">
-                  {group}
-                </span>
-              )}
-              <span className="text-xs font-semibold text-ink-muted/70">
-                Page guide
-              </span>
-            </div>
-            <div className="mt-2.5 flex items-center gap-3">
-              {Icon && (
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent">
-                  <Icon className="size-5" />
-                </span>
-              )}
-              <h2 className="text-xl font-semibold text-ink-primary">{title || topic.title}</h2>
-            </div>
-            <p className="mt-2.5 max-w-prose text-sm leading-relaxed text-ink-muted">{topic.intro}</p>
+        <header className="flex shrink-0 items-start gap-inline px-gutter pt-gutter">
+          <div className="min-w-0 flex-1">
+            {group && group !== (title || topic.title) && <p className="text-sm text-ink-muted">{group}</p>}
+            <DialogTitle className="text-xl">{title || topic.title}</DialogTitle>
           </div>
-          <button
-            onClick={onClose}
-            aria-label="Close help"
-            title="Close (Esc)"
-            className="absolute right-3 top-3 rounded-md p-1.5 text-ink-muted transition-colors hover:bg-surface-sunken hover:text-ink-primary"
-          >
-            <X className="size-4" />
-          </button>
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close help" title="Close (Esc)">
+            <X />
+          </Button>
         </header>
 
-        {/* Body: numbered sections, definition rows, tip callouts, related chips.
-            Keyed on the view id so switching pages re-runs the entrance fade. */}
-        <div key={viewId} className="view-enter min-h-0 flex-1 overflow-y-auto">
-          <div className="space-y-7 p-5">
-            {topic.sections.map((s, i) => (
-              <section key={s.heading}>
-                <div className="mb-3 flex items-baseline gap-2.5">
-                  <span className="font-mono text-xs font-semibold text-accent">
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                  <h3 className="text-base font-semibold text-ink-primary">
-                    {s.heading}
-                  </h3>
-                  <span className="h-px flex-1 self-center bg-line-default" />
-                </div>
-                {s.paragraphs?.map((p) => (
-                  <p key={p.slice(0, 32)} className="mb-2.5 text-sm leading-relaxed text-ink-muted">
-                    {p}
-                  </p>
-                ))}
-                {s.items && (
-                  <dl className="space-y-3">
-                    {s.items.map((it) => (
-                      <div key={it.term} className="border-l-2 border-accent/30 pl-3">
-                        <dt className="text-sm font-medium text-ink-primary">{it.term}</dt>
-                        <dd className="mt-0.5 text-sm leading-relaxed text-ink-muted">{it.desc}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
-              </section>
-            ))}
+        {/* Keyed on the view, so that another page's guide starts at its top. */}
+        <div key={viewId} className="view-enter min-h-0 flex-1 space-y-section overflow-y-auto px-gutter pb-section pt-inline">
+          <p className="max-w-prose text-base leading-relaxed text-ink-secondary">{topic.intro}</p>
 
-            {topic.tips && topic.tips.length > 0 && (
-              <section className="space-y-2">
-                {topic.tips.map((tip) => (
-                  <div
-                    key={tip.slice(0, 32)}
-                    className="flex items-start gap-2.5 rounded-lg border border-accent/30 bg-accent/10 p-3"
-                  >
-                    <Lightbulb className="mt-0.5 size-4 shrink-0 text-accent" />
-                    <p className="text-sm leading-relaxed text-ink-primary/90">{tip}</p>
-                  </div>
-                ))}
-              </section>
-            )}
-
-            {topic.related && topic.related.length > 0 && (
-              <section>
-                <div className="mb-2 text-xs font-semibold text-ink-muted/70">
-                  Keep exploring
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {topic.related.map((r) => (
-                    <button
-                      key={r.id}
-                      onClick={() => onNavigate?.(r.id)}
-                      className="inline-flex items-center gap-1 rounded-full border border-line-default px-2.5 py-1 text-xs text-ink-muted transition-colors hover:border-accent hover:text-accent"
-                    >
-                      {r.label}
-                      <ArrowUpRight className="size-3" />
-                    </button>
+          {topic.sections.map((s) => (
+            <section key={s.heading}>
+              <h3 className="text-lg font-semibold text-ink-primary">{s.heading}</h3>
+              {s.paragraphs?.map((p) => (
+                <p key={p.slice(0, 32)} className="mt-field-gap text-sm leading-relaxed text-ink-secondary">
+                  {p}
+                </p>
+              ))}
+              {s.items && (
+                <dl className="mt-row-gap space-y-inline">
+                  {s.items.map((it) => (
+                    <div key={it.term}>
+                      <dt className="text-sm font-semibold text-ink-primary">{it.term}</dt>
+                      <dd className="text-sm leading-relaxed text-ink-muted">{it.desc}</dd>
+                    </div>
                   ))}
-                </div>
-              </section>
-            )}
-          </div>
-        </div>
+                </dl>
+              )}
+            </section>
+          ))}
 
-        {/* Footer: keyboard affordances. */}
-        <footer className="flex shrink-0 items-center gap-3 border-t border-line-default bg-surface-sunken px-5 py-2 text-xs text-ink-muted">
-          <span>
-            <kbd className="rounded border border-line-default bg-surface-canvas px-1 font-mono">?</kbd> toggle help
-          </span>
-          <span>
-            <kbd className="rounded border border-line-default bg-surface-canvas px-1 font-mono">Esc</kbd> close
-          </span>
-          <span className="ml-auto text-ink-muted/60">Guide follows the page you're on</span>
-        </footer>
+          {topic.tips && topic.tips.length > 0 && (
+            <section>
+              <h3 className="text-lg font-semibold text-ink-primary">Good to know</h3>
+              <ul className="mt-row-gap list-disc space-y-field-gap pl-block text-sm leading-relaxed text-ink-secondary marker:text-ink-muted">
+                {topic.tips.map((tip) => (
+                  <li key={tip.slice(0, 32)}>{tip}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {topic.related && topic.related.length > 0 && (
+            <section>
+              <h3 className="text-lg font-semibold text-ink-primary">See also</h3>
+              <div className="mt-row-gap flex flex-wrap gap-field-gap">
+                {topic.related.map((r) => (
+                  <Button key={r.id} size="sm" onClick={() => onNavigate?.(r.id)}>
+                    {r.label}
+                  </Button>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );

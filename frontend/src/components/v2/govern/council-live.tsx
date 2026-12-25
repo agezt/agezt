@@ -1,52 +1,12 @@
-// V2 Council live — the deliberation as it unfolds, written once, drawn by both shells.
+// One question before the council: the verdict first, then how they got there.
 //
-// WHY THIS EXISTS
-//
-// The legacy page drew this itself, and one part of it was not a style problem:
-// `SeatNode` painted every seat's monogram with two raw `oklch()` values
-// (`oklch(0.6 0.14 ${hue} / 0.18)` and `oklch(0.7 0.15 ${hue})`, `hue = 250 +
-// i * 47`) — the file's whole entry on the `tokens.v2` raw-colour ledger. Those
-// hues were decoration: they carried no state the ring beside them did not
-// already carry in words, no theme could change them, and no gate could check
-// them. The V2-3c-6a canvas palette made the same move — fourteen unthemeable
-// hues became four V2 tones.
-//
-// So the view moves here, on the semantic tokens, and the monogram's tone is the
-// seat's STATE (`councilSeatTone`, in `lib/council.ts`) rather than its index.
-//
-// ONE IMPLEMENTATION, TWO SURFACES
-//
-// The legacy console page and the V2 Council surface both render THIS view. The
-// legacy page is not deleted in this slice — the legacy console still has its own
-// Council row — but the deliberation it shows is this one, so the two cannot
-// disagree about what a round, an opinion or a seat's state looks like.
-//
-// WHAT DID NOT CHANGE
-//
-// It is still folded purely from the `council.*` event stream, so a run watched
-// live and a run replayed from the journal render identically; the phase strip,
-// the research brief, the verdict-first order and the "is deliberating…"
-// placeholders are the same sentences.
-import {
-  AlertTriangle,
-  Check,
-  Gavel,
-  Globe,
-  Loader2,
-  X,
-} from "lucide-react";
-import { cn } from "@/app/utils";
+// It is drawn only from the `council.*` events (folded in lib/councilStore), so a run that
+// is watched and one that is opened again from the journal look the same.
 import { Markdown } from "@/components/Markdown";
-import { Badge } from "@/components/ui/v2/button";
+import { Face } from "@/components/Face";
+import { Disclosure } from "@/components/ui/v2/disclosure";
+import type { FaceMood } from "@/lib/agent";
 import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/v2/controls";
-import {
-  councilMonogram,
-  councilSeatTone,
   currentRound,
   lastOpinionFor,
   opinionsByRound,
@@ -54,165 +14,116 @@ import {
   roundLabel,
   seatStatus,
   type CouncilRun,
+  type SeatStatus,
 } from "@/lib/council";
 
-/** The section heading every block in the transcript wears. */
-const SECTION_TITLE = "text-lg font-semibold text-ink-primary";
+export const SEAT_MOOD: Record<SeatStatus, FaceMood> = {
+  waiting: "asleep",
+  thinking: "working",
+  done: "idle",
+  error: "trouble",
+};
 
-/** One seat at the table: its monogram, its state, and what it speaks with. */
-function SeatNode({ run, seat, model }: { run: CouncilRun; seat: string; model: string }) {
-  const status = seatStatus(run, seat);
-  const op = lastOpinionFor(run, seat);
-  const tone = councilSeatTone(status);
+const SEAT_WORD: Record<SeatStatus, string> = {
+  waiting: "waits",
+  thinking: "is thinking",
+  done: "has spoken",
+  error: "could not answer",
+};
+
+export function CouncilLiveView({ run }: { run: CouncilRun }) {
+  const round = currentRound(run);
+  const thinking = Object.values(run.thinking);
+  const modelOf = (seat: string) => run.seats.find((s) => s.seat === seat)?.model;
+
   return (
-    <div
-      className={cn(
-        "flex items-center gap-row-gap rounded-control border border-line-subtle bg-surface-raised px-row-gap py-field-gap",
-        status === "thinking" && "shadow-e2",
-        status === "waiting" && "opacity-70",
+    <div className="grid gap-section">
+      <section aria-label="The question" className="rounded-2xl bg-accent/5 p-gutter">
+        <div className="flex flex-wrap items-center gap-x-inline gap-y-field-gap">
+          {run.seats.length > 0 && (
+            <ul className="flex -space-x-1.5">
+              {run.seats.map((s, i) => {
+                const status = seatStatus(run, s.seat);
+                const failed = lastOpinionFor(run, s.seat)?.error;
+                return (
+                  <li key={`${s.seat}-${i}`} title={failed ? `${s.seat} could not answer: ${failed}` : `${s.seat} ${SEAT_WORD[status]}`}>
+                    <Face slug={s.seat} mood={SEAT_MOOD[status]} size={36} label={`${s.seat} ${SEAT_WORD[status]}`} />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <p role="status" className="text-sm text-ink-muted">
+            <span>{run.done && !run.consensus ? "It ended without a verdict" : progressLabel(run)}</span>
+            {!run.done && run.rounds > 0 && round > 0 && <span> Round {Math.min(round, run.rounds)} of {run.rounds}.</span>}
+          </p>
+        </div>
+
+        {run.question && <p className="mt-inline max-w-prose break-words text-base text-ink-secondary">{run.question}</p>}
+
+        {run.consensus && (
+          <>
+            <h2 className="mt-inline text-xl font-semibold text-ink-primary">The verdict</h2>
+            <Markdown source={run.consensus} className="mt-field-gap max-w-prose text-lg text-ink-primary [&>:first-child]:mt-0" />
+            {run.dissent && (
+              <div className="mt-block max-w-prose border-t border-line-default pt-inline">
+                <h3 className="text-base font-semibold text-ink-primary">Who saw it differently</h3>
+                <Markdown source={run.dissent} className="text-base text-ink-secondary" />
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      {opinionsByRound(run).map((g) => (
+        <section key={g.round} aria-label={roundLabel(g.round)}>
+          <h3 className="text-lg font-semibold text-ink-primary">{roundLabel(g.round)}</h3>
+          <ul className="mt-inline grid gap-block">
+            {g.opinions.map((op, i) => (
+              <li key={`${op.seat}-${i}`} className="flex gap-inline">
+                <Face slug={op.seat} mood={op.error ? "trouble" : "idle"} size={32} />
+                <div className="min-w-0 max-w-prose flex-1">
+                  <Speaker seat={op.seat} model={op.model} />
+                  {op.error ? (
+                    <p className="text-sm text-status-bad">Could not answer: {op.error}</p>
+                  ) : (
+                    <Markdown source={op.text} className="text-base text-ink-primary" />
+                  )}
+                </div>
+              </li>
+            ))}
+            {thinking
+              .filter((t) => t.round === g.round)
+              .map((t) => (
+                <li key={`think-${t.seat}`} className="flex gap-inline">
+                  <Face slug={t.seat} mood="working" size={32} />
+                  <div>
+                    <Speaker seat={t.seat} model={modelOf(t.seat)} />
+                    <p className="text-sm text-ink-muted">Thinking…</p>
+                  </div>
+                </li>
+              ))}
+          </ul>
+        </section>
+      ))}
+
+      {run.brief && (
+        <Disclosure summary="What they were given to read" className="-mx-field-gap">
+          <div className="px-field-gap">
+            {run.asOf && <p className="text-sm text-ink-muted">From the web, on {run.asOf}.</p>}
+            <p className="mt-field-gap max-w-prose whitespace-pre-wrap break-words text-sm text-ink-secondary">{run.brief}</p>
+          </div>
+        </Disclosure>
       )}
-      title={op?.error ? `error: ${op.error}` : model}
-    >
-      <span
-        className={cn(
-          "flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-bold",
-          tone === "accent" && "border-accent bg-accent/15 text-accent",
-          tone === "good" && "border-status-good bg-status-good/15 text-status-good",
-          tone === "bad" && "border-status-bad bg-status-bad/15 text-status-bad",
-          tone === "muted" && "border-line-default bg-surface-sunken text-ink-muted",
-        )}
-      >
-        {status === "thinking" ? (
-          <Loader2 className="size-3.5 animate-spin" />
-        ) : status === "error" ? (
-          <X className="size-3.5" />
-        ) : status === "done" ? (
-          <Check className="size-3.5" />
-        ) : (
-          councilMonogram(seat)
-        )}
-      </span>
-      <span className="flex min-w-0 flex-col leading-tight">
-        <span className="truncate text-xs font-semibold text-ink-primary">{seat}</span>
-        <span className="truncate font-mono text-xs text-ink-muted">{model}</span>
-      </span>
     </div>
   );
 }
 
-/**
- * The deliberation.
- *
- * `run` is the folded state from `lib/councilStore.ts`; this component holds none
- * of its own, which is why a replayed run and a live one look the same.
- */
-export function CouncilLiveView({ run }: { run: CouncilRun }) {
-  const round = currentRound(run);
-  const groups = opinionsByRound(run);
-  const thinkingNow = Object.values(run.thinking);
-
+function Speaker({ seat, model }: { seat: string; model?: string }) {
   return (
-    <div className="grid gap-block">
-      {/* Phase strip: where the deliberation is right now. */}
-      <div className="flex flex-wrap items-center gap-row-gap rounded-control border border-line-subtle bg-surface-raised px-inline py-field-gap text-sm">
-        {run.done ? (
-          <Gavel className="size-4 text-accent" />
-        ) : (
-          <Loader2 className="size-4 animate-spin text-accent" />
-        )}
-        <span className="font-medium text-ink-primary">{progressLabel(run)}</span>
-        {run.rounds > 0 && (
-          <Badge tone="neutral" className="ml-auto">
-            round {Math.min(round, run.rounds)} / {run.rounds}
-          </Badge>
-        )}
-      </div>
-
-      {/* Research brief: the dated web evidence every seat was grounded in. */}
-      {run.brief && (
-        <Accordion type="single" collapsible className="rounded-control border border-line-subtle bg-surface-raised px-inline">
-          <AccordionItem value="brief" className="border-b-0">
-            <AccordionTrigger>
-              <span className="flex items-center gap-row-gap">
-                <Globe className="size-4 text-accent" /> Research brief
-                {run.asOf && <Badge tone="neutral">web · {run.asOf}</Badge>}
-              </span>
-            </AccordionTrigger>
-            <AccordionContent>
-              <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-ink-secondary">
-                {run.brief}
-              </pre>
-            </AccordionContent>
-          </AccordionItem>
-        </Accordion>
-      )}
-
-      {/* The table: each seat lights up as it takes its turn. */}
-      {run.seats.length > 0 && (
-        <div className="flex flex-wrap gap-row-gap">
-          {run.seats.map((s, i) => (
-            <SeatNode key={`${s.seat}-${i}`} run={run} seat={s.seat} model={s.model} />
-          ))}
-        </div>
-      )}
-
-      {/* Verdict first, once reached. */}
-      {run.consensus && (
-        <div className="rounded-control border border-accent/40 bg-accent/5 p-inline">
-          <div className="mb-field-gap flex items-center gap-row-gap text-sm font-semibold text-accent">
-            <Gavel className="size-4" /> Consensus
-          </div>
-          <Markdown source={run.consensus} className="text-sm text-ink-primary" />
-          {run.dissent && (
-            <div className="mt-block rounded-control border border-status-warn/40 bg-status-warn/10 p-row-gap">
-              <div className="mb-field-gap flex items-center gap-row-gap text-xs font-semibold text-status-warn">
-                <AlertTriangle className="size-3" /> Dissent
-              </div>
-              <Markdown source={run.dissent} className="text-xs text-ink-secondary" />
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* The path to the verdict: each round's opinions as they land, with live
-          placeholders for the seats still mid-turn this round. */}
-      {groups.map((g) => {
-        const stillThinking = thinkingNow.filter((t) => t.round === g.round);
-        return (
-          <div key={g.round} className="grid gap-field-gap">
-            <h3 className={SECTION_TITLE}>{roundLabel(g.round)}</h3>
-            <div className="grid gap-field-gap md:grid-cols-2">
-              {g.opinions.map((op, i) => (
-                <div
-                  key={`${op.seat}-${i}`}
-                  className="rounded-xl border border-line-subtle bg-surface-raised p-inline"
-                >
-                  <div className="mb-field-gap flex items-center gap-row-gap">
-                    <span className="text-xs font-semibold text-ink-primary">{op.seat}</span>
-                    <Badge tone="neutral" className="font-mono">
-                      {op.model}
-                    </Badge>
-                  </div>
-                  {op.error ? (
-                    <span className="text-xs text-status-bad">error: {op.error}</span>
-                  ) : (
-                    <Markdown source={op.text} className="text-xs text-ink-secondary" />
-                  )}
-                </div>
-              ))}
-              {stillThinking.map((t) => (
-                <div
-                  key={`think-${t.seat}`}
-                  className="flex items-center gap-row-gap rounded-xl border border-line-subtle bg-surface-raised p-inline text-xs text-ink-muted"
-                >
-                  <Loader2 className="size-3.5 animate-spin text-accent" />
-                  <span className="font-semibold text-ink-secondary">{t.seat}</span> is deliberating…
-                </div>
-              ))}
-            </div>
-          </div>
-        );
-      })}
-    </div>
+    <p className="break-words text-sm">
+      <span className="font-semibold text-ink-primary">{seat}</span>
+      {model && <span className="text-ink-muted">, {model}</span>}
+    </p>
   );
 }

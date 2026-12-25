@@ -152,20 +152,15 @@ export function fmtContext(n: number): string {
   return String(n);
 }
 
-// ── Models & Keys page rules (V2-3g-1) ──────────────────────────────────────
-//
-// The Models & Keys view answers two questions: "which providers are keyed,
-// and how many models does the catalog know?" and "which key is active for
-// this provider?". Both shells — the legacy page and the V2 row — read these
-// rules from here (src/boundaries.test.ts, R2), so a changed sentence or a
-// changed ordering lands in both at once.
+// ── Models & Keys: the rules and words of the page ─────────────────────────
 
 /** The Models & Keys page title. */
 export const MODELS_TITLE = "Models & Keys";
 
-/** The description while the catalog has not arrived yet. */
-export const MODELS_DESCRIPTION_UNSYNCED =
-  "Every provider and model the daemon knows, synced from models.dev";
+export const MODELS_DESCRIPTION = "The AI services your agents think with, and the keys for them.";
+
+/** The services most people have a key for; they lead the ones without a key. */
+export const MODELS_WELL_KNOWN = ["anthropic", "openai", "google", "deepseek", "openrouter", "mistral", "xai", "groq"];
 
 /** One catalog model row as the Models & Keys page reads it — the daemon's
  *  row narrowed to the fields the page draws. */
@@ -226,9 +221,10 @@ export function modelsSyncedMs(s?: string | null): number | null {
   return t;
 }
 
-/** The page's context-window label: 64000 → "64k", absent/0 → "—". */
+/** The page's context-window label: 64000 → "64k", 1000000 → "1M", absent/0 → "—". */
 export function modelsContextLabel(n?: number | null): string {
   if (!n) return "—";
+  if (n >= 1_000_000) return `${Math.round(n / 100_000) / 10}M`;
   if (n >= 1000) return `${Math.round(n / 1000)}k`;
   return String(n);
 }
@@ -265,15 +261,29 @@ export function modelsTotalCount(providers: Provider[]): number {
   return providers.reduce((n, p) => n + (p.model_count ?? p.models?.length ?? 0), 0);
 }
 
-/** The page subtitle census sentence: how many providers, how many models,
- *  and when the catalog last synced from models.dev. */
-export function modelsCensus(
-  providerCount: number,
-  modelCount: number,
-  syncedAt: number | null,
-): string {
-  const synced = syncedAt ? `synced ${fmtAgo(syncedAt)}` : "never synced";
-  return `${providerCount} providers · ${modelCount.toLocaleString()} models · ${synced} from models.dev`;
+/** How long the list is and how old: the reason to update it, or not to. */
+export function modelsCensus(providerCount: number, modelCount: number, syncedAt: number | null): string {
+  const size = `The list has ${providerCount} services with ${modelCount.toLocaleString("en")} models`;
+  return syncedAt ? `${size}. It was updated from models.dev ${fmtAgo(syncedAt)}.` : `${size}. It was never updated from models.dev.`;
+}
+
+/** The services without a key as the page offers them: the well-known ones first, so the
+ *  usual choice does not wait behind three hundred others. ChatGPT has its own sign-in. */
+export function modelsOfferOrder(providers: Provider[]): Provider[] {
+  const place = (p: Provider) => {
+    const at = MODELS_WELL_KNOWN.indexOf(p.id);
+    return at < 0 ? MODELS_WELL_KNOWN.length : at;
+  };
+  return modelsSortProviders(providers.filter((p) => !p.credentialed && p.id !== "chatgpt")).sort(
+    (a, b) => place(a) - place(b),
+  );
+}
+
+/** How many of the offered services stand there before anybody searches: the well-known
+ *  ones, or a few of whatever there is when hardly any of those is left. */
+export function modelsOfferCount(offers: Provider[]): number {
+  const known = offers.filter((p) => MODELS_WELL_KNOWN.includes(p.id)).length;
+  return known >= 3 ? known : 8;
 }
 
 /** Narrow the provider list by a free-text query: a provider that matches by
@@ -299,27 +309,27 @@ export function modelsSyncedToast(
   providerCount?: number | null,
   modelCount?: number | null,
 ): string {
-  return `Synced ${providerCount ?? 0} providers · ${modelCount ?? 0} models`;
+  return `The list is up to date: ${providerCount ?? 0} services, ${modelCount ?? 0} models`;
 }
 
 /** The toast when the catalog sync fails. */
 export function modelsSyncFailedToast(message: string): string {
-  return `Sync failed: ${message}`;
+  return `The list could not be updated: ${message}`;
 }
 
 /** The empty state's copy: "no match" while searching, "nothing synced" otherwise. */
 export function modelsEmptyCopy(query: string): { title: string; description: string } {
   return query
-    ? { title: "No models match", description: `Nothing matches “${query}”.` }
+    ? { title: "Nothing found", description: `No service and no model matches “${query}”.` }
     : {
-        title: "No providers in the catalog",
-        description: "Click “Sync models” to pull the catalog from models.dev.",
+        title: "The list is empty",
+        description: "Get it from models.dev to see which AI services and models there are.",
       };
 }
 
-/** The shared add-key dialog's title. */
-export function modelsAddKeyTitle(env: string): string {
-  return `Add ${env} key`;
+/** The add-key dialog's title. */
+export function modelsAddKeyTitle(provider: string): string {
+  return `Add a key for ${provider}`;
 }
 
 /** The add-key form's submitted payload, or null while label or value is

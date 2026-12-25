@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Radio, ChevronDown, ChevronRight, X, MessageCircle, Send } from "lucide-react";
+import { ArrowUp } from "lucide-react";
 import { getJSON, postJSON } from "@/app/api";
 import { useEvents } from "@/app/events";
-import { cn, fmtTime } from "@/app/utils";
-import { Badge } from "@/components/ui/v2/button";
+import { cn, fmtWhen } from "@/app/utils";
+import { Button } from "@/components/ui/v2/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/v2/dialog";
+import { Disclosure } from "@/components/ui/v2/disclosure";
 import { Markdown } from "@/components/Markdown";
 import { useUI } from "@/components/feedback";
 import { BlobArtifact } from "@/components/BlobArtifact";
@@ -15,12 +17,13 @@ import {
   type InboxThread,
 } from "@/lib/channelSessions";
 
-// ChannelSessions (M841): a "Channels" section for the Chat sidebar. Each inbound
-// channel message (Telegram/Slack/…) is grouped into a per-user SESSION the owner
-// can open and FOLLOW LIVE from the chat surface — the incoming messages and the
-// agent's replies, updating as new traffic arrives. Read-only here (replies happen
-// on the channel itself); a fully self-contained widget so the Chat view only has
-// to drop it into the sidebar.
+// What people wrote on Telegram, Slack and the other channels, one conversation per
+// person, under the console's own conversations. Opening one follows it live, and an
+// answer written here goes out on that channel.
+
+/** "telegram" as a person writes it. */
+const channelName = (kind: string) => kind.charAt(0).toUpperCase() + kind.slice(1);
+
 // MESSAGE_TAIL is how many of a thread's most recent messages render at once.
 const MESSAGE_TAIL = 60;
 
@@ -28,7 +31,6 @@ export function ChannelSessions() {
   const { events } = useEvents();
   const [sessions, setSessions] = useState<ChannelSession[]>([]);
   const [imagesByCorr, setImagesByCorr] = useState<Record<string, ArtifactEntry[]>>({});
-  const [open, setOpen] = useState(true);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
   async function reload() {
@@ -70,34 +72,30 @@ export function ChannelSessions() {
   if (sessions.length === 0) return null;
 
   return (
-    <div className="mt-2 shrink-0 border-t border-line-default pt-2">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-1.5 px-1 text-xs font-semibold text-ink-muted hover:text-ink-primary"
+    <div className="shrink-0">
+      <Disclosure
+        defaultOpen
+        summary="From your channels"
+        summaryClassName="px-row-gap text-xs font-normal text-ink-muted"
       >
-        {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-        <Radio className="size-3" /> Channels
-        <span className="ml-auto rounded-full bg-surface-sunken px-1.5 text-xs">{sessions.length}</span>
-      </button>
-      {open && (
-        <div className="mt-1 max-h-44 space-y-0.5 overflow-auto">
+        <ul className="max-h-44 overflow-auto">
           {sessions.map((s) => (
-            <button
-              key={s.key}
-              onClick={() => setSelectedKey(s.key)}
-              className="flex w-full flex-col items-start gap-0.5 rounded-md border border-transparent px-2 py-1 text-left hover:border-line-default hover:bg-surface-sunken/60"
-              title={`${s.channelKind} · ${s.sender || s.channelId}`}
-            >
-              <span className="flex w-full items-center gap-1.5">
-                <MessageCircle className="size-3 shrink-0 text-accent" />
-                <span className="min-w-0 flex-1 truncate text-xs font-medium">{s.title}</span>
-                <span className="shrink-0 text-xs text-ink-muted">{s.channelKind}</span>
-              </span>
-              <span className="w-full truncate pl-4 text-xs text-ink-muted">{lastSnippet(s)}</span>
-            </button>
+            <li key={s.key}>
+              <button
+                type="button"
+                onClick={() => setSelectedKey(s.key)}
+                className="w-full rounded-lg px-row-gap py-1.5 text-left outline-none hover:bg-surface-sunken focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring"
+              >
+                <span className="flex items-baseline gap-field-gap">
+                  <span className="min-w-0 flex-1 truncate text-sm text-ink-secondary">{s.title}</span>
+                  <span className="shrink-0 text-xs text-ink-muted">{channelName(s.channelKind)}</span>
+                </span>
+                <span className="block truncate text-xs text-ink-muted">{lastSnippet(s)}</span>
+              </button>
+            </li>
           ))}
-        </div>
-      )}
+        </ul>
+      </Disclosure>
 
       {selected && (
         <SessionPane
@@ -141,7 +139,7 @@ function SessionPane({
     try {
       await postJSON("/api/send", { channel: session.channelKind, to, text });
       setReply("");
-      ui.toast(`Sent to ${session.title} on ${session.channelKind}`, "success");
+      ui.toast(`Sent to ${session.title} on ${channelName(session.channelKind)}`, "success");
       onSent();
     } catch (e) {
       ui.toast((e as Error).message, "error");
@@ -150,54 +148,41 @@ function SessionPane({
     }
   }
 
+  const channel = channelName(session.channelKind);
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div
-        className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-line-default bg-surface-raised shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center gap-2 border-b border-line-default px-4 py-2.5">
-          <Radio className="size-4 text-accent" />
-          <span className="text-sm font-semibold">{session.title}</span>
-          <Badge tone="neutral">{session.channelKind}</Badge>
-          <span className="inline-flex items-center gap-1 text-xs text-status-good">
-            <span className="size-1.5 animate-pulse rounded-full bg-status-good" /> following live
-          </span>
-          <button onClick={onClose} className="ml-auto text-ink-muted hover:text-ink-primary" aria-label="Close session">
-            <X className="size-4" />
-          </button>
-        </div>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <div className="min-w-0 pr-8">
+            <DialogTitle className="truncate">{session.title}</DialogTitle>
+            <DialogDescription>On {channel}. New messages show up here as they come.</DialogDescription>
+          </div>
+        </DialogHeader>
 
-        <div className="min-h-0 flex-1 space-y-2 overflow-auto bg-surface-sunken/30 p-3">
+        <div className="min-h-0 flex-1 space-y-row-gap overflow-auto px-gutter py-inline">
           {olderCount > 0 && (
-            <button
-              onClick={() => setTail((t) => t + MESSAGE_TAIL)}
-              className="mx-auto block rounded-full border border-line-default px-3 py-1 text-xs text-ink-muted transition-colors hover:border-accent hover:text-ink-primary"
-            >
-              Load {Math.min(MESSAGE_TAIL, olderCount)} earlier message{Math.min(MESSAGE_TAIL, olderCount) === 1 ? "" : "s"} ({olderCount} older)
-            </button>
+            <Button size="sm" variant="ghost" onClick={() => setTail((t) => t + MESSAGE_TAIL)} className="mx-auto flex">
+              Show {Math.min(MESSAGE_TAIL, olderCount)} of {olderCount} earlier messages
+            </Button>
           )}
           {shownMessages.map((m, i) => {
             const out = m.direction === "out";
             return (
-              <div key={i} className={cn("flex", out ? "justify-end" : "justify-start")}>
-                <div
-                  className={cn(
-                    "max-w-[80%] rounded-xl px-3 py-1.5 text-sm",
-                    out ? "bg-accent/15 text-ink-primary" : "bg-surface-raised border border-line-default",
-                  )}
-                >
-                  {!out && m.sender && <div className="mb-0.5 text-xs font-semibold text-ink-muted">{m.sender}</div>}
-                  <Markdown source={m.text || ""} className="text-sm" />
-                  <div className="mt-0.5 text-right text-xs text-ink-muted opacity-70">{fmtTime(m.ts_unix_ms)}</div>
+              <div key={i} className={cn("max-w-[85%]", out && "ml-auto")}>
+                <div className={cn("rounded-2xl px-inline py-field-gap", out ? "rounded-br-md bg-accent/10" : "rounded-bl-md bg-surface-inset")}>
+                  <Markdown source={m.text || ""} className="text-sm text-ink-primary [&>:first-child]:mt-0 [&>:last-child]:mb-0" />
                 </div>
+                <p className={cn("mt-0.5 px-1 text-xs text-ink-muted", out && "text-right")}>
+                  {!out && m.sender ? `${m.sender}, ` : ""}
+                  {fmtWhen(m.ts_unix_ms)}
+                </p>
               </div>
             );
           })}
           {images.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 border-t border-line-default/60 pt-2">
+            <div className="flex flex-wrap gap-field-gap pt-field-gap">
               {images.map((e) => (
-                <div key={e.id} title={e.caption || e.name || "image"} className="block size-16 overflow-hidden rounded-md border border-line-default bg-surface-sunken">
+                <div key={e.id} title={e.caption || e.name || "image"} className="size-16 overflow-hidden rounded-lg bg-surface-sunken">
                   <BlobArtifact entry={e} kind="image" alt={e.caption || "image"} className="size-full object-cover" />
                 </div>
               ))}
@@ -205,30 +190,36 @@ function SessionPane({
           )}
         </div>
 
-        <div className="flex items-end gap-2 border-t border-line-default px-3 py-2">
-          <textarea
-            value={reply}
-            onChange={(e) => setReply(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void send();
-              }
-            }}
-            rows={1}
-            placeholder={`Reply on ${session.channelKind} to ${to}…`}
-            aria-label="Reply"
-            className="min-h-8 flex-1 resize-none rounded-md border border-line-default bg-surface-sunken px-2 py-1.5 text-sm outline-none focus-visible:border-accent"
-          />
-          <button
-            onClick={() => void send()}
-            disabled={sending || reply.trim() === ""}
-            className="inline-flex h-8 items-center gap-1 rounded-md bg-accent px-3 text-sm text-ink-inverted disabled:opacity-50"
-          >
-            <Send className="size-3.5" /> Send
-          </button>
+        <div className="px-gutter pb-gutter pt-field-gap">
+          <div className="flex items-end gap-field-gap rounded-2xl border border-line-control bg-surface-raised p-field-gap focus-within:ring-2 focus-within:ring-focus-ring">
+            <textarea
+              value={reply}
+              onChange={(e) => setReply(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void send();
+                }
+              }}
+              rows={1}
+              placeholder={`Answer on ${channel}`}
+              aria-label="Reply"
+              className="field-sizing-content max-h-40 min-w-0 flex-1 resize-none bg-transparent px-field-gap py-1.5 text-base text-ink-primary outline-none placeholder:text-ink-muted"
+            />
+            <Button
+              variant="primary"
+              size="icon"
+              className="rounded-xl"
+              onClick={() => void send()}
+              disabled={sending || reply.trim() === ""}
+              aria-label="Send"
+              title="Send"
+            >
+              <ArrowUp />
+            </Button>
+          </div>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
