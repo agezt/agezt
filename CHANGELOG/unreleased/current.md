@@ -356,12 +356,6 @@ This file holds the active `[Unreleased]` working set.
 
 ### Added
 
-- **Approve from Matrix.** The bot makes a room of its own for each person named in
-  `AGEZT_MATRIX_APPROVERS`, invites them, and takes `yes 1234` or `no 1234` there. It
-  sends nothing while anybody else is in that room, or if it is encrypted. Messages to
-  Matrix now also wait a few seconds and go out again when the homeserver limits the
-  rate; before, they were lost.
-
 - **The Rust SDK joins the generated catalog.** `tools/sdkgen` now renders the
   REST contract into `sdk/rust/src/generated.rs`: the path constants (plus
   `paths::ALL`) and one flat struct per wire row, each with `from_value` and
@@ -4399,22 +4393,6 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
-
-- **The daemon starts faster on a long history, and `agt` commands answer sooner.**
-  Every start still checks the hash of every event, now on several cores: 3 seconds
-  instead of 5 with a journal of 313 MB, on three cores. `agt journal verify` takes 2 to
-  3 seconds there instead of 4. The status, which every command asks for, no longer
-  counts the provider fallbacks in the whole history each time: 0.06 seconds instead
-  of 0.4.
-
-- **A long history no longer slows every tool call down.** The check that compares a
-  tool call with earlier failures decoded the whole journal each time, 2 to 3 seconds
-  on one of 313 MB, although it uses only the newest 4096 decisions and results. It now
-  reads just those, with the same answer: about a tenth of a second, or half a second
-  where so few tools were used that it has to look through all of the history. The spend cap on
-  delegation, `journal stats`, `journal export`, `reflect`, the replay of `agt pulse`,
-  the journal maintenance task, the proof of a task and the repair history no longer
-  decode the events they do not use.
 
 - **The conductor's verifier no longer fails open (W5.48).** When the
   **verifier model itself** was unreachable, the critique returned
