@@ -15,7 +15,7 @@
 #
 # Useful overrides:
 #   AGEZT_REPO=https://github.com/agezt/agezt.git
-#   AGEZT_REF=v1.3.0
+#   AGEZT_REF=v1.4.0
 #   AGEZT_ALLOW_UNPINNED=1       # required for branch refs such as main
 #   AGEZT_ALLOW_REMOTE_INSTALL=1 # required before adding external package repos or running remote installers
 #   AGEZT_SRC=/opt/agezt/src
@@ -29,7 +29,7 @@ set -Eeuo pipefail
 
 SERVICE_NAME="agezt.service"
 AGEZT_REPO="${AGEZT_REPO:-https://github.com/agezt/agezt.git}"
-AGEZT_REF="${AGEZT_REF:-v1.3.0}"
+AGEZT_REF="${AGEZT_REF:-v1.4.0}"
 AGEZT_ALLOW_UNPINNED="${AGEZT_ALLOW_UNPINNED:-0}"
 AGEZT_ALLOW_REMOTE_INSTALL="${AGEZT_ALLOW_REMOTE_INSTALL:-0}"
 AGEZT_SRC="${AGEZT_SRC:-/opt/agezt/src}"

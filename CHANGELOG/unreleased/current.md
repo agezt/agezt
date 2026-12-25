@@ -356,11 +356,6 @@ This file holds the active `[Unreleased]` working set.
 
 ### Added
 
-- **Approve from Discord and Slack.** The approver gets the request in a direct message:
-  with buttons on Discord, to answer with `yes 1234` or `no 1234` on Slack. Name them in
-  `AGEZT_DISCORD_APPROVERS` or `AGEZT_SLACK_APPROVERS`; without a name nobody can approve
-  there. See `docs/OPERATIONS.md` for what the apps need.
-
 - **The Rust SDK joins the generated catalog.** `tools/sdkgen` now renders the
   REST contract into `sdk/rust/src/generated.rs`: the path constants (plus
   `paths::ALL`) and one flat struct per wire row, each with `from_value` and
@@ -4398,27 +4393,6 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
-
-- **History views stay quick on a long history.** The logs and statistics for tools,
-  policy, approvals, providers, schedules, plans, memory, world, skills, workflows,
-  sandbox and webhooks decoded the whole journal on every call, and so did `agt why`,
-  which also held all of it in memory. They now decode only the events they are about.
-- **A busy daemon is no longer called crashed.** `agt` advised starting it again when it
-  took more than two seconds to answer.
-
-- **Approval requests in a chat hide less.** A long request is sent in numbered parts that
-  say where a line was cut, invisible characters are spelled out, and `yes 1234` is no
-  longer part of what the agent remembers of the chat.
-
-- **A Discord answer that takes longer than 15 minutes arrives.** Discord refuses the
-  reply after that time; the bot now writes it in the channel instead.
-
-- **Journal searches give the newest matches.** `agt journal grep` and the console's
-  history pages gave the oldest ones, so on an install with some history they never
-  showed anything recent. The result is still in the journal's order. Exact filters
-  no longer decode the events they leave out.
-- **Analyst and Reflect show real data.** Both expected fields and event names the
-  daemon does not send: times and notes stayed empty, and Reflect's cards never filled.
 
 - **The conductor's verifier no longer fails open (W5.48).** When the
   **verifier model itself** was unreachable, the critique returned

@@ -13,7 +13,7 @@ Usage:
   .\install.ps1 expose ngrok
 
 Useful overrides:
-  .\install.ps1 install -AgeztRef v1.3.0 -AgeztWebAddr 127.0.0.1:8787 -AgeztRestAddr 127.0.0.1:8800
+  .\install.ps1 install -AgeztRef v1.4.0 -AgeztWebAddr 127.0.0.1:8787 -AgeztRestAddr 127.0.0.1:8800
   .\install.ps1 install -AgeztRef main -AllowUnpinnedRef  # explicit branch opt-in
   .\install.ps1 expose tailscale -AllowRemoteInstall       # explicit third-party installer opt-in
   $env:OPENAI_API_KEY = '...'
@@ -35,7 +35,7 @@ param(
   [string]$Provider = '',
 
   [string]$AgeztRepo = $(if ($env:AGEZT_REPO) { $env:AGEZT_REPO } else { 'https://github.com/agezt/agezt.git' }),
-  [string]$AgeztRef = $(if ($env:AGEZT_REF) { $env:AGEZT_REF } else { 'v1.3.0' }),
+  [string]$AgeztRef = $(if ($env:AGEZT_REF) { $env:AGEZT_REF } else { 'v1.4.0' }),
   [switch]$AllowUnpinnedRef,
   [switch]$AllowRemoteInstall,
   [string]$AgeztSrc = $(if ($env:AGEZT_SRC) { $env:AGEZT_SRC } else { 'C:\ProgramData\Agezt\src' }),
