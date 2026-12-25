@@ -126,8 +126,13 @@ var manifests = []channel.Manifest{
 		BannerLabel: "matrix channel", DisabledHint: "disabled (set AGEZT_MATRIX_HOMESERVER + AGEZT_MATRIX_TOKEN)",
 		Description:   "Matrix — two-way via /sync long-poll on any homeserver.",
 		ConfigSection: "matrix", RequiredEnv: []string{"AGEZT_MATRIX_HOMESERVER", "AGEZT_MATRIX_TOKEN"},
-		AddrEnv: "AGEZT_MATRIX_HOMESERVER", AllowlistEnv: "AGEZT_MATRIX_ROOMS",
-		Media:   channel.MediaCaps{ImageIn: true, VoiceIn: true, ImageOut: true, VoiceOut: true},
+		AddrEnv: "AGEZT_MATRIX_HOMESERVER", AllowlistEnv: "AGEZT_MATRIX_ROOMS", ApproversEnv: "AGEZT_MATRIX_APPROVERS",
+		Media: channel.MediaCaps{ImageIn: true, VoiceIn: true, ImageOut: true, VoiceOut: true},
+		SetupSteps: []string{
+			"Make an account for the bot on your homeserver and copy its access token.",
+			"Invite the bot to a room without encryption, join with its account, and add the room ID (!…) to Allowed rooms.",
+			"To approve actions from Matrix: put your user ID (@you:server) in Approvers and accept the bot's invitation when the first request comes.",
+		},
 		DocsURL: "https://matrix.org",
 	},
 	{

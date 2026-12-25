@@ -101,14 +101,15 @@ func replyApprovals(in chanInstance) *channel.ReplyApprovals {
 var (
 	signalAccount = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
 	slackUser     = regexp.MustCompile(`^[UW][A-Z0-9]{5,}$`)
+	matrixUser    = regexp.MustCompile(`^@[^\s:]+:[^\s]+$`)
 	discordUser   = regexp.MustCompile(`^[0-9]{15,20}$`)
 )
 
 // replyApprovers is who may answer: the people the operator named, or the only
 // one in the allowlist. Someone who may only chat must not approve their own
 // request, so with several people and nobody named there is no approver. A group
-// is no person, and someone who may not write cannot answer. Slack and Discord
-// allow whole channels, not people, so there an approver is always named.
+// is no person, and someone who may not write cannot answer. Slack, Discord
+// and Matrix allow whole channels, not people, so there an approver is always named.
 func replyApprovers(kind string, allowed, named []string) []string {
 	phone := func(id string) bool { // a WhatsApp group's id is longer, or has a dash
 		n := strings.TrimPrefix(id, "+")
@@ -128,6 +129,8 @@ func replyApprovers(kind string, allowed, named []string) []string {
 			return slackUser.MatchString(id)
 		case "discord":
 			return discordUser.MatchString(id)
+		case "matrix":
+			return matrixUser.MatchString(id)
 		}
 		return false
 	}
@@ -140,7 +143,7 @@ func replyApprovers(kind string, allowed, named []string) []string {
 		return out
 	}
 	allowed, named = clean(allowed), clean(named)
-	if kind == "slack" || kind == "discord" {
+	if kind == "slack" || kind == "discord" || kind == "matrix" {
 		allowed = named
 	} else if len(named) == 0 && len(allowed) == 1 {
 		named = allowed
