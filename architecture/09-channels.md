@@ -171,7 +171,7 @@ for inbound. Allowlist key: what `Allows()` is checked against.
 | discord (discord) | Interactions webhook `POST /discord/interactions` (slash command; no Gateway WS) | REST `channels/{id}/messages` (Bot token); follow-up `webhooks/{app}/{token}` | `DISCORD_TOKEN` → `DISCORD_ADDR` + `DISCORD_PUBLIC_KEY` (+`DISCORD_APP_ID` for follow-ups) | Ed25519 over `ts‖body`, 5-min window | channel id (`DISCORD_CHANNELS`) | image+audio attachments (https Discord-CDN host only, H-001) / attachments **only on interaction follow-ups** | 2000 |
 | matrix (matrix) | long-poll `/_matrix/client/v3/sync` (30 s, filtered to `m.room.message`, 20/room) | `PUT rooms/{id}/send/m.room.message/{txn}`; `/_matrix/media/v3/upload` | `MATRIX_HOMESERVER` + `MATRIX_TOKEN` → always | access token; own MXID (whoami) skipped | room id (`MATRIX_ROOMS`) | m.image/m.audio/m.video (mxc download) / m.image, m.audio, m.file | 32 KiB |
 | signal (signal) | long-poll `GET /v1/receive/{number}` (10 s) on signal-cli-rest-api | `POST /v2/send` | `SIGNAL_API_URL` + `SIGNAL_NUMBER` → always | optional bearer `SIGNAL_TOKEN`; own number skipped | sender E.164 (`SIGNAL_RECIPIENTS`) | text only | 2000 |
-| email (email) | IMAP (UNSEEN search, marks `\Seen`; go-imap v2) or POP3 (UIDL, hand-rolled) every `EMAIL_INBOX_POLL` (60 s) | SMTP `net/smtp.SendMail`, AUTH PLAIN | `EMAIL_SMTP_ADDR` → `EMAIL_INBOX_ADDR` | mailbox login only; **From header trusted** | sender address (`EMAIL_RECIPIENTS`, also outbound allowlist) | none / none | none (subject = first line ≤120) |
+| email (email) | IMAP (UNSEEN search, marks `\Seen`; go-imap v2) or POP3 (UIDL, hand-rolled) every `EMAIL_INBOX_POLL` (60 s) | SMTP `net/smtp.SendMail`, AUTH PLAIN | `EMAIL_SMTP_ADDR` → `EMAIL_INBOX_ADDR` | mailbox login; DKIM of the From domain (`verify.go`) | sender address (`EMAIL_RECIPIENTS`, also outbound allowlist) | none / none | none (subject = first line ≤120) |
 | whatsapp (whatsapp) | Meta webhook `GET` verify + `POST /whatsapp` | Graph v21.0 `/{phone}/messages`, `/{phone}/media` | `WHATSAPP_APP_SECRET` + `WHATSAPP_ACCESS_TOKEN` → `WHATSAPP_ADDR` | `X-Hub-Signature-256` HMAC (app secret); dedup msg id; `WHATSAPP_VERIFY_TOKEN` for GET | sender number (`WHATSAPP_NUMBERS`) | image+voice / image, audio, document | 4000 |
 | whatsappgw (whatsappgw) | webhook `POST /whatsappgw` from WAHA or Evolution | WAHA `POST /api/sendText` (`X-Api-Key`) or Evolution `POST /message/sendText/{instance}` (`apikey`) | `WHATSAPPGW_URL` → `WHATSAPPGW_ADDR` | `X-Webhook-Secret` == `WHATSAPPGW_SECRET` | bare number (`WHATSAPPGW_NUMBERS`) | text only | 4000 |
 | sms (sms) | Twilio webhook `POST /sms`, reply as TwiML | `POST /2010-04-01/Accounts/{SID}/Messages.json` (Basic) | `SMS_ACCOUNT_SID` + `SMS_AUTH_TOKEN` → `SMS_ADDR` | `X-Twilio-Signature` = b64 HMAC-SHA1(url+sorted params); `SMS_PUBLIC_URL` for tunnels; dedup `MessageSid` | sender number (`SMS_NUMBERS`) | text | 1500 |
@@ -595,14 +595,13 @@ correlation, filters by `channel_kind`), journal readers (`agt why`, `agt journa
 ## 8. Gotchas / invariants
 
 ### 8.1 Security
-- **Email inbound trusts the `From:` header** (no DKIM/SPF/ARC check) — a spoofed From of an allowlisted address
-  drives a full agent run. Allowlists are also case-sensitive (`Alice@x.com` ≠ `alice@x.com`).
+- **Email inbound needs a DKIM signature** of the From domain over From, Subject and To/Cc, and the mail must be
+  written to the bot (`plugins/channels/email/verify.go`). `AGEZT_EMAIL_INBOX_VERIFY=off` trusts the `From:` header.
 - **IRC/Twitch allowlist the reply target**, which is the `#channel` for channel messages — every user present in an
   allowlisted channel (every Twitch viewer of `TWITCH_CHANNELS`, which are auto-allowlisted) can trigger billable
   runs. Slack/Discord/Matrix/Nextcloud Talk likewise allowlist the channel/room, not the user; conversation history
   is still isolated per sender.
-- IMAP inbound does not skip the backlog: the first poll processes **all existing UNSEEN mail** (only allowlisted
-  senders drive runs, but all fetched mail is marked `\Seen`).
+- IMAP inbound fetches the UNSEEN mail of allowlisted senders from the last 24 hours and marks only that `\Seen`.
 - Replay windows exist for slack, discord, dingtalk, zalo, webhook (only if `ts_ms` supplied); whatsapp,
   whatsappgw, imessage, nextcloudtalk, onebot, line, sms, chatwebhook, feishu, wecom rely on the in-memory dedup ring
   only (cleared on restart).

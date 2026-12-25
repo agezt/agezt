@@ -11,7 +11,7 @@
 - **`plugins/channels/chatwebhook`** — Package chatwebhook is a two-way channel for chat platforms whose integration model is "incoming webhook out + a webhook POST in": Google Chat and Mattermost.
 - **`plugins/channels/dingtalk`** — Package dingtalk is a two-way DingTalk channel over the enterprise robot "outgoing" model.
 - **`plugins/channels/discord`** — Package discord is an in-process duplex Channel (SPEC-04 §1) over Discord, using net/http + crypto/ed25519 only — no external dependency, no Gateway WebSocket.
-- **`plugins/channels/email`** — Package email is an outbound email channel (SPEC-04 §1): it delivers Agezt messages — Pulse briefs and `agt send` — to operator inboxes over SMTP.
+- **`plugins/channels/email`** — Package email is the email channel (SPEC-04 §1): it delivers Agezt messages — Pulse briefs, answers and `agt send` — over SMTP and, with an inbox configured, polls an IMAP or POP3 mailbox so that people can write to the agent.
 - **`plugins/channels/feishu`** — Package feishu is a two-way Feishu / Lark channel over an app event subscription.
 - **`plugins/channels/homeassistant`** — Package homeassistant is an outbound channel that delivers Agezt messages — Pulse briefs and `agt send` — to a Home Assistant instance via its REST notify API (SPEC-04 §1).
 - **`plugins/channels/imessage`** — Package imessage is a two-way iMessage channel over a self-hosted BlueBubbles server (https://bluebubbles.app) running on a Mac.

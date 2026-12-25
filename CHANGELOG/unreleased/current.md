@@ -4,6 +4,13 @@ This file holds the active `[Unreleased]` working set.
 
 ### Security
 
+- **A forged email no longer drives the agent.** With an inbox configured, any mail whose
+  From line named an allowed address was taken as that person's. Now it needs a valid
+  DKIM signature of the address's domain over who wrote, what about, when and to whom, it
+  must be written to the bot, and it counts once. **This changes existing installs:** mail from a domain that
+  does not sign is refused. The owner of the address is told, at most once a day; turn
+  DKIM on at the provider, or set `AGEZT_EMAIL_INBOX_VERIFY=off` to have it as before.
+
 - **Agent resolutions are recorded in the operation audit.** Pausing, retiring,
   delegating or forcing a routing chain through agent resolve now journals the
   operation and its outcome, including refused resolutions.
@@ -4399,6 +4406,14 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
+
+- **Mail over IMAP is read.** The channel logged out right after it had logged in, so with
+  IMAP, the default, no mail to the agent was ever seen and nothing said so. It now
+  fetches the unread mail of the allowed senders from the last day and leaves everybody
+  else's untouched and unread.
+- **An attached file is no longer taken for the instruction.** In a mail with an
+  attachment, the text of the file could be read instead of what the sender wrote.
+  Out-of-office notes are not answered any more.
 
 - **The daemon starts faster on a long history, and `agt` commands answer sooner.**
   Every start still checks the hash of every event, now on several cores: 3 seconds

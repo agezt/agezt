@@ -80,6 +80,7 @@ func builtinSections() []Section {
 				pw("AGEZT_EMAIL_INBOX_PASSWORD", "Inbox password", "defaults to the SMTP password; stored in the vault"),
 				{Env: "AGEZT_EMAIL_INBOX_TLS", Label: "Inbox TLS", Type: TypeText, Apply: ApplyRestart, Help: "\"tls\" (default, implicit) | \"starttls\" | \"none\""},
 				{Env: "AGEZT_EMAIL_INBOX_POLL", Label: "Poll interval (sec)", Type: TypeText, Apply: ApplyRestart, Help: "how often to check for new mail (default 60)"},
+				{Env: "AGEZT_EMAIL_INBOX_VERIFY", Label: "Verify senders", Type: TypeText, Apply: ApplyRestart, Help: "\"dkim\" (default): mail counts only with a DKIM signature of the sender's domain. \"off\": anybody who writes an allowed address in the From line can drive the agent"},
 			},
 		},
 		{

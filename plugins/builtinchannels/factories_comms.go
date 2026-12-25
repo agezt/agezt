@@ -34,6 +34,7 @@ func buildEmail(d channelwire.Deps) channelwire.Built {
 		}
 	}
 
+	verify := d.Get(brand.EnvPrefix + "EMAIL_INBOX_VERIFY")
 	var handler channel.InboundHandler
 	if inboxAddr != "" {
 		handler = d.Handler
@@ -51,6 +52,7 @@ func buildEmail(d channelwire.Deps) channelwire.Built {
 		InboxPassword: d.Get(brand.EnvPrefix + "EMAIL_INBOX_PASSWORD"),
 		InboxTLS:      strings.TrimSpace(d.Get(brand.EnvPrefix + "EMAIL_INBOX_TLS")),
 		PollSecs:      pollSecs,
+		Verify:        verify,
 		Handler:       handler,
 	})
 
@@ -70,6 +72,9 @@ func buildEmail(d channelwire.Deps) channelwire.Built {
 	dir := "outbound"
 	if inboxAddr != "" {
 		dir = "two-way (inbox " + inboxAddr + ")"
+		if strings.EqualFold(strings.TrimSpace(verify), email.VerifyOff) {
+			dir += ", senders NOT verified"
+		}
 	}
 	var desc string
 	switch {

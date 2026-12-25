@@ -10,6 +10,8 @@ github.com/decred/dcrd/crypto/blake256
 github.com/decred/dcrd/dcrec/secp256k1/v4
 github.com/emersion/go-imap/v2
 github.com/emersion/go-message
+github.com/emersion/go-milter
+github.com/emersion/go-msgauth
 github.com/emersion/go-sasl
 github.com/klauspost/cpuid/v2
 github.com/pmezard/go-difflib

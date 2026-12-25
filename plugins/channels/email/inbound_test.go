@@ -65,6 +65,8 @@ func fakePOP(t *testing.T, uidl, raw string) string {
 					switch {
 					case strings.HasPrefix(up, "USER"), strings.HasPrefix(up, "PASS"):
 						fmt.Fprintf(w, "+OK\r\n")
+					case up == "LIST":
+						fmt.Fprintf(w, "+OK\r\n1 100\r\n.\r\n")
 					case up == "UIDL":
 						fmt.Fprintf(w, "+OK\r\n1 %s\r\n.\r\n", uidl)
 					case strings.HasPrefix(up, "RETR"):
@@ -109,6 +111,7 @@ func TestPOP3InboundDispatchesAndReplies(t *testing.T) {
 		InboxTLS:      "none",
 		InboxUsername: "u",
 		InboxPassword: "p",
+		Verify:        VerifyOff,
 		Handler: func(_ context.Context, m channel.UnifiedMessage, _ string) (channel.Reply, error) {
 			seen = m.Text
 			return channel.Reply{Text: "all good"}, nil
@@ -146,6 +149,7 @@ func TestPOP3SkipsAllowlistMiss(t *testing.T) {
 		InboxAddr:     addr,
 		InboxProtocol: "pop3",
 		InboxTLS:      "none",
+		Verify:        VerifyOff,
 		Handler: func(context.Context, channel.UnifiedMessage, string) (channel.Reply, error) {
 			called = true
 			return channel.Reply{Text: "x"}, nil

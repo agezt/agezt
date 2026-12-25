@@ -15,6 +15,7 @@ import (
 	"io"
 	"mime"
 	"net"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,6 +26,9 @@ import (
 	"net/mail"
 	"net/textproto"
 )
+
+// popSessionTime bounds one visit to the mailbox.
+const popSessionTime = 5 * time.Minute
 
 type popConn struct {
 	conn net.Conn
@@ -47,6 +51,7 @@ func (c *Channel) dialPOP3() (*popConn, error) {
 	if err != nil {
 		return nil, err
 	}
+	_ = conn.SetDeadline(time.Now().Add(popSessionTime)) // a silent server must not end the polling
 	p := &popConn{conn: conn, text: textproto.NewConn(conn)}
 	if _, err := p.readLine(); err != nil { // server greeting (+OK ...)
 		p.close()
@@ -137,6 +142,25 @@ func (p *popConn) uidls() ([]string, error) {
 	return out, nil
 }
 
+// sizes gives the size of each message by its number; nothing where the server
+// does not say.
+func (p *popConn) sizes() map[string]int64 {
+	sizes := map[string]int64{}
+	if _, err := p.cmd("LIST"); err != nil {
+		return sizes
+	}
+	body, err := p.readMultiline()
+	if err != nil {
+		return sizes
+	}
+	for _, line := range strings.Split(string(body), "\n") {
+		if f := strings.Fields(line); len(f) == 2 {
+			sizes[f[0]], _ = strconv.ParseInt(f[1], 10, 64)
+		}
+	}
+	return sizes
+}
+
 func (c *Channel) pollPOP3(_ context.Context) ([]inboundMail, error) {
 	p, err := c.dialPOP3()
 	if err != nil {
@@ -159,14 +183,26 @@ func (c *Channel) pollPOP3(_ context.Context) ([]inboundMail, error) {
 			slots = append(slots, slot{f[0], f[1]})
 		}
 	}
-	var out []inboundMail
+	sizeOf := p.sizes()
+	var fresh []slot
+	var sizes []int64
 	for _, sl := range slots {
 		c.smu.Lock()
 		_, seen := c.seen[sl.uidl]
 		c.smu.Unlock()
-		if seen {
-			continue
+		if !seen {
+			fresh, sizes = append(fresh, sl), append(sizes, sizeOf[sl.num])
 		}
+	}
+	take, tooBig := takeBySize(sizes)
+	c.smu.Lock()
+	for _, i := range tooBig {
+		c.seen[fresh[i].uidl] = struct{}{}
+	}
+	c.smu.Unlock()
+	var out []inboundMail
+	for _, i := range take {
+		sl := fresh[i]
 		// RETR the message, dot-stuffed multiline.
 		if _, err := p.cmd("RETR " + sl.num); err != nil {
 			continue
@@ -178,9 +214,6 @@ func (c *Channel) pollPOP3(_ context.Context) ([]inboundMail, error) {
 		c.smu.Lock()
 		c.seen[sl.uidl] = struct{}{}
 		c.smu.Unlock()
-		if len(raw) > maxInboxBytes {
-			raw = raw[:maxInboxBytes]
-		}
 		if m, ok := parseMail(raw); ok {
 			out = append(out, m)
 		}
@@ -190,8 +223,16 @@ func (c *Channel) pollPOP3(_ context.Context) ([]inboundMail, error) {
 
 // --- RFC 5322 parsing (stdlib) --------------------------------------------
 
-// parseMail extracts the sender, subject and a text body from a raw message.
+// maxHeaderBytes is more than any real header takes.
+const maxHeaderBytes = 64 << 10
+
+// parseMail extracts the sender, subject and a text body from a raw message. One
+// whose header has no end within maxHeaderBytes is nobody's mail.
 func parseMail(raw []byte) (inboundMail, bool) {
+	start := raw[:min(len(raw), maxHeaderBytes)]
+	if !bytes.Contains(start, []byte("\n\r\n")) && !bytes.Contains(start, []byte("\n\n")) {
+		return inboundMail{}, false
+	}
 	m, err := mail.ReadMessage(bytes.NewReader(raw))
 	if err != nil {
 		return inboundMail{}, false
@@ -203,40 +244,67 @@ func parseMail(raw []byte) (inboundMail, bool) {
 	if addr, perr := mail.ParseAddress(fromRaw); perr == nil {
 		from = addr.Address
 	}
-	body := extractText(textproto.MIMEHeader(m.Header), m.Body)
+	body := extractText(textproto.MIMEHeader(m.Header), io.LimitReader(m.Body, maxInboxBytes))
 	return inboundMail{
 		from:      strings.TrimSpace(from),
 		subject:   strings.TrimSpace(subject),
 		body:      strings.TrimSpace(body),
 		messageID: strings.TrimSpace(m.Header.Get("Message-Id")),
+		automatic: isAutomatic(m.Header.Get("Auto-Submitted")),
+		raw:       raw,
 	}, true
 }
 
-// extractText returns a plain-text body: the first text/plain part of a multipart
-// message, or the (CTE-decoded) body of a single-part message.
+// isAutomatic reads an Auto-Submitted line (RFC 3834). Answering such mail can go
+// round in circles.
+func isAutomatic(value string) bool {
+	kind, _, _ := strings.Cut(value, ";")
+	kind = strings.TrimSpace(kind)
+	return kind != "" && !strings.EqualFold(kind, "no")
+}
+
+// extractText returns what was written in a message: the first text/plain part, or
+// else the first text part, of a multipart one, and the (CTE-decoded) body of any
+// other. An attached file is not what the sender says.
 func extractText(header textproto.MIMEHeader, body io.Reader) string {
-	ctype := header.Get("Content-Type")
-	mediaType, params, err := mime.ParseMediaType(ctype)
-	if err == nil && strings.HasPrefix(mediaType, "multipart/") && params["boundary"] != "" {
-		mr := multipart.NewReader(body, params["boundary"])
-		var firstAny string
-		for {
-			part, perr := mr.NextPart()
-			if perr != nil {
-				break
-			}
-			pt, _, _ := mime.ParseMediaType(part.Header.Get("Content-Type"))
-			data := decodeBody(part.Header, part)
-			if strings.HasPrefix(pt, "text/plain") {
-				return data
-			}
-			if firstAny == "" && strings.HasPrefix(pt, "text/") {
-				firstAny = data
-			}
-		}
-		return firstAny
+	text, _ := textIn(header, body, 0)
+	return text
+}
+
+// maxPartDepth is how deep parts may lie in parts.
+const maxPartDepth = 6
+
+func textIn(header textproto.MIMEHeader, body io.Reader, depth int) (text string, plain bool) {
+	mediaType, params, err := mime.ParseMediaType(header.Get("Content-Type"))
+	if err != nil || !strings.HasPrefix(mediaType, "multipart/") || params["boundary"] == "" {
+		return decodeBody(header, body), err != nil || mediaType == "text/plain"
 	}
-	return decodeBody(header, body)
+	if depth == maxPartDepth {
+		return "", false
+	}
+	mr := multipart.NewReader(body, params["boundary"])
+	for {
+		part, err := mr.NextPart()
+		if err != nil {
+			return text, false
+		}
+		kind, p, err := mime.ParseMediaType(part.Header.Get("Content-Type"))
+		if err != nil { // none is plain text
+			kind = "text/plain"
+		}
+		how, _, _ := mime.ParseMediaType(part.Header.Get("Content-Disposition"))
+		if how == "attachment" || part.FileName() != "" || p["name"] != "" ||
+			!strings.HasPrefix(kind, "text/") && !strings.HasPrefix(kind, "multipart/") {
+			continue
+		}
+		found, isPlain := textIn(part.Header, part, depth+1)
+		if isPlain {
+			return found, true
+		}
+		if text == "" {
+			text = found
+		}
+	}
 }
 
 // decodeBody reads a body, decoding quoted-printable / base64 per the

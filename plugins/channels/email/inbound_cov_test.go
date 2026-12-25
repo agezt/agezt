@@ -75,6 +75,9 @@ func (s *pop3Server) handle(conn net.Conn) {
 		switch {
 		case strings.HasPrefix(cmd, "USER"), strings.HasPrefix(cmd, "PASS"):
 			writeLine("+OK")
+		case cmd == "LIST":
+			writeLine("+OK")
+			writeLine(".")
 		case cmd == "UIDL":
 			writeLine("+OK")
 			s.mu.Lock()
@@ -193,6 +196,7 @@ func TestStartInboundPOP3PollsAndDispatches(t *testing.T) {
 			sendMu.Unlock()
 			return nil
 		},
+		Verify: VerifyOff,
 		Handler: func(ctx context.Context, m channel.UnifiedMessage, corr string) (channel.Reply, error) {
 			got <- m
 			return channel.Reply{Text: "reply"}, nil
@@ -309,7 +313,7 @@ func TestEmitOutboundWithBus(t *testing.T) {
 
 func TestEmitInboundWithBus(t *testing.T) {
 	c := New(Config{Bus: newBus(t)})
-	c.emitInbound(channel.UnifiedMessage{ChannelID: "a@b.com", Sender: "a@b.com", Text: "hi"}, "corr", true)
+	c.emitInbound(channel.UnifiedMessage{ChannelID: "a@b.com", Sender: "a@b.com", Text: "hi"}, "corr", "", "")
 }
 
 func TestSeenBeforeRingEviction(t *testing.T) {

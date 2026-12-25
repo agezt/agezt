@@ -210,7 +210,19 @@ Email is **fully bidirectional**, per account:
 - **Inbound**: set `AGEZT_EMAIL_INBOX_*` (protocol `imap` or `pop3`, server,
   username, password, TLS, poll interval). Agezt polls the mailbox, and any
   message from an **allowlisted** sender drives the agent; the answer is sent back
-  by SMTP. POP3 with `starttls` upgrades the connection before sending credentials.
+  by SMTP. Anybody can write any address in the From line, so a mail counts only
+  with a valid DKIM signature of the sender's domain over the From, Subject, Date,
+  Message-Id and To (or Cc) lines, only if it was written to `AGEZT_EMAIL_FROM` or the
+  inbox username, only within a week, and only once. Gmail, Outlook.com, iCloud and most providers sign; a company domain or
+  a mail server of your own may need DKIM turned on first, and mail inside one
+  organization is sometimes not signed at all. The owner of the address is told, at
+  most once a day, when a mail in their name was refused.
+  `AGEZT_EMAIL_INBOX_VERIFY=off` believes the From line, as earlier versions did.
+- **Which mail is read**: over IMAP, unread mail of the allowed senders that came
+  within the last day; it is marked read, and everybody else's mail is left alone.
+  POP3 has no such marks, so all new mail is fetched and what came while the daemon
+  was down is passed over. Attached files are not read as instructions, automatic
+  replies are ignored, and mail over 30 MB is not fetched. POP3 with `starttls` upgrades the connection before sending credentials.
 - All inbox fields are `#label`-aware, so each mailbox account has its own server.
 
 Add several email accounts the same way as any channel (each with its own
