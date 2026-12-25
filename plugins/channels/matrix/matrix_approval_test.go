@@ -182,14 +182,16 @@ func TestAnApproverAnswersInTheRoomMadeForThem(t *testing.T) {
 	code := codeIn(t, d.srv.said())
 	const own = "!approvals1:a.example"
 	for name, tc := range map[string][4]string{
-		"in a room with others":           {"!team:a.example", ann, "yes " + code, "private chat"},
-		"somebody else in a listed room":  {"!team:a.example", "@bob:b.example", "yes " + code, "Only an approver"},
-		"in a room that is not listed":    {"!other:a.example", ann, "yes " + code, "not authorized"},
-		"somebody else in their room":     {own, "@bob:b.example", "yes " + code, "not authorized"},
-		"the same name on another server": {own, "@ann:evil.example", "yes " + code, "not authorized"},
-		"an edited message":               {own, ann, "* yes " + code, "not authorized"},
-		"only a quoted answer":            {own, ann, "> yes " + code + "\n\nwhat is this?", "not authorized"},
-		"no answer":                       {own, ann, "hello", "not authorized"},
+		"in a room with others":            {"!team:a.example", ann, "yes " + code, "private chat"},
+		"somebody else in a listed room":   {"!team:a.example", "@bob:b.example", "yes " + code, "Only an approver"},
+		"in a room that is not listed":     {"!other:a.example", ann, "yes " + code, "not authorized"},
+		"somebody else in their room":      {own, "@bob:b.example", "yes " + code, "not authorized"},
+		"the same name on another server":  {own, "@ann:evil.example", "yes " + code, "not authorized"},
+		"an edited message":                {own, ann, "* yes " + code, "not authorized"},
+		"a quoting reply in a listed room": {"!team:a.example", "@bob:b.example", "> run it\n\nyes " + code, "Only an approver"},
+		"an ordinary reply":                {"!team:a.example", "@bob:b.example", "> a\n\nb", "agent: > a\n\nb"},
+		"only a quoted answer":             {own, ann, "> yes " + code + "\n\nwhat is this?", "not authorized"},
+		"no answer":                        {own, ann, "hello", "not authorized"},
 	} {
 		if got := d.say(tc[0], tc[1], tc[2]); !strings.Contains(got, tc[3]) {
 			t.Errorf("%s: %s", name, got)

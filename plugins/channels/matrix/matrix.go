@@ -167,7 +167,7 @@ func (c *Channel) Start(ctx context.Context) error {
 				if !c.dispatchable(ev) {
 					continue
 				}
-				c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "matrix", Key: roomID + " " + ev.Sender, Known: c.allow.Allows(roomID) || c.mayAnswer(ev), Text: withoutQuote(ev.Content.Body), Run: func(ctx context.Context) { c.handleInbound(ctx, roomID, ev) }})
+				c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "matrix", Key: roomID + " " + ev.Sender, Known: c.allow.Allows(roomID) || c.mayAnswer(ev), Text: textOf(ev), Run: func(ctx context.Context) { c.handleInbound(ctx, roomID, ev) }})
 			}
 		}
 		c.since = batch.NextBatch
@@ -240,16 +240,13 @@ func (c *Channel) handleInbound(ctx context.Context, roomID string, ev roomEvent
 		ChannelKind:  "matrix",
 		ChannelID:    roomID,
 		Sender:       ev.Sender,
-		Text:         ev.Content.Body,
+		Text:         textOf(ev),
 		PlatformTSMS: ev.TS,
 		PlatformMeta: map[string]string{"event_id": ev.EventID},
 	}
 	corr := "chan-" + ulid.New()
 	answer := c.answersHere(ctx, roomID, ev)
 	msg.Public = !answer // any other room may have more people in it
-	if answer {
-		msg.Text = withoutQuote(msg.Text)
-	}
 	allowed := answer || c.allow.Allows(roomID)
 	// Inbound media: download the mxc:// content (allowlisted rooms only — never
 	// dereference media from an unauthorized room) so an image reaches a vision

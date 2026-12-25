@@ -98,20 +98,26 @@ func (c *Channel) EndApproval(ctx context.Context, who, code, outcome string) er
 	return c.send(ctx, channel.Outbound{ChannelID: room, Text: "Request " + code + ": " + outcome, Priority: channel.PriorityNotify}, "")
 }
 
-// withoutQuote is what somebody wrote in reply to a message. Older clients put
-// that message in front of it, each line marked.
-func withoutQuote(body string) string {
+// textOf is what a message says. An answer to a request, written as a reply, comes
+// from older clients with the request in front, each line marked: that is left
+// out. The queue and the handler must both read this, or one takes for an answer
+// what the other gives to the agent.
+func textOf(ev roomEvent) string {
+	body := ev.Content.Body
 	rest := body
 	for strings.HasPrefix(rest, "> ") {
 		_, rest, _ = strings.Cut(rest, "\n")
 	}
-	return rest
+	if channel.IsApprovalAnswer(rest) {
+		return rest
+	}
+	return body
 }
 
 // mayAnswer says whether a message has the form of an answer and is from an
 // approver. Where it was written is for answersHere.
 func (c *Channel) mayAnswer(ev roomEvent) bool {
-	return slices.Contains(c.approval.approvers, ev.Sender) && channel.IsApprovalAnswer(withoutQuote(ev.Content.Body))
+	return slices.Contains(c.approval.approvers, ev.Sender) && channel.IsApprovalAnswer(textOf(ev))
 }
 
 // answersHere says whether a message is an approver's answer in their own room.
