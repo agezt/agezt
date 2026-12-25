@@ -208,7 +208,7 @@ export function LifecycleInterventionPanel({
     <div className="rounded-lg border border-border bg-panel/35 p-2.5">
       <div className="flex flex-wrap items-start gap-2">
         <div className="min-w-0 flex-1">
-          <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-normal text-muted">
+          <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-muted">
             <Skull className="size-3" /> Lifecycle intervention
           </div>
           <div className="text-xs text-muted">
@@ -223,7 +223,7 @@ export function LifecycleInterventionPanel({
       {lastAction && (
         <div
           className={cn(
-            "mt-2 rounded-md border bg-card/60 px-2 py-1.5 text-[11px]",
+            "mt-2 rounded-md border bg-card/60 px-2 py-1.5 text-xs",
             lastAction.tone === "good"
               ? "border-good/30 bg-good/5"
               : lastAction.tone === "bad"
@@ -307,7 +307,7 @@ export function LifecycleInterventionPanel({
             </div>
           )}
           <div className="grid gap-2 lg:grid-cols-[1fr_auto]">
-            <label className="flex min-w-0 flex-col gap-1 text-[11px] text-muted">
+            <label className="flex min-w-0 flex-col gap-1 text-xs text-muted">
               Retirement reason
               <textarea
                 value={reason}
@@ -356,7 +356,7 @@ export function LifecycleInterventionPanel({
                 <CleanupToggle label="Workspace" count={toggleItems.workspaces.length} checked={cascade.workspace} onChange={(v) => setCascade((c) => ({ ...c, workspace: v }))} />
                 <CleanupToggle label="Dependent sub-agents" count={subagentItems.length} checked={cascade.subagents} onChange={(v) => setCascade((c) => ({ ...c, subagents: v }))} />
               </div>
-              <div className="mt-2 rounded-md bg-card/70 px-2 py-1.5 text-[11px] text-muted">
+              <div className="mt-2 rounded-md bg-card/70 px-2 py-1.5 text-xs text-muted">
                 <div className="mb-1 grid gap-1 sm:grid-cols-2">
                   <PlanStat label="will clean" value={cleanupPlan.length} tone="bad" />
                   <PlanStat label="will keep" value={keepPlan.length} />
@@ -395,7 +395,7 @@ export function LifecycleInterventionPanel({
 function LifecycleDecisionLedger({ entries, slug }: { entries: AgentLifecycleLedgerEntry[]; slug: string }) {
   return (
     <div className="mt-2 rounded-md border border-border/70 bg-card/45 p-1.5" aria-label={`${slug} lifecycle ledger`}>
-      <div className="mb-1 text-[9px] font-semibold uppercase tracking-normal text-muted/80">Lifecycle ledger</div>
+      <div className="mb-1 text-xs font-semibold text-muted/80">Lifecycle ledger</div>
       <div className="grid gap-1 sm:grid-cols-2 xl:grid-cols-4">
         {entries.map((entry) => (
           <div
@@ -408,10 +408,10 @@ function LifecycleDecisionLedger({ entries, slug }: { entries: AgentLifecycleLed
               entry.tone === "warn" && "border-warn/40 bg-warn/10",
             )}
           >
-            <div className="truncate text-[9px] font-semibold uppercase tracking-normal text-muted/80">{entry.label}</div>
+            <div className="truncate text-xs font-semibold text-muted/80">{entry.label}</div>
             <div
               className={cn(
-                "mt-0.5 truncate text-[11px] font-medium text-foreground/90",
+                "mt-0.5 truncate text-xs font-medium text-foreground/90",
                 entry.tone === "good" && "text-good",
                 entry.tone === "bad" && "text-bad",
                 entry.tone === "warn" && "text-warn",
@@ -434,9 +434,9 @@ function ImpactPreview({ label, items, note }: { label: string; items: string[];
         <span className="font-medium text-foreground">{label}</span>
         <span className="ml-auto rounded-md bg-panel px-1.5 py-0.5 font-mono text-xs text-muted">{items.length}</span>
       </div>
-      {note && <div className="mt-1 text-[11px] text-muted">{note}</div>}
+      {note && <div className="mt-1 text-xs text-muted">{note}</div>}
       {items.length > 0 && (
-        <ul className="mt-1 max-h-20 space-y-0.5 overflow-auto rounded-md bg-panel/60 px-2 py-1 text-[11px] text-muted">
+        <ul className="mt-1 max-h-20 space-y-0.5 overflow-auto rounded-md bg-panel/60 px-2 py-1 text-xs text-muted">
           {items.slice(0, 8).map((item) => (
             <li key={item} className="truncate" title={item}>
               {item}

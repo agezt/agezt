@@ -680,13 +680,13 @@ export function IncidentPage({
       <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
         <div className="space-y-3">
           <div className="glass rounded-xl p-3">
-            <div className="mb-2 text-xs font-semibold uppercase tracking-normal text-muted">
+            <div className="mb-2 text-xs font-semibold text-muted">
               Repair incident tree
             </div>
             <DoctorIncidentTrees trees={trees} />
           </div>
           <div className="glass rounded-xl p-3">
-            <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-normal text-muted">
+            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-muted">
               <ShieldAlert className="size-3.5" /> Related alerts
             </div>
             {alerts.length === 0 ? (
@@ -702,7 +702,7 @@ export function IncidentPage({
                       </span>
                     </div>
                     {row.detail && (
-                      <div className="mt-1 text-[11px] text-muted">{row.detail}</div>
+                      <div className="mt-1 text-xs text-muted">{row.detail}</div>
                     )}
                   </li>
                 ))}
@@ -710,7 +710,7 @@ export function IncidentPage({
             )}
           </div>
           <div className="glass rounded-xl p-3">
-            <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-normal text-muted">
+            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-muted">
               <Wrench className="size-3.5" /> Resolution history
             </div>
             {resolutionRows.length === 0 ? (
@@ -800,7 +800,7 @@ export function IncidentPage({
 
         <div className="space-y-3">
           <div className="glass rounded-xl p-3">
-            <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-normal text-muted">
+            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-muted">
               <Wrench className="size-3.5" /> Operations
             </div>
             {!ops.rootSlug || !rootProfile ? (
@@ -809,7 +809,7 @@ export function IncidentPage({
               </div>
             ) : (
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-panel/35 p-2.5 text-[11px]">
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-panel/35 p-2.5 text-xs">
                   <button
                     onClick={() => openAgent(rootProfile.slug)}
                     className="font-mono font-semibold text-foreground hover:text-accent"
@@ -836,7 +836,7 @@ export function IncidentPage({
 
                 {ops.humanRequired && (
                   <div
-                    className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-[11px]"
+                    className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-xs"
                     title={ops.policySummary}
                   >
                     <div className="flex flex-wrap items-center gap-2 font-medium text-amber-200">
@@ -976,7 +976,7 @@ export function IncidentPage({
                     className="space-y-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-2.5"
                     title="Presets keep the mailbox thread aligned to the allowed outcomes for this exhausted routing policy."
                   >
-                    <div className="text-[11px] font-medium text-amber-100">
+                    <div className="text-xs font-medium text-amber-100">
                       Owner resolution shortcuts
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -1078,8 +1078,8 @@ export function IncidentPage({
                         <div
                           className={
                             delegateValidation.valid
-                              ? "text-[11px] text-amber-100/75"
-                              : "text-[11px] text-rose-200"
+                              ? "text-xs text-amber-100/75"
+                              : "text-xs text-rose-200"
                           }
                         >
                           {delegateValidation.valid
@@ -1156,7 +1156,7 @@ export function IncidentPage({
                         </div>
                       )}
                       {invalidDelegateCandidates.length > 0 && (
-                        <div className="text-[11px] text-amber-100/60">
+                        <div className="text-xs text-amber-100/60">
                           blocked:{" "}
                           {invalidDelegateCandidates
                             .map((row) => `${row.slug}${row.reason ? ` (${row.reason.replace(/^delegate target /, "")})` : ""}`)
@@ -1182,7 +1182,7 @@ export function IncidentPage({
                       />
                       {forcePresetViews.length > 0 && (
                         <div className="space-y-1">
-                          <div className="text-[11px] text-amber-100/70">
+                          <div className="text-xs text-amber-100/70">
                             Prior force-chain presets
                           </div>
                           <div className="flex flex-wrap gap-1.5">
@@ -1208,7 +1208,7 @@ export function IncidentPage({
                         </div>
                       )}
                       {(forceChainText.trim() || exhaustedChain) && (
-                        <div className="rounded-md border border-amber-500/15 bg-black/10 p-2 text-[11px] text-amber-100/80">
+                        <div className="rounded-md border border-amber-500/15 bg-black/10 p-2 text-xs text-amber-100/80">
                           <div className="font-medium text-amber-100/90">
                             Chain diff preview
                           </div>
@@ -1290,7 +1290,7 @@ export function IncidentPage({
                         rows={3}
                         className="w-full rounded-md border border-border bg-panel px-2 py-1.5 text-xs text-foreground outline-none focus-visible:border-accent"
                       />
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                         <span>
                           target{" "}
                           <span className="font-mono text-foreground/85">
@@ -1331,7 +1331,7 @@ export function IncidentPage({
             )}
           </div>
           <div className="glass rounded-xl p-3">
-            <div className="mb-2 text-xs font-semibold uppercase tracking-normal text-muted">
+            <div className="mb-2 text-xs font-semibold text-muted">
               Related agents
             </div>
             <div className="flex flex-wrap gap-2">

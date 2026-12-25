@@ -192,7 +192,7 @@ export function ApprovalsV2() {
       {/* ── The live queue ─────────────────────────────────────────────── */}
       <section className="grid gap-field-gap">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+          <h2 className="text-lg font-semibold text-ink-primary">
             Waiting on you
           </h2>
           <Badge tone={queue.pending.length > 0 || queueUnread ? "warn" : "neutral"}>
@@ -247,7 +247,7 @@ export function ApprovalsV2() {
                       <TableCell>
                         <div className="font-medium text-ink-primary">{label}</div>
                         {tool && (
-                          <div className="mt-0.5 font-mono text-[11px] text-ink-muted">
+                          <div className="mt-0.5 font-mono text-xs text-ink-muted">
                             tool: {tool}
                           </div>
                         )}
@@ -337,7 +337,7 @@ export function ApprovalsV2() {
                           <div className="grid gap-block">
                             {a.rememberable && id && (
                               <div>
-                                <h3 className="text-xs font-medium text-ink-primary">
+                                <h3 className="text-base font-medium text-ink-primary">
                                   Stop asking about {a.capability}
                                 </h3>
                                 <p className="mt-0.5 text-sm text-ink-secondary">
@@ -366,7 +366,7 @@ export function ApprovalsV2() {
                             )}
                             {a.confirmation_prompt && (
                               <div>
-                                <h3 className="text-xs font-medium text-ink-primary">
+                                <h3 className="text-base font-medium text-ink-primary">
                                   The question to answer
                                 </h3>
                                 <p className="mt-0.5 text-sm text-ink-secondary">
@@ -397,7 +397,7 @@ export function ApprovalsV2() {
 
                             {a.canonical_intent && (
                               <div>
-                                <h3 className="text-xs font-medium text-ink-primary">
+                                <h3 className="text-base font-medium text-ink-primary">
                                   What the agent meant
                                 </h3>
                                 <p className="mt-0.5 text-sm text-ink-secondary">
@@ -408,7 +408,7 @@ export function ApprovalsV2() {
 
                             {a.harmful_interpretation && (
                               <div>
-                                <h3 className="text-xs font-medium text-ink-primary">
+                                <h3 className="text-base font-medium text-ink-primary">
                                   The costly reading
                                 </h3>
                                 <p className="mt-0.5 text-sm text-status-warn">
@@ -419,7 +419,7 @@ export function ApprovalsV2() {
 
                             {a.predicted_effects && a.predicted_effects.length > 0 && (
                               <div>
-                                <h3 className="text-xs font-medium text-ink-primary">
+                                <h3 className="text-base font-medium text-ink-primary">
                                   What it is expected to change
                                 </h3>
                                 <ul className="mt-0.5 grid gap-px text-sm text-ink-secondary">
@@ -434,10 +434,10 @@ export function ApprovalsV2() {
 
                             {a.affected_resources && a.affected_resources.length > 0 && (
                               <div>
-                                <h3 className="text-xs font-medium text-ink-primary">
+                                <h3 className="text-base font-medium text-ink-primary">
                                   What it touches
                                 </h3>
-                                <ul className="mt-0.5 grid gap-px font-mono text-[11px] text-ink-secondary">
+                                <ul className="mt-0.5 grid gap-px font-mono text-xs text-ink-secondary">
                                   {a.affected_resources.map((resource) => (
                                     <li key={resource} className="truncate" title={resource}>
                                       {resource}
@@ -449,7 +449,7 @@ export function ApprovalsV2() {
 
                             {a.rollback_notes && (
                               <div>
-                                <h3 className="text-xs font-medium text-ink-primary">
+                                <h3 className="text-base font-medium text-ink-primary">
                                   How it could be undone
                                 </h3>
                                 <p className="mt-0.5 text-sm text-ink-secondary">
@@ -460,10 +460,10 @@ export function ApprovalsV2() {
 
                             {a.input && (
                               <div>
-                                <h3 className="text-xs font-medium text-ink-primary">
+                                <h3 className="text-base font-medium text-ink-primary">
                                   The exact input
                                 </h3>
-                                <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-control border border-line-subtle bg-surface-inset p-inline font-mono text-[11px] text-ink-secondary">
+                                <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-control border border-line-subtle bg-surface-inset p-inline font-mono text-xs text-ink-secondary">
                                   {prettyJSON(a.input)}
                                 </pre>
                               </div>
@@ -483,7 +483,7 @@ export function ApprovalsV2() {
       {/* ── What was already decided ───────────────────────────────────── */}
       <section className="grid gap-field-gap">
         <div className="flex flex-wrap items-center justify-between gap-field-gap">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+          <h2 className="text-lg font-semibold text-ink-primary">
             Decisions on record
           </h2>
           <FilterChips

@@ -68,7 +68,7 @@ function RecordForm({
                   <span className="flex items-center gap-field-gap">
                     <span className="min-w-0 flex-1 truncate">{f.label || f.name}</span>
                     {f.type && (
-                      <span className="rounded-control bg-surface-sunken px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
+                      <span className="rounded-control bg-surface-sunken px-1.5 py-0.5 font-mono text-xs text-ink-muted">
                         {f.type}
                       </span>
                     )}

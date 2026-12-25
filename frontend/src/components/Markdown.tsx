@@ -128,11 +128,11 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
         height={Math.min(420, 60 + lineCount * 18)}
       />
       {lang && (
-        <div className="mt-1 flex items-center gap-2 text-[10px] uppercase tracking-normal text-ink-muted/70">
+        <div className="mt-1 flex items-center gap-2 text-xs text-ink-muted/70">
           <span>lang: {lang}</span>
           <button
             onClick={copy}
-            className="rounded border border-line-default bg-surface-raised px-1.5 py-0.5 text-[10px] text-ink-muted hover:text-ink-primary"
+            className="rounded border border-line-default bg-surface-raised px-1.5 py-0.5 text-xs text-ink-muted hover:text-ink-primary"
             title={copied ? "Copied" : "Copy"}
           >
             {copied ? <Check className="size-3 text-status-good" /> : <Copy className="size-3" />}

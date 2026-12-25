@@ -251,7 +251,7 @@ function ChoiceField({
               <Icon className="mt-0.5 shrink-0 text-ink-muted" />
               <span className="grid text-left">
                 <span className="font-medium">{option.label}</span>
-                <span className="text-[11px] text-ink-muted">{option.detail}</span>
+                <span className="text-xs text-ink-muted">{option.detail}</span>
               </span>
             </ToggleGroupItem>
           );
@@ -278,7 +278,7 @@ function Section({
     <section className="space-y-field-gap">
       <div className="flex items-center gap-row-gap">
         <Icon className="size-3.5 shrink-0 text-ink-muted" />
-        <h3 className="text-xs font-semibold uppercase tracking-normal text-ink-muted">{title}</h3>
+        <h3 className="text-base font-semibold text-ink-primary">{title}</h3>
         <span className="ml-auto truncate text-xs text-ink-muted">{summary}</span>
       </div>
       {children}
@@ -558,7 +558,7 @@ export function AgentFormDialog({
                       <RadioGroupItem key={ceiling.value} value={ceiling.value} className="items-start">
                         <span className="grid">
                           <span className="font-medium">{ceiling.label}</span>
-                          <span className="text-[11px] text-ink-muted">{ceiling.detail}</span>
+                          <span className="text-xs text-ink-muted">{ceiling.detail}</span>
                         </span>
                       </RadioGroupItem>
                     ))}
@@ -626,7 +626,7 @@ export function AgentFormDialog({
                   className="mt-field-gap rounded-control border border-line-default bg-surface-sunken px-inline py-field-gap text-xs"
                   aria-label="Task contract preview"
                 >
-                  <div className="mb-0.5 text-xs font-semibold uppercase tracking-normal text-ink-muted">
+                  <div className="mb-0.5 text-xs font-semibold text-ink-muted">
                     Task contract
                   </div>
                   <div className="text-ink-secondary">{contract}</div>

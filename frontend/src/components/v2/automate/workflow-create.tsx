@@ -167,7 +167,7 @@ function TemplatePicker({
         <Plus className="size-3.5 shrink-0" />
         <span className="min-w-0">
           <span className="block font-semibold">Blank canvas</span>
-          <span className="block truncate text-[11px] text-ink-muted">
+          <span className="block truncate text-xs text-ink-muted">
             Start with one trigger node
           </span>
         </span>
@@ -193,7 +193,7 @@ function TemplatePicker({
                 <span>{t.title}</span>
                 <Badge>{nodeCount} nodes</Badge>
               </span>
-              <span className="mt-0.5 block truncate text-[11px] text-ink-muted">
+              <span className="mt-0.5 block truncate text-xs text-ink-muted">
                 {t.description}
               </span>
             </span>

@@ -97,7 +97,7 @@ export function ArtifactsWorkspace({ initialPath = "" }: { initialPath?: string 
         >
           <div className="p-1">
             {tree.error && (
-              <p role="alert" className="px-2 py-1 text-[11px] text-status-bad">
+              <p role="alert" className="px-2 py-1 text-xs text-status-bad">
                 {tree.error}
               </p>
             )}
@@ -156,7 +156,7 @@ export function ArtifactsWorkspace({ initialPath = "" }: { initialPath?: string 
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="filter"
                 aria-label="Filter files"
-                className="w-28 rounded-full border border-line-control bg-surface-inset py-0.5 pl-6 pr-2 text-[11px] text-ink-primary outline-none placeholder:text-ink-muted"
+                className="w-28 rounded-full border border-line-control bg-surface-inset py-0.5 pl-6 pr-2 text-xs text-ink-primary outline-none placeholder:text-ink-muted"
               />
             </div>
           }
@@ -202,8 +202,8 @@ export function ArtifactsWorkspace({ initialPath = "" }: { initialPath?: string 
                     >
                       <FileIcon className="size-3.5 shrink-0" />
                       <span className="min-w-0 flex-1 truncate font-mono">{n.name}</span>
-                      <span className="text-[11px] text-ink-muted">{humanSize(n.size)}</span>
-                      <span className="text-[11px] text-ink-muted">{fmtTime(n.modified_ms)}</span>
+                      <span className="text-xs text-ink-muted">{humanSize(n.size)}</span>
+                      <span className="text-xs text-ink-muted">{fmtTime(n.modified_ms)}</span>
                     </button>
                   </li>
                 ) : (
@@ -251,7 +251,7 @@ function PaneColumn({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-control border border-line-default bg-surface-raised/40">
       {(title !== undefined || actions !== undefined) && (
-        <div className="flex items-center gap-2 border-b border-line-default px-inline py-block text-xs font-semibold uppercase tracking-normal text-ink-secondary">
+        <div className="flex items-center gap-2 border-b border-line-default px-inline py-block text-xs font-semibold text-ink-secondary">
           <span className="min-w-0 flex-1 truncate">{title}</span>
           {actions}
         </div>
@@ -412,7 +412,7 @@ function TreeRow({
               resolved yet. Without it a screen-reader expanding a folder hears
               silence until the network call lands. */}
           {subtree.loading && subtree.data === null && (
-            <p className="flex items-center gap-1.5 px-2 py-1 text-[11px] text-ink-muted" role="status">
+            <p className="flex items-center gap-1.5 px-2 py-1 text-xs text-ink-muted" role="status">
               <Loader2 className="size-3 animate-spin" /> loading…
             </p>
           )}
@@ -420,12 +420,12 @@ function TreeRow({
               silent absence of children. Show a one-liner + a Retry so the
               operator can recover without reloading the whole panel. */}
           {subtree.error && (
-            <div className="flex items-center justify-between gap-2 px-2 py-1 text-[11px] text-ink-muted">
+            <div className="flex items-center justify-between gap-2 px-2 py-1 text-xs text-ink-muted">
               <span className="truncate">couldn't list: {subtree.error}</span>
               <Button
                 variant="secondary"
                 size="sm"
-                className="h-5 px-1.5 text-[11px]"
+                className="h-5 px-1.5 text-xs"
                 onClick={subtree.reload}
                 title={`Retry listing ${node.path}`}
               >
@@ -437,7 +437,7 @@ function TreeRow({
               turns out to be empty, render an explicit "empty" line so the
               row above stays meaningful as a disclosure anchor. */}
           {!subtree.loading && !subtree.error && subtree.data !== null && childDirs.length === 0 && (
-            <p className="px-2 py-1 text-[11px] text-ink-muted" role="note">
+            <p className="px-2 py-1 text-xs text-ink-muted" role="note">
               empty
             </p>
           )}
@@ -460,7 +460,7 @@ function Breadcrumb({ crumbs, onJump }: { crumbs: string[]; onJump: (i: number) 
       <button
         type="button"
         onClick={() => onJump(0)}
-        className="rounded-control px-1.5 py-0.5 font-mono text-[11px] text-ink-muted hover:bg-surface-sunken hover:text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+        className="rounded-control px-1.5 py-0.5 font-mono text-xs text-ink-muted hover:bg-surface-sunken hover:text-ink-primary outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
         title="workspace root"
       >
         ~
@@ -471,7 +471,7 @@ function Breadcrumb({ crumbs, onJump }: { crumbs: string[]; onJump: (i: number) 
           <button
             type="button"
             onClick={() => onJump(i + 1)}
-            className="truncate rounded-control px-1.5 py-0.5 font-mono text-[11px] text-ink-primary/80 hover:bg-surface-sunken outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            className="truncate rounded-control px-1.5 py-0.5 font-mono text-xs text-ink-primary/80 hover:bg-surface-sunken outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             title={crumbs.slice(0, i + 1).join("/")}
           >
             {c}
@@ -587,7 +587,7 @@ function FileDetail({ path }: { path: string }) {
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-ink-primary" title={path}>
           {path}
         </span>
-        {parent && <span className="text-[11px] text-ink-muted">in {parent || "~"}</span>}
+        {parent && <span className="text-xs text-ink-muted">in {parent || "~"}</span>}
         <Button variant="ghost" size="sm" onClick={download} title="Download">
           <Download className="size-3" /> download
         </Button>

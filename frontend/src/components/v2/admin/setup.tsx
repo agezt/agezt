@@ -443,7 +443,7 @@ export function SetupV2({
 
   const body = (
     <div className="mx-auto grid w-full max-w-5xl gap-block p-block lg:grid-cols-[17rem_minmax(0,1fr)]">
-      <aside className="rounded-control border border-line-subtle bg-surface-raised p-block shadow-e1">
+      <aside className="rounded-xl border border-line-subtle bg-surface-raised p-block shadow-e1">
         <div className="flex items-start gap-row-gap">
           <div className="flex size-9 items-center justify-center rounded-control bg-accent/10 text-accent">
             <Wand2 className="size-5" />
@@ -497,7 +497,7 @@ export function SetupV2({
             </Button>
           )}
           <div className="min-w-0">
-            <div className="text-xs font-semibold uppercase text-ink-muted">
+            <div className="text-xs font-semibold text-ink-muted">
               {setupStepDetail(step)}
             </div>
             <h3 className="font-display text-xl font-semibold leading-tight text-ink-primary">
@@ -729,7 +729,7 @@ export function SetupV2({
               </div>
 
               <div className="mt-3">
-                <div className="mb-1 flex items-center gap-field-gap text-[11px] font-semibold uppercase text-ink-muted">
+                <div className="mb-1 flex items-center gap-field-gap text-xs font-semibold text-ink-muted">
                   <Plus className="size-3" />
                   Fallback models
                 </div>
@@ -868,7 +868,7 @@ export function SetupV2({
                   link="https://t.me/BotFather"
                   ariaLabel="Telegram bot token"
                 />
-                <label className="flex flex-col gap-field-gap text-[11px] text-ink-muted">
+                <label className="flex flex-col gap-field-gap text-xs text-ink-muted">
                   Chat id or allowlist
                   <input
                     value={telegramChatID}
@@ -1033,8 +1033,8 @@ function ModeButton({
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-control border border-line-subtle bg-surface-raised p-block">
-      <div className="mb-2 text-xs font-semibold uppercase tracking-normal text-ink-muted">
+    <section className="rounded-xl border border-line-subtle bg-surface-raised p-block">
+      <div className="mb-2 text-xs font-semibold text-ink-muted">
         {title}
       </div>
       {children}

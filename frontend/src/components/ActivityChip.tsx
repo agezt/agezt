@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
-import { cn } from "@/app/utils";
 
 // ActivityChip is the always-visible "something is working" signal in the global
 // header ([[product-layer-priority]]). When a run is in flight ANYWHERE — a chat
@@ -46,20 +44,12 @@ export function ActivityChip({ count, onClick }: { count: number; onClick?: () =
       type="button"
       onClick={onClick}
       aria-live="polite"
-      aria-label={n > 0 ? `${countLabel} işlem arka planda çalışıyor` : "arka planda çalışıyor"}
+      aria-label={n > 0 ? `${countLabel} running, open the Overseer` : "Working, open the Overseer"}
       title={n > 0 ? `${n} run${n === 1 ? "" : "s"} in flight — open the Overseer` : "working in the background — open the Overseer"}
-      className={cn(
-        "now-in glow-accent ml-1 inline-flex shrink-0 items-center gap-1.5 rounded-full",
-        "border border-accent/40 bg-accent/10 px-2 py-0.5 text-xs font-medium text-accent",
-        "transition-shadow hover:shadow-e2",
-      )}
+      className="ml-auto inline-flex shrink-0 items-center gap-field-gap rounded-full text-xs font-medium text-ink-secondary outline-none hover:text-ink-primary focus-visible:ring-2 focus-visible:ring-focus-ring"
     >
-      <Loader2 className="size-3 animate-spin" aria-hidden="true" />
-      <span>working</span>
-      {n > 0 && (
-        <span className="rounded-full bg-accent/20 px-1 text-xs font-semibold tabular-nums">{countLabel}</span>
-      )}
-      <span className="work-pulse size-1.5 rounded-full bg-accent" aria-hidden="true" />
+      <span className="work-pulse size-2 rounded-full bg-signal" aria-hidden="true" />
+      {n > 0 ? `${countLabel} running` : "working"}
     </button>
   );
 }

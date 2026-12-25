@@ -191,7 +191,7 @@ function RosterDetail({ p }: { p: AgentProfile }) {
 
       {p.soul ? (
         <div>
-          <div className="mb-field-gap text-xs uppercase tracking-normal text-ink-muted">soul</div>
+          <div className="mb-field-gap text-xs text-ink-muted">soul</div>
           <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-control border border-line-default bg-surface-sunken p-inline font-mono text-xs text-ink-secondary">
             {p.soul}
           </pre>
@@ -320,7 +320,7 @@ export function RosterV2() {
             <section className="space-y-field-gap">
               <div className="flex items-center gap-row-gap">
                 <AlertTriangle className="size-4 text-status-warn" />
-                <h2 className="text-sm font-semibold text-ink-primary">The roster is incomplete</h2>
+                <h2 className="text-lg font-semibold text-ink-primary">The roster is incomplete</h2>
                 <Badge tone="warn">
                   {failedReads.length} read{failedReads.length === 1 ? "" : "s"} failed
                 </Badge>
@@ -348,7 +348,7 @@ export function RosterV2() {
             <section className="space-y-field-gap rounded-control border border-line-subtle bg-surface-raised px-inline py-block">
               <div className="flex flex-wrap items-center gap-row-gap">
                 <ShieldCheck className="size-4 text-ink-muted" />
-                <h2 className="text-sm font-semibold text-ink-primary">Guardian noise</h2>
+                <h2 className="text-lg font-semibold text-ink-primary">Guardian noise</h2>
                 <Badge tone={quieting.tone === "warn" ? "warn" : quieting.tone === "good" ? "good" : "neutral"}>
                   {noisy.length > 0 ? `${noisy.length} noisy` : quieting.label}
                 </Badge>
@@ -375,13 +375,13 @@ export function RosterV2() {
             <section className="space-y-field-gap rounded-control border border-line-subtle bg-surface-raised px-inline py-block">
               <div className="flex flex-wrap items-start gap-inline">
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-row-gap text-xs font-semibold uppercase tracking-normal text-ink-muted">
+                  <div className="flex items-center gap-row-gap text-xs font-semibold text-ink-muted">
                     <Skull className="size-3" /> Agent graveyard
                   </div>
                   <div className="mt-field-gap text-sm font-medium text-ink-primary">
                     {graveyardStats.count} retired identit{graveyardStats.count === 1 ? "y" : "ies"}
                   </div>
-                  <div className="mt-field-gap flex flex-wrap gap-x-inline gap-y-1 text-[11px] text-ink-muted">
+                  <div className="mt-field-gap flex flex-wrap gap-x-inline gap-y-1 text-xs text-ink-muted">
                     <span>{graveyardStats.custom} custom</span>
                     <span>{graveyardStats.subagents} sub-agent</span>
                     <span>{graveyardStats.system} system</span>
@@ -405,7 +405,7 @@ export function RosterV2() {
                   title={graveyardCleanup.detail}
                 >
                   <div
-                    className={`text-xs font-semibold uppercase tracking-normal ${
+                    className={`text-xs font-semibold ${
                       graveyardCleanup.tone === "warn"
                         ? "text-status-warn"
                         : graveyardCleanup.tone === "good"
@@ -436,7 +436,7 @@ export function RosterV2() {
                         {p.slug}
                       </button>
                       {p.retired_reason?.trim() ? (
-                        <div className="mt-0.5 truncate text-[11px] text-ink-muted" title={p.retired_reason.trim()}>
+                        <div className="mt-0.5 truncate text-xs text-ink-muted" title={p.retired_reason.trim()}>
                           {p.retired_reason.trim()}
                         </div>
                       ) : null}
@@ -695,7 +695,7 @@ export function RosterV2() {
                               <button
                                 type="button"
                                 onClick={() => openIncident(runtime.repairIncidentId!)}
-                                className="inline-flex items-center gap-row-gap rounded-control border border-line-default px-field-gap py-0.5 text-[11px] font-medium text-status-warn transition-colors hover:border-status-warn/40"
+                                className="inline-flex items-center gap-row-gap rounded-control border border-line-default px-field-gap py-0.5 text-xs font-medium text-status-warn transition-colors hover:border-status-warn/40"
                                 title={runtime.repairIncidentDetail || "Open repair incident"}
                               >
                                 {runtime.repairIncidentText}

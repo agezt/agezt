@@ -94,7 +94,7 @@ function ChipList({ items }: { items: string[] }) {
       {items.map((item) => (
         <span
           key={item}
-          className="rounded-control border border-line-default bg-surface-sunken px-field-gap py-0.5 font-mono text-[11px] text-ink-secondary"
+          className="rounded-control border border-line-default bg-surface-sunken px-field-gap py-0.5 font-mono text-xs text-ink-secondary"
         >
           {item}
         </span>
@@ -387,7 +387,7 @@ export function ExecutionProfilesV2() {
           <section className="space-y-field-gap">
             <div className="flex items-center gap-row-gap">
               <Shield className="size-4 text-ink-muted" />
-              <h2 className="text-sm font-semibold text-ink-primary">Health checks</h2>
+              <h2 className="text-lg font-semibold text-ink-primary">Health checks</h2>
               <Badge tone={BADGE_TONE[health.tone]}>{health.label}</Badge>
             </div>
             {checks.length === 0 ? (

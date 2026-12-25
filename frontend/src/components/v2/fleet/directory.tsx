@@ -169,7 +169,7 @@ function DirectoryDetail({
   return (
     <div className="space-y-block">
       <section className="rounded-control border border-line-default bg-surface-sunken px-inline py-field-gap">
-        <div className="mb-field-gap flex items-center gap-row-gap text-xs font-semibold uppercase tracking-normal text-ink-muted">
+        <div className="mb-field-gap flex items-center gap-row-gap text-xs font-semibold text-ink-muted">
           <Activity className="size-3.5" /> How does this run?
         </div>
         <TriggerList triggers={e.triggers} />
@@ -249,7 +249,7 @@ function DirectoryDetail({
 
       {str("soul") && (
         <div>
-          <div className="mb-field-gap text-xs uppercase tracking-normal text-ink-muted">soul</div>
+          <div className="mb-field-gap text-xs text-ink-muted">soul</div>
           <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-control border border-line-default bg-surface-sunken p-inline font-mono text-xs text-ink-secondary">
             {str("soul")}
           </pre>
@@ -420,7 +420,7 @@ export function FleetDirectoryV2() {
             <section className="space-y-field-gap">
               <div className="flex items-center gap-row-gap">
                 <AlertTriangle className="size-4 text-status-warn" />
-                <h2 className="text-sm font-semibold text-ink-primary">The census is incomplete</h2>
+                <h2 className="text-lg font-semibold text-ink-primary">The census is incomplete</h2>
                 <Badge tone="warn">{failedReads.length} read{failedReads.length === 1 ? "" : "s"} failed</Badge>
               </div>
               <ul className="space-y-field-gap">
@@ -542,14 +542,14 @@ export function FleetDirectoryV2() {
                                   <span
                                     key={`${t.mode}-${i}`}
                                     title={t.needs}
-                                    className="rounded-control border border-line-default bg-surface-sunken px-field-gap py-0.5 font-mono text-[11px] text-ink-secondary"
+                                    className="rounded-control border border-line-default bg-surface-sunken px-field-gap py-0.5 font-mono text-xs text-ink-secondary"
                                   >
                                     {t.mode} · {t.label}
                                   </span>
                                 ))}
                                 {hiddenTriggers > 0 && (
                                   <span
-                                    className="text-[11px] text-ink-muted"
+                                    className="text-xs text-ink-muted"
                                     title={`${hiddenTriggers} more trigger${hiddenTriggers === 1 ? "" : "s"} — open the row for all of them`}
                                   >
                                     +{hiddenTriggers} more

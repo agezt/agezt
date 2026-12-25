@@ -48,7 +48,7 @@ const PopoverContent = React.forwardRef<
       align={align}
       sideOffset={sideOffset}
       className={cn(
-        "glass z-50 w-72 rounded-control p-3 shadow-e3 focus:outline-none",
+        "glass z-50 w-72 rounded-xl p-4 shadow-e3 focus:outline-none",
         className,
       )}
       {...props}
@@ -68,7 +68,7 @@ const Switch = React.forwardRef<
     className={cn(
       "peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors",
       "focus-visible:outline-none focus-glow",
-      "data-[state=checked]:bg-accent data-[state=unchecked]:bg-line-subtle",
+      "data-[state=checked]:bg-accent data-[state=unchecked]:bg-line-control",
       "disabled:cursor-not-allowed disabled:opacity-50",
       className,
     )}

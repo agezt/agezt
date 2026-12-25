@@ -248,7 +248,7 @@ export function ConfigCenterV2() {
         </>
       }
     >
-      <div className="flex flex-col gap-block px-gutter pb-section">
+      <div className="flex flex-col gap-block">
         {sections && <ReloadBoundarySummary boundaries={boundarySummary} setCount={setCount} />}
 
         {sections && quickActions.length > 0 && (
@@ -298,7 +298,7 @@ export function ConfigCenterV2() {
               <div className="flex flex-col gap-block">
                 {CATEGORY_ORDER.filter((c) => grouped[c]?.length).map((cat) => (
                   <div key={cat}>
-                    <div className="mb-1 px-row-gap text-xs font-semibold uppercase text-ink-muted">
+                    <div className="mb-1 px-row-gap text-xs font-semibold text-ink-muted">
                       {cat}
                     </div>
                     <div className="flex flex-col gap-0.5">
@@ -325,7 +325,7 @@ export function ConfigCenterV2() {
             <div className="flex min-w-0 flex-col gap-section">
               {CATEGORY_ORDER.filter((c) => grouped[c]?.length).map((cat) => (
                 <section key={cat} className="flex flex-col gap-row-gap">
-                  <h3 className="text-[11px] font-semibold uppercase text-ink-muted">{cat}</h3>
+                  <h3 className="text-base font-semibold text-ink-primary">{cat}</h3>
                   {grouped[cat].map((sec) => (
                     <SectionCard
                       key={sec.id + (query.trim() ? "·q" : "")}
@@ -407,7 +407,7 @@ function QuickConfigDeck({
             type="button"
             onClick={() => onPick(action)}
             className={cn(
-              "group flex min-h-28 flex-col rounded-control border border-line-subtle bg-surface-raised p-block text-left shadow-e1 transition-colors hover:border-accent/60",
+              "group flex min-h-28 flex-col rounded-xl border border-line-subtle bg-surface-raised p-block text-left shadow-e1 transition-colors hover:border-accent/60",
               action.tone === "good" && "border-status-good/30",
               action.tone === "warn" && "border-status-warn/30",
             )}
@@ -466,7 +466,7 @@ function SectionCard({
         </span>
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-semibold text-ink-primary">{section.name}</div>
-          <div className="text-[11px] text-ink-muted">
+          <div className="text-xs text-ink-muted">
             {setCount}/{section.fields.length} set
             {registered && (
               <span className="ml-row-gap">Registered by {section.source}</span>
@@ -519,7 +519,7 @@ function AgentRuntimeConfigPanel({
               >
                 {CONFIG_AGENT_PANEL_TITLE}
               </span>
-              <span className="ml-auto truncate text-[11px] font-normal text-ink-muted">
+              <span className="ml-auto truncate text-xs font-normal text-ink-muted">
                 {agentConfigRuntimeSummary(entries !== null, summary)}
               </span>
             </span>
@@ -581,7 +581,7 @@ function AgentRuntimeConfigPanel({
                                 >
                                   {entry.key}
                                 </div>
-                                <div className="truncate text-[11px] text-ink-muted">
+                                <div className="truncate text-xs text-ink-muted">
                                   {agentConfigScopeLabel(entry)}
                                   {entry.description ? ` · ${entry.description}` : ""}
                                 </div>
@@ -603,7 +603,7 @@ function AgentRuntimeConfigPanel({
                               </Badge>
                             </TableCell>
                             <TableCell>
-                              <div className="min-w-0 text-[11px] text-ink-muted">
+                              <div className="min-w-0 text-xs text-ink-muted">
                                 {access.allow && <div className="truncate">{access.allow}</div>}
                                 {access.deny && <div className="truncate">{access.deny}</div>}
                                 {access.allEligible && CONFIG_AGENT_ALL_ELIGIBLE}

@@ -118,7 +118,7 @@ function StatePill({
         ? "text-ink-muted"
         : "text-ink-secondary";
   return (
-    <span className={`inline-flex items-center gap-field-gap text-xs uppercase tracking-normal ${cls}`}>
+    <span className={`inline-flex items-center gap-field-gap text-xs ${cls}`}>
       {live && <span className="size-1.5 animate-pulse rounded-full bg-accent" aria-hidden />}
       {label || state}
     </span>
@@ -155,7 +155,7 @@ function AgentNowPanel({
       </div>
       <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-center gap-x-row-gap gap-y-field-gap">
-          <span className="text-xs font-semibold uppercase tracking-normal text-accent">Now</span>
+          <span className="text-xs font-semibold text-accent">Now</span>
           <span className="truncate text-sm font-semibold text-ink-primary">{phase}</span>
           {correlationId && (
             <span className="font-mono text-xs text-ink-muted">{correlationId}</span>
@@ -446,7 +446,7 @@ export function AgentDetailShellV2({
   const slots: AgentDetailPanelSlots = { lifecycle: renderLifecycle?.(ctx) };
 
   return (
-    <section className="flex min-h-0 flex-col gap-block rounded-control border border-line-subtle bg-surface-raised p-inline">
+    <section className="flex min-h-0 flex-col gap-block rounded-xl border border-line-subtle bg-surface-raised p-inline">
       {/* Header — identity + actions on one band. */}
       <div className="rounded-control border border-line-subtle bg-surface-sunken/40 p-inline">
         <div className="flex min-w-0 flex-wrap items-start gap-row-gap">
@@ -465,7 +465,7 @@ export function AgentDetailShellV2({
               </p>
             )}
             {wakeIssue && (
-              <p className="mt-field-gap flex flex-wrap items-center gap-field-gap text-[11px] text-ink-muted">
+              <p className="mt-field-gap flex flex-wrap items-center gap-field-gap text-xs text-ink-muted">
                 <span>{wakeIssue}</span>
                 {wakeOwner && (
                   <button
@@ -637,7 +637,7 @@ export function AgentDetailShellV2({
             tone={healthTone}
           />
           {/* Model & fallback — same altitude as the tiles, editable in place. */}
-          <div className="flex min-w-0 flex-col gap-field-gap rounded-control border border-line-subtle bg-surface-raised p-inline">
+          <div className="flex min-w-0 flex-col gap-field-gap rounded-xl border border-line-subtle bg-surface-raised p-inline">
             <div className="flex items-center justify-between gap-field-gap">
               <div className="inline-flex items-center gap-field-gap rounded-control bg-surface-sunken px-field-gap py-0.5 text-xs font-medium text-ink-primary">
                 <Cpu className="size-3" aria-hidden /> Model
@@ -659,7 +659,7 @@ export function AgentDetailShellV2({
               )}
               {(profile.fallbacks || []).length > 0 && (
                 <div
-                  className="mt-field-gap truncate font-mono text-[11px] text-ink-muted"
+                  className="mt-field-gap truncate font-mono text-xs text-ink-muted"
                   title={(profile.fallbacks || []).join(" → ")}
                 >
                   → {(profile.fallbacks || []).join(" → ")}

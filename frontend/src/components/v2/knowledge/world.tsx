@@ -188,7 +188,7 @@ export function WorldV2() {
         </Button>
       }
     >
-      <div className="flex flex-col gap-block px-gutter pb-section">
+      <div className="flex flex-col gap-block">
         <input
           ref={fileRef}
           type="file"
@@ -212,7 +212,7 @@ export function WorldV2() {
           <LoadingState label="world model" />
         ) : data ? (
           <>
-            <section className="flex flex-col gap-inline rounded-control border border-line-subtle bg-surface-raised p-section">
+            <section className="flex flex-col gap-inline rounded-xl border border-line-subtle bg-surface-raised p-section">
               <div className="flex flex-wrap items-center gap-row-gap">
                 <p className="text-xs text-ink-muted">
                   {ents.length} entities · {rels} relations
@@ -279,8 +279,8 @@ export function WorldV2() {
             )}
 
             {edges.length > 0 && (
-              <section className="rounded-control border border-line-subtle bg-surface-raised p-block">
-                <h2 className="mb-field-gap text-sm font-semibold text-ink-primary">
+              <section className="rounded-xl border border-line-subtle bg-surface-raised p-block">
+                <h2 className="mb-field-gap text-lg font-semibold text-ink-primary">
                   Relations ({edges.length})
                 </h2>
                 <Table caption="Relations in the world model">
@@ -355,7 +355,7 @@ export function WorldV2() {
             ) : shown.length === 0 ? (
               <p className="text-xs text-ink-muted">{worldEmptyMatch(q, kindFilter)}</p>
             ) : (
-              <section className="rounded-control border border-line-subtle bg-surface-raised p-block">
+              <section className="rounded-xl border border-line-subtle bg-surface-raised p-block">
                 <Table caption="World entities matching the current filter">
                   <TableHead>
                     <TableHeaderRow>
@@ -456,7 +456,7 @@ function Breakdown({ segments }: { segments: { label: string; count: number }[] 
   return (
     <section
       aria-label="Entities by kind"
-      className="rounded-control border border-line-subtle bg-surface-raised p-inline"
+      className="rounded-xl border border-line-subtle bg-surface-raised p-inline"
     >
       <div className="flex h-2.5 overflow-hidden rounded-full bg-surface-sunken">
         {present.map((s, i) => (
@@ -502,7 +502,7 @@ function WindowMore({
   if (total <= WORLD_ROW_WINDOW) return null;
   const remaining = total - shown;
   if (remaining <= 0) {
-    return <p className="mt-field-gap text-[11px] text-ink-muted">— end of {label} —</p>;
+    return <p className="mt-field-gap text-xs text-ink-muted">— end of {label} —</p>;
   }
   return (
     <div className="mt-field-gap">
@@ -523,8 +523,8 @@ function WindowMore({
 function OperationsLog({ pager }: { pager: CursorPagerResult<LogRow> }) {
   const rows = pager.paged.map(worldLogOp);
   return (
-    <section className="rounded-control border border-line-subtle bg-surface-raised p-block">
-      <h2 className="mb-field-gap flex items-center gap-field-gap text-sm font-semibold text-ink-primary">
+    <section className="rounded-xl border border-line-subtle bg-surface-raised p-block">
+      <h2 className="mb-field-gap flex items-center gap-field-gap text-lg font-semibold text-ink-primary">
         <History className="size-4 text-ink-muted" /> Operations log
         {!pager.loading && <span className="text-xs font-normal text-ink-muted">({rows.length})</span>}
       </h2>

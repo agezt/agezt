@@ -386,8 +386,8 @@ function KeyManager({ env, onChanged }: { env: string; onChanged: () => void }) 
     <div className="space-y-field-gap">
       <div className="flex flex-wrap items-center gap-field-gap">
         <KeyRound className="size-3.5 text-ink-muted" />
-        <h3 className="text-xs font-semibold text-ink-primary">API keys</h3>
-        <code className="rounded-control border border-line-subtle bg-surface-sunken px-field-gap py-0.5 font-mono text-[11px] text-ink-secondary">
+        <h3 className="text-base font-semibold text-ink-primary">API keys</h3>
+        <code className="rounded-control border border-line-subtle bg-surface-sunken px-field-gap py-0.5 font-mono text-xs text-ink-secondary">
           {env}
         </code>
       </div>

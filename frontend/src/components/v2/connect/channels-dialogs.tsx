@@ -371,9 +371,9 @@ export function ChannelConnectDialog({
                     )}{" "}
                     Connect with {row.display}
                   </Button>
-                  {oauth.status && <span className="text-[11px] text-ink-muted">{oauth.status}</span>}
+                  {oauth.status && <span className="text-xs text-ink-muted">{oauth.status}</span>}
                   {oauth.error && (
-                    <span className="text-[11px] text-status-bad" role="alert">
+                    <span className="text-xs text-status-bad" role="alert">
                       {oauth.error}
                     </span>
                   )}
@@ -398,7 +398,7 @@ export function ChannelConnectDialog({
                     </>
                   )}
                   {f.env_pinned && (
-                    <span className="text-[11px] text-ink-muted">(set in environment)</span>
+                    <span className="text-xs text-ink-muted">(set in environment)</span>
                   )}
                 </div>
                 <input
@@ -470,7 +470,7 @@ export function ChannelConnectDialog({
                         <span className="text-xs text-ink-muted">{CHANNEL_QR_CAPTION}</span>
                       </div>
                     ) : (
-                      <span className="text-[11px] text-status-warn">{qr.error}</span>
+                      <span className="text-xs text-status-warn">{qr.error}</span>
                     )}
                   </div>
                 )}

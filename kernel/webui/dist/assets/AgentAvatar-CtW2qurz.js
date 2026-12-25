@@ -1,0 +1,1 @@
+import{t as e}from"./react-vendor-CR5VJ85Q.js";import{t}from"./Face-BeT9ZhB4.js";var n=e(),r={running:`working`,sleeping:`asleep`,paused:`asleep`,retired:`asleep`};function i({slug:e,size:i=32,status:a,className:o}){return(0,n.jsx)(t,{slug:e,size:i,mood:a?r[a]:`idle`,muted:a===`retired`,className:o})}export{i as t};

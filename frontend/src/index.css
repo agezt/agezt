@@ -11,175 +11,152 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* Light theme joins the command-center identity (modernization pass): a
-     faintly cool-tinted canvas instead of flat near-white, so light mode reads
-     as the same product as the dark cockpit — just daylit. */
-  --background: oklch(0.978 0.004 260);
-  --foreground: oklch(0.2 0.01 260);
+  /* DAYLIGHT. The console shows a day of work, so its two themes are the two ends of
+     one: a clear morning here, the night sky in `.dark`.
+
+     Two families of names live in this file. The SEMANTIC tokens (surface, ink, line,
+     status) are what a component asks for. The flat ones (--background, --card, ...)
+     are what older rules in this file still use, and hold the same values.
+     src/tokens.v2.test.ts and src/contrast.test.ts measure both themes: every ink and
+     status colour clears WCAG AA on every surface, also as a 10% tint of itself. */
+  --background: oklch(0.99 0.003 255);
+  --foreground: oklch(0.25 0.055 266);
   --card: oklch(1 0 0);
-  --panel: oklch(0.962 0.004 260);
-  --muted: oklch(0.5 0.012 260);
-  /* Softer light-theme border (M979) — less grid, more air. */
-  --border: oklch(0.925 0.004 260);
-  /* The accent hue is customizable (M716); lightness/chroma stay per-theme.
-     Lightness is 0.48 rather than 0.58 because the status colours have to
-     clear WCAG AA (4.5:1) as TEXT on this theme — including the chip case,
-     where a 10% tint of the tone moves the background toward the text. At
-     0.58 the accent was 4.07:1 flat and 3.60:1 as a chip; see
-     src/contrast.test.ts, which measures every tone at every hue the
-     operator can pick. */
+  --panel: oklch(0.966 0.008 255);
+  --muted: oklch(0.48 0.035 262);
+  --border: oklch(0.915 0.012 255);
+  /* The hue is the operator's (AccentPicker). It marks links, focus and what is
+     selected; a page's main button is ink, so that it works beside any hue. */
   --accent: oklch(0.48 0.15 var(--accent-hue, 255));
-  /* Gradient partner for the accent (M977 "command center"): a violet sibling
-     used in hero gradients (brand, big numbers) and glows. */
-  --accent-2: oklch(0.62 0.19 305);
-  /* Status tones, darkened for the same reason: at their old lightness
-     `good` was 3.20:1 and `warn` 2.55:1 against this theme's background —
-     "warn" is the colour that says "look at this", and it was the least
-     legible colour in the product. The hues are unchanged; only L moved. */
-  --good: oklch(0.49 0.15 150);
-  --warn: oklch(0.51 0.14 80);
-  --bad: oklch(0.525 0.21 25);
+  --accent-2: oklch(0.5 0.14 310);
+  --good: oklch(0.47 0.12 158);
+  --warn: oklch(0.49 0.11 70);
+  --bad: oklch(0.51 0.19 28);
 
-  /* Elevation scale (M951): soft, layered shadows so cards, menus and popovers
-     read as lifted surfaces rather than flat outlines. Light theme — a cool,
-     low-opacity shadow. Exposed as shadow-e1/e2/e3 utilities via @theme below. */
-  --elev-1: 0 1px 2px oklch(0.45 0.03 260 / 0.06), 0 1px 1px oklch(0.45 0.03 260 / 0.04);
-  --elev-2: 0 2px 4px -1px oklch(0.45 0.03 260 / 0.08), 0 6px 16px -5px oklch(0.45 0.03 260 / 0.08);
-  --elev-3: 0 10px 28px -6px oklch(0.4 0.04 260 / 0.14), 0 2px 6px -1px oklch(0.4 0.04 260 / 0.08);
+  --elev-1: 0 1px 2px oklch(0.3 0.06 265 / 0.07);
+  --elev-2: 0 1px 2px oklch(0.3 0.06 265 / 0.06), 0 8px 24px -10px oklch(0.3 0.06 265 / 0.16);
+  --elev-3: 0 2px 6px oklch(0.3 0.06 265 / 0.08), 0 24px 56px -16px oklch(0.3 0.06 265 / 0.3);
 
-  /* ── V2 TOKEN SCALE — tier 2 (semantic) and tier 3 (component slots) ──────
-     The flat list above (--background, --card, --panel, --muted, --border)
-     cannot say "surface-3" or "border-subtle", so every surface invents
-     `bg-panel` or `bg-card` and the elevation reads as noise. This tier says
-     what a component actually asks for.
-
-     ADDITIVE ON PURPOSE: the flat tokens above stay, because the old
-     components still use them and V2 is a strangler (docs/CONSOLE-V2-PLAN.md
-     §6). Each flat token is aliased to its semantic twin HERE, so there is one
-     value per idea and two names only until the surface migrates.
-
-     The values below are MEASURED, not guessed: src/tokens.test.ts asserts
-     every ink-on-surface pair clears WCAG AA (4.5:1) and every line token
-     clears the 3:1 floor that WCAG 1.4.11 asks of a border that carries
-     meaning. The audit is the same gamut-mapping code as src/contrast.test.ts
-     (CSS Color 4 chroma reduction, not channel clipping). */
-
-  /* Tier 2 — surfaces. canvas is the page, raised is a card, overlay is
-     anything that floats above the page (menu, dialog, popover), sunken is an
-     inset well, inset is the deepest step (code block, table stripe). */
-  --surface-canvas: oklch(0.978 0.004 260);
-  --surface-raised: oklch(0.995 0.002 260);
+  /* Surfaces. frame is what the page lies on (the navigation), canvas the page itself,
+     raised a card on it, overlay what floats above, sunken a well, inset the deepest. */
+  --surface-frame: oklch(0.938 0.014 255);
+  --surface-canvas: oklch(0.99 0.003 255);
+  --surface-raised: oklch(1 0 0);
   --surface-overlay: oklch(1 0 0);
-  --surface-sunken: oklch(0.955 0.005 260);
-  --surface-inset: oklch(0.93 0.006 260);
+  --surface-sunken: oklch(0.966 0.008 255);
+  --surface-inset: oklch(0.942 0.011 255);
 
-  /* Tier 2 — ink. primary is what you read, secondary is a supporting line,
-     muted is metadata, inverted is text on a filled accent surface. */
-  --ink-primary: oklch(0.2 0.01 260);
-  --ink-secondary: oklch(0.42 0.012 260);
-  --ink-muted: oklch(0.5 0.012 260);
-  --ink-inverted: oklch(0.99 0.002 260);
+  --ink-primary: oklch(0.25 0.055 266);
+  --ink-secondary: oklch(0.4 0.045 264);
+  --ink-muted: oklch(0.48 0.035 262);
+  --ink-inverted: oklch(0.99 0.003 255);
 
-  /* Tier 2 — lines. Two families, because they answer different questions:
-     `subtle` and `default` are DECORATIVE separators — the console's M979
-     decision is "borders recede; depth comes from elevation + glass", and a
-     3:1 hairline would turn every row into a table (WCAG 1.4.11 governs
-     borders that carry MEANING, not separators). `control` and `strong` DO
-     carry meaning — a control that draws its own frame, and an emphasised
-     divider — so they are held to the 3:1 floor that WCAG 1.4.11 asks for.
-     src/tokens.test.ts asserts exactly that split. */
-  --line-subtle: oklch(0.945 0.004 260);
-  --line-default: oklch(0.925 0.004 260);
-  --line-control: oklch(0.62 0.012 260);
-  --line-strong: oklch(0.55 0.015 260);
+  /* subtle and default only separate; control and strong mean something (a frame that
+     a control draws), and clear the 3:1 of WCAG 1.4.11. */
+  --line-subtle: oklch(0.935 0.01 255);
+  --line-default: oklch(0.9 0.014 255);
+  --line-control: oklch(0.62 0.03 260);
+  --line-strong: oklch(0.52 0.04 262);
 
-  /* Tier 2 — status. The same five tones the console already speaks
-     (lib/tone.ts), under names that say WHAT they are. */
-  --status-good: oklch(0.49 0.15 150);
-  --status-warn: oklch(0.51 0.14 80);
-  --status-bad: oklch(0.525 0.21 25);
-  --status-info: oklch(0.505 0.11 232);
+  --status-good: oklch(0.47 0.12 158);
+  --status-warn: oklch(0.49 0.11 70);
+  --status-bad: oklch(0.51 0.19 28);
+  --status-info: oklch(0.48 0.11 240);
 
-  /* The focus ring follows the operator's accent hue — the ring is the
-     console's "you are here", and it must not fight the product's colour.
-     It is a REFERENCE to --accent, not a copy: a copy would go stale the
-     day the accent's lightness moved. */
+  /* What waits for the person: a warm field for the question, coral for the count and
+     for "now". Nothing else may use them, or they stop meaning it. */
+  --ask-surface: oklch(0.955 0.047 84);
+  --ask-ink: oklch(0.36 0.06 70);
+  --signal: oklch(0.575 0.19 32);
+  --signal-ink: oklch(0.995 0.003 60);
+
+  /* The sky over the day strip, midnight to midnight. */
+  --sky-night: oklch(0.29 0.085 266);
+  --sky-dusk: oklch(0.52 0.09 264);
+  --sky-dawn: oklch(0.86 0.085 68);
+  --sky-day: oklch(0.915 0.035 250);
+  --sky-sunset: oklch(0.8 0.105 48);
+  --sky-line: oklch(0.25 0.055 266 / 0.12);
+  --sky-ink: oklch(0.4 0.045 264);
+
+  /* The crew. Each agent keeps one of these for its face and its work, picked by its
+     slug. White text clears AA on all of them; they are the same day and night. */
+  --crew-1: oklch(0.53 0.15 256);
+  --crew-2: oklch(0.5 0.11 162);
+  --crew-3: oklch(0.55 0.13 52);
+  --crew-4: oklch(0.51 0.16 312);
+  --crew-5: oklch(0.56 0.18 32);
+  --crew-6: oklch(0.5 0.09 214);
+  --crew-7: oklch(0.54 0.18 2);
+  --crew-8: oklch(0.47 0.16 282);
+  --crew-ink: oklch(0.99 0.003 255);
+
   --focus-ring: var(--accent);
 
-  /* Tier 3 — component slots. The only tier a component may name directly,
-     and only the ones that genuinely differ per component. */
-  --control-height: 2.25rem;
-  --control-radius: 0.1875rem;
-  --row-height: 2.75rem;
+  --control-height: 2.5rem;
+  --control-radius: 0.625rem;
+  --row-height: 3.25rem;
 
-  /* Spacing — semantic, not numeric. A page gutter means the same thing on
-     every surface; `px-gutter` says that, `px-6` says a number. */
   --space-gutter: 1.5rem;
-  --space-section: 2rem;
-  --space-block: 1rem;
-  --space-inline: 0.75rem;
-  --space-field-gap: 0.375rem;
-  --space-row-gap: 0.5rem;
-
-  /* Section hues — the eight nav sections each carry their own colour (M979),
-     so the rail reads as a map rather than one grey list. They live HERE, as
-     tokens, because a hue computed in JavaScript is a colour no theme can
-     change and no gate can check (the V2 plan §3.1 rule 6). */
-  --section-talk-hue: 255;
-  --section-observe-hue: 150;
-  --section-automate-hue: 55;
-  --section-govern-hue: 25;
-  --section-fleet-hue: 290;
-  --section-knowledge-hue: 195;
-  --section-connect-hue: 215;
-  --section-admin-hue: 230;
+  --space-section: 2.25rem;
+  --space-block: 1.25rem;
+  --space-inline: 0.875rem;
+  --space-field-gap: 0.5rem;
+  --space-row-gap: 0.625rem;
 }
 
 .dark {
-  /* Command-center palette (M977): deep navy→indigo surfaces with a little more
-     chroma so the console reads as a lit cockpit, not a flat grey spreadsheet.
-     Hue ~265 (indigo); the customizable accent keeps its own hue. */
-  --background: oklch(0.16 0.028 265);
-  --foreground: oklch(0.93 0.012 265);
-  --card: oklch(0.215 0.03 265);
-  --panel: oklch(0.195 0.028 265);
-  --muted: oklch(0.64 0.022 265);
-  /* Softer, lower-contrast border so the UI stops reading as a spreadsheet grid
-     (M979) — borders recede; depth comes from elevation + glass, not hard lines. */
-  --border: oklch(0.26 0.028 265);
-  --accent: oklch(0.7 0.15 var(--accent-hue, 255));
-  --accent-2: oklch(0.72 0.17 305);
-  --good: oklch(0.72 0.16 150);
-  --warn: oklch(0.78 0.15 80);
-  --bad: oklch(0.68 0.2 25);
+  /* NIGHT. The sky of the strip, not black: what is awake glows against it. */
+  --background: oklch(0.225 0.045 268);
+  --foreground: oklch(0.955 0.012 260);
+  --card: oklch(0.262 0.048 268);
+  --panel: oklch(0.2 0.042 268);
+  --muted: oklch(0.735 0.035 264);
+  --border: oklch(0.325 0.045 268);
+  --accent: oklch(0.79 0.11 var(--accent-hue, 255));
+  --accent-2: oklch(0.79 0.11 310);
+  --good: oklch(0.8 0.13 158);
+  --warn: oklch(0.84 0.12 78);
+  --bad: oklch(0.755 0.145 26);
 
-  /* Dark theme — deeper, near-black shadows for real depth on the dark surface. */
-  --elev-1: 0 1px 2px oklch(0 0 0 / 0.35);
-  --elev-2: 0 2px 6px -1px oklch(0 0 0 / 0.45), 0 8px 20px -6px oklch(0 0 0 / 0.4);
-  --elev-3: 0 12px 32px -8px oklch(0 0 0 / 0.58), 0 3px 8px -2px oklch(0 0 0 / 0.45);
+  --elev-1: 0 1px 2px oklch(0.08 0.03 268 / 0.4);
+  --elev-2: 0 1px 2px oklch(0.08 0.03 268 / 0.35), 0 10px 28px -10px oklch(0.08 0.03 268 / 0.6);
+  --elev-3: 0 2px 8px oklch(0.08 0.03 268 / 0.4), 0 28px 64px -16px oklch(0.06 0.03 268 / 0.85);
 
-  /* V2 tier 2 — the dark theme's semantic twins. Same NAMES as the light
-     theme, different values (plan §3.1 rule 2: no `bg-dark-panel`). */
-  --surface-canvas: oklch(0.16 0.028 265);
-  --surface-raised: oklch(0.215 0.03 265);
-  --surface-overlay: oklch(0.245 0.032 265);
-  --surface-sunken: oklch(0.195 0.028 265);
-  --surface-inset: oklch(0.13 0.026 265);
+  --surface-frame: oklch(0.178 0.04 268);
+  --surface-canvas: oklch(0.225 0.045 268);
+  --surface-raised: oklch(0.262 0.048 268);
+  --surface-overlay: oklch(0.29 0.05 268);
+  --surface-sunken: oklch(0.2 0.042 268);
+  --surface-inset: oklch(0.172 0.038 268);
 
-  --ink-primary: oklch(0.93 0.012 265);
-  --ink-secondary: oklch(0.76 0.015 265);
-  --ink-muted: oklch(0.64 0.022 265);
-  --ink-inverted: oklch(0.16 0.028 265);
+  --ink-primary: oklch(0.955 0.012 260);
+  --ink-secondary: oklch(0.84 0.025 262);
+  --ink-muted: oklch(0.735 0.035 264);
+  --ink-inverted: oklch(0.2 0.045 268);
 
-  --line-subtle: oklch(0.225 0.026 265);
-  --line-default: oklch(0.26 0.028 265);
-  --line-control: oklch(0.52 0.02 265);
-  --line-strong: oklch(0.62 0.025 265);
+  --line-subtle: oklch(0.295 0.045 268);
+  --line-default: oklch(0.335 0.046 268);
+  --line-control: oklch(0.56 0.045 266);
+  --line-strong: oklch(0.66 0.04 264);
 
-  --status-good: oklch(0.72 0.16 150);
-  --status-warn: oklch(0.78 0.15 80);
-  --status-bad: oklch(0.68 0.2 25);
-  --status-info: oklch(0.75 0.11 232);
+  --status-good: oklch(0.8 0.13 158);
+  --status-warn: oklch(0.84 0.12 78);
+  --status-bad: oklch(0.755 0.145 26);
+  --status-info: oklch(0.8 0.09 236);
+
+  --ask-surface: oklch(0.355 0.055 68);
+  --ask-ink: oklch(0.92 0.05 84);
+  --signal: oklch(0.72 0.165 36);
+  --signal-ink: oklch(0.19 0.04 268);
+
+  --sky-night: oklch(0.165 0.055 270);
+  --sky-dusk: oklch(0.34 0.09 270);
+  --sky-dawn: oklch(0.63 0.1 55);
+  --sky-day: oklch(0.4 0.065 254);
+  --sky-sunset: oklch(0.56 0.12 38);
+  --sky-line: oklch(0.95 0.012 260 / 0.1);
+  --sky-ink: oklch(0.9 0.02 262);
 
   --focus-ring: var(--accent);
 }
@@ -196,29 +173,39 @@
   --color-good: var(--good);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
-  /* Mono stays for code, model IDs, numbers and timestamps. Sans (self-hosted
-     Inter Variable, loaded in main.tsx) drives all UI chrome and body (M951). */
+ /* Instrument Sans for everything that is read or pressed, Bricolage Grotesque for
+     titles and the figures that carry a page. Both are self-hosted (main.tsx) and hold
+     the Latin Extended letters. Mono is for code and ids only. */
   --font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  /* Display face for the console's voice — page titles, brand wordmark, hero
-     numbers. Space Grotesk's squared terminals echo the near-square radius
-     scale (M984), so headings and chrome share one geometry. */
-  --font-display: "Space Grotesk Variable", "Inter Variable", system-ui, sans-serif;
+  --font-sans: "Instrument Sans Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Instrument Sans Variable", system-ui, sans-serif;
+  /* One step up from the defaults: 13 px is the smallest text of the console. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1rem;
+  --text-lg: 1.1875rem;
+  --text-lg--line-height: 1.35;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 1.2;
+  --text-2xl: 1.875rem;
+  --text-2xl--line-height: 1.12;
+  --text-3xl: 2.625rem;
+  --text-3xl--line-height: 1.06;
   /* Elevation utilities (shadow-e1/e2/e3) resolve the per-theme --elev-* vars. */
   --shadow-e1: var(--elev-1);
   --shadow-e2: var(--elev-2);
   --shadow-e3: var(--elev-3);
-  /* TIGHT radius scale (M984) — owner wants near-square corners, max ~4px.
-     Caps the whole rounded-* scale (xs…3xl) at ≤4px so every card, button,
-     panel and menu reads crisp/edged. Circles (rounded-full: avatars, dots,
-     pills) are unaffected. */
-  --radius-xs: 0.125rem; /* 2px */
-  --radius-sm: 0.125rem; /* 2px */
-  --radius-md: 0.1875rem; /* 3px */
-  --radius-lg: 0.25rem; /* 4px */
-  --radius-xl: 0.25rem; /* 4px */
-  --radius-2xl: 0.25rem; /* 4px */
-  --radius-3xl: 0.25rem; /* 4px */
+  /* A control is softer than a table cell and a page softer than a control, so the
+     corner says how big a thing is. */
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+  --radius-3xl: 1.5rem;
 
   /* V2 tier 2 → Tailwind utilities. The utility names are deliberately NOT
      the CSS variable names: `--text-primary` would give `text-text-primary`
@@ -227,6 +214,12 @@
      component writes `text-ink-primary` and `border-line-default` and reads
      like English. The CSS variable keeps the plan's name; the utility is a
      namespace, not a second name for the idea. */
+  --color-surface-frame: var(--surface-frame);
+  --color-ask-surface: var(--ask-surface);
+  --color-ask-ink: var(--ask-ink);
+  --color-signal: var(--signal);
+  --color-signal-ink: var(--signal-ink);
+  --color-crew-ink: var(--crew-ink);
   --color-surface-canvas: var(--surface-canvas);
   --color-surface-raised: var(--surface-raised);
   --color-surface-overlay: var(--surface-overlay);
@@ -260,8 +253,11 @@
   --spacing-row-gap: var(--space-row-gap);
 }
 
-* {
-  border-color: var(--border);
+/* In a layer, so that a border utility on an element wins over it. */
+@layer base {
+  * {
+    border-color: var(--line-default);
+  }
 }
 
 html,
@@ -272,173 +268,98 @@ body,
 
 body {
   margin: 0;
-  background: var(--background);
+  background: var(--surface-frame);
   color: var(--foreground);
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.6;
-  letter-spacing: 0.01em;
+  font-size: 15px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  font-weight: 450;
 }
 
-/* Typographic scale — headings, body, and supporting text sizes with consistent
-   rhythm. All sizes use the same line-height ratio (~1.6 for text, tight for
-   headings) so the page has a clear hierarchy without hardcoding sizes everywhere. */
-
-/* Card/panel headings: the display face carries the console's voice on every
-   heading — geometric, technical, unmistakably this product. Weights sit a
-   step lighter than Inter needed because Space Grotesk reads bolder. */
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-display);
-  letter-spacing: 0.015em;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
 }
-h2 { font-weight: 640; }
-h3 { font-weight: 600; }
-h4 { font-weight: 550; }
+h1 { letter-spacing: -0.025em; }
+h2, h3 { font-weight: 650; }
+h4 { font-weight: 600; }
 
-/* Keyboard shortcut chips — a real keycap, not a bare bordered box. */
 kbd {
-  font-family: var(--font-mono);
-  background: var(--panel);
-  box-shadow: inset 0 -1.5px 0 var(--border);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  color: var(--muted);
 }
 
-/* Labels, metadata, secondary text — slightly lighter weight for visual
-   hierarchy. The --muted color already handles the colour part; the weight
-   difference adds another dimension. */
+/* The name of a group of fields or rows. */
 .text-label {
-  font-weight: 500;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  font-size: 0.75rem;
+  font-weight: 600;
+  font-size: 0.8125rem;
 }
 
-/* Numeric/stat values — use semi-condensed tracking so numbers sit tighter. */
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Command-center depth (M977): a soft indigo/violet aurora bled into the top of
-   the dark canvas so the backdrop has life instead of one flat grey. Fixed so it
-   doesn't scroll. The light theme gets the same aurora at a whisper — enough to
-   share the identity without losing its daylight clarity. */
-.dark body {
-  background:
-    radial-gradient(1100px 560px at 78% -12%, oklch(0.5 0.16 305 / 0.16), transparent 60%),
-    radial-gradient(1000px 520px at 12% -8%, oklch(0.5 0.14 265 / 0.18), transparent 58%),
-    var(--background);
-  background-attachment: fixed;
-}
-body {
-  background:
-    radial-gradient(1100px 560px at 78% -12%, oklch(0.75 0.07 305 / 0.07), transparent 60%),
-    radial-gradient(1000px 520px at 12% -8%, oklch(0.72 0.07 260 / 0.09), transparent 58%),
-    var(--background);
-  background-attachment: fixed;
-}
-
-/* Fine film grain over the dark canvas — breaks up aurora banding and gives the
-   cockpit a tactile, screen-glass texture. Static (motion-safe by nature),
-   pure data-URI SVG noise, and pointer-transparent. Light theme stays clean. */
-.dark body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  opacity: 0.05;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-/* Text selection carries the accent — a small touch that makes the whole
-   console feel intentionally themed down to the last interaction. */
 ::selection {
-  background: color-mix(in oklch, var(--accent) 28%, transparent);
+  background: color-mix(in oklch, var(--accent) 24%, transparent);
 }
 
-/* Reusable "command center" surface + accent treatments ------------------- */
-
-/* Glass card. LIGHT theme (default): a clean, solid, well-defined card — a clear
-   border + real shadow, NOT a washed-out translucent panel (which looked muddy
-   and floaty on a near-white background). DARK theme: the translucent
-   command-center treatment with blur + inset highlight. (M977 → M982 light fix.) */
+/* What floats: menus, popovers, dialogs. Solid, so that text on it is always read
+   against one colour. */
 .glass {
-  background: var(--card);
-  border: 1px solid var(--border);
-  box-shadow: var(--elev-2);
-}
-.dark .glass {
-  background: color-mix(in oklch, var(--card) 86%, transparent);
-  backdrop-filter: blur(12px);
-  border-color: color-mix(in oklch, var(--border) 70%, transparent);
-  box-shadow:
-    var(--elev-2),
-    inset 0 1px 0 oklch(1 0 0 / 0.06);
-  /* A soft gradient pseudo-edge for depth — uses a positioned ::after element
-     so it respects border-radius (unlike border-image which overrides it). */
-  position: relative;
-}
-.dark .glass::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(135deg,
-    color-mix(in oklch, var(--accent) 25%, transparent) 0%,
-    color-mix(in oklch, var(--border) 80%, transparent) 60%,
-    color-mix(in oklch, var(--accent-2) 15%, transparent) 100%
-  );
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
+  background: var(--surface-overlay);
+  border: 1px solid var(--line-default);
+  box-shadow: var(--elev-3);
 }
 
-/* Accent gradient text — for the brand wordmark and big hero numbers. */
+/* The console's name used to be painted with a gradient; it is ink now. */
 .text-gradient {
-  background-image: linear-gradient(110deg, var(--accent), var(--accent-2));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--ink-primary);
 }
 
-/* Section hue binding — one class per nav section. The rail and the item list
-   ask for "this section's colour" by name; the hue itself stays a token, so a
-   component never names a raw colour (V2 plan §3.1 rule 6). */
-.section-talk { --section-hue: var(--section-talk-hue); }
-.section-observe { --section-hue: var(--section-observe-hue); }
-.section-automate { --section-hue: var(--section-automate-hue); }
-.section-govern { --section-hue: var(--section-govern-hue); }
-.section-fleet { --section-hue: var(--section-fleet-hue); }
-.section-knowledge { --section-hue: var(--section-knowledge-hue); }
-.section-connect { --section-hue: var(--section-connect-hue); }
-.section-admin { --section-hue: var(--section-admin-hue); }
-
-/* The section's own tint, for an icon or a label that carries it. */
 .section-tint {
-  color: oklch(0.6 0.14 var(--section-hue, 255));
+  color: var(--ink-muted);
 }
 
-/* A soft accent glow for live / running elements. */
+/* Something is at work right now. */
 .glow-accent {
-  box-shadow: 0 0 0 1px color-mix(in oklch, var(--accent) 35%, transparent),
-    0 0 16px -2px color-mix(in oklch, var(--accent) 55%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--accent) 40%, transparent);
 }
 
-/* A thin accent gradient hairline (e.g. under the header) for a lit edge. */
 .accent-rule {
-  background-image: linear-gradient(90deg, transparent, color-mix(in oklch, var(--accent) 60%, transparent), color-mix(in oklch, var(--accent-2) 55%, transparent), transparent);
+  background: var(--line-default);
 }
 
-/* Mono surfaces (code, IDs, numbers) keep their tighter rhythm — reset the
-   sans tracking so monospace columns stay crisp and aligned. */
 .font-mono {
   letter-spacing: 0;
 }
+
+/* An agent's own colour, for its face and its work. */
+.crew-1 { --crew: var(--crew-1); }
+.crew-2 { --crew: var(--crew-2); }
+.crew-3 { --crew: var(--crew-3); }
+.crew-4 { --crew: var(--crew-4); }
+.crew-5 { --crew: var(--crew-5); }
+.crew-6 { --crew: var(--crew-6); }
+.crew-7 { --crew: var(--crew-7); }
+.crew-8 { --crew: var(--crew-8); }
+
+/* A face at work looks about; one that is asked for looks up; one asleep breathes. */
+@keyframes look-about {
+  0%, 38% { transform: translateX(0); }
+  46%, 62% { transform: translateX(-3.5px); }
+  70%, 88% { transform: translateX(3.5px); }
+  96%, 100% { transform: translateX(0); }
+}
+@keyframes asleep {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.965); }
+}
+.face-eyes-work { animation: look-about 4.5s ease-in-out infinite; }
+.face-asleep { transform-origin: 50% 100%; animation: asleep 4.8s ease-in-out infinite; }
 
 /* Interactive card lift — any clickable card gets a subtle raise + glow on
    hover, so the UI feels tactile and alive without being distracting. */
@@ -448,8 +369,7 @@ body {
               border-color 0.18s ease;
 }
 .card-lift:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--elev-3);
+  box-shadow: var(--elev-2);
 }
 .card-lift:active {
   transform: translateY(0);
@@ -483,7 +403,7 @@ body {
   background: linear-gradient(90deg,
     transparent 0%,
     color-mix(in oklch, var(--accent) 30%, transparent) 30%,
-    color-mix(in oklch, var(--accent-2) 25%, transparent) 70%,
+    color-mix(in oklch, var(--accent) 25%, transparent) 70%,
     transparent 100%
   );
 }
@@ -766,6 +686,8 @@ body {
   .skeleton,
   .breathe,
   .now-in,
+  .face-eyes-work,
+  .face-asleep,
   .stagger-in > * {
     animation: none;
   }

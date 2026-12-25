@@ -825,7 +825,7 @@ describe("DataV2 — the bespoke views", () => {
     const big = screen.getByText("Big");
     const small = screen.getByText("Small");
     expect(big.compareDocumentPosition(small) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const card = big.closest<HTMLElement>("div.rounded-control")!;
+    const card = big.closest<HTMLElement>("div.rounded-xl")!;
     expect(within(card).getByText("12")).toBeTruthy();
     expect(within(card).getByText("day streak")).toBeTruthy();
     expect(within(card).getByText("weekly")).toBeTruthy();
@@ -923,7 +923,7 @@ describe("DataV2 — the bespoke views", () => {
     const ada = screen.getByText("Ada");
     const zed = screen.getByText("Zed");
     expect(ada.compareDocumentPosition(zed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const card = ada.closest<HTMLElement>("div.rounded-control")!;
+    const card = ada.closest<HTMLElement>("div.rounded-xl")!;
     expect(within(card).getByText("Analytical")).toBeTruthy();
     const mail = within(card).getByRole("link", { name: /ada@example\.com/ });
     expect(mail.getAttribute("href")).toBe("mailto:ada@example.com");

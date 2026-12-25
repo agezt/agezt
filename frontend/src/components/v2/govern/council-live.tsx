@@ -57,7 +57,7 @@ import {
 } from "@/lib/council";
 
 /** The section heading every block in the transcript wears. */
-const SECTION_TITLE = "text-xs font-semibold uppercase tracking-wider text-ink-muted";
+const SECTION_TITLE = "text-lg font-semibold text-ink-primary";
 
 /** One seat at the table: its monogram, its state, and what it speaks with. */
 function SeatNode({ run, seat, model }: { run: CouncilRun; seat: string; model: string }) {
@@ -165,7 +165,7 @@ export function CouncilLiveView({ run }: { run: CouncilRun }) {
           <Markdown source={run.consensus} className="text-sm text-ink-primary" />
           {run.dissent && (
             <div className="mt-block rounded-control border border-status-warn/40 bg-status-warn/10 p-row-gap">
-              <div className="mb-field-gap flex items-center gap-row-gap text-xs font-semibold uppercase tracking-wider text-status-warn">
+              <div className="mb-field-gap flex items-center gap-row-gap text-xs font-semibold text-status-warn">
                 <AlertTriangle className="size-3" /> Dissent
               </div>
               <Markdown source={run.dissent} className="text-xs text-ink-secondary" />
@@ -185,7 +185,7 @@ export function CouncilLiveView({ run }: { run: CouncilRun }) {
               {g.opinions.map((op, i) => (
                 <div
                   key={`${op.seat}-${i}`}
-                  className="rounded-control border border-line-subtle bg-surface-raised p-inline"
+                  className="rounded-xl border border-line-subtle bg-surface-raised p-inline"
                 >
                   <div className="mb-field-gap flex items-center gap-row-gap">
                     <span className="text-xs font-semibold text-ink-primary">{op.seat}</span>
@@ -203,7 +203,7 @@ export function CouncilLiveView({ run }: { run: CouncilRun }) {
               {stillThinking.map((t) => (
                 <div
                   key={`think-${t.seat}`}
-                  className="flex items-center gap-row-gap rounded-control border border-line-subtle bg-surface-raised p-inline text-xs text-ink-muted"
+                  className="flex items-center gap-row-gap rounded-xl border border-line-subtle bg-surface-raised p-inline text-xs text-ink-muted"
                 >
                   <Loader2 className="size-3.5 animate-spin text-accent" />
                   <span className="font-semibold text-ink-secondary">{t.seat}</span> is deliberating…

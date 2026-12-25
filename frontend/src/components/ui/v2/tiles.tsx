@@ -34,15 +34,6 @@ const VALUE_TONE: Record<StatTone, string> = {
   bad: "text-status-bad",
 };
 
-/** The class each tone contributes to the icon plate. */
-const PLATE_TONE: Record<StatTone, string> = {
-  muted: "bg-surface-sunken text-ink-muted",
-  accent: "bg-accent/10 text-accent",
-  good: "bg-status-good/10 text-status-good",
-  warn: "bg-status-warn/10 text-status-warn",
-  bad: "bg-status-bad/10 text-status-bad",
-};
-
 /**
  * One measurement.
  *
@@ -56,7 +47,6 @@ const PLATE_TONE: Record<StatTone, string> = {
  * live here — one tile, not a tile and a second tile for the same measurement.
  */
 export function StatTile({
-  icon: Icon,
   label,
   value,
   tone = "muted",
@@ -80,43 +70,17 @@ export function StatTile({
   trend?: number[];
   className?: string;
 }) {
+  // A zero is not an alarm: "0 failed" in red reads as a failure.
+  const shown = value === 0 || value === "0" ? "muted" : tone;
   return (
-    <div
-      className={cn(
-        "flex min-w-0 flex-col gap-field-gap rounded-control border border-line-subtle bg-surface-raised p-inline",
-        className,
-      )}
-      title={hint}
-    >
-      <div className="flex items-center gap-field-gap">
-        {Icon && (
-          <span
-            className={cn(
-              "flex size-6 shrink-0 items-center justify-center rounded-control",
-              PLATE_TONE[tone],
-            )}
-          >
-            <Icon className="size-3.5" />
-          </span>
-        )}
-        <span className="truncate text-xs font-medium text-ink-muted">{label}</span>
-        {pulse && (
-          <span
-            className={cn("size-1.5 shrink-0 animate-pulse rounded-full bg-current", VALUE_TONE[tone])}
-            aria-hidden
-          />
-        )}
-        {trend && trend.length >= 2 && (
-          <TrendSparkline data={trend} tone={tone} className="ml-auto" />
-        )}
-      </div>
-      <span
-        className={cn(
-          "truncate font-display text-xl font-semibold tabular-nums",
-          VALUE_TONE[tone],
-        )}
-      >
-        {value}
+    <div className={cn("flex min-w-0 flex-col border-l-2 border-line-default pl-inline", className)} title={hint}>
+      <span className="flex items-center gap-field-gap text-sm text-ink-muted">
+        <span className="truncate">{label}</span>
+        {pulse && <span className="size-2 shrink-0 animate-pulse rounded-full bg-signal" aria-hidden />}
+      </span>
+      <span className="flex items-end justify-between gap-field-gap">
+        <span className={cn("truncate font-display text-xl font-semibold tabular-nums", VALUE_TONE[shown])}>{value}</span>
+        {trend && trend.length >= 2 && <TrendSparkline data={trend} tone={tone} />}
       </span>
       {sub && <span className="truncate text-xs text-ink-muted">{sub}</span>}
     </div>
@@ -190,7 +154,7 @@ export function StatGrid({
   className?: string;
 }) {
   return (
-    <div className={cn("grid gap-field-gap sm:grid-cols-2 lg:grid-cols-4", className)}>
+    <div className={cn("grid grid-cols-2 gap-x-block gap-y-block py-field-gap lg:grid-cols-4", className)}>
       {children}
     </div>
   );

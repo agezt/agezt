@@ -110,7 +110,7 @@ export function FieldRow({ field, entry, onSaved, toast }: FieldRowProps) {
           {locked && !managed && <Badge tone="warn">locked</Badge>}
           {managed && <Badge tone="neutral">{pinned ? "external" : "read-only"}</Badge>}
         </div>
-        <div className="mt-0.5 flex min-w-0 items-center gap-row-gap text-[11px] text-ink-muted">
+        <div className="mt-0.5 flex min-w-0 items-center gap-row-gap text-xs text-ink-muted">
           <code className="truncate">{configFieldShortEnv(field.env)}</code>
           <span className={cn("truncate", isSet && !managed && "text-status-good")}>{statusText}</span>
         </div>
@@ -270,7 +270,7 @@ function ManagedValue({ field, entry, chip }: { field: Field; entry?: ValueEntry
           {entry?.value || "—"}
         </span>
       )}
-      <span className="ml-auto rounded bg-surface-inset px-1 text-[9px] uppercase">{chip}</span>
+      <span className="ml-auto rounded bg-surface-inset px-1 text-xs">{chip}</span>
     </div>
   );
 }

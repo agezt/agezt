@@ -316,7 +316,7 @@ function FileBrowser({ project }: { project: SbProject }) {
     <section className="rounded-control border border-line-default bg-surface-raised p-block">
       <div className="mb-field-gap flex flex-wrap items-center gap-field-gap">
         <FileCode className="size-4 shrink-0 text-ink-muted" />
-        <h2 className="text-sm font-semibold text-ink-primary">{project.name}</h2>
+        <h2 className="text-lg font-semibold text-ink-primary">{project.name}</h2>
         <span className="text-xs text-ink-muted">
           {sandboxFileSentence(visible.length, project.file_count)}
         </span>
@@ -476,7 +476,7 @@ function FileRow({ project, file }: { project: string; file: SbFile }) {
                     truncated to first 256 KiB
                   </p>
                 )}
-                <pre className="max-h-96 overflow-auto rounded-control border border-line-subtle bg-surface-inset p-inline text-[11px] leading-relaxed text-ink-secondary">
+                <pre className="max-h-96 overflow-auto rounded-control border border-line-subtle bg-surface-inset p-inline text-xs leading-relaxed text-ink-secondary">
                   <code>{content}</code>
                 </pre>
               </>
@@ -570,7 +570,7 @@ function LogTable<T extends Record<string, unknown> & { seq: number }>({
   renderRow: (row: T) => React.ReactNode;
 }) {
   return (
-    <section className="rounded-control border border-line-subtle bg-surface-raised p-block">
+    <section className="rounded-xl border border-line-subtle bg-surface-raised p-block">
       <div className="mb-field-gap flex items-center gap-field-gap text-sm font-medium text-ink-primary">
         <Icon className="size-4 shrink-0 text-ink-muted" />
         {title}

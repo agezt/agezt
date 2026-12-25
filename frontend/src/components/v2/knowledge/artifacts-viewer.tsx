@@ -136,8 +136,8 @@ export function ArtifactViewerDialog({
         <div className="flex min-h-0 flex-1 overflow-hidden">
           {/* Persistent metadata column on the left — full-height, narrow,
               readable. The body region keeps the centred preview. */}
-          <aside className="hidden w-52 shrink-0 flex-col gap-1 overflow-auto border-r border-line-default bg-surface-raised/40 p-3 text-[11px] text-ink-muted md:flex">
-            <div className="text-xs font-semibold uppercase tracking-normal text-ink-secondary">
+          <aside className="hidden w-52 shrink-0 flex-col gap-1 overflow-auto border-r border-line-default bg-surface-raised/40 p-3 text-xs text-ink-muted md:flex">
+            <div className="text-xs font-semibold text-ink-secondary">
               Metadata
             </div>
             {entry.name && <MetaField label="name" value={entry.name} />}
@@ -162,7 +162,7 @@ export function ArtifactViewerDialog({
             <ArtifactPreviewBody entry={entry} category={category} full={full} />
           </div>
         </div>
-        <div className="flex flex-wrap gap-x-4 gap-y-0.5 border-t border-line-default px-inline py-block text-[11px] text-ink-muted md:hidden">
+        <div className="flex flex-wrap gap-x-4 gap-y-0.5 border-t border-line-default px-inline py-block text-xs text-ink-muted md:hidden">
           {entry.source && <span>source: {entry.source}</span>}
           {entry.sender && <span>from: {entry.sender}</span>}
           {entry.mime && <span>{entry.mime}</span>}
@@ -180,9 +180,9 @@ export function ArtifactViewerDialog({
 function MetaField({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div className="leading-tight">
-      <div className="text-[10px] uppercase tracking-normal text-ink-muted/80">{label}</div>
+      <div className="text-xs text-ink-muted/80">{label}</div>
       <div
-        className={cn("break-all text-ink-primary/90", mono && "font-mono text-[11px]")}
+        className={cn("break-all text-ink-primary/90", mono && "font-mono text-xs")}
         title={value}
       >
         {value}

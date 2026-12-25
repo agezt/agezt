@@ -504,14 +504,14 @@ export function RedactionCheckForm({ compact = false }: { compact?: boolean } = 
   const outcome = result ? policyRedactOutcome(result) : null;
 
   return (
-    <div className={compact ? "grid gap-block" : "rounded-control border border-line-subtle bg-surface-raised p-inline"}>
+    <div className={compact ? "grid gap-block" : "rounded-xl border border-line-subtle bg-surface-raised p-inline"}>
       {!compact && (
         <div className="mb-block flex items-center gap-row-gap">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent/10 text-accent">
             <EyeOff className="size-4" />
           </span>
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-ink-primary">Secret redaction</h3>
+            <h3 className="text-base font-semibold text-ink-primary">Secret redaction</h3>
             <p className="text-xs text-ink-muted">
               check what the scrubber catches before it leaves the daemon
             </p>
@@ -564,7 +564,7 @@ export function RedactionCheckForm({ compact = false }: { compact?: boolean } = 
             )}
           </div>
           {result.would_redact && (
-            <pre className="overflow-x-auto whitespace-pre-wrap break-words rounded-control border border-line-subtle bg-surface-sunken p-inline font-mono text-[11px] text-ink-secondary">
+            <pre className="overflow-x-auto whitespace-pre-wrap break-words rounded-control border border-line-subtle bg-surface-sunken p-inline font-mono text-xs text-ink-secondary">
               {result.redacted}
             </pre>
           )}

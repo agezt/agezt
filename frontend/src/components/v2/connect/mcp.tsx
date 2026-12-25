@@ -480,13 +480,13 @@ export function McpV2() {
                           <div className="flex flex-wrap gap-x-block gap-y-1 text-xs text-ink-muted">
                             <span className="font-mono">{mcpCommandLine(s)}</span>
                             {(s.env_keys || []).length > 0 && (
-                              <span className="flex items-center gap-field-gap text-[11px]">
+                              <span className="flex items-center gap-field-gap text-xs">
                                 <KeyRound className="size-3" /> {MCP_ENV_PREFIX}
                                 {(s.env_keys || []).join(", ")}
                               </span>
                             )}
                             {(s.header_keys || []).length > 0 && (
-                              <span className="flex items-center gap-field-gap text-[11px]">
+                              <span className="flex items-center gap-field-gap text-xs">
                                 <KeyRound className="size-3" /> {MCP_HEADERS_PREFIX}
                                 {(s.header_keys || []).join(", ")}
                               </span>

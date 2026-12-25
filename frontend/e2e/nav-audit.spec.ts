@@ -30,24 +30,24 @@ const URL = process.env.AGEZT_WEBUI_URL;
 // alias-routing case below.
 const VIEWS: { section: string; row: string; id: string }[] = [
   // Talk
-  { section: "Talk", row: "Jarvis", id: "jarvis" },
-  { section: "Talk", row: "Chat", id: "chat" },
-  { section: "Talk", row: "Voice", id: "voice" },
+  { section: "Chat", row: "Jarvis", id: "jarvis" },
+  { section: "Chat", row: "Chat", id: "chat" },
+  { section: "Chat", row: "Voice", id: "voice" },
   // Observe (Monitor was renamed from Overview in Day 28)
-  { section: "Observe", row: "Monitor", id: "mission" },
-  { section: "Observe", row: "Monitor", id: "feed" },
-  { section: "Observe", row: "Runs", id: "runs" },
-  { section: "Observe", row: "Timeline", id: "timeline" },
+  { section: "Home", row: "Home", id: "mission" },
+  { section: "Work", row: "Timeline", id: "feed" },
+  { section: "Work", row: "Runs", id: "runs" },
+  { section: "Work", row: "Timeline", id: "timeline" },
   // Automate
-  { section: "Automate", row: "Workflows", id: "workflows" },
-  { section: "Automate", row: "Triggers", id: "schedules" },
-  { section: "Automate", row: "Triggers", id: "standing" },
-  { section: "Automate", row: "Autonomy", id: "autonomy" },
+  { section: "Work", row: "Workflows", id: "workflows" },
+  { section: "Work", row: "Triggers", id: "schedules" },
+  { section: "Work", row: "Triggers", id: "standing" },
+  { section: "Work", row: "Autonomy", id: "autonomy" },
   // Govern
-  { section: "Govern", row: "Approvals", id: "approvals" },
-  { section: "Govern", row: "Policy", id: "policy" },
-  { section: "Govern", row: "Oversight", id: "overseer" },
-  { section: "Govern", row: "Oversight", id: "council" },
+  { section: "Work", row: "Needs you", id: "approvals" },
+  { section: "Settings", row: "Policy", id: "policy" },
+  { section: "Agents", row: "Overseer", id: "overseer" },
+  { section: "Chat", row: "Council", id: "council" },
   // Agents
   { section: "Agents", row: "Agents", id: "agents" },
   { section: "Agents", row: "Roster", id: "roster" },
@@ -58,22 +58,22 @@ const VIEWS: { section: string; row: string; id: string }[] = [
   // Knowledge
   { section: "Knowledge", row: "Memory", id: "memory" },
   { section: "Knowledge", row: "World", id: "world" },
-  { section: "Knowledge", row: "Thinking Partners", id: "research" },
-  { section: "Knowledge", row: "Thinking Partners", id: "analyst" },
-  { section: "Knowledge", row: "Thinking Partners", id: "reflect" },
+  { section: "Chat", row: "Research", id: "research" },
+  { section: "Knowledge", row: "Journal", id: "analyst" },
+  { section: "Knowledge", row: "Journal", id: "reflect" },
   { section: "Knowledge", row: "Data & Files", id: "data" },
   { section: "Knowledge", row: "Data & Files", id: "artifacts" },
   // Connect
-  { section: "Connect", row: "Providers & Models", id: "models" },
-  { section: "Connect", row: "Routing", id: "chains" },
-  { section: "Connect", row: "Channels", id: "channels" },
-  { section: "Connect", row: "Integrations", id: "mcp" },
-  { section: "Connect", row: "Integrations", id: "acp" },
-  { section: "Connect", row: "Integrations", id: "connections" },
+  { section: "Connections", row: "Providers & Models", id: "models" },
+  { section: "Connections", row: "Routing", id: "chains" },
+  { section: "Connections", row: "Channels", id: "channels" },
+  { section: "Connections", row: "Integrations", id: "mcp" },
+  { section: "Connections", row: "Integrations", id: "acp" },
+  { section: "Connections", row: "Integrations", id: "connections" },
   // Admin
-  { section: "Admin", row: "Setup", id: "setup" },
-  { section: "Admin", row: "Config Center", id: "configcenter" },
-  { section: "Admin", row: "Backups", id: "backup" },
+  { section: "Settings", row: "Setup", id: "setup" },
+  { section: "Settings", row: "Config Center", id: "configcenter" },
+  { section: "Settings", row: "Backups", id: "backup" },
 ];
 
 // Retired ids that VIEW_ALIASES routes somewhere real. These are the ones a

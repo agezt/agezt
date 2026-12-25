@@ -101,7 +101,7 @@ function WorkflowNodeView({ data, selected }: NodeProps<WorkflowGraphNode>) {
       {/* The coloured header band: a tint of the type's tone plus the icon, so
           the graph reads at a glance by shape and tone, not by reading labels. */}
       <div
-        className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold tracking-normal uppercase"
+        className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold"
         style={{
           color: WORKFLOW_TONE_COLOR[meta.tone],
           backgroundColor: `color-mix(in oklch, ${WORKFLOW_TONE_COLOR[meta.tone]} 14%, transparent)`,
@@ -129,7 +129,7 @@ function WorkflowNodeView({ data, selected }: NodeProps<WorkflowGraphNode>) {
         />
       ))}
       {ports.length > 1 && (
-        <div className="mt-1 flex justify-around text-[8px] text-ink-muted">
+        <div className="mt-1 flex justify-around text-xs text-ink-muted">
           {ports.map((p) => (
             <span key={p} className={cn(p === "error" && "text-status-bad")}>
               {p}
@@ -282,7 +282,7 @@ export function WorkflowGraph({
     <div className="flex min-h-[360px] flex-1 rounded-control border border-line-default">
       {/* The palette: every node type the graph can hold, with its tone. */}
       <div className="flex w-36 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line-default bg-surface-raised p-2">
-        <div className="mb-1 text-xs font-semibold tracking-normal text-ink-muted uppercase">
+        <div className="mb-1 text-xs font-semibold text-ink-muted">
           Nodes
         </div>
         {WORKFLOW_NODE_META.filter((m) => m.type !== "trigger").map((m) => {
@@ -294,7 +294,7 @@ export function WorkflowGraph({
               onClick={() => onAddNode(m.type)}
               aria-label={`Add ${m.label} node`}
               className={cn(
-                "flex items-center gap-1.5 rounded-control border-2 bg-surface-sunken px-2 py-1 text-left text-[11px] transition-colors hover:bg-accent/10",
+                "flex items-center gap-1.5 rounded-control border-2 bg-surface-sunken px-2 py-1 text-left text-xs transition-colors hover:bg-accent/10",
                 WORKFLOW_TONE_BORDER[m.tone],
               )}
             >

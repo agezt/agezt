@@ -29,7 +29,7 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
   // The filled accent with inverted ink: the one high-emphasis action on a
   // surface. `text-ink-inverted` is the token measured against the accent in
   // both themes by the contrast gate.
-  primary: "bg-accent text-ink-inverted hover:bg-accent/90",
+  primary: "bg-ink-primary text-ink-inverted hover:bg-ink-secondary",
   secondary:
     "border border-line-default bg-surface-raised text-ink-primary hover:border-line-control hover:bg-surface-sunken",
   ghost: "text-ink-muted hover:bg-surface-sunken hover:text-ink-primary",
@@ -38,12 +38,12 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
 };
 
 const SIZE_CLASS: Record<ButtonSize, string> = {
-  sm: "h-7 px-row-gap text-xs",
+  sm: "h-8 px-row-gap text-xs",
   md: "h-control px-inline text-sm",
   // An icon-only control: a square hit area with no horizontal padding. The
   // legacy primitive had this size and the cut's surviving header widgets
   // (accent, theme, advanced, refresh) are its only call sites.
-  icon: "size-8 p-0",
+  icon: "size-9 p-0 [&_svg:not([class*=size-])]:size-4",
 };
 
 /**
@@ -64,7 +64,7 @@ export const Button = React.forwardRef<
     ref={ref}
     type={type}
     className={cn(
-      "inline-flex shrink-0 items-center justify-center gap-row-gap rounded-control font-medium transition-colors",
+      "inline-flex shrink-0 items-center justify-center gap-field-gap whitespace-nowrap rounded-control font-medium transition-colors [&_svg]:shrink-0",
       "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
       "disabled:pointer-events-none disabled:opacity-50",
       VARIANT_CLASS[variant],
@@ -98,7 +98,7 @@ export const ButtonLink = React.forwardRef<
   <a
     ref={ref}
     className={cn(
-      "inline-flex shrink-0 items-center justify-center gap-row-gap rounded-control font-medium transition-colors",
+      "inline-flex shrink-0 items-center justify-center gap-field-gap whitespace-nowrap rounded-control font-medium transition-colors [&_svg]:shrink-0",
       "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
       VARIANT_CLASS[variant],
       SIZE_CLASS[size],
@@ -112,12 +112,12 @@ ButtonLink.displayName = "ButtonLink";
 export type BadgeTone = "neutral" | "accent" | "good" | "warn" | "bad" | "info";
 
 const TONE_CLASS: Record<BadgeTone, string> = {
-  neutral: "border-line-default text-ink-muted",
-  accent: "border-accent/40 text-accent",
-  good: "border-status-good/50 text-status-good",
-  warn: "border-status-warn/50 text-status-warn",
-  bad: "border-status-bad/50 text-status-bad",
-  info: "border-status-info/50 text-status-info",
+  neutral: "bg-surface-inset text-ink-secondary",
+  accent: "bg-accent/10 text-accent",
+  good: "bg-status-good/10 text-status-good",
+  warn: "bg-status-warn/10 text-status-warn",
+  bad: "bg-status-bad/10 text-status-bad",
+  info: "bg-status-info/10 text-status-info",
 };
 
 /** The V2 badge — a status word, not a button. */
@@ -142,7 +142,7 @@ export function Badge({
     <span
       title={title}
       className={cn(
-        "inline-flex items-center gap-row-gap rounded-control border px-field-gap py-0.5 text-[11px] font-medium leading-tight",
+        "inline-flex w-fit max-w-full items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium",
         TONE_CLASS[tone],
         className,
       )}

@@ -244,7 +244,7 @@ function WorldEditForm({ entity, onSaved }: { entity: WorldEntity; onSaved: () =
             <div className="truncate text-sm font-semibold text-ink-primary">
               {entity.name || entity.id || "Entity"}
             </div>
-            <div className="text-[11px] text-ink-muted">
+            <div className="text-xs text-ink-muted">
               {pairs.length} attribute{pairs.length === 1 ? "" : "s"} ·{" "}
               {aliases.trim() ? "aliases set" : "no aliases"}
             </div>
@@ -254,10 +254,10 @@ function WorldEditForm({ entity, onSaved }: { entity: WorldEntity; onSaved: () =
       </div>
 
       <section className="rounded-control border border-line-subtle bg-surface-sunken p-inline">
-        <h3 className="flex items-center gap-field-gap text-xs font-semibold text-ink-primary">
+        <h3 className="flex items-center gap-field-gap text-base font-semibold text-ink-primary">
           <Tags className="size-3.5 text-accent" /> Aliases
         </h3>
-        <p className="mt-0.5 truncate text-[11px] text-ink-muted">{aliases.trim() || "no aliases"}</p>
+        <p className="mt-0.5 truncate text-xs text-ink-muted">{aliases.trim() || "no aliases"}</p>
         <Field id="world-edit-aliases" label="Aliases (comma-separated)" className="mt-field-gap">
           <input
             id="world-edit-aliases"
@@ -271,15 +271,15 @@ function WorldEditForm({ entity, onSaved }: { entity: WorldEntity; onSaved: () =
       </section>
 
       <section className="rounded-control border border-line-subtle bg-surface-sunken p-inline">
-        <h3 className="flex items-center gap-field-gap text-xs font-semibold text-ink-primary">
+        <h3 className="flex items-center gap-field-gap text-base font-semibold text-ink-primary">
           <SlidersHorizontal className="size-3.5 text-accent" /> Attributes
         </h3>
-        <p className="mt-0.5 text-[11px] text-ink-muted">
+        <p className="mt-0.5 text-xs text-ink-muted">
           {pairs.length ? `${pairs.length} configured` : "none"}
         </p>
         <div className="mt-field-gap flex flex-col gap-field-gap">
           {pairs.length === 0 && (
-            <span className="text-[11px] italic text-ink-muted">none - add a preference or constraint</span>
+            <span className="text-xs italic text-ink-muted">none - add a preference or constraint</span>
           )}
           {pairs.map((p, i) => (
             <div key={i} className="flex items-center gap-field-gap">

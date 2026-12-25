@@ -38,7 +38,7 @@ const DropdownMenuContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        "glass z-50 min-w-[10rem] overflow-hidden rounded-control p-1 shadow-e3",
+        "glass z-50 min-w-[10rem] overflow-hidden rounded-xl p-1.5 shadow-e3",
         "focus:outline-none",
         className,
       )}
@@ -121,7 +121,7 @@ const DropdownMenuLabel = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DropdownMenuPrimitive.Label
     ref={ref}
-    className={cn("px-row-gap py-field-gap text-xs font-semibold uppercase tracking-wide text-ink-muted", className)}
+    className={cn("px-row-gap py-field-gap text-xs font-semibold text-ink-muted", className)}
     {...props}
   />
 ));

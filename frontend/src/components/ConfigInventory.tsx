@@ -68,7 +68,7 @@ function Stats({ pairs }: { pairs: [string, ReactNode][] }) {
     <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
       {pairs.map(([k, v], i) => (
         <div key={i} className="flex flex-col">
-          <span className="text-xs uppercase tracking-normal text-ink-muted">{k}</span>
+          <span className="text-xs text-ink-muted">{k}</span>
           <span className="tabular-nums">{v}</span>
         </div>
       ))}
@@ -126,7 +126,7 @@ function ConfigBody({ d }: { d: Record<string, any> }) {
                         <span className="grid size-7 place-items-center rounded-md border border-accent/30 bg-accent/10 text-accent">
                           <Icon className="size-3.5" />
                         </span>
-                        <span className="min-w-0 flex-1 truncate text-xs font-semibold uppercase tracking-normal text-ink-primary">
+                        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink-primary">
                           {sec}
                         </span>
                         <Badge tone="neutral">{keys.length}</Badge>
@@ -162,7 +162,7 @@ function ConfigBody({ d }: { d: Record<string, any> }) {
                 <div className="grid gap-1 sm:grid-cols-2">
                   {Object.entries(d.paths as Record<string, unknown>).slice(0, 6).map(([k, v]) => (
                     <div key={k} className="min-w-0 rounded-md border border-line-default/70 bg-surface-raised/50 px-2 py-1">
-                      <div className="truncate text-xs uppercase tracking-normal text-ink-muted">{k}</div>
+                      <div className="truncate text-xs text-ink-muted">{k}</div>
                       <div className="truncate font-mono text-xs text-ink-primary" title={String(v)}>{String(v)}</div>
                     </div>
                   ))}

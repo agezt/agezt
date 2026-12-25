@@ -74,26 +74,21 @@ export function ViewTabs({
     <Tabs value={value} onValueChange={onValueChange} className={className}>
       <TabsList
         aria-label={label}
-        className="-mt-0.5 mb-block flex flex-wrap items-center gap-field-gap border-b border-line-subtle pb-inline"
+        className="flex flex-wrap items-center gap-x-block border-b border-line-subtle"
       >
         {items.map((item) => (
           <TabsPrimitive.Trigger
             key={item.id}
             value={item.id}
             className={cn(
-              "relative inline-flex items-center gap-field-gap rounded-control px-inline py-field-gap text-xs text-ink-muted transition-colors",
+              "-mb-px inline-flex shrink-0 items-center gap-field-gap border-b-2 border-transparent pb-inline pt-field-gap text-sm font-medium text-ink-muted transition-colors",
               "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
-              "hover:bg-surface-sunken hover:text-ink-primary",
-              "data-[state=active]:font-semibold data-[state=active]:text-ink-primary",
+              "hover:text-ink-primary",
+              "data-[state=active]:border-ink-primary data-[state=active]:text-ink-primary",
             )}
           >
-            {item.icon && <item.icon className="size-3.5" aria-hidden />}
             {item.label}
             {item.badge}
-            <span
-              aria-hidden
-              className="absolute inset-x-inline -bottom-inline h-0.5 rounded-full bg-accent opacity-0 transition-opacity data-[state=active]:opacity-100"
-            />
           </TabsPrimitive.Trigger>
         ))}
       </TabsList>

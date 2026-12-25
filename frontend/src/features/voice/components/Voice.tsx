@@ -31,7 +31,7 @@ function VoiceModal({
       <div className="w-full max-w-5xl rounded-xl border border-border bg-panel shadow-2xl">
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
           <Icon className="size-4 text-accent" />
-          <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+          <h2 className="text-lg font-semibold text-foreground">{title}</h2>
           <Button className="ml-auto" size="icon" variant="ghost" onClick={onClose} aria-label={`Close ${title}`}>
             <X className="size-4" />
           </Button>
@@ -267,7 +267,7 @@ export function Voice() {
 
         {/* Transcript */}
         <div className="glass flex max-h-[28rem] min-h-[16rem] flex-col overflow-hidden rounded-xl">
-          <div className="border-b border-border px-4 py-3 text-xs font-semibold uppercase tracking-normal text-muted">Conversation</div>
+          <div className="border-b border-border px-4 py-3 text-xs font-semibold text-muted">Conversation</div>
           <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto p-4">
             {lines.length === 0 ? (
               <EmptyState
@@ -283,7 +283,7 @@ export function Voice() {
                       l.role === "you" ? "bg-accent/15 text-fg" : "bg-surface ring-1 ring-inset ring-border"
                     }`}
                   >
-                    <div className="mb-0.5 text-xs uppercase tracking-normal text-muted">{l.role === "you" ? "You" : "AGEZT"}</div>
+                    <div className="mb-0.5 text-xs text-muted">{l.role === "you" ? "You" : "AGEZT"}</div>
                     {l.text}
                   </div>
                 </div>

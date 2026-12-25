@@ -104,7 +104,7 @@ export function Advanced({
       defaultOpen={defaultOpen}
       className={className}
       summary={
-        <span className="text-xs font-semibold uppercase tracking-normal text-ink-muted">{label}</span>
+        <span className="text-xs font-semibold text-ink-muted">{label}</span>
       }
     >
       {children}

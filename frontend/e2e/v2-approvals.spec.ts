@@ -48,7 +48,7 @@ async function openConsole(page: Page, hash = "#/approvals") {
 
 /** The bell, scoped to the header — the nav has a row called "Approvals" too. */
 function bell(page: Page) {
-  return page.locator("header").getByRole("button", { name: "Approvals — nothing is waiting" });
+  return page.locator("aside").getByRole("button", { name: "Approvals — nothing is waiting" });
 }
 
 test.describe("Agezt Web UI — the V2 Approvals row", () => {

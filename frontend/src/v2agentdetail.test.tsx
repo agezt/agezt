@@ -469,7 +469,7 @@ describe("the AgentDetail shell's live state", () => {
 
     // Three surfaces, three different elements. A test that only asked "is the
     // word on the page" would pass against a shell that kept it on one of them.
-    expect(screen.getByText("using tool", { selector: "span.uppercase" })).toBeTruthy();
+    expect(screen.getByText("using tool", { selector: "span.inline-flex.text-xs" })).toBeTruthy();
     expect(screen.getByText("using tool", { selector: "span.text-xl" })).toBeTruthy();
     expect(screen.getByText("using tool", { selector: "span.text-sm.font-semibold" })).toBeTruthy();
   });

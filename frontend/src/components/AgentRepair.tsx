@@ -271,16 +271,16 @@ export function AgentRepair({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line-default bg-surface-sunken/30 p-2.5">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-normal text-ink-muted">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
             <AlertTriangle className="size-3" /> governed doctor run
           </div>
-          <div className="mt-0.5 text-[11px] text-ink-muted">
+          <div className="mt-0.5 text-xs text-ink-muted">
             Queue the runtime repair path with this agent's retry, health, owner, and policy guardrails.
           </div>
           <div
             title={readiness.detail}
             className={cn(
-              "mt-2 inline-flex max-w-full items-center gap-1.5 rounded-md border border-line-default bg-surface-raised px-2 py-1 text-[11px]",
+              "mt-2 inline-flex max-w-full items-center gap-1.5 rounded-md border border-line-default bg-surface-raised px-2 py-1 text-xs",
               readiness.tone === "good" && "border-status-good/30 bg-status-good/10 text-status-good",
               readiness.tone === "warn" && "border-status-warn/40 bg-status-warn/10 text-status-warn",
               readiness.tone === "bad" && "border-status-bad/40 bg-status-bad/10 text-status-bad",
@@ -303,16 +303,16 @@ export function AgentRepair({
 
       {/* What's wrong — the case for repair. */}
       <div className="rounded-lg border border-line-default bg-surface-sunken/30 p-2.5">
-        <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-normal text-ink-muted">
+        <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
           <Wrench className="size-3" /> self-repair evidence
         </div>
         {evidence === 0 ? (
-          <p className="text-[11px] text-ink-muted">
+          <p className="text-xs text-ink-muted">
             No failures, denials, or tool errors recorded — a repair run will hunt for latent weaknesses (unclear soul, missing
             skills, brittle scripts) instead.
           </p>
         ) : (
-          <div className="flex flex-wrap gap-1.5 text-[11px]">
+          <div className="flex flex-wrap gap-1.5 text-xs">
             {fail && <Badge tone="bad">last run failed</Badge>}
             {(denials?.length || 0) > 0 && <Badge tone="neutral">{denials!.length} denial(s)</Badge>}
             {(toolErrors?.length || 0) > 0 && <Badge tone="neutral">{toolErrors!.length} tool error(s)</Badge>}
@@ -337,7 +337,7 @@ export function AgentRepair({
                 max={9}
                 value={iterN}
                 onChange={(e) => setIterN(Math.max(2, Math.min(9, Number(e.target.value) || 2)))}
-                className="w-10 rounded border border-line-default bg-surface-raised px-1 py-0.5 text-center text-[11px] outline-none focus:border-accent"
+                className="w-10 rounded border border-line-default bg-surface-raised px-1 py-0.5 text-center text-xs outline-none focus:border-accent"
               />
               <Button size="sm" variant="ghost" onClick={() => selfRepair(iterN)} title={`Run ${iterN} repair rounds back-to-back`}>
                 ×{iterN}
@@ -369,8 +369,8 @@ export function AgentRepair({
         <div className="flex items-start gap-2 rounded-lg border border-status-good/40 bg-status-good/5 p-2.5">
           <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-status-good" />
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-medium text-status-good">Applied to its identity</div>
-            <div className="text-[11px] text-ink-muted">{proposalSummary(applied.prop)}</div>
+            <div className="text-xs font-medium text-status-good">Applied to its identity</div>
+            <div className="text-xs text-ink-muted">{proposalSummary(applied.prop)}</div>
             {applied.prop.soul !== undefined && (
               <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap rounded bg-surface-sunken p-1.5 font-mono text-xs text-ink-primary/80">
                 {clip(applied.prop.soul, 600)}
@@ -429,7 +429,7 @@ function RepairTranscript({ turn, running }: { turn: ChatTurn; running: boolean 
   const text = turnText(turn);
   return (
     <div className="space-y-2 rounded-lg border border-line-default bg-surface-sunken/20 p-2.5">
-      <div className="flex items-center gap-1.5 text-xs uppercase tracking-normal text-ink-muted">
+      <div className="flex items-center gap-1.5 text-xs text-ink-muted">
         {running && <span className="size-1.5 animate-pulse rounded-full bg-accent" />}
         repair run {turn.status === "error" ? "— error" : running ? "— working…" : "— done"}
       </div>
@@ -438,7 +438,7 @@ function RepairTranscript({ turn, running }: { turn: ChatTurn; running: boolean 
       {turn.tools.length > 0 && (
         <ul className="space-y-1">
           {turn.tools.map((c) => (
-            <li key={c.callId} className="flex items-start gap-2 text-[11px]">
+            <li key={c.callId} className="flex items-start gap-2 text-xs">
               <span
                 className={cn(
                   "rounded px-1.5 py-0.5 font-mono text-xs",
@@ -457,7 +457,7 @@ function RepairTranscript({ turn, running }: { turn: ChatTurn; running: boolean 
       )}
 
       {text && (
-        <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded bg-surface-raised p-2 font-mono text-[11px] text-ink-primary/85">{text}</pre>
+        <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded bg-surface-raised p-2 font-mono text-xs text-ink-primary/85">{text}</pre>
       )}
 
       {turn.status === "done" && (

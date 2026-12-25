@@ -67,7 +67,7 @@ function AlertRow({ alert: a, fresh }: { alert: AlertGroup; fresh: boolean }) {
   const link = alertLink(a);
   const bad = a.level === "critical";
   return (
-    <li className="flex items-start gap-row-gap rounded-control border border-line-subtle bg-surface-raised p-inline">
+    <li className="flex items-start gap-row-gap rounded-xl border border-line-subtle bg-surface-raised p-inline">
       <span
         className={cn("mt-1.5 size-2 shrink-0 rounded-full", bad ? "bg-status-bad" : "bg-status-warn")}
         role="img"

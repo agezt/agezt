@@ -13,47 +13,35 @@ import type { HelpTopic } from "./types";
 export const Monitor: Record<string, HelpTopic> = {
 
   mission: {
-    title: "Mission Control",
+    title: "Home",
     intro:
-      "What the system is doing right now — event throughput, in-flight runs, anything that needs your eyes, and the live event stream. Refreshes every ten seconds; the live tail uses the same SSE feed the rest of the console listens to.",
+      "The day so far, what waits for you, and the place to ask for the next thing. It updates by itself when work starts or ends.",
     sections: [
       {
-        heading: "Top strip",
+        heading: "The day strip",
         items: [
-          { term: "Events / sec", desc: "Rolling 60-second rate of agent events on the SSE feed. Higher means busier; a sudden drop to zero usually means the daemon stalled." },
-          { term: "Runs in flight", desc: "Active runs across all agents — what's actively working." },
-          { term: "Awaiting you", desc: "Approvals and HITL prompts queued for your eyes. Zero means nothing wants you." },
-          { term: "Spend today", desc: "Cumulative cost of all runs since midnight." },
+          { term: "A mark", desc: "One run, at the hour it ran, in its agent's colour. Press it to open the run. A number in it means several runs too close together to draw apart; press it to pick one." },
+          { term: "A dashed circle", desc: "Work that a schedule has planned for later today." },
+          { term: "A red edge", desc: "The run failed. Open it to read why." },
+          { term: "The line", desc: "Where the day is now: work done lies before it, planned work after it." },
+          { term: "A face", desc: "An agent. Its shape and colour never change; its eyes say whether it works, rests, sleeps, asks for you or has a problem. Press it to open the agent." },
         ],
       },
       {
-        heading: "Attention queue",
+        heading: "Needs you",
         items: [
-          { term: "Last 5 minutes", desc: "The five-minute window for HITL prompts, errored runs, and failed fallbacks. Each row is one attention item with a kind tag so you can route it to the right surface." },
-          { term: "Nothing to see", desc: "When the list is empty, the daemon is running cleanly and no agent has flagged anything for human eyes." },
+          { term: "Approve / Deny", desc: "An agent wants to do something it may only do with your yes. Your answer counts for this one request." },
+          { term: "Flagged", desc: "Something from the last hour that went wrong and needs a look. The card is gone when nothing waits." },
         ],
       },
       {
-        heading: "Where to look",
+        heading: "Spending and system",
         items: [
-          { term: "Timeline", desc: "What happened, in order — the same events as the Live Stream, read as a story: grouped into runs, named after what each run was for." },
-          { term: "Runs", desc: "The history, searchable: one row per run with its status, duration and its own page." },
-          { term: "Chat", desc: "Talk to the agent — start a run from the browser and steer it while it works." },
+          { term: "Spent today", desc: "What every run together has cost today, and the daily limit. Agents stop when the limit is reached; you can change it here." },
+          { term: "Events in the last minute", desc: "How busy the daemon is. Zero for a while is normal when nobody works." },
+          { term: "Version", desc: "The version and build of the daemon that answers this page." },
         ],
       },
-      {
-        heading: "The system rail",
-        items: [
-          { term: "Daemon version / build", desc: "The version and revision of the daemon answering this page. The revision is the build's commit, not the console's." },
-          { term: "Agents", desc: "How many agent profiles the daemon knows about." },
-          { term: "Live events", desc: "How many events the daemon published in the last minute." },
-        ],
-      },
-    ],
-    tips: [
-      "The numbers keep their last values when a read fails, and the page says so — a cockpit that shows zeroes after a blip would look healthy when it is not.",
-      "A sustained 'Events / sec = 0' with 'Runs in flight > 0' is a stuck run — the agent is busy but not making progress.",
-      "For the chronological feed (older than the last minute) switch to Observe › Timeline; mission control is for right-this-instant.",
     ],
     related: [
       { id: "runs", label: "Runs" },
@@ -139,7 +127,7 @@ export const Monitor: Record<string, HelpTopic> = {
     tips: ["`agt doctor --repair` pauses schedules that fire too often or cannot run."],
     related: [
       { id: "alerts", label: "Alerts" },
-      { id: "mission", label: "Mission Control" },
+      { id: "mission", label: "Home" },
     ],
   },
 
@@ -162,7 +150,7 @@ export const Monitor: Record<string, HelpTopic> = {
       "To get alerts on Telegram or another channel, turn on Alert Notifications in the Config Center.",
     ],
     related: [
-      { id: "mission", label: "Mission Control" },
+      { id: "mission", label: "Home" },
       { id: "runs", label: "Runs" },
       { id: "configcenter", label: "Config Center" },
     ],
@@ -205,7 +193,7 @@ export const Monitor: Record<string, HelpTopic> = {
       "The browser keeps the last 300 events: this is a live window, not a history. Focus a run on the Timeline to read its full arc from the journal.",
     ],
     related: [
-      { id: "mission", label: "Mission Control" },
+      { id: "mission", label: "Home" },
       { id: "timeline", label: "Timeline" },
       { id: "runs", label: "Runs" },
     ],
@@ -258,7 +246,7 @@ export const Monitor: Record<string, HelpTopic> = {
     related: [
       { id: "feed", label: "Live Stream" },
       { id: "runs", label: "Runs" },
-      { id: "mission", label: "Mission Control" },
+      { id: "mission", label: "Home" },
     ],
   },
 

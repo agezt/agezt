@@ -85,8 +85,8 @@ export function AgentModelPanel({
   return (
     <div className="flex flex-col gap-block">
       {/* The route — what this agent will actually run. */}
-      <section className="rounded-control border border-line-subtle bg-surface-raised p-inline">
-        <div className="mb-row-gap flex items-center gap-field-gap text-xs font-semibold uppercase tracking-normal text-ink-muted">
+      <section className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
+        <div className="mb-row-gap flex items-center gap-field-gap text-xs font-semibold text-ink-muted">
           <Cpu className="size-3" aria-hidden /> Route
         </div>
         <div className="flex flex-col gap-field-gap">
@@ -170,10 +170,10 @@ export function AgentModelPanel({
 
       {/* What the runs actually did — the routing and fallback events. */}
       <section>
-        <div className="mb-row-gap flex items-center gap-field-gap text-xs font-semibold uppercase tracking-normal text-ink-muted">
+        <div className="mb-row-gap flex items-center gap-field-gap text-xs font-semibold text-ink-muted">
           <Cpu className="size-3" aria-hidden /> Routing &amp; fallbacks
         </div>
-        <div className="mb-row-gap flex flex-wrap items-center gap-field-gap text-[11px]">
+        <div className="mb-row-gap flex flex-wrap items-center gap-field-gap text-xs">
           <Badge tone={fallbackCount > 0 ? "bad" : "good"}>
             {fallbackCount > 0 ? "fallback pressure" : "stable route"}
           </Badge>
@@ -186,7 +186,7 @@ export function AgentModelPanel({
         {!provLog ? (
           <p className="text-xs text-ink-muted">loading…</p>
         ) : provLog.length === 0 ? (
-          <p className="text-[11px] text-ink-muted">
+          <p className="text-xs text-ink-muted">
             no routing or fallback events relevant to this agent's model/task
           </p>
         ) : (
@@ -194,7 +194,7 @@ export function AgentModelPanel({
             {provLog.slice(0, MAX_HOPS).map((r, i) => {
               const summary = summarizeProviderRoutingRow(r);
               return (
-                <li key={i} className="flex items-start gap-row-gap text-[11px]">
+                <li key={i} className="flex items-start gap-row-gap text-xs">
                   <Badge tone={summary.kindTone === "bad" ? "bad" : "neutral"} className="font-mono">
                     {summary.kindLabel}
                   </Badge>

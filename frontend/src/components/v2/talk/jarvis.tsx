@@ -146,7 +146,7 @@ export function JarvisV2() {
       title="Jarvis"
       description="Your operator-side companion — what's online, what's running, what to nudge."
     >
-      <div className="grid gap-block px-gutter lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="grid gap-block lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="space-y-block">
           <section className="grid gap-row-gap sm:grid-cols-3">
             <StatTile icon={Ear} label="Agents ready" value={`${onlineCount} / ${agents.length}`} />
@@ -161,7 +161,7 @@ export function JarvisV2() {
             >
               <header className="flex items-center gap-row-gap">
                 <Mic className="size-4 text-status-warn" />
-                <h3 className="text-sm font-semibold text-ink-primary">Voice needs setup</h3>
+                <h3 className="text-base font-semibold text-ink-primary">Voice needs setup</h3>
               </header>
               <p className="mt-field-gap text-xs text-ink-muted">
                 {voice === null
@@ -194,8 +194,8 @@ export function JarvisV2() {
           )}
 
           <section className="rounded-control border border-line-subtle bg-surface-sunken p-block">
-            <h3 className="text-xs font-semibold uppercase tracking-normal text-ink-muted">Quick prompts</h3>
-            <p className="mt-0.5 text-[11px] text-ink-muted">
+            <h3 className="text-base font-semibold text-ink-primary">Quick prompts</h3>
+            <p className="mt-0.5 text-xs text-ink-muted">
               One click → the agent gets the same intent.
             </p>
             <div className="mt-row-gap grid gap-row-gap sm:grid-cols-2">
@@ -207,7 +207,7 @@ export function JarvisV2() {
           </section>
 
           <section className="rounded-control border border-line-subtle bg-surface-sunken p-block">
-            <h3 className="text-xs font-semibold uppercase tracking-normal text-ink-muted">Recent runs</h3>
+            <h3 className="text-base font-semibold text-ink-primary">Recent runs</h3>
             {runs.length === 0 ? (
               <p className="mt-row-gap text-sm text-ink-muted">
                 No recent runs. Start one with a quick prompt above, or open Chat.
@@ -229,8 +229,8 @@ export function JarvisV2() {
                       )}
                     />
                     <span className="min-w-0 flex-1 truncate text-ink-secondary">{r.intent || "(no intent)"}</span>
-                    <span className="font-mono text-[10px] text-ink-muted">{r.correlation_id?.slice(0, 8)}</span>
-                    <span className="text-[11px] uppercase tracking-wide text-ink-muted">{r.status}</span>
+                    <span className="font-mono text-xs text-ink-muted">{r.correlation_id?.slice(0, 8)}</span>
+                    <span className="text-xs text-ink-muted">{r.status}</span>
                   </li>
                 ))}
               </ul>
@@ -240,7 +240,7 @@ export function JarvisV2() {
 
         <aside className="space-y-row-gap">
           <section className="rounded-control border border-line-subtle bg-surface-sunken p-block">
-            <h3 className="flex items-center justify-between text-xs font-semibold uppercase tracking-normal text-ink-muted">
+            <h3 className="flex items-center justify-between text-base font-semibold text-ink-primary">
               <span>Agents</span>
               <span>
                 {onlineCount}/{agents.length}
@@ -262,7 +262,7 @@ export function JarvisV2() {
                       )}
                     />
                     <span className="min-w-0 flex-1 truncate font-medium text-ink-secondary">{a.name || a.slug}</span>
-                    <span className="text-[10px] uppercase tracking-wide text-ink-muted">
+                    <span className="text-xs text-ink-muted">
                       {a.enabled ? "ready" : a.status?.operational_label || "offline"}
                     </span>
                   </li>
@@ -272,8 +272,8 @@ export function JarvisV2() {
           </section>
 
           <section className="rounded-control border border-line-subtle bg-surface-sunken p-block">
-            <h3 className="text-xs font-semibold uppercase tracking-normal text-ink-muted">Open chat</h3>
-            <p className="mt-0.5 text-[11px] text-ink-muted">
+            <h3 className="text-base font-semibold text-ink-primary">Open chat</h3>
+            <p className="mt-0.5 text-xs text-ink-muted">
               Need to ask something longer? Chat has the full composer.
             </p>
             <Button

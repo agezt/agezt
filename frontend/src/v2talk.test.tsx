@@ -106,13 +106,13 @@ describe("the Talk fold", () => {
     expect(NAV.some((n) => n.id === "voice")).toBe(true);
   });
 
-  it("drops the Voice row from the V2 nav and keeps the other two", () => {
+  it("drops the Voice row from the V2 nav and keeps the others", () => {
     const talk = NAV_GROUPS.find((g) => g.id === "talk");
     expect(talk).toBeDefined();
     const rows = v2RowsFor(talk!);
-    expect(rows.map((r) => r.id)).toEqual(["jarvis", "chat"]);
-    // The legacy nav still has all three — the fold is V2-only.
-    expect(talk!.rows.map((r) => r.id)).toEqual(["jarvis", "chat", "voice"]);
+    expect(rows.map((r) => r.id)).toEqual(["chat", "jarvis", "council", "research"]);
+    // The view itself stays in the nav data: `#voice` is its address.
+    expect(talk!.rows.map((r) => r.id)).toEqual(["chat", "voice", "jarvis", "council", "research"]);
   });
 });
 

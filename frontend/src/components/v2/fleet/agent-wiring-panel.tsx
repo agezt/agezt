@@ -93,7 +93,7 @@ function MailboxWakeSubjects({
   const icon = { dm: Mail, help: LifeBuoy, broadcast: Megaphone };
   return (
     <div className="rounded-control border border-line-subtle bg-surface-sunken/40 p-inline">
-      <div className="mb-field-gap flex items-center gap-field-gap text-xs uppercase tracking-normal text-ink-muted">
+      <div className="mb-field-gap flex items-center gap-field-gap text-xs text-ink-muted">
         <Mail className="size-3" /> mailbox wake subjects
       </div>
       <div className="grid gap-field-gap md:grid-cols-3">
@@ -203,7 +203,7 @@ export function AgentWiringPanel({
   return (
     <div className="grid gap-block">
       <div className="rounded-control border border-line-subtle bg-surface-sunken/40 p-inline">
-        <div className="mb-field-gap text-xs uppercase tracking-normal text-ink-muted">
+        <div className="mb-field-gap text-xs text-ink-muted">
           how this agent is triggered
         </div>
         <div className="flex flex-wrap gap-row-gap">
@@ -229,7 +229,7 @@ export function AgentWiringPanel({
       {/* What this agent WILL do next, from each binding schedule. */}
       {schedules.length > 0 && (
         <div>
-          <div className="mb-field-gap flex items-center gap-field-gap text-xs uppercase tracking-normal text-ink-muted">
+          <div className="mb-field-gap flex items-center gap-field-gap text-xs text-ink-muted">
             <CalendarClock className="size-3" /> upcoming runs
           </div>
           <ul className="grid gap-row-gap">
@@ -303,7 +303,7 @@ export function AgentWiringPanel({
         </div>
       )}
 
-      <div className="text-xs uppercase tracking-normal text-ink-muted">
+      <div className="text-xs text-ink-muted">
         standing orders firing this agent
       </div>
       {orders.length === 0 ? (

@@ -79,7 +79,7 @@ import {
 import { RUN_EVENTS_LIMIT } from "@/lib/rundetail";
 
 /** The section heading every block on this page wears. */
-const SECTION_TITLE = "text-xs font-semibold uppercase tracking-wider text-ink-muted";
+const SECTION_TITLE = "text-lg font-semibold text-ink-primary";
 
 /** The textarea the question is typed into. */
 const QUESTION_CLASS =
@@ -308,7 +308,7 @@ export function CouncilV2() {
           )}
 
           {/* The question, the round count and the one action that starts it. */}
-          <section className="grid gap-field-gap rounded-control border border-line-subtle bg-surface-raised p-inline">
+          <section className="grid gap-field-gap rounded-xl border border-line-subtle bg-surface-raised p-inline">
             <textarea
               value={question}
               onChange={(e) => setQuestion(e.target.value)}

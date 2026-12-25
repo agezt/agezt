@@ -146,7 +146,7 @@ export function BackupsV2() {
         </Button>
       }
     >
-      <div className="flex flex-col gap-block px-gutter pb-section">
+      <div className="flex flex-col gap-block">
         <div className="flex flex-wrap items-end gap-block">
           <Field
             id="backup-run-filter"
@@ -193,7 +193,7 @@ export function BackupsV2() {
         ) : empty ? (
           <EmptyState icon={Archive} title={BACKUP_EMPTY_TITLE} description={BACKUP_EMPTY_HINT} />
         ) : (
-          <div className="overflow-hidden rounded-control border border-line-subtle bg-surface-raised">
+          <div>
             <Table caption={BACKUP_LIST_LABEL}>
               <TableHead>
                 <TableHeaderRow>
@@ -216,7 +216,7 @@ export function BackupsV2() {
                       <TableRow key={cp.id}>
                         <TableCell className="text-xs text-ink-muted">
                           <div>{fmtAgo(cp.created_ms)}</div>
-                          <div className="text-[11px]">{fmtTime(cp.created_ms)}</div>
+                          <div className="text-xs">{fmtTime(cp.created_ms)}</div>
                         </TableCell>
                         <TableCell mono>
                           <span className="block truncate" title={cp.id}>
@@ -237,7 +237,7 @@ export function BackupsV2() {
                               {backupSubjectLabel(cp)}
                             </div>
                             {path && (
-                              <div className="truncate text-[11px] text-ink-muted">{path}</div>
+                              <div className="truncate text-xs text-ink-muted">{path}</div>
                             )}
                           </div>
                         </TableCell>

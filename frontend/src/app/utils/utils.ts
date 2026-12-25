@@ -49,6 +49,11 @@ export function fmtTime(ms?: number): string {
   }
 }
 
+/** The time of day without seconds, for where a person reads it and not a log. */
+export function fmtClock(ms?: number): string {
+  return ms ? new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+}
+
 export function fmtDateTime(ms?: number): string {
   if (!ms) return "";
   try {

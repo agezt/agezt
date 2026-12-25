@@ -352,13 +352,13 @@ function ChainCard({
       className="rounded-control border border-line-subtle bg-surface-raised"
     >
       <header className="flex flex-wrap items-center gap-row-gap border-b border-line-subtle px-inline py-row-gap">
-        <h2 className="font-mono text-sm font-semibold text-ink-primary">@{name}</h2>
+        <h2 className="font-mono text-lg font-semibold text-ink-primary">@{name}</h2>
         {isDefault && (
           <Badge tone="accent">
             <Star className="size-2.5" /> default
           </Badge>
         )}
-        <span className="text-[11px] text-ink-muted">{chainModelCountLabel(models)}</span>
+        <span className="text-xs text-ink-muted">{chainModelCountLabel(models)}</span>
         {agents.length > 0 && (
           <span title={chainAgentsTitle(agents)}>
             <Badge tone="neutral">
@@ -483,7 +483,7 @@ function ChainCard({
         </div>
       )}
 
-      <div className="flex items-center gap-row-gap border-t border-line-subtle px-inline py-row-gap text-[11px] text-ink-muted">
+      <div className="flex items-center gap-row-gap border-t border-line-subtle px-inline py-row-gap text-xs text-ink-muted">
         <Plus className="size-3" />
         <ModelPicker
           value=""

@@ -284,7 +284,7 @@ export function RunsV2() {
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-control border border-line-subtle bg-surface-raised">
+        <div>
           <Table caption="The runs the daemon has executed. Each row links to that run's own page.">
             <TableHead>
               <TableHeaderRow>

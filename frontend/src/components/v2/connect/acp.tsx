@@ -167,22 +167,22 @@ export function AcpV2() {
             <div className="flex flex-col gap-row-gap">
               {inv && (
                 <div className="flex flex-wrap items-center gap-row-gap">
-                  <span className="inline-flex items-center gap-field-gap text-[11px] text-ink-muted">
+                  <span className="inline-flex items-center gap-field-gap text-xs text-ink-muted">
                     <Cpu className="size-3" /> {inv.os}
                   </span>
                   {inv.active_command ? (
-                    <span className="inline-flex items-center gap-field-gap text-[11px] text-ink-muted">
+                    <span className="inline-flex items-center gap-field-gap text-xs text-ink-muted">
                       {ACP_HOST_DEFAULT_PREFIX}
                       <code className="rounded-control border border-line-subtle bg-surface-inset px-field-gap py-0.5 font-mono text-xs text-accent">
                         {inv.active_command}
                       </code>
                     </span>
                   ) : (
-                    <span className="text-[11px] text-ink-muted">{ACP_HOST_NO_DEFAULT_HINT}</span>
+                    <span className="text-xs text-ink-muted">{ACP_HOST_NO_DEFAULT_HINT}</span>
                   )}
                 </div>
               )}
-              <p className="text-[11px] text-ink-muted">{ACP_HOST_HINT}</p>
+              <p className="text-xs text-ink-muted">{ACP_HOST_HINT}</p>
             </div>
           </AccordionContent>
         </AccordionItem>

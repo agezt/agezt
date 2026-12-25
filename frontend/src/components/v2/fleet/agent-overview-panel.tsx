@@ -138,8 +138,8 @@ function HeadlineStrip({
     >
       <Icon className={cn("mt-0.5 size-3.5 shrink-0", STRIP_INK[tone])} aria-hidden />
       <span className="min-w-0 flex-1">
-        <span className={cn("block text-[11px] font-medium", STRIP_INK[tone])}>{title}</span>
-        <span className="block truncate text-[11px] text-ink-muted" title={titleText}>
+        <span className={cn("block text-xs font-medium", STRIP_INK[tone])}>{title}</span>
+        <span className="block truncate text-xs text-ink-muted" title={titleText}>
           {detail}
         </span>
       </span>
@@ -188,15 +188,15 @@ function AttentionStrip({
           onClick={onOpen}
           className="block w-full text-left outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
         >
-          <span className={cn("block text-[11px] font-medium", STRIP_INK[tone])}>{title}</span>
-          <span className="block text-[11px] text-ink-muted">{detail}</span>
+          <span className={cn("block text-xs font-medium", STRIP_INK[tone])}>{title}</span>
+          <span className="block text-xs text-ink-muted">{detail}</span>
         </button>
         {link && (
           <button
             type="button"
             title={link.title}
             onClick={link.onOpen}
-            className="mt-1 inline-block text-xs uppercase tracking-normal text-ink-muted transition-colors outline-none hover:text-accent focus-visible:ring-2 focus-visible:ring-focus-ring"
+            className="mt-1 inline-block text-xs text-ink-muted transition-colors outline-none hover:text-accent focus-visible:ring-2 focus-visible:ring-focus-ring"
           >
             {link.label}
           </button>
@@ -231,9 +231,9 @@ function BudgetMeter({
   const over = cap > 0 && spentMc > cap;
   const pct = cap > 0 ? Math.min(100, (spentMc / cap) * 100) : 0;
   return (
-    <div className="rounded-control border border-line-subtle bg-surface-raised p-inline">
+    <div className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
       <div className="mb-row-gap flex items-center justify-between gap-field-gap">
-        <span className="flex items-center gap-field-gap text-xs font-semibold uppercase tracking-normal text-ink-muted">
+        <span className="flex items-center gap-field-gap text-xs font-semibold text-ink-muted">
           <Coins className="size-3.5" aria-hidden /> {label}
         </span>
         <span
@@ -274,7 +274,7 @@ function TaskQueue({ tasks }: { tasks: AgentOperationalTask[] }) {
   return (
     <div>
       <div className="mb-field-gap flex items-center gap-row-gap">
-        <span className="text-xs uppercase tracking-normal text-ink-muted">operational queue</span>
+        <span className="text-xs text-ink-muted">operational queue</span>
         {summary && (
           <span className="ml-auto truncate text-xs text-ink-muted" title={summary}>
             {summary}
@@ -284,7 +284,7 @@ function TaskQueue({ tasks }: { tasks: AgentOperationalTask[] }) {
       <ul className="flex flex-col gap-field-gap rounded-control bg-surface-sunken/50 p-inline text-xs">
         {tasks.map((t, i) => (
           <li key={t.id || `${t.title}-${i}`} className="flex gap-row-gap">
-            <Badge tone={taskStatusTone(t.status)} className="shrink-0 font-mono uppercase">
+            <Badge tone={taskStatusTone(t.status)} className="shrink-0 font-mono">
               {t.status || "todo"}
             </Badge>
             <span className="min-w-0 text-ink-secondary">{t.title}</span>
@@ -346,7 +346,7 @@ export function AgentOverviewPanel({
     <div className="flex flex-col gap-block">
       {profile.retired && (
         <div className="rounded-control bg-surface-sunken/60 p-inline">
-          <div className="mb-field-gap flex items-center gap-field-gap text-xs font-semibold uppercase tracking-normal text-ink-muted">
+          <div className="mb-field-gap flex items-center gap-field-gap text-xs font-semibold text-ink-muted">
             <Skull className="size-3" aria-hidden /> lifecycle
           </div>
           <div className="flex flex-col gap-field-gap text-xs text-ink-muted">
@@ -393,12 +393,12 @@ export function AgentOverviewPanel({
 
       {/* How it runs. */}
       <div className="rounded-control bg-accent/10 p-inline">
-        <div className="mb-field-gap flex items-center gap-field-gap text-xs font-semibold uppercase tracking-normal text-accent">
+        <div className="mb-field-gap flex items-center gap-field-gap text-xs font-semibold text-accent">
           <ActivityIcon className="size-3" aria-hidden /> How does this run?
         </div>
         <div className="flex flex-wrap gap-row-gap">
           {triggers.length === 0 ? (
-            <span className="text-[11px] text-ink-muted">
+            <span className="text-xs text-ink-muted">
               manual / delegated only — runs when you or another agent calls it
             </span>
           ) : (
@@ -462,7 +462,7 @@ export function AgentOverviewPanel({
 
       {tasks.length > 0 && (
         <div className="rounded-control border border-status-warn/30 bg-status-warn/10 p-inline">
-          <div className="mb-field-gap text-xs uppercase tracking-normal text-status-warn">
+          <div className="mb-field-gap text-xs text-status-warn">
             active responsibilities
           </div>
           <TaskQueue tasks={tasks} />
@@ -470,8 +470,8 @@ export function AgentOverviewPanel({
       )}
 
       {/* Identity facts — every stored field exactly once. */}
-      <div className="rounded-control border border-line-subtle bg-surface-raised p-inline">
-        <div className="mb-row-gap flex items-center gap-field-gap text-xs font-semibold uppercase tracking-normal text-ink-muted">
+      <div className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
+        <div className="mb-row-gap flex items-center gap-field-gap text-xs font-semibold text-ink-muted">
           <ShieldCheck className="size-3" aria-hidden /> identity
         </div>
         <div className="flex flex-col gap-field-gap">

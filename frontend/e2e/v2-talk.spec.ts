@@ -40,7 +40,7 @@ test.describe("Agezt Web UI — the V2 Talk surface", () => {
     await openConsole(page, "#/runs");
 
     const nav = page.getByRole("navigation");
-    await nav.getByRole("button", { name: "Talk", exact: true }).first().click();
+    await nav.getByRole("button", { name: "Chat", exact: true }).first().click();
 
     // Jarvis and Chat are rows.
     await expect(nav.getByRole("button", { name: "Jarvis", exact: true }).last()).toBeVisible();
@@ -70,8 +70,7 @@ test.describe("Agezt Web UI — the V2 Talk surface", () => {
     await openConsole(page, "#/runs");
     await expect(page.getByTestId("chat-peek")).toHaveCount(0);
 
-    // The header's Chat button opens the peek.
-    await page.getByRole("button", { name: "Chat", exact: true }).first().click();
+    await page.getByRole("button", { name: "Open a chat beside the page" }).click();
     const peek = page.getByTestId("chat-peek");
     await expect(peek).toBeVisible();
 

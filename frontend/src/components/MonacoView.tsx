@@ -99,10 +99,10 @@ export function MonacoView({
 
   return (
     <div className={cn("group relative overflow-hidden rounded-md border border-line-default", className)} data-testid={dataTestId}>
-      <div className="flex items-center gap-2 border-b border-line-default bg-surface-sunken/60 px-2 py-1 text-[11px] text-ink-muted">
+      <div className="flex items-center gap-2 border-b border-line-default bg-surface-sunken/60 px-2 py-1 text-xs text-ink-muted">
         <span className="font-mono">{lang}</span>
         {path && (
-          <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink-primary/70" title={path}>
+          <span className="min-w-0 flex-1 truncate font-mono text-xs text-ink-primary/70" title={path}>
             {path}
           </span>
         )}
@@ -117,14 +117,14 @@ export function MonacoView({
                 /* clipboard unavailable — silently no-op */
               }
             }}
-            className="rounded border border-line-default bg-surface-raised px-1.5 py-0.5 text-[11px] text-ink-muted hover:text-ink-primary"
+            className="rounded border border-line-default bg-surface-raised px-1.5 py-0.5 text-xs text-ink-muted hover:text-ink-primary"
             title={copyOk ? "Copied" : "Copy"}
           >
             {copyOk ? "copied" : "copy"}
           </button>
           <button
             onClick={() => setExpanded((v) => !v)}
-            className="inline-flex items-center gap-1 rounded border border-line-default bg-surface-raised px-1.5 py-0.5 text-[11px] text-ink-muted hover:text-ink-primary"
+            className="inline-flex items-center gap-1 rounded border border-line-default bg-surface-raised px-1.5 py-0.5 text-xs text-ink-muted hover:text-ink-primary"
             title={expanded ? "Collapse" : "Expand"}
             aria-label={expanded ? "Collapse code block" : "Expand code block"}
           >
@@ -142,7 +142,7 @@ export function MonacoView({
       {!mounted && (
         <pre
           data-testid="monaco-fallback"
-          className="overflow-auto whitespace-pre rounded-md bg-surface-raised p-3 font-mono text-[12px] leading-relaxed text-ink-primary/90"
+          className="overflow-auto whitespace-pre rounded-md bg-surface-raised p-3 font-mono text-xs leading-relaxed text-ink-primary/90"
           style={{ minHeight: editorHeight }}
         >
           {value}

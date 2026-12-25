@@ -94,7 +94,7 @@ function DoctorIncidentNodeView({
       {latest && (
         <>
           <div className="mt-1 text-xs text-ink-primary/90">{latest.title}</div>
-          <div className={compact ? "truncate text-[11px] text-ink-muted" : "text-[11px] text-ink-muted"}>
+          <div className={compact ? "truncate text-xs text-ink-muted" : "text-xs text-ink-muted"}>
             {[doctorIncidentLabel(latest), latest.detail].filter(Boolean).join(" · ")}
           </div>
         </>

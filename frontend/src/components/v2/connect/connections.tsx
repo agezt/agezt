@@ -257,7 +257,7 @@ function StatusCard({
   return (
     <section
       aria-label={s.title}
-      className="flex flex-col gap-row-gap rounded-control border border-line-subtle bg-surface-raised p-section"
+      className="flex flex-col gap-row-gap rounded-xl border border-line-subtle bg-surface-raised p-section"
     >
       <div className="flex items-center gap-field-gap">
         <Icon className="size-4 text-accent" />
@@ -442,7 +442,7 @@ function ProviderKeysTab() {
 function KeySection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-row-gap">
-      <h2 className="text-xs font-semibold uppercase tracking-normal text-ink-muted">{title}</h2>
+      <h2 className="text-lg font-semibold text-ink-primary">{title}</h2>
       <div className="grid grid-cols-1 gap-row-gap">{children}</div>
     </section>
   );
@@ -459,11 +459,11 @@ function KeylessRow({
 }) {
   const name = provider.name || provider.id;
   return (
-    <div className="flex items-center gap-row-gap rounded-control border border-line-subtle bg-surface-raised p-inline">
+    <div className="flex items-center gap-row-gap rounded-xl border border-line-subtle bg-surface-raised p-inline">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-field-gap">
           <span className="text-sm font-semibold text-ink-primary">{name}</span>
-          <span className="font-mono text-[11px] text-ink-muted">{provider.id}</span>
+          <span className="font-mono text-xs text-ink-muted">{provider.id}</span>
         </div>
         <div className="truncate text-xs text-ink-muted">
           {provider.api ? (
@@ -505,10 +505,10 @@ function KeyedRow({
   const models = provider.models || [];
 
   return (
-    <div className="flex flex-col gap-row-gap rounded-control border border-line-subtle bg-surface-raised p-inline">
+    <div className="flex flex-col gap-row-gap rounded-xl border border-line-subtle bg-surface-raised p-inline">
       <div className="flex flex-wrap items-center gap-field-gap">
         <span className="text-sm font-semibold text-ink-primary">{name}</span>
-        <span className="font-mono text-[11px] text-ink-muted">{provider.id}</span>
+        <span className="font-mono text-xs text-ink-muted">{provider.id}</span>
         {isKeyed && (
           <Badge tone="good">
             <Check className="size-3" /> {CONNECTIONS_KEYED_BADGE}
@@ -516,7 +516,7 @@ function KeyedRow({
         )}
         <Badge>{provider.family || "openai-compatible"}</Badge>
         {provider.model_count !== undefined && (
-          <span className="text-[11px] text-ink-muted">
+          <span className="text-xs text-ink-muted">
             {provider.model_count}
             {CONNECTIONS_MODEL_COUNT_SUFFIX}
           </span>
@@ -532,7 +532,7 @@ function KeyedRow({
               aria-label={`${name} env`}
               onClick={() => setEnvOpen(true)}
             >
-              <span className="font-mono text-[11px]">{connectionEnvLabel(form.env)}</span>
+              <span className="font-mono text-xs">{connectionEnvLabel(form.env)}</span>
             </Button>
           </Field>
         )}
@@ -548,7 +548,7 @@ function KeyedRow({
         )}
         <div className="flex items-end gap-field-gap">
           {envs.length <= 1 && (
-            <span className="pb-2 font-mono text-[11px] text-ink-muted">
+            <span className="pb-2 font-mono text-xs text-ink-muted">
               {connectionEnvLabel(form.env)}
             </span>
           )}
@@ -581,7 +581,7 @@ function KeyedRow({
               aria-label={`${name} default model`}
               onClick={() => setModelOpen(true)}
             >
-              <span className="font-mono text-[11px]">{form.model}</span>
+              <span className="font-mono text-xs">{form.model}</span>
             </Button>
           ) : (
             <input
@@ -669,11 +669,11 @@ function CustomProviderCard({ onConnected }: { onConnected: () => void }) {
   }
 
   return (
-    <div className="flex flex-col gap-row-gap rounded-control border border-line-subtle bg-surface-raised p-inline">
+    <div className="flex flex-col gap-row-gap rounded-xl border border-line-subtle bg-surface-raised p-inline">
       <div className="flex flex-wrap items-center gap-field-gap">
         <span className="text-sm font-semibold text-ink-primary">{CONNECTIONS_CUSTOM_TITLE}</span>
-        <span className="text-[11px] text-ink-muted">{CONNECTIONS_CUSTOM_SUBTITLE}</span>
-        <span className="ml-auto font-mono text-[11px] text-ink-muted">{id}</span>
+        <span className="text-xs text-ink-muted">{CONNECTIONS_CUSTOM_SUBTITLE}</span>
+        <span className="ml-auto font-mono text-xs text-ink-muted">{id}</span>
       </div>
       <div className="grid gap-row-gap sm:grid-cols-2">
         <Field id="custom-name" label={CONNECTIONS_CUSTOM_NAME_LABEL}>

@@ -278,7 +278,7 @@ export function ArtifactsV2() {
               const Icon = meta.icon;
               return (
                 <section key={g.key}>
-                  <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-normal text-ink-muted">
+                  <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
                     <Icon className="size-3" /> {meta.label} ({g.total})
                   </div>
                   <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
@@ -361,7 +361,7 @@ function ArtifactCard({
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 p-3">
           <Icon className="size-8 text-ink-muted transition-colors group-hover:text-accent" />
-          <span className="line-clamp-2 break-all text-center text-[11px] text-ink-primary/90">
+          <span className="line-clamp-2 break-all text-center text-xs text-ink-primary/90">
             {entry.name || entry.id}
           </span>
         </div>

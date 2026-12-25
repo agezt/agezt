@@ -259,19 +259,19 @@ function ConfirmModal({ opts, onResult }: { opts: ConfirmOptions; onResult: (v: 
               <dl className="mt-3 space-y-2 rounded-lg border border-line-default/70 bg-surface-canvas/45 p-2.5 text-xs">
                 {opts.target && (
                   <div>
-                    <dt className="font-semibold uppercase tracking-normal text-ink-muted">Target</dt>
+                    <dt className="font-semibold text-ink-muted">Target</dt>
                     <dd className="mt-0.5 break-words text-ink-primary">{opts.target}</dd>
                   </div>
                 )}
                 {opts.impact && (
                   <div>
-                    <dt className="font-semibold uppercase tracking-normal text-ink-muted">Impact</dt>
+                    <dt className="font-semibold text-ink-muted">Impact</dt>
                     <dd className="mt-0.5 break-words text-ink-primary">{opts.impact}</dd>
                   </div>
                 )}
                 {opts.recovery && (
                   <div>
-                    <dt className="font-semibold uppercase tracking-normal text-ink-muted">Recovery</dt>
+                    <dt className="font-semibold text-ink-muted">Recovery</dt>
                     <dd className="mt-0.5 break-words text-ink-primary">{opts.recovery}</dd>
                   </div>
                 )}

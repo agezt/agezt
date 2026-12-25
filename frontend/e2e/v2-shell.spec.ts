@@ -28,7 +28,7 @@ import { test, expect, type Page } from "@playwright/test";
 
 const WEBUI_URL = process.env.AGEZT_WEBUI_URL;
 
-const GROUP_LABELS = ["Talk", "Observe", "Automate", "Govern", "Agents", "Knowledge", "Connect", "Admin"];
+const GROUP_LABELS = ["Home", "Chat", "Work", "Agents", "Knowledge", "Connections", "Settings"];
 
 /** The console URL: the view's address, as an operator would bookmark it. */
 function consoleUrl(hash = "#/runs"): string {
@@ -70,7 +70,7 @@ test.describe("Agezt Web UI — the V2 shell", () => {
     await openConsole(page);
     const nav = page.getByRole("navigation");
 
-    await nav.getByRole("button", { name: "Observe", exact: true }).first().click();
+    await nav.getByRole("button", { name: "Work", exact: true }).first().click();
     await nav.getByRole("button", { name: "Runs", exact: true }).last().click();
     await page.waitForFunction(() => document.querySelector("[data-view-root]")?.getAttribute("data-view") === "runs", undefined, {
       timeout: 20_000,

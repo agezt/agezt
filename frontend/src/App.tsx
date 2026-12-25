@@ -49,8 +49,8 @@ const JarvisV2 = lazy(() =>
 // The V2 Observe surfaces (V2-3b): the Mission Control cockpit, the Live
 // Stream and the Timeline. They are lazy chunks for the same reason the Talk
 // surfaces are: no view belongs in the initial bundle.
-const MonitorV2 = lazy(() =>
-  import("@/components/v2/observe/monitor").then((m) => ({ default: m.MonitorV2 })),
+const Home = lazy(() =>
+  import("@/components/v2/home/home").then((m) => ({ default: m.Home })),
 );
 const AlertsV2 = lazy(() =>
   import("@/components/v2/observe/alerts").then((m) => ({ default: m.AlertsV2 })),
@@ -644,7 +644,7 @@ export default function App() {
   // The Observe surfaces: Mission Control, Alerts, Health, the Live Stream and the Timeline.
   const observeView =
     active === "mission" ? (
-      <MonitorV2 />
+      <Home />
     ) : active === "alerts" ? (
       <AlertsV2 feed={alertFeed} />
     ) : active === "health" ? (
@@ -801,7 +801,7 @@ export default function App() {
           agentSlug
             ? "Agents"
             : rowForView[active] && rowForView[active].views.length > 1
-              ? `${sectionForView[active]} · ${rowForView[active].label}`
+              ? `${sectionForView[active]}, ${rowForView[active].label}`
               : sectionForView[active]
         }
         icon={agentSlug ? Bot : current.icon}

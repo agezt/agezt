@@ -384,7 +384,7 @@ export function StandingV2() {
               description="Try a different filter — the counts on the chips say where the orders are."
             />
           ) : (
-            <div className="overflow-hidden rounded-control border border-line-subtle bg-surface-raised">
+            <div>
               <Table caption="The standing orders the daemon holds. Each row is one wake rule.">
                 <TableHead>
                   <TableHeaderRow>
@@ -679,14 +679,14 @@ function StandingDetail({
   return (
     <div className="flex flex-col gap-block">
       <section className="flex flex-col gap-field-gap">
-        <h3 className="text-xs font-medium text-ink-primary">Life story</h3>
+        <h3 className="text-base font-medium text-ink-primary">Life story</h3>
         {events.length === 0 ? (
           <p className="text-xs text-ink-muted">no journal events for this order yet</p>
         ) : (
           <ol className="flex flex-col gap-0.5 text-xs">
             {events.map((ev, i) => (
               <li key={ev.seq ?? i} className="flex items-center gap-row-gap">
-                <span className="rounded-control bg-surface-raised px-field-gap py-0.5 text-[10px] font-semibold uppercase text-accent">
+                <span className="rounded-control bg-surface-raised px-field-gap py-0.5 text-xs font-semibold text-accent">
                   {kindLabel(ev.kind)}
                 </span>
                 {typeof ev.payload?.action === "string" && (
@@ -700,7 +700,7 @@ function StandingDetail({
       </section>
 
       <section className="flex flex-col gap-field-gap">
-        <h3 className="text-xs font-medium text-ink-primary">Stored fields</h3>
+        <h3 className="text-base font-medium text-ink-primary">Stored fields</h3>
         <dl className="grid gap-row-gap text-xs sm:grid-cols-2">
           {stored.map(([key, value]) => (
             <div key={key} className="flex gap-row-gap">

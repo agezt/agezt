@@ -57,7 +57,7 @@ export function WorkflowRunsPanel({
   return (
     <div className="rounded-control border border-line-default bg-surface-raised p-field-gap">
       <div className="mb-field-gap flex items-center gap-row-gap">
-        <span className="text-xs font-semibold text-ink-muted uppercase">Run history</span>
+        <span className="text-xs font-semibold text-ink-muted">Run history</span>
         <Button size="sm" variant="ghost" onClick={load} aria-label="Refresh runs">
           <RefreshCw />
         </Button>

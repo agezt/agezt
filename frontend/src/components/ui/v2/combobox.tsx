@@ -205,7 +205,7 @@ export function Combobox({
             [...groups.entries()].map(([group, rows]) => (
               <li role="group" aria-label={group || undefined} key={group || "ungrouped"}>
                 {group && (
-                  <div className="px-inline pb-0.5 pt-row-gap text-xs font-semibold uppercase tracking-normal text-ink-muted">
+                  <div className="px-inline pb-0.5 pt-row-gap text-xs font-semibold text-ink-muted">
                     {group}
                   </div>
                 )}

@@ -93,7 +93,7 @@ export function TableHeaderCell({
     <th
       scope="col"
       className={cn(
-        "px-inline py-field-gap font-medium",
+        "whitespace-nowrap px-inline pb-field-gap pt-0 font-medium first:pl-0 last:pr-0",
         align === "right" && "text-right",
         className,
       )}
@@ -118,7 +118,7 @@ export function TableRow({
 }) {
   return (
     <tr
-      className={cn("border-b border-line-subtle last:border-b-0 hover:bg-surface-sunken", className)}
+      className={cn("border-b border-line-subtle last:border-b-0 hover:bg-surface-sunken/60", className)}
     >
       {children}
     </tr>
@@ -151,7 +151,7 @@ export function TableCell({
     <td
       colSpan={colSpan}
       className={cn(
-        "px-inline py-field-gap align-middle",
+        "px-inline py-inline align-middle first:pl-0 last:pr-0",
         align === "right" && "text-right",
         mono && "font-mono text-xs text-ink-secondary",
         className,

@@ -207,7 +207,7 @@ export function WorkflowNodePanel({
 
       {relSpecs.length > 0 && (
         <>
-          <div className="text-xs font-semibold text-ink-muted uppercase">Reliability</div>
+          <div className="text-xs font-semibold text-ink-muted">Reliability</div>
           {relSpecs.map((f) => (
             <NodeField
               key={f.key}
@@ -236,7 +236,7 @@ export function WorkflowNodePanel({
 
       {onTest && node.data.wfType !== "trigger" && (
         <>
-          <div className="text-xs font-semibold text-ink-muted uppercase">Test this node</div>
+          <div className="text-xs font-semibold text-ink-muted">Test this node</div>
           <Field
             id={`wf-node-test-${node.id}`}
             label="Upstream data (JSON, optional) — node ids → their outputs"
@@ -286,7 +286,7 @@ export function WorkflowNodePanel({
           aria-label="Last run data"
         >
           <div className="flex items-center gap-field-gap">
-            <span className="text-xs font-semibold text-ink-muted uppercase">Last run</span>
+            <span className="text-xs font-semibold text-ink-muted">Last run</span>
             <Badge tone={runInfo.ok !== false || runInfo.handled ? "good" : "bad"}>
               {runInfo.ok !== false ? "ok" : runInfo.handled ? "rescued" : "failed"}
             </Badge>

@@ -48,7 +48,7 @@ export function JsonView({ data, className }: { data: unknown; className?: strin
     );
   }
   return (
-    <dl className={cn("grid gap-px font-mono text-[11px]", className)}>
+    <dl className={cn("grid gap-px font-mono text-xs", className)}>
       <JsonRows data={data} depth={0} />
     </dl>
   );

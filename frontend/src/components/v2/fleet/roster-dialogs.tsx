@@ -79,7 +79,7 @@ const DECISION_TONE: Record<string, string> = {
 function ItemWindow({ items }: { items: string[] }) {
   if (items.length === 0) return null;
   return (
-    <ul className="mt-field-gap max-h-20 space-y-0.5 overflow-auto rounded-control bg-surface-inset px-field-gap py-1 text-[11px] text-ink-muted">
+    <ul className="mt-field-gap max-h-20 space-y-0.5 overflow-auto rounded-control bg-surface-inset px-field-gap py-1 text-xs text-ink-muted">
       {items.slice(0, 8).map((item) => (
         <li key={item} className="truncate" title={item}>
           {item}
@@ -100,7 +100,7 @@ function ImpactList({ label, count, items, note }: { label: string; count: numbe
           {count}
         </span>
       </div>
-      {note && <p className="mt-field-gap text-[11px] text-ink-muted">{note}</p>}
+      {note && <p className="mt-field-gap text-xs text-ink-muted">{note}</p>}
       <ItemWindow items={items} />
     </div>
   );
@@ -140,7 +140,7 @@ function CascadeOption({
           {count}
         </span>
       </div>
-      {note && <p className="text-[11px] text-ink-muted">{note}</p>}
+      {note && <p className="text-xs text-ink-muted">{note}</p>}
       <ItemWindow items={items} />
     </div>
   );
@@ -330,7 +330,7 @@ export function RetireAgentDialog({
 
           {rows.length > 0 && (
             <section className="space-y-field-gap">
-              <h3 className="text-xs font-medium text-status-warn">Retirement impact</h3>
+              <h3 className="text-base font-medium text-status-warn">Retirement impact</h3>
               <div className="grid gap-field-gap md:grid-cols-2">
                 {rows.map((row) => (
                   <ImpactList key={row.label} label={row.label} count={row.count} items={row.items} note={row.note} />
