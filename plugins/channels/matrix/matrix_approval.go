@@ -48,8 +48,9 @@ func (a *approvalRooms) of(who string) (room string, loaded bool) {
 	return a.room[who], a.me != ""
 }
 
-// linked are the links that clients show as the name of a person or a room.
-var linked = regexp.MustCompile(`(?i)(matrix)([.:])`)
+// linked is the start of the links that Element shows as the name of a person or
+// a room, also in plain text.
+var linked = regexp.MustCompile(`(?i)(matrix)(\.to\b|:)`)
 
 // SetApprovers implements channel.ApprovalAsker.
 func (c *Channel) SetApprovers(ids []string) { c.approval.approvers = ids }
@@ -66,7 +67,8 @@ func (c *Channel) AskApproval(ctx context.Context, who, text, code string, mayGr
 		return err
 	}
 	text = linked.ReplaceAllStringFunc(text, func(m string) string {
-		return m[:len(m)-1] + fmt.Sprintf(`\u{%x}`, m[len(m)-1])
+		at := len("matrix")
+		return m[:at] + fmt.Sprintf(`\u{%x}`, m[at]) + m[at+1:]
 	})
 	for _, piece := range channel.ApprovalPieces(text, pieceMax) {
 		if err := c.putMessage(ctx, room, map[string]any{
@@ -96,10 +98,20 @@ func (c *Channel) EndApproval(ctx context.Context, who, code, outcome string) er
 	return c.send(ctx, channel.Outbound{ChannelID: room, Text: "Request " + code + ": " + outcome, Priority: channel.PriorityNotify}, "")
 }
 
+// withoutQuote is what somebody wrote in reply to a message. Older clients put
+// that message in front of it, each line marked.
+func withoutQuote(body string) string {
+	rest := body
+	for strings.HasPrefix(rest, "> ") {
+		_, rest, _ = strings.Cut(rest, "\n")
+	}
+	return rest
+}
+
 // mayAnswer says whether a message has the form of an answer and is from an
 // approver. Where it was written is for answersHere.
 func (c *Channel) mayAnswer(ev roomEvent) bool {
-	return slices.Contains(c.approval.approvers, ev.Sender) && channel.IsApprovalAnswer(ev.Content.Body)
+	return slices.Contains(c.approval.approvers, ev.Sender) && channel.IsApprovalAnswer(withoutQuote(ev.Content.Body))
 }
 
 // answersHere says whether a message is an approver's answer in their own room.

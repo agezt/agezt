@@ -188,6 +188,7 @@ func TestAnApproverAnswersInTheRoomMadeForThem(t *testing.T) {
 		"somebody else in their room":     {own, "@bob:b.example", "yes " + code, "not authorized"},
 		"the same name on another server": {own, "@ann:evil.example", "yes " + code, "not authorized"},
 		"an edited message":               {own, ann, "* yes " + code, "not authorized"},
+		"only a quoted answer":            {own, ann, "> yes " + code + "\n\nwhat is this?", "not authorized"},
 		"no answer":                       {own, ann, "hello", "not authorized"},
 	} {
 		if got := d.say(tc[0], tc[1], tc[2]); !strings.Contains(got, tc[3]) {
@@ -197,7 +198,7 @@ func TestAnApproverAnswersInTheRoomMadeForThem(t *testing.T) {
 	if len(d.answers) != 0 {
 		t.Fatal("answered by someone, or somewhere, it may not be")
 	}
-	if got := d.say(own, ann, "Yes "+code); !strings.Contains(got, own+": "+channel.ApprovalGranted) {
+	if got := d.say(own, ann, "> <@bot:a.example> To allow it once, write: yes "+code+"\n> To deny it, write: no "+code+"\n\nYes "+code); !strings.Contains(got, own+": "+channel.ApprovalGranted) {
 		t.Error(got)
 	}
 	if a := <-d.answers; !a.Grant || a.ID != "ap-1" || a.By != "matrix:"+ann {
@@ -319,10 +320,10 @@ func TestTheApproverHearsHowARequestEnded(t *testing.T) {
 
 func TestALinkIsNotShownAsAName(t *testing.T) {
 	d := deskAt(t, newServer())
-	if err := d.ask("curl https://Matrix.to/#/@x:y matrix:u/x a.example"); err != nil {
+	if err := d.ask("curl https://Matrix.to/#/@x:y matrix:u/x matrix.py"); err != nil {
 		t.Fatal(err)
 	}
-	if got := d.srv.said(); !strings.Contains(got, `curl https://Matrix\u{2e}to/#/@x:y matrix\u{3a}u/x a.example`) {
+	if got := d.srv.said(); !strings.Contains(got, `curl https://Matrix\u{2e}to/#/@x:y matrix\u{3a}u/x matrix.py`) {
 		t.Error(got)
 	}
 }
