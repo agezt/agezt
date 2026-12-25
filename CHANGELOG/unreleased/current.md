@@ -4400,6 +4400,13 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **The daemon starts faster on a long history, and `agt` commands answer sooner.**
+  Every start still checks the hash of every event, now on several cores: 3 seconds
+  instead of 5 with a journal of 313 MB, on three cores. `agt journal verify` takes 2 to
+  3 seconds there instead of 4. The status, which every command asks for, no longer
+  counts the provider fallbacks in the whole history each time: 0.06 seconds instead
+  of 0.4.
+
 - **A long history no longer slows every tool call down.** The check that compares a
   tool call with earlier failures decoded the whole journal each time, 2 to 3 seconds
   on one of 313 MB, although it uses only the newest 4096 decisions and results. It now

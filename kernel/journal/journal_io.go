@@ -135,22 +135,27 @@ func Restore(dir string, events []*event.Event) (headSeq int64, headHash string,
 // chains from its predecessor. Returns nil iff the entire chain is intact.
 // On break, returns ErrChainBreak wrapped with the offending seq.
 func (j *Journal) Verify() error {
-	prev := event.GenesisHash
-	var expectedSeq int64
-	return j.Range(func(e *event.Event) error {
-		if e.Seq != expectedSeq {
-			return fmt.Errorf("%w: expected seq %d, got %d (id=%s)", ErrChainBreak, expectedSeq, e.Seq, e.ID)
+	segs, err := listSegments(j.dir)
+	if err != nil {
+		return err
+	}
+	head, seq := event.GenesisHash, int64(0)
+	for _, s := range segs {
+		if err := checkLines(s.path, func(c checkedLine) error {
+			if c.decodeErr != nil {
+				return fmt.Errorf("journal: decode in %s: %w", s.path, c.decodeErr)
+			}
+			if err := c.follows(seq, head); err != nil {
+				return err
+			}
+			head = c.hash
+			seq++
+			return nil
+		}); err != nil {
+			return err
 		}
-		if e.PrevHash != prev {
-			return fmt.Errorf("%w: seq %d prev_hash %s != actual %s", ErrChainBreak, e.Seq, e.PrevHash, prev)
-		}
-		if err := e.VerifyHash(); err != nil {
-			return fmt.Errorf("%w: seq %d: %w", ErrChainBreak, e.Seq, err)
-		}
-		prev = e.Hash
-		expectedSeq++
-		return nil
-	})
+	}
+	return nil
 }
 
 // ----- internal helpers -----
