@@ -5,11 +5,14 @@ package journal
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 
 	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/event"
+	corejournal "github.com/agezt/agezt/kernel/journal"
 )
 
 const (
@@ -125,14 +128,14 @@ func (s *Service) Changelog(_ context.Context, in opapi.JournalChangelogRequest)
 		seq   int64
 	}
 	rows := make([]row, 0)
-	if err := s.journal.Range(func(e *event.Event) error {
+	if err := corejournal.RangeSince(s.journal, cutoff, func(e *event.Event) error {
 		label, ok := changelogKinds[e.Kind]
 		if !ok || cutoff > 0 && e.TSUnixMS < cutoff {
 			return nil
 		}
 		rows = append(rows, row{ChangelogEntry{TSUnixMS: e.TSUnixMS, Kind: string(e.Kind), Label: label, Detail: changelogDetail(e.Payload), EventID: e.ID, CorrelationID: e.CorrelationID}, e.Seq})
 		return nil
-	}); err != nil {
+	}, slices.Collect(maps.Keys(changelogKinds))...); err != nil {
 		return ChangelogOutput{}, err
 	}
 	sort.Slice(rows, func(i, j int) bool {
@@ -155,7 +158,7 @@ func (s *Service) Changelog(_ context.Context, in opapi.JournalChangelogRequest)
 func (s *Service) CacheStats(_ context.Context, in opapi.JournalCacheStatsRequest) (CacheStatsOutput, error) {
 	cutoff := s.cutoff(in.SinceMS)
 	out := CacheStatsOutput{WindowMS: int64(in.SinceMS.Number())}
-	if err := s.journal.Range(func(e *event.Event) error {
+	if err := corejournal.RangeSince(s.journal, cutoff, func(e *event.Event) error {
 		if e.Kind != event.KindBudgetConsumed || cutoff > 0 && e.TSUnixMS < cutoff {
 			return nil
 		}
@@ -177,7 +180,7 @@ func (s *Service) CacheStats(_ context.Context, in opapi.JournalCacheStatsReques
 			out.SavedMicrocents += d
 		}
 		return nil
-	}); err != nil {
+	}, event.KindBudgetConsumed); err != nil {
 		return CacheStatsOutput{}, err
 	}
 	return out, nil

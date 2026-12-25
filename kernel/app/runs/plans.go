@@ -78,7 +78,7 @@ func (s *Plans) fold() (map[string]*plan, error) {
 		}
 		return p
 	}
-	err := s.journal.Range(func(e *event.Event) error {
+	err := journal.RangeKinds(s.journal, func(e *event.Event) error {
 		switch e.Kind {
 		case event.KindPlanStarted:
 			p := get(e.CorrelationID)
@@ -92,7 +92,7 @@ func (s *Plans) fold() (map[string]*plan, error) {
 			}
 		}
 		return nil
-	})
+	}, event.KindPlanStarted, event.KindPlanCompleted, event.KindPlanFailed)
 	return plans, err
 }
 

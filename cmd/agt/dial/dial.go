@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"time"
 
 	"github.com/agezt/agezt/internal/brand"
@@ -14,6 +15,9 @@ import (
 	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/controlplane"
 )
+
+// probeTimeout is how long a command waits to learn whether the daemon is there.
+const probeTimeout = 2 * time.Second
 
 // New resolves the runtime base dir and dials the daemon. It is
 // the workhorse for every agt command that talks to the control
@@ -48,15 +52,22 @@ func NewAtBase(base string, stderr io.Writer) *controlplane.Client {
 		fmt.Fprintf(stderr, "Hint: start the daemon with `%s` in another terminal.\n", brand.Binary)
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()
 	if _, err := c.Call(ctx, opapi.Status, nil); err != nil {
 		var serr *controlplane.ErrServerError
-		if !errors.As(err, &serr) {
+		if !errors.As(err, &serr) && !busy(err) {
 			fmt.Fprintf(stderr, "%s: daemon recorded but not responding — a stale socket from a crash?\n", brand.CLI)
 			fmt.Fprintf(stderr, "Hint: (re)start the daemon with `%s`.\n", brand.Binary)
 			return nil
 		}
 	}
 	return c
+}
+
+// busy says that the daemon took the connection and only its answer is late. It is
+// alive then, and advice to start it again would be wrong.
+func busy(err error) bool {
+	var dialing *net.OpError
+	return errors.Is(err, context.DeadlineExceeded) && !(errors.As(err, &dialing) && dialing.Op == "dial")
 }

@@ -5,6 +5,7 @@ package schedule
 import (
 	"context"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 )
 
 func (s *FiringService) Stats(_ context.Context, in StatsInput) (StatsOutput, error) {
@@ -18,7 +19,7 @@ func (s *FiringService) Stats(_ context.Context, in StatsInput) (StatsOutput, er
 	var spent int64
 	failedByReason := map[string]int{}
 	scheduleSet := map[string]struct{}{}
-	if err := s.journal.Range(func(e *event.Event) error {
+	if err := journal.RangeSince(s.journal, cutoff, func(e *event.Event) error {
 		if e.Kind != event.KindScheduleFired {
 			return nil
 		}
@@ -55,7 +56,7 @@ func (s *FiringService) Stats(_ context.Context, in StatsInput) (StatsOutput, er
 			running++ // fired but no run events yet (or trimmed)
 		}
 		return nil
-	}); err != nil {
+	}, event.KindScheduleFired); err != nil {
 		return StatsOutput{}, err
 	}
 

@@ -200,7 +200,7 @@ func (e *Engine) Latest() (Report, bool) {
 		latest Report
 		found  bool
 	)
-	_ = e.journal.Range(func(ev *event.Event) error {
+	_ = e.journal.RangeKinds(func(ev *event.Event) error {
 		if ev.Kind != event.KindReflectionCompleted {
 			return nil
 		}
@@ -210,7 +210,7 @@ func (e *Engine) Latest() (Report, bool) {
 			found = true
 		}
 		return nil
-	})
+	}, event.KindReflectionCompleted)
 	return latest, found
 }
 

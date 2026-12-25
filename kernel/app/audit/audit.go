@@ -168,7 +168,7 @@ func (s *Service) NetguardLog(_ context.Context, in PageRequest) (BlocksOutput, 
 		}
 		decode(e, &p)
 		return BlockRow{IP: p.IP, Reason: p.Reason, Tool: p.Tool, Stamp: stamp(e)}, true
-	})
+	}, event.KindNetguardBlocked)
 	if err != nil {
 		return BlocksOutput{}, err
 	}
@@ -189,7 +189,7 @@ func (s *Service) RateLimitLog(_ context.Context, in PageRequest) (ThrottlesOutp
 		var p throttle
 		decode(e, &p)
 		return ThrottleRow{Used: p.Used, LimitPerMin: p.LimitPerMin, Stamp: stamp(e)}, true
-	})
+	}, event.KindRateLimited)
 	if err != nil {
 		return ThrottlesOutput{}, err
 	}
@@ -262,7 +262,7 @@ func (s *Service) WardenLog(_ context.Context, in WardenLogRequest) (ExecutionsO
 		default:
 			return ExecutionRow{}, false
 		}
-	})
+	}, event.KindWardenExecuted, event.KindWardenProfileDowngraded, event.KindWardenLimitExceeded)
 	if err != nil {
 		return ExecutionsOutput{}, err
 	}

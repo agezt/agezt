@@ -74,6 +74,7 @@ import (
 	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/edict"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 	"github.com/agezt/agezt/kernel/platform/rollbackstore"
 	"github.com/agezt/agezt/kernel/redact"
 	"github.com/agezt/agezt/kernel/settings"
@@ -139,10 +140,10 @@ var routingOperations = func() []app.Operation {
 				return approuting.Agents(s.rosterPorts().List())
 			},
 			Journal: func(visit func(*event.Event)) {
-				_ = s.journalPorts().Events.Range(func(e *event.Event) error {
+				_ = journal.RangeKinds(s.journalPorts().Events, func(e *event.Event) error {
 					visit(e)
 					return nil
-				})
+				}, event.KindProviderFallback)
 			},
 			Store: func() approuting.Store { return settings.NewStore(s.baseDir) },
 			Models: func() func(string) bool {

@@ -67,7 +67,7 @@ func (s *LogService) Log(_ context.Context, in LogInput) (LogOutput, error) {
 			return nil, false
 		}
 		return map[string]any{"op": op, "what": what, "label": label}, true
-	})
+	}, event.KindWorldEntityUpserted, event.KindWorldRelationUpserted, event.KindWorldForgotten)
 	if err != nil {
 		return LogOutput{}, err
 	}

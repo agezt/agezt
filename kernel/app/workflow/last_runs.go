@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 package workflow
 
-import "github.com/agezt/agezt/kernel/event"
+import (
+	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
+)
 
 type LastRun struct {
 	Status     string `json:"status"`
@@ -72,6 +75,6 @@ func (s *Reads) lastRuns(names []string) map[string]LastRun {
 		want["workflow."+name] = name
 	}
 	latest := map[string]*runArc{}
-	_ = s.journal.Range(func(e *event.Event) error { applyRunEvent(want, latest, e); return nil })
+	_ = journal.RangeKinds(s.journal, func(e *event.Event) error { applyRunEvent(want, latest, e); return nil }, event.KindWorkflowStarted, event.KindWorkflowCompleted, event.KindWorkflowFailed)
 	return summariseArcs(latest)
 }

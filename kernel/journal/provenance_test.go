@@ -3,6 +3,8 @@
 package journal
 
 import (
+	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -186,5 +188,45 @@ func TestParentOf_ResolvesSpawnLink(t *testing.T) {
 	}
 	if got := j.ParentOf(""); got != "" {
 		t.Errorf("ParentOf(\"\") = %q want empty", got)
+	}
+}
+
+// What is looked for by its text must be read whole, also when the text needs
+// escaping, and nothing else may be taken for it.
+func TestRangeTextGivesWhatARangeWouldFind(t *testing.T) {
+	j := newTestJournal(t, 300) // several segments
+	ids := []string{"a", "aa", `q"uote`, "back\\slash", "<tag>&", "ünï"}
+	for i := range 60 {
+		id := ids[i%len(ids)]
+		if _, err := j.Append(event.Spec{Subject: "s." + ids[(i+1)%len(ids)], Kind: event.KindInfo, Actor: "t", CorrelationID: ids[(i/7)%len(ids)], Payload: map[string]any{"id": id, "text": "about " + id}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range ids {
+		match := func(out *[]int64) func(*event.Event) error {
+			return func(e *event.Event) error {
+				var p struct{ ID string }
+				_ = json.Unmarshal(e.Payload, &p)
+				if p.ID == id || e.Subject == "s."+id {
+					*out = append(*out, e.Seq)
+				}
+				return nil
+			}
+		}
+		var want, got []int64
+		if err := j.Range(match(&want)); err != nil {
+			t.Fatal(err)
+		}
+		if err := RangeText(j, match(&got), id, "s."+id, ""); err != nil {
+			t.Fatal(err)
+		}
+		if len(want) == 0 || !slices.Equal(got, want) {
+			t.Errorf("%q: %v, want %v", id, got, want)
+		}
+	}
+	n := 0
+	_ = RangeText(j, func(*event.Event) error { n++; return nil }, "")
+	if n != 0 {
+		t.Errorf("no text gave %d events", n)
 	}
 }

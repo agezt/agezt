@@ -41,7 +41,7 @@ func (s *FiringService) Fires(_ context.Context, in FiresInput) (FiresOutput, er
 		firedMS, seq                 int64
 	}
 	fires := make([]fired, 0)
-	if err := s.journal.Range(func(e *event.Event) error {
+	if err := journal.RangeSince(s.journal, cutoff, func(e *event.Event) error {
 		if e.Kind == event.KindScheduleFired {
 			sf := extractScheduleFired(e.Payload)
 			if idFilter != "" && sf.ScheduleID != idFilter {
@@ -85,7 +85,7 @@ func (s *FiringService) Fires(_ context.Context, in FiresInput) (FiresOutput, er
 			})
 		}
 		return nil
-	}); err != nil {
+	}, event.KindScheduleFired); err != nil {
 		return FiresOutput{}, err
 	}
 

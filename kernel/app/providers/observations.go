@@ -78,7 +78,7 @@ func (s *Observations) Rejections(in ObservationInput) (ObservationRejectionsOut
 		fromModel, toModel string
 	}
 	rows := make([]capEvent, 0)
-	if err := s.journal.Range(func(e *event.Event) error {
+	if err := journal.RangeSince(s.journal, in.CutoffMS, func(e *event.Event) error {
 		if in.CutoffMS > 0 && e.TSUnixMS < in.CutoffMS {
 			return nil
 		}
@@ -97,7 +97,7 @@ func (s *Observations) Rejections(in ObservationInput) (ObservationRejectionsOut
 			rows = append(rows, capEvent{ts: e.TSUnixMS, seq: e.Seq, kind: "rerouted", capability: p.Capability, fromModel: p.FromModel, toModel: p.ToModel})
 		}
 		return nil
-	}); err != nil {
+	}, event.KindCapabilityRejected, event.KindCapabilityRerouted); err != nil {
 		return ObservationRejectionsOutput{}, err
 	}
 
@@ -166,7 +166,7 @@ func (s *Observations) Log(in ObservationInput) (ObservationLogOutput, error) {
 		default:
 			return nil, false
 		}
-	})
+	}, event.KindRoutingDecision, event.KindProviderFallback)
 	if err != nil {
 		return ObservationLogOutput{}, err
 	}

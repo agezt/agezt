@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"github.com/agezt/agezt/kernel/contract/skillapi"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 	"github.com/agezt/agezt/kernel/platform/journalview"
 	"time"
 )
@@ -41,13 +42,12 @@ type HistoryOutput struct {
 	Count  int            `json:"count"`
 }
 
-func isSkillKind(kind event.Kind) bool {
-	switch kind {
-	case event.KindSkillCreated, event.KindSkillPromoted, event.KindSkillQuarantined, event.KindSkillReverted, event.KindSkillRestored, event.KindSkillActivated, event.KindSkillShared, event.KindSkillReassigned:
-		return true
-	}
-	return false
+// skillKinds are the events that make up a skill's history.
+var skillKinds = []event.Kind{
+	event.KindSkillCreated, event.KindSkillPromoted, event.KindSkillQuarantined, event.KindSkillReverted,
+	event.KindSkillRestored, event.KindSkillActivated, event.KindSkillShared, event.KindSkillReassigned,
 }
+
 func (s *Observations) History(_ context.Context, in GetInput) (HistoryOutput, error) {
 	// History folds the JOURNAL, not the library: it answers what happened to
 	// a skill even on a daemon that holds no skill library (the rows are in
@@ -55,10 +55,7 @@ func (s *Observations) History(_ context.Context, in GetInput) (HistoryOutput, e
 	var events []HistoryEvent
 	// Malformed individual payloads retain best-effort filtering. A failed journal
 	// read must not turn an empty or partial fold into successful history.
-	if err := s.journal.Range(func(e *event.Event) error {
-		if !isSkillKind(e.Kind) {
-			return nil
-		}
+	if err := journal.RangeKinds(s.journal, func(e *event.Event) error {
 		var payload map[string]any
 		if json.Unmarshal(e.Payload, &payload) != nil {
 			return nil
@@ -68,7 +65,7 @@ func (s *Observations) History(_ context.Context, in GetInput) (HistoryOutput, e
 		}
 		events = append(events, HistoryEvent{Seq: e.Seq, ID: e.ID, Kind: e.Kind, CorrelationID: e.CorrelationID, TSUnixMS: e.TSUnixMS, Payload: payload})
 		return nil
-	}); err != nil {
+	}, skillKinds...); err != nil {
 		return HistoryOutput{}, err
 	}
 	return HistoryOutput{ID: in.ID, Events: events, Count: len(events)}, nil

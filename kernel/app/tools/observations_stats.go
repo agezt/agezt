@@ -4,6 +4,7 @@ package tools
 import (
 	"context"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 	"github.com/agezt/agezt/kernel/platform/journalview"
 )
 
@@ -20,7 +21,7 @@ func (s *Observations) Stats(_ context.Context, in StatsInput) (StatsOutput, err
 	// operator sees WHAT is failing (denied / not-available / timeout / …), not
 	// just how many — the tool analogue of runs stats' failed_by_reason.
 	errorsByMessage := map[string]int{}
-	if err := s.journal.Range(func(e *event.Event) error {
+	if err := journal.RangeKinds(s.journal, func(e *event.Event) error {
 		if e.Kind == event.KindToolInvoked {
 			if id, _ := decodeToolInvoked(e.Payload); id != "" {
 				invokedTS[toolInvocationKey{e.CorrelationID, id}] = e.TSUnixMS
@@ -64,7 +65,7 @@ func (s *Observations) Stats(_ context.Context, in StatsInput) (StatsOutput, err
 			agg.durSamples++
 		}
 		return nil
-	}); err != nil {
+	}, event.KindToolInvoked, event.KindToolResult); err != nil {
 		return StatsOutput{}, err
 	}
 

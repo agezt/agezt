@@ -56,7 +56,7 @@ func (g *journalRefGuard) ReferencedRefs(candidates []string) map[string]bool {
 	if len(want) == 0 {
 		return out
 	}
-	_ = g.j.Range(func(ev *event.Event) error {
+	_ = g.j.RangeKinds(func(ev *event.Event) error {
 		if ev.Kind != event.KindToolResult {
 			return nil
 		}
@@ -74,6 +74,6 @@ func (g *journalRefGuard) ReferencedRefs(candidates []string) map[string]bool {
 			return errRefsFound
 		}
 		return nil
-	})
+	}, event.KindToolResult)
 	return out
 }

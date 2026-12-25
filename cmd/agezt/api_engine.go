@@ -19,6 +19,7 @@ import (
 
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 	"github.com/agezt/agezt/kernel/modules/artifacts/artifact"
 	"github.com/agezt/agezt/kernel/modules/runs/runctx"
 	"github.com/agezt/agezt/kernel/restapi"
@@ -81,7 +82,7 @@ func (e kernelAPIEngine) UsageFor(corr string) (int, int, bool) {
 		}
 	}
 	in, out, found := 0, 0, false
-	_ = e.k.Journal().Range(func(ev *event.Event) error {
+	_ = journal.RangeText(e.k.Journal(), func(ev *event.Event) error {
 		if ev.Kind != event.KindBudgetConsumed {
 			return nil
 		}
@@ -97,7 +98,7 @@ func (e kernelAPIEngine) UsageFor(corr string) (int, int, bool) {
 		out += p.OutputTokens
 		found = true
 		return nil
-	})
+	}, corr)
 	if !found || (in == 0 && out == 0) {
 		return 0, 0, false
 	}
@@ -120,18 +121,11 @@ func (e kernelAPIEngine) ModelIDs() []string {
 	return ids
 }
 
-// EventsForCorrelation returns the journaled events of a run, in order, by
-// ranging the journal (the restapi run-inspection route, P7-API-02). Empty when
+// EventsForCorrelation returns the journaled events of a run, in order
+// (the restapi run-inspection route, P7-API-02). Empty when
 // the correlation is unknown.
 func (e kernelAPIEngine) EventsForCorrelation(corr string) ([]*event.Event, error) {
-	var out []*event.Event
-	err := e.k.Journal().Range(func(ev *event.Event) error {
-		if ev.CorrelationID == corr {
-			out = append(out, ev)
-		}
-		return nil
-	})
-	return out, err
+	return journal.RunEvents(e.k.Journal(), corr)
 }
 
 func (e kernelAPIEngine) ArtifactEntries(kind, source, corr string) ([]restapi.ArtifactEntry, error) {

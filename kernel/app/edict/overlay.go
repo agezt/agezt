@@ -11,6 +11,7 @@ import (
 	"github.com/agezt/agezt/kernel/contract/opapi"
 	core "github.com/agezt/agezt/kernel/edict"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 )
 
 // OverlayJournal is the routed kernel's journal as the overlay folds read it.
@@ -60,7 +61,7 @@ type CompactOutput struct {
 // a malformed one is skipped, exactly as the boot replay does.
 func (o *Overlay) changes() ([]core.PolicyChange, error) {
 	var changes []core.PolicyChange
-	err := o.journal.Range(func(e *event.Event) error {
+	err := journal.RangeKinds(o.journal, func(e *event.Event) error {
 		if e.Kind != event.KindPolicyChanged {
 			return nil
 		}
@@ -70,7 +71,7 @@ func (o *Overlay) changes() ([]core.PolicyChange, error) {
 		}
 		changes = append(changes, ch)
 		return nil
-	})
+	}, event.KindPolicyChanged)
 	return changes, err
 }
 

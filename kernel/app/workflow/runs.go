@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 	"strings"
 )
 
@@ -90,7 +91,7 @@ func (h History) Runs(_ context.Context, in RunsInput) (RunsOutput, error) {
 		}
 		return r
 	}
-	if err := h.journal.Range(func(e *event.Event) error {
+	if err := journal.RangeText(h.journal, func(e *event.Event) error {
 		if e.Subject != subject || e.CorrelationID == "" {
 			return nil
 		}
@@ -157,7 +158,7 @@ func (h History) Runs(_ context.Context, in RunsInput) (RunsOutput, error) {
 			}
 		}
 		return nil
-	}); err != nil {
+	}, subject); err != nil {
 		return RunsOutput{}, fmt.Errorf("journal: %w", err)
 	}
 	out := make([]RunRecord, 0, limit)

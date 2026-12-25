@@ -4399,6 +4399,13 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **History views stay quick on a long history.** The logs and statistics for tools,
+  policy, approvals, providers, schedules, plans, memory, world, skills, workflows,
+  sandbox and webhooks decoded the whole journal on every call, and so did `agt why`,
+  which also held all of it in memory. They now decode only the events they are about.
+- **A busy daemon is no longer called crashed.** `agt` advised starting it again when it
+  took more than two seconds to answer.
+
 - **Approval requests in a chat hide less.** A long request is sent in numbered parts that
   say where a line was cut, invisible characters are spelled out, and `yes 1234` is no
   longer part of what the agent remembers of the chat.
