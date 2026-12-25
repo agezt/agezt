@@ -92,7 +92,7 @@ describe("the skills list's rows", () => {
   it("leaves a status this console does not know in the neutral tone", () => {
     list({ skills: [skill({ status: "unheard-of" })] });
 
-    expect(screen.getByText("unheard-of").className).toContain("ink-muted");
+    expect(screen.getByText("unheard-of").className).toContain("text-ink-secondary");
   });
 
   it("prints no badge for a skill with no status", () => {

@@ -165,7 +165,7 @@ function Band({
     >
       <div
         className={cn(
-          "mb-field-gap flex items-center gap-field-gap text-xs font-semibold uppercase tracking-normal",
+          "mb-field-gap flex items-center gap-field-gap text-xs font-semibold",
           tone === "accent" ? "text-accent" : "text-ink-muted",
         )}
       >

@@ -398,8 +398,8 @@ export function SchedulesV2() {
 
           {fires.length > 0 && (
             <section className="flex flex-col gap-field-gap">
-              <h2 className="text-sm font-semibold text-ink-primary">Recent firings</h2>
-              <div className="overflow-hidden rounded-control border border-line-subtle bg-surface-raised">
+              <h2 className="text-lg font-semibold text-ink-primary">Recent firings</h2>
+              <div>
                 <Table caption="The schedule firings the daemon has recorded, most recent first.">
                   <TableHead>
                     <TableHeaderRow>
@@ -452,7 +452,7 @@ export function SchedulesV2() {
               description="Try a different filter — the counts on the chips say where the schedules are."
             />
           ) : (
-            <div className="overflow-hidden rounded-control border border-line-subtle bg-surface-raised">
+            <div>
               <Table caption="The schedules the daemon holds. Each row is one job.">
                 <TableHead>
                   <TableHeaderRow>
@@ -662,7 +662,7 @@ function ScheduleRowView({
           {health.tone === "bad" && <Badge tone="bad">blocked</Badge>}
         </div>
         {attentionReasons.length > 0 && (
-          <p className="mt-1 max-w-[30rem] text-[11px] leading-tight text-status-warn">
+          <p className="mt-1 max-w-[30rem] text-xs leading-tight text-status-warn">
             {attentionReasons.join(" · ")}
           </p>
         )}
@@ -674,7 +674,7 @@ function ScheduleRowView({
           <div className="truncate text-xs text-ink-muted">{row.intent}</div>
         )}
         {row.source === "agent" && (
-          <div className="mt-0.5 text-[11px] text-accent">armed by the agent</div>
+          <div className="mt-0.5 text-xs text-accent">armed by the agent</div>
         )}
       </TableCell>
 
@@ -693,7 +693,7 @@ function ScheduleRowView({
           {target}
         </div>
         {row.model && (
-          <div className="truncate font-mono text-[11px] text-ink-muted">model {row.model}</div>
+          <div className="truncate font-mono text-xs text-ink-muted">model {row.model}</div>
         )}
       </TableCell>
 
@@ -703,7 +703,7 @@ function ScheduleRowView({
         ) : (
           <>
             <div className="mono text-xs">{fmtDateTime(nextMs)}</div>
-            <div className={cn("text-[11px]", dueSoon ? "text-accent" : "text-ink-muted")}>
+            <div className={cn("text-xs", dueSoon ? "text-accent" : "text-ink-muted")}>
               {untilLabel(nextMs, now)}
             </div>
           </>
@@ -717,7 +717,7 @@ function ScheduleRowView({
           <span className="text-ink-muted">—</span>
         )}
         {(row.fires ?? 0) > 0 && (
-          <div className="text-[11px] text-ink-muted">
+          <div className="text-xs text-ink-muted">
             {row.fires} run{row.fires === 1 ? "" : "s"}
           </div>
         )}

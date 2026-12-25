@@ -191,9 +191,8 @@ The evidence is in
    **2.55:1**, `bad` 4.11:1 and `accent` 4.07:1 against the background. **"Warn" is today the least
    legible colour in the product.** V2 starts from that number and ends at zero.
 5. **Radius and spacing come from a scale, not from `rounded-xl` sprinkled by taste.** The
-   **radius** scale stays where it is: the near-square geometry (max 4px) is a deliberate owner
-   decision recorded as M984, and V2 does not reopen it — Space Grotesk's squared terminals are
-   chosen to match it. What V2 fixes is the **spacing** scale, which does not exist today: a
+   **radius** scale was near-square (max 4px) until the owner chose the Daylight design in 2026-12;
+   since then a corner grows with the thing it rounds. What V2 fixes is the **spacing** scale, which does not exist today: a
    fixed `2, 4, 8, 12, 16, 24, 32, 48` px rhythm that page padding, panel gaps and form field
    spacing draw from, so two surfaces cannot disagree about how far apart two things sit.
 6. **No colour literal outside the token file.** The 16 raw `oklch()` and 12 raw `#hex` in `.tsx`

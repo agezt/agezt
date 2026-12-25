@@ -139,7 +139,7 @@ function TeachFactForm({
             <div className="truncate text-sm font-semibold text-ink-primary">
               {subject.trim() || "New memory"}
             </div>
-            <div className="text-[11px] text-ink-muted">{type.toLowerCase()} record</div>
+            <div className="text-xs text-ink-muted">{type.toLowerCase()} record</div>
           </div>
         </div>
         <div className="flex flex-wrap gap-field-gap">
@@ -225,7 +225,7 @@ function ReviseFactForm({
             <div className="truncate text-sm font-semibold text-ink-primary">
               {memoryReviseHeading({ id: record.id, subject })}
             </div>
-            <div className="text-[11px] text-ink-muted">supersedes current record</div>
+            <div className="text-xs text-ink-muted">supersedes current record</div>
           </div>
         </div>
         <div className="flex flex-wrap gap-field-gap">

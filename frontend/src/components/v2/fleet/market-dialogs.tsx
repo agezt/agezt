@@ -335,7 +335,7 @@ export function MarketPackDialog({
 
           {findings.length > 0 && (
             <section className="space-y-field-gap">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+              <h3 className="text-base font-semibold text-ink-primary">
                 Security review
               </h3>
               <ul className="space-y-field-gap">
@@ -374,7 +374,7 @@ export function MarketPackDialog({
                   <div key={i} className="text-ink-primary">
                     {s.name}
                     {s.description && (
-                      <span className="block text-[11px] text-ink-muted">{s.description}</span>
+                      <span className="block text-xs text-ink-muted">{s.description}</span>
                     )}
                   </div>
                 ))
@@ -406,7 +406,7 @@ export function MarketPackDialog({
 
           {readme && (
             <section className="space-y-field-gap">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+              <h3 className="text-base font-semibold text-ink-primary">
                 Readme
               </h3>
               <div className="rounded-control border border-line-default bg-surface-sunken p-inline">
@@ -435,7 +435,7 @@ function ContentColumn({
 }) {
   return (
     <div className="space-y-field-gap">
-      <div className="flex items-center gap-field-gap text-xs font-semibold uppercase tracking-wide text-ink-muted">
+      <div className="flex items-center gap-field-gap text-xs font-semibold text-ink-muted">
         <Icon className="size-3" />
         {label}
         <span className="tabular-nums opacity-70">({count})</span>

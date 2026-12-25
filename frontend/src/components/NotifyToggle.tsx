@@ -90,12 +90,12 @@ export function NotifyToggle() {
       }
       aria-label="Toggle desktop notifications"
       className={cn(
-        "inline-flex size-8 items-center justify-center rounded-md border transition-colors",
+        "inline-flex size-9 items-center justify-center rounded-control outline-none transition-colors hover:bg-surface-sunken focus-visible:ring-2 focus-visible:ring-focus-ring",
         blocked
-          ? "border-line-default text-ink-muted opacity-60"
+          ? "text-ink-muted opacity-60"
           : on
-            ? "border-accent text-accent"
-            : "border-line-default text-ink-muted hover:text-ink-primary hover:border-accent",
+            ? "text-accent"
+            : "text-ink-muted hover:text-ink-primary",
       )}
     >
       <Icon className="size-4" />

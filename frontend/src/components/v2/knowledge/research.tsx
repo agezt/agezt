@@ -97,10 +97,10 @@ export function ResearchV2() {
       width="wide"
       actions={<Badge tone="accent">Thinking partner</Badge>}
     >
-      <div className="flex flex-col gap-block px-gutter pb-section lg:flex-row">
+      <div className="flex flex-col gap-block lg:flex-row">
         <aside className="flex w-full shrink-0 flex-col gap-block lg:w-64">
-          <section className="rounded-control border border-line-subtle bg-surface-raised p-inline">
-            <h2 className="text-sm font-semibold text-ink-primary">Recent questions</h2>
+          <section className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
+            <h2 className="text-lg font-semibold text-ink-primary">Recent questions</h2>
             {history.length === 0 ? (
               <p className="mt-field-gap text-xs text-ink-muted">
                 Once you ask, the last eight questions land here for quick replay.
@@ -118,7 +118,7 @@ export function ResearchV2() {
                       className="w-full rounded-control bg-surface-sunken px-row-gap py-field-gap text-left text-xs text-ink-primary transition-colors hover:bg-accent/10 outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                     >
                       <span className="block truncate">{h.q}</span>
-                      <span className="mt-0.5 block text-[10px] text-ink-muted">{fmtTime(h.at)}</span>
+                      <span className="mt-0.5 block text-xs text-ink-muted">{fmtTime(h.at)}</span>
                     </button>
                   </li>
                 ))}
@@ -128,7 +128,7 @@ export function ResearchV2() {
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col gap-block">
-          <section className="rounded-control border border-line-subtle bg-surface-raised p-section">
+          <section className="rounded-xl border border-line-subtle bg-surface-raised p-section">
             <Form onSubmit={ask} className="flex flex-col gap-block">
               <Field id="research-question" label="Question">
                 <textarea
@@ -246,8 +246,8 @@ function Result({ result, busy }: { result: ResearchResult; busy: boolean }) {
   return (
     <div className="flex flex-col gap-block">
       {result.markdown && (
-        <section className="rounded-control border border-line-subtle bg-surface-raised p-section">
-          <h2 className="text-sm font-semibold text-ink-primary">Answer</h2>
+        <section className="rounded-xl border border-line-subtle bg-surface-raised p-section">
+          <h2 className="text-lg font-semibold text-ink-primary">Answer</h2>
           <p className="mt-field-gap whitespace-pre-wrap text-sm leading-relaxed text-ink-primary">
             {result.markdown}
           </p>
@@ -280,9 +280,9 @@ function Result({ result, busy }: { result: ResearchResult; busy: boolean }) {
                 <p className="line-clamp-2 font-medium text-ink-primary">
                   {s.title || s.url || `Source ${i + 1}`}
                 </p>
-                {s.url && <p className="mt-1 truncate text-[10px] text-ink-muted">{s.url}</p>}
+                {s.url && <p className="mt-1 truncate text-xs text-ink-muted">{s.url}</p>}
                 {s.hash && (
-                  <p className="mt-1 truncate font-mono text-[10px] text-ink-muted">{s.hash}</p>
+                  <p className="mt-1 truncate font-mono text-xs text-ink-muted">{s.hash}</p>
                 )}
               </li>
             ))}
@@ -312,7 +312,7 @@ function Result({ result, busy }: { result: ResearchResult; busy: boolean }) {
                   )}
                   <span className="flex-1">{c.text}</span>
                   {c.source_ids && c.source_ids.length > 0 && (
-                    <span className="text-[10px] uppercase tracking-wide text-ink-muted">
+                    <span className="text-xs text-ink-muted">
                       {c.source_ids.length} source{c.source_ids.length === 1 ? "" : "s"}
                     </span>
                   )}
@@ -339,8 +339,8 @@ function AnswerSection({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-control border border-line-subtle bg-surface-raised p-section">
-      <h2 className="flex items-center gap-field-gap text-sm font-semibold text-ink-primary">
+    <section className="rounded-xl border border-line-subtle bg-surface-raised p-section">
+      <h2 className="flex items-center gap-field-gap text-lg font-semibold text-ink-primary">
         <Icon className="size-4 text-accent" />
         {title}
       </h2>
@@ -353,7 +353,7 @@ function AnswerSection({
 function TranscriptView({ lines }: { lines: string[] }) {
   const [open, setOpen] = React.useState(false);
   return (
-    <section className="rounded-control border border-line-subtle bg-surface-raised p-inline">
+    <section className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
       <button
         type="button"
         aria-expanded={open}
@@ -364,7 +364,7 @@ function TranscriptView({ lines }: { lines: string[] }) {
         Transcript ({lines.length})
       </button>
       {open && (
-        <pre className="mt-field-gap max-h-48 overflow-auto rounded-control bg-surface-sunken p-row-gap text-[10px] leading-relaxed text-ink-secondary">
+        <pre className="mt-field-gap max-h-48 overflow-auto rounded-control bg-surface-sunken p-row-gap text-xs leading-relaxed text-ink-secondary">
           {lines.join("\n")}
         </pre>
       )}

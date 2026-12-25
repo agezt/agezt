@@ -560,7 +560,7 @@ function RunSummary({
           hint="how long the run took, as the daemon measured it"
         />
       </StatGrid>
-      <div className="rounded-control border border-line-subtle bg-surface-raised p-inline">
+      <div className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
         <dl className="grid gap-field-gap sm:grid-cols-2">
           <StatRow label="Model" value={detail.model || "—"} mono />
           <StatRow label="Status" value={detail.status || "—"} />
@@ -578,8 +578,8 @@ function RunSummary({
         </dl>
       </div>
       {detail.answer && (
-        <section className="rounded-control border border-line-subtle bg-surface-raised p-inline">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+        <section className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
+          <h2 className="text-lg font-semibold text-ink-primary">
             {detail.status === "failed" ? "Error" : "Final answer"}
           </h2>
           <p className="mt-field-gap whitespace-pre-wrap break-words text-sm text-ink-primary">
@@ -769,9 +769,9 @@ function SteerPanel({
     <section className="rounded-control border border-accent/40 bg-accent/5 p-inline">
       <header className="flex items-center gap-field-gap">
         <Navigation className="size-3.5 text-accent" />
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-accent">Steer this run</h2>
+        <h2 className="text-lg font-semibold text-accent">Steer this run</h2>
         {paused && <Badge tone="warn">paused</Badge>}
-        <span className="ml-auto text-[11px] text-ink-muted">{arc.length} events so far</span>
+        <span className="ml-auto text-xs text-ink-muted">{arc.length} events so far</span>
       </header>
 
       <div className="mt-field-gap flex flex-wrap items-center gap-field-gap">
@@ -851,17 +851,17 @@ function SteerPanel({
 function PhasesSection({ steps }: { steps: Step[] }) {
   if (steps.length === 0) {
     return (
-      <section className="rounded-control border border-line-subtle bg-surface-raised p-inline">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Phases</h2>
+      <section className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
+        <h2 className="text-lg font-semibold text-ink-primary">Phases</h2>
         <p className="mt-field-gap text-sm text-ink-muted">This run has no journalled steps.</p>
       </section>
     );
   }
   return (
-    <section className="rounded-control border border-line-subtle bg-surface-raised p-inline">
+    <section className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
       <header className="flex items-center justify-between gap-field-gap">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Phases</h2>
-        <span className="text-[11px] text-ink-muted">{steps.length} steps</span>
+        <h2 className="text-lg font-semibold text-ink-primary">Phases</h2>
+        <span className="text-xs text-ink-muted">{steps.length} steps</span>
       </header>
       <ol className="mt-field-gap flex flex-col gap-px">
         {steps.map((s) => {
@@ -875,7 +875,7 @@ function PhasesSection({ steps }: { steps: Step[] }) {
                 tone === "bad" && "bg-status-bad/5",
               )}
             >
-              <span className="w-16 shrink-0 pt-0.5 font-mono text-[11px] text-ink-muted">
+              <span className="w-16 shrink-0 pt-0.5 font-mono text-xs text-ink-muted">
                 {fmtTime(s.ts)}
               </span>
               <span
@@ -904,9 +904,9 @@ function PhasesSection({ steps }: { steps: Step[] }) {
  */
 function ToolCallsSection({ toolCalls }: { toolCalls: ToolCall[] }) {
   return (
-    <section className="rounded-control border border-line-subtle bg-surface-raised p-inline">
+    <section className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
       <header className="flex items-center justify-between gap-field-gap">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+        <h2 className="text-lg font-semibold text-ink-primary">
           Tool calls ({toolCalls.length})
         </h2>
       </header>
@@ -965,16 +965,16 @@ function ToolCallRow({ c }: { c: ToolCall }) {
         {!open && c.output && <span className="truncate text-xs text-ink-muted">{clip(c.output, 100)}</span>}
       </button>
       {open && hasDetail && (
-        <div className="mt-field-gap grid gap-field-gap rounded-control border border-line-subtle bg-surface-raised p-inline">
+        <div className="mt-field-gap grid gap-field-gap rounded-xl border border-line-subtle bg-surface-raised p-inline">
           {c.input && (
             <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Arguments</h3>
+              <h3 className="text-base font-semibold text-ink-primary">Arguments</h3>
               <JsonView data={parseMaybeJson(c.input)} className="mt-field-gap" />
             </div>
           )}
           {c.output && (
             <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+              <h3 className="text-base font-semibold text-ink-primary">
                 {c.error ? "Error" : "Result"}
               </h3>
               <JsonView data={parseMaybeJson(c.output)} className="mt-field-gap" />
@@ -1006,9 +1006,9 @@ function parseMaybeJson(text: string): unknown {
 /** The remote artifacts the run carried — files that came from a peer. */
 function ArtifactsSection({ artifacts }: { artifacts: RemoteArtifact[] }) {
   return (
-    <section className="rounded-control border border-line-subtle bg-surface-raised p-inline">
+    <section className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
       <header className="flex items-center justify-between gap-field-gap">
-        <h2 className="flex items-center gap-field-gap text-xs font-semibold uppercase tracking-wider text-ink-muted">
+        <h2 className="flex items-center gap-field-gap text-lg font-semibold text-ink-primary">
           <Download className="size-3.5 text-accent" />
           Remote artifacts ({artifacts.length})
         </h2>
@@ -1162,7 +1162,7 @@ function RollbackSection({ runId }: { runId: string }) {
           <ChevronRight className="size-3.5 text-ink-muted" />
         )}
         <RotateCcw className="size-3.5 text-accent" />
-        <span className="font-semibold uppercase tracking-wider text-ink-muted">Rollback</span>
+        <span className="font-semibold text-ink-muted">Rollback</span>
         <Badge tone={unapplied ? "accent" : "neutral"}>{unapplied}</Badge>
         {loading && <span className="text-ink-muted">loading…</span>}
       </button>
@@ -1273,7 +1273,7 @@ function RawEventsSection({ arc }: { arc: AgentEvent[] }) {
         ) : (
           <ChevronRight className="size-3.5 text-ink-muted" />
         )}
-        <span className="font-semibold uppercase tracking-wider text-ink-muted">
+        <span className="font-semibold text-ink-muted">
           Raw events ({arc.length})
         </span>
       </button>

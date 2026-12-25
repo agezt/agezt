@@ -150,7 +150,7 @@ export function AgentMindPanel({
       <ViewTabPanel value="soul">
         <div className="grid gap-row-gap">
           <div>
-            <div className="mb-field-gap text-xs uppercase tracking-normal text-ink-muted">
+            <div className="mb-field-gap text-xs text-ink-muted">
               soul — identity core
             </div>
             {profile.soul ? (
@@ -177,7 +177,7 @@ export function AgentMindPanel({
 
           {(profile.instructions || []).length > 0 && (
             <div>
-              <div className="mb-field-gap text-xs uppercase tracking-normal text-ink-muted">
+              <div className="mb-field-gap text-xs text-ink-muted">
                 standing instructions
               </div>
               <ul className="space-y-1 rounded-control bg-surface-sunken p-inline text-xs text-ink-secondary">
@@ -299,7 +299,7 @@ export function AgentMindPanel({
 /** The soul text itself — one block, scrollable, monospaced, never a paragraph. */
 function SoulText({ text }: { text: string }) {
   return (
-    <pre className="max-h-[28rem] overflow-auto whitespace-pre-wrap rounded-control bg-surface-sunken p-inline font-mono text-[11px] text-ink-secondary">
+    <pre className="max-h-[28rem] overflow-auto whitespace-pre-wrap rounded-control bg-surface-sunken p-inline font-mono text-xs text-ink-secondary">
       {text}
     </pre>
   );
@@ -347,7 +347,7 @@ function MindChoice<T extends string>({
           )}
         >
           <span className="block font-semibold">{option.label}</span>
-          <span className="block text-[11px] text-ink-muted">{option.detail}</span>
+          <span className="block text-xs text-ink-muted">{option.detail}</span>
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
@@ -397,7 +397,7 @@ function TaskComposer({
   const adding = busy === `add:${scope}`;
   return (
     <div className="rounded-control border border-line-subtle bg-surface-sunken/50 p-inline">
-      <div className="mb-field-gap text-xs uppercase tracking-normal text-ink-muted">
+      <div className="mb-field-gap text-xs text-ink-muted">
         add durable task
       </div>
       <div className="flex flex-wrap items-center gap-field-gap">
@@ -456,7 +456,7 @@ function TaskGroup({
   return (
     <div>
       <div className="mb-field-gap flex items-center gap-field-gap">
-        <span className="text-xs uppercase tracking-normal text-ink-muted">{title}</span>
+        <span className="text-xs text-ink-muted">{title}</span>
         {summary && (
           <span className="ml-auto truncate text-xs text-ink-muted" title={summary}>
             {summary}
@@ -479,7 +479,7 @@ function TaskGroup({
               <span className="min-w-0">
                 <span>{t.title}</span>
                 {t.description && (
-                  <span className="mt-0.5 block text-[11px] text-ink-muted">{t.description}</span>
+                  <span className="mt-0.5 block text-xs text-ink-muted">{t.description}</span>
                 )}
               </span>
               {onAction && t.id && (
@@ -632,7 +632,7 @@ function LifecycleContract({
 
   return (
     <div className="rounded-control border border-line-subtle bg-surface-sunken/50 p-inline">
-      <div className="mb-field-gap flex items-center gap-field-gap text-xs font-semibold uppercase tracking-normal text-ink-muted">
+      <div className="mb-field-gap flex items-center gap-field-gap text-xs font-semibold text-ink-muted">
         <Skull className="size-3" aria-hidden /> lifecycle contract
       </div>
       <div className="flex flex-wrap items-end gap-row-gap">
@@ -687,7 +687,7 @@ function LifecycleContract({
 function MindPolicy({ title, items, empty }: { title: string; items: string[]; empty: string }) {
   return (
     <div>
-      <div className="mb-field-gap text-xs uppercase tracking-normal text-ink-muted">{title}</div>
+      <div className="mb-field-gap text-xs text-ink-muted">{title}</div>
       {items.length === 0 ? (
         <div className="rounded-control bg-surface-sunken p-inline text-xs text-ink-muted">{empty}</div>
       ) : (
@@ -709,13 +709,13 @@ function MindPolicy({ title, items, empty }: { title: string; items: string[]; e
 function MindOverrides({ summary }: { summary: AgentConfigOverrideSummary }) {
   return (
     <div className="rounded-control border border-line-subtle bg-surface-sunken/50 p-inline">
-      <div className="mb-field-gap text-xs uppercase tracking-normal text-ink-muted">
+      <div className="mb-field-gap text-xs text-ink-muted">
         agent config overrides
       </div>
       {summary.runtime.length > 0 && (
         <div className="grid gap-field-gap">
-          <div className="text-xs uppercase tracking-normal text-ink-muted">runtime behavior</div>
-          <ul className="space-y-1 text-[11px]">
+          <div className="text-xs text-ink-muted">runtime behavior</div>
+          <ul className="space-y-1 text-xs">
             {summary.runtime.map((row) => (
               <li key={row.key} className="rounded-control border border-line-subtle bg-surface-raised/40 p-inline">
                 <div className="flex flex-wrap items-center gap-field-gap">
@@ -734,8 +734,8 @@ function MindOverrides({ summary }: { summary: AgentConfigOverrideSummary }) {
       )}
       {summary.generic.length > 0 && (
         <div className={cn("grid gap-field-gap", summary.runtime.length > 0 && "mt-2")}>
-          <div className="text-xs uppercase tracking-normal text-ink-muted">generic overlay</div>
-          <ul className="space-y-1 font-mono text-[11px] text-ink-secondary">
+          <div className="text-xs text-ink-muted">generic overlay</div>
+          <ul className="space-y-1 font-mono text-xs text-ink-secondary">
             {summary.generic.map(({ key, value }) => (
               <li key={key} className="break-all">
                 {key}={value}

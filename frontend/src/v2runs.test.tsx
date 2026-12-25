@@ -286,8 +286,8 @@ describe("the nav keeps the Runs row", () => {
     // The address space gains one shape; the nav surface count does not move.
     expect(NAV.some((n) => n.id === "run")).toBe(false);
     expect(NAV.filter((n) => n.id === "runs")).toHaveLength(1);
-    const observe = NAV_GROUPS.find((g) => g.id === "observe")!;
-    expect(observe.rows.find((r) => r.id === "runs")!.views.map((v) => v.id)).toEqual(["runs"]);
+    const work = NAV_GROUPS.find((g) => g.id === "work")!;
+    expect(work.rows.find((r) => r.id === "runs")!.views.map((v) => v.id)).toEqual(["runs"]);
   });
 });
 

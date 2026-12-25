@@ -217,7 +217,7 @@ export function AgentActivityPanel({
   return (
     <div className="flex flex-col gap-row-gap rounded-control border border-line-subtle bg-surface-sunken/40 p-inline">
       {/* summary band */}
-      <div className="flex flex-wrap items-center gap-x-row-gap gap-y-field-gap text-[11px] text-ink-muted">
+      <div className="flex flex-wrap items-center gap-x-row-gap gap-y-field-gap text-xs text-ink-muted">
         <Badge tone={activityTone(operationalState.tone)} title={operationalState.detail}>
           {operationalState.value}
         </Badge>
@@ -252,8 +252,8 @@ export function AgentActivityPanel({
       )}
 
       {focusedRun && (
-        <div className="rounded-control border border-line-subtle bg-surface-raised p-inline">
-          <div className="mb-field-gap flex items-center gap-row-gap text-xs uppercase tracking-normal text-ink-muted">
+        <div className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
+          <div className="mb-field-gap flex items-center gap-row-gap text-xs text-ink-muted">
             <span>focused run</span>
             <span className="font-mono normal-case text-ink-secondary">{focusedRun}</span>
             <Button

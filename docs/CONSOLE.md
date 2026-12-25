@@ -42,57 +42,42 @@ screen without embedding the token.
 
 ## The views, at a glance
 
-The sidebar is two levels: a **section** rail (the job you are doing) and that
-section's **destinations**. A destination with more than one facet shows a tab
+The sidebar lists the **sections** (the job you are doing); the open one shows its
+**destinations** under it. There is no header bar: the console's name, the approvals and
+alerts that wait for you, the chat beside the page and the search (⌘K) are at the top of
+the sidebar, and at its foot are **Stop everything**, **Resume**, help, theme, accent
+colour, notifications, advanced mode and the debug inspector. On a narrow screen the
+sidebar opens from the menu button.
+
+An agent has a **face**: its shape and colour never change and say who it is, its eyes
+say what it is doing. A destination with more than one facet shows a tab
 strip at the top of the page — the tabs are ordinary views with their own
 `#hash`, so every bookmark and deep link keeps working. See
 [CONSOLE-IA.md](CONSOLE-IA.md) for why it is shaped this way.
 
-- **Talk** — Jarvis (the presence surface), Chat, Voice.
-- **Observe** — Monitor (*Mission Control* · *Alerts* · *Health* · *Live Stream*), Timeline (*Timeline* —
-  new in the V2 console, `?v2=1`), Runs (*Runs* — a table in the V2 console, with
-  every run's own page at `#runs/<correlation_id>`).
-- **Automate** — Workflows (a table in the V2 console, with the filter counts on the
-  chips — and every workflow has an **address** of its own, `#workflows/<name>`), Triggers
-  (*Schedules* — a table in the V2 console, with
-  the filter counts on the chips · *Standing orders* — also a table in the V2 console,
-  with the counts on the chips and the order's life story under its row), Autonomy
-  (the proactive heartbeat; its feed is a table in the V2 console too). The V2
-  Schedules and Standing surfaces create and edit
-  through **one form each**, written on the Radix primitives — the V2 table and the
-  legacy console open the same form, so there is a single set of rules for what a
-  schedule may be and for what a standing order may do. The same is true of the
-  Autonomy **heartbeat console**: one component, rendered by both consoles.
-- **Govern** — Approvals (grant/deny the agent's pending ask-class actions —
-  human-in-the-loop; in the V2 console it is **two tables** — what is waiting, with the
-  whole decision context under one row expansion, and what was already decided — and the
-  header bell is written once on a Radix Popover and rendered by both consoles),
-  Policy (the capability control center — in the V2 console it opens with a
-  **posture sentence** naming the level most capabilities sit at and the ones that
-  break it, the hard-deny list is a **table** that says why a rule it may not
-  remove has no button instead of drawing a silent gap, and the decision log is
-  **paged** on the daemon's cursor with every row opening the run it came from;
-  its five forms are written once on Radix dialogs and opened by both consoles),
-  Oversight (*Overseer* — in the V2 console it is four **tables**: who is asking
-  for help and how long they have waited, what is running right now, who is on the
-  roster with the quick actions this console offers, and what just happened; the
-  graveyard is counted **beside** the live roster instead of inside it, a retired
-  agent carries the daemon's own reason, a control this console will not offer says
-  why instead of drawing a silent gap, and a read that failed says so instead of
-  rendering an empty list · *Council*).
-- **Agents** — Agents, Roster, Skills, Capabilities (*Marketplace* ·
-  *Execution Profiles*), Sandbox.
-- **Knowledge** — Memory, World, Thinking Partners (*Research* · *Analyst* ·
-  *Reflect*), Data & Files (*Data Lake* · *Artifacts & Files*).
-- **Connect** — Providers & Models (*Models & Keys* — this is where API keys live),
-  Routing (*Fallback Chains*), Channels, Integrations (*MCP Servers* ·
-  *ACP Agents* · *Connections* — the catalog there is the source of truth for env
-  var names so they match what the Governor looks up).
-- **Admin** — Setup, Config Center, Identity (*Prompts*), Backups.
+- **Home** — Home: the day in a sentence, a strip of its twenty-four hours with every
+  agent's work on it, what needs you, what happened, what comes next, and a box to ask
+  for something. Press a mark on the strip to open that run. Spending, the daily limit
+  and the version are in one fold at the end.
+- **Chat** — Chat, Voice (a mode of Chat), Jarvis (the presence surface), Council (one
+  question before several models), Research (an answer with checked sources).
+- **Work** — Needs you (*Approvals* · *Alerts*), Runs (every run has its own page at
+  `#runs/<correlation_id>`), Timeline (*Timeline*, the events as a story · *Live Stream*,
+  the events as they arrive), Workflows (each at `#workflows/<name>`), Triggers
+  (*Schedules* · *Standing orders*), Autonomy (the proactive heartbeat and what it did).
+- **Agents** — Agents (everything that runs by itself), Roster (who your agents are),
+  Overseer (what they do right now and who asks for help), Skills, Capabilities
+  (*Marketplace* · *Execution Profiles*), Sandbox.
+- **Knowledge** — Memory, World, Data & Files (*Data Lake* · *Artifacts & Files*),
+  Journal (*Analyst* · *Reflect*).
+- **Connections** — Providers & Models (*Models & Keys*: this is where API keys live),
+  Routing (*Fallback Chains*), Channels, Integrations (*MCP Servers* · *ACP Agents* ·
+  *Connections*).
+- **Settings** — Setup, Config Center, Policy (what agents may do), Health, Backups.
 
 Four legacy hashes are aliases for the surfaces that absorbed them: `#files` opens
 Artifacts & Files in its file-manager mode, `#config` opens Config Center (the
-effective-configuration fold), `#dashboard` opens Mission Control, and any of
+effective-configuration fold), `#dashboard` opens Home, and any of
 `#search / #storage / #wizards / #overview / #taste / #inbox`
 open the closest live surface so legacy bookmarks don't land on a misleading
 page.

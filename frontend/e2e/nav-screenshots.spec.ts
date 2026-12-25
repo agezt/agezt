@@ -18,23 +18,23 @@ const URL = process.env.AGEZT_WEBUI_URL;
 // Agents. Run scripts/dump-nav.cjs for the static counterpart.
 const VIEWS = [
   // Talk
-  { id: "jarvis", section: "Talk" },
-  { id: "chat", section: "Talk" },
-  { id: "voice", section: "Talk" },
+  { id: "jarvis", section: "Chat" },
+  { id: "chat", section: "Chat" },
+  { id: "voice", section: "Chat" },
   // Observe
-  { id: "mission", section: "Observe" },
-  { id: "feed", section: "Observe" },
-  { id: "runs", section: "Observe" },
+  { id: "mission", section: "Home" },
+  { id: "feed", section: "Work" },
+  { id: "runs", section: "Work" },
   // Automate
-  { id: "workflows", section: "Automate" },
-  { id: "schedules", section: "Automate" },
-  { id: "standing", section: "Automate" },
-  { id: "autonomy", section: "Automate" },
+  { id: "workflows", section: "Work" },
+  { id: "schedules", section: "Work" },
+  { id: "standing", section: "Work" },
+  { id: "autonomy", section: "Work" },
   // Govern
-  { id: "approvals", section: "Govern" },
-  { id: "policy", section: "Govern" },
-  { id: "overseer", section: "Govern" },
-  { id: "council", section: "Govern" },
+  { id: "approvals", section: "Work" },
+  { id: "policy", section: "Settings" },
+  { id: "overseer", section: "Agents" },
+  { id: "council", section: "Chat" },
   // Agents (Fleet renamed)
   { id: "agents", section: "Agents" },
   { id: "roster", section: "Agents" },
@@ -45,22 +45,22 @@ const VIEWS = [
   // Knowledge
   { id: "memory", section: "Knowledge" },
   { id: "world", section: "Knowledge" },
-  { id: "research", section: "Knowledge" },
+  { id: "research", section: "Chat" },
   { id: "analyst", section: "Knowledge" },
   { id: "reflect", section: "Knowledge" },
   { id: "data", section: "Knowledge" },
   { id: "artifacts", section: "Knowledge" },
   // Connect
-  { id: "models", section: "Connect" },
-  { id: "chains", section: "Connect" },
-  { id: "channels", section: "Connect" },
-  { id: "mcp", section: "Connect" },
-  { id: "acp", section: "Connect" },
-  { id: "connections", section: "Connect" },
+  { id: "models", section: "Connections" },
+  { id: "chains", section: "Connections" },
+  { id: "channels", section: "Connections" },
+  { id: "mcp", section: "Connections" },
+  { id: "acp", section: "Connections" },
+  { id: "connections", section: "Connections" },
   // Admin
-  { id: "setup", section: "Admin" },
-  { id: "configcenter", section: "Admin" },
-  { id: "backup", section: "Admin" },
+  { id: "setup", section: "Settings" },
+  { id: "configcenter", section: "Settings" },
+  { id: "backup", section: "Settings" },
 ];
 
 test.describe("nav screenshots", () => {

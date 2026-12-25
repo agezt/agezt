@@ -16,7 +16,7 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     await page.goto(URL!, { waitUntil: "domcontentloaded" });
 
     const nav = page.getByRole("navigation");
-    await nav.getByRole("button", { name: "Talk", exact: true }).first().click();
+    await nav.getByRole("button", { name: "Chat", exact: true }).first().click();
     await nav.getByRole("button", { name: "Jarvis", exact: true }).last().click();
     await expect(page.getByRole("heading", { level: 1, name: "Jarvis" })).toBeVisible();
     await expect(page.getByText("Voice needs setup").first()).toBeVisible();
@@ -64,10 +64,8 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     await page.goto(URL!, { waitUntil: "domcontentloaded" });
 
     // --- Shell + live SSE indicator -------------------------------------
-    // The brand word inside the h1 is a rename button (M719) whose aria-label
-    // ("Rename console") replaces it in the heading's accessible *name*, so
-    // match on the visible text instead of the computed role name.
-    const title = page.locator("h1", { hasText: "· console" });
+    // The console's name is a button that renames it.
+    const title = page.getByRole("button", { name: "Rename console" });
     await expect(title).toBeVisible();
     await expect(title).toContainText(/agezt/i);
     // The header ConnectionChip (commit 8fca29fa) is a dot+icon indicator:
@@ -85,10 +83,10 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     await expect(conn).toHaveAttribute("data-connection-state", /(live|stale)/);
 
     const nav = page.getByRole("navigation");
-    // The cockpit is organized by operator jobs, not internal subsystems.
-    // All eight destinations must remain visible and keyboard-addressable.
+    // The sidebar is organized by what a person wants, not by internal subsystems.
+    // Every section must remain visible and keyboard-addressable.
     // Pinned here AND in views.spec.ts; src/e2enav.test.ts holds both to nav.tsx.
-    for (const job of ["Talk", "Observe", "Automate", "Govern", "Agents", "Knowledge", "Connect", "Admin"]) {
+    for (const job of ["Home", "Chat", "Work", "Agents", "Knowledge", "Connections", "Settings"]) {
       await expect(nav.getByRole("button", { name: job, exact: true }).first()).toBeVisible();
     }
     // exact: true so a substring nav label can't hijack the match — e.g. the
@@ -109,7 +107,7 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     // the chat quick opener lives in MiniChat and the Cmd+K "New chat"
     // shortcut). Navigate to it explicitly so the lazy chunk for the legacy
     // Chat panel loads before we assert the EmptyState h2.
-    await openView("Talk", "Chat");
+    await openView("Chat", "Chat");
     // Generous timeout: clicking the row + lazy-loading the Chat chunk + the
     // chat engine's first render + InitialMessage fetch can exceed the
     // default 10s under load. Same rationale as the 30s Overview timeout
@@ -124,7 +122,7 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     // the same Standing surface), so this navigates the unambiguous Triggers
     // path that surfaces the same real backend data without promising a
     // Dashboard that no longer exists.
-    await openView("Automate", "Standing orders", "Triggers");
+    await openView("Work", "Standing orders", "Triggers");
     // Generous timeout: clicking + lazy-loaded chunk + journal-fetch under
     // WSL runner load can exceed the default 10s.
     await expect(
@@ -148,7 +146,7 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     await page.setViewportSize({ width: 1280, height: 720 });
 
     // --- Runs: the intent the harness submitted renders as a row --------
-    await openView("Observe", "Runs");
+    await openView("Work", "Runs");
     await expect(
       page.getByRole("heading", { level: 1, name: "Runs" }),
     ).toBeVisible();
@@ -174,7 +172,7 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     // --- Autonomy: the proactive-heartbeat controls render + work -------
     // (M743 pause/resume, M756 beat-now, M757 cadence, M758 dial, M761 flush).
     // Pulse is on by default in the demo daemon, so the steering controls render.
-    await openView("Automate", "Autonomy");
+    await openView("Work", "Autonomy");
     await expect(page.getByRole("heading", { level: 1, name: "Autonomy" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Beat now/ })).toBeVisible();
     await expect(page.getByLabel("Heartbeat cadence")).toBeVisible();
@@ -187,7 +185,7 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     // The schedule surface must be more than "run this prompt later": it can
     // schedule typed daemon work such as syncing models.dev/api.json with no
     // LLM agent wake.
-    await openView("Automate", "Schedules", "Triggers");
+    await openView("Work", "Schedules", "Triggers");
     await expect(page.getByRole("heading", { level: 1, name: "Schedules" })).toBeVisible();
     await page.getByRole("button", { name: /New schedule/ }).click();
     await expect(page.getByText("Daemon cron presets")).toBeVisible();
@@ -206,7 +204,7 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
 
     // --- Policy: the decision + secret-redaction testers mount ----------
     // (M753 policy dry-run, M754 redaction check).
-    await openView("Govern", "Policy");
+    await openView("Settings", "Policy");
     await expect(page.getByRole("heading", { level: 1, name: "Policy" })).toBeVisible();
     // The dry-run testers live behind compact affordances now: a "Test
     // decision" button in the capabilities panel and a "Secret redaction" card.

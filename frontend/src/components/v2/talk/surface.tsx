@@ -142,7 +142,7 @@ export function TalkSurface({
           )}
           <div className="min-h-0 flex-1 space-y-field-gap overflow-auto">
             {shown.length === 0 ? (
-              <p className="px-row-gap py-block text-center text-[11px] text-ink-muted">
+              <p className="px-row-gap py-block text-center text-xs text-ink-muted">
                 No chats match “{session.convFilter.trim()}”
               </p>
             ) : (
@@ -171,7 +171,7 @@ export function TalkSurface({
       )}
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-row-gap px-gutter pt-row-gap">
+        <div className="flex items-center gap-row-gap pt-row-gap">
           <MessageSquare className="size-4 text-ink-muted" />
           <h1 className="font-display text-sm font-semibold text-ink-primary">Chat</h1>
           {onModeChange && <ModeSwitch mode={mode} onModeChange={onModeChange} />}
@@ -189,7 +189,7 @@ export function TalkSurface({
         </div>
 
         <div className="relative min-h-0 flex-1">
-          <div ref={scrollRef} onScroll={onScroll} className="h-full overflow-auto px-gutter">
+          <div ref={scrollRef} onScroll={onScroll} className="h-full overflow-auto">
             {session.messages.length === 0 ? (
               <TalkEmptyState onPick={session.setInput} />
             ) : (
@@ -236,7 +236,7 @@ export function TalkSurface({
           )}
         </div>
 
-        <div className="px-gutter pb-section pt-row-gap">
+        <div className="pb-block pt-row-gap">
           {session.messages.length > 0 && (
             <div className="mb-row-gap">
               <SuggestionsBar
@@ -396,7 +396,7 @@ function SummaryDivider({ summary }: { summary: { upto: number; text: string } }
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         title="Older messages were condensed into a briefing the agent carries — click to read it"
-        className="flex w-full items-center gap-row-gap text-[11px] text-ink-muted transition-colors hover:text-ink-primary"
+        className="flex w-full items-center gap-row-gap text-xs text-ink-muted transition-colors hover:text-ink-primary"
       >
         <span className="h-px flex-1 bg-line-subtle" />
         <span>

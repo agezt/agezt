@@ -495,7 +495,7 @@ export function ScheduleForm({
                 {t.icon}
                 <span className="grid gap-0.5 text-left">
                   <span className="font-medium text-ink-primary">{t.label}</span>
-                  <span className="text-[11px] text-ink-muted">{t.detail}</span>
+                  <span className="text-xs text-ink-muted">{t.detail}</span>
                 </span>
               </ToggleGroupItem>
             ))}
@@ -614,7 +614,7 @@ export function ScheduleForm({
         {/* THE DAEMON'S OWN CRON PRESETS */}
         {!editing && (
           <div className="rounded-control border border-line-subtle bg-surface-sunken px-row-gap py-field-gap">
-            <div className="mb-field-gap flex items-center gap-row-gap text-xs font-semibold uppercase tracking-normal text-ink-muted">
+            <div className="mb-field-gap flex items-center gap-row-gap text-xs font-semibold text-ink-muted">
               <Wrench className="size-3" /> Daemon cron presets
             </div>
             <div className="flex flex-wrap gap-field-gap">

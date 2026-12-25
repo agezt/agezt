@@ -513,7 +513,7 @@ export function MemoryV2() {
         </>
       }
     >
-      <div className="flex flex-col gap-block px-gutter pb-section">
+      <div className="flex flex-col gap-block">
         <MemoryPanel
           icon={UserRound}
           title="Operator Profile"
@@ -667,7 +667,7 @@ export function MemoryV2() {
                 return (
                   <li
                     key={r.id || i}
-                    className="flex flex-col gap-field-gap rounded-control border border-line-subtle bg-surface-raised p-inline"
+                    className="flex flex-col gap-field-gap rounded-xl border border-line-subtle bg-surface-raised p-inline"
                   >
                     <div className="flex flex-wrap items-center gap-row-gap">
                       {r.id && (
@@ -678,7 +678,7 @@ export function MemoryV2() {
                         />
                       )}
                       {r.type && (
-                        <Badge tone="accent" className="uppercase tracking-normal">
+                        <Badge tone="accent" className="tracking-normal">
                           {r.type}
                         </Badge>
                       )}
@@ -784,7 +784,7 @@ export function MemoryV2() {
                 <p className="text-xs text-ink-muted">— end of memory —</p>
               )}
               {moreError && (
-                <p className="text-[11px] text-status-bad" role="alert">
+                <p className="text-xs text-status-bad" role="alert">
                   couldn't load more: {moreError}
                 </p>
               )}
@@ -817,8 +817,8 @@ export function MemoryV2() {
         />
 
         {!brandNew && (
-          <section className="flex flex-col gap-inline rounded-control border border-line-subtle bg-surface-raised p-section">
-            <div className="flex items-center gap-field-gap text-xs font-semibold uppercase tracking-normal text-ink-muted">
+          <section className="flex flex-col gap-inline rounded-xl border border-line-subtle bg-surface-raised p-section">
+            <div className="flex items-center gap-field-gap text-xs font-semibold text-ink-muted">
               <History className="size-3.5" /> Write history
               {!writeLogLoading && (
                 <span className="ml-1 normal-case text-ink-muted/70">({writeLogRows.length})</span>
@@ -873,7 +873,7 @@ export function MemoryV2() {
                     <p className="text-xs text-ink-muted">— end of write history —</p>
                   )}
                   {writeLogError && (
-                    <p className="text-[11px] text-status-bad" role="alert">
+                    <p className="text-xs text-status-bad" role="alert">
                       couldn't load more: {writeLogError}
                     </p>
                   )}
@@ -906,12 +906,12 @@ function MemoryPanel({
   children?: React.ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-inline rounded-control border border-line-subtle bg-surface-raised p-section">
+    <section className="flex flex-col gap-inline rounded-xl border border-line-subtle bg-surface-raised p-section">
       <div className="flex flex-wrap items-center gap-row-gap">
         <span className="flex size-7 shrink-0 items-center justify-center rounded-control border border-line-default bg-surface-sunken">
           <Icon className="size-3.5 text-ink-muted" />
         </span>
-        <h2 className="text-sm font-semibold text-ink-primary">{title}</h2>
+        <h2 className="text-lg font-semibold text-ink-primary">{title}</h2>
         {status && <Badge tone={statusTone}>{status}</Badge>}
         {action && <div className="ml-auto">{action}</div>}
       </div>

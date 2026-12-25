@@ -49,15 +49,18 @@ vi.mock("@/components/feedback", () => ({
 vi.mock("@/app/api", () => ({ postAction: async () => ({}) }));
 
 import { AppShell } from "@/components/v2/shell";
-import { ItemList, SectionRail } from "@/components/v2/nav";
+import { SectionNav } from "@/components/v2/nav";
 import { CommandPalette } from "@/components/v2/command-palette";
 import { ViewTabs } from "@/components/ui/v2/tabs";
-import { NAV_GROUPS, groupForView, rowForView } from "@/nav";
+import { NAV_GROUPS, rowForView } from "@/nav";
 import { v2RowsFor } from "@/components/v2/talk/routing";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
-const GROUP_LABELS = ["Talk", "Observe", "Automate", "Govern", "Agents", "Knowledge", "Connect", "Admin"];
+const GROUP_LABELS = ["Home", "Chat", "Work", "Agents", "Knowledge", "Connections", "Settings"];
 
 /** An EXACT accessible name — the e2e specs match with `exact: true`, so the
  *  unit test must not accept a longer name that merely contains it. */
@@ -66,115 +69,57 @@ function exactName(name: string): RegExp {
 }
 
 describe("the V2 navigation", () => {
-  const group = NAV_GROUPS[0];
+  const [home, group, other] = NAV_GROUPS;
+  const show = (active: string, openSection = group.id, counts = { unseenAlerts: 0, activeRunCount: 0 }) =>
+    render(<SectionNav active={active} openSection={openSection} onSectionChange={() => {}} onSelect={() => {}} {...counts} />);
+  const names = () => screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"));
 
-  it("puts the section buttons first, each named after its section", () => {
-    // The e2e suite picks the FIRST match for a section name, so the rail has
-    // to come before the item list.
-    render(
-      <div>
-        <SectionRail
-          activeGroupId={group.id}
-          navSection={group.id}
-          onSectionChange={() => {}}
-          unseenAlerts={0}
-          activeRunCount={0}
-        />
-        <ItemList
-          group={group}
-          active={group.rows[0].views[0].id}
-          onSelect={() => {}}
-          unseenAlerts={0}
-          activeRunCount={0}
-        />
-      </div>,
-    );
-    const buttons = screen.getAllByRole("button");
-    const firstEight = buttons.slice(0, 8);
-    expect(firstEight.map((b) => b.getAttribute("aria-label"))).toEqual(GROUP_LABELS);
+  it("lists every section in order, each named after its section", () => {
+    show(group.rows[0].views[0].id);
+    expect([...new Set(names().filter((n) => GROUP_LABELS.includes(n!)))]).toEqual(GROUP_LABELS);
   });
 
-  it("names every section button after its section", () => {
-    render(
-      <SectionRail
-        activeGroupId={group.id}
-        navSection={group.id}
-        onSectionChange={() => {}}
-        unseenAlerts={0}
-        activeRunCount={0}
-      />,
-    );
-    for (const label of GROUP_LABELS) {
-      expect(screen.getByRole("button", { name: exactName(label) })).toBeTruthy();
-    }
-  });
-
-  it("marks the current section and the current row with aria-current", () => {
-    // The old nav told a screen reader which row was on screen by its tint
-    // alone. The V2 nav says it — and it says it for BOTH levels: the
-    // section the view belongs to, and the row that owns it. Exactly two
-    // "current" markers, never one and never three.
-    const activeView = group.rows[1].views[0].id;
-    render(
-      <>
-        <SectionRail
-          activeGroupId={groupForView[activeView] || group.id}
-          navSection={group.id}
-          onSectionChange={() => {}}
-          unseenAlerts={0}
-          activeRunCount={0}
-        />
-        <ItemList
-          group={group}
-          active={activeView}
-          onSelect={() => {}}
-          unseenAlerts={0}
-          activeRunCount={0}
-        />
-      </>,
-    );
-    const current = screen.getAllByRole("button").filter((b) => b.getAttribute("aria-current") === "page");
-    expect(current.length).toBe(2);
-    // The section button (named by its section) and the row button (named by
-    // its row) are the two.
-    expect(current.some((b) => b.getAttribute("aria-label") === group.label)).toBe(true);
-    expect(current.some((b) => b.textContent?.includes(rowForView[activeView].label))).toBe(true);
-  });
-
-  it("shows the shown section's rows, and only those", () => {
-    render(
-      <ItemList
-        group={group}
-        active={group.rows[0].views[0].id}
-        onSelect={() => {}}
-        unseenAlerts={0}
-        activeRunCount={0}
-      />,
-    );
-    // The V2 nav shows the section's UNFOLDED rows: the Voice row is folded
-    // into Chat (docs/CONSOLE-V2-PLAN.md §4.2, C2), so the row list is the
-    // folded set — not the raw NAV_GROUPS rows.
-    for (const row of v2RowsFor(group)) {
-      expect(screen.getByRole("button", { name: exactName(row.label) })).toBeTruthy();
-    }
-    const other = NAV_GROUPS[1];
+  it("shows the open section's rows, right under it, and no other section's", () => {
+    show(group.rows[0].views[0].id);
+    const rows = v2RowsFor(group).map((r) => r.label);
+    expect(names().slice(1, rows.length + 2)).toEqual([group.label, ...rows]);
     expect(screen.queryByRole("button", { name: exactName(other.rows[0].label) })).toBeNull();
+    expect(screen.getAllByRole("button", { name: exactName(group.label) })[0].getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("button", { name: exactName(other.label) }).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("marks the row of the page on screen, and only it", () => {
+    const view = group.rows[2].views[0].id;
+    show(view);
+    const current = screen.getAllByRole("button").filter((b) => b.getAttribute("aria-current") === "page");
+    expect(current.map((b) => b.getAttribute("aria-label"))).toEqual([rowForView[view].label]);
+  });
+
+  it("opens the only page of a section at once, and marks the section as that page", () => {
+    const onSelect = vi.fn();
+    const onSectionChange = vi.fn();
+    render(
+      <SectionNav active="mission" openSection="home" onSectionChange={onSectionChange} onSelect={onSelect} unseenAlerts={0} activeRunCount={0} />,
+    );
+    const button = screen.getByRole("button", { name: exactName(home.label) });
+    expect(button.getAttribute("aria-current")).toBe("page");
+    fireEvent.click(button);
+    expect(onSelect).toHaveBeenCalledWith("mission");
+    expect(onSectionChange).not.toHaveBeenCalled();
   });
 
   it("does not show the folded Voice row", () => {
-    // The fold is the point: one capability, one surface, one entry point.
-    // The Voice row is a MODE of Chat, not a row of its own.
-    render(
-      <ItemList
-        group={group}
-        active="chat"
-        onSelect={() => {}}
-        unseenAlerts={0}
-        activeRunCount={0}
-      />,
-    );
+    show("chat");
     expect(screen.queryByRole("button", { name: exactName("Voice") })).toBeNull();
-    expect(screen.getByRole("button", { name: exactName("Chat") })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: exactName("Chat") })).toHaveLength(2);
+  });
+
+  it("counts what is new on the closed section, and on its row once it is open", () => {
+    show("chat", group.id, { unseenAlerts: 3, activeRunCount: 0 });
+    expect(screen.getByLabelText("3 new alerts").closest("button")?.getAttribute("aria-label")).toBe("Work");
+    cleanup();
+    show("chat", "work", { unseenAlerts: 3, activeRunCount: 0 });
+    expect(screen.getByLabelText("3 new alerts").closest("button")?.getAttribute("aria-label")).toBe("Needs you");
   });
 });
 
@@ -257,7 +202,7 @@ describe("the V2 shell", () => {
   const base = {
     active: "runs",
     onSelect: () => {},
-    navSection: "observe",
+    navSection: "work",
     onNavSectionChange: () => {},
     connected: true,
     chatActive: false,
@@ -305,6 +250,7 @@ describe("the V2 shell", () => {
   });
 
   it("draws the mobile drawer as a Radix dialog, not a hand-rolled modal", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
     render(
       <AppShell {...base}>
         <div data-view-root />

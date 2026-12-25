@@ -5,7 +5,7 @@ import type { HealthCheckResponseChecksItem as HealthCheck } from "@/app/api/typ
 const CHECKS: Record<string, { label: string; view?: string; go?: string }> = {
   "model provider": { label: "Model provider", view: "setup", go: "Setup" },
   "model readiness": { label: "Default model", view: "models", go: "Models & Keys" },
-  "halt state": { label: "Daemon", view: "mission", go: "Mission Control" },
+  "halt state": { label: "Daemon", view: "mission", go: "Home" },
   tools: { label: "Tools" },
   channels: { label: "Channels", view: "channels", go: "Channels" },
   "network exposure": { label: "Open to the network" },

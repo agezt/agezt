@@ -158,7 +158,7 @@ export function AgentDiagPanel({
       {/* Calm lead: one health line, always visible. The full wake-policy,
           health, repair, posture and override walls fold underneath — one click
           away, never flooding the tab by default. */}
-      <div className="flex flex-wrap items-center gap-row-gap rounded-control border border-line-subtle bg-surface-sunken/60 px-inline py-row-gap text-[11px]">
+      <div className="flex flex-wrap items-center gap-row-gap rounded-control border border-line-subtle bg-surface-sunken/60 px-inline py-row-gap text-xs">
         <Badge tone={healthTone}>{health.label}</Badge>
         <span className="min-w-0 flex-1 truncate text-ink-muted" title={health.detail}>
           {health.detail}
@@ -172,7 +172,7 @@ export function AgentDiagPanel({
           </AccordionTrigger>
           <AccordionContent>
             <div className="grid gap-row-gap">
-              <div className="rounded-control border border-line-subtle bg-surface-sunken/60 p-inline text-[11px]">
+              <div className="rounded-control border border-line-subtle bg-surface-sunken/60 p-inline text-xs">
                 <div className="mb-field-gap flex flex-wrap items-center gap-row-gap">
                   <Badge tone={wakePolicy.tone === "good" ? "good" : wakePolicy.tone === "bad" ? "bad" : "warn"}>
                     {wakePolicy.status}
@@ -189,7 +189,7 @@ export function AgentDiagPanel({
 
               <div
                 className={cn(
-                  "rounded-control border p-inline text-[11px]",
+                  "rounded-control border p-inline text-xs",
                   health.state === "healthy"
                     ? "border-status-good/30 bg-status-good/5"
                     : health.state === "retired"
@@ -225,7 +225,7 @@ export function AgentDiagPanel({
                 </div>
                 <div className="mt-1 text-ink-muted">{health.detail}</div>
                 {(health.configIssues || []).length > 0 && (
-                  <ul className="mt-1 space-y-1 text-[11px] text-status-bad">
+                  <ul className="mt-1 space-y-1 text-xs text-status-bad">
                     {(health.configIssues || []).slice(0, 4).map((issue) => (
                       <li key={issue}>{issue}</li>
                     ))}
@@ -235,7 +235,7 @@ export function AgentDiagPanel({
 
               <div
                 className={cn(
-                  "rounded-control border p-inline text-[11px]",
+                  "rounded-control border p-inline text-xs",
                   repair.state === "completed"
                     ? "border-status-good/30 bg-status-good/5"
                     : repair.state === "failed"
@@ -282,7 +282,7 @@ export function AgentDiagPanel({
                 >
                   <div
                     className={cn(
-                      "text-xs font-semibold uppercase tracking-normal",
+                      "text-xs font-semibold",
                       repairOperations.tone === "good"
                         ? "text-status-good"
                         : repairOperations.tone === "warn"
@@ -294,7 +294,7 @@ export function AgentDiagPanel({
                   >
                     Repair operations
                   </div>
-                  <div className="mt-0.5 text-[11px] text-ink-muted" title={repairOperations.detail}>
+                  <div className="mt-0.5 text-xs text-ink-muted" title={repairOperations.detail}>
                     <span className="font-medium text-ink-secondary">{repairOperations.label}</span>
                     {repairOperations.detail ? ` · ${repairOperations.detail}` : ""}
                   </div>
@@ -360,7 +360,7 @@ export function AgentDiagPanel({
                                   ? openIncident(row.incident_id)
                                   : undefined
                             }
-                            className="mt-1 text-xs uppercase tracking-normal text-ink-muted"
+                            className="mt-1 text-xs text-ink-muted"
                             title="Open this repair incident"
                           >
                             {incidentLineageLabel(row)}
@@ -405,17 +405,17 @@ export function AgentDiagPanel({
 
               {(overrides.runtime.length > 0 || overrides.generic.length > 0) && (
                 <div className="rounded-control border border-line-subtle bg-surface-sunken/60 p-inline">
-                  <div className="mb-field-gap text-xs uppercase tracking-normal text-ink-muted">
+                  <div className="mb-field-gap text-xs text-ink-muted">
                     runtime policy overlay
                   </div>
                   {overrides.runtime.length === 0 ? (
-                    <div className="text-[11px] text-ink-muted">
+                    <div className="text-xs text-ink-muted">
                       no known runtime knob is overridden; only generic agent config keys are set
                     </div>
                   ) : (
                     <ul className="space-y-1.5">
                       {overrides.runtime.map((row) => (
-                        <li key={row.key} className="rounded-control border border-line-subtle bg-surface-sunken/60 p-inline text-[11px]">
+                        <li key={row.key} className="rounded-control border border-line-subtle bg-surface-sunken/60 p-inline text-xs">
                           <div className="flex flex-wrap items-center gap-row-gap">
                             <span className="font-mono text-ink-secondary">{row.key}</span>
                             <Badge tone={row.valid ? "accent" : "bad"}>{row.valid ? row.label : "invalid"}</Badge>
@@ -429,7 +429,7 @@ export function AgentDiagPanel({
                     </ul>
                   )}
                   {overrides.generic.length > 0 && (
-                    <div className="mt-row-gap text-[11px] text-ink-muted">
+                    <div className="mt-row-gap text-xs text-ink-muted">
                       {overrides.generic.length} generic agent config key(s) are also present and may affect
                       config-aware tools/plugins.
                     </div>
@@ -438,7 +438,7 @@ export function AgentDiagPanel({
               )}
 
               {fail && (
-                <div className="rounded-control border border-status-bad/40 bg-status-bad/5 p-inline text-[11px]">
+                <div className="rounded-control border border-status-bad/40 bg-status-bad/5 p-inline text-xs">
                   <span className="font-medium text-status-bad">Last failed run:</span>{" "}
                   <span className="font-mono text-ink-muted">{clip(fail.correlation_id || "run", 60)}</span>{" "}
                   · {fail.started_unix_ms ? fmtTime(fail.started_unix_ms) : "—"}
@@ -454,21 +454,21 @@ export function AgentDiagPanel({
       <div>
         {!denials ? (
           <>
-            <div className="mb-field-gap text-xs uppercase tracking-normal text-ink-muted">capability denials</div>
+            <div className="mb-field-gap text-xs text-ink-muted">capability denials</div>
             <LoadingState label="capability denials" />
           </>
         ) : denials.length === 0 ? (
-          <div className="text-[11px] text-ink-muted">no capability was denied to this agent</div>
+          <div className="text-xs text-ink-muted">no capability was denied to this agent</div>
         ) : (
           <Accordion type="single" collapsible>
             <AccordionItem value="denials">
-              <AccordionTrigger className="text-xs uppercase tracking-normal text-ink-muted">
+              <AccordionTrigger className="text-xs text-ink-muted">
                 {denials.length} capability denial{denials.length === 1 ? "" : "s"}
               </AccordionTrigger>
               <AccordionContent>
                 <ul className="space-y-1">
                   {denials.slice(0, 40).map((d, i) => (
-                    <li key={i} className="flex items-start gap-row-gap text-[11px]">
+                    <li key={i} className="flex items-start gap-row-gap text-xs">
                       <span
                         className={cn(
                           "rounded-control px-field-gap py-0.5 font-mono text-xs",
@@ -497,23 +497,23 @@ export function AgentDiagPanel({
       <div>
         {!approvals ? (
           <>
-            <div className="mb-field-gap text-xs uppercase tracking-normal text-ink-muted">human approvals</div>
+            <div className="mb-field-gap text-xs text-ink-muted">human approvals</div>
             <LoadingState label="human approvals" />
           </>
         ) : approvals.length === 0 ? (
-          <div className="text-[11px] text-ink-muted">
+          <div className="text-xs text-ink-muted">
             no human approval request is attributed to this agent
           </div>
         ) : (
           <Accordion type="single" collapsible>
             <AccordionItem value="approvals">
-              <AccordionTrigger className="text-xs uppercase tracking-normal text-ink-muted">
+              <AccordionTrigger className="text-xs text-ink-muted">
                 {approvals.length} human approval{approvals.length === 1 ? "" : "s"}
               </AccordionTrigger>
               <AccordionContent>
                 <ul className="space-y-1">
                   {approvals.slice(0, 40).map((a, i) => (
-                    <li key={a.approval_id || i} className="flex items-start gap-row-gap text-[11px]">
+                    <li key={a.approval_id || i} className="flex items-start gap-row-gap text-xs">
                       <span
                         className={cn(
                           "rounded-control px-field-gap py-0.5 font-mono text-xs",
@@ -548,21 +548,21 @@ export function AgentDiagPanel({
       <div>
         {!toolErrors ? (
           <>
-            <div className="mb-field-gap text-xs uppercase tracking-normal text-ink-muted">tool errors</div>
+            <div className="mb-field-gap text-xs text-ink-muted">tool errors</div>
             <LoadingState label="tool errors" />
           </>
         ) : toolErrors.length === 0 ? (
-          <div className="text-[11px] text-ink-muted">no tool errors recorded for this agent</div>
+          <div className="text-xs text-ink-muted">no tool errors recorded for this agent</div>
         ) : (
           <Accordion type="single" collapsible>
             <AccordionItem value="tool-errors">
-              <AccordionTrigger className="text-xs uppercase tracking-normal text-ink-muted">
+              <AccordionTrigger className="text-xs text-ink-muted">
                 {toolErrors.length} tool error{toolErrors.length === 1 ? "" : "s"}
               </AccordionTrigger>
               <AccordionContent>
                 <ul className="space-y-1">
                   {toolErrors.slice(0, 40).map((t, i) => (
-                    <li key={i} className="flex items-start gap-row-gap text-[11px]">
+                    <li key={i} className="flex items-start gap-row-gap text-xs">
                       <span className="rounded-control bg-status-bad/15 px-field-gap py-0.5 font-mono text-xs text-status-bad">
                         {t.tool || "?"}
                       </span>
@@ -606,7 +606,7 @@ function MiniPolicy({ label, allowed, note }: { label: string; allowed: boolean;
     <div className="rounded-control border border-line-subtle bg-surface-raised px-inline py-field-gap">
       <div className="flex items-center gap-field-gap">
         <Badge tone={allowed ? "good" : "bad"}>{allowed ? "allowed" : "blocked"}</Badge>
-        <span className="text-xs font-semibold uppercase tracking-normal text-ink-muted">{label}</span>
+        <span className="text-xs font-semibold text-ink-muted">{label}</span>
       </div>
       {note && (
         <div className="mt-field-gap truncate text-xs text-ink-muted" title={note}>
@@ -637,10 +637,10 @@ function RepairCommandCell({
         tone === "accent" && "border-accent/40 bg-accent/5",
       )}
     >
-      <div className="text-xs font-semibold uppercase tracking-normal text-ink-muted">{label}</div>
+      <div className="text-xs font-semibold text-ink-muted">{label}</div>
       <div
         className={cn(
-          "mt-0.5 truncate text-[11px] text-ink-secondary",
+          "mt-0.5 truncate text-xs text-ink-secondary",
           tone === "good" && "text-status-good",
           tone === "bad" && "text-status-bad",
           tone === "warn" && "text-status-warn",

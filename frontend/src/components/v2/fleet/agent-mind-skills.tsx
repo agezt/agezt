@@ -84,7 +84,7 @@ export function MindSkills({
         {skills.slice(0, win).map((s) => (
           <li
             key={s.id}
-            className="rounded-control border border-line-subtle bg-surface-raised p-inline"
+            className="rounded-xl border border-line-subtle bg-surface-raised p-inline"
           >
             <div className="flex flex-wrap items-center gap-field-gap">
               {s.status && <Badge tone={BADGE_TONE[skillStatusTone(s.status)]}>{s.status}</Badge>}
@@ -103,7 +103,7 @@ export function MindSkills({
               </Button>
             </div>
             {s.description && (
-              <div className="mt-field-gap text-[11px] text-ink-muted">
+              <div className="mt-field-gap text-xs text-ink-muted">
                 {clip(s.description, 200)}
               </div>
             )}

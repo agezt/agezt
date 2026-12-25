@@ -845,6 +845,23 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **The console looks new, on every page.** Type, colour, corners and spacing are
+  drawn again for both themes: a clear day and a night sky. The header with its
+  twelve buttons is gone; everything it held is at the top and the foot of one
+  sidebar with words in place of small icons. Every page starts at the same left edge,
+  nothing is written smaller than 13 px or in capitals, and a zero is no longer
+  painted as an alarm. Agents have faces: shape and colour say who, the eyes say
+  whether it works or sleeps. The thin inspector bar at the bottom shows only in
+  advanced mode.
+- **The console opens on the day.** Home takes the place of Mission Control at the same
+  address: the day in a sentence, a strip of its twenty-four hours with every agent's
+  work at the hour it was done, what waits for your decision, what happened, what comes
+  next, and a box to ask for the next thing. Spending, the daily limit and the
+  system's numbers are in one fold at the end.
+- **The sidebar has seven sections instead of eight**, named after what is in them: Home,
+  Chat, Work, Agents, Knowledge, Connections, Settings. Approvals and alerts are one row,
+  Needs you. Every address, bookmark and search word works as before.
+
 - **The channel family has one request row per operation.** The **channel**
   family — the two account writes, the send, the three OAuth operations, the two
   gateway reads, the inbox and the two inventories — declared its request shape

@@ -351,7 +351,7 @@ frontend/
 ├── package.json               # React 19 + Vite 8 + TypeScript 7
 ├── vite.config.ts             # tailwind plugin + path alias
 ├── vitest.config.ts           # jsdom env, @ alias
-└── public/                    # self-hosted fonts (Inter/JetBrains Mono/Space Grotesk var)
+└── public/                    # self-hosted fonts (Instrument Sans/JetBrains Mono/Bricolage Grotesque var)
 ```
 
 **Two-level nav (M974).** The 67 views are organized into 8 sections

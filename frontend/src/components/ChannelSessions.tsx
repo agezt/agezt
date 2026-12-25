@@ -73,7 +73,7 @@ export function ChannelSessions() {
     <div className="mt-2 shrink-0 border-t border-line-default pt-2">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-normal text-ink-muted hover:text-ink-primary"
+        className="flex w-full items-center gap-1.5 px-1 text-xs font-semibold text-ink-muted hover:text-ink-primary"
       >
         {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
         <Radio className="size-3" /> Channels
@@ -91,7 +91,7 @@ export function ChannelSessions() {
               <span className="flex w-full items-center gap-1.5">
                 <MessageCircle className="size-3 shrink-0 text-accent" />
                 <span className="min-w-0 flex-1 truncate text-xs font-medium">{s.title}</span>
-                <span className="shrink-0 text-[9px] uppercase text-ink-muted">{s.channelKind}</span>
+                <span className="shrink-0 text-xs text-ink-muted">{s.channelKind}</span>
               </span>
               <span className="w-full truncate pl-4 text-xs text-ink-muted">{lastSnippet(s)}</span>
             </button>
@@ -160,7 +160,7 @@ function SessionPane({
           <Radio className="size-4 text-accent" />
           <span className="text-sm font-semibold">{session.title}</span>
           <Badge tone="neutral">{session.channelKind}</Badge>
-          <span className="inline-flex items-center gap-1 text-[11px] text-status-good">
+          <span className="inline-flex items-center gap-1 text-xs text-status-good">
             <span className="size-1.5 animate-pulse rounded-full bg-status-good" /> following live
           </span>
           <button onClick={onClose} className="ml-auto text-ink-muted hover:text-ink-primary" aria-label="Close session">
@@ -189,7 +189,7 @@ function SessionPane({
                 >
                   {!out && m.sender && <div className="mb-0.5 text-xs font-semibold text-ink-muted">{m.sender}</div>}
                   <Markdown source={m.text || ""} className="text-sm" />
-                  <div className="mt-0.5 text-right text-[9px] text-ink-muted opacity-70">{fmtTime(m.ts_unix_ms)}</div>
+                  <div className="mt-0.5 text-right text-xs text-ink-muted opacity-70">{fmtTime(m.ts_unix_ms)}</div>
                 </div>
               </div>
             );

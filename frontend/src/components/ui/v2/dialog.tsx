@@ -79,7 +79,7 @@ const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-black/70 backdrop-blur-sm",
+      "fixed inset-0 z-50 bg-black/45",
       "data-[state=open]:animate-in data-[state=closed]:animate-out",
       className,
     )}
@@ -217,7 +217,7 @@ const DialogContent = React.forwardRef<
           // arrangement) and comes after it in the DOM, so it paints above it.
           // Without the z-index the overlay — which is `fixed inset-0 z-50` —
           // stays on top and swallows every click inside the panel.
-          "glass relative z-50 flex max-h-[92vh] flex-col overflow-hidden rounded-control shadow-e3",
+          "glass relative z-50 flex max-h-[92vh] flex-col overflow-hidden rounded-2xl shadow-e3",
           "focus:outline-none",
           dialogSizes[size],
           className,
@@ -245,7 +245,7 @@ DialogContent.displayName = "DialogContent";
 
 /** The panel's title row: icon plate, title, description, actions. */
 const DialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn("flex items-start gap-inline border-b border-line-default px-gutter py-block", className)} {...props} />
+  <div className={cn("flex items-start gap-inline px-gutter pb-field-gap pt-gutter", className)} {...props} />
 );
 DialogHeader.displayName = "DialogHeader";
 
@@ -255,7 +255,7 @@ const DialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn("font-display text-base font-semibold text-ink-primary", className)}
+    className={cn("font-display text-lg font-semibold text-ink-primary", className)}
     {...props}
   />
 ));
@@ -267,7 +267,7 @@ const DialogDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn("mt-0.5 text-xs text-ink-muted", className)}
+    className={cn("mt-1 text-sm text-ink-muted", className)}
     {...props}
   />
 ));
@@ -282,7 +282,7 @@ DialogBody.displayName = "DialogBody";
 /** The action row at the foot of the panel. */
 const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
-    className={cn("flex items-center justify-end gap-row-gap border-t border-line-default px-gutter py-inline", className)}
+    className={cn("flex items-center justify-end gap-row-gap px-gutter pb-gutter pt-inline", className)}
     {...props}
   />
 );

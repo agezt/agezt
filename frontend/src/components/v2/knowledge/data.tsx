@@ -222,7 +222,7 @@ export function DataV2() {
         </Button>
       }
     >
-      <div className="flex min-h-0 flex-1 flex-col gap-block px-gutter pb-section md:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col gap-block md:flex-row">
         <aside
           aria-label="Collections"
           className="flex max-h-44 w-full shrink-0 flex-col gap-field-gap overflow-y-auto md:max-h-none md:w-56"
@@ -245,7 +245,7 @@ export function DataV2() {
                     <Database className="size-3.5 shrink-0 opacity-70" />
                     <span className="min-w-0 flex-1 truncate">{c.title || c.name}</span>
                     {c.builtin && <Lock className="size-3 opacity-40" />}
-                    <span className="text-[11px] tabular-nums text-ink-muted">{c.count ?? 0}</span>
+                    <span className="text-xs tabular-nums text-ink-muted">{c.count ?? 0}</span>
                   </button>
                 </li>
               ))}
@@ -273,7 +273,7 @@ export function DataV2() {
                     )}
                   </div>
                   {activeCol.desc && (
-                    <div className="truncate text-[11px] text-ink-muted">{activeCol.desc}</div>
+                    <div className="truncate text-xs text-ink-muted">{activeCol.desc}</div>
                   )}
                 </div>
                 <div className="relative ml-auto">
@@ -441,7 +441,7 @@ function WindowMore({
   if (total <= DATA_RECORD_WINDOW) return null;
   const remaining = total - shown;
   if (remaining <= 0) {
-    return <p className="text-[11px] text-ink-muted">— end of records —</p>;
+    return <p className="text-xs text-ink-muted">— end of records —</p>;
   }
   return (
     <Button variant="secondary" size="sm" className="w-fit" onClick={onMore}>
@@ -512,7 +512,7 @@ function ExpenseView({
       {categories.length > 0 && (
         <section
           aria-label="Expenses by category"
-          className="rounded-control border border-line-subtle bg-surface-raised p-inline"
+          className="rounded-xl border border-line-subtle bg-surface-raised p-inline"
         >
           <ul className="space-y-1.5">
             {categories.slice(0, 8).map(({ category, amount }) => (
@@ -539,7 +539,7 @@ function ExpenseView({
             key={r.id}
             className="flex items-center gap-inline rounded-control border border-line-subtle bg-surface-raised px-inline py-row-gap text-sm"
           >
-            <span className="w-24 shrink-0 font-mono text-[11px] text-ink-muted">
+            <span className="w-24 shrink-0 font-mono text-xs text-ink-muted">
               {str(r.fields?.date)}
             </span>
             <span className="min-w-0 flex-1 truncate text-ink-primary">
@@ -602,7 +602,7 @@ function TasksView({
           <Badge>{String(r.fields.priority)}</Badge>
         )}
         {r.fields?.due != null && String(r.fields.due) !== "" && (
-          <span className="shrink-0 font-mono text-[11px] text-ink-muted">
+          <span className="shrink-0 font-mono text-xs text-ink-muted">
             {String(r.fields.due)}
           </span>
         )}
@@ -614,14 +614,14 @@ function TasksView({
   return (
     <div className="min-h-0 flex-1 space-y-block overflow-auto">
       <div>
-        <div className="mb-1 text-[11px] font-semibold uppercase tracking-normal text-ink-muted">
+        <div className="mb-1 text-xs font-semibold text-ink-muted">
           To do · {pending.length}
         </div>
         <ul className="space-y-1">{shownPending.map(Row)}</ul>
       </div>
       {done.length > 0 && (
         <div>
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-normal text-ink-muted">
+          <div className="mb-1 text-xs font-semibold text-ink-muted">
             Done · {done.length}
           </div>
           <ul className="space-y-1 opacity-80">{shownDone.map(Row)}</ul>
@@ -659,7 +659,7 @@ function CalendarView({
         <div className="truncate font-medium text-ink-primary">
           {str(r.fields?.title) || "—"}
         </div>
-        <div className="flex flex-wrap gap-x-3 text-[11px] text-ink-muted">
+        <div className="flex flex-wrap gap-x-3 text-xs text-ink-muted">
           {str(r.fields?.time) && <span>{str(r.fields?.time)}</span>}
           {str(r.fields?.location) && <span>· {str(r.fields?.location)}</span>}
         </div>
@@ -670,14 +670,14 @@ function CalendarView({
   return (
     <div className="min-h-0 flex-1 space-y-block overflow-auto">
       <div>
-        <div className="mb-1 text-[11px] font-semibold uppercase tracking-normal text-ink-muted">
+        <div className="mb-1 text-xs font-semibold text-ink-muted">
           Upcoming · {upcoming.length}
         </div>
         <ul className="space-y-1">{shownUpcoming.map(Item)}</ul>
       </div>
       {past.length > 0 && (
         <div>
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-normal text-ink-muted">
+          <div className="mb-1 text-xs font-semibold text-ink-muted">
             Past · {past.length}
           </div>
           <ul className="space-y-1 opacity-70">{shownPast.map(Item)}</ul>
@@ -704,7 +704,7 @@ function HabitsView({
       {sorted.slice(0, limit).map((r) => (
         <div
           key={r.id}
-          className="flex flex-col rounded-control border border-line-subtle bg-surface-raised p-inline"
+          className="flex flex-col rounded-xl border border-line-subtle bg-surface-raised p-inline"
         >
           <div className="flex items-center gap-field-gap">
             <span className="min-w-0 flex-1 truncate font-medium text-ink-primary">
@@ -722,9 +722,9 @@ function HabitsView({
             <span className="font-mono text-xl font-semibold text-ink-primary">
               {num(r.fields?.streak)}
             </span>
-            <span className="text-[11px] text-ink-muted">day streak</span>
+            <span className="text-xs text-ink-muted">day streak</span>
           </div>
-          <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-ink-muted">
+          <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-ink-muted">
             {str(r.fields?.cadence) && <span>{str(r.fields?.cadence)}</span>}
             {str(r.fields?.last) && <span>· last {str(r.fields?.last)}</span>}
           </div>
@@ -750,7 +750,7 @@ function NotesView({
       {records.slice(0, limit).map((r) => (
         <div
           key={r.id}
-          className="flex flex-col rounded-control border border-line-subtle bg-surface-raised p-inline"
+          className="flex flex-col rounded-xl border border-line-subtle bg-surface-raised p-inline"
         >
           <div className="flex items-center gap-field-gap">
             <StickyNote className="size-3.5 shrink-0 text-accent" />
@@ -810,13 +810,13 @@ function BookmarksView({
                     href={href}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 truncate text-[11px] text-accent hover:underline"
+                    className="inline-flex items-center gap-1 truncate text-xs text-accent hover:underline"
                   >
                     <ExternalLink className="size-3" /> {url}
                   </a>
                 ) : (
                   <span
-                    className="inline-flex items-center gap-1 truncate text-[11px] text-ink-muted"
+                    className="inline-flex items-center gap-1 truncate text-xs text-ink-muted"
                     title="blocked non-navigable URL"
                   >
                     <ExternalLink className="size-3" /> {url}
@@ -853,7 +853,7 @@ function ContactsView({
       {sorted.slice(0, limit).map((r) => (
         <div
           key={r.id}
-          className="flex flex-col rounded-control border border-line-subtle bg-surface-raised p-inline"
+          className="flex flex-col rounded-xl border border-line-subtle bg-surface-raised p-inline"
         >
           <div className="flex items-center gap-field-gap">
             <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-accent">
@@ -864,14 +864,14 @@ function ContactsView({
                 {str(r.fields?.name) || "—"}
               </div>
               {str(r.fields?.company) && (
-                <div className="truncate text-[11px] text-ink-muted">
+                <div className="truncate text-xs text-ink-muted">
                   {str(r.fields?.company)}
                 </div>
               )}
             </div>
             <RowActions r={r} onEdit={onEdit} onDelete={onDelete} />
           </div>
-          <div className="mt-2 space-y-0.5 text-[11px] text-ink-muted">
+          <div className="mt-2 space-y-0.5 text-xs text-ink-muted">
             {str(r.fields?.email) && (
               <a
                 href={`mailto:${str(r.fields?.email)}`}

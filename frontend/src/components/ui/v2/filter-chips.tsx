@@ -67,11 +67,11 @@ export function FilterChips<T extends string>({
             aria-pressed={on}
             onClick={() => onChange(item.id)}
             className={cn(
-              "inline-flex h-7 items-center gap-field-gap rounded-control border px-row-gap text-xs transition-colors",
+              "inline-flex h-8 items-center gap-1.5 rounded-full px-inline text-sm transition-colors",
               "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
               on
-                ? "border-accent bg-accent/10 font-semibold text-accent"
-                : "border-line-default text-ink-muted hover:border-line-control hover:text-ink-primary",
+                ? "bg-ink-primary font-medium text-ink-inverted"
+                : "bg-surface-inset text-ink-secondary hover:text-ink-primary",
             )}
           >
             {item.label}

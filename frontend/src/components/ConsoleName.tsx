@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useConsoleName } from "@/lib/brand";
 
-// ConsoleName renders the header title ("<name> · console") and lets you rename it
-// inline (M719): click the name to edit, Enter/blur to save, Esc to cancel. The
-// accent-coloured word is the brand; "· console" stays fixed.
+// ConsoleName is the console's name at the head of the navigation. Press it to give
+// the console another one.
 export function ConsoleName() {
   const { name, setName } = useConsoleName();
   const [editing, setEditing] = useState(false);
@@ -32,7 +31,7 @@ export function ConsoleName() {
   }
 
   return (
-    <h1 className="text-base font-bold tracking-normal">
+    <div className="min-w-0 truncate font-display text-xl font-bold">
       {editing ? (
         <input
           ref={ref}
@@ -44,19 +43,18 @@ export function ConsoleName() {
             else if (e.key === "Escape") cancel();
           }}
           aria-label="Console name"
-          className="w-28 rounded border border-accent/40 bg-surface-sunken px-1 text-sm font-semibold text-accent outline-none"
+          className="w-28 rounded-md border border-line-control bg-surface-raised px-1 outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
         />
       ) : (
         <button
           onClick={begin}
           title="Rename your console"
           aria-label="Rename console"
-          className="text-gradient font-bold transition-opacity hover:opacity-80"
+          className="text-gradient transition-opacity hover:opacity-80"
         >
           {name}
         </button>
-      )}{" "}
-      · console
-    </h1>
+      )}
+    </div>
   );
 }

@@ -19,9 +19,10 @@ function dollars(mc: number): string {
   return `$${Number.isInteger(v) ? v : v.toFixed(2)}`;
 }
 
-/** spentText keeps small amounts exact: "$0.0012", "$2.40". */
+/** What was spent. Under a cent the exact amount is the only one that says anything. */
 export function spentText(mc: number): string {
-  return mc >= 1e9 ? `$${(mc / 1e9).toFixed(2)}` : money(mc);
+  if (mc <= 0) return "$0";
+  return mc >= 1e7 ? `$${(mc / 1e9).toFixed(2)}` : money(mc);
 }
 
 /** The tone of the spend tile: a warning from 80 %, where the daemon warns too. */
@@ -90,8 +91,8 @@ export function SpendingLimit({ budget, onChange }: { budget: Budget | null; onC
   }
 
   return (
-    <section className="rounded-control border border-line-subtle bg-surface-raised p-inline">
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Spending limit</h2>
+    <section className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
+      <h2 className="text-lg font-semibold text-ink-primary">Spending limit</h2>
       <p className="mt-field-gap text-sm text-ink-primary">
         {limited ? `${dollars(budget.ceiling_mc)} a day` : "No daily limit"}
       </p>

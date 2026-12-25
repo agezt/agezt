@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Activity, AlertTriangle, Loader2 } from "lucide-react";
 import { cn } from "@/app/utils";
 import { connectionState, useEvents } from "@/app/events";
 
@@ -11,6 +10,8 @@ import { connectionState, useEvents } from "@/app/events";
 // STALE_MS threshold.
 
 const TICK_MS = 1_000;
+
+const SAID = { live: "Connected", stale: "Connected, quiet", disconnected: "Not connected" } as const;
 
 export function ConnectionChip() {
   const { connected, lastEventAt } = useEvents();
@@ -25,34 +26,19 @@ export function ConnectionChip() {
 
   const { state, label } = connectionState({ connected, lastEventAt }, now);
 
-  const dot =
-    state === "live"
-      ? "bg-status-good shadow-[0_0_4px_currentColor] text-status-good"
-      : state === "stale"
-        ? "bg-status-warn/80 text-status-warn"
-        : "bg-status-bad/80 text-status-bad";
-  const Icon = state === "live" ? Activity : state === "stale" ? Loader2 : AlertTriangle;
-  const tone =
-    state === "live"
-      ? "border-status-good/30 bg-status-good/10 text-status-good"
-      : state === "stale"
-        ? "border-status-warn/30 bg-status-warn/10 text-status-warn"
-        : "border-status-bad/30 bg-status-bad/10 text-status-bad";
-
   return (
     <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium uppercase tracking-wide",
-        tone,
-      )}
+      className="inline-flex items-center gap-field-gap text-xs text-ink-muted"
       role="status"
       aria-live="polite"
       title={label}
       data-connection-state={state}
     >
-      <span className={cn("inline-block size-1.5 rounded-full", dot)} aria-hidden="true" />
-      <Icon className={cn("size-3", state === "stale" && "animate-spin")} aria-hidden="true" />
-      <span className="sr-only">{state}</span>
+      <span
+        className={cn("size-2 rounded-full", state === "live" ? "bg-status-good" : state === "stale" ? "bg-line-control" : "bg-status-bad")}
+        aria-hidden="true"
+      />
+      {SAID[state]}
     </span>
   );
 }

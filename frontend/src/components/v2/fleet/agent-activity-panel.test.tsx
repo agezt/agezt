@@ -207,12 +207,12 @@ describe("the summary band", () => {
     await screen.findByText("no recorded activity yet");
 
     const asleep = screen.getByText("sleeping");
-    expect(asleep.className).toContain("text-ink-muted");
+    expect(asleep.className).toContain("text-ink-secondary");
     expect(asleep.getAttribute("title")).toBe(
       "no active run, repair, delegation, or mailbox event in the current live tail",
     );
     const quiet = screen.getByText("quiet");
-    expect(quiet.className).toContain("text-ink-muted");
+    expect(quiet.className).toContain("text-ink-secondary");
     expect(quiet.getAttribute("title")).toBe(
       "no live run, doctor, delegation, or mailbox activity in the current event tail",
     );
@@ -607,8 +607,8 @@ describe("the runs view", () => {
     const row = (text: string) => screen.getByText(text).closest("li") as HTMLElement;
     expect(within(row("failed one")).getByText("failed").className).toContain("text-status-bad");
     expect(within(row("abandoned one")).getByText("abandoned").className).toContain("text-status-bad");
-    expect(within(row("queued one")).getByText("queued").className).toContain("text-ink-muted");
-    expect(within(row("no status")).getByText("?").className).toContain("text-ink-muted");
+    expect(within(row("queued one")).getByText("queued").className).toContain("text-ink-secondary");
+    expect(within(row("no status")).getByText("?").className).toContain("text-ink-secondary");
     // No intent → the correlation id names the row; no correlation → "run".
     expect(within(row("c-nointent")).getByText("c-nointent")).toBeTruthy();
     const nameless = within(row("run"));

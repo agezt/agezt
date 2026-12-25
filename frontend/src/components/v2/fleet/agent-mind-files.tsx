@@ -45,13 +45,13 @@ export function MindFiles({ workdir, skills }: { workdir?: string; skills: Skill
         }
       />
       <div>
-        <div className="mb-field-gap text-xs uppercase tracking-normal text-ink-muted">
+        <div className="mb-field-gap text-xs text-ink-muted">
           skill bundle files
         </div>
         {!skills ? (
           <LoadingState label="skills" />
         ) : skills.length === 0 ? (
-          <div className="text-[11px] text-ink-muted">
+          <div className="text-xs text-ink-muted">
             this agent owns no private skill bundles
           </div>
         ) : (
@@ -59,13 +59,13 @@ export function MindFiles({ workdir, skills }: { workdir?: string; skills: Skill
             {skills.map((s) => (
               <li
                 key={s.id}
-                className="rounded-control border border-line-subtle bg-surface-raised p-inline"
+                className="rounded-xl border border-line-subtle bg-surface-raised p-inline"
               >
                 <button
                   type="button"
                   aria-expanded={openId === s.id}
                   onClick={() => setOpenId(openId === s.id ? null : (s.id ?? null))}
-                  className="flex w-full items-center gap-row-gap text-left text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                  className="flex w-full items-center gap-row-gap text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                 >
                   <FolderOpen className="size-3.5 text-ink-muted" aria-hidden />
                   <span className="font-medium text-ink-primary">{s.name}</span>
@@ -105,7 +105,7 @@ function SkillFiles({ id }: { id: string }) {
   if (err) return <ErrorState message={err} />;
   if (!files) return <LoadingState label="bundle files" />;
   if (files.length === 0)
-    return <div className="mt-field-gap pl-5 text-[11px] text-ink-muted">no bundled files</div>;
+    return <div className="mt-field-gap pl-5 text-xs text-ink-muted">no bundled files</div>;
   return (
     <ul className="mt-field-gap flex flex-col gap-field-gap pl-5">
       {files.map((f, i) => (

@@ -392,7 +392,7 @@ function ReasoningBlock({ text, live }: { text: string; live: boolean }) {
         <span>{live ? "Thinking…" : "Reasoning"}</span>
       </button>
       {show && (
-        <div className="max-h-48 overflow-auto whitespace-pre-wrap break-words border-t border-line-subtle px-row-gap py-field-gap font-mono text-[11px] leading-snug text-ink-muted">
+        <div className="max-h-48 overflow-auto whitespace-pre-wrap break-words border-t border-line-subtle px-row-gap py-field-gap font-mono text-xs leading-snug text-ink-muted">
           {text}
         </div>
       )}
@@ -466,7 +466,7 @@ function ToolChip({ c }: { c: ChatTool }) {
         <div className="border-t border-line-subtle">
           {c.input && (
             <div>
-              <div className="px-row-gap pt-field-gap text-xs font-semibold uppercase tracking-normal text-ink-muted">
+              <div className="px-row-gap pt-field-gap text-xs font-semibold text-ink-muted">
                 Arguments
               </div>
               <ToolOutput text={c.input} />
@@ -474,7 +474,7 @@ function ToolChip({ c }: { c: ChatTool }) {
           )}
           {c.output && (
             <div>
-              <div className="px-row-gap pt-field-gap text-xs font-semibold uppercase tracking-normal text-ink-muted">
+              <div className="px-row-gap pt-field-gap text-xs font-semibold text-ink-muted">
                 {c.error ? "Error" : "Result"}
               </div>
               <ToolOutput text={c.output} />

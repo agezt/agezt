@@ -166,7 +166,7 @@ export function Inspector({ open, onClose }: { open: boolean; onClose: () => voi
             >
               <t.icon className="size-3.5" />
               {t.label}
-              <span className="rounded bg-surface-sunken/60 px-1 font-mono text-[10px] tabular-nums">
+              <span className="rounded bg-surface-sunken/60 px-1 font-mono text-xs tabular-nums">
                 {count}
               </span>
             </button>
@@ -175,7 +175,7 @@ export function Inspector({ open, onClose }: { open: boolean; onClose: () => voi
 
         {/* Active indicator */}
         {activeCount > 0 && (
-          <span className="ml-1 inline-flex items-center gap-1.5 rounded-full bg-accent/10 px-2 py-0.5 text-[10px] text-accent">
+          <span className="ml-1 inline-flex items-center gap-1.5 rounded-full bg-accent/10 px-2 py-0.5 text-xs text-accent">
             <span className="think-dot"><span /><span /><span /></span>
             {activeCount} active
           </span>
@@ -188,7 +188,7 @@ export function Inspector({ open, onClose }: { open: boolean; onClose: () => voi
             setToolCalls([]);
             setEventLog([]);
           }}
-          className="ml-auto rounded px-1.5 py-0.5 text-[10px] text-ink-muted hover:text-ink-primary"
+          className="ml-auto rounded px-1.5 py-0.5 text-xs text-ink-muted hover:text-ink-primary"
           title="Clear all logs"
         >
           Clear
@@ -205,7 +205,7 @@ export function Inspector({ open, onClose }: { open: boolean; onClose: () => voi
       </div>
 
       {/* Body */}
-      <div ref={listRef} className="min-h-0 flex-1 overflow-auto font-mono text-[11px] leading-relaxed">
+      <div ref={listRef} className="min-h-0 flex-1 overflow-auto font-mono text-xs leading-relaxed">
         {tab === "llm" && (
           <div className="divide-y divide-line-default/20">
             {llmCalls.length === 0 ? (
@@ -306,14 +306,14 @@ function ToolEntry({ call, expanded, onToggle }: { call: ToolCall; expanded: boo
           {call.correlationId && <DetailRow label="corr" value={call.correlationId} />}
           {call.args && (
             <div>
-              <div className="text-[10px] text-ink-muted">Args</div>
-              <pre className="mt-0.5 overflow-auto rounded bg-surface-sunken/50 p-1.5 text-[10px] text-ink-primary/80">{call.args}</pre>
+              <div className="text-xs text-ink-muted">Args</div>
+              <pre className="mt-0.5 overflow-auto rounded bg-surface-sunken/50 p-1.5 text-xs text-ink-primary/80">{call.args}</pre>
             </div>
           )}
           {call.result && (
             <div>
-              <div className="text-[10px] text-ink-muted">Result</div>
-              <pre className="mt-0.5 overflow-auto rounded bg-surface-sunken/50 p-1.5 text-[10px] text-ink-primary/80">{call.result}</pre>
+              <div className="text-xs text-ink-muted">Result</div>
+              <pre className="mt-0.5 overflow-auto rounded bg-surface-sunken/50 p-1.5 text-xs text-ink-primary/80">{call.result}</pre>
             </div>
           )}
         </div>
@@ -333,7 +333,7 @@ function EventEntry({ ev }: { ev: AgentEvent }) {
       </button>
       {open && (
         <div className="border-t border-line-default/10 bg-surface-sunken/20 px-2.5 py-2">
-          <pre className="overflow-auto text-[10px] text-ink-primary/70">{JSON.stringify(ev, null, 2)}</pre>
+          <pre className="overflow-auto text-xs text-ink-primary/70">{JSON.stringify(ev, null, 2)}</pre>
         </div>
       )}
     </div>
@@ -342,7 +342,7 @@ function EventEntry({ ev }: { ev: AgentEvent }) {
 
 function DetailRow({ label, value, tone }: { label: string; value: string; tone?: "good" | "bad" | "warn" }) {
   return (
-    <div className="flex gap-2 text-[10px]">
+    <div className="flex gap-2 text-xs">
       <span className="w-20 shrink-0 text-ink-muted">{label}</span>
       <span className={cn("min-w-0 flex-1 break-all", tone === "bad" && "text-status-bad", tone === "warn" && "text-status-warn")}>{value}</span>
     </div>
@@ -371,7 +371,7 @@ export function InspectorClosedBar({
     <button
       onClick={onOpen}
       title="Open debug inspector (Ctrl+Shift+I)"
-      className="flex shrink-0 items-center gap-2 bg-surface-sunken/80 px-3 py-0.5 text-[11px] text-ink-muted/70 backdrop-blur-sm transition-colors hover:bg-surface-sunken hover:text-ink-muted"
+      className="flex shrink-0 items-center gap-2 bg-surface-sunken/80 px-3 py-0.5 text-xs text-ink-muted/70 backdrop-blur-sm transition-colors hover:bg-surface-sunken hover:text-ink-muted"
     >
       <Bug className="size-3" />
       <span>LLM calls</span>
@@ -383,7 +383,7 @@ export function InspectorClosedBar({
       ) : (
         <span className="text-ink-muted/50">idle</span>
       )}
-      <span className="ml-auto text-[10px] text-ink-muted/40">Ctrl+Shift+I</span>
+      <span className="ml-auto text-xs text-ink-muted/40">Ctrl+Shift+I</span>
     </button>
   );
 }

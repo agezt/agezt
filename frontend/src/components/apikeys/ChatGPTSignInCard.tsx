@@ -208,7 +208,7 @@ export function ChatGPTSignInCard({ onChanged, compact = false, pollTimeoutSec =
           )}
         </div>
       </div>
-      {!compact && status && <p className="mt-1.5 text-[11px] text-ink-muted" aria-live="polite">{status}</p>}
+      {!compact && status && <p className="mt-1.5 text-xs text-ink-muted" aria-live="polite">{status}</p>}
     </div>
   );
 }

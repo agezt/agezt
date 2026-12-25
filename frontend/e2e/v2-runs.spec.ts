@@ -87,7 +87,7 @@ test.describe("Agezt Web UI — the V2 Runs row and a run's address", () => {
     await openConsole(page);
 
     const nav = page.getByRole("navigation");
-    await nav.getByRole("button", { name: "Observe", exact: true }).first().click();
+    await nav.getByRole("button", { name: "Work", exact: true }).first().click();
 
     // The Runs row is still ONE row — a run is a thing, not a destination.
     await expect(nav.getByRole("button", { name: "Runs", exact: true })).toHaveCount(1);

@@ -251,7 +251,7 @@ function RunHeader({
         )}
       </span>
       {status && (
-        <span className="rounded-control border border-line-default px-field-gap font-mono text-[10px] uppercase tracking-wide text-ink-muted">
+        <span className="rounded-control border border-line-default px-field-gap font-mono text-xs text-ink-muted">
           {status}
         </span>
       )}
@@ -276,7 +276,7 @@ function RunHeader({
           href={`#runs/${encodeURIComponent(runId)}`}
           title="Open this run's own page"
           className={cn(
-            "ml-auto rounded-control border border-line-default px-row-gap py-field-gap text-[10px] transition-colors",
+            "ml-auto rounded-control border border-line-default px-row-gap py-field-gap text-xs transition-colors",
             "text-ink-muted hover:text-ink-primary",
             "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
           )}
@@ -289,7 +289,7 @@ function RunHeader({
           type="button"
           onClick={onFocus}
           className={cn(
-            "rounded-control border px-row-gap py-field-gap font-mono text-[10px] transition-colors",
+            "rounded-control border px-row-gap py-field-gap font-mono text-xs transition-colors",
             "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
             focused
               ? "border-accent bg-accent/10 text-accent"
@@ -315,14 +315,14 @@ function TimelineRow({ event }: { event: AgentEvent }) {
         tone === "bad" && "bg-status-bad/5",
       )}
     >
-      <span className="w-16 shrink-0 font-mono text-[11px] text-ink-muted">
+      <span className="w-16 shrink-0 font-mono text-xs text-ink-muted">
         {fmtTime(event.ts_unix_ms)}
       </span>
       <span
         className={cn("size-1.5 shrink-0 rounded-full", LANE_DOT[lane] ?? LANE_DOT.other)}
         title={LANES.find((l) => l.id === lane)?.label}
       />
-      <span className="w-40 shrink-0 truncate font-mono text-[11px] text-ink-secondary">
+      <span className="w-40 shrink-0 truncate font-mono text-xs text-ink-secondary">
         {event.kind || "?"}
       </span>
       <span className="min-w-0 flex-1 truncate text-ink-primary">{summarize(event)}</span>

@@ -32,21 +32,23 @@
 // `components/ui/page.tsx` — a V2 surface must be able to move to the new
 // scaffold without every call site changing.
 import * as React from "react";
-import { AlertTriangle, Inbox, RefreshCw } from "lucide-react";
+import { AlertTriangle, RefreshCw } from "lucide-react";
 import { cn } from "@/app/utils";
+import { Button } from "@/components/ui/v2/button";
+import { Face } from "@/components/Face";
 
 export type PageWidth = "readable" | "wide" | "full";
 export type PageMode = "scroll" | "fill";
 
 const WIDTH_CLASS: Record<PageWidth, string> = {
-  readable: "mx-auto w-full max-w-5xl",
-  wide: "mx-auto w-full max-w-[110rem]",
+  readable: "w-full max-w-6xl",
+  wide: "w-full max-w-[110rem]",
   full: "w-full",
 };
 
-/** The page's heading row: icon plate, title, description, actions. */
+/** The page's heading row. `icon` is accepted for the call sites and not drawn: the
+ *  navigation already shows it. */
 export function PageHeader({
-  icon: Icon,
   title,
   description,
   actions,
@@ -59,19 +61,12 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("flex items-start gap-3 px-gutter pt-section", className)}>
-      {Icon && (
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-control border border-line-default bg-surface-sunken">
-          <Icon className="size-4 text-ink-muted" />
-        </span>
-      )}
-      <div className="min-w-0 flex-1">
-        {title && (
-          <h1 className="truncate font-display text-lg font-semibold text-ink-primary">{title}</h1>
-        )}
-        {description && <p className="mt-0.5 text-sm text-ink-muted">{description}</p>}
+    <div className={cn("flex flex-wrap items-start justify-between gap-x-section gap-y-inline pt-section", className)}>
+      <div className="min-w-0">
+        {title && <h1 className="text-2xl font-semibold text-ink-primary">{title}</h1>}
+        {description && <p className="mt-field-gap max-w-prose text-base text-ink-muted">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-row-gap">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-field-gap">{actions}</div>}
     </div>
   );
 }
@@ -137,7 +132,6 @@ export function Page({
  * and — when there is one — the action that would fill the space.
  */
 export function EmptyState({
-  icon: Icon = Inbox,
   title,
   description,
   action,
@@ -150,34 +144,23 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div
-      className={cn(
-        "flex flex-col items-center justify-center gap-field-gap rounded-control border border-line-subtle bg-surface-sunken px-gutter py-section text-center",
-        className,
-      )}
-    >
-      <span className="flex size-9 items-center justify-center rounded-control border border-line-default bg-surface-raised">
-        <Icon className="size-4 text-ink-muted" />
-      </span>
-      <p className="text-sm font-medium text-ink-primary">{title}</p>
-      {description && <p className="max-w-prose text-sm text-ink-muted">{description}</p>}
-      {action && <div className="mt-field-gap">{action}</div>}
+    <div className={cn("flex items-start gap-block rounded-xl bg-surface-sunken p-gutter", className)}>
+      <Face slug="nobody" shape="circle" mood="asleep" muted size={44} />
+      <div className="min-w-0">
+        <p className="font-display text-lg font-semibold text-ink-primary">{title}</p>
+        {description && <p className="mt-1 max-w-prose text-sm text-ink-muted">{description}</p>}
+        {action && <div className="mt-inline">{action}</div>}
+      </div>
     </div>
   );
 }
 
-/**
- * The one loading state.
- *
- * The label is not decoration: "Loading Runs…" tells the operator WHICH view
- * is still arriving, which is the difference between a page that is working
- * and a page that is broken.
- */
+/** A first load of a panel that has no skeleton of its own. */
 export function LoadingState({ label, className }: { label?: string; className?: string }) {
   return (
-    <div className={cn("flex h-full min-h-[240px] items-center justify-center", className)}>
-      <div className="inline-flex items-center gap-row-gap rounded-control border border-line-default bg-surface-raised px-block py-inline text-sm text-ink-muted shadow-e1">
-        <RefreshCw className="size-4 animate-spin" />
+    <div className={cn("flex h-full min-h-[240px] items-center justify-center", className)} role="status">
+      <div className="inline-flex items-center gap-row-gap text-sm text-ink-muted">
+        <Face slug="nobody" shape="circle" mood="working" muted size={28} />
         {label ? `Loading ${label}…` : "Loading…"}
       </div>
     </div>
@@ -203,27 +186,18 @@ export function ErrorState({
   className?: string;
 }) {
   return (
-    <div
-      className={cn(
-        "flex flex-col items-center justify-center gap-field-gap rounded-control border border-line-default bg-surface-sunken px-gutter py-section text-center",
-        className,
-      )}
-    >
-      <span className="flex size-9 items-center justify-center rounded-control border border-line-default bg-surface-raised">
-        <AlertTriangle className="size-4 text-status-bad" />
-      </span>
-      <p className="text-sm font-medium text-ink-primary">{title}</p>
-      {message && <p className="max-w-prose text-sm text-ink-muted">{message}</p>}
-      {onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="mt-field-gap inline-flex h-control items-center gap-row-gap rounded-control border border-line-control px-inline text-sm text-ink-primary transition-colors hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-        >
-          <RefreshCw className="size-3.5" />
-          Try again
-        </button>
-      )}
+    <div className={cn("flex items-start gap-inline rounded-xl bg-status-bad/10 p-gutter", className)} role="alert">
+      <AlertTriangle className="mt-0.5 size-5 shrink-0 text-status-bad" aria-hidden />
+      <div className="min-w-0">
+        <p className="font-display text-lg font-semibold text-ink-primary">{title}</p>
+        {message && <p className="mt-1 max-w-prose break-words text-sm text-ink-secondary">{message}</p>}
+        {onRetry && (
+          <Button onClick={onRetry} className="mt-inline">
+            <RefreshCw className="size-4" />
+            Try again
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

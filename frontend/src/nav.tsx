@@ -1,15 +1,10 @@
 import {
   MessageSquare,
-  Activity as ActivityIcon,
-  Clapperboard,
   Waypoints,
   Scale,
   Users,
   Eye,
-  Radar,
   Waves,
-  Workflow,
-  LayoutDashboard,
   BarChart3,
   ListTree,
   Radio,
@@ -38,12 +33,11 @@ import {
   Layers,
   Route as RouteIcon,
   Link2,
-  Bot,
-  MessageSquarePlus,
   Wand2,
   Shapes,
   Terminal,
   History,
+  House,
   type LucideIcon,
 } from "lucide-react";
 
@@ -181,31 +175,36 @@ export interface NavRow {
 export interface NavGroup {
   id: string;
   label: string;
-  icon: LucideIcon; // section icon for the two-level nav rail (M974)
+  icon: LucideIcon; 
   rows: NavRow[];
 }
 
 const row = (id: string, label: string, icon: LucideIcon, views: NavItem[]): NavRow => ({ id, label, icon, views });
 
-// NAV_GROUPS organizes the console by operator job, not by backend package.
-// A section is a job, a row is a noun, a tab is a facet of that noun. Stable
-// view ids preserve hashes, deep links, help topics and command-palette
-// actions while the eight sections answer "what am I here to do?" in at most
-// six rows each.
+// NAV_GROUPS: seven sections in the words of the person who uses the console. A row is a
+// place, a tab is a facet of that place. View ids are permanent addresses, so moving a
+// view between sections costs no bookmark, help topic or palette entry.
 export const NAV_GROUPS: NavGroup[] = [
   {
-    id: "talk",
-    label: "Talk",
-    icon: MessageSquare,
+    id: "home",
+    label: "Home",
+    icon: House,
     rows: [
-      row("jarvis", "Jarvis", Sparkles, [
+      row("home", "Home", House, [
         {
-          id: "jarvis",
-          label: "Jarvis",
-          icon: Sparkles,
-          keywords: "presence companion assistant pillars hears acts knows profile",
+          id: "mission",
+          label: "Home",
+          icon: House,
+          keywords: "today day dashboard start overview mission control realtime throughput events per second tokens spend sparkline attention budget daily limit ceiling cost money",
         },
       ]),
+    ],
+  },
+  {
+    id: "talk",
+    label: "Chat",
+    icon: MessageSquare,
+    rows: [
       row("chat", "Chat", MessageSquare, [
         {
           id: "chat",
@@ -222,24 +221,45 @@ export const NAV_GROUPS: NavGroup[] = [
           keywords: "speak listen speech tts stt microphone hands-free wake word ses",
         },
       ]),
+      row("jarvis", "Jarvis", Sparkles, [
+        {
+          id: "jarvis",
+          label: "Jarvis",
+          icon: Sparkles,
+          keywords: "presence companion assistant pillars hears acts knows profile",
+        },
+      ]),
+      row("council", "Council", Scale, [
+        {
+          id: "council",
+          label: "Council",
+          icon: Scale,
+          keywords: "deliberation debate multiple models vote second opinion members",
+        },
+      ]),
+      row("research", "Research", BookOpen, [
+        {
+          id: "research",
+          label: "Research",
+          icon: BookOpen,
+          keywords:
+            "research plan sub-question source citation verify claim grounded multi-hop answer think partner araştır kaynak doğrula",
+        },
+      ]),
     ],
   },
   {
-    id: "observe",
-    label: "Observe",
-    icon: Eye,
+    id: "work",
+    label: "Work",
+    icon: ListTree,
     rows: [
-      // Day 28 IA pass: the legacy "Overview" tab pointed at Standing orders,
-      // so the row was renamed to "Monitor" and the misleading alias tab was
-      // dropped. The two surviving tabs are the real-time surfaces:
-      // MissionControl (throughput / tokens / attention) and EventFeed
-      // (live SSE firehose).
-      row("overview", "Monitor", LayoutDashboard, [
+      // What waits for a decision and what went wrong: the two lists a person works through.
+      row("needs", "Needs you", CheckSquare, [
         {
-          id: "mission",
-          label: "Mission Control",
-          icon: Radar,
-          keywords: "mission control realtime throughput events per second tokens spend sparkline attention budget daily limit ceiling cost money",
+          id: "approvals",
+          label: "Approvals",
+          icon: CheckSquare,
+          keywords: "human in the loop ask permission grant deny pending decision onay",
         },
         {
           id: "alerts",
@@ -247,42 +267,8 @@ export const NAV_GROUPS: NavGroup[] = [
           icon: Bell,
           keywords: "warning critical problem error failed wrong notification bell attention uyarı hata sorun",
         },
-        {
-          id: "health",
-          label: "Health",
-          icon: HeartPulse,
-          keywords: "doctor check diagnose is it working daemon disk journal broken status warning sağlık kontrol",
-        },
-        {
-          id: "feed",
-          label: "Live Stream",
-          icon: Radio,
-          keywords: "live stream firehose events sse tail log raw",
-        },
-      ]),
-      // The Timeline (V2-3b, O4/O5): the NARRATIVE beside the raw firehose.
-      // The Live Stream shows every event; the Timeline shows the same events
-      // as a story — grouped into runs, named after what each run was for,
-      // and read in the order they happened. It does not replace the Live
-      // Stream: the diagnostic stays raw.
-      row("timeline", "Timeline", History, [
-        {
-          id: "timeline",
-          label: "Timeline",
-          icon: History,
-          keywords:
-            "story narrative what happened when order sequence thread trace run arc phases wake plan act guard outcome",
-        },
       ]),
       row("runs", "Runs", ListTree, [
-        // Day 28→2026-10-01: this row carried three tabs — Runs, Activity and
-        // Replay — and all three rendered this one component. App renders the
-        // active view with no props, so the
-        // component cannot tell which tab it is being shown as, and clicking
-        // Activity or Replay produced a byte-identical screen. Two tabs that
-        // are decoration is the same defect as a row that aliases another
-        // component, which Day 28 already resolved by dropping the row; the ids
-        // stay addressable through VIEW_ALIASES below.
         {
           id: "runs",
           label: "Runs",
@@ -291,13 +277,22 @@ export const NAV_GROUPS: NavGroup[] = [
             "history executions correlation cancel stop trace transcript koşu daemon recent activity log",
         },
       ]),
-    ],
-  },
-  {
-    id: "automate",
-    label: "Automate",
-    icon: Workflow,
-    rows: [
+      // The same events twice: as a story grouped into runs, and raw as they arrive.
+      row("timeline", "Timeline", History, [
+        {
+          id: "timeline",
+          label: "Timeline",
+          icon: History,
+          keywords:
+            "story narrative what happened when order sequence thread trace run arc phases wake plan act guard outcome",
+        },
+        {
+          id: "feed",
+          label: "Live Stream",
+          icon: Radio,
+          keywords: "live stream firehose events sse tail log raw",
+        },
+      ]),
       row("workflows", "Workflows", GitFork, [
         {
           id: "workflows",
@@ -331,51 +326,12 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    id: "govern",
-    label: "Govern",
-    icon: Shield,
-    rows: [
-      row("approvals", "Approvals", CheckSquare, [
-        {
-          id: "approvals",
-          label: "Approvals",
-          icon: CheckSquare,
-          keywords: "human in the loop ask permission grant deny pending decision onay",
-        },
-      ]),
-      row("policy", "Policy", Shield, [
-        {
-          id: "policy",
-          label: "Policy",
-          icon: Shield,
-          keywords: "edict capability trust level allow ask deny hard deny rules redaction secrets test decision izin",
-        },
-      ]),
-      row("oversight", "Oversight", Eye, [
-        {
-          id: "overseer",
-          label: "Overseer",
-          icon: Eye,
-          keywords: "supervision what is running who needs help live watch retire revive",
-        },
-        {
-          id: "council",
-          label: "Council",
-          icon: Scale,
-          keywords: "deliberation debate multiple models vote second opinion members",
-        },
-      ]),
-    ],
-  },
-  {
     id: "fleet",
     label: "Agents",
     icon: Users,
     rows: [
-      // Agents and Roster stay SEPARATE rows. Folding them into one destination
-      // was over-consolidation: seeing everything that runs and managing agent
-      // identities are different jobs, and both words are how the operator
-      // actually navigates — burying either one behind a tab loses it.
+      // Agents and Roster stay separate rows: seeing everything that runs and managing who
+      // an agent is are different jobs, and both words are how people look for them.
       row("agents", "Agents", Waypoints, [
         {
           id: "agents",
@@ -390,6 +346,14 @@ export const NAV_GROUPS: NavGroup[] = [
           label: "Roster",
           icon: Users,
           keywords: "create agent identity persona guardian system agents retire graveyard passport ajan kadro",
+        },
+      ]),
+      row("oversight", "Overseer", Eye, [
+        {
+          id: "overseer",
+          label: "Overseer",
+          icon: Eye,
+          keywords: "supervision what is running who needs help live watch retire revive",
         },
       ]),
       row("skills", "Skills", Sparkles, [
@@ -460,14 +424,7 @@ export const NAV_GROUPS: NavGroup[] = [
             "outputs images html markdown pdf generated gallery preview çıktı file manager browse download delete attachments uploads tree dosya collect disk usage reclaim",
         },
       ]),
-      row("thinking", "Thinking Partners", Sparkles, [
-        {
-          id: "research",
-          label: "Research",
-          icon: BookOpen,
-          keywords:
-            "research plan sub-question source citation verify claim grounded multi-hop answer think partner araştır kaynak doğrula",
-        },
+      row("journal", "Journal", BarChart3, [
         {
           id: "analyst",
           label: "Analyst",
@@ -487,7 +444,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: "connect",
-    label: "Connect",
+    label: "Connections",
     icon: Plug,
     rows: [
       row("providers-models", "Providers & Models", Cpu, [
@@ -538,7 +495,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: "admin",
-    label: "Admin",
+    label: "Settings",
     icon: Settings,
     rows: [
       row("setup", "Setup", Wand2, [
@@ -556,6 +513,22 @@ export const NAV_GROUPS: NavGroup[] = [
           icon: SlidersHorizontal,
           keywords:
             "settings env vars options toggles password tunnel external access schema ayarlar raw dump effective configuration debug values",
+        },
+      ]),
+      row("policy", "Policy", Shield, [
+        {
+          id: "policy",
+          label: "Policy",
+          icon: Shield,
+          keywords: "edict capability trust level allow ask deny hard deny rules redaction secrets test decision izin",
+        },
+      ]),
+      row("health", "Health", HeartPulse, [
+        {
+          id: "health",
+          label: "Health",
+          icon: HeartPulse,
+          keywords: "doctor check diagnose is it working daemon disk journal broken status warning sağlık kontrol",
         },
       ]),
       row("backups", "Backups", Archive, [

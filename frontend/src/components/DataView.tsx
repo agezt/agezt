@@ -34,7 +34,7 @@ function Cell({ value, depth }: { value: unknown; depth: number }) {
     return <span className="break-words">{String(value)}</span>;
   }
   if (depth >= 3) {
-    return <code className="break-all font-mono text-[11px] text-ink-muted">{JSON.stringify(value)}</code>;
+    return <code className="break-all font-mono text-xs text-ink-muted">{JSON.stringify(value)}</code>;
   }
   return <DataView data={value} depth={depth + 1} />;
 }
@@ -57,7 +57,7 @@ export function ToolOutput({ text }: { text: string }) {
     );
   }
   return (
-    <pre className="overflow-auto border-t border-line-default px-2.5 py-1.5 font-mono text-[11px] leading-snug text-ink-muted">
+    <pre className="overflow-auto border-t border-line-default px-2.5 py-1.5 font-mono text-xs leading-snug text-ink-muted">
       {text}
     </pre>
   );

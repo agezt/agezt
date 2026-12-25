@@ -35,7 +35,7 @@ export function KeyListItem({ keyInfo, busy = false, onActivate, onRemove }: Key
           type="button"
           onClick={onActivate}
           disabled={busy || !onActivate}
-          className="rounded border border-line-default px-1.5 py-0.5 text-[9px] font-medium text-ink-muted transition-colors hover:text-ink-primary disabled:opacity-50"
+          className="rounded border border-line-default px-1.5 py-0.5 text-xs font-medium text-ink-muted transition-colors hover:text-ink-primary disabled:opacity-50"
           title="Make this the active key"
           aria-label={`Activate ${keyInfo.label}`}
         >

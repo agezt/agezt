@@ -67,7 +67,7 @@ export function MindMemory({
   const shown = Math.min(win, records.length);
   return (
     <div className="flex flex-col gap-field-gap">
-      <div className="text-xs uppercase tracking-normal text-ink-muted">
+      <div className="text-xs text-ink-muted">
         private to scope <span className="font-mono text-ink-secondary">{scope}</span> ·{" "}
         {records.length} record(s)
       </div>
@@ -75,7 +75,7 @@ export function MindMemory({
         {records.slice(0, win).map((r) => (
           <li
             key={r.id}
-            className="rounded-control border border-line-subtle bg-surface-raised p-inline"
+            className="rounded-xl border border-line-subtle bg-surface-raised p-inline"
           >
             <div className="flex flex-wrap items-center gap-field-gap">
               {r.type && (
@@ -108,7 +108,7 @@ export function MindMemory({
               </span>
             </div>
             {r.content && (
-              <div className="mt-field-gap whitespace-pre-wrap text-[11px] text-ink-muted">
+              <div className="mt-field-gap whitespace-pre-wrap text-xs text-ink-muted">
                 {clip(r.content, 280)}
               </div>
             )}

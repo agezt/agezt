@@ -138,7 +138,7 @@ build noticed.
 
 Three principles:
 
-1. **A section is a job, an item is a noun, a tab is a facet.** If two views
+1. **A section is a thing you can point at, an item is a noun, a tab is a facet.** If two views
    answer the same operator question with different framing, they are tabs of
    one destination — not two nav rows.
 2. **Monitor lives with its manager.** Telemetry is a tab on the thing it
@@ -148,42 +148,51 @@ Three principles:
    *how it is addressed* — and a view that is genuinely merged away keeps its
    hash through `VIEW_ALIASES`.
 
-### 3.1 The nav as shipped (28 destinations, 39 views, 0 lost addresses)
+### 3.1 The nav as shipped (31 destinations, 39 views, 0 lost addresses)
 
 Measured from `NAV_GROUPS` in `frontend/src/nav.tsx`. This table is the
 canonical current-state map; `frontend/src/nav-docs.test.ts` fails the build
 if it stops matching the code, so do not hand-edit the counts above.
 
-| Section | Destination | Tabs (existing view ids) |
+| Section | Destination | Tabs (view ids) |
 |---|---|---|
-| **Talk** | Jarvis | `jarvis` |
-| | Chat | `chat` |
-| | Voice | `voice` (a **mode** of Chat in the V2 console: `#voice` opens Chat in voice mode and the shell folds the Voice row out of the sidebar) |
-| **Observe** | Monitor | `mission` · `alerts` · `health` · `feed` |
-| | Timeline | `timeline` |
-| | Runs | `runs` (the run's own page: `#runs/<correlation_id>`) |
-| **Automate** | Workflows | `workflows` (V2: the list is a table — status, workflow, trigger, size, last run — with the counts on the filter chips; a workflow has an **address** of its own, `#workflows/<name>`, which opens its canvas, and the table reads that address itself: `#workflows` is the table, `#workflows/<name>` is the canvas, `#workflows/_new` is the create flow. The panels **around** the canvas — the node form, the copilot, the run history, the create flow — are written once and rendered by both consoles: a listbox for a choice, a switch for a boolean, a real dialog for the copilot and the create flow, and the name rule's refusal **beside** the name field. The **graph** is written once too: the React Flow host, the node card (its type, its name and its one-line gist, wearing a tone rather than a hue), the palette and the editor around them) |
-| | Triggers | `schedules` (V2: a table, with the counts on the filter chips, and one shared create/edit form) · `standing` (V2: a table too — status, order, wake rule, autonomy, runs as, attention — with the life story and the stored fields under one row expansion, and one shared create/edit form that the legacy console page opens too) |
-| | Autonomy | `autonomy` (V2: the feed is a table — category, event, detail, when, lineage — with the counts on the filter chips and the bursts folded; the heartbeat console above it is written once and rendered by both consoles) |
-| **Govern** | Approvals | `approvals` (V2: two tables — what is waiting, with the whole decision context under one row expansion, and what was already decided, paged, with a timed-out verdict of its own; the header bell is written once on a Radix Popover and rendered by both consoles) |
-| | Policy | `policy` (V2: a posture sentence plus the capabilities that break it, a hard-deny table that says why a rule it may not remove has no button, and a paged decision log whose rows open the run they came from; the five forms — ask mode, trust level, a new deny rule, a dry-run decision and the redaction probe — are written once on Radix dialogs and opened by both consoles) |
-| | Oversight | `overseer` (V2: four tables — the calls for help nobody has answered, the runs in flight, the roster with the quick actions this console offers, and the recent activity — with the counts on the filter chips, the graveyard counted beside the live roster, a retired agent's own reason, the reason a control is not offered, and each read reporting its own failure) · `council` (V2: one question and its round count, the seats at the table with the shared seat editor, the live deliberation — each seat's state, the research brief the panel was grounded in, the verdict and the dissent — and the past convenings replayed on click; the legacy page draws the SAME editor and the SAME deliberation) |
-| **Agents** | Agents | `agents` |
+| **Home** | Home | `mission` (the day: a headline, the 24-hour strip, what waits, what happened, what comes next, and the box that asks for the next thing) |
+| **Chat** | Chat | `chat` |
+| | Voice | `voice` (a mode of Chat: `#voice` opens Chat in voice mode, and the sidebar folds the row away) |
+| | Jarvis | `jarvis` |
+| | Council | `council` (one question put before several models) |
+| | Research | `research` |
+| **Work** | Needs you | `approvals` · `alerts` |
+| | Runs | `runs` (a run's own page: `#runs/<correlation_id>`) |
+| | Timeline | `timeline` · `feed` (the same events as a story, and raw) |
+| | Workflows | `workflows` (a workflow's own page: `#workflows/<name>`) |
+| | Triggers | `schedules` · `standing` |
+| | Autonomy | `autonomy` |
+| **Agents** | Agents | `agents` (an agent's own page: `#agent/<slug>`) |
 | | Roster | `roster` |
-| | Skills | `skills` (V2: the census in six tiles — skills, active, shadow, draft, quarantined, idle — above a table of the skills (skill · status · owner · triggers · usage · risk) whose row opens its own details, the scanner's findings, the diff against the parent, the procedure body and the six actions; the Forge Workshop queue and the idle list are sections of their own above the table, every window that truncates says what it hid, a status this console does not know is named rather than dropped, and the author/revise form is ONE Radix dialog the legacy page opens too) |
-| | Capabilities | `market` · `execution-profiles` | (V2: `market` is the census in four tiles — packs, installed, signed, updates waiting — above a table of the packs (pack · category · contents · installs · actions), with one filter row (search, an order picker that says what it orders by, category chips, an installed-only switch) and streamed install/uninstall progress under the row it belongs to; the pack's page and the sources panel are ONE pair of Radix dialogs that the legacy page renders too. V2: `execution-profiles` is the census in six tiles — profiles, routed, selectable, supported, warnings, failures — above a table of the profiles (profile · status · isolation · routing · checks) whose row opens its own details and its own checks, with the health checks in a section of their own that leads with the problems and folds everything that passed behind one line; the run policy and the 37-field backend configuration are ONE pair of Radix dialogs that the legacy page opens too) |
-| | Sandbox | `sandbox` (V2: the census in four tiles — projects, authored files, generated files, on disk — above a table of the projects (project · authored · generated · size · modified · actions), with one project's files in their own browser section (a filter, a switch that says how many generated files it reveals, a row that opens the file's content and downloads it), and both journals — sandbox executions and blocked egress — each reporting its own failed read; the delete asks ONE shared confirmation that names the project and the files that die with it, and the legacy page asks the same question) |
-| **Knowledge** | Memory | `memory` (V2: the records as a cursor-paged list with a search and scope FilterChips over what is loaded, a type breakdown, select-all + bulk forget, the per-record promote/revise/forget actions, the Operator Profile card with Rebuild, the Hygiene StatTiles, the write history on V2 primitives, and the teach/revise dialogs written once as Radix dialogs and shared with the legacy page; the rules live in `lib/memory.ts`) |
-| | World | `world` (V2: the world model as entity and relation Tables with kind FilterChips, a search box, a 60-row window and the operations log on the real daemon fields over the cursor pager; Import/Export, and the three write dialogs — add entity, relate entities, edit entity — written once as Radix dialogs and shared with the legacy page; the rules live in `lib/world.ts`) |
-| | Data & Files | `data` (V2: the Data Lake as a collection rail beside a records Table (caption and real headers) or one of the seven bespoke views — expense, tasks, calendar, habits, notes, bookmarks, contacts — with a debounced search, the writer FilterChips over per-agent attribution, a 60-row window with Load-more, and the record editor written once as a Radix dialog the legacy page opens too; the rules live in `lib/data.ts` and the date keys in `lib/datalakedate.ts`) · `artifacts` (V2: the gallery by category with live-count FilterChips, a search over name/caption/source/sender, the run-outputs toggle, a 60-card window with Load-more, and the Collect flow; the preview dialog (metadata, fullscreen, sandboxed HTML, pretty JSON, Markdown, Monaco, image/svg/pdf, the 2 MiB cap, the file-manager jump) and the 3-pane file manager (WAI-ARIA tree, breadcrumb, scoped filter, pre/post cap) are written once in the V2 layer and opened by the legacy page too; the rules live in `lib/artifacts.ts`) |
-| | Thinking Partners | `research` · `analyst` · `reflect` (V2: Research asks `/api/research/ask` — the question, three counts bounded by the shared rules, a Verify claims Checkbox and a sectioned answer with supported/unsupported claims and a transcript disclosure; Analyst is the journal as a V2 Table with kind and actor distributions, a Radix Select for the kind, a pattern filter and a clamped limit, and a failed read is an ErrorState with a retry; Reflect turns the memory audit and the journal into lessons, corrections, superseded memories, top subjects and reflective entries, with each failed read reported on its own ErrorState; the rules they share live in `lib/knowledge.ts`) |
-| **Connect** | Providers & Models | `models` (V2: the catalog as a provider Table (keyed first, key badge, model count) whose row expands into the keyring and a nested model Table (context, price per Mtok, tools / reasoning badges), a search over model names that forces matching providers open, the shared ChatGPT sign-in card, and the Add-key form written once as a Radix dialog and shared with the legacy page; the rules live in `lib/models.ts`) |
-| | Routing | `chains` (V2: the chains as sections with default badge, usage badges and a ladder Table (primary first, health badges, move/remove), empty-chain and health warnings, a dangling-reference notice, the shared runnable-only ModelPicker, the shared rename/delete Radix dialogs opened by the legacy page too; the rules live in `lib/chains.ts`) |
-| | Channels | `channels` (V2: the channels as a grid of sections ordered live → configured → popular → alphabetical with status and roundtrip badges, transport, direction and media chips, an inline account manager (edit, remove with confirm, test send, Add) and the connect dialog — fields, slug validation, setup steps, OAuth panel, gateway QR/probe — written once as a Radix dialog and opened by the legacy page too, plus the cursor-paged delivery log; the rules live in `lib/channels.ts`) |
-| | Integrations | `mcp` · `acp` · `connections` (V2: MCP as a server table with state and transport badges, the launch line, an expanding details row and a preset catalogue with category chips, search and `Use` prefill, with the register form written once as a Radix dialog shared with the legacy page; ACP as the read-only inventory with three stat tiles, agent cards and the host disclosure; Connections as two tabs — Status over the four reads with an ErrorState and a retry, and Provider Keys with the keyless connect, the keyed rows on the V2 Combobox and Checkbox and the custom-provider card; the rules live in `lib/mcp.ts`, `lib/connections.ts` and `lib/acp.ts`) |
-| **Admin** | Setup | `setup` (V2: the six-step wizard — Catalog, Access, Provider, Model, Routing, Telegram — with step number, title, detail and progress bar from `lib/setup.ts`, Back and the overlay Skip, the ranked provider list with keyed/local badges and search, Sync when the catalog is empty, the optional console password with its pair check, the key screen (Use blocked by the blank-key check, a stored credential reused without asking again, a keyless/local provider finished without claiming a key was saved), the primary model, the default / tasks routing modes with task chips and the fallback ladder, the optional Telegram bot token and chat id and the closing card; LoadingState / ErrorState with a retry) |
-| | Config Center | `configcenter` (V2: the grouped, searchable schema sections with the reload-boundaries summary and the provenance badge, the quick-config deck opening QuickConfigDialog, the field row and edit dialog written once as shared Radix dialogs and opened by the legacy page too, the Agent Runtime Config panel on the V2 Accordion with its table, masked secrets, access lines, delete confirm and the shared AgentRuntimeKeyDialog, and the effective-configuration accordion that mounts ConfigInventory when opened; the rules live in `lib/configcenter.ts`) |
-| | Backups | `backup` (V2: the Run ID filter, the Kind Select from the kind counts, Refresh, the checkpoint table with the restored badge and the already-restored guard, the restore confirmation written once as the shared Radix dialog `backup-dialogs.tsx` and opened by the legacy page too, LoadingState / EmptyState / ErrorState with a retry; the rules live in `lib/backup.ts`) |
+| | Overseer | `overseer` |
+| | Skills | `skills` |
+| | Capabilities | `market` · `execution-profiles` |
+| | Sandbox | `sandbox` |
+| **Knowledge** | Memory | `memory` |
+| | World | `world` |
+| | Data & Files | `data` · `artifacts` |
+| | Journal | `analyst` · `reflect` |
+| **Connections** | Providers & Models | `models` |
+| | Routing | `chains` |
+| | Channels | `channels` |
+| | Integrations | `mcp` · `acp` · `connections` |
+| **Settings** | Setup | `setup` |
+| | Config Center | `configcenter` |
+| | Policy | `policy` |
+| | Health | `health` |
+| | Backups | `backup` |
+
+The seven sections replaced eight job names (Talk, Observe, Automate, Govern, Agents,
+Knowledge, Connect, Admin) in 2026-12, with the redesign. Four of those named an
+activity of an operator, and "is this Observe or Govern?" had no answer a newcomer
+could find. Now a section is a thing you can point at, and what waits for a decision
+is one row, whichever part of the daemon it comes from.
 
 No section exceeds six rows — pinned by `nav.test.ts`. The sidebar is
 glanceable.
@@ -380,7 +389,7 @@ The V2 console is **the** console. `?v2=1`, the legacy App path and the legacy
 `components/ui/` primitives are deleted (158 files: 99 production, 59 tests), and
 the V2 surfaces drawn by V2-3a..h are the only rendering. `src/App.tsx` dispatches
 every view straight to its V2 surface; `src/nav.tsx` is **data only** (no
-`render`, no lazy bindings) and still measures 8 sections, 28 rows and 39 views.
+`render`, no lazy bindings) and measured the same surface as before.
 The IA law is unchanged — a section is a job, a row is a noun, a tab is a facet —
 and every address still resolves: the retired ids keep their `VIEW_ALIASES`, the
 detail routes (`#agent/<slug>`, `#incident/<id>`, `#runs/<correlation_id>`,

@@ -105,8 +105,8 @@ export function AnalystV2() {
       width="wide"
       actions={<Badge tone="accent">Thinking partner</Badge>}
     >
-      <div className="flex flex-col gap-block px-gutter pb-section">
-        <section className="rounded-control border border-line-subtle bg-surface-raised p-section">
+      <div className="flex flex-col gap-block">
+        <section className="rounded-xl border border-line-subtle bg-surface-raised p-section">
           <div className="flex flex-wrap items-end gap-block">
             <Field
               id="analyst-pattern"
@@ -292,8 +292,8 @@ function Distribution({
 }) {
   const max = entries.reduce((m, [, n]) => Math.max(m, n), 1);
   return (
-    <section className="rounded-control border border-line-subtle bg-surface-raised p-inline">
-      <h2 className="text-sm font-semibold text-ink-primary">{title}</h2>
+    <section className="rounded-xl border border-line-subtle bg-surface-raised p-inline">
+      <h2 className="text-lg font-semibold text-ink-primary">{title}</h2>
       {entries.length === 0 ? (
         <p className="mt-field-gap text-xs text-ink-muted">No data yet.</p>
       ) : (
@@ -309,12 +309,12 @@ function Distribution({
                   style={{ width: `${Math.max(8, (count / max) * 100)}%` }}
                 />
               </span>
-              <span className="w-8 shrink-0 text-right text-[10px] text-ink-muted">{count}</span>
+              <span className="w-8 shrink-0 text-right text-xs text-ink-muted">{count}</span>
             </li>
           ))}
         </ul>
       )}
-      <p className="mt-field-gap inline-flex items-center gap-1 text-[10px] uppercase tracking-wide text-ink-muted">
+      <p className="mt-field-gap inline-flex items-center gap-1 text-xs text-ink-muted">
         <ChevronRight className="size-3" /> {fmtTime(Date.now())} snapshot
       </p>
     </section>

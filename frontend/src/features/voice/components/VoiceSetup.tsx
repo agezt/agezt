@@ -160,7 +160,7 @@ export function VoiceSetup() {
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-semibold">Voice setup</h3>
+              <h3 className="text-base font-semibold">Voice setup</h3>
               <Badge tone={ready ? "good" : "neutral"}>{readyCount}/2 ready</Badge>
             </div>
             <p className="mt-1 max-w-3xl text-xs leading-relaxed text-muted">

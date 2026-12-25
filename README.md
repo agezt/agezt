@@ -206,19 +206,18 @@ commands run from `frontend/` (`npm test`, `npm run build` — npm, not pnpm).
 
 The console is on by default at `127.0.0.1:8787` (`AGEZT_WEB_ADDR` moves it, `off`
 disables it), and the startup banner prints a tokenized URL. The
-console is **39 views, folded into 28 rows across 8 sections**, organized by
-operator job rather than by backend package — a section is a job, a row is a
-noun, and a tab is a facet of that noun (see
+console is **39 views, folded into 31 rows across 7 sections**, organized by
+what a person looks for rather than by backend package: a row is a place and a tab is
+a facet of it (see
 [docs/CONSOLE-IA.md](docs/CONSOLE-IA.md)):
 
-- **Talk** — Jarvis (the presence view) · Chat (the streaming answer, every tool call with its policy verdict, the run's real cost) · Voice
-- **Observe** — Monitor (Mission Control / Live Stream) · Timeline (V2: the same events read as a story) · Runs (the run history — a table in the V2 console, and every run has its own page at `#runs/<id>`)
-- **Automate** — Workflows · Triggers (Schedules / Standing orders) · Autonomy
-- **Govern** — Approvals · Policy · Oversight (Overseer / Council)
-- **Agents** — Agents · Roster · Skills · Capabilities (Marketplace / Execution Profiles) · Sandbox
-- **Knowledge** — Memory · World · Data & Files (Data Lake / Artifacts & Files) · Thinking Partners (Research / Analyst / Reflection)
-- **Connect** — Providers & Models (Models & Keys) · Routing (Fallback Chains) · Channels · Integrations (MCP Servers / ACP Agents / Connections)
-- **Admin** — Setup · Config Center · Identity (Default Identity / Prompts) · Backups
+- **Home** — the day in a sentence, its twenty-four hours with every agent's work on them, what needs you, what comes next, and a box to ask for something
+- **Chat** — Chat (the streaming answer, every tool call with its policy verdict, the run's real cost) · Voice · Jarvis · Council · Research
+- **Work** — Needs you (Approvals / Alerts) · Runs · Timeline (Timeline / Live Stream) · Workflows · Triggers (Schedules / Standing orders) · Autonomy
+- **Agents** — Agents · Roster · Overseer · Skills · Capabilities (Marketplace / Execution Profiles) · Sandbox
+- **Knowledge** — Memory · World · Data & Files (Data Lake / Artifacts & Files) · Journal (Analyst / Reflect)
+- **Connections** — Providers & Models · Routing (Fallback Chains) · Channels · Integrations (MCP Servers / ACP Agents / Connections)
+- **Settings** — Setup · Config Center · Policy · Health · Backups
 
 Views that were folded away during the Day-23/28 information-architecture
 cleanup (Workboard, Objectives, Taste, Seats, Tool Forge, Toolbox, Search,

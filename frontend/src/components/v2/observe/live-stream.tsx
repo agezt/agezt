@@ -133,14 +133,14 @@ export function LiveStreamV2() {
                     tone_ === "bad" && "bg-status-bad/5",
                   )}
                 >
-                  <span className="w-16 shrink-0 font-mono text-[11px] text-ink-muted">
+                  <span className="w-16 shrink-0 font-mono text-xs text-ink-muted">
                     {fmtTime(e.ts_unix_ms)}
                   </span>
                   <span
                     className={cn("size-1.5 shrink-0 rounded-full", LANE_DOT[lane] ?? LANE_DOT.other)}
                     title={LANES.find((l) => l.id === lane)?.label}
                   />
-                  <span className="w-40 shrink-0 truncate font-mono text-[11px] text-ink-secondary">
+                  <span className="w-40 shrink-0 truncate font-mono text-xs text-ink-secondary">
                     {e.kind || "?"}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-sm text-ink-primary">
@@ -151,7 +151,7 @@ export function LiveStreamV2() {
                   )}
                   {e.correlation_id && (
                     <span
-                      className="shrink-0 rounded-control border border-line-default px-field-gap font-mono text-[10px] text-ink-muted"
+                      className="shrink-0 rounded-control border border-line-default px-field-gap font-mono text-xs text-ink-muted"
                       title={`run ${e.correlation_id}`}
                     >
                       {shortRunId(e.correlation_id)}
@@ -160,7 +160,7 @@ export function LiveStreamV2() {
                 </button>
                 {isOpen && (
                   <div className="grid gap-field-gap border-t border-line-subtle bg-surface-sunken px-inline py-field-gap">
-                    <div className="flex flex-wrap items-center gap-field-gap text-[11px] text-ink-muted">
+                    <div className="flex flex-wrap items-center gap-field-gap text-xs text-ink-muted">
                       <span>seq {e.seq ?? "—"}</span>
                       <span>actor {e.actor || "—"}</span>
                       <span>subject {e.subject || "—"}</span>

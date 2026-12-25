@@ -120,7 +120,7 @@ const LEVEL_TEXT: Record<string, string> = {
 };
 
 /** The section heading every block on this page wears. */
-const SECTION_TITLE = "text-xs font-semibold uppercase tracking-wider text-ink-muted";
+const SECTION_TITLE = "text-lg font-semibold text-ink-primary";
 
 /** The capabilities table — one shape, used for the exceptions and for the fold. */
 function LevelTable({
@@ -274,7 +274,7 @@ export function PolicyV2() {
         ) : (
           <>
             {/* The posture: one sentence, then the spread across the ladder. */}
-            <div className="grid gap-field-gap rounded-control border border-line-subtle bg-surface-raised p-inline">
+            <div className="grid gap-field-gap rounded-xl border border-line-subtle bg-surface-raised p-inline">
               <p className="text-sm text-ink-secondary">
                 {posture.exceptions.length > 0 ? (
                   <>
@@ -299,7 +299,7 @@ export function PolicyV2() {
                   />
                 ))}
               </div>
-              <div className="flex flex-wrap items-center gap-x-block gap-y-field-gap text-[11px]">
+              <div className="flex flex-wrap items-center gap-x-block gap-y-field-gap text-xs">
                 {present.map((level) => (
                   <span key={level} className="inline-flex items-center gap-field-gap">
                     <span className={`size-2 rounded-full ${LEVEL_BAR[level]}`} />
@@ -425,12 +425,12 @@ export function PolicyV2() {
       </section>
 
       {/* ── The secret scrubber ─────────────────────────────────────────── */}
-      <section className="flex flex-wrap items-center gap-row-gap rounded-control border border-line-subtle bg-surface-raised p-inline">
+      <section className="flex flex-wrap items-center gap-row-gap rounded-xl border border-line-subtle bg-surface-raised p-inline">
         <span className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent/10 text-accent">
           <EyeOff className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold text-ink-primary">Secret redaction</h2>
+          <h2 className="text-lg font-semibold text-ink-primary">Secret redaction</h2>
           <p className="text-xs text-ink-muted">Check what the scrubber catches before it leaves the daemon.</p>
         </div>
         <Button variant="ghost" onClick={() => setRedactOpen(true)}>

@@ -218,7 +218,7 @@ function RemoteArtifactsPanel({ arc }: { arc: AgentEvent[] }) {
   const visible = artifacts.slice(0, 12);
   return (
     <div>
-      <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-normal text-ink-muted">
+      <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
         <Download className="size-3.5 text-accent" />
         Remote artifacts ({artifacts.length})
       </div>
@@ -370,7 +370,7 @@ function RunPhaseTimeline({ arc }: { arc: AgentEvent[] }) {
   return (
     <div className="rounded-lg border border-line-default bg-surface-sunken/50 p-2.5">
       <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-        <span className="font-semibold uppercase tracking-normal text-ink-muted">phase timeline</span>
+        <span className="font-semibold text-ink-muted">phase timeline</span>
         <Badge tone={latest.phase === "failed" ? "bad" : latest.phase === "completed" ? "good" : "accent"}>
           {latest.phase}
         </Badge>
@@ -431,7 +431,7 @@ export function ToolCallRow({ c }: { c: ToolCall }) {
         <div className="mt-1 ml-5 rounded-md border border-line-default bg-surface-sunken/60">
           {c.input && (
             <div>
-              <div className="px-2.5 pt-1.5 text-xs font-semibold uppercase tracking-normal text-ink-muted">
+              <div className="px-2.5 pt-1.5 text-xs font-semibold text-ink-muted">
                 Arguments
               </div>
               <ToolOutput text={c.input} />
@@ -439,7 +439,7 @@ export function ToolCallRow({ c }: { c: ToolCall }) {
           )}
           {c.output && (
             <div>
-              <div className="px-2.5 pt-1.5 text-xs font-semibold uppercase tracking-normal text-ink-muted">
+              <div className="px-2.5 pt-1.5 text-xs font-semibold text-ink-muted">
                 {c.error ? "Error" : "Result"}
               </div>
               <ToolOutput text={c.output} />
@@ -501,7 +501,7 @@ export function RunDetailCards({
       />
 
       <div>
-        <div className="mb-1 text-xs font-semibold uppercase tracking-normal text-ink-muted">
+        <div className="mb-1 text-xs font-semibold text-ink-muted">
           Tool calls ({d.toolCalls.length})
         </div>
         {d.toolCalls.length ? (
@@ -519,7 +519,7 @@ export function RunDetailCards({
 
       {d.answer && (
         <div>
-          <div className="mb-1 text-xs font-semibold uppercase tracking-normal text-ink-muted">
+          <div className="mb-1 text-xs font-semibold text-ink-muted">
             {status === "failed" ? "Error" : "Final answer"}
           </div>
           <p className="whitespace-pre-wrap break-words rounded-md border border-line-default bg-surface-sunken p-2 text-xs">
@@ -595,7 +595,7 @@ export function SteerControls({ correlationId, arc }: { correlationId: string; a
 
   return (
     <div className="rounded-lg border border-accent/30 bg-accent/5 p-2.5">
-      <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-normal text-accent">
+      <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-accent">
         <Navigation className="size-3.5" /> Steer this run
         {paused && (
           <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-status-bad/15 px-2 py-0.5 text-xs font-medium text-status-bad">
@@ -752,7 +752,7 @@ export function RunRollbackDrawer({ correlationId }: { correlationId: string }) 
       >
         {open ? <ChevronDown className="size-3.5 text-ink-muted" /> : <ChevronRight className="size-3.5 text-ink-muted" />}
         <RotateCcw className="size-3.5 text-accent" />
-        <span className="font-semibold uppercase tracking-normal text-ink-muted">rollback</span>
+        <span className="font-semibold text-ink-muted">rollback</span>
         <Badge tone={unapplied ? "accent" : "neutral"}>{unapplied}</Badge>
         {loading && <span className="text-ink-muted">loading...</span>}
       </button>

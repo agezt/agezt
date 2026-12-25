@@ -310,10 +310,10 @@ export function DiagCapabilityPanel({
     <div className="rounded-control border border-accent/30 bg-accent/5 p-inline">
       <div className="mb-field-gap flex flex-wrap items-center gap-row-gap">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-field-gap text-xs font-semibold uppercase tracking-normal text-accent">
+          <div className="flex items-center gap-field-gap text-xs font-semibold text-accent">
             <ShieldCheck className="size-3" aria-hidden /> Capability control
           </div>
-          <div className="mt-field-gap text-[11px] text-ink-muted">
+          <div className="mt-field-gap text-xs text-ink-muted">
             Tool access, trust ceiling, spend caps, memory scope, and runtime config for this identity.
           </div>
         </div>
@@ -354,7 +354,7 @@ export function DiagCapabilityPanel({
         </Field>
       </div>
       <div className="mt-row-gap flex flex-wrap items-center gap-field-gap rounded-control border border-line-subtle bg-surface-sunken/60 px-inline py-field-gap">
-        <span className="mr-1 text-xs font-semibold uppercase tracking-normal text-ink-muted">Policy presets</span>
+        <span className="mr-1 text-xs font-semibold text-ink-muted">Policy presets</span>
         <Button type="button" variant="ghost" size="sm" onClick={applyQuietSystemPreset} title="Apply quiet guardian defaults">
           <Megaphone className="size-3.5" aria-hidden /> Quiet system preset
         </Button>
@@ -496,19 +496,19 @@ export function DiagCapabilityPanel({
         />
       </Field>
       <div className="mt-block">
-        <div className="mb-field-gap flex items-center gap-row-gap text-xs font-semibold uppercase tracking-normal text-ink-muted">
+        <div className="mb-field-gap flex items-center gap-row-gap text-xs font-semibold text-ink-muted">
           Config center access
-          <span className="rounded-control bg-surface-sunken px-field-gap py-0.5 font-mono text-[9px]">
+          <span className="rounded-control bg-surface-sunken px-field-gap py-0.5 font-mono text-xs">
             {configEntries.filter((row) => row.visible).length}/{configEntries.length}
           </span>
         </div>
         {!agentPermissions ? (
           <LoadingState label="config center entries" />
         ) : configEntries.length === 0 ? (
-          <div className="text-[11px] text-ink-muted">no config center entries are visible to this daemon snapshot</div>
+          <div className="text-xs text-ink-muted">no config center entries are visible to this daemon snapshot</div>
         ) : (
           <div className="max-h-44 overflow-auto rounded-control border border-line-subtle bg-surface-sunken/60">
-            <Table caption="config center access" className="text-[11px]">
+            <Table caption="config center access" className="text-xs">
               <TableHead>
                 <TableHeaderRow>
                   <TableHeaderCell className="w-40">Key</TableHeaderCell>
@@ -581,9 +581,9 @@ export function DiagCapabilityPanel({
         )}
       </div>
       <div className="mt-block">
-        <div className="mb-field-gap flex items-center gap-row-gap text-xs font-semibold uppercase tracking-normal text-ink-muted">
+        <div className="mb-field-gap flex items-center gap-row-gap text-xs font-semibold text-ink-muted">
           Effective tool access
-          <span className="rounded-control bg-surface-sunken px-field-gap py-0.5 font-mono text-[9px]">
+          <span className="rounded-control bg-surface-sunken px-field-gap py-0.5 font-mono text-xs">
             {effective.filter((row) => row.allowed).length}/{effective.length}
           </span>
         </div>
@@ -591,10 +591,10 @@ export function DiagCapabilityPanel({
         {!toolCatalog && !agentPermissions ? (
           <LoadingState label="effective tool access" />
         ) : effective.length === 0 ? (
-          <div className="text-[11px] text-ink-muted">no registered tools are visible to this daemon</div>
+          <div className="text-xs text-ink-muted">no registered tools are visible to this daemon</div>
         ) : (
           <div className="max-h-56 overflow-auto rounded-control border border-line-subtle bg-surface-sunken/60">
-            <Table caption="effective tool access" className="text-[11px]">
+            <Table caption="effective tool access" className="text-xs">
               <TableHead>
                 <TableHeaderRow>
                   <TableHeaderCell className="w-32">Tool</TableHeaderCell>
@@ -709,7 +709,7 @@ function DiagChoice<T extends string>({
               {option.icon}
               {option.label}
             </span>
-            {option.detail && <span className="block text-[11px] text-ink-muted">{option.detail}</span>}
+            {option.detail && <span className="block text-xs text-ink-muted">{option.detail}</span>}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -733,7 +733,7 @@ function WorkflowToolAccessCard({ summary }: { summary: WorkflowToolAccessSummar
           ? "border-status-bad/30 bg-status-bad/5 text-status-bad"
           : "border-line-subtle bg-surface-sunken/60 text-ink-muted";
   return (
-    <div className={cn("mb-row-gap flex min-w-0 items-start gap-row-gap rounded-control border px-inline py-field-gap text-[11px]", tone)}>
+    <div className={cn("mb-row-gap flex min-w-0 items-start gap-row-gap rounded-control border px-inline py-field-gap text-xs", tone)}>
       <Waypoints className="mt-0.5 size-3 shrink-0" aria-hidden />
       <div className="min-w-0">
         <div className="font-medium text-ink-primary/85">{summary.label}</div>

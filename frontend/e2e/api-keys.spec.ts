@@ -51,7 +51,7 @@ test.describe("API key pages — shared primitives smoke test", () => {
     };
 
     // --- Models & Keys (Connect › Providers & Models › Models & Keys) ----
-    await openView("Connect", "Models & Keys", "Providers & Models");
+    await openView("Connections", "Models & Keys", "Providers & Models");
     await expect(
       page.getByRole("heading", { level: 1, name: /Models & Keys/i }),
     ).toBeVisible({ timeout: 30_000 });
@@ -60,13 +60,13 @@ test.describe("API key pages — shared primitives smoke test", () => {
     await expect(page.getByText(/sign in with chatgpt/i).first()).toBeVisible();
 
     // --- Connections (Connect › Integrations › Connections) --------------
-    await openView("Connect", "Connections", "Integrations");
+    await openView("Connections", "Connections", "Integrations");
     await expect(
       page.getByRole("heading", { level: 1, name: /Connections/i }),
     ).toBeVisible({ timeout: 30_000 });
 
     // --- Channels (Connect › Channels, direct row) -----------------------
-    await openView("Connect", "Channels");
+    await openView("Connections", "Channels");
     await expect(
       page.getByRole("heading", { level: 1, name: /Channels/i }),
     ).toBeVisible({ timeout: 30_000 });
@@ -92,7 +92,7 @@ test.describe("API key pages — shared primitives smoke test", () => {
     // --- Setup wizard (Admin › Setup, direct row — provider + telegram --
     //     steps now use ApiKeyField; ChatGPTSignInCard sits at the top of
     //     the provider step rather than being embedded in the wizard) ----
-    await openView("Admin", "Setup");
+    await openView("Settings", "Setup");
     await expect(
       page.getByRole("heading", { level: 1, name: /Setup/i }),
     ).toBeVisible({ timeout: 30_000 });

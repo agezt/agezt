@@ -125,7 +125,7 @@ function ScanSummary({ report }: { report: SkillScanReport }) {
           <span
             key={finding.code}
             title={finding.message}
-            className="rounded-control border border-line-default bg-surface-raised px-field-gap py-0.5 font-mono text-[11px] text-ink-secondary"
+            className="rounded-control border border-line-default bg-surface-raised px-field-gap py-0.5 font-mono text-xs text-ink-secondary"
           >
             {finding.code}
           </span>
@@ -164,7 +164,7 @@ function DiffPreview({ diff }: { diff: SkillDiffReport }) {
         <span className="text-status-good">+{diff.added}</span> <span className="text-status-bad">-{diff.removed}</span>{" "}
         against {diff.parentName || shortRef(diff.parentID, 12)}
       </p>
-      <pre className="mt-field-gap max-h-56 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px]">
+      <pre className="mt-field-gap max-h-56 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">
         {shown.map((line, i) => (
           <div
             key={i}
@@ -392,7 +392,7 @@ export function SkillsV2() {
             <section className="space-y-field-gap">
               <div className="flex items-center gap-row-gap">
                 <AlertTriangle className="size-4 text-status-warn" />
-                <h2 className="text-sm font-semibold text-ink-primary">Idle skills</h2>
+                <h2 className="text-lg font-semibold text-ink-primary">Idle skills</h2>
                 <Badge tone="warn">could not be read</Badge>
               </div>
               <p className="text-xs text-ink-muted">
@@ -409,7 +409,7 @@ export function SkillsV2() {
             <section className="space-y-field-gap">
               <div className="flex items-center gap-row-gap">
                 <AlertTriangle className="size-4 text-ink-muted" />
-                <h2 className="text-sm font-semibold text-ink-primary">Idle skills</h2>
+                <h2 className="text-lg font-semibold text-ink-primary">Idle skills</h2>
                 <Badge tone="warn">{idle.length} stale</Badge>
               </div>
               <ul className="space-y-field-gap">
@@ -442,7 +442,7 @@ export function SkillsV2() {
             <section className="space-y-field-gap">
               <div className="flex items-center gap-row-gap">
                 <Sparkles className="size-4 text-ink-muted" />
-                <h2 className="text-sm font-semibold text-ink-primary">Forge Workshop</h2>
+                <h2 className="text-lg font-semibold text-ink-primary">Forge Workshop</h2>
                 <Badge tone="accent">{proposals.length} pending</Badge>
               </div>
               <ul className="space-y-field-gap">
@@ -597,14 +597,14 @@ export function SkillsV2() {
                                   {triggers.shown.map((trigger) => (
                                     <span
                                       key={trigger}
-                                      className="rounded-control border border-line-default bg-surface-sunken px-field-gap py-0.5 font-mono text-[11px] text-ink-secondary"
+                                      className="rounded-control border border-line-default bg-surface-sunken px-field-gap py-0.5 font-mono text-xs text-ink-secondary"
                                     >
                                       {trigger}
                                     </span>
                                   ))}
                                   {triggers.hidden > 0 && (
                                     <span
-                                      className="text-[11px] text-ink-muted"
+                                      className="text-xs text-ink-muted"
                                       title={`${triggers.hidden} more trigger${triggers.hidden === 1 ? "" : "s"}`}
                                     >
                                       +{triggers.hidden} more
@@ -692,7 +692,7 @@ export function SkillsV2() {
                                   {diff && <DiffPreview diff={diff} />}
 
                                   {skill.body && (
-                                    <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-control border border-line-default bg-surface-sunken p-inline font-mono text-[11px] text-ink-secondary">
+                                    <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-control border border-line-default bg-surface-sunken p-inline font-mono text-xs text-ink-secondary">
                                       {skill.body}
                                     </pre>
                                   )}

@@ -84,7 +84,7 @@ export function Login({ onAuthed }: { onAuthed: () => void }) {
           <div className="inline-flex size-12 items-center justify-center rounded-xl bg-gradient-to-br from-accent/25 to-accent2/20 text-accent ring-1 ring-inset ring-accent/30">
             <ShieldCheck className="size-6" />
           </div>
-          <h1 className="text-gradient text-2xl font-bold leading-tight tracking-normal">AGEZT</h1>
+          <h1 className="text-gradient text-2xl font-bold leading-tight">AGEZT</h1>
           <p className="max-w-xs text-sm text-muted">Multi-agent orchestration console</p>
         </div>
 
@@ -93,7 +93,7 @@ export function Login({ onAuthed }: { onAuthed: () => void }) {
           className="w-full rounded-xl border border-border bg-card p-6 shadow-e2"
           aria-label="Console login"
         >
-          <h2 className="mb-1 text-base font-semibold">Console locked</h2>
+          <h2 className="mb-1 text-lg font-semibold">Console locked</h2>
           <p className="mb-4 text-sm text-muted">
             Enter the password to unlock this session.
           </p>

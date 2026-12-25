@@ -58,11 +58,11 @@ export function HelpDrawer({ open, viewId, group, title, icon: Icon, onClose, on
           <div className="relative p-5 pr-12">
             <div className="flex items-center gap-2">
               {group && (
-                <span className="rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-normal text-accent">
+                <span className="rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-xs font-semibold text-accent">
                   {group}
                 </span>
               )}
-              <span className="text-xs font-semibold uppercase tracking-normal text-ink-muted/70">
+              <span className="text-xs font-semibold text-ink-muted/70">
                 Page guide
               </span>
             </div>
@@ -72,7 +72,7 @@ export function HelpDrawer({ open, viewId, group, title, icon: Icon, onClose, on
                   <Icon className="size-5" />
                 </span>
               )}
-              <h2 className="text-xl font-semibold tracking-normal text-ink-primary">{title || topic.title}</h2>
+              <h2 className="text-xl font-semibold text-ink-primary">{title || topic.title}</h2>
             </div>
             <p className="mt-2.5 max-w-prose text-sm leading-relaxed text-ink-muted">{topic.intro}</p>
           </div>
@@ -96,7 +96,7 @@ export function HelpDrawer({ open, viewId, group, title, icon: Icon, onClose, on
                   <span className="font-mono text-xs font-semibold text-accent">
                     {String(i + 1).padStart(2, "0")}
                   </span>
-                  <h3 className="text-sm font-semibold uppercase tracking-normal text-ink-primary">
+                  <h3 className="text-base font-semibold text-ink-primary">
                     {s.heading}
                   </h3>
                   <span className="h-px flex-1 self-center bg-line-default" />
@@ -135,7 +135,7 @@ export function HelpDrawer({ open, viewId, group, title, icon: Icon, onClose, on
 
             {topic.related && topic.related.length > 0 && (
               <section>
-                <div className="mb-2 text-xs font-semibold uppercase tracking-normal text-ink-muted/70">
+                <div className="mb-2 text-xs font-semibold text-ink-muted/70">
                   Keep exploring
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -156,7 +156,7 @@ export function HelpDrawer({ open, viewId, group, title, icon: Icon, onClose, on
         </div>
 
         {/* Footer: keyboard affordances. */}
-        <footer className="flex shrink-0 items-center gap-3 border-t border-line-default bg-surface-sunken px-5 py-2 text-[11px] text-ink-muted">
+        <footer className="flex shrink-0 items-center gap-3 border-t border-line-default bg-surface-sunken px-5 py-2 text-xs text-ink-muted">
           <span>
             <kbd className="rounded border border-line-default bg-surface-canvas px-1 font-mono">?</kbd> toggle help
           </span>

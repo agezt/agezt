@@ -33,29 +33,16 @@ const SKIP = new Set<string>([
   "Flow Studio",
 ]);
 
-// The eight section-rail groups. Pinned rather than derived: the rail and the
-// item list are both plain buttons inside the same <nav>, so there is no
-// accessible distinction to filter on — and webui.spec.ts already asserts this
-// exact set is present, so a group rename fails there first with a clearer
-// message. ITEMS are still read from the DOM, which is where views actually get
-// added.
-const GROUPS = [
-  "Talk",
-  "Observe",
-  "Automate",
-  "Govern",
-  "Agents",
-  "Knowledge",
-  "Connect",
-  "Admin",
-] as const;
+// The sections of the sidebar. Pinned rather than derived: src/e2enav.test.ts holds the
+// list to nav.tsx, and the pages are read from the DOM.
+const GROUPS = ["Home", "Chat", "Work", "Agents", "Knowledge", "Connections", "Settings"] as const;
 
-/** Item labels of the currently-open section: every nav button that is not a group. */
-async function sectionItems(page: Page): Promise<string[]> {
-  const labels = await page.getByRole("navigation").getByRole("button").allInnerTexts();
-  return labels
-    .map((t) => t.trim().split("\n")[0].trim())
-    .filter((label) => label && !GROUPS.includes(label as (typeof GROUPS)[number]));
+/** The pages of the section that is open: the buttons in the list under its own. Home is
+ *  a page itself and has no list. */
+async function sectionItems(page: Page, group: string): Promise<string[]> {
+  const rows = page.getByRole("navigation").locator("ul ul").getByRole("button");
+  if (group === "Home") return ["Home"];
+  return rows.evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? ""));
 }
 
 // True once the VIEW BODY holds real rendered content rather than an empty
@@ -109,7 +96,7 @@ test.describe("Agezt Web UI — every nav view mounts against a real daemon", ()
     await page.goto(URL!, { waitUntil: "domcontentloaded" });
 
     const nav = page.getByRole("navigation");
-    await expect(page.locator("h1", { hasText: "· console" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Rename console" })).toBeVisible();
 
     const visited: string[] = [];
     const blank: string[] = [];
@@ -120,7 +107,7 @@ test.describe("Agezt Web UI — every nav view mounts against a real daemon", ()
       // Read AFTER opening the group, so the item list reflects this group
       // only. Re-read per group rather than caching: the nav re-renders and
       // stale handles would go detached.
-      const items = await sectionItems(page);
+      const items = await sectionItems(page, group);
       // A group whose item list came back empty means the reading logic broke,
       // not that the section is empty — every group ships views.
       expect(items.length, `no nav items found under ${group}`).toBeGreaterThan(0);
@@ -168,7 +155,7 @@ test.describe("Agezt Web UI — every nav view mounts against a real daemon", ()
     console.log(`views mounted: ${visited.length}\n  ${visited.join("\n  ")}`);
     // A silent drop from the full nav to a handful would mean the nav-reading
     // logic broke, not that the app shrank. This is the vacuity guard. The
-    // post-Day-28 nav walks 39 stop points (eight sections × destinations,
+    // post-Day-28 nav walks 39 stop points (sections × destinations,
     // plus the tabs that share a destination row). 35 catches a catastrophic
     // drop while letting the trimmed, IA-consolidated nav pass; raise this
     // only if the sidebar truly grows back above 39.

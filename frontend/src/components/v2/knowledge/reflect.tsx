@@ -117,7 +117,7 @@ export function ReflectV2() {
         </>
       }
     >
-      <div className="flex flex-col gap-block px-gutter pb-section">
+      <div className="flex flex-col gap-block">
         {memError && (
           <ErrorState
             title="The memories could not be read"
@@ -150,7 +150,7 @@ export function ReflectV2() {
                       key={m.id || i}
                       className="rounded-control border border-status-good/30 bg-status-good/5 px-inline py-row-gap text-xs text-ink-primary"
                     >
-                      <div className="flex items-center justify-between gap-field-gap text-[10px] uppercase tracking-wide text-ink-muted">
+                      <div className="flex items-center justify-between gap-field-gap text-xs text-ink-muted">
                         <span>{m.subject || "—"}</span>
                         <span>{fmtAgo(m.ts)}</span>
                       </div>
@@ -174,7 +174,7 @@ export function ReflectV2() {
                         key={(memory ? m.id : `${m.kind || "j"}-${i}`) || i}
                         className="rounded-control border border-status-warn/30 bg-status-warn/5 px-inline py-row-gap text-xs text-ink-primary"
                       >
-                        <div className="flex items-center justify-between gap-field-gap text-[10px] uppercase tracking-wide text-ink-muted">
+                        <div className="flex items-center justify-between gap-field-gap text-xs text-ink-muted">
                           <span>{m.subject || (memory ? "" : m.kind) || "—"}</span>
                           <span>{fmtAgo(m.ts)}</span>
                         </div>
@@ -197,12 +197,12 @@ export function ReflectV2() {
                       key={m.id || i}
                       className="rounded-control border border-line-subtle bg-surface-sunken px-inline py-row-gap text-xs"
                     >
-                      <div className="flex items-center justify-between gap-field-gap text-[10px] uppercase tracking-wide text-ink-muted">
+                      <div className="flex items-center justify-between gap-field-gap text-xs text-ink-muted">
                         <span>{m.subject || "—"}</span>
                         <span>{fmtAgo(m.ts)}</span>
                       </div>
                       <p className="mt-1 leading-relaxed text-ink-primary">{m.content}</p>
-                      <p className="mt-1 text-[10px] text-ink-muted">
+                      <p className="mt-1 text-xs text-ink-muted">
                         ← replaces {m.supersedes}
                       </p>
                     </li>
@@ -228,7 +228,7 @@ export function ReflectV2() {
                           style={{ width: `${Math.max(8, (count / bySubject[0][1]) * 100)}%` }}
                         />
                       </span>
-                      <span className="w-8 shrink-0 text-right text-[10px] text-ink-muted">
+                      <span className="w-8 shrink-0 text-right text-xs text-ink-muted">
                         {count}
                       </span>
                     </li>
@@ -237,8 +237,8 @@ export function ReflectV2() {
               </ReflectCard>
             </div>
 
-            <section className="rounded-control border border-line-subtle bg-surface-raised p-section">
-              <h2 className="text-sm font-semibold text-ink-primary">Reflective journal entries</h2>
+            <section className="rounded-xl border border-line-subtle bg-surface-raised p-section">
+              <h2 className="text-lg font-semibold text-ink-primary">Reflective journal entries</h2>
               {reflectiveJournal.length === 0 ? (
                 <p className="mt-field-gap text-xs text-ink-muted">
                   The journal hasn't recorded any reflective events yet. Run a few policy decisions
@@ -249,7 +249,7 @@ export function ReflectV2() {
                   {reflectiveJournal.map((j, i) => (
                     <li key={i} className="flex items-start gap-field-gap py-row-gap text-xs">
                       <span className="w-20 shrink-0 text-ink-muted">{fmtAgo(j.ts)}</span>
-                      <Badge tone={journalKindTone(j.kind)} className="uppercase tracking-wide">
+                      <Badge tone={journalKindTone(j.kind)} className="tracking-wide">
                         {j.kind}
                       </Badge>
                       <span className="w-28 shrink-0 truncate text-ink-secondary" title={j.actor}>
@@ -283,8 +283,8 @@ function ReflectCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-control border border-line-subtle bg-surface-raised p-section">
-      <h2 className="flex items-center gap-field-gap text-sm font-semibold text-ink-primary">
+    <section className="rounded-xl border border-line-subtle bg-surface-raised p-section">
+      <h2 className="flex items-center gap-field-gap text-lg font-semibold text-ink-primary">
         <Icon className="size-4 text-accent" />
         {title}
       </h2>

@@ -92,7 +92,7 @@ import {
 } from "@/lib/oversight";
 
 /** The section heading every block on this page wears. */
-const SECTION_TITLE = "text-xs font-semibold uppercase tracking-wider text-ink-muted";
+const SECTION_TITLE = "text-lg font-semibold text-ink-primary";
 
 /** Which glyph draws each event family — this surface's own business. */
 const ICONS: Record<OversightIcon, React.ComponentType<{ className?: string }>> = {
@@ -407,7 +407,7 @@ export function OverseerV2() {
                             <span className="text-xs text-ink-muted">—</span>
                           )}
                           {view.wake && (
-                            <span className="block truncate text-[11px] text-ink-muted">{view.wake}</span>
+                            <span className="block truncate text-xs text-ink-muted">{view.wake}</span>
                           )}
                         </TableCell>
                         <TableCell className="truncate text-xs text-ink-secondary">
@@ -503,7 +503,7 @@ export function OverseerV2() {
                                 <span className="truncate font-medium">{slug}</span>
                               </div>
                               {a.name && a.name !== slug && (
-                                <span className="block truncate text-[11px] text-ink-muted">{a.name}</span>
+                                <span className="block truncate text-xs text-ink-muted">{a.name}</span>
                               )}
                             </TableCell>
                             <TableCell mono>{a.model || "—"}</TableCell>

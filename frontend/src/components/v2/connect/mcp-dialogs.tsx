@@ -259,7 +259,7 @@ export function McpRegisterDialog({
                       {MCP_FORM_ADVANCED_LABEL}
                     </span>
                   </span>
-                  <span className="ml-auto shrink-0 text-[11px] font-normal text-ink-muted">
+                  <span className="ml-auto shrink-0 text-xs font-normal text-ink-muted">
                     {mcpAdvancedSummary(state)}
                   </span>
                 </AccordionTrigger>

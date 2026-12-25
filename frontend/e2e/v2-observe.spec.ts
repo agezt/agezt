@@ -44,11 +44,9 @@ test.describe("Agezt Web UI — the V2 Observe surfaces", () => {
     await openConsole(page);
 
     const nav = page.getByRole("navigation");
-    await nav.getByRole("button", { name: "Observe", exact: true }).first().click();
+    await nav.getByRole("button", { name: "Work", exact: true }).first().click();
 
-    // The Monitor row keeps both its facets…
-    await expect(nav.getByRole("button", { name: "Monitor", exact: true }).last()).toBeVisible();
-    // …the Timeline is a row of its own…
+    // The Timeline is a row of its own…
     await expect(nav.getByRole("button", { name: "Timeline", exact: true }).last()).toBeVisible();
     // …and Runs is still there.
     await expect(nav.getByRole("button", { name: "Runs", exact: true }).last()).toBeVisible();
@@ -68,24 +66,27 @@ test.describe("Agezt Web UI — the V2 Observe surfaces", () => {
     await openConsole(page, "#/timeline");
 
     const nav = page.getByRole("navigation");
-    await nav.getByRole("button", { name: "Observe", exact: true }).first().click();
-    await nav.getByRole("button", { name: "Monitor", exact: true }).last().click();
+    await nav.getByRole("button", { name: "Work", exact: true }).first().click();
+    await nav.getByRole("button", { name: "Timeline", exact: true }).last().click();
 
-    // The Monitor row still holds both facets — the raw one did not die.
-    await expect(page.getByRole("tab", { name: "Mission Control", exact: true })).toBeVisible();
+    // The row holds both facets — the raw one did not die.
+    await expect(page.getByRole("tab", { name: "Timeline", exact: true })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Live Stream", exact: true })).toBeVisible();
   });
 
-  test("shows the V2 cockpit on the Monitor row", async ({ page }) => {
+  test("opens Home on the day: the strip, the question and what comes next", async ({ page }) => {
     await openConsole(page, "#/mission");
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "mission");
-    await expect(page.getByRole("heading", { name: "Mission Control", level: 1 })).toBeVisible();
+    // The harness ran one intent, so the headline counts it.
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(/got done today/);
+    await expect(page.getByRole("region", { name: "Today, hour by hour" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What happened" })).toBeVisible();
+    await expect(page.getByText("hello e2e").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Next up" })).toBeVisible();
 
-    // The four cockpit questions.
-    await expect(page.getByText("Events/sec")).toBeVisible();
-    await expect(page.getByText("Runs in flight")).toBeVisible();
-    await expect(page.getByText("Awaiting you")).toBeVisible();
-    await expect(page.getByText("Spend today")).toBeVisible();
+    // The system's own numbers are one fold away.
+    await page.getByRole("button", { name: "Spending and system" }).click();
+    await expect(page.getByText("Events in the last minute")).toBeVisible();
   });
 
 });

@@ -3,16 +3,15 @@ import { describe, expect, it } from "vitest";
 import { NAV, NAV_GROUPS, REMOVED_VIEW_IDS, ROWS, VIEW_ALIASES, groupForView, rowForView, sectionForView } from "@/nav";
 
 describe("operator-job navigation", () => {
-  it("uses the eight cockpit jobs in a stable order", () => {
+  it("lists the seven sections in a stable order", () => {
     expect(NAV_GROUPS.map((group) => group.label)).toEqual([
-      "Talk",
-      "Observe",
-      "Automate",
-      "Govern",
+      "Home",
+      "Chat",
+      "Work",
       "Agents",
       "Knowledge",
-      "Connect",
-      "Admin",
+      "Connections",
+      "Settings",
     ]);
   });
 
@@ -42,16 +41,16 @@ describe("operator-job navigation", () => {
   it("maps representative tasks to operator language", () => {
     // The legacy `chat` view is no longer in NAV (Day 25 nav cleanup retired
     // it; REMOVED_VIEW_IDS keeps the id as a bookmark fallback).
-    expect(groupForView.runs).toBe("observe");
-    expect(groupForView.schedules).toBe("automate");
-    expect(groupForView.policy).toBe("govern");
+    expect(groupForView.runs).toBe("work");
+    expect(groupForView.schedules).toBe("work");
+    expect(groupForView.policy).toBe("admin");
     expect(groupForView.roster).toBe("fleet");
     expect(groupForView.memory).toBe("knowledge");
     expect(groupForView.models).toBe("connect");
     expect(groupForView.configcenter).toBe("admin");
 
-    expect(sectionForView.policy).toBe("Govern");
-    expect(sectionForView.models).toBe("Connect");
+    expect(sectionForView.policy).toBe("Settings");
+    expect(sectionForView.models).toBe("Connections");
   });
 
   it("puts telemetry with the thing it measures, not next to its manager", () => {
@@ -65,7 +64,7 @@ describe("operator-job navigation", () => {
     // where the operator adds an API key".
     expect(rowForView.models.id).toBe("providers-models");
     expect(groupForView.models).toBe("connect");
-    expect(rowForView.health.label).toBe("Monitor");
+    expect(rowForView.health.label).toBe("Health");
   });
 
   it("keeps Agents and Roster as their own destinations", () => {
@@ -101,7 +100,7 @@ describe("operator-job navigation", () => {
     // Health and Storage (they aliased to other components); the rest of
     // the list is intentionally unchanged.
     const FAMILIAR: Record<string, string> = {
-      mission: "Mission Control",
+      mission: "Home",
       feed: "Live Stream",
       agents: "Agents",
       roster: "Roster",
@@ -142,14 +141,14 @@ describe("operator-job navigation", () => {
       jarvis: ["jarvis"],
       chat: ["chat", "talk"],
       voice: ["voice"],
-      overview: ["mission", "live", "monitor", "stream"], // row labelled "Monitor"
+      home: ["home"],
       runs: ["run"],
       workflows: ["workflow"],
       triggers: ["schedule", "cron", "standing"],
       autonomy: ["autonomy"],
       approvals: ["approval"],
       policy: ["policy"],
-      oversight: ["overseer", "council"],
+      oversight: ["overseer"],
       agents: ["agent"],
       roster: ["roster"],
       skills: ["skill", "prompt"],
@@ -158,7 +157,8 @@ describe("operator-job navigation", () => {
       memory: ["memory"],
       world: ["world"],
       data: ["data", "artifact"], // row labelled "Data & Files"
-      thinking: ["research", "analyst", "reflect"],
+      journal: ["analyst", "reflect"], // row labelled "Journal"
+      needs: ["approval", "alert"], // row labelled "Needs you"
       "providers-models": ["model", "key", "provider"],
       routing: ["chain", "fallback"],
       channels: ["channel"],

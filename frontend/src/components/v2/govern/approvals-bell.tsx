@@ -89,20 +89,20 @@ export function ApprovalsBellV2() {
               : "Approvals — nothing is waiting"
           }
           className={cn(
-            "relative inline-flex size-8 items-center justify-center rounded-control border transition-colors",
+            "relative inline-flex size-9 items-center justify-center rounded-control transition-colors hover:bg-surface-inset",
             "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
             has
-              ? "border-line-default text-ink-primary hover:border-accent"
-              : "border-line-default text-ink-muted hover:text-ink-primary",
+              ? "text-ink-primary"
+              : "text-ink-muted hover:text-ink-primary",
           )}
         >
           {has ? (
-            <ShieldAlert className="size-4 animate-pulse text-status-warn" />
+            <ShieldAlert className="size-[1.125rem] text-ink-primary" />
           ) : (
-            <ShieldCheck className="size-4" />
+            <ShieldCheck className="size-[1.125rem]" />
           )}
           {has && (
-            <span className="absolute -right-1.5 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-status-warn px-1 text-xs font-semibold tabular-nums text-ink-inverted">
+            <span className="absolute right-0 top-0 inline-flex min-w-4 items-center justify-center rounded-full bg-signal px-1 text-xs font-semibold tabular-nums text-signal-ink">
               {approvalCountLabel(n)}
             </span>
           )}
@@ -110,7 +110,7 @@ export function ApprovalsBellV2() {
       </PopoverTrigger>
 
       <PopoverContent align="end" className="w-80 p-2">
-        <div className="mb-1.5 flex items-center justify-between px-1 text-[11px] font-semibold uppercase tracking-normal text-ink-muted">
+        <div className="mb-1.5 flex items-center justify-between px-1 text-xs font-semibold text-ink-muted">
           <span>{has ? `${n} awaiting approval` : "Approvals"}</span>
           <button
             type="button"
@@ -144,7 +144,7 @@ export function ApprovalsBellV2() {
                 >
                   <div className="text-xs text-ink-primary">{label}</div>
                   {tool && (
-                    <div className="mt-0.5 font-mono text-[11px] text-ink-muted">tool: {tool}</div>
+                    <div className="mt-0.5 font-mono text-xs text-ink-muted">tool: {tool}</div>
                   )}
                   {a.id && (
                     <div className="mt-1.5 flex gap-1.5">

@@ -227,9 +227,9 @@ export function ChannelsV2() {
 
       <section
         aria-label={CHANNELS_DELIVERY_TITLE}
-        className="flex flex-col gap-inline rounded-control border border-line-subtle bg-surface-raised p-section"
+        className="flex flex-col gap-inline rounded-xl border border-line-subtle bg-surface-raised p-section"
       >
-        <div className="flex items-center gap-field-gap text-xs font-semibold uppercase tracking-normal text-ink-muted">
+        <div className="flex items-center gap-field-gap text-xs font-semibold text-ink-muted">
           <Send className="size-3.5" /> {CHANNELS_DELIVERY_TITLE}
           {!deliveryLoading && (
             <span className="ml-1 normal-case text-ink-muted/70">({deliveryRows.length})</span>
@@ -278,7 +278,7 @@ export function ChannelsV2() {
                 <p className="text-xs text-ink-muted">{CHANNELS_DELIVERY_END}</p>
               )}
               {deliveryError && (
-                <p className="text-[11px] text-status-bad" role="alert">
+                <p className="text-xs text-status-bad" role="alert">
                   {channelDeliveryMoreError(deliveryError)}
                 </p>
               )}
@@ -329,12 +329,12 @@ function ChannelCard({
   return (
     <section
       aria-label={row.display}
-      className="flex flex-col gap-row-gap rounded-control border border-line-subtle bg-surface-raised p-inline"
+      className="flex flex-col gap-row-gap rounded-xl border border-line-subtle bg-surface-raised p-inline"
     >
       <header className="flex items-start gap-row-gap">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-row-gap">
-            <h2 className="text-sm font-semibold text-ink-primary">{row.display}</h2>
+            <h2 className="text-lg font-semibold text-ink-primary">{row.display}</h2>
             <Badge tone={status.tone}>
               {status.live && (
                 <span className="size-1.5 animate-pulse rounded-full bg-status-good" />
@@ -347,13 +347,13 @@ function ChannelCard({
               </Badge>
             )}
             {accts.length > 1 && (
-              <span className="text-[11px] text-ink-muted">
+              <span className="text-xs text-ink-muted">
                 {channelAccountCountLabel(accts)}
               </span>
             )}
           </div>
           {row.description && (
-            <p className="mt-0.5 line-clamp-2 text-[11px] text-ink-muted">{row.description}</p>
+            <p className="mt-0.5 line-clamp-2 text-xs text-ink-muted">{row.description}</p>
           )}
           {problems.map((problem) => (
             <p key={problem} role="alert" className="mt-0.5 break-words text-xs text-status-warn">
