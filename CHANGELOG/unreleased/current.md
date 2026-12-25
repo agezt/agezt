@@ -4408,8 +4408,8 @@ This file holds the active `[Unreleased]` working set.
 ### Fixed
 
 - **A channel that cannot get in says so.** A wrong password or token looked like a quiet
-  channel: Telegram, email, Matrix, Signal, IRC, Twitch, Mastodon and Nostr tried again
-  for ever without a word. `agt doctor`, `agt channel list` and the console's Channels
+  channel: Telegram, email, Signal, IRC, Twitch, Mastodon and Nostr tried again for ever
+  without a word, and Matrix stopped and asked for a restart. `agt doctor`, `agt channel list` and the console's Channels
   page now name the account and the reason, and an outage of over a minute is journaled
   and alerted once. A channel that stopped shows why, instead of asking for a restart.
 - **A network that is down at start no longer ends Matrix, nor has old messages answered.**

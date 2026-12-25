@@ -69,6 +69,9 @@ func TestReasonHoldsNoAddress(t *testing.T) {
 	if got := plainReason(err); strings.Contains(got, "SECRET") || !strings.HasPrefix(got, "127.0.0.1:1: ") {
 		t.Errorf("reason %q", got)
 	}
+	if got := plainReason(errors.New("status 401")); got != "the service refused the password or token (status 401)" {
+		t.Errorf("reason %q", got)
+	}
 	if got := plainReason(errors.New("a\r\n\x1b[31mb" + strings.Repeat("x", 500))); strings.ContainsAny(got, "\r\n\x1b") || len(got) > 310 {
 		t.Errorf("reason %q", got)
 	}

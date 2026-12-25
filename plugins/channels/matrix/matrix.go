@@ -125,17 +125,21 @@ type roomEvent struct {
 	} `json:"content"`
 }
 
+const firstPause = 2 * time.Second
+
 // Start implements channel.Channel: resolve the bot's own MXID, prime the sync
 // cursor (skipping backlog so a restart doesn't replay old messages), then
 // long-poll /sync until ctx is cancelled. Per-iteration errors back off briefly
 // and retry; ctx cancellation ends the loop cleanly.
 func (c *Channel) Start(ctx context.Context) error {
 	defer c.work.Start(ctx)()
-	wait := func() { // after a failure
+	pause := firstPause
+	wait := func() { // after a failure, longer each time
 		select {
 		case <-ctx.Done():
-		case <-time.After(2 * time.Second):
+		case <-time.After(pause):
 		}
+		pause = min(2*pause, 30*time.Second)
 	}
 	// First the bot's own MXID, so that it never answers its own messages: an
 	// allowlisted room would loop for ever. Then the cursor: an initial /sync gives
@@ -165,6 +169,7 @@ func (c *Channel) Start(ctx context.Context) error {
 			wait()
 			continue
 		}
+		pause = firstPause
 		for roomID, room := range batch.Rooms.Join {
 			for _, ev := range room.Timeline.Events {
 				if !c.dispatchable(ev) {

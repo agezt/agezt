@@ -701,6 +701,26 @@ describe("ChannelsV2 — the shared connect dialog", () => {
     expect(within(edit).queryByText("Open BotFather")).toBeNull();
   });
 
+  it("says why an account cannot get in, instead of calling the channel live", async () => {
+    const probe = { roundtrip_status: "not_connected", problem: "login refused" };
+    mockAPI({
+      channels: [
+        {
+          kind: "email",
+          display: "Email",
+          configured: true,
+          live: true,
+          probe,
+          accounts: [{ label: "", configured: true, live: true, probe, fields: [] }],
+        },
+      ],
+    });
+    render(<ChannelsV2 />);
+    expect((await screen.findByRole("alert")).textContent).toBe("login refused");
+    expect(screen.getByText("not connected")).toBeTruthy();
+    expect(screen.queryByText("live")).toBeNull();
+  });
+
   it("says so when a channel has no configurable fields", async () => {
     mockAPI({
       channels: [

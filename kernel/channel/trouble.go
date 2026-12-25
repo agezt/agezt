@@ -109,8 +109,11 @@ func plainReason(err error) string {
 		}
 	}
 	text = strings.Join(strings.FieldsFunc(text, func(r rune) bool { return unicode.IsSpace(r) || !unicode.IsPrint(r) }), " ")
-	if text == "" {
+	switch {
+	case text == "":
 		text = "no reason given"
+	case strings.HasSuffix(text, "status 401"), strings.HasSuffix(text, "status 403"):
+		text = "the service refused the password or token (" + text + ")"
 	}
 	return strutil.Ellipsis(text, 300, "…")
 }
