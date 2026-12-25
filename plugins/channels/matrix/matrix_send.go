@@ -16,7 +16,9 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/agezt/agezt/kernel/channel"
 	"github.com/agezt/agezt/kernel/event"
@@ -64,31 +66,101 @@ func (c *Channel) sendMedia(ctx context.Context, roomID string, att channel.Atta
 	case "image":
 		msgtype = "m.image"
 	}
-	txn := ulid.New()
-	endpoint := fmt.Sprintf("%s/_matrix/client/v3/rooms/%s/send/m.room.message/%s",
-		c.base, url.PathEscape(roomID), url.PathEscape(txn))
-	ev, _ := json.Marshal(map[string]any{
+	return c.putMessage(ctx, roomID, map[string]any{
 		"msgtype": msgtype,
 		"body":    fn,
 		"url":     ur.ContentURI,
 		"info":    map[string]any{"mimetype": att.MIME, "size": len(att.Data)},
 	})
-	ereq, err := http.NewRequestWithContext(ctx, http.MethodPut, endpoint, bytes.NewReader(ev))
+}
+
+// statusError is an answer of the homeserver that is not a success.
+type statusError int
+
+func (e statusError) Error() string { return fmt.Sprintf("status %d", int(e)) }
+
+// putMessage writes one message into a room.
+func (c *Channel) putMessage(ctx context.Context, roomID string, content map[string]any) error {
+	// The transaction id makes a repeated PUT count once.
+	err := c.call(ctx, http.MethodPut, fmt.Sprintf("/_matrix/client/v3/rooms/%s/send/m.room.message/%s",
+		url.PathEscape(roomID), url.PathEscape(ulid.New())), content, nil)
 	if err != nil {
-		return err
-	}
-	ereq.Header.Set("Content-Type", "application/json")
-	ereq.Header.Set("Authorization", "Bearer "+c.token)
-	eresp, err := c.client.Do(ereq)
-	if err != nil {
-		return c.scrubToken(err)
-	}
-	defer eresp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(eresp.Body, 4<<10))
-	if eresp.StatusCode/100 != 2 {
-		return fmt.Errorf("matrix send media event: status %d", eresp.StatusCode)
+		return fmt.Errorf("matrix send: %w", err)
 	}
 	return nil
+}
+
+// A homeserver that limits the rate says how long to wait. One call waits at most
+// limitWaits in all, since others may be waiting for the sender; what is marked
+// patient waits as long as its context lets it.
+const limitWaits = 5 * time.Second
+
+type patient struct{}
+
+// call makes one request with a JSON body (nil for none) and reads the answer
+// into out, if that is not nil. It waits and repeats when the server says that
+// it is asked too often.
+func (c *Channel) call(ctx context.Context, method, path string, in, out any) error {
+	var body []byte
+	if in != nil {
+		var err error
+		if body, err = json.Marshal(in); err != nil {
+			return err
+		}
+	}
+	left := limitWaits
+	if ctx.Value(patient{}) != nil {
+		left = askTime
+	}
+	for {
+		req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(body))
+		if err != nil {
+			return err
+		}
+		if in != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		req.Header.Set("Authorization", "Bearer "+c.token)
+		resp, err := c.client.Do(req)
+		if err != nil {
+			return c.scrubToken(err)
+		}
+		answer, err := io.ReadAll(io.LimitReader(resp.Body, matrixSyncMaxBytes))
+		resp.Body.Close()
+		if resp.StatusCode == http.StatusTooManyRequests {
+			if wait := limitWait(resp.Header.Get("Retry-After"), answer); wait <= left {
+				left -= wait
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(wait):
+				}
+				continue
+			}
+		}
+		if resp.StatusCode/100 != 2 {
+			return statusError(resp.StatusCode)
+		}
+		if err != nil || out == nil {
+			return err
+		}
+		return json.Unmarshal(answer, out)
+	}
+}
+
+// limitWait reads how long to wait: seconds in the header, or milliseconds in the
+// body from older servers.
+func limitWait(header string, answer []byte) time.Duration {
+	if s, err := strconv.Atoi(strings.TrimSpace(header)); err == nil && s > 0 && s < 86400 {
+		return time.Duration(s) * time.Second
+	}
+	var old struct {
+		MS int64 `json:"retry_after_ms"`
+	}
+	if json.Unmarshal(answer, &old) == nil && old.MS > 0 && old.MS < 86400000 {
+		return time.Duration(old.MS) * time.Millisecond
+	}
+	return time.Second
 }
 
 // getJSON issues an authenticated GET and decodes a size-bounded JSON body.
@@ -181,31 +253,7 @@ func (c *Channel) send(ctx context.Context, out channel.Outbound, corr string) e
 		if strings.TrimSpace(chunk) == "" {
 			continue
 		}
-		// A fresh transaction id per chunk makes the PUT idempotent (a retried
-		// delivery with the same txn id is deduplicated by the homeserver).
-		txn := ulid.New()
-		endpoint := fmt.Sprintf("%s/_matrix/client/v3/rooms/%s/send/m.room.message/%s",
-			c.base, url.PathEscape(out.ChannelID), url.PathEscape(txn))
-		body, _ := json.Marshal(map[string]any{"msgtype": "m.text", "body": chunk})
-		req, err := http.NewRequestWithContext(ctx, http.MethodPut, endpoint, bytes.NewReader(body))
-		if err != nil {
-			return err
-		}
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Authorization", "Bearer "+c.token)
-		resp, err := c.client.Do(req)
-		if err != nil {
-			return c.scrubToken(err)
-		}
-		err = func() error {
-			defer resp.Body.Close()
-			if resp.StatusCode/100 != 2 {
-				return fmt.Errorf("matrix send: status %d", resp.StatusCode)
-			}
-			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
-			return nil
-		}()
-		if err != nil {
+		if err := c.putMessage(ctx, out.ChannelID, map[string]any{"msgtype": "m.text", "body": chunk}); err != nil {
 			return err
 		}
 	}

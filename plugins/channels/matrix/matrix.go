@@ -64,7 +64,8 @@ type Channel struct {
 	userID string // the bot's own MXID, resolved at Start; own events are skipped
 	since  string // /sync next_batch cursor
 	// work runs messages apart from the request or loop that received them.
-	work channel.Dispatcher
+	work     channel.Dispatcher
+	approval approvalRooms
 }
 
 // New builds a Channel from cfg.
@@ -166,7 +167,7 @@ func (c *Channel) Start(ctx context.Context) error {
 				if !c.dispatchable(ev) {
 					continue
 				}
-				c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "matrix", Key: roomID + " " + ev.Sender, Known: c.allow.Allows(roomID), Run: func(ctx context.Context) { c.handleInbound(ctx, roomID, ev) }})
+				c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "matrix", Key: roomID + " " + ev.Sender, Known: c.allow.Allows(roomID) || c.mayAnswer(ev), Text: ev.Content.Body, Run: func(ctx context.Context) { c.handleInbound(ctx, roomID, ev) }})
 			}
 		}
 		c.since = batch.NextBatch
@@ -244,7 +245,9 @@ func (c *Channel) handleInbound(ctx context.Context, roomID string, ev roomEvent
 		PlatformMeta: map[string]string{"event_id": ev.EventID},
 	}
 	corr := "chan-" + ulid.New()
-	allowed := c.allow.Allows(roomID)
+	answer := c.answersHere(ctx, roomID, ev)
+	msg.Public = !answer // any other room may have more people in it
+	allowed := answer || c.allow.Allows(roomID)
 	// Inbound media: download the mxc:// content (allowlisted rooms only — never
 	// dereference media from an unauthorized room) so an image reaches a vision
 	// model and a voice clip is transcribed by the ambient STT path.

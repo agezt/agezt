@@ -125,6 +125,7 @@ func builtinSections() []Section {
 				{Env: "AGEZT_MATRIX_HOMESERVER", Label: "Homeserver URL", Type: TypeText, Apply: ApplyRestart, Help: "e.g. https://matrix.org"},
 				pw("AGEZT_MATRIX_TOKEN", "Access token", ""),
 				{Env: "AGEZT_MATRIX_ROOMS", Label: "Allowed rooms", Type: TypeCSV, Apply: ApplyRestart},
+				{Env: "AGEZT_MATRIX_APPROVERS", Label: "Approvers", Type: TypeCSV, Apply: ApplyRestart, Help: "User IDs (@you:server) that may answer approval requests, by writing yes or no with the request's code in a room the bot invites them to. Blank = nobody. Does not work where the homeserver encrypts every new room."},
 			},
 		},
 		{

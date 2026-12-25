@@ -377,6 +377,14 @@ share with the bot and direct messages allowed from it. The Slack app needs the 
 `im:write` and `im:history`, the event `message.im` and its Messages tab turned on; an app
 that is already installed must be installed or connected again to get the scopes.
 
+On Matrix the bot makes a room of its own for each approver named in
+`AGEZT_MATRIX_APPROVERS` (`@you:server`) and invites them; accept the invitation and answer
+`yes 1234` or `no 1234` in that room. Only the bot can invite there, and it sends nothing
+while anybody else is in the room. The bot cannot read encrypted rooms, so this does not
+work on a homeserver that encrypts every new room. Whoever runs the bot's homeserver, or
+yours, can read the requests and could answer in your name: name approvers only on servers
+you trust with that.
+
 The remaining channels carry no requests, because the sender could be forged or the
 message would be public.
 

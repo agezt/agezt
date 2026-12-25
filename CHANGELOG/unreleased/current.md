@@ -356,6 +356,12 @@ This file holds the active `[Unreleased]` working set.
 
 ### Added
 
+- **Approve from Matrix.** The bot makes a room of its own for each person named in
+  `AGEZT_MATRIX_APPROVERS`, invites them, and takes `yes 1234` or `no 1234` there. It
+  sends nothing while anybody else is in that room, or if it is encrypted. Messages to
+  Matrix now also wait a few seconds and go out again when the homeserver limits the
+  rate; before, they were lost.
+
 - **The Rust SDK joins the generated catalog.** `tools/sdkgen` now renders the
   REST contract into `sdk/rust/src/generated.rs`: the path constants (plus
   `paths::ALL`) and one flat struct per wire row, each with `from_value` and
