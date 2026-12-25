@@ -4436,6 +4436,11 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **First setup shows what it opens.** Setup covered every window and message it opened:
+  "Sign in with ChatGPT" asked its question behind the page, so nothing seemed to happen,
+  and errors could not be seen. While it waits for the sign-in there is also a link to the
+  page, for a browser that blocked the new tab.
+
 - **Dialogs open in the middle of the window.** The command palette (Ctrl+K) opened below
   the fold, so the screen only went dark, and the "Stop everything" question sat in a
   corner.

@@ -36,6 +36,13 @@ export function ChatGPTSignInCard({ onChanged, onSignedIn, compact = false, poll
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
+  // The sign-in page, for when the browser did not open the new tab.
+  const [signInURL, setSignInURL] = useState("");
+  // The row grows while it waits, and in Setup it is the last thing on the page.
+  const rowRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (signInURL) rowRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [signInURL]);
 
   // `connectedRef` mirrors `connected` so callbacks fired inside async loops
   // see the latest value. Without this, `refresh()` would always read the
@@ -91,6 +98,7 @@ export function ChatGPTSignInCard({ onChanged, onSignedIn, compact = false, poll
   function cancel() {
     abortRef.current = true;
     setStatus("");
+    setSignInURL("");
     setBusy(false);
   }
 
@@ -113,7 +121,8 @@ export function ChatGPTSignInCard({ onChanged, onSignedIn, compact = false, poll
       );
       if (!r.authorize_url || !r.state) throw new Error("could not start sign-in");
       window.open(r.authorize_url, "_blank", "noopener,noreferrer");
-      setStatus("Waiting for you to authorize in the new tab…");
+      setSignInURL(r.authorize_url);
+      setStatus("Sign in on the page that opened in a new tab. This page goes on by itself.");
       const iters = Math.max(1, Math.floor(pollTimeoutSec / 2));
       for (let i = 0; i < iters; i += 1) {
         if (abortRef.current) return;
@@ -137,7 +146,10 @@ export function ChatGPTSignInCard({ onChanged, onSignedIn, compact = false, poll
         toast((e as Error).message, "error");
       }
     } finally {
-      if (!abortRef.current) setBusy(false);
+      if (!abortRef.current) {
+        setBusy(false);
+        setSignInURL("");
+      }
     }
   }
 
@@ -176,7 +188,7 @@ export function ChatGPTSignInCard({ onChanged, onSignedIn, compact = false, poll
   }
 
   return (
-    <section aria-label="ChatGPT" className="flex flex-wrap items-center gap-x-block gap-y-inline">
+    <section ref={rowRef} aria-label="ChatGPT" className="scroll-m-block flex flex-wrap items-center gap-x-block gap-y-inline">
       <div className="min-w-0 flex-1 basis-60">
         <p className="text-sm font-medium text-ink-primary">
           {connected ? "ChatGPT is connected" : "Do you pay for ChatGPT?"}
@@ -187,6 +199,14 @@ export function ChatGPTSignInCard({ onChanged, onSignedIn, compact = false, poll
         {!compact && status && (
           <p className="mt-1 text-sm text-ink-secondary" aria-live="polite">
             {status}
+          </p>
+        )}
+        {signInURL && (
+          <p className="mt-1 text-sm text-ink-secondary">
+            No new tab?{" "}
+            <a href={signInURL} target="_blank" rel="noopener noreferrer" className="font-medium text-accent underline">
+              Open the sign-in page
+            </a>
           </p>
         )}
       </div>

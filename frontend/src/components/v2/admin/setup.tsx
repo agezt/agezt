@@ -833,7 +833,9 @@ export function SetupV2({
     return (
       <section
         aria-label="First setup"
-        className="fixed inset-0 z-[200] flex flex-col overflow-y-auto bg-surface-canvas px-gutter pb-section"
+        // Above the console (z-40 at most) and below what setup itself opens: questions and
+        // menus are z-50, messages z-100, and they are drawn at the end of <body>.
+        className="fixed inset-0 z-[45] flex flex-col overflow-y-auto bg-surface-canvas px-gutter pb-section"
       >
         <div className="flex h-16 shrink-0 items-center justify-between">
           <span className="font-display text-lg font-bold text-ink-primary" aria-hidden>

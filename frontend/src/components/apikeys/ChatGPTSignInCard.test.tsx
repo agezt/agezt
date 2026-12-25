@@ -145,8 +145,13 @@ describe("ChatGPTSignInCard", () => {
     // The Cancel button appears alongside the in-flight spinner.
     const cancelBtn = await screen.findByRole("button", { name: /cancel chatgpt sign-in/i });
     expect(cancelBtn).toBeTruthy();
+    // Meanwhile the page can be opened by hand: a browser may have blocked the new tab.
+    expect((await screen.findByRole("link", { name: /open the sign-in page/i })).getAttribute("href")).toBe(
+      "https://example.com/auth",
+    );
     const pollsBeforeCancel = pollCount;
     fireEvent.click(cancelBtn);
+    expect(screen.queryByRole("link", { name: /open the sign-in page/i })).toBeNull();
     // After Cancel the Sign-in CTA comes back; the in-flight spinner goes.
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /sign in with chatgpt/i })).toBeTruthy(),
