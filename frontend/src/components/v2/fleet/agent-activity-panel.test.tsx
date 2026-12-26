@@ -681,7 +681,7 @@ describe("the logs view", () => {
 
     // An incident-family event carries its source and phase badges beside the
     // summarised sentence.
-    expect(within(rows[1]).getByText("operator")).toBeTruthy();
+    expect(within(rows[1]).getByText("you")).toBeTruthy();
     expect(within(rows[1]).getByText("requested")).toBeTruthy();
     expect(within(rows[1]).getByText("ops · agent.wake")).toBeTruthy();
     expect(within(rows[1]).getByText("agent.wake", { selector: "span.font-mono" })).toBeTruthy();

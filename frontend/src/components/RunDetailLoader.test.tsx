@@ -138,7 +138,7 @@ describe("RunDetailLoader raw events", () => {
     expect(screen.getByText("observed tool")).toBeTruthy();
     expect(screen.getAllByText("completed").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: /raw events/i }));
-    expect(screen.getByText("operator")).toBeTruthy();
+    expect(screen.getByText("you")).toBeTruthy();
     expect(screen.getAllByText("completed").length).toBeGreaterThan(0);
     expect(
       screen.getByText(/infra-lead · incident owner woke · agent\.wake/),

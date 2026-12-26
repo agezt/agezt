@@ -10,7 +10,7 @@ func sshProfile(tools map[string]bool, cfg SSHConfig) Profile {
 	routed := cfg.Active() && anyTool(tools, "shell", "code_exec")
 	status := StatusPlanned
 	degraded := true
-	reason := "SSH exists as a skill/manual integration, not yet as a tool execution profile"
+	reason := "it is not turned on, or no computer is named"
 	effectiveIsolation := "not_routed"
 	profileTools := []string(nil)
 	policyCapability := "future execution.profile.ssh"
@@ -26,8 +26,8 @@ func sshProfile(tools map[string]bool, cfg SSHConfig) Profile {
 	}
 	return Profile{
 		ID:                 IDSSH,
-		Name:               "SSH remote",
-		Summary:            "Shell-only remote execution over the system ssh client.",
+		Name:               "Another computer over SSH",
+		Summary:            "Commands and code run on a computer you reach with ssh.",
 		Status:             status,
 		Routed:             routed,
 		RequestedIsolation: "remote-host",
@@ -36,13 +36,13 @@ func sshProfile(tools map[string]bool, cfg SSHConfig) Profile {
 		DegradeReason:      reason,
 		Tools:              profileTools,
 		Backends:           []string{"ssh"},
-		FileSystem:         "remote working directory from AGEZT_EXEC_SSH_WORKDIR, or the remote login directory",
-		Network:            "remote host network",
+		FileSystem:         "the folder set for it on that computer, or the one a sign-in starts in",
+		Network:            "that computer's network",
 		Environment:        "no daemon env forwarding; remote shell environment only",
-		Secrets:            "SSH key/agent handled by the local ssh client; daemon secrets are not forwarded",
+		Secrets:            "your own ssh key opens the connection; no secrets of AGEZT are sent",
 		Limits:             []string{"local ssh process timeout", "output cap"},
-		BrowserAccess:      "remote dependent",
-		Cleanup:            "remote dependent",
+		BrowserAccess:      "up to that computer",
+		Cleanup:            "up to that computer",
 		PolicyCapability:   policyCapability,
 		Notes:              notes,
 	}
@@ -57,22 +57,22 @@ func remoteAgeztProfile(tools map[string]bool) Profile {
 	secretPolicy := RemoteSecretPolicyFromEnv()
 	return Profile{
 		ID:                 IDRemoteAgezt,
-		Name:               "Remote AGEZT peer",
-		Summary:            "Whole-run delegation to another AGEZT daemon through the remote_run peer tool.",
+		Name:               "Another AGEZT",
+		Summary:            "A whole piece of work is handed to another AGEZT, which follows its own policy.",
 		Status:             status,
 		Routed:             routed,
 		RequestedIsolation: "remote-agezt",
 		EffectiveIsolation: "remote-agezt",
 		Tools:              presentTools(tools, "remote_run", "peer"),
 		Backends:           []string{"AGEZT peer mesh"},
-		FileSystem:         "remote daemon workspace",
-		Network:            "peer route policy",
+		FileSystem:         "the workspace of the other AGEZT",
+		Network:            "as the other AGEZT allows",
 		Environment:        "remote daemon configuration",
-		Secrets:            RemoteSecretPolicySummary("remote daemon vault"),
+		Secrets:            RemoteSecretPolicySummary("the vault of the other AGEZT"),
 		SecretPolicy:       &secretPolicy,
 		Limits:             []string{"peer timeout", "remote daemon policy"},
-		BrowserAccess:      "remote daemon dependent",
-		Cleanup:            "remote daemon dependent",
+		BrowserAccess:      "up to the other AGEZT",
+		Cleanup:            "up to the other AGEZT",
 		PolicyCapability:   "remote_run",
 		Notes:              []string{"the delegating node policy-gates remote_run; the peer enforces its own run policy and journal"},
 	}
@@ -83,7 +83,7 @@ func modalProfile(tools map[string]bool, cfg ModalConfig) Profile {
 	routed := cfg.Active() && anyTool(tools, "shell", "code_exec")
 	status := StatusPlanned
 	degraded := true
-	reason := "Modal exists as a planned cloud profile until AGEZT_EXEC_MODAL is enabled"
+	reason := "it is not turned on"
 	effectiveIsolation := "not_routed"
 	profileTools := []string(nil)
 	policyCapability := "future execution.profile.modal"
@@ -99,8 +99,8 @@ func modalProfile(tools map[string]bool, cfg ModalConfig) Profile {
 	}
 	return Profile{
 		ID:                 IDModal,
-		Name:               "Modal cloud sandbox",
-		Summary:            "Modal-backed shell/code execution through the Modal CLI.",
+		Name:               "Modal cloud",
+		Summary:            "Commands and code run in your Modal account, through its modal program.",
 		Status:             status,
 		Routed:             routed,
 		RequestedIsolation: "modal",
@@ -109,14 +109,14 @@ func modalProfile(tools map[string]bool, cfg ModalConfig) Profile {
 		DegradeReason:      reason,
 		Tools:              profileTools,
 		Backends:           []string{"modal"},
-		FileSystem:         "Modal container filesystem; code_exec workspace is mounted with --add-local and .agezt-artifacts is copied back through stdout archive",
-		Network:            "Modal cloud egress policy",
+		FileSystem:         "the files of the Modal container; the work's own folder is sent there, and what it saves comes back",
+		Network:            "as Modal allows",
 		Environment:        "local daemon env is not forwarded; modal CLI uses local profile/config",
-		Secrets:            RemoteSecretPolicySummary("Modal-managed secrets"),
+		Secrets:            RemoteSecretPolicySummary("the secrets kept at Modal"),
 		SecretPolicy:       &secretPolicy,
 		Limits:             []string{"local modal process timeout", "output cap", "bounded artifact archive cap", "Modal runtime quotas"},
 		BrowserAccess:      "adapter dependent",
-		Cleanup:            "Modal shell lifecycle",
+		Cleanup:            "Modal ends the container",
 		PolicyCapability:   policyCapability,
 		Notes:              notes,
 	}
@@ -127,7 +127,7 @@ func daytonaProfile(tools map[string]bool, cfg DaytonaConfig) Profile {
 	routed := cfg.Active() && anyTool(tools, "shell", "code_exec")
 	status := StatusPlanned
 	degraded := true
-	reason := "Daytona exists as a planned cloud profile until AGEZT_EXEC_DAYTONA and AGEZT_EXEC_DAYTONA_SANDBOX are configured"
+	reason := "it is not turned on, or no sandbox is named"
 	effectiveIsolation := "not_routed"
 	profileTools := []string(nil)
 	policyCapability := "future execution.profile.daytona"
@@ -143,8 +143,8 @@ func daytonaProfile(tools map[string]bool, cfg DaytonaConfig) Profile {
 	}
 	return Profile{
 		ID:                 IDDaytona,
-		Name:               "Daytona workspace",
-		Summary:            "Daytona sandbox shell/code execution through the Daytona CLI.",
+		Name:               "Daytona sandbox",
+		Summary:            "Commands and code run in a Daytona sandbox, through its daytona program.",
 		Status:             status,
 		Routed:             routed,
 		RequestedIsolation: "daytona",
@@ -153,14 +153,14 @@ func daytonaProfile(tools map[string]bool, cfg DaytonaConfig) Profile {
 		DegradeReason:      reason,
 		Tools:              profileTools,
 		Backends:           []string{"daytona"},
-		FileSystem:         "existing Daytona sandbox filesystem; optional working directory from AGEZT_EXEC_DAYTONA_WORKDIR",
-		Network:            "Daytona sandbox network policy",
+		FileSystem:         "the files of that sandbox",
+		Network:            "as the sandbox allows",
 		Environment:        "local daemon env is not forwarded; daytona CLI uses local login/config",
-		Secrets:            RemoteSecretPolicySummary("Daytona-managed secrets"),
+		Secrets:            RemoteSecretPolicySummary("the secrets kept at Daytona"),
 		SecretPolicy:       &secretPolicy,
 		Limits:             []string{"local daytona process timeout", "output cap", "Daytona sandbox quotas"},
 		BrowserAccess:      "adapter dependent",
-		Cleanup:            "existing sandbox lifecycle remains operator controlled",
+		Cleanup:            "the sandbox stays; you remove it yourself",
 		PolicyCapability:   policyCapability,
 		Notes:              notes,
 	}
@@ -171,7 +171,7 @@ func k8sProfile(tools map[string]bool, cfg K8sConfig) Profile {
 	routed := cfg.Active() && anyTool(tools, "shell", "code_exec")
 	status := StatusPlanned
 	degraded := true
-	reason := "Kubernetes exists as a planned cloud profile until AGEZT_EXEC_K8S and AGEZT_EXEC_K8S_POD are configured"
+	reason := "it is not turned on, or no pod is named"
 	effectiveIsolation := "not_routed"
 	profileTools := []string(nil)
 	policyCapability := "future execution.profile.k8s"
@@ -188,7 +188,7 @@ func k8sProfile(tools map[string]bool, cfg K8sConfig) Profile {
 	return Profile{
 		ID:                 IDK8s,
 		Name:               "Kubernetes pod",
-		Summary:            "Kubernetes-backed shell/code execution through kubectl exec against a configured existing pod.",
+		Summary:            "Commands and code run in a pod you already have, through kubectl.",
 		Status:             status,
 		Routed:             routed,
 		RequestedIsolation: "k8s",
@@ -197,14 +197,14 @@ func k8sProfile(tools map[string]bool, cfg K8sConfig) Profile {
 		DegradeReason:      reason,
 		Tools:              profileTools,
 		Backends:           []string{"kubectl", "Kubernetes"},
-		FileSystem:         "existing pod filesystem; optional working directory from AGEZT_EXEC_K8S_WORKDIR",
-		Network:            "pod namespace/network-policy dependent",
+		FileSystem:         "the files of that pod",
+		Network:            "as the pod's network rules allow",
 		Environment:        "local daemon env is not forwarded; kubectl uses local kubeconfig/context only",
-		Secrets:            RemoteSecretPolicySummary("cluster/pod managed secrets"),
+		Secrets:            RemoteSecretPolicySummary("the secrets of the cluster"),
 		SecretPolicy:       &secretPolicy,
 		Limits:             []string{"local kubectl process timeout", "output cap", "cluster pod quotas"},
 		BrowserAccess:      "pod/cluster dependent",
-		Cleanup:            "existing pod lifecycle remains operator controlled",
+		Cleanup:            "the pod stays; you remove it yourself",
 		PolicyCapability:   policyCapability,
 		Notes:              notes,
 	}

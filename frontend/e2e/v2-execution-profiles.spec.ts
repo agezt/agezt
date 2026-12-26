@@ -262,7 +262,7 @@ test.describe("Agezt Web UI: Execution Profiles", () => {
     await expect(dialog.getByLabel("SSH Target")).toBeVisible();
     await expect(dialog.getByLabel("K8s Pod")).toBeVisible();
     await expect(dialog.getByLabel("Docker Runtime")).toHaveCount(0);
-    await dialog.getByRole("button", { name: /^Docker\/OCI/ }).click();
+    await dialog.getByRole("button", { name: /^Docker or Podman container/ }).click();
     await expect(dialog.getByLabel("Docker Runtime")).toBeVisible();
 
     // The defect this slice fixes: the fold was a labelled region named exactly

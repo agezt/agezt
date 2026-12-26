@@ -275,7 +275,7 @@ export function AgentActivityPanel({
                       <span className="block break-words text-ink-primary">{incidentEventSummary(e) || e.subject || e.kind}</span>
                       {(incidentEventSummary(e) || e.subject) && <span className="block font-mono text-xs text-ink-muted">{e.kind}</span>}
                     </span>
-                    {isIncidentFamilyEvent(e) && <IncidentBadges item={incidentBadgeItem(e)} mono />}
+                    {isIncidentFamilyEvent(e) && <IncidentBadges item={incidentBadgeItem(e)} />}
                     <When ms={e.ts_unix_ms} />
                   </Line>
                 </li>

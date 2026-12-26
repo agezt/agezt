@@ -876,7 +876,7 @@ export function RunDetailLoader({
                 <li key={e.id || i} className="flex gap-2">
                   <span className="text-ink-muted">{fmtTime(e.ts_unix_ms)}</span>
                   <span className="text-accent">{e.kind}</span>
-                  {isIncidentFamilyEvent(e) && <IncidentBadges item={incidentBadgeItem(e)} mono />}
+                  {isIncidentFamilyEvent(e) && <IncidentBadges item={incidentBadgeItem(e)} />}
                   <span className="truncate text-ink-muted">
                     {incidentEventSummary(e) || e.subject}
                   </span>

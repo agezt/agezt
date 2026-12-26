@@ -91,7 +91,7 @@ func TestRemoteSecretPolicyIsReportedForRemoteAndCloudProfiles(t *testing.T) {
 	if remote.SecretPolicy == nil || remote.SecretPolicy.Mode != "metadata" || !remote.SecretPolicy.MetadataForwarded || remote.SecretPolicy.ValuesForwarded {
 		t.Fatalf("remote secret policy not reported correctly: %+v", remote.SecretPolicy)
 	}
-	if !strings.Contains(remote.Secrets, "metadata") || !strings.Contains(remote.Secrets, "never exported") {
+	if !strings.Contains(remote.Secrets, "may see the names") || !strings.Contains(remote.Secrets, "never the secrets themselves") {
 		t.Fatalf("remote secrets summary missing policy: %q", remote.Secrets)
 	}
 	modal, _ := inv.Find("modal")
@@ -477,7 +477,7 @@ func TestDiagnoseReportsDockerOKOnlyWhenRoutedAndRuntimeAvailable(t *testing.T) 
 	if got := join(blocked.RoutableRunProfiles); got != "local,warden" {
 		t.Fatalf("policy-filtered routable profiles = %q", got)
 	}
-	if byID["docker"].Status != CheckWarning || byID["docker"].Detail != "profile is blocked by execution-profile policy: denied by AGEZT_EXEC_PROFILE_DENY" {
+	if byID["docker"].Status != CheckWarning || byID["docker"].Detail != "A run may not use it: denied by AGEZT_EXEC_PROFILE_DENY." {
 		t.Fatalf("docker policy check wrong: %+v", byID["docker"])
 	}
 }

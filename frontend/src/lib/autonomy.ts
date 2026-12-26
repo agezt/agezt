@@ -148,7 +148,7 @@ export function doctorIncidentGroups(
     .slice(0, limit);
 }
 
-export interface DoctorIncidentNode {
+interface DoctorIncidentNode {
   id: string;
   parentId?: string;
   rootId: string;
@@ -165,17 +165,6 @@ export interface DoctorIncidentTree {
   rootAgent: string;
   latestTs?: number;
   roots: DoctorIncidentNode[];
-}
-
-export interface DoctorIncidentTreeOpsSummary {
-  label: string;
-  detail: string;
-  tone: DoctorIncidentPhaseTone;
-  hops: number;
-  maxDepth: number;
-  operatorEvents: number;
-  failureEvents: number;
-  latestPhase?: string;
 }
 
 export function doctorIncidentTrees(
@@ -251,56 +240,9 @@ function buildDoctorIncidentTree(
   };
 }
 
-export function doctorIncidentTreeOpsSummary(
-  tree: DoctorIncidentTree,
-): DoctorIncidentTreeOpsSummary {
-  const nodes = flattenDoctorIncidentNodes(tree.roots);
-  const items = nodes.flatMap((node) => node.items);
-  const latest = items.reduce<AutonomyItem | undefined>(
-    (best, item) =>
-      !best || (item.ts_unix_ms || 0) >= (best.ts_unix_ms || 0) ? item : best,
-    undefined,
-  );
-  const latestPhase = doctorIncidentPhase(latest);
-  const failureEvents = items.filter(
-    (item) => doctorIncidentPhase(item)?.tone === "bad",
-  ).length;
-  const operatorEvents = items.filter(
-    (item) => doctorIncidentSource(item) === "operator",
-  ).length;
-  const maxDepth = nodes.reduce((max, node) => Math.max(max, node.depth), 0);
-  const tone =
-    failureEvents > 0 && latestPhase?.tone !== "good"
-      ? "bad"
-      : latestPhase?.tone || "muted";
-  const label =
-    tone === "bad"
-      ? "needs owner"
-      : tone === "good"
-        ? "resolved"
-        : operatorEvents > 0
-          ? "operator touched"
-          : "doctor active";
-  const detail = [
-    `${nodes.length} hop${nodes.length === 1 ? "" : "s"}`,
-    `depth ${maxDepth}`,
-    latestPhase ? `latest ${latestPhase.label}` : undefined,
-    operatorEvents > 0 ? `${operatorEvents} operator` : undefined,
-    failureEvents > 0 ? `${failureEvents} failure` : undefined,
-  ]
-    .filter(Boolean)
-    .join(" / ");
-
-  return {
-    label,
-    detail,
-    tone,
-    hops: nodes.length,
-    maxDepth,
-    operatorEvents,
-    failureEvents,
-    latestPhase: latestPhase?.label,
-  };
+/** Every step of a repair, whoever had it. */
+export function doctorIncidentSteps(tree: DoctorIncidentTree): AutonomyItem[] {
+  return flattenDoctorIncidentNodes(tree.roots).flatMap((node) => node.items);
 }
 
 function flattenDoctorIncidentNodes(
@@ -333,37 +275,6 @@ function doctorIncidentParentId(item: AutonomyItem): string | undefined {
   return String(item.root_incident_id || `${String(item.root_agent || item.agent || "agent").trim()}::root`);
 }
 
-export function doctorIncidentLabel(
-  item: Pick<
-    AutonomyItem,
-    | "delegated_by"
-    | "root_agent"
-    | "chain_depth"
-    | "delegate_to"
-    | "incident_id"
-    | "root_incident_id"
-  >,
-): string {
-  const bits: string[] = [];
-  if (item.delegated_by) bits.push(`delegated by ${item.delegated_by}`);
-  if (item.root_agent) bits.push(`root ${item.root_agent}`);
-  if (typeof item.chain_depth === "number" && item.chain_depth > 0)
-    bits.push(`hop ${item.chain_depth}`);
-  if (item.delegate_to) bits.push(`to ${item.delegate_to}`);
-  return bits.join(" · ");
-}
-
-export function doctorIncidentNodeTitle(node: DoctorIncidentNode): string {
-  const latest = node.latest;
-  if (!latest) return node.rootAgent;
-  return String(
-    latest.delegate_to ||
-      latest.target_agent ||
-      (node.depth > 0 ? latest.delegated_by : latest.agent) ||
-      node.rootAgent,
-  ).trim();
-}
-
 export type DoctorIncidentSource = "doctor" | "operator";
 export type DoctorIncidentPhaseTone =
   | "accent"
@@ -381,13 +292,9 @@ export function doctorIncidentSource(
 }
 
 export function doctorIncidentSourceLabel(
-  item: Pick<AutonomyItem, "subject" | "mode" | "phase"> | null | undefined,
+  item: Pick<AutonomyItem, "subject"> | null | undefined,
 ): string {
-  const source = doctorIncidentSource(item);
-  if (source === "operator") return "operator";
-  if (String(item?.mode || "").trim() === "degraded") return "doctor";
-  if (String(item?.phase || "").trim().startsWith("delegation_")) return "doctor";
-  return "doctor";
+  return doctorIncidentSource(item) === "operator" ? "you" : "doctor";
 }
 
 export function doctorIncidentPhase(
@@ -411,49 +318,51 @@ export function doctorIncidentPhase(
   }
   switch (phase) {
     case "routing_forced_failed_detected":
-      return { label: "forced failed", tone: "bad" };
+      return { label: "models failed", tone: "bad" };
     case "routing_force_exhausted_detected":
-      return { label: "exhausted", tone: "bad" };
+      return { label: "no models left", tone: "bad" };
+    case "attempts_exhausted":
+      return { label: "no attempts left", tone: "bad" };
     case "routing_unstable_detected":
-      return { label: "unstable", tone: "bad" };
+      return { label: "models failing", tone: "bad" };
     case "queued":
-      return { label: mode === "routing" ? "routing" : "queued", tone: "warn" };
+      return { label: mode === "routing" ? "changing models" : "waiting", tone: "warn" };
     case "routing_rollback_queued":
-      return { label: "rollback", tone: "warn" };
+      return { label: "undoing", tone: "warn" };
     case "completed":
       return {
         label:
           mode === "degraded"
             ? "repaired"
             : mode === "routing"
-              ? "rerouted"
-              : "applied",
+              ? "models changed"
+              : "repaired",
         tone: "good",
       };
     case "routing_rollback_completed":
-      return { label: "rolled back", tone: "good" };
+      return { label: "undone", tone: "good" };
     case "failed":
-      return { label: mode === "routing" ? "routing failed" : "failed", tone: "bad" };
+      return { label: mode === "routing" ? "models not changed" : "failed", tone: "bad" };
     case "routing_rollback_failed":
-      return { label: "rollback failed", tone: "bad" };
+      return { label: "not undone", tone: "bad" };
     case "escalation_woke":
-      return { label: "owner woke", tone: "accent" };
+      return { label: "manager called", tone: "accent" };
     case "escalation_answered":
       return { label: "answered", tone: "good" };
     case "resolution_applied":
-      return { label: "applied", tone: "good" };
+      return { label: "decision applied", tone: "good" };
     case "escalation_skipped":
-      return { label: "skipped", tone: "muted" };
+      return { label: "manager not called", tone: "muted" };
     case "escalation_failed":
-      return { label: "owner failed", tone: "bad" };
+      return { label: "manager not reached", tone: "bad" };
     case "resolution_failed":
-      return { label: "resolution failed", tone: "bad" };
+      return { label: "decision failed", tone: "bad" };
     case "delegation_queued":
-      return { label: "delegated", tone: "accent" };
+      return { label: "handed over", tone: "accent" };
     case "delegation_woke":
-      return { label: "delegate woke", tone: "accent" };
+      return { label: "next agent called", tone: "accent" };
     case "delegation_failed":
-      return { label: "delegate failed", tone: "bad" };
+      return { label: "handover failed", tone: "bad" };
     default:
       return { label: phase.replaceAll("_", " "), tone: "muted" };
   }

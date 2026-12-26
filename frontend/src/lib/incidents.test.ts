@@ -128,12 +128,29 @@ describe("incidents helpers", () => {
     expect(ctx.preferOwnerWake).toBe(true);
   });
 
+  it("needs a person only until somebody decided, and asks again when the models run out again", () => {
+    const step = (seq: number, subject: string, phase: string) => ({ seq, ts_unix_ms: seq, category: "doctor", root_agent: "builder", subject, phase, routing_task_type: "code" });
+    const ctx = (...rows: unknown[]) => incidentActionContext(rows as any, [{ slug: "builder", enabled: false }], []);
+    const out = step(1, "doctor.auto_repair", "routing_force_exhausted_detected");
+    expect(ctx(out).humanRequired).toBe(true);
+    // Asking is not deciding, and a decision that failed changed nothing.
+    expect(ctx(out, step(2, "agent.resolve", "requested")).humanRequired).toBe(true);
+    expect(ctx(out, step(2, "agent.resolve", "failed")).humanRequired).toBe(true);
+    const settled = ctx(out, step(2, "agent.resolve", "completed"));
+    expect(settled.humanRequired).toBe(false);
+    expect(settled.suppressDoctorRerun).toBe(false);
+    expect(settled.canDecide).toBe(true);
+    expect(settled.routingTaskType).toBe("code");
+    expect(ctx(out, step(2, "agent.resolve", "completed"), { ...out, seq: 3, ts_unix_ms: 3 }).humanRequired).toBe(true);
+  });
+
   it("builds exhausted-routing resolution note presets", () => {
     const presets = incidentResolutionPresets({
       rootSlug: "builder",
       ownerSlug: "lead",
       configIssues: [],
       humanRequired: true,
+      canDecide: true,
       policyKind: "routing_force_exhausted",
       policyLabel: "Forced-chain exhaustion",
       policySummary: "owner-forced chain exhausted · task code · chain gpt-5 → gpt-4.1 · generation 3",
@@ -235,7 +252,7 @@ describe("incidents helpers", () => {
       }),
     ).toMatchObject({
       valid: false,
-      reason: "delegate target cannot be the root agent",
+      reason: "It is the one being repaired",
     });
     expect(
       validateIncidentDelegateTarget("lead", {
@@ -245,7 +262,7 @@ describe("incidents helpers", () => {
       }),
     ).toMatchObject({
       valid: false,
-      reason: "delegate target already owns this incident",
+      reason: "It has this repair already",
     });
     expect(
       validateIncidentDelegateTarget("infra-lead", {
@@ -265,7 +282,7 @@ describe("incidents helpers", () => {
       }),
     ).toMatchObject({
       valid: false,
-      reason: "delegate target is retired",
+      reason: "It is retired",
     });
     expect(
       validateIncidentDelegateTarget("worker", {
@@ -275,7 +292,7 @@ describe("incidents helpers", () => {
       }),
     ).toMatchObject({
       valid: false,
-      reason: "delegate target is a managed sub-agent",
+      reason: "Only its manager can call it",
     });
   });
 
@@ -299,8 +316,8 @@ describe("incidents helpers", () => {
       expect.arrayContaining([
         expect.objectContaining({ slug: "builder", valid: false }),
         expect.objectContaining({ slug: "lead", valid: false }),
-        expect.objectContaining({ slug: "graveyard", valid: false, reason: "delegate target is retired" }),
-        expect.objectContaining({ slug: "worker", valid: false, reason: "delegate target is a managed sub-agent" }),
+        expect.objectContaining({ slug: "graveyard", valid: false, reason: "It is retired" }),
+        expect.objectContaining({ slug: "worker", valid: false, reason: "Only its manager can call it" }),
       ]),
     );
   });
@@ -411,7 +428,7 @@ describe("incidents helpers", () => {
       valid: false,
       sameAsCurrent: true,
       reason:
-        "proposed chain matches the exhausted chain; branch to a genuinely new chain",
+        "These are the models that failed. Choose at least one other, or another order",
     });
     expect(
       previewIncidentForceChain(

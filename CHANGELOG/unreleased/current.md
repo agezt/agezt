@@ -845,6 +845,10 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **Repairs and places to work, in plain words.** The page of a repair says who is being
+  repaired, how it stands and what you can do, with one list of what happened in place of
+  three. The checks on Execution Profiles, and `agt exec-profile`, say what is missing and
+  how to turn it on. Their ids and states are the same as before.
 - **Every page of the console is rewritten in plain words and a calmer order.** Lists
   that read as sentences take the place of most tables; an agent is always its face and
   its name; ids, raw data and rare settings are one fold away; a badge shows only when
@@ -4435,6 +4439,20 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
+
+- **A repair no longer damages the agent.** Models sometimes quote the example they are
+  shown. The example was then taken as the answer, so the agent's soul became
+  "<full revised system prompt>", its model "<primary model>", and the routing got such
+  names too. A quoted or half filled in example now changes nothing, for a doctor and for
+  self-repair in the console. An agent this happened to shows such words in angle
+  brackets: write its soul, model, backups and kind of work again, look at its own
+  settings (`AGEZT_MAX_ITER` may be 6), and remove "<task type>" under Routing.
+- **The page of a repair.** A paused agent can be resumed there after you decided: the page
+  used to ask for the decision for ever and had no button for it. The buttons that ask the
+  manager open the message they write; before, nothing was seen to happen. A message that
+  could not be sent stays in its field. A list of agents that could not be read is no
+  longer shown as "the agent is gone". An agent without attempts left counts as one that
+  needs you.
 
 - **Channels lose and leak less.**
   - Mail: a sender written as `Name <address>` works with strict servers; a mail is not lost

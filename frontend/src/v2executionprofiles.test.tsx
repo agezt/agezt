@@ -421,7 +421,7 @@ describe("the V2 execution-profiles row", () => {
     expect(screen.getByLabelText("Daytona Sandbox")).toBeTruthy();
     expect(screen.queryByLabelText("Docker Runtime")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Docker/OCI" }));
+    fireEvent.click(screen.getByRole("button", { name: "Docker or Podman container" }));
     expect(screen.getByText("Changes here are used after agezt restarts.")).toBeTruthy();
     await waitFor(() => expect(screen.getByLabelText("Docker Runtime")).toBeTruthy());
   });

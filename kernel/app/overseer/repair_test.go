@@ -105,3 +105,24 @@ func TestPersistTaskModelChains_SavesGovernorSpec(t *testing.T) {
 		t.Fatalf("parsed chat chain = %#v", parsed["chat"])
 	}
 }
+
+// An agent that quotes the brief once had its soul set to "<full revised system prompt>".
+func TestRepairAnswerThatQuotesTheBriefChangesNothing(t *testing.T) {
+	brief := buildRepairBrief(agentapi.Profile{Slug: "builder"}, kernelruntime.ReaperReport{}, "it stopped", nil)
+	if prop := parseRepairProposal(brief); prop != nil {
+		t.Fatalf("the example of the brief was taken as a proposal: %+v", prop)
+	}
+	// A real proposal is found although the brief is quoted after it.
+	real := "```json\n{\"model\":\"gpt-5\"}\n```\n"
+	if prop := parseRepairProposal(real + brief); prop == nil || prop.Model != "gpt-5" || prop.Soul != "" {
+		t.Fatalf("proposal beside the quoted brief = %+v", prop)
+	}
+	// Half filled in: the rest may be the example's, so none of it counts.
+	if prop := parseRepairProposal("```json\n{\"model\":\"gpt-5\",\"fallbacks\":[\"<m1>\"]}\n```"); prop != nil {
+		t.Fatalf("half filled in proposal = %+v", prop)
+	}
+	// Tags inside a soul are not blanks.
+	if prop := parseRepairProposal("```json\n{\"soul\":\"<role>You write notes.</role>\"}\n```"); prop == nil {
+		t.Fatal("a soul with tags was refused")
+	}
+}

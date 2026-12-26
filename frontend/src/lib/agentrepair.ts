@@ -218,6 +218,15 @@ export function buildRepairBrief(ctx: RepairContext): string {
   return out.join("\n");
 }
 
+// A block that still has a blank of the brief's example in it, such as "<primary model>",
+// is the example quoted back. Applying it would put the blanks into the profile, and its
+// other values may be the example's too, so none of it counts. The daemon has the same rule.
+function quotesExample(prop: RepairProposal): boolean {
+  return [prop.soul, prop.model, prop.task_type, ...(prop.fallbacks ?? []), ...(prop.task_model_chain ?? []), ...Object.values(prop.config_overrides ?? {})].some(
+    (v) => typeof v === "string" && /^<[^>]+>$/.test(v.trim()),
+  );
+}
+
 // parseRepairProposal pulls the identity-change object out of a run's final
 // answer. It prefers the LAST ```json fenced block (the agent's closing
 // proposal), then falls back to the last bare {...} object. Returns null when
@@ -270,6 +279,7 @@ export function parseRepairProposal(finalText: string): RepairProposal | null {
       }
       if (Object.keys(cfg).length > 0) prop.config_overrides = cfg;
     }
+    if (quotesExample(prop)) continue;
     if (
       prop.soul !== undefined ||
       prop.model !== undefined ||

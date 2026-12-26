@@ -259,7 +259,7 @@ function CheckLine({ check }: { check: ExecutionProfileCheck }) {
         {tone !== "good" && <Badge tone={BADGE_TONE[tone]}>{plain(check.status || "unknown")}</Badge>}
       </p>
       {check.detail && <p className="break-words text-ink-muted">{check.detail}</p>}
-      {check.backend && (
+      {check.backend && check.status === "ok" && (
         <p className="text-ink-muted">
           {check.backend} {check.backend_available ? "is on this computer" : "was not found on this computer"}
           {check.routed ? ", and runs go to it" : ""}
