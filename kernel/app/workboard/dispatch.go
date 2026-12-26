@@ -3,6 +3,7 @@
 package workboard
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -82,14 +83,14 @@ func (s *Dispatch) Dispatch(_ context.Context, in DispatchInput) (DispatchOutput
 		return DispatchOutput{}, err
 	}
 	if len(blocked) > 0 {
-		return DispatchOutput{}, errors.New("workboard task blocked by dependencies: " + dependencySummary(blocked))
+		return DispatchOutput{}, errors.New("this task waits for others: " + dependencySummary(blocked))
 	}
 	agentRef := strings.TrimSpace(in.Agent)
 	if agentRef == "" {
 		agentRef = strings.TrimSpace(task.Assignee)
 	}
 	if agentRef == "" {
-		return DispatchOutput{}, errors.New("workboard_dispatch requires --agent or a task assignee")
+		return DispatchOutput{}, errors.New("nobody has this task yet: name an agent")
 	}
 	agent, ok := s.agent(agentRef)
 	if !ok {
@@ -127,47 +128,42 @@ func DispatchIntent(explicit string, task tasks.Task) string {
 		return explicit
 	}
 	var b strings.Builder
-	b.WriteString("Workboard task dispatch.\n")
-	b.WriteString("You are assigned a durable AGEZT workboard task. Use the workboard tool to heartbeat, comment, block, link artifacts/runs, and complete the task when it is actually done.\n")
-	b.WriteString("Task ID: ")
-	b.WriteString(task.ID)
-	b.WriteString("\nTitle: ")
-	b.WriteString(task.Title)
-	b.WriteString("\nStatus: ")
-	b.WriteString(string(task.Status))
+	b.WriteString(strings.TrimSpace(task.Title))
+	if task.Description != "" {
+		b.WriteString("\n\n" + task.Description)
+	}
+	if len(task.Criteria) > 0 {
+		b.WriteString("\n\nYour answer is checked against these points. Show in it that each one is met:")
+		for _, c := range task.Criteria {
+			b.WriteString("\n- " + c.Text)
+		}
+	}
+	b.WriteString("\n\nThis is a task of the AGEZT workboard, and it is assigned to you.\nTask ID: " + task.ID)
 	if task.Priority != 0 {
-		b.WriteString("\nPriority: ")
-		b.WriteString(fmt.Sprintf("%d", task.Priority))
+		fmt.Fprintf(&b, "\nPriority: %d", task.Priority)
 	}
 	if task.Tenant != "" {
-		b.WriteString("\nTenant: ")
-		b.WriteString(task.Tenant)
-	}
-	if task.Description != "" {
-		b.WriteString("\nDescription:\n")
-		b.WriteString(task.Description)
+		b.WriteString("\nTenant: " + task.Tenant)
 	}
 	if len(task.Tags) > 0 {
-		b.WriteString("\nTags: ")
-		b.WriteString(strings.Join(task.Tags, ", "))
+		b.WriteString("\nTags: " + strings.Join(task.Tags, ", "))
 	}
-	b.WriteString("\nExpected finish: call workboard {\"op\":\"complete\",\"id\":\"")
-	b.WriteString(task.ID)
-	b.WriteString("\"} only when complete; otherwise call workboard block/comment with the concrete reason or next step.")
+	b.WriteString("\nUse the workboard tool to comment and to link files or runs. When you cannot go on, call it with {\"op\":\"block\"} and the reason. ")
+	if len(task.Criteria) > 0 {
+		b.WriteString("Do not complete the task yourself: that happens when the check passes.")
+	} else {
+		b.WriteString("When the task is really done, call it with {\"op\":\"complete\",\"id\":\"" + task.ID + "\"}.")
+	}
 	return b.String()
 }
 func dependencySummary(states []tasks.DependencyState) string {
 	parts := make([]string, 0, len(states))
 	for _, st := range states {
-		status := string(st.Status)
 		if st.Missing {
-			status = "missing"
+			parts = append(parts, st.ID+" (no longer on the board)")
+			continue
 		}
-		if st.Title != "" {
-			parts = append(parts, fmt.Sprintf("%s(%s:%s)", st.ID, st.Title, status))
-		} else {
-			parts = append(parts, fmt.Sprintf("%s(%s)", st.ID, status))
-		}
+		parts = append(parts, fmt.Sprintf("%q (%s)", cmp.Or(st.Title, st.ID), st.Status))
 	}
 	return strings.Join(parts, ", ")
 }

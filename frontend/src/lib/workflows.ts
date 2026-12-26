@@ -94,6 +94,7 @@ export type WfTemplate = {
   title: WorkflowTemplatesResponseTemplatesItem["title"];
   description: WorkflowTemplatesResponseTemplatesItem["description"];
   category: WorkflowTemplatesResponseTemplatesItem["category"];
+  example?: WorkflowTemplatesResponseTemplatesItem["example"];
   node_count?: WorkflowTemplatesResponseTemplatesItem["node_count"];
   workflow: Wf;
 };

@@ -66,13 +66,13 @@ func cmdWorkboardSweep(args []string, stdout, stderr io.Writer) int {
 	}
 	tasks, _ := res["tasks"].([]any)
 	if len(tasks) == 0 {
-		fmt.Fprintln(stdout, "no stale workboard claims reclaimed")
+		fmt.Fprintln(stdout, "no agent went silent on a task")
 		return 0
 	}
 	for _, raw := range tasks {
 		renderWorkboardTaskLine(stdout, mapAny(raw))
 	}
-	fmt.Fprintf(stdout, "%v stale claim(s) reclaimed\n", res["reclaimed_count"])
+	fmt.Fprintf(stdout, "%v task(s) taken back from silent agents\n", res["reclaimed_count"])
 	return 0
 }
 
@@ -116,9 +116,9 @@ func cmdWorkboardDispatch(args []string, stdout, stderr io.Writer) int {
 	if asJSON {
 		return jsonout.Write(stdout, res)
 	}
-	fmt.Fprintf(stdout, "dispatched %s to %s", shortID(id), str(res["agent"]))
+	fmt.Fprintf(stdout, "%s works on %q now", str(res["agent"]), str(mapAny(res["task"])["title"]))
 	if corr := str(res["correlation_id"]); corr != "" {
-		fmt.Fprintf(stdout, " corr=%s", corr)
+		fmt.Fprintf(stdout, " (%s)", corr)
 	}
 	fmt.Fprintln(stdout)
 	return 0

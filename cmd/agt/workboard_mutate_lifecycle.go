@@ -76,14 +76,12 @@ func cmdWorkboardFail(args []string, stdout, stderr io.Writer) int {
 	task := mapAny(res["task"])
 	renderWorkboardTaskLine(stdout, task)
 	if decision := mapAny(res["decision"]); len(decision) > 0 {
-		fmt.Fprintf(stdout, "policy: action=%s failures=%d/%d", str(decision["action"]), intNumber(decision["failure_count"]), intNumber(decision["max_attempts"]))
-		if next := intNumber(decision["next_attempt"]); next > 0 {
-			fmt.Fprintf(stdout, " next=%d", next)
+		switch next, to := intNumber(decision["next_attempt"]), str(decision["escalate_to"]); {
+		case to != "":
+			fmt.Fprintf(stdout, "It failed %d times. It goes to %s now.\n", intNumber(decision["failure_count"]), to)
+		case next > 0:
+			fmt.Fprintf(stdout, "It can be tried again: try %d of %d.\n", next, intNumber(decision["max_attempts"]))
 		}
-		if esc := str(decision["escalate_to"]); esc != "" {
-			fmt.Fprintf(stdout, " escalate_to=%s", esc)
-		}
-		fmt.Fprintln(stdout)
 	}
 	return 0
 }

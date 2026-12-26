@@ -1852,6 +1852,10 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	// Resume interrupted runs (M1002): re-dispatch any run that a prior restart —
 	// stop/start, self-update, or hard kill — left mid-flight, so ongoing work
 	// survives the interruption. Runs the roster + run infra armed just above.
+	cutOff.settleTask = srv.CloseWorkboardRun
+	for _, l := range cutOff.lost {
+		go srv.CloseWorkboardRun(l.corr, l.id, "", "", errStopped)
+	}
 	fmt.Fprintf(details, "  run resume       : %s\n", buildResumer(ctx, k, cutOff))
 	// Self-repair posts to the board when it escalates. It takes the
 	// CONTRACT's port (W3.59), and the conversion happens HERE: a nil

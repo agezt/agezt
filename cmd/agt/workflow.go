@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -35,18 +36,23 @@ func cmdWorkflow(args []string, stdout, stderr io.Writer) int {
 
 func workflowUsage(w io.Writer) int {
 	fmt.Fprintf(w, "usage: %s workflow %s\n", brand.CLI, cliWorkflow.synopsis())
-	fmt.Fprintf(w, "  list [--json]                      all workflows (name, nodes, enabled)\n")
-	fmt.Fprintf(w, "  show <name|id> [--json]            one workflow's full graph\n")
-	fmt.Fprintf(w, "  save --file GRAPH.json             create or update (upsert by name) a workflow\n")
-	fmt.Fprintf(w, "  draft \"DESCRIPTION\" [--name N] [--save]  copilot designs a graph from plain language\n")
-	fmt.Fprintf(w, "  refine <name|id> \"CHANGE\" [--save]   copilot revises a stored graph per a change request\n")
-	fmt.Fprintf(w, "  runs <name|id> [N] [--json]          run history folded from the journal (newest first)\n")
-	fmt.Fprintf(w, "  templates [--json] [--use T --name N]  built-in gallery; --use saves template T as workflow N\n")
-	fmt.Fprintf(w, "  run <name|id> [--payload JSON] [--async]  execute now; --async returns immediately (journal carries the arc)\n")
-	fmt.Fprintf(w, "  enable|disable <name|id>           arm/disarm its triggers (M799)\n")
-	fmt.Fprintf(w, "  remove <name|id>                   delete a workflow\n")
-	fmt.Fprintf(w, "node types: trigger, tool {tool,args}, llm {prompt,system,model}, condition {left,op,right},\n")
-	fmt.Fprintf(w, "            transform {template}, delay {seconds} — string fields take {{node_id.output}} templates\n")
+	fmt.Fprint(w, `  list                                    your workflows and what starts them
+  templates                               ready-made ones
+  templates --use T [--name N]            make one from a template
+  draft "WHAT IT SHOULD DO" [--name N] [--save]    a model draws it
+  refine <name> "WHAT TO CHANGE" [--save]          a model changes it
+  run <name> [--payload JSON] [--async]   run it now; --async does not wait
+  runs <name> [N]                         how it went
+  enable|disable <name>                   let it start by itself, or not
+  show <name>                             all its steps
+  save --file GRAPH.json                  make or replace one from a file
+  remove <name>
+list, templates, show and runs take --json.
+
+Steps: trigger, tool {tool,args}, llm {prompt,system,model}, condition {left,op,right},
+transform {template}, delay {seconds} and more. {{step_id.output}} puts in what a step gave,
+{{trigger.payload}} what the workflow was started with.
+`)
 	return 0
 }
 
@@ -85,31 +91,40 @@ func cmdWorkflowList(args []string, stdout, stderr io.Writer) int {
 		if en, _ := w["enabled"].(bool); !en {
 			state = "disabled"
 		}
-		nodes, _ := w["node_count"].(float64)
-		trig := str(w["trigger_kind"])
-		if d := str(w["trigger_detail"]); d != "" {
-			trig += " (" + d + ")"
-		}
-		contract := workflowContractText(state != "disabled", trig)
-		fmt.Fprintf(stdout, "%-24s %-9s %d node(s)  %-24s  %s", str(w["name"]), state, int(nodes), trig, contract)
+		line := fmt.Sprintf("  %-24s %-9s %s", str(w["name"]), state, workflowStart(w))
 		if d := str(w["description"]); d != "" {
-			fmt.Fprintf(stdout, "  %s", d)
+			line += " · " + oneLine(d, 70)
 		}
-		fmt.Fprintln(stdout)
+		fmt.Fprintln(stdout, line)
 	}
-	fmt.Fprintf(stdout, "%v workflow(s)\n", res["count"])
 	return 0
 }
 
-func workflowContractText(enabled bool, trigger string) string {
-	state := "disabled"
-	if enabled {
-		state = "enabled"
+// workflowStart says in words what starts a workflow.
+func workflowStart(w map[string]any) string {
+	detail := str(w["trigger_detail"])
+	switch kind := str(w["trigger_kind"]); kind {
+	case "", "manual":
+		return "when you run it"
+	case "cron":
+		return cmp.Or(detail, "by the clock")
+	case "event":
+		return "on " + cmp.Or(detail, "an event")
+	default:
+		return strings.TrimSpace(kind + " " + detail)
 	}
-	if strings.TrimSpace(trigger) == "" {
-		trigger = "manual/API"
+}
+
+// workflowTrigger reads the kind of trigger out of a workflow's graph.
+func workflowTrigger(raw any) string {
+	w, _ := raw.(map[string]any)
+	nodes, _ := w["nodes"].([]any)
+	for _, n := range nodes {
+		if node := mapAny(n); str(node["type"]) == "trigger" {
+			return str(mapAny(node["config"])["kind"])
+		}
 	}
-	return state + " reusable chain · trigger " + strings.TrimSpace(trigger) + " · runnable by user, agent, schedule, or webhook"
+	return ""
 }
 
 func cmdWorkflowShow(args []string, stdout, stderr io.Writer) int {

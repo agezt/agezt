@@ -4,13 +4,19 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/agezt/agezt/kernel/cadence"
+	"github.com/agezt/agezt/kernel/contract/workboardapi"
 	"github.com/agezt/agezt/kernel/modules/runs/resume"
 	kernelruntime "github.com/agezt/agezt/kernel/runtime"
 )
+
+// errStopped is why a board task failed whose run does not go on.
+var errStopped = errors.New("AGEZT stopped while the agent worked on it")
 
 // interruptedRuns are the runs the last daemon left unfinished, and what is
 // still owed when one of them ends. The caller that would have sent the answer,
@@ -18,11 +24,24 @@ import (
 type interruptedRuns struct {
 	tickets []*resume.Ticket
 	err     error
+	lost    []lostTask // board tasks whose run nothing goes on with
 
 	engine      *cadence.Engine
 	reply       scheduleReply
 	onScheduled func(ctx context.Context, id, answer string)
 	brief       func(ctx context.Context, standingID, answer string)
+	settleTask  func(corr, taskID, intent, answer string, err error)
+}
+
+// lostTask is a board task that an agent worked on when the daemon stopped.
+type lostTask struct{ corr, id string }
+
+// boardTask returns the board task that a run was dispatched for, or "".
+func boardTask(t *resume.Ticket) string {
+	if id, ok := strings.CutPrefix(t.WakeTriggerSubject, "workboard."); ok && t.WakeSource == "workboard" {
+		return id
+	}
+	return ""
 }
 
 // findInterruptedRuns lists them. It must run before anything can start a run: a
@@ -33,7 +52,29 @@ func findInterruptedRuns(k *kernelruntime.Kernel) *interruptedRuns {
 	if store := k.ResumeStore(); store != nil {
 		c.tickets, c.err = store.List()
 	}
+	if board := k.Workboard(); board != nil && c.err == nil {
+		c.lost = lostTasks(board, c.tickets)
+	}
 	return c
+}
+
+func lostTasks(board workboardapi.Store, tickets []*resume.Ticket) []lostTask {
+	owed := map[string]bool{}
+	for _, t := range tickets {
+		owed[t.Corr] = true
+	}
+	var lost []lostTask
+	for _, task := range board.List(workboardapi.Filter{Status: workboardapi.StatusRunning}) {
+		if task.Claim == nil || owed[task.Claim.RunID] {
+			continue
+		}
+		// A dispatched task links the run it was given to. Other claims belong to people
+		// and agents outside, who may still be at work.
+		if slices.ContainsFunc(task.Links, func(l workboardapi.Link) bool { return l.Type == "run" && l.Target == task.Claim.RunID }) {
+			lost = append(lost, lostTask{corr: task.Claim.RunID, id: task.ID})
+		}
+	}
+	return lost
 }
 
 // hold keeps the engine from firing the schedules whose last firing is about to
@@ -73,6 +114,10 @@ func (c *interruptedRuns) finished(ctx context.Context, t *resume.Ticket, answer
 		return
 	}
 	defer c.release(t, true)
+	if id := boardTask(t); id != "" && c.settleTask != nil {
+		c.settleTask(t.Corr, id, t.Intent, answer, err)
+		return
+	}
 	scheduled := t.WakeScheduleID != ""
 	switch {
 	case t.AnswerTo != nil && err != nil && scheduled:
@@ -96,6 +141,10 @@ func (c *interruptedRuns) finished(ctx context.Context, t *resume.Ticket, answer
 // one-shot fires again from the start, so there is nothing to say about it yet.
 func (c *interruptedRuns) dropped(ctx context.Context, t *resume.Ticket, giveUp bool) {
 	c.release(t, giveUp)
+	if id := boardTask(t); id != "" && c.settleTask != nil {
+		c.settleTask(t.Corr, id, t.Intent, "", errStopped)
+		return
+	}
 	if t.AnswerTo == nil || (t.WakeScheduleID != "" && !giveUp) {
 		return
 	}

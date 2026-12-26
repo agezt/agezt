@@ -49,7 +49,7 @@ func graphOutputSchemas() (map[string]json.RawMessage, error) {
 	boolean := map[string]any{"type": "boolean"}
 	text := map[string]any{"type": "string"}
 	integer := map[string]any{"type": "integer"}
-	template := objectSchema(map[string]any{"name": text, "title": text, "description": text, "category": text, "node_count": integer, "workflow": full}, "name", "title", "description", "category", "node_count", "workflow")
+	template := objectSchema(map[string]any{"name": text, "title": text, "description": text, "category": text, "example": text, "node_count": integer, "workflow": full}, "name", "title", "description", "category", "node_count", "workflow")
 	nodes := map[string]map[string]any{"show": objectSchema(map[string]any{"workflow": full}, "workflow"), "save": objectSchema(map[string]any{"workflow": full, "created": boolean}, "workflow", "created"), "copilot": objectSchema(map[string]any{"workflow": full, "correlation_id": text}, "workflow", "correlation_id"), "templates": objectSchema(map[string]any{"templates": map[string]any{"type": []string{"array", "null"}, "items": template}, "count": integer}, "templates", "count")}
 	out := map[string]json.RawMessage{}
 	for key, node := range nodes {

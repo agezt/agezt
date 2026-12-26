@@ -37,7 +37,7 @@ func (e *Engine) execWorkflowNode(ctx context.Context, corr string, n *Node, w W
 		if err := json.Unmarshal(n.Config, &c); err != nil {
 			return nil, "", err
 		}
-		args := strings.TrimSpace(Interpolate(string(c.Args), data))
+		args := strings.TrimSpace(InterpolateJSON(string(c.Args), data))
 		if args == "" {
 			args = "{}"
 		}
@@ -123,7 +123,7 @@ func (e *Engine) execWorkflowNode(ctx context.Context, corr string, n *Node, w W
 			"method":       strings.ToUpper(strings.TrimSpace(c.Method)),
 			"url":          Interpolate(c.URL, data),
 			"headers":      headers,
-			"body":         Interpolate(c.Body, data),
+			"body":         InterpolateJSON(c.Body, data),
 			"content_type": c.ContentType,
 		})
 		if err != nil {
@@ -139,7 +139,7 @@ func (e *Engine) execWorkflowNode(ctx context.Context, corr string, n *Node, w W
 		if !e.scriptRunnerReady() {
 			return nil, "", errors.New("code nodes need the code-exec sandbox (not available on this daemon)")
 		}
-		input := strings.TrimSpace(Interpolate(c.Input, data))
+		input := strings.TrimSpace(InterpolateJSON(c.Input, data))
 		if input == "" {
 			input = "{}"
 		}
@@ -249,7 +249,7 @@ func (e *Engine) execWorkflowNode(ctx context.Context, corr string, n *Node, w W
 		}
 		var subPayload any
 		if strings.TrimSpace(c.Payload) != "" {
-			subPayload = parseMaybeJSONValue(Interpolate(c.Payload, data))
+			subPayload = parseMaybeJSONValue(InterpolateJSON(c.Payload, data))
 		}
 		subCtx := context.WithValue(ctx, wfDepthKey{}, depth+1)
 		subRes, err := e.Run(subCtx, corr, c.Workflow, subPayload)
@@ -276,7 +276,7 @@ func (e *Engine) execPipelineNode(ctx context.Context, corr, nodeID string, c Pi
 	for _, step := range c.Steps {
 		stepData := copyWorkflowData(data)
 		stepData["steps"] = steps
-		args := strings.TrimSpace(Interpolate(string(step.Args), stepData))
+		args := strings.TrimSpace(InterpolateJSON(string(step.Args), stepData))
 		if args == "" {
 			args = "{}"
 		}
@@ -322,6 +322,9 @@ func (e *Engine) invokeWorkflowTool(ctx context.Context, corr, toolName, callID 
 		return nil, "", err
 	}
 	if out.IsError {
+		if m := refusedStatus.FindStringSubmatch(out.Output); toolName == "http" && m != nil {
+			return nil, "", fmt.Errorf("the server answered %s", m[1])
+		}
 		return nil, "", fmt.Errorf("tool %s failed: %s", toolName, truncateForErr(out.Output))
 	}
 	return parseMaybeJSON(out.Output), "", nil

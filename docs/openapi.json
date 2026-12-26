@@ -26780,6 +26780,9 @@
                           "description": {
                             "type": "string"
                           },
+                          "example": {
+                            "type": "string"
+                          },
                           "name": {
                             "type": "string"
                           },

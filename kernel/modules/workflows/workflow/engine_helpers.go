@@ -8,6 +8,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -61,7 +62,7 @@ func evalCondition(left, op, right string) (bool, error) {
 		l, lerr := strconv.ParseFloat(strings.TrimSpace(left), 64)
 		r, rerr := strconv.ParseFloat(strings.TrimSpace(right), 64)
 		if lerr != nil || rerr != nil {
-			return false, fmt.Errorf("condition %s needs numbers, got %q / %q", op, left, right)
+			return false, fmt.Errorf("%s compares numbers, and these are not two: %q and %q. An empty one often means that the field is missing", op, left, right)
 		}
 		if op == "gt" {
 			return l > r, nil
@@ -92,3 +93,8 @@ func truncateForErr(s string) string {
 	}
 	return s
 }
+
+// refusedStatus finds the status in the http tool's report of a refused request. The
+// report begins with the page, which would fill the whole error. Quotes inside the page
+// are escaped there, so only the report's own field fits.
+var refusedStatus = regexp.MustCompile(`"status_text": "([45][0-9][0-9][^"]*)"`)

@@ -2081,110 +2081,110 @@ func fillDomains() {
 			},
 			{
 				names: []string{"lanes"},
-				ops:   []string{opapi.WorkboardLanes},
+				ops:   []string{opapi.WorkboardLanes, opapi.WorkboardList},
 				run:   shifted(cmdWorkboardLanes),
 			},
 			{
 				names: []string{"show", "get"},
-				ops:   []string{opapi.WorkboardShow},
+				ops:   []string{opapi.WorkboardShow, opapi.WorkboardList},
 				run:   shifted(cmdWorkboardShow),
 			},
 			{
 				names: []string{"create", "add"},
-				ops:   []string{opapi.WorkboardCreate},
+				ops:   []string{opapi.WorkboardCreate, opapi.WorkboardList},
 				run:   shifted(cmdWorkboardCreate),
 			},
 			{
 				names: []string{"claim"},
-				ops:   []string{opapi.WorkboardClaim},
+				ops:   []string{opapi.WorkboardClaim, opapi.WorkboardList},
 				run:   shifted(cmdWorkboardClaim),
 			},
 			{
 				names: []string{"heartbeat", "beat"},
-				ops:   []string{opapi.WorkboardHeartbeat},
+				ops:   []string{opapi.WorkboardHeartbeat, opapi.WorkboardList},
 				run:   shifted(cmdWorkboardHeartbeat),
 			},
 			{
 				names: []string{"comment"},
-				ops:   []string{opapi.WorkboardComment},
+				ops:   []string{opapi.WorkboardComment, opapi.WorkboardList},
 				run:   shifted(cmdWorkboardComment),
 			},
 			{
 				names: []string{"block"},
-				ops:   []string{opapi.WorkboardBlock},
+				ops:   []string{opapi.WorkboardBlock, opapi.WorkboardList},
 				run:   shifted(cmdWorkboardBlock),
 			},
 			{
 				names: []string{"fail"},
-				ops:   []string{opapi.WorkboardFail},
+				ops:   []string{opapi.WorkboardFail, opapi.WorkboardList},
 				run:   shifted(cmdWorkboardFail),
 			},
 			{
 				names: []string{"unblock"},
-				ops:   []string{opapi.WorkboardUnblock},
+				ops:   []string{opapi.WorkboardUnblock, opapi.WorkboardList},
 				run: func(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 					return cmdWorkboardActor(args[1:], stdout, stderr, "unblock", opapi.WorkboardUnblock)
 				},
 			},
 			{
 				names: []string{"complete", "done"},
-				ops:   []string{opapi.WorkboardComplete},
+				ops:   []string{opapi.WorkboardComplete, opapi.WorkboardList},
 				run: func(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 					return cmdWorkboardActor(args[1:], stdout, stderr, "complete", opapi.WorkboardComplete)
 				},
 			},
 			{
 				names: []string{"prove"},
-				ops:   []string{opapi.WorkboardProve},
+				ops:   []string{opapi.WorkboardProve, opapi.WorkboardList},
 				run: func(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 					return cmdWorkboardActor(args[1:], stdout, stderr, "prove", opapi.WorkboardProve)
 				},
 			},
 			{
 				names: []string{"seat"},
-				ops:   []string{opapi.WorkboardSeat},
+				ops:   []string{opapi.WorkboardSeat, opapi.WorkboardList},
 				run:   shifted(cmdWorkboardSeat),
 			},
 			{
 				names: []string{"archive"},
-				ops:   []string{opapi.WorkboardArchive},
+				ops:   []string{opapi.WorkboardArchive, opapi.WorkboardList},
 				run: func(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 					return cmdWorkboardActor(args[1:], stdout, stderr, "archive", opapi.WorkboardArchive)
 				},
 			},
 			{
 				names: []string{"link"},
-				ops:   []string{opapi.WorkboardLink},
+				ops:   []string{opapi.WorkboardLink, opapi.WorkboardList},
 				run:   shifted(cmdWorkboardLink),
 			},
 			{
 				names: []string{"policy"},
-				ops:   []string{opapi.WorkboardPolicy},
+				ops:   []string{opapi.WorkboardPolicy, opapi.WorkboardList},
 				run:   shifted(cmdWorkboardPolicy),
 			},
 			{
 				names: []string{"depend"},
-				ops:   []string{opapi.WorkboardDepend},
+				ops:   []string{opapi.WorkboardDepend, opapi.WorkboardList},
 				run:   shifted(cmdWorkboardDepend),
 			},
 			{
 				names: []string{"reclaim"},
-				ops:   []string{opapi.WorkboardReclaim},
+				ops:   []string{opapi.WorkboardReclaim, opapi.WorkboardList},
 				run:   shifted(cmdWorkboardReclaim),
 			},
 			{
 				names: []string{"sweep"},
-				ops:   []string{opapi.WorkboardSweep},
+				ops:   []string{opapi.WorkboardSweep, opapi.WorkboardList},
 				run:   shifted(cmdWorkboardSweep),
 			},
 			{
 				names: []string{"dispatch"},
-				ops:   []string{opapi.WorkboardDispatch},
+				ops:   []string{opapi.WorkboardDispatch, opapi.WorkboardList},
 				run:   shifted(cmdWorkboardDispatch),
 			},
 			{
 				names: []string{"watch"},
-				ops:   []string{opapi.WorkboardWatch},
+				ops:   []string{opapi.WorkboardWatch, opapi.WorkboardList},
 				run:   shifted(cmdWorkboardWatch),
 			},
 			{
@@ -2236,7 +2236,7 @@ func fillDomains() {
 			},
 			{
 				names: []string{"templates"},
-				ops:   []string{opapi.WorkflowSave, opapi.WorkflowShow, opapi.WorkflowTemplates},
+				ops:   []string{opapi.WorkflowSave, opapi.WorkflowShow, opapi.WorkflowTemplates, opapi.WorkflowSetEnabled},
 				run:   shifted(cmdWorkflowTemplates),
 			},
 			{

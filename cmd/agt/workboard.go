@@ -29,25 +29,33 @@ func cmdWorkboard(args []string, stdout, stderr io.Writer) int {
 
 func workboardUsage(w io.Writer) int {
 	fmt.Fprintf(w, "usage: %s workboard %s\n", brand.CLI, cliWorkboard.synopsis())
-	fmt.Fprintf(w, "  list [--status S] [--assignee A] [--tenant T] [--limit N] [--archived] [--json]\n")
-	fmt.Fprintf(w, "  lanes [--status S] [--tenant T] [--limit N] [--archived] [--json]\n")
-	fmt.Fprintf(w, "  create --title T [--desc D] [--assignee A] [--priority N] [--tenant T] [--status S] [--idempotency-key K] [--max-attempts N] [--escalate-to A] [--tag X] [--criterion \"C\"] [--seat S] [--json]\n")
-	fmt.Fprintf(w, "  show <id> [--json]\n")
-	fmt.Fprintf(w, "  claim <id> --agent A [--run R] [--json]\n")
-	fmt.Fprintf(w, "  heartbeat <id> --agent A [--run R] [--json]\n")
-	fmt.Fprintf(w, "  comment <id> --body B [--author A] [--json]\n")
-	fmt.Fprintf(w, "  block <id> --reason R [--actor A] [--json]\n")
-	fmt.Fprintf(w, "  fail <id> --reason R [--actor A] [--json]\n")
-	fmt.Fprintf(w, "  unblock|complete|archive <id> [--actor A] [--json]\n")
-	fmt.Fprintf(w, "  prove <id> [--actor A] [--json]   (judge acceptance criteria; done if satisfied, else review)\n")
-	fmt.Fprintf(w, "  seat <id> <seat>   (set execution seat: default|reader|builder|isolated; see `%s seats`)\n", brand.CLI)
-	fmt.Fprintf(w, "  link <id> --type TYPE --target TARGET [--json]\n")
-	fmt.Fprintf(w, "  policy <id> --max-attempts N [--escalate-to A] [--actor A] [--clear] [--json]\n")
-	fmt.Fprintf(w, "  depend <id> --on TASK [--json]\n")
-	fmt.Fprintf(w, "  reclaim <id> [--actor A] [--stale-after 10m] [--json]\n")
-	fmt.Fprintf(w, "  sweep [--actor A] [--stale-after 10m] [--limit N] [--json]\n")
-	fmt.Fprintf(w, "  dispatch <id> [--agent A] [--intent TEXT] [--reason R] [--json]\n")
-	fmt.Fprintf(w, "  watch <id> [--run R] [--limit N] [--follow] [--json]\n")
+	fmt.Fprint(w, `<task> is the start of its id or words of its title. Most commands take --json.
+
+  list [--status S] [--assignee A] [--archived] [--limit N]    the tasks
+  lanes                             the tasks of each agent
+  create "TITLE" [--desc TEXT] [--assignee AGENT] [--criterion "WHAT MUST BE TRUE"]
+         [--priority N] [--max-attempts N] [--escalate-to AGENT] [--seat S] [--tag T]
+         [--status S] [--tenant T] [--idempotency-key K]
+  show <task>                       everything about one task
+  dispatch <task> [--agent A] [--intent TEXT] [--reason R]     give it to an agent, who starts now
+  watch <task> [--follow] [--limit N] [--run R]                what happens to it
+  prove <task>                      check it against its criteria: done, or back to review
+  complete|archive <task>           it is done; put it away
+  comment <task> --body TEXT [--author A]
+  block <task> --reason R           it cannot go on
+  unblock <task>                    it can go on
+  depend <task> --on <task>         the first waits until the second is done
+  policy <task> --max-attempts N [--escalate-to AGENT] | --clear     try again when it fails
+  seat <task> <seat>                which model and tools do the work (see "agt seats")
+  link <task> --type TYPE --target TARGET
+
+For agents and scripts that do the work themselves:
+  claim <task> --agent A [--run R]        take it
+  heartbeat <task> --agent A [--run R]    still at work
+  fail <task> --reason R                  this try failed
+  reclaim <task> [--stale-after 10m]      take it back from an agent that went silent
+  sweep [--stale-after 10m] [--limit N]   the same for all tasks
+`)
 	return 0
 }
 

@@ -2,13 +2,25 @@
 
 package main
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
-func TestWorkflowContractText_StatesReusableChainSurface(t *testing.T) {
-	if got := workflowContractText(true, "cron (every 1h)"); got != "enabled reusable chain · trigger cron (every 1h) · runnable by user, agent, schedule, or webhook" {
-		t.Fatalf("enabled contract = %q", got)
+func TestWorkflowStart(t *testing.T) {
+	for want, w := range map[string]map[string]any{
+		"when you run it": {"trigger_kind": "manual"},
+		"every 1h":        {"trigger_kind": "cron", "trigger_detail": "every 1h"},
+		"on task.failed":  {"trigger_kind": "event", "trigger_detail": "task.failed"},
+		"webhook":         {"trigger_kind": "webhook"},
+	} {
+		if got := workflowStart(w); got != want {
+			t.Errorf("%v: %q, want %q", w, got, want)
+		}
 	}
-	if got := workflowContractText(false, ""); got != "disabled reusable chain · trigger manual/API · runnable by user, agent, schedule, or webhook" {
-		t.Fatalf("disabled contract = %q", got)
+	var w any
+	_ = json.Unmarshal([]byte(`{"nodes":[{"type":"llm"},{"type":"trigger","config":{"kind":"cron"}}]}`), &w)
+	if got := workflowTrigger(w); got != "cron" || workflowTrigger(nil) != "" {
+		t.Errorf("trigger %q", got)
 	}
 }

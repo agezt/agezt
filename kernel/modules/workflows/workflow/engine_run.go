@@ -329,7 +329,7 @@ func nodeInputPreview(n *Node, data map[string]any) string {
 	case NodeTool:
 		var c ToolConfig
 		_ = json.Unmarshal(n.Config, &c)
-		return strings.TrimSpace(Interpolate(string(c.Args), data))
+		return strings.TrimSpace(InterpolateJSON(string(c.Args), data))
 	case NodeLLM:
 		var c LLMConfig
 		_ = json.Unmarshal(n.Config, &c)
@@ -345,7 +345,7 @@ func nodeInputPreview(n *Node, data map[string]any) string {
 	case NodeCode:
 		var c CodeConfig
 		_ = json.Unmarshal(n.Config, &c)
-		return strings.TrimSpace(Interpolate(c.Input, data))
+		return strings.TrimSpace(InterpolateJSON(c.Input, data))
 	case NodeMap, NodeFilter:
 		var c struct {
 			Items string `json:"items"`
@@ -359,13 +359,13 @@ func nodeInputPreview(n *Node, data map[string]any) string {
 	case NodeSubflow:
 		var c SubflowConfig
 		_ = json.Unmarshal(n.Config, &c)
-		return strings.TrimSpace(Interpolate(c.Payload, data))
+		return strings.TrimSpace(InterpolateJSON(c.Payload, data))
 	case NodePipeline:
 		var c PipelineConfig
 		_ = json.Unmarshal(n.Config, &c)
 		parts := make([]string, 0, len(c.Steps))
 		for _, step := range c.Steps {
-			args := strings.TrimSpace(Interpolate(string(step.Args), data))
+			args := strings.TrimSpace(InterpolateJSON(string(step.Args), data))
 			if args == "" {
 				args = "{}"
 			}

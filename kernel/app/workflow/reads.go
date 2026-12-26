@@ -146,6 +146,7 @@ type TemplateRecord struct {
 	Title       string     `json:"title"`
 	Description string     `json:"description"`
 	Category    string     `json:"category"`
+	Example     string     `json:"example,omitempty"`
 	NodeCount   int        `json:"node_count"`
 	Workflow    FullRecord `json:"workflow"`
 }
@@ -159,7 +160,7 @@ func (s *Reads) Templates(_ context.Context, _ TemplatesInput) (TemplatesOutput,
 	all := s.templates()
 	out := make([]TemplateRecord, 0, len(all))
 	for _, t := range all {
-		out = append(out, TemplateRecord{Name: t.Name, Title: t.Title, Description: t.Description, Category: t.Category, NodeCount: len(t.Workflow.Nodes), Workflow: ProjectFull(t.Workflow)})
+		out = append(out, TemplateRecord{Name: t.Name, Title: t.Title, Description: t.Description, Category: t.Category, Example: t.Example, NodeCount: len(t.Workflow.Nodes), Workflow: ProjectFull(t.Workflow)})
 	}
 	return TemplatesOutput{Templates: out, Count: len(out)}, nil
 }

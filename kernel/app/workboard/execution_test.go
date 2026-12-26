@@ -251,3 +251,22 @@ func TestWorkboardExecutionRetryKeepsTheCallersContext(t *testing.T) {
 		t.Fatalf("the retry ran under a context whose error is %v, want the caller's cancelled context — a retry must not outlive its caller", retryCtxErr)
 	}
 }
+
+func TestWorkboardExecutionAcrossARestart(t *testing.T) {
+	cut := errors.New("context canceled")
+	f := runningExecution()
+	service := f.service(func(context.Context, string, string) (string, error) { return "", cut }).
+		WithOwed(func(corr string) bool { return corr == "owned-corr" })
+	if out, err := service.Run(context.Background(), executionInput()); !errors.Is(err, cut) || out.Phase != "interrupted" || len(f.publications) != 0 {
+		t.Fatalf("a run that goes on closed its task: %+v %v %v", out, err, f.trace)
+	}
+
+	if out, err := service.Settle(context.Background(), executionInput(), " answer ", nil); err != nil || out.Task.Status != tasks.StatusReview || f.reviews != 1 {
+		t.Fatalf("%+v %v %v", out, err, f.trace)
+	}
+
+	f.current.Claim.RunID = "another"
+	if out, err := service.Settle(context.Background(), executionInput(), "answer", nil); err != nil || out.Phase != "moved_on" || f.reviews != 1 {
+		t.Fatalf("the task had moved on: %+v %v %v", out, err, f.trace)
+	}
+}

@@ -2,7 +2,11 @@
 
 package workflow
 
-import "testing"
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
 
 // TestTemplatesValidate pins every gallery entry to the SAME Validate the
 // save path uses — a schema change that breaks a template breaks the build,
@@ -50,4 +54,20 @@ func templateByName(name string) (Template, bool) {
 		}
 	}
 	return Template{}, false
+}
+
+// Whoever starts from a template tries it first with its example.
+func TestTemplateExamplesAreJSON(t *testing.T) {
+	for _, tpl := range Templates() {
+		if tpl.Example != "" && !json.Valid([]byte(tpl.Example)) {
+			t.Errorf("%s: %s", tpl.Name, tpl.Example)
+		}
+		usesPayload := false
+		for _, n := range tpl.Workflow.Nodes {
+			usesPayload = usesPayload || strings.Contains(string(n.Config), "{{trigger.payload")
+		}
+		if manual := strings.Contains(string(tpl.Workflow.Nodes[0].Config), `"manual"`); manual && usesPayload && tpl.Example == "" {
+			t.Errorf("%s reads a payload and shows none", tpl.Name)
+		}
+	}
 }
