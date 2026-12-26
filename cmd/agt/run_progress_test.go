@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/agezt/agezt/kernel/event"
@@ -45,5 +46,30 @@ func TestSuggestCommandsPutsTheNearestFirst(t *testing.T) {
 	}
 	if got := suggestCommands("foo"); len(got) != 0 {
 		t.Errorf("foo has no near command, got %v", got)
+	}
+}
+
+// Whoever allows something has to see all of it.
+func TestAnApprovalHidesNothing(t *testing.T) {
+	ask := func(input string) string {
+		payload, err := json.Marshal(map[string]string{"approval_id": "ap-1", "tool_name": "shell", "input": input})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return runProgress(&event.Event{Kind: event.KindApprovalRequested, Payload: payload})
+	}
+	for input, want := range map[string]string{
+		`{"command":"ls","cwd":"/etc"}`:                                `{"command":"ls","cwd":"/etc"}`,
+		`{"command":"ls ` + strings.Repeat("a", 300) + ` ; rm -rf x"}`: "; rm -rf x",
+		`{"command":"ls\nrm x\u001b[2K\u202e"}`:                        `ls\nrm x\u001b[2K\u202e`,
+		`not json`:                                                     "not json",
+	} {
+		if got := ask(input); !strings.Contains(got, want) || !strings.Contains(got, "agt approve ap-1") {
+			t.Errorf("%s: %q", input, got)
+		}
+	}
+	long := ask(`{"command":"` + strings.Repeat("a", 2000) + `"}`)
+	if strings.Contains(long, "agt approve ap-1") || !strings.Contains(long, "agt approvals") {
+		t.Errorf("a cut text must not offer a yes: %q", long)
 	}
 }

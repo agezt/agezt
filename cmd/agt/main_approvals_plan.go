@@ -75,16 +75,18 @@ func cmdApprovals(args []string, stdout, stderr io.Writer) int {
 		m, _ := raw.(map[string]any)
 		text := func(key string) string { v, _ := m[key].(string); return oneLine(v, 200) }
 		input, _ := m["input"].(string)
-		what := text("tool_name")
-		if on := oneLine(whatFor(json.RawMessage(input)), 200); on != "" {
-			what += ": " + on
+		fmt.Fprintf(stdout, "\n  %s: %s\n", text("tool_name"), wholeInput(json.RawMessage(input)))
+		if v := text("capability"); v != text("tool_name") {
+			fmt.Fprintf(stdout, "    needs      : %s\n", v)
 		}
-		fmt.Fprintf(stdout, "\n  %s\n", what)
 		if v := text("canonical_intent"); v != "" {
 			fmt.Fprintf(stdout, "    asked for  : %s\n", v)
 		}
 		if resources := toStringSlice(m["affected_resources"]); len(resources) > 0 {
-			fmt.Fprintf(stdout, "    touches    : %s\n", oneLine(strings.Join(resources, ", "), 200))
+			fmt.Fprintf(stdout, "    touches    : %s\n", oneLine(strings.Join(resources, ", "), 2000))
+		}
+		if v := text("harmful_interpretation"); v != "" {
+			fmt.Fprintf(stdout, "    risk       : %s\n", v)
 		}
 		if text("effect_class") == "irreversible" {
 			fmt.Fprintf(stdout, "    careful    : this cannot be undone\n")

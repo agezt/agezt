@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/agezt/agezt/internal/brand"
 	"github.com/agezt/agezt/internal/strutil"
@@ -58,8 +59,13 @@ func runProgress(ev *event.Event) string {
 		}
 	case event.KindApprovalRequested:
 		id := oneLine(p.ApprovalID, 60)
-		return line("? may it use "+oneLine(p.ToolName, 40), whatFor(p.Input)) +
-			fmt.Sprintf("\n    it waits for your answer: %s approve %s  or  %s deny %s", brand.CLI, id, brand.CLI, id)
+		what := wholeInput(p.Input)
+		if utf8.RuneCountInString(what) > 1000 {
+			// Nobody should say yes to a part of a command.
+			return fmt.Sprintf("  ? may it use %s? It waits for your answer. What it wants to do is long; read all of it: %s approvals",
+				oneLine(p.ToolName, 40), brand.CLI)
+		}
+		return fmt.Sprintf("  ? may it use %s: %s\n    it waits for your answer: %s approve %s  or  %s deny %s", oneLine(p.ToolName, 40), what, brand.CLI, id, brand.CLI, id)
 	case event.KindSubAgentSpawned:
 		return line("→ "+firstNonBlank(oneLine(p.Agent, 40), "a helper")+" gets a part of the work", p.Task)
 	case event.KindAgentRetry, event.KindProviderRetry:
@@ -71,13 +77,37 @@ func runProgress(ev *event.Event) string {
 	return ""
 }
 
+// wholeInput is all of what a tool gets, for a person who has to allow it: nothing left
+// out, and what a terminal would hide or obey is written as an escape. A command that
+// comes alone is shown without the JSON around it.
+func wholeInput(input json.RawMessage) string {
+	text := string(input)
+	var inner string
+	if json.Unmarshal(input, &inner) == nil { // an approval carries the input as text
+		text = inner
+	}
+	var fields map[string]any
+	if json.Unmarshal([]byte(text), &fields) == nil && len(fields) == 1 {
+		if command, ok := fields["command"].(string); ok {
+			text = command
+		}
+	}
+	var b strings.Builder
+	for _, r := range text {
+		switch {
+		case r == '\n':
+			b.WriteString(`\n`)
+		case !unicode.IsPrint(r):
+			fmt.Fprintf(&b, `\u%04x`, r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
 // whatFor picks the part of a tool's input that says what it is used for.
 func whatFor(input json.RawMessage) string {
-	// An approval carries the input as text.
-	var text string
-	if json.Unmarshal(input, &text) == nil {
-		input = json.RawMessage(text)
-	}
 	var fields map[string]any
 	if json.Unmarshal(input, &fields) != nil {
 		return ""

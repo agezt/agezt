@@ -108,7 +108,7 @@ ok "10 concurrent runs all 200"
 # which under `pipefail` would mask a successful grep match in a pipeline.
 "$AGT_BIN" halt --reason e2e >/dev/null 2>&1
 halted_out=$("$AGT_BIN" run "during halt" -q 2>&1)
-echo "$halted_out" | grep -q 'halted' || fail "halt did not refuse a run: $halted_out"
+echo "$halted_out" | grep -q 'everything is stopped' || fail "halt did not refuse a run: $halted_out"
 "$AGT_BIN" resume --reason e2e >/dev/null 2>&1
 resumed_out=$("$AGT_BIN" run "after resume" -q 2>&1)
 echo "$resumed_out" | grep -q '\[echo\]' || fail "resume did not restore runs: $resumed_out"
