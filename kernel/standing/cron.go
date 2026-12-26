@@ -4,9 +4,10 @@ package standing
 
 import (
 	"context"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/agezt/agezt/kernel/contract/standingapi"
 )
 
 // cronTickInterval is how often the cron ticker wakes. Sub-minute so every
@@ -97,18 +98,11 @@ func StartCron(ctx context.Context, store *Store, now func() time.Time, fire Fir
 // A malformed expression never matches (returns false) rather than erroring, so
 // a bad standing-order cron simply never fires instead of crashing the ticker.
 func matchesCron(spec string, t time.Time) bool {
-	fields := strings.Fields(spec)
-	if len(fields) != 5 {
+	c, err := standingapi.ParseCron(spec)
+	if err != nil {
 		return false
 	}
-	min, okMin := cronField(fields[0], 0, 59)
-	hour, okHour := cronField(fields[1], 0, 23)
-	dom, okDom := cronField(fields[2], 1, 31)
-	mon, okMon := cronField(fields[3], 1, 12)
-	dow, okDow := cronField(fields[4], 0, 7)
-	if !okMin || !okHour || !okDom || !okMon || !okDow {
-		return false
-	}
+	min, hour, dom, mon, dow := c[0], c[1], c[2], c[3], c[4]
 	if !min[t.Minute()] || !hour[t.Hour()] || !mon[int(t.Month())] {
 		return false
 	}
@@ -116,8 +110,8 @@ func matchesCron(spec string, t time.Time) bool {
 	wd := int(t.Weekday()) // 0=Sunday
 	domMatch := dom[t.Day()]
 	dowMatch := dow[wd] || (wd == 0 && dow[7]) || (wd == 7 && dow[0])
-	domRestricted := fields[2] != "*"
-	dowRestricted := fields[4] != "*"
+	fields := strings.Fields(spec)
+	domRestricted, dowRestricted := fields[2] != "*", fields[4] != "*"
 	switch {
 	case domRestricted && dowRestricted:
 		return domMatch || dowMatch
@@ -128,55 +122,4 @@ func matchesCron(spec string, t time.Time) bool {
 	default:
 		return true // both wild
 	}
-}
-
-// cronField parses one cron field into the set of values it allows within
-// [lo,hi]. Returns false on any malformed token.
-func cronField(field string, lo, hi int) (map[int]bool, bool) {
-	out := make(map[int]bool)
-	for _, part := range strings.Split(field, ",") {
-		if part == "" {
-			return nil, false
-		}
-		// Step: "<range>/<n>".
-		stepRange := part
-		step := 1
-		if slash := strings.IndexByte(part, '/'); slash >= 0 {
-			stepRange = part[:slash]
-			n, err := strconv.Atoi(part[slash+1:])
-			if err != nil || n <= 0 {
-				return nil, false
-			}
-			step = n
-		}
-		start, end := lo, hi
-		switch {
-		case stepRange == "*":
-			// full range
-		case strings.IndexByte(stepRange, '-') >= 0:
-			dash := strings.IndexByte(stepRange, '-')
-			a, err1 := strconv.Atoi(stepRange[:dash])
-			b, err2 := strconv.Atoi(stepRange[dash+1:])
-			if err1 != nil || err2 != nil {
-				return nil, false
-			}
-			start, end = a, b
-		default:
-			v, err := strconv.Atoi(stepRange)
-			if err != nil {
-				return nil, false
-			}
-			start, end = v, v
-		}
-		if start < lo || end > hi || start > end {
-			return nil, false
-		}
-		for v := start; v <= end; v += step {
-			out[v] = true
-		}
-	}
-	if len(out) == 0 {
-		return nil, false
-	}
-	return out, true
 }

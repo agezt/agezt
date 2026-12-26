@@ -550,7 +550,7 @@ func fillDomains() {
 			},
 			{
 				names: []string{"level"},
-				ops:   []string{opapi.EdictSetLevel},
+				ops:   []string{opapi.EdictSetLevel, opapi.EdictShow},
 				run:   shifted(cmdEdictLevel),
 			},
 			{
@@ -1385,7 +1385,7 @@ func fillDomains() {
 			},
 			{
 				names: []string{"edit"},
-				ops:   []string{opapi.ScheduleEdit},
+				ops:   []string{opapi.ScheduleEdit, opapi.ScheduleList},
 				run:   shifted(cmdScheduleEdit),
 			},
 			{
@@ -1395,7 +1395,7 @@ func fillDomains() {
 			},
 			{
 				names: []string{"fires", "history"},
-				ops:   []string{opapi.ScheduleFires},
+				ops:   []string{opapi.ScheduleFires, opapi.ScheduleList},
 				run:   shifted(cmdScheduleFires),
 			},
 			{
@@ -1405,29 +1405,29 @@ func fillDomains() {
 			},
 			{
 				names: []string{"test", "preview"},
-				ops:   []string{opapi.ScheduleTest},
+				ops:   []string{opapi.ScheduleTest, opapi.ScheduleList},
 				run:   shifted(cmdScheduleTest),
 			},
 			{
 				names: []string{"rm", "remove"},
-				ops:   []string{opapi.ScheduleRemove},
+				ops:   []string{opapi.ScheduleRemove, opapi.ScheduleList},
 				run:   shifted(cmdScheduleRemove),
 			},
 			{
 				names: []string{"run", "trigger"},
-				ops:   []string{opapi.ScheduleRun},
+				ops:   []string{opapi.ScheduleRun, opapi.ScheduleList},
 				run:   shifted(cmdScheduleRun),
 			},
 			{
 				names: []string{"pause"},
-				ops:   []string{opapi.ScheduleEnable},
+				ops:   []string{opapi.ScheduleEnable, opapi.ScheduleList},
 				run: func(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 					return cmdScheduleEnable(args[1:], stdout, stderr, false)
 				},
 			},
 			{
 				names: []string{"resume"},
-				ops:   []string{opapi.ScheduleEnable},
+				ops:   []string{opapi.ScheduleEnable, opapi.ScheduleList},
 				run: func(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 					return cmdScheduleEnable(args[1:], stdout, stderr, true)
 				},
@@ -1436,25 +1436,7 @@ func fillDomains() {
 				names:  []string{"-h", "--help", "help"},
 				hidden: true,
 				run: func(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
-					fmt.Fprintf(stdout, "usage: %s schedule <subcommand>\n", brand.CLI)
-					fmt.Fprintf(stdout, "  add \"<agent task>\" --every <dur> [--between HH:MM-HH:MM [--days <spec>]]  wake an agent/task on an interval\n")
-					fmt.Fprintf(stdout, "  add \"<agent task>\" --at <HH:MM> [--days <spec>] [--agent <slug>] [--model <id>]    wake at a wall-clock time\n")
-					fmt.Fprintf(stdout, "  add [\"<label>\"] --workflow <ref> [--payload JSON] --every <dur>|--at <HH:MM>|--in <dur>\n")
-					fmt.Fprintf(stdout, "  add [\"<label>\"] --system-task %s --every <dur>|--at <HH:MM>|--in <dur>\n", scheduleSystemTaskUsage())
-					fmt.Fprintf(stdout, "  add [\"<label>\"] --tool <name> [--payload JSON] --every <dur>|--at <HH:MM>|--in <dur>\n")
-					fmt.Fprintf(stdout, "  add \"<agent task>\" --continuous <dur> [--agent <slug>]      cycle loop; re-wakes after each completed run plus cooldown\n")
-					fmt.Fprintf(stdout, "  add \"<agent task>\" --in <dur> | --once --at <HH:MM>          one-shot (fires once, then removed)\n")
-					fmt.Fprintf(stdout, "  edit <id> [--intent <task/label>] [--model <id>] [<cadence flag>]  change a schedule in place\n")
-					fmt.Fprintf(stdout, "  list [--json]                                                list all schedules\n")
-					fmt.Fprintf(stdout, "  fires [N] [--id <sched>] [--json]                            recent scheduled firings + outcomes\n")
-					fmt.Fprintf(stdout, "  stats [--id <sched>] [--since <dur>] [--json]                aggregate firing health (counts, success, spend)\n")
-					fmt.Fprintf(stdout, "  test <id> [--count N] [--json]                               preview the next N fire times (dry-run)\n")
-					fmt.Fprintf(stdout, "  rm <id> [--json]                                             delete a schedule\n")
-					fmt.Fprintf(stdout, "  run <id> [--json]                                            fire a schedule now (next tick)\n")
-					fmt.Fprintf(stdout, "  pause <id> / resume <id> [--json]                            disable / re-enable without deleting\n")
-					fmt.Fprintf(stdout, "  <dur> is a Go duration (30m, 1h, 24h); <HH:MM> is 24h time.\n")
-					fmt.Fprintf(stdout, "  <spec> is weekdays | weekends | a list/range like mon,wed,fri or mon-fri.\n")
-					fmt.Fprintf(stdout, "  --tz <IANA> (e.g. America/New_York) sets the zone for --at / --between wall-clock times.\n")
+					fmt.Fprint(stdout, scheduleHelp())
 					return 0
 				},
 			},
@@ -1679,42 +1661,47 @@ func fillDomains() {
 		name: "standing",
 		commands: []cliCommand{
 			{
-				names: []string{"list"},
+				names: []string{"list", "ls"},
 				ops:   []string{opapi.StandingList},
 				run:   shifted(cmdStandingList),
 			},
 			{
 				names: []string{"add"},
-				ops:   []string{opapi.StandingAdd},
+				ops:   []string{opapi.StandingAdd, opapi.EdictShow},
 				run:   shifted(cmdStandingAdd),
 			},
 			{
 				names: []string{"edit", "set"},
-				ops:   []string{opapi.StandingEdit},
+				ops:   []string{opapi.StandingEdit, opapi.StandingList},
 				run:   shifted(cmdStandingEdit),
 			},
 			{
+				names: []string{"run", "fire"},
+				ops:   []string{opapi.StandingFire, opapi.StandingList},
+				run:   shifted(cmdStandingRun),
+			},
+			{
 				names: []string{"pause"},
-				ops:   []string{opapi.StandingSetEnabled},
+				ops:   []string{opapi.StandingSetEnabled, opapi.StandingList},
 				run: func(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 					return cmdStandingSetEnabled(args[1:], stdout, stderr, false)
 				},
 			},
 			{
 				names: []string{"resume"},
-				ops:   []string{opapi.StandingSetEnabled},
+				ops:   []string{opapi.StandingSetEnabled, opapi.StandingList},
 				run: func(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 					return cmdStandingSetEnabled(args[1:], stdout, stderr, true)
 				},
 			},
 			{
 				names: []string{"remove", "rm"},
-				ops:   []string{opapi.StandingRemove},
+				ops:   []string{opapi.StandingRemove, opapi.StandingList},
 				run:   shifted(cmdStandingRemove),
 			},
 			{
-				names: []string{"why"},
-				ops:   []string{opapi.StandingWhy},
+				names: []string{"why", "history"},
+				ops:   []string{opapi.StandingWhy, opapi.StandingList},
 				run:   shifted(cmdStandingWhy),
 			},
 			{

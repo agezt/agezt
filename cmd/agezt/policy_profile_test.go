@@ -17,7 +17,7 @@ func clearPolicyEnv(t *testing.T) {
 func TestBootPolicyOpenIsUnchanged(t *testing.T) {
 	clearPolicyEnv(t)
 	p := selectBootPolicy(false)
-	if p.ask != edict.AskAllow || p.guarded || p.tenantEngine(nil).Guarded() || p.tenantEngine(nil).AskPolicy() != edict.AskAllow || len(p.autoApprove) != len(edict.AllCapabilities()) {
+	if p.ask != edict.AskAllow || p.guarded || p.tenantEngine(nil).Guarded() || p.tenantEngine(nil).AskPolicy() != edict.AskAllow || len(p.autoApprove) != 0 || !p.autoApproveFree {
 		t.Errorf("open boot policy moved: %+v", p)
 	}
 }

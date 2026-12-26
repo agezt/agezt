@@ -226,7 +226,8 @@ func renderRunRow(w io.Writer, r map[string]any, base string, showParentTag bool
 	if intentDisplay == "" {
 		intentDisplay = "(no intent recorded)"
 	}
-	intentDisplay = truncate(intentDisplay, 69)
+	intentDisplay, _, _ = strings.Cut(intentDisplay, "\n\nWhat started this: ") // an order's run
+	intentDisplay = oneLine(intentDisplay, 69)
 
 	corrDisplay := corr
 	if showParentTag && parent != "" {
@@ -249,6 +250,9 @@ func renderRunRow(w io.Writer, r map[string]any, base string, showParentTag bool
 	fmt.Fprintf(w, "\n%s  intent  : %s\n", base, intentDisplay)
 	// One-line preview of what the run answered (M59), when journaled (M51/M52) —
 	// so `agt runs list` shows results, not just intents. Quiet when absent.
+	if err := str(r["error"]); err != "" {
+		fmt.Fprintf(w, "%s  error   : %s\n", base, oneLine(err, 160))
+	}
 	if ap, _ := r["answer_preview"].(string); ap != "" {
 		fmt.Fprintf(w, "%s  answer  : %q\n", base, ap)
 	}

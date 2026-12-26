@@ -146,16 +146,14 @@ describe("the V2 schedule form", () => {
       />,
     );
     await waitFor(() =>
-      expect(screen.getByRole("combobox", { name: "Agent" }).textContent).toContain("Lead (lead)"),
+      expect(screen.getByRole("combobox", { name: "Agent" }).textContent).toContain("No agent in particular"),
     );
     // The managed identities are IN the list, but they are not choosable.
     fireEvent.click(screen.getByRole("combobox", { name: "Agent" }));
     expect(screen.getByRole("option", { name: /Worker/ }).getAttribute("aria-disabled")).toBe("true");
     expect(screen.getByRole("option", { name: /Planner Child/ }).getAttribute("aria-disabled")).toBe("true");
     expect(screen.getByRole("option", { name: /Lead/ }).getAttribute("aria-disabled")).toBeNull();
-    // Radix hides the rest of the page while a select is open, so the
-    // picker is closed again before the form's own button is used.
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+    fireEvent.click(screen.getByRole("option", { name: /Lead/ }));
 
     fireEvent.change(screen.getByLabelText("Agent task"), { target: { value: "brief" } });
     fireEvent.click(screen.getByRole("button", { name: /Create schedule/ }));

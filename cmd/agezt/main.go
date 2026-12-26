@@ -519,6 +519,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 		Warden:                     ward,
 		Edict:                      edictEng,
 		AutoApproveCapabilities:    policy.autoApprove,
+		AutoApproveFree:            policy.autoApproveFree,
 		AutoPromoteScriptTools:     autoPromoteScriptTools,
 		Catalog:                    cat,
 		CatalogStore:               catStore,

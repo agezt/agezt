@@ -49,15 +49,21 @@ func (s *Store) Get(id string) (Entry, bool) {
 	return Entry{}, false
 }
 
-// RunNow marks the entry due immediately (the next tick fires it). Returns
-// whether the entry exists.
+// RunNow marks the entry due immediately (the next tick fires it). A paused entry runs
+// this once and stays paused. Returns whether the entry exists.
 func (s *Store) RunNow(id string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, e := range s.entries {
 		if e.ID == id {
+			if !e.Enabled {
+				if s.runOnce == nil {
+					s.runOnce = map[string]bool{}
+				}
+				s.runOnce[id] = true
+				return true, nil
+			}
 			e.NextRunUnix = 0 // epoch → always due
-			e.Enabled = true
 			return true, s.save()
 		}
 	}
@@ -65,7 +71,7 @@ func (s *Store) RunNow(id string) (bool, error) {
 }
 
 // Due returns the entries whose next-run time has arrived. Disabled entries are
-// never due.
+// due only when RunNow asked for one run.
 //
 // Recurring entries (interval/daily/window) advance eagerly: their NextRunUnix is
 // moved to the next slot and persisted here, before the run launches. A crash
@@ -86,6 +92,12 @@ func (s *Store) Due(now time.Time) []Entry {
 	changed := false
 	for _, e := range s.entries {
 		if !e.Enabled {
+			if s.runOnce[e.ID] {
+				delete(s.runOnce, e.ID)
+				e.LastRunUnix = now.Unix()
+				changed = true
+				due = append(due, *e)
+			}
 			continue
 		}
 		if now.Unix() < e.NextRunUnix {

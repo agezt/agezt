@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 	"time"
 
@@ -48,6 +49,10 @@ func cmdScheduleEnable(args []string, stdout, stderr io.Writer, enabled bool) in
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	id, found := scheduleID(ctx, c, id, stderr)
+	if !found {
+		return 3
+	}
 	res, err := c.Call(ctx, opapi.ScheduleEnable, map[string]any{"id": id, "enabled": enabled})
 	if err != nil {
 		fmt.Fprintf(stderr, "%s schedule %s: %v\n", brand.CLI, verb, err)
@@ -93,81 +98,93 @@ func cmdScheduleList(args []string, stdout, stderr io.Writer) int {
 	}
 	list, _ := res["schedules"].([]any)
 	if len(list) == 0 {
-		fmt.Fprintf(stdout, "no schedules. Add one with `%s schedule add \"<task>\" --every 1h`.\n", brand.CLI)
+		fmt.Fprintf(stdout, "Nothing is scheduled. For example: %s schedule add \"tell me the news\" --at 09:00\n", brand.CLI)
 		return 0
 	}
-	for _, item := range list {
-		m, _ := item.(map[string]any)
-		id, _ := m["id"].(string)
-		intent, _ := m["intent"].(string)
-		cadence, _ := m["cadence"].(string)
-		source, _ := m["source"].(string)
-		agent, _ := m["agent"].(string)
-		target, _ := m["target"].(string)
-		workflowRef, _ := m["workflow"].(string)
-		systemTask, _ := m["system_task"].(string)
-		toolRef, _ := m["tool"].(string)
-		enabled, _ := m["enabled"].(bool)
-		next, _ := m["next_run_unix"].(float64)
-		state := "enabled"
-		if !enabled {
-			state = "paused"
-		}
-		nextStr := "—"
-		if next > 0 {
-			nextStr = time.Unix(int64(next), 0).Format("2006-01-02 15:04")
-		}
-		action := scheduleActionText(map[string]string{
-			"id":          id,
-			"intent":      intent,
-			"target":      target,
-			"agent":       agent,
-			"workflow":    workflowRef,
-			"system_task": systemTask,
-			"tool":        toolRef,
-		})
-		if contract, _ := m["execution_contract"].(string); contract != "" {
-			action = contract
-		}
-		fmt.Fprintf(stdout, "  %-22s %-16s [%s,%s] next %s  %s",
-			id, cadence, source, state, nextStr, action)
-		executor, _ := m["executor"].(string)
-		usesLLM, hasUsesLLM := m["uses_llm"].(bool)
-		if exec := scheduleExecutorText(executor, usesLLM, hasUsesLLM); exec != "" {
-			fmt.Fprintf(stdout, "  executor:%s", exec)
-		}
-		if targetStatus := scheduleTargetStatusText(m); targetStatus != "" {
-			fmt.Fprintf(stdout, "  target:%s", targetStatus)
-		}
-		if intent != "" && action != intent && !strings.Contains(action, intent) {
-			fmt.Fprintf(stdout, "  label:%q", intent)
-		}
-		if agent != "" {
-			fmt.Fprintf(stdout, "  agent:%s", agent)
-		}
-		if workflowRef != "" {
-			fmt.Fprintf(stdout, "  workflow:%s", workflowRef)
-		}
-		if systemTask != "" {
-			fmt.Fprintf(stdout, "  system_task:%s", systemTask)
-		}
-		if toolRef != "" {
-			fmt.Fprintf(stdout, "  tool:%s", toolRef)
-		}
-		// Last-firing outcome (M56) — how the schedule last went, when known.
-		lastStatus, _ := m["last_status"].(string)
-		if lastStatus != "" {
-			lastReason, _ := m["last_reason"].(string)
-			if lastStatus == "failed" && lastReason != "" {
-				lastStatus = "failed (" + lastReason + ")"
-			}
-			lastWhen := ""
-			if lf, ok := m["last_fired_unix_ms"].(float64); ok && lf > 0 {
-				lastWhen = " " + time.UnixMilli(int64(lf)).Format("01-02 15:04")
-			}
-			fmt.Fprintf(stdout, "  last: %s%s", lastStatus, lastWhen)
-		}
-		fmt.Fprintln(stdout)
-	}
+	printSchedules(list, time.Now(), stdout)
 	return 0
 }
+
+// printSchedules lists the owner's schedules first; those AGEZT brought come after.
+func printSchedules(list []any, now time.Time, stdout io.Writer) {
+	var mine, own []map[string]any
+	for _, item := range list {
+		m, _ := item.(map[string]any)
+		if str(m["source"]) == "system" {
+			own = append(own, m)
+		} else {
+			mine = append(mine, m)
+		}
+	}
+	for _, group := range []struct {
+		title string
+		rows  []map[string]any
+	}{{"", mine}, {"Of AGEZT itself:", own}} {
+		if len(group.rows) == 0 {
+			continue
+		}
+		if group.title != "" {
+			fmt.Fprintf(stdout, "%s\n", group.title)
+		}
+		for _, m := range group.rows {
+			fmt.Fprintf(stdout, "  %s\n", oneLine(scheduleLabel(m), 90))
+			line := []string{tidyCadence(str(m["cadence"]))}
+			if on, _ := m["enabled"].(bool); !on {
+				line = append(line, "paused")
+			} else if next := intOfStatus(m["next_run_unix"]); next > 0 {
+				line = append(line, "next "+whenInWords(time.Unix(next, 0), now))
+			}
+			for _, part := range []string{"agent", "workflow", "system_task", "tool"} {
+				if v := str(m[part]); v != "" && str(m["intent"]) != "" {
+					line = append(line, strings.ReplaceAll(part, "_", " ")+" "+v)
+				}
+			}
+			if last := str(m["last_status"]); last != "" {
+				if reason := str(m["last_reason"]); last == "failed" && reason != "" && str(m["last_error"]) == "" {
+					last += " (" + reason + ")"
+				}
+				if at := intOfStatus(m["last_fired_unix_ms"]); at > 0 {
+					last += " " + whenInWords(time.UnixMilli(at), now)
+				}
+				if last == "running" || strings.HasPrefix(last, "running ") {
+					last = "at work since" + strings.TrimPrefix(last, "running")
+				} else {
+					last = "last " + last
+				}
+				line = append(line, last)
+			}
+			if err := str(m["last_error"]); err != "" {
+				line = append(line, "\n    "+oneLine(err, 160))
+			}
+			if status := scheduleTargetStatusText(m); status != "" && status != "ready" {
+				line = append(line, "⚠ "+status)
+			}
+			fmt.Fprintf(stdout, "    %s\n    %s\n", strings.ReplaceAll(strings.Join(line, " · "), " · \n", "\n"), str(m["id"]))
+		}
+	}
+	fmt.Fprintf(stdout, "\n%s schedule pause|resume|run|history|remove <id or a word of the task>\n", brand.CLI)
+}
+
+// whenInWords is a time near now as a person says it.
+func whenInWords(t, now time.Time) string {
+	day := func(t time.Time) time.Time { y, m, d := t.Date(); return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
+	switch days := int(day(t).Sub(day(now)).Hours() / 24); days {
+	case 0:
+		return "today " + t.Format("15:04")
+	case 1:
+		return "tomorrow " + t.Format("15:04")
+	case -1:
+		return "yesterday " + t.Format("15:04")
+	}
+	return t.Format("2006-01-02 15:04")
+}
+
+// tidyCadence takes the empty ends off a duration: "every 24h0m0s" is "every 24h".
+func tidyCadence(s string) string {
+	return emptyMinutes.ReplaceAllString(emptySeconds.ReplaceAllString(s, "$1"), "$1")
+}
+
+var (
+	emptySeconds = regexp.MustCompile(`(\d+m)0s\b`)
+	emptyMinutes = regexp.MustCompile(`(\d+h)0m\b`)
+)

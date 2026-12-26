@@ -313,6 +313,12 @@ type Config struct {
 	// live HITL regardless of this grant.
 	AutoApproveCapabilities map[string]bool
 
+	// AutoApproveFree is the open profile's default grant: what the operator's own
+	// levels leave free is not asked about because a run has a lower ceiling (a guardian
+	// at L2). A level that the operator set to "ask" is always asked, and so is an order
+	// on "ask first" (L1), but for reading.
+	AutoApproveFree bool
+
 	// AutoPromoteScriptTools lets a tested tool_forge draft go live immediately
 	// when an agent requests promotion. The passing-test invariant remains: an
 	// untested or failed draft is refused before promotion.

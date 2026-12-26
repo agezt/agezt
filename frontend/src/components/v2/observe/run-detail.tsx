@@ -65,7 +65,7 @@ export function remoteArtifactsFromArc(arc: AgentEvent[]): RemoteArtifact[] {
   return [...out.values()];
 }
 
-type RunRow = Pick<RunsListResponseRunsItem, "intent" | "status" | "duration_ms" | "agent" | "started_unix_ms" | "reason">;
+type RunRow = Pick<RunsListResponseRunsItem, "intent" | "status" | "duration_ms" | "agent" | "started_unix_ms" | "reason" | "error">;
 
 export function RunDetailV2({ runId }: { runId: string }) {
   // A new address is a new page: nothing of the last run may stay on it.
@@ -130,7 +130,7 @@ function Run({ runId }: { runId: string }) {
   const lastMs = events[events.length - 1]?.ts_unix_ms;
   const durationMs = row?.duration_ms || (!live && startedMs && lastMs ? lastMs - startedMs : 0);
   const failed = badge?.tone === "bad";
-  const why = detail.status === "failed" ? detail.answer : failed ? row?.reason : "";
+  const why = detail.status === "failed" ? detail.answer : failed ? row?.error || row?.reason : "";
 
   return (
     <Page className="gap-section">

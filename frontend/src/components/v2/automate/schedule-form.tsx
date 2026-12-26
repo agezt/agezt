@@ -234,7 +234,6 @@ export function ScheduleForm({
   const [timingDirty, setTimingDirty] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
 
-  const firstAgentSlug = agents.find((a) => !scheduleAgentDisabled(a))?.slug || "";
   const firstWorkflowName = workflows.find((w) => w.enabled !== false)?.name || "";
   const firstToolName = tools[0]?.name || "";
   const effectiveSystemTasks = systemTasks.length ? systemTasks : FALLBACK_SYSTEM_TASKS;
@@ -246,9 +245,6 @@ export function ScheduleForm({
   // A new schedule pre-selects the first usable target, so the operator does
   // not have to pick one before the form means anything. An edit keeps what
   // the schedule already has.
-  React.useEffect(() => {
-    if (!editing && target === "agent" && !agentRef && firstAgentSlug) setAgentRef(firstAgentSlug);
-  }, [agentRef, editing, firstAgentSlug, target]);
   React.useEffect(() => {
     if (!editing && target === "workflow" && !workflowRef && firstWorkflowName) setWorkflowRef(firstWorkflowName);
   }, [editing, firstWorkflowName, target, workflowRef]);
@@ -413,7 +409,6 @@ export function ScheduleForm({
     setTarget(next);
     if (next === "tool" || next === "system_task") setModelRef("");
     if (!editing && (next === "workflow" || next === "tool" || next === "system_task")) setAgentRef("");
-    if (!editing && next === "agent" && !agentRef && firstAgentSlug) setAgentRef(firstAgentSlug);
     if (next === "workflow" && !workflowRef && firstWorkflowName) setWorkflowRef(firstWorkflowName);
     if (next === "tool" && !toolRef && firstToolName) setToolRef(firstToolName);
   }
@@ -474,7 +469,7 @@ export function ScheduleForm({
           <Field
             id={`${uid}-agent`}
             label="Agent"
-            description="Helpers that belong to another agent cannot be chosen."
+            description="Without one, AGEZT does it itself. Helpers that belong to another agent cannot be chosen."
             error={selectedAgentIssue || undefined}
           >
             <FieldSelect

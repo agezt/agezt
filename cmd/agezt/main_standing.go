@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/contract/agentapi"
 	"github.com/agezt/agezt/kernel/contract/standingapi"
 	"github.com/agezt/agezt/kernel/event"
@@ -103,6 +104,9 @@ func buildStandingRunner(ctx context.Context, k *kernelruntime.Kernel, store *st
 		firedPayload := map[string]any{"id": o.ID, "name": o.Name, "trigger_subject": subject, "intent": intent}
 		if len(triggerPayload) > 0 {
 			firedPayload["trigger_payload"] = triggerPayload
+		}
+		if cause := bus.CauseFrom(fctx); cause != "" {
+			firedPayload[bus.CausePayloadKey] = cause
 		}
 		if prof != nil {
 			firedPayload["agent"] = prof.Slug // who this firing runs AS (M790)

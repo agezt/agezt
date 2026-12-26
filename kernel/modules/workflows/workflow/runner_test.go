@@ -15,28 +15,6 @@ import (
 	"github.com/agezt/agezt/kernel/journal"
 )
 
-func TestSubjectMatch(t *testing.T) {
-	cases := []struct {
-		pattern, subject string
-		want             bool
-	}{
-		{"task.failed", "task.failed", true},
-		{"task.failed", "task.completed", false},
-		{"task.*", "task.failed", true},
-		{"task.*", "task.failed.extra", false},
-		{"board.dm.*", "board.dm.researcher", true},
-		{"board.>", "board.dm.researcher", true},
-		{"board.>", "board", false},
-		{"*.failed", "task.failed", true},
-		{"task.failed", "task", false},
-	}
-	for _, tc := range cases {
-		if got := SubjectMatch(tc.pattern, tc.subject); got != tc.want {
-			t.Errorf("SubjectMatch(%q, %q) = %v, want %v", tc.pattern, tc.subject, got, tc.want)
-		}
-	}
-}
-
 // fireRecorder collects trigger firings.
 type fireRecorder struct {
 	mu    sync.Mutex
@@ -358,4 +336,35 @@ func waitUntil(t *testing.T, cond func() bool) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatal("condition not met within 2s")
+}
+
+// The daemon sends a run's end as subject "agent.<id>.task" and kind "task.failed"; a
+// workflow asks for "task.failed". It is not started by the work it started itself.
+func TestEventTrigger_AsksByWhatHappenedAndDoesNotWakeItself(t *testing.T) {
+	b := openBus(t)
+	store, _ := OpenStore(t.TempDir())
+	w, _, err := store.Save(eventTriggeredFlow("on-fail", "task.failed"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := &fireRecorder{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := StartTriggers(ctx, b, store, RunnerConfig{EventCooldown: time.Nanosecond, Tick: time.Hour}, rec.fn); err != nil {
+		t.Fatal(err)
+	}
+	pub := func(subject string, kind event.Kind, corr string, payload map[string]any) {
+		if _, err := b.Publish(event.Spec{Subject: subject, Kind: kind, CorrelationID: corr, Actor: "test", Payload: payload}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pub("workflow.on-fail", event.KindWorkflowStarted, "run-own", map[string]any{"id": w.ID})
+	pub("agent.a.task", event.KindTaskFailed, "run-own", nil)
+	pub("agent.b.task", event.KindTaskFailed, "run-other", nil)
+	rec.waitFor(t, 1)
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if len(rec.fires) != 1 {
+		t.Fatalf("fired %d times", len(rec.fires))
+	}
 }

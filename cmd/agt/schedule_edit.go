@@ -316,6 +316,11 @@ func cmdScheduleEdit(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	id, found := scheduleID(ctx, c, id, stderr)
+	if !found {
+		return 3
+	}
+	callArgs["id"] = id
 	res, err := c.Call(ctx, opapi.ScheduleEdit, callArgs)
 	if err != nil {
 		fmt.Fprintf(stderr, "%s schedule edit: %v\n", brand.CLI, err)

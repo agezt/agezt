@@ -35,9 +35,12 @@ export function scheduleRhythm(s: Timing, now: number): string {
 /** Subjects the daemon and its own agents use, by what they mean. */
 const SUBJECTS: Record<string, string> = {
   "budget.exceeded": "when the daily budget is used up",
-  "budget.cap.inert": "when a spending limit has no effect",
+  "budget.cap_inert": "when a spending limit has no effect",
   "task.failed": "when a run fails",
   "task.completed": "when a run finishes",
+  "provider.fallback": "when a backup model has to take over",
+  "rate.limited": "when a provider asks to slow down",
+  "pulse.initiative.act": "when it notices something that can be done",
   "pulse.observer.self:health": "when the daemon notices a problem with itself",
   "pulse.observer.system:reaper": "when agents or work are found dead or stuck",
   "pulse.observer.system:disk": "when the disk is filling up",

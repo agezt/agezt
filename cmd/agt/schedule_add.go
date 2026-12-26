@@ -32,7 +32,7 @@ func cmdScheduleAdd(args []string, stdout, stderr io.Writer) int {
 		case "--once":
 			once = true
 		case "-h", "--help":
-			fmt.Fprintf(stdout, "usage: %s schedule add [\"<agent-task|label>\"] (--every <dur> [--between <HH:MM-HH:MM> [--days <spec>]] | --continuous <dur> | --at <HH:MM> [--days <spec>] | --once --at <HH:MM> | --in <dur>) [--tz <IANA>] [--agent <slug>] [--workflow <ref> [--payload JSON] | --system-task %s | --tool <name> [--payload JSON]] [--model <id>] [--json]\n", brand.CLI, scheduleSystemTaskUsage())
+			fmt.Fprint(stdout, scheduleAddHelp())
 			return 0
 		case "--tz":
 			if i+1 >= len(args) {
@@ -62,7 +62,7 @@ func cmdScheduleAdd(args []string, stdout, stderr io.Writer) int {
 			}
 			i++
 			continuous = args[i]
-		case "--at":
+		case "--at", "--daily":
 			if i+1 >= len(args) {
 				fmt.Fprintf(stderr, "%s schedule add: --at needs a HH:MM time\n", brand.CLI)
 				return 2
@@ -126,12 +126,20 @@ func cmdScheduleAdd(args []string, stdout, stderr io.Writer) int {
 			i++
 			payloadSpec = args[i]
 		default:
+			if strings.HasPrefix(a, "--") {
+				fmt.Fprintf(stderr, "%s schedule add: there is no %s", brand.CLI, a)
+				if a == "--cron" {
+					fmt.Fprint(stderr, "; for weekdays at nine write --at 09:00 --days mon-fri")
+				}
+				fmt.Fprintf(stderr, ". `%s schedule add --help` shows what there is\n", brand.CLI)
+				return 2
+			}
 			positional = append(positional, a)
 		}
 	}
 	intent := strings.TrimSpace(strings.Join(positional, " "))
 	if intent == "" && strings.TrimSpace(workflowRef) == "" && strings.TrimSpace(systemTask) == "" && strings.TrimSpace(toolRef) == "" {
-		fmt.Fprintf(stderr, "%s schedule add: an agent task or typed target is required\n", brand.CLI)
+		fmt.Fprintf(stderr, "%s schedule add: what should be done? For example: %s schedule add \"tell me the news\" --at 09:00\n", brand.CLI, brand.CLI)
 		return 2
 	}
 	targets := 0
@@ -162,7 +170,7 @@ func cmdScheduleAdd(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if sources != 1 {
-		fmt.Fprintf(stderr, "%s schedule add: pass exactly one of --every <dur>, --continuous <dur>, --at <HH:MM>, or --in <dur>\n", brand.CLI)
+		fmt.Fprintf(stderr, "%s schedule add: when? One of --at 09:00, --every 2h, --in 30m, --continuous 10m\n", brand.CLI)
 		return 2
 	}
 	if continuous != "" && (between != "" || days != "" || tz != "" || once) {
@@ -342,7 +350,7 @@ func cmdScheduleAdd(args []string, stdout, stderr io.Writer) int {
 		return jsonout.Write(stdout, res)
 	}
 	id, _ := res["id"].(string)
-	fmt.Fprintf(stdout, "scheduled %s (%s)\n", id, human)
+	fmt.Fprintf(stdout, "Done: %s. `%s schedule history` and `%s runs` show what comes of it.\n%s\n", tidyCadence(human), brand.CLI, brand.CLI, id)
 	return 0
 }
 
@@ -350,3 +358,45 @@ func cmdScheduleAdd(args []string, stdout, stderr io.Writer) int {
 // --agent, one target flag (--workflow/--system-task/--tool), --model, and at
 // most one new cadence (--every | --continuous | --at [--days] | --in |
 // --once --at). The id is preserved; the cadence change recomputes the next run.
+
+func scheduleAddHelp() string {
+	return strings.ReplaceAll(`Usage: agt schedule add "<what to do>" <when> [options]
+
+When, one of:
+  --at 09:00                     every day at nine
+  --at 09:00 --days mon-fri      on some days (mon-fri, weekends, mon,thu)
+  --every 2h                     again and again
+  --every 30m --between 08:00-18:00
+  --in 20m                       once, from now
+  --once --at 17:30              once, at the next 17:30
+  --continuous 10m               again, ten minutes after it is done
+
+Options:
+  --agent <name>                 which agent does it
+  --model <id>                   with this model
+  --tz Europe/Istanbul           the time zone of the times
+  --json
+
+The answer is kept with the run. To get it in a chat, ask for the schedule in that chat,
+or set AGEZT_SCHEDULE_NOTIFY=on to send every answer to the connected channels.
+
+In place of a task for an agent:
+  --workflow <name> [--payload JSON]
+  --tool <name> [--payload JSON]
+  --system-task `, "agt ", brand.CLI+" ") + scheduleSystemTaskUsage() + "\n"
+}
+
+func scheduleHelp() string {
+	return strings.ReplaceAll(`agt schedule                      what is scheduled, and how it last went
+agt schedule add "<task>" --at 09:00     (agt schedule add --help shows every way)
+agt schedule edit <which> ...     change the task or the time
+agt schedule run <which>          do it now
+agt schedule pause|resume <which>
+agt schedule history [<which>]    what ran, and what came of it
+agt schedule test <which>         the next times
+agt schedule stats
+agt schedule remove <which>
+
+<which> is the id, its start, or a word of the task.
+`, "agt ", brand.CLI+" ")
+}

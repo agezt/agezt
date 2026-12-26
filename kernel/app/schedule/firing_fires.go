@@ -112,7 +112,7 @@ func (s *FiringService) Fires(_ context.Context, in FiresInput) (FiresOutput, er
 	out := make([]FireRecord, 0, len(fires))
 	for _, f := range fires {
 		status := "running"
-		reason := ""
+		reason, failure := "", ""
 		var duration, spent int64
 		preview := ""
 		// A firing whose run hasn't produced task events yet (or was trimmed)
@@ -126,7 +126,7 @@ func (s *FiringService) Fires(_ context.Context, in FiresInput) (FiresOutput, er
 				}
 			case r.Failed:
 				status = "failed"
-				reason = r.FailReason
+				reason, failure = r.FailReason, r.FailError
 				if r.StartedUnixMS > 0 && r.FailedUnixMS >= r.StartedUnixMS {
 					duration = r.FailedUnixMS - r.StartedUnixMS
 				}
@@ -154,6 +154,7 @@ func (s *FiringService) Fires(_ context.Context, in FiresInput) (FiresOutput, er
 			Action:        f.action,
 			Status:        status,
 			Reason:        reason,
+			Error:         failure,
 			DurationMS:    duration,
 			SpentMC:       spent,
 			AnswerPreview: preview,

@@ -60,6 +60,7 @@ type FireRecord struct {
 	Action          string         `json:"action"`
 	Status          string         `json:"status"`
 	Reason          string         `json:"reason"`
+	Error           string         `json:"error,omitempty"` // of a failed firing: what went wrong, in words
 	DurationMS      int64          `json:"duration_ms"`
 	SpentMC         int64          `json:"spent_mc"`
 	AnswerPreview   string         `json:"answer_preview"`

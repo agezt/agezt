@@ -15,6 +15,7 @@ import (
 	dialpkg "github.com/agezt/agezt/cmd/agt/dial"
 	"github.com/agezt/agezt/cmd/agt/jsonout"
 	"github.com/agezt/agezt/internal/brand"
+	"github.com/agezt/agezt/kernel/cadence"
 	"github.com/agezt/agezt/kernel/contract/opapi"
 )
 
@@ -131,7 +132,7 @@ func cmdScheduleRemove(args []string, stdout, stderr io.Writer) int {
 	return scheduleByID(args, stdout, stderr, "rm", opapi.ScheduleRemove, "removed", "removed", "not found")
 }
 func cmdScheduleRun(args []string, stdout, stderr io.Writer) int {
-	return scheduleByID(args, stdout, stderr, "run", opapi.ScheduleRun, "triggered", "triggered (fires on the next tick)", "not found")
+	return scheduleByID(args, stdout, stderr, "run", opapi.ScheduleRun, "triggered", "starts within "+cadence.DefaultResolution.String()+", unless it is still at work from before; `"+brand.CLI+" schedule history` shows it", "not found")
 }
 func scheduleByID(args []string, stdout, stderr io.Writer, verb, cmd, resultKey, okMsg, missMsg string) int {
 	asJSON := false
@@ -159,6 +160,10 @@ func scheduleByID(args []string, stdout, stderr io.Writer, verb, cmd, resultKey,
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	id, found := scheduleID(ctx, c, id, stderr)
+	if !found {
+		return 3
+	}
 	res, err := c.Call(ctx, cmd, map[string]any{"id": id})
 	if err != nil {
 		fmt.Fprintf(stderr, "%s schedule %s: %v\n", brand.CLI, verb, err)

@@ -2,7 +2,7 @@
 // field clears it) and leaves alone what wakes the order: the daemon does not change that.
 import * as React from "react";
 import { RefreshCw } from "lucide-react";
-import { postJSON } from "@/app/api";
+import { getJSON, postJSON } from "@/app/api";
 import { Button } from "@/components/ui/v2/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/v2/controls";
 import {
@@ -47,7 +47,7 @@ const NONE = "__none__";
 /** What an order may do, by the mode the daemon enforces. */
 const MODES: Record<string, { label: string; says: string }> = {
   inform: { label: "Only report", says: "It uses no tools. It thinks and tells you." },
-  ask: { label: "Ask first", says: "Everything that changes something needs your yes." },
+  ask: { label: "Ask first", says: "Everything but reading needs your yes." },
   act_or_ask: { label: "Act, ask when unsure", says: "It acts as far as it is trusted, and asks beyond that." },
 };
 
@@ -173,6 +173,15 @@ export function StandingForm({
   const [name, setName] = React.useState(initialName ?? "");
   const [plan, setPlan] = React.useState(initialPlan ?? "");
   const [mode, setMode] = React.useState(standingInitiativeMode(initialMode));
+  // With asking switched off on the Policy page, "Ask first" would promise too much.
+  const [asking, setAsking] = React.useState("");
+  React.useEffect(() => {
+    let gone = false;
+    getJSON("/api/edict_show").then((d) => !gone && setAsking(d.ask_policy || ""), () => {});
+    return () => {
+      gone = true;
+    };
+  }, []);
   const [agent, setAgent] = React.useState(initialAgent ?? "");
   const [assure, setAssure] = React.useState(String(initialAssure ?? 0));
   const [cooldownSec, setCooldownSec] = React.useState(String(initialCooldownSec ?? 0));
@@ -236,7 +245,7 @@ export function StandingForm({
         const order: Record<string, unknown> = { name: name.trim(), triggers: [trigger] };
         if (plan.trim()) order.plan = plan.trim();
         if (agent.trim()) order.agent = agent.trim();
-        if (mode !== "inform") order.initiative = { mode };
+        order.initiative = { mode: standingInitiativeWire(mode) };
         const cooldown = Math.max(0, Math.floor(Number(cooldownSec) || 0));
         if (cooldown > 0) order.cooldown_sec = cooldown;
         await postJSON("/api/standing/add", { order });
@@ -298,6 +307,9 @@ export function StandingForm({
               ))}
             </ToggleGroup>
             <span className="text-xs text-ink-muted">{MODES[mode]?.says ?? initiativeEnforcement(mode)}</span>
+            {mode === "ask" && asking === "allow" && (
+              <span className="text-xs text-status-warn">Asking is switched off on the Policy page, so it would act without your yes.</span>
+            )}
           </div>
         </div>
 

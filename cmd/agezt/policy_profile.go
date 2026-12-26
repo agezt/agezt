@@ -24,6 +24,7 @@ type bootPolicy struct {
 	ask             edict.AskPolicy
 	askDesc         string
 	autoApprove     map[string]bool
+	autoApproveFree bool
 	autoApproveDesc string
 }
 
@@ -36,6 +37,11 @@ func selectBootPolicy(guarded bool) bootPolicy {
 	p := bootPolicy{guarded: guarded}
 	p.ask, p.askDesc = selectAskPolicy()
 	if !guarded {
+		if strings.TrimSpace(os.Getenv(brand.EnvPrefix+"AUTO_APPROVE_CAPS")) == "" {
+			p.autoApproveFree = true
+			p.autoApproveDesc = "on, but for what you set to ask; hard-deny/SSRF/budget guards still apply"
+			return p
+		}
 		p.autoApprove, p.autoApproveDesc = selectAutoApproveCapabilities()
 		return p
 	}

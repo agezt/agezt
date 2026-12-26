@@ -81,23 +81,20 @@ export const INITIATIVE_MODES: { value: string; label: string; title: string }[]
 /**
  * standingInitiativeMode is the mode the FORM holds.
  *
- * `inform_only` is the daemon's other spelling of the default, and the empty
- * mode is the default too — so an order never has three spellings of one
- * mode.
+ * An order without a mode has no limit of its own: the daemon lets it act. It must never
+ * read as "only reports".
  */
 export function standingInitiativeMode(mode?: string): string {
-  if (!mode || mode === "inform_only") return "inform";
-  return mode;
+  if (!mode) return "act_or_ask";
+  return mode === "inform_only" ? "inform" : mode;
 }
 
 /**
- * standingInitiativeWire is the mode the DAEMON stores.
- *
- * The default is stored as the empty mode — the same shape the legacy create
- * posted, which omitted the key entirely for the default.
+ * standingInitiativeWire is the mode the DAEMON stores. "Only report" is always sent by
+ * name: the daemon takes an empty mode as "act".
  */
 export function standingInitiativeWire(mode: string): string {
-  return mode === "inform" ? "" : mode;
+  return mode === "inform" ? "inform_only" : mode;
 }
 
 /**
@@ -110,7 +107,7 @@ export function initiativeEnforcement(mode: string): string {
       return "Enforced: every effectful action needs approval (L1).";
     case "act_or_ask":
       return "Enforced: acts within its trust ceiling, asks when unsure.";
-    default: // "" or inform_only
+    default: // inform_only
       return "Enforced: no tools — reasons and reports only (L0).";
   }
 }

@@ -108,7 +108,7 @@ export function cadenceWords(text: string): string {
 /** The events the console's own agents listen to. */
 const EVENT_WORDS: Record<string, string> = {
   "budget.exceeded": "a spending limit is reached",
-  "budget.cap.inert": "a spending limit cannot work",
+  "budget.cap_inert": "a spending limit cannot work",
   "provider.fallback": "a model has to be replaced by its backup",
   "rate.limited": "a provider asks to slow down",
   "pulse.initiative.act": "something can be done without being asked",

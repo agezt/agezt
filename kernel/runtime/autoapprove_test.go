@@ -116,6 +116,45 @@ func TestRunWith_ConfigAutoApproveCapabilitiesSatisfiesPromptMode(t *testing.T) 
 	}
 }
 
+// The open profile answers for what the operator leaves free, never for a level that the
+// operator set to "ask".
+func TestAutoApproveFreeStillAsksWhereTheOperatorSaidAsk(t *testing.T) {
+	for _, tc := range []struct {
+		level, ceiling edict.TrustLevel
+		want           int32
+	}{
+		{edict.LevelAllow, edict.LevelAskFirst, 1}, // a guardian
+		{edict.LevelAllow, edict.LevelAsk, 0},      // an order on "ask first"
+		{edict.LevelAsk, edict.LevelAskFirst, 0},   // the operator said ask
+	} {
+		level, want := tc.level, tc.want
+		var invoked int32
+		k, err := Open(Config{
+			BaseDir: t.TempDir(),
+			Provider: mock.New(
+				autoApproveToolUse("probe-1", "approvalprobe", map[string]any{}),
+				mock.FinalText("done"),
+			),
+			Tools: map[string]toolapi.Tool{"approvalprobe": autoApproveProbeTool{invoked: &invoked}},
+			Edict: edict.New(edict.Options{
+				Levels:    map[edict.Capability]edict.TrustLevel{"approvalprobe": level},
+				AskPolicy: edict.AskPrompt,
+			}),
+			Approvals:       approval.New(approval.Config{Timeout: 100 * time.Millisecond}),
+			AutoApproveFree: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx := runctx.WithTrustCeiling(context.Background(), tc.ceiling)
+		_, _ = k.RunnerService().RunWith(ctx, k.NewCorrelation(), "probe")
+		k.Close()
+		if got := atomic.LoadInt32(&invoked); got != want {
+			t.Errorf("level %s, ceiling %s: ran %d times, want %d", level, tc.ceiling, got, want)
+		}
+	}
+}
+
 func TestParsePromptInjectionModeDefaultsToWarn(t *testing.T) {
 	for _, raw := range []string{"", "nonsense", "warn", "audit"} {
 		if got := ParsePromptInjectionMode(raw); got != PromptInjectionWarn {

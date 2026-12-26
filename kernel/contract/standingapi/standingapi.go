@@ -106,6 +106,9 @@ func Validate(o Order) error {
 			if strings.TrimSpace(t.Schedule) == "" {
 				return fmt.Errorf("standing: trigger %d (cron) needs a schedule", i)
 			}
+			if _, err := ParseCron(t.Schedule); err != nil {
+				return err
+			}
 		case TriggerEvent:
 			if strings.TrimSpace(t.Subject) == "" {
 				return fmt.Errorf("standing: trigger %d (event) needs a subject", i)

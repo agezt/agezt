@@ -198,7 +198,11 @@ export function StandingV2() {
 
   const attention = React.useMemo(() => (orders ? standingAttentionCount(orders, agentBySlug) : 0), [orders, agentBySlug]);
   const shown = React.useMemo(
-    () => (orders ? filterStandingOrders(orders, filter, agentBySlug) : []),
+    () => {
+      const of = (o: StandingOrder) => Number((o.agent || "").startsWith("guardian-"));
+      // What the owner ordered comes before what AGEZT's guardians brought.
+      return orders ? [...filterStandingOrders(orders, filter, agentBySlug)].sort((a, b) => of(a) - of(b)) : [];
+    },
     [orders, filter, agentBySlug],
   );
 

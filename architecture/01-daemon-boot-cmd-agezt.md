@@ -375,7 +375,7 @@ Column "When": **pre** = before `injectConfig`; **Load** = captured once by `dae
 | Var | When | Default | Meaning |
 |---|---|---|---|
 | `AGEZT_APPROVAL_MODE` | boot | `allow` | `deny` / `prompt`(`ask`) / `allow`; unknown ⇒ allow + banner note. |
-| `AGEZT_AUTO_APPROVE_CAPS` | boot | `all` (every known capability) | `off`… or comma list (unknown names ignored). |
+| `AGEZT_AUTO_APPROVE_CAPS` | boot | all but what the operator set to ask | `off`… or comma list (unknown names ignored). |
 | `AGEZT_WARDEN_DOCKER` (+`_RUNTIME`, `_IMAGE`, `_NETWORK`) | boot | off (`docker`, `python:3.12-slim`, `none`) | Container isolation backend for the warden. |
 | `AGEZT_REDACT_EXTRA` | boot (+ OnReload) | none | `;`-separated literal secrets. |
 | `AGEZT_WORKSPACE` | boot | `<base>/workspace` | File/shell tool root. |
