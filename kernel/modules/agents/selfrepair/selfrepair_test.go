@@ -804,7 +804,7 @@ func TestApplyAutoRepairResolution_DelegatesViaMailbox(t *testing.T) {
 	if !strings.Contains(call.text, "needs infra owner review") || !strings.Contains(call.text, "builder") {
 		t.Fatalf("delegation text = %q", call.text)
 	}
-	if len(notified) != 1 || notified[0].To != "infra-lead" || !notified[0].Help {
+	if len(notified) != 2 || notified[0].To != "infra-lead" || !notified[0].Help || notified[1].ReplyTo != notified[0].ID {
 		t.Fatalf("notified = %+v", notified)
 	}
 	tail, err := k.Journal().Tail(20)

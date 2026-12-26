@@ -1,0 +1,1 @@
+import{t as e}from"./people-P6x84LB-.js";var t=`agezt`;function n(){return e().name}export{n,t};

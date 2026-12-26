@@ -162,6 +162,7 @@ function FileDetail({ path, modified, onBack }: { path: string; modified?: numbe
     setLoading(true);
     fetch(rawFileURL(path), { headers: authHeaders() })
       .then((r) => {
+        if (cancelled) return null;
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const lenHeader = parseInt(r.headers.get("content-length") || "0", 10) || null;
         // Known to be too large: do not read the body at all.

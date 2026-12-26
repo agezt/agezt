@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -50,12 +51,7 @@ type autoRepairCoordinator struct {
 	cooldown time.Duration
 	now      func() time.Time
 	inflight map[string]struct{}
-	last     map[string]autoRepairStamp
-}
-
-type autoRepairStamp struct {
-	fingerprint string
-	at          time.Time
+	last     map[string]map[string]time.Time
 }
 
 type autoRepairCandidate struct {
@@ -71,6 +67,7 @@ type autoRepairCandidate struct {
 	EscalateFrom             string
 	RootAgent                string
 	ChainDepth               int
+	Owners                   []string // who had this incident before the current owner
 	IncidentID               string
 	RootChainID              string
 	ParentHopID              string
@@ -87,7 +84,7 @@ func newAutoRepairCoordinator(cooldown time.Duration) *autoRepairCoordinator {
 		cooldown: cooldown,
 		now:      time.Now,
 		inflight: map[string]struct{}{},
-		last:     map[string]autoRepairStamp{},
+		last:     map[string]map[string]time.Time{},
 	}
 }
 func autoRepairCooldown() time.Duration {
@@ -172,7 +169,8 @@ func (c *autoRepairCoordinator) handleTick(ctx context.Context, ports Ports, src
 
 	cut := c.now().Add(-autoRepairReaperWindow).UnixMilli()
 	rep := ports.scan(cut, cut)
-	pending = c.claim(ports, rep, ports.profiles())
+	c.claimInto(ports, rep, ports.profiles(), &pending)
+	sort.Slice(pending, func(i, j int) bool { return pending[i].Slug < pending[j].Slug })
 	for _, cand := range pending {
 		publishAutoRepair(ports.Bus, "", map[string]any{
 			"phase":                             autoRepairQueuedPhase(cand),

@@ -178,7 +178,9 @@ func (c *Channel) Start(ctx context.Context) error {
 				c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "matrix", Key: roomID + " " + ev.Sender, Known: c.allow.Allows(roomID) || c.mayAnswer(ev), Text: textOf(ev), Run: func(ctx context.Context) { c.handleInbound(ctx, roomID, ev) }})
 			}
 		}
-		c.since = batch.NextBatch
+		if batch.NextBatch != "" {
+			c.since = batch.NextBatch
+		}
 	}
 }
 
@@ -219,6 +221,9 @@ func (c *Channel) prime(ctx context.Context) error {
 	var out syncResp
 	if err := c.getJSON(ctx, "/_matrix/client/v3/sync?"+q.Encode(), &out); err != nil {
 		return err
+	}
+	if out.NextBatch == "" {
+		return errors.New("empty next_batch")
 	}
 	c.since = out.NextBatch
 	return nil

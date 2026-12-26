@@ -16,6 +16,9 @@ import (
 	"time"
 )
 
+// maxDelegations is how often one incident may be handed on.
+const maxDelegations = 3
+
 func (c *autoRepairCoordinator) applyDelegatedResolution(ctx context.Context, ports Ports, mailbox Mailbox, postNotify func(boardapi.Message, string), cand autoRepairCandidate, wake autoRepairWakeResult) error {
 	target := strings.TrimSpace(wake.Resolution.DelegateTo)
 	if target == "" {
@@ -26,6 +29,17 @@ func (c *autoRepairCoordinator) applyDelegatedResolution(ctx context.Context, po
 	}
 	if strings.TrimSpace(wake.Target) != "" && target == strings.TrimSpace(wake.Target) {
 		return fmt.Errorf("delegated resolution points back to the current owner %s", wake.Target)
+	}
+	// Each hop is a model run that costs money: nobody gets the same incident twice, and
+	// a long line of owners ends too.
+	owners := append(append([]string(nil), cand.Owners...), strings.TrimSpace(wake.Target))
+	for _, owner := range owners {
+		if strings.EqualFold(owner, target) {
+			return fmt.Errorf("delegated resolution points back to %s, who had this incident already", target)
+		}
+	}
+	if cand.ChainDepth >= maxDelegations {
+		return fmt.Errorf("the incident was handed on %d times without a decision", cand.ChainDepth)
 	}
 	if mailbox == nil {
 		return fmt.Errorf("delegated resolution requires mailbox access")
@@ -56,18 +70,27 @@ func (c *autoRepairCoordinator) applyDelegatedResolution(ctx context.Context, po
 		"resolution_summary": wake.Resolution.Summary,
 		"delegate_to":        target,
 	})
-	res, wakeErr := autoRepairWakeAgent(ctx, ports, autoRepairCandidate{
-		Slug:        cand.Slug,
-		Mode:        cand.Mode,
-		Reason:      autoRepairDelegationReason(cand, wake),
-		Fingerprint: cand.Fingerprint,
-		EscalateTo:  target,
-		RootAgent:   autoRepairRootAgent(cand),
-		ChainDepth:  cand.ChainDepth + 1,
-		IncidentID:  childIncidentID,
-		RootChainID: autoRepairRootChainID(cand),
-		ParentHopID: autoRepairIncidentIDValue(cand),
-	}, &msg)
+	childCand := autoRepairCandidate{
+		Slug:                     cand.Slug,
+		Owners:                   owners,
+		Mode:                     cand.Mode,
+		Issues:                   append([]string(nil), cand.Issues...),
+		Reason:                   autoRepairDelegationReason(cand, wake),
+		Fingerprint:              cand.Fingerprint,
+		SelfRepairAttempt:        cand.SelfRepairAttempt,
+		SelfRepairMaxAttempts:    cand.SelfRepairMaxAttempts,
+		EscalateTo:               target,
+		EscalateFrom:             cand.EscalateFrom,
+		RootAgent:                autoRepairRootAgent(cand),
+		ChainDepth:               cand.ChainDepth + 1,
+		IncidentID:               childIncidentID,
+		RootChainID:              autoRepairRootChainID(cand),
+		ParentHopID:              autoRepairIncidentIDValue(cand),
+		RoutingRollbackTaskType:  cand.RoutingRollbackTaskType,
+		RoutingRollbackFromChain: append([]string(nil), cand.RoutingRollbackFromChain...),
+		RoutingRollbackToChain:   append([]string(nil), cand.RoutingRollbackToChain...),
+	}
+	res, wakeErr := autoRepairWakeAgent(ctx, ports, childCand, &msg)
 	if wakeErr != nil {
 		publishAutoRepair(ports.Bus, res.Correlation, map[string]any{
 			"phase":              "delegation_failed",
@@ -132,6 +155,7 @@ func (c *autoRepairCoordinator) applyDelegatedResolution(ctx context.Context, po
 		"wake_source":        "doctor",
 		"autonomy_runbook":   res.Runbook,
 	})
+	c.completeAutoRepairWake(ctx, ports, nil, mailbox, postNotify, childCand, res, &msg)
 	return nil
 }
 

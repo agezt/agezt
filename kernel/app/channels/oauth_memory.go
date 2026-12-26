@@ -17,6 +17,7 @@ var oauthProviders = map[string]OAuthProvider{
 type OAuthMemory struct {
 	mu        sync.Mutex
 	pending   map[string]OAuthFlow
+	claimed   map[string]bool
 	clientFor func(time.Duration) OAuthHTTPClient
 	vaultFor  func() AccountStore
 }
@@ -39,15 +40,32 @@ func (p *OAuthMemory) Put(state string, flow OAuthFlow, now time.Time) {
 	for key, candidate := range p.pending {
 		if now.Sub(candidate.Created) > OAuthFlowTTL {
 			delete(p.pending, key)
+			delete(p.claimed, key)
 		}
 	}
 	p.pending[state] = flow
+	delete(p.claimed, state)
 }
 func (p *OAuthMemory) Flow(state string) (OAuthFlow, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	flow, ok := p.pending[state]
 	return flow, ok
+}
+
+// ClaimFlow atomically claims a pending flow for single-use callback execution.
+func (p *OAuthMemory) ClaimFlow(state string) (OAuthFlow, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	flow, ok := p.pending[state]
+	if !ok || flow.Status != "pending" || p.claimed[state] {
+		return OAuthFlow{}, false
+	}
+	if p.claimed == nil {
+		p.claimed = map[string]bool{}
+	}
+	p.claimed[state] = true
+	return flow, true
 }
 func (p *OAuthMemory) SetStatus(state, status, msg string) {
 	p.mu.Lock()

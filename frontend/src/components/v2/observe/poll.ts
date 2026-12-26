@@ -51,16 +51,23 @@ export function usePolled<T>(
 
   React.useEffect(() => {
     let stopped = false;
+    // An answer counts unless a newer one is already here. Dropping it as soon as a newer
+    // request is on its way would leave a server slower than the interval without any.
+    let started = 0;
+    let shown = 0;
     setLoading(true);
 
     async function read() {
+      const mine = ++started;
       try {
         const value = await load();
-        if (stopped) return;
+        if (stopped || mine < shown) return;
+        shown = mine;
         setData(value);
         setError(null);
       } catch (e) {
-        if (stopped) return;
+        if (stopped || mine < shown) return;
+        shown = mine;
         // The previous value stays. A blip is not a zero.
         setError((e as Error).message || String(e));
       } finally {

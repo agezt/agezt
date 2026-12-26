@@ -32,7 +32,7 @@ func SplitText(text string, limit int) []string {
 
 	for _, r := range text {
 		ru := runeUnits(r)
-		if units+ru > limit && len(cur) > 0 {
+		for units+ru > limit && len(cur) > 0 {
 			cut := len(cur)
 			var carry []rune
 			if breakAfter > 0 && breakAfter < len(cur) {

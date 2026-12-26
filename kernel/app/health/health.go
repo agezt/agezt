@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 
@@ -106,6 +107,9 @@ type Output struct {
 }
 
 func (s *Service) Checks(ctx context.Context, call Caller) (Output, error) {
+	if err := ctx.Err(); err != nil {
+		return Output{}, err
+	}
 	s.mu.Lock()
 	r := s.running
 	if r == nil {
@@ -123,7 +127,7 @@ func (s *Service) Checks(ctx context.Context, call Caller) (Output, error) {
 	s.mu.Unlock()
 	select {
 	case <-r.done:
-		return Output{Checks: r.checks}, nil
+		return Output{Checks: slices.Clone(r.checks)}, nil
 	case <-ctx.Done():
 		return Output{}, ctx.Err()
 	}

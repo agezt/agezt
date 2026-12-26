@@ -104,7 +104,20 @@ func (s *OAuth) Callback(ctx context.Context, in OAuthCallbackInput) (OAuthCallb
 	if code == "" || state == "" {
 		return OAuthCallbackOutput{}, fmt.Errorf("code and state required")
 	}
-	flow, ok := s.port.Flow(state)
+	var (
+		flow OAuthFlow
+		ok   bool
+	)
+	if claimer, canClaim := s.port.(interface {
+		ClaimFlow(string) (OAuthFlow, bool)
+	}); canClaim {
+		flow, ok = claimer.ClaimFlow(state)
+	} else {
+		flow, ok = s.port.Flow(state)
+		if ok && flow.Status != "pending" {
+			ok = false
+		}
+	}
 	if !ok {
 		return OAuthCallbackOutput{}, fmt.Errorf("unknown or expired state")
 	}

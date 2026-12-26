@@ -4,6 +4,7 @@ package health
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/agezt/agezt/internal/brand"
@@ -200,14 +201,14 @@ func guardianQuietPatch(p map[string]any) map[string]any {
 	slug := text(p["slug"])
 	policy, _ := p["noise_policy"].(map[string]any)
 	notifySeverity := text(policy["min_notify_severity"])
-	if notifySeverityRank(notifySeverity) < notifySeverityRank("warning") {
+	if notifySeverityRank(notifySeverity) < notifySeverityRank("warning") || strings.EqualFold(strings.TrimSpace(notifySeverity), "warn") {
 		notifySeverity = "warning"
 	}
 	cooldown := num(policy["min_notify_interval_sec"])
 	if cooldown < guardianNotifyCooldownSec {
 		cooldown = guardianNotifyCooldownSec
 	}
-	toolDeny := list(p["tool_deny"])
+	toolDeny := slices.Clone(list(p["tool_deny"]))
 	hasMemory := false
 	for _, raw := range toolDeny {
 		if strings.EqualFold(strings.TrimSpace(text(raw)), "memory") {

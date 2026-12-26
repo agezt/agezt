@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -111,7 +112,14 @@ func (s *Service) events(context.Context) ([]Check, error) {
 	var ends []runEnd
 	loops := 0
 	since := time.Now().Add(-window).UnixMilli()
-	err := journal.RangeSince(s.ports.Journal(), since, func(e *event.Event) error {
+	if s.ports.Journal == nil {
+		return nil, errors.New("journal unavailable")
+	}
+	reader := s.ports.Journal()
+	if reader == nil {
+		return nil, errors.New("journal unavailable")
+	}
+	err := journal.RangeSince(reader, since, func(e *event.Event) error {
 		var p map[string]any
 		_ = json.Unmarshal(e.Payload, &p)
 		switch e.Kind {

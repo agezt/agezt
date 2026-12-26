@@ -104,9 +104,21 @@ func (s *Service) Export(_ context.Context, in opapi.JournalExportRequest) (Expo
 	}
 	corr := in.Correlation
 	out := ExportOutput{Events: make([]*event.Event, 0, 256), FirstSeq: -1, LastSeq: -1, Correlation: corr}
-	out.HeadSeq, out.HeadHash = s.head()
+	rawHeadSeq, headHash := s.journal.Head()
+	out.HeadSeq, out.HeadHash = max(rawHeadSeq, 0), headHash
+	hasHead := headHash != ""
+	if hasHead && rawHeadSeq < 0 {
+		return out, nil
+	}
 	add := func(e *event.Event) error {
-		if cutoff > 0 && e.TSUnixMS < cutoff || corr != "" && e.CorrelationID != corr {
+		if hasHead && e.Seq > rawHeadSeq {
+			return errStopWalk
+		}
+		if corr != "" {
+			if cutoff > 0 && e.TSUnixMS < cutoff || e.CorrelationID != corr {
+				return nil
+			}
+		} else if out.FirstSeq < 0 && cutoff > 0 && e.TSUnixMS < cutoff {
 			return nil
 		}
 		if len(out.Events) >= s.exportCap {
@@ -124,7 +136,19 @@ func (s *Service) Export(_ context.Context, in opapi.JournalExportRequest) (Expo
 	if corr != "" {
 		err = corejournal.RangeText(s.journal, add, corr)
 	} else {
-		err = corejournal.RangeStamps(s.journal, func(e corejournal.Stamp) bool { return e.TSUnixMS >= cutoff }, add)
+		started := false
+		err = corejournal.RangeStamps(s.journal, func(e corejournal.Stamp) bool {
+			if hasHead && e.Seq > rawHeadSeq {
+				return false
+			}
+			if !started {
+				if cutoff > 0 && e.TSUnixMS < cutoff {
+					return false
+				}
+				started = true
+			}
+			return true
+		}, add)
 	}
 	if err != nil && !errors.Is(err, errStopWalk) {
 		return ExportOutput{}, err

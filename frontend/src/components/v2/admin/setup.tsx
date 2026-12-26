@@ -85,6 +85,7 @@ export function SetupV2({
   const [routingInfo, setRoutingInfo] = React.useState<SetupRoutingResp | null>(null);
   const [chainsInfo, setChainsInfo] = React.useState<SetupChainsResp | null>(null);
   const [routingTasks, setRoutingTasks] = React.useState<string[]>([]);
+  const [routingTasksInit, setRoutingTasksInit] = React.useState(false);
   const [providerReadyText, setProviderReadyText] = React.useState(SETUP_READY_TEXT);
   const [telegramToken, setTelegramToken] = React.useState("");
   const [telegramChatID, setTelegramChatID] = React.useState("");
@@ -139,8 +140,10 @@ export function SetupV2({
   );
   const effectiveRoutingTasks = React.useMemo(
     () =>
-      routingTasks.length ? routingTasks : setupTaskSelection(routingInfo?.task_types),
-    [routingInfo?.task_types, routingTasks],
+      routingTasks.length || routingTasksInit
+        ? routingTasks
+        : setupTaskSelection(routingInfo?.task_types),
+    [routingInfo?.task_types, routingTasks, routingTasksInit],
   );
   const pickedKeyEnv = picked ? providerKeyEnv(picked) : null;
 
@@ -294,8 +297,10 @@ export function SetupV2({
   }
 
   function toggleTask(task: string) {
+    setRoutingTasksInit(true);
     setRoutingTasks((cur) => {
-      const base = cur.length ? cur : setupTaskSelection(routingInfo?.task_types);
+      const base =
+        cur.length || routingTasksInit ? cur : setupTaskSelection(routingInfo?.task_types);
       return base.includes(task) ? base.filter((t) => t !== task) : [...base, task];
     });
   }

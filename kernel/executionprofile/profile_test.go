@@ -269,7 +269,7 @@ func TestK8sConfigContextRoundTripsAndArgv(t *testing.T) {
 		t.Fatalf("K8sOverrideFrom = %+v/%v", got, ok)
 	}
 	argv := cfg.ShellCommandArgv("echo ok")
-	want := []string{"kubectl", "--context", "prod", "-n", "agents", "exec", "runner-0", "-c", "worker", "--", "sh", "-lc", "cd '/srv/app dir' && echo ok"}
+	want := []string{"kubectl", "--context", "prod", "-n", "agents", "exec", "runner-0", "-c", "worker", "--", "sh", "-lc", "cd '/srv/app dir' || exit $?\necho ok"}
 	if join(argv) != join(want) {
 		t.Fatalf("ShellCommandArgv = %#v, want %#v", argv, want)
 	}
@@ -285,7 +285,7 @@ func TestModalAndDaytonaConfigContextRoundTripsAndArgv(t *testing.T) {
 		t.Fatalf("ModalOverrideFrom = %+v/%v", gotModal, ok)
 	}
 	modalArgv := modal.ShellCommandArgv("echo ok")
-	if join(modalArgv) != join([]string{"modal", "shell", "--env", "prod", "app.py::main", "--cmd", "cd '/srv/app' && echo ok", "--no-pty"}) {
+	if join(modalArgv) != join([]string{"modal", "shell", "--env", "prod", "app.py::main", "--cmd", "cd '/srv/app' || exit $?\necho ok", "--no-pty"}) {
 		t.Fatalf("modal argv = %#v", modalArgv)
 	}
 	modalCodeArgv := modal.CodeExecArgv("/tmp/run-123", "python3 main.py")

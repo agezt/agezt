@@ -112,7 +112,8 @@ func (c *Channel) call(ctx context.Context, method, path string, in, out any) er
 	if ctx.Value(patient{}) != nil {
 		left = askTime
 	}
-	for {
+	const maxRateLimitRetries = 10
+	for retries := 0; ; {
 		req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(body))
 		if err != nil {
 			return err
@@ -127,8 +128,9 @@ func (c *Channel) call(ctx context.Context, method, path string, in, out any) er
 		}
 		answer, err := io.ReadAll(io.LimitReader(resp.Body, matrixSyncMaxBytes))
 		resp.Body.Close()
-		if resp.StatusCode == http.StatusTooManyRequests {
+		if resp.StatusCode == http.StatusTooManyRequests && retries < maxRateLimitRetries {
 			if wait := limitWait(resp.Header.Get("Retry-After"), answer); wait <= left {
+				retries++
 				left -= wait
 				select {
 				case <-ctx.Done():
@@ -151,13 +153,20 @@ func (c *Channel) call(ctx context.Context, method, path string, in, out any) er
 // limitWait reads how long to wait: seconds in the header, or milliseconds in the
 // body from older servers.
 func limitWait(header string, answer []byte) time.Duration {
-	if s, err := strconv.Atoi(strings.TrimSpace(header)); err == nil && s > 0 && s < 86400 {
+	const maxWait = 24 * time.Hour
+	if s, err := strconv.ParseInt(strings.TrimSpace(header), 10, 64); err == nil && s > 0 {
+		if s >= int64(maxWait/time.Second) {
+			return maxWait
+		}
 		return time.Duration(s) * time.Second
 	}
 	var old struct {
 		MS int64 `json:"retry_after_ms"`
 	}
-	if json.Unmarshal(answer, &old) == nil && old.MS > 0 && old.MS < 86400000 {
+	if json.Unmarshal(answer, &old) == nil && old.MS > 0 {
+		if old.MS >= int64(maxWait/time.Millisecond) {
+			return maxWait
+		}
 		return time.Duration(old.MS) * time.Millisecond
 	}
 	return time.Second
@@ -270,9 +279,15 @@ func (c *Channel) send(ctx context.Context, out channel.Outbound, corr string) e
 // an inline data: URL. Best-effort: returns "" on any failure. The mxc form is
 // mxc://<server>/<mediaId>.
 func (c *Channel) fetchMXC(ctx context.Context, mxc, mime string) string {
-	rest := strings.TrimPrefix(mxc, "mxc://")
+	rest, ok := strings.CutPrefix(mxc, "mxc://")
+	if !ok {
+		return ""
+	}
 	server, mediaID, ok := strings.Cut(rest, "/")
-	if !ok || server == "" || mediaID == "" {
+	if !ok || server == "" || mediaID == "" ||
+		server == "." || server == ".." ||
+		mediaID == "." || mediaID == ".." ||
+		strings.Contains(mediaID, "/") {
 		return ""
 	}
 	endpoint := fmt.Sprintf("%s/_matrix/media/v3/download/%s/%s",

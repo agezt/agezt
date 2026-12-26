@@ -15,6 +15,7 @@ package email
 import (
 	"context"
 	"fmt"
+	"net/mail"
 	"net/smtp"
 	"strings"
 	"sync"
@@ -194,7 +195,11 @@ func (c *Channel) Send(ctx context.Context, out channel.Outbound) error {
 		return fmt.Errorf("email: no SMTP address configured")
 	}
 	msg := c.buildMessage(to, out)
-	if err := c.send(c.addr, c.auth, c.from, []string{to}, msg); err != nil {
+	envelopeFrom := c.from
+	if addr, err := mail.ParseAddress(c.from); err == nil {
+		envelopeFrom = addr.Address
+	}
+	if err := c.send(c.addr, c.auth, envelopeFrom, []string{to}, msg); err != nil {
 		return fmt.Errorf("email: send: %w", err)
 	}
 	c.emitOutbound(ctx, out)

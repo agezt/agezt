@@ -154,7 +154,7 @@ export function DataV2() {
     const t = setTimeout(() => void loadRecords(active, search), 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search]);
+  }, [active, search]);
 
   async function delRecord(r: DataRecord) {
     if (!active) return;

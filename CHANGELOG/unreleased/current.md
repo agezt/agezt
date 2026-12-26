@@ -4436,6 +4436,37 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **Channels lose and leak less.**
+  - Mail: a sender written as `Name <address>` works with strict servers; a mail is not lost
+    when the journal cannot be read for a moment; a silent POP3 server no longer holds up
+    the shutdown.
+  - Matrix: an empty position from the server no longer makes the bot start over; waiting
+    for a busy server has an end; odd media addresses are refused.
+  - An approval answered twice at the same moment counts once. A sign-in answer (OAuth)
+    can be used once. Error messages no longer show tokens or passwords in an address.
+  - Answers to pictures and voice messages without text stay in the conversation, and a
+    message with emoji is never cut longer than the channel allows.
+
+- **Agents that repair themselves.** The person or agent named in the repair policy is now
+  asked first. A decision of somebody an incident was handed to is carried out; before, it
+  was thrown away. An incident is handed on at most three times and never twice to the
+  same one. A fault in the search for broken agents no longer blocks their repair for good.
+
+- **`agt doctor --repair` says when it could not do everything.** It reported success also
+  when a schedule, standing order or guardian could not be changed.
+
+- **Work on other machines stops when its folder is missing.** After a failed change of
+  folder, a command such as `a; b` still ran `b` in the wrong place. Settings for passing
+  on variables and secrets no longer apply to places they were not made for, and a
+  link in place of the folder for secret files is refused.
+
+- **An exported journal always checks out**, also when something was written meanwhile or
+  the clock was set back.
+
+- **The console no longer shows an older answer over a newer one** in files, data and the
+  pages that refresh by themselves. In first setup every kind of task can be switched off,
+  and closing a channel's window ends the waiting for its sign-in.
+
 - **QQ, WeChat and Zalo can be connected in the console.** They were in the list of
   channels, but their window was empty: they had no settings there. The window of every
   channel now also marks what must be filled in before it counts as set up.

@@ -54,6 +54,7 @@ const (
 type replyPrompt struct {
 	id         string
 	readable   bool
+	answering  bool
 	answeredBy string
 }
 
@@ -206,22 +207,30 @@ func (a *ReplyApprovals) Reply(ctx context.Context, msg UnifiedMessage) (reply s
 	}
 	a.mu.Lock()
 	p := a.open[code]
-	a.mu.Unlock()
 	switch {
 	case p == nil:
+		a.mu.Unlock()
 		return "No request " + code + " is waiting. It was answered already, or its time ran out.", true
 	case grant && !p.readable:
+		a.mu.Unlock()
 		return "This one cannot be shown here in full. Read and approve it in the console, or write: no " + code, true
+	case p.answering || p.answeredBy != "":
+		a.mu.Unlock()
+		return "No request " + code + " is waiting. It was answered already, or its time ran out.", true
 	}
-	a.mu.Lock()
+	p.answering = true
 	p.answeredBy = who
 	a.mu.Unlock()
 	if err := a.answer(ctx, ApprovalAnswer{ID: p.id, Grant: grant, By: a.account + ":" + who}); err != nil {
 		a.mu.Lock()
+		p.answering = false
 		p.answeredBy = ""
 		a.mu.Unlock()
 		return "That did not work: " + firstRunes(err.Error(), 300), true
 	}
+	a.mu.Lock()
+	p.answering = false
+	a.mu.Unlock()
 	if grant {
 		return ApprovalGranted, true
 	}
