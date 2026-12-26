@@ -74,7 +74,7 @@ func runDoctorChecks(opts doctorOptions) []health.Check {
 	base, baseErr := paths.BaseDir()
 	checks := []health.Check{checkBaseDir(base, baseErr)}
 	if baseErr != nil {
-		return append(checks, health.Fail("daemon", "cannot resolve base dir", "fix the base dir error above"))
+		return append(checks, health.Fail("daemon", "cannot be looked for without its folder", "correct the line above first"))
 	}
 	checks = append(checks, checkMemoryStoreFile(base, opts.Repair), checkPlugins())
 	if c, show := checkTenantPeers(strings.TrimSpace(os.Getenv(brand.EnvPrefix + "TENANT_PEERS"))); show {
@@ -87,20 +87,20 @@ func runDoctorChecks(opts doctorOptions) []health.Check {
 	addr, alive := controlplane.ProbeExisting(base)
 	switch {
 	case addr == "":
-		return append(checks, health.Fail("daemon", "not running (no control-plane socket recorded)",
+		return append(checks, health.Fail("daemon", "not running",
 			fmt.Sprintf("start it: %s", brand.Binary)))
 	case !alive:
-		return append(checks, health.Fail("daemon", "recorded at "+addr+" but not responding (stale socket)",
-			fmt.Sprintf("a daemon crashed or was killed; start a fresh one: %s", brand.Binary)))
+		return append(checks, health.Fail("daemon", "was at "+addr+", but nothing answers there",
+			fmt.Sprintf("it stopped without saying so; start it again: %s", brand.Binary)))
 	}
 	client, err := controlplane.NewClient(base)
 	if err != nil {
-		return append(checks, health.Fail("daemon", "socket recorded but client build failed: "+err.Error(),
+		return append(checks, health.Fail("daemon", "cannot be reached: "+err.Error(),
 			fmt.Sprintf("start it: %s", brand.Binary)))
 	}
 	status, err := callWithin(client, 5*time.Second)(context.Background(), opapi.Status, nil)
 	if err != nil {
-		return append(checks, health.Fail("daemon", "control-plane call failed: "+err.Error(),
+		return append(checks, health.Fail("daemon", "does not answer as it should: "+err.Error(),
 			fmt.Sprintf("is the daemon healthy? try `%s status`", brand.CLI)))
 	}
 	checks = append(checks, health.Pass("daemon", "running at "+addr), checkVersionSkew(status))
@@ -151,12 +151,12 @@ func checkJournal(call health.Caller, status map[string]any) health.Check {
 	_, err := call(context.Background(), opapi.JournalVerify, nil)
 	switch {
 	case err == nil:
-		return health.Pass(name, fmt.Sprintf("BLAKE3 hash chain verified (head seq=%d)", intOfStatus(status["journal_head"])))
+		return health.Pass(name, fmt.Sprintf("complete and unchanged up to entry %d", intOfStatus(status["journal_head"])))
 	case errors.Is(err, context.DeadlineExceeded) || errors.Is(err, os.ErrDeadlineExceeded):
-		return health.Warn(name, "hash chain could not be verified in time", fmt.Sprintf("run `%s journal verify` when the daemon is less busy", brand.CLI))
+		return health.Warn(name, "checking it took too long", fmt.Sprintf("run `%s journal verify` when the daemon is less busy", brand.CLI))
 	default:
-		return health.Fail(name, "hash chain verification failed: "+err.Error(),
-			"the audit log may be tampered or truncated — investigate before trusting it")
+		return health.Fail(name, "does not check out: "+err.Error(),
+			"somebody may have changed it, or a part is missing; find out before you rely on it")
 	}
 }
 
@@ -186,7 +186,7 @@ func renderDoctorText(checks []health.Check, strict bool, stdout io.Writer) int 
 	// Under --strict, point out that the warnings are what produced the non-zero
 	// exit, so the operator isn't left wondering why a warning-only run "failed".
 	if strict && worst == health.StatusWarn {
-		fmt.Fprintf(stdout, "strict: warnings treated as failures (exit 1)\n")
+		fmt.Fprintf(stdout, "strict: a warning counts as a failure (exit 1)\n")
 	}
 	return doctorExitCode(worst, strict)
 }

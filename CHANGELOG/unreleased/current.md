@@ -4436,6 +4436,25 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **QQ, WeChat and Zalo can be connected in the console.** They were in the list of
+  channels, but their window was empty: they had no settings there. The window of every
+  channel now also marks what must be filled in before it counts as set up.
+
+- **Microsoft Teams takes an address alone.** The help asked for addresses separated by
+  commas, but an address without a name in front was ignored without a word, or cut at
+  its first "=". Now both `https://…` and `general=https://…` work.
+  **An address you once typed without a name starts to get messages with this version.**
+
+- **Channels say what they need.** WhatsApp counted as set up without the app secret, and
+  Zalo without an address for incoming messages, although neither starts then. A
+  channel whose incoming messages are all refused, because a secret is missing, no longer
+  counts as one you can write to. The
+  verify token of Google Chat was called optional, although without it every incoming message
+  is refused. SMS has a field for the public address that Twilio signs. All texts of the
+  channels, of Execution Profiles and of the local checks of
+  `agt doctor` are in plain words. A single sign-on profile that is not set up no longer
+  counts as a way to sign in to AWS without a stored key.
+
 - **The browser switches in Config Center work.** The console saves a switch as "on", and
   the six for browser actions counted only as "1", so switching them on did nothing.
   **If you once switched them on in the console, they take effect with this version.**

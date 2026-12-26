@@ -65,10 +65,10 @@ func TestCheckMemoryStoreFileRepair(t *testing.T) {
 	if err := os.WriteFile(path, []byte{0xEF, 0xBB, 0xBF, '{', '}', '\n'}, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if c := checkMemoryStoreFile(base, false); c.Status != health.StatusWarn || !strings.Contains(c.Detail, "BOM") {
+	if c := checkMemoryStoreFile(base, false); c.Status != health.StatusWarn || !strings.Contains(c.Detail, "extra bytes") {
 		t.Fatalf("BOM should warn before repair, got %+v", c)
 	}
-	if c := checkMemoryStoreFile(base, true); c.Status != health.StatusOK || !strings.Contains(c.Detail, "BOM removed") {
+	if c := checkMemoryStoreFile(base, true); c.Status != health.StatusOK || !strings.Contains(c.Detail, "removed the extra bytes; ") {
 		t.Fatalf("BOM repair should OK, got %+v", c)
 	}
 	raw, err := os.ReadFile(path)
@@ -85,7 +85,7 @@ func TestCheckMemoryStoreFileRepair(t *testing.T) {
 	if c := checkMemoryStoreFile(base, false); c.Status != health.StatusFail {
 		t.Fatalf("corrupt JSON should fail before repair, got %+v", c)
 	}
-	if c := checkMemoryStoreFile(base, true); c.Status != health.StatusOK || !strings.Contains(c.Detail, "backed up corrupt") {
+	if c := checkMemoryStoreFile(base, true); c.Status != health.StatusOK || !strings.Contains(c.Detail, "memory.json was damaged; the old one is kept as memory.json.bad-") {
 		t.Fatalf("corrupt repair should backup and recreate, got %+v", c)
 	}
 	raw, err = os.ReadFile(path)

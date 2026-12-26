@@ -82,7 +82,7 @@ const CHANNEL_IDS = new Set([
   "telegram", "email", "slack", "discord", "whatsapp", "matrix", "sms", "signal", "teams", "homeassistant",
   "webhook", "ntfy", "pushover", "gotify", "pushbullet", "googlechat", "mattermost", "rocketchat", "mastodon",
   "line", "zulip", "feishu", "dingtalk", "wecom", "synology", "nostr", "nextcloudtalk", "whatsappgw", "imessage",
-  "irc", "twitch",
+  "irc", "twitch", "qq", "wechat", "zalo",
 ]);
 
 export function isRegistered(sec: Section): boolean {

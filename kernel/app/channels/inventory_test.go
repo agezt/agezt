@@ -124,7 +124,7 @@ func TestChannelInventoryPresencePrecedenceAccountsProbeAndSecretShape(t *testin
 	if len(public) != 8 || public["value"] != " live " || public["set"] != true || public["required"] != true || public["env_pinned"] != true || public["label"] != " raw label " || public["help"] != " raw help " {
 		t.Fatal(public)
 	}
-	if len(secret) != 7 || secret["set"] != false || secret["env_pinned"] != true {
+	if len(secret) != 7 || secret["set"] != false || secret["env_pinned"] != true || secret["required"] != true || empty["required"] != false {
 		t.Fatal("stored secret must configure without disclosing presence/value", secret)
 	}
 	if _, ok := secret["value"]; ok {

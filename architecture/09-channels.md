@@ -197,7 +197,7 @@ for inbound. Allowlist key: what `Allows()` is checked against.
 
 | Kind (pkg) | API | Gate (factory) | Destination selection | Notes |
 |---|---|---|---|---|
-| teams (teams) | Teams Incoming Webhook, `MessageCard` | `TEAMS_WEBHOOKS=name=url,...` | `ChannelID` = webhook **name**; unknown name refused | Brief sink fans out to every name. |
+| teams (teams) | Teams Incoming Webhook, `MessageCard` | `TEAMS_WEBHOOKS=name=url,...` (an address alone is named `teams`, `teams-2`, …) | `ChannelID` = webhook **name**; unknown name refused | Brief sink fans out to every name. |
 | homeassistant (homeassistant) | `POST {URL}/api/services/notify/{service}` Bearer | `HOMEASSISTANT_URL` + `TOKEN` | `ChannelID` = notify service, must be in `HOMEASSISTANT_SERVICES` | Driving the agent from HA = HA automation → generic webhook channel. |
 | ntfy (push) | `POST {server}/{topic}` raw text, optional Bearer | `NTFY_TOPIC` (`NTFY_SERVER` default `https://ntfy.sh`) | fixed | |
 | pushover (push) | `api.pushover.net/1/messages.json` form | `PUSHOVER_TOKEN` (+`PUSHOVER_USER` required by `push.New`) | fixed | |

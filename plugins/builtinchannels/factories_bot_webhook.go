@@ -7,6 +7,7 @@ package builtinchannels
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/agezt/agezt/internal/brand"
@@ -22,6 +23,15 @@ func parseNamedWebhooks(spec string) map[string]string {
 	for _, entry := range strings.Split(spec, ",") {
 		entry = strings.TrimSpace(entry)
 		if entry == "" {
+			continue
+		}
+		if strings.HasPrefix(entry, "https://") || strings.HasPrefix(entry, "http://") {
+			// An address alone. Its own "=" belongs to it, so it gets a name here.
+			name := "teams"
+			for n := 2; out[name] != ""; n++ {
+				name = "teams-" + strconv.Itoa(n)
+			}
+			out[name] = entry
 			continue
 		}
 		eq := strings.IndexByte(entry, '=')
