@@ -341,16 +341,6 @@ export function fleetAgentTaskContractLabel(profile: Pick<ApiProfile, "lifecycle
   return `persistent · ${work}${progress.length ? ` · ${progress.join(" · ")}` : ""}`;
 }
 
-export function fleetAgentCapabilityLabel(profile: Pick<ApiProfile, "system" | "trust_ceiling" | "tool_allow" | "tool_deny">): string {
-  const ceiling = profile.trust_ceiling || "L4";
-  const allow = (profile.tool_allow || []).filter(Boolean);
-  const deny = (profile.tool_deny || []).filter(Boolean);
-  if (profile.system && allow.length === 0) return `system quiet · deny ${Math.max(deny.length, 1)} · ${ceiling}`;
-  if (allow.length > 0) return `allow ${allow.length}${deny.length > 0 ? ` / deny ${deny.length}` : ""} · ${ceiling}`;
-  if (deny.length > 0) return `deny ${deny.length} · ${ceiling}`;
-  return ceiling === "L4" ? "open tools · L4" : `trust ${ceiling}`;
-}
-
 const HIGH_IMPACT_TOOL_RE = /(shell|exec|code|workflow|file|delete|browser|mcp|db|database|fetch|net|http|tool_forge|homeassistant|notify)/i;
 
 export function highImpactToolNames(names: string[], limit = 3): string[] {
@@ -365,70 +355,6 @@ export function highImpactToolNames(names: string[], limit = 3): string[] {
     if (out.length >= limit) break;
   }
   return out;
-}
-
-export function fleetAgentAuthorityLabel(profile: Pick<ApiProfile, "system" | "trust_ceiling" | "tool_allow" | "tool_deny">): string {
-  const ceiling = profile.trust_ceiling || "L4";
-  const allow = (profile.tool_allow || []).map((x) => x.trim()).filter(Boolean);
-  const deny = (profile.tool_deny || []).map((x) => x.trim()).filter(Boolean);
-  const highImpact = highImpactToolNames(allow);
-  const blockedHighImpact = highImpactToolNames(deny);
-  if (highImpact.length > 0) return `high-impact allow: ${highImpact.join(", ")} · ${ceiling}`;
-  if (allow.length > 0) return `allowlisted ${allow.length} · ${ceiling}`;
-  if (profile.system) return `system-governed high-impact · notify gated · ${ceiling}`;
-  if (blockedHighImpact.length > 0) return `broad minus ${blockedHighImpact.join(", ")} · ${ceiling}`;
-  if (deny.length > 0) return `broad minus ${deny.length} · ${ceiling}`;
-  return ceiling === "L4" ? "open high-impact tools · L4" : `trust-gated high-impact · ${ceiling}`;
-}
-
-export function fleetAgentResilienceLabel(profile: Pick<ApiProfile, "retry_policy" | "health_policy" | "self_repair">): string {
-  const parts = [
-    profile.retry_policy?.max_attempts ? `retry ${profile.retry_policy.max_attempts}x` : "",
-    profile.health_policy?.doctor_agent ? `doctor ${profile.health_policy.doctor_agent}` : "",
-    profile.self_repair?.enabled ? `self-repair${profile.self_repair.max_attempts ? ` ${profile.self_repair.max_attempts}x` : ""}` : "",
-    profile.self_repair?.escalate_to ? `escalate ${profile.self_repair.escalate_to}` : "",
-  ].filter(Boolean);
-  return parts.join(" · ") || "manual recovery";
-}
-
-export interface FleetAgentIdentityCardSummary {
-  label: string;
-  detail: string;
-  tone: "good" | "warn" | "bad" | "accent" | "muted";
-}
-
-export function fleetAgentIdentityCardSummary(
-  profile: ApiProfile,
-  state: FleetState = "manual",
-  running = false,
-): FleetAgentIdentityCardSummary {
-  const hierarchy = fleetAgentHierarchyLabel(profile);
-  const task = fleetAgentTaskContractLabel(profile);
-  const authority = fleetAgentAuthorityLabel(profile);
-  const repair = fleetAgentResilienceLabel(profile);
-  const status = profile.retired
-    ? "graveyard"
-    : running || state === "running"
-      ? "awake"
-      : profile.enabled === false || state === "paused"
-        ? "paused"
-        : state === "armed"
-          ? "sleeping until trigger"
-          : "sleeping";
-  const detail = [task, authority, repair].filter(Boolean).join(" · ");
-  if (profile.retired || state === "retired") {
-    return { label: `${hierarchy} · graveyard`, detail: [task, "revive/remove"].join(" · "), tone: "muted" };
-  }
-  if (running || state === "running") {
-    return { label: `${hierarchy} · ${status}`, detail, tone: "accent" };
-  }
-  if (profile.enabled === false || state === "paused") {
-    return { label: `${hierarchy} · paused`, detail, tone: "warn" };
-  }
-  if (authority.startsWith("open high-impact") || authority.startsWith("high-impact allow")) {
-    return { label: `${hierarchy} · ${status}`, detail, tone: "warn" };
-  }
-  return { label: `${hierarchy} · ${status}`, detail, tone: "good" };
 }
 
 function scheduleDescription(s: ApiSchedule): string | undefined {
@@ -810,35 +736,29 @@ export function fleetAgentRepairOpsSummary(
   runtime: AgentCardRuntimeSummary | null,
 ): { value: string; detail: string; tone: "good" | "warn" | "bad" | "accent" | "muted" } {
   if (profile.retired) {
-    return { value: "graveyard", detail: "repair blocked until revived", tone: "muted" };
+    return { value: "not possible", detail: "Bring it back first", tone: "muted" };
   }
   if ((runtime?.repairInflight || 0) > 0) {
     return {
-      value: runtime?.repairText || `repair ${runtime?.repairInflight || 1}`,
-      detail: [runtime?.repairKindText || "repair", runtime?.repairDetail, runtime?.repairIncidentDetail].filter(Boolean).join(" · "),
+      value: runtime?.repairText || "being repaired",
+      detail: runtime?.repairDetail || "",
       tone: "accent",
     };
   }
   if (runtime?.repairText) {
     return {
       value: runtime.repairText,
-      detail: [runtime.repairKindText || "repair", runtime.repairDetail, runtime.repairIncidentDetail].filter(Boolean).join(" · "),
+      detail: runtime.repairDetail || "",
       tone: runtime.repairTone === "bad" ? "bad" : runtime.repairTone === "good" ? "good" : runtime.repairTone === "accent" ? "accent" : "muted",
     };
   }
   if (runtime?.retryText) {
-    return { value: runtime.retryText, detail: runtime.retryDetail || "whole-run retry pressure is active", tone: "bad" };
+    return { value: runtime.retryText, detail: runtime.retryDetail || "Its runs had to start over", tone: "bad" };
   }
-  const parts = [
-    profile.retry_policy?.max_attempts ? `retry ${profile.retry_policy.max_attempts}x` : "",
-    profile.health_policy?.doctor_agent ? `doctor ${profile.health_policy.doctor_agent}` : "",
-    profile.self_repair?.enabled ? `self-repair${profile.self_repair.max_attempts ? ` ${profile.self_repair.max_attempts}x` : ""}` : "",
-    profile.self_repair?.escalate_to ? `escalate ${profile.self_repair.escalate_to}` : "",
-  ].filter(Boolean);
-  if (parts.length > 0) {
-    return { value: "repair guarded", detail: parts.join(" · "), tone: "good" };
-  }
-  return { value: "manual repair", detail: "no retry, doctor, or self-repair policy configured", tone: "warn" };
+  // What is set up, not that all is well: the health line may say otherwise.
+  if (profile.self_repair?.enabled) return { value: "by itself", detail: "", tone: "good" };
+  if (profile.health_policy?.doctor_agent) return { value: "by its doctor", detail: "", tone: "good" };
+  return { value: "only when you ask for it", detail: "", tone: "warn" };
 }
 
 /** The health passport: what the daemon last reported about this identity. */
@@ -846,8 +766,8 @@ export function fleetAgentHealthOpsSummary(
   e: Pick<FleetEntity, "running" | "state" | "retired">,
   runtime: AgentCardRuntimeSummary | null,
 ): { value: string; detail: string; tone: "good" | "warn" | "bad" | "accent" | "muted" } {
-  if (e.retired || e.state === "retired") return { value: "graveyard", detail: "retired identity is inspectable but asleep", tone: "muted" };
-  if (e.running) return { value: runtime?.activePhase || runtime?.liveText || "awake", detail: runtime?.liveDetail || "live execution", tone: "accent" };
+  if (e.retired || e.state === "retired") return { value: "retired", detail: "Nothing wakes it until you bring it back", tone: "muted" };
+  if (e.running) return { value: runtime?.activePhase || runtime?.liveText || "awake", detail: runtime?.liveDetail || "It is working", tone: "accent" };
   if (runtime?.healthText) {
     return {
       value: runtime.healthText,
@@ -855,8 +775,8 @@ export function fleetAgentHealthOpsSummary(
       tone: runtime.healthTone === "bad" ? "bad" : runtime.healthTone === "muted" ? "muted" : "good",
     };
   }
-  if (e.state === "paused") return { value: "paused", detail: "wake disabled", tone: "warn" };
-  return { value: "nominal", detail: runtime?.lastActivitySummary || "no health pressure reported", tone: "good" };
+  if (e.state === "paused") return { value: "paused", detail: "Nothing wakes it until you resume it", tone: "warn" };
+  return { value: "well", detail: runtime?.lastActivitySummary || "Nothing points to a problem", tone: "good" };
 }
 
 /** The one live-ops passport: wake state, health, repair and next wake in a
@@ -870,25 +790,21 @@ export function fleetAgentLiveOpsSummary(
   const wake = wakeStateDescriptor(e, trigger);
   const health = fleetAgentHealthOpsSummary(e, runtime);
   const next = runtime?.nextWakeMs || e.nextRunMs || 0;
-  const nextLine = next ? `next ${fmtDateTime(next)}` : "";
-  const repairLine = repair ? `${repair.value}: ${repair.detail}` : "";
+  const nextLine = next ? `Wakes ${fmtDateTime(next)}` : "";
   const detail = [
-    wake.detail,
-    health.detail,
-    repairLine,
     nextLine,
-    runtime?.activeModel ? `model ${runtime.activeModel}` : "",
-    runtime?.activeTool ? `tool ${runtime.activeTool}` : "",
+    runtime?.activeModel ? `with ${runtime.activeModel}` : "",
+    runtime?.activeTool ? `using ${runtime.activeTool}` : "",
   ].filter(Boolean).join(" · ");
   const value = e.running
-    ? `awake · ${runtime?.activePhase || runtime?.liveText || "running"}`
+    ? runtime?.activePhase || runtime?.liveText || "working"
     : e.retired || e.state === "retired"
-      ? "graveyard · asleep"
+      ? "retired"
       : e.state === "paused"
-        ? "paused · asleep"
+        ? "paused"
         : wake.mode === "armed"
-          ? "sleeping · armed"
-          : "sleeping · manual";
+          ? "asleep until something wakes it"
+          : "asleep until somebody asks";
   const tone =
     e.running ? "accent" :
       health.tone === "bad" || repair?.tone === "bad" ? "bad" :

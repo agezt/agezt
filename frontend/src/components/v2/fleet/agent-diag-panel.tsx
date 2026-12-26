@@ -10,10 +10,10 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { LoadingState, Section } from "@/components/ui/v2/page";
 import { useUI } from "@/components/feedback";
 import { AgentRepair } from "@/components/AgentRepair";
+import { IncidentBadges } from "@/components/IncidentBadges";
 import { openIncident } from "@/lib/incidentnav";
 import { type AgentProfile } from "@/lib/agentshared";
 import {
-  incidentLineageLabel,
   type AgentConfigOverrideSummary,
   type AgentHealthSnapshot,
   type AgentRepairSnapshot,
@@ -29,7 +29,7 @@ import {
   type ToolInvocation,
 } from "@/lib/agentdetailshared";
 import { type WakeAccessSummary, agentManagedSubagent } from "@/lib/agentdetailcapability";
-import { agentRepairCommandSummary, agentRepairDecisionSummary, agentRepairOperationsSummary } from "@/lib/agentdetaillifecycle";
+import { nextRepairStep, recoveryWords, repairStep } from "@/lib/repair";
 import { Facts } from "./parts";
 import { count, duration, plain, whenNext, whenPast } from "./words";
 import { DiagCapabilityPanel } from "./agent-diag-capability";
@@ -54,6 +54,7 @@ export function AgentDiagPanel({
   busy,
   runs,
   taskModelChain,
+  nameOf = (slug) => slug,
   onChanged,
 }: {
   slug: string;
@@ -77,17 +78,16 @@ export function AgentDiagPanel({
   runs: number;
   /** The task type's routing chain, when the profile names one. */
   taskModelChain?: string[];
+  /** An agent's name, from its slug. */
+  nameOf?: (slug: string) => string;
   onChanged: () => void;
 }) {
   const ui = useUI();
   const [repairing, setRepairing] = useState(false);
-  const repairCommand = agentRepairCommandSummary(profile, repairStatus);
-  const repairOperations = agentRepairOperationsSummary(profile, repairStatus);
-  const repairDecision = agentRepairDecisionSummary(repairStatus);
   const repairBlocked = profile.retired
-    ? "revive this agent before requesting repair"
+    ? "Bring it back first. A retired agent is not repaired."
     : agentManagedSubagent(profile)
-      ? "managed sub-agent; request repair through its parent/owner"
+      ? "Only its manager can call it. Ask for the repair on the page of the manager."
       : "";
   async function requestRepair() {
     if (repairBlocked) return;
@@ -107,6 +107,8 @@ export function AgentDiagPanel({
   }
 
   const latest = repairStatus?.history || [];
+  // The daemon's own next step does not count a repair that is queued but not started.
+  const onItsWay = (repairStatus?.inflight_count || 0) > 0 || ["queued", "routing_rollback_queued"].includes(repairStatus?.latest?.phase || "");
   const pct = (rate?: number | null) => (rate != null ? `${Math.round(rate * 100)}%` : undefined);
 
   return (
@@ -130,9 +132,9 @@ export function AgentDiagPanel({
             ["Last failure", health.lastFailureMs ? whenPast(health.lastFailureMs) : fail?.started_unix_ms ? whenPast(fail.started_unix_ms) : undefined],
             ["Last failed run", fail && <code className="font-mono text-xs">{fail.correlation_id || "Not known"}</code>],
             ["Last active", !health.lastFailureMs && health.lastActiveMs ? whenPast(health.lastActiveMs) : undefined],
-            ["Doctor", health.doctorAgent],
+            ["Doctor", health.doctorAgent && nameOf(health.doctorAgent)],
             ["Repairs itself", health.selfRepairEnabled && "Yes"],
-            ["Asks for help from", health.escalateTo],
+            ["Asks for help from", health.escalateTo && nameOf(health.escalateTo)],
           ]}
         />
       </Section>
@@ -145,6 +147,7 @@ export function AgentDiagPanel({
         toolErrors={toolErrors}
         runs={runs}
         configIssues={health.configIssues}
+        problem={health.state === "healthy" || health.state === "retired" || health.state === "misconfigured" ? undefined : health.label}
         taskModelChain={taskModelChain}
         onApplied={onChanged}
       />
@@ -159,24 +162,22 @@ export function AgentDiagPanel({
             <div className="grid gap-gutter pb-block">
               <div className="flex flex-wrap items-start justify-between gap-inline">
                 <p className="min-w-0 max-w-prose flex-1 text-sm text-ink-secondary">
-                  {plain(repair.label)}. {plain(repair.detail)}
+                  {repair.detail}
                 </p>
                 <Button
                   size="sm"
                   disabled={busy || repairing || !!repairBlocked}
                   onClick={requestRepair}
-                  title={plain(repairBlocked) || "Ask a doctor to look at this agent"}
+                  title={repairBlocked || "Ask a doctor to look at this agent"}
                 >
                   Repair now
                 </Button>
               </div>
               <Facts
                 rows={[
-                  ["Next step", plain(`${repairDecision.label}: ${repairDecision.detail}`)],
-                  ["In general", plain([repairOperations.label, repairOperations.detail].filter(Boolean).join(": "))],
-                  ["Agreed on", plain(repairCommand.contract)],
-                  ["Latest", plain(repairCommand.latest)],
-                  ["Next try", repair.nextEligibleMs ? plain(whenNext(repair.nextEligibleMs)) : plain(repairCommand.cooldown)],
+                  ["Next step", repairStatus ? nextRepairStep(onItsWay ? { action: "wait_inflight" } : repairStatus.next_action, nameOf) || "Not known" : "Not read yet"],
+                  ["When it fails", recoveryWords(profile, nameOf)],
+                  ["Next try", repair.nextEligibleMs && repair.nextEligibleMs > Date.now() ? plain(whenNext(repair.nextEligibleMs)) : "Any time"],
                   ["Waits between tries", repairStatus?.cooldown_sec ? duration(`${repairStatus.cooldown_sec}s`) : undefined],
                   ["Running now", repairStatus?.inflight_count ? count(repairStatus.inflight_count, "repair") : undefined],
                 ]}
@@ -186,12 +187,10 @@ export function AgentDiagPanel({
                   {latest.slice(0, 5).map((row, i) => (
                     <li key={`${row.seq || row.ts_unix_ms || i}-${row.phase || "event"}`} className="py-field-gap text-sm">
                       <p className="flex flex-wrap items-center gap-x-row-gap gap-y-1">
-                        <Badge tone={row.phase === "completed" ? "good" : row.phase === "failed" ? "bad" : row.phase === "queued" ? "accent" : "neutral"}>
-                          {plain(row.phase || "event")}
-                        </Badge>
-                        <span className="text-ink-secondary">
-                          {row.mode ? (row.mode === "degraded" ? "By a doctor" : "Settings") : ""}
+                        <span className="min-w-0 break-words text-ink-primary">
+                          {repairStep({ ...row, seq: row.seq || 0, title: row.phase || "", subject: "doctor.auto_repair", agent: slug }, nameOf)}
                         </span>
+                        <IncidentBadges item={{ ...row, subject: "doctor.auto_repair" }} />
                         <time className="ml-auto text-xs text-ink-muted" title={fmtDateTime(row.ts_unix_ms)}>
                           {fmtWhen(row.ts_unix_ms)}
                         </time>
@@ -204,7 +203,7 @@ export function AgentDiagPanel({
                           Run ID <code className="font-mono">{clip(row.correlation_id, 24)}</code>
                         </p>
                       )}
-                      {incidentLineageLabel(row) && (
+                      {(row.root_incident_id || row.incident_id) && (
                         <button
                           type="button"
                           onClick={() => {
@@ -212,9 +211,9 @@ export function AgentDiagPanel({
                             if (id) openIncident(id);
                           }}
                           className="mt-0.5 rounded text-left font-medium text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus-ring"
-                          title="Open this repair incident"
+                          title="Everything that happened in this repair"
                         >
-                          {plain(incidentLineageLabel(row))}
+                          Open the repair
                         </button>
                       )}
                     </li>

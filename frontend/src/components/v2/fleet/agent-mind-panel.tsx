@@ -20,7 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ViewTabPanel, ViewTabs, type TabItem } from "@/components/ui/v2/tabs";
 import { useUI } from "@/components/feedback";
 import { agentScope, type AgentConfigOverrideSummary, type MemoryRecord, type SkillLite } from "@/lib/agentdetail";
-import { agentRetryPolicyDetail } from "@/lib/agentdetaillifecycle";
+import { retryWords } from "@/lib/repair";
 import { editableAgentProfile } from "@/lib/agentdetailshared";
 import { taskGroupSummary, taskStatusTone, type TaskTone } from "@/lib/agentdetailtasks";
 import { type AgentProfile } from "@/lib/agentshared";
@@ -161,7 +161,7 @@ export function AgentMindPanel({
                 ],
                 ["Memory", <code key="m" className="font-mono text-xs">{agentScope(slug, profile.memory_scope)}</code>],
                 ["Work folder", profile.workdir ? <code className="font-mono text-xs">{profile.workdir}</code> : "The shared workspace"],
-                ["When a run fails", plain(agentRetryPolicyDetail(profile))],
+                ["When a run fails", retryWords(profile)],
                 ["Doctor", profile.health_policy?.doctor_agent || "None"],
                 [
                   "Repairs itself",

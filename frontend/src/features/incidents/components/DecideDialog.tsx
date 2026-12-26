@@ -19,6 +19,7 @@ import { ModelPicker } from "@/components/v2/model-picker";
 import { agentSigns, count } from "@/components/v2/fleet/words";
 import type { Agents } from "@/components/v2/observe/people";
 import { summarizeAgentRuntimeStatus } from "@/lib/agentdetail";
+import { inOrder } from "@/lib/repair";
 import type { AgentProfile } from "@/lib/agentshared";
 import type {
   IncidentDelegateCandidate,
@@ -30,9 +31,6 @@ export const TEXTAREA =
   "w-full rounded-control border border-line-control bg-surface-raised px-inline py-field-gap text-sm text-ink-primary outline-none transition-colors placeholder:text-ink-muted hover:border-line-strong focus-visible:ring-2 focus-visible:ring-focus-ring";
 
 export type Decision = "delegate" | "force";
-
-/** Models in the order they are tried: "a, then b". */
-export const inOrder = (models: string[]) => models.join(", then ");
 
 export function DecideDialog({
   mode,

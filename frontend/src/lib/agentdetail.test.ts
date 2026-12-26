@@ -258,13 +258,13 @@ describe("healthSnapshot", () => {
     expect(got.doctorAgent).toBe("guardian-doctor");
     expect(got.selfRepairEnabled).toBe(true);
     expect(got.escalateTo).toBe("lead");
-    expect(got.detail).toContain("config/hierarchy");
+    expect(got.detail).toContain("wrong");
   });
 
   it("reports misconfigured agents when config health is the only signal", () => {
     const got = healthSnapshot("builder", false, report);
     expect(got.state).toBe("misconfigured");
-    expect(got.detail).toContain("config/hierarchy");
+    expect(got.detail).toBe("One setting is wrong. It is not reliable until that is put right.");
     expect(got.configIssues).toEqual(["AGEZT_MAX_ITER: must be an integer"]);
   });
 
@@ -277,41 +277,38 @@ describe("healthSnapshot", () => {
   it("reports routing pressure as degraded health when it is the only signal", () => {
     const got = healthSnapshot("router", false, report);
     expect(got.state).toBe("degraded");
-    expect(got.label).toBe("fallback pressure");
-    expect(got.detail).toContain("3 model-chain fallback hop");
-    expect(got.detail).toContain("gpt-5 → gpt-4.1");
+    expect(got.label).toBe("on backup models");
+    expect(got.detail).toContain("A backup model was needed 3 times");
+    expect(got.detail).toContain("Last time gpt-5 failed and gpt-4.1 took over");
   });
 
   it("reports unstable routing before plain routing pressure", () => {
     const got = healthSnapshot("router-loop", false, report);
     expect(got.state).toBe("unstable");
-    expect(got.label).toBe("unstable routing");
-    expect(got.detail).toContain("current gpt-5 → gpt-4.1");
-    expect(got.detail).toContain("previous gpt-4.1 → deepseek-chat");
+    expect(got.label).toBe("models keep failing");
+    expect(got.detail).toContain("Now: gpt-5, then gpt-4.1");
+    expect(got.detail).toContain("Before: gpt-4.1, then deepseek-chat");
   });
 
   it("reports forced-chain probation before plain routing pressure", () => {
     const got = healthSnapshot("router-forced", false, report);
     expect(got.state).toBe("stabilizing");
-    expect(got.label).toBe("forced-chain probation");
-    expect(got.detail).toContain("forced gpt-5 → gpt-4.1");
+    expect(got.label).toBe("trying other models");
+    expect(got.detail).toContain(": gpt-5, then gpt-4.1.");
   });
 
   it("reports forced-chain failures distinctly after probation expires", () => {
     const got = healthSnapshot("router-force-failed", false, report);
     expect(got.state).toBe("force_failed");
-    expect(got.label).toBe("forced chain failed");
-    expect(got.detail).toContain("probation expired");
-    expect(got.detail).toContain("forced gpt-5 → gpt-4.1");
-    expect(got.detail).toContain("generation 2");
+    expect(got.label).toBe("chosen models failed");
+        expect(got.detail).toContain(": gpt-5, then gpt-4.1.");
   });
 
   it("reports forced-chain exhaustion distinctly after repeated forced generations", () => {
     const got = healthSnapshot("router-force-exhausted", false, report);
     expect(got.state).toBe("force_exhausted");
-    expect(got.label).toBe("forced chain exhausted");
-    expect(got.detail).toContain("repeated forced-chain retries");
-    expect(got.detail).toContain("generation 3");
+    expect(got.label).toBe("out of models");
+    expect(got.detail).toContain("failed again and again");
   });
 
   it("falls back to healthy when no signal exists", () => {
@@ -367,7 +364,7 @@ describe("summarizeAutoRepair", () => {
     };
     const got = summarizeAutoRepair(status);
     expect(got.state).toBe("queued");
-    expect(got.detail).toContain("queued or in flight");
+    expect(got.detail).toContain("started");
     expect(got.nextEligibleMs).toBe(123);
   });
 
@@ -380,7 +377,7 @@ describe("summarizeAutoRepair", () => {
       },
     });
     expect(got.state).toBe("completed");
-    expect(got.detail).toContain("2 profile change");
+    expect(got.detail).toContain("Changed: config_overrides, model.");
   });
 
   it("reports failed autonomous repairs", () => {
@@ -392,7 +389,7 @@ describe("summarizeAutoRepair", () => {
       },
     });
     expect(got.state).toBe("failed");
-    expect(got.detail).toContain("provider unavailable");
+    expect(got.detail).toContain("Reason: provider unavailable.");
   });
 
   it("reports exhausted self-repair attempt budgets", () => {
@@ -405,9 +402,8 @@ describe("summarizeAutoRepair", () => {
       },
     });
     expect(got.state).toBe("failed");
-    expect(got.label).toBe("repair exhausted");
-    expect(got.detail).toContain("2/2");
-    expect(got.detail).toContain("owner/parent");
+    expect(got.label).toBe("no attempts left");
+    expect(got.detail).toContain("It tried 2 of 2 times.");
   });
 
   it("reports deterministic resolution follow-up failures", () => {
@@ -420,7 +416,7 @@ describe("summarizeAutoRepair", () => {
       },
     });
     expect(got.state).toBe("failed");
-    expect(got.label).toBe("retired failed");
+    expect(got.label).toBe("decision failed");
     expect(got.detail).toContain("permission denied");
   });
 
@@ -428,16 +424,14 @@ describe("summarizeAutoRepair", () => {
     const got = summarizeAutoRepair({
       latest: { mode: "degraded", phase: "queued" },
     });
-    expect(got.label).toBe("doctor queued");
-    expect(got.detail).toContain("degraded agent");
+    expect(got.detail).toContain("A doctor was called");
   });
 
   it("reports routing repair runs distinctly", () => {
     const got = summarizeAutoRepair({
       latest: { mode: "routing", phase: "queued" },
     });
-    expect(got.label).toBe("routing queued");
-    expect(got.detail).toContain("routing repair");
+    expect(got.detail).toContain("Other models are being set");
   });
 
   it("reports routing rewrites with task chain detail", () => {
@@ -450,9 +444,9 @@ describe("summarizeAutoRepair", () => {
       },
     });
     expect(got.state).toBe("completed");
-    expect(got.label).toBe("routing stabilized");
+    expect(got.label).toBe("models changed");
     expect(got.detail).toContain("code");
-    expect(got.detail).toContain("gpt-4.1 → deepseek-chat");
+    expect(got.detail).toContain("gpt-4.1, then deepseek-chat");
   });
 
   it("reports routing rollback runs distinctly", () => {
@@ -465,8 +459,8 @@ describe("summarizeAutoRepair", () => {
       },
     });
     expect(queued.state).toBe("queued");
-    expect(queued.label).toBe("rollback queued");
-    expect(queued.detail).toContain("gpt-5 → gpt-4.1");
+    expect(queued.label).toBe("undoing");
+    expect(queued.detail).toContain("gpt-5, then gpt-4.1");
 
     const completed = summarizeAutoRepair({
       latest: {
@@ -478,8 +472,8 @@ describe("summarizeAutoRepair", () => {
       },
     });
     expect(completed.state).toBe("completed");
-    expect(completed.label).toBe("rolled back");
-    expect(completed.detail).toContain("from gpt-4.1 → deepseek-chat");
+    expect(completed.label).toBe("undone");
+    expect(completed.detail).toContain("gpt-5, then gpt-4.1");
 
     const failed = summarizeAutoRepair({
       latest: {
@@ -489,7 +483,7 @@ describe("summarizeAutoRepair", () => {
       },
     });
     expect(failed.state).toBe("failed");
-    expect(failed.label).toBe("rollback failed");
+    expect(failed.label).toBe("not undone");
     expect(failed.detail).toContain("persist failed");
   });
 
@@ -502,8 +496,7 @@ describe("summarizeAutoRepair", () => {
       },
     });
     expect(got.state).toBe("failed");
-    expect(got.label).toBe("unstable routing");
-    expect(got.detail).toContain("escalated");
+    expect(got.label).toBe("models failing");
   });
 
   it("reports forced-chain failure detection as an escalation state", () => {
@@ -516,10 +509,7 @@ describe("summarizeAutoRepair", () => {
       },
     });
     expect(got.state).toBe("failed");
-    expect(got.label).toBe("forced chain failed");
-    expect(got.detail).toContain("probation");
-    expect(got.detail).toContain("escalated");
-    expect(got.detail).toContain("gen 2");
+    expect(got.label).toBe("models failed");
   });
 
   it("reports forced-chain exhaustion as a harder escalation state", () => {
@@ -532,9 +522,8 @@ describe("summarizeAutoRepair", () => {
       },
     });
     expect(got.state).toBe("failed");
-    expect(got.label).toBe("forced chain exhausted");
-    expect(got.detail).toContain("human-grade ownership");
-    expect(got.detail).toContain("gen 3");
+    expect(got.label).toBe("no models left");
+    expect(got.detail).toContain("again and again");
   });
 
   it("surfaces owner wake after a failed repair", () => {
@@ -546,7 +535,7 @@ describe("summarizeAutoRepair", () => {
       },
     });
     expect(got.state).toBe("failed");
-    expect(got.label).toBe("manager woke");
+    expect(got.label).toBe("manager called");
     expect(got.detail).toContain("lead");
   });
 
@@ -559,7 +548,7 @@ describe("summarizeAutoRepair", () => {
       },
     });
     expect(got.state).toBe("completed");
-    expect(got.label).toBe("manager answered");
+    expect(got.label).toBe("answered");
     expect(got.detail).toContain("lead");
   });
 
@@ -575,7 +564,7 @@ describe("summarizeAutoRepair", () => {
       },
     });
     expect(got.state).toBe("completed");
-    expect(got.label).toBe("manager delegated");
+    expect(got.label).toBe("answered");
     expect(got.detail).toContain("infra-lead");
     expect(got.detail).toContain("needs infra owner review");
   });
@@ -593,10 +582,9 @@ describe("summarizeAutoRepair", () => {
       },
     });
     expect(got.state).toBe("completed");
-    expect(got.label).toBe("manager forced chain");
+    expect(got.label).toBe("decision applied");
     expect(got.detail).toContain("code");
     expect(got.detail).toContain("gpt-5");
-    expect(got.detail).toContain("gen 2");
   });
 
   it("surfaces delegated follow-up queue and wake states", () => {
@@ -609,7 +597,7 @@ describe("summarizeAutoRepair", () => {
       },
     });
     expect(queued.state).toBe("queued");
-    expect(queued.label).toBe("delegation queued");
+    expect(queued.label).toBe("handed over");
     expect(queued.detail).toContain("infra-lead");
 
     const woke = summarizeAutoRepair({
@@ -620,7 +608,7 @@ describe("summarizeAutoRepair", () => {
       },
     });
     expect(woke.state).toBe("completed");
-    expect(woke.label).toBe("delegation woke");
+    expect(woke.label).toBe("next agent called");
   });
 
   it("surfaces delegated follow-up failures", () => {
@@ -633,7 +621,7 @@ describe("summarizeAutoRepair", () => {
       },
     });
     expect(got.state).toBe("failed");
-    expect(got.label).toBe("delegation failed");
+    expect(got.label).toBe("handover failed");
     expect(got.detail).toContain("infra-lead");
     expect(got.detail).toContain("paused");
   });
@@ -651,13 +639,10 @@ describe("summarizeAgentRuntimeStatus", () => {
       repair_root_agent: "builder",
       repair_chain_depth: 1,
     });
-    expect(got.healthText).toBe("cfg/links !2");
-    expect(got.repairKindText).toBe("repair");
-    expect(got.repairText).toBe("repair 1");
+    expect(got.healthText).toBe("settings are wrong");
+    expect(got.repairText).toBe("being repaired");
     expect(got.repairTone).toBe("accent");
-    expect(got.repairIncidentText).toBe("incident");
     expect(got.repairIncidentId).toBe("inc-root-123456789");
-    expect(got.repairIncidentDetail).toContain("root builder");
   });
 
   it("surfaces failed repair state", () => {
@@ -670,10 +655,9 @@ describe("summarizeAgentRuntimeStatus", () => {
       repair_next_eligible_ms: Date.UTC(2026, 0, 1, 12, 0, 0),
     });
     expect(got.healthText).toBeUndefined();
-    expect(got.repairKindText).toBe("repair");
     expect(got.repairText).toBe("repair failed");
-    expect(got.repairDetail).toContain("last error: tool denied");
-    expect(got.repairDetail).toContain("next eligible");
+    expect(got.repairDetail).toContain("tool denied");
+    expect(got.repairDetail).toContain("Next try");
     expect(got.repairTone).toBe("bad");
   });
 
@@ -685,9 +669,8 @@ describe("summarizeAgentRuntimeStatus", () => {
       repair_self_attempt: 2,
       repair_self_max_attempts: 2,
     });
-    expect(got.repairKindText).toBe("repair");
-    expect(got.repairText).toBe("repair exhausted");
-    expect(got.repairDetail).toContain("attempt 2/2");
+    expect(got.repairText).toBe("no attempts left");
+    expect(got.repairDetail).toContain("Tried 2 of 2 times");
     expect(got.repairTone).toBe("bad");
   });
 
@@ -697,8 +680,7 @@ describe("summarizeAgentRuntimeStatus", () => {
       repair_state: "queued",
       repair_inflight: 2,
     });
-    expect(got.repairKindText).toBe("doctor");
-    expect(got.repairText).toBe("doctor 2");
+    expect(got.repairText).toBe("being repaired");
   });
 
   it("surfaces routing fallback pressure distinctly", () => {
@@ -707,7 +689,7 @@ describe("summarizeAgentRuntimeStatus", () => {
       routing_last_failed: "gpt-5",
       routing_last_next: "gpt-4.1",
     });
-    expect(got.routingText).toBe("fallback 3");
+    expect(got.routingText).toBe("backup model used 3 times");
     expect(got.routingTone).toBe("bad");
     expect(got.routingDetail).toBe("gpt-5 → gpt-4.1");
     expect(got.routingFallbackCount).toBe(3);
@@ -721,9 +703,9 @@ describe("summarizeAgentRuntimeStatus", () => {
       retry_last_reason: "provider timeout",
       retry_last_ts_ms: Date.UTC(2026, 0, 1, 12, 0, 0),
     });
-    expect(got.retryText).toBe("retry 2");
+    expect(got.retryText).toBe("tried again 2 times");
     expect(got.retryTone).toBe("bad");
-    expect(got.retryDetail).toContain("attempt 3/4");
+    expect(got.retryDetail).toContain("attempt 3 of 4");
     expect(got.retryDetail).toContain("provider timeout");
     expect(got.retryCount).toBe(2);
   });
@@ -835,9 +817,8 @@ describe("summarizeAgentRuntimeStatus", () => {
       repair_mode: "routing_unstable",
       repair_label: "unstable routing",
     });
-    expect(got.healthText).toBe("unstable routing");
-    expect(got.repairKindText).toBe("routing");
-    expect(got.repairText).toBe("unstable routing");
+    expect(got.healthText).toBe("models keep failing");
+    expect(got.repairText).toBe("models failing");
     expect(got.repairTone).toBe("bad");
   });
 
@@ -846,7 +827,7 @@ describe("summarizeAgentRuntimeStatus", () => {
       health_state: "stabilizing",
       health_label: "forced-chain probation",
     });
-    expect(got.healthText).toBe("forced-chain probation");
+    expect(got.healthText).toBe("trying other models");
     expect(got.healthTone).toBe("muted");
   });
 
@@ -858,10 +839,9 @@ describe("summarizeAgentRuntimeStatus", () => {
       repair_mode: "routing_forced_failed",
       repair_label: "forced chain failed",
     });
-    expect(got.healthText).toBe("forced chain failed");
+    expect(got.healthText).toBe("chosen models failed");
     expect(got.healthTone).toBe("bad");
-    expect(got.repairKindText).toBe("routing");
-    expect(got.repairText).toBe("forced chain failed");
+    expect(got.repairText).toBe("models failed");
     expect(got.repairTone).toBe("bad");
   });
 
@@ -873,10 +853,9 @@ describe("summarizeAgentRuntimeStatus", () => {
       repair_mode: "routing_forced_exhausted",
       repair_label: "forced chain exhausted",
     });
-    expect(got.healthText).toBe("forced chain exhausted");
+    expect(got.healthText).toBe("out of models");
     expect(got.healthTone).toBe("bad");
-    expect(got.repairKindText).toBe("routing");
-    expect(got.repairText).toBe("forced chain exhausted");
+    expect(got.repairText).toBe("no models left");
     expect(got.repairTone).toBe("bad");
   });
 
@@ -886,8 +865,7 @@ describe("summarizeAgentRuntimeStatus", () => {
       repair_state: "queued",
       repair_inflight: 1,
     });
-    expect(got.repairKindText).toBe("routing");
-    expect(got.repairText).toBe("routing 1");
+    expect(got.repairText).toBe("being repaired");
   });
 });
 
@@ -1023,8 +1001,8 @@ describe("escalationOperationalTasks", () => {
       },
     ]);
     expect(got.map((row) => row.title)).toEqual([
-      "Handle escalation for writer",
-      "Handle escalation for builder",
+      "Help writer",
+      "Help builder",
     ]);
     expect(got[0]?.status).toBe("doing");
     expect(got[0]?.description).toContain("degraded doctor");
@@ -1254,6 +1232,11 @@ describe("escalationCausalityLineage", () => {
 });
 
 describe("fleetCardIssueSummary", () => {
+  it("does not say an agent fails when it only used a backup model", () => {
+    expect(summarizeAgentRuntimeStatus({ health_state: "degraded", health_label: "fallback pressure" }).healthText).toBe("on backup models");
+    expect(summarizeAgentRuntimeStatus({ health_state: "degraded", health_label: "degraded" }).healthText).toBe("fails often");
+  });
+
   it("reports no issues for a null or healthy runtime status", () => {
     expect(fleetCardIssueSummary(null)).toEqual({ count: 0, tone: "none", detail: "" });
     const healthy = summarizeAgentRuntimeStatus({ health_state: "healthy" });
@@ -1271,9 +1254,9 @@ describe("fleetCardIssueSummary", () => {
     const got = fleetCardIssueSummary(rs);
     expect(got.tone).toBe("bad");
     expect(got.count).toBe(4);
-    expect(got.detail).toContain("routing fallback ×3");
-    expect(got.detail).toContain("retry ×1");
-    expect(got.detail).toContain("2 open escalations");
+    expect(got.detail).toContain("backup model used 3 times");
+    expect(got.detail).toContain("tried again once");
+    expect(got.detail).toContain("2 calls for help are open");
   });
 
   it("surfaces in-flight repair as an accent signal when otherwise healthy", () => {

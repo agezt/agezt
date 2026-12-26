@@ -516,7 +516,6 @@ type _pin_ToolCall = Expect<
 // @own lib/agentdetail.ts:AgentOperationalTask | the browser's escalation task, not the daemon's tasklist row
 // @own lib/chatStore.tsx:LearnedMem | the browser's learned-memory record, not a daemon row
 // @own lib/conversations.ts:Conversation | the browser's named thread, not a daemon row
-// @own lib/fleet.ts:FleetAgentIdentityCardSummary | the browser's badge summary, not the daemon's next_action row
 // @own lib/fleet.ts:FleetEntity | the browser's fleet model, not a daemon row
 // @own lib/skills.ts:SkillDraft | the author form's own draft — three comma-separated text fields the operator types, not the daemon's arrays
 // @own nav.tsx:NavGroup | the browser's navigation, not a daemon row

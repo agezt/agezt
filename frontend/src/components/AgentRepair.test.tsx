@@ -84,22 +84,22 @@ describe("repairReadinessPassport", () => {
       self_repair: { enabled: true, max_attempts: 2, escalate_to: "lead" },
     }, 4)).toEqual({
       value: "ready · 4 evidence",
-      detail: "retry 3x · doctor guardian-doctor · self-repair 2x · escalate lead",
+      detail: "Tries up to 3 times after an error or a timeout. guardian-doctor is its doctor. It repairs itself, at most twice. It asks lead for help",
       tone: "good",
     });
     expect(repairReadinessPassport({ kind: "subagent", parent_agent: "lead" }, 1)).toEqual({
       value: "manager repair",
-      detail: "request repair through lead",
+      detail: "Only its manager can call it. Ask for the repair on the page of lead",
       tone: "warn",
     });
     expect(repairReadinessPassport({ retired: true }, 1)).toEqual({
       value: "repair blocked",
-      detail: "revive this agent before requesting repair",
+      detail: "Bring it back first. A retired agent is not repaired",
       tone: "bad",
     });
     expect(repairReadinessPassport({}, 0)).toEqual({
       value: "ready · proactive",
-      detail: "single attempt · no doctor · self-repair off",
+      detail: "Does not try again by itself. It has no doctor. It does not repair itself",
       tone: "warn",
     });
   });

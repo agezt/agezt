@@ -75,8 +75,8 @@ describe("classifyAlert", () => {
       },
     } as AgentEvent)!;
     expect(a.level).toBe("warning");
-    expect(a.title).toBe("doctor run failed");
-    expect(a.detail).toBe("builder — provider timeout");
+    expect(a.title).toBe("A doctor could not repair builder");
+    expect(a.detail).toBe("provider timeout");
     expect(
       classifyAlert({
         kind: "info",
@@ -101,9 +101,9 @@ describe("classifyAlert", () => {
         },
       } as AgentEvent),
     ).toMatchObject({
-      title: "delegated wake failed",
+      title: "infra-lead could not be called to take over the repair of builder",
       detail:
-        "builder — target agent infra-lead is paused · root builder · hop 1 · next owner infra-lead",
+        "target agent infra-lead is paused",
     });
     expect(
       classifyAlert({
@@ -116,8 +116,8 @@ describe("classifyAlert", () => {
         },
       } as AgentEvent),
     ).toMatchObject({
-      title: "resolution follow-up failed",
-      detail: "builder — permission denied",
+      title: "What its manager decided about builder could not be carried out",
+      detail: "permission denied",
     });
   });
 
@@ -139,9 +139,9 @@ describe("classifyAlert", () => {
       } as AgentEvent),
     ).toMatchObject({
       level: "warning",
-      title: "forced chain exhausted",
+      title: "The models chosen for builder failed again and again",
       detail:
-        "builder — owner-forced chain stayed under pressure after repeated generations · root builder · hop 2 · next owner lead",
+        "owner-forced chain stayed under pressure after repeated generations",
     });
   });
 

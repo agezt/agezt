@@ -33,7 +33,6 @@ const LEDGER: Record<string, string> = {
   "lib/agentdetailcapability.ts": "WorkflowToolAccessSummary",
   "lib/agentdetaillifecycle.ts": "AgentLifecycleActionResultSummary",
   "lib/workflows.ts": "WorkflowChainKind",
-  "lib/fleet.ts": "FleetAgentIdentityCardSummary",
   // A hook's OWN option bag: the provider id it forwards ALONGSIDE the
   // request, plus the toast and the refresh callback. It is not the daemon's
   // oauth-start row — it only shares the member NAME "provider", and the

@@ -136,6 +136,7 @@ const PANELS: Record<
       onManage={c.onManage}
       onView={c.setTab}
       onFocusRun={c.setActivityFocusRun}
+      nameOf={c.nameOf}
     />
   ),
   model: (c) => (
@@ -201,6 +202,7 @@ const PANELS: Record<
       busy={c.busy}
       runs={c.summary.runs}
       taskModelChain={c.repairTaskChain ?? undefined}
+      nameOf={c.nameOf}
       onChanged={c.refreshed}
     />
   ),

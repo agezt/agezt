@@ -310,16 +310,20 @@ describe("the repair command center", () => {
 
     await openFold();
 
-    expect(screen.getByText("Repair failed. Last repair run failed")).toBeTruthy();
+    expect(screen.getByText("last repair run failed")).toBeTruthy();
     expect(fact("Running now")).toBe("2 repairs");
     expect(fact("Waits between tries")).toBe("90 seconds");
-    expect(fact("In general")).toMatch(/^Repair in flight/);
     expect(fact("Next try")).toMatch(/^In \d+ minutes$/);
-    expect(fact("Next step")).toMatch(/^Wait for cooldown: cooling down, phase failed/);
-    expect(fact("Agreed on")).toBe(
-      "Up to 3 attempts, backoff exponential, no delay, retry on error, timeout, doctor guardian-doctor, self-repair on 2x, escalate lead",
+    expect(fact("Next step")).toBe("Wait. A repair is on its way.");
+    expect(fact("When it fails")).toBe(
+      "Tries up to 3 times after an error or a timeout. guardian-doctor is its doctor. It repairs itself, at most twice. It asks lead for help",
     );
-    expect(fact("Latest")).toBe("Failed, doctor, tool denied");
+  });
+
+  it("says a repair is on its way while one is queued", async () => {
+    panel({ repairStatus: { inflight_count: 0, latest: { seq: 1, phase: "queued", ts_unix_ms: 1 }, next_action: { action: "manual_repair", label: "x", detail: "y" } } });
+    await openFold();
+    expect(fact("Next step")).toBe("Wait. A repair is on its way.");
   });
 
   it("says the decision has not arrived and the command has no events yet", async () => {
@@ -327,11 +331,9 @@ describe("the repair command center", () => {
 
     await openFold();
 
-    expect(fact("Next step")).toBe("Decision loading: repair status has not arrived yet");
-    expect(fact("Agreed on")).toBe("Single attempt; no run-level retry, no doctor, self-repair off");
-    expect(fact("Latest")).toBe("No repair events yet");
-    expect(fact("Next try")).toBe("Eligible now");
-    expect(fact("In general")).toMatch(/^Manual repair/);
+    expect(fact("Next step")).toBe("Not read yet");
+    expect(fact("When it fails")).toBe("Does not try again by itself. It has no doctor. It does not repair itself");
+    expect(fact("Next try")).toBe("Any time");
   });
 
   it("requests a governed repair run and reports the accepted correlation", async () => {
@@ -382,7 +384,7 @@ describe("the repair command center", () => {
     const repairButtons = REPAIR_BUTTONS();
     for (const button of repairButtons) {
       expect(button.disabled).toBe(true);
-      expect(button.title).toMatch(/^Managed sub-agent; request repair through its parent\/owner/);
+      expect(button.title).toMatch(/^Only its manager can call it/);
       fireEvent.click(button);
     }
     expect(mocked.postJSON).not.toHaveBeenCalledWith("/api/agents/repair", expect.anything());
@@ -395,7 +397,7 @@ describe("the repair command center", () => {
     const repairButtons = REPAIR_BUTTONS();
     for (const button of repairButtons) {
       expect(button.disabled).toBe(true);
-      expect(button.title).toMatch(/^Revive this agent before requesting repair/);
+      expect(button.title).toMatch(/^Bring it back first/);
     }
     expect(mocked.postJSON).not.toHaveBeenCalled();
   });
@@ -439,10 +441,10 @@ describe("the repair history", () => {
 
     await openFold();
 
-    expect(screen.getByText("Completed")).toBeTruthy();
-    expect(screen.getByText("Failed")).toBeTruthy();
-    expect(screen.getByText("Settings", { exact: true })).toBeTruthy();
-    expect(screen.getByText("By a doctor")).toBeTruthy();
+    expect(screen.getByText("The settings of ops were repaired")).toBeTruthy();
+    expect(screen.getByText("repaired")).toBeTruthy();
+    expect(screen.getByText("A doctor could not repair ops")).toBeTruthy();
+    expect(screen.getByText("failed")).toBeTruthy();
     expect(screen.getByText(clip(corr, 24))).toBeTruthy();
     expect(screen.getByText("Patched routing")).toBeTruthy();
     expect(screen.getByText("doctor refused")).toBeTruthy();
@@ -462,8 +464,8 @@ describe("the repair history", () => {
 
     await openFold();
 
-    const lineage = screen.getAllByTitle("Open this repair incident");
-    expect(lineage.map((el) => el.textContent?.trim())).toEqual(["Incident inc-12345", "Incident inc-67890"]);
+    const lineage = screen.getAllByRole("button", { name: "Open the repair" });
+    expect(lineage).toHaveLength(2);
     fireEvent.click(lineage[0]);
     expect(mocked.openIncident).toHaveBeenCalledWith("root-999");
     fireEvent.click(lineage[1]);
@@ -726,6 +728,12 @@ describe("the three evidence lists", () => {
 });
 
 describe("the self-repair workbench", () => {
+  it("does not call an agent whole that the health line above calls unwell", () => {
+    panel({ health: health({ state: "force_exhausted", label: "out of models", detail: "x" }) });
+    expect(screen.getByText("To look at: out of models.")).toBeTruthy();
+    expect(screen.queryByText(/Nothing broken/)).toBeNull();
+  });
+
   it("renders the shared workbench beside the panel's own repair button, before the fold", async () => {
     panel({ runs: 3 });
 

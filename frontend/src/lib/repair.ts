@@ -1,5 +1,6 @@
 // A repair in words. The daemon journals each step of one as a phase and a mode; these say
 // what happened, to whom, and how the repair stands, the same way on every page.
+import type { AgentProfile } from "@/lib/agentshared";
 import type { AutonomyItem } from "@/lib/autonomy";
 
 type Step = Pick<
@@ -35,6 +36,8 @@ export function repairStep(step: Step, name: (slug: string) => string): string {
   const nextSlug = str(step.delegate_to) || str(step.target_agent);
   const next = nextSlug ? name(nextSlug) : "";
   const by = str(step.delegated_by);
+  // The manager answers and decides; who it hands the repair to is another one.
+  const manager = str(step.target_agent) ? name(str(step.target_agent)) : "Its manager";
   const mode = str(step.mode);
   const byMode = (degraded: string, routing: string, settings: string) =>
     mode === "degraded" ? degraded : mode === "routing" ? routing : settings;
@@ -79,17 +82,17 @@ export function repairStep(step: Step, name: (slug: string) => string): string {
     case "doctor.auto_repair routing_rollback_failed":
       return `The former models of ${whom} could not be put back`;
     case "doctor.auto_repair escalation_woke":
-      return `${next || "Its manager"} was called to help ${whom}`;
+      return `${manager} was called to help ${whom}`;
     case "doctor.auto_repair escalation_answered":
-      return `${next || "Its manager"} answered about ${whom}`;
+      return managerDecided(step, manager, whom, name) ?? `${manager} answered about ${whom}`;
     case "doctor.auto_repair escalation_skipped":
-      return `${next || "Its manager"} was not called to help ${whom}`;
+      return `${manager} was not called to help ${whom}`;
     case "doctor.auto_repair escalation_failed":
-      return `${next || "Its manager"} could not be called to help ${whom}`;
+      return `${manager} could not be called to help ${whom}`;
     case "doctor.auto_repair resolution_applied":
-      return `What its manager decided about ${whom} was carried out`;
+      return managerDecided(step, manager, whom, name) ?? `What ${str(step.target_agent) ? manager : "its manager"} decided about ${whom} was carried out`;
     case "doctor.auto_repair resolution_failed":
-      return `What its manager decided about ${whom} could not be carried out`;
+      return `What ${str(step.target_agent) ? manager : "its manager"} decided about ${whom} could not be carried out`;
     case "doctor.auto_repair delegation_queued":
       return `${by ? name(by) : "Its manager"} hands the repair of ${whom} to ${next || "another agent"}`;
     case "doctor.auto_repair delegation_woke":
@@ -113,6 +116,91 @@ function decided(step: Step, whom: string, next: string): string | undefined {
       return `You chose other models for ${whom}`;
   }
   return undefined;
+}
+
+function managerDecided(step: Step, manager: string, whom: string, name: (slug: string) => string): string | undefined {
+  const to = str(step.delegate_to);
+  switch (str(step.resolution)) {
+    case "paused":
+      return `${manager} paused ${whom}`;
+    case "retired":
+      return `${manager} retired ${whom}`;
+    case "delegated":
+      return `${manager} gave the repair of ${whom} to ${to ? name(to) : "another agent"}`;
+    case "force_chain":
+      return `${manager} chose other models for ${whom}`;
+    case "blocked":
+      return `${manager} could not help ${whom}`;
+  }
+  return undefined;
+}
+
+/** Models in the order they are tried: "a, then b". */
+export const inOrder = (models: string[]) => models.join(", then ");
+
+type Policy = Partial<Pick<AgentProfile, "retry_policy" | "health_policy" | "self_repair">>;
+
+const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
+
+function wait(sec: number): string {
+  if (sec % 3600 === 0) return `${sec / 3600} h`;
+  return sec % 60 === 0 ? `${sec / 60} min` : `${sec} s`;
+}
+
+/** What happens when one run fails: "Tries up to 3 times after an error or a timeout, 30 s apart". */
+export function retryWords(profile: Pick<Policy, "retry_policy">): string {
+  const policy = profile.retry_policy;
+  const max = Math.min(policy?.max_attempts || 0, 10);
+  if (max <= 1) return "Does not try again by itself";
+  const on = (policy?.retry_on || []).map((x) => x.trim()).filter(Boolean);
+  const why = (on.length ? on : ["error", "timeout"]).map((x) => (x === "error" ? "an error" : x === "timeout" ? "a timeout" : x));
+  const base = policy?.base_delay_sec || 0;
+  const cap = policy?.max_delay_sec || 0;
+  const grows = !!policy?.backoff && policy.backoff !== "none" && policy.backoff !== "fixed";
+  const pause = base > 0 ? `, ${wait(base)} apart${grows ? ` and longer each time${cap > base ? `, at most ${wait(cap)}` : ""}` : ""}` : "";
+  return `Tries up to ${times(max)} after ${why.join(" or ")}${pause}`;
+}
+
+/** Everything an agent does about its own failures, in sentences. */
+export function recoveryWords(profile: Policy, name: (slug: string) => string): string {
+  const { health_policy: health, self_repair: self } = profile;
+  return [
+    retryWords(profile),
+    health?.doctor_agent ? `${name(health.doctor_agent)} is its doctor` : "It has no doctor",
+    self?.enabled ? `It repairs itself${self.max_attempts ? `, at most ${times(self.max_attempts)}` : ""}` : "It does not repair itself",
+    self?.escalate_to && `It asks ${name(self.escalate_to)} for help`,
+  ]
+    .filter(Boolean)
+    .join(". ");
+}
+
+/** What comes next for an agent's repair, from the action the daemon names. */
+export function nextRepairStep(
+  next: { action?: string; label?: string; detail?: string; delegate_to?: string } | null | undefined,
+  name: (slug: string) => string,
+): string {
+  switch (str(next?.action)) {
+    case "revive_required":
+      return "Bring it back first. A retired agent is not repaired.";
+    case "resume_required":
+      return "Resume it first. A paused agent is not repaired.";
+    case "wait_inflight":
+      return "Wait. A repair is on its way.";
+    case "cooldown":
+      return "It waits a while before it tries again.";
+    case "escalate_owner":
+      return `${next?.delegate_to ? name(next.delegate_to) : "Its manager"} should take over, because the repair failed.`;
+    case "operator_resolution":
+      return "It is up to you. The repair failed, and no other agent is set to take over.";
+    case "run_self_repair":
+      return "Nothing to do. It repairs itself when it fails next.";
+    case "doctor_monitor":
+      return "Nothing to do. Its doctor steps in when it fails too often.";
+    case "manual_repair":
+      return "Nothing happens by itself. Repair it here when it needs it.";
+  }
+  const said = [str(next?.label) || str(next?.action), str(next?.detail)].filter(Boolean).join(": ").replaceAll(" · ", ", ");
+  return said ? said.charAt(0).toUpperCase() + said.slice(1) : "";
 }
 
 /** What the feed adds to a step, without the agent's slug that it starts with. */
