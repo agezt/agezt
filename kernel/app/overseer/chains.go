@@ -118,11 +118,11 @@ func sanitizeTaskModelChain(models []string) []string {
 }
 
 // TaskModelChains and ReorderTaskModelChain are the two that an agent reaches. It may
-// put a failing model last; which models work at all is the owner's choice.
+// put a failing model last; which models a chain has is the owner's choice.
 func (s *kernelSource) TaskModelChains() map[string][]string {
 	chains, ok := s.ports.LiveProvider().(taskModelChainsSource)
 	if !ok {
-		return nil
+		return map[string][]string{}
 	}
 	return chains.TaskModelChainsView()
 }
@@ -143,6 +143,9 @@ func (s *kernelSource) ReorderTaskModelChain(taskType string, models []string) e
 		if slices.Contains(next[:i], model) {
 			return fmt.Errorf("%s is named twice", model)
 		}
+	}
+	if len(next) != len(current) {
+		return fmt.Errorf("name every model of the chain of %s, in the new order: %s. Only the owner takes one out", taskType, strings.Join(current, ", "))
 	}
 	return s.setTaskModelChain(taskType, next)
 }

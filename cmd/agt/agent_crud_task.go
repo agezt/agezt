@@ -22,6 +22,7 @@ func cmdAgentTask(args []string, stdout, stderr io.Writer) int {
 	if !ok {
 		return 2
 	}
+	payload["ref"] = agentNamed(str(payload["ref"]))
 	c := dialpkg.New(stderr)
 	if c == nil {
 		return 1

@@ -865,11 +865,11 @@ This file holds the active `[Unreleased]` working set.
 
 - **Agents in plain words.** `agt agent list` shows yours first, what each is for and
   whether it works. `agt agent add "Weekly Report"` makes the agent weekly-report, and every
-  command takes the name as you wrote it. `agt agent remove` deletes only with `--yes` and
-  names `retire`, which can be undone.
+  command takes the name as you wrote it. **Scripts need a change:** `agt agent remove`
+  deletes only with `--yes`, and names `retire`, which can be undone.
 
-- **The budget guardian wakes at 80 %**, not only when the money is gone and no agent can
-  work any more.
+- **The budget guardian wakes at 80 %** and tells you who spends the most. Before, it woke
+  only when the money was gone and no agent could work, itself included.
 
 - **The `http` tool also sends PUT, PATCH, DELETE and HEAD**, in workflows too. What
   changes something needs the same permission as POST. An address without `https://` works,
@@ -4549,7 +4549,7 @@ This file holds the active `[Unreleased]` working set.
 
 - **The routing guardian can do its work.** It was told to change a setting that its tool does
   not know. The `overseer` tool now shows the chains of models and puts a failing model last;
-  it cannot add one.
+  it cannot add or remove one.
 
 - **`agt agent repair` names the run that repairs**, and tells the agent when there is no
   evidence instead of pointing at an empty list.

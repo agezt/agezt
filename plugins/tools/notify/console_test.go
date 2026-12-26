@@ -33,6 +33,10 @@ func TestWithoutAChatTheConsoleShowsTheMessage(t *testing.T) {
 		t.Errorf("%+v", j.specs[0])
 	}
 
+	if res, _ = tool.Invoke(ctx, json.RawMessage(`{"text":"half way"}`)); len(j.specs) != 1 || !strings.Contains(res.Output, "Nothing was sent") {
+		t.Errorf("progress without a chat: %+v %d", res, len(j.specs))
+	}
+
 	tool.Bind(func(context.Context, string, string, string) error { return errors.New("offline") }, map[string][]string{"telegram": {"1"}})
 	if res, _ = tool.Invoke(ctx, in); res.IsError || len(j.specs) != 2 || !strings.Contains(res.Output, "offline") {
 		t.Errorf("a failed chat: %+v %d", res, len(j.specs))

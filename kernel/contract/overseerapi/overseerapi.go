@@ -76,8 +76,8 @@ type Source interface {
 	// TaskModelChains returns which models serve each kind of task, in the order they
 	// are tried.
 	TaskModelChains() map[string][]string
-	// ReorderTaskModelChain changes the order of a chain or leaves models out. It
-	// refuses a model that the chain does not have, and an empty chain.
+	// ReorderTaskModelChain changes the order of a chain. It takes every model of the
+	// chain, once each, and no other.
 	ReorderTaskModelChain(taskType string, models []string) error
 	// WakeAgent explicitly wakes a named agent now, asynchronously, with an
 	// intent or reason. Returns the run correlation id immediately.

@@ -33,7 +33,7 @@ func bound(cap *capture, targets map[string][]string) *Tool {
 
 func TestNotify_UnboundReportsNotConfigured(t *testing.T) {
 	tool := New() // never bound
-	res, _ := tool.Invoke(context.Background(), json.RawMessage(`{"text":"hi"}`))
+	res, _ := tool.Invoke(context.Background(), json.RawMessage(`{"text":"hi","severity":"warning"}`))
 	if !res.IsError || !strings.Contains(res.Output, "not configured") {
 		t.Errorf("unbound notify should report not configured, got %+v", res)
 	}
@@ -46,7 +46,7 @@ func TestNotify_UnboundReportsNotConfigured(t *testing.T) {
 	// be IsError. Also require no send was attempted.
 	cap := &capture{}
 	tool.Bind(cap.send, map[string][]string{"slack": {}})
-	res, _ = tool.Invoke(context.Background(), json.RawMessage(`{"text":"hi"}`))
+	res, _ = tool.Invoke(context.Background(), json.RawMessage(`{"text":"hi","severity":"warning"}`))
 	if !res.IsError || !strings.Contains(res.Output, "not configured") {
 		t.Errorf("binding with only-empty targets should stay disabled (not configured), got %+v", res)
 	}

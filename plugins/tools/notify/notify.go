@@ -60,7 +60,7 @@ func (t *Tool) BindConsole(bus eventapi.Publisher) {
 }
 
 // toConsole reports whether the message is in the journal, where the console finds it.
-func (t *Tool) toConsole(ctx context.Context, text, severity string) bool {
+func (t *Tool) toConsole(ctx context.Context, text string) bool {
 	t.mu.RLock()
 	bus := t.bus
 	t.mu.RUnlock()
@@ -68,17 +68,13 @@ func (t *Tool) toConsole(ctx context.Context, text, severity string) bool {
 		return false
 	}
 	from := cmp.Or(toolapi.AgentFromContext(ctx), "agent")
-	disposition := "alert"
-	if severity == "" || severity == "info" {
-		disposition = "digest"
-	}
 	return bus.Publish(eventapi.Spec{
 		Subject:       "agent.notice",
 		Kind:          eventapi.Kind("briefing.sent"),
 		Actor:         from,
 		CorrelationID: toolapi.CorrelationFromContext(ctx),
 		Payload: map[string]any{
-			"title": from + " has a message for you", "body": text, "disposition": disposition, "source": from,
+			"title": from + " has a message for you", "body": text, "disposition": "alert", "source": from,
 		},
 	}) == nil
 }
@@ -126,7 +122,7 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	_, targets := t.snapshot()
 	avail := strings.Join(kinds(targets), ", ")
 	if avail == "" {
-		avail = "none is connected, so it appears among the alerts of the console"
+		avail = "none is connected, so a warning appears among the alerts of the console"
 	}
 	return toolapi.ToolDef{
 		Name:       "notify",
@@ -183,8 +179,13 @@ func (t *Tool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.Resul
 	}
 
 	severity := strings.ToLower(strings.TrimSpace(in.Severity))
+	// Progress is not an alert: without a chat it belongs in the answer of the run.
+	plain := severity == "" || severity == "info"
 	if send == nil || len(targets) == 0 {
-		if t.toConsole(ctx, text, severity) {
+		if plain {
+			return toolapi.Result{Output: "Nothing was sent: no chat is connected, and only a warning or something critical goes to the alerts of the console. Say it in your final answer."}, nil
+		}
+		if t.toConsole(ctx, text) {
 			return toolapi.Result{Output: "No chat is connected. The operator finds the message among the alerts of the console."}, nil
 		}
 		return toolapi.Result{Output: "notify is not configured (no channel with an allowlist)", IsError: true}, nil
@@ -213,7 +214,7 @@ func (t *Tool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.Resul
 		}
 	}
 
-	if sent == 0 && t.toConsole(ctx, text, severity) {
+	if sent == 0 && !plain && t.toConsole(ctx, text) {
 		return toolapi.Result{Output: "No chat took the message (" + strings.Join(errs, "; ") + "). The operator finds it among the alerts of the console."}, nil
 	}
 	if sent == 0 {

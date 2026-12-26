@@ -66,6 +66,9 @@ const (
 )
 
 const (
+	budgetWake = "You wake when a budget ceiling is near or hit. The trigger says which: on budget.near_limit only tell the " +
+		"owner who spends the most and how much is left, and change nothing; contain only when the ceiling was hit."
+	dropOrLast = "hot model to the END of its chain so healthy providers serve first."
 	readChains = "Read the current task→model chains with the overseer tool (op=chains)"
 	fixChains  = "fix routing with the overseer tool (op=reorder_chain with the whole chain in its new order)"
 )
@@ -79,6 +82,8 @@ const oldBudgetPlan = "A budget ceiling was hit. Find the burner, contain it, an
 var soulFixes = strings.NewReplacer(
 	"Read the current task→model chains with the config tool (op=get name=AGEZT_TASK_MODEL_CHAINS)", readChains,
 	"fix routing with the config tool (op=set name=AGEZT_TASK_MODEL_CHAINS value=...)", fixChains,
+	"hot model to the END of its chain (or drop it) so healthy providers serve first.", dropOrLast,
+	"You wake when a budget ceiling is hit.", budgetWake,
 )
 
 // guardians is the shipped fleet. Souls are terse and action-first: assess once,
@@ -131,7 +136,7 @@ var guardians = []guardian{
 		events:           []string{"budget.near_limit", "budget.exceeded", "budget.cap_inert"},
 		eventCooldownSec: 8 * 3600,
 		plan:             "A budget ceiling was hit or is near. Find the burner, contain it, and report.",
-		soul: "You are Guardian·Budget, the cost warden. You wake when a budget is almost or fully used up. Run ONE " +
+		soul: "You are Guardian·Budget, the cost warden. " + budgetWake + " Run ONE " +
 			"investigation: use the runs tool and introspect (budget) to find WHICH agent or run burned the spend. " +
 			"Contain it — pause the offending agent with the overseer tool (op=pause), or lower its daily ceiling " +
 			"with overseer op=edit (set a smaller max_daily_mc on its profile). Then notify the owner with what " +
@@ -149,7 +154,7 @@ var guardians = []guardian{
 			"recent provider activity with introspect. Decide if this is a one-off blip (do nothing but note it in " +
 			"your final report only) or a PERSISTENT offender visible across recent events. For a persistent " +
 			"offender, " + fixChains + ": demote the " +
-			"hot model to the END of its chain (or drop it) so healthy providers serve first. Learn across fires by " +
+			"" + dropOrLast + " Learn across fires by " +
 			"reading event history, not by writing logs to memory. Notify the owner only when you changed routing or need human action; " +
 			"for a one-off blip, finish silently. Be surgical — never empty a chain.",
 	},

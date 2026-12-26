@@ -78,13 +78,16 @@ func agentUsage(w io.Writer) int {
 
 // agentNamed is what a person wrote, as the daemon knows it. An id and a flag stay.
 func agentNamed(s string) string {
-	if strings.HasPrefix(s, "-") || agentID.MatchString(s) {
+	if strings.HasPrefix(s, "-") || agentID.MatchString(s) || agentSlug.MatchString(s) {
 		return s
 	}
 	return cmp.Or(slugOf(s), s)
 }
 
-var agentID = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{26}$`)
+var (
+	agentID   = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{26}$`)
+	agentSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+)
 
 // slugOf makes the short name of an agent out of what a person calls it: "Weekly
 // Report" is weekly-report. A letter that has a plain form in Latin keeps it.

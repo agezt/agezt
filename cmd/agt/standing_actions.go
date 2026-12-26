@@ -94,7 +94,7 @@ func cmdStandingAdd(args []string, stdout, stderr io.Writer) int {
 		order["briefing_channel"] = channel
 	}
 	if agentSlug = strings.TrimSpace(agentSlug); agentSlug != "" {
-		order["agent"] = agentSlug // M790: firings run AS this roster agent
+		order["agent"] = agentNamed(agentSlug) // M790: firings run AS this roster agent
 	}
 	if strings.TrimSpace(cooldownRaw) != "" {
 		d, err := time.ParseDuration(cooldownRaw)
