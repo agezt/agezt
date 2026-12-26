@@ -49,14 +49,23 @@ func wipesSystem(input string) bool {
 			deep = slices.ContainsFunc(flags, func(f string) bool { return strings.Contains(f, "/s") }) || short("r")
 		case "find":
 			// With a filter it cleans up, as in `find ~ -name "*.pyc" -delete`. It reads
-			// from left to right, so a filter after -delete comes too late.
+			// from left to right: a filter after -delete comes too late, and one on the
+			// other side of an "or" does not count.
 			at := slices.Index(args, "-delete")
-			deep = at >= 0 && (slices.Contains(args[:at], "*") || !slices.ContainsFunc(args[:at], func(a string) bool {
+			var before []string
+			for _, a := range args[:max(at, 0)] {
+				if a == "-o" || a == "-or" {
+					before = nil
+					continue
+				}
+				before = append(before, strings.TrimPrefix(a, `\`))
+			}
+			filtered := slices.ContainsFunc(before, func(a string) bool {
 				return slices.Contains([]string{"-name", "-iname", "-path", "-ipath", "-regex", "-iregex", "-mtime", "-mmin",
 					"-atime", "-amin", "-ctime", "-cmin", "-newer", "-size", "-empty", "-user", "-group", "-perm"}, a)
-			}) || slices.ContainsFunc(args[:at], func(a string) bool {
-				return slices.Contains([]string{"-o", "-or", ",", "!", "-not"}, a)
-			}))
+			})
+			turned := slices.Contains(before, "!") || slices.Contains(before, "-not") || slices.Contains(before, "*")
+			deep = at >= 0 && (!filtered || turned)
 		}
 		return deep && slices.ContainsFunc(targets, wholeFolder)
 	})
