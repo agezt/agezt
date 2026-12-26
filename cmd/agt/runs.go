@@ -20,8 +20,7 @@ import (
 
 func cmdRuns(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintf(stderr, "%s runs: subcommand required (list|show)\n", brand.CLI)
-		return 2
+		args = []string{"list"} // the question behind the bare word
 	}
 	if sub, ok := cliRuns.lookup(args[0]); ok {
 		return sub.run(nil, args, stdout, stderr)

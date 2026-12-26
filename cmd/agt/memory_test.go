@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"strings"
 	"testing"
 )
@@ -12,13 +13,16 @@ import (
 // usage errors. The dial-and-call paths are exercised by the control-plane
 // integration tests.
 
-func TestCmdMemory_RequiresSubcommand(t *testing.T) {
-	var out, errOut bytes.Buffer
-	if code := cmdMemory(nil, &out, &errOut); code != 2 {
-		t.Fatalf("exit=%d want 2", code)
-	}
-	if !strings.Contains(errOut.String(), "subcommand required") {
-		t.Errorf("stderr should explain requirement; got %q", errOut.String())
+// The bare word lists: with no daemon that ends where every list does.
+func TestBareCommandsList(t *testing.T) {
+	t.Setenv("AGEZT_HOME", t.TempDir())
+	for name, cmd := range map[string]func([]string, io.Writer, io.Writer) int{
+		"memory": cmdMemory, "runs": cmdRuns, "schedule": cmdSchedule, "skill": cmdSkill, "journal": cmdJournal,
+	} {
+		var out, errOut bytes.Buffer
+		if code := cmd(nil, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "is not running") {
+			t.Errorf("%s: exit=%d, said %q", name, code, errOut.String())
+		}
 	}
 }
 

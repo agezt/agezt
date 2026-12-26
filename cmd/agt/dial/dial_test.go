@@ -51,7 +51,7 @@ func TestNewAtBase_StaleSocketGivesActionableHint(t *testing.T) {
 	if !strings.Contains(out, "not responding") {
 		t.Errorf("expected a stale-socket hint, got: %q", out)
 	}
-	if !strings.Contains(out, "start the daemon") && !strings.Contains(out, "(re)start the daemon") {
+	if !strings.Contains(out, "Start it again") {
 		t.Errorf("expected a (re)start hint, got: %q", out)
 	}
 }
@@ -82,7 +82,7 @@ func TestNewAtBase_NeverStartedGivesStartHint(t *testing.T) {
 	if c := dial.NewAtBase(base, &errb); c != nil {
 		t.Fatal("NewAtBase should return nil when no daemon is recorded")
 	}
-	if !strings.Contains(errb.String(), "start the daemon") {
+	if !strings.Contains(errb.String(), "Start it with") {
 		t.Errorf("expected the start-the-daemon hint, got: %q", errb.String())
 	}
 }

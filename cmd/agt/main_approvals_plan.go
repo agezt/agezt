@@ -67,45 +67,48 @@ func cmdApprovals(args []string, stdout, stderr io.Writer) int {
 
 	pending, _ := res["pending"].([]any)
 	if len(pending) == 0 {
-		fmt.Fprintf(stdout, "no pending approvals\n")
+		fmt.Fprintf(stdout, "Nothing waits for your approval.\n")
 		return 0
 	}
-	fmt.Fprintf(stdout, "%d pending approval(s):\n", len(pending))
-	for _, raw := range pending {
-		m, _ := raw.(map[string]any)
-		fmt.Fprintf(stdout, "\n  id         : %v\n", m["id"])
-		fmt.Fprintf(stdout, "  capability : %v\n", m["capability"])
-		fmt.Fprintf(stdout, "  tool       : %v\n", m["tool_name"])
-		fmt.Fprintf(stdout, "  reason     : %v\n", m["reason"])
-		if v := strings.TrimSpace(fmt.Sprint(m["canonical_intent"])); v != "" && v != "<nil>" {
-			fmt.Fprintf(stdout, "  intent     : %v\n", v)
-		}
-		if v := strings.TrimSpace(fmt.Sprint(m["harmful_interpretation"])); v != "" && v != "<nil>" {
-			fmt.Fprintf(stdout, "  harmful    : %v\n", v)
-		}
-		if v := strings.TrimSpace(fmt.Sprint(m["confirmation_prompt"])); v != "" && v != "<nil>" {
-			fmt.Fprintf(stdout, "  confirm    : %v\n", v)
-		}
-		if v := strings.TrimSpace(fmt.Sprint(m["effect_class"])); v != "" && v != "<nil>" {
-			fmt.Fprintf(stdout, "  effect     : %v\n", v)
-		}
-		if resources := toStringSlice(m["affected_resources"]); len(resources) > 0 {
-			fmt.Fprintf(stdout, "  resources  : %s\n", strings.Join(resources, ", "))
-		}
-		if axes, ok := m["regret_axes"].(map[string]any); ok && len(axes) > 0 {
-			fmt.Fprintf(stdout, "  regret     : physical=%v informational=%v social=%v identity=%v\n",
-				axes["physical"], axes["informational"], axes["social"], axes["identity"])
-		}
-		fmt.Fprintf(stdout, "  actor      : %v\n", m["actor"])
-		fmt.Fprintf(stdout, "  input      : %v\n", m["input"])
-		fmt.Fprintf(stdout, "  timeout    : unix %v\n", m["timeout_unix"])
-	}
-	fmt.Fprintf(stdout, "\nResolve with: %s approve <id> [--run|--always] [reason]  |  %s deny <id> [reason]\n", brand.CLI, brand.CLI)
+	printApprovals(pending, stdout)
 	return 0
 }
+
+// printApprovals lists what waits, with all of what a yes would allow.
+func printApprovals(pending []any, stdout io.Writer) {
+	fmt.Fprintf(stdout, "%d waiting for your approval:\n", len(pending))
+	for _, raw := range pending {
+		m, _ := raw.(map[string]any)
+		text := func(key string) string { v, _ := m[key].(string); return oneLine(v, 200) }
+		input, _ := m["input"].(string)
+		fmt.Fprintf(stdout, "\n  %s: %s\n", text("tool_name"), wholeInput(json.RawMessage(input)))
+		if v := text("capability"); v != text("tool_name") {
+			fmt.Fprintf(stdout, "    needs      : %s\n", v)
+		}
+		if v := text("canonical_intent"); v != "" {
+			fmt.Fprintf(stdout, "    asked for  : %s\n", v)
+		}
+		if resources := toStringSlice(m["affected_resources"]); len(resources) > 0 {
+			fmt.Fprintf(stdout, "    touches    : %s\n", oneLine(strings.Join(resources, ", "), 2000))
+		}
+		if v := text("harmful_interpretation"); v != "" {
+			fmt.Fprintf(stdout, "    risk       : %s\n", v)
+		}
+		if text("effect_class") == "irreversible" {
+			fmt.Fprintf(stdout, "    careful    : this cannot be undone\n")
+		}
+		if until := intOfStatus(m["timeout_unix"]); until > 0 {
+			left := time.Until(time.Unix(until, 0)).Round(time.Second)
+			fmt.Fprintf(stdout, "    answer in  : %s, or the answer is no\n", max(left, 0))
+		}
+		fmt.Fprintf(stdout, "    answer     : %s approve %s   or   %s deny %s\n", brand.CLI, m["id"], brand.CLI, m["id"])
+	}
+	fmt.Fprintf(stdout, "\n`--run` after the id says yes for the rest of that run, `--always` for good. All details: %s approvals --json\n", brand.CLI)
+}
+
 func cmdDecide(decision string, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintf(stderr, "%s %s: id required\n", brand.CLI, decision)
+		fmt.Fprintf(stderr, "which one? `%s approvals` lists what waits, then: %s %s <id>\n", brand.CLI, brand.CLI, map[bool]string{true: "approve", false: "deny"}[decision == "grant"])
 		return 2
 	}
 	id, words, remember := args[0], args[1:], ""
@@ -128,7 +131,16 @@ func cmdDecide(decision string, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "%s %s: %v\n", brand.CLI, decision, err)
 		return 1
 	}
-	enc, _ := json.MarshalIndent(res, "", "  ")
-	fmt.Fprintf(stdout, "%s\n", enc)
+	kept, _ := res["remember"].(string)
+	switch {
+	case decision != "grant":
+		fmt.Fprintln(stdout, "Denied. The agent goes on without it.")
+	case kept == "always":
+		fmt.Fprintln(stdout, "Approved, now and from now on.")
+	case kept == "run":
+		fmt.Fprintln(stdout, "Approved for the rest of this run.")
+	default:
+		fmt.Fprintln(stdout, "Approved. The agent goes on.")
+	}
 	return 0
 }

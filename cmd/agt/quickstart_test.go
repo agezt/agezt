@@ -213,3 +213,41 @@ func TestTelegramSetupErrorsNeverShowTheToken(t *testing.T) {
 		}
 	}
 }
+
+// A fresh catalog does not know the models on this computer: quickstart has to ask
+// Ollama. A typo before it is answered, not the end.
+func TestQuickstartFindsLocalModelsAndSurvivesATypo(t *testing.T) {
+	ollama := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"models":[{"name":"toy:1b","model":"toy:1b"}]}`))
+	}))
+	defer ollama.Close()
+	home := seedQuickstart(t, "acmee\nollama-local\ntoy:1b\n\n")
+	t.Setenv("AGEZT_OLLAMA_ENDPOINT", ollama.URL)
+	var out, errOut bytes.Buffer
+	if code := cmdQuickstart(nil, &out, &errOut); code != 0 {
+		t.Fatalf("exit %d\n%s%s", code, out.String(), errOut.String())
+	}
+	saved, _ := loadSaved(t, home)
+	if p, _ := saved.Get("AGEZT_PROVIDER"); p != "ollama-local" {
+		t.Errorf("provider %q", p)
+	}
+	if m, _ := saved.Get("AGEZT_MODEL"); m != "toy:1b" {
+		t.Errorf("model %q", m)
+	}
+	cat, err := catalog.NewStore(filepath.Join(home, "catalog")).Load()
+	if err != nil || cat.Providers["ollama-local"] == nil {
+		t.Errorf("the daemon would not find the local models: %v", err)
+	}
+	if !strings.Contains(out.String(), `There is no provider "acmee"`) {
+		t.Errorf("the typo was not answered:\n%s", out.String())
+	}
+}
+
+func TestQuickstartSaysWhatToDoWithoutOllama(t *testing.T) {
+	seedQuickstart(t, "ollama-local\n\n")
+	t.Setenv("AGEZT_OLLAMA_ENDPOINT", "http://127.0.0.1:9")
+	var out, errOut bytes.Buffer
+	if code := cmdQuickstart(nil, &out, &errOut); code != 2 || !strings.Contains(out.String(), "https://ollama.com") {
+		t.Fatalf("exit %d\n%s%s", code, out.String(), errOut.String())
+	}
+}

@@ -24,8 +24,7 @@ import (
 // draft→shadow→active and can revert non-destructively.
 func cmdSkill(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintf(stderr, "%s skill: subcommand required (list|show|history|promote|quarantine|archive|revert|share|reassign|diff|export|import|registry|workshop)\n", brand.CLI)
-		return 2
+		args = []string{"list"} // the question behind the bare word
 	}
 	if sub, ok := cliSkill.lookup(args[0]); ok {
 		return sub.run(nil, args, stdout, stderr)

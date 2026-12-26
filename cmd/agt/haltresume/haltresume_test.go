@@ -47,12 +47,3 @@ func TestHalt_ReasonWithoutValueExitsTwo(t *testing.T) {
 		t.Errorf("expected --reason-needs-value message, got: %q", errb.String())
 	}
 }
-
-func TestReasonOrPlaceholder(t *testing.T) {
-	if got := reasonOrPlaceholder(""); got != "—" {
-		t.Errorf("empty reason: got %q, want %q", got, "—")
-	}
-	if got := reasonOrPlaceholder("ops drill"); got != "ops drill" {
-		t.Errorf("non-empty reason: got %q, want %q", got, "ops drill")
-	}
-}

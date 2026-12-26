@@ -20,13 +20,13 @@ import (
 // it over the control plane.
 func cmdProviderChatGPT(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintf(stderr, "%s provider chatgpt: subcommand required %s\n", brand.CLI, cliProviderChatGPT.listNames())
+		fmt.Fprintf(stderr, "%s provider chatgpt: subcommand required (%s)\n", brand.CLI, cliProviderChatGPT.listNames())
 		return 2
 	}
 	if sub, ok := cliProviderChatGPT.lookup(args[0]); ok {
 		return sub.run(nil, args, stdout, stderr)
 	}
-	fmt.Fprintf(stderr, "%s provider chatgpt: unknown subcommand %q %s\n", brand.CLI, args[0], cliProviderChatGPT.listNames())
+	fmt.Fprintf(stderr, "%s provider chatgpt: unknown subcommand %q (there is: %s)\n", brand.CLI, args[0], cliProviderChatGPT.listNames())
 	return 2
 }
 

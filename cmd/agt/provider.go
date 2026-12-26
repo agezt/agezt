@@ -18,13 +18,13 @@ import (
 
 func cmdProvider(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintf(stderr, "%s provider: subcommand required %s\n", brand.CLI, cliProvider.listNames())
+		fmt.Fprintf(stderr, "%s provider: subcommand required (%s)\n", brand.CLI, cliProvider.listNames())
 		return 2
 	}
 	if sub, ok := cliProvider.lookup(args[0]); ok {
 		return sub.run(nil, args, stdout, stderr)
 	}
-	fmt.Fprintf(stderr, "%s provider: unknown subcommand %q %s\n", brand.CLI, args[0], cliProvider.listNames())
+	fmt.Fprintf(stderr, "%s provider: unknown subcommand %q (there is: %s)\n", brand.CLI, args[0], cliProvider.listNames())
 	return 2
 }
 func cmdProviderReload(stdout, stderr io.Writer) int {
@@ -53,13 +53,13 @@ func cmdProviderReload(stdout, stderr io.Writer) int {
 }
 func cmdProviderCreds(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintf(stderr, "%s provider creds: subcommand required %s\n", brand.CLI, cliProviderCreds.listNames())
+		fmt.Fprintf(stderr, "%s provider creds: subcommand required (%s)\n", brand.CLI, cliProviderCreds.listNames())
 		return 2
 	}
 	if sub, ok := cliProviderCreds.lookup(args[0]); ok {
 		return sub.run(nil, args, stdout, stderr)
 	}
-	fmt.Fprintf(stderr, "%s provider creds: unknown subcommand %q %s\n", brand.CLI, args[0], cliProviderCreds.listNames())
+	fmt.Fprintf(stderr, "%s provider creds: unknown subcommand %q (there is: %s)\n", brand.CLI, args[0], cliProviderCreds.listNames())
 	return 2
 }
 

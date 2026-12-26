@@ -22,6 +22,13 @@ func (s *RunService) execute(ctx context.Context, resolved *resolvedRun, emit fu
 		return RunOutput{}, err
 	}
 	defer sub.Cancel()
+	// Approvals have a subject of their own. Without them the caller would not
+	// learn that the run stands still until someone answers.
+	approvals, err := bus.Subscribe("approval.*", 256)
+	if err != nil {
+		return RunOutput{}, err
+	}
+	defer approvals.Cancel()
 
 	// A per-run cost cap only trips if the run accrues priced spend. Journal
 	// an advisory tied to this run's correlation so `agt why <run>` shows the
@@ -64,6 +71,16 @@ func (s *RunService) execute(ctx context.Context, resolved *resolvedRun, emit fu
 			if err := emit(ev); err != nil {
 				return RunOutput{}, err
 			}
+		case ev, ok := <-approvals.C:
+			if !ok {
+				return RunOutput{}, errors.New("event subscription closed")
+			}
+			if !asksFor(ev, corr) {
+				continue
+			}
+			if err := emit(ev); err != nil {
+				return RunOutput{}, err
+			}
 		case r := <-resultCh:
 			// Drain the in-flight events before the terminal answer.
 			for {
@@ -88,6 +105,18 @@ func (s *RunService) execute(ctx context.Context, resolved *resolvedRun, emit fu
 			return RunOutput{}, ctx.Err()
 		}
 	}
+}
+
+// asksFor reports whether an approval event belongs to the run: its own, or one a
+// helper of the run asks for, which names the run in its payload.
+func asksFor(ev *event.Event, corr string) bool {
+	if ev.CorrelationID == corr {
+		return true
+	}
+	var p struct {
+		RunID string `json:"run_id"`
+	}
+	return json.Unmarshal(ev.Payload, &p) == nil && p.RunID == corr
 }
 
 // run performs the run itself: the remote-agezt delegation, the assured loop,

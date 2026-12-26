@@ -72,24 +72,24 @@ func cmdStatus(args []string, stdout, stderr io.Writer) int {
 	toolCount := intOfStatus(res["tools"])
 	journalHead := intOfStatus(res["journal_head"])
 
-	state := "OK"
 	if halted {
-		state = "HALTED"
+		fmt.Fprintf(stdout, "Everything is stopped. `%s resume` starts it again.\n", brand.CLI)
+	} else {
+		fmt.Fprintf(stdout, "%s is running.\n", brand.Name)
 	}
-
-	fmt.Fprintf(stdout, "%s: %s\n", brand.CLI, state)
-	fmt.Fprintf(stdout, "  client    : %s (protocol v%d)\n", brand.Version, brand.ProtocolVersion)
-	fmt.Fprintf(stdout, "  daemon    : %s (protocol v%d)\n", daemonVer, daemonProto)
+	fmt.Fprintf(stdout, "  version   : %s\n", daemonVer)
 	if daemonVer != brand.Version || daemonProto != brand.ProtocolVersion {
-		// Skew can mean a half-upgraded install — operator probably
-		// updated the binary but didn't restart, or restarted only
-		// one side. Flag prominently rather than burying in a footnote.
-		fmt.Fprintf(stdout, "  WARNING: client/daemon version skew — restart the daemon to align\n")
+		// Probably updated, but not restarted.
+		fmt.Fprintf(stdout, "  WARNING: %s is version %s. Restart %s so that both are the same.\n", brand.CLI, brand.Version, brand.Binary)
 	}
-	fmt.Fprintf(stdout, "  uptime    : %s\n", fmtUptime(uptime))
-	fmt.Fprintf(stdout, "  runs      : %d active\n", activeRuns)
-	fmt.Fprintf(stdout, "  tools     : %d registered\n", toolCount)
-	fmt.Fprintf(stdout, "  journal   : head seq=%d\n", journalHead)
+	fmt.Fprintf(stdout, "  up for    : %s\n", fmtUptime(uptime))
+	working := "nothing right now"
+	if activeRuns > 0 {
+		working = fmt.Sprintf("%d run(s); see `%s runs`", activeRuns, brand.CLI)
+	}
+	fmt.Fprintf(stdout, "  working on: %s\n", working)
+	fmt.Fprintf(stdout, "  tools     : %d\n", toolCount)
+	fmt.Fprintf(stdout, "  journal   : %d entries\n", journalHead)
 
 	// Provider fallbacks (M280) — surface silent primary→backup fallbacks. Quiet
 	// at zero (the healthy case); when non-zero it flags that a provider has been
@@ -98,9 +98,9 @@ func cmdStatus(args []string, stdout, stderr io.Writer) int {
 	if fb, ok := res["provider_fallbacks"].(map[string]any); ok {
 		if n := intOfStatus(fb["count"]); n > 0 {
 			reason, _ := fb["last_reason"].(string)
-			fmt.Fprintf(stdout, "  fallbacks : %d  ⚠ a provider errored; runs served by a backup\n", n)
+			fmt.Fprintf(stdout, "  models    : ⚠ %d time(s) a backup model had to take over\n", n)
 			if strings.TrimSpace(reason) != "" {
-				fmt.Fprintf(stdout, "              last: %s\n", reason)
+				fmt.Fprintf(stdout, "              last reason: %s\n", reason)
 			}
 		}
 	}
@@ -127,14 +127,6 @@ func cmdStatus(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "  channels  : %s\n", strings.Join(parts, ", "))
 	}
 
-	// AWS credential chain (M307) — which keyless/ambient layer engaged (IRSA,
-	// SSO, assume-role, IMDS). Quiet unless AWS credentials are configured, so
-	// operators not on AWS see no noise. Lets an EKS operator confirm IRSA is
-	// live from `agt status` rather than the boot banner.
-	if cc, _ := res["cred_chain"].(string); cc != "" {
-		fmt.Fprintf(stdout, "  aws creds : %s\n", cc)
-	}
-
 	// Mesh peers (M208) — the configured federation (AGEZT_PEERS), client-side. A
 	// cheap config snapshot only (no health probe — that's `agt doctor` / `agt peers`);
 	// tokens are redacted. Quiet when single-node so most operators see no noise.
@@ -157,33 +149,11 @@ func cmdStatus(args []string, stdout, stderr io.Writer) int {
 	// Always shown so "0 waiting" is explicit, with a nudge when any are pending.
 	pending := intOfStatus(res["pending_approvals"])
 	if pending > 0 {
-		fmt.Fprintf(stdout, "  approvals : %d PENDING — answer with `%s approvals`\n", pending, brand.CLI)
+		fmt.Fprintf(stdout, "  approvals : %d WAITING for you; answer with `%s approvals`\n", pending, brand.CLI)
 	} else {
-		fmt.Fprintf(stdout, "  approvals : none pending\n")
+		fmt.Fprintf(stdout, "  approvals : none waiting\n")
 	}
-
-	// Delegation ceilings (M49) — make the M46–M48 governance legible: depth /
-	// fan-out / spend caps in effect, or "off" when the delegate tool is
-	// disabled. 0 fan-out / spend renders as "unbounded".
-	if deleg, _ := res["delegation"].(map[string]any); deleg != nil {
-		if enabled, _ := deleg["enabled"].(bool); !enabled {
-			fmt.Fprintf(stdout, "  delegation: off\n")
-		} else {
-			fanout := "unbounded"
-			if f := intOfStatus(deleg["max_fanout"]); f > 0 {
-				fanout = fmt.Sprintf("≤%d", f)
-			}
-			spend := "unbounded"
-			if sp := mcFromAny(deleg["max_spend_microcents"]); sp > 0 {
-				spend = "≤" + fmtUSD(sp)
-			}
-			total := "unbounded"
-			if t := intOfStatus(deleg["max_total"]); t > 0 {
-				total = fmt.Sprintf("≤%d", t)
-			}
-			fmt.Fprintf(stdout, "  delegation: depth≤%d, fan-out %s, total %s, spend %s\n",
-				intOfStatus(deleg["max_depth"]), fanout, total, spend)
-		}
-	}
+	// The limits for delegation and the credential chain are in --json and in
+	// `agt doctor`: they answer a question, they are no state of affairs.
 	return 0
 }

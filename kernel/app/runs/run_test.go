@@ -452,3 +452,53 @@ func TestModelPriced(t *testing.T) {
 		}
 	}
 }
+
+// A run that waits for an approval has to say so, also when a helper of it asks. What
+// other runs ask for is not its business.
+func TestRunExecuteShowsItsApprovals(t *testing.T) {
+	k := runKernel(t)
+	service := NewRunService(RunPortsFromKernel(k))
+	asked := func(corr, run, id string) event.Spec {
+		return event.Spec{Subject: "approval.request", Kind: event.KindApprovalRequested, Actor: "a", CorrelationID: corr,
+			Payload: map[string]any{"approval_id": id, "run_id": run}}
+	}
+	got := map[string]bool{}
+	seen := make(chan struct{}, 8)
+	once := false
+	k.Provider().(*mock.Provider).Responder = func(llm.CompletionRequest) llm.CompletionResponse {
+		for range 2 { // the run goes on only after its two approvals were shown
+			select {
+			case <-seen:
+			case <-time.After(5 * time.Second):
+			}
+		}
+		return mock.FinalText("the answer")
+	}
+	_, err := service.Execute(context.Background(), decode[opapi.RunRequest](t, `{"intent":"say hi"}`), func(ev *event.Event) error {
+		if !once {
+			once = true
+			for _, spec := range []event.Spec{asked("run-other", "run-other", "other"), asked(ev.CorrelationID, ev.CorrelationID, "own"), asked("run-helper", ev.CorrelationID, "helper")} {
+				if _, err := k.Bus().Publish(spec); err != nil {
+					return err
+				}
+			}
+		}
+		if ev.Kind == event.KindApprovalRequested {
+			var p struct {
+				ID string `json:"approval_id"`
+			}
+			if err := json.Unmarshal(ev.Payload, &p); err != nil {
+				return err
+			}
+			got[p.ID] = true
+			seen <- struct{}{}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got["own"] || !got["helper"] || got["other"] {
+		t.Fatalf("shown approvals: %v", got)
+	}
+}

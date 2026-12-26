@@ -13,8 +13,7 @@ import (
 
 func cmdJournal(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintf(stderr, "%s journal: subcommand required (verify|tail)\n", brand.CLI)
-		return 2
+		args = []string{"tail"} // the question behind the bare word
 	}
 	if sub, ok := cliJournal.lookup(args[0]); ok {
 		return sub.run(nil, args, stdout, stderr)

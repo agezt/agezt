@@ -845,6 +845,21 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **The command line speaks plainly.** `agezt` starts with the address of the console and
+  what is wrong, in five lines in place of seventy; `agezt --verbose` prints the state of
+  every setting. `agt run` shows what the agent does (`→ shell: go test ./...`) in place of
+  event numbers, and prints the answer without a heading. `agt runs`, `agt memory`,
+  `agt schedule`, `agt skill` and `agt journal` list when nothing follows them. A mistyped
+  command is answered with the nearest one first. Errors say what to do, without the names
+  of parts of the program. `agt approve` and `agt deny` answer in a sentence in place
+  of JSON, and `agt approvals` shows all of what a yes allows and how long there is to answer. `agt status` lost its lines on AWS and
+  on the limits of delegation; both are in `agt status --json`.
+- **`agt run` says when it waits for you.** A run that needed an approval stood still
+  without a word. Now it names what it wants to do and the command that answers, also when
+  a helper of the run asks. The answer is printed once, and a refusal too.
+- **The first setup finds local models.** `agt quickstart` offered `ollama-local` and then
+  said it was not in the catalog; it now asks Ollama on this computer for its models, or
+  says how to get one. A mistyped provider is asked again in place of the end of the setup.
 - **Repairs and places to work, in plain words.** The page of a repair says who is being
   repaired, how it stands and what you can do, with one list of what happened in place of
   three. The checks on Execution Profiles, and `agt exec-profile`, say what is missing and

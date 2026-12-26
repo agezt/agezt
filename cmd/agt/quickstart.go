@@ -50,8 +50,8 @@ func cmdQuickstart(args []string, stdout, stderr io.Writer) int {
 	// [1/5] Catalog.
 	cat, _ := loadCatalogIfAny(stderr)
 	if cat == nil || len(cat.Providers) == 0 {
-		fmt.Fprintf(stdout, "[1/5] No catalog yet — syncing models.dev (offline)…\n")
-		if code := cmdCatalogSync([]string{"--local"}, stdout, stderr); code != 0 {
+		fmt.Fprintf(stdout, "[1/5] Reading the list of providers and models from models.dev…\n")
+		if code := cmdCatalogSync([]string{"--local"}, io.Discard, stderr); code != 0 {
 			return code
 		}
 		cat, _ = loadCatalogIfAny(stderr)
@@ -77,32 +77,16 @@ func cmdQuickstart(args []string, stdout, stderr io.Writer) int {
 	}
 
 	// [3/5] Choose a provider and (if needed) add its key.
-	fmt.Fprintf(stdout, "[3/5] Which provider do you want to use?\n")
-	fmt.Fprintf(stdout, "      A models.dev id — e.g. minimax-coding-plan, anthropic, openai,\n")
-	fmt.Fprintf(stdout, "      or ollama-local for a local no-key model.\n")
 	def := ""
 	if len(ready) > 0 {
 		def = ready[0]
 	}
-	if def != "" {
-		fmt.Fprintf(stdout, "      provider id [%s]: ", def)
-	} else {
-		fmt.Fprintf(stdout, "      provider id: ")
-	}
-	pid := strings.TrimSpace(readLine(stdin()))
-	if pid == "" {
-		pid = def
-	}
-	if pid == "" {
-		fmt.Fprintf(stderr, "%s quickstart: no provider chosen\n", brand.CLI)
-		return 2
-	}
-	p, ok := cat.Providers[pid]
+	fmt.Fprintf(stdout, "[3/5] Which provider do you want to use?\n")
+	fmt.Fprintf(stdout, "      For example anthropic, openai, google or deepseek, with a key from them;\n")
+	fmt.Fprintf(stdout, "      or %s for the models Ollama runs on this computer, without a key.\n", catalog.OllamaProviderID)
+	pid, p, ok := chooseProvider(cat, def, stdout)
 	if !ok {
-		fmt.Fprintf(stderr, "%s quickstart: %q not in catalog\n", brand.CLI, pid)
-		if sugg := suggestProviders(cat, pid); len(sugg) > 0 {
-			fmt.Fprintf(stderr, "did you mean: %s\n", strings.Join(sugg, ", "))
-		}
+		fmt.Fprintf(stderr, "%s quickstart: no provider chosen\n", brand.CLI)
 		return 2
 	}
 
@@ -175,6 +159,72 @@ func cmdQuickstart(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "\nIf something is off: %s doctor, %s provider check.\n", brand.CLI, brand.CLI)
 	return 0
+}
+
+// chooseProvider asks until the answer is a provider that can be used, or empty.
+func chooseProvider(cat *catalog.Catalog, def string, stdout io.Writer) (string, *catalog.Provider, bool) {
+	question := "      provider: "
+	if def != "" {
+		question = fmt.Sprintf("      provider [%s]: ", def)
+	}
+	for {
+		pid := strings.ToLower(prompt(stdout)(question))
+		if pid == "" {
+			pid = def
+		}
+		if pid == "" {
+			return "", nil, false
+		}
+		if pid == catalog.OllamaProviderID || pid == "ollama" {
+			p, err := findLocalModels()
+			if err == nil && len(p.Models) > 0 {
+				return p.ID, p, true
+			}
+			if err != nil {
+				fmt.Fprintf(stdout, "      Ollama does not answer on this computer. Install it from https://ollama.com,\n")
+				fmt.Fprintf(stdout, "      start it, and get a model. Or name another provider.\n")
+			} else {
+				fmt.Fprintf(stdout, "      Ollama has no model yet. Get one with `ollama pull <model>`, or name another\n      provider.\n")
+			}
+			continue
+		}
+		if p, ok := cat.Providers[pid]; ok {
+			return pid, p, true
+		}
+		fmt.Fprintf(stdout, "      There is no provider %q.", pid)
+		if near := suggestProviders(cat, pid); len(near) > 0 {
+			fmt.Fprintf(stdout, " Did you mean %s?", strings.Join(near, ", "))
+		}
+		fmt.Fprintf(stdout, "\n")
+	}
+}
+
+// findLocalModels asks Ollama for its models and keeps them in the catalog, through the
+// daemon when one runs: it has to learn about them too.
+func findLocalModels() (*catalog.Provider, error) {
+	base, err := paths.BaseDir()
+	if err != nil {
+		return nil, err
+	}
+	endpoint := os.Getenv(brand.EnvPrefix + "OLLAMA_ENDPOINT")
+	if endpoint == "" {
+		endpoint = catalog.DefaultOllamaEndpoint
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if c := dialpkg.NewAtBase(base, io.Discard); c != nil {
+		if _, err := c.Call(ctx, opapi.CatalogDiscover, map[string]any{"endpoint": endpoint}); err != nil {
+			return nil, err
+		}
+	}
+	found, err := catalog.DiscoverOllama(ctx, endpoint)
+	if err != nil {
+		return nil, err
+	}
+	if err := catalog.NewStore(filepath.Join(base, "catalog")).SaveLocal(found, "ollama@"+endpoint); err != nil {
+		return nil, err
+	}
+	return found.Providers[catalog.OllamaProviderID], nil
 }
 
 // prompt asks one question and returns the trimmed answer.

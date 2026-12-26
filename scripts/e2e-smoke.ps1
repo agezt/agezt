@@ -229,7 +229,7 @@ try {
   $haltedOut = ""
   if (Test-Path $haltStdout) { $haltedOut += Get-Content $haltStdout -Raw }
   if (Test-Path $haltStderr) { $haltedOut += "`n" + (Get-Content $haltStderr -Raw) }
-  if ($haltedOut -notmatch "halted") {
+  if ($haltedOut -notmatch "everything is stopped") {
     Fail "halt did not refuse a run: $haltedOut"
   }
   & $AgtBin resume --reason e2e | Out-Null

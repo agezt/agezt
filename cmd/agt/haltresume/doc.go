@@ -16,13 +16,7 @@
 // private `json.MarshalIndent` call (replaced by cmd/agt/jsonout
 // in the same Day). With those helpers out of the way, the
 // move was mechanical: rename `cmdHaltResume` to the private
-// `run`, lift `reasonOrPlaceholder` alongside, expose Halt /
+// `run`, expose Halt /
 // Resume as the public surface, and update the two registration
 // lines in the vocabulary table.
-//
-// The `reasonOrPlaceholder` helper is the kind of UI sugar
-// that will eventually move to a `cmd/agt/format` package
-// alongside humanBytes / diskWarnPct; for now it stays local
-// to its single caller, which is the cheapest possible
-// decision.
 package haltresume

@@ -143,7 +143,8 @@ Legend: **F** = fatal (exit 1), **W** = warn and degrade, **B** = best-effort.
         UpdateSvc, Tenants, CancelOnDisconnect, HTTPBindings, CredChain, Channels: collectChannels(),
         ChatGPTSync}) ; srv.Start(ctx) ; defer srv.Stop()                                            F
     ── control plane is now accepting connections (runtime/control.addr + control.token written) ──
-29  banner: "Agezt <ver> (commit=…, built=…) — daemon ready (protocol v1)" + ~25 status lines
+29  banner: "Agezt <ver> (commit=…, built=…) — daemon ready (protocol v1)", the console's
+    address and what is wrong; `--verbose` adds a line for every setting
 30  chanHandler := makeChannelHandler(k)
     for m in channel.Manifests(): channelwire.BuildKind(ctx, m.Kind, bus, chanHandler) → go ch.Start(ctx)
     channelSinks := combineSinks(every instance's brief sink)

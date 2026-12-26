@@ -11,8 +11,10 @@ package main
 // declaration read two ways.
 
 import (
+	"bytes"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 
@@ -122,26 +124,46 @@ func cmdHelp(args []string, stdout, stderr io.Writer) int {
 }
 
 // suggestCommands offers near-misses for an unknown command: prefix/substring
-// matches plus a small edit-distance pass (≤2) so "jurnal" finds "journal".
+// matches plus a small edit-distance pass (≤2) so "jurnal" finds "journal". The
+// nearest comes first.
 func suggestCommands(typo string) []string {
 	typo = strings.ToLower(typo)
 	if typo == "" {
 		return nil
 	}
 	var out []string
+	near := map[string]int{}
 	for _, g := range helpGroups() {
 		for _, c := range g.commands {
-			if strings.HasPrefix(c.name, typo) || strings.Contains(c.name, typo) ||
-				strings.HasPrefix(typo, c.name) || editDistance(typo, c.name) <= 2 {
+			d := editDistance(typo, c.name)
+			swapped := sameLetters(typo, c.name) // "statsu"
+			// In a word of three letters two wrong ones are another word.
+			if strings.Contains(c.name, typo) || strings.HasPrefix(typo, c.name) || swapped || d <= min(2, len(typo)/3) {
+				near[c.name] = d
+				if swapped {
+					near[c.name] = 0
+				}
 				out = append(out, c.name)
 			}
 		}
 	}
-	sort.Strings(out)
+	sort.Slice(out, func(i, j int) bool {
+		if near[out[i]] != near[out[j]] {
+			return near[out[i]] < near[out[j]]
+		}
+		return out[i] < out[j]
+	})
 	if len(out) > 4 {
 		out = out[:4]
 	}
 	return out
+}
+
+func sameLetters(a, b string) bool {
+	x, y := []byte(a), []byte(b)
+	slices.Sort(x)
+	slices.Sort(y)
+	return bytes.Equal(x, y)
 }
 
 // editDistance is plain Levenshtein over two short ASCII-ish strings — small

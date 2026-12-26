@@ -23,13 +23,13 @@ import (
 
 func cmdConfig(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintf(stderr, "%s config: subcommand required %s\n", brand.CLI, cliConfig.listNames())
+		fmt.Fprintf(stderr, "%s config: subcommand required (%s)\n", brand.CLI, cliConfig.listNames())
 		return 2
 	}
 	if sub, ok := cliConfig.lookup(args[0]); ok {
 		return sub.run(nil, args, stdout, stderr)
 	}
-	fmt.Fprintf(stderr, "%s config: unknown subcommand %q %s\n", brand.CLI, args[0], cliConfig.listNames())
+	fmt.Fprintf(stderr, "%s config: unknown subcommand %q (there is: %s)\n", brand.CLI, args[0], cliConfig.listNames())
 	return 2
 }
 func sortedKeys(m map[string]any) []string {

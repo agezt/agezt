@@ -35,7 +35,7 @@ func NewClient(baseDir string) (*Client, error) {
 	addrBytes, err := os.ReadFile(addrPath)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, fmt.Errorf("controlplane: daemon not running (no %s)", addrPath)
+			return nil, fmt.Errorf("AGEZT is not running (home: %s)", baseDir)
 		}
 		return nil, fmt.Errorf("controlplane: read addr: %w", err)
 	}
@@ -90,7 +90,7 @@ type ErrServerError struct {
 	Code string // optional domain classification; empty for legacy responses
 }
 
-func (e *ErrServerError) Error() string { return "controlplane: " + e.Msg }
+func (e *ErrServerError) Error() string { return e.Msg }
 
 // Call sends a non-streaming command and returns the result map.
 func (c *Client) Call(ctx context.Context, cmd string, args map[string]any) (map[string]any, error) {

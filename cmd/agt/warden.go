@@ -28,7 +28,7 @@ func cmdWarden(args []string, stdout, stderr io.Writer) int {
 	if sub, ok := cliWarden.lookup(args[0]); ok {
 		return sub.run(nil, args, stdout, stderr)
 	}
-	fmt.Fprintf(stderr, "%s warden: unknown subcommand %q %s\n", brand.CLI, args[0], cliWarden.listNames())
+	fmt.Fprintf(stderr, "%s warden: unknown subcommand %q (there is: %s)\n", brand.CLI, args[0], cliWarden.listNames())
 	return 2
 }
 

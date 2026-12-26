@@ -88,7 +88,7 @@ func boardSubjectSlug(topic string) string {
 	}
 	return s
 }
-func injectConfig(baseDir string, vault *creds.Store, stdout io.Writer) map[string]bool {
+func injectConfig(baseDir string, vault *creds.Store, stdout, details io.Writer) map[string]bool {
 	pinned := map[string]bool{}
 	// The daily limit is no field below, but `agt budget set` stores it.
 	if name := brand.EnvPrefix + "DAILY_CEILING"; os.Getenv(name) != "" {
@@ -130,7 +130,7 @@ func injectConfig(baseDir string, vault *creds.Store, stdout io.Writer) map[stri
 		}
 	}
 	if injected > 0 {
-		fmt.Fprintf(stdout, "  config store     : %d setting(s) applied from %s\n", injected, store.Path)
+		fmt.Fprintf(details, "  config store     : %d setting(s) applied from %s\n", injected, store.Path)
 	}
 	return pinned
 }

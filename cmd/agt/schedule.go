@@ -18,8 +18,7 @@ import (
 
 func cmdSchedule(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintf(stderr, "%s schedule: subcommand required (add|edit|list|rm|run|pause|resume)\n", brand.CLI)
-		return 2
+		args = []string{"list"} // the question behind the bare word
 	}
 	if sub, ok := cliSchedule.lookup(args[0]); ok {
 		return sub.run(nil, args, stdout, stderr)

@@ -7,6 +7,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/agezt/agezt/cmd/agt/router"
 	"github.com/agezt/agezt/internal/brand"
@@ -50,6 +51,14 @@ func Register(cmd *Command) {
 // implementation that lived here before the router extraction
 // was the duplicate this layer replaced.
 func ExecuteCommand(name string, args []string, stdout, stderr io.Writer) int {
+	if CommandRegistry[name] == nil {
+		fmt.Fprintf(stderr, "%s: unknown command %q", brand.CLI, name)
+		if near := suggestCommands(name); len(near) > 0 {
+			fmt.Fprintf(stderr, " — did you mean %s?", strings.Join(near, ", "))
+		}
+		fmt.Fprintf(stderr, "\nrun `%s help` for the command list\n", brand.CLI)
+		return 2
+	}
 	code := registry.Execute(name, args, stdout, stderr, fmt.Sprintf("%s: unknown command %q", brand.CLI, name))
 	if code == 2 {
 		// The inline version's unknown-branch ended with

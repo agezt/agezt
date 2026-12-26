@@ -18,9 +18,9 @@ type ErrNoModelConfigured struct {
 
 func (e *ErrNoModelConfigured) Error() string {
 	if e != nil && strings.TrimSpace(e.TaskType) != "" {
-		return fmt.Sprintf("governor: no model configured for task %q — set AGEZT_MODEL, a per-task routing model, or a fallback chain", e.TaskType)
+		return fmt.Sprintf("no model is chosen for work of the kind %q: run `agt quickstart`, or choose one in the console under Models & Keys", e.TaskType)
 	}
-	return "governor: no model configured — set AGEZT_MODEL, a per-task routing model, or a fallback chain"
+	return "no model is chosen: run `agt quickstart`, or choose one in the console under Models & Keys"
 }
 
 // ErrNoProviders is returned when no provider in the chain succeeded.
@@ -30,7 +30,7 @@ type ErrNoProviders struct {
 }
 
 func (e *ErrNoProviders) Error() string {
-	return fmt.Sprintf("governor: all providers failed (tried %v): %v", e.Tried, e.Last)
+	return fmt.Sprintf("no model answered (tried: %s): %v", strings.Join(e.Tried, ", "), e.Last)
 }
 
 func (e *ErrNoProviders) Unwrap() error { return e.Last }
