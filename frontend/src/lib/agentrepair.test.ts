@@ -57,6 +57,14 @@ describe("buildRepairBrief", () => {
 });
 
 describe("parseRepairProposal", () => {
+  it("takes nothing from a brief that is quoted back", () => {
+    const brief = buildRepairBrief({ profile: { slug: "builder" } });
+    expect(parseRepairProposal(brief)).toBeNull();
+    expect(parseRepairProposal('```json\n{"model":"gpt-5"}\n```\n' + brief)).toEqual({ model: "gpt-5" });
+    expect(parseRepairProposal('```json\n{"model":"gpt-5","fallbacks":["<m1>"]}\n```')).toBeNull();
+    expect(parseRepairProposal('```json\n{"soul":"<role>You write notes.</role>"}\n```')).not.toBeNull();
+  });
+
   it("extracts the last fenced json block", () => {
     const text = 'I fixed my script.\n\n```json\n{ "soul": "New soul.", "model": "best-model" }\n```\nDone.';
     const p = parseRepairProposal(text);

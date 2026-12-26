@@ -30,7 +30,7 @@ func ParseRemoteSecretPolicy(raw string) SecretPolicy {
 			Mode:   "deny",
 			Scope:  "remote/cloud",
 			Valid:  true,
-			Detail: "local secret values and secret metadata are not exported to remote-agezt or cloud profiles",
+			Detail: "Work that runs elsewhere gets none of your secrets, not even their names.",
 		}
 	case "metadata", "metadata-only", "names", "names-only":
 		return SecretPolicy{
@@ -38,14 +38,14 @@ func ParseRemoteSecretPolicy(raw string) SecretPolicy {
 			Scope:             "remote/cloud",
 			MetadataForwarded: true,
 			Valid:             true,
-			Detail:            "remote/cloud adapters may receive secret names or labels only; local secret values are never exported by this policy",
+			Detail:            "Work that runs elsewhere may see the names of your secrets, never the secrets themselves.",
 		}
 	default:
 		return SecretPolicy{
 			Mode:   "deny",
 			Scope:  "remote/cloud",
 			Valid:  false,
-			Detail: "invalid " + RemoteSecretPolicyEnv + " value; local secret export is denied",
+			Detail: RemoteSecretPolicyEnv + " has an invalid value, so work that runs elsewhere gets none of your secrets.",
 		}
 	}
 }
@@ -53,7 +53,7 @@ func ParseRemoteSecretPolicy(raw string) SecretPolicy {
 func RemoteSecretPolicySummary(base string) string {
 	p := RemoteSecretPolicyFromEnv()
 	if strings.TrimSpace(base) == "" {
-		base = "remote daemon or cloud adapter secrets"
+		base = "the secrets kept there"
 	}
-	return base + "; policy=" + p.Mode + ": " + p.Detail
+	return base + ". " + p.Detail
 }

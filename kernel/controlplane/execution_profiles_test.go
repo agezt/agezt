@@ -91,7 +91,7 @@ func TestExecutionProfilesInventoryAndShow(t *testing.T) {
 		}
 		if row["id"] == "remote-cloud.secret_policy" {
 			sawRemoteSecrets = true
-			if row["status"] != "ok" || !strings.Contains(row["detail"].(string), "not exported") {
+			if row["status"] != "ok" || !strings.Contains(row["detail"].(string), "none of your secrets") {
 				t.Fatalf("remote secret policy check incomplete: %+v", row)
 			}
 		}

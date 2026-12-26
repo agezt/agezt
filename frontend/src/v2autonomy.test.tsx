@@ -320,9 +320,9 @@ describe("the list of what it did", () => {
     render(withUI(<AutonomyV2 />));
     const list = await screen.findByRole("list", { name: "What it did" });
     expect(list).toBeTruthy();
-    expect(within(list).getByText("A doctor run repaired an agent")).toBeTruthy();
+    expect(within(list).getByText("A doctor is done with builder")).toBeTruthy();
     expect(
-      within(list).getByText("builder · applied model, config_overrides"),
+      within(list).getByText("Applied model, config_overrides"),
     ).toBeTruthy();
   });
 
@@ -391,7 +391,7 @@ describe("the list of what it did", () => {
     expect(screen.getByLabelText("What it tells you")).toBeTruthy();
   });
 
-  it("shows the repair incident trees for the doctor rows", async () => {
+  it("lists each repair with how it stands and its last step", async () => {
     feed([
       {
         seq: 9,
@@ -413,8 +413,10 @@ describe("the list of what it did", () => {
     ]);
     render(withUI(<AutonomyV2 />));
     await waitFor(() => expect(screen.getByText(/How the repairs went/)).toBeTruthy());
-    expect(screen.getAllByText("builder").length).toBeGreaterThan(0);
-    expect(screen.getByText("infra-lead")).toBeTruthy();
+    const repair = within(screen.getByRole("list", { name: "Repairs", hidden: true })).getByRole("listitem", { hidden: true });
+    expect(within(repair).getByText("builder")).toBeTruthy();
+    expect(within(repair).getByText("Answered")).toBeTruthy();
+    expect(within(repair).getByText("infra-lead is done with what you woke it for")).toBeTruthy();
   });
 });
 

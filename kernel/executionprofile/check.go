@@ -64,18 +64,18 @@ func Diagnose(inv Inventory, opts HealthOptions) HealthReport {
 		profiles[p.ID] = p
 	}
 
-	report.add(applyPolicyCheck(profileCheck(profiles, IDLocal, "local runtime profile", "direct host execution tools are routable", "register file/shell/browser/http/websearch tools for local profile coverage"), opts.Policy))
-	report.add(applyPolicyCheck(profileCheck(profiles, IDWarden, "warden runtime profile", "shell/code execution can request the warden profile", "register shell/code_exec/tool_forge or fix the warden backend downgrade"), opts.Policy))
-	report.add(profileCheck(profiles, "worktree-coding", "worktree coding profile", "coding agents can use isolated worktrees", "register coding or acp_agent before relying on this profile"))
-	report.add(profileCheck(profiles, "browser-session", "browser session profile", "browser automation has a named session profile", "register browser tooling and verify browser profile policy"))
-	report.add(applyPolicyCheck(commandProfileCheck(profiles, "docker", "Docker/OCI profile", []string{"docker", "podman"}, lookPath), opts.Policy))
-	report.add(applyPolicyCheck(commandProfileCheck(profiles, "ssh", "SSH remote profile", []string{"ssh"}, lookPath), opts.Policy))
-	report.add(profileCheck(profiles, "remote-agezt", "remote AGEZT profile", "peer routing is available for remote AGEZT work", "register/configure peer routing before using remote AGEZT as an execution profile"))
+	report.add(applyPolicyCheck(profileCheck(profiles, IDLocal, "Work can run on this computer.", "Turn on one of the tools that work here: files, commands, browser, web requests or web search."), opts.Policy))
+	report.add(applyPolicyCheck(profileCheck(profiles, IDWarden, "Commands and code can run in it.", "Turn on the tools that run commands or code."), opts.Policy))
+	report.add(profileCheck(profiles, "worktree-coding", "Coding agents can work in a copy of their own.", "Turn on the coding tool, or connect a coding agent."))
+	report.add(profileCheck(profiles, "browser-session", "Agents can use a browser.", "Turn on the browser tool."))
+	report.add(applyPolicyCheck(commandProfileCheck(profiles, "docker", []string{"docker", "podman"}, "Turn it on with Set up on the Execution Profiles page (AGEZT_WARDEN_DOCKER=1), then restart AGEZT.", lookPath), opts.Policy))
+	report.add(applyPolicyCheck(commandProfileCheck(profiles, IDSSH, []string{"ssh"}, "Turn it on with Set up on the Execution Profiles page (AGEZT_EXEC_SSH=1) and name the computer (AGEZT_EXEC_SSH_TARGET).", lookPath), opts.Policy))
+	report.add(profileCheck(profiles, IDRemoteAgezt, "Work can be handed to another AGEZT. That one follows its own policy and keeps its own journal.", "Connect another AGEZT first."))
 	report.add(remoteSecretPolicyCheck(remoteSecretPolicyForHealth(opts)))
 	report.add(remoteArtifactBytesPolicyCheck(os.Getenv(RemoteArtifactBytesEnv)))
-	report.add(commandProfileCheck(profiles, "modal", "Modal cloud profile", []string{"modal"}, lookPath))
-	report.add(commandProfileCheck(profiles, "daytona", "Daytona cloud profile", []string{"daytona"}, lookPath))
-	report.add(commandProfileCheck(profiles, "k8s", "Kubernetes cloud profile", []string{"kubectl"}, lookPath))
+	report.add(commandProfileCheck(profiles, IDModal, []string{"modal"}, "Turn it on with Set up on the Execution Profiles page (AGEZT_EXEC_MODAL=1).", lookPath))
+	report.add(commandProfileCheck(profiles, IDDaytona, []string{"daytona"}, "Turn it on with Set up on the Execution Profiles page (AGEZT_EXEC_DAYTONA=1) and name the sandbox (AGEZT_EXEC_DAYTONA_SANDBOX).", lookPath))
+	report.add(commandProfileCheck(profiles, IDK8s, []string{"kubectl"}, "Turn it on with Set up on the Execution Profiles page (AGEZT_EXEC_K8S=1) and name the pod (AGEZT_EXEC_K8S_POD).", lookPath))
 	return report
 }
 
@@ -92,8 +92,8 @@ func applyPolicyCheck(c HealthCheck, policy ProfilePolicy) HealthCheck {
 	}
 	if ok, reason := policy.Allows(c.ProfileID); !ok {
 		c.Status = CheckWarning
-		c.Detail = "profile is blocked by execution-profile policy: " + reason
-		c.Next = "update AGEZT_EXEC_PROFILE_ALLOW / AGEZT_EXEC_PROFILE_DENY or choose another execution profile"
+		c.Detail = "A run may not use it: " + reason + "."
+		c.Next = "Change the run policy, or choose another place to work."
 	}
 	return c
 }
@@ -111,54 +111,53 @@ func (r *HealthReport) add(c HealthCheck) {
 	}
 }
 
-func profileCheck(profiles map[string]Profile, id, title, okDetail, notRoutedNext string) HealthCheck {
+func profileCheck(profiles map[string]Profile, id, okDetail, notRoutedNext string) HealthCheck {
 	p, ok := profiles[id]
 	if !ok {
-		return HealthCheck{
-			ID:        id + ".missing",
-			ProfileID: id,
-			Status:    CheckFail,
-			Title:     title,
-			Detail:    "profile is missing from the execution-profile inventory",
-			Next:      "restore the inventory entry before exposing this profile",
-		}
+		return missingProfileCheck(id)
 	}
 	c := HealthCheck{
 		ID:        id + ".profile",
 		ProfileID: id,
-		Title:     title,
+		Title:     p.Name,
 		Routed:    p.Routed,
 		Degraded:  p.Degraded,
 	}
 	switch {
 	case !p.Routed:
 		c.Status = CheckWarning
-		c.Detail = "profile exists but no registered tool currently routes through it"
+		c.Detail = "No tool that is turned on works here."
 		c.Next = notRoutedNext
 	case p.Degraded:
 		c.Status = CheckWarning
-		c.Detail = p.DegradeReason
-		if c.Detail == "" {
-			c.Detail = "profile is routed but effective isolation is weaker than requested"
+		c.Detail = "Work runs here with less protection than asked for."
+		if p.DegradeReason != "" {
+			c.Detail = strings.ToUpper(p.DegradeReason[:1]) + p.DegradeReason[1:] + "."
 		}
-		c.Next = "use dry-run and warden events to verify requested vs effective isolation before high-risk work"
+		c.Next = "Use a container for risky work, or leave it as it is for work you trust."
 	default:
 		c.Status = CheckOK
 		c.Detail = okDetail
 	}
-	if id == "remote-agezt" && p.Routed {
-		c.Status = CheckOK
-		c.Detail = "whole-run peer delegation is routable through remote_run; the peer enforces its own policy and journal"
-		c.Next = ""
-	}
 	return c
+}
+
+func missingProfileCheck(id string) HealthCheck {
+	return HealthCheck{
+		ID:        id + ".missing",
+		ProfileID: id,
+		Status:    CheckFail,
+		Title:     id,
+		Detail:    "This AGEZT does not know it.",
+		Next:      "Install the newest version.",
+	}
 }
 
 func remoteSecretPolicyCheck(policy SecretPolicy) HealthCheck {
 	c := HealthCheck{
 		ID:        "remote-cloud.secret_policy",
 		ProfileID: "remote-cloud-secrets",
-		Title:     "remote/cloud secret policy",
+		Title:     "Secrets and other computers",
 		Status:    CheckOK,
 		Detail:    policy.Detail,
 	}
@@ -169,7 +168,7 @@ func remoteSecretPolicyCheck(policy SecretPolicy) HealthCheck {
 	if !policy.Valid {
 		c.Status = CheckWarning
 		c.Detail = policy.Detail
-		c.Next = "set " + RemoteSecretPolicyEnv + " to deny or metadata"
+		c.Next = "Set " + RemoteSecretPolicyEnv + " to deny or metadata."
 	}
 	return c
 }
@@ -179,40 +178,34 @@ func remoteArtifactBytesPolicyCheck(raw string) HealthCheck {
 	c := HealthCheck{
 		ID:        "remote-cloud.artifact_bytes",
 		ProfileID: "remote-artifacts",
-		Title:     "remote artifact bytes policy",
+		Title:     "Saved files and other computers",
 		Status:    CheckOK,
 	}
 	switch mode {
 	case "", "off", "deny":
-		c.Detail = "remote artifact byte transfer is disabled by default; metadata-only mirroring can still list artifact refs"
+		c.Detail = "Another AGEZT can see the names of the files saved here. Fetching them is disabled."
 	case "allow", "1", "true", "yes", "on":
-		c.Detail = "remote artifact byte transfer is enabled for authenticated REST clients up to the daemon limit"
+		c.Detail = "Fetching the files saved here is enabled for whoever has a key, up to the size limit."
 	default:
 		c.Status = CheckWarning
-		c.Detail = "invalid " + RemoteArtifactBytesEnv + " value; remote artifact byte transfer is denied"
-		c.Next = "set " + RemoteArtifactBytesEnv + " to off or allow"
+		c.Detail = RemoteArtifactBytesEnv + " has an invalid value, so nobody can fetch the files saved here."
+		c.Next = "Set " + RemoteArtifactBytesEnv + " to off or allow."
 	}
 	return c
 }
 
-func commandProfileCheck(profiles map[string]Profile, id, title string, commands []string, lookPath func(string) (string, error)) HealthCheck {
+func commandProfileCheck(profiles map[string]Profile, id string, commands []string, turnOn string, lookPath func(string) (string, error)) HealthCheck {
 	p, ok := profiles[id]
 	if !ok {
-		return HealthCheck{
-			ID:        id + ".missing",
-			ProfileID: id,
-			Status:    CheckFail,
-			Title:     title,
-			Detail:    "profile is missing from the execution-profile inventory",
-			Next:      "restore the inventory entry before exposing this profile",
-		}
+		return missingProfileCheck(id)
 	}
 	backend, available := firstAvailable(commands, lookPath)
+	programs := strings.Join(commands, " or ")
 	c := HealthCheck{
 		ID:               id + ".backend",
 		ProfileID:        id,
 		Status:           CheckWarning,
-		Title:            title,
+		Title:            p.Name,
 		Routed:           p.Routed,
 		Degraded:         p.Degraded,
 		BackendAvailable: available,
@@ -221,17 +214,17 @@ func commandProfileCheck(profiles map[string]Profile, id, title string, commands
 	switch {
 	case p.Routed && !p.Degraded && available:
 		c.Status = CheckOK
-		c.Detail = "profile is routed and backend routing is available"
+		c.Detail = "Commands and code can run here."
 	case p.Routed && !p.Degraded && !available:
 		c.Status = CheckFail
-		c.Detail = strings.Join(commands, "/") + " is not on PATH, but AGEZT is configured to route this execution profile"
-		c.Next = "install/configure the backend or disable the execution profile until the runtime is available"
+		c.Detail = "It is turned on, but the program " + programs + " was not found on this computer."
+		c.Next = "Install " + programs + ", or turn this off until you have it."
 	case available:
-		c.Detail = backend + " is on PATH, but AGEZT does not route this execution profile yet"
-		c.Next = "wire this backend into the tool execution path before advertising it as selectable"
+		c.Detail = "The program " + backend + " is here, but this is not turned on."
+		c.Next = turnOn
 	default:
-		c.Detail = strings.Join(commands, "/") + " is not on PATH and AGEZT does not route this execution profile yet"
-		c.Next = "install/configure the backend, then wire it into execution-profile routing"
+		c.Detail = "It is not turned on, and the program " + programs + " was not found on this computer."
+		c.Next = "Install " + programs + " first. " + turnOn
 	}
 	return c
 }

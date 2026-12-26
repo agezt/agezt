@@ -340,7 +340,7 @@ export const EXECUTION_BACKEND_SECTIONS: ExecutionBackendSection[] = [
   },
   {
     id: "docker",
-    title: "Docker/OCI",
+    title: "Docker or Podman container",
     opensWith: "dockerEnabled",
     fields: [
       { field: "dockerEnabled", env: "AGEZT_WARDEN_DOCKER", label: "Enable Docker", control: "toggle" },

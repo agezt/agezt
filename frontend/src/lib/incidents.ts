@@ -6,7 +6,7 @@ import type {
   AgentListResponseProfilesItemStatus,
 } from "@/app/api/types.generated";
 import type { AgentRuntimeStatus } from "@/lib/agentdetail";
-
+import { laterStep, settlesRepair } from "@/lib/repair";
 
 export interface IncidentMeta {
   incidentId?: string;
@@ -33,7 +33,10 @@ export interface IncidentActionContext {
   ownerProfile?: IncidentProfileLite;
   latest?: AutonomyItem;
   configIssues: string[];
+  /** The doctors stopped: a person or the manager has to decide. */
   humanRequired: boolean;
+  /** The models ran out at some point, so handing over and choosing models make sense. */
+  canDecide: boolean;
   policyKind?: "routing_force_exhausted";
   policyLabel?: string;
   policySummary?: string;
@@ -53,6 +56,7 @@ export interface IncidentResolutionPreset {
 
 export interface IncidentResolutionRow {
   id: string;
+  seq?: AutonomyItem["seq"];
   tsMs?: number;
   subject: string;
   phase?: string;
@@ -193,18 +197,23 @@ export function incidentActionContext(
   );
   const ownerProfile = ownerSlug ? bySlug.get(ownerSlug) : undefined;
   const configIssues = collectIncidentIssues(events, rootSlug);
-  const exhausted = rowsByTs.find(
+  // Out of models only until somebody decides: after that the agent has its usual actions again.
+  const ranOut = rowsByTs.find(
     (row) =>
       String(row.phase || "").trim() === "routing_force_exhausted_detected",
   );
+  const exhausted =
+    ranOut && rows.some((row) => settlesRepair(row) && laterStep(row, ranOut) > 0)
+      ? undefined
+      : ranOut;
   const policyKind = exhausted ? "routing_force_exhausted" : undefined;
-  const routingTaskType = str(exhausted?.routing_task_type);
-  const routingTaskModelChain = Array.isArray(exhausted?.routing_task_model_chain)
-    ? exhausted?.routing_task_model_chain.filter((v): v is string => !!str(v))
+  const routingTaskType = str(ranOut?.routing_task_type);
+  const routingTaskModelChain = Array.isArray(ranOut?.routing_task_model_chain)
+    ? ranOut?.routing_task_model_chain.filter((v): v is string => !!str(v))
     : [];
   const routingForceGeneration =
-    typeof exhausted?.routing_force_generation === "number"
-      ? exhausted.routing_force_generation
+    typeof ranOut?.routing_force_generation === "number"
+      ? ranOut.routing_force_generation
       : undefined;
   const allowedResolutions = exhausted
     ? ["paused", "retired", "delegated", "force_chain"]
@@ -231,8 +240,9 @@ export function incidentActionContext(
     latest,
     configIssues,
     humanRequired: !!exhausted,
+    canDecide: !!ranOut,
     policyKind,
-    policyLabel: exhausted ? "Forced-chain exhaustion" : undefined,
+    policyLabel: exhausted ? "Out of models" : undefined,
     policySummary,
     allowedResolutions,
     routingTaskType,
@@ -257,22 +267,22 @@ export function incidentResolutionPresets(
   return [
     {
       key: "pause",
-      label: "Ask pause",
+      label: "Ask to pause it",
       text: `Resolution request for ${target}: choose paused for ${ctx.rootSlug}. ${summary}. Pause the root agent now if ownership is not ready to apply a stronger routing decision.`,
     },
     {
       key: "retire",
-      label: "Ask retire",
+      label: "Ask to retire it",
       text: `Resolution request for ${target}: choose retired for ${ctx.rootSlug}. ${summary}. Retire the root agent if this role should leave the active roster.`,
     },
     {
       key: "delegate",
-      label: "Ask delegate",
+      label: "Ask to hand it over",
       text: `Resolution request for ${target}: choose delegated for ${ctx.rootSlug}. ${summary}. Delegate this exhausted routing incident to the concrete owner who can take responsibility for${task}${chain}.`,
     },
     {
       key: "force_chain",
-      label: "Ask new chain",
+      label: "Ask for other models",
       text: `Resolution request for ${target}: choose force_chain for ${ctx.rootSlug} only if you have a concrete new${task}${chain ? ` replacing${chain}` : ""}. Do not reuse the exhausted chain.`,
     },
   ];
@@ -289,6 +299,7 @@ export function incidentResolutionHistory(
     const payload = ev.payload || {};
     out.push({
       id: String(ev.id || `${ev.kind}-${ev.seq || out.length}`),
+      seq: ev.seq,
       tsMs: ev.ts_unix_ms,
       subject: String(ev.subject || ""),
       phase: str(payload.phase),
@@ -358,21 +369,21 @@ export function validateIncidentDelegateTarget(
     return {
       normalizedTarget,
       valid: false,
-      reason: "delegate target required",
+      reason: "Choose an agent",
     };
   }
   if (rootSlug && normalizedTarget === rootSlug) {
     return {
       normalizedTarget,
       valid: false,
-      reason: "delegate target cannot be the root agent",
+      reason: "It is the one being repaired",
     };
   }
   if (ownerSlug && normalizedTarget === ownerSlug) {
     return {
       normalizedTarget,
       valid: false,
-      reason: "delegate target already owns this incident",
+      reason: "It has this repair already",
     };
   }
   const profiles = ctx.profiles || [];
@@ -381,21 +392,21 @@ export function validateIncidentDelegateTarget(
     return {
       normalizedTarget,
       valid: false,
-      reason: "delegate target does not exist in the roster",
+      reason: "There is no such agent",
     };
   }
   if (found.retired) {
     return {
       normalizedTarget,
       valid: false,
-      reason: "delegate target is retired",
+      reason: "It is retired",
     };
   }
   if (found.direct_callable === false) {
     return {
       normalizedTarget,
       valid: false,
-      reason: "delegate target is a managed sub-agent",
+      reason: "Only its manager can call it",
     };
   }
   return { normalizedTarget, valid: true };
@@ -487,7 +498,7 @@ export function previewIncidentForceChain(
       proposedChain: proposed,
       valid: false,
       sameAsCurrent: false,
-      reason: "force_chain task type required",
+      reason: "Say which kind of work the models are for",
       added: [],
       removed: [],
     };
@@ -499,7 +510,7 @@ export function previewIncidentForceChain(
       proposedChain: proposed,
       valid: false,
       sameAsCurrent: false,
-      reason: "force_chain model chain required",
+      reason: "Name at least one model",
       added: [],
       removed: [],
     };
@@ -516,7 +527,7 @@ export function previewIncidentForceChain(
     valid: !sameAsCurrent,
     sameAsCurrent,
     reason: sameAsCurrent
-      ? "proposed chain matches the exhausted chain; branch to a genuinely new chain"
+      ? "These are the models that failed. Choose at least one other, or another order"
       : undefined,
     added,
     removed,

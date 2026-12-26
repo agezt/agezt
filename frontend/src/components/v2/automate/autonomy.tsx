@@ -17,7 +17,6 @@ import {
   autonomyCategoryCounts,
   autonomyCategoryMeta,
   autonomyEventMatches,
-  doctorIncidentLabel,
   doctorIncidentTrees,
   groupConsecutive,
   groupDetail,
@@ -25,6 +24,7 @@ import {
   type AutonomyItem,
 } from "@/lib/autonomy";
 import { openIncident } from "@/lib/incidentnav";
+import { repairDetail, repairStep } from "@/lib/repair";
 import { Machine } from "./parts";
 
 type Feed = {
@@ -123,7 +123,7 @@ export function AutonomyV2() {
           )}
           {doctorIncidents.length > 0 && (cat === "all" || cat === "doctor") && (
             <Disclosure summary={`How the repairs went (${doctorIncidents.length})`}>
-              <DoctorIncidentTrees trees={doctorIncidents} compact onOpenIncident={openIncident} />
+              <DoctorIncidentTrees trees={doctorIncidents} agents={agents} now={now} onOpenIncident={openIncident} />
             </Disclosure>
           )}
           {err && feed && (
@@ -162,20 +162,19 @@ export function AutonomyV2() {
 function Deed({ group: g, agents, now }: { group: AutonomyGroup; agents: Agents; now: number }) {
   const it = g.head;
   const many = g.items.length > 1;
-  const detail = many ? groupDetail(g) : it.detail;
-  const lineage = doctorIncidentLabel(it);
+  const detail = many ? groupDetail(g) : it.category === "doctor" ? repairDetail(it) : it.detail;
   const who = it.agent ? agents.name(it.agent) : "";
   return (
     <li className="flex items-start gap-inline py-row-gap">
       {it.agent ? <Face slug={it.agent} size={32} /> : <Machine icon={autonomyCategoryMeta(it.category).icon} />}
       <div className="min-w-0 flex-1">
         <p className="break-words text-sm font-medium text-ink-primary">
-          {sentence(it.title)}
+          {it.category === "doctor" && it.phase ? repairStep(it, agents.name) : sentence(it.title)}
           {many && <span className="font-normal text-ink-muted">, {plural(g.items.length, "time")}</span>}
         </p>
         {detail && <p className="line-clamp-2 break-words text-sm text-ink-muted">{detail}</p>}
         <p className="break-words text-xs text-ink-muted">
-          {[who, moment(it.ts_unix_ms, now), lineage.replaceAll(" · ", ", ")].filter(Boolean).join(", ")}
+          {[who, moment(it.ts_unix_ms, now)].filter(Boolean).join(", ")}
         </p>
       </div>
       {it.incident_id ? (

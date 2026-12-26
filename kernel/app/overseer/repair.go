@@ -163,11 +163,32 @@ func parseRepairProposal(finalText string) *repairProposal {
 			continue
 		}
 		cleanRepairProposal(&p)
+		if quotesRepairExample(&p) {
+			continue
+		}
 		if p.Soul != "" || p.Model != "" || len(p.Fallbacks) > 0 || p.TaskType != "" || len(p.TaskModelChain) > 0 || len(p.ConfigOverrides) > 0 {
 			return &p
 		}
 	}
 	return nil
+}
+
+// quotesRepairExample reports a block that still has a blank of the brief's
+// example in it, such as "<primary model>". Models quote what they were asked;
+// applying that would put the blanks into the agent's profile and routing. The
+// whole block is left out, because its other values may be the example's too.
+func quotesRepairExample(p *repairProposal) bool {
+	values := append([]string{p.Soul, p.Model, p.TaskType}, p.Fallbacks...)
+	values = append(values, p.TaskModelChain...)
+	for _, v := range p.ConfigOverrides {
+		values = append(values, v)
+	}
+	for _, v := range values {
+		if len(v) > 2 && v[0] == '<' && strings.IndexByte(v, '>') == len(v)-1 {
+			return true
+		}
+	}
+	return false
 }
 
 func cleanRepairProposal(p *repairProposal) {

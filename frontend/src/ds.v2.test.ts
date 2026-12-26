@@ -323,7 +323,7 @@ describe("the V2 layers", () => {
       "components/feedback",
       "components/apikeys/",
       "features/agents/components/AgentPage.tsx",
-      "features/incidents/components/IncidentPage.tsx",
+      "features/incidents/components/",
       "features/auth/components/Login.tsx",
       "features/voice/components/VoiceSetup.tsx",
     ];

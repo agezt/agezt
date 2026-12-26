@@ -7,11 +7,9 @@ import {
   cadenceLabel,
   doctorIncidentPhase,
   doctorIncidentGroups,
-  doctorIncidentLabel,
-  doctorIncidentNodeTitle,
   doctorIncidentSource,
   doctorIncidentSourceLabel,
-  doctorIncidentTreeOpsSummary,
+  doctorIncidentSteps,
   doctorIncidentTrees,
   groupConsecutive,
   groupDetail,
@@ -117,17 +115,6 @@ describe("autonomy helpers", () => {
     expect(got[1]?.depth).toBe(0);
   });
 
-  it("formats doctor incident lineage labels", () => {
-    expect(
-      doctorIncidentLabel({
-        delegated_by: "lead",
-        root_agent: "builder",
-        chain_depth: 2,
-        delegate_to: "infra-lead",
-      }),
-    ).toBe("delegated by lead · root builder · hop 2 · to infra-lead");
-  });
-
   it("builds doctor incident trees from incident and parent ids", () => {
     const got = doctorIncidentTrees(
       [
@@ -167,7 +154,7 @@ describe("autonomy helpers", () => {
     expect(got[0]?.roots[0]?.children[0]?.parentId).toBe("root-1");
   });
 
-  it("summarizes incident tree operation state", () => {
+  it("lists every step of a repair, whoever had it", () => {
     const [tree] = doctorIncidentTrees(
       [
         {
@@ -218,39 +205,7 @@ describe("autonomy helpers", () => {
       10,
     );
 
-    expect(doctorIncidentTreeOpsSummary(tree!)).toMatchObject({
-      label: "needs owner",
-      tone: "bad",
-      hops: 2,
-      maxDepth: 1,
-      operatorEvents: 1,
-      failureEvents: 1,
-      latestPhase: "requested",
-    });
-    expect(doctorIncidentTreeOpsSummary(tree!).detail).toBe(
-      "2 hops / depth 1 / latest requested / 1 operator / 1 failure",
-    );
-  });
-
-  it("uses delegated target as the doctor incident node title for child hops", () => {
-    expect(
-      doctorIncidentNodeTitle({
-        id: "child-1",
-        rootId: "root-1",
-        rootAgent: "builder",
-        depth: 1,
-        items: [],
-        children: [],
-        latest: {
-          seq: 1,
-          kind: "info",
-          category: "doctor",
-          title: "a delegated agent was woken",
-          delegate_to: "infra-lead",
-          target_agent: "infra-lead",
-        },
-      } as any),
-    ).toBe("infra-lead");
+    expect(doctorIncidentSteps(tree!).map((step) => step.seq).sort()).toEqual([1, 2, 3]);
   });
 
   it("distinguishes doctor and operator incident provenance", () => {
@@ -258,69 +213,59 @@ describe("autonomy helpers", () => {
       "doctor",
     );
     expect(doctorIncidentSource({ subject: "agent.wake" })).toBe("operator");
-    expect(
-      doctorIncidentSourceLabel({
-        subject: "doctor.auto_repair",
-        mode: "degraded",
-      }),
-    ).toBe("doctor");
-    expect(
-      doctorIncidentSourceLabel({
-        subject: "agent.repair",
-        phase: "requested",
-      }),
-    ).toBe("operator");
-    expect(
-      doctorIncidentSourceLabel({
-        subject: "agent.resolve",
-        phase: "completed",
-      }),
-    ).toBe("operator");
+    expect(doctorIncidentSourceLabel({ subject: "doctor.auto_repair" })).toBe("doctor");
+    expect(doctorIncidentSourceLabel({ subject: "agent.repair" })).toBe("you");
+    expect(doctorIncidentSourceLabel({ subject: "agent.resolve" })).toBe("you");
   });
 
   it("maps incident phases to compact state badges", () => {
+    // It ends a repair, so it must not read as a phase nobody knows.
+    expect(doctorIncidentPhase({ subject: "doctor.auto_repair", phase: "attempts_exhausted" })).toEqual({
+      label: "no attempts left",
+      tone: "bad",
+    });
     expect(
       doctorIncidentPhase({
         subject: "doctor.auto_repair",
         phase: "routing_unstable_detected",
         mode: "routing_unstable",
       }),
-    ).toEqual({ label: "unstable", tone: "bad" });
+    ).toEqual({ label: "models failing", tone: "bad" });
     expect(
       doctorIncidentPhase({
         subject: "doctor.auto_repair",
         phase: "routing_force_exhausted_detected",
         mode: "routing_forced_exhausted",
       }),
-    ).toEqual({ label: "exhausted", tone: "bad" });
+    ).toEqual({ label: "no models left", tone: "bad" });
     expect(
       doctorIncidentPhase({
         subject: "doctor.auto_repair",
         phase: "routing_forced_failed_detected",
         mode: "routing_forced_failed",
       }),
-    ).toEqual({ label: "forced failed", tone: "bad" });
+    ).toEqual({ label: "models failed", tone: "bad" });
     expect(
       doctorIncidentPhase({
         subject: "doctor.auto_repair",
         phase: "queued",
         mode: "misconfigured",
       }),
-    ).toEqual({ label: "queued", tone: "warn" });
+    ).toEqual({ label: "waiting", tone: "warn" });
     expect(
       doctorIncidentPhase({
         subject: "doctor.auto_repair",
         phase: "queued",
         mode: "routing",
       }),
-    ).toEqual({ label: "routing", tone: "warn" });
+    ).toEqual({ label: "changing models", tone: "warn" });
     expect(
       doctorIncidentPhase({
         subject: "doctor.auto_repair",
         phase: "routing_rollback_queued",
         mode: "routing",
       }),
-    ).toEqual({ label: "rollback", tone: "warn" });
+    ).toEqual({ label: "undoing", tone: "warn" });
     expect(
       doctorIncidentPhase({
         subject: "doctor.auto_repair",
@@ -334,20 +279,20 @@ describe("autonomy helpers", () => {
         phase: "completed",
         mode: "routing",
       }),
-    ).toEqual({ label: "rerouted", tone: "good" });
+    ).toEqual({ label: "models changed", tone: "good" });
     expect(
       doctorIncidentPhase({
         subject: "doctor.auto_repair",
         phase: "routing_rollback_completed",
         mode: "routing",
       }),
-    ).toEqual({ label: "rolled back", tone: "good" });
+    ).toEqual({ label: "undone", tone: "good" });
     expect(
       doctorIncidentPhase({
         subject: "doctor.auto_repair",
         phase: "resolution_applied",
       }),
-    ).toEqual({ label: "applied", tone: "good" });
+    ).toEqual({ label: "decision applied", tone: "good" });
     expect(
       doctorIncidentPhase({
         subject: "agent.wake",
@@ -360,20 +305,20 @@ describe("autonomy helpers", () => {
         mode: "routing",
         phase: "failed",
       }),
-    ).toEqual({ label: "routing failed", tone: "bad" });
+    ).toEqual({ label: "models not changed", tone: "bad" });
     expect(
       doctorIncidentPhase({
         subject: "doctor.auto_repair",
         mode: "routing",
         phase: "routing_rollback_failed",
       }),
-    ).toEqual({ label: "rollback failed", tone: "bad" });
+    ).toEqual({ label: "not undone", tone: "bad" });
     expect(
       doctorIncidentPhase({
         subject: "doctor.auto_repair",
         phase: "delegation_failed",
       }),
-    ).toEqual({ label: "delegate failed", tone: "bad" });
+    ).toEqual({ label: "handover failed", tone: "bad" });
   });
 });
 

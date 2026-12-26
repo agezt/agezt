@@ -124,13 +124,13 @@ func TestCheck(t *testing.T) {
 	withSSH := New(Ports{
 		Inventory: func() executionprofile.Inventory {
 			inv := inventory()
-			inv.Profiles = append(inv.Profiles, executionprofile.Profile{ID: "ssh"})
+			inv.Profiles = append(inv.Profiles, executionprofile.Profile{ID: "ssh", Name: "SSH"})
 			return inv
 		},
 		Policy: func() executionprofile.ProfilePolicy { return policy },
 	})
 	found, _ := withSSH.Check(context.Background(), CheckRequest{})
-	if !strings.Contains(encode(t, found), `{"id":"ssh.backend","profile_id":"ssh","status":"warning","title":"SSH remote profile","detail":"ssh is on PATH, but AGEZT does not route this execution profile yet","next":"wire this backend into the tool execution path before advertising it as selectable","routed":false,"degraded":false,"backend_available":true,"backend":"ssh"}`) {
+	if !strings.Contains(encode(t, found), `{"id":"ssh.backend","profile_id":"ssh","status":"warning","title":"SSH","detail":"The program ssh is here, but this is not turned on.","next":"Turn it on with Set up on the Execution Profiles page (AGEZT_EXEC_SSH=1) and name the computer (AGEZT_EXEC_SSH_TARGET).","routed":false,"degraded":false,"backend_available":true,"backend":"ssh"}`) {
 		t.Fatal("a found backend is named", encode(t, found))
 	}
 	if got := encode(t, Check{}); got != `{"id":"","profile_id":"","status":"","title":"","detail":"","next":"","routed":false,"degraded":false,"backend_available":false,"backend":""}` {

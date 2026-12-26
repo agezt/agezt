@@ -58,6 +58,42 @@ test.describe("Agezt Web UI — the V2 Autonomy row", () => {
   });
 });
 
+test.describe("Agezt Web UI — the page of a repair", () => {
+  test.setTimeout(5 * 60_000);
+
+  test("opens from the list, says what happened, and the repair left the agent as it was", async ({ page, request }) => {
+    const base = new globalThis.URL(WEBUI_URL!);
+    const headers = { Authorization: `Bearer ${base.searchParams.get("token")}` };
+    const guardian = async () => {
+      const { profiles } = await (await request.get(`${base.origin}/api/agents`, { headers })).json();
+      return profiles.find((p: { slug: string }) => p.slug === "guardian-health");
+    };
+    const before = await guardian();
+    // The demo model repeats what it is asked, example included.
+    const asked = await request.post(`${base.origin}/api/agents/repair`, {
+      headers,
+      data: { ref: "guardian-health", reason: "e2e asked for it", incident_id: "e2e-repair", root_incident_id: "e2e-repair" },
+    });
+    expect(asked.ok()).toBeTruthy();
+
+    await openConsole(page);
+    await page.getByRole("button", { name: /^How the repairs went/ }).click();
+    await page.getByRole("list", { name: "Repairs" }).getByRole("button", { name: `Open the repair of ${before.name}` }).click();
+    await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "incident");
+    await expect(page.getByRole("heading", { name: `Repair of ${before.name}` })).toBeVisible();
+    const steps = page.getByRole("list", { name: "What happened" });
+    await expect(steps.getByText("e2e asked for it").first()).toBeVisible();
+    await expect(steps.getByText(`The repair of ${before.name} that you asked for is done`)).toBeVisible({ timeout: 30_000 });
+
+    const after = await guardian();
+    expect({ soul: after.soul, model: after.model, task_type: after.task_type }).toEqual({
+      soul: before.soul,
+      model: before.model,
+      task_type: before.task_type,
+    });
+  });
+});
+
 test.describe("Agezt Web UI — the V2 pulse console forms", () => {
   test.setTimeout(5 * 60_000);
 

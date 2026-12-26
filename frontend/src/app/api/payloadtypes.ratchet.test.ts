@@ -514,7 +514,6 @@ type _pin_ToolCall = Expect<
 // @own features/voice/lib/voiceCatalog.ts:SpeechProvider | the browser's voice catalogue, not the daemon's model catalogue
 // @own lib/workflows.ts:WorkflowChainKind | the browser's chain vocabulary, not the daemon's next_action row
 // @own lib/agentdetail.ts:AgentOperationalTask | the browser's escalation task, not the daemon's tasklist row
-// @own lib/autonomy.ts:DoctorIncidentTreeOpsSummary | the browser's badge summary, not the daemon's next_action row
 // @own lib/chatStore.tsx:LearnedMem | the browser's learned-memory record, not a daemon row
 // @own lib/conversations.ts:Conversation | the browser's named thread, not a daemon row
 // @own lib/fleet.ts:FleetAgentIdentityCardSummary | the browser's badge summary, not the daemon's next_action row

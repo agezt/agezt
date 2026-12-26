@@ -1,28 +1,10 @@
+// One repair: what went wrong with an agent, who tried what, and what you can do now.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import {
-  ChevronLeft,
-  LifeBuoy,
-  ShieldAlert,
-  Bot,
-  Archive,
-  ArchiveRestore,
-  Pause,
-  Play,
-  Send,
-  Wrench,
-  X,
-  GitBranch,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { getJSON, postAction, postJSON } from "@/app/api";
 import { useEvents, type AgentEvent } from "@/app/events";
-import { classifyAlert, type RankedAlert } from "@/lib/alerts";
-import {
-  autonomyEventMatches,
-  doctorIncidentTreeOpsSummary,
-  doctorIncidentTrees,
-  type AutonomyItem,
-} from "@/lib/autonomy";
+import { clip } from "@/app/utils";
+import { autonomyEventMatches, type AutonomyItem } from "@/lib/autonomy";
 import {
   incidentActionContext,
   incidentDelegateCandidates,
@@ -39,68 +21,61 @@ import {
   validateIncidentDelegateTarget,
   type IncidentResolutionRow,
 } from "@/lib/incidents";
+import { isIncidentFamilyEvent } from "@/lib/incidentevents";
+import { laterStep, repairDetail, repairState, repairStep } from "@/lib/repair";
 import { openAgent } from "@/lib/agentnav";
-import {
-  summarizeAgentRuntimeStatus,
-  summarizeEscalations,
-  type AgentEscalation,
-} from "@/lib/agentdetail";
+import { summarizeEscalations, type AgentEscalation } from "@/lib/agentdetail";
 import type { AgentProfile } from "@/lib/agentshared";
-import { Button } from "@/components/ui/v2/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/v2/dialog";
-import { ErrorText, KeyValue } from "@/components/JsonView";
-import { DoctorIncidentTrees } from "@/components/DoctorIncidentTrees";
-import { IncidentBadges, incidentPhaseBadgeClass } from "@/components/IncidentBadges";
-import { Page, PageHeader, EmptyState, LoadingState } from "@/components/ui/v2/page";
-import { Disclosure } from "@/components/ui/v2/disclosure";
 import { AgentRepair } from "@/components/AgentRepair";
+import { Face } from "@/components/Face";
 import { useUI } from "@/components/feedback";
-import { fmtTime } from "@/app/utils";
+import { Badge, Button } from "@/components/ui/v2/button";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/v2/dialog";
+import { Disclosure } from "@/components/ui/v2/disclosure";
+import { Field } from "@/components/ui/v2/field";
+import { EmptyState, ErrorState, LoadingState, Page, Section } from "@/components/ui/v2/page";
+import { Facts, Unread } from "@/components/v2/fleet/parts";
+import { plain } from "@/components/v2/fleet/words";
+import { useAgents, useNow } from "@/components/v2/observe/people";
+import { listed, moment } from "@/components/v2/observe/words";
+import { DecideDialog, inOrder, TEXTAREA } from "./DecideDialog";
 
-interface IncidentAlert extends RankedAlert {}
-
-// Tone for the operator-resolution chip: what the operator decided, as color.
-function resolutionTone(resolution: IncidentResolutionRow["resolution"]) {
-  switch (resolution) {
-    case "retired":
-      return "bad" as const;
-    case "paused":
-      return "warn" as const;
-    default:
-      return "accent" as const;
-  }
+/** Why a step went the way it did, or what came of it, as it was written down. */
+function stepReason(payload: AgentEvent["payload"]): string {
+  const p = payload || {};
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter(Boolean).map(String).join("; ") : "");
+  const changed = list(p.applied) && `Changed: ${list(p.applied)}`;
+  // A step that worked still carries what it was asked for; what came of it is the news.
+  const said = String(p.phase || "").endsWith("completed")
+    ? changed || p.answer || p.resolution_summary
+    : p.error || p.reason || p.answer || p.resolution_summary || list(p.issues) || changed;
+  return clip(String(said || "").trim(), 400);
 }
 
-function IncidentModal({
-  title,
-  icon: Icon,
-  onClose,
-  children,
-}: {
-  title: string;
-  icon: LucideIcon;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Dialog
-      open
-      onOpenChange={(o) => {
-        if (!o) onClose();
-      }}
-    >
-      <DialogContent size="lg" hideClose className="max-w-3xl p-0">
-        <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-          <Icon className="size-4 text-accent" />
-          <DialogTitle className="text-sm font-semibold text-foreground">{title}</DialogTitle>
-          <Button className="ml-auto" size="icon" variant="ghost" onClick={onClose} aria-label={`Close ${title}`}>
-            <X className="size-4" />
-          </Button>
-        </div>
-        <div className="max-h-[78vh] overflow-y-auto p-4">{children}</div>
-      </DialogContent>
-    </Dialog>
-  );
+function decisionStep(row: IncidentResolutionRow): AutonomyItem {
+  return {
+    seq: row.seq || 0,
+    ts_unix_ms: row.tsMs,
+    kind: "info",
+    category: "doctor",
+    title: "a decision",
+    subject: row.subject,
+    phase: row.phase,
+    detail: row.resolutionSummary,
+    resolution: row.resolution,
+    agent: row.payload?.agent,
+    delegate_to: row.delegateTo,
+    routing_task_type: row.routingTaskType,
+    routing_task_model_chain: row.routingTaskModelChain,
+  };
 }
 
 export function IncidentPage({
@@ -112,9 +87,12 @@ export function IncidentPage({
 }) {
   const ui = useUI();
   const { subscribe } = useEvents();
+  const agents = useAgents();
+  const now = useNow();
   const [items, setItems] = useState<AutonomyItem[] | null>(null);
   const [events, setEvents] = useState<AgentEvent[] | null>(null);
   const [profiles, setProfiles] = useState<AgentProfile[] | null>(null);
+  const [unread, setUnread] = useState<{ what: string; error?: string | null }[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [noteText, setNoteText] = useState("");
@@ -123,8 +101,7 @@ export function IncidentPage({
   const [forceTaskType, setForceTaskType] = useState("");
   const [forceChainText, setForceChainText] = useState("");
   const [showRepair, setShowRepair] = useState(false);
-  const [resolutionOpen, setResolutionOpen] = useState(false);
-  const [resolutionMode, setResolutionMode] = useState<"delegate" | "force">("delegate");
+  const [decide, setDecide] = useState<"delegate" | "force" | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
 
   async function load() {
@@ -133,8 +110,14 @@ export function IncidentPage({
       getJSON("/api/journal", { kind: "info", limit: "800" }),
       getJSON("/api/agents"),
     ]);
+    const failure = (r: PromiseSettledResult<unknown>) =>
+      r.status === "rejected" ? (r.reason as Error)?.message || "No answer" : null;
+    setUnread([
+      { what: "the repair", error: failure(a) },
+      { what: "the journal", error: failure(j) },
+      { what: "the agents", error: failure(p) },
+    ]);
     if (a.status === "fulfilled") setItems(a.value.items || []);
-    else setErr((a.reason as Error)?.message || "failed to load autonomy feed");
     if (j.status === "fulfilled") setEvents(j.value.events || []);
     if (p.status === "fulfilled") setProfiles(p.value.profiles || []);
   }
@@ -175,11 +158,6 @@ export function IncidentPage({
       ),
     [items, rootId],
   );
-  const trees = useMemo(() => doctorIncidentTrees(treeItems, 12), [treeItems]);
-  const treeOps = useMemo(
-    () => (trees[0] ? doctorIncidentTreeOpsSummary(trees[0]) : null),
-    [trees],
-  );
   const focus = useMemo(
     () =>
       treeItems.find(
@@ -189,51 +167,45 @@ export function IncidentPage({
       ),
     [treeItems, incidentId],
   );
-  const alerts = useMemo(() => {
-    const out: IncidentAlert[] = [];
-    for (const e of events || []) {
-      if (e.subject !== "doctor.auto_repair") continue;
-      if (!incidentMatches(incidentMetaFromEvent(e), rootId)) continue;
-      const a = classifyAlert(e);
-      if (!a) continue;
-      out.push({
-        ...a,
-        id: e.id || `${e.kind}-${e.seq || out.length}`,
-        tsMs: e.ts_unix_ms,
-        correlationId: e.correlation_id,
-        incidentId: incidentMetaFromEvent(e).incidentId,
-        rootIncidentId: incidentMetaFromEvent(e).rootIncidentId,
-      });
-    }
-    out.sort((a, b) => (b.tsMs || 0) - (a.tsMs || 0));
-    return out.slice(0, 8);
-  }, [events, rootId]);
+  // The journal has the reasons in the words they were given; the feed has them shortened.
+  const reasons = useMemo(() => {
+    const out = new Map<number, string>();
+    for (const e of events || []) if (e.seq && isIncidentFamilyEvent(e)) out.set(e.seq, stepReason(e.payload));
+    return out;
+  }, [events]);
   const resolutionRows = useMemo(
-    () => incidentResolutionHistory(events, rootId).slice(0, 6),
+    () => incidentResolutionHistory(events, rootId),
     [events, rootId],
   );
-  const agents = useMemo(() => {
+  // The feed and the journal reach back differently far, so a decision may be in one only.
+  const steps = useMemo(() => {
+    const seen = new Set(treeItems.map((row) => row.seq));
+    return [...treeItems, ...resolutionRows.filter((row) => !row.seq || !seen.has(row.seq)).map(decisionStep)].sort((a, b) =>
+      laterStep(b, a),
+    );
+  }, [treeItems, resolutionRows]);
+  const state = useMemo(() => repairState(steps), [steps]);
+  const ops = useMemo(
+    () => incidentActionContext(steps, profiles, events),
+    [steps, profiles, events],
+  );
+  const involved = useMemo(() => {
     const slugs = new Set<string>();
     for (const row of treeItems) {
-      for (const slug of [row.agent, row.target_agent, row.delegate_to, row.delegated_by, row.root_agent]) {
+      for (const slug of [row.root_agent, row.agent, row.target_agent, row.delegate_to, row.delegated_by]) {
         if (slug) slugs.add(String(slug));
       }
     }
-    return Array.from(slugs).map((slug) => {
-      const found = (profiles || []).find((p) => p.slug === slug);
-      return { slug, name: found?.name };
-    });
-  }, [profiles, treeItems]);
-  const ops = useMemo(
-    () => incidentActionContext(treeItems, profiles, events),
-    [treeItems, profiles, events],
-  );
+    if (ops.ownerSlug) slugs.add(ops.ownerSlug);
+    return Array.from(slugs);
+  }, [treeItems, ops.ownerSlug]);
   const resolutionPresets = useMemo(() => incidentResolutionPresets(ops), [ops]);
   const rootProfile = ops.rootProfile
     ? ((profiles || []).find((row) => row.slug === ops.rootProfile?.slug) as
         | AgentProfile
         | undefined)
     : undefined;
+  const rootName = ops.rootSlug ? agents.name(ops.rootSlug) : "the agent";
   const noteTarget = ops.ownerSlug || rootProfile?.parent_agent || rootProfile?.owner_agent || "";
   const noteTopic = `incident:${rootId}`;
   const incidentLineage = {
@@ -259,7 +231,6 @@ export function IncidentPage({
     .filter(Boolean)
     .join(" · ");
   const effectiveForceTaskType = forceTaskType.trim() || ops.routingTaskType || rootProfile?.task_type || "";
-  const exhaustedChain = ops.routingTaskModelChain.join(" → ");
   const delegateValidation = useMemo(
     () =>
       validateIncidentDelegateTarget(delegateTo, {
@@ -280,22 +251,8 @@ export function IncidentPage({
       }),
     [profiles, ops.ownerSlug, ops.rootSlug, treeItems],
   );
-  const validDelegateCandidates = delegateCandidates.filter((row) => row.valid).slice(0, 6);
-  const invalidDelegateCandidates = delegateCandidates.filter((row) => !row.valid).slice(0, 4);
-  const selectedDelegateCandidate = useMemo(
-    () => delegateCandidates.find((row) => row.slug === delegateValidation.normalizedTarget),
-    [delegateCandidates, delegateValidation.normalizedTarget],
-  );
-  const selectedDelegateProfile = useMemo(
-    () => (profiles || []).find((row) => row.slug === delegateValidation.normalizedTarget),
-    [profiles, delegateValidation.normalizedTarget],
-  );
-  const selectedDelegateStatus = useMemo(
-    () => summarizeAgentRuntimeStatus(selectedDelegateProfile?.status),
-    [selectedDelegateProfile],
-  );
-  const selectedDelegateEscalationSummary = useMemo(
-    () => summarizeEscalations(delegateEscalations),
+  const waitingRequests = useMemo(
+    () => summarizeEscalations(delegateEscalations).openCount,
     [delegateEscalations],
   );
   const forcePresets = useMemo(
@@ -355,21 +312,24 @@ export function IncidentPage({
     };
   }, [delegateValidation.normalizedTarget, delegateValidation.valid]);
 
+  // Resolves true when it worked, so a dialog closes, and drops what was typed, only then.
   async function mutate(
     key: string,
     success: string,
     fn: () => Promise<unknown>,
-  ) {
+  ): Promise<boolean> {
     setBusy(key);
     setErr(null);
     try {
       await fn();
       ui.toast(success, "success");
       await load();
+      return true;
     } catch (e) {
-      const message = (e as Error)?.message || "action failed";
+      const message = (e as Error)?.message || "It did not work";
       setErr(message);
       ui.toast(message, "error");
+      return false;
     } finally {
       setBusy(null);
     }
@@ -394,7 +354,7 @@ export function IncidentPage({
     if (!ops.rootSlug || !rootProfile || rootProfile.retired) return;
     await mutate(
       `enable:${ops.rootSlug}`,
-      enabled ? `${ops.rootSlug} resumed` : `${ops.rootSlug} paused`,
+      enabled ? `${rootName} works again` : `${rootName} is paused`,
       () =>
         postAction("/api/agents/enable", {
           ref: ops.rootSlug!,
@@ -408,22 +368,22 @@ export function IncidentPage({
     if (rootProfile.retired) {
       await mutate(
         `revive:${ops.rootSlug}`,
-        `${ops.rootSlug} revived`,
+        `${rootName} is back`,
         () => postAction("/api/agents/revive", { ref: ops.rootSlug! }),
       );
       return;
     }
     const ok = await ui.confirm({
-      title: `Retire ${ops.rootSlug}?`,
+      title: `Retire ${rootName}?`,
       message:
-        "This moves the root agent to the graveyard. Incident lineage stays readable, but the agent will stop waking until revived.",
+        "Nothing wakes a retired agent. It keeps its memory and files, and you can bring it back.",
       confirmLabel: "Retire",
       danger: true,
     });
     if (!ok) return;
     await mutate(
       `retire:${ops.rootSlug}`,
-      `${ops.rootSlug} retired`,
+      `${rootName} is retired`,
       () =>
         ops.humanRequired
           ? postJSON("/api/agents/resolve", {
@@ -444,9 +404,9 @@ export function IncidentPage({
   async function sendOperatorNote() {
     const text = noteText.trim();
     if (!noteTarget || !text) return;
-    await mutate(
+    const sent = await mutate(
       `note:${noteTarget}`,
-      `note sent to ${noteTarget}`,
+      `Sent to ${agents.name(noteTarget)}`,
       () =>
         postJSON("/api/board/send", {
           from: "operator",
@@ -456,13 +416,16 @@ export function IncidentPage({
           help: true,
         }),
     );
+    if (!sent) return;
     setNoteText("");
+    setNoteOpen(false);
   }
 
   function applyResolutionPreset(key: string) {
     const preset = resolutionPresets.find((row) => row.key === key);
     if (!preset) return;
     setNoteText(preset.text);
+    setNoteOpen(true);
   }
 
   function branchForceChain(row: (typeof resolutionRows)[number]) {
@@ -471,6 +434,7 @@ export function IncidentPage({
     setForceTaskType(draft.taskType);
     setForceChainText(draft.chainText);
     setNoteText(draft.summary);
+    setDecide("force");
   }
 
   function reuseDelegate(row: (typeof resolutionRows)[number]) {
@@ -478,9 +442,10 @@ export function IncidentPage({
     if (!draft) return;
     setDelegateTo(draft.delegateTo);
     setNoteText(draft.summary);
+    setDecide("delegate");
   }
 
-  function useForcePreset(taskType: string, chainText: string, summary: string) {
+  function takeForcePreset(taskType: string, chainText: string, summary: string) {
     setForceTaskType(taskType);
     setForceChainText(chainText);
     setNoteText(summary);
@@ -490,7 +455,7 @@ export function IncidentPage({
     if (!ops.rootSlug || !rootProfile || rootProfile.retired) return;
     await mutate(
       `repair:${ops.rootSlug}`,
-      `doctor rerun accepted for ${ops.rootSlug}`,
+      `A doctor is on its way to ${rootName}`,
       () =>
         postJSON("/api/agents/repair", {
           ref: ops.rootSlug,
@@ -500,19 +465,15 @@ export function IncidentPage({
     );
   }
 
-  async function resolveIncident(resolution: "paused" | "retired") {
+  async function pauseByDecision() {
     if (!ops.rootSlug || !rootProfile || rootProfile.retired) return;
-    const success =
-      resolution === "paused"
-        ? `${ops.rootSlug} paused via incident resolution`
-        : `${ops.rootSlug} retired via incident resolution`;
-    await mutate(`resolve:${resolution}:${ops.rootSlug}`, success, () =>
+    await mutate(`resolve:paused:${ops.rootSlug}`, `${rootName} is paused`, () =>
       postJSON("/api/agents/resolve", {
         ref: ops.rootSlug,
-        resolution,
+        resolution: "paused",
         summary:
           ops.policySummary ||
-          `operator applied ${resolution} to ${ops.rootSlug} from incident ${rootId}`,
+          `operator applied paused to ${ops.rootSlug} from incident ${rootId}`,
         ...incidentLineage,
       }),
     );
@@ -521,11 +482,11 @@ export function IncidentPage({
   async function resolveDelegated() {
     if (!ops.rootSlug || !rootProfile || rootProfile.retired) return;
     if (!delegateValidation.valid) {
-      setErr(delegateValidation.reason || "delegate target required");
+      setErr(delegateValidation.reason || "Choose an agent");
       return;
     }
     const target = delegateValidation.normalizedTarget;
-    await mutate(`resolve:delegated:${ops.rootSlug}`, `delegated ${ops.rootSlug} to ${target}`, () =>
+    const done = await mutate(`resolve:delegated:${ops.rootSlug}`, `${agents.name(target)} has the repair of ${rootName} now`, () =>
       postJSON("/api/agents/resolve", {
         ref: ops.rootSlug,
         resolution: "delegated",
@@ -536,17 +497,18 @@ export function IncidentPage({
         ...incidentLineage,
       }),
     );
+    if (done) decisionMade();
   }
 
   async function resolveForceChain() {
     if (!ops.rootSlug || !rootProfile || rootProfile.retired) return;
     if (!forcePreview.valid) {
-      setErr(forcePreview.reason || "force_chain model chain required");
+      setErr(forcePreview.reason || "Name at least one model");
       return;
     }
     const taskType = forcePreview.taskType;
     const taskModelChain = forcePreview.proposedChain;
-    await mutate(`resolve:force_chain:${ops.rootSlug}`, `forced new ${taskType} chain for ${ops.rootSlug}`, () =>
+    const done = await mutate(`resolve:force_chain:${ops.rootSlug}`, `${rootName} has other models now`, () =>
       postJSON("/api/agents/resolve", {
         ref: ops.rootSlug,
         resolution: "force_chain",
@@ -558,13 +520,19 @@ export function IncidentPage({
         ...incidentLineage,
       }),
     );
+    if (done) decisionMade();
+  }
+
+  function decisionMade() {
+    setDecide(null);
+    setNoteText("");
   }
 
   async function wakeAgent(target: string) {
     if (!target) return;
     await mutate(
       `wake:${target}`,
-      `wake accepted for ${target}`,
+      `${agents.name(target)} was woken`,
       () =>
         postJSON("/api/agents/wake", {
           ref: target,
@@ -576,781 +544,332 @@ export function IncidentPage({
   }
 
   const back = (
-    <Button variant="ghost" size="sm" onClick={() => onNavigate("autonomy")}>
-      <ChevronLeft className="size-3.5" /> Autonomy
+    <Button variant="ghost" size="sm" className="-ml-row-gap mt-section w-fit" onClick={() => onNavigate("autonomy")}>
+      <ChevronLeft className="size-4" /> Autonomy
     </Button>
   );
+  const feedError = unread.find((r) => r.what === "the repair")?.error;
 
-  if (!items && !err) {
+  if (!items) {
     return (
-      <div className="space-y-3">
+      <Page>
         {back}
-        <LoadingState label="Incident" />
-      </div>
-    );
-  }
-  if (err && !items) {
-    return (
-      <div className="space-y-3">
-        {back}
-        <ErrorText>{err}</ErrorText>
-      </div>
+        {feedError ? (
+          <ErrorState title="The repair could not be read" message={feedError} onRetry={() => void load()} />
+        ) : (
+          <LoadingState label="the repair" />
+        )}
+      </Page>
     );
   }
   if (treeItems.length === 0) {
     return (
-      <div className="space-y-3">
+      <Page>
         {back}
         <EmptyState
-          icon={LifeBuoy}
-          title={`No incident “${incidentId}”`}
-          description="This incident may have aged out of the current feed window."
+          title="This repair is not listed any more"
+          description="Only the newest ones are kept here. The journal still has every step of it."
+          action={
+            <a href="#journal" className="text-sm font-medium text-accent hover:underline">
+              Open the journal
+            </a>
+          }
         />
-      </div>
+      </Page>
     );
   }
 
+  const latest = steps[0];
+  const ownerName = ops.ownerSlug ? agents.name(ops.ownerSlug) : "";
+  const working = busy !== null;
+
   return (
-    // Headerless Page scaffold (scroll-safe min-h-full root); this route keeps
-    // its own back-button + PageHeader pattern, so Page renders no header.
-    <Page width="wide">
+    <Page>
       {back}
-      <PageHeader
-        icon={LifeBuoy}
-        title={focus?.title || "Doctor incident"}
-        description={
-          <span className="text-xs text-muted">
-            {focus?.detail || `incident ${incidentId}`}
-          </span>
-        }
-      />
-
-      <div className="glass rounded-xl p-3">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          {treeOps && (
-            <span className={incidentPhaseBadgeClass(treeOps.tone, true)} title={treeOps.detail}>
-              {treeOps.label}
-            </span>
-          )}
-          <IncidentBadges item={focus} mono />
-          {!!focus?.ts_unix_ms && (
-            <span className="ml-auto font-mono text-xs text-muted opacity-70">
-              {fmtTime(focus.ts_unix_ms)}
-            </span>
-          )}
+      <header className="-mt-field-gap flex items-start gap-inline">
+        <Face slug={agents.face(ops.rootSlug)} size={48} mood={state.tone === "bad" ? "trouble" : "idle"} muted={rootProfile?.retired} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-inline gap-y-1">
+            <h1 className="min-w-0 break-words text-2xl font-semibold text-ink-primary">Repair of {rootName}</h1>
+            <Badge tone={state.tone}>{state.label}</Badge>
+          </div>
+          <p className="mt-1 max-w-prose break-words text-base text-ink-muted">
+            {[repairStep(latest, agents.name), moment(latest.ts_unix_ms, now)].filter(Boolean).join(", ")}
+          </p>
         </div>
-        {/* The surface's single raw escape hatch — stored fields once, no narration. */}
-        <Disclosure
-          className="mt-1"
-          summary={<span className="text-xs text-muted">details</span>}
-        >
-          <div className="rounded-md border border-border/60 bg-panel/40 p-2 text-xs">
-            <KeyValue
-              pairs={(
-                [
-                  focus?.incident_id
-                    ? ["incident", <span key="incident" className="font-mono">{focus.incident_id}</span>]
-                    : null,
-                  ["root incident", <span key="root" className="font-mono">{rootId}</span>],
-                  focus?.parent_incident_id
-                    ? ["parent incident", <span key="parent" className="font-mono">{focus.parent_incident_id}</span>]
-                    : null,
-                  focus?.agent ? ["agent", <span key="agent" className="font-mono">{focus.agent}</span>] : null,
-                  focus?.root_agent
-                    ? ["root agent", <span key="root-agent" className="font-mono">{focus.root_agent}</span>]
-                    : null,
-                  typeof focus?.chain_depth === "number" ? ["hop", String(focus.chain_depth)] : null,
-                  focus?.phase ? ["phase", focus.phase] : null,
-                  focus?.mode ? ["mode", focus.mode] : null,
-                  focus?.correlation_id
-                    ? ["correlation", <span key="correlation" className="font-mono">{focus.correlation_id}</span>]
-                    : null,
-                  ops.routingTaskType ? ["task", ops.routingTaskType] : null,
-                  exhaustedChain
-                    ? ["chain", <span key="chain" className="font-mono">{exhaustedChain}</span>]
-                    : null,
-                  ops.routingForceGeneration ? ["generation", String(ops.routingForceGeneration)] : null,
-                ] as ([string, ReactNode] | null)[]
-              ).filter((p): p is [string, ReactNode] => p !== null)}
-            />
-          </div>
-        </Disclosure>
-      </div>
+      </header>
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
-        <div className="space-y-3">
-          <div className="glass rounded-xl p-3">
-            <div className="mb-2 text-xs font-semibold text-muted">
-              Repair incident tree
-            </div>
-            <DoctorIncidentTrees trees={trees} />
-          </div>
-          <div className="glass rounded-xl p-3">
-            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-muted">
-              <ShieldAlert className="size-3.5" /> Related alerts
-            </div>
-            {alerts.length === 0 ? (
-              <div className="text-xs text-muted">no alert-level doctor failure in this incident</div>
-            ) : (
-              <ul className="space-y-1.5">
-                {alerts.map((row) => (
-                  <li key={row.id} className="rounded-lg border border-border bg-panel/40 px-2.5 py-2">
-                    <div className="flex items-center gap-2 text-xs">
-                      <span className="font-medium">{row.title}</span>
-                      <span className="ml-auto font-mono text-xs text-muted opacity-70">
-                        {fmtTime(row.tsMs)}
-                      </span>
-                    </div>
-                    {row.detail && (
-                      <div className="mt-1 text-xs text-muted">{row.detail}</div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <div className="glass rounded-xl p-3">
-            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-muted">
-              <Wrench className="size-3.5" /> Resolution history
-            </div>
-            {resolutionRows.length === 0 ? (
-              <div className="text-xs text-muted">no operator resolution recorded for this incident yet</div>
-            ) : (
-              <ul className="space-y-1.5">
-                {resolutionRows.map((row) => (
-                  <li key={row.id} className="rounded-lg border border-border bg-panel/40 px-2.5 py-2">
-                    <div className="flex items-center gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <IncidentBadges item={row} mono />
-                        {row.resolution && (
-                          <span className={incidentPhaseBadgeClass(resolutionTone(row.resolution), true)}>
-                            {row.resolution}
-                          </span>
-                        )}
-                      </div>
-                      <span className="ml-auto font-mono text-xs text-muted opacity-70">
-                        {fmtTime(row.tsMs)}
-                      </span>
-                    </div>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {ops.rootSlug && (
-                        <Button size="sm" variant="ghost" onClick={() => openAgent(ops.rootSlug!)}>
-                          <Bot className="size-3.5" /> Root
-                        </Button>
-                      )}
-                      {row.delegateTo && (
-                        <>
-                          <Button size="sm" variant="ghost" onClick={() => openAgent(row.delegateTo!)}>
-                            <Bot className="size-3.5" /> Delegate
-                          </Button>
-                          {ops.humanRequired && !rootProfile?.retired && (
-                            <Button size="sm" variant="ghost" onClick={() => reuseDelegate(row)}>
-                              <Send className="size-3.5" /> Use target
-                            </Button>
-                          )}
-                        </>
-                      )}
-                      {row.resolution === "force_chain" &&
-                        row.routingTaskType &&
-                        (row.routingTaskModelChain?.length || 0) > 0 &&
-                        ops.humanRequired &&
-                        !rootProfile?.retired && (
-                          <Button size="sm" variant="ghost" onClick={() => branchForceChain(row)}>
-                            <Wrench className="size-3.5" /> Branch chain
-                          </Button>
-                        )}
-                    </div>
-                    {/* The row's single raw escape hatch — stored fields once, no narration. */}
-                    <Disclosure
-                      className="mt-1"
-                      summary={<span className="text-xs text-muted">details</span>}
-                    >
-                      <div className="rounded-md border border-border/60 bg-panel/40 p-2 text-xs">
-                        <KeyValue
-                          pairs={(
-                            [
-                              row.resolution ? ["resolution", <span key="resolution" className="font-mono">{row.resolution}</span>] : null,
-                              row.phase ? ["phase", row.phase] : null,
-                              row.mode ? ["mode", row.mode] : null,
-                              row.resolutionSummary ? ["summary", row.resolutionSummary] : null,
-                              row.delegateTo
-                                ? ["delegate", <span key="delegate" className="font-mono">{row.delegateTo}</span>]
-                                : null,
-                              row.routingTaskType ? ["task", row.routingTaskType] : null,
-                              (row.routingTaskModelChain?.length || 0) > 0
-                                ? [
-                                    "chain",
-                                    <span key="chain" className="font-mono">
-                                      {row.routingTaskModelChain!.join(" → ")}
-                                    </span>,
-                                  ]
-                                : null,
-                              row.routingForceGeneration ? ["generation", String(row.routingForceGeneration)] : null,
-                            ] as ([string, ReactNode] | null)[]
-                          ).filter((p): p is [string, ReactNode] => p !== null)}
-                        />
-                      </div>
-                    </Disclosure>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
+      <Unread reads={unread} onRetry={() => void load()} />
 
-        <div className="space-y-3">
-          <div className="glass rounded-xl p-3">
-            <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-muted">
-              <Wrench className="size-3.5" /> Operations
-            </div>
-            {!ops.rootSlug || !rootProfile ? (
-              <div className="text-xs text-muted">
-                Root agent profile is no longer present. The incident tree is still readable, but operator actions are unavailable.
+      <Section title="What you can do">
+        {!ops.rootSlug || !rootProfile ? (
+          <p className="max-w-prose text-sm text-ink-secondary">
+            {profiles
+              ? `${rootName} is no longer on the team, so there is nothing left to repair.`
+              : "This needs the list of agents, which could not be read."}
+          </p>
+        ) : (
+          <>
+            <p className="max-w-prose break-words text-sm text-ink-secondary" title={ops.policySummary}>
+              {rootProfile.retired
+                ? `${rootName} is retired. Nothing wakes it until you bring it back.`
+                : ops.humanRequired
+                  ? `${
+                      ops.routingTaskModelChain.length > 0
+                        ? `None of the models chosen for ${ops.routingTaskType || "this work"} worked: ${inOrder(ops.routingTaskModelChain)}.`
+                        : `None of the models chosen for ${ops.routingTaskType || "this work"} worked.`
+                    } The doctors have stopped, so it waits for a decision.`
+                  : rootProfile.enabled
+                    ? `Send a doctor to ${rootName} again, or wake it to see whether it works now.`
+                    : `${rootName} is paused. Nothing wakes it until you resume it.`}
+            </p>
+            {ops.configIssues.length > 0 && (
+              <div className="text-sm">
+                <p className="font-medium text-ink-primary">Wrong in its settings</p>
+                <ul className="list-disc pl-gutter text-ink-secondary">
+                  {ops.configIssues.map((issue) => (
+                    <li key={issue} className="break-words">
+                      {plain(issue)}
+                    </li>
+                  ))}
+                </ul>
               </div>
-            ) : (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-panel/35 p-2.5 text-xs">
-                  <button
-                    onClick={() => openAgent(rootProfile.slug)}
-                    className="font-mono font-semibold text-foreground hover:text-accent"
-                  >
-                    {rootProfile.slug}
-                  </button>
-                  <span
-                    className={incidentPhaseBadgeClass(
-                      rootProfile.retired ? "bad" : rootProfile.enabled ? "good" : "warn",
-                      true,
-                    )}
-                  >
-                    {rootProfile.retired ? "graveyard" : rootProfile.enabled ? "enabled" : "paused"}
-                  </span>
-                  {ops.configIssues.length > 0 && (
-                    <span
-                      className={incidentPhaseBadgeClass("warn", true)}
-                      title={ops.configIssues.slice(0, 3).join("\n")}
-                    >
-                      {ops.configIssues.length} config issue{ops.configIssues.length === 1 ? "" : "s"}
-                    </span>
-                  )}
-                </div>
+            )}
 
-                {ops.humanRequired && (
-                  <div
-                    className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-xs"
-                    title={ops.policySummary}
-                  >
-                    <div className="flex flex-wrap items-center gap-2 font-medium text-amber-200">
-                      <ShieldAlert className="size-3.5" />
-                      {ops.policyLabel || "Human-required routing incident"}
-                    </div>
-                    {ops.allowedResolutions.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {ops.allowedResolutions.map((row) => (
-                          <span
-                            key={row}
-                            className="rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-0.5 font-mono text-xs text-amber-100/90"
-                          >
-                            {row}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" onClick={() => openAgent(rootProfile.slug)}>
-                    <Bot className="size-3.5" /> Root agent
+            <div className="flex flex-wrap items-center gap-field-gap">
+              {rootProfile.retired ? (
+                <Button variant="primary" disabled={working} onClick={() => void toggleRetired()}>
+                  Bring it back
+                </Button>
+              ) : ops.humanRequired ? (
+                <>
+                  <Button variant="primary" onClick={() => setDecide("force")}>
+                    Choose other models
                   </Button>
-                  {ops.ownerSlug && ops.ownerSlug !== rootProfile.slug && (
-                    <Button size="sm" variant="ghost" onClick={() => openAgent(ops.ownerSlug!)}>
-                      <Bot className="size-3.5" /> Owner
+                  <Button onClick={() => setDecide("delegate")}>Hand it over</Button>
+                  {rootProfile.enabled && (
+                    <Button disabled={working} onClick={() => void pauseByDecision()}>
+                      Pause it
                     </Button>
                   )}
-                  {!rootProfile.retired && !ops.suppressDoctorRerun && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy === `repair:${rootProfile.slug}`}
-                      onClick={triggerRepair}
-                    >
-                      <Wrench className="size-3.5" /> Doctor rerun
+                </>
+              ) : (
+                <>
+                  {!rootProfile.enabled && (
+                    <Button variant="primary" disabled={working} onClick={() => void toggleEnabled(true)}>
+                      Resume it
                     </Button>
                   )}
-                  {!rootProfile.retired && !ops.humanRequired && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy === `enable:${rootProfile.slug}`}
-                      onClick={() => void toggleEnabled(!rootProfile.enabled)}
-                    >
-                      {rootProfile.enabled ? (
-                        <>
-                          <Pause className="size-3.5" /> Pause
-                        </>
-                      ) : (
-                        <>
-                          <Play className="size-3.5" /> Resume
-                        </>
-                      )}
-                    </Button>
-                  )}
-                  {!rootProfile.retired && ops.humanRequired && rootProfile.enabled && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy === `resolve:paused:${rootProfile.slug}`}
-                      onClick={() => void resolveIncident("paused")}
-                    >
-                      <Pause className="size-3.5" /> Pause root now
-                    </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant={rootProfile.retired ? "ghost" : "danger"}
-                    disabled={
-                      busy === `${rootProfile.retired ? "revive" : "retire"}:${rootProfile.slug}`
-                    }
-                    onClick={toggleRetired}
-                  >
-                    {rootProfile.retired ? (
-                      <>
-                        <ArchiveRestore className="size-3.5" /> Revive
-                      </>
-                    ) : (
-                      <>
-                        <Archive className="size-3.5" /> Retire
-                      </>
-                    )}
+                  <Button variant={rootProfile.enabled ? "primary" : "secondary"} disabled={working} onClick={() => void triggerRepair()}>
+                    Send a doctor
                   </Button>
                   {canWakeRoot && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy === `wake:${rootProfile.slug}`}
-                      onClick={() => void wakeAgent(rootProfile.slug)}
-                    >
-                      <Play className="size-3.5" /> Wake root
+                    <Button disabled={working} onClick={() => void wakeAgent(rootProfile.slug)}>
+                      Wake it
                     </Button>
                   )}
-                  {ops.ownerSlug && (
-                    <Button
-                      size="sm"
-                      variant={ops.preferOwnerWake ? "primary" : "ghost"}
-                      disabled={busy === `wake:${ops.ownerSlug}` || !canWakeOwner}
-                      onClick={() => void wakeAgent(ops.ownerSlug!)}
-                    >
-                      <Play className="size-3.5" /> Wake owner
+                  {rootProfile.enabled && (
+                    <Button disabled={working} onClick={() => void toggleEnabled(false)}>
+                      Pause it
                     </Button>
                   )}
-                  {ops.humanRequired && !rootProfile.retired && (
-                    <Button
-                      size="sm"
-                      variant={resolutionOpen ? "primary" : "ghost"}
-                      onClick={() => setResolutionOpen(true)}
-                    >
-                      <Send className="size-3.5" /> Resolve incident
-                    </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant={noteOpen ? "primary" : "ghost"}
-                    disabled={!noteTarget}
-                    onClick={() => setNoteOpen(true)}
-                  >
-                    <Send className="size-3.5" /> Operator note
+                  {ops.canDecide && <Button onClick={() => setDecide(rootProfile.enabled ? "force" : "delegate")}>Decide again</Button>}
+                </>
+              )}
+              {!rootProfile.retired && (
+                <>
+                  <Button onClick={() => setShowRepair(true)}>Repair it yourself</Button>
+                  <Button variant="danger" disabled={working} onClick={() => void toggleRetired()}>
+                    Retire it
                   </Button>
-                  {!rootProfile.retired && (
-                    <Button
-                      size="sm"
-                      variant={showRepair ? "primary" : "ghost"}
-                      onClick={() => setShowRepair(true)}
-                    >
-                      <Wrench className="size-3.5" /> {ops.policyKind === "routing_force_exhausted" ? "Routing console" : "Repair console"}
-                    </Button>
-                  )}
-                </div>
+                </>
+              )}
+            </div>
 
-                {ops.humanRequired && resolutionPresets.length > 0 && (
-                  <div
-                    className="space-y-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-2.5"
-                    title="Presets keep the mailbox thread aligned to the allowed outcomes for this exhausted routing policy."
-                  >
-                    <div className="text-xs font-medium text-amber-100">
-                      Owner resolution shortcuts
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {resolutionPresets.map((preset) => (
-                        <Button
-                          key={preset.key}
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => applyResolutionPreset(preset.key)}
-                        >
-                          {preset.label}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
+            {noteTarget && (
+              <div className="flex flex-wrap items-center gap-field-gap text-sm text-ink-secondary">
+                <span>
+                  {ops.humanRequired && resolutionPresets.length > 0
+                    ? `Or leave it to ${agents.name(noteTarget)}.`
+                    : `${agents.name(noteTarget)} looks after ${rootName}.`}
+                </span>
+                {resolutionPresets.map((preset) => (
+                  <Button key={preset.key} size="sm" variant="ghost" onClick={() => applyResolutionPreset(preset.key)}>
+                    {preset.label}
+                  </Button>
+                ))}
+                {ops.ownerSlug && (
+                  <Button size="sm" disabled={working || !canWakeOwner} onClick={() => void wakeAgent(ops.ownerSlug!)}>
+                    Wake {ownerName}
+                  </Button>
                 )}
-
-                {resolutionOpen && ops.humanRequired && !rootProfile.retired && (
-                  <IncidentModal title="Resolve incident" icon={Send} onClose={() => setResolutionOpen(false)}>
-                    <div className="space-y-3 rounded-lg border border-amber-500/20 bg-amber-500/5 p-2.5">
-                      <div className="flex flex-wrap items-center justify-end gap-2">
-                        <div
-                          className="flex rounded-lg border border-amber-400/20 bg-black/10 p-1"
-                          aria-label="Resolution action"
-                          title="Pick one controlled resolution path; the other controls stay out of the way."
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setResolutionMode("delegate")}
-                            className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs transition-colors ${
-                              resolutionMode === "delegate" ? "bg-amber-400/20 text-amber-50" : "text-amber-100/70 hover:text-amber-50"
-                            }`}
-                            aria-pressed={resolutionMode === "delegate"}
-                          >
-                            <Send className="size-3" /> Delegate
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setResolutionMode("force")}
-                            className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs transition-colors ${
-                              resolutionMode === "force" ? "bg-amber-400/20 text-amber-50" : "text-amber-100/70 hover:text-amber-50"
-                            }`}
-                            aria-pressed={resolutionMode === "force"}
-                          >
-                            <GitBranch className="size-3" /> Force chain
-                          </button>
-                        </div>
-                      </div>
-                    {resolutionMode === "delegate" && (
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap gap-2">
-                        <input
-                          list="incident-delegate-candidates"
-                          value={delegateTo}
-                          onChange={(e) => setDelegateTo(e.target.value)}
-                          placeholder="delegate target slug"
-                          className="min-w-[180px] flex-1 rounded-md border border-border bg-panel px-2 py-1.5 text-xs text-foreground outline-none focus-visible:border-accent"
-                        />
-                        <datalist id="incident-delegate-candidates">
-                          {validDelegateCandidates.map((row) => (
-                            <option key={row.slug} value={row.slug}>
-                              {row.name && row.name !== row.slug ? `${row.name} (${row.slug})` : row.slug}
-                            </option>
-                          ))}
-                        </datalist>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={
-                            busy === `resolve:delegated:${rootProfile.slug}` ||
-                            !delegateValidation.valid
-                          }
-                          onClick={() => void resolveDelegated()}
-                        >
-                          <Send className="size-3.5" /> Delegate now
-                        </Button>
-                      </div>
-                      {validDelegateCandidates.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5">
-                          {validDelegateCandidates.map((row) => (
-                            <button
-                              key={row.slug}
-                              type="button"
-                              onClick={() => setDelegateTo(row.slug)}
-                              className="rounded-full border border-amber-400/20 bg-amber-400/10 px-2 py-0.5 text-xs text-amber-100/90 transition-colors hover:border-amber-300/35 hover:bg-amber-400/15"
-                              title={row.name && row.name !== row.slug ? row.name : row.slug}
-                            >
-                              {row.slug}
-                              {(row.escalationOpenCount || 0) > 0
-                                ? ` · esc ${row.escalationOpenCount}`
-                                : row.healthState && row.healthState !== "healthy"
-                                  ? ` · ${row.healthState}`
-                                  : ""}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      {delegateTo.trim() && (
-                        <div
-                          className={
-                            delegateValidation.valid
-                              ? "text-xs text-amber-100/75"
-                              : "text-xs text-rose-200"
-                          }
-                        >
-                          {delegateValidation.valid
-                            ? `delegates incident ownership to ${delegateValidation.normalizedTarget}`
-                            : delegateValidation.reason}
-                        </div>
-                      )}
-                      {selectedDelegateCandidate?.valid && (
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap gap-1.5">
-                            <span className="rounded-full border border-border/70 bg-panel/50 px-2 py-0.5 text-xs text-amber-50/90">
-                              {selectedDelegateCandidate.enabled ? "enabled" : "paused"}
-                            </span>
-                            {selectedDelegateCandidate.preferred && (
-                              <span className="rounded-full border border-border/70 bg-panel/50 px-2 py-0.5 text-xs text-amber-50/90">
-                                incident-adjacent
-                              </span>
-                            )}
-                            {(selectedDelegateCandidate.parentAgent || selectedDelegateCandidate.ownerAgent) && (
-                              <span className="rounded-full border border-border/70 bg-panel/50 px-2 py-0.5 text-xs text-amber-50/90">
-                                {selectedDelegateCandidate.parentAgent
-                                  ? `parent ${selectedDelegateCandidate.parentAgent}`
-                                  : `owner ${selectedDelegateCandidate.ownerAgent}`}
-                              </span>
-                            )}
-                            {selectedDelegateStatus.healthText && (
-                              <span className="rounded-full border border-border/70 bg-panel/50 px-2 py-0.5 text-xs text-amber-50/90">
-                                {selectedDelegateStatus.healthText}
-                              </span>
-                            )}
-                            {selectedDelegateStatus.repairKindText && (
-                              <span className="rounded-full border border-border/70 bg-panel/50 px-2 py-0.5 text-xs text-amber-50/90">
-                                {selectedDelegateStatus.repairKindText}
-                              </span>
-                            )}
-                            {selectedDelegateStatus.repairText && (
-                              <span className="rounded-full border border-border/70 bg-panel/50 px-2 py-0.5 text-xs text-amber-50/90">
-                                {selectedDelegateStatus.repairText}
-                              </span>
-                            )}
-                            {selectedDelegateStatus.routingText && (
-                              <span
-                                className="rounded-full border border-border/70 bg-panel/50 px-2 py-0.5 text-xs text-amber-50/90"
-                                title={selectedDelegateStatus.routingDetail}
-                              >
-                                {selectedDelegateStatus.routingText}
-                              </span>
-                            )}
-                            {selectedDelegateEscalationSummary.openCount > 0 && (
-                              <span
-                                className="rounded-full border border-border/70 bg-panel/50 px-2 py-0.5 text-xs text-amber-50/90"
-                                title={[
-                                  `${selectedDelegateEscalationSummary.doctorOpenCount} doctor, ${selectedDelegateEscalationSummary.delegatedOpenCount} delegated`,
-                                  selectedDelegateEscalationSummary.latest
-                                    ? `latest ${selectedDelegateEscalationSummary.latest.source_agent || "unknown"}${
-                                        selectedDelegateEscalationSummary.latest.status
-                                          ? ` ${selectedDelegateEscalationSummary.latest.status}`
-                                          : ""
-                                      }`
-                                    : "",
-                                ]
-                                  .filter(Boolean)
-                                  .join("; ")}
-                              >
-                                open esc {selectedDelegateEscalationSummary.openCount}
-                              </span>
-                            )}
-                            {selectedDelegateEscalationSummary.ackedCount > 0 && (
-                              <span className="rounded-full border border-border/70 bg-panel/50 px-2 py-0.5 text-xs text-amber-50/90">
-                                acked {selectedDelegateEscalationSummary.ackedCount}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                      {invalidDelegateCandidates.length > 0 && (
-                        <div className="text-xs text-amber-100/60">
-                          blocked:{" "}
-                          {invalidDelegateCandidates
-                            .map((row) => `${row.slug}${row.reason ? ` (${row.reason.replace(/^delegate target /, "")})` : ""}`)
-                            .join(" · ")}
-                        </div>
-                      )}
-                    </div>
-                    )}
-                    {resolutionMode === "force" && (
-                    <div className="space-y-2">
-                      <input
-                        value={forceTaskType}
-                        onChange={(e) => setForceTaskType(e.target.value)}
-                        placeholder={ops.routingTaskType || rootProfile.task_type || "task type"}
-                        className="w-full rounded-md border border-border bg-panel px-2 py-1.5 text-xs text-foreground outline-none focus-visible:border-accent"
-                      />
-                      <textarea
-                        value={forceChainText}
-                        onChange={(e) => setForceChainText(e.target.value)}
-                        placeholder="new chain, e.g. gpt-4.1, deepseek-chat"
-                        rows={2}
-                        className="w-full rounded-md border border-border bg-panel px-2 py-1.5 text-xs text-foreground outline-none focus-visible:border-accent"
-                      />
-                      {forcePresetViews.length > 0 && (
-                        <div className="space-y-1">
-                          <div className="text-xs text-amber-100/70">
-                            Prior force-chain presets
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {forcePresetViews.map((preset) => (
-                              <button
-                                key={preset.key}
-                                type="button"
-                                disabled={!preset.preview.valid}
-                                onClick={() => useForcePreset(preset.taskType, preset.chainText, preset.summary)}
-                                className="rounded-full border border-amber-400/20 bg-amber-400/10 px-2 py-0.5 text-xs text-amber-100/90 transition-colors hover:border-amber-300/35 hover:bg-amber-400/15 disabled:cursor-not-allowed disabled:opacity-45"
-                                title={preset.summary}
-                              >
-                                {preset.taskType}: {preset.chainText}
-                                {preset.generation && preset.generation > 1 ? ` · gen ${preset.generation}` : ""}
-                                {preset.preview.sameAsCurrent
-                                  ? " · same current"
-                                  : preset.preview.added.length > 0 || preset.preview.removed.length > 0
-                                    ? ` · +${preset.preview.added.length}/-${preset.preview.removed.length}`
-                                    : ""}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                      {(forceChainText.trim() || exhaustedChain) && (
-                        <div className="rounded-md border border-amber-500/15 bg-black/10 p-2 text-xs text-amber-100/80">
-                          <div className="font-medium text-amber-100/90">
-                            Chain diff preview
-                          </div>
-                          <div className="mt-1">
-                            current{" "}
-                            <span className="font-mono text-amber-50/90">
-                              {forcePreview.currentChain.length > 0
-                                ? forcePreview.currentChain.join(" → ")
-                                : "(unknown)"}
-                            </span>
-                          </div>
-                          <div className="mt-1">
-                            proposed{" "}
-                            <span className="font-mono text-amber-50/90">
-                              {forcePreview.proposedChain.length > 0
-                                ? forcePreview.proposedChain.join(" → ")
-                                : "(empty)"}
-                            </span>
-                          </div>
-                          {(forcePreview.added.length > 0 ||
-                            forcePreview.removed.length > 0) && (
-                            <div className="mt-1 flex flex-wrap gap-2">
-                              {forcePreview.added.length > 0 && (
-                                <span>
-                                  add{" "}
-                                  <span className="font-mono text-amber-50/90">
-                                    {forcePreview.added.join(", ")}
-                                  </span>
-                                </span>
-                              )}
-                              {forcePreview.removed.length > 0 && (
-                                <span>
-                                  drop{" "}
-                                  <span className="font-mono text-amber-50/90">
-                                    {forcePreview.removed.join(", ")}
-                                  </span>
-                                </span>
-                              )}
-                            </div>
-                          )}
-                          {!forcePreview.valid && forceChainText.trim() && (
-                            <div className="mt-1 text-rose-200">
-                              {forcePreview.reason}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                      <div className="flex justify-end">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={
-                            busy === `resolve:force_chain:${rootProfile.slug}` ||
-                            !forcePreview.valid
-                          }
-                          onClick={() => void resolveForceChain()}
-                        >
-                          <Wrench className="size-3.5" /> Force new chain
-                        </Button>
-                      </div>
-                    </div>
-                    )}
-                    </div>
-                  </IncidentModal>
-                )}
-
-                {noteOpen && (
-                  <IncidentModal title="Operator note" icon={Send} onClose={() => setNoteOpen(false)}>
-                    <div className="space-y-2">
-                      <textarea
-                        title="Notes ride the mailbox/escalation thread of the owner chain, not ad hoc chat."
-                        value={noteText}
-                        onChange={(e) => setNoteText(e.target.value)}
-                        placeholder={
-                          noteTarget
-                            ? `message ${noteTarget} about ${rootProfile.slug}`
-                            : "no owner/parent target found for this incident"
-                        }
-                        rows={3}
-                        className="w-full rounded-md border border-border bg-panel px-2 py-1.5 text-xs text-foreground outline-none focus-visible:border-accent"
-                      />
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                        <span>
-                          target{" "}
-                          <span className="font-mono text-foreground/85">
-                            {noteTarget || "(none)"}
-                          </span>
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={!noteTarget || !noteText.trim() || busy === `note:${noteTarget}`}
-                          onClick={sendOperatorNote}
-                        >
-                          <Send className="size-3.5" /> Send note
-                        </Button>
-                      </div>
-                    </div>
-                  </IncidentModal>
-                )}
-
-                {showRepair && (
-                  <IncidentModal
-                    title={ops.policyKind === "routing_force_exhausted" ? "Routing console" : "Repair console"}
-                    icon={Wrench}
-                    onClose={() => setShowRepair(false)}
-                  >
-                    <AgentRepair
-                      slug={rootProfile.slug}
-                      profile={rootProfile}
-                      denials={null}
-                      toolErrors={null}
-                      runs={0}
-                      configIssues={ops.configIssues}
-                      onApplied={() => void load()}
-                    />
-                  </IncidentModal>
-                )}
+                <Button size="sm" onClick={() => setNoteOpen(true)}>
+                  Write to {agents.name(noteTarget)}
+                </Button>
               </div>
             )}
-          </div>
-          <div className="glass rounded-xl p-3">
-            <div className="mb-2 text-xs font-semibold text-muted">
-              Related agents
+            {err && !decide && !noteOpen && (
+              <p role="alert" className="break-words text-sm text-status-bad">
+                {err}
+              </p>
+            )}
+          </>
+        )}
+      </Section>
+
+      <Section title="What happened" note="The newest first.">
+        <ol aria-label="What happened" className="divide-y divide-line-subtle">
+          {steps.map((step, i) => {
+            const decision = resolutionRows.find((row) => (step.seq ? row.seq === step.seq : row.tsMs === step.ts_unix_ms));
+            const models = step.routing_task_model_chain || [];
+            const reason = reasons.has(step.seq) ? reasons.get(step.seq) : repairDetail(step);
+            const reusable = decision && ops.canDecide && !rootProfile?.retired;
+            return (
+              <li key={`${step.seq}-${i}`} className="flex flex-wrap items-start gap-x-inline gap-y-1 py-row-gap">
+                <time className="w-full shrink-0 text-sm text-ink-muted sm:w-28">{moment(step.ts_unix_ms, now)}</time>
+                <div className="min-w-0 flex-1 text-sm">
+                  <p className="break-words font-medium text-ink-primary">{repairStep(step, agents.name)}</p>
+                  {reason && <p className="break-words text-ink-secondary">{reason}</p>}
+                  {models.length > 0 && (
+                    <p className="break-words text-ink-muted">
+                      {step.routing_task_type ? `Models for ${step.routing_task_type}` : "Models"}: {inOrder(models)}
+                    </p>
+                  )}
+                </div>
+                {reusable && incidentResolutionDelegateDraft(decision) && (
+                  <Button size="sm" variant="ghost" onClick={() => reuseDelegate(decision)}>
+                    Hand it over again
+                  </Button>
+                )}
+                {reusable && incidentResolutionForceDraft(decision) && (
+                  <Button size="sm" variant="ghost" onClick={() => branchForceChain(decision)}>
+                    Start from these models
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </Section>
+
+      <Section title={involved.length === 1 ? "The agent" : "Who it is about"}>
+        <ul aria-label="Agents" className="flex flex-wrap gap-field-gap">
+          {involved.map((slug) => (
+            <li key={slug}>
+              <Button onClick={() => openAgent(slug)}>
+                <Face slug={agents.face(slug)} size={20} />
+                {agents.name(slug)}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Disclosure summary="Technical details" summaryClassName="-ml-1.5 w-fit text-ink-muted">
+        <Facts
+          rows={
+            [
+              ["Repair ID", code(focus?.incident_id)],
+              ["First repair ID", code(rootId)],
+              ["Came from repair", code(focus?.parent_incident_id)],
+              ["Agent", code(focus?.agent)],
+              ["First agent", code(focus?.root_agent)],
+              ["Times handed on", focus?.chain_depth],
+              ["Phase", code(focus?.phase)],
+              ["Mode", code(focus?.mode)],
+              ["Run ID", code(focus?.correlation_id)],
+              ["Kind of work", ops.routingTaskType],
+              ["Models", listed(ops.routingTaskModelChain)],
+              ["Times models were chosen", ops.routingForceGeneration],
+              ["Decisions the daemon takes", listed(ops.allowedResolutions)],
+            ] as [string, ReactNode][]
+          }
+        />
+      </Disclosure>
+
+      {decide && rootProfile && !rootProfile.retired && (
+        <DecideDialog
+          mode={decide}
+          onMode={setDecide}
+          onClose={() => setDecide(null)}
+          who={rootName}
+          agents={agents}
+          profiles={profiles || []}
+          candidates={delegateCandidates}
+          delegateTo={delegateTo}
+          onDelegateTo={setDelegateTo}
+          delegateProblem={delegateValidation.valid ? undefined : delegateValidation.reason}
+          waitingRequests={waitingRequests}
+          taskType={forceTaskType}
+          taskTypeHint={ops.routingTaskType || rootProfile.task_type || ""}
+          onTaskType={setForceTaskType}
+          chainText={forceChainText}
+          onChainText={setForceChainText}
+          preview={forcePreview}
+          presets={forcePresetViews}
+          onPreset={(p) => takeForcePreset(p.taskType, p.chainText, p.summary)}
+          note={noteText}
+          onNote={setNoteText}
+          busy={working}
+          error={err}
+          onDelegate={() => void resolveDelegated()}
+          onForce={() => void resolveForceChain()}
+        />
+      )}
+
+      <Dialog open={noteOpen} onOpenChange={setNoteOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <div className="min-w-0 flex-1">
+              <DialogTitle>Write to {agents.name(noteTarget)}</DialogTitle>
+              <DialogDescription>It arrives as a request for help about {rootName}.</DialogDescription>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {agents.map((agent) => (
-                <button
-                  key={agent.slug}
-                  onClick={() => openAgent(agent.slug)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-panel/40 px-2.5 py-1.5 text-xs transition-colors hover:border-accent hover:text-accent"
-                >
-                  <Bot className="size-3.5" />
-                  {agent.name && agent.name !== agent.slug
-                    ? `${agent.name} (${agent.slug})`
-                    : agent.slug}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
+          </DialogHeader>
+          <DialogBody>
+            <Field id="repair-message" label="Message">
+              <textarea value={noteText} onChange={(e) => setNoteText(e.target.value)} rows={5} className={TEXTAREA} />
+            </Field>
+            {err && (
+              <p role="alert" className="break-words pt-field-gap text-sm text-status-bad">
+                {err}
+              </p>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setNoteOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" disabled={working || !noteTarget || !noteText.trim()} onClick={() => void sendOperatorNote()}>
+              Send
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {rootProfile && (
+        <Dialog open={showRepair} onOpenChange={setShowRepair}>
+          <DialogContent size="lg">
+            <DialogHeader>
+              <DialogTitle>Repair {rootName}</DialogTitle>
+            </DialogHeader>
+            <DialogBody>
+              <AgentRepair
+                slug={rootProfile.slug}
+                profile={rootProfile}
+                denials={null}
+                toolErrors={null}
+                runs={0}
+                configIssues={ops.configIssues}
+                onApplied={() => void load()}
+              />
+            </DialogBody>
+          </DialogContent>
+        </Dialog>
+      )}
     </Page>
   );
+}
+
+function code(text?: string): ReactNode {
+  return text ? <code className="break-all font-mono text-xs">{text}</code> : null;
 }
