@@ -3,6 +3,7 @@ package channels
 
 import (
 	"context"
+	"slices"
 
 	"github.com/agezt/agezt/kernel/channel"
 	"github.com/agezt/agezt/kernel/contract/opapi"
@@ -49,12 +50,12 @@ func (s *Inventory) List(_ context.Context, _ opapi.ChannelListRequest) (ListOut
 		return val != "", val
 	}
 	// fieldsFor builds the per-field presence/value list for one account label.
-	fieldsFor := func(sectionFields []settings.Field, label string) []ChannelField {
+	fieldsFor := func(sectionFields []settings.Field, required []string, label string) []ChannelField {
 		out := make([]ChannelField, 0, len(sectionFields))
 		for _, f := range sectionFields {
 			key := settings.SuffixEnv(f.Env, label)
 			set, value := isSetKey(f, key)
-			fld := ChannelField{Env: f.Env, Label: f.Label, Secret: f.Secret, Required: f.Required, Help: f.Help, Set: set, EnvPinned: label == "" && values.EnvPinned(f.Env)}
+			fld := ChannelField{Env: f.Env, Label: f.Label, Secret: f.Secret, Required: f.Required || slices.Contains(required, f.Env), Help: f.Help, Set: set, EnvPinned: label == "" && values.EnvPinned(f.Env)}
 			if !f.Secret {
 				fld.Value = &value
 			}
@@ -95,12 +96,12 @@ func (s *Inventory) List(_ context.Context, _ opapi.ChannelListRequest) (ListOut
 			if tr, ok := s.reader.TroubleOf(key); ok {
 				probe = troubled(probe, tr)
 			}
-			accounts = append(accounts, ChannelAccount{Label: label, Configured: configured, Live: live, Probe: probe, Fields: fieldsFor(sectionFields, label)})
+			accounts = append(accounts, ChannelAccount{Label: label, Configured: configured, Live: live, Probe: probe, Fields: fieldsFor(sectionFields, m.RequiredEnv, label)})
 		}
 		probe := channelProbe(m, accounts)
 		addChannelProbeTotals(&probeMatrix, probe)
 		addChannelMediaTotals(&mediaMatrix, m.Media)
-		rows = append(rows, ChannelRow{Kind: m.Kind, Display: m.Display, Description: m.Description, Transport: m.Transport, Duplex: m.Duplex, Media: m.Media, SetupSteps: m.SetupSteps, ConnectMethod: m.ConnectMethod, ConfigSection: m.ConfigSection, DocsURL: m.DocsURL, Configured: configuredFor(m.RequiredEnv, ""), Live: s.reader.IsLive(m.Kind), Probe: probe, Fields: fieldsFor(sectionFields, ""), Accounts: accounts})
+		rows = append(rows, ChannelRow{Kind: m.Kind, Display: m.Display, Description: m.Description, Transport: m.Transport, Duplex: m.Duplex, Media: m.Media, SetupSteps: m.SetupSteps, ConnectMethod: m.ConnectMethod, ConfigSection: m.ConfigSection, DocsURL: m.DocsURL, Configured: configuredFor(m.RequiredEnv, ""), Live: s.reader.IsLive(m.Kind), Probe: probe, Fields: fieldsFor(sectionFields, m.RequiredEnv, ""), Accounts: accounts})
 	}
 	return ListOutput{Channels: rows, Count: len(rows), ProbeMatrix: probeMatrix, MediaMatrix: mediaMatrix}, nil
 }

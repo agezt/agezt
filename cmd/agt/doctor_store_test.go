@@ -108,7 +108,7 @@ func TestTheDoctorBOMRepairKeepsTheRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if c := checkMemoryStoreFile(base, true); c.Status != health.StatusOK || !strings.Contains(c.Detail, "BOM removed") {
+	if c := checkMemoryStoreFile(base, true); c.Status != health.StatusOK || !strings.Contains(c.Detail, "removed the extra bytes; ") {
 		t.Fatalf("the BOM repair should report OK, got %+v", c)
 	}
 

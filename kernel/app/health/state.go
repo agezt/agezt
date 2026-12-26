@@ -139,12 +139,29 @@ func checkCredentials(status map[string]any) Check {
 	if chain == "" {
 		return Pass(name, "looked for in the vault, the environment, ~/.aws and the machine itself, in this order")
 	}
-	for _, layer := range []string{"web_identity", "assume_role", "sso"} {
-		if strings.Contains(chain, layer+"=") {
-			return Pass(name, chain+" (signs in without a stored key: "+layer+")")
+	places := []string{"the vault", "the environment"}
+	keyless := false
+	for _, layer := range strings.Split(strings.TrimPrefix(chain, "AWS chain: "), " → ") {
+		what, value, ok := strings.Cut(layer, "=")
+		if !ok {
+			continue
 		}
+		words := map[string]string{"web_identity": "the web identity", "assume_role": "the role", "sso": "single sign-on"}[what]
+		if words == "" {
+			words = what
+		}
+		value, unusable := strings.CutSuffix(value, "(no-config)")
+		if unusable {
+			value += " (not set up in ~/.aws/config)"
+		}
+		keyless = keyless || !unusable
+		places = append(places, words+" "+value)
 	}
-	return Pass(name, chain)
+	detail := "looked for in this order: " + strings.Join(append(places, "~/.aws", "the machine itself"), ", ")
+	if keyless {
+		detail += "; it can sign in without a stored key"
+	}
+	return Pass(name, detail)
 }
 
 func checkChannels(status, list map[string]any) Check {

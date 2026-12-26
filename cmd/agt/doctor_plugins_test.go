@@ -35,7 +35,7 @@ func TestCheckPlugins_Valid(t *testing.T) {
 	if c.Status != health.StatusOK {
 		t.Fatalf("valid spec should be OK, got %s: %s", c.Status, c.Detail)
 	}
-	if !strings.Contains(c.Detail, "2 plugin(s)") {
+	if !strings.Contains(c.Detail, "2 set up") {
 		t.Errorf("detail = %q, want a 2-plugin count", c.Detail)
 	}
 }
@@ -99,7 +99,7 @@ func TestCheckPlugins_ValidWithPinsAndTools(t *testing.T) {
 	if c.Status != health.StatusOK {
 		t.Fatalf("valid pinned+allowlisted plugin should be OK, got %s: %s", c.Status, c.Detail)
 	}
-	if !strings.Contains(c.Detail, "1 pinned") || !strings.Contains(c.Detail, "1 allow-listed") {
+	if !strings.Contains(c.Detail, "1 accepted only in one exact version") || !strings.Contains(c.Detail, "1 limited to some tools") {
 		t.Errorf("detail = %q, want pinned + allow-listed annotations", c.Detail)
 	}
 }

@@ -717,7 +717,7 @@ func TestCheckCredentials(t *testing.T) {
 	if c.Status != StatusOK {
 		t.Errorf("web identity: status=%v want OK", c.Status)
 	}
-	if !strings.Contains(c.Detail, "without a stored key: web_identity") {
+	if !strings.Contains(c.Detail, "the web identity EksRole, ~/.aws, the machine itself; it can sign in without a stored key") {
 		t.Errorf("web identity layer should be highlighted; detail=%q", c.Detail)
 	}
 	// Base chain (no opt-in) → OK, no keyless tag.
@@ -734,5 +734,12 @@ func TestCheckCredentials(t *testing.T) {
 	none := checkCredentials(map[string]any{})
 	if none.Status != StatusOK {
 		t.Errorf("absent: status=%v want OK", none.Status)
+	}
+}
+
+func TestCheckCredentialsNamesAProfileThatIsNotSetUp(t *testing.T) {
+	c := checkCredentials(map[string]any{"cred_chain": "AWS chain: vault → env → sso=work(no-config) → default(file+IMDS)"})
+	if !strings.Contains(c.Detail, "single sign-on work (not set up in ~/.aws/config)") || strings.Contains(c.Detail, "without a stored key") {
+		t.Errorf("detail = %q", c.Detail)
 	}
 }

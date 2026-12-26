@@ -28,11 +28,8 @@ func TestCheckTenantPeers_Valid(t *testing.T) {
 	if !show || c.Status != health.StatusOK {
 		t.Fatalf("valid spec should be OK, got show=%v status=%s: %s", show, c.Status, c.Detail)
 	}
-	if !strings.Contains(c.Detail, "2 tenant override(s)") {
-		t.Errorf("detail = %q, want a 2-tenant count", c.Detail)
-	}
 	// Sorted, with per-tenant peer counts.
-	if !strings.Contains(c.Detail, "alpha→2 peer(s)") || !strings.Contains(c.Detail, "beta→1 peer(s)") {
+	if !strings.HasSuffix(c.Detail, ": alpha (2), beta (1)") {
 		t.Errorf("detail = %q, want per-tenant peer counts", c.Detail)
 	}
 	// Never leak a token or URL.
@@ -66,11 +63,11 @@ func TestCheckTenantPeers_SilentlyDroppedTenantWarns(t *testing.T) {
 	if !show || c.Status != health.StatusWarn {
 		t.Fatalf("a dropped override should WARN, got show=%v status=%s: %s", show, c.Status, c.Detail)
 	}
-	if !strings.Contains(c.Detail, "ghost") || !strings.Contains(c.Detail, "ignored") {
+	if !strings.Contains(c.Detail, "name no computer and use the common list: ghost;") {
 		t.Errorf("detail = %q, want it to name the ignored tenant", c.Detail)
 	}
 	// The loaded tenant is still reported.
-	if !strings.Contains(c.Detail, "alpha→1 peer(s)") {
+	if !strings.Contains(c.Detail, "alpha (1)") {
 		t.Errorf("detail = %q, want the loaded tenant shown too", c.Detail)
 	}
 }
