@@ -97,6 +97,9 @@ func cmdHelp(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	want := strings.TrimSpace(args[0])
+	if c := CommandRegistry[want]; c != nil { // another name for it
+		want = c.Name
+	}
 	for _, g := range helpGroups() {
 		for _, c := range g.commands {
 			if c.name != want {

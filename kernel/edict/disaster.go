@@ -49,7 +49,10 @@ func wipesSystem(input string) bool {
 			deep = slices.ContainsFunc(flags, func(f string) bool { return strings.Contains(f, "/s") }) || short("r")
 		case "find":
 			// With a filter it cleans up, as in `find ~ -name "*.pyc" -delete`.
-			deep = len(args) == 2 && slices.Contains(flags, "-delete")
+			deep = slices.Contains(flags, "-delete") && !slices.ContainsFunc(args, func(a string) bool {
+				return slices.Contains([]string{"-name", "-iname", "-path", "-ipath", "-regex", "-iregex", "-mtime", "-mmin",
+					"-atime", "-amin", "-ctime", "-cmin", "-newer", "-size", "-empty", "-user", "-group", "-perm"}, a)
+			}) || slices.Contains(flags, "-delete") && slices.Contains(targets, "*")
 		}
 		return deep && slices.ContainsFunc(targets, wholeFolder)
 	})
@@ -71,7 +74,7 @@ func turnsOff(input string) bool {
 		case "halt":
 			return !slices.ContainsFunc(args, func(a string) bool { return !strings.HasPrefix(a, "-") || a == "--help" })
 		case "shutdown":
-			if len(args) == 0 {
+			if len(args) == 0 || args[0] == "" {
 				return false
 			}
 			first := strings.ToLower(args[0])
@@ -157,11 +160,19 @@ func asPath(p string) (string, bool) {
 	return p, true
 }
 
+// commandName is a program without its folder and .exe, in lower case.
+func commandName(w string) string {
+	name := strings.ToLower(w[strings.LastIndexAny(w, `/\`)+1:])
+	return strings.TrimSuffix(strings.TrimSuffix(name, ".exe"), ".com")
+}
+
+// Programs that run a text they are given as commands.
+var shells = []string{"sh", "bash", "zsh", "dash", "ksh", "ash", "fish", "su", "runuser", "script", "cmd", "powershell", "pwsh"}
+
 // Commands that only start another one.
 var starters = []string{
 	"sudo", "doas", "env", "nohup", "time", "command", "exec", "nice", "then", "do", "else", "busybox", "start", "call",
 	"timeout", "xargs", "setsid", "ionice", "stdbuf",
-	"sh", "bash", "zsh", "dash", "cmd", "powershell", "pwsh",
 }
 
 // Words after a starter that belong to it: `sudo -u root`, `timeout 5`, `nice -n 5`.
@@ -172,7 +183,7 @@ func belongsToStarter(words []string, i int) bool {
 	if strings.Trim(words[i], "0123456789.smhd") == "" {
 		return true
 	}
-	return slices.Contains([]string{"-u", "-g", "-U", "-n", "-s", "-k", "-I"}, words[i-1]) && !slices.Contains(ruinous, strings.ToLower(words[i]))
+	return slices.Contains([]string{"-u", "-g", "-U", "-n", "-s", "-k", "-I"}, words[i-1]) && !slices.Contains(ruinous, commandName(words[i]))
 }
 
 var ruinous = []string{
@@ -185,9 +196,8 @@ var ruinous = []string{
 func anyCommand(input string, is func(name string, args []string) bool) bool {
 	for _, words := range commands(withoutHeredocs(input), 0) {
 		for i, w := range words {
-			name := strings.ToLower(w[strings.LastIndexAny(w, `/\`)+1:])
-			name = strings.TrimSuffix(strings.TrimSuffix(name, ".exe"), ".com")
-			if slices.Contains(starters, name) || strings.HasPrefix(w, "-") || i > 0 && strings.HasPrefix(w, "/") && len(w) == 2 || strings.Contains(w, "=") || belongsToStarter(words, i) {
+			name := commandName(w)
+			if slices.Contains(starters, name) || slices.Contains(shells, name) || strings.HasPrefix(w, "-") || i > 0 && strings.HasPrefix(w, "/") && len(w) == 2 || strings.Contains(w, "=") || belongsToStarter(words, i) {
 				continue
 			}
 			if is(name, words[i+1:]) {
@@ -258,30 +268,30 @@ func startsAShell(words []string) bool {
 		return false
 	}
 	return slices.ContainsFunc(words[:len(words)-1], func(w string) bool {
-		name := strings.TrimSuffix(strings.ToLower(w[strings.LastIndexAny(w, `/\`)+1:]), ".exe")
-		return slices.Contains([]string{"sh", "bash", "zsh", "dash", "cmd", "powershell", "pwsh"}, name)
+		return slices.Contains(shells, commandName(w))
 	})
 }
 
-var heredoc = regexp.MustCompile("<<-?[ \t]*[\"']?([A-Za-z_][A-Za-z0-9_]*)[\"']?")
+var heredoc = regexp.MustCompile("(?:^|[^<])<<-?[ \t]*[\"']?([A-Za-z_][A-Za-z0-9_]*)[\"']?")
 
 // withoutHeredocs drops the text between <<TAG and TAG: it is written somewhere, not run.
+// It stays when a shell gets it, or when the end is missing.
 func withoutHeredocs(input string) string {
 	if !strings.Contains(input, "<<") {
 		return input
 	}
 	var out []string
-	tag := ""
-	for line := range strings.SplitSeq(input, "\n") {
-		if tag != "" {
-			if strings.TrimSpace(line) == tag {
-				tag = ""
-			}
+	lines := strings.Split(input, "\n")
+	for i := 0; i < len(lines); i++ {
+		out = append(out, lines[i])
+		m := heredoc.FindStringSubmatch(lines[i])
+		if m == nil || slices.ContainsFunc(strings.FieldsFunc(lines[i], func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune(";&|()<", r) }), func(w string) bool {
+			return slices.Contains(shells, commandName(w))
+		}) {
 			continue
 		}
-		out = append(out, line)
-		if m := heredoc.FindStringSubmatch(line); m != nil {
-			tag = m[1]
+		if n := slices.IndexFunc(lines[i+1:], func(l string) bool { return strings.TrimSpace(l) == m[1] }); n >= 0 {
+			i += n + 1
 		}
 	}
 	return strings.Join(out, "\n")

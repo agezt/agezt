@@ -110,3 +110,10 @@ func TestRunFailureSaysWhatHappened(t *testing.T) {
 		}
 	}
 }
+
+func TestHelpKnowsTheOtherNames(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := cmdHelp([]string{"policy"}, &out, &errOut); code != 0 || !strings.Contains(out.String(), "edict level") {
+		t.Errorf("exit %d: %s%s", code, out.String(), errOut.String())
+	}
+}
