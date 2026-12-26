@@ -10,7 +10,10 @@ import (
 )
 
 // ownPrefix is where the settings of skills and tools live. The daemon reads none of them.
-const ownPrefix = brand.EnvPrefix + "X_"
+const (
+	ownNamespace = "X_"
+	ownPrefix    = brand.EnvPrefix + ownNamespace
+)
 
 // agentSettings are the daemon's settings that an agent may change: which model works,
 // and how. All others are the owner's, a new one too until it is listed here: they decide
