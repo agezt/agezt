@@ -34,6 +34,9 @@ type WhyOutput struct {
 
 func (s *Observations) Why(_ context.Context, in WhyInput) (WhyOutput, error) {
 	var events []LifeEvent
+	if s.journal == nil {
+		return WhyOutput{ID: in.ID, Events: []LifeEvent{}, Count: 0}, nil
+	}
 	// Preserve legacy best-effort history, including partial rows on range failure.
 	_ = journal.RangeText(s.journal, func(e *event.Event) error {
 		if !strings.HasPrefix(string(e.Kind), "standing.") {

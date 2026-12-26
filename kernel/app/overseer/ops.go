@@ -58,6 +58,12 @@ func (s *kernelSource) BulkSetRetired(slugs []string, retired bool, reason strin
 
 func (s *kernelSource) BulkDelete(slugs []string) []overseerapi.BulkResult {
 	results := make([]overseerapi.BulkResult, 0, len(slugs))
+	if s.fleetLock {
+		for _, slug := range slugs {
+			results = append(results, overseerapi.BulkResult{Slug: slug, Error: "fleet is locked (AGEZT_OVERSEER_FLEET_LOCK)"})
+		}
+		return results
+	}
 	for _, slug := range slugs {
 		_, err := s.ports.DeleteProfile(slug)
 		r := overseerapi.BulkResult{Slug: slug, Success: err == nil}

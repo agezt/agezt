@@ -152,12 +152,11 @@ func readEventStreamMessage(r io.Reader) (headers []eventStreamHeader, payload [
 	// Prelude: 12 bytes total (3 × uint32 BE).
 	var prelude [12]byte
 	if _, err := io.ReadFull(r, prelude[:]); err != nil {
-		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-			// Distinguish clean end-of-stream from a truncated prelude.
-			// io.ReadFull returns ErrUnexpectedEOF when *some* bytes
-			// were read; we surface both as EOF for the caller's loop
-			// since either way there's nothing more to read.
+		if errors.Is(err, io.EOF) {
 			return nil, nil, io.EOF
+		}
+		if errors.Is(err, io.ErrUnexpectedEOF) {
+			return nil, nil, fmt.Errorf("truncated event-stream prelude: %w", err)
 		}
 		return nil, nil, fmt.Errorf("read prelude: %w", err)
 	}

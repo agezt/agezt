@@ -65,10 +65,10 @@ func With(base []string, kvs ...string) []string {
 // inherited from the daemon into child processes.
 func IsSecretName(up string) bool {
 	up = strings.ToUpper(up)
-	for _, frag := range []string{"KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "CRED", "AWS_", "AGEZT_"} {
+	for _, frag := range []string{"KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "PASSPHRASE", "PGPASS", "CRED", "AWS_", "AGEZT_"} {
 		if strings.Contains(up, frag) {
 			return true
 		}
 	}
-	return false
+	return strings.HasSuffix(up, "_PASS") || up == "PASS"
 }

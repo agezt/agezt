@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 )
@@ -140,8 +141,11 @@ func (s *Controls) Cadence(_ context.Context, in CadenceInput) (CadenceOutput, e
 	if !s.Available() {
 		return CadenceOutput{}, ErrDisabled
 	}
-	if in.Seconds <= 0 {
+	if in.Seconds <= 0 || math.IsNaN(in.Seconds) || math.IsInf(in.Seconds, 0) {
 		return CadenceOutput{}, errors.New("args.seconds must be > 0")
+	}
+	if in.Seconds >= float64(math.MaxInt64)/float64(time.Second) {
+		return CadenceOutput{}, errors.New("args.seconds out of range")
 	}
 	applied := s.controller.SetCadence(time.Duration(in.Seconds * float64(time.Second)))
 	if err := s.setting("AGEZT_PULSE_CADENCE", applied.String()); err != nil {

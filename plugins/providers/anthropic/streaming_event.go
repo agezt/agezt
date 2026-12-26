@@ -59,6 +59,9 @@ func dispatchSSEFrame(eventName, data string, st *streamState, onChunk func(llm.
 		if err := json.Unmarshal([]byte(data), &f); err != nil {
 			return nil // tolerate a malformed frame — skip, don't abort the stream (M451)
 		}
+		if err := flushOpenBlock(st, onChunk); err != nil {
+			return err
+		}
 		st.openBlock = &openBlock{kind: f.ContentBlock.Type}
 		switch f.ContentBlock.Type {
 		case "text":
@@ -126,30 +129,7 @@ func dispatchSSEFrame(eventName, data string, st *streamState, onChunk func(llm.
 		}
 
 	case "content_block_stop":
-		if st.openBlock == nil {
-			return nil
-		}
-		ob := st.openBlock
-		switch ob.kind {
-		case "text":
-			st.textParts.WriteString(ob.textBuf.String())
-		case "thinking": // extended thinking (M318): textBuf held the thinking deltas
-			st.reasoningParts.WriteString(ob.textBuf.String())
-		case "tool_use":
-			input := strings.TrimSpace(ob.inputBuf.String())
-			if input == "" {
-				input = "{}"
-			}
-			st.finishedTools = append(st.finishedTools, llm.ToolCall{
-				ID:    ob.toolID,
-				Name:  ob.toolName,
-				Input: json.RawMessage(input),
-			})
-			if err := onChunk(llm.Chunk{ToolUseStop: ob.toolID}); err != nil {
-				return err
-			}
-		}
-		st.openBlock = nil
+		return flushOpenBlock(st, onChunk)
 
 	case "message_delta":
 		var f struct {
@@ -192,10 +172,43 @@ func dispatchSSEFrame(eventName, data string, st *streamState, onChunk func(llm.
 	return nil
 }
 
+// flushOpenBlock keeps what the open block holds, also when the service sent no
+// content_block_stop for it.
+func flushOpenBlock(st *streamState, onChunk func(llm.Chunk) error) error {
+	if st.openBlock == nil {
+		return nil
+	}
+	ob := st.openBlock
+	st.openBlock = nil
+	switch ob.kind {
+	case "text":
+		st.textParts.WriteString(ob.textBuf.String())
+	case "thinking": // extended thinking (M318): textBuf held the thinking deltas
+		st.reasoningParts.WriteString(ob.textBuf.String())
+	case "tool_use":
+		input := strings.TrimSpace(ob.inputBuf.String())
+		if input == "" {
+			input = "{}"
+		}
+		st.finishedTools = append(st.finishedTools, llm.ToolCall{
+			ID:    ob.toolID,
+			Name:  ob.toolName,
+			Input: json.RawMessage(input),
+		})
+		if onChunk != nil {
+			if err := onChunk(llm.Chunk{ToolUseStop: ob.toolID}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // assembleResponse converts the accumulated streamState into the same
 // CompletionResponse shape Complete returns. Done once per stream
 // when message_stop arrives (or on EOF).
 func assembleResponse(st *streamState) *llm.CompletionResponse {
+	_ = flushOpenBlock(st, nil)
 	stop := llm.StopReason(st.stopReason)
 	switch st.stopReason {
 	case "end_turn", "stop_sequence":

@@ -60,8 +60,9 @@ func New() *Tool { return &Tool{} }
 func (t *Tool) Bind(send Sender, targets map[string][]string) {
 	pruned := map[string][]string{}
 	for kind, ids := range targets {
-		if len(ids) > 0 {
-			pruned[kind] = append([]string(nil), ids...)
+		k := strings.ToLower(strings.TrimSpace(kind))
+		if k != "" && len(ids) > 0 {
+			pruned[k] = append([]string(nil), ids...)
 		}
 	}
 	t.mu.Lock()

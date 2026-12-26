@@ -67,6 +67,9 @@ func (t *Tool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.Resul
 	for i, peer := range candidates {
 		endpoint := strings.TrimRight(peer.URL, "/") + "/api/v1/runs"
 		status, respBody, perr := t.post(ctx, endpoint, peer.Token, body)
+		if perr != nil && status != 0 {
+			return toolapi.Result{Output: fmt.Sprintf("remote_run: peer %q answered, but its answer broke off (%v). It may have done the task; check there before you run it again.", peer.Name, perr), IsError: true}, nil
+		}
 		if perr != nil {
 			// Transport failure: no response means the task never ran on this peer, so
 			// it is safe to fall back to the next serving peer (M206). A peer that
@@ -90,7 +93,9 @@ func (t *Tool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.Resul
 			Error         string `json:"error"`
 			Model         string `json:"model"`
 		}
-		_ = json.Unmarshal(respBody, &resp)
+		if err := json.Unmarshal(respBody, &resp); err != nil && status >= 200 && status < 300 {
+			return toolapi.Result{Output: fmt.Sprintf("remote_run on peer %q returned invalid JSON: %v", peer.Name, err), IsError: true}, nil
+		}
 
 		if status < 200 || status >= 300 || resp.Status == "failed" {
 			msg := resp.Error

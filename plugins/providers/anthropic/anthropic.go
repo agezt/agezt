@@ -146,6 +146,12 @@ func decodeResponse(body []byte) (*llm.CompletionResponse, error) {
 	if err := json.Unmarshal(body, &ar); err != nil {
 		return nil, fmt.Errorf("anthropic: parse response: %w", err)
 	}
+	if ar.Type == "error" {
+		if ar.Error != nil {
+			return nil, fmt.Errorf("anthropic: %s: %s", ar.Error.Type, ar.Error.Message)
+		}
+		return nil, errors.New("anthropic: provider returned error payload")
+	}
 
 	var (
 		textParts      []string

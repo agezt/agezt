@@ -146,6 +146,9 @@ func decodeResponse(body []byte, model string) (*llm.CompletionResponse, error) 
 		return nil, fmt.Errorf("vertex: parse response: %w", err)
 	}
 	if len(vr.Candidates) == 0 {
+		if vr.PromptFeedback.BlockReason != "" {
+			return nil, fmt.Errorf("vertex: the prompt was refused: %s", vr.PromptFeedback.BlockReason)
+		}
 		return nil, fmt.Errorf("vertex: response has no candidates")
 	}
 	cand := vr.Candidates[0]

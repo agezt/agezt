@@ -204,7 +204,8 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if m.token == "" || strings.TrimSpace(m.text) == "" {
 		return
 	}
-	if m.id != "" && c.seenBefore(m.token+":"+m.id) {
+	allowed := c.allow.Allows(m.token)
+	if allowed && m.id != "" && c.seenBefore(m.token+":"+m.id) {
 		return
 	}
 	msg := channel.UnifiedMessage{
@@ -215,7 +216,6 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 		PlatformTSMS: time.Now().UnixMilli(),
 	}
 	corr := "chan-" + ulid.New()
-	allowed := c.allow.Allows(m.token)
 	c.emitInbound(msg, corr, allowed)
 	if !allowed || c.handler == nil {
 		return

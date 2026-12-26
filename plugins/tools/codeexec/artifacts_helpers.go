@@ -75,6 +75,9 @@ func extractArtifactArchive(data []byte, dest string) error {
 		if files > maxExportedArtifactFiles {
 			return fmt.Errorf("remote artifact archive exceeds %d files", maxExportedArtifactFiles)
 		}
+		if hdr.Size < 0 {
+			return fmt.Errorf("remote artifact %s has negative size %d", name, hdr.Size)
+		}
 		if hdr.Size > maxExportedArtifactBytes {
 			return fmt.Errorf("remote artifact %s exceeds %d MiB", name, maxExportedArtifactBytes>>20)
 		}

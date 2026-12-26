@@ -26,6 +26,9 @@ func (s *Firing) Fire(_ context.Context, in FireInput) (FireOutput, error) {
 	if s.fire == nil {
 		return FireOutput{}, errors.New("standing-order firing is not available on this daemon")
 	}
+	if s.service == nil || s.service.reader == nil {
+		return FireOutput{}, errNoStandingLibrary
+	}
 	order, found := s.service.reader.Get(in.ID)
 	if !found {
 		return FireOutput{Fired: false, ID: in.ID}, nil

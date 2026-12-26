@@ -22,6 +22,12 @@ func decodeAnthropicOnVertexResponse(body []byte, model string) (*llm.Completion
 	if err := json.Unmarshal(body, &ar); err != nil {
 		return nil, fmt.Errorf("vertex: parse anthropic response: %w", err)
 	}
+	if ar.Type == "error" {
+		if ar.Error != nil {
+			return nil, fmt.Errorf("vertex: anthropic %s: %s", ar.Error.Type, ar.Error.Message)
+		}
+		return nil, fmt.Errorf("vertex: anthropic returned error payload")
+	}
 	var (
 		textParts      []string
 		reasoningParts []string

@@ -215,7 +215,8 @@ func (c *Channel) dispatch(ctx context.Context, m inboundMsg) {
 	if m.from == "" || (strings.TrimSpace(m.text) == "" && m.audioID == "" && m.imageID == "") {
 		return
 	}
-	if m.id != "" && c.dedup.seenBefore(m.id) {
+	allowed := c.allow.Allows(m.from)
+	if allowed && m.id != "" && c.dedup.seenBefore(m.id) {
 		return
 	}
 	msg := channel.UnifiedMessage{
@@ -225,7 +226,6 @@ func (c *Channel) dispatch(ctx context.Context, m inboundMsg) {
 		Text:        m.text,
 	}
 	corr := "chan-" + ulid.New()
-	allowed := c.allow.Allows(m.from)
 	// Inbound voice note: fetch the audio as a data: URL so the daemon can
 	// transcribe it (auto-STT). Only for allowlisted senders — never dereference
 	// a media id from an unauthorized sender.

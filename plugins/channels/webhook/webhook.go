@@ -214,21 +214,20 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	// Replay protection: reject a stale timestamp, and de-dupe a repeated id (a
 	// captured signed body can otherwise be re-sent within the freshness window).
 	if env.TSMS != 0 {
-		delta := c.now().UnixMilli() - env.TSMS
-		if delta < 0 {
-			delta = -delta
+		now := c.now().UnixMilli()
+		var delta uint64
+		if now >= env.TSMS {
+			delta = uint64(now) - uint64(env.TSMS)
+		} else {
+			delta = uint64(env.TSMS) - uint64(now)
 		}
-		// Compare in integer milliseconds rather than converting to a Duration:
-		// time.Duration(delta)*time.Millisecond overflows int64 nanoseconds for a
-		// far-future/past timestamp and could wrap negative (which would pass the
-		// `> window` check). The timestamp is signed, so this isn't reachable today,
-		// but a freshness backstop shouldn't depend on that.
-		if delta > int64(signatureWindow/time.Millisecond) {
+		if delta > uint64(signatureWindow/time.Millisecond) {
 			http.Error(w, "stale timestamp", http.StatusUnauthorized)
 			return
 		}
 	}
-	if env.ID != "" && c.dedup.seenBefore(env.ChannelID+":"+env.ID) {
+	allowed := c.allow.Allows(env.ChannelID)
+	if allowed && env.ID != "" && c.dedup.seenBefore(env.ChannelID+":"+env.ID) {
 		writeJSON(w, http.StatusOK, map[string]any{"reply": "", "duplicate": true})
 		return
 	}
@@ -242,7 +241,6 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 		PlatformTSMS: env.TSMS,
 	}
 	corr := "chan-" + ulid.New()
-	allowed := c.allow.Allows(env.ChannelID)
 	c.emitInbound(msg, corr, allowed)
 
 	if !allowed {

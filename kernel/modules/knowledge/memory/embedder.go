@@ -77,8 +77,11 @@ func (m *Manager) semanticProvider(ctx context.Context, emb Embedder, recs []Rec
 	}
 	texts := []string{query}
 	missIDs := make([]string, 0, len(active))
+	cached := make(map[string][]float32, len(active))
 	for _, r := range active {
-		if _, ok := m.embCache[r.ID]; !ok {
+		if vec, ok := m.embCache[r.ID]; ok {
+			cached[r.ID] = vec
+		} else {
 			texts = append(texts, searchText(r))
 			missIDs = append(missIDs, r.ID)
 		}
@@ -95,14 +98,19 @@ func (m *Manager) semanticProvider(ctx context.Context, emb Embedder, recs []Rec
 	qv := vecs[0]
 
 	m.embMu.Lock()
-	for i, id := range missIDs {
-		m.embCache[id] = vecs[i+1]
+	if m.embedder == emb && m.embCache != nil {
+		for i, id := range missIDs {
+			m.embCache[id] = vecs[i+1]
+		}
 	}
 	m.embMu.Unlock()
+	for i, id := range missIDs {
+		cached[id] = vecs[i+1]
+	}
 
 	out := make([]Scored, 0, len(active))
 	for _, r := range active {
-		cos := Cosine(qv, m.embCache[r.ID])
+		cos := Cosine(qv, cached[r.ID])
 		if cos < minSemanticCosine {
 			continue
 		}

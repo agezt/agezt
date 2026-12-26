@@ -185,7 +185,12 @@ func (c *Channel) uploadMedia(ctx context.Context, att channel.Attachment) (stri
 	var r struct {
 		ID string `json:"id"`
 	}
-	_ = json.Unmarshal(body, &r)
+	if err := json.Unmarshal(body, &r); err != nil {
+		return "", fmt.Errorf("whatsapp: media upload decode: %w", err)
+	}
+	if r.ID == "" {
+		return "", fmt.Errorf("whatsapp: media upload returned empty id")
+	}
 	return r.ID, nil
 }
 

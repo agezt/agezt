@@ -128,11 +128,10 @@ func (c *Channel) session(ctx context.Context) error {
 		_ = conn.Close()
 	}()
 
-	// Close the conn when ctx is cancelled so the blocking Read returns.
-	go func() {
-		<-ctx.Done()
-		_ = conn.Close()
-	}()
+	// Close the conn when ctx is cancelled so the blocking Read returns, and
+	// unregister the callback when this session ends so reconnects don't leak.
+	stopClose := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stopClose()
 
 	if c.cfg.Password != "" {
 		c.writeLine("PASS " + c.cfg.Password)

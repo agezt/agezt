@@ -36,6 +36,18 @@ func parseStream(body io.Reader, onChunk func(llm.Chunk) error) (*llm.Completion
 			continue
 		}
 		if data == "[DONE]" {
+			if st.finishReason == "" {
+				for _, idx := range st.toolOrder {
+					tool := st.tools[idx]
+					id := tool.id
+					if id == "" {
+						id = "call-" + strconv.Itoa(idx)
+					}
+					if err := onChunk(llm.Chunk{ToolUseStop: id}); err != nil {
+						return nil, err
+					}
+				}
+			}
 			return assembleResponse(st), nil
 		}
 		if err := dispatchSSEFrame(data, st, onChunk); err != nil {

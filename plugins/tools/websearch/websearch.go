@@ -169,7 +169,10 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 		return softResult(q, nil, "search request failed: "+err.Error()), nil
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	if err != nil {
+		return softResult(q, nil, "search response read failed: "+err.Error()), nil
+	}
 	if resp.StatusCode >= 400 {
 		return softResult(q, nil, fmt.Sprintf("search engine returned HTTP %d", resp.StatusCode)), nil
 	}

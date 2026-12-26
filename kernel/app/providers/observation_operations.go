@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"time"
 
 	"github.com/agezt/agezt/kernel/app"
@@ -33,10 +34,16 @@ type ObservationStatsInput struct {
 var providerLogSchema = json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"cursor":{"type":"string"},"fallbacks":{"type":"boolean"},"limit":{"type":"number"},"since_ms":{"type":"number"}}}`)
 
 func observationWindow(since float64) ObservationInput {
-	window := int64(since)
-	var cutoff int64
-	if window > 0 {
-		cutoff = time.Now().UnixMilli() - window
+	var window, cutoff int64
+	if since > 0 && !math.IsNaN(since) && !math.IsInf(since, 0) {
+		if since >= float64(math.MaxInt64) {
+			window = math.MaxInt64
+		} else {
+			window = int64(since)
+		}
+		if now := time.Now().UnixMilli(); window < now {
+			cutoff = now - window
+		}
 	}
 	return ObservationInput{WindowMS: window, CutoffMS: cutoff}
 }

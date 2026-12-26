@@ -210,8 +210,12 @@ type anthVxImageSource struct {
 }
 
 type anthVxResponse struct {
-	ID         string        `json:"id"`
-	Type       string        `json:"type"`
+	ID    string `json:"id"`
+	Type  string `json:"type"`
+	Error *struct {
+		Type    string `json:"type"`
+		Message string `json:"message"`
+	} `json:"error"`
 	Role       string        `json:"role"`
 	Content    []anthVxBlock `json:"content"`
 	StopReason string        `json:"stop_reason"`

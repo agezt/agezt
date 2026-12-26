@@ -187,7 +187,8 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if m.sender == "" || (strings.TrimSpace(m.text) == "" && len(m.media) == 0) {
 		return
 	}
-	if m.id != "" && c.seenBefore(m.id) {
+	allowed := c.cfg.Allowlist.Allows(m.sender)
+	if allowed && m.id != "" && c.seenBefore(m.id) {
 		return
 	}
 	msg := channel.UnifiedMessage{
@@ -198,7 +199,6 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 		PlatformTSMS: time.Now().UnixMilli(),
 	}
 	corr := "chan-" + ulid.New()
-	allowed := c.cfg.Allowlist.Allows(m.sender)
 	// Inbound media: fetch each CQ image/record URL (allowlisted senders only) so
 	// images reach a vision model and voice clips are transcribed.
 	if allowed {
@@ -288,9 +288,19 @@ func (c *Channel) sendOne(ctx context.Context, mtype, id, text string) error {
 		return err
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<10))
+	rawResp, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("%s: gateway returned status %d", c.cfg.Kind, resp.StatusCode)
+	}
+	if len(bytes.TrimSpace(rawResp)) > 0 {
+		var api struct {
+			Status  string `json:"status"`
+			RetCode int    `json:"retcode"`
+		}
+		// "async" (retcode 1) means taken in and sent later: no failure.
+		if json.Unmarshal(rawResp, &api) == nil && api.Status != "async" && (api.Status == "failed" || api.RetCode != 0) {
+			return fmt.Errorf("%s: gateway send failed (retcode %d)", c.cfg.Kind, api.RetCode)
+		}
 	}
 	return nil
 }

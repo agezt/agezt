@@ -156,6 +156,10 @@ func (s *Observations) Hygiene(_ context.Context, in HygieneInput) (HygieneOutpu
 	if days <= 0 {
 		days = 30
 	}
+	const maxDays = int((1<<63 - 1) / (24 * time.Hour))
+	if days > maxDays {
+		days = maxDays
+	}
 	cutoff := time.Now().Add(-time.Duration(days) * 24 * time.Hour).UnixMilli()
 	rep, err := s.forge.Hygiene(cutoff)
 	if err != nil {

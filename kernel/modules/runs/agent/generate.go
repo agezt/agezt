@@ -71,6 +71,9 @@ func GenerateObject(ctx context.Context, p llm.Provider, req llm.CompletionReque
 			// A provider/transport error is terminal — no point repairing.
 			return total, fmt.Errorf("generate object: %w", err)
 		}
+		if resp == nil {
+			return total, errors.New("generate object: provider returned nil response")
+		}
 		total = addUsage(total, resp.Usage)
 		lastText = resp.Message.Content
 

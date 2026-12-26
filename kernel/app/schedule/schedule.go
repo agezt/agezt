@@ -149,6 +149,9 @@ type TestOutput struct {
 }
 
 func (s *Service) Test(_ context.Context, in TestInput) (TestOutput, error) {
+	if s.reader == nil {
+		return TestOutput{}, errNoScheduleLibrary
+	}
 	entry, found := s.reader.Get(in.ID)
 	if !found {
 		return TestOutput{Found: false}, nil

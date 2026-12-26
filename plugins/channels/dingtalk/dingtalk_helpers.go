@@ -45,9 +45,18 @@ func (c *Channel) post(ctx context.Context, url, text string) error {
 		return err
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<10))
+	rawResp, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("dingtalk: webhook returned status %d", resp.StatusCode)
+	}
+	if len(bytes.TrimSpace(rawResp)) > 0 {
+		var api struct {
+			ErrCode int    `json:"errcode"`
+			ErrMsg  string `json:"errmsg"`
+		}
+		if json.Unmarshal(rawResp, &api) == nil && api.ErrCode != 0 {
+			return fmt.Errorf("dingtalk: webhook failed (errcode %d): %s", api.ErrCode, api.ErrMsg)
+		}
 	}
 	return nil
 }

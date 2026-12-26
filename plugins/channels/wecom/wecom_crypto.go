@@ -55,10 +55,11 @@ func (c *Channel) decrypt(encrypt string) (msg []byte, receiveID string, err err
 		return nil, "", fmt.Errorf("wecom: short plaintext")
 	}
 	msgLen := binary.BigEndian.Uint32(plain[16:20])
-	if int(20+msgLen) > len(plain) {
+	if uint64(msgLen) > uint64(len(plain)-20) {
 		return nil, "", fmt.Errorf("wecom: bad msg length")
 	}
-	return plain[20 : 20+msgLen], string(plain[20+msgLen:]), nil
+	end := 20 + int(msgLen)
+	return plain[20:end], string(plain[end:]), nil
 }
 
 func pkcs7Unpad(b []byte) ([]byte, error) {

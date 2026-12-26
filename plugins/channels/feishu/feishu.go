@@ -208,7 +208,8 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if m.sender == "" || (strings.TrimSpace(m.text) == "" && m.fileKey == "") {
 		return
 	}
-	if m.id != "" && c.seenBefore(m.id) {
+	allowed := c.cfg.Allowlist.Allows(m.sender)
+	if allowed && m.id != "" && c.seenBefore(m.id) {
 		return
 	}
 	msg := channel.UnifiedMessage{
@@ -219,7 +220,6 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 		PlatformTSMS: time.Now().UnixMilli(),
 	}
 	corr := "chan-" + ulid.New()
-	allowed := c.cfg.Allowlist.Allows(m.sender)
 	// Inbound media: fetch the message resource (allowlisted senders only) so an
 	// image reaches a vision model and a voice clip is transcribed.
 	if allowed && m.fileKey != "" {

@@ -122,6 +122,16 @@ func TestSkillFilesRetainLiveManifestFallbackAndByteContent(t *testing.T) {
 		t.Fatalf("missing read skill=%v", err)
 	}
 }
+func TestSkillHygieneHugeNumberOfDaysDoesNotWrapAround(t *testing.T) {
+	store := &observationStore{}
+	if _, err := appskill.NewObservations(store, nil).Hygiene(context.Background(), appskill.HygieneInput{IdleDays: 1 << 62}); err != nil {
+		t.Fatal(err)
+	}
+	if store.cutoff > time.Now().UnixMilli() {
+		t.Fatalf("the cutoff %d lies in the future: every skill would count as idle", store.cutoff)
+	}
+}
+
 func TestSkillHygieneRetainsDefaultsProjectionAndStoreCauses(t *testing.T) {
 	store := &observationStore{report: curated.HygieneReport{Total: 3, Active: 2, Idle: []curated.Skill{{ID: "idle", Name: "fixture", Status: curated.StatusActive, Body: "body", Metrics: curated.Metrics{Uses: 4, LastUsedMS: 123}}}}}
 	s := appskill.NewObservations(store, nil)

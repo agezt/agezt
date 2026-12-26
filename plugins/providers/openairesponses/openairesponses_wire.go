@@ -122,6 +122,9 @@ func parseSSE(raw []byte) (*llm.CompletionResponse, error) {
 			failure = sseError(ev)
 		}
 	}
+	if err := sc.Err(); err != nil {
+		return nil, fmt.Errorf("openairesponses: stream read: %w", err)
+	}
 
 	if failure != "" {
 		return nil, fmt.Errorf("openairesponses: %s", failure)

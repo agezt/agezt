@@ -45,6 +45,7 @@ func TestSlack_InboundImageFileBecomesDataURL(t *testing.T) {
 			return channel.Reply{Text: "seen"}, nil
 		},
 	})
+	c.fileURLOK = func(string) error { return nil }
 
 	fileURL := srv.URL + "/files/pic.png"
 	body := []byte(`{"type":"event_callback","event":{"type":"message","channel":"C1","user":"U1","text":"what is this?","ts":"1700000000.000100","files":[{"url_private":"` + fileURL + `","mimetype":"image/png","name":"pic.png"}]}}`)

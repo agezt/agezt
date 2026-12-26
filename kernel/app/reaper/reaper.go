@@ -92,6 +92,10 @@ func days(raw json.RawMessage) int {
 	if n < 1 {
 		n = DefaultDays
 	}
+	const maxDays = int((1<<63 - 1) / (24 * time.Hour))
+	if n > maxDays {
+		n = maxDays
+	}
 	return n
 }
 

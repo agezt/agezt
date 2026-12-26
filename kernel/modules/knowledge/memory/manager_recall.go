@@ -115,7 +115,15 @@ func (m *Manager) Promote(corr, id string) (Record, bool, error) {
 	if scope == "" {
 		return rec, true, nil // already shared
 	}
-	delete(rec.Tags, "scope")
+	// Clone Tags before deleting "scope" so we never mutate FileStore's aliased
+	// map in place before Put succeeds.
+	tags := make(map[string]string, len(rec.Tags))
+	for k, v := range rec.Tags {
+		if k != "scope" {
+			tags[k] = v
+		}
+	}
+	rec.Tags = tags
 	rec.LastSeenMS = m.now().UnixMilli()
 	if err := m.store.Put(rec); err != nil {
 		return Record{}, true, err

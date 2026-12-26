@@ -168,4 +168,8 @@ func TestTheSteerRowsCarryTheFamiliesOwnRules(t *testing.T) {
 	if runs.got.Lease != 0 {
 		t.Fatalf("a lease that is not positive is %v", runs.got.Lease)
 	}
+	service.Intervene(context.Background(), decode[opapi.SteerInterveneRequest](t, `{"correlation":"r","lease_ms":1e300}`))
+	if runs.got.Lease <= 0 {
+		t.Fatalf("a very long lease wrapped around to %v", runs.got.Lease)
+	}
 }

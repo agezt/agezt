@@ -60,6 +60,20 @@ func finalPathFromHandle(fd uintptr) (string, error) {
 // semantics on Windows: it opens the file and verifies the resulting handle
 // still points inside the workspace root via the Win32 API.
 func openFileNoFollow(path string, flag int, perm os.FileMode, workspaceRoot string) (*os.File, error) {
+	// Refuse symlink/reparse targets BEFORE os.OpenFile so O_TRUNC/O_CREATE
+	// cannot truncate or create an out-of-workspace file before the handle check.
+	if info, lerr := os.Lstat(path); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+		return nil, fmt.Errorf("openNoFollow: refusing symlink target %q", path)
+	}
+	if flag&(os.O_TRUNC|os.O_CREATE) != 0 {
+		parent := filepath.Dir(path)
+		if rp, perr := filepath.EvalSymlinks(parent); perr == nil {
+			ws := cleanWinFinalPath(workspaceRoot)
+			if rel, rerr := filepath.Rel(ws, cleanWinFinalPath(rp)); rerr != nil || outside(rel) {
+				return nil, fmt.Errorf("openNoFollow: parent %q resolves outside workspace %q", rp, ws)
+			}
+		}
+	}
 	f, err := os.OpenFile(path, flag, perm)
 	if err != nil {
 		return nil, err
@@ -82,13 +96,16 @@ func openFileNoFollow(path string, flag int, perm os.FileMode, workspaceRoot str
 	// cleanWinFinalPath normalises ".." before the check (e.g. a junction
 	// whose target goes via a sibling dir: ws\Junction\..\sibling\file).
 	rel, relErr := filepath.Rel(ws, finalPath)
-	if relErr != nil || strings.HasPrefix(rel, "..") {
+	if relErr != nil || outside(rel) {
 		f.Close()
 		return nil, fmt.Errorf("openNoFollow: resolved path %q is outside workspace %q (symlink/reparse-point TOCTOU)", finalPath, ws)
 	}
 
 	return f, nil
 }
+
+// outside reports whether a relative path leaves its base. "..notes" does not.
+func outside(rel string) bool { return rel == ".." || strings.HasPrefix(rel, `..\`) }
 
 // ensureOnce for the lazy DLL loading.
 var _ = sync.Once{}

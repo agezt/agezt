@@ -66,6 +66,9 @@ func lenientString(raw json.RawMessage) string {
 // List enumerates every namespace (sorted by the store) or, for a named
 // namespace, its keys.
 func (s *Service) List(_ context.Context, in ListRequest) (ListOutput, error) {
+	if s.store == nil {
+		return ListOutput{}, errors.New("state store unavailable")
+	}
 	ns := lenientString(in.Namespace)
 	if ns == "" {
 		namespaces := append(make([]string, 0), s.store.Namespaces()...)
@@ -81,6 +84,9 @@ func (s *Service) List(_ context.Context, in ListRequest) (ListOutput, error) {
 
 // Get reads one key, decoding the stored value so it keeps its JSON type.
 func (s *Service) Get(_ context.Context, in GetRequest) (GetOutput, error) {
+	if s.store == nil {
+		return GetOutput{}, errors.New("state store unavailable")
+	}
 	ns, key := lenientString(in.Namespace), lenientString(in.Key)
 	if ns == "" || key == "" {
 		return GetOutput{}, errors.New("args.namespace and args.key required")

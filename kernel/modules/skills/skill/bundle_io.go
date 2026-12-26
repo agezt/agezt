@@ -120,9 +120,14 @@ func (b *BundleStore) Read(name, rel string) ([]byte, error) {
 		}
 		return nil, fmt.Errorf("skill: illegal file path: %w", err)
 	}
-	// Verify the resolved path is still inside the bundle root.
-	if !strings.HasPrefix(resolved, b.root+string(filepath.Separator)) {
-		return nil, fmt.Errorf("skill: resolved path %q escapes the bundle root %q", resolved, b.root)
+	// Verify the resolved path is still inside THIS skill's bundle directory
+	// (not merely b.root, which would allow cross-bundle symlink reads).
+	bundleDir := filepath.Join(b.root, slug)
+	if resolvedDir, derr := resolveSymlinks(bundleDir); derr == nil {
+		bundleDir = resolvedDir
+	}
+	if !strings.HasPrefix(resolved, bundleDir+string(filepath.Separator)) {
+		return nil, fmt.Errorf("skill: resolved path %q escapes the bundle directory %q", resolved, bundleDir)
 	}
 	data, err := os.ReadFile(resolved)
 	if err != nil {

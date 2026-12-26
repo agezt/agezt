@@ -73,9 +73,18 @@ func (c *Channel) sendOne(ctx context.Context, token, chatID, text string) error
 		return err
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<10))
+	rawResp, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("feishu: send returned status %d", resp.StatusCode)
+	}
+	if len(bytes.TrimSpace(rawResp)) > 0 {
+		var api struct {
+			Code int    `json:"code"`
+			Msg  string `json:"msg"`
+		}
+		if json.Unmarshal(rawResp, &api) == nil && api.Code != 0 {
+			return fmt.Errorf("feishu: send failed (code %d): %s", api.Code, api.Msg)
+		}
 	}
 	return nil
 }
@@ -145,6 +154,9 @@ func (c *Channel) tenantToken(ctx context.Context) (string, error) {
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
+	if resp.StatusCode/100 != 2 {
+		return "", fmt.Errorf("feishu: token fetch returned status %d", resp.StatusCode)
+	}
 	var tr struct {
 		Code  int    `json:"code"`
 		Token string `json:"tenant_access_token"`
@@ -153,7 +165,7 @@ func (c *Channel) tenantToken(ctx context.Context) (string, error) {
 	if err := json.Unmarshal(body, &tr); err != nil {
 		return "", err
 	}
-	if tr.Token == "" {
+	if tr.Code != 0 || tr.Token == "" {
 		return "", fmt.Errorf("feishu: token fetch failed (code %d)", tr.Code)
 	}
 	c.token = tr.Token

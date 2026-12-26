@@ -176,6 +176,7 @@ func executeToolJobs(ctx context.Context, cfg LoopConfig, jobs []*toolJob) {
 		return
 	}
 	sem := make(chan struct{}, maxPar)
+	queued := len(toExec) > maxPar
 	var wg sync.WaitGroup
 	for _, job := range toExec {
 		wg.Add(1)
@@ -187,7 +188,25 @@ func executeToolJobs(ctx context.Context, cfg LoopConfig, jobs []*toolJob) {
 					job.invokeErr = fmt.Errorf("%w: %v", ErrPanic, r)
 				}
 			}()
-			sem <- struct{}{}
+			if queued {
+				select {
+				case sem <- struct{}{}:
+				case <-ctx.Done():
+					job.skipped = true
+					job.invokeErr = ctx.Err()
+					job.result = toolapi.Result{Output: "tool call not executed after run cancellation", IsError: true}
+					return
+				}
+				if err := ctx.Err(); err != nil {
+					<-sem
+					job.skipped = true
+					job.invokeErr = err
+					job.result = toolapi.Result{Output: "tool call not executed after run cancellation", IsError: true}
+					return
+				}
+			} else {
+				sem <- struct{}{}
+			}
 			defer func() { <-sem }()
 			invokeToolJob(ctx, cfg, job)
 		}(job)

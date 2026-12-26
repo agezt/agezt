@@ -201,12 +201,16 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 		name = nameFromURL(u)
 	}
 
+	now := t.Now
+	if now == nil {
+		now = func() int64 { return time.Now().UnixMilli() }
+	}
 	e, err := t.index.PutEntry(remoteapi.Artifact{
 		Kind:   kindForMime(mime),
 		Source: "fetch",
 		Name:   name,
 		Mime:   mime,
-	}, data, t.Now())
+	}, data, now())
 	if err != nil {
 		return errResult("save: " + err.Error()), nil
 	}
@@ -255,7 +259,7 @@ func kindForMime(mime string) string {
 // nameFromURL derives a file name from the URL's last path segment, or a default.
 func nameFromURL(raw string) string {
 	if pu, err := url.Parse(raw); err == nil {
-		if base := path.Base(pu.Path); base != "" && base != "/" && base != "." {
+		if base := path.Base(pu.Path); base != "" && base != "/" && base != "." && base != ".." {
 			return base
 		}
 		if pu.Host != "" {

@@ -191,7 +191,8 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if m.sender == "" || strings.TrimSpace(m.text) == "" {
 		return
 	}
-	if m.id != "" && c.seenBefore(m.id) {
+	allowed := c.cfg.Allowlist.Allows(m.sender)
+	if allowed && m.id != "" && c.seenBefore(m.id) {
 		return
 	}
 	msg := channel.UnifiedMessage{
@@ -202,7 +203,6 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 		PlatformTSMS: time.Now().UnixMilli(),
 	}
 	corr := "chan-" + ulid.New()
-	allowed := c.cfg.Allowlist.Allows(m.sender)
 	c.emitInbound(msg, corr, allowed)
 	if !allowed || c.cfg.Handler == nil {
 		return
@@ -265,9 +265,18 @@ func (c *Channel) sendOne(ctx context.Context, userID, text string) error {
 		return err
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<10))
+	rawResp, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("zalo: send returned status %d", resp.StatusCode)
+	}
+	if len(bytes.TrimSpace(rawResp)) > 0 {
+		var api struct {
+			Error   int    `json:"error"`
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(rawResp, &api) == nil && api.Error != 0 {
+			return fmt.Errorf("zalo: send failed (error %d): %s", api.Error, api.Message)
+		}
 	}
 	return nil
 }

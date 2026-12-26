@@ -11,6 +11,7 @@ package telegram
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -29,7 +30,7 @@ func (c *Channel) fetchPhotoDataURL(ctx context.Context, fileID string) (string,
 	gf := fmt.Sprintf("%s/bot%s/getFile?file_id=%s", c.base, c.token, url.QueryEscape(fileID))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, gf, nil)
 	if err != nil {
-		return "", err
+		return "", c.scrubToken(err)
 	}
 	resp, err := c.client.Do(req)
 	if err != nil {
@@ -57,7 +58,7 @@ func (c *Channel) fetchPhotoDataURL(ctx context.Context, fileID string) (string,
 	dl := fmt.Sprintf("%s/file/bot%s/%s", c.base, c.token, gfResp.Result.FilePath)
 	dreq, err := http.NewRequestWithContext(ctx, http.MethodGet, dl, nil)
 	if err != nil {
-		return "", err
+		return "", c.scrubToken(err)
 	}
 	dresp, err := c.client.Do(dreq)
 	if err != nil {
@@ -140,7 +141,7 @@ func (c *Channel) send(ctx context.Context, out channel.Outbound, corr string) e
 		body, _ := json.Marshal(fields)
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 		if err != nil {
-			return err
+			return c.scrubToken(err)
 		}
 		req.Header.Set("Content-Type", "application/json")
 		resp, err := c.client.Do(req)
@@ -152,6 +153,17 @@ func (c *Channel) send(ctx context.Context, out channel.Outbound, corr string) e
 			defer resp.Body.Close()
 			if resp.StatusCode/100 != 2 {
 				return fmt.Errorf("telegram sendMessage: status %d", resp.StatusCode)
+			}
+			raw, rerr := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
+			if rerr != nil || len(bytes.TrimSpace(raw)) == 0 {
+				return nil
+			}
+			var api struct {
+				OK          bool   `json:"ok"`
+				Description string `json:"description"`
+			}
+			if json.Unmarshal(raw, &api) == nil && !api.OK {
+				return c.scrubToken(fmt.Errorf("telegram sendMessage: %s", cmp.Or(api.Description, "refused")))
 			}
 			return nil
 		}()

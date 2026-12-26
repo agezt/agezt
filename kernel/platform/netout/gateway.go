@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/agezt/agezt/kernel/netguard"
@@ -37,6 +38,23 @@ func GatewayGETContext(parent context.Context, fullURL, keyHeader, key string, m
 		hreq.Header.Set(keyHeader, key)
 	}
 	client := netguard.New(netguard.AllowLoopback(), netguard.AllowPrivate()).HTTPClient(10 * time.Second)
+	defer client.CloseIdleConnections()
+	if key != "" && keyHeader != "" {
+		origin := hreq.URL
+		prevRedirect := client.CheckRedirect
+		client.CheckRedirect = func(r *http.Request, via []*http.Request) error {
+			if r.URL.Scheme != origin.Scheme || !strings.EqualFold(r.URL.Host, origin.Host) {
+				r.Header.Del(keyHeader)
+			}
+			if prevRedirect != nil {
+				return prevRedirect(r, via)
+			}
+			if len(via) >= 10 {
+				return http.ErrUseLastResponse
+			}
+			return nil
+		}
+	}
 	resp, err := client.Do(hreq)
 	if err != nil {
 		return nil, 0, "", err

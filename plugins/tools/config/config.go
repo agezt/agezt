@@ -184,7 +184,9 @@ func (t *Tool) doGet(ctx context.Context, in input) (toolapi.Result, error) {
 	}
 	if field.Secret {
 		vault := creds.NewStore(t.baseDir)
-		_ = vault.Load()
+		if err := vault.Load(); err != nil && !os.IsNotExist(err) {
+			return errf("load vault: %v", err), nil
+		}
 		if vault.Has(name) {
 			return toolapi.Result{Output: name + ": set (secret, value not shown)"}, nil
 		}
@@ -193,7 +195,9 @@ func (t *Tool) doGet(ctx context.Context, in input) (toolapi.Result, error) {
 	val := os.Getenv(name)
 	if val == "" {
 		store := settings.NewStore(t.baseDir)
-		_ = store.Load()
+		if err := store.Load(); err != nil && !os.IsNotExist(err) {
+			return errf("load settings: %v", err), nil
+		}
 		val, _ = store.Get(name)
 	}
 	return toolapi.Result{Output: fmt.Sprintf("%s=%s", name, val)}, nil

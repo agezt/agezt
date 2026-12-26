@@ -115,12 +115,31 @@ func (c *Channel) Start(ctx context.Context) error {
 	}
 }
 
+func newerID(a, b string) bool {
+	if len(a) != len(b) && allDigits(a) && allDigits(b) {
+		return len(a) > len(b)
+	}
+	return a > b
+}
+
+func allDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // prime sets the cursor to the newest mention so Start only processes new ones.
 func (c *Channel) prime(ctx context.Context) bool {
 	ns, err := c.fetchMentions(ctx, "")
 	channel.ReportAttempt(ctx, err)
 	for _, n := range ns {
-		if n.ID > c.since {
+		if newerID(n.ID, c.since) {
 			c.since = n.ID
 		}
 	}
@@ -137,7 +156,7 @@ func (c *Channel) poll(ctx context.Context) {
 	// monotonically and replies are chronological.
 	for i := len(ns) - 1; i >= 0; i-- {
 		n := ns[i]
-		if n.ID > c.since {
+		if newerID(n.ID, c.since) {
 			c.since = n.ID
 		}
 		c.work.Wait(ctx, channel.Job{Publisher: c.bus, Channel: "mastodon", Key: n.Status.Account.Acct, Known: c.allow.Allows(strings.TrimSpace(n.Status.Account.Acct)), Run: func(ctx context.Context) { c.dispatch(ctx, n) }})

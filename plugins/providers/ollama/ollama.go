@@ -198,6 +198,7 @@ type ollamaResponse struct {
 	Message    ollamaMessage `json:"message"`
 	Done       bool          `json:"done"`
 	DoneReason string        `json:"done_reason"`
+	Error      string        `json:"error"`
 	// Usage-ish fields. Names vary by version; we read what's there.
 	PromptEvalCount int `json:"prompt_eval_count"`
 	EvalCount       int `json:"eval_count"`

@@ -105,12 +105,14 @@ func (o *Overlay) Show(context.Context, opapi.EdictOverlayRequest) (OverlayOutpu
 // trusts only the snapshot the journal vouches for. The journal itself is
 // untouched.
 func (o *Overlay) Compact(context.Context, opapi.EdictOverlayRequest) (CompactOutput, error) {
+	// Capture Head BEFORE reading changes so ThroughSeq never vouches for a
+	// policy.changed event appended after o.changes() scanned the journal.
+	head, _ := o.journal.Head()
 	changes, err := o.changes()
 	if err != nil {
 		return CompactOutput{}, err
 	}
 	overlay := core.ProjectPolicyChanges(changes)
-	head, _ := o.journal.Head()
 	snap := &core.OverlaySnapshot{ThroughSeq: head, Changes: overlay.ToChanges()}
 	if err := o.save(snap); err != nil {
 		return CompactOutput{}, err

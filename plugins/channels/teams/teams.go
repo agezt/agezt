@@ -23,9 +23,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	neturl "net/url"
 	"strings"
 	"time"
 
@@ -114,12 +116,18 @@ func (c *Channel) Send(ctx context.Context, out channel.Outbound) error {
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
 	if err != nil {
-		return err
+		return fmt.Errorf("teams: build request: %s", strings.ReplaceAll(err.Error(), url, "<redacted>"))
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("teams: send: %w", err)
+		// The address is the secret. What went wrong is kept whole: whether the
+		// service was reached decides if the message is sent again.
+		var failed *neturl.Error
+		if errors.As(err, &failed) && !strings.Contains(failed.Err.Error(), url) {
+			return fmt.Errorf("teams: send: %w", &neturl.Error{Op: failed.Op, URL: "<redacted>", Err: failed.Err})
+		}
+		return fmt.Errorf("teams: send: %s", strings.ReplaceAll(err.Error(), url, "<redacted>"))
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<10))

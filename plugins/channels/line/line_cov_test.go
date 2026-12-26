@@ -391,7 +391,7 @@ func TestParseWebhookMedia(t *testing.T) {
 
 func TestTextMessagesChunks(t *testing.T) {
 	long := strings.Repeat("a", lineMaxChars+50)
-	msgs := textMessages(long)
+	msgs := textMessageBatches(long)[0]
 	if len(msgs) < 2 {
 		t.Fatalf("expected chunking, got %d messages", len(msgs))
 	}

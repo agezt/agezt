@@ -74,6 +74,21 @@ func (s *Admission) EditTarget(in EditTargetInput) (EditTarget, error) {
 			}
 			agent = p.Slug
 		}
+		if effectiveTarget == cadenceapi.TargetTool && agent != "" {
+			p, found := s.host.Agent(agent)
+			if !found {
+				return EditTarget{}, errors.New("unknown agent: " + agent)
+			}
+			tname := toolName
+			if tname == "" {
+				tname = in.Current.Tool
+			}
+			if tname != "" {
+				if err := ValidateAgentTool(p, tname); err != nil {
+					return EditTarget{}, err
+				}
+			}
+		}
 		editAgent = agent
 		effectiveAgent = agent
 	}

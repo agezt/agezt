@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/agezt/agezt/kernel/contract/cadenceapi"
+	"math"
 	"time"
 )
 
@@ -55,6 +56,9 @@ func (s *Creation) Create(_ context.Context, in CreateInput) (Record, error) {
 	var err error
 	switch c.Mode {
 	case cadenceapi.ModeOnce:
+		if math.IsNaN(c.OnceAt) || math.IsInf(c.OnceAt, 0) || c.OnceAt < float64(math.MinInt64) || c.OnceAt >= float64(math.MaxInt64) {
+			return Record{}, errors.New("args.once_at out of range")
+		}
 		e, err = s.store.AddOnce(plan.Intent, time.Unix(int64(c.OnceAt), 0), plan.Model, cadenceapi.SourceOperator, s.now())
 	case cadenceapi.ModeContinuous:
 		if c.Seconds < 1 {

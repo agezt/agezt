@@ -72,7 +72,25 @@ type Channel struct {
 	// instead of leaving them to be killed by process exit. Start sets it; New
 	// defaults it to context.Background so a handler driven directly in tests still
 	// works.
-	baseCtx context.Context
+	baseCtx   context.Context
+	baseMu    sync.RWMutex
+	fileURLOK func(string) error // nil means validSlackFileURL; tests override for httptest
+}
+
+func (c *Channel) setBaseCtx(ctx context.Context) {
+	c.baseMu.Lock()
+	c.baseCtx = ctx
+	c.baseMu.Unlock()
+}
+
+func (c *Channel) getBaseCtx() context.Context {
+	c.baseMu.RLock()
+	ctx := c.baseCtx
+	c.baseMu.RUnlock()
+	if ctx == nil {
+		return context.Background()
+	}
+	return ctx
 }
 
 // dedup is a small bounded set of recently-seen message keys. The HMAC signature
@@ -155,7 +173,7 @@ func (c *Channel) Handler() http.Handler {
 // channel is outbound-only (Send / Pulse briefs still work); Start blocks until
 // ctx is done so the daemon's lifecycle is uniform.
 func (c *Channel) Start(ctx context.Context) error {
-	c.baseCtx = ctx // async inbound runs follow daemon lifetime, not the request
+	c.setBaseCtx(ctx) // async inbound runs follow daemon lifetime, not the request
 	if c.addr == "" {
 		<-ctx.Done()
 		return nil

@@ -33,6 +33,7 @@ func TestSlack_FileSizeCapBoundary(t *testing.T) {
 		srv := serveN(slackFileMaxRaw)
 		defer srv.Close()
 		c := New(Config{Token: "xoxb-test", HTTPClient: srv.Client()})
+		c.fileURLOK = func(string) error { return nil }
 		got, err := c.fetchFileDataURL(context.Background(), srv.URL+"/f.png", "image/png")
 		if err != nil {
 			t.Fatalf("a file of exactly slackFileMaxRaw bytes must be accepted, got: %v", err)
@@ -46,6 +47,7 @@ func TestSlack_FileSizeCapBoundary(t *testing.T) {
 		srv := serveN(slackFileMaxRaw + 1)
 		defer srv.Close()
 		c := New(Config{Token: "xoxb-test", HTTPClient: srv.Client()})
+		c.fileURLOK = func(string) error { return nil }
 		_, err := c.fetchFileDataURL(context.Background(), srv.URL+"/f.png", "image/png")
 		if err == nil || !strings.Contains(err.Error(), "exceeds") {
 			t.Fatalf("a file of slackFileMaxRaw+1 bytes must be rejected, got err=%v", err)
