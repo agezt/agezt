@@ -3,23 +3,41 @@
 package channel
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCommandsStandAlone(t *testing.T) {
-	for text, want := range map[string]bool{"/new": true, " /NEW ": true, "/new@my_bot": true, "/newer": false, "new": false, "/new idea": false, "": false} {
-		if got := IsCommand(text, "new"); got != want {
-			t.Errorf("%q: %v", text, got)
+	for text, want := range map[string]string{"/new": "new", " /NEW ": "new", "!stop": "stop", "/new@my_bot": "new", "/start": "help", "/help": "help",
+		"/newer": "", "new": "", "/new idea": "", "": "", "/": "", "!": "", "/etc/passwd is a file": ""} {
+		if got := Command(text); got != want {
+			t.Errorf("%q: %q, want %q", text, got, want)
 		}
 	}
-	for _, text := range []string{"/start", "/help", "/new", "/stop"} {
-		if reply, ok := AnswerCommand(text); !ok || reply == "" {
-			t.Errorf("%s has no answer", text)
-		}
+	if help := CommandHelp("slack", false); !strings.Contains(help, "!new") || strings.Contains(help, "stop") {
+		t.Errorf("%s", help)
 	}
-	if _, ok := AnswerCommand("/etc/passwd is a file"); ok {
-		t.Error("an ordinary message is taken for a command")
+	if help := CommandHelp("telegram", true); !strings.Contains(help, "/stop") {
+		t.Errorf("%s", help)
+	}
+}
+
+// /stop is read while the chat is busy with what it stops.
+func TestStopDoesNotWaitForItsTurn(t *testing.T) {
+	var d Dispatcher
+	ctx, cancel := context.WithCancel(t.Context())
+	wait := d.Start(ctx)
+	defer func() { cancel(); wait() }()
+	working, stopped := make(chan struct{}), make(chan struct{})
+	d.Do(ctx, Job{Key: "a", Known: true, Text: "work", Run: func(context.Context) { close(working); <-stopped }})
+	<-working
+	d.Do(ctx, Job{Key: "a", Known: true, Text: "/stop", Run: func(context.Context) { close(stopped) }})
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("/stop waits behind the work")
 	}
 }
 

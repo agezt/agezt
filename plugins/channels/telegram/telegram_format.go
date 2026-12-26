@@ -13,13 +13,14 @@ import (
 // stays text.
 
 var (
-	mdCode    = regexp.MustCompile("`([^`\n]+)`")
-	mdLink    = regexp.MustCompile(`\[([^\]\n]+)\]\((https?://[^\s)]+)\)`)
-	mdBold    = regexp.MustCompile(`\*\*([^\s*](?:[^*\n]*[^\s*])?)\*\*`)
-	mdStrike  = regexp.MustCompile(`~~([^\s~](?:[^~\n]*[^\s~])?)~~`)
-	mdHeading = regexp.MustCompile(`^#{1,6}\s+(.+?)\s*#*$`)
-	mdBullet  = regexp.MustCompile(`^(\s*)[*-]\s+`)
-	mdFence   = regexp.MustCompile("^\\s*```")
+	mdCode     = regexp.MustCompile("`([^`\n]+)`")
+	mdLink     = regexp.MustCompile(`\[([^\]\n]+)\]\((https?://[^\s)]+)\)`)
+	mdBoldLink = regexp.MustCompile(`\*\*(\[[^\]\n]+\]\(https?://[^\s)]+\))\*\*`)
+	mdBold     = regexp.MustCompile(`\*\*([^\s*](?:[^*\n]*[^\s*])?)\*\*`)
+	mdStrike   = regexp.MustCompile(`~~([^\s~](?:[^~\n]*[^\s~])?)~~`)
+	mdHeading  = regexp.MustCompile(`^#{1,6}\s+(.+?)\s*#*$`)
+	mdBullet   = regexp.MustCompile(`^(\s*)[*-]\s+`)
+	mdFence    = regexp.MustCompile("^\\s*```")
 )
 
 // toHTML turns Markdown into the HTML that Telegram reads. What a reader sees is never
@@ -58,7 +59,8 @@ func toHTML(md string) string {
 func lineToHTML(line string) string {
 	heading := false
 	if m := mdHeading.FindStringSubmatch(line); m != nil {
-		line, heading = strings.ReplaceAll(m[1], "**", ""), true
+		// Telegram allows no code inside bold.
+		line, heading = strings.NewReplacer("**", "", "`", "").Replace(m[1]), true
 	}
 	line = mdBullet.ReplaceAllString(line, "$1• ")
 	var out strings.Builder
@@ -76,11 +78,12 @@ func lineToHTML(line string) string {
 }
 
 func marksToHTML(s string) string {
+	s = mdBoldLink.ReplaceAllString(s, "$1")
 	var out strings.Builder
 	last := 0
 	for _, m := range mdLink.FindAllStringSubmatchIndex(s, -1) {
 		out.WriteString(emphasisToHTML(s[last:m[0]]))
-		out.WriteString(`<a href="` + html.EscapeString(s[m[4]:m[5]]) + `">` + emphasisToHTML(s[m[2]:m[3]]) + "</a>")
+		out.WriteString(`<a href="` + html.EscapeString(s[m[4]:m[5]]) + `">` + html.EscapeString(strings.ReplaceAll(s[m[2]:m[3]], "**", "")) + "</a>") // no marks inside a link
 		last = m[1]
 	}
 	out.WriteString(emphasisToHTML(s[last:]))

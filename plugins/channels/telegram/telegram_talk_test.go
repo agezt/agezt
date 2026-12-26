@@ -24,6 +24,8 @@ func TestMarkdownBecomesWhatTelegramReads(t *testing.T) {
 		"- one\n  * two":                       "• one\n  • two",
 		"[a & b](https://x.test/?q=1&r=\"2\")": `<a href="https://x.test/?q=1&amp;r=&#34;2&#34;">a &amp; b</a>`,
 		"```go\nif a < b {}\n```\nend":         "<pre>if a &lt; b {}\n</pre>\nend",
+		"## Run `x` **now**":                   "<b>Run x now</b>",
+		"**[a](https://x.test)** and **b**":    `<a href="https://x.test">a</a> and <b>b</b>`,
 		"[x](javascript:alert)":                "[x](javascript:alert)",
 	} {
 		if got := toHTML(md); got != want {

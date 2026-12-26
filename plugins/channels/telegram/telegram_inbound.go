@@ -107,6 +107,11 @@ func (c *Channel) handleInboundAs(ctx context.Context, m *tgMessage, corr string
 			msg.Audio = []string{du}
 		}
 	}
+	// The journal keeps the note, because the agent reads the talk from there.
+	onlyUnreadable := m.unreadable() && text == "" && len(m.Photo) == 0 && m.Voice == nil
+	if m.unreadable() && !onlyUnreadable {
+		msg.Text += "\n\n[The person attached something that cannot be opened here. Say so if it matters.]"
+	}
 	c.emitInbound(msg, corr, allowed)
 
 	if !allowed {
@@ -118,16 +123,14 @@ func (c *Channel) handleInboundAs(ctx context.Context, m *tgMessage, corr string
 	if c.handler == nil {
 		return
 	}
-
-	if m.unreadable() {
-		note := "I cannot open files, videos, stickers, places or contacts here yet. Text, photos and voice messages work."
-		if text == "" && len(m.Photo) == 0 && m.Voice == nil {
-			_ = c.send(ctx, channel.Outbound{ChannelID: chatID, ThreadID: msg.ThreadID, Text: note}, corr)
-			return
-		}
-		msg.Text += "\n\n[The person attached something that cannot be opened here. Say so if it matters.]"
+	if onlyUnreadable {
+		_ = c.send(ctx, channel.Outbound{ChannelID: chatID, ThreadID: msg.ThreadID,
+			Text: "I cannot open files, videos, stickers, places or contacts here yet. Text, photos and voice messages work."}, corr)
+		return
 	}
+
 	typing, stopTyping := context.WithCancel(ctx)
+	defer stopTyping() // also when the handler panics
 	c.wg.Go(func() { c.showTyping(typing, chatID, m, corr) })
 	rep, err := c.handler(ctx, msg, corr)
 	stopTyping()

@@ -136,11 +136,11 @@ func ConversationHistory(r EventRanger, kind, channelID, threadID, sender string
 			// Settle before skipping empty-text (media-only) inbound turns so their
 			// replies are retained and the backward scan stays bounded.
 			// A command was said to the daemon too, and /new is where the talk begins.
-			_, command := AnswerCommand(p.Text)
+			command := Command(p.Text)
 			mine := (sender == "" || p.Sender == sender) && !IsApprovalAnswer(p.Text)
-			settle(e.CorrelationID, mine && !command)
-			if mine && command {
-				return !IsCommand(p.Text, "new")
+			settle(e.CorrelationID, mine && command == "")
+			if mine && command != "" {
+				return command != "new"
 			}
 			if mine && strings.TrimSpace(p.Text) != "" {
 				turns = append(turns, histTurn{role: "user", text: clip(p.Text, maxHistoryCharsPerMsg)})

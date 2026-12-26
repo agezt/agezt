@@ -26,7 +26,7 @@ func (c *Channel) dispatch(ctx context.Context, m *tgMessage) {
 		channel.Guard(c.bus, "telegram", func() { c.handleInbound(ctx, m) })
 		return
 	}
-	if channel.IsCommand(m.Text, "stop") && c.stop != nil { // must not wait behind what it stops
+	if channel.Command(m.Text) == "stop" && c.stop != nil { // must not wait behind what it stops
 		c.wg.Go(func() { channel.Guard(c.bus, "telegram", func() { c.stopChat(ctx, chatID, m) }) })
 		return
 	}
@@ -82,6 +82,7 @@ type runningMsg struct {
 	chatID string
 	parked chan struct{} // closed once, when the run first waits for an approval
 	isPark bool
+	waits  bool // for an approval, now
 	quiet  bool // /stop ended it and answers for it
 }
 
@@ -94,6 +95,7 @@ func (c *Channel) park(runID string) (chatID string, first bool) {
 	if r == nil {
 		return "", false
 	}
+	r.waits = true
 	first = !r.isPark
 	if first {
 		r.isPark = true
@@ -142,7 +144,7 @@ func (c *Channel) showTyping(ctx context.Context, chatID string, m *tgMessage, c
 	for tick := time.NewTicker(4 * time.Second); ; { // Telegram shows it for five
 		c.mu.Lock()
 		r := c.running[corr]
-		waits := r != nil && r.isPark
+		waits := r != nil && r.waits
 		c.mu.Unlock()
 		if !waits {
 			_, _, _ = c.post(ctx, "sendChatAction", body)

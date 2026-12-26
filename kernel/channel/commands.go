@@ -4,34 +4,35 @@ package channel
 
 import "strings"
 
-// IsCommand reports whether text is the chat command /name: alone, in any case, also
-// addressed to one bot in a group ("/new@my_bot").
-func IsCommand(text, name string) bool {
-	word, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(text)), "/")
-	if !ok {
-		return false
+// Command returns the name of a chat command: "new" for "/new", alone, in any case,
+// also addressed to one bot in a group ("/new@my_bot"). Slack and IRC keep a leading /
+// for themselves, so "!new" means the same everywhere. Anything else is no command.
+func Command(text string) string {
+	word := strings.ToLower(strings.TrimSpace(text))
+	if !strings.HasPrefix(word, "/") && !strings.HasPrefix(word, "!") {
+		return ""
 	}
-	word, _, _ = strings.Cut(word, "@")
-	return word == name
+	word, _, _ = strings.Cut(word[1:], "@")
+	switch word {
+	case "new", "stop", "help":
+		return word
+	case "start": // Telegram sends it when a person opens the chat
+		return "help"
+	}
+	return ""
 }
 
-// chatHelp is the answer to /help and /start.
-const chatHelp = `Write to me as you would to a person. I answer here, and ask here when I need your yes.
-
-/new starts a new conversation: I leave the old one aside
-/stop ends what I am doing
-/help shows this`
-
-// AnswerCommand answers the commands that need no agent. Each works in every chat, so
-// it is said before the agent is asked.
-func AnswerCommand(text string) (reply string, ok bool) {
-	switch {
-	case IsCommand(text, "help"), IsCommand(text, "start"):
-		return chatHelp, true
-	case IsCommand(text, "new"):
-		return "A new conversation. What can I do for you?", true
-	case IsCommand(text, "stop"):
-		return "Nothing is running.", true
+// CommandHelp is the answer to /help. canStop says that /stop is read while the agent
+// works; where messages wait for their turn it would come too late.
+func CommandHelp(kind string, canStop bool) string {
+	mark := "/"
+	if kind == "slack" || kind == "irc" || kind == "twitch" {
+		mark = "!"
 	}
-	return "", false
+	help := "Write to me as you would to a person. I answer here.\n\n" +
+		mark + "new starts a new conversation: I leave the old one aside\n"
+	if canStop {
+		help += mark + "stop ends what I am doing for you\n"
+	}
+	return help + mark + "help shows this"
 }

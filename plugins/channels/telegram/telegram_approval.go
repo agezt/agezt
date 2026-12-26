@@ -111,6 +111,11 @@ func (c *Channel) CloseApproval(ctx context.Context, id, outcome string) {
 	c.mu.Lock()
 	o := c.prompts[id]
 	delete(c.prompts, id)
+	if o != nil {
+		if r := c.running[o.prompt.RunID]; r != nil {
+			r.waits = false
+		}
+	}
 	c.mu.Unlock()
 	if o == nil {
 		return

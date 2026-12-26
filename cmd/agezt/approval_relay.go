@@ -34,6 +34,7 @@ type approvalRelay struct {
 
 	mu      sync.Mutex // channels already run while later ones are bound
 	byReply map[string]*channel.ReplyApprovals
+	runs    map[string]talk // run id → whose message it answers
 }
 
 func newApprovalRelay(k *kernelruntime.Kernel, stderr io.Writer) *approvalRelay {
@@ -162,9 +163,20 @@ func (r *approvalRelay) handle(next channel.InboundHandler) channel.InboundHandl
 		r.mu.Lock()
 		by := r.byReply[channel.InstanceFromContext(ctx)]
 		r.mu.Unlock()
-		if text, ok := channel.AnswerCommand(msg.Text); ok {
-			return channel.Reply{Text: text}, nil
+		who := talk{channel.InstanceFromContext(ctx), msg.ChannelID, msg.ThreadID, msg.Sender}
+		switch channel.Command(msg.Text) {
+		case "help":
+			m, _ := channel.LookupManifest(msg.ChannelKind)
+			return channel.Reply{Text: channel.CommandHelp(msg.ChannelKind, msg.ChannelKind == "telegram" || m.ApproversEnv != "")}, nil
+		case "new":
+			return channel.Reply{Text: "A new conversation. What can I do for you?"}, nil
+		case "stop":
+			if r.stopTalk(who) {
+				return channel.Reply{Text: "Stopped."}, nil
+			}
+			return channel.Reply{Text: "Nothing is running."}, nil
 		}
+		next := r.stoppable(who, next)
 		if by == nil {
 			return next(ctx, msg, corr)
 		}
@@ -174,6 +186,47 @@ func (r *approvalRelay) handle(next channel.InboundHandler) channel.InboundHandl
 		defer by.Running(ctx, msg, corr)()
 		return next(ctx, msg, corr)
 	}
+}
+
+// talk is one person in one chat.
+type talk struct{ account, chat, thread, sender string }
+
+// stoppable keeps the runs of each talk, for /stop. A run that it ended is not reported
+// as a failure: /stop has answered.
+func (r *approvalRelay) stoppable(who talk, next channel.InboundHandler) channel.InboundHandler {
+	return func(ctx context.Context, msg channel.UnifiedMessage, corr string) (channel.Reply, error) {
+		r.mu.Lock()
+		if r.runs == nil {
+			r.runs = map[string]talk{}
+		}
+		r.runs[corr] = who
+		r.mu.Unlock()
+		reply, err := next(ctx, msg, corr)
+		r.mu.Lock()
+		_, still := r.runs[corr]
+		delete(r.runs, corr)
+		r.mu.Unlock()
+		if !still && errors.Is(err, context.Canceled) {
+			return channel.Reply{}, nil
+		}
+		return reply, err
+	}
+}
+
+func (r *approvalRelay) stopTalk(who talk) (stopped bool) {
+	r.mu.Lock()
+	var ids []string
+	for id, t := range r.runs {
+		if t == who {
+			ids = append(ids, id)
+			delete(r.runs, id)
+		}
+	}
+	r.mu.Unlock()
+	for _, id := range ids {
+		stopped = r.stop(id) || stopped
+	}
+	return stopped
 }
 
 func (r *approvalRelay) answer(ctx context.Context, a channel.ApprovalAnswer) error {

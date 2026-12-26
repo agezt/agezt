@@ -892,8 +892,10 @@ This file holds the active `[Unreleased]` working set.
   links and code look like that, in place of stars and backticks. When Telegram asks it to
   slow down it waits, and the rest of a long answer is not lost. A file or a video, which it
   cannot open yet, gets an answer and no silence.
-- **Commands in a chat:** `/new` starts a new conversation, `/help` says what to write, and in
-  Telegram `/stop` ends the work at once. In every chat an empty answer is asked for again.
+- **Commands in a chat:** `/new` starts a new conversation, `/help` says what to write, and
+  `/stop` ends the work at once where approvals are answered in the chat. On Slack and IRC,
+  which keep the slash for themselves, they are `!new`, `!help` and `!stop`. In Telegram the
+  bot's own menu shows them; it replaces a menu set with BotFather.
 - **Bold text and links on Slack and WhatsApp** use the marks of those services.
 - **`agt channel list` shows the channels that are set up**; `--all` adds the rest.
 - **Repairs and places to work, in plain words.** The page of a repair says who is being

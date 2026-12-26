@@ -69,9 +69,14 @@ func makeChannelHandler(k *kernelruntime.Kernel) channel.InboundHandler {
 			}
 			persistInboundAudio(k, msg, corr)
 		}
-		// Whoever wrote waits for an answer, also when the model has none.
-		text, rerr := k.RunnerService().RunWith(runctx.WithAnswerWanted(hctx), corr, intent)
-		if rerr == nil && strings.TrimSpace(text) == "" {
+		// In a private chat a person waits for an answer, also when the model has none.
+		// In a group, a mailbox or a feed the agent may have nothing to say.
+		private := msg.ChannelKind == "telegram" && !strings.HasPrefix(msg.ChannelID, "-")
+		if private {
+			hctx = runctx.WithAnswerWanted(hctx)
+		}
+		text, rerr := k.RunnerService().RunWith(hctx, corr, intent)
+		if private && rerr == nil && strings.TrimSpace(text) == "" {
 			text = "I am done, but the model gave no answer in words."
 		}
 		reply := channel.Reply{Text: text}
