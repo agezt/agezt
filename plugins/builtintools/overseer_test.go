@@ -157,3 +157,6 @@ func TestOverseerSpecWithoutAPortIsLoud(t *testing.T) {
 		t.Fatal("the unwired overseer must say WHY it is unavailable")
 	}
 }
+
+func (*recordingSource) TaskModelChains() map[string][]string         { return nil }
+func (*recordingSource) ReorderTaskModelChain(string, []string) error { return nil }

@@ -26,6 +26,7 @@
 package notify
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -33,6 +34,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/agezt/agezt/kernel/contract/eventapi"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/edict"
 )
@@ -47,6 +49,34 @@ type Tool struct {
 	mu      sync.RWMutex
 	send    Sender
 	targets map[string][]string // channel kind → operator's allowlisted ids
+	bus     eventapi.Publisher
+}
+
+// BindConsole lets a message that no channel takes appear among the console's alerts.
+func (t *Tool) BindConsole(bus eventapi.Publisher) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.bus = bus
+}
+
+// toConsole reports whether the message is in the journal, where the console finds it.
+func (t *Tool) toConsole(ctx context.Context, text string) bool {
+	t.mu.RLock()
+	bus := t.bus
+	t.mu.RUnlock()
+	if bus == nil {
+		return false
+	}
+	from := cmp.Or(toolapi.AgentFromContext(ctx), "agent")
+	return bus.Publish(eventapi.Spec{
+		Subject:       "agent.notice",
+		Kind:          eventapi.Kind("briefing.sent"),
+		Actor:         from,
+		CorrelationID: toolapi.CorrelationFromContext(ctx),
+		Payload: map[string]any{
+			"title": from + " has a message for you", "body": text, "disposition": "alert", "source": from,
+		},
+	}) == nil
 }
 
 // New returns an unbound notify Tool. Call Bind before runs begin to wire it to
@@ -92,12 +122,12 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	_, targets := t.snapshot()
 	avail := strings.Join(kinds(targets), ", ")
 	if avail == "" {
-		avail = "(none configured yet)"
+		avail = "none is connected, so a warning appears among the alerts of the console"
 	}
 	return toolapi.ToolDef{
 		Name:       "notify",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapNotify)},
-		Description: "Proactively send a short message to the operator over a configured chat channel " +
+		Description: "Proactively send a short message to the operator over their connected chats " +
 			"(" + avail + ") — e.g. progress on a long task, or an alert. " +
 			"The message goes ONLY to the operator's pre-configured chats; you cannot choose arbitrary " +
 			"recipients. Use sparingly, for things worth interrupting for.",
@@ -135,10 +165,6 @@ func (t *Tool) Definition() toolapi.ToolDef {
 
 func (t *Tool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.Result, error) {
 	send, targets := t.snapshot()
-	if send == nil || len(targets) == 0 {
-		return toolapi.Result{Output: "notify is not configured (no channel with an allowlist)", IsError: true}, nil
-	}
-
 	var in struct {
 		Text     string `json:"text"`
 		Channel  string `json:"channel"`
@@ -150,6 +176,19 @@ func (t *Tool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.Resul
 	text := strings.TrimSpace(in.Text)
 	if text == "" {
 		return toolapi.Result{Output: "text is required", IsError: true}, nil
+	}
+
+	severity := strings.ToLower(strings.TrimSpace(in.Severity))
+	// Progress is not an alert: without a chat it belongs in the answer of the run.
+	plain := severity == "" || severity == "info"
+	if send == nil || len(targets) == 0 {
+		if plain {
+			return toolapi.Result{Output: "Nothing was sent: no chat is connected, and only a warning or something critical goes to the alerts of the console. Say it in your final answer."}, nil
+		}
+		if t.toConsole(ctx, text) {
+			return toolapi.Result{Output: "No chat is connected. The operator finds the message among the alerts of the console."}, nil
+		}
+		return toolapi.Result{Output: "notify is not configured (no channel with an allowlist)", IsError: true}, nil
 	}
 
 	// Resolve which channel kinds to deliver to.
@@ -175,6 +214,9 @@ func (t *Tool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.Resul
 		}
 	}
 
+	if sent == 0 && !plain && t.toConsole(ctx, text) {
+		return toolapi.Result{Output: "No chat took the message (" + strings.Join(errs, "; ") + "). The operator finds it among the alerts of the console."}, nil
+	}
 	if sent == 0 {
 		return toolapi.Result{Output: "notify failed: " + strings.Join(errs, "; "), IsError: true}, nil
 	}

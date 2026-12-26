@@ -285,7 +285,7 @@ func cmdRun(args []string, stdout, stderr io.Writer) int {
 	// Run AS a named agent (M783): the daemon resolves the roster profile and
 	// applies its soul/model/cost ceiling as defaults (explicit flags win).
 	if agentRef = strings.TrimSpace(agentRef); agentRef != "" {
-		runArgs["agent"] = agentRef
+		runArgs["agent"] = agentNamed(agentRef)
 	}
 	if strings.TrimSpace(system) != "" {
 		runArgs["system"] = system

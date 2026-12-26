@@ -41,6 +41,16 @@ type fakeSource struct {
 	getOK      bool
 	cloneSrc   string
 	cloneOver  agentapi.Profile
+	chains     map[string][]string
+}
+
+func (f *fakeSource) TaskModelChains() map[string][]string { return f.chains }
+func (f *fakeSource) ReorderTaskModelChain(taskType string, models []string) error {
+	if f.setErr != nil {
+		return f.setErr
+	}
+	f.chains = map[string][]string{taskType: models}
+	return nil
 }
 
 func (f *fakeSource) IsHalted() bool              { return f.halted }

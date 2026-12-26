@@ -24,8 +24,16 @@ func cmdAgentAdd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "usage: %s agent add <slug> [--soul TEXT] [--model M] ...\n", brand.CLI)
 		return 2
 	}
+	slug := slugOf(rest[0])
+	if slug == "" {
+		fmt.Fprintf(stderr, "%s agent add: a name needs letters or digits, such as weekly-report\n", brand.CLI)
+		return 2
+	}
+	if f.name == "" && slug != rest[0] {
+		f.name = rest[0]
+	}
 	profile := map[string]any{
-		"slug": rest[0], "name": f.name, "soul": f.soul, "model": f.model,
+		"slug": slug, "name": f.name, "soul": f.soul, "model": f.model,
 		"task_type": f.task, "max_cost_mc": f.maxCostMc, "max_daily_mc": f.maxDailyMc,
 		"memory_scope": f.memScope, "workdir": f.workdir, "description": f.desc,
 	}

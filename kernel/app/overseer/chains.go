@@ -13,7 +13,9 @@ package overseer
 // else — is the CONSUMER's business, and the consumer declares it here.
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -113,4 +115,37 @@ func sanitizeTaskModelChain(models []string) []string {
 		}
 	}
 	return out
+}
+
+// TaskModelChains and ReorderTaskModelChain are the two that an agent reaches. It may
+// put a failing model last; which models a chain has is the owner's choice.
+func (s *kernelSource) TaskModelChains() map[string][]string {
+	chains, ok := s.ports.LiveProvider().(taskModelChainsSource)
+	if !ok {
+		return map[string][]string{}
+	}
+	return chains.TaskModelChainsView()
+}
+
+func (s *kernelSource) ReorderTaskModelChain(taskType string, models []string) error {
+	if s.fleetLock {
+		return errors.New("changes by agents are locked (AGEZT_OVERSEER_FLEET_LOCK): the owner changes the chain in the console under Models")
+	}
+	current := s.taskModelChain(taskType)
+	if len(current) == 0 {
+		return fmt.Errorf("%q has no chain of its own, so there is nothing to reorder", taskType)
+	}
+	next := sanitizeTaskModelChain(models)
+	for i, model := range next {
+		if !slices.Contains(current, model) {
+			return fmt.Errorf("%s is not in the chain of %s, which is: %s", model, taskType, strings.Join(current, ", "))
+		}
+		if slices.Contains(next[:i], model) {
+			return fmt.Errorf("%s is named twice", model)
+		}
+	}
+	if len(next) != len(current) {
+		return fmt.Errorf("name every model of the chain of %s, in the new order: %s. Only the owner takes one out", taskType, strings.Join(current, ", "))
+	}
+	return s.setTaskModelChain(taskType, next)
 }

@@ -100,7 +100,7 @@ func cmdStandingEdit(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stderr, "%s standing edit: --agent needs a value\n", brand.CLI)
 				return 2
 			}
-			payload["agent"] = args[i]
+			payload["agent"] = agentNamed(args[i])
 			changed = true
 		case "--clear-agent":
 			payload["agent"] = ""

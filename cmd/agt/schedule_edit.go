@@ -59,7 +59,7 @@ func cmdScheduleEdit(args []string, stdout, stderr io.Writer) int {
 			if !ok {
 				return 2
 			}
-			agentRef, setAgent = v, true
+			agentRef, setAgent = agentNamed(v), true
 		case "--workflow":
 			v, ok := needVal("--workflow")
 			if !ok {

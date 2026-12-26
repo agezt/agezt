@@ -73,6 +73,12 @@ type Source interface {
 	// BulkDelete permanently removes multiple non-System agents at once.
 	// Returns one result per slug, continuing past individual errors.
 	BulkDelete(slugs []string) []BulkResult
+	// TaskModelChains returns which models serve each kind of task, in the order they
+	// are tried.
+	TaskModelChains() map[string][]string
+	// ReorderTaskModelChain changes the order of a chain. It takes every model of the
+	// chain, once each, and no other.
+	ReorderTaskModelChain(taskType string, models []string) error
 	// WakeAgent explicitly wakes a named agent now, asynchronously, with an
 	// intent or reason. Returns the run correlation id immediately.
 	WakeAgent(ref, intent, reason string) (string, error)

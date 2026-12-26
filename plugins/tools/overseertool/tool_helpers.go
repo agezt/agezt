@@ -87,6 +87,12 @@ func agentView(p agentapi.Profile) map[string]any {
 	if p.Model != "" {
 		v["model"] = p.Model
 	}
+	if p.MaxCostMc > 0 {
+		v["max_cost_mc"] = p.MaxCostMc
+	}
+	if p.MaxDailyMc > 0 {
+		v["max_daily_mc"] = p.MaxDailyMc
+	}
 	return v
 }
 

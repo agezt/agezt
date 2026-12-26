@@ -55,11 +55,7 @@ func cmdAgentShow(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "slug:         %s\n", str(p["slug"]))
 		fmt.Fprintf(stdout, "id:           %s\n", str(p["id"]))
 		fmt.Fprintf(stdout, "name:         %s\n", str(p["name"]))
-		state := "enabled"
-		if en, _ := p["enabled"].(bool); !en {
-			state = "PAUSED"
-		}
-		fmt.Fprintf(stdout, "state:        %s\n", state)
+		fmt.Fprintf(stdout, "state:        %s\n", agentState(p))
 		if v := str(p["model"]); v != "" {
 			fmt.Fprintf(stdout, "model:        %s\n", v)
 		}
@@ -116,13 +112,6 @@ func cmdAgentShow(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "config:       %d override(s)\n", len(cfg))
 		}
 		if st, ok := p["status"].(map[string]any); ok {
-			if state := str(st["operational_state"]); state != "" {
-				fmt.Fprintf(stdout, "state:        %s", state)
-				if label := str(st["operational_label"]); label != "" && label != state {
-					fmt.Fprintf(stdout, " (%s)", label)
-				}
-				fmt.Fprintln(stdout)
-			}
 			if active := intNumber(st["active_run_count"]); active > 0 {
 				fmt.Fprintf(stdout, "live:         %d running", active)
 				if phase := str(st["active_phase"]); phase != "" {
@@ -163,9 +152,9 @@ func cmdAgentShow(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintln(stdout)
 			}
 			if last := intNumber(st["last_activity_ms"]); last > 0 {
-				fmt.Fprintf(stdout, "last active:  %s", time.UnixMilli(int64(last)).Format(time.RFC3339))
+				fmt.Fprintf(stdout, "last active:  %s", time.UnixMilli(int64(last)).Format("2006-01-02 15:04"))
 				if summary := str(st["last_activity_summary"]); summary != "" {
-					fmt.Fprintf(stdout, " %s", summary)
+					fmt.Fprintf(stdout, ": %s", summary)
 				}
 				fmt.Fprintln(stdout)
 			}
@@ -175,26 +164,6 @@ func cmdAgentShow(args []string, stdout, stderr io.Writer) int {
 					fmt.Fprintf(stdout, " next=%s", label)
 				}
 				fmt.Fprintln(stdout)
-			}
-			// Latest autonomy wake contract — which trigger family last woke this
-			// agent and under what trigger/route/recovery/sleep posture (M-runbook).
-			if rb, ok := st["last_autonomy_runbook"].(map[string]any); ok && len(rb) > 0 {
-				var parts []string
-				for _, key := range []string{"trigger_contract", "route_contract", "recovery_contract", "sleep_contract"} {
-					if v := str(rb[key]); v != "" {
-						parts = append(parts, v)
-					}
-				}
-				if len(parts) > 0 {
-					fmt.Fprintf(stdout, "wake contract:%s", " "+strings.Join(parts, "/"))
-					if src := str(rb["source"]); src != "" {
-						fmt.Fprintf(stdout, " via %s", src)
-					}
-					if phase := str(rb["phase"]); phase != "" {
-						fmt.Fprintf(stdout, " (%s)", phase)
-					}
-					fmt.Fprintln(stdout)
-				}
 			}
 			// Runtime enforcement audit: tool calls policy actually refused.
 			if denied := intNumber(st["policy_denied_count"]); denied > 0 {

@@ -62,7 +62,13 @@ func (s *Server) launchOperatorRepair(corr string, p agentapi.Profile, reason st
 			if s.repairSource == nil {
 				return approster.RepairOutcome{}, fmt.Errorf("agent repair is not available on this daemon")
 			}
-			res, err := s.repairSource.RepairAgent(slug, reason)
+			repair := s.repairSource.RepairAgent
+			if named, ok := s.repairSource.(interface {
+				RepairAgentAs(corr, ref, reason string) (agentapi.RepairResult, error)
+			}); ok {
+				repair = func(ref, reason string) (agentapi.RepairResult, error) { return named.RepairAgentAs(corr, ref, reason) }
+			}
+			res, err := repair(slug, reason)
 			if err != nil {
 				return approster.RepairOutcome{}, err
 			}

@@ -508,7 +508,7 @@ func TestReconcileExistingGuardian_NonSystemSkipped(t *testing.T) {
 	}}}
 	// Should not error (non-system agents are skipped silently).
 	p := h.agents[0]
-	if err := reconcileExistingGuardian(h, p); err != nil {
+	if err := reconcileExistingGuardian(h, guardian{}, p); err != nil {
 		t.Fatalf("reconcileExistingGuardian on non-system agent: %v", err)
 	}
 }
@@ -707,5 +707,42 @@ func TestAppendUnique(t *testing.T) {
 	got3 := appendUnique(nil, "x")
 	if len(got3) != 1 || got3[0] != "x" {
 		t.Errorf("appendUnique nil = %v, want [x]", got3)
+	}
+}
+
+// A guardian that was seeded with the name of a setting that its tool does not know
+// gets the words that work, and keeps what the owner wrote around them.
+func TestSeedAll_MendsTheRoutingGuardian(t *testing.T) {
+	old := "Mine. Read the current task→model chains with the config tool (op=get name=AGEZT_TASK_MODEL_CHAINS) and wait; " +
+		"fix routing with the config tool (op=set name=AGEZT_TASK_MODEL_CHAINS value=...): done."
+	h := &fakeHost{agents: []agentapi.Profile{{Slug: "guardian-routing", System: true, Soul: old}}}
+	if _, err := SeedAll(h, ""); err != nil {
+		t.Fatal(err)
+	}
+	soul := h.agents[0].Soul
+	if strings.Contains(soul, "config tool") || !strings.Contains(soul, "op=chains") || !strings.Contains(soul, "op=reorder_chain") ||
+		!strings.HasPrefix(soul, "Mine. ") || !strings.HasSuffix(soul, ": done.") {
+		t.Errorf("soul: %s", soul)
+	}
+}
+
+// The budget guardian of an older install learns to wake before the money is gone.
+func TestSeedAll_TheBudgetGuardianWakesInTime(t *testing.T) {
+	h := &fakeHost{
+		agents: []agentapi.Profile{{Slug: "guardian-budget", System: true, Description: oldBudgetPlan}},
+		standings: []standingapi.Order{{ID: "o1", Agent: "guardian-budget", Plan: oldBudgetPlan, CooldownSec: 9 * 3600, Triggers: []standingapi.Trigger{
+			{Type: standingapi.TriggerEvent, Subject: "budget.exceeded"}, {Type: standingapi.TriggerEvent, Subject: "budget.cap_inert"},
+		}}},
+	}
+	for range 2 { // the second start changes nothing more
+		if _, err := SeedAll(h, ""); err != nil {
+			t.Fatal(err)
+		}
+		if !sameEventSubjects(h.standings[0].Triggers, []string{"budget.exceeded", "budget.cap_inert", "budget.near_limit"}) || h.standings[0].Plan == oldBudgetPlan {
+			t.Fatalf("order: %+v", h.standings[0])
+		}
+	}
+	if d := h.agents[0].Description; !strings.HasPrefix(d, "Finds out") {
+		t.Errorf("description: %q", d)
 	}
 }

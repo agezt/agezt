@@ -28,21 +28,20 @@ import (
 // specNotify — proactive messaging (`notify`, M143): the agent pings the
 // operator on a configured chat channel. Destinations stay pinned to each
 // channel's operator allowlist (the agent supplies only text); the sender is
-// wired Late, once the live channels exist.
+// wired Late, once the live channels exist. Without a channel the message goes to the
+// alerts of the console.
 func specNotify() toolregapi.Spec {
 	var nt *notify.Tool
 	var targets map[string][]string
 	return toolregapi.Spec{
 		Name: "notify",
 		Build: func(d toolregapi.BuildDeps) (toolregapi.Built, error) {
-			if len(d.NotifyTargets) == 0 {
-				return toolregapi.Built{}, nil // no configured+allowlisted channel ⇒ not registered
-			}
 			targets = d.NotifyTargets
 			nt = notify.New() // unbound; Late wires the sender once channels exist
 			return toolregapi.Built{Tool: nt}, nil
 		},
 		Late: func(_ toolapi.Tool, d toolregapi.LateDeps) error {
+			nt.BindConsole(d.Bus)
 			if d.ChannelSend != nil {
 				nt.Bind(d.ChannelSend, targets)
 			}
