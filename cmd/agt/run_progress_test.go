@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -71,5 +72,24 @@ func TestAnApprovalHidesNothing(t *testing.T) {
 	long := ask(`{"command":"` + strings.Repeat("a", 2000) + `"}`)
 	if strings.Contains(long, "agt approve ap-1") || !strings.Contains(long, "agt approvals") {
 		t.Errorf("a cut text must not offer a yes: %q", long)
+	}
+}
+
+func TestTheApprovalListHidesNothing(t *testing.T) {
+	var out bytes.Buffer
+	command := strings.Repeat("a", 1500) + "\x1b[2K; rm -rf x"
+	input, err := json.Marshal(map[string]string{"command": command, "cwd": "/etc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	printApprovals([]any{map[string]any{"id": "appr-1", "tool_name": "job", "capability": "shell", "input": string(input),
+		"harmful_interpretation": "it may delete files", "effect_class": "irreversible"}}, &out)
+	for _, want := range []string{`rm -rf x`, `"cwd":"/etc"`, "needs      : shell", "it may delete files", "cannot be undone", "agt approve appr-1"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("%q is missing in:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "\x1b") {
+		t.Error("the input reaches the terminal as control codes")
 	}
 }

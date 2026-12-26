@@ -851,8 +851,8 @@ This file holds the active `[Unreleased]` working set.
   event numbers, and prints the answer without a heading. `agt runs`, `agt memory`,
   `agt schedule`, `agt skill` and `agt journal` list when nothing follows them. A mistyped
   command is answered with the nearest one first. Errors say what to do, without the names
-  of parts of the program. `agt approve` and `agt deny` answer in a sentence, and
-  `agt approvals` says how long there is to answer. `agt status` lost its lines on AWS and
+  of parts of the program. `agt approve` and `agt deny` answer in a sentence in place
+  of JSON, and `agt approvals` shows all of what a yes allows and how long there is to answer. `agt status` lost its lines on AWS and
   on the limits of delegation; both are in `agt status --json`.
 - **`agt run` says when it waits for you.** A run that needed an approval stood still
   without a word. Now it names what it wants to do and the command that answers, also when

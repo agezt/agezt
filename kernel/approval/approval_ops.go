@@ -106,6 +106,7 @@ func (r *Registry) publishResolved(req Request, out Outcome) {
 			"decision":    string(out.Decision),
 			"reason":      out.Reason,
 			"resolved_by": out.ResolvedBy,
+			"run_id":      req.RunID, // a stream of the run learns the answer to a helper too
 		},
 	})
 }

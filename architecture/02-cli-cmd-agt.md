@@ -119,7 +119,7 @@ The root dispatch keeps **no list of its own**: every top-level name — "versio
 3. Liveness probe (M239): a 2 s `CmdStatus` call. Transport failure → "daemon recorded but not responding — a stale
    socket from a crash?" + hint, return nil. A **server-side** error (`*controlplane.ErrServerError`, e.g. bad token)
    is NOT treated as unreachable — the client is returned so the command surfaces the real error.
-   Missing runtime files → "Hint: start the daemon with `agezt`…".
+   Missing runtime files → "Start it with `agezt` in another terminal.".
 4. Each call opens a fresh TCP connection (5 s dial timeout), writes one `Request{ID:"q-HHMMSS.mmm", Cmd, Token, Args}`
    JSON line (10 s write deadline), reads the response with a read deadline derived from the caller's `ctx`.
 5. Client methods used by the CLI:

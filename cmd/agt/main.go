@@ -428,6 +428,11 @@ func cmdRun(args []string, stdout, stderr io.Writer) int {
 			streamText("reason", "  💭 ", p.Text)
 			return
 		}
+		if ev.Kind == event.KindLLMRestarted { // the answer begins again
+			closeStream()
+			shown.Reset()
+			return
+		}
 		if line := runProgress(ev); line != "" {
 			closeStream()
 			shown.Reset() // what came before was not the answer

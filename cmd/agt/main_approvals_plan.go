@@ -70,6 +70,12 @@ func cmdApprovals(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "Nothing waits for your approval.\n")
 		return 0
 	}
+	printApprovals(pending, stdout)
+	return 0
+}
+
+// printApprovals lists what waits, with all of what a yes would allow.
+func printApprovals(pending []any, stdout io.Writer) {
 	fmt.Fprintf(stdout, "%d waiting for your approval:\n", len(pending))
 	for _, raw := range pending {
 		m, _ := raw.(map[string]any)
@@ -98,8 +104,8 @@ func cmdApprovals(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "    answer     : %s approve %s   or   %s deny %s\n", brand.CLI, m["id"], brand.CLI, m["id"])
 	}
 	fmt.Fprintf(stdout, "\n`--run` after the id says yes for the rest of that run, `--always` for good. All details: %s approvals --json\n", brand.CLI)
-	return 0
 }
+
 func cmdDecide(decision string, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintf(stderr, "which one? `%s approvals` lists what waits, then: %s %s <id>\n", brand.CLI, brand.CLI, map[bool]string{true: "approve", false: "deny"}[decision == "grant"])
