@@ -54,8 +54,8 @@ func (t *Tool) Definition() toolapi.ToolDef {
 		},
 		Description: "Read, write, and register configuration in the Config Center. " +
 			"Ops: schema (list editable settings), get (read one — secrets report presence only; scope can be effective/global/agent), " +
-			"set (write one; empty value clears it; scope=agent writes to the acting agent's private override map, scope=global writes the daemon config; provider/model apply live only for global writes), " +
-			"register (add your own schema section — fields must be namespaced AGEZT_* and cannot shadow a built-in), " +
+			"set (write one of your own or a model setting; others are for the owner; empty value clears it; scope=agent writes to the acting agent's private override map, scope=global writes the daemon config; provider/model apply live only for global writes), " +
+			"register (add your own schema section — field names must begin with AGEZT_X_), " +
 			"unregister (remove a registered section). Use this to let a skill configure itself.",
 		Effect: toolapi.ToolEffect{
 			Class: toolapi.EffectReversible,
@@ -75,7 +75,7 @@ func (t *Tool) Definition() toolapi.ToolDef {
     "name": {"type": "string", "description": "For get/set: the AGEZT_* env-var name (e.g. AGEZT_X_WEATHER_API_KEY)."},
     "value": {"type": "string", "description": "For set: the value to store (empty string clears the setting)."},
     "scope": {"type": "string", "enum": ["effective", "global", "agent"], "description": "For get/set: read or write the effective value (default), daemon-global config, or the acting agent's private override."},
-    "section": {"type": "object", "description": "For register: a schema section {id, name, help?, locked?, fields:[{env, label, type, secret?, required?, help?, options?, read_only?, locked?}]}. Field env names must match AGEZT_[A-Z0-9_]+. read_only fields can't be set; locked fields can't be cleared; a locked section can't be unregistered without force."},
+    "section": {"type": "object", "description": "For register: a schema section {id, name, help?, locked?, fields:[{env, label, type, secret?, required?, help?, options?, read_only?, locked?}]}. Field env names begin with AGEZT_X_. read_only fields can't be set; locked fields can't be cleared; a locked section can't be unregistered without force."},
     "id": {"type": "string", "description": "For unregister: the registered section id."},
     "force": {"type": "boolean", "description": "For unregister: remove even a locked (system-approved) section."}
   }
@@ -208,9 +208,6 @@ func (t *Tool) doSet(ctx context.Context, in input) (toolapi.Result, error) {
 	if name == "" {
 		return errf("name required"), nil
 	}
-	if ownerOnly(name) {
-		return errf("%s", ownerOnlyText(name)), nil
-	}
 	scope, err := configScope(in.Scope, "global")
 	if err != nil {
 		return errf("%s", err.Error()), nil
@@ -218,6 +215,9 @@ func (t *Tool) doSet(ctx context.Context, in input) (toolapi.Result, error) {
 	field, ok := t.registry().FieldByEnv(name)
 	if !ok {
 		return errf("unknown setting %q", name), nil
+	}
+	if !agentMaySet(name) {
+		return errf("%s", ownerSetsText(name)), nil
 	}
 	if field.ReadOnly {
 		return errf("%s is read-only and cannot be changed", name), nil

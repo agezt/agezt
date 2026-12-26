@@ -4,10 +4,11 @@ This file holds the active `[Unreleased]` working set.
 
 ### Security
 
-- **An agent cannot change the settings that limit it.** With the `config` tool an agent
-  could open private addresses, choose the open policy or add an approver, and a page it
-  read could talk it into that. Settings about policy, approvals, allowed addresses, secrets
-  and spending are now for the owner: the console and `agt config set`.
+- **An agent changes only settings that are its own.** With the `config` tool an agent could
+  choose the open policy, add an approver or set the console's password, and a page it read
+  could talk it into that. Now the tool writes the model settings and those of skills, whose
+  names begin with `AGEZT_X_`. **This changes existing installs:** all other settings are for
+  the owner, in the console and with `agt config set`.
 
 - **"Only report" really only reports.** The console saved a standing order set to "Only
   report" without a mode, and the daemon takes that as "act". Such an order could use every
