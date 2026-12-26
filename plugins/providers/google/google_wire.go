@@ -109,8 +109,11 @@ type APIError struct {
 }
 
 func (e *APIError) Error() string {
-	return fmt.Sprintf("google: status %d: %s", e.Status, e.Body)
+	return retry.Explain(e.Status, e.Body)
 }
+
+// HTTPStatus tells the governor what kind of failure this is.
+func (e *APIError) HTTPStatus() int { return e.Status }
 
 // Complete implements llm.Provider.
 func (p *Provider) Complete(ctx context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
@@ -145,7 +148,7 @@ func (p *Provider) Complete(ctx context.Context, req llm.CompletionRequest) (*ll
 		if errors.As(err, &h) {
 			return nil, &APIError{Status: h.StatusCode, Body: h.Body}
 		}
-		return nil, fmt.Errorf("google: http: %w", err)
+		return nil, retry.Unreachable(err)
 	}
 	resp, err := decodeResponse(respBytes, model)
 	if err != nil {

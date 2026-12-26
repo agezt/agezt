@@ -87,7 +87,7 @@ func (p *Provider) CompleteStream(ctx context.Context, req llm.CompletionRequest
 		if errors.As(err, &h) {
 			return nil, &APIError{Status: h.StatusCode, Body: h.Body}
 		}
-		return nil, fmt.Errorf("anthropic: http: %w", err)
+		return nil, retry.Unreachable(err)
 	}
 	defer httpResp.Body.Close()
 
@@ -226,7 +226,7 @@ func parseStream(body io.Reader, onChunk func(llm.Chunk) error) (*llm.Completion
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("anthropic: stream read: %w", err)
+		return nil, retry.BrokeOff(err)
 	}
 	// No message_stop and no stop reason: the connection was lost partway.
 	if st.stopReason == "" {

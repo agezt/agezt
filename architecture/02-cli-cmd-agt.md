@@ -148,7 +148,7 @@ fallback and must stay silent when the daemon is down.
 4. `--dry-run` → single `Call(CmdRun)` returns the resolved plan (`runDryRunMode`); `--json` → `runJSONMode`
    prints ndjson `{"type":"event",...}` lines then a final `{"type":"result"|"error"}` line.
 5. Otherwise `Stream(CmdRun)`: `llm.token` payload text streams inline; `llm.reasoning` hidden unless
-   `AGEZT_SHOW_REASONING=1`; every other event prints `[evt seq=N kind=K]`. Final block prints the answer,
+   `AGEZT_SHOW_REASONING=1`; what the agent does prints one line for each step (`run_progress.go`). Final block prints the answer,
    `correlation_id`, and a usage line (`model · iterations · $cost` from `model`, `iters`, `spent_mc`).
 
 ### Offline vs daemon matrix

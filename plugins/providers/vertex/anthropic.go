@@ -271,7 +271,7 @@ func (p *Provider) completeAnthropic(ctx context.Context, req llm.CompletionRequ
 		if errors.As(err, &h) {
 			return nil, &APIError{Status: h.StatusCode, Body: h.Body}
 		}
-		return nil, fmt.Errorf("vertex: http: %w", err)
+		return nil, retry.Unreachable(err)
 	}
 	resp, err := decodeAnthropicOnVertexResponse(respBytes, model)
 	if err != nil {

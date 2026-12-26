@@ -6,7 +6,9 @@ package main
 // would want to know about. Everything else is in `agt runs show <id>`.
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"unicode"
@@ -14,6 +16,8 @@ import (
 
 	"github.com/agezt/agezt/internal/brand"
 	"github.com/agezt/agezt/internal/strutil"
+	"github.com/agezt/agezt/kernel/contract/llm"
+	"github.com/agezt/agezt/kernel/controlplane"
 	"github.com/agezt/agezt/kernel/event"
 )
 
@@ -75,6 +79,19 @@ func runProgress(ev *event.Event) string {
 		return line("… the model failed, a backup model takes over", p.Reason)
 	}
 	return ""
+}
+
+// runFailure says why a run ended without an answer.
+func runFailure(err error) string {
+	switch {
+	case errors.Is(err, controlplane.ErrConnectionLost):
+		return fmt.Sprintf("the connection to %s broke off. If it was stopped or restarted, the run goes on when it is back: %s runs", brand.Name, brand.CLI)
+	case strings.HasSuffix(err.Error(), context.Canceled.Error()):
+		return "the run was stopped"
+	case strings.HasSuffix(err.Error(), context.DeadlineExceeded.Error()) && !strings.Contains(err.Error(), llm.ErrNoAnswer.Error()):
+		return "the run took longer than it may"
+	}
+	return err.Error()
 }
 
 // wholeInput is all of what a tool gets, for a person who has to allow it: nothing left

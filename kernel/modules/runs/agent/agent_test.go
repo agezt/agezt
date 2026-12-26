@@ -1626,3 +1626,54 @@ func TestRun_LoopGuard_DisabledByNegative(t *testing.T) {
 		t.Errorf("tool executed %d times, want 5 (guard disabled)", tool.calls)
 	}
 }
+
+// A turn without a word leaves the person with nothing: the model is asked once more,
+// and only once.
+func TestRun_AnEmptyAnswerIsAskedForOnce(t *testing.T) {
+	for name, c := range map[string]struct {
+		replies []llm.CompletionResponse
+		want    string
+	}{
+		"then it answers":  {[]llm.CompletionResponse{mock.FinalText(" "), mock.FinalText("Done, two files.")}, "Done, two files."},
+		"and stays silent": {[]llm.CompletionResponse{mock.FinalText(""), mock.FinalText(""), mock.FinalText("never asked for")}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, _ := newTestBus(t)
+			prov := mock.New(c.replies...)
+			var last []llm.Message
+			calls := 0
+			got, err := agent.Run(context.Background(), agent.LoopConfig{
+				Provider: recorder{prov, func(req llm.CompletionRequest) { calls++; last = req.Messages }}, Bus: b, Actor: "a", CorrelationID: "c", MaxIter: 5, AnswerWanted: true,
+			}, "work")
+			if err != nil || got != c.want || calls != 2 {
+				t.Fatalf("got %q after %d calls, err %v", got, calls, err)
+			}
+			for _, m := range last {
+				if m.Role == llm.RoleAssistant && m.Content == "" && len(m.ToolCalls) == 0 {
+					t.Error("an empty message is sent back; some providers refuse that")
+				}
+			}
+		})
+	}
+}
+
+type recorder struct {
+	llm.Provider
+	note func(llm.CompletionRequest)
+}
+
+func (r recorder) Complete(ctx context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
+	r.note(req)
+	return r.Provider.Complete(ctx, req)
+}
+
+func TestRun_ASilentRunMayStaySilent(t *testing.T) {
+	b, _ := newTestBus(t)
+	calls := 0
+	got, err := agent.Run(context.Background(), agent.LoopConfig{
+		Provider: recorder{mock.New(mock.FinalText("")), func(llm.CompletionRequest) { calls++ }}, Bus: b, Actor: "a", CorrelationID: "c", MaxIter: 5,
+	}, "sweep")
+	if err != nil || got != "" || calls != 1 {
+		t.Fatalf("got %q after %d calls, err %v", got, calls, err)
+	}
+}

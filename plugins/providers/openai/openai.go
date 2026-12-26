@@ -108,8 +108,11 @@ type APIError struct {
 }
 
 func (e *APIError) Error() string {
-	return fmt.Sprintf("openai: status %d: %s", e.Status, e.Body)
+	return retry.Explain(e.Status, e.Body)
 }
+
+// HTTPStatus tells the governor what kind of failure this is.
+func (e *APIError) HTTPStatus() int { return e.Status }
 
 // Complete implements llm.Provider. It honors ctx for HTTP
 // cancellation (which is how the agent loop reacts to `agt halt`).

@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
@@ -115,6 +116,7 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 		iterStart = 0
 	}
 	segmentEnd := iterStart + cfg.MaxIter
+	askedForWords := false // after an empty answer, once
 	for iter := iterStart; ; iter++ {
 		if iter >= segmentEnd {
 			// Segment exhausted without a final answer. Continue automatically if
@@ -285,14 +287,23 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 			}
 			spentMicrocents += cfg.CostFn(billed, resp.Usage.InputTokens, resp.Usage.OutputTokens)
 			if spentMicrocents >= cfg.MaxRunCostMicrocents {
-				return "", fmt.Errorf("%w (spent ~%d, cap %d microcents)", ErrRunBudgetExceeded, spentMicrocents, cfg.MaxRunCostMicrocents)
+				return "", fmt.Errorf("%w (about $%.4f of $%.4f)", ErrRunBudgetExceeded, float64(spentMicrocents)/1e9, float64(cfg.MaxRunCostMicrocents)/1e9)
 			}
 		}
 
+		final := resp.StopReason != llm.StopToolUse || len(resp.Message.ToolCalls) == 0
+		// A model sometimes ends its turn without a word, mostly after tools. The
+		// person would get nothing, so it is asked once for the answer. The empty
+		// message is left out: some providers refuse a history with one.
+		if final && cfg.AnswerWanted && !askedForWords && iter+1 < segmentEnd && strings.TrimSpace(resp.Message.Content) == "" {
+			askedForWords = true
+			messages = append(messages, llm.Message{Role: llm.RoleUser, Content: emptyAnswerNudge})
+			continue
+		}
 		messages = append(messages, resp.Message)
 
 		// 2d. final answer?
-		if resp.StopReason != llm.StopToolUse || len(resp.Message.ToolCalls) == 0 {
+		if final {
 			// Journal the answer text (M51) so `agt runs show` can display what
 			// the run produced — the renderers expected it but it was never
 			// emitted. The bus redactor scrubs secrets from the payload before it
@@ -327,6 +338,9 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 
 	return "", ErrMaxIter
 }
+
+// emptyAnswerNudge follows a turn in which the model said nothing.
+const emptyAnswerNudge = "Your last turn was empty, so the person got no answer. Answer now, in words: the result, or what you did and what is still open."
 
 // failureReason classifies a run's terminal error into a short, stable
 // tag carried on the task.failed payload (the full error string rides

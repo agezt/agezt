@@ -179,7 +179,7 @@ func (g *Governor) gateRate(req *llm.CompletionRequest) error {
 		CorrelationID: req.CorrelationID,
 		Payload:       map[string]any{"used": used, "limit_per_min": limit},
 	})
-	return fmt.Errorf("%w (used=%d, limit=%d/min)", ErrRateLimited, used, limit)
+	return fmt.Errorf("%w (%d of %d)", ErrRateLimited, used, limit)
 }
 
 // gateStrictPricing refuses a model the governor cannot price, BEFORE spending

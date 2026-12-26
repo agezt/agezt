@@ -20,6 +20,7 @@ import (
 	"errors"
 
 	"github.com/agezt/agezt/kernel/contract/toolapi"
+	"time"
 )
 
 // ErrNoObjectGenerated is the sentinel returned (wrapped in a diagnostic
@@ -304,6 +305,28 @@ func WithFinalStream(ctx context.Context) context.Context {
 func FinalStream(ctx context.Context) bool {
 	final, _ := ctx.Value(finalStreamKey{}).(bool)
 	return final
+}
+
+// Retry says that a provider adapter asks again after a passing failure.
+type Retry struct {
+	Attempt, Of int // 1-based, and how many there will be at most
+	Delay       time.Duration
+	Err         error
+}
+
+type retryNoticeKey struct{}
+
+// WithRetryNotice has adapters tell fn before each retry of their own. The caller
+// can show that the call is not stuck, and knows not to retry the same failure again.
+func WithRetryNotice(ctx context.Context, fn func(Retry)) context.Context {
+	return context.WithValue(ctx, retryNoticeKey{}, fn)
+}
+
+// NoteRetry tells the caller who asked for it with WithRetryNotice.
+func NoteRetry(ctx context.Context, r Retry) {
+	if fn, ok := ctx.Value(retryNoticeKey{}).(func(Retry)); ok {
+		fn(r)
+	}
 }
 
 // IsEmpty reports whether the chunk carries no signal. Stream

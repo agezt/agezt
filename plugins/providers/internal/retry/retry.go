@@ -10,6 +10,8 @@ import (
 	"net"
 	"net/http"
 	"time"
+
+	"github.com/agezt/agezt/kernel/contract/llm"
 )
 
 // Config controls retry behavior.
@@ -82,8 +84,11 @@ type HTTPError struct {
 }
 
 func (e *HTTPError) Error() string {
-	return "HTTP " + itoa(e.StatusCode) + ": " + e.Body
+	return Explain(e.StatusCode, e.Body)
 }
+
+// HTTPStatus tells the governor what kind of failure this is.
+func (e *HTTPError) HTTPStatus() int { return e.StatusCode }
 
 // NewHTTPError builds an HTTPError from a response, parsing the Retry-After
 // header so 429/503 backoff can honour the server's directive. body is the
@@ -177,6 +182,7 @@ func Do(ctx context.Context, cfg Config, fn func() error) error {
 					wait = ceil
 				}
 			}
+			llm.NoteRetry(ctx, llm.Retry{Attempt: attempt, Of: cfg.MaxRetries, Delay: wait, Err: lastErr})
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
@@ -213,21 +219,6 @@ func jitterDelay(delay time.Duration, jitter float64) time.Duration {
 	// rand.Int63n is safe to call without locking since we're single-threaded per call
 	jitterNs := int64(float64(delay) * jitter * (2*rand.Float64() - 1))
 	return delay + time.Duration(jitterNs)
-}
-
-// itoa converts int to string without importing strconv.
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var buf [10]byte
-	i := len(buf)
-	for n > 0 {
-		i--
-		buf[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(buf[i:])
 }
 
 // trimSpace trims leading/trailing ASCII spaces and tabs without importing strings.

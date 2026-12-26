@@ -47,6 +47,9 @@ func DoHTTP(ctx context.Context, client *http.Client, build func() (*http.Reques
 		if resp.StatusCode/100 != 2 {
 			return NewHTTPError(resp, string(out))
 		}
+		if isWebPage(resp.Header) {
+			return ErrWebPage
+		}
 		hdr = resp.Header // some adapters read usage from response headers (Bedrock M327)
 		return nil
 	})
@@ -100,6 +103,10 @@ func DoHTTPStream(ctx context.Context, client *http.Client, build func() (*http.
 			body, _ := httpread.All(resp.Body, maxErrBytes)
 			resp.Body.Close()
 			return NewHTTPError(resp, string(body))
+		}
+		if isWebPage(resp.Header) {
+			resp.Body.Close()
+			return ErrWebPage
 		}
 		out = resp
 		return nil

@@ -203,7 +203,7 @@ func (g *Governor) Replace(info *ProviderInfo) error {
 }
 
 // ErrBudgetExceeded is returned when the daily ceiling has been spent.
-var ErrBudgetExceeded = errors.New("governor: daily budget exceeded")
+var ErrBudgetExceeded = errors.New("the budget for today is used up")
 
 // ErrTaskBudgetExceeded is returned when a per-task-type cap (M1.zz)
 // has been spent for the day. Distinct from ErrBudgetExceeded so
@@ -223,19 +223,19 @@ var ErrAgentBudgetExceeded = fmt.Errorf("%w: agent", ErrBudgetExceeded)
 // request names a model the governor has no price for. Without strict
 // pricing such a model is charged $0 and bypasses the budget; strict mode
 // refuses it before any provider call so all billed spend is accounted for.
-var ErrUnpricedModel = errors.New("governor: model has no known price (strict pricing)")
+var ErrUnpricedModel = errors.New("the price of the model is not known, and strict pricing refuses that")
 
 // ErrRateLimited is returned when the per-minute call rate has been exceeded.
 // Distinct from ErrBudgetExceeded: a rate-limited caller has headroom in its
 // daily budget but is calling too fast. It is a transient throttle (the next
 // clock-minute admits calls again) raised as a pre-check before any provider is
 // tried, so the fallback chain never sees it.
-var ErrRateLimited = errors.New("governor: rate limit exceeded")
+var ErrRateLimited = errors.New("too many model calls in one minute")
 
 // ErrModelLacksToolUse is returned (only in StrictModelCapabilities mode)
 // when a tools-bearing request targets a model the catalog knows does not
 // advertise tool-use. A pre-flight error — no provider is called.
-var ErrModelLacksToolUse = errors.New("governor: model does not support tool-use")
+var ErrModelLacksToolUse = errors.New("the model cannot use tools")
 
 // ErrModelUnservable is returned when a model fallback chain entry is skipped
 // because no registered provider serves it and every provider declares a
@@ -243,7 +243,7 @@ var ErrModelLacksToolUse = errors.New("governor: model does not support tool-use
 // that 400s on an unrecognised id (M955: the glm-5.1→deepseek misroute). The
 // chain walk advances to the next model; this is the last error only when EVERY
 // model in the chain was unservable.
-var ErrModelUnservable = errors.New("governor: no registered provider serves model")
+var ErrModelUnservable = errors.New("no provider that is set up has the model")
 
 // ErrNoModelConfigured is returned when a request reaches dispatch with no model
 // to send: no per-request/agent chain, no task-type chain, no operator default

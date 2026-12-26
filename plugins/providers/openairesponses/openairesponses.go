@@ -114,11 +114,7 @@ func (p *Provider) Complete(ctx context.Context, req llm.CompletionRequest) (*ll
 		}
 	}
 	if status < 200 || status >= 300 {
-		msg := strings.TrimSpace(string(resp))
-		if len(msg) > 600 {
-			msg = msg[:600]
-		}
-		return nil, fmt.Errorf("openairesponses: backend status %d: %s", status, msg)
+		return nil, &retry.HTTPError{StatusCode: status, Body: string(resp)}
 	}
 	out, err := parseSSE(resp)
 	if err != nil {
@@ -171,7 +167,7 @@ func (p *Provider) send(ctx context.Context, body []byte, force bool) ([]byte, i
 	defer resp.Body.Close()
 	raw, err := httpread.All(resp.Body, 16<<20)
 	if err != nil {
-		return nil, 0, fmt.Errorf("openairesponses: stream read: %w", err)
+		return nil, 0, retry.BrokeOff(err)
 	}
 	return raw, http.StatusOK, nil
 }

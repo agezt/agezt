@@ -56,7 +56,7 @@ func (p *Provider) completeStreamAnthropic(ctx context.Context, req llm.Completi
 		if errors.As(err, &h) {
 			return nil, &APIError{Status: h.StatusCode, Body: h.Body}
 		}
-		return nil, fmt.Errorf("vertex: http: %w", err)
+		return nil, retry.Unreachable(err)
 	}
 	defer httpResp.Body.Close()
 	resp, err := parseAnthropicSSE(httpResp.Body, model, onChunk)
@@ -124,7 +124,7 @@ func parseAnthropicSSE(body io.Reader, model string, onChunk func(llm.Chunk) err
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("vertex: anthropic stream read: %w", err)
+		return nil, retry.BrokeOff(err)
 	}
 	if st.stopReason == "" {
 		return nil, fmt.Errorf("vertex: %w", retry.ErrCutShort)

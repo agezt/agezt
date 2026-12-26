@@ -20,7 +20,7 @@ import (
 // consumer that cannot take it back (llm.WithFinalStream), or because the
 // consumer itself stopped it (M882). Retrying or falling back would replay the
 // text from the start, so the governor treats it as terminal.
-var ErrStreamInterrupted = errors.New("governor: stream interrupted after output started")
+var ErrStreamInterrupted = errors.New("the answer broke off after a part of it was sent")
 
 // Complete implements llm.Provider: the full pre-call gate set, routing and
 // fallback over the non-streaming provider call. The agent tool-loop sees a
@@ -48,7 +48,7 @@ func (g *Governor) Complete(ctx context.Context, req llm.CompletionRequest) (*ll
 		if err != nil {
 			return nil, err
 		}
-		return g.runChain(ctx, r, chain, lastModel, func(p *ProviderInfo) (*llm.CompletionResponse, error) {
+		return g.runChain(ctx, r, chain, lastModel, func(ctx context.Context, p *ProviderInfo) (*llm.CompletionResponse, error) {
 			// A provider returning (nil, nil) violates the contract and would
 			// panic every downstream resp.Message deref (and the governor's own
 			// usage accounting). Normalize it to an error at the provider
@@ -102,7 +102,7 @@ func (g *Governor) CompleteStream(ctx context.Context, req llm.CompletionRequest
 		if err != nil {
 			return nil, err
 		}
-		return g.runChain(ctx, r, chain, lastModel, func(p *ProviderInfo) (*llm.CompletionResponse, error) {
+		return g.runChain(ctx, r, chain, lastModel, func(ctx context.Context, p *ProviderInfo) (*llm.CompletionResponse, error) {
 			if out {
 				out, text = false, false
 				if err := deliver(llm.Chunk{Restart: true}); err != nil {

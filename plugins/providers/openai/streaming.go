@@ -90,7 +90,7 @@ func (p *Provider) CompleteStream(ctx context.Context, req llm.CompletionRequest
 		if errors.As(err, &h) {
 			return nil, &APIError{Status: h.StatusCode, Body: h.Body}
 		}
-		return nil, fmt.Errorf("openai: http: %w", err)
+		return nil, retry.Unreachable(err)
 	}
 	defer httpResp.Body.Close()
 

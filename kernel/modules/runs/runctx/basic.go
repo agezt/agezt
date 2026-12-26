@@ -185,6 +185,18 @@ func RunTimeoutFromCtx(ctx context.Context) time.Duration {
 	return 0
 }
 
+// WithAnswerWanted says that a person waits for this run's answer, so an empty one is
+// asked for again. A run that wakes by itself may end in silence on purpose.
+func WithAnswerWanted(ctx context.Context) context.Context {
+	return context.WithValue(ctx, ctxKeyAnswerWanted, true)
+}
+
+// AnswerWanted reports whether WithAnswerWanted marked ctx.
+func AnswerWanted(ctx context.Context) bool {
+	wanted, _ := ctx.Value(ctxKeyAnswerWanted).(bool)
+	return wanted
+}
+
 // WithMaxCost returns a context that caps the cumulative provider spend (in
 // USD-microcents) for the run started with it (M166) — the per-run cost analogue
 // of WithRunTimeout. mc <= 0 is a no-op (uncapped). Lets a single run be bounded

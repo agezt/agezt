@@ -16,6 +16,9 @@ import (
 	"time"
 )
 
+// ErrConnectionLost marks a call whose daemon went away before the answer.
+var ErrConnectionLost = errors.New("the connection to AGEZT broke off")
+
 func (c *Client) dial(ctx context.Context) (net.Conn, error) {
 	if c.addr == "" {
 		return nil, errors.New("controlplane: client not initialised")
@@ -51,7 +54,7 @@ func setReadDeadlineFromCtx(conn net.Conn, ctx context.Context) error {
 // is a genuine network issue and we pass it through.
 func mapNetTimeoutToCtxError(ctx context.Context, err error) error {
 	if !isNetTimeout(err) {
-		return fmt.Errorf("controlplane: read: %w", err)
+		return fmt.Errorf("%w: %w", ErrConnectionLost, err)
 	}
 	// The read deadline was derived from ctx, so an i/o timeout here means
 	// the ctx deadline expired. ctx.Err() may be nil due to a scheduling
@@ -64,7 +67,7 @@ func mapNetTimeoutToCtxError(ctx context.Context, err error) error {
 	}
 	// No context deadline set — the read timed out for a different reason
 	// (e.g. a fixed write deadline in writeRequest). Return as-is.
-	return fmt.Errorf("controlplane: read: %w", err)
+	return fmt.Errorf("%w: %w", ErrConnectionLost, err)
 }
 
 // isNetTimeout reports whether err is a net-level timeout (as opposed to
@@ -104,7 +107,7 @@ func readOneResponse(conn net.Conn) (*Response, error) {
 	reader := bufio.NewReader(conn)
 	line, err := reader.ReadBytes('\n')
 	if err != nil {
-		return nil, fmt.Errorf("controlplane: read: %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrConnectionLost, err)
 	}
 	var resp Response
 	if err := json.Unmarshal(line, &resp); err != nil {

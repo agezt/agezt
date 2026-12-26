@@ -43,6 +43,10 @@ func (g *Governor) completeChained(req llm.CompletionRequest, runOne func(req ll
 		if strings.TrimSpace(req.Model) == "" {
 			return nil, &ErrNoModelConfigured{TaskType: req.TaskType}
 		}
+		// A name that is no chain would go to the provider as if it were a model.
+		if name, ok := strings.CutPrefix(req.Model, ChainPrefix); ok {
+			return nil, g.unknownChain(name)
+		}
 		return runOne(req, true)
 	}
 	var lastErr error

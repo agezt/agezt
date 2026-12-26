@@ -52,7 +52,7 @@ func (e kernelAPIEngine) NewCorrelation() string        { return e.k.NewCorrelat
 func (e kernelAPIEngine) SubjectForRun(c string) string { return e.k.SubjectForRun(c) }
 func (e kernelAPIEngine) RunModel(ctx context.Context, corr, intent, model string, images []string, jsonMode bool) (string, error) {
 	// Honour the requested model for this run (empty → kernel default).
-	ctx = runctx.WithModel(ctx, model)
+	ctx = runctx.WithAnswerWanted(runctx.WithModel(ctx, model))
 	// Structured-output request (M314): a client's response_format flows to the
 	// provider's CompletionRequest.JSONMode. No-op when false.
 	ctx = runctx.WithJSONMode(ctx, jsonMode)

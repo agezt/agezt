@@ -30,7 +30,10 @@ type ErrNoProviders struct {
 }
 
 func (e *ErrNoProviders) Error() string {
-	return fmt.Sprintf("no model answered (tried: %s): %v", strings.Join(e.Tried, ", "), e.Last)
+	if len(e.Tried) == 1 {
+		return fmt.Sprintf("%s did not answer: %v", e.Tried[0], e.Last)
+	}
+	return fmt.Sprintf("no model answered (tried: %s). The last one: %v", strings.Join(e.Tried, ", "), e.Last)
 }
 
 func (e *ErrNoProviders) Unwrap() error { return e.Last }

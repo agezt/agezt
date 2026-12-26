@@ -72,13 +72,8 @@ func TestIsTransient_AllBranches(t *testing.T) {
 
 func TestHTTPError_Error(t *testing.T) {
 	e := &HTTPError{StatusCode: 503, Body: "unavailable"}
-	if got, want := e.Error(), "HTTP 503: unavailable"; got != want {
+	if got, want := e.Error(), "the provider has a problem of its own (status 503): unavailable"; got != want {
 		t.Fatalf("Error() = %q, want %q", got, want)
-	}
-	// itoa(0) path.
-	z := &HTTPError{StatusCode: 0, Body: "x"}
-	if got, want := z.Error(), "HTTP 0: x"; got != want {
-		t.Fatalf("zero status Error() = %q, want %q", got, want)
 	}
 }
 

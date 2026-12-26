@@ -138,6 +138,10 @@ type LoopConfig struct {
 	// Only set on a vision-capable run (gated upstream by M91); the loop
 	// puts them on the first user Message so the provider can encode them.
 	Images []string
+	// AnswerWanted asks the model once more when it ends its turn without a word:
+	// a person waits. Off, an empty answer is an answer (a guardian with nothing to
+	// report ends in silence).
+	AnswerWanted bool
 	// MaxRunCostMicrocents, when > 0, caps the cumulative provider spend for THIS
 	// run (M166) — the per-run cost analogue of MaxIter (round cap) and the per-run
 	// MaxDuration (wall-clock cap). After each model call the loop adds the call's
