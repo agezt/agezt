@@ -35,12 +35,14 @@ func TestWakesFollowsRulesAndSubAgents(t *testing.T) {
 	learn(&w, event.KindStandingFired, "run-a", map[string]any{"id": "A"})
 	learn(&w, event.KindSubAgentSpawned, "run-a", map[string]any{"child_correlation": "run-a-sub"})
 	learn(&w, event.KindWorkflowStarted, "run-b", map[string]any{"id": "B", CausePayloadKey: "run-a-sub"})
+	learn(&w, event.KindTaskReceived, "run-d", map[string]any{"standing_id": "D"})
+	learn(&w, event.KindTaskReceived, "run-e", map[string]any{"parent_correlation": "run-d"})
 	for _, tc := range []struct {
 		rule, run string
 		want      bool
 	}{
 		{"A", "run-a", true}, {"A", "run-a-sub", true}, {"A", "run-b", true}, {"B", "run-b", true},
-		{"B", "run-a", false}, {"A", "run-c", false}, {"A", "", false},
+		{"D", "run-d", true}, {"D", "run-e", true}, {"B", "run-a", false}, {"A", "run-c", false}, {"A", "", false},
 	} {
 		if got := w.LedTo(tc.rule, tc.run); got != tc.want {
 			t.Errorf("LedTo(%s, %s) = %v", tc.rule, tc.run, got)

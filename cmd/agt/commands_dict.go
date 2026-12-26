@@ -1667,7 +1667,7 @@ func fillDomains() {
 			},
 			{
 				names: []string{"add"},
-				ops:   []string{opapi.StandingAdd},
+				ops:   []string{opapi.StandingAdd, opapi.EdictShow},
 				run:   shifted(cmdStandingAdd),
 			},
 			{

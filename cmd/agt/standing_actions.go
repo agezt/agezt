@@ -120,6 +120,11 @@ func cmdStandingAdd(args []string, stdout, stderr io.Writer) int {
 	}
 	o, _ := res["order"].(map[string]any)
 	fmt.Fprintf(stdout, "Added:\n%s\n", renderStandingOrder(o))
+	if initiativeMode(o) == "ask" {
+		if now, err := c.Call(ctx, opapi.EdictShow, map[string]any{}); err == nil {
+			askingNote(now, stdout)
+		}
+	}
 	return 0
 }
 

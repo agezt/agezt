@@ -102,6 +102,14 @@ describe("the V2 standing form — creating", () => {
     );
   });
 
+  it("says when 'Ask first' would not ask", async () => {
+    getJSON.mockResolvedValue({ ask_policy: "allow" });
+    render(<StandingForm onSaved={() => {}} onError={() => {}} />);
+    expect(screen.queryByText(/Asking is switched off/)).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Ask first" }));
+    expect(await screen.findByText(/Asking is switched off/)).toBeTruthy();
+  });
+
   it("sends what the order may do by name", async () => {
     render(<StandingForm onSaved={() => {}} onError={() => {}} />);
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Plain" } });

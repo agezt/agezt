@@ -119,7 +119,15 @@ func TestRunWith_ConfigAutoApproveCapabilitiesSatisfiesPromptMode(t *testing.T) 
 // The open profile answers for what the operator leaves free, never for a level that the
 // operator set to "ask".
 func TestAutoApproveFreeStillAsksWhereTheOperatorSaidAsk(t *testing.T) {
-	for level, want := range map[edict.TrustLevel]int32{edict.LevelAllow: 1, edict.LevelAsk: 0} {
+	for _, tc := range []struct {
+		level, ceiling edict.TrustLevel
+		want           int32
+	}{
+		{edict.LevelAllow, edict.LevelAskFirst, 1}, // a guardian
+		{edict.LevelAllow, edict.LevelAsk, 0},      // an order on "ask first"
+		{edict.LevelAsk, edict.LevelAskFirst, 0},   // the operator said ask
+	} {
+		level, want := tc.level, tc.want
 		var invoked int32
 		k, err := Open(Config{
 			BaseDir: t.TempDir(),
@@ -138,11 +146,11 @@ func TestAutoApproveFreeStillAsksWhereTheOperatorSaidAsk(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx := runctx.WithTrustCeiling(context.Background(), edict.LevelAsk) // an order on "ask first"
+		ctx := runctx.WithTrustCeiling(context.Background(), tc.ceiling)
 		_, _ = k.RunnerService().RunWith(ctx, k.NewCorrelation(), "probe")
 		k.Close()
 		if got := atomic.LoadInt32(&invoked); got != want {
-			t.Errorf("level %s: ran %d times, want %d", level, got, want)
+			t.Errorf("level %s, ceiling %s: ran %d times, want %d", level, tc.ceiling, got, want)
 		}
 	}
 }

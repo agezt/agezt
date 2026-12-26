@@ -60,7 +60,7 @@ type Wakes struct {
 // Learn takes in one event.
 func (w *Wakes) Learn(ev *event.Event) {
 	switch ev.Kind {
-	case event.KindStandingFired, event.KindWorkflowStarted, event.KindSubAgentSpawned:
+	case event.KindStandingFired, event.KindWorkflowStarted, event.KindSubAgentSpawned, event.KindTaskReceived:
 	default:
 		return
 	}
@@ -68,13 +68,24 @@ func (w *Wakes) Learn(ev *event.Event) {
 		ID    string `json:"id"`
 		Cause string `json:"woken_by"`
 		Child string `json:"child_correlation"`
+
+		// A run says itself which order it belongs to: one that a tool started under an
+		// id of its own, or one that goes on after a restart.
+		Standing string `json:"standing_id"`
+		Parent   string `json:"parent_correlation"`
 	}
 	if json.Unmarshal(ev.Payload, &p) != nil {
 		return
 	}
-	if ev.Kind == event.KindSubAgentSpawned {
+	switch ev.Kind {
+	case event.KindSubAgentSpawned:
 		w.set(p.Child, w.rules[ev.CorrelationID])
 		return
+	case event.KindTaskReceived:
+		p.ID, p.Cause = p.Standing, p.Parent
+		if p.ID == "" && w.rules[ev.CorrelationID] == nil {
+			w.set(ev.CorrelationID, w.rules[p.Parent])
+		}
 	}
 	if p.ID == "" {
 		return

@@ -62,6 +62,7 @@ func pickByWords(rows any, ref, command string, label func(map[string]any) strin
 	}
 	switch len(hits) {
 	case 1:
+		fmt.Fprintf(stderr, "%s:\n", oneLine(hits[0].label, 80)) // a word was enough; say what it hit
 		return hits[0].id, true
 	case 0:
 		fmt.Fprintf(stderr, "Nothing fits %q. `%s %s list` shows what there is.\n", ref, brand.CLI, command)

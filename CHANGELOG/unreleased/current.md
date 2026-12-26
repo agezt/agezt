@@ -7,11 +7,13 @@ This file holds the active `[Unreleased]` working set.
 - **"Only report" really only reports.** The console saved a standing order set to "Only
   report" without a mode, and the daemon takes that as "act". Such an order could use every
   tool. Now the mode is stored by name. An order without a mode is shown as what it is: one
-  that acts. Open older orders that should only report and choose it again.
+  that acts. A new order starts with "Act, ask when unsure", which is what new orders did
+  before under the wrong name. Open older orders that should only report and choose it again.
 
 - **What you set to "ask" is asked.** In the open profile, with `agt edict mode prompt`, a
   built-in list of automatic approvals answered for you, while `agt edict test` said that
-  you would be asked. Now only what you leave free passes. `AGEZT_AUTO_APPROVE_CAPS=all`
+  you would be asked. Now only what you leave free passes, and an order on "ask first" asks
+  before all but reading. `AGEZT_AUTO_APPROVE_CAPS=all`
   still says yes to everything. `agt edict level <name> ask` says so when asking is off.
 
 - **A forged email no longer drives the agent.** With an inbox configured, any mail whose
@@ -4518,7 +4520,7 @@ This file holds the active `[Unreleased]` working set.
   `task.completed`, `budget.exceeded` or `provider.fallback` never started: the name was
   compared with the internal address of the event. **This changes existing installs:** the
   Budget and Routing guardians, which listen to such events, now start for the first time,
-  at most once in eight hours each. Pause them with `agt standing pause budget` if you do
+  at most once in eight hours each. (One event had its name wrong in the Budget guardian.) Pause them with `agt standing pause budget` if you do
   not want that. No order or workflow is started by work that it led to itself.
 - **A time rule that fits no time is refused.** `--cron "99 9 * *"` was taken and never ran.
   Older orders with such a rule are shown as unable to run. Day and month names work:

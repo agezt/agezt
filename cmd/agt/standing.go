@@ -265,8 +265,17 @@ func cmdStandingList(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "There are no standing orders. `%s standing add --help` shows how to make one.\n", brand.CLI)
 		return 0
 	}
-	for _, raw := range orders {
-		if o, ok := raw.(map[string]any); ok {
+	own := false // the owner's orders first, then those of AGEZT's guardians
+	for _, guardians := range []bool{false, true} {
+		for _, raw := range orders {
+			o, _ := raw.(map[string]any)
+			if strings.HasPrefix(str(o["agent"]), "guardian-") != guardians {
+				continue
+			}
+			if guardians && !own {
+				own = true
+				fmt.Fprintln(stdout, "Of AGEZT itself:")
+			}
 			fmt.Fprintln(stdout, renderStandingOrder(o))
 		}
 	}

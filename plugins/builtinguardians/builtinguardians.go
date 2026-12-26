@@ -21,6 +21,7 @@ package builtinguardians
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -106,7 +107,7 @@ var guardians = []guardian{
 	},
 	{
 		slug: "guardian-budget", name: "Guardian · Budget", taskType: "research",
-		events:           []string{"budget.exceeded", "budget.cap.inert"},
+		events:           []string{"budget.exceeded", "budget.cap_inert"},
 		eventCooldownSec: 8 * 3600,
 		plan:             "A budget ceiling was hit. Find the burner, contain it, and report.",
 		soul: "You are Guardian·Budget, the cost warden. You wake when a budget ceiling is hit. Run ONE " +
@@ -271,7 +272,21 @@ func reconcileExistingGuardianStanding(h Host, g guardian) error {
 		return nil
 	}
 	for _, o := range h.StandingOrders() {
-		if o.Agent != g.slug || !sameEventSubjects(o.Triggers, g.events) {
+		if o.Agent != g.slug {
+			continue
+		}
+		// Older versions wrote this event's name wrong, so it never came.
+		if i := slices.IndexFunc(o.Triggers, func(t standingapi.Trigger) bool { return t.Subject == "budget.cap.inert" }); i >= 0 {
+			fixed, _, err := h.UpdateStanding(o.ID, func(dst *standingapi.Order) {
+				dst.Triggers = slices.Clone(dst.Triggers)
+				dst.Triggers[i].Subject = "budget.cap_inert"
+			})
+			if err != nil {
+				return err
+			}
+			o = fixed
+		}
+		if !sameEventSubjects(o.Triggers, g.events) {
 			continue
 		}
 		if o.CooldownSec >= g.eventCooldownSec {

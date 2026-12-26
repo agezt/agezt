@@ -138,7 +138,7 @@ There are no channel, comms, skill or persona fields. Persona = `Soul` + `Instru
   | `guardian-stuck` | every 12h | cadence schedule |
   | `guardian-code` | daily 03:00 | cadence schedule |
   | `guardian-doctor` | event `pulse.observer.system:reaper` (cooldown 8h) | standing order |
-  | `guardian-budget` | events `budget.exceeded`, `budget.cap.inert` | standing order |
+  | `guardian-budget` | events `budget.exceeded`, `budget.cap_inert` | standing order |
   | `guardian-routing` | events `provider.fallback`, `rate.limited` | standing order |
   | `guardian-initiative` | event `pulse.initiative.act` | standing order, **seeded DISABLED** |
 
