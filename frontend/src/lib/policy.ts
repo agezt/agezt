@@ -105,14 +105,13 @@ export type PolicyStats = {
 };
 
 /**
- * The trust levels, from the strictest down. `label` is what the level does; `value` is
- * what the daemon and its log call it.
+ * The levels to choose from, the strictest first. `label` is what the level does; `value`
+ * is what the daemon and its log call it. The daemon knows L1 and L3 too, and treats
+ * them like L2: it asks every time.
  */
 export const POLICY_LEVELS: { value: string; label: string }[] = [
   { value: "L0", label: "Never" },
-  { value: "L1", label: "Ask every time" },
-  { value: "L2", label: "Ask the first time" },
-  { value: "L3", label: "Ask once for each target" },
+  { value: "L2", label: "Ask me" },
   { value: "L4", label: "Without asking" },
 ];
 
@@ -132,7 +131,17 @@ export function policyLevelTone(level: string): PolicyTone {
 
 /** What a level does, in words. A level this console does not know keeps its own name. */
 export function policyLevelLabel(level: string): string {
-  return POLICY_LEVELS.find((l) => l.value === level)?.label || level;
+  return POLICY_LEVELS.find((l) => l.value === policyLevelChoice(level))?.label || level;
+}
+
+/** Shipped rules that read a command. Their phrase says what they are about; it is not searched for. */
+export function policyRuleReads(rule: PolicyDenyRule): boolean {
+  return ["wipe-system", "format-disk", "turn-off"].includes(rule.name ?? "");
+}
+
+/** The choice a level belongs to. */
+export function policyLevelChoice(level: string): string {
+  return level === "L1" || level === "L3" ? "L2" : level;
 }
 
 /**

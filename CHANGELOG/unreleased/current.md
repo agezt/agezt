@@ -878,6 +878,16 @@ This file holds the active `[Unreleased]` working set.
 - **A fallback chain that does not exist** is refused, with the names of those that do. Its
   name used to go to the provider as if it were a model.
 - **A lost connection is explained.** `agt run` says that the run goes on when AGEZT is back.
+- **Commands that ruin a computer are refused in every spelling.** `rm -rf /` was refused,
+  `rm -fr /`, `rm -rf ~`, `Remove-Item -Recurse C:\` and `format c:` were not. The rules read
+  the command now, on Windows too: deleting a whole disk, a system folder or a home folder,
+  formatting a disk, and turning the computer off. It is a net for accidents: a command
+  that hides what it does still passes.
+- **What agents may do has three answers: without asking, after asking, never.** "Ask the
+  first time" and "Ask once for each target" stood in the console, but AGEZT asked every
+  time. `agt edict` (also `agt policy`) lists by what happens, and `agt edict test` says in a
+  sentence what a call would meet.
+- **A key that a provider repeats in its refusal** is masked before it is shown.
 - **Repairs and places to work, in plain words.** The page of a repair says who is being
   repaired, how it stands and what you can do, with one list of what happened in place of
   three. The checks on Execution Profiles, and `agt exec-profile`, say what is missing and

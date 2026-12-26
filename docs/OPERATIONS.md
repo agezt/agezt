@@ -338,7 +338,7 @@ agt approve <id>                  # this call only
 agt approve <id> --run            # this capability, for the rest of the run
 agt approve <id> --always         # this capability, for good
 agt deny <id>
-agt edict level shell ask-first   # take an "always" back
+agt edict level shell ask         # take an "always" back
 ```
 
 `--run` and `--always` cover the whole capability, not one command: `--always` on

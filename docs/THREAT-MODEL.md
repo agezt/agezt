@@ -57,9 +57,11 @@ escalations.
   See `kernel/edict/`, `kernel/agent/agent.go`, `kernel/runtime/toolrun.go`.
   A denial short-circuits the invocation and journals a `policy.decision`
   event.
-- **Hard-deny floor.** Catastrophic command substrings (e.g. `rm -rf /`,
-  cloud-metadata addresses) are refused regardless of the capability's trust
-  level. Raising a level cannot unlock a hard-denied action.
+- **Hard-deny floor.** Catastrophic commands (deleting a whole disk, a system or a
+  home folder, formatting a disk, turning the computer off, cloud-metadata
+  addresses) are refused regardless of the capability's trust level. The floor
+  reads the command line; it is a net for accidents, not a sandbox: a command
+  hidden in a variable, a script or an encoding passes it. Raising a level cannot unlock a hard-denied action.
 - **Trust ladder.** Capabilities carry per-capability levels (L0..L4 /
   deny/ask/allow). An "Ask"-class level gates a call behind approval mode
   (allow / deny / prompt) so high-risk actions need a live grant.

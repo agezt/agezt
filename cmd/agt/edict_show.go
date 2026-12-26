@@ -13,7 +13,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	dialpkg "github.com/agezt/agezt/cmd/agt/dial"
@@ -60,50 +62,69 @@ func cmdEdictShow(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 
-	policy, _ := res["ask_policy"].(string)
-	fmt.Fprintf(stdout, "ask_policy: %s\n", policy)
+	printPolicy(res, stdout)
+	return 0
+}
 
-	// Levels block — sorted by capability name (server already
-	// sorts the keys but maps lose order on the JSON round-trip).
+// levelInWords is what a trust level does; the console uses the same words. The daemon
+// treats the three that ask alike: it asks every time.
+func levelInWords(level string) string {
+	switch level {
+	case "L0":
+		return "never"
+	case "L1", "L2", "L3":
+		return "after asking you"
+	case "L4":
+		return "without asking"
+	}
+	return level
+}
+
+// printPolicy lists what agents may do, by what happens and not by name.
+func printPolicy(res map[string]any, stdout io.Writer) {
 	levels, _ := res["levels"].(map[string]any)
-	if len(levels) > 0 {
-		caps := make([]string, 0, len(levels))
-		for k := range levels {
-			caps = append(caps, k)
+	byLevel := map[string][]string{}
+	for name, l := range levels {
+		level, _ := l.(string)
+		how := levelInWords(level)
+		byLevel[how] = append(byLevel[how], name)
+	}
+	fmt.Fprintf(stdout, "What agents may do:\n")
+	for _, level := range []string{levelInWords("L4"), levelInWords("L2"), levelInWords("L0")} {
+		names := byLevel[level]
+		if len(names) == 0 {
+			continue
 		}
-		sort.Strings(caps)
-		fmt.Fprintln(stdout, "\ncapability levels:")
-		for _, c := range caps {
-			lvl, _ := levels[c].(string)
-			fmt.Fprintf(stdout, "  %-18s %s\n", c, lvl)
+		sort.Strings(names)
+		fmt.Fprintf(stdout, "\n  %s\n", level)
+		for chunk := range slices.Chunk(names, 5) {
+			fmt.Fprintf(stdout, "    %s\n", strings.Join(chunk, ", "))
 		}
+	}
+	asks := len(byLevel[levelInWords("L2")]) > 0
+	switch mode, _ := res["ask_policy"].(string); {
+	case asks && mode == "allow":
+		fmt.Fprintf(stdout, "\nAsking is switched off: what would ask runs. `%s edict mode prompt` switches it on.\n", brand.CLI)
+	case asks && mode == "deny":
+		fmt.Fprintf(stdout, "\nNobody is asked: what would ask is refused. `%s edict mode prompt` changes that.\n", brand.CLI)
 	}
 
-	// Hard-deny block.
 	rules, _ := res["hard_deny"].([]any)
-	if len(rules) == 0 {
-		fmt.Fprintln(stdout, "\nhard-deny: (no rules)")
-		return 0
+	if len(rules) > 0 {
+		fmt.Fprintf(stdout, "\nRefused always, whatever is set above:\n")
 	}
-	fmt.Fprintf(stdout, "\nhard-deny rules (%d):\n", len(rules))
 	for _, raw := range rules {
 		r, _ := raw.(map[string]any)
-		name, _ := r["name"].(string)
-		sub, _ := r["substring"].(string)
-		appliesAny, _ := r["applies_to"].([]any)
-		scope := "all capabilities"
-		if len(appliesAny) > 0 {
-			caps := make([]string, 0, len(appliesAny))
-			for _, a := range appliesAny {
-				if s, ok := a.(string); ok {
-					caps = append(caps, s)
-				}
-			}
-			scope = "caps: " + joinCaps(caps)
+		what, _ := r["substring"].(string)
+		where := ""
+		if names, _ := r["applies_to"].([]any); len(names) == 0 {
+			where = "  (everywhere)"
+		} else if len(names) > 1 || names[0] != "shell" {
+			where = fmt.Sprintf("  (%v)", names[0])
 		}
-		fmt.Fprintf(stdout, "  %-22s  match=%q  (%s)\n", name, sub, scope)
+		fmt.Fprintf(stdout, "    %s%s\n", oneLine(what, 200), where)
 	}
-	return 0
+	fmt.Fprintf(stdout, "\nChange one: %s edict level <name> allow|ask|deny. Try one: %s edict test shell \"rm -rf build\"\n", brand.CLI, brand.CLI)
 }
 
 // cmdEdictTest implements `agt edict test <capability> [<input>] [--json]`.
@@ -169,27 +190,7 @@ func cmdEdictTest(args []string, stdout, stderr io.Writer) int {
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(res)
 	} else {
-		decision, _ := res["decision"].(string)
-		level, _ := res["level"].(string)
-		reason, _ := res["reason"].(string)
-		hardDenied, _ := res["hard_denied"].(bool)
-		hardRule, _ := res["hard_deny_rule"].(string)
-		wouldAsk, _ := res["would_ask"].(bool)
-		needsApproval, _ := res["requires_approval"].(bool)
-
-		fmt.Fprintf(stdout, "decision : %s (level=%s)\n", decision, level)
-		if reason != "" {
-			fmt.Fprintf(stdout, "reason   : %s\n", reason)
-		}
-		if hardDenied {
-			fmt.Fprintf(stdout, "hard-deny: %s\n", hardRule)
-		}
-		if wouldAsk {
-			fmt.Fprintf(stdout, "note     : Ask-class — current AskPolicy folded it\n")
-		}
-		if needsApproval {
-			fmt.Fprintf(stdout, "note     : RequiresApproval — runtime would pause for HITL grant\n")
-		}
+		printVerdict(capability, res, stdout)
 	}
 
 	// Map decision → exit code. RequiresApproval is treated as deny
@@ -201,6 +202,26 @@ func cmdEdictTest(args []string, stdout, stderr io.Writer) int {
 		return 3
 	}
 	return 0
+}
+
+// printVerdict says what would happen to a call.
+func printVerdict(capability string, res map[string]any, stdout io.Writer) {
+	flag := func(key string) bool { v, _ := res[key].(bool); return v }
+	level, _ := res["level"].(string)
+	reason, _ := res["reason"].(string)
+	switch {
+	case flag("hard_denied"):
+		rule, _ := res["hard_deny_rule"].(string)
+		fmt.Fprintf(stdout, "Refused, always (rule %s). No setting and no approval changes that.\n", rule)
+	case flag("requires_approval"):
+		fmt.Fprintf(stdout, "It waits for your approval first (%s is set to: %s).\n", capability, levelInWords(level))
+	case res["decision"] == "allow" && flag("would_ask"):
+		fmt.Fprintf(stdout, "It runs. %s is set to: %s, but asking is switched off.\n", capability, levelInWords(level))
+	case res["decision"] == "allow":
+		fmt.Fprintf(stdout, "It runs, without asking.\n")
+	default:
+		fmt.Fprintf(stdout, "Refused: %s\n", firstNonBlank(reason, levelInWords(level)))
+	}
 }
 
 // extractTenantFlag pulls an optional "--tenant <id>" (or "--tenant=<id>")

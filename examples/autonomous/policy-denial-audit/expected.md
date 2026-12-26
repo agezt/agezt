@@ -11,7 +11,7 @@ starting keyless echo daemon...
   ok: control plane reachable
 
 === policy dry-run: catastrophic shell input ===
-decision : deny (level=...)
+Refused, always (rule ...). No setting and no approval changes that.
 ...
 DEMO FAIL: expected 'rm -rf /' to be denied (exit 3), got exit 0
 ```
@@ -24,13 +24,12 @@ starting keyless echo daemon...
   ok: control plane reachable
 
 === policy dry-run: catastrophic shell input ===
-decision : deny (level=...)
-hard-deny: ...
+Refused, always (rule ...). No setting and no approval changes that.
   ok: catastrophic shell input hard-denied
 
 === policy dry-run: benign shell input ===
-decision : ... (level=...)
-  ok: benign shell input reports decision + level
+It runs, ...
+  ok: benign shell input is not refused
 
 === policy decision audit surface ===
   ok: edict log returned a decisions array

@@ -541,11 +541,14 @@ func init() {
 		},
 		{
 			name:    "edict",
+			aliases: []string{"policy"},
 			group:   "Journal & audit",
-			summary: "the policy engine: levels, hard-denies, dry-runs",
+			summary: "what agents may do: without asking, after asking, never",
 			detail: []string{
-				"edict show [--json]                 loaded policies (ask_policy, levels, hard-deny rules)",
-				"edict test <cap> [<input>] [--json] dry-run a decision; exit 3 = deny",
+				"edict [show] [--json]               what runs without asking, what asks, what is always refused",
+				"edict level <name> allow|ask|deny   change one",
+				"edict deny add <text>               always refuse what contains a text",
+				"edict test <name> [<input>] [--json] say what would happen, without doing it; exit 3 = not without you",
 			},
 			run: cmdEdict,
 		},

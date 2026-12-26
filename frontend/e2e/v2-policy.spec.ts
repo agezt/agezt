@@ -67,7 +67,7 @@ test.describe("Agezt Web UI: Policy", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
-  test("the dialog for one action offers five answers and Escape closes it", async ({ page }) => {
+  test("the dialog for one action offers three answers and Escape closes it", async ({ page }) => {
     await openConsole(page);
 
     // The list of all actions is folded, and what is folded cannot be clicked.
@@ -82,8 +82,8 @@ test.describe("Agezt Web UI: Policy", () => {
 
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    // One of the five is checked: the one that counts now.
-    await expect(dialog.getByRole("radio")).toHaveCount(5);
+    // One of the three is checked: the one that counts now.
+    await expect(dialog.getByRole("radio")).toHaveCount(3);
     await expect(dialog.locator("[role=radio][aria-checked=true]")).toHaveCount(1);
 
     await page.keyboard.press("Escape");

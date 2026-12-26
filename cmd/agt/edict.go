@@ -20,8 +20,7 @@ import (
 // test <input>`) slot in without renaming.
 func cmdEdict(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintf(stderr, "%s edict: subcommand required (show|test|deny)\n", brand.CLI)
-		return 2
+		return cmdEdictShow(nil, stdout, stderr)
 	}
 	if sub, ok := cliEdict.lookup(args[0]); ok {
 		return sub.run(nil, args, stdout, stderr)
@@ -97,7 +96,7 @@ func cmdEdictLevel(args []string, stdout, stderr io.Writer) int {
 			asJSON = true
 		case "-h", "--help":
 			fmt.Fprintf(stdout, "usage: %s edict level <capability> <level> [--tenant <id>] [--json]\n", brand.CLI)
-			fmt.Fprintf(stdout, "level is L0..L4 or deny/ask/askfirst/askscoped/allow\n")
+			fmt.Fprintf(stdout, "level is allow, ask or deny (the log calls them L0..L4)\n")
 			fmt.Fprintf(stdout, "the hard-deny floor still applies regardless of level\n")
 			return 0
 		default:
@@ -118,6 +117,9 @@ func cmdEdictLevel(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	if level == "ask" { // the console's "Ask me"
+		level = "L2"
+	}
 	c := dialpkg.New(stderr)
 	if c == nil {
 		return 1
@@ -141,7 +143,7 @@ func cmdEdictLevel(args []string, stdout, stderr io.Writer) int {
 	cap, _ := res["capability"].(string)
 	from, _ := res["from"].(string)
 	to, _ := res["to"].(string)
-	fmt.Fprintf(stdout, "%s: %s → %s\n", cap, from, to)
+	fmt.Fprintf(stdout, "%s: %s (before: %s)\n", cap, levelInWords(to), levelInWords(from))
 	return 0
 }
 

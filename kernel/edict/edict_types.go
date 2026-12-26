@@ -143,6 +143,10 @@ type HardDenyRule struct {
 	Name      string       // human label, included in the Outcome
 	Substring string       // case-insensitive substring match against input
 	AppliesTo []Capability // empty = applies to every capability
+
+	// reads, when set, decides in place of the substring, which then only says what
+	// the rule is about. Only shipped rules have it.
+	reads func(input string) bool
 }
 
 // matches reports whether r fires against the input under the named cap.

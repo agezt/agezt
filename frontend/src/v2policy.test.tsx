@@ -73,6 +73,7 @@ const SHOW = {
   hard_deny: [
     { name: "runtime0", substring: "rm -rf", applies_to: ["shell.exec"] },
     { name: "floor-rm", substring: "rm -rf /", applies_to: null },
+    { name: "format-disk", substring: "formatting a disk", applies_to: ["shell.exec"] },
   ],
 };
 
@@ -189,7 +190,7 @@ describe("the V2 Policy surface", () => {
       screen.getByText("Agents may do 3 of 5 things without asking, ask you before 1 more and may never do 1."),
     ).toBeTruthy();
     expect(within(rowOf(exceptions, "code_exec")).getByText("Never")).toBeTruthy();
-    expect(within(rowOf(exceptions, "http.fetch")).getByText("Ask every time")).toBeTruthy();
+    expect(within(rowOf(exceptions, "http.fetch")).getByText("Ask me")).toBeTruthy();
     // The rest is behind a fold that says how it is set.
     expect(within(exceptions).queryByText("fs.read")).toBeNull();
     const fold = screen.getByRole("button", { name: "The other 3: without asking" });
@@ -225,10 +226,12 @@ describe("the V2 Policy surface", () => {
     expect(within(own).getByRole("button", { name: "Stop blocking “rm -rf”" })).toBeTruthy();
     expect(within(own).getByText("Only for: shell.exec")).toBeTruthy();
 
-    const fold = screen.getByRole("button", { name: "1 phrase blocked by AGEZT itself" });
+    const fold = screen.getByRole("button", { name: "2 phrases blocked by AGEZT itself" });
     expect(fold.getAttribute("aria-expanded")).toBe("false");
     const shipped = screen.getByRole("list", { name: SHIPPED });
-    expect(within(shipped).getByText("rm -rf /")).toBeTruthy();
+    expect(within(shipped).getByText("rm -rf /").tagName).toBe("CODE");
+    // A rule that reads the command has no phrase to show as one.
+    expect(within(shipped).getByText("formatting a disk").tagName).toBe("SPAN");
     expect(within(shipped).getByText("In everything they do")).toBeTruthy();
     expect(within(shipped).queryByRole("button")).toBeNull();
     // Why there is no button.
@@ -280,7 +283,7 @@ describe("the V2 Policy surface", () => {
     render(withUI(<PolicyV2 />));
     fireEvent.click(within(await list(EXCEPTIONS)).getByRole("button", { name: "Change code_exec" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("radio", { name: /L3/ }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Ask me" }));
     expect(await screen.findByText("set_level refused")).toBeTruthy();
     expect(screen.getByRole("dialog", { name: "code_exec" })).toBeTruthy();
   });
@@ -316,14 +319,14 @@ describe("the V2 Policy surface", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("code_exec")).toBeTruthy();
     // A real radiogroup: the current level is checked, and the others are not.
-    expect(within(dialog).getByRole("radio", { name: /L0/ }).getAttribute("aria-checked")).toBe("true");
-    expect(within(dialog).getByRole("radio", { name: /L4/ }).getAttribute("aria-checked")).toBe("false");
+    expect(within(dialog).getByRole("radio", { name: "Never" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(dialog).getByRole("radio", { name: "Without asking" }).getAttribute("aria-checked")).toBe("false");
 
-    fireEvent.click(within(dialog).getByRole("radio", { name: /L3/ }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Ask me" }));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/edict/set_level", {
         capability: "code_exec",
-        level: "L3",
+        level: "L2",
       }),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
