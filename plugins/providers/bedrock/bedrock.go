@@ -128,8 +128,11 @@ type APIError struct {
 }
 
 func (e *APIError) Error() string {
-	return fmt.Sprintf("bedrock: status %d: %s", e.Status, e.Body)
+	return retry.Explain(e.Status, e.Body)
 }
+
+// HTTPStatus tells the governor what kind of failure this is.
+func (e *APIError) HTTPStatus() int { return e.Status }
 
 // Name implements llm.Provider.
 func (p *Provider) Name() string { return "bedrock" }
@@ -227,7 +230,7 @@ func (p *Provider) Complete(ctx context.Context, req llm.CompletionRequest) (*ll
 		if errors.As(err, &h) {
 			return nil, &APIError{Status: h.StatusCode, Body: h.Body}
 		}
-		return nil, fmt.Errorf("bedrock: http: %w", err)
+		return nil, retry.Unreachable(err)
 	}
 	resp, err := decodeResp(respBytes, model)
 	if err != nil {

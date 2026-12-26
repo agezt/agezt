@@ -860,6 +860,19 @@ This file holds the active `[Unreleased]` working set.
 - **The first setup finds local models.** `agt quickstart` offered `ollama-local` and then
   said it was not in the catalog; it now asks Ollama on this computer for its models, or
   says how to get one. A mistyped provider is asked again in place of the end of the setup.
+- **A model that fails is asked four times, not twelve.** Two parts of the program repeated
+  a refused request, each without knowing of the other, so a backup model waited up to
+  twenty seconds longer. `agt run` shows each new try and each change to a backup model.
+- **Why a model did not answer, in plain words.** "the provider does not accept the key
+  (status 401)" in place of a line of JSON, for every provider. An address that answers with
+  a web page is named as such. The messages about the budget, the limit of calls in a minute
+  and a missing model follow. Whether a refusal is worth a new try is decided by its status,
+  no longer by numbers that happen to stand in its text.
+- **An empty answer is asked for once more.** A model that ended its turn without a word left
+  the person with nothing.
+- **A fallback chain that does not exist** is refused, with the names of those that do. Its
+  name used to go to the provider as if it were a model.
+- **A lost connection is explained.** `agt run` says that the run goes on when AGEZT is back.
 - **Repairs and places to work, in plain words.** The page of a repair says who is being
   repaired, how it stands and what you can do, with one list of what happened in place of
   three. The checks on Execution Profiles, and `agt exec-profile`, say what is missing and

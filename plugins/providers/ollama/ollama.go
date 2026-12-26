@@ -85,8 +85,11 @@ type APIError struct {
 }
 
 func (e *APIError) Error() string {
-	return fmt.Sprintf("ollama: status %d: %s", e.Status, e.Body)
+	return retry.Explain(e.Status, e.Body)
 }
+
+// HTTPStatus tells the governor what kind of failure this is.
+func (e *APIError) HTTPStatus() int { return e.Status }
 
 // ErrNoEndpoint is returned when Endpoint is empty.
 var ErrNoEndpoint = errors.New("ollama: endpoint not set")

@@ -55,7 +55,7 @@ func parseStream(body io.Reader, onChunk func(llm.Chunk) error) (*llm.Completion
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("openai: stream read: %w", err)
+		return nil, retry.BrokeOff(err)
 	}
 	// Some compatible servers leave out [DONE]; a finish reason is as good. With
 	// neither, the connection was lost and this is not the whole answer.

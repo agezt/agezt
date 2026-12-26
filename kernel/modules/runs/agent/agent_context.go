@@ -167,7 +167,7 @@ const DefaultMaxIdenticalToolCalls = 5
 
 // ErrMaxIter is returned by Run when MaxIter rounds elapse without a final
 // assistant message.
-var ErrMaxIter = errors.New("agent: max iterations exceeded")
+var ErrMaxIter = errors.New("it stopped before the end: the run took as many steps as it may")
 
 // steeringPrefix labels an operator-injected directive (M608) so the model
 // understands the new user turn is live guidance from the human operator, not a
@@ -188,7 +188,7 @@ var ErrPanic = errors.New("agent: recovered panic")
 // (LoopConfig.MaxRunCostMicrocents) is reached (M166). Terminal, like ErrMaxIter
 // — the run stops rather than the model adapting. failureReason tags it
 // "cost_budget".
-var ErrRunBudgetExceeded = errors.New("agent: run cost budget exceeded")
+var ErrRunBudgetExceeded = errors.New("the run has used up its budget")
 
 // ErrUnknownTool is returned when the model asks for a tool the loop does
 // not have registered.

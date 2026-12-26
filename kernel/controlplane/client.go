@@ -247,7 +247,7 @@ func (c *Client) StreamUntilCancel(ctx context.Context, cmd string, args map[str
 			if ctx.Err() != nil {
 				return nil // operator cancellation; not a failure
 			}
-			return fmt.Errorf("controlplane: read: %w", err)
+			return fmt.Errorf("%w: %w", ErrConnectionLost, err)
 		}
 		var resp Response
 		if err := json.Unmarshal(line, &resp); err != nil {

@@ -22,13 +22,19 @@ func (s *RunService) execute(ctx context.Context, resolved *resolvedRun, emit fu
 		return RunOutput{}, err
 	}
 	defer sub.Cancel()
-	// Approvals have a subject of their own. Without them the caller would not
-	// learn that the run stands still until someone answers.
+	// Two kinds of news have subjects of their own: that the run stands still until
+	// someone approves, and that a model failed and is asked again or replaced.
+	// Without them the caller sees a run that hangs.
 	approvals, err := bus.Subscribe("approval.*", 256)
 	if err != nil {
 		return RunOutput{}, err
 	}
 	defer approvals.Cancel()
+	models, err := bus.Subscribe("governor.*", 1024)
+	if err != nil {
+		return RunOutput{}, err
+	}
+	defer models.Cancel()
 
 	// A per-run cost cap only trips if the run accrues priced spend. Journal
 	// an advisory tied to this run's correlation so `agt why <run>` shows the
@@ -75,11 +81,19 @@ func (s *RunService) execute(ctx context.Context, resolved *resolvedRun, emit fu
 			if !ok {
 				return RunOutput{}, errors.New("event subscription closed")
 			}
-			if !asksFor(ev, corr) {
-				continue
+			if asksFor(ev, corr) {
+				if err := emit(ev); err != nil {
+					return RunOutput{}, err
+				}
 			}
-			if err := emit(ev); err != nil {
-				return RunOutput{}, err
+		case ev, ok := <-models.C:
+			if !ok {
+				return RunOutput{}, errors.New("event subscription closed")
+			}
+			if ev.CorrelationID == corr && (ev.Kind == event.KindProviderRetry || ev.Kind == event.KindProviderFallback) {
+				if err := emit(ev); err != nil {
+					return RunOutput{}, err
+				}
 			}
 		case r := <-resultCh:
 			// Drain the in-flight events before the terminal answer.

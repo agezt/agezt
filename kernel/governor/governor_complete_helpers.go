@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"net/http"
 	"strings"
 	"time"
 
@@ -26,7 +27,7 @@ func (g *Governor) preflightAndRoute(req *llm.CompletionRequest) ([]*ProviderInf
 
 	chain := g.routeChain(*req)
 	if len(chain) == 0 {
-		return nil, errors.New("governor: no eligible providers")
+		return nil, errors.New("no model provider is set up: run `agt quickstart`, or add one in the console under Models & Keys")
 	}
 
 	// Initial routing decision (first pick). task_type is included
@@ -53,7 +54,7 @@ func (g *Governor) preflightAndRoute(req *llm.CompletionRequest) ([]*ProviderInf
 // actual provider call for one chain entry — Complete passes the non-streaming
 // call, CompleteStream the streaming one — so routing, fallback and usage
 // accounting are identical for both.
-func (g *Governor) runChain(ctx context.Context, req llm.CompletionRequest, chain []*ProviderInfo, lastModel bool, callOne func(*ProviderInfo) (*llm.CompletionResponse, error)) (*llm.CompletionResponse, error) {
+func (g *Governor) runChain(ctx context.Context, req llm.CompletionRequest, chain []*ProviderInfo, lastModel bool, callOne func(context.Context, *ProviderInfo) (*llm.CompletionResponse, error)) (*llm.CompletionResponse, error) {
 	// Skip providers whose circuit breaker is open, UNLESS that would skip the
 	// whole chain — then try them all rather than hard-fail (a possibly-recovered
 	// provider beats a guaranteed outage). M997.
@@ -156,7 +157,7 @@ func (g *Governor) ProviderHealth() map[string]string {
 // retrying those wastes time at best and duplicates output at worst. A provider
 // that did not answer has already cost its whole timeout, so it is asked again
 // (once) only when it is the last resort: no provider or model comes after it.
-func (g *Governor) callWithRetry(ctx context.Context, req llm.CompletionRequest, p *ProviderInfo, last bool, callOne func(*ProviderInfo) (*llm.CompletionResponse, error)) (*llm.CompletionResponse, error) {
+func (g *Governor) callWithRetry(ctx context.Context, req llm.CompletionRequest, p *ProviderInfo, last bool, callOne func(context.Context, *ProviderInfo) (*llm.CompletionResponse, error)) (*llm.CompletionResponse, error) {
 	retries := g.cfg.ProviderRetries
 	if retries == 0 {
 		retries = DefaultProviderRetries
@@ -168,13 +169,21 @@ func (g *Governor) callWithRetry(ctx context.Context, req llm.CompletionRequest,
 	if base <= 0 {
 		base = DefaultRetryBaseDelay
 	}
+	// An adapter repeats a refused request itself. Those retries are reported like
+	// the ones below, and end the matter here: repeating them again made twelve
+	// requests out of four and kept a backup model waiting.
+	retried := false
+	calling := llm.WithRetryNotice(ctx, func(r llm.Retry) {
+		retried = true
+		g.publishRetry(req, p.Name, r)
+	})
 	for attempt := 0; ; attempt++ {
-		resp, err := callOne(p)
+		resp, err := callOne(calling, p)
 		if err == nil {
 			return resp, nil
 		}
 		err = noAnswer(ctx, err)
-		if attempt >= retries || !shouldFallback(err) || !isTransient(err) {
+		if retried || attempt >= retries || !shouldFallback(err) || !isTransient(err) {
 			return nil, err
 		}
 		if errors.Is(err, llm.ErrNoAnswer) && (!last || attempt > 0) {
@@ -184,19 +193,7 @@ func (g *Governor) callWithRetry(ctx context.Context, req llm.CompletionRequest,
 		if delay >= 4 {
 			delay += time.Duration(rand.Int64N(int64(delay) / 4)) // +0–25% jitter
 		}
-		g.publish(event.Spec{
-			Subject:       "governor.retry",
-			Kind:          event.KindProviderRetry,
-			Actor:         "governor",
-			CorrelationID: req.CorrelationID,
-			Payload: map[string]any{
-				"provider": p.Name,
-				"attempt":  attempt + 1,
-				"of":       retries,
-				"delay_ms": delay.Milliseconds(),
-				"reason":   err.Error(),
-			},
-		})
+		g.publishRetry(req, p.Name, llm.Retry{Attempt: attempt + 1, Of: retries, Delay: delay, Err: err})
 		t := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
@@ -205,6 +202,26 @@ func (g *Governor) callWithRetry(ctx context.Context, req llm.CompletionRequest,
 		case <-t.C:
 		}
 	}
+}
+
+func (g *Governor) publishRetry(req llm.CompletionRequest, provider string, r llm.Retry) {
+	reason := ""
+	if r.Err != nil {
+		reason = r.Err.Error()
+	}
+	g.publish(event.Spec{
+		Subject:       "governor.retry",
+		Kind:          event.KindProviderRetry,
+		Actor:         "governor",
+		CorrelationID: req.CorrelationID,
+		Payload: map[string]any{
+			"provider": provider,
+			"attempt":  r.Attempt,
+			"of":       r.Of,
+			"delay_ms": r.Delay.Milliseconds(),
+			"reason":   reason,
+		},
+	})
 }
 
 // noAnswer turns a provider's timeout into llm.ErrNoAnswer. net/http reports a
@@ -220,10 +237,9 @@ func noAnswer(ctx context.Context, err error) error {
 
 // isTransient reports whether a provider error looks like a passing condition
 // worth retrying on the SAME provider: rate limiting, upstream overload/5xx,
-// or a network blip. Provider adapters surface upstream failures as wrapped
-// text errors (no structured status crosses the plugin boundary), so this is
-// a deliberately conservative substring match — an unrecognised error falls
-// back to the next provider immediately, the historical behaviour.
+// or a network blip. An adapter's error that knows its HTTP status is judged by
+// it; the text of any other is searched for conservative markers. An
+// unrecognised error falls back to the next provider immediately.
 //
 // "connection refused" is deliberately NOT a marker: a refused dial can only
 // happen inside client.Do, which every provider adapter already retries with
@@ -237,6 +253,11 @@ func isTransient(err error) bool {
 	}
 	if errors.Is(err, llm.ErrNoAnswer) {
 		return true
+	}
+	var refused interface{ HTTPStatus() int }
+	if errors.As(err, &refused) {
+		status := refused.HTTPStatus()
+		return status == http.StatusTooManyRequests || status == http.StatusRequestTimeout || status >= 500
 	}
 	msg := strings.ToLower(err.Error())
 	for _, marker := range []string{

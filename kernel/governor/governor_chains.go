@@ -9,6 +9,9 @@ package governor
 // split #1.
 
 import (
+	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -107,6 +110,17 @@ func (g *Governor) defaultChainModels() []string {
 		return slices.Clone(src)
 	}
 	return nil
+}
+
+// ErrUnknownChain marks a model slot that names a chain nobody made, or an empty one.
+var ErrUnknownChain = errors.New("there is no fallback chain with models of this name")
+
+func (g *Governor) unknownChain(name string) error {
+	chains, _ := g.FallbackChainsView()
+	if len(chains) == 0 {
+		return fmt.Errorf("%w: %q; chains are made in the console under Fallback Chains", ErrUnknownChain, name)
+	}
+	return fmt.Errorf("%w: %q; there is: %s", ErrUnknownChain, name, strings.Join(slices.Sorted(maps.Keys(chains)), ", "))
 }
 
 // expandChains replaces every "@<name>" reference in a model list with the

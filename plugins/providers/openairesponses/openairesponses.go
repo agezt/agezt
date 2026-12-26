@@ -171,7 +171,7 @@ func (p *Provider) send(ctx context.Context, body []byte, force bool) ([]byte, i
 	defer resp.Body.Close()
 	raw, err := httpread.All(resp.Body, 16<<20)
 	if err != nil {
-		return nil, 0, fmt.Errorf("openairesponses: stream read: %w", err)
+		return nil, 0, retry.BrokeOff(err)
 	}
 	return raw, http.StatusOK, nil
 }

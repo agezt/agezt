@@ -36,7 +36,7 @@ func TestRun_PerRunCostCap_EndToEnd(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected a cost-budget failure, got nil")
 		}
-		if !strings.Contains(err.Error(), "cost budget") {
+		if !strings.Contains(err.Error(), "used up its budget") {
 			t.Errorf("error = %q; want it to mention the cost budget", err.Error())
 		}
 		// Terminal event is task.failed(reason=cost_budget).

@@ -5,9 +5,12 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/agezt/agezt/kernel/controlplane"
 	"github.com/agezt/agezt/kernel/event"
 )
 
@@ -91,5 +94,18 @@ func TestTheApprovalListHidesNothing(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "\x1b") {
 		t.Error("the input reaches the terminal as control codes")
+	}
+}
+
+func TestRunFailureSaysWhatHappened(t *testing.T) {
+	for want, err := range map[string]error{
+		"goes on when it is back":         fmt.Errorf("%w: reset", controlplane.ErrConnectionLost),
+		"the run was stopped":             &controlplane.ErrServerError{Msg: "context canceled"},
+		"the run took longer than it may": &controlplane.ErrServerError{Msg: "fake did not answer: context deadline exceeded"},
+		"no money":                        errors.New("no money"),
+	} {
+		if got := runFailure(err); !strings.Contains(got, want) {
+			t.Errorf("%v: %q", err, got)
+		}
 	}
 }

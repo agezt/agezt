@@ -93,7 +93,7 @@ func (p *Provider) CompleteStream(ctx context.Context, req llm.CompletionRequest
 		if errors.As(err, &h) {
 			return nil, &APIError{Status: h.StatusCode, Body: h.Body}
 		}
-		return nil, fmt.Errorf("vertex: http: %w", err)
+		return nil, retry.Unreachable(err)
 	}
 	defer httpResp.Body.Close()
 
@@ -228,7 +228,7 @@ func parseStream(body io.Reader, model string, onChunk func(llm.Chunk) error) (*
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("vertex: stream read: %w", err)
+		return nil, retry.BrokeOff(err)
 	}
 	if st.finishReason == "" {
 		return nil, fmt.Errorf("vertex: %w", retry.ErrCutShort)

@@ -441,7 +441,7 @@ func cmdRun(args []string, stdout, stderr io.Writer) int {
 	})
 	closeStream()
 	if err != nil {
-		fmt.Fprintf(stderr, "%s run: %v\n", brand.CLI, err)
+		fmt.Fprintf(stderr, "%s run: %s\n", brand.CLI, runFailure(err))
 		return 1
 	}
 	corr, _ := result["correlation_id"].(string)
@@ -450,7 +450,9 @@ func cmdRun(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, ans)
 		return 0
 	}
-	if strings.TrimSpace(ans) != strings.TrimSpace(shown.String()) {
+	if strings.TrimSpace(ans) == "" {
+		fmt.Fprintln(stdout, "\n(the model ended without an answer in words)")
+	} else if strings.TrimSpace(ans) != strings.TrimSpace(shown.String()) {
 		fmt.Fprintf(stdout, "\n%s\n", ans)
 	}
 	fmt.Fprintln(stdout)

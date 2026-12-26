@@ -94,8 +94,11 @@ type APIError struct {
 }
 
 func (e *APIError) Error() string {
-	return fmt.Sprintf("vertex: status %d: %s", e.Status, e.Body)
+	return retry.Explain(e.Status, e.Body)
 }
+
+// HTTPStatus tells the governor what kind of failure this is.
+func (e *APIError) HTTPStatus() int { return e.Status }
 
 // ResolveEndpoint returns the URL Complete will POST to for the given
 // model. Exported for tests + custom-URL verification.
@@ -170,7 +173,7 @@ func (p *Provider) Complete(ctx context.Context, req llm.CompletionRequest) (*ll
 		if errors.As(err, &h) {
 			return nil, &APIError{Status: h.StatusCode, Body: h.Body}
 		}
-		return nil, fmt.Errorf("vertex: http: %w", err)
+		return nil, retry.Unreachable(err)
 	}
 	resp, err := decodeResponse(respBytes, model)
 	if err != nil {

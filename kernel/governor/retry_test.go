@@ -5,6 +5,7 @@ package governor_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -188,5 +189,80 @@ func TestGovernor_NoInPlaceRetryOfRefusedDial(t *testing.T) {
 	}
 	if got := primary.calls.Load(); got != 1 {
 		t.Errorf("primary calls = %d, want 1 (the adapter already retried the dial)", got)
+	}
+}
+
+// refusingProvider is an adapter with retries of its own, as the real ones are.
+type refusingProvider struct {
+	status, own int
+	calls       int
+}
+
+type refusal int
+
+func (r refusal) Error() string   { return "refused; the prompt had 1500 tokens" } // "500" is no status
+func (r refusal) HTTPStatus() int { return int(r) }
+
+func (p *refusingProvider) Name() string { return "p1" }
+func (p *refusingProvider) Complete(ctx context.Context, _ llm.CompletionRequest) (*llm.CompletionResponse, error) {
+	p.calls++
+	for i := 1; i <= p.own; i++ {
+		llm.NoteRetry(ctx, llm.Retry{Attempt: i, Of: p.own, Err: refusal(p.status)})
+		p.calls++
+	}
+	return nil, refusal(p.status)
+}
+
+// What the adapter has repeated in vain is not repeated again; the retries are told.
+// A status decides over what a text happens to contain.
+func TestGovernor_DoesNotMultiplyTheAdaptersRetries(t *testing.T) {
+	for name, c := range map[string]struct{ status, own, calls, told int }{
+		"the adapter gave up": {429, 3, 4, 3},
+		"a refused request":   {400, 0, 1, 0},
+		"no retry of its own": {503, 0, 3, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, j := newBus(t)
+			p := &refusingProvider{status: c.status, own: c.own}
+			r := governor.NewRegistry()
+			mustRegister(t, r, &governor.ProviderInfo{Name: "p1", Provider: p, AuthMode: governor.AuthAPIKey})
+			g, err := governor.New(governor.Config{Registry: r, Bus: b, RetryBaseDelay: time.Millisecond, ProviderRetries: 2})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := g.Complete(t.Context(), llm.CompletionRequest{Model: "m"}); err == nil {
+				t.Fatal("no error")
+			}
+			told := 0
+			_ = j.Range(func(e *event.Event) error {
+				if e.Kind == event.KindProviderRetry {
+					told++
+				}
+				return nil
+			})
+			if p.calls != c.calls || told != c.told {
+				t.Errorf("%d requests, %d told; want %d and %d", p.calls, told, c.calls, c.told)
+			}
+		})
+	}
+}
+
+// The name of a chain that is not there must not reach a provider as a model.
+func TestGovernor_AnUnknownChainIsNoModel(t *testing.T) {
+	b, _ := newBus(t)
+	p := &fakeProvider{name: "p1", resp: okResp("p1", 1, 1)}
+	r := governor.NewRegistry()
+	mustRegister(t, r, &governor.ProviderInfo{Name: "p1", Provider: p, AuthMode: governor.AuthAPIKey})
+	g, err := governor.New(governor.Config{Registry: r, Bus: b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.SetFallbackChains(map[string][]string{"fast": {"m"}}, "")
+	_, err = g.Complete(t.Context(), llm.CompletionRequest{Model: "@nope"})
+	if !errors.Is(err, governor.ErrUnknownChain) || !strings.Contains(err.Error(), "fast") || p.calls.Load() != 0 {
+		t.Fatalf("%d calls, err %v", p.calls.Load(), err)
+	}
+	if _, err := g.Complete(t.Context(), llm.CompletionRequest{Model: "m", ModelChain: []string{"@fast"}}); err != nil {
+		t.Fatal(err)
 	}
 }

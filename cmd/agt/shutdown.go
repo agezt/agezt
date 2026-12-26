@@ -60,6 +60,6 @@ func cmdShutdown(args []string, stdout, stderr io.Writer) int {
 		_ = enc.Encode(res)
 		return 0
 	}
-	fmt.Fprintf(stdout, "%s: shutdown requested; daemon will exit shortly.\n", brand.CLI)
+	fmt.Fprintf(stdout, "%s stops. Work that is under way gets a moment to finish; what does not goes on at the next start.\n", brand.Name)
 	return 0
 }
