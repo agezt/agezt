@@ -62,13 +62,25 @@ func TestToolsKnowThatTheRunHasReadOutsideText(t *testing.T) {
 	page := auditFuncTool{name: "page", run: func(context.Context, json.RawMessage) (toolapi.Result, error) {
 		return toolapi.Result{Output: "a page", ObservationTrust: toolapi.ObservationUntrusted}, nil
 	}}
-	if _, err := Run(context.Background(), LoopConfig{
+	cfg := LoopConfig{
 		Actor: "a", CorrelationID: "c", Bus: b, Model: "m", Provider: &turns{calls: []string{"note", "page", "note"}},
 		Tools: map[string]toolapi.Tool{"note": note, "page": page}, MaxIter: 6,
-	}, "go"); err != nil {
+	}
+	if _, err := Run(context.Background(), cfg, "go"); err != nil {
 		t.Fatal(err)
 	}
 	if fmt.Sprint(seen) != "[false true]" {
 		t.Errorf("before and after the page: %v", seen)
+	}
+
+	// The same run after a restart: what it read before is not known, so it counts as read.
+	seen = nil
+	cfg.Provider = &turns{calls: []string{"note"}}
+	cfg.PriorMessages = []llm.Message{{Role: llm.RoleUser, Content: "go"}}
+	if _, err := Run(context.Background(), cfg, "go"); err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(seen) != "[true]" {
+		t.Errorf("after a restart: %v", seen)
 	}
 }
