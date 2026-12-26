@@ -12,6 +12,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -118,9 +119,29 @@ func (c *Channel) handleInboundAs(ctx context.Context, m *tgMessage, corr string
 		return
 	}
 
+	if m.unreadable() {
+		note := "I cannot open files, videos, stickers, places or contacts here yet. Text, photos and voice messages work."
+		if text == "" && len(m.Photo) == 0 && m.Voice == nil {
+			_ = c.send(ctx, channel.Outbound{ChannelID: chatID, ThreadID: msg.ThreadID, Text: note}, corr)
+			return
+		}
+		msg.Text += "\n\n[The person attached something that cannot be opened here. Say so if it matters.]"
+	}
+	typing, stopTyping := context.WithCancel(ctx)
+	c.wg.Go(func() { c.showTyping(typing, chatID, m, corr) })
 	rep, err := c.handler(ctx, msg, corr)
-	if err != nil {
-		rep = channel.Reply{Text: "sorry — that failed: " + err.Error()}
+	stopTyping()
+	if errors.Is(err, context.Canceled) {
+		c.mu.Lock()
+		r := c.running[corr]
+		quiet := r != nil && r.quiet
+		c.mu.Unlock()
+		if quiet {
+			return
+		}
+		rep = channel.Reply{Text: "Stopped."}
+	} else if err != nil {
+		rep = channel.Reply{Text: "Sorry, that did not work: " + err.Error()}
 	}
 	reply := rep.Text
 	if reply == "" && len(rep.Attachments) == 0 {

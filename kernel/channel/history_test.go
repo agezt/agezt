@@ -70,6 +70,29 @@ func TestConversationHistory_LeavesOutApprovalAnswers(t *testing.T) {
 	}
 }
 
+// /new leaves the old talk aside, and no command is part of the talk.
+func TestConversationHistory_StartsAtNew(t *testing.T) {
+	in, out := event.KindChannelInbound, event.KindChannelOutbound
+	r := &fakeRanger{events: []*event.Event{
+		evFull(in, "telegram", "42", "ana", "the door is blue", "1"), evFull(out, "telegram", "42", "", "noted", "1"),
+		evFull(in, "telegram", "42", "ana", "/new", "2"), evFull(out, "telegram", "42", "", "A new conversation.", "2"),
+		evFull(in, "telegram", "42", "ana", "my name is Ana", "3"), evFull(out, "telegram", "42", "", "hello Ana", "3"),
+		evFull(in, "telegram", "42", "ana", "/help", "4"), evFull(out, "telegram", "42", "", "some help", "4"),
+		evFull(in, "telegram", "42", "ana", "who am I?", "5"),
+	}}
+	got := ConversationHistory(r, "telegram", "42", "", "ana", 10)
+	for _, want := range []string{"my name is Ana", "hello Ana", "who am I?"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%q is missing in:\n%s", want, got)
+		}
+	}
+	for _, not := range []string{"blue", "noted", "new conversation", "/new", "/help", "some help"} {
+		if strings.Contains(got, not) {
+			t.Errorf("%q is still there:\n%s", not, got)
+		}
+	}
+}
+
 func TestConversationHistory_NoPriorContextIsEmpty(t *testing.T) {
 	// Only the just-received message exists → no prior context → "".
 	r := &fakeRanger{events: []*event.Event{

@@ -69,7 +69,11 @@ func makeChannelHandler(k *kernelruntime.Kernel) channel.InboundHandler {
 			}
 			persistInboundAudio(k, msg, corr)
 		}
-		text, rerr := k.RunnerService().RunWith(hctx, corr, intent)
+		// Whoever wrote waits for an answer, also when the model has none.
+		text, rerr := k.RunnerService().RunWith(runctx.WithAnswerWanted(hctx), corr, intent)
+		if rerr == nil && strings.TrimSpace(text) == "" {
+			text = "I am done, but the model gave no answer in words."
+		}
 		reply := channel.Reply{Text: text}
 		// Voice-in → voice-out: if the user sent a voice message and TTS is
 		// configured, speak the answer back as an audio attachment so the

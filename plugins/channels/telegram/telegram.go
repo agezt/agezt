@@ -8,6 +8,7 @@ package telegram
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -58,6 +59,7 @@ type Channel struct {
 
 	approvers map[string]bool
 	answer    func(context.Context, channel.ApprovalAnswer) error
+	stop      func(runID string) bool // ends a run; nil when nobody bound it
 
 	queues map[string]chan *tgMessage // per chat; only the poll loop touches it
 	wg     sync.WaitGroup             // chat workers and button presses
@@ -129,6 +131,14 @@ type tgMessage struct {
 	// conversation boundary would split ordinary chats.
 	MessageThreadID int64 `json:"message_thread_id"`
 	IsTopicMessage  bool  `json:"is_topic_message"`
+	// What the agent cannot be given yet; the sender is told so.
+	Document  json.RawMessage `json:"document"`
+	Video     json.RawMessage `json:"video"`
+	VideoNote json.RawMessage `json:"video_note"`
+	Audio     json.RawMessage `json:"audio"`
+	Sticker   json.RawMessage `json:"sticker"`
+	Location  json.RawMessage `json:"location"`
+	Contact   json.RawMessage `json:"contact"`
 }
 
 // tgPhotoSize is one rendition of an inbound photo. Telegram sends several
@@ -170,6 +180,14 @@ type getUpdatesResp struct {
 // messages in progress ended.
 func (c *Channel) Start(ctx context.Context) error {
 	defer c.wg.Wait()
+	// The menu beside the text field. Only a help: without it the commands still work.
+	c.wg.Go(func() {
+		_, _ = c.call(ctx, "setMyCommands", map[string]any{"commands": []map[string]string{
+			{"command": "stop", "description": "Stop what you are doing"},
+			{"command": "new", "description": "Start a new conversation"},
+			{"command": "help", "description": "What you can write here"},
+		}})
+	})
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil
@@ -208,7 +226,17 @@ func (c *Channel) Start(ctx context.Context) error {
 // they reached handleInbound — killing the inbound-image path (M247) on the live
 // poll loop, even though handleInbound fully supports it. (M476)
 func dispatchable(m *tgMessage) bool {
-	return m != nil && (m.Text != "" || m.Caption != "" || len(m.Photo) > 0 || m.Voice != nil)
+	return m != nil && (m.Text != "" || m.Caption != "" || len(m.Photo) > 0 || m.Voice != nil || m.unreadable())
+}
+
+// unreadable reports content that the agent cannot be given.
+func (m *tgMessage) unreadable() bool {
+	for _, part := range []json.RawMessage{m.Document, m.Video, m.VideoNote, m.Audio, m.Sticker, m.Location, m.Contact} {
+		if len(part) > 0 && string(part) != "null" {
+			return true
+		}
+	}
+	return false
 }
 
 // scrubToken removes the bot token from an error message. http.Client.Do returns

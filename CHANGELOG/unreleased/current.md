@@ -888,6 +888,14 @@ This file holds the active `[Unreleased]` working set.
   time. `agt edict` (also `agt policy`) lists by what happens, and `agt edict test` says in a
   sentence what a call would meet.
 - **A key that a provider repeats in its refusal** is masked before it is shown.
+- **Telegram feels like a chat.** The bot shows "typing…" while it works. Bold text, lists,
+  links and code look like that, in place of stars and backticks. When Telegram asks it to
+  slow down it waits, and the rest of a long answer is not lost. A file or a video, which it
+  cannot open yet, gets an answer and no silence.
+- **Commands in a chat:** `/new` starts a new conversation, `/help` says what to write, and in
+  Telegram `/stop` ends the work at once. In every chat an empty answer is asked for again.
+- **Bold text and links on Slack and WhatsApp** use the marks of those services.
+- **`agt channel list` shows the channels that are set up**; `--all` adds the rest.
 - **Repairs and places to work, in plain words.** The page of a repair says who is being
   repaired, how it stands and what you can do, with one list of what happened in place of
   three. The checks on Execution Profiles, and `agt exec-profile`, say what is missing and

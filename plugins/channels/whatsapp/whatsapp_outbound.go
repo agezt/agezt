@@ -55,7 +55,7 @@ func (c *Channel) send(ctx context.Context, out channel.Outbound, corr string) e
 		return fmt.Errorf("whatsapp: outbound not configured (set AccessToken + PhoneNumberID)")
 	}
 	endpoint := c.graphBase + "/" + c.phoneID + "/messages"
-	for _, chunk := range channel.SplitText(out.Text, waMaxChars) {
+	for _, chunk := range channel.SplitText(channel.StarMarks(out.Text, channel.PlainLink), waMaxChars) {
 		if strings.TrimSpace(chunk) == "" {
 			continue
 		}

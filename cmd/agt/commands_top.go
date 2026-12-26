@@ -738,7 +738,7 @@ func init() {
 			group:   "Channels & integrations",
 			summary: "communication channels + their connectivity status",
 			detail: []string{
-				"channel list [--json]    every channel: live / configured / roundtrip readiness",
+				"channel list [--all] [--json]    the channels that are set up and how they do; --all adds those that can be",
 			},
 			run: cmdChannel,
 		},

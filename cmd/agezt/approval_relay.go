@@ -30,6 +30,7 @@ type approvalRelay struct {
 	pending  func(id string) (approval.Request, bool)
 	channels map[string]channel.ApprovalChannel
 	stderr   io.Writer
+	stop     func(runID string) bool
 
 	mu      sync.Mutex // channels already run while later ones are bound
 	byReply map[string]*channel.ReplyApprovals
@@ -43,6 +44,7 @@ func newApprovalRelay(k *kernelruntime.Kernel, stderr io.Writer) *approvalRelay 
 		channels: map[string]channel.ApprovalChannel{},
 		byReply:  map[string]*channel.ReplyApprovals{},
 		stderr:   stderr,
+		stop:     k.LifecycleService().CancelRun,
 	}
 }
 
@@ -50,6 +52,9 @@ func newApprovalRelay(k *kernelruntime.Kernel, stderr io.Writer) *approvalRelay 
 // instances start.
 func (r *approvalRelay) bind(insts []chanInstance) {
 	for i, in := range insts {
+		if s, ok := in.ch.(interface{ BindStop(func(string) bool) }); ok {
+			s.BindStop(r.stop)
+		}
 		ch, ok := in.ch.(channel.ApprovalChannel)
 		if !ok {
 			by := replyApprovals(in)
@@ -157,6 +162,9 @@ func (r *approvalRelay) handle(next channel.InboundHandler) channel.InboundHandl
 		r.mu.Lock()
 		by := r.byReply[channel.InstanceFromContext(ctx)]
 		r.mu.Unlock()
+		if text, ok := channel.AnswerCommand(msg.Text); ok {
+			return channel.Reply{Text: text}, nil
+		}
 		if by == nil {
 			return next(ctx, msg, corr)
 		}

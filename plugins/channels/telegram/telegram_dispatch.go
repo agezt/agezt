@@ -4,7 +4,9 @@ package telegram
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
+	"time"
 
 	"github.com/agezt/agezt/kernel/channel"
 	"github.com/agezt/agezt/kernel/ulid"
@@ -22,6 +24,10 @@ func (c *Channel) dispatch(ctx context.Context, m *tgMessage) {
 	if !c.allow.Allows(chatID) {
 		// Strangers get no worker: only allowlisted chats can add goroutines.
 		channel.Guard(c.bus, "telegram", func() { c.handleInbound(ctx, m) })
+		return
+	}
+	if channel.IsCommand(m.Text, "stop") && c.stop != nil { // must not wait behind what it stops
+		c.wg.Go(func() { channel.Guard(c.bus, "telegram", func() { c.stopChat(ctx, chatID, m) }) })
 		return
 	}
 	q := c.queues[chatID]
@@ -76,6 +82,7 @@ type runningMsg struct {
 	chatID string
 	parked chan struct{} // closed once, when the run first waits for an approval
 	isPark bool
+	quiet  bool // /stop ended it and answers for it
 }
 
 // park lets the chat behind runID go on with its next message. It returns that
@@ -93,4 +100,58 @@ func (c *Channel) park(runID string) (chatID string, first bool) {
 		close(r.parked)
 	}
 	return r.chatID, first
+}
+
+// BindStop sets how a run is ended; /stop in a chat ends the runs of that chat.
+func (c *Channel) BindStop(stop func(runID string) bool) { c.stop = stop }
+
+func (c *Channel) stopChat(ctx context.Context, chatID string, m *tgMessage) {
+	c.mu.Lock()
+	var runs []string
+	for id, r := range c.running {
+		if r.chatID == chatID {
+			r.quiet = true
+			runs = append(runs, id)
+		}
+	}
+	c.mu.Unlock()
+	text := "Nothing is running."
+	for _, id := range runs {
+		if c.stop(id) {
+			text = "Stopped."
+		}
+	}
+	out := channel.Outbound{ChannelID: chatID, Text: text}
+	if m.IsTopicMessage {
+		out.ThreadID = strconv.FormatInt(m.MessageThreadID, 10)
+	}
+	_ = c.send(ctx, out, "")
+}
+
+// showTyping keeps "typing…" in the chat while the agent works. It pauses while the run
+// waits for an approval: then nobody is typing.
+func (c *Channel) showTyping(ctx context.Context, chatID string, m *tgMessage, corr string) {
+	fields := map[string]any{"chat_id": chatID, "action": "typing"}
+	if m.IsTopicMessage && m.MessageThreadID != 0 {
+		fields["message_thread_id"] = m.MessageThreadID
+	}
+	body, err := json.Marshal(fields)
+	if err != nil {
+		return
+	}
+	for tick := time.NewTicker(4 * time.Second); ; { // Telegram shows it for five
+		c.mu.Lock()
+		r := c.running[corr]
+		waits := r != nil && r.isPark
+		c.mu.Unlock()
+		if !waits {
+			_, _, _ = c.post(ctx, "sendChatAction", body)
+		}
+		select {
+		case <-ctx.Done():
+			tick.Stop()
+			return
+		case <-tick.C:
+		}
+	}
 }
