@@ -88,14 +88,14 @@ func TestHTTPCoverageInvokeValidation(t *testing.T) {
 
 	// Empty method.
 	res, err := tool.Invoke(context.Background(), json.RawMessage(`{"url":"https://x"}`))
-	if err != nil || !res.IsError || !strings.Contains(res.Output, "method required") {
+	if err != nil || !res.IsError || !strings.Contains(res.Output, "method is required") {
 		t.Fatalf("empty method = %+v err %v", res, err)
 	}
 
 	// Method not GET/POST.
-	res, err = tool.Invoke(context.Background(), json.RawMessage(`{"method":"PUT","url":"https://x"}`))
-	if err != nil || !res.IsError || !strings.Contains(res.Output, "PUT not allowed") {
-		t.Fatalf("method PUT = %+v err %v", res, err)
+	res, err = tool.Invoke(context.Background(), json.RawMessage(`{"method":"TRACE","url":"https://x"}`))
+	if err != nil || !res.IsError || !strings.Contains(res.Output, "TRACE is not one of") {
+		t.Fatalf("method TRACE = %+v err %v", res, err)
 	}
 
 	// Invalid scheme.

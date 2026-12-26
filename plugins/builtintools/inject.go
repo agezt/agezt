@@ -189,6 +189,7 @@ func specCodeExec() toolregapi.Spec {
 			}
 			netOn := !strutil.IsOn(d.Get(brand.EnvPrefix + "SANDBOX_NO_NET"))
 			ce = codeexec.NewWithWarden(d.Warden, filepath.Join(d.BaseDir, "sandbox"), rt, netOn)
+			ce.Workspace = d.WorkspaceRoot
 			netTag := "net=on"
 			if !netOn {
 				netTag = "net=off"

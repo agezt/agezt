@@ -46,7 +46,7 @@ func withToolSearch(tools map[string]toolapi.Tool) map[string]toolapi.Tool {
 func (t toolSearchTool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:        toolSearchName,
-		Description: "Search the deferred tool catalog by capability before asking for a specific tool schema. Use when the visible tools do not include the capability you need.",
+		Description: "You have more tools than those you see. Search them by what you need, in English; the ones found can be called from your next step on.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
@@ -101,6 +101,14 @@ func (t toolSearchTool) Invoke(_ context.Context, raw json.RawMessage) (toolapi.
 		}
 		return rows[i].Name < rows[j].Name
 	})
+	// A word such as "every" is in many descriptions; keep what fits nearly as well as
+	// the best.
+	for i := range rows {
+		if rows[i].Score*3 < rows[0].Score {
+			rows = rows[:i]
+			break
+		}
+	}
 	if len(rows) > limit {
 		rows = rows[:limit]
 	}

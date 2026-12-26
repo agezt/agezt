@@ -3,7 +3,6 @@
 package file
 
 import (
-	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -13,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/agezt/agezt/internal/strutil"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 )
 
@@ -27,7 +27,7 @@ func (t *Tool) doList(in fileInput) (toolapi.Result, error) {
 	}
 	entries, err := os.ReadDir(p)
 	if err != nil {
-		return errResult("readdir: " + err.Error()), nil
+		return t.pathError(target, err), nil
 	}
 	cap := in.MaxResults
 	if cap <= 0 || cap > MaxListEntries {
@@ -56,12 +56,12 @@ func (t *Tool) doList(in fileInput) (toolapi.Result, error) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 
-	body, err := json.MarshalIndent(map[string]any{
+	body, err := toolapi.Indent(map[string]any{
 		"path":    target,
 		"entries": out,
 		"count":   len(out),
 		"capped":  len(out) == cap && len(entries) > cap,
-	}, "", "  ")
+	})
 	if err != nil {
 		return errResult("marshal: " + err.Error()), nil
 	}
@@ -90,7 +90,7 @@ func (t *Tool) doSearch(in fileInput) (toolapi.Result, error) {
 		Line int    `json:"line"`
 		Text string `json:"text"`
 	}
-	var hits []hit
+	hits := []hit{}
 	pattern := in.Pattern
 
 	// matcher is a literal substring test by default, or an RE2 regexp when
@@ -110,6 +110,9 @@ func (t *Tool) doSearch(in fileInput) (toolapi.Result, error) {
 			return nil // skip unreadable
 		}
 		if d.IsDir() {
+			if p != root && (d.Name() == ".git" || d.Name() == "node_modules") {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if t.entryEscapesRoot(p, d) {
@@ -132,6 +135,9 @@ func (t *Tool) doSearch(in fileInput) (toolapi.Result, error) {
 		if err != nil {
 			return nil
 		}
+		if looksBinary(data) {
+			return nil
+		}
 		rel, _ := filepath.Rel(t.root, p)
 		rel = filepath.ToSlash(rel)
 		for i, line := range strings.Split(string(data), "\n") {
@@ -139,7 +145,7 @@ func (t *Tool) doSearch(in fileInput) (toolapi.Result, error) {
 				break
 			}
 			if matcher(line) {
-				hits = append(hits, hit{Path: rel, Line: i + 1, Text: line})
+				hits = append(hits, hit{Path: rel, Line: i + 1, Text: strutil.Ellipsis(strings.TrimRight(line, "\r"), maxHitText, "…")})
 			}
 		}
 		return nil
@@ -148,19 +154,19 @@ func (t *Tool) doSearch(in fileInput) (toolapi.Result, error) {
 		return errResult("walk: " + walkErr.Error()), nil
 	}
 
-	body, err := json.MarshalIndent(map[string]any{
+	body, err := toolapi.Indent(map[string]any{
 		"pattern": pattern,
 		"hits":    hits,
 		"count":   len(hits),
 		"capped":  len(hits) == cap,
-	}, "", "  ")
+	})
 	if err != nil {
 		return errResult("marshal: " + err.Error()), nil
 	}
 	return fileObservation(target, string(body)), nil
 }
 
-// doGlob finds files whose NAME matches a shell pattern (*, ?, [..]) anywhere
+// doGlob finds files whose name or path matches a pattern (globPattern) anywhere
 // under the workspace (or under `path`) — the cross-tree file-finder the agent
 // lacked (M119). `list` shows one directory and `search` greps content; glob
 // answers "where are the *.go files?". Directories are skipped; results are
@@ -169,7 +175,8 @@ func (t *Tool) doGlob(in fileInput) (toolapi.Result, error) {
 	if in.Pattern == "" {
 		return errResult("glob requires a pattern"), nil
 	}
-	if _, perr := filepath.Match(in.Pattern, "probe"); perr != nil {
+	pattern, perr := globPattern(in.Pattern)
+	if perr != nil {
 		return errResult("glob: bad pattern: " + perr.Error()), nil
 	}
 	target := in.Path
@@ -185,13 +192,16 @@ func (t *Tool) doGlob(in fileInput) (toolapi.Result, error) {
 		limit = MaxListEntries
 	}
 
-	var matches []string
+	matches := []string{}
 	capped := false
 	walkErr := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // skip unreadable
 		}
 		if d.IsDir() {
+			if p != root && (d.Name() == ".git" || d.Name() == "node_modules") {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if t.entryEscapesRoot(p, d) {
@@ -201,11 +211,14 @@ func (t *Tool) doGlob(in fileInput) (toolapi.Result, error) {
 			capped = true
 			return filepath.SkipAll
 		}
-		if ok, _ := filepath.Match(in.Pattern, d.Name()); ok {
-			rel, rerr := filepath.Rel(t.root, p)
-			if rerr == nil {
-				matches = append(matches, filepath.ToSlash(rel))
-			}
+		inRoot, err1 := filepath.Rel(t.root, p)
+		inTarget, err2 := filepath.Rel(root, p)
+		if err1 != nil || err2 != nil {
+			return nil
+		}
+		inRoot, inTarget = filepath.ToSlash(inRoot), filepath.ToSlash(inTarget)
+		if pattern.MatchString(inRoot) || pattern.MatchString(inTarget) {
+			matches = append(matches, inRoot)
 		}
 		return nil
 	})
@@ -214,12 +227,12 @@ func (t *Tool) doGlob(in fileInput) (toolapi.Result, error) {
 	}
 	sort.Strings(matches)
 
-	body, err := json.MarshalIndent(map[string]any{
+	body, err := toolapi.Indent(map[string]any{
 		"pattern": in.Pattern,
 		"matches": matches,
 		"count":   len(matches),
 		"capped":  capped,
-	}, "", "  ")
+	})
 	if err != nil {
 		return errResult("marshal: " + err.Error()), nil
 	}
@@ -233,14 +246,14 @@ func (t *Tool) doStat(in fileInput) (toolapi.Result, error) {
 	}
 	info, err := os.Stat(p)
 	if err != nil {
-		return errResult("stat: " + err.Error()), nil
+		return t.pathError(in.Path, err), nil
 	}
-	body, _ := json.MarshalIndent(map[string]any{
+	body, _ := toolapi.Indent(map[string]any{
 		"path":     in.Path,
 		"size":     info.Size(),
 		"is_dir":   info.IsDir(),
 		"mode":     info.Mode().String(),
 		"mod_time": info.ModTime().UTC().Format("2006-01-02T15:04:05Z"),
-	}, "", "  ")
+	})
 	return fileObservation(in.Path, string(body)), nil
 }

@@ -37,7 +37,7 @@ Node types and their config:
 - condition: {"left":"...","op":"equals|not_equals|contains|not_empty|empty|gt|lt","right":"..."} — outgoing edges MUST use port "true" or "false".
 - transform: {"template":"..."} — pure template, output = rendered string.
 - delay: {"seconds":<int 1..600>}
-- http: {"method":"GET|POST","url":"...","headers":{...},"body":"<optional>"}
+- http: {"method":"GET|POST|PUT|PATCH|DELETE","url":"...","headers":{...},"body":"<optional>"}
 - code: {"language":"python|node|deno","code":"<script: reads its JSON input from ./stdin.txt, prints the result to stdout>","input":"<optional templated JSON>"}
 - map: {"items":"{{<node>.output.<path>}}","template":"<per-item, use {{item}}, {{item.field}}, {{index}}>"}
 - filter: {"items":"{{...}}","left":"{{item.field}}","op":"...","right":"..."} — keeps matching items.

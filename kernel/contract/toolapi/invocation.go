@@ -9,7 +9,9 @@ package toolapi
 // contract rather than in the loop: a tool and the loop must share one key.
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 )
@@ -162,4 +164,17 @@ func WithOutsideText(ctx context.Context) context.Context {
 func ReadOutsideText(ctx context.Context) bool {
 	marked, _ := ctx.Value(outsideTextKey{}).(bool)
 	return marked
+}
+
+// Indent is json.MarshalIndent for the output of a tool: <, > and & stay as they are.
+// Escaped, a web page costs the model several times as many tokens.
+func Indent(v any) ([]byte, error) {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimRight(b.Bytes(), "\n"), nil
 }

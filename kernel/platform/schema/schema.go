@@ -7,7 +7,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -112,7 +114,7 @@ func decodeJSON(data []byte, dst any) error {
 
 func validateNode(n schemaNode, v any, path string) error {
 	if len(n.Enum) > 0 && !enumContains(n.Enum, v) {
-		return fmt.Errorf("%s must be one of the declared enum values", path)
+		return fmt.Errorf("%s must be one of %s", path, enumList(n.Enum))
 	}
 	types := schemaTypes(n.Type)
 	if len(types) > 0 && !matchesAnyType(types, v) {
@@ -196,12 +198,12 @@ func validateAdditional(n schemaNode, key string, val any, path string) error {
 	switch ap := n.AdditionalProperties.(type) {
 	case nil:
 		if len(n.Properties) > 0 {
-			return fmt.Errorf("%s.%s is not allowed by schema", path, key)
+			return fmt.Errorf("%s.%s is not allowed by schema%s", path, key, known(n))
 		}
 		return nil
 	case bool:
 		if !ap {
-			return fmt.Errorf("%s.%s is not allowed by schema", path, key)
+			return fmt.Errorf("%s.%s is not allowed by schema%s", path, key, known(n))
 		}
 		return nil
 	case map[string]any:
@@ -327,4 +329,24 @@ func jsonEqual(a, b any) bool {
 	ab, errA := json.Marshal(a)
 	bb, errB := json.Marshal(b)
 	return errA == nil && errB == nil && bytes.Equal(ab, bb)
+}
+
+// enumList and known name what would have been right, so that whoever sent the value
+// (often a model) can send it again without a guess.
+func enumList(enum []any) string {
+	parts := make([]string, 0, len(enum))
+	for _, v := range enum {
+		raw, err := json.Marshal(v)
+		if err == nil {
+			parts = append(parts, string(raw))
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+func known(n schemaNode) string {
+	if len(n.Properties) == 0 {
+		return ""
+	}
+	return "; it takes " + strings.Join(slices.Sorted(maps.Keys(n.Properties)), ", ")
 }

@@ -96,7 +96,7 @@ func (t *Tool) Definition() toolapi.ToolDef {
 		Description: "Search the web for a keyword query and return the top results " +
 			"as a list of {title, url, snippet}. Use this to DISCOVER pages when you " +
 			"don't already have a URL; then fetch the most relevant one with the " +
-			"http or browser.read tool to read its contents.",
+			"browser.read tool to read its contents.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "required": ["query"],

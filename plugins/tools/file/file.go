@@ -113,8 +113,8 @@ func (t *Tool) Definition() toolapi.ToolDef {
 			},
 		},
 		Description: "Read, write, list, search, and edit files in the workspace. " +
-			"All paths are relative to the workspace root; absolute paths or `..` " +
-			"escape are rejected. Prefer `replace` for small edits over rewriting a whole file.",
+			"Paths are relative to the workspace root; a path outside it is refused. " +
+			"search and glob leave out .git and node_modules unless `path` is in one. Prefer `replace` for small edits over rewriting a whole file.",
 		Effect: toolapi.ToolEffect{
 			Class: toolapi.EffectReversible,
 			PredictedEffects: []string{
@@ -132,7 +132,7 @@ func (t *Tool) Definition() toolapi.ToolDef {
     "op":   {"type": "string", "enum": ["read","write","append","list","search","stat","delete","replace","glob"]},
     "path": {"type": "string", "description": "Path relative to the workspace root."},
     "content": {"type": "string", "description": "For write/append: the bytes to write."},
-    "pattern": {"type": "string", "description": "For search: a substring (or RE2 regex when regex=true) to grep for. For glob: a filename pattern (*, ?, [..]) matched against each file's name across the tree."},
+    "pattern": {"type": "string", "description": "For search: a substring (or RE2 regex when regex=true) to grep for. For glob: a file pattern such as *.go, which finds files in every folder, or src/**/*.{ts,tsx}, which is matched against the path."},
     "regex": {"type": "boolean", "description": "For search: treat 'pattern' as an RE2 regular expression instead of a literal substring."},
     "start_line": {"type": "integer", "description": "For read: 1-based first line to return (pages a large file; pair with search)."},
     "end_line": {"type": "integer", "description": "For read: 1-based last line to return (default: start_line + 200)."},
@@ -182,6 +182,14 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 		}
 	}
 
+	switch in.Op {
+	case "write", "append":
+		// Without this a forgotten field empties a file.
+		var given struct{ Content *string }
+		if _ = json.Unmarshal(raw, &given); given.Content == nil {
+			return errResult(in.Op + ": content is required; nothing was changed. An empty string makes an empty file."), nil
+		}
+	}
 	switch in.Op {
 	case "read":
 		return t.doRead(in)

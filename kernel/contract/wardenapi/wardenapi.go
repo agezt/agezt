@@ -163,6 +163,9 @@ type Result struct {
 	Truncated bool
 	// TimedOut reports whether the deadline killed the process.
 	TimedOut bool
+	// LeftRunning reports that the command ended by itself and a program that it
+	// started in the background goes on. Its further output is not in Stdout.
+	LeftRunning bool
 	// Duration is the actual wall time the process consumed.
 	Duration time.Duration
 	// Started/Ended timestamps for the event payload.

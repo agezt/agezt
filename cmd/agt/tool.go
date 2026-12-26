@@ -48,7 +48,7 @@ func cmdToolList(args []string, stdout, stderr io.Writer) int {
 			asJSON = true
 		case "-h", "--help":
 			fmt.Fprintf(stdout, "usage: %s tool list [--json]\n", brand.CLI)
-			fmt.Fprintf(stdout, "list the in-process tools the daemon advertises to the model\n")
+			fmt.Fprintf(stdout, "list the tools that agents have\n")
 			return 0
 		default:
 			fmt.Fprintf(stderr, "%s tool list: unexpected arg %q\n", brand.CLI, a)

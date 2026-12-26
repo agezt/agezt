@@ -23,6 +23,8 @@ import (
 
 	"github.com/agezt/agezt/internal/atomicfile"
 	"github.com/agezt/agezt/kernel/platform/netout"
+
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 )
 
 type actionTabState struct {
@@ -119,7 +121,7 @@ func (t *ActionTool) finalizeTabOutput(normalized string, in actionInput, finalU
 	if err := t.saveTabState(in.SessionID, tabID, finalURL, extractSnapshotRefs(out)); err != nil {
 		out["tab_state_error"] = err.Error()
 	}
-	enc, err := json.MarshalIndent(out, "", "  ")
+	enc, err := toolapi.Indent(out)
 	if err != nil {
 		return normalized
 	}
@@ -146,7 +148,7 @@ func (t *ActionTool) saveTabState(sessionID, tabID, finalURL string, refs []acti
 	if t.Now != nil {
 		now = t.Now()
 	}
-	data, err := json.MarshalIndent(actionTabState{URL: finalURL, UpdatedMS: now, Snapshot: refs}, "", "  ")
+	data, err := toolapi.Indent(actionTabState{URL: finalURL, UpdatedMS: now, Snapshot: refs})
 	if err != nil {
 		return err
 	}
@@ -228,10 +230,10 @@ func (t *ActionTool) CloseSession(id string) (string, error) {
 	if err := os.RemoveAll(dir); err != nil {
 		return "", fmt.Errorf("close browser session %q: %w", id, err)
 	}
-	out, err := json.MarshalIndent(map[string]any{
+	out, err := toolapi.Indent(map[string]any{
 		"closed":     true,
 		"session_id": id,
-	}, "", "  ")
+	})
 	if err != nil {
 		return "", err
 	}
@@ -248,11 +250,11 @@ func (t *ActionTool) CloseTab(sessionID, tabID string) (string, error) {
 	if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("close browser tab %q in session %q: %w", tabID, sessionID, err)
 	}
-	out, err := json.MarshalIndent(map[string]any{
+	out, err := toolapi.Indent(map[string]any{
 		"closed":     true,
 		"session_id": sessionID,
 		"tab_id":     tabID,
-	}, "", "  ")
+	})
 	if err != nil {
 		return "", err
 	}
@@ -298,10 +300,10 @@ func (t *ActionTool) ListTabs(sessionID string) (string, error) {
 			"live":       false,
 		})
 	}
-	out, err := json.MarshalIndent(map[string]any{
+	out, err := toolapi.Indent(map[string]any{
 		"session_id": sessionID,
 		"tabs":       tabs,
-	}, "", "  ")
+	})
 	if err != nil {
 		return "", err
 	}

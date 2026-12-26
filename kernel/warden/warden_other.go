@@ -19,5 +19,4 @@ import "os/exec"
 // tells the operator nothing stronger is available.
 func resolveEffectiveProfile(_ Profile) Profile { return ProfileNone }
 
-func configurePlatformAttrs(_ *exec.Cmd, _ Profile)                 {}
 func applyPlatformLimits(_ *exec.Cmd, _ Spec, _ Profile, _ *engine) {}

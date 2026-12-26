@@ -76,6 +76,11 @@ func addToRuns(runs map[string]Run, e *event.Event) {
 		entry.CorrelationID = e.CorrelationID
 		entry.StartedUnixMS = e.TSUnixMS
 		entry.StartedSeq = e.Seq
+		// A run that goes on after a restart starts a second time: what was said of its
+		// end does not hold any more.
+		entry.Completed, entry.CompletedUnixMS = false, 0
+		entry.Failed, entry.FailedUnixMS, entry.FailReason, entry.FailError = false, 0, "", ""
+		entry.Abandoned = false
 		if entry.Phase == "" {
 			entry.Phase = "starting"
 		}

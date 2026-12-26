@@ -8,7 +8,6 @@ package workboardtool
 //             API unchanged.
 
 import (
-	"encoding/json"
 	"strings"
 
 	"github.com/agezt/agezt/kernel/contract/toolapi"
@@ -152,7 +151,7 @@ func taskView(t workboardapi.Task) map[string]any {
 }
 
 func okJSON(v any) toolapi.Result {
-	enc, err := json.MarshalIndent(v, "", "  ")
+	enc, err := toolapi.Indent(v)
 	if err != nil {
 		return errResult("marshal: " + err.Error())
 	}

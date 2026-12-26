@@ -176,7 +176,7 @@ midnight UTC. A restart does not start the day over: today's spend is read back 
 the journal. Spend from before this version counts for the day, not for single agents.
 
 This requires the admin token; tenant tokens cannot change the budget. The agent's
-config tool cannot write the limit.
+config tool writes only the model settings and those of skills (`AGEZT_X_…`).
 
 ### Pre-run headroom check
 

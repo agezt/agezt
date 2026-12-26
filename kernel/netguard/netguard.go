@@ -180,9 +180,16 @@ func (g *Guard) Control(_, address string, _ syscall.RawConn) error {
 		if g.onBlock != nil {
 			g.onBlock(ip.String(), reason)
 		}
-		return fmt.Errorf("netguard: blocked %s (%s)", ip, reason)
+		return &BlockedError{IP: ip.String(), Reason: reason}
 	}
 	return nil
+}
+
+// BlockedError is the refusal of an address.
+type BlockedError struct{ IP, Reason string }
+
+func (e *BlockedError) Error() string {
+	return fmt.Sprintf("netguard: blocked %s (%s)", e.IP, e.Reason)
 }
 
 // Dialer returns a *net.Dialer that refuses blocked addresses, with the given

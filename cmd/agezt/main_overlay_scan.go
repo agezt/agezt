@@ -45,6 +45,10 @@ func (s *runScan) observe(e *event.Event) {
 		_ = json.Unmarshal(e.Payload, &p)
 		o.Intent = p.Intent
 		s.received[e.CorrelationID] = o
+		// A run that goes on after a restart is open again.
+		delete(s.completed, e.CorrelationID)
+		delete(s.failed, e.CorrelationID)
+		delete(s.abandoned, e.CorrelationID)
 	case event.KindTaskCompleted:
 		s.completed[e.CorrelationID] = true
 	case event.KindTaskFailed:

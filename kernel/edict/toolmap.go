@@ -209,7 +209,8 @@ func CapabilityForToolCall(toolName string, input json.RawMessage) Capability {
 			Method string `json:"method"`
 		}
 		_ = json.Unmarshal(input, &p)
-		if strings.EqualFold(strings.TrimSpace(p.Method), "POST") {
+		switch strings.ToUpper(strings.TrimSpace(p.Method)) {
+		case "POST", "PUT", "PATCH", "DELETE":
 			return CapHTTPPost
 		}
 		return CapHTTPGet

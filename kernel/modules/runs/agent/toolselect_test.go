@@ -5,6 +5,7 @@ package agent_test
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
@@ -144,4 +145,23 @@ func toolDefNames(defs []toolapi.ToolDef) []string {
 		out[i] = d.Name
 	}
 	return out
+}
+
+func TestDeferredSelectorOffersWhatWasFound(t *testing.T) {
+	var tools []toolapi.ToolDef
+	for _, name := range []string{"tool_search", "calendar", "notify", "file", "shell"} {
+		tools = append(tools, toolapi.ToolDef{Name: name, Description: name, InputSchema: json.RawMessage(`{"type":"object"}`)})
+	}
+	sel := agent.DeferredLexicalToolSelector(1, []string{"tool_search"})
+	got, err := sel(context.Background(), agent.ToolSelectionRequest{Intent: "read a file", Tools: tools, Messages: []llm.Message{
+		{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "s1", Name: "tool_search"}, {ID: "x1", Name: "shell"}}},
+		{Role: llm.RoleTool, ToolCallID: "s1", Content: `{"count":1,"tools":[{"name":"calendar"}]}`},
+		{Role: llm.RoleTool, ToolCallID: "x1", Content: `{"tools":[{"name":"notify"}]}`},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := strings.Join(toolDefNames(got), " "); names != "tool_search calendar shell file" {
+		t.Errorf("offered %s", names)
+	}
 }

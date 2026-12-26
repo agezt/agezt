@@ -8,12 +8,8 @@ package warden
 // requested profile is ProfileNamespace (or stronger) AND the host
 // is Linux. Two layers:
 //
-//   1. **Pre-Start**: `SysProcAttr.Setpgid = true` so the child
-//      starts in its own process group. We also override
-//      `cmd.Cancel` to send SIGKILL to `-pgid` so the kill-on-
-//      timeout path sweeps grandchildren a misbehaving tool spawned.
-//      Without this, a tool that fork-execs a long-running helper
-//      leaves the helper orphaned when the wrapper is killed.
+//   1. **Pre-Start**: the child gets its own process group, on every unix
+//      and in every profile (tree_unix.go).
 //
 //   2. **Post-Start (best-effort)**: prlimit(2) calls for
 //      CPU / address space / open files / file size. Best-effort
@@ -61,28 +57,6 @@ func resolveEffectiveProfile(p Profile) Profile {
 		return ProfileNamespace
 	}
 	return ProfileNone
-}
-
-// configurePlatformAttrs sets cmd.SysProcAttr for process-group
-// kill-on-timeout. Called before cmd.Start. effective is the
-// post-downgrade profile — we only harden for ProfileNamespace
-// or stronger; ProfileNone matches the cross-platform behavior.
-func configurePlatformAttrs(cmd *exec.Cmd, effective Profile) {
-	if effective == ProfileNone {
-		return
-	}
-	if cmd.SysProcAttr == nil {
-		cmd.SysProcAttr = &syscall.SysProcAttr{}
-	}
-	cmd.SysProcAttr.Setpgid = true
-
-	cmd.Cancel = func() error {
-		if cmd.Process == nil {
-			return nil
-		}
-		// Negative PID targets the process group.
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	}
 }
 
 // applyPlatformLimits is called immediately after cmd.Start.

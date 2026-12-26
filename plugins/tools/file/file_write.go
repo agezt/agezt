@@ -85,7 +85,7 @@ func (t *Tool) doReplace(ctx context.Context, in fileInput) (toolapi.Result, err
 	}
 	info, err := os.Stat(p)
 	if err != nil {
-		return errResult("stat: " + err.Error()), nil
+		return t.pathError(in.Path, err), nil
 	}
 	if info.IsDir() {
 		return errResult("replace: " + in.Path + " is a directory"), nil
@@ -106,8 +106,14 @@ func (t *Tool) doReplace(ctx context.Context, in fileInput) (toolapi.Result, err
 	}
 	content := string(data)
 	n := strings.Count(content, in.Find)
+	if n == 0 && strings.Contains(content, "\r\n") {
+		// Files of Windows end their lines with CR LF, and models write LF.
+		crlf := strings.NewReplacer("\r\n", "\r\n", "\n", "\r\n")
+		in.Find, in.Replacement = crlf.Replace(in.Find), crlf.Replace(in.Replacement)
+		n = strings.Count(content, in.Find)
+	}
 	if n == 0 {
-		return errResult(fmt.Sprintf("replace: 'find' string not found in %s", in.Path)), nil
+		return errResult(fmt.Sprintf("replace: 'find' is not in %s; read the file and copy the text exactly", in.Path)), nil
 	}
 	if n > 1 && !in.All {
 		return errResult(fmt.Sprintf("replace: 'find' matches %d times in %s — make it unique (add surrounding context) or set all=true", n, in.Path)), nil

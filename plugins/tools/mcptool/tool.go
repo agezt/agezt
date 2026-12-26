@@ -214,7 +214,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 }
 
 func okJSON(v any) toolapi.Result {
-	enc, err := json.MarshalIndent(v, "", "  ")
+	enc, err := toolapi.Indent(v)
 	if err != nil {
 		return errResult("marshal: " + err.Error())
 	}

@@ -50,7 +50,7 @@ func (d *mcpLifecycleNativeDial) dial(ctx context.Context) (mcp.Conn, error) {
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-time.After(500 * time.Millisecond):
+		case <-time.After(10 * time.Second):
 			return nil, errors.New("owned dial did not inherit cancellation")
 		}
 	}

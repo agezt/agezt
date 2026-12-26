@@ -130,7 +130,7 @@ func TestValidate_Rejects(t *testing.T) {
 		{"event on everything-star", graph([]Node{{ID: "s", Type: NodeTrigger, Config: json.RawMessage(`{"kind":"event","subject":"*"}`)}}, nil), "too broad"},
 		{"cron interval below the minimum", graph([]Node{{ID: "s", Type: NodeTrigger, Config: json.RawMessage(`{"kind":"cron","interval_sec":29}`)}}, nil), "interval_sec"},
 		// M800 node library.
-		{"http bad method", graph([]Node{trigger(), {ID: "a", Type: NodeHTTP, Config: json.RawMessage(`{"method":"DELETE","url":"https://x"}`)}}, nil), "GET or POST"},
+		{"http bad method", graph([]Node{trigger(), {ID: "a", Type: NodeHTTP, Config: json.RawMessage(`{"method":"TRACE","url":"https://x"}`)}}, nil), "must be GET"},
 		{"http no url", graph([]Node{trigger(), {ID: "a", Type: NodeHTTP, Config: json.RawMessage(`{"method":"GET"}`)}}, nil), "url"},
 		{"code missing parts", graph([]Node{trigger(), {ID: "a", Type: NodeCode, Config: json.RawMessage(`{"language":"python"}`)}}, nil), "language and code"},
 		{"map missing template", graph([]Node{trigger(), {ID: "a", Type: NodeMap, Config: json.RawMessage(`{"items":"{{x}}"}`)}}, nil), "items and template"},

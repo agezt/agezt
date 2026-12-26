@@ -217,7 +217,7 @@ func TestSSRFGuard_BlocksLoopbackEvenWithAllowAll(t *testing.T) {
 	if err == nil {
 		t.Fatalf("loopback must be blocked by the egress guard; got %v", res)
 	}
-	if !strings.Contains(err.Error(), "netguard") && !strings.Contains(err.Error(), "blocked") {
+	if !strings.Contains(err.Error(), "AGEZT_BROWSER_ALLOW_LOOPBACK=1") {
 		t.Errorf("expected a netguard rejection, got: %v", err)
 	}
 

@@ -61,6 +61,7 @@ func (s *Scanner) Scan(agentIdleCutoffMs, artifactStaleCutoffMs int64) api.Reape
 					r := runs[e.CorrelationID]
 					r.agent = slug
 					r.startedMS = e.TSUnixMS
+					r.status, r.reason, r.endedMS = "", "", 0 // it may go on after a restart
 					runs[e.CorrelationID] = r
 				}
 			case event.KindTaskCompleted:

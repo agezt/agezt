@@ -184,7 +184,7 @@ func TestDelete(t *testing.T) {
 	tool := newTool(t)
 	invoke(t, tool, fileInput{Op: "write", Path: "z", Content: "bye"})
 	invoke(t, tool, fileInput{Op: "delete", Path: "z"})
-	invokeExpectErr(t, tool, fileInput{Op: "read", Path: "z"}, "stat")
+	invokeExpectErr(t, tool, fileInput{Op: "read", Path: "z"}, "z does not exist")
 }
 
 func TestDelete_RejectsRoot(t *testing.T) {
@@ -195,7 +195,7 @@ func TestDelete_RejectsRoot(t *testing.T) {
 func TestDelete_RefusesDir(t *testing.T) {
 	tool := newTool(t)
 	invoke(t, tool, fileInput{Op: "write", Path: "sub/inner", Content: "x"})
-	invokeExpectErr(t, tool, fileInput{Op: "delete", Path: "sub"}, "recursive")
+	invokeExpectErr(t, tool, fileInput{Op: "delete", Path: "sub"}, "is a folder")
 }
 
 func TestContainment_RejectsDotDot(t *testing.T) {
@@ -387,7 +387,7 @@ func TestReplace_AmbiguousRequiresAll(t *testing.T) {
 func TestReplace_NotFound(t *testing.T) {
 	tool := newTool(t)
 	invoke(t, tool, fileInput{Op: "write", Path: "f.txt", Content: "hello"})
-	invokeExpectErr(t, tool, fileInput{Op: "replace", Path: "f.txt", Find: "absent", Replacement: "x"}, "not found")
+	invokeExpectErr(t, tool, fileInput{Op: "replace", Path: "f.txt", Find: "absent", Replacement: "x"}, "'find' is not in")
 }
 
 func TestReplace_GuardsEmptyAndIdentical(t *testing.T) {
@@ -594,5 +594,71 @@ func TestReadUpTo_FillsDespiteShortReads(t *testing.T) {
 	}
 	if len(got) != 4096 {
 		t.Errorf("read %d bytes, want 4096 (short reads not handled — a single Read returned a short prefix)", len(got))
+	}
+}
+
+func TestWriteNeedsContent(t *testing.T) {
+	tool := newTool(t)
+	invoke(t, tool, fileInput{Op: "write", Path: "a", Content: "keep me"})
+	for _, op := range []string{"write", "append"} {
+		res, err := tool.Invoke(context.Background(), json.RawMessage(`{"op":"`+op+`","path":"a"}`))
+		if err != nil || !res.IsError {
+			t.Errorf("%s: %+v %v", op, res, err)
+		}
+	}
+	if out := invoke(t, tool, fileInput{Op: "read", Path: "a"}); !strings.Contains(out, "keep me") {
+		t.Errorf("the file is now %q", out)
+	}
+	if res, _ := tool.Invoke(context.Background(), json.RawMessage(`{"op":"write","path":"a","content":""}`)); res.IsError {
+		t.Errorf("an empty file on purpose: %s", res.Output)
+	}
+}
+
+func TestGlobPatterns(t *testing.T) {
+	tool := newTool(t)
+	for _, p := range []string{"a.go", "src/b.go", "src/deep/c.go", "src/d.ts", "src/deep/çay.tsx", "node_modules/x/e.go", ".git/f.go"} {
+		invoke(t, tool, fileInput{Op: "write", Path: p, Content: "x"})
+	}
+	for _, tc := range []struct{ path, pattern, want string }{
+		{"", "*.go", "a.go src/b.go src/deep/c.go"},
+		{"", "**/*.go", "a.go src/b.go src/deep/c.go"},
+		{"", "src/*.go", "src/b.go"},
+		{"", `src\*.go`, "src/b.go"},
+		{"", "./src/**/*.go", "src/b.go src/deep/c.go"},
+		{"", "src/**", "src/b.go src/d.ts src/deep/c.go src/deep/çay.tsx"},
+		{"", "*.{ts,tsx}", "src/d.ts src/deep/çay.tsx"},
+		{"", "[!a].go", "src/b.go src/deep/c.go"},
+		{"src", "deep/*.go", "src/deep/c.go"},
+		{"node_modules", "*.go", "node_modules/x/e.go"},
+		{"", "none.*", ""},
+	} {
+		var got struct{ Matches []string }
+		out := invoke(t, tool, fileInput{Op: "glob", Path: tc.path, Pattern: tc.pattern})
+		if err := json.Unmarshal([]byte(out), &got); err != nil || got.Matches == nil {
+			t.Fatalf("%s: %v %s", tc.pattern, err, out)
+		}
+		if s := strings.Join(got.Matches, " "); s != tc.want {
+			t.Errorf("%s in %q: %s, want %s", tc.pattern, tc.path, s, tc.want)
+		}
+	}
+}
+
+func TestReplaceInAFileOfWindows(t *testing.T) {
+	tool := newTool(t)
+	invoke(t, tool, fileInput{Op: "write", Path: "w.txt", Content: "one\r\ntwo\r\nthree\r\n"})
+	invoke(t, tool, fileInput{Op: "replace", Path: "w.txt", Find: "one\ntwo", Replacement: "1\n2"})
+	if out := invoke(t, tool, fileInput{Op: "read", Path: "w.txt"}); !strings.Contains(out, "1\r\n2\r\nthree\r\n") {
+		t.Errorf("%q", out)
+	}
+}
+
+func TestBinaryFilesAreNotText(t *testing.T) {
+	tool := newTool(t)
+	invoke(t, tool, fileInput{Op: "write", Path: "x.bin", Content: "PK\x00needle"})
+	invoke(t, tool, fileInput{Op: "write", Path: "min.js", Content: "needle" + strings.Repeat("x", 5000)})
+	invokeExpectErr(t, tool, fileInput{Op: "read", Path: "x.bin"}, "is not text")
+	out := invoke(t, tool, fileInput{Op: "search", Pattern: "needle"})
+	if strings.Contains(out, "x.bin") || !strings.Contains(out, "min.js") || len(out) > 1000 {
+		t.Errorf("%d bytes: %.300s", len(out), out)
 	}
 }

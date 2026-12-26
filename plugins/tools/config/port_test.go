@@ -121,12 +121,12 @@ func TestConfigTool_LiveApplyReloadsTheDaemon(t *testing.T) {
 // TestConfigTool_RestartFieldDoesNotReloadTheDaemon: a restart-apply field
 // takes effect on the next restart — the daemon must NOT be reloaded for it.
 func TestConfigTool_RestartFieldDoesNotReloadTheDaemon(t *testing.T) {
-	t.Setenv("AGEZT_WEB_ADDR", "")
+	t.Setenv("AGEZT_CONTEXT_BUDGET", "")
 	tool := New(t.TempDir())
 	port := newFakePort()
 	tool.SetKernel(port)
 
-	raw, _ := json.Marshal(map[string]any{"op": "set", "name": "AGEZT_WEB_ADDR", "value": "127.0.0.1:9999"})
+	raw, _ := json.Marshal(map[string]any{"op": "set", "name": "AGEZT_CONTEXT_BUDGET", "value": "50000"})
 	res, err := tool.Invoke(context.Background(), raw)
 	if err != nil {
 		t.Fatalf("invoke: %v", err)

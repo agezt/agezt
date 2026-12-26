@@ -8,8 +8,6 @@ package introspecttool
 // toolapi.Tool surface live in introspect.go.
 
 import (
-	"encoding/json"
-
 	"github.com/agezt/agezt/kernel/contract/cadenceapi"
 	"github.com/agezt/agezt/kernel/contract/standingapi"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
@@ -73,7 +71,7 @@ func standingView(o standingapi.Order) map[string]any {
 }
 
 func okJSON(v any) toolapi.Result {
-	enc, err := json.MarshalIndent(v, "", "  ")
+	enc, err := toolapi.Indent(v)
 	if err != nil {
 		return errResult("marshal: " + err.Error())
 	}

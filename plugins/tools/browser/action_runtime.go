@@ -77,7 +77,7 @@ func normalizeActionOutput(stdout string, maxTextChars int) (string, string, err
 		out["truncated_text"] = true
 	}
 	source, _ := out["url"].(string)
-	enc, err := json.MarshalIndent(out, "", "  ")
+	enc, err := toolapi.Indent(out)
 	if err != nil {
 		return "", "", err
 	}
@@ -125,7 +125,7 @@ func (t *ActionTool) attachArtifacts(normalized string) string {
 	if len(artifacts) > 0 {
 		out["artifacts"] = artifacts
 	}
-	enc, err := json.MarshalIndent(out, "", "  ")
+	enc, err := toolapi.Indent(out)
 	if err != nil {
 		return normalized
 	}

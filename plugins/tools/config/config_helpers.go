@@ -36,6 +36,11 @@ func (t *Tool) doRegister(in input) (toolapi.Result, error) {
 	if err := json.Unmarshal(in.Section, &sec); err != nil {
 		return errf("decode section: %v", err), nil
 	}
+	for _, f := range sec.Fields {
+		if !strings.HasPrefix(f.Env, ownPrefix) {
+			return errf("%s", ownerSetsText(f.Env)), nil
+		}
+	}
 	if err := t.registry().Register(sec); err != nil {
 		return errf("%s", err.Error()), nil
 	}

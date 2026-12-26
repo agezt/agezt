@@ -83,8 +83,9 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "shell",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapShell)},
-		Description: "Run a command in the operating system's default shell. " +
-			"Returns combined stdout+stderr. Output is truncated to 64 KiB.",
+		Description: "Run a command in the operating system's default shell, in the workspace. " +
+			"Returns stdout and stderr, at most the last 64 KiB. When the time is up, the command and " +
+			"the programs it started are ended, so start a server in the background and send its output to a file.",
 		Effect: toolapi.ToolEffect{
 			Class: toolapi.EffectIrreversible,
 			PredictedEffects: []string{

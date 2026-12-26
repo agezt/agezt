@@ -27,12 +27,10 @@ func (t *Tool) doDelete(ctx context.Context, in fileInput) (toolapi.Result, erro
 	}
 	info, err := os.Stat(p)
 	if err != nil {
-		return errResult("stat: " + err.Error()), nil
+		return t.pathError(in.Path, err), nil
 	}
 	if info.IsDir() {
-		// For M1 we refuse recursive delete; the model can list and delete
-		// individual files. Recursive ops are a future Edict-gated action.
-		return errResult(in.Path + " is a directory; recursive delete is not allowed in M1"), nil
+		return errResult(in.Path + " is a folder, and this tool deletes only files"), nil
 	}
 	if err := t.checkpointFileSnapshot(ctx, "file.delete", in.Path, p); err != nil {
 		return errResult("checkpoint: " + err.Error()), nil

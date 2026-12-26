@@ -4,6 +4,8 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
+	"maps"
 	"sort"
 	"strings"
 	"unicode"
@@ -38,8 +40,8 @@ func LexicalToolSelector(max int) ToolSelector {
 
 // DeferredLexicalToolSelector ranks tools like LexicalToolSelector, but keeps
 // pinned catalog/search tools visible and does not fall back to exposing every
-// schema on a no-match turn. This is the small-schema mode: the model can call a
-// pinned discovery tool to promote the right capability into later context.
+// schema on a no-match turn. This is the small-schema mode: what a pinned search
+// tool found, and what the run has already used, is offered from then on.
 func DeferredLexicalToolSelector(max int, pinned []string) ToolSelector {
 	return lexicalToolSelector(max, pinned, false)
 }
@@ -54,9 +56,14 @@ func lexicalToolSelector(max int, pinned []string, fallbackAll bool) ToolSelecto
 			pinnedSet[name] = true
 		}
 	}
+	searchTools := pinnedSet
 	return func(_ context.Context, req ToolSelectionRequest) ([]toolapi.ToolDef, error) {
 		if len(req.Tools) <= max {
 			return append([]toolapi.ToolDef(nil), req.Tools...), nil
+		}
+		pinnedSet := searchTools
+		if len(searchTools) > 0 {
+			pinnedSet = foundTools(req.Messages, searchTools)
 		}
 		query := req.Intent
 		for _, m := range req.Messages {
@@ -119,6 +126,35 @@ func lexicalToolSelector(max int, pinned []string, fallbackAll bool) ToolSelecto
 		}
 		return out, nil
 	}
+}
+
+// foundTools adds to the search tools the ones that they found and those that the run
+// has used.
+func foundTools(messages []llm.Message, searchTools map[string]bool) map[string]bool {
+	out := maps.Clone(searchTools)
+	searches := map[string]bool{}
+	for _, m := range messages {
+		for _, call := range m.ToolCalls {
+			out[call.Name] = true
+			if searchTools[call.Name] {
+				searches[call.ID] = true
+			}
+		}
+		if m.Role != llm.RoleTool || !searches[m.ToolCallID] {
+			continue
+		}
+		var found struct {
+			Tools []struct {
+				Name string `json:"name"`
+			} `json:"tools"`
+		}
+		if json.Unmarshal([]byte(m.Content), &found) == nil {
+			for _, t := range found.Tools {
+				out[t.Name] = true
+			}
+		}
+	}
+	return out
 }
 
 func pinnedTools(tools []toolapi.ToolDef, pinned map[string]bool) []toolapi.ToolDef {

@@ -33,12 +33,17 @@ func fixupWindowsCmd(cmd *exec.Cmd) {
 	if !isCmd {
 		return
 	}
-	if strings.ToLower(cmd.Args[1]) != "/c" {
+	at := 1
+	for at < len(cmd.Args) && strings.HasPrefix(cmd.Args[at], "/") && !strings.EqualFold(cmd.Args[at], "/c") {
+		at++ // another switch, such as /V:ON
+	}
+	if at >= len(cmd.Args)-1 || !strings.EqualFold(cmd.Args[at], "/c") {
 		return
 	}
-	command := strings.Join(cmd.Args[2:], " ")
+	command := strings.Join(cmd.Args[at+1:], " ")
+	switches := strings.Join(append([]string{"cmd"}, cmd.Args[1:at]...), " ")
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
-	cmd.SysProcAttr.CmdLine = `cmd /S /C "` + command + `"`
+	cmd.SysProcAttr.CmdLine = switches + ` /S /C "` + command + `"`
 }

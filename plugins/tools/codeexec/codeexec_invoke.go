@@ -152,6 +152,11 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 	}
 	defer cleanupSecrets()
 	env = append(env, secretEnv...)
+	if t.Workspace != "" {
+		workspace := filepath.Join(t.Workspace, filepath.FromSlash(toolapi.WorkdirFromContext(ctx)))
+		_ = os.MkdirAll(workspace, 0o755)
+		env = append(env, "AGEZT_WORKSPACE="+workspace)
+	}
 	depsDir := filepath.Join(dir, pyDepsName)
 	if len(in.Packages) > 0 {
 		if lang != LangPython {

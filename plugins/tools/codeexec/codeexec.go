@@ -54,6 +54,9 @@ type Tool struct {
 	// SandboxRoot is <baseDir>/sandbox: ephemeral runs land in run-* tempdirs
 	// here, named projects in <SandboxRoot>/projects/<slug>.
 	SandboxRoot string
+	// Workspace is the folder of the shell and file tools. The program finds it in
+	// AGEZT_WORKSPACE. Empty tells nothing.
+	Workspace string
 	// BaseDir points at the AGEZT home/base dir so profile-specific vault-backed
 	// secret file mounts can resolve creds.json.
 	BaseDir string
@@ -117,8 +120,12 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	if !t.NetEnabled {
 		netLine = "Network is DISABLED on this daemon"
 	}
+	workspaceLine := ""
+	if t.Workspace != "" {
+		workspaceLine = ", not in the workspace: the path to the files of the shell and file tools is in the environment variable AGEZT_WORKSPACE"
+	}
 	desc := "Write and run code, then read its output. Languages: " + strings.Join(langs, ", ") +
-		". Each call runs in its own scratch directory; pass a `project` name to keep a " +
+		". Each call runs in its own scratch directory" + workspaceLine + "; pass a `project` name to keep a " +
 		"persistent directory you can revisit and extend across calls (write more files, re-run). " +
 		"Use `files` to drop extra source files alongside the entrypoint, and `packages` to pip-install " +
 		"Python dependencies (they persist in a project). Save files you want to keep under `.agezt-artifacts/`; " +

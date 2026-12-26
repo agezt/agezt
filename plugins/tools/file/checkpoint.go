@@ -133,7 +133,7 @@ func writeRollbackCatalog(path string, cat rollbackCatalog) error {
 	if cat.Version == 0 {
 		cat.Version = rollbackCatalogVersion
 	}
-	body, err := json.MarshalIndent(cat, "", "  ")
+	body, err := toolapi.Indent(cat)
 	if err != nil {
 		return err
 	}

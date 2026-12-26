@@ -24,7 +24,7 @@ func (t *Tool) doRead(in fileInput) (toolapi.Result, error) {
 	}
 	info, err := os.Stat(p)
 	if err != nil {
-		return errResult("stat: " + err.Error()), nil
+		return t.pathError(in.Path, err), nil
 	}
 	if info.IsDir() {
 		return errResult(in.Path + " is a directory; use op=list"), nil
@@ -32,6 +32,9 @@ func (t *Tool) doRead(in fileInput) (toolapi.Result, error) {
 	// Line-range read (M117): page a region of a file rather than the whole
 	// thing — essential for large files (where the default read truncates to the
 	// first MaxReadBytes) and for reading around a `search` hit.
+	if t.isBinary(p) {
+		return errResult(fmt.Sprintf("%s is not text (%d bytes). Open it with a program: code_exec or shell.", in.Path, info.Size())), nil
+	}
 	if in.StartLine > 0 || in.EndLine > 0 {
 		return t.doReadRange(in, p)
 	}
