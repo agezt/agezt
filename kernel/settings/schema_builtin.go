@@ -277,7 +277,7 @@ func builtinSections() []Section {
 			ID: "feishu", Name: "Feishu / Lark",
 			Help: "Sends messages to Feishu or Lark. With an app of your own and an address for incoming messages you can also write to the agent. Restart to apply.",
 			Fields: []Field{
-				pw("AGEZT_FEISHU_WEBHOOK", "Bot webhook address", "Of a custom bot in a group. Used as long as there is no app and no address for incoming messages."),
+				pw("AGEZT_FEISHU_WEBHOOK", "Bot webhook address", "Of a custom bot in a group. Used until both the app and the address for incoming messages are set; from then on the app sends."),
 				{Env: "AGEZT_FEISHU_APP_ID", Label: "App ID", Type: TypeText, Apply: ApplyRestart, Help: "Of your own app. Needed to write to the agent."},
 				pw("AGEZT_FEISHU_APP_SECRET", "App secret", "Of the same app. The agent needs it to answer."),
 				pw("AGEZT_FEISHU_VERIFY_TOKEN", "Verification token", "From the app's event settings, where you also turn on im.message.receive_v1. Needed for incoming messages: without it they are all refused."),
@@ -302,7 +302,7 @@ func builtinSections() []Section {
 			ID: "wecom", Name: "WeChat Work (WeCom)",
 			Help: "Sends messages to a WeCom group. With an app of your own and an address for incoming messages you can also write to the agent. Restart to apply.",
 			Fields: []Field{
-				pw("AGEZT_WECOM_WEBHOOK", "Robot webhook address", "Of a group robot. Used as long as there is no company ID and no address for incoming messages."),
+				pw("AGEZT_WECOM_WEBHOOK", "Robot webhook address", "Of a group robot. Used until both the company ID and the address for incoming messages are set; from then on the app sends."),
 				{Env: "AGEZT_WECOM_CORP_ID", Label: "Company ID", Type: TypeText, Apply: ApplyRestart, Help: "Needed to write to the agent."},
 				pw("AGEZT_WECOM_CORP_SECRET", "App secret", "Of your own app. The agent needs it to answer."),
 				{Env: "AGEZT_WECOM_AGENT_ID", Label: "Agent ID", Type: TypeText, Apply: ApplyRestart, Help: "The number of the same app, called AgentId there."},
@@ -468,7 +468,7 @@ func builtinSections() []Section {
 			ID: "execution-profiles", Name: "Execution Profiles",
 			Help: "Where an agent's commands and code may run: on this computer, in a container or on another machine. The settings for containers and for other AGEZT computers need a restart, the rest works at once.",
 			Fields: []Field{
-				{Env: "AGEZT_EXEC_PROFILE_ALLOW", Label: "Allowed places", Type: TypeCSV, Apply: ApplyLive, Help: "Where a run may work, separated by commas: local, warden, docker, ssh, k8s, modal, daytona, remote-agezt or all. Blank = everywhere that is set up."},
+				{Env: "AGEZT_EXEC_PROFILE_ALLOW", Label: "Allowed places", Type: TypeCSV, Apply: ApplyLive, Help: "Where a run may work, separated by commas: local (this computer), warden (shielded), docker, ssh, k8s, modal, daytona, remote-agezt or all. Blank = everywhere that is set up."},
 				{Env: "AGEZT_EXEC_PROFILE_DENY", Label: "Forbidden places", Type: TypeCSV, Apply: ApplyLive, Help: "Where no run may work, with the same names. This wins over the list above."},
 				{Env: "AGEZT_EXEC_ENV_LOCAL", Label: "Variables passed on: this computer", Type: TypeCSV, Apply: ApplyLive, Help: "Names of environment variables that programs on this computer may see, separated by commas. Names that look like a secret are left out here."},
 				{Env: "AGEZT_EXEC_ENV_WARDEN", Label: "Variables passed on: shielded", Type: TypeCSV, Apply: ApplyLive, Help: "Names of environment variables that programs in the shielded place on this computer may see, separated by commas. Names that look like a secret are left out here."},
