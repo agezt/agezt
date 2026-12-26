@@ -175,11 +175,11 @@ func cmdMemoryGet(args []string, stdout, stderr io.Writer) int {
 		return 3
 	}
 	rec, _ := res["record"].(map[string]any)
-	fmt.Fprintln(stdout, memoryText(rec))
-	fmt.Fprintf(stdout, "  %s, written by %s on %s\n", strings.ToLower(str(rec["type"])), cmp.Or(str(rec["added_by"]), "nobody known"),
+	fmt.Fprintln(stdout, plainText(memoryText(rec)))
+	fmt.Fprintf(stdout, "  %s, written by %s on %s\n", strings.ToLower(str(rec["type"])), cmp.Or(oneLine(str(rec["added_by"]), 60), "nobody known"),
 		time.UnixMilli(intOfStatus(rec["created_ms"])).Format("2006-01-02"))
 	if tags, _ := rec["tags"].(map[string]any); str(tags["scope"]) != "" {
-		fmt.Fprintf(stdout, "  only %s knows it; `%s memory promote %s` shares it with all\n", str(tags["scope"]), brand.CLI, shortID(id))
+		fmt.Fprintf(stdout, "  only %s knows it; `%s memory promote %s` shares it with all\n", oneLine(str(tags["scope"]), 60), brand.CLI, shortID(id))
 	}
 	fmt.Fprintf(stdout, "  %s\n", id)
 	return 0

@@ -11,6 +11,7 @@ package memory
 import (
 	"context"
 
+	"github.com/agezt/agezt/kernel/contract/memoryapi"
 	"github.com/agezt/agezt/kernel/event"
 )
 
@@ -112,14 +113,14 @@ func (m *Manager) Promote(corr, id string) (Record, bool, error) {
 		return Record{}, found, err
 	}
 	scope := scopeOf(rec.Tags)
-	if scope == "" {
+	if scope == "" && rec.Tags[memoryapi.OutsideTag] == "" {
 		return rec, true, nil // already shared
 	}
 	// Clone Tags before deleting "scope" so we never mutate FileStore's aliased
 	// map in place before Put succeeds.
 	tags := make(map[string]string, len(rec.Tags))
 	for k, v := range rec.Tags {
-		if k != "scope" {
+		if k != "scope" && k != memoryapi.OutsideTag {
 			tags[k] = v
 		}
 	}

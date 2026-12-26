@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
@@ -14,6 +15,9 @@ import (
 	"github.com/agezt/agezt/kernel/runtime"
 	"github.com/agezt/agezt/plugins/providers/mock"
 )
+
+// A record of this length is told only when it is among the best fits (memoryapi.Known).
+var long = strings.Repeat(" and more words", 25)
 
 func TestRunWith_ContextSelectionJournalsChosenAndRejectedMemory(t *testing.T) {
 	k, err := runtime.Open(withMemory(t, runtime.Config{
@@ -27,8 +31,8 @@ func TestRunWith_ContextSelectionJournalsChosenAndRejectedMemory(t *testing.T) {
 	}
 	t.Cleanup(func() { k.Close() })
 
-	_, _, _ = k.Memory().Remember("seed", memory.RememberSpec{Type: memory.TypeFact, Subject: "alpha", Content: "alpha context chosen release"})
-	_, _, _ = k.Memory().Remember("seed", memory.RememberSpec{Type: memory.TypeFact, Subject: "alpha", Content: "alpha context rejected deployment"})
+	_, _, _ = k.Memory().Remember("seed", memory.RememberSpec{Type: memory.TypeFact, Subject: "alpha", Content: "alpha context chosen release" + long})
+	_, _, _ = k.Memory().Remember("seed", memory.RememberSpec{Type: memory.TypeFact, Subject: "alpha", Content: "alpha context rejected deployment" + long})
 
 	if _, _, err := runForTest(k, context.Background(), "alpha context"); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -80,8 +84,8 @@ func TestRunWith_ContextFailureAnalysisUsesRejectedSet(t *testing.T) {
 	}
 	t.Cleanup(func() { k.Close() })
 
-	_, _, _ = k.Memory().Remember("seed", memory.RememberSpec{Type: memory.TypeFact, Subject: "alpha", Content: "alpha context chosen release"})
-	_, _, _ = k.Memory().Remember("seed", memory.RememberSpec{Type: memory.TypeFact, Subject: "alpha", Content: "alpha context rejected deployment"})
+	_, _, _ = k.Memory().Remember("seed", memory.RememberSpec{Type: memory.TypeFact, Subject: "alpha", Content: "alpha context chosen release" + long})
+	_, _, _ = k.Memory().Remember("seed", memory.RememberSpec{Type: memory.TypeFact, Subject: "alpha", Content: "alpha context rejected deployment" + long})
 
 	if _, _, err := runForTest(k, context.Background(), "alpha context"); err == nil {
 		t.Fatal("Run succeeded; want provider failure")

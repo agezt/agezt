@@ -120,7 +120,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 		return okJSON(map[string]any{"count": len(views), "skills": views}), nil
 
 	case "show":
-		sk, err := t.resolve(f, in.ID)
+		sk, err := t.resolve(ctx, f, in.ID)
 		if err != nil {
 			return errResult(err.Error()), nil
 		}
@@ -133,7 +133,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 		return okJSON(v), nil
 
 	case "promote":
-		sk, err := t.resolve(f, in.ID)
+		sk, err := t.resolve(ctx, f, in.ID)
 		if err != nil {
 			return errResult(err.Error()), nil
 		}
@@ -144,7 +144,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 		return okJSON(map[string]any{"id": shortID(sk.ID), "name": sk.Name, "status": string(to), "message": "promoted to " + string(to)}), nil
 
 	case "retire":
-		sk, err := t.resolve(f, in.ID)
+		sk, err := t.resolve(ctx, f, in.ID)
 		if err != nil {
 			return errResult(err.Error()), nil
 		}
@@ -158,7 +158,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 		return okJSON(map[string]any{"id": shortID(sk.ID), "name": sk.Name, "status": string(skillapi.StatusQuarantined), "message": "retired (quarantined)"}), nil
 
 	case "files":
-		sk, err := t.resolve(f, in.ID)
+		sk, err := t.resolve(ctx, f, in.ID)
 		if err != nil {
 			return errResult(err.Error()), nil
 		}
@@ -175,7 +175,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 		}), nil
 
 	case "read":
-		sk, err := t.resolve(f, in.ID)
+		sk, err := t.resolve(ctx, f, in.ID)
 		if err != nil {
 			return errResult(err.Error()), nil
 		}
@@ -203,7 +203,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 
 // resolve looks up a skill by exact id or, failing that, a unique id prefix —
 // agents see truncated ids in op=list, so a prefix is the natural handle.
-func (t *Tool) resolve(f skillapi.Forge, id string) (skillapi.Skill, error) {
+func (t *Tool) resolve(ctx context.Context, f skillapi.Forge, id string) (skillapi.Skill, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return skillapi.Skill{}, fmt.Errorf("an %q id is required", "id")
@@ -217,17 +217,25 @@ func (t *Tool) resolve(f skillapi.Forge, id string) (skillapi.Skill, error) {
 	if err != nil {
 		return skillapi.Skill{}, err
 	}
-	var match skillapi.Skill
+	var match, named skillapi.Skill
+	byName := false
+	slug := toolapi.AgentFromContext(ctx)
 	n := 0
 	for _, sk := range all {
 		// The body of a skill, and the list of skills in the prompt, speak of it by name.
-		if sk.Active() && strings.EqualFold(sk.Name, id) {
-			return sk, nil
+		if sk.Active() && strings.EqualFold(sk.Name, id) && (sk.Agent == "" || sk.Agent == slug) {
+			if sk.Agent != "" {
+				return sk, nil // its own version, before the shared one
+			}
+			named, byName = sk, true
 		}
 		if strings.HasPrefix(sk.ID, id) {
 			match = sk
 			n++
 		}
+	}
+	if byName {
+		return named, nil
 	}
 	switch n {
 	case 1:

@@ -241,6 +241,9 @@ func renderRecordLine(r map[string]any) string {
 	if scope := str(tags["scope"]); scope != "" {
 		notes = append(notes, "only for "+scope)
 	}
+	if str(tags["outside"]) != "" {
+		notes = append(notes, "written after reading a page or message")
+	}
 	line := "  " + shortID(str(r["id"])) + "  " + oneLine(memoryText(r), 200)
 	if len(notes) > 0 {
 		line += "  (" + strings.Join(notes, ", ") + ")"

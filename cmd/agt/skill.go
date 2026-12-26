@@ -128,7 +128,7 @@ func cmdSkillShow(args []string, stdout, stderr io.Writer) int {
 		return 3
 	}
 	sk, _ := res["skill"].(map[string]any)
-	fmt.Fprintf(stdout, "%s  (%s)\n%s\n\n%s\n", str(sk["name"]), str(sk["status"]), str(sk["description"]), str(sk["body"]))
+	fmt.Fprintf(stdout, "%s  (%s)\n%s\n\n%s\n", oneLine(str(sk["name"]), 100), str(sk["status"]), plainText(str(sk["description"])), plainText(str(sk["body"])))
 	return 0
 }
 

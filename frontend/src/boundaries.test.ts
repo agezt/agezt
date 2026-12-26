@@ -139,5 +139,5 @@ describe("frontend boundaries", () => {
     expect(unexpected, "a new boundary crossing — move the shared piece into lib/ or components/").toEqual([]);
     const stale = ALLOWED.filter((a) => !found.includes(a));
     expect(stale, "the allowance lists a crossing that no longer happens — delete the line").toEqual([]);
-  });
+  }, 30_000); // it reads every source file
 });

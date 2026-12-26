@@ -9,6 +9,11 @@ import (
 	"unicode/utf8"
 )
 
+// OutsideTag marks a record that an agent wrote in a run that had read text from outside.
+// It is found by a search and told as any other when it fits the words of a task. The
+// owner takes the mark off by promoting it (`agt memory promote`).
+const OutsideTag = "outside"
+
 const (
 	// knownRunes bounds what a run is told of memory beside the records that fit its
 	// words: about five hundred tokens.
@@ -22,7 +27,8 @@ const (
 // holds the ids that the run gets already. more is how many usable records stay out.
 //
 // What the owner wrote comes first, then preferences, then what was seen last. Summaries
-// that the daemon makes of runs by itself stay out: they are many and about one task.
+// that the daemon makes of runs by itself stay out: they are many and about one task. So
+// do records with OutsideTag: a page must not speak to every later run.
 func Known(records []Record, scope string, taken map[string]bool, nowMS int64) (known []Record, more int) {
 	var pool []Record
 	for _, r := range records {
@@ -30,7 +36,7 @@ func Known(records []Record, scope string, taken map[string]bool, nowMS int64) (
 			continue
 		}
 		short := utf8.RuneCountInString(r.Subject)+utf8.RuneCountInString(r.Content) <= knownRecordRunes
-		if !short || r.Tags["source"] == "distill" || r.Type != TypeFact && r.Type != TypePreference && r.Type != TypeRelation {
+		if !short || r.Tags["source"] == "distill" || r.AddedBy == "distill" || r.AddedBy == "brain-distill" || r.Tags[OutsideTag] != "" || r.Type != TypeFact && r.Type != TypePreference && r.Type != TypeRelation {
 			more++
 			continue
 		}

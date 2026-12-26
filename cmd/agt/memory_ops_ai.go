@@ -293,7 +293,7 @@ func cmdMemoryFindRelated(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	seedID, known := memoryID(ctx, c, seedID, stderr)
+	seedID, known := memoryIDOf(ctx, c, tenant, seedID, stderr)
 	if !known {
 		return 3
 	}

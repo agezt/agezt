@@ -33,7 +33,7 @@ func openOrSetAside[T any](open func(dir string) (T, error), dir, file string, w
 	if os.Rename(path, aside) != nil {
 		return store, err
 	}
-	fmt.Fprintf(warn, "%s: %s is damaged and could not be read. It starts empty; the file is kept as %s. A backup brings it back: %s restore\n",
+	fmt.Fprintf(warn, "%s: %s is damaged and could not be read. It starts empty; the file is kept as %s. If you have a backup, %s restore brings it back\n",
 		brand.Binary, path, aside, brand.CLI)
 	return open(dir)
 }

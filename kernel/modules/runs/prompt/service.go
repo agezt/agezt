@@ -100,7 +100,9 @@ func (s *Service) Build(runCtx context.Context, corr, actor, intent string, syst
 		// notes surface in its injected context; an unscoped run sees shared
 		// memory only (RecallScoped with "" ≡ the previous Recall behaviour).
 		if hits, err := s.deps.Memory.RecallScoped(corr, intent, topK, memoryapi.ScopeFrom(runCtx)); err == nil {
+			fitting := len(hits)
 			hits, more := s.withKnown(hits, memoryapi.ScopeFrom(runCtx))
+			candidates = append(candidates, memoryContextCandidates(hits[fitting:], s.host.Now().UnixMilli())...)
 			system = injectMemory(system, hits, more)
 			ids := make([]string, 0, len(hits))
 			for _, h := range hits {

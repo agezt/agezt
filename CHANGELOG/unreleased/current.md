@@ -4523,7 +4523,8 @@ This file holds the active `[Unreleased]` working set.
   letter for letter: "what do I drink?" did not find "the user drinks tea", and a question in
   another language found nothing. Now each run is told the short facts and preferences,
   within about 500 tokens, and the search takes forms of a word and prefers rare words over
-  "the". Each line has its date, so that the newer of two that disagree holds.
+  "the". Each line has its date, so that the newer of two that disagree holds. What an agent
+  noted after reading a page or a message is told only when it fits the task.
 - **Skills come when they are asked for.** One everyday word, such as "write" or "what", put
   the whole text of an unrelated skill into the prompt. Now a skill is loaded when the task
   names its field, and each run has a one-line list of its skills to load others from.

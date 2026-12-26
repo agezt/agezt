@@ -149,3 +149,17 @@ func cleanRelWorkdir(w string) string {
 	}
 	return s
 }
+
+type outsideTextKey struct{}
+
+// WithOutsideText marks a tool call of a run that has read text from outside, such as a
+// web page or a mail. What such a run writes down may be somebody else's words.
+func WithOutsideText(ctx context.Context) context.Context {
+	return context.WithValue(ctx, outsideTextKey{}, true)
+}
+
+// ReadOutsideText reports whether WithOutsideText marked ctx.
+func ReadOutsideText(ctx context.Context) bool {
+	marked, _ := ctx.Value(outsideTextKey{}).(bool)
+	return marked
+}

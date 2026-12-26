@@ -82,22 +82,20 @@ func retrieveMatching(sks []Skill, intent string, limit int, nowMS int64, includ
 // word that is particular to the skill, or two everyday words of its field.
 const sureFit = 2
 
-// relevance says how surely an intent asks for a skill. The words of its triggers and
-// name count: a particular one ("pdf", "docker") 2, an everyday one ("report",
-// "delete") 1. A skill without triggers is known by its description, whose words count
-// 1 each. The body is not searched, nor the description of a skill that has triggers:
+// relevance says how surely an intent asks for a skill. The words of its triggers count:
+// a particular one ("pdf", "docker") 2, an everyday one ("report", "delete") 1. A word of
+// its name counts 1, and in a skill without triggers a word of its description too. The body is not searched, nor the description of a skill that has triggers:
 // they hold words that any request may have.
 func relevance(qTokens []string, sk Skill) int {
-	field := map[string]bool{}
+	field, about := map[string]bool{}, map[string]bool{}
 	for _, t := range tokenize(sk.Name) {
-		field[t] = true
+		about[t] = true
 	}
 	for _, trigger := range sk.Triggers {
 		for _, t := range tokenize(trigger) {
 			field[t] = true
 		}
 	}
-	about := map[string]bool{}
 	if len(sk.Triggers) == 0 {
 		for _, t := range tokenize(sk.Description) {
 			about[t] = true
@@ -154,13 +152,14 @@ var functionWords = wordSet(`the an and or not no of to in on at by for from wit
 	is are was were be been am do does did done can could will would shall should may might must have has had
 	what when where which who whom whose why how this that these those there here it its he she they them his her
 	we us our you your me my mine if then than as so but up down out off all any each some more most very
-	just also only new use used using make made give get got let want need needs like please tell show write read
+	just also only new use used bir ve ile için bu şu o da de mi mı ne nasıl hangi kim neden
+	bana beni benim sana onu bunu gibi kadar daha çok az var yok yap yaz et ol using make made give get got let want need needs like please tell show write read
 	run create find help work works task tasks thing things one two first last now today`)
 
 // everydayWords are words of a trigger that people use for much else.
 var everydayWords = wordSet(`app article automate background branch bundle click compare computer convert cite data
-	delete deliverable deploy digest document documentation encode event fact fetch form gather host install
-	integration join look message navigate news notify office page plot post pr put query remote report request rest
+	delete deliverable deploy digest document documentation encode event extract fact fetch form gather host install
+	integration join look merge message navigate news notify office page plot post pr put query remote report request rest
 	scan schedule schema search secret select self send server service software source split statement table tables
 	text token tools uninstall up verify version control web word command box`)
 

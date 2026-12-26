@@ -24,6 +24,9 @@ func TestBundledSkillsComeWhenAskedFor(t *testing.T) {
 		}
 		pool = append(pool, Skill{ID: md.Name, Name: md.Name, Description: md.Description, Triggers: md.Triggers, Status: StatusActive})
 	}
+	// Learned by an agent, in Turkish and without triggers.
+	pool = append(pool, Skill{ID: "weekly-report", Name: "haftalik-rapor", Status: StatusActive,
+		Description: "Satış ekibi için bir haftalık raporu hazırla ve gönder"})
 	for _, tc := range []struct{ intent, want string }{
 		{"what do I drink?", ""},
 		{"write a poem", ""},
@@ -35,6 +38,14 @@ func TestBundledSkillsComeWhenAskedFor(t *testing.T) {
 		{"remind me what we talked about", ""},
 		{"bana bir \u015fiir yaz", ""},
 		{"hava nas\u0131l", ""},
+		{"what services does the city offer", ""},
+		{"the client wants a logo", ""},
+		{"do an analysis of my week", ""},
+		{"read the docs", ""},
+		{"extract the main points from this article", ""},
+		{"merge these two lists", ""},
+		{"annem için bir hediye bul", ""},
+		{"raporu öğleden sonra hazırla", "weekly-report"},
 		{"zip these files", "archive-tools"},
 		{"unzip arc.zip", "archive-tools"},
 		{"take a screenshot of the login form in the browser", "browser-use"},
@@ -58,7 +69,7 @@ func TestBundledSkillsComeWhenAskedFor(t *testing.T) {
 		hits := skillapi.Retrieve(pool, tc.intent, 3, 0)
 		names := map[string]bool{}
 		for _, h := range hits {
-			names[h.Skill.Name] = true
+			names[h.Skill.ID] = true
 		}
 		if tc.want == "" && len(hits) > 0 || tc.want != "" && !names[tc.want] {
 			t.Errorf("%q: got %v, want %q", tc.intent, names, tc.want)

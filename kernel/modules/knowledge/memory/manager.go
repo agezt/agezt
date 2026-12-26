@@ -131,7 +131,10 @@ func (m *Manager) Remember(corr string, spec RememberSpec) (Record, bool, error)
 			case "distill", "brain-distill", "profile":
 			default:
 				// An agent wrote it down on purpose, often because it was asked to.
-				halfLifeMS = max(halfLifeMS, int64(365*24*time.Hour/time.Millisecond))
+				// What it only observed ("the build is red") passes sooner.
+				if evidence != EvidenceObserved {
+					halfLifeMS = max(halfLifeMS, int64(365*24*time.Hour/time.Millisecond))
+				}
 			}
 		}
 	}

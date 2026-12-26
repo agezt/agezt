@@ -6,8 +6,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/agezt/agezt/internal/brand"
 	"github.com/agezt/agezt/kernel/contract/opapi"
@@ -36,14 +38,25 @@ func standingID(ctx context.Context, c *controlplane.Client, ref string, stderr 
 }
 
 // memoryID does the same for a memory, by its subject or a part of what it says.
+//
+// A whole id is taken as it is: a forgotten memory has one and is in no list.
 func memoryID(ctx context.Context, c *controlplane.Client, ref string, stderr io.Writer) (string, bool) {
-	res, err := c.Call(ctx, opapi.MemoryList, nil)
+	return memoryIDOf(ctx, c, "", ref, stderr)
+}
+
+func memoryIDOf(ctx context.Context, c *controlplane.Client, tenant, ref string, stderr io.Writer) (string, bool) {
+	if wholeID.MatchString(ref) {
+		return ref, true
+	}
+	res, err := c.Call(ctx, opapi.MemoryList, withTenant(tenant, map[string]any{"limit": 1000}))
 	if err != nil {
 		fmt.Fprintf(stderr, "%s memory: %v\n", brand.CLI, err)
 		return "", false
 	}
 	return pickByWords(res["records"], ref, "memory", memoryText, stderr)
 }
+
+var wholeID = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // memoryText is a memory in one line. A record that was given no subject carries its first
 // words as one; they are not said twice.
@@ -58,6 +71,9 @@ func memoryText(r map[string]any) string {
 // skillID does the same for a skill, by its name. Of several versions the one in use is
 // meant.
 func skillID(ctx context.Context, c *controlplane.Client, ref string, stderr io.Writer) (string, bool) {
+	if wholeID.MatchString(ref) {
+		return ref, true
+	}
 	res, err := c.Call(ctx, opapi.SkillList, nil)
 	if err != nil {
 		fmt.Fprintf(stderr, "%s skill: %v\n", brand.CLI, err)
@@ -106,7 +122,7 @@ func pickByWords(rows any, ref, command string, label func(map[string]any) strin
 	default:
 		fmt.Fprintf(stderr, "%q fits %d of them:\n", ref, len(hits))
 		for _, h := range hits {
-			fmt.Fprintf(stderr, "  %s  %s\n", h.id, oneLine(h.label, 80))
+			fmt.Fprintf(stderr, "  %s  %s\n", listedID(h.id), oneLine(h.label, 80))
 		}
 	}
 	return "", false
@@ -129,4 +145,23 @@ func scheduleLabel(m map[string]any) string {
 
 func wantsHelp(args []string) bool {
 	return slices.ContainsFunc(args, func(a string) bool { return a == "-h" || a == "--help" })
+}
+
+// listedID is an id as lists show it: the long ones of memories and skills are cut.
+func listedID(id string) string {
+	if wholeID.MatchString(id) {
+		return shortID(id)
+	}
+	return id
+}
+
+// plainText keeps line breaks and tabs and drops other control characters: a stored text
+// must not steer the terminal.
+func plainText(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\n' && r != '\t' && !unicode.IsPrint(r) {
+			return -1
+		}
+		return r
+	}, s)
 }
