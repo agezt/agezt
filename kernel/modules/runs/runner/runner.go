@@ -299,7 +299,7 @@ func (r *Runner) RunWith(ctx context.Context, corr, intent string) (string, erro
 	lc := r.loopCfg.Build(runCtx, corr, model)
 
 	// Host-environment preamble (M609) — the module's own assembly.
-	system = r.prompt.BuildEnvironment(system, lc.Tools)
+	system = r.prompt.BuildEnvironment(runCtx, system, lc.Tools)
 
 	// Durable resume (M1002): a root run owns a ticket unless a governed wrapper
 	// (RunAssured/RunWithRetry) or the resumer already created one for this corr.
@@ -352,7 +352,7 @@ func (r *Runner) RunWith(ctx context.Context, corr, intent string) (string, erro
 	r.runState.DeregisterRunSteer(corr)
 
 	// Attribute the run's outcome to the skills it activated.
-	if r.k.Forge() != nil && len(activatedSkillIDs) > 0 {
+	if r.k.Forge() != nil && len(activatedSkillIDs) > 0 && agent.TellsOfItsSkills(err) {
 		r.k.Forge().RecordOutcome(corr, activatedSkillIDs, err == nil)
 	}
 

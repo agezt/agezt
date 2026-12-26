@@ -238,7 +238,7 @@ func TestSkilltoolCoverageResolveAndShow(t *testing.T) {
 	}
 
 	_, err = tool.resolve(f, "missing")
-	if err == nil || !strings.Contains(err.Error(), "no skill with id") {
+	if err == nil || !strings.Contains(err.Error(), "no skill with the name or id") {
 		t.Fatalf("missing resolve = %v", err)
 	}
 

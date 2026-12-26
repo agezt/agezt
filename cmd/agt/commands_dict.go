@@ -828,7 +828,7 @@ func fillDomains() {
 		commands: []cliCommand{
 			{
 				names: []string{"add"},
-				ops:   []string{opapi.MemoryAdd},
+				ops:   []string{opapi.MemoryAdd, opapi.MemoryList, opapi.MemorySupersede},
 				run:   shifted(cmdMemoryAdd),
 			},
 			{
@@ -847,18 +847,18 @@ func fillDomains() {
 				run:   shifted(cmdMemorySearch),
 			},
 			{
-				names: []string{"get"},
-				ops:   []string{opapi.MemoryGet},
+				names: []string{"get", "show"},
+				ops:   []string{opapi.MemoryGet, opapi.MemoryList},
 				run:   shifted(cmdMemoryGet),
 			},
 			{
 				names: []string{"forget", "rm"},
-				ops:   []string{opapi.MemoryForget},
+				ops:   []string{opapi.MemoryForget, opapi.MemoryList},
 				run:   shifted(cmdMemoryForget),
 			},
 			{
 				names: []string{"promote"},
-				ops:   []string{opapi.MemoryPromote},
+				ops:   []string{opapi.MemoryPromote, opapi.MemoryList},
 				run:   shifted(cmdMemoryPromote),
 			},
 			{
@@ -893,7 +893,7 @@ func fillDomains() {
 			},
 			{
 				names: []string{"find-related"},
-				ops:   []string{opapi.MemoryFindRelated},
+				ops:   []string{opapi.MemoryFindRelated, opapi.MemoryList},
 				run:   shifted(cmdMemoryFindRelated),
 			},
 			{
@@ -1472,52 +1472,52 @@ func fillDomains() {
 			},
 			{
 				names: []string{"show", "get"},
-				ops:   []string{opapi.SkillGet},
+				ops:   []string{opapi.SkillGet, opapi.SkillList},
 				run:   shifted(cmdSkillShow),
 			},
 			{
 				names: []string{"history", "log"},
-				ops:   []string{opapi.SkillHistory},
+				ops:   []string{opapi.SkillHistory, opapi.SkillList},
 				run:   shifted(cmdSkillHistory),
 			},
 			{
 				names: []string{"promote"},
-				ops:   []string{opapi.SkillPromote},
+				ops:   []string{opapi.SkillPromote, opapi.SkillList},
 				run: func(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 					return cmdSkillTransition(args[1:], opapi.SkillPromote, "promote", stdout, stderr)
 				},
 			},
 			{
 				names: []string{"quarantine"},
-				ops:   []string{opapi.SkillQuarantine},
+				ops:   []string{opapi.SkillQuarantine, opapi.SkillList},
 				run: func(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 					return cmdSkillTransition(args[1:], opapi.SkillQuarantine, "quarantine", stdout, stderr)
 				},
 			},
 			{
 				names: []string{"archive"},
-				ops:   []string{opapi.SkillArchive},
+				ops:   []string{opapi.SkillArchive, opapi.SkillList},
 				run: func(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 					return cmdSkillTransition(args[1:], opapi.SkillArchive, "archive", stdout, stderr)
 				},
 			},
 			{
 				names: []string{"revert"},
-				ops:   []string{opapi.SkillRevert},
+				ops:   []string{opapi.SkillRevert, opapi.SkillList},
 				run: func(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 					return cmdSkillTransition(args[1:], opapi.SkillRevert, "revert", stdout, stderr)
 				},
 			},
 			{
 				names: []string{"share"},
-				ops:   []string{opapi.SkillReassign, opapi.SkillShare},
+				ops:   []string{opapi.SkillReassign, opapi.SkillShare, opapi.SkillList},
 				run: func(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 					return cmdSkillReassign(args[1:], true, stdout, stderr)
 				},
 			},
 			{
 				names: []string{"reassign"},
-				ops:   []string{opapi.SkillReassign, opapi.SkillShare},
+				ops:   []string{opapi.SkillReassign, opapi.SkillShare, opapi.SkillList},
 				run: func(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 					return cmdSkillReassign(args[1:], false, stdout, stderr)
 				},
@@ -1539,12 +1539,12 @@ func fillDomains() {
 			},
 			{
 				names: []string{"files"},
-				ops:   []string{opapi.SkillFiles},
+				ops:   []string{opapi.SkillFiles, opapi.SkillList},
 				run:   shifted(cmdSkillFiles),
 			},
 			{
 				names: []string{"cat"},
-				ops:   []string{opapi.SkillReadFile},
+				ops:   []string{opapi.SkillReadFile, opapi.SkillList},
 				run:   shifted(cmdSkillCat),
 			},
 			{

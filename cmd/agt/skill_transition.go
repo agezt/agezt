@@ -66,6 +66,11 @@ func cmdSkillTransition(args []string, cmd, label string, stdout, stderr io.Writ
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	id, known := skillID(ctx, c, id, stderr)
+	if !known {
+		return 3
+	}
+	callArgs["id"] = id
 	res, err := c.Call(ctx, cmd, callArgs)
 	if err != nil {
 		fmt.Fprintf(stderr, "%s skill %s: %v\n", brand.CLI, label, err)
@@ -76,11 +81,15 @@ func cmdSkillTransition(args []string, cmd, label string, stdout, stderr io.Writ
 	}
 	switch label {
 	case "promote":
-		fmt.Fprintf(stdout, "%s -> %v\n", id, res["status"])
+		if str(res["status"]) == "shadow" {
+			fmt.Fprintf(stdout, "It is on trial now: AGEZT notes when it would have helped, and does not use it yet.\n`%s skill promote %s` again puts it to use.\n", brand.CLI, shortID(id))
+		} else {
+			fmt.Fprintln(stdout, "It is in use now.")
+		}
 	case "quarantine":
-		fmt.Fprintf(stdout, "quarantined %s\n", id)
+		fmt.Fprintf(stdout, "It is not used any more. `%s skill promote %s` brings it back.\n", brand.CLI, shortID(id))
 	case "archive":
-		fmt.Fprintf(stdout, "archived %s\n", id)
+		fmt.Fprintln(stdout, "Archived.")
 	case "revert":
 		if restored, _ := res["restored"].(string); restored != "" {
 			fmt.Fprintf(stdout, "reverted %s (restored %s)\n", id, restored)

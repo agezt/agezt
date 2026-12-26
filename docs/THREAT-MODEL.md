@@ -78,6 +78,9 @@ escalations.
   what the call returns. A fetched web page can still contain instructions that
   influence later reasoning. Defense is layered (policy + trust labels + the
   operator's review of approvals), not total.
+- A page or message can bring an agent to write a false memory. Short facts that agents
+  write are told to later runs, marked as notes and not orders. `agt memory list` and the
+  Memory page show each with its author, and `agt memory forget` takes it out.
 - Prompt injection is not solvable by a single mechanism. AGEZT's posture is
   "contain the blast radius of a successful injection," not "prevent injection
   outright."

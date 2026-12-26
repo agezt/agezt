@@ -27,7 +27,7 @@ type shellHinter interface{ ShellHint() (string, string) }
 // the date, and the run's available tools. This is the single highest-leverage
 // fix for blind trial-and-error tool use on non-Unix hosts. `now` is passed in
 // for deterministic tests.
-func injectEnvironment(system, workspaceRoot string, tools map[string]toolapi.Tool, now time.Time) string {
+func injectEnvironment(system, workspaceRoot string, tools map[string]toolapi.Tool, now time.Time, skills string) string {
 	var b strings.Builder
 	b.WriteString("## Runtime environment\n")
 	b.WriteString("You run on a real host — act for THIS environment, do not assume Unix.\n")
@@ -59,6 +59,7 @@ func injectEnvironment(system, workspaceRoot string, tools map[string]toolapi.To
 			fmt.Fprintf(&b, "  - %s — %s\n", name, FirstSentence(tools[name].Definition().Description))
 		}
 	}
+	b.WriteString(skills)
 	if brief := capabilityBriefing(tools); brief != "" {
 		b.WriteString(brief)
 	}

@@ -35,6 +35,43 @@ func standingID(ctx context.Context, c *controlplane.Client, ref string, stderr 
 	return pickByWords(res["orders"], ref, "standing", func(m map[string]any) string { return str(m["name"]) }, stderr)
 }
 
+// memoryID does the same for a memory, by its subject or a part of what it says.
+func memoryID(ctx context.Context, c *controlplane.Client, ref string, stderr io.Writer) (string, bool) {
+	res, err := c.Call(ctx, opapi.MemoryList, nil)
+	if err != nil {
+		fmt.Fprintf(stderr, "%s memory: %v\n", brand.CLI, err)
+		return "", false
+	}
+	return pickByWords(res["records"], ref, "memory", memoryText, stderr)
+}
+
+// memoryText is a memory in one line. A record that was given no subject carries its first
+// words as one; they are not said twice.
+func memoryText(r map[string]any) string {
+	subject, content := str(r["subject"]), str(r["content"])
+	if subject == "" || strings.HasPrefix(strings.ToLower(content), strings.ToLower(strings.TrimRight(subject, "….:"))) {
+		return content
+	}
+	return subject + ": " + content
+}
+
+// skillID does the same for a skill, by its name. Of several versions the one in use is
+// meant.
+func skillID(ctx context.Context, c *controlplane.Client, ref string, stderr io.Writer) (string, bool) {
+	res, err := c.Call(ctx, opapi.SkillList, nil)
+	if err != nil {
+		fmt.Fprintf(stderr, "%s skill: %v\n", brand.CLI, err)
+		return "", false
+	}
+	list, _ := res["skills"].([]any)
+	for _, raw := range list {
+		if m, _ := raw.(map[string]any); strings.EqualFold(str(m["name"]), ref) && str(m["status"]) == "active" {
+			return str(m["id"]), true
+		}
+	}
+	return pickByWords(res["skills"], ref, "skill", func(m map[string]any) string { return str(m["name"]) }, stderr)
+}
+
 // pickByWords finds the one row that ref means. An exact id or label wins over a part of
 // one. command is the command that lists the rows.
 func pickByWords(rows any, ref, command string, label func(map[string]any) string, stderr io.Writer) (string, bool) {

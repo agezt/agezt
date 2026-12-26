@@ -85,11 +85,15 @@ func cmdMemoryProfile(args []string, stdout, stderr io.Writer) int {
 	input, _ := res["input_records"].(float64)
 	written, _ := res["facets_written"].(float64)
 	if input == 0 {
-		fmt.Fprintf(stdout, "nothing to learn from yet — no accumulated memory to build a profile\n")
+		fmt.Fprintf(stdout, "Nothing is remembered yet, so there is nothing to learn about you.\n")
 		return 0
 	}
-	fmt.Fprintf(stdout, "operator profile rebuilt: %d facet(s) from %d memory record(s) — correlation %s\n",
-		int(written), int(input), str(res["correlation_id"]))
+	if written == 0 {
+		fmt.Fprintf(stdout, "The model found nothing to say about you in %d memories, or its answer could not be read. Nothing changed.\n", int(input))
+		return 0
+	}
+	fmt.Fprintf(stdout, "Done: %d thing(s) about you, from %d memories. Every run is told them. `%s memory list` shows them.\n",
+		int(written), int(input), brand.CLI)
 	return 0
 }
 
@@ -289,6 +293,10 @@ func cmdMemoryFindRelated(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	seedID, known := memoryID(ctx, c, seedID, stderr)
+	if !known {
+		return 3
+	}
 	res, err := c.Call(ctx, opapi.MemoryFindRelated, withTenant(tenant, map[string]any{"id": seedID, "limit": limit}))
 	if err != nil {
 		fmt.Fprintf(stderr, "%s memory find-related: %v\n", brand.CLI, err)

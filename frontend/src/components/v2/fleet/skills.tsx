@@ -108,7 +108,10 @@ export function SkillsV2() {
   const proposals = skillProposals(list);
   const proposalWindow = skillProposalWindow(proposals);
   const query = q.trim().toLowerCase();
-  const matched = list.filter((s) => (status === "all" || s.status === status) && skillMatches(s, query));
+  // The newest first: what an agent learned matters more here than what AGEZT brought.
+  const matched = list
+    .filter((s) => (status === "all" || s.status === status) && skillMatches(s, query))
+    .sort((a, b) => (b.created_ms ?? 0) - (a.created_ms ?? 0));
   const keys = skillRowKeys(matched);
   const visible = matched.slice(0, win);
   const present = SKILL_STATUS_ORDER.filter((s) => census.counts[s] > 0);

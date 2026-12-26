@@ -10,8 +10,11 @@ package memory
 // Public API unchanged.
 
 import (
+	"math"
+	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Scored is a record paired with its retrieval score.
@@ -38,19 +41,23 @@ func Search(rs []Record, query string, limit int, nowMS int64) []Scored {
 	if len(qTokens) == 0 {
 		return out
 	}
+	usable := make([]Record, 0, len(rs))
 	for _, r := range rs {
-		if !r.Usable(nowMS) {
-			continue
+		if r.Usable(nowMS) {
+			usable = append(usable, r)
 		}
-		overlap := keywordOverlap(qTokens, r)
-		if overlap == 0 {
+	}
+	matches := matchWords(qTokens, usable)
+	for i, r := range usable {
+		match := matches[i]
+		if match == 0 {
 			continue
 		}
 		conf := r.Confidence
 		if conf <= 0 {
 			conf = 0.5 // never zero-out a hit purely on missing confidence
 		}
-		score := float64(overlap) * (0.5 + conf) * recencyFactor(r.LastSeenMS, nowMS)
+		score := match * (0.5 + conf) * recencyFactor(r.LastSeenMS, nowMS)
 		out = append(out, Scored{Record: r, Score: score})
 	}
 	sortScored(out)
@@ -60,30 +67,58 @@ func Search(rs []Record, query string, limit int, nowMS int64) []Scored {
 	return out
 }
 
-// keywordOverlap counts how many distinct query tokens appear anywhere in the
-// record's searchable text (subject + content + tag keys/values — searchText,
-// shared with the embedder so both signals see the same surface).
-func keywordOverlap(qTokens []string, r Record) int {
-	haystack := make(map[string]struct{})
-	for _, t := range tokenize(searchText(r)) {
-		haystack[t] = struct{}{}
+// commonFrom is the number of records from which on a word that most of them hold ("the",
+// "user") says nothing about any of them.
+const commonFrom = 8
+
+// matchWords gives, for each record, how well the words of a query fit its text (subject,
+// content and tags: searchText, shared with the embedder). A word counts more the fewer
+// records hold it, so one rare word outranks several that are everywhere. A record that
+// the only word of a query names counts 1.
+func matchWords(qTokens []string, rs []Record) []float64 {
+	texts := make([][]string, len(rs))
+	for i, r := range rs {
+		texts[i] = tokenize(searchText(r))
 	}
-	n := 0
+	out := make([]float64, len(rs))
 	seen := make(map[string]struct{}, len(qTokens))
-	for _, t := range qTokens {
-		if _, dup := seen[t]; dup {
+	for _, q := range qTokens {
+		if _, dup := seen[q]; dup {
 			continue
 		}
-		seen[t] = struct{}{}
-		if _, ok := haystack[t]; ok {
-			n++
+		seen[q] = struct{}{}
+		var in []int
+		for i, words := range texts {
+			if slices.ContainsFunc(words, func(w string) bool { return sameWord(q, w) }) {
+				in = append(in, i)
+			}
+		}
+		if len(in) == 0 || len(rs) >= commonFrom && len(in) > len(rs)/2 {
+			continue
+		}
+		weight := math.Log2(1 + float64(len(rs))/float64(len(in)))
+		for _, i := range in {
+			out[i] += weight
 		}
 	}
-	return n
+	return out
 }
 
-// recencyFactor decays linearly-ish with age: 1.0 for "now", asymptoting
-// toward (but never reaching) 0 for old records. A record never drops out of
+// sameWord takes "drink" and "drinks", or Turkish "servis" and "servisler", as one word:
+// one begins with the other and at most four letters follow.
+func sameWord(a, b string) bool {
+	if a == b {
+		return true
+	}
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	return utf8.RuneCountInString(a) >= 4 && strings.HasPrefix(b, a) &&
+		utf8.RuneCountInString(b)-utf8.RuneCountInString(a) <= 4
+}
+
+// recencyFactor decays with age: 1.0 for "now", a half after a month, never
+// reaching 0. A record never drops out of
 // retrieval on recency alone — it only loses ranking weight.
 func recencyFactor(lastSeenMS, nowMS int64) float64 {
 	ageMS := nowMS - lastSeenMS
@@ -92,7 +127,7 @@ func recencyFactor(lastSeenMS, nowMS int64) float64 {
 	}
 	const dayMS = 24 * 60 * 60 * 1000
 	ageDays := float64(ageMS) / float64(dayMS)
-	return 1.0 / (1.0 + ageDays)
+	return 1.0 / (1.0 + ageDays/30)
 }
 
 // tokenize lowercases s and splits on any non-alphanumeric rune, dropping

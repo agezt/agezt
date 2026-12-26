@@ -124,6 +124,16 @@ func (m *Manager) Remember(corr string, spec RememberSpec) (Record, bool, error)
 	halfLifeMS := spec.HalfLifeMS
 	if halfLifeMS <= 0 {
 		halfLifeMS = defaultHalfLifeMS(t, evidence)
+		if t == TypeFact || t == TypePreference || t == TypeRelation {
+			switch spec.Actor {
+			case "operator":
+				halfLifeMS = 0 // the owner's own words stay until the owner takes them back
+			case "distill", "brain-distill", "profile":
+			default:
+				// An agent wrote it down on purpose, often because it was asked to.
+				halfLifeMS = max(halfLifeMS, int64(365*24*time.Hour/time.Millisecond))
+			}
+		}
 	}
 	nowMS := m.now().UnixMilli()
 	// Scope participates in identity (M915): two agents privately noting the
@@ -165,7 +175,7 @@ func (m *Manager) Remember(corr string, spec RememberSpec) (Record, bool, error)
 		if spec.Evidence == "" {
 			rec.Evidence = existing.Evidence
 		}
-		if spec.HalfLifeMS <= 0 {
+		if spec.HalfLifeMS <= 0 && halfLifeMS != 0 {
 			rec.HalfLifeMS = existing.HalfLifeMS
 		}
 		// Provenance: AddedBy is first-writer-wins (preserve the original author,

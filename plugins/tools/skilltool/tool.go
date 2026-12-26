@@ -40,7 +40,7 @@ func (t *Tool) Definition() toolapi.ToolDef {
     "body":        {"type":"string", "description":"For op=learn: the procedure itself — the steps/instructions to follow."},
     "triggers":    {"type":"array", "items":{"type":"string"}, "description":"For op=learn (optional): tags/conditions hinting when the skill is relevant."},
     "tools":       {"type":"array", "items":{"type":"string"}, "description":"For op=learn (optional): tools this skill expects to be available."},
-    "id":          {"type":"string", "description":"For op=show/promote/retire/files/read: the skill id (a prefix is accepted)."},
+    "id":          {"type":"string", "description":"For op=show/promote/retire/files/read: the name or the id of the skill (a prefix of the id is accepted)."},
     "path":        {"type":"string", "description":"For op=read: the bundle-relative path of the resource to read (from op=files), e.g. \"reference/api.md\" or \"scripts/setup.sh\"."},
     "reason":      {"type":"string", "description":"For op=retire (optional): why you're pulling the skill."}
   }
@@ -220,6 +220,10 @@ func (t *Tool) resolve(f skillapi.Forge, id string) (skillapi.Skill, error) {
 	var match skillapi.Skill
 	n := 0
 	for _, sk := range all {
+		// The body of a skill, and the list of skills in the prompt, speak of it by name.
+		if sk.Active() && strings.EqualFold(sk.Name, id) {
+			return sk, nil
+		}
 		if strings.HasPrefix(sk.ID, id) {
 			match = sk
 			n++
@@ -229,7 +233,7 @@ func (t *Tool) resolve(f skillapi.Forge, id string) (skillapi.Skill, error) {
 	case 1:
 		return match, nil
 	case 0:
-		return skillapi.Skill{}, fmt.Errorf("no skill with id %s", id)
+		return skillapi.Skill{}, fmt.Errorf("no skill with the name or id %s", id)
 	default:
 		return skillapi.Skill{}, fmt.Errorf("id %s is ambiguous (%d skills match — use more characters)", id, n)
 	}

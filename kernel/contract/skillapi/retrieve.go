@@ -19,15 +19,16 @@ import (
 )
 
 // Retrieve ranks the ACTIVE skills in sks against an intent and returns the
-// top `limit` by score (SPEC-05 §4.2, §7 step 4). A skill scores on keyword
-// overlap between the intent tokens and the skill's name + description +
-// triggers, weighted by recency. Only active skills participate — drafts,
-// shadows, quarantined and archived skills are never injected into a run.
+// top `limit` by score (SPEC-05 §4.2, §7 step 4). Only active skills
+// participate: drafts, shadows, quarantined and archived skills are never put
+// into a run.
+//
+// A hit puts the whole body of a skill into the prompt, so a hit must be sure:
+// see relevance. A skill that is left out is not lost, since every run gets the
+// list of its skills and can load one by name.
 //
 // Ranking is a pure function of (sks, intent, limit, nowMS): same inputs →
 // same ordering, ties broken by LastUsedMS (more-used recently first) then id.
-// Mirrors memory.Search / worldmodel.Resolve so retrieval is consistent across
-// the three knowledge layers.
 func Retrieve(sks []Skill, intent string, limit int, nowMS int64) []Scored {
 	return retrieveMatching(sks, intent, limit, nowMS, Skill.Active)
 }
@@ -55,11 +56,11 @@ func retrieveMatching(sks []Skill, intent string, limit int, nowMS int64, includ
 		if !include(sk) {
 			continue
 		}
-		overlap := keywordOverlap(qTokens, sk)
-		if overlap == 0 {
+		fit := relevance(qTokens, sk)
+		if fit < sureFit {
 			continue
 		}
-		score := float64(overlap) * recencyFactor(sk.LastSeenMS, nowMS)
+		score := float64(fit) * recencyFactor(sk.LastSeenMS, nowMS)
 		out = append(out, Scored{Skill: sk, Score: score})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -77,38 +78,93 @@ func retrieveMatching(sks []Skill, intent string, limit int, nowMS int64, includ
 	return out
 }
 
-// keywordOverlap counts how many distinct intent tokens appear anywhere in the
-// skill's searchable text (name + description + triggers). The body is NOT
-// searched — matching on instruction text would surface skills on incidental
-// word overlap; description+triggers are the curated activation surface (§4.2).
-func keywordOverlap(qTokens []string, sk Skill) int {
-	var b strings.Builder
-	b.WriteString(sk.Name)
-	b.WriteByte(' ')
-	b.WriteString(sk.Description)
-	for _, t := range sk.Triggers {
-		b.WriteByte(' ')
-		b.WriteString(t)
+// sureFit is the relevance from which on a skill goes into a run by itself: one
+// word that is particular to the skill, or two everyday words of its field.
+const sureFit = 2
+
+// relevance says how surely an intent asks for a skill. The words of its triggers and
+// name count: a particular one ("pdf", "docker") 2, an everyday one ("report",
+// "delete") 1. A skill without triggers is known by its description, whose words count
+// 1 each. The body is not searched, nor the description of a skill that has triggers:
+// they hold words that any request may have.
+func relevance(qTokens []string, sk Skill) int {
+	field := map[string]bool{}
+	for _, t := range tokenize(sk.Name) {
+		field[t] = true
 	}
-	haystack := make(map[string]struct{})
-	for _, t := range tokenize(b.String()) {
-		haystack[t] = struct{}{}
+	for _, trigger := range sk.Triggers {
+		for _, t := range tokenize(trigger) {
+			field[t] = true
+		}
 	}
-	n := 0
-	seen := make(map[string]struct{}, len(qTokens))
-	for _, t := range qTokens {
-		if _, dup := seen[t]; dup {
+	about := map[string]bool{}
+	if len(sk.Triggers) == 0 {
+		for _, t := range tokenize(sk.Description) {
+			about[t] = true
+		}
+	}
+	fit := 0
+	seen := map[string]bool{}
+	for _, q := range qTokens {
+		if functionWords[q] {
 			continue
 		}
-		seen[t] = struct{}{}
-		if _, ok := haystack[t]; ok {
-			n++
+		if t, ok := knownWord(field, q); ok {
+			if !seen[t] {
+				seen[t] = true
+				if everydayWords[t] {
+					fit++
+				} else {
+					fit += 2
+				}
+			}
+		} else if t, ok := knownWord(about, q); ok && !seen[t] {
+			seen[t] = true
+			fit++
 		}
 	}
-	return n
+	return fit
 }
 
-// recencyFactor decays with age: 1.0 for "now", asymptoting toward 0 for old
+// knownWord finds the word of a set that q is, or is a form of: "invoices" is
+// "invoice", and Turkish "takvimde" is "takvim".
+func knownWord(words map[string]bool, q string) (string, bool) {
+	if words[q] {
+		return q, true
+	}
+	r := []rune(q)
+	for n := len(r) - 1; n >= 4 && n >= len(r)-4; n-- {
+		if w := string(r[:n]); words[w] {
+			return w, true
+		}
+	}
+	return "", false
+}
+
+func wordSet(list string) map[string]bool {
+	set := map[string]bool{}
+	for _, w := range strings.Fields(list) {
+		set[w] = true
+	}
+	return set
+}
+
+// functionWords carry no subject.
+var functionWords = wordSet(`the an and or not no of to in on at by for from with without about into over under
+	is are was were be been am do does did done can could will would shall should may might must have has had
+	what when where which who whom whose why how this that these those there here it its he she they them his her
+	we us our you your me my mine if then than as so but up down out off all any each some more most very
+	just also only new use used using make made give get got let want need needs like please tell show write read
+	run create find help work works task tasks thing things one two first last now today`)
+
+// everydayWords are words of a trigger that people use for much else.
+var everydayWords = wordSet(`app article automate background branch bundle click compare computer convert cite data
+	delete deliverable deploy digest document documentation encode event fact fetch form gather host install
+	integration join look message navigate news notify office page plot post pr put query remote report request rest
+	scan schedule schema search secret select self send server service software source split statement table tables
+	text token tools uninstall up verify version control web word command box`)
+
+// recencyFactor decays with age: 1.0 for "now", a half after a month, toward 0 for old
 // skills. A skill never drops out of retrieval on recency alone. Mirrors
 // kernel/modules/knowledge/memory's recency model.
 func recencyFactor(lastSeenMS, nowMS int64) float64 {
@@ -118,7 +174,7 @@ func recencyFactor(lastSeenMS, nowMS int64) float64 {
 	}
 	const dayMS = 24 * 60 * 60 * 1000
 	ageDays := float64(ageMS) / float64(dayMS)
-	return 1.0 / (1.0 + ageDays)
+	return 1.0 / (1.0 + ageDays/30)
 }
 
 // tokenize lowercases s and splits on any non-alphanumeric rune, dropping
