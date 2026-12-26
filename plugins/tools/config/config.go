@@ -208,6 +208,9 @@ func (t *Tool) doSet(ctx context.Context, in input) (toolapi.Result, error) {
 	if name == "" {
 		return errf("name required"), nil
 	}
+	if ownerOnly(name) {
+		return errf("%s", ownerOnlyText(name)), nil
+	}
 	scope, err := configScope(in.Scope, "global")
 	if err != nil {
 		return errf("%s", err.Error()), nil

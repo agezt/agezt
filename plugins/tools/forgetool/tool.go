@@ -105,9 +105,9 @@ func (t *Tool) Definition() toolapi.ToolDef {
     "description":  {"type":"string", "description":"For op=draft/update: what the tool does and when to call it — the model-facing description."},
     "language":     {"type":"string", "description":"For op=draft/update: the sandbox runtime, e.g. \"python\", \"node\", or \"deno\"."},
     "code":         {"type":"string", "description":"For op=draft/update: the script. Contract: the call's JSON input is in ./stdin.txt; print the result to stdout; exit non-zero on failure."},
-    "input_schema": {"type":["object","string"], "description":"For op=draft/update (optional): a JSON Schema of the tool's input."},
+    "input_schema": {"type":"object", "description":"For op=draft/update (optional): a JSON Schema of the tool's input."},
     "ref":          {"type":"string", "description":"For op=update/test/show: the tool's id or name."},
-    "input":        {"type":["object","string"], "description":"For op=test (optional): a sample JSON input for the run (default {})."}
+    "input":        {"type":"object", "description":"For op=test (optional): a sample JSON input for the run (default {})."}
   }
 }`),
 		Effect: toolapi.ToolEffect{
@@ -134,7 +134,7 @@ type input struct {
 	Input       jsonText `json:"input"`
 }
 
-// jsonText is JSON that a model sends as it is or packed in a string.
+// jsonText is JSON as it is or, as older callers send it, packed in a string.
 type jsonText string
 
 func (j *jsonText) UnmarshalJSON(raw []byte) error {

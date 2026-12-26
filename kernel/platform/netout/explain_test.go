@@ -16,7 +16,7 @@ func TestExplain(t *testing.T) {
 		"169.254.169.254:80": "never open",
 	} {
 		err := guard.Control("tcp", address, nil)
-		if got := Explain(fmt.Errorf("Get: %w", err), "AGEZT_HTTP"); !strings.Contains(got, want) {
+		if got := Explain(fmt.Errorf("Get: %w", err), "HTTP"); !strings.Contains(got, want) {
 			t.Errorf("%s: %s", address, got)
 		}
 		// The journal and `agt netguard` keep the short form.

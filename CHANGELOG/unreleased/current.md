@@ -4,6 +4,11 @@ This file holds the active `[Unreleased]` working set.
 
 ### Security
 
+- **An agent cannot change the settings that limit it.** With the `config` tool an agent
+  could open private addresses, choose the open policy or add an approver, and a page it
+  read could talk it into that. Settings about policy, approvals, allowed addresses, secrets
+  and spending are now for the owner: the console and `agt config set`.
+
 - **"Only report" really only reports.** The console saved a standing order set to "Only
   report" without a mode, and the daemon takes that as "act". Such an order could use every
   tool. Now the mode is stored by name. An order without a mode is shown as what it is: one
@@ -4546,6 +4551,9 @@ This file holds the active `[Unreleased]` working set.
   a blocked address with the setting that allows it, and a PDF is not read as a page.
 
 - **A run that goes on after a restart is shown as running**, not as failed.
+
+- **With `AGEZT_TOOL_DISCOVERY_MAX`, tools that `tool_search` finds can be called.** They
+  were named to the model and then not offered.
 
 - **Agents remember.** A memory reached the model only when a word of it was in the question,
   letter for letter: "what do I drink?" did not find "the user drinks tea", and a question in

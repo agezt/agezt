@@ -242,7 +242,7 @@ func renderRecordLine(r map[string]any) string {
 		notes = append(notes, "only for "+scope)
 	}
 	if str(tags["outside"]) != "" {
-		notes = append(notes, "written after reading a page or message")
+		notes = append(notes, "written after reading a page, message or file")
 	}
 	line := "  " + shortID(str(r["id"])) + "  " + oneLine(memoryText(r), 200)
 	if len(notes) > 0 {

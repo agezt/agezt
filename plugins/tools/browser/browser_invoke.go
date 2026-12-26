@@ -65,7 +65,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return toolapi.Result{}, errors.New("browser: " + netout.Explain(err, "AGEZT_BROWSER"))
+		return toolapi.Result{}, errors.New("browser: " + netout.Explain(err, "BROWSER"))
 	}
 	defer resp.Body.Close()
 

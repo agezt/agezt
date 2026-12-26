@@ -175,7 +175,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 
 	resp, err := t.client().Do(req)
 	if err != nil {
-		return errResult("download failed: " + netout.Explain(err, "AGEZT_HTTP")), nil
+		return errResult("download failed: " + netout.Explain(err, "HTTP")), nil
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {

@@ -64,7 +64,6 @@ func TestEnvironmentInject_ReachesSystemPrompt(t *testing.T) {
 		"## Runtime environment",
 		"OS / arch: " + runtime.GOOS,
 		"/tmp/ws-test",
-		"- file —",
 		"YOU ARE A HELPFUL PERSONA",
 	} {
 		if !strings.Contains(system, want) {

@@ -36,6 +36,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agezt/agezt/internal/brand"
 	"github.com/agezt/agezt/kernel/netguard"
 )
 
@@ -127,9 +128,9 @@ func (e Egress) Client(timeout time.Duration) *http.Client {
 }
 
 // Explain says in plain words why a request failed. When the guard refused an address
-// that the owner may open, it names the setting: prefix is that of the tool, such as
-// "AGEZT_HTTP".
-func Explain(err error, prefix string) string {
+// that the owner may open, it names the setting: tool is the word that the settings of
+// the tool begin with, such as HTTP.
+func Explain(err error, tool string) string {
 	var blocked *netguard.BlockedError
 	if !errors.As(err, &blocked) {
 		return err.Error()
@@ -143,8 +144,8 @@ func Explain(err error, prefix string) string {
 	default:
 		return fmt.Sprintf("%s (%s) is an address that tools may never open.", blocked.IP, blocked.Reason)
 	}
-	return fmt.Sprintf("%s is on %s, and this tool may not open such addresses. The owner can allow it with %s%s=1 and a restart of agezt.",
-		blocked.IP, place, prefix, setting)
+	return fmt.Sprintf("%s is on %s, and this tool may not open such addresses. The owner can allow it with %s%s%s=1 and a restart of agezt.",
+		blocked.IP, place, brand.EnvPrefix, tool, setting)
 }
 
 // WithScheme makes "example.com/page" the address that a browser makes of it.
