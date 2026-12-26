@@ -41,7 +41,7 @@ func (s *FiringService) Latest(_ context.Context) (map[string]LastFiring, error)
 			run := runs[f.run]
 			lf := LastFiring{FiredMS: f.ts, Status: firingRunStatus(run)}
 			if lf.Status == "failed" {
-				lf.Reason = run.FailReason
+				lf.Reason, lf.Error = run.FailReason, run.FailError
 			}
 			latest[id] = lf
 		}

@@ -97,20 +97,21 @@ describe("the V2 standing form — creating", () => {
 
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/standing/add", {
-        order: { name: "Watch failures", triggers: [{ type: "event", subject: "run.failed" }], cooldown_sec: 3600 },
+        order: { name: "Watch failures", triggers: [{ type: "event", subject: "run.failed" }], initiative: { mode: "act_or_ask" }, cooldown_sec: 3600 },
       }),
     );
   });
 
-  it("leaves the default initiative mode out of the body entirely", async () => {
+  it("sends what the order may do by name", async () => {
     render(<StandingForm onSaved={() => {}} onError={() => {}} />);
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Plain" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Only report" }));
     fireEvent.change(screen.getByLabelText(/^When \(cron\)|^Which event/), { target: { value: "0 9 * * *" } });
     fireEvent.click(screen.getByRole("button", { name: /Create order/ }));
 
     await waitFor(() =>
       expect(postJSON).toHaveBeenCalledWith("/api/standing/add", {
-        order: { name: "Plain", triggers: [{ type: "cron", schedule: "0 9 * * *" }] },
+        order: { name: "Plain", triggers: [{ type: "cron", schedule: "0 9 * * *" }], initiative: { mode: "inform_only" } },
       }),
     );
   });
@@ -219,13 +220,13 @@ describe("the V2 standing form — editing", () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith("renamed"));
   });
 
-  it("clears the initiative mode back to the default when it is set back to inform", async () => {
+  it("saves 'only report' as the mode that the daemon enforces", async () => {
     render(<StandingForm onSaved={() => {}} onError={() => {}} {...editProps} />);
     fireEvent.click(screen.getByRole("radio", { name: "Only report" }));
     fireEvent.click(screen.getByRole("button", { name: /Save changes/ }));
     await waitFor(() => {
       const call = postJSON.mock.calls.find((c) => c[0] === "/api/standing/edit");
-      expect((call![1] as { mode: string }).mode).toBe("");
+      expect((call![1] as { mode: string }).mode).toBe("inform_only");
     });
   });
 

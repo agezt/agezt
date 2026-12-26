@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/agezt/agezt/kernel/cadence"
 )
@@ -44,15 +45,15 @@ func TestScheduleTargetStatusText(t *testing.T) {
 	}
 }
 
-// TestCmdScheduleFires_RejectsBadArg — a non-numeric, non-flag positional is a
-// usage error (exit 2) before any daemon dial (M54).
+// TestCmdScheduleFires_RejectsBadArg — an unknown flag is a usage error
+// (exit 2) before any daemon dial (M54).
 func TestCmdScheduleFires_RejectsBadArg(t *testing.T) {
 	var out, errOut bytes.Buffer
-	code := cmdScheduleFires([]string{"notanumber"}, &out, &errOut)
+	code := cmdScheduleFires([]string{"--nonsense"}, &out, &errOut)
 	if code != 2 {
 		t.Errorf("exit=%d want 2", code)
 	}
-	if !strings.Contains(errOut.String(), "unexpected arg") {
+	if !strings.Contains(errOut.String(), "unexpected") {
 		t.Errorf("stderr should reject the arg; got %q", errOut.String())
 	}
 }
@@ -102,7 +103,7 @@ func TestCmdScheduleAdd_RequiresAgentTaskOrTypedTarget(t *testing.T) {
 	if code != 2 {
 		t.Fatalf("exit=%d want 2", code)
 	}
-	if !strings.Contains(errOut.String(), "agent task or typed target is required") {
+	if !strings.Contains(errOut.String(), "what should be done?") {
 		t.Fatalf("stderr = %q, want typed-target usage", errOut.String())
 	}
 }
@@ -121,7 +122,7 @@ func TestCmdScheduleAdd_ContinuousValidationBeforeDial(t *testing.T) {
 		{
 			name: "rejects extra cadence",
 			args: []string{"add", "cycle repo-watch", "--continuous", "5m", "--every", "1h"},
-			want: "pass exactly one of --every <dur>, --continuous <dur>, --at <HH:MM>, or --in <dur>",
+			want: "when? One of --at 09:00",
 		},
 		{
 			name: "rejects schedule-only modifiers",
@@ -189,45 +190,32 @@ func TestCmdScheduleEdit_ContinuousValidationBeforeDial(t *testing.T) {
 	}
 }
 
-func TestScheduleActionText_RendersStructuredJobTargets(t *testing.T) {
-	cases := []struct {
-		name string
-		in   map[string]string
-		want string
-	}{
-		{"workflow", map[string]string{"target": cadence.TargetWorkflow, "workflow": "nightly-sync", "intent": "Nightly label"}, "run workflow nightly-sync"},
-		{"system task", map[string]string{"target": cadence.TargetSystemTask, "system_task": cadence.SystemTaskCatalogSync}, "run system task catalog_sync"},
-		{"tool", map[string]string{"target": cadence.TargetTool, "tool": "shell"}, "run tool shell"},
-		{"agent wake", map[string]string{"agent": "ops", "intent": "check disks"}, "wake ops: check disks"},
-		{"plain task", map[string]string{"intent": "check disks"}, "check disks"},
+func TestCmdScheduleAdd_UnknownFlagIsNotPartOfTheTask(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := cmdSchedule([]string{"add", "news", "--cron", "0 9 * * 1-5"}, &out, &errOut); code != 2 {
+		t.Fatalf("exit=%d", code)
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := scheduleActionText(tc.in); got != tc.want {
-				t.Fatalf("scheduleActionText() = %q want %q", got, tc.want)
-			}
-		})
+	if got := errOut.String(); !strings.Contains(got, "there is no --cron") || !strings.Contains(got, "--days mon-fri") {
+		t.Fatalf("stderr = %q", got)
 	}
 }
 
-func TestScheduleExecutorText_RendersLLMMode(t *testing.T) {
-	cases := []struct {
-		name     string
-		executor string
-		usesLLM  bool
-		known    bool
-		want     string
-	}{
-		{"tool no llm", "tool", false, true, "tool/no-llm"},
-		{"agent llm", "agent", true, true, "agent/llm"},
-		{"unknown mode", "workflow", false, false, "workflow"},
-		{"empty", "", true, true, ""},
+func TestPrintSchedulesPutsTheOwnersFirst(t *testing.T) {
+	now := time.Date(2026, 12, 26, 20, 0, 0, 0, time.Local)
+	var out bytes.Buffer
+	printSchedules([]any{
+		map[string]any{"id": "sched-A", "source": "system", "intent": "Check health", "enabled": true, "cadence": "every 12h"},
+		map[string]any{"id": "sched-B", "source": "operator", "intent": "tell me the news", "enabled": true, "cadence": "daily at 09:00",
+			"next_run_unix": float64(now.Add(13 * time.Hour).Unix()), "target_status": "ready", "last_status": "failed", "last_reason": "no model"},
+		map[string]any{"id": "sched-C", "source": "operator", "intent": "x", "enabled": false, "cadence": "every 24h0m0s", "last_status": "failed", "last_reason": "error", "last_error": "the provider does not accept the key"},
+	}, now, &out)
+	got := out.String()
+	for _, want := range []string{"daily at 09:00 · next tomorrow 09:00 · last failed (no model)\n    sched-B", "every 24h · paused · last failed\n    the provider does not accept the key\n    sched-C"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := scheduleExecutorText(tc.executor, tc.usesLLM, tc.known); got != tc.want {
-				t.Fatalf("scheduleExecutorText() = %q want %q", got, tc.want)
-			}
-		})
+	if strings.Index(got, "Check health") < strings.Index(got, "tell me the news") {
+		t.Errorf("order:\n%s", got)
 	}
 }

@@ -23,7 +23,7 @@ func cmdSchedule(args []string, stdout, stderr io.Writer) int {
 	if sub, ok := cliSchedule.lookup(args[0]); ok {
 		return sub.run(nil, args, stdout, stderr)
 	}
-	fmt.Fprintf(stderr, "%s schedule: unknown subcommand %q (add|list|rm|run|pause|resume)\n", brand.CLI, args[0])
+	fmt.Fprintf(stderr, "%s schedule: unknown subcommand %q (there is: add, list, edit, run, pause, resume, history, test, stats, remove)\n", brand.CLI, args[0])
 	return 2
 }
 

@@ -93,8 +93,11 @@ func cmdScheduleFires(args []string, stdout, stderr io.Writer) int {
 				limit = n
 				continue
 			}
-			fmt.Fprintf(stderr, "%s schedule fires: unexpected arg %q (expected N, --id <sched>, --status <s>, or --json)\n", brand.CLI, a)
-			return 2
+			if strings.HasPrefix(a, "-") || id != "" {
+				fmt.Fprintf(stderr, "%s schedule history: unexpected %q\n", brand.CLI, a)
+				return 2
+			}
+			id = a
 		}
 	}
 
@@ -109,6 +112,10 @@ func cmdScheduleFires(args []string, stdout, stderr io.Writer) int {
 		callArgs["limit"] = limit
 	}
 	if id != "" {
+		var ok bool
+		if id, ok = scheduleID(ctx, c, id, stderr); !ok {
+			return 3
+		}
 		callArgs["id"] = id // M55: filter to one schedule's firings
 	}
 	if status != "" {
@@ -130,7 +137,7 @@ func cmdScheduleFires(args []string, stdout, stderr io.Writer) int {
 	}
 	fires, _ := res["fires"].([]any)
 	if len(fires) == 0 {
-		fmt.Fprintf(stdout, "no scheduled firings yet (schedules fire on their cadence; see `%s schedule list`).\n", brand.CLI)
+		fmt.Fprintf(stdout, "Nothing has run yet. `%s schedule` shows what comes next.\n", brand.CLI)
 		return 0
 	}
 	for _, item := range fires {
@@ -145,7 +152,7 @@ func cmdScheduleFires(args []string, stdout, stderr io.Writer) int {
 		spent := mcFromAny(m["spent_mc"])
 
 		statusDisp := status
-		if status == "failed" && reason != "" {
+		if status == "failed" && reason != "" && reason != "error" {
 			statusDisp = "failed (" + reason + ")"
 		}
 		firedStr := "—"
@@ -169,6 +176,9 @@ func cmdScheduleFires(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "  label:%q", intent)
 		}
 		fmt.Fprintln(stdout)
+		if err := str(m["error"]); err != "" {
+			fmt.Fprintf(stdout, "      %s\n", oneLine(err, 160))
+		}
 	}
 	return 0
 }

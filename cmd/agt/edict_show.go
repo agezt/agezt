@@ -101,12 +101,8 @@ func printPolicy(res map[string]any, stdout io.Writer) {
 			fmt.Fprintf(stdout, "    %s\n", strings.Join(chunk, ", "))
 		}
 	}
-	asks := len(byLevel[levelInWords("L2")]) > 0
-	switch mode, _ := res["ask_policy"].(string); {
-	case asks && mode == "allow":
-		fmt.Fprintf(stdout, "\nAsking is switched off: what would ask runs. `%s edict mode prompt` switches it on.\n", brand.CLI)
-	case asks && mode == "deny":
-		fmt.Fprintf(stdout, "\nNobody is asked: what would ask is refused. `%s edict mode prompt` changes that.\n", brand.CLI)
+	if len(byLevel[levelInWords("L2")]) > 0 {
+		askingNote(res, stdout)
 	}
 
 	rules, _ := res["hard_deny"].([]any)
@@ -229,3 +225,13 @@ func printVerdict(capability string, res map[string]any, stdout io.Writer) {
 // every `agt edict` subcommand target a tenant's isolated policy engine
 // (M22) without each reimplementing the flag. Place it after the subcommand,
 // e.g. `agt edict deny add --tenant acme "shell:kubectl delete"`.
+
+// askingNote says so when a level that asks does not ask.
+func askingNote(res map[string]any, stdout io.Writer) {
+	switch str(res["ask_policy"]) {
+	case "allow":
+		fmt.Fprintf(stdout, "\nAsking is switched off: what would ask runs. `%s edict mode prompt` switches it on.\n", brand.CLI)
+	case "deny":
+		fmt.Fprintf(stdout, "\nNobody is asked: what would ask is refused. `%s edict mode prompt` changes that.\n", brand.CLI)
+	}
+}

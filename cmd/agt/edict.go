@@ -144,6 +144,11 @@ func cmdEdictLevel(args []string, stdout, stderr io.Writer) int {
 	from, _ := res["from"].(string)
 	to, _ := res["to"].(string)
 	fmt.Fprintf(stdout, "%s: %s (before: %s)\n", cap, levelInWords(to), levelInWords(from))
+	if levelInWords(to) == levelInWords("L2") {
+		if now, err := c.Call(ctx, opapi.EdictShow, withTenant(tenant, map[string]any{})); err == nil {
+			askingNote(now, stdout)
+		}
+	}
 	return 0
 }
 

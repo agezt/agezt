@@ -62,6 +62,7 @@ type ScheduleRow = Pick<
   | "tz"
   | "next_run_unix"
   | "last_status"
+  | "last_error"
   | "fires"
   | "assure"
 >;
@@ -93,7 +94,10 @@ function taskOf(s: Pick<Sched, "target" | "workflow" | "system_task" | "tool">, 
 }
 
 /** The soonest first, then what waits for nothing, then what is paused. */
+/** What the owner planned comes before what AGEZT brought, each by the next time. */
 function byNext(a: ScheduleRow, b: ScheduleRow): number {
+  const own = Number(a.source === "system") - Number(b.source === "system");
+  if (own) return own;
   const at = (s: ScheduleRow) => (s.enabled === false ? Infinity : s.next_run_unix || Number.MAX_SAFE_INTEGER);
   const [x, y] = [at(a), at(b)];
   return x === y ? 0 : x - y;
@@ -495,6 +499,7 @@ function ScheduleItem({
             {who ? `${who}, ${scheduleRhythm(row, now)}` : sentence(scheduleRhythm(row, now))}
           </p>
           {reasons.length > 0 && <p className="mt-0.5 break-words text-sm text-status-warn">{reasons.map((r) => `${sentence(r)}.`).join(" ")}</p>}
+          {last?.tone === "bad" && row.last_error && <p className="mt-0.5 break-words text-sm text-ink-muted">{sentence(row.last_error)}</p>}
           {(paused || blocked || last) && (
             <p className="mt-field-gap flex flex-wrap gap-field-gap">
               {paused && <Badge>Paused</Badge>}
@@ -558,7 +563,7 @@ function Fire({ fire: f, agents, now, info }: { fire: ScheduleFire; agents: Agen
         ) : (
           <p className="line-clamp-2 break-words text-sm font-medium text-ink-primary">{what}</p>
         )}
-        {last?.tone === "bad" && f.reason && <p className="break-words text-sm text-ink-muted">{sentence(f.reason)}</p>}
+        {last?.tone === "bad" && (f.error || f.reason) && <p className="break-words text-sm text-ink-muted">{sentence(f.error || f.reason || "")}</p>}
         <p className="text-xs text-ink-muted">
           {[f.agent && agents.name(f.agent), f.fired_unix_ms ? moment(f.fired_unix_ms, now) : "time not known", f.duration_ms ? `took ${took(f.duration_ms)}` : ""]
             .filter(Boolean)

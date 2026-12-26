@@ -8,44 +8,37 @@ import (
 	"testing"
 )
 
-func TestRenderStandingLine(t *testing.T) {
+func TestRenderStandingOrder(t *testing.T) {
 	o := map[string]any{
-		"id": "01ABCDEF2345678", "name": "portfolio watch", "enabled": true,
-		"triggers":   []any{map[string]any{"type": "cron"}},
-		"initiative": map[string]any{"mode": "act_or_ask"},
+		"id": "01ABC", "name": "portfolio watch", "enabled": false,
+		"triggers": []any{
+			map[string]any{"type": "cron", "schedule": "0 9 * * 1-5"},
+			map[string]any{"type": "event", "subject": "task.failed"},
+		},
+		"initiative":   map[string]any{"mode": "ask"},
+		"target_error": "standing agent ops is retired",
 	}
-	line := renderStandingLine(o)
-	for _, want := range []string{"01ABCDEF2345", "[on]", "portfolio watch", "1 trigger", "act_or_ask"} {
-		if !strings.Contains(line, want) {
-			t.Errorf("line %q missing %q", line, want)
-		}
-	}
-	o["target_status"] = "blocked"
-	o["target_error"] = "standing agent ops is retired"
-	if line := renderStandingLine(o); !strings.Contains(line, "target:blocked (standing agent ops is retired)") {
-		t.Errorf("blocked target should show in line, got %q", line)
-	}
-	delete(o, "target_error")
-	o["target_status"] = "ready"
-	if line := renderStandingLine(o); !strings.Contains(line, "target:ready") {
-		t.Errorf("ready target should show in line, got %q", line)
-	}
-	// A disabled order shows [off].
-	o["enabled"] = false
-	if !strings.Contains(renderStandingLine(o), "[off]") {
-		t.Errorf("disabled order should show [off], got %q", renderStandingLine(o))
+	want := "  portfolio watch (paused)\n    at 0 9 * * 1-5 · on task.failed · asks first · ⚠ standing agent ops is retired\n    01ABC"
+	if got := renderStandingOrder(o); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
 
-func TestStandingUsageDescribesWakeRules(t *testing.T) {
-	var out bytes.Buffer
-	standingUsage(&out)
-	text := out.String()
-	if !strings.Contains(text, "show standing wake rules") {
-		t.Fatalf("usage should describe standing orders as wake rules, got %q", text)
+func TestPickByWords(t *testing.T) {
+	rows := []any{
+		map[string]any{"id": "01AAA", "name": "Morning"},
+		map[string]any{"id": "01AAB", "name": "Morning mail"},
+		map[string]any{"id": "01BBB", "name": "Failures", "agent": "ops"},
 	}
-	if !strings.Contains(text, "edit <id>") || !strings.Contains(text, "--agent SLUG") {
-		t.Fatalf("usage should expose standing edit agent binding, got %q", text)
+	name := func(m map[string]any) string { return str(m["name"]) }
+	for ref, want := range map[string]string{
+		"morning": "01AAA", "mail": "01AAB", "01bb": "01BBB", "ops": "01BBB", "01AAB": "01AAB",
+		"01AA": "", "nothing": "", "": "",
+	} {
+		var errOut bytes.Buffer
+		if got, ok := pickByWords(rows, ref, "standing", name, &errOut); got != want || ok != (want != "") {
+			t.Errorf("%q: %q %v; %s", ref, got, ok, errOut.String())
+		}
 	}
 }
 
@@ -109,10 +102,10 @@ func TestCmdStandingEdit_RejectsBadValues(t *testing.T) {
 
 func TestCmdStanding_UnknownSubcommand(t *testing.T) {
 	var out, errOut bytes.Buffer
-	if code := cmdStanding([]string{"frobnicate"}, &out, &errOut); code != 0 {
-		// unknown prints usage to stderr and returns the usage code (0)
+	if code := cmdStanding([]string{"frobnicate"}, &out, &errOut); code != 2 {
+		t.Errorf("exit=%d", code)
 	}
-	if !strings.Contains(errOut.String(), "unknown subcommand") {
+	if !strings.Contains(errOut.String(), `there is no "frobnicate"`) {
 		t.Errorf("expected unknown-subcommand message, got %q", errOut.String())
 	}
 }

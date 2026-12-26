@@ -1020,3 +1020,31 @@ func TestShort_RuneSafeOnMultiByteIntent(t *testing.T) {
 		t.Errorf("truncated output should end with the ellipsis, got %q", got)
 	}
 }
+
+// Running a paused schedule by hand must not switch it on again.
+func TestRunNowLeavesAPausedEntryPaused(t *testing.T) {
+	s, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	e, err := s.Add("report", time.Hour, SourceOperator, "", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetEnabled(e.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.RunNow(e.ID); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if due := s.Due(now); len(due) != 1 || due[0].ID != e.ID {
+		t.Fatalf("due: %v", due)
+	}
+	if due := s.Due(now.Add(48 * time.Hour)); len(due) != 0 {
+		t.Fatalf("it runs again: %v", due)
+	}
+	if got, _ := s.Get(e.ID); got.Enabled {
+		t.Error("it was switched on")
+	}
+}

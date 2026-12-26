@@ -17,6 +17,7 @@ type Reader interface {
 type LastFiring struct {
 	Status  string
 	Reason  string
+	Error   string
 	FiredMS int64
 }
 type Host struct {
@@ -70,6 +71,7 @@ type Record struct {
 	LLMBoundary        string          `json:"llm_boundary"`
 	LastStatus         *string         `json:"last_status,omitempty"`
 	LastReason         *string         `json:"last_reason,omitempty"`
+	LastError          string          `json:"last_error,omitempty"`
 	LastFiredMS        *int64          `json:"last_fired_unix_ms,omitempty"`
 	TargetStatus       string          `json:"target_status,omitempty"`
 	TargetError        string          `json:"target_error,omitempty"`
@@ -102,6 +104,7 @@ func (s *Service) List(_ context.Context, _ ListInput) (ListOutput, error) {
 		if firing, found := latest[entry.ID]; found {
 			row.LastStatus = &firing.Status
 			row.LastReason = &firing.Reason
+			row.LastError = firing.Error
 			row.LastFiredMS = &firing.FiredMS
 		}
 		row.TargetStatus = "ready"

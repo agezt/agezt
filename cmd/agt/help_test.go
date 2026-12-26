@@ -196,8 +196,8 @@ func TestHelp_AgentAutomationLanguage(t *testing.T) {
 	}
 	overview := out.String()
 	for _, want := range []string{
-		"typed cron/event jobs",
 		"durable wake rules for agents",
+		"work at set times",
 	} {
 		if !strings.Contains(overview, want) {
 			t.Fatalf("help overview missing %q:\n%s", want, overview)

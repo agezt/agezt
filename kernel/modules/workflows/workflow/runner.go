@@ -112,6 +112,8 @@ type triggerRunner struct {
 	fire  FireFunc
 	bus   *bus.Bus // may be nil; used only to journal a contained panic
 
+	wakes bus.Wakes // used by the event goroutine alone
+
 	mu        sync.Mutex
 	lastEvent map[string]time.Time // workflow id → last event-fire
 	lastCron  map[string]time.Time // workflow id → last interval-fire
@@ -160,6 +162,7 @@ func (r *triggerRunner) safeFire(ctx context.Context, wf Workflow, payload map[s
 
 // onEvent matches one journal event against every enabled event trigger.
 func (r *triggerRunner) onEvent(ctx context.Context, ev *event.Event) {
+	r.wakes.Learn(ev)
 	// A workflow run's own events must never become trigger fuel — the
 	// feedback loop would be immediate. Validation refuses workflow.*
 	// subjects too; this is the second layer.
@@ -172,7 +175,11 @@ func (r *triggerRunner) onEvent(ctx context.Context, ev *event.Event) {
 			continue
 		}
 		spec := w.TriggerSpec()
-		if spec.Kind != "event" || !SubjectMatch(spec.Subject, ev.Subject) {
+		if spec.Kind != "event" {
+			continue
+		}
+		name, fits := bus.MatchEvent(spec.Subject, ev)
+		if !fits || r.wakes.LedTo(w.ID, ev.CorrelationID) {
 			continue
 		}
 		r.mu.Lock()
@@ -189,6 +196,9 @@ func (r *triggerRunner) onEvent(ctx context.Context, ev *event.Event) {
 			"subject": ev.Subject,
 			"event":   string(ev.Kind),
 		}
+		if ev.CorrelationID != "" {
+			payload["run"] = ev.CorrelationID
+		}
 		if len(ev.Payload) > 0 {
 			var body any
 			if err := json.Unmarshal(ev.Payload, &body); err == nil {
@@ -196,7 +206,7 @@ func (r *triggerRunner) onEvent(ctx context.Context, ev *event.Event) {
 			}
 		}
 		wf := w
-		go r.safeFire(ctx, wf, payload, Trigger{Source: "event", Subject: ev.Subject, Reason: "event " + ev.Subject})
+		go r.safeFire(bus.WithCause(ctx, ev.CorrelationID), wf, payload, Trigger{Source: "event", Subject: name, Reason: "event " + name})
 	}
 }
 
@@ -248,24 +258,4 @@ func (r *triggerRunner) onTick(ctx context.Context) {
 			}
 		}
 	}
-}
-
-// SubjectMatch implements bus glob semantics over dotted subjects: "*"
-// matches exactly one token, a trailing ">" matches one-or-more remaining
-// tokens, literals match themselves.
-func SubjectMatch(pattern, subject string) bool {
-	p := strings.Split(pattern, ".")
-	s := strings.Split(subject, ".")
-	for i, tok := range p {
-		if tok == ">" {
-			return i == len(p)-1 && len(s) > i
-		}
-		if i >= len(s) {
-			return false
-		}
-		if tok != "*" && tok != s[i] {
-			return false
-		}
-	}
-	return len(p) == len(s)
 }

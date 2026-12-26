@@ -23,7 +23,7 @@ const RUN_PAGE_SIZE = 50;
 
 type RunRow = Pick<
   RunsListResponseRunsItem,
-  "correlation_id" | "status" | "intent" | "duration_ms" | "started_unix_ms" | "phase" | "tool" | "agent" | "answer_preview" | "reason"
+  "correlation_id" | "status" | "intent" | "duration_ms" | "started_unix_ms" | "phase" | "tool" | "agent" | "answer_preview" | "reason" | "error"
 >;
 
 type Bucket = "all" | "running" | "completed" | "failed";
@@ -197,7 +197,7 @@ export function RunsV2() {
             const title = humanizeIntent(run.intent) || "A run without a description";
             const said = running
               ? doing(ctx?.phase ?? run.phase, ctx?.tool ?? run.tool)
-              : (badge?.tone === "bad" && run.reason) || run.answer_preview;
+              : (badge?.tone === "bad" && (run.error || run.reason)) || run.answer_preview;
             return (
               <li key={run.correlation_id} className="flex items-start gap-inline">
                 <a

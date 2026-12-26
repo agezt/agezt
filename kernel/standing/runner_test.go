@@ -247,3 +247,36 @@ func TestRunner_Cooldown(t *testing.T) {
 		t.Errorf("cooldown should cap the burst to one fire, got %d", rec.count())
 	}
 }
+
+// The daemon sends a run's end as subject "agent.<id>.task" and kind "task.completed",
+// and the order asks for "task.completed". It is woken by other people's runs and not by
+// the run it started itself, with no cooldown in the way.
+func TestRunner_AsksByWhatHappenedAndDoesNotWakeItself(t *testing.T) {
+	b := newBus(t)
+	s, _ := standing.Open(t.TempDir())
+	o, err := s.Add(standing.Order{
+		Name:     "sum up",
+		Triggers: []standing.Trigger{{Type: standing.TriggerEvent, Subject: "task.completed"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := &fireRec{}
+	standing.StartRunner(context.Background(), b, s, standing.RunnerConfig{Cooldown: time.Nanosecond}, rec.fn)
+	pub := func(subject string, kind event.Kind, corr string, payload map[string]any) {
+		if _, err := b.Publish(event.Spec{Subject: subject, Kind: kind, CorrelationID: corr, Actor: "x", Payload: payload}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pub("standing."+o.ID, event.KindStandingFired, "run-own", map[string]any{"id": o.ID})
+	pub("agent.a.task", event.KindTaskCompleted, "run-own", nil)
+	pub("agent.b.task", event.KindTaskCompleted, "run-other", nil)
+	if !waitFor(t, func() bool { return rec.count() == 1 }) {
+		t.Fatalf("fired %d times", rec.count())
+	}
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if rec.lastPayload["run"] != "run-other" {
+		t.Errorf("woken by %v", rec.lastPayload)
+	}
+}

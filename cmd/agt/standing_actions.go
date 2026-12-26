@@ -19,71 +19,30 @@ import (
 )
 
 func cmdStandingAdd(args []string, stdout, stderr io.Writer) int {
+	if wantsHelp(args) {
+		return standingUsage(stdout)
+	}
 	var name, cron, event, plan, mode, maxTrust, channel, budget, scope, agentSlug, cooldownRaw string
+	flags := map[string]*string{
+		"--name": &name, "--scope": &scope, "--budget": &budget, "--cron": &cron, "--event": &event,
+		"--plan": &plan, "--agent": &agentSlug, "--cooldown": &cooldownRaw, "--mode": &mode,
+		"--max-trust": &maxTrust, "--channel": &channel,
+	}
 	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--name":
-			i++
-			if i < len(args) {
-				name = args[i]
-			}
-		case "--scope":
-			i++
-			if i < len(args) {
-				scope = args[i]
-			}
-		case "--budget":
-			i++
-			if i < len(args) {
-				budget = args[i]
-			}
-		case "--cron":
-			i++
-			if i < len(args) {
-				cron = args[i]
-			}
-		case "--event":
-			i++
-			if i < len(args) {
-				event = args[i]
-			}
-		case "--plan":
-			i++
-			if i < len(args) {
-				plan = args[i]
-			}
-		case "--agent":
-			i++
-			if i < len(args) {
-				agentSlug = args[i]
-			}
-		case "--cooldown":
-			i++
-			if i < len(args) {
-				cooldownRaw = args[i]
-			}
-		case "--mode":
-			i++
-			if i < len(args) {
-				mode = args[i]
-			}
-		case "--max-trust":
-			i++
-			if i < len(args) {
-				maxTrust = args[i]
-			}
-		case "--channel":
-			i++
-			if i < len(args) {
-				channel = args[i]
-			}
-		default:
-			fmt.Fprintf(stderr, "%s standing add: unexpected arg %q\n", brand.CLI, args[i])
+		to, known := flags[args[i]]
+		if !known {
+			fmt.Fprintf(stderr, "%s standing add: unexpected %q; `%s standing add --help` shows what there is\n", brand.CLI, args[i], brand.CLI)
 			return 2
 		}
+		if i+1 >= len(args) {
+			fmt.Fprintf(stderr, "%s standing add: %s needs a value\n", brand.CLI, args[i])
+			return 2
+		}
+		i++
+		*to = args[i]
 	}
 	if name == "" || (cron == "" && event == "") {
-		fmt.Fprintf(stderr, "%s standing add: --name and one of --cron/--event are required\n", brand.CLI)
+		fmt.Fprintf(stderr, "%s standing add: --name and one of --cron or --event are required, such as\n  %s standing add --name \"Failures\" --event task.failed --plan \"Tell me what went wrong\"\n", brand.CLI, brand.CLI)
 		return 2
 	}
 	triggers := []any{}
@@ -160,9 +119,7 @@ func cmdStandingAdd(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	o, _ := res["order"].(map[string]any)
-	id, _ := o["id"].(string)
-	fmt.Fprintf(stdout, "standing order %q added\n", name)
-	fmt.Fprintf(stdout, "  id: %s\n", id)
+	fmt.Fprintf(stdout, "Added:\n%s\n", renderStandingOrder(o))
 	return 0
 }
 
@@ -182,6 +139,10 @@ func cmdStandingSetEnabled(args []string, stdout, stderr io.Writer, enabled bool
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	id, found := standingID(ctx, c, id, stderr)
+	if !found {
+		return 3
+	}
 	res, err := c.Call(ctx, opapi.StandingSetEnabled, map[string]any{"id": id, "enabled": enabled})
 	if err != nil {
 		fmt.Fprintf(stderr, "%s standing %s: %v\n", brand.CLI, verb, err)
@@ -205,6 +166,10 @@ func cmdStandingRemove(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	id, found := standingID(ctx, c, id, stderr)
+	if !found {
+		return 3
+	}
 	res, err := c.Call(ctx, opapi.StandingRemove, map[string]any{"id": id})
 	if err != nil {
 		fmt.Fprintf(stderr, "%s standing remove: %v\n", brand.CLI, err)
@@ -215,5 +180,34 @@ func cmdStandingRemove(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	fmt.Fprintf(stdout, "standing order %s removed\n", id)
+	return 0
+}
+
+// cmdStandingRun starts an order now, whatever its triggers and also while it is paused.
+func cmdStandingRun(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 || args[0] == "" {
+		fmt.Fprintf(stderr, "%s standing run: which one? Its id or a word of its name\n", brand.CLI)
+		return 2
+	}
+	c := dialpkg.New(stderr)
+	if c == nil {
+		return 1
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	id, found := standingID(ctx, c, args[0], stderr)
+	if !found {
+		return 3
+	}
+	res, err := c.Call(ctx, opapi.StandingFire, map[string]any{"id": id})
+	if err != nil {
+		fmt.Fprintf(stderr, "%s standing run: %v\n", brand.CLI, err)
+		return 1
+	}
+	if fired, _ := res["fired"].(bool); !fired {
+		fmt.Fprintf(stderr, "%s standing run: it is not there any more\n", brand.CLI)
+		return 3
+	}
+	fmt.Fprintf(stdout, "Started. `%s runs` shows what comes of it.\n", brand.CLI)
 	return 0
 }

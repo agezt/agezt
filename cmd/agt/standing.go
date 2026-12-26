@@ -26,32 +26,50 @@ import (
 // other event.
 func cmdStanding(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		return standingUsage(stderr)
+		args = []string{"list"} // the question behind the bare word
 	}
 	if sub, ok := cliStanding.lookup(args[0]); ok {
 		return sub.run(nil, args, stdout, stderr)
 	}
-	fmt.Fprintf(stderr, "%s standing: unknown subcommand %q\n", brand.CLI, args[0])
-	return standingUsage(stderr)
+	fmt.Fprintf(stderr, "%s standing: there is no %q\n", brand.CLI, args[0])
+	standingUsage(stderr)
+	return 2
 }
 
 func standingUsage(w io.Writer) int {
-	fmt.Fprintf(w, "usage: %s standing %s\n", brand.CLI, cliStanding.synopsis())
-	fmt.Fprintf(w, "  list [--json]                                  show standing wake rules\n")
-	fmt.Fprintf(w, "  add --name N (--cron \"SCHED\" | --event SUBJ) [--plan TEXT]\n")
-	fmt.Fprintf(w, "      [--agent SLUG]  run each firing AS that named agent (soul/model/memory/budget)\n")
-	fmt.Fprintf(w, "      [--mode inform_only|ask|act_or_ask] [--max-trust L0..L4] [--budget USD]\n")
-	fmt.Fprintf(w, "      [--scope ent1,ent2] [--channel C] [--cooldown 15m]\n")
-	fmt.Fprintf(w, "  edit <id> [--name N] [--plan TEXT] [--agent SLUG|--clear-agent]\n")
-	fmt.Fprintf(w, "      [--mode inform_only|ask|act_or_ask] [--max-trust L0..L4] [--assure N] [--cooldown 15m]\n")
-	fmt.Fprintf(w, "  pause <id>                                     disable an order\n")
-	fmt.Fprintf(w, "  resume <id>                                    re-enable an order\n")
-	fmt.Fprintf(w, "  remove <id>                                    delete an order\n")
-	fmt.Fprintf(w, "  why <id> [--json]                              an order's life story (fires, pauses)\n")
+	fmt.Fprint(w, strings.ReplaceAll(`A standing order starts work when something happens, or by a time rule.
+
+agt standing                      what there is
+agt standing add --name "Failures" --event task.failed --plan "Tell me what went wrong"
+agt standing add --name "Morning" --cron "0 9 * * mon-fri" --plan "Sum up my inbox"
+agt standing edit <which> ...     change name, plan, agent, limits
+agt standing run <which>          do it now
+agt standing pause|resume <which>
+agt standing why <which>          when it was started, and by what
+agt standing remove <which>
+
+<which> is the id, its start, or a word of the name.
+
+Events: task.failed, task.completed, budget.exceeded, provider.fallback, board.dm.<agent>,
+or any name from `+"`agt journal tail`"+`; task.* means all of one sort.
+
+Options of add and edit:
+  --agent <name>                  which agent does it (edit: --clear-agent for none)
+  --mode inform_only|ask|act_or_ask   only report, ask first, or act
+  --max-trust L0..L4              the most it may do without asking
+  --cooldown 15m                  the least time between two starts by an event
+  --budget <USD>                  the most one start may cost (add)
+  --channel <name>                where the answer is sent (add)
+  --scope <a,b>                   what it watches (add)
+  --assure <n>                    check the result, and try up to n times (edit)
+`, "agt ", brand.CLI+" "))
 	return 0
 }
 
 func cmdStandingEdit(args []string, stdout, stderr io.Writer) int {
+	if wantsHelp(args) {
+		return standingUsage(stdout)
+	}
 	if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
 		fmt.Fprintf(stderr, "usage: %s standing edit <id> [--name N] [--plan TEXT] [--agent SLUG|--clear-agent] [--mode MODE] [--max-trust L0..L4] [--assure N] [--cooldown 15m]\n", brand.CLI)
 		return 2
@@ -144,6 +162,11 @@ func cmdStandingEdit(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	id, found := standingID(ctx, c, args[0], stderr)
+	if !found {
+		return 3
+	}
+	payload["id"] = id
 	res, err := c.Call(ctx, opapi.StandingEdit, payload)
 	if err != nil {
 		fmt.Fprintf(stderr, "%s standing edit: %v\n", brand.CLI, err)
@@ -182,6 +205,10 @@ func cmdStandingWhy(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	id, found := standingID(ctx, c, id, stderr)
+	if !found {
+		return 3
+	}
 	res, err := c.Call(ctx, opapi.StandingWhy, map[string]any{"id": id})
 	if err != nil {
 		fmt.Fprintf(stderr, "%s standing why: %v\n", brand.CLI, err)
@@ -192,21 +219,20 @@ func cmdStandingWhy(args []string, stdout, stderr io.Writer) int {
 	}
 	events, _ := res["events"].([]any)
 	if len(events) == 0 {
-		fmt.Fprintln(stdout, "no events for this standing order")
+		fmt.Fprintln(stdout, "Nothing has happened to it yet.")
 		return 0
 	}
-	fmt.Fprintf(stdout, "%d event(s):\n", len(events))
 	for _, raw := range events {
 		e, _ := raw.(map[string]any)
 		kind, _ := e["kind"].(string)
-		seq, _ := e["seq"].(float64)
 		p, _ := e["payload"].(map[string]any)
-		line := fmt.Sprintf("  seq=%d  %s", int(seq), kind)
-		if action, _ := p["action"].(string); action != "" {
-			line += " (" + action + ")"
+		line := "  "
+		if at := intOfStatus(e["ts_unix_ms"]); at > 0 {
+			line += whenInWords(time.UnixMilli(at), time.Now()) + "  "
 		}
-		if subj, _ := p["trigger_subject"].(string); subj != "" {
-			line += " ← " + subj
+		line += standingEventWords(kind, p)
+		if corr := str(e["correlation_id"]); corr != "" {
+			line += "  " + corr
 		}
 		fmt.Fprintln(stdout, line)
 	}
@@ -236,55 +262,74 @@ func cmdStandingList(args []string, stdout, stderr io.Writer) int {
 	}
 	orders, _ := res["orders"].([]any)
 	if len(orders) == 0 {
-		fmt.Fprintln(stdout, "no standing orders")
+		fmt.Fprintf(stdout, "There are no standing orders. `%s standing add --help` shows how to make one.\n", brand.CLI)
 		return 0
 	}
-	enabled, _ := res["enabled_count"].(float64)
-	fmt.Fprintf(stdout, "%d standing order(s), %d enabled:\n", len(orders), int(enabled))
 	for _, raw := range orders {
 		if o, ok := raw.(map[string]any); ok {
-			fmt.Fprintln(stdout, renderStandingLine(o))
+			fmt.Fprintln(stdout, renderStandingOrder(o))
 		}
 	}
 	return 0
 }
 
-// renderStandingLine formats one order map as "<id12> [on|off] name — triggers".
-func renderStandingLine(o map[string]any) string {
-	id, _ := o["id"].(string)
-	if len(id) > 12 {
-		id = id[:12]
+// standingEventWords says what happened to an order.
+func standingEventWords(kind string, p map[string]any) string {
+	switch kind {
+	case "standing.created":
+		return "made"
+	case "standing.fired":
+		if by := str(p["trigger_subject"]); by == "manual" {
+			return "started by hand"
+		} else if rule, ok := strings.CutPrefix(by, "cron:"); ok {
+			return "started by the clock (" + rule + ")"
+		} else if by != "" {
+			return "started by " + by
+		}
+		return "started"
+	case "standing.error":
+		if why := str(p["reason"]) + str(p["panic"]); why != "" {
+			return "could not start: " + why
+		}
+		return "could not start"
 	}
-	name, _ := o["name"].(string)
-	state := "off"
-	if en, _ := o["enabled"].(bool); en {
-		state = "on"
+	if action := str(p["action"]); action != "" {
+		return action
 	}
-	trigs, _ := o["triggers"].([]any)
-	line := fmt.Sprintf("  %s [%s] %s", id, state, name)
-	if n := len(trigs); n > 0 {
-		line += fmt.Sprintf("  · %d trigger(s)", n)
-	}
-	if mode := initiativeMode(o); mode != "" {
-		line += "  · " + mode
-	}
-	if status := standingTargetStatus(o); status != "" {
-		line += "  · " + status
-	}
-	return line
+	return strings.TrimPrefix(kind, "standing.")
 }
 
-func standingTargetStatus(o map[string]any) string {
-	errText, _ := o["target_error"].(string)
-	if errText = strings.TrimSpace(errText); errText != "" {
-		return "target:blocked (" + errText + ")"
+// renderStandingOrder is one order in two lines: its name and state, then what starts it.
+func renderStandingOrder(o map[string]any) string {
+	line := "  " + str(o["name"])
+	if on, _ := o["enabled"].(bool); !on {
+		line += " (paused)"
 	}
-	status, _ := o["target_status"].(string)
-	status = strings.TrimSpace(status)
-	if status == "" {
-		return ""
+	var parts []string
+	trigs, _ := o["triggers"].([]any)
+	for _, raw := range trigs {
+		t, _ := raw.(map[string]any)
+		if str(t["type"]) == "cron" {
+			parts = append(parts, "at "+str(t["schedule"]))
+		} else {
+			parts = append(parts, "on "+str(t["subject"]))
+		}
 	}
-	return "target:" + status
+	if agent := str(o["agent"]); agent != "" {
+		parts = append(parts, "agent "+agent)
+	}
+	switch initiativeMode(o) {
+	case "inform_only":
+		parts = append(parts, "only reports")
+	case "ask":
+		parts = append(parts, "asks first")
+	}
+	for _, warning := range []string{str(o["target_error"]), str(o["frequency_warning"])} {
+		if warning != "" {
+			parts = append(parts, "⚠ "+warning)
+		}
+	}
+	return line + "\n    " + strings.Join(parts, " · ") + "\n    " + str(o["id"])
 }
 
 func initiativeMode(o map[string]any) string {

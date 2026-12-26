@@ -236,7 +236,7 @@ export function StandingForm({
         const order: Record<string, unknown> = { name: name.trim(), triggers: [trigger] };
         if (plan.trim()) order.plan = plan.trim();
         if (agent.trim()) order.agent = agent.trim();
-        if (mode !== "inform") order.initiative = { mode };
+        order.initiative = { mode: standingInitiativeWire(mode) };
         const cooldown = Math.max(0, Math.floor(Number(cooldownSec) || 0));
         if (cooldown > 0) order.cooldown_sec = cooldown;
         await postJSON("/api/standing/add", { order });

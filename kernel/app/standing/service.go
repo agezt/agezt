@@ -86,6 +86,20 @@ func (s *Service) ValidateAgent(ref string) error {
 	return nil
 }
 
+// runnable says why an order cannot run: its agent, or a time rule that an older version
+// took although it fits no time.
+func (s *Service) runnable(o standingapi.Order) error {
+	for _, t := range o.Triggers {
+		if t.Type != standingapi.TriggerCron {
+			continue
+		}
+		if _, err := standingapi.ParseCron(t.Schedule); err != nil {
+			return err
+		}
+	}
+	return s.ValidateAgent(o.Agent)
+}
+
 type ListInput struct{}
 type ListOutput struct {
 	Orders       []Record `json:"orders"`
@@ -102,7 +116,7 @@ func (s *Service) List(_ context.Context, _ ListInput) (ListOutput, error) {
 	enabled := 0
 	for _, order := range rows {
 		row := Project(order)
-		if err := s.ValidateAgent(order.Agent); err != nil {
+		if err := s.runnable(order); err != nil {
 			row.TargetStatus = "blocked"
 			row.TargetError = err.Error()
 		} else if strings.TrimSpace(order.Agent) != "" {

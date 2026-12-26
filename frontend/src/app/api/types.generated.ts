@@ -2794,6 +2794,7 @@ export interface RunsListResponseRunsItem {
   completed_unix_ms: number;
   correlation_id: string;
   duration_ms: number;
+  error?: string;
   intent: string;
   iters: number;
   model: string;
@@ -2867,6 +2868,7 @@ export interface ScheduleAddResponse {
   identity_owner: string;
   intent: string;
   interval_sec: number;
+  last_error?: string;
   last_fired_unix_ms?: number;
   last_reason?: string;
   last_run_unix: number;
@@ -2934,6 +2936,7 @@ export interface ScheduleEditResponse {
   identity_owner?: string;
   intent?: string;
   interval_sec?: number;
+  last_error?: string;
   last_fired_unix_ms?: number;
   last_reason?: string;
   last_run_unix?: number;
@@ -2974,6 +2977,7 @@ export interface ScheduleFiresResponseFiresItem {
   correlation_id: string;
   duration_ms: number;
   effect_class: string;
+  error?: string;
   executor: string;
   fired_unix_ms: number;
   intent: string;

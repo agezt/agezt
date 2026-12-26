@@ -101,7 +101,12 @@ func autonomyDetail(e *event.Event) string {
 		}
 	}
 	switch e.Kind {
-	case event.KindScheduleFired, event.KindStandingFired:
+	case event.KindStandingFired:
+		if v := str("name"); v != "" {
+			return v // its intent carries what started it, at length
+		}
+		return clipDetail(str("intent"))
+	case event.KindScheduleFired:
 		if v := str("intent"); v != "" {
 			return clipDetail(v)
 		}

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/agezt/agezt/internal/strutil"
 	approster "github.com/agezt/agezt/kernel/app/roster"
 	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/journal"
@@ -106,6 +107,7 @@ func addToRuns(runs map[string]Run, e *event.Event) {
 		entry.Failed = true
 		entry.FailedUnixMS = e.TSUnixMS
 		entry.FailReason = extractReason(e.Payload)
+		entry.FailError = extractError(e.Payload)
 		runs[e.CorrelationID] = entry
 	case event.KindTaskAbandoned:
 		entry := runs[e.CorrelationID]
@@ -309,6 +311,15 @@ func extractModel(payload json.RawMessage) string {
 // Short enough for a single inline ↳ line; the full answer is a
 // `agt runs show <child>` away.
 const answerPreviewRunes = 80
+
+// extractError pulls the "error" out of a task.failed payload, cut to a line of a list.
+func extractError(payload json.RawMessage) string {
+	var p struct {
+		Error string `json:"error"`
+	}
+	_ = json.Unmarshal(payload, &p)
+	return strutil.Ellipsis(strings.TrimSpace(p.Error), 300, "…")
+}
 
 // extractAnswerPreview pulls the "answer" out of a task.completed payload
 // and returns a one-line excerpt: newlines/tabs collapsed to single

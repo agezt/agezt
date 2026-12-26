@@ -4,6 +4,16 @@ This file holds the active `[Unreleased]` working set.
 
 ### Security
 
+- **"Only report" really only reports.** The console saved a standing order set to "Only
+  report" without a mode, and the daemon takes that as "act". Such an order could use every
+  tool. Now the mode is stored by name. An order without a mode is shown as what it is: one
+  that acts. Open older orders that should only report and choose it again.
+
+- **What you set to "ask" is asked.** In the open profile, with `agt edict mode prompt`, a
+  built-in list of automatic approvals answered for you, while `agt edict test` said that
+  you would be asked. Now only what you leave free passes. `AGEZT_AUTO_APPROVE_CAPS=all`
+  still says yes to everything. `agt edict level <name> ask` says so when asking is off.
+
 - **A forged email no longer drives the agent.** With an inbox configured, any mail whose
   From line named an allowed address was taken as that person's. Now it needs a valid
   DKIM signature of the address's domain over who wrote, what about, when and to whom, it
@@ -888,6 +898,11 @@ This file holds the active `[Unreleased]` working set.
   time. `agt edict` (also `agt policy`) lists by what happens, and `agt edict test` says in a
   sentence what a call would meet.
 - **A key that a provider repeats in its refusal** is masked before it is shown.
+- **Schedules and standing orders in plain words.** `agt schedule` and `agt standing` list
+  yours first, with the next time and how the last one went. A word of the task or name is
+  enough in place of the id: `agt schedule pause news`. New: `agt standing run`. An unknown
+  option is refused and no longer becomes part of the task.
+
 - **Telegram feels like a chat.** The bot shows "typing…" while it works. Bold text, lists,
   links and code look like that, in place of stars and backticks. When Telegram asks it to
   slow down it waits, and the rest of a long answer is not lost. A file or a video, which it
@@ -4498,6 +4513,21 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
+
+- **Standing orders and workflows wake on events by name.** An order on `task.failed`,
+  `task.completed`, `budget.exceeded` or `provider.fallback` never started: the name was
+  compared with the internal address of the event. **This changes existing installs:** the
+  Budget and Routing guardians, which listen to such events, now start for the first time,
+  at most once in eight hours each. Pause them with `agt standing pause budget` if you do
+  not want that. No order or workflow is started by work that it led to itself.
+- **A time rule that fits no time is refused.** `--cron "99 9 * *"` was taken and never ran.
+  Older orders with such a rule are shown as unable to run. Day and month names work:
+  `0 9 * * mon-fri`.
+- **Running a paused schedule by hand does not switch it on again.**
+- **Lists say why a run failed,** in `agt runs`, `agt schedule` and the console, in place of
+  "failed (error)".
+- **A new schedule in the console is not given to a guardian.** The form chose the first
+  agent of the list by itself.
 
 - **A repair no longer damages the agent.** Models sometimes quote the example they are
   shown. The example was then taken as the answer, so the agent's soul became

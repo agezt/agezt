@@ -136,6 +136,7 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 	runID := cmp.Or(runctx.RootFromCtx(ctx), runctx.CorrelationFromCtx(ctx))
 	autoApprove := runctx.AutoApproveCap(ctx, string(out.Capability)) ||
 		(!capped && k.approvals.RunAllowed(runID, string(out.Capability))) ||
+		(k.cfg.AutoApproveFree && out.CeilingOnly) ||
 		(k.edict.Guarded() && out.CeilingOnly && edict.PassesCeiling(out.Capability, ceiling))
 	outcome := guards.Evaluate(guards.Input{
 		Allow:                verdict.Allow,

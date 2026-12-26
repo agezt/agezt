@@ -21314,6 +21314,9 @@
                           "duration_ms": {
                             "type": "integer"
                           },
+                          "error": {
+                            "type": "string"
+                          },
                           "intent": {
                             "type": "string"
                           },
@@ -21723,6 +21726,9 @@
                     "interval_sec": {
                       "type": "integer"
                     },
+                    "last_error": {
+                      "type": "string"
+                    },
                     "last_fired_unix_ms": {
                       "type": [
                         "integer",
@@ -21985,6 +21991,9 @@
                     "interval_sec": {
                       "type": "integer"
                     },
+                    "last_error": {
+                      "type": "string"
+                    },
                     "last_fired_unix_ms": {
                       "type": [
                         "integer",
@@ -22214,6 +22223,9 @@
                             "type": "integer"
                           },
                           "effect_class": {
+                            "type": "string"
+                          },
+                          "error": {
                             "type": "string"
                           },
                           "executor": {
@@ -22632,6 +22644,9 @@
                           },
                           "interval_sec": {
                             "type": "integer"
+                          },
+                          "last_error": {
+                            "type": "string"
                           },
                           "last_fired_unix_ms": {
                             "type": [

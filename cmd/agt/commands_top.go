@@ -259,12 +259,13 @@ func init() {
 		{
 			name:    "schedule",
 			group:   "Plans & automation",
-			summary: "typed cron/event jobs",
+			summary: "work at set times: once, every day, every few hours",
 			detail: []string{
-				`schedule add "<agent task|label>" --every <dur>    also: workflow/system-task/tool targets`,
+				`schedule add "tell me the news" --at 09:00         every day; --days mon-fri, --every 2h, --in 20m`,
+				`schedule add "<task>" --continuous <dur>           a cycle loop: again, that long after it is done`,
 				`schedule add --system-task catalog_sync --every 24h    sync models.dev/api.json without waking an agent`,
-				`schedule add "<agent task>" --continuous <dur>     cycle loop; re-wakes after each completed run`,
-				`schedule edit <id> --continuous <dur>              convert an existing job into a cycle loop`,
+				`schedule add --help                                every way, and the workflow/system-task/tool targets`,
+				`schedule pause|resume|run|history|remove <which>   which: the id, or a word of the task`,
 			},
 			run: cmdSchedule,
 		},
@@ -274,6 +275,8 @@ func init() {
 			summary: "durable wake rules for agents",
 			detail: []string{
 				"standing " + cliStanding.synopsis(),
+				`standing add --name "Failures" --event task.failed --plan "Tell me what went wrong"`,
+				"standing add --help",
 			},
 			run: cmdStanding,
 		},

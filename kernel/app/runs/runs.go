@@ -25,6 +25,7 @@ const (
 // Run is one folded run of the routed kernel's journal.
 type Run struct {
 	CorrelationID, Intent, FailReason, ParentCorrelation string
+	FailError                                            string // what went wrong, in the words of the failure
 	AnswerPreview, Model, Agent, Phase, Tool             string
 	StartedUnixMS, StartedSeq, CompletedUnixMS           int64
 	FailedUnixMS, SpentMicrocents                        int64
@@ -53,6 +54,7 @@ type RunRow struct {
 	Intent            string `json:"intent"`
 	Status            string `json:"status"`
 	Reason            string `json:"reason"`
+	Error             string `json:"error,omitempty"` // of a failed run: what went wrong, in words
 	StartedUnixMS     int64  `json:"started_unix_ms"`
 	CompletedUnixMS   int64  `json:"completed_unix_ms"`
 	DurationMS        int64  `json:"duration_ms"`
@@ -171,7 +173,7 @@ func (s *Service) List(_ context.Context, in opapi.RunListRequest) (ListOutput, 
 				row.DurationMS = r.CompletedUnixMS - r.StartedUnixMS
 			}
 		case r.Failed:
-			row.Reason = r.FailReason
+			row.Reason, row.Error = r.FailReason, r.FailError
 			if r.StartedUnixMS > 0 && r.FailedUnixMS >= r.StartedUnixMS {
 				row.DurationMS = r.FailedUnixMS - r.StartedUnixMS
 			}

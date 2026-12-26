@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/event"
 )
@@ -53,6 +54,9 @@ func (e *Engine) Run(ctx context.Context, corr, ref string, payload any) (RunRes
 	}
 	ctx = toolapi.WithCorrelation(ctx, corr)
 	runMeta := provenanceMap(ctx, prov)
+	if cause := bus.CauseFrom(ctx); cause != "" {
+		runMeta[bus.CausePayloadKey] = cause
+	}
 
 	e.publish(event.Spec{
 		Subject: "workflow." + w.Name, Kind: event.KindWorkflowStarted, Actor: "workflow",
