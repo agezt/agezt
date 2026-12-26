@@ -126,7 +126,24 @@ func ConversationHistory(r EventRanger, kind, channelID, threadID, sender string
 		if err := json.Unmarshal(e.Payload, &p); err != nil {
 			return true
 		}
-		if p.ChannelKind != kind || p.ChannelID != channelID || p.ThreadID != threadID || strings.TrimSpace(p.Text) == "" {
+		if p.ChannelKind != kind || p.ChannelID != channelID || p.ThreadID != threadID {
+			return true
+		}
+		if e.Kind == event.KindChannelInbound {
+			// Only this sender's own messages, and the replies to them (paired by
+			// correlation): the privacy boundary.
+			// An answer to an approval request was said to the daemon, not the agent.
+			// Settle before skipping empty-text (media-only) inbound turns so their
+			// replies are retained and the backward scan stays bounded.
+			mine := (sender == "" || p.Sender == sender) && !IsApprovalAnswer(p.Text)
+			settle(e.CorrelationID, mine)
+			if mine && strings.TrimSpace(p.Text) != "" {
+				turns = append(turns, histTurn{role: "user", text: clip(p.Text, maxHistoryCharsPerMsg)})
+				known++
+			}
+			return known < max(limit, 2) || waiting > 0
+		}
+		if strings.TrimSpace(p.Text) == "" {
 			return true
 		}
 		text := clip(p.Text, maxHistoryCharsPerMsg)
@@ -135,16 +152,6 @@ func ConversationHistory(r EventRanger, kind, channelID, threadID, sender string
 				turns = append(turns, histTurn{role: "assistant", text: text})
 				known++
 				later++
-			}
-		} else if e.Kind == event.KindChannelInbound {
-			// Only this sender's own messages, and the replies to them (paired by
-			// correlation): the privacy boundary.
-			// An answer to an approval request was said to the daemon, not the agent.
-			mine := (sender == "" || p.Sender == sender) && !IsApprovalAnswer(p.Text)
-			settle(e.CorrelationID, mine)
-			if mine {
-				turns = append(turns, histTurn{role: "user", text: text})
-				known++
 			}
 		} else if sender == "" {
 			turns = append(turns, histTurn{role: "assistant", text: text})

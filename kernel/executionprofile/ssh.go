@@ -64,7 +64,11 @@ func (c SSHConfig) CommandArgv(command string) []string {
 func (c SSHConfig) ShellCommandArgv(command string) []string {
 	command = strings.TrimSpace(command)
 	if strings.TrimSpace(c.WorkDir) != "" {
-		command = "cd " + ShellQuote(c.WorkDir) + " && " + command
+		if command == "" {
+			command = "cd " + ShellQuote(c.WorkDir) + " || exit $?"
+		} else {
+			command = "cd " + ShellQuote(c.WorkDir) + " || exit $?\n" + command
+		}
 	}
 	return c.CommandArgv(command)
 }

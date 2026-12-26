@@ -112,9 +112,23 @@ export function ChannelConnectDialog({
     clientSecret: "",
     instance: channelOAuthInstance(account, row.kind),
   }));
+  const oauthRunRef = React.useRef(0);
+  const oauthTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const stopOAuthPoll = React.useCallback(() => {
+    oauthRunRef.current++;
+    if (oauthTimerRef.current !== null) {
+      clearTimeout(oauthTimerRef.current);
+      oauthTimerRef.current = null;
+    }
+  }, []);
 
   React.useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      stopOAuthPoll();
+      return;
+    }
+    stopOAuthPoll();
     setLabel(account.label);
     setDraft(channelDraftSeed(account));
     setShowSteps(channelShowSteps(row, isNew));
@@ -125,9 +139,10 @@ export function ChannelConnectDialog({
       clientSecret: "",
       instance: channelOAuthInstance(account, row.kind),
     });
+    return stopOAuthPoll;
     // The dialog is re-seeded whenever it is (re)opened for an account.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, row.kind, account, isNew]);
+  }, [open, row.kind, account, isNew, stopOAuthPoll]);
 
   const isQR = channelIsQR(row);
   const isOAuth = channelIsOAuth(row);
@@ -149,15 +164,25 @@ export function ChannelConnectDialog({
       oauth,
       redirectURI,
     );
+    stopOAuthPoll();
+    const runId = oauthRunRef.current;
     setOAuth((o) => ({ ...o, busy: true, status: CHANNEL_OAUTH_OPENING, error: undefined }));
     try {
       const r = await postJSON("/api/channel/oauth/start", payload);
+      if (runId !== oauthRunRef.current) return;
       if (!r.authorize_url || !r.state) throw new Error(CHANNEL_OAUTH_START_FAILED);
       window.open(r.authorize_url, "_blank", "noopener,noreferrer");
       setOAuth((o) => ({ ...o, status: CHANNEL_OAUTH_WAITING }));
       for (let i = 0; i < OAUTH_POLL_ATTEMPTS; i++) {
-        await new Promise((res) => setTimeout(res, OAUTH_POLL_MS));
+        await new Promise<void>((res) => {
+          oauthTimerRef.current = setTimeout(() => {
+            oauthTimerRef.current = null;
+            res();
+          }, OAUTH_POLL_MS);
+        });
+        if (runId !== oauthRunRef.current) return;
         const st = await postJSON("/api/channel/oauth/status", channelOAuthStatusPayload(r.state));
+        if (runId !== oauthRunRef.current) return;
         if (st.status === "done") {
           const t = channelOAuthConnectedToast(row.display, lbl);
           toast(t.message, t.kind);
@@ -172,6 +197,7 @@ export function ChannelConnectDialog({
       }
       throw new Error(CHANNEL_OAUTH_TIMED_OUT);
     } catch (e) {
+      if (runId !== oauthRunRef.current) return;
       setOAuth((o) => ({ ...o, busy: false, status: undefined, error: (e as Error).message }));
     }
   }

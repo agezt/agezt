@@ -49,6 +49,11 @@ func repairSchedules(ctx context.Context, call Caller, check Check) Check {
 			paused++
 		}
 	}
+	if paused < len(ids) {
+		return Warn("schedules",
+			fmt.Sprintf("%s; %d of %d are paused now", check.Detail, paused, len(ids)),
+			fmt.Sprintf("not all schedules could be paused; see `%s schedule list`", brand.CLI))
+	}
 	return Pass("schedules", "paused "+count(int64(paused), "schedule")+" that ran too often or could not start")
 }
 
@@ -72,6 +77,11 @@ func repairStanding(ctx context.Context, call Caller, check Check) Check {
 		if _, ok := out["order"].(map[string]any); ok {
 			paused++
 		}
+	}
+	if paused < len(ids) {
+		return Warn("standing",
+			fmt.Sprintf("%s; %d of %d are paused now", check.Detail, paused, len(ids)),
+			fmt.Sprintf("not all standing orders could be paused; see `%s standing list`", brand.CLI))
 	}
 	return Pass("standing", "paused "+count(int64(paused), "standing order")+" that ran too often or could not start")
 }
@@ -98,6 +108,11 @@ func repairGuardians(ctx context.Context, call Caller, check Check) Check {
 				fmt.Sprintf("%s could not be made quiet: %v; see `%s agent show %s`", slug, err, brand.CLI, slug))
 		}
 		repaired++
+	}
+	if repaired < len(targets) {
+		return Warn("guardian noise",
+			fmt.Sprintf("%s; %d of %d are quiet now", check.Detail, repaired, len(targets)),
+			fmt.Sprintf("not all guardians could be made quiet; see `%s agent list`", brand.CLI))
 	}
 	return Pass("guardian noise", count(int64(repaired), "guardian")+" made quiet")
 }

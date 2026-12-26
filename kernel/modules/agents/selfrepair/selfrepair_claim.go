@@ -16,7 +16,9 @@ import (
 	"time"
 )
 
-func (c *autoRepairCoordinator) claim(ports Ports, rep api.ReaperReport, profiles []roster.Profile) []autoRepairCandidate {
+// claimInto adds each claim to out at once, so that a panic halfway leaves the caller
+// with the claims to release.
+func (c *autoRepairCoordinator) claimInto(ports Ports, rep api.ReaperReport, profiles []roster.Profile, out *[]autoRepairCandidate) {
 	bySlug := make(map[string]roster.Profile, len(profiles))
 	for _, p := range profiles {
 		bySlug[p.Slug] = p
@@ -24,7 +26,6 @@ func (c *autoRepairCoordinator) claim(ports Ports, rep api.ReaperReport, profile
 	now := c.now()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	var out []autoRepairCandidate
 	claimed := map[string]bool{}
 	var claimOK bool
 	for _, row := range rep.MisconfiguredAgents {
@@ -48,10 +49,11 @@ func (c *autoRepairCoordinator) claim(ports Ports, rep api.ReaperReport, profile
 			RootChainID:  incidentID,
 		}
 		if cand, claimOK = c.claimOne(ports, now, cand, p); !claimOK {
+			claimed[p.Slug] = true
 			continue
 		}
 		claimed[p.Slug] = true
-		out = append(out, cand)
+		*out = append(*out, cand)
 	}
 	for _, row := range rep.RoutingUnstable {
 		if claimed[row.Slug] {
@@ -76,10 +78,11 @@ func (c *autoRepairCoordinator) claim(ports Ports, rep api.ReaperReport, profile
 			RootChainID:  incidentID,
 		}
 		if cand, claimOK = c.claimOne(ports, now, cand, p); !claimOK {
+			claimed[p.Slug] = true
 			continue
 		}
 		claimed[p.Slug] = true
-		out = append(out, cand)
+		*out = append(*out, cand)
 	}
 	for _, row := range rep.RoutingForcedExhausted {
 		if claimed[row.Slug] {
@@ -106,10 +109,11 @@ func (c *autoRepairCoordinator) claim(ports Ports, rep api.ReaperReport, profile
 			RoutingRollbackToChain:  append([]string(nil), row.ForcedChain...),
 		}
 		if cand, claimOK = c.claimOne(ports, now, cand, p); !claimOK {
+			claimed[p.Slug] = true
 			continue
 		}
 		claimed[p.Slug] = true
-		out = append(out, cand)
+		*out = append(*out, cand)
 	}
 	for _, row := range rep.RoutingForcedFailed {
 		if claimed[row.Slug] {
@@ -136,10 +140,11 @@ func (c *autoRepairCoordinator) claim(ports Ports, rep api.ReaperReport, profile
 			RoutingRollbackToChain:  append([]string(nil), row.ForcedChain...),
 		}
 		if cand, claimOK = c.claimOne(ports, now, cand, p); !claimOK {
+			claimed[p.Slug] = true
 			continue
 		}
 		claimed[p.Slug] = true
-		out = append(out, cand)
+		*out = append(*out, cand)
 	}
 	for _, row := range rep.RoutingPressure {
 		if claimed[row.Slug] {
@@ -170,10 +175,11 @@ func (c *autoRepairCoordinator) claim(ports Ports, rep api.ReaperReport, profile
 			cand.Reason = plan.Reason
 		}
 		if cand, claimOK = c.claimOne(ports, now, cand, p); !claimOK {
+			claimed[p.Slug] = true
 			continue
 		}
 		claimed[p.Slug] = true
-		out = append(out, cand)
+		*out = append(*out, cand)
 	}
 	for _, row := range rep.RetryPressure {
 		if claimed[row.Slug] {
@@ -198,10 +204,11 @@ func (c *autoRepairCoordinator) claim(ports Ports, rep api.ReaperReport, profile
 			RootChainID:  incidentID,
 		}
 		if cand, claimOK = c.claimOne(ports, now, cand, p); !claimOK {
+			claimed[p.Slug] = true
 			continue
 		}
 		claimed[p.Slug] = true
-		out = append(out, cand)
+		*out = append(*out, cand)
 	}
 	for _, row := range rep.DegradedAgents {
 		if claimed[row.Slug] {
@@ -226,21 +233,23 @@ func (c *autoRepairCoordinator) claim(ports Ports, rep api.ReaperReport, profile
 			RootChainID:  incidentID,
 		}
 		if cand, claimOK = c.claimOne(ports, now, cand, p); !claimOK {
+			claimed[p.Slug] = true
 			continue
 		}
 		claimed[p.Slug] = true
-		out = append(out, cand)
+		*out = append(*out, cand)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Slug < out[j].Slug })
-	return out
+	sort.Slice(*out, func(i, j int) bool { return (*out)[i].Slug < (*out)[j].Slug })
 }
 
 func (c *autoRepairCoordinator) claimOne(ports Ports, now time.Time, cand autoRepairCandidate, p roster.Profile) (autoRepairCandidate, bool) {
 	if _, busy := c.inflight[cand.Slug]; busy {
 		return cand, false
 	}
-	if prev, ok := c.last[cand.Slug]; ok && prev.fingerprint == cand.Fingerprint && now.Sub(prev.at) < c.cooldown {
-		return cand, false
+	if prev, ok := c.last[cand.Slug]; ok {
+		if at, ok := prev[cand.Fingerprint]; ok && now.Sub(at) < c.cooldown {
+			return cand, false
+		}
 	}
 	max := autoRepairMaxAttempts(p)
 	attempts := previousAutoRepairAttempts(ports, cand.Slug, cand.Fingerprint)
@@ -255,6 +264,9 @@ func (c *autoRepairCoordinator) claimOne(ports Ports, now time.Time, cand autoRe
 		cand.Reason += fmt.Sprintf("self-repair attempts exhausted (%d/%d)", attempts, max)
 	}
 	c.inflight[cand.Slug] = struct{}{}
-	c.last[cand.Slug] = autoRepairStamp{fingerprint: cand.Fingerprint, at: now}
+	if c.last[cand.Slug] == nil {
+		c.last[cand.Slug] = map[string]time.Time{}
+	}
+	c.last[cand.Slug][cand.Fingerprint] = now
 	return cand, true
 }

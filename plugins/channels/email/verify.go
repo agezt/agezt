@@ -334,19 +334,28 @@ func (c *Channel) actedOn(ref string) (bool, error) {
 	if ref == "" {
 		return false, nil
 	}
-	if c.seenBefore(ref) {
+	c.smu.Lock()
+	_, seen := c.seen[ref]
+	c.smu.Unlock()
+	if seen {
 		return true, nil
 	}
-	if c.bus == nil {
-		return false, nil
-	}
-	found := false
-	err := c.bus.RangeBack(ref, c.now().Add(-maxMailAge-24*time.Hour).UnixMilli(), func(e *event.Event) bool {
-		var p struct {
-			Ref string `json:"mail_ref"`
+	if c.bus != nil {
+		found := false
+		err := c.bus.RangeBack(ref, c.now().Add(-maxMailAge-24*time.Hour).UnixMilli(), func(e *event.Event) bool {
+			var p struct {
+				Ref string `json:"mail_ref"`
+			}
+			found = e.Kind == event.KindChannelInbound && json.Unmarshal(e.Payload, &p) == nil && p.Ref == ref // not in what somebody wrote
+			return !found
+		})
+		if err != nil {
+			return false, err
 		}
-		found = e.Kind == event.KindChannelInbound && json.Unmarshal(e.Payload, &p) == nil && p.Ref == ref // not in what somebody wrote
-		return !found
-	})
-	return found, err
+		if found {
+			c.seenBefore(ref)
+			return true, nil
+		}
+	}
+	return c.seenBefore(ref), nil
 }

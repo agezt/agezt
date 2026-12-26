@@ -148,6 +148,16 @@ func secretFileRoot(profile, workDir string) (string, func(), error) {
 		return root, func() { _ = os.RemoveAll(root) }, nil
 	}
 	root := filepath.Join(workDir, secretFilesDir)
+	if info, err := os.Lstat(root); err == nil {
+		if info.Mode()&os.ModeSymlink != 0 {
+			return "", nil, fmt.Errorf("secret file root %q must not be a symlink", root)
+		}
+		if !info.IsDir() {
+			return "", nil, fmt.Errorf("secret file root %q is not a directory", root)
+		}
+	} else if !os.IsNotExist(err) {
+		return "", nil, err
+	}
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return "", nil, err
 	}
@@ -158,10 +168,12 @@ func secretFilesVar(profile string) string {
 	switch envProfileID(profile) {
 	case IDLocal:
 		return SecretFilesLocal
+	case IDWarden:
+		return SecretFilesWarden
 	case "docker":
 		return SecretFilesDocker
 	default:
-		return SecretFilesWarden
+		return ""
 	}
 }
 

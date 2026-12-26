@@ -31,28 +31,31 @@ import (
 const popSessionTime = 5 * time.Minute
 
 type popConn struct {
-	conn net.Conn
-	text *textproto.Conn
+	conn       net.Conn
+	text       *textproto.Conn
+	stopCancel func() bool
 }
 
-func (c *Channel) dialPOP3() (*popConn, error) {
+func (c *Channel) dialPOP3(ctx context.Context) (*popConn, error) {
 	host := c.inboxAddr
 	if i := strings.LastIndex(host, ":"); i >= 0 {
 		host = host[:i]
 	}
+	dialer := &net.Dialer{Timeout: 15 * time.Second}
 	var conn net.Conn
 	var err error
 	switch c.inboxTLS {
 	case "none", "starttls":
-		conn, err = net.DialTimeout("tcp", c.inboxAddr, 15*time.Second)
+		conn, err = dialer.DialContext(ctx, "tcp", c.inboxAddr)
 	default: // implicit TLS (e.g. :995)
-		conn, err = tls.DialWithDialer(&net.Dialer{Timeout: 15 * time.Second}, "tcp", c.inboxAddr, &tls.Config{ServerName: host})
+		conn, err = (&tls.Dialer{NetDialer: dialer, Config: &tls.Config{ServerName: host}}).DialContext(ctx, "tcp", c.inboxAddr)
 	}
 	if err != nil {
 		return nil, err
 	}
 	_ = conn.SetDeadline(time.Now().Add(popSessionTime)) // a silent server must not end the polling
-	p := &popConn{conn: conn, text: textproto.NewConn(conn)}
+	stopCancel := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	p := &popConn{conn: conn, text: textproto.NewConn(conn), stopCancel: stopCancel}
 	if _, err := p.readLine(); err != nil { // server greeting (+OK ...)
 		p.close()
 		return nil, err
@@ -66,7 +69,7 @@ func (c *Channel) dialPOP3() (*popConn, error) {
 			return nil, err
 		}
 		tconn := tls.Client(conn, &tls.Config{ServerName: host})
-		if err := tconn.Handshake(); err != nil {
+		if err := tconn.HandshakeContext(ctx); err != nil {
 			p.close()
 			return nil, err
 		}
@@ -109,13 +112,16 @@ func (p *popConn) readMultiline() ([]byte, error) {
 }
 
 func (p *popConn) close() {
+	if p.stopCancel != nil {
+		p.stopCancel()
+	}
 	_ = p.text.PrintfLine("QUIT")
 	_ = p.conn.Close()
 }
 
 // popUIDLs lists the UIDLs currently in the mailbox (for backlog priming).
-func (c *Channel) popUIDLs(_ context.Context) ([]string, error) {
-	p, err := c.dialPOP3()
+func (c *Channel) popUIDLs(ctx context.Context) ([]string, error) {
+	p, err := c.dialPOP3(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -161,8 +167,8 @@ func (p *popConn) sizes() map[string]int64 {
 	return sizes
 }
 
-func (c *Channel) pollPOP3(_ context.Context) ([]inboundMail, error) {
-	p, err := c.dialPOP3()
+func (c *Channel) pollPOP3(ctx context.Context) ([]inboundMail, error) {
+	p, err := c.dialPOP3(ctx)
 	if err != nil {
 		return nil, err
 	}

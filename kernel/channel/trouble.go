@@ -256,8 +256,8 @@ func troubleAt(key string, now time.Time) (Trouble, bool) {
 	return s.unsent, s.unsent.Reason != "" && now.Sub(s.unsent.Since) < unsentFor
 }
 
-// addresses matches a web address up to its host, and the rest, which may hold a token.
-var addresses = regexp.MustCompile(`(https?://[^/\s"']+)[^\s"']*`)
+// addresses matches a web or websocket address, which may hold userinfo, path, or query tokens.
+var addresses = regexp.MustCompile(`(?:https?|wss?)://[^\s"']+`)
 
 // plainReason is an error as one short line. A failed request names its whole
 // address, which may hold a token; the host is enough.
@@ -270,7 +270,14 @@ func plainReason(err error) string {
 			text = u.Host + ": " + text
 		}
 	}
-	text = addresses.ReplaceAllString(text, "$1")
+	text = addresses.ReplaceAllStringFunc(text, func(raw string) string {
+		trimmed := strings.TrimRight(raw, ":,;.)]}>")
+		suffix := raw[len(trimmed):]
+		if u, perr := url.Parse(trimmed); perr == nil && u.Host != "" {
+			return u.Scheme + "://" + u.Host + suffix
+		}
+		return trimmed[:strings.Index(trimmed, "://")+3] + "<redacted>" + suffix
+	})
 	text = strings.Join(strings.FieldsFunc(text, func(r rune) bool { return unicode.IsSpace(r) || !unicode.IsPrint(r) }), " ")
 	switch {
 	case text == "":

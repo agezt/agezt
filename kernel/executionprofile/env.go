@@ -29,10 +29,12 @@ func ProfileIDForWardenProfile(profile warden.Profile) string {
 	switch profile {
 	case warden.ProfileNone:
 		return IDLocal
+	case warden.ProfileNamespace:
+		return IDWarden
 	case warden.ProfileContainer:
 		return "docker"
 	default:
-		return IDWarden
+		return ""
 	}
 }
 
@@ -175,10 +177,12 @@ func envProfileID(profile string) string {
 	switch normalizeProfileID(profile) {
 	case IDLocal:
 		return IDLocal
+	case IDWarden:
+		return IDWarden
 	case "docker":
 		return "docker"
 	default:
-		return IDWarden
+		return ""
 	}
 }
 
@@ -186,10 +190,12 @@ func envPassthroughVar(profile string) string {
 	switch envProfileID(profile) {
 	case IDLocal:
 		return EnvLocal
+	case IDWarden:
+		return EnvWarden
 	case "docker":
 		return EnvDocker
 	default:
-		return EnvWarden
+		return ""
 	}
 }
 
@@ -197,9 +203,11 @@ func secretEnvPassthroughVar(profile string) string {
 	switch envProfileID(profile) {
 	case IDLocal:
 		return SecretEnvLocal
+	case IDWarden:
+		return SecretEnvWarden
 	case "docker":
 		return SecretEnvDocker
 	default:
-		return SecretEnvWarden
+		return ""
 	}
 }

@@ -176,8 +176,10 @@ func (s *Service) CacheStats(_ context.Context, in opapi.JournalCacheStatsReques
 		out.Calls++
 		out.CachedInputTokens += int64(p.CachedInputTokens)
 		out.CacheWriteInputTokens += int64(p.CacheWriteInputTokens)
-		if d := s.cost(p.Model, p.InputTokens, p.OutputTokens) - p.CostMicrocents; d > 0 {
-			out.SavedMicrocents += d
+		if s.cost != nil {
+			if d := s.cost(p.Model, p.InputTokens, p.OutputTokens) - p.CostMicrocents; d > 0 {
+				out.SavedMicrocents += d
+			}
 		}
 		return nil
 	}, event.KindBudgetConsumed); err != nil {

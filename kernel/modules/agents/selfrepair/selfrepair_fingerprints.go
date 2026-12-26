@@ -24,7 +24,11 @@ func autoRepairPayloadString(pl map[string]any, key string) string {
 }
 
 func autoRepairEscalationTarget(p roster.Profile) string {
-	for _, ref := range []string{strings.TrimSpace(p.ParentAgent), strings.TrimSpace(p.OwnerAgent)} {
+	var escalateTo string
+	if p.SelfRepairPolicy != nil {
+		escalateTo = strings.TrimSpace(p.SelfRepairPolicy.EscalateTo)
+	}
+	for _, ref := range []string{escalateTo, strings.TrimSpace(p.ParentAgent), strings.TrimSpace(p.OwnerAgent)} {
 		if ref != "" && !strings.EqualFold(ref, p.Slug) {
 			return ref
 		}
