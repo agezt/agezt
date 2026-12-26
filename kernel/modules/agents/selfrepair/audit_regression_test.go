@@ -232,3 +232,9 @@ func TestApplyDelegatedResolution_RepliesAndAppliesResolution(t *testing.T) {
 		t.Fatalf("builder Enabled = %v (ok=%v), want false after delegated pause", got.Enabled, ok)
 	}
 }
+
+func (c *autoRepairCoordinator) claim(ports Ports, rep api.ReaperReport, profiles []roster.Profile) []autoRepairCandidate {
+	var out []autoRepairCandidate
+	c.claimInto(ports, rep, profiles, &out)
+	return out
+}

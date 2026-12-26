@@ -16,13 +16,8 @@ import (
 	"time"
 )
 
-func (c *autoRepairCoordinator) claim(ports Ports, rep api.ReaperReport, profiles []roster.Profile) []autoRepairCandidate {
-	var out []autoRepairCandidate
-	c.claimInto(ports, rep, profiles, &out)
-	sort.Slice(out, func(i, j int) bool { return out[i].Slug < out[j].Slug })
-	return out
-}
-
+// claimInto adds each claim to out at once, so that a panic halfway leaves the caller
+// with the claims to release.
 func (c *autoRepairCoordinator) claimInto(ports Ports, rep api.ReaperReport, profiles []roster.Profile, out *[]autoRepairCandidate) {
 	bySlug := make(map[string]roster.Profile, len(profiles))
 	for _, p := range profiles {
