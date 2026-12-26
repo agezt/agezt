@@ -17,7 +17,7 @@ func TestDisastersAreRefusedInEverySpelling(t *testing.T) {
 		`find / -delete`, `chmod -R 777 /`, `chown -R me /etc`, `chmod -R 777 C:\Windows`,
 		`sudo -u root rm -fr /`, `timeout 5 rm -fr /`, `nice -n 5 rm -fr /`, `xargs rm -fr ~`, `sudo -n /bin/rm -fr /`, `su -c "rm -fr /"`, `ksh -c "rm -fr /"`,
 		"bash <<EOF\nrm -fr /\nEOF", "sudo sh -s <<'X'\nrm -fr /\nX", "cat <<EOF\nrm -fr /", "cat <<<EOF\nrm -fr /\nEOF",
-		`find / -xdev -delete`, `find ~ -type f -delete`, `find / -name "*" -delete`, "cat <<EOF\nhi\nEOF\nrm -fr /",
+		`find / -xdev -delete`, `find / -delete -name x`, `find / -name x -o -delete`, `find ~ -not -name keep -delete`, `find ~ -type f -delete`, `find / -name "*" -delete`, "cat <<EOF\nhi\nEOF\nrm -fr /",
 		`rd /s /q C:\`, `rmdir /S C:\Windows`, `del /s /q C:\*`, `del /f/s/q c:\*.*`, `cmd /c "rd /s /q C:\Users"`,
 		`Remove-Item -Recurse -Force C:\`, `Remove-Item -Path "C:\Program Files" -r`, `ri -rec $env:USERPROFILE`,
 		`powershell -NoProfile -Command "Remove-Item C:/Users/ana -Recurse"`, `rm -r -fo D:\`,

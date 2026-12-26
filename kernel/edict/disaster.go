@@ -48,11 +48,15 @@ func wipesSystem(input string) bool {
 		case "rd", "rmdir", "del", "erase":
 			deep = slices.ContainsFunc(flags, func(f string) bool { return strings.Contains(f, "/s") }) || short("r")
 		case "find":
-			// With a filter it cleans up, as in `find ~ -name "*.pyc" -delete`.
-			deep = slices.Contains(flags, "-delete") && !slices.ContainsFunc(args, func(a string) bool {
+			// With a filter it cleans up, as in `find ~ -name "*.pyc" -delete`. It reads
+			// from left to right, so a filter after -delete comes too late.
+			at := slices.Index(args, "-delete")
+			deep = at >= 0 && (slices.Contains(args[:at], "*") || !slices.ContainsFunc(args[:at], func(a string) bool {
 				return slices.Contains([]string{"-name", "-iname", "-path", "-ipath", "-regex", "-iregex", "-mtime", "-mmin",
 					"-atime", "-amin", "-ctime", "-cmin", "-newer", "-size", "-empty", "-user", "-group", "-perm"}, a)
-			}) || slices.Contains(flags, "-delete") && slices.Contains(targets, "*")
+			}) || slices.ContainsFunc(args[:at], func(a string) bool {
+				return slices.Contains([]string{"-o", "-or", ",", "!", "-not"}, a)
+			}))
 		}
 		return deep && slices.ContainsFunc(targets, wholeFolder)
 	})
