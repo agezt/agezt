@@ -1,0 +1,1 @@
+import{Zt as e}from"./index-2NBzF-5P.js";var t=`agezt`;function n(){return e().name}export{n,t};

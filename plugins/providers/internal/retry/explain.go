@@ -13,6 +13,7 @@ import (
 
 	"github.com/agezt/agezt/internal/strutil"
 	"github.com/agezt/agezt/kernel/contract/llm"
+	"github.com/agezt/agezt/kernel/redact"
 )
 
 // ErrWebPage marks an answer that is a web page: the address belongs to a site or a
@@ -66,7 +67,8 @@ func Explain(status int, body string) string {
 		what = "the provider has a problem of its own"
 	}
 	text := fmt.Sprintf("%s (status %d)", what, status)
-	if said := saidBy(body); said != "" {
+	// Some providers repeat the key they refuse.
+	if said := redact.New().Redact(saidBy(body)); said != "" {
 		text += ": " + said
 	}
 	return text

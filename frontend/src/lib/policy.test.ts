@@ -26,13 +26,11 @@ import {
 } from "@/lib/policy";
 
 describe("the trust ladder", () => {
-  it("lists L0..L4 from most to least restrictive", () => {
-    expect(POLICY_LEVELS.map((l) => l.value)).toEqual(["L0", "L1", "L2", "L3", "L4"]);
+  it("offers three levels, from most to least restrictive", () => {
+    expect(POLICY_LEVELS.map((l) => l.value)).toEqual(["L0", "L2", "L4"]);
     expect(POLICY_LEVELS.map((l) => l.label)).toEqual([
       "Never",
-      "Ask every time",
-      "Ask the first time",
-      "Ask once for each target",
+      "Ask me",
       "Without asking",
     ]);
   });
@@ -56,6 +54,8 @@ describe("the trust ladder", () => {
   it("says what a level does, falling back to the raw level", () => {
     expect(policyLevelLabel("L4")).toBe("Without asking");
     expect(policyLevelLabel("L0")).toBe("Never");
+    // The daemon asks every time on each of the three.
+    for (const level of ["L1", "L2", "L3"]) expect(policyLevelLabel(level)).toBe("Ask me");
     expect(policyLevelLabel("L9")).toBe("L9");
     expect(policyLevelLabel("")).toBe("");
   });

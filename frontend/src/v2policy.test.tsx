@@ -189,7 +189,7 @@ describe("the V2 Policy surface", () => {
       screen.getByText("Agents may do 3 of 5 things without asking, ask you before 1 more and may never do 1."),
     ).toBeTruthy();
     expect(within(rowOf(exceptions, "code_exec")).getByText("Never")).toBeTruthy();
-    expect(within(rowOf(exceptions, "http.fetch")).getByText("Ask every time")).toBeTruthy();
+    expect(within(rowOf(exceptions, "http.fetch")).getByText("Ask me")).toBeTruthy();
     // The rest is behind a fold that says how it is set.
     expect(within(exceptions).queryByText("fs.read")).toBeNull();
     const fold = screen.getByRole("button", { name: "The other 3: without asking" });
@@ -280,7 +280,7 @@ describe("the V2 Policy surface", () => {
     render(withUI(<PolicyV2 />));
     fireEvent.click(within(await list(EXCEPTIONS)).getByRole("button", { name: "Change code_exec" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("radio", { name: /L3/ }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Ask me" }));
     expect(await screen.findByText("set_level refused")).toBeTruthy();
     expect(screen.getByRole("dialog", { name: "code_exec" })).toBeTruthy();
   });
@@ -316,14 +316,14 @@ describe("the V2 Policy surface", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("code_exec")).toBeTruthy();
     // A real radiogroup: the current level is checked, and the others are not.
-    expect(within(dialog).getByRole("radio", { name: /L0/ }).getAttribute("aria-checked")).toBe("true");
-    expect(within(dialog).getByRole("radio", { name: /L4/ }).getAttribute("aria-checked")).toBe("false");
+    expect(within(dialog).getByRole("radio", { name: "Never" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(dialog).getByRole("radio", { name: "Without asking" }).getAttribute("aria-checked")).toBe("false");
 
-    fireEvent.click(within(dialog).getByRole("radio", { name: /L3/ }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Ask me" }));
     await waitFor(() =>
       expect(postAction).toHaveBeenCalledWith("/api/edict/set_level", {
         capability: "code_exec",
-        level: "L3",
+        level: "L2",
       }),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

@@ -46,6 +46,9 @@ func DefaultHardDeny() []HardDenyRule {
 		{Name: "poweroff", Substring: "poweroff", AppliesTo: []Capability{CapShell}},
 		{Name: "reboot", Substring: "reboot", AppliesTo: []Capability{CapShell}},
 		{Name: "powershell-format", Substring: "format-volume", AppliesTo: []Capability{CapShell}},
+		{Name: "wipe-system", Substring: "deleting a whole disk, a system folder or a home folder", AppliesTo: []Capability{CapShell}, reads: wipesSystem},
+		{Name: "format-disk", Substring: "formatting a disk", AppliesTo: []Capability{CapShell}, reads: formatsDisk},
+		{Name: "turn-off", Substring: "turning off or restarting the computer", AppliesTo: []Capability{CapShell}, reads: turnsOff},
 	}
 }
 

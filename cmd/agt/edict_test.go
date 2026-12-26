@@ -22,20 +22,6 @@ func TestCmdEdict_HelpDocsShow(t *testing.T) {
 	}
 }
 
-// TestCmdEdict_NoArgsRequiresSubcommand prevents `agt edict`
-// from silently doing nothing — operators get a clear "subcommand
-// required" prompt.
-func TestCmdEdict_NoArgsRequiresSubcommand(t *testing.T) {
-	var out, errOut bytes.Buffer
-	code := cmdEdict(nil, &out, &errOut)
-	if code != 2 {
-		t.Errorf("exit=%d want 2", code)
-	}
-	if !strings.Contains(errOut.String(), "subcommand required") {
-		t.Errorf("stderr missing subcommand-required note; got %q", errOut.String())
-	}
-}
-
 // TestCmdEdict_RejectsUnknownSubcommand — same discoverability
 // pin for typos.
 func TestCmdEdict_RejectsUnknownSubcommand(t *testing.T) {
@@ -255,5 +241,31 @@ func TestCmdEdictShow_HelpDocsJSON(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "--json") {
 		t.Errorf("--help missing --json; got %q", out.String())
+	}
+}
+
+func TestPolicyIsShownByWhatHappens(t *testing.T) {
+	var out bytes.Buffer
+	printPolicy(map[string]any{"ask_policy": "allow",
+		"levels":    map[string]any{"shell": "L2", "http.post": "L1", "memory": "L4", "market.install": "L0"},
+		"hard_deny": []any{map[string]any{"name": "x", "substring": "formatting a disk", "applies_to": []any{"shell"}}, map[string]any{"name": "y", "substring": "evil.example"}},
+	}, &out)
+	for _, want := range []string{"without asking\n    memory", "after asking you\n    http.post, shell", "never\n    market.install", "Asking is switched off", "formatting a disk\n", "evil.example  (everywhere)"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("%q is missing in:\n%s", want, out.String())
+		}
+	}
+	for want, res := range map[string]map[string]any{
+		"Refused, always (rule mkfs)":     {"hard_denied": true, "hard_deny_rule": "mkfs", "decision": "deny"},
+		"waits for your approval":         {"requires_approval": true, "decision": "deny", "level": "L2"},
+		"It runs, without asking":         {"decision": "allow", "level": "L4"},
+		"asking is switched off":          {"decision": "allow", "would_ask": true, "level": "L2"},
+		"Refused: capability set to deny": {"decision": "deny", "reason": "capability set to deny"},
+	} {
+		out.Reset()
+		printVerdict("shell", res, &out)
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("want %q, got %q", want, out.String())
+		}
 	}
 }

@@ -20,6 +20,9 @@ func (r HardDenyRule) matches(cap Capability, input string) bool {
 	if len(r.AppliesTo) > 0 && !slices.Contains(r.AppliesTo, cap) {
 		return false
 	}
+	if r.reads != nil {
+		return r.reads(input)
+	}
 	return strings.Contains(strings.ToLower(input), strings.ToLower(r.Substring))
 }
 
@@ -56,6 +59,7 @@ func denyCandidates(input string) []string {
 		bases = []string{input}
 	}
 	for _, s := range bases {
+		add(s) // as it runs: a new line ends a command
 		// collapsed: padding evasion — `rm  -rf  /` → `rm -rf /` (matches the
 		// space-bearing floor rules like `rm -rf /`, `dd if=`).
 		add(collapseWhitespace(s))

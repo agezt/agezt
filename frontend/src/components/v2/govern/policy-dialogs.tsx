@@ -27,6 +27,7 @@ import {
   policyDecisionOutcome,
   policyDenyRuleSpec,
   policyDenyRuleValid,
+  policyLevelChoice,
   policyLevelLabel,
   policyModeLabel,
   policyReason,
@@ -125,15 +126,14 @@ export function PolicyLevelDialog({
           <div>
             <DialogTitle>{policyCapabilityTitle(capability)}</DialogTitle>
             <DialogDescription>
-              May your agents do this? The change counts at once. The three that ask are treated the same for now: AGEZT
-              asks every time.
+              May your agents do this? The change counts at once.
             </DialogDescription>
           </div>
         </DialogHeader>
         <DialogBody className="grid gap-field-gap">
           <ToggleGroup
             type="single"
-            value={level}
+            value={policyLevelChoice(level)}
             onValueChange={(value) => value && onPick(value)}
             disabled={busy}
             aria-label={`How free: ${policyCapabilityTitle(capability)}`}
@@ -146,7 +146,6 @@ export function PolicyLevelDialog({
                 className={ANSWER}
               >
                 <span className="text-sm font-medium text-ink-primary">{l.label}</span>
-                <span className="font-mono text-xs text-ink-muted">{l.value}</span>
               </ToggleGroupItem>
             ))}
           </ToggleGroup>

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -103,7 +104,11 @@ func printApprovals(pending []any, stdout io.Writer) {
 		}
 		fmt.Fprintf(stdout, "    answer     : %s approve %s   or   %s deny %s\n", brand.CLI, m["id"], brand.CLI, m["id"])
 	}
-	fmt.Fprintf(stdout, "\n`--run` after the id says yes for the rest of that run, `--always` for good. All details: %s approvals --json\n", brand.CLI)
+	fmt.Fprintf(stdout, "\n`--run` after the id says yes for the rest of that run")
+	if slices.ContainsFunc(pending, func(raw any) bool { m, _ := raw.(map[string]any); return m["rememberable"] == true }) {
+		fmt.Fprintf(stdout, ", `--always` for good")
+	}
+	fmt.Fprintf(stdout, ". All details: %s approvals --json\n", brand.CLI)
 }
 
 func cmdDecide(decision string, args []string, stdout, stderr io.Writer) int {
@@ -128,7 +133,11 @@ func cmdDecide(decision string, args []string, stdout, stderr io.Writer) int {
 	defer cancel()
 	res, err := c.Call(ctx, opapi.Decide, callArgs)
 	if err != nil {
-		fmt.Fprintf(stderr, "%s %s: %v\n", brand.CLI, decision, err)
+		if strings.Contains(err.Error(), "already-resolved") {
+			fmt.Fprintf(stderr, "%s does not wait for an answer (any more). `%s approvals` lists what does, `%s approvals log` what was answered.\n", id, brand.CLI, brand.CLI)
+			return 1
+		}
+		fmt.Fprintf(stderr, "%s %s: %v\n", brand.CLI, map[bool]string{true: "approve", false: "deny"}[decision == "grant"], err)
 		return 1
 	}
 	kept, _ := res["remember"].(string)
@@ -136,9 +145,9 @@ func cmdDecide(decision string, args []string, stdout, stderr io.Writer) int {
 	case decision != "grant":
 		fmt.Fprintln(stdout, "Denied. The agent goes on without it.")
 	case kept == "always":
-		fmt.Fprintln(stdout, "Approved, now and from now on.")
+		fmt.Fprintf(stdout, "Approved, and from now on everything of this kind runs without asking.\n`%s edict` shows what that covers; `%s edict level <name> ask` takes it back.\n", brand.CLI, brand.CLI)
 	case kept == "run":
-		fmt.Fprintln(stdout, "Approved for the rest of this run.")
+		fmt.Fprintln(stdout, "Approved. For the rest of this run, everything of this kind runs without asking.")
 	default:
 		fmt.Fprintln(stdout, "Approved. The agent goes on.")
 	}

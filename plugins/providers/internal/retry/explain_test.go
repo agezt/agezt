@@ -83,3 +83,10 @@ func TestUnreachableNamesTheHostOnly(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+func TestExplainMasksARepeatedKey(t *testing.T) {
+	key := "sk-" + strings.Repeat("Ab3dE5fG", 6) // joined here: scanners take it for a real one
+	if got := Explain(401, `{"error":{"message":"Incorrect API key provided: `+key+`."}}`); strings.Contains(got, key) || !strings.Contains(got, "Incorrect API key") {
+		t.Errorf("%s", got)
+	}
+}
