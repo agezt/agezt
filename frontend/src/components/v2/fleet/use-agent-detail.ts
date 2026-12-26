@@ -27,6 +27,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getJSON, postAction, postJSON, type NativeWritePath, type WritePath } from "@/app/api";
 import { useEvents } from "@/app/events";
 import { useUI, type ConfirmOptions } from "@/components/feedback";
+import { useAgents } from "@/components/v2/observe/people";
 import {
   agentEnableToast,
   agentRetireToast,
@@ -247,6 +248,7 @@ export function useAgentDetail({
   );
   const summary = useMemo(() => summarizeAgent(runs, slug), [runs, slug]);
   const fail = useMemo(() => lastFailure(runs, slug), [runs, slug]);
+  const { name: nameOf } = useAgents();
   const health = useMemo(
     () => healthSnapshot(slug, profile.retired, reaper),
     [slug, profile.retired, reaper],
@@ -256,8 +258,8 @@ export function useAgentDetail({
     [profile.config_overrides],
   );
   const repair = useMemo(
-    () => summarizeAutoRepair(repairStatus),
-    [repairStatus],
+    () => summarizeAutoRepair(repairStatus, nameOf),
+    [repairStatus, nameOf],
   );
   const runtimeStatus = useMemo(
     () => summarizeAgentRuntimeStatus(profile.status),
@@ -610,6 +612,7 @@ export function useAgentDetail({
     // What the runs and the profile say.
     summary,
     fail,
+    nameOf,
     health,
     overrides,
     repair,

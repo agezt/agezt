@@ -7,8 +7,6 @@ import {
   buildFleet,
   filterFleetEntities,
   fleetCensus,
-  fleetAgentAuthorityLabel,
-  fleetAgentCapabilityLabel,
   fleetAgentHealthOpsSummary,
   fleetAgentLiveOpsSummary,
   fleetAgentRepairOpsSummary,
@@ -16,8 +14,6 @@ import {
   fleetEntityNeedsRepair,
   agentNeedsRepair,
   fleetAgentHierarchyLabel,
-  fleetAgentIdentityCardSummary,
-  fleetAgentResilienceLabel,
   fleetAgentTaskContractLabel,
   wakeStateDescriptor,
   FLEET_FILTER_LABELS,
@@ -125,7 +121,7 @@ describe("roster passport labels", () => {
     expect(fleetAgentHierarchyLabel({})).toBe("direct agent");
   });
 
-  it("summarizes lifecycle, task contract, capability and repair posture", () => {
+  it("summarizes lifecycle and task contract", () => {
     expect(
       fleetAgentTaskContractLabel({
         lifecycle: { mode: "cycle", completed_cycles: 2, max_cycles: 5 },
@@ -139,57 +135,6 @@ describe("roster passport labels", () => {
     expect(fleetAgentTaskContractLabel({ lifecycle: { mode: "retire_on_complete" }, tasklist: [{ title: "ship", scope: "total", status: "done" }] })).toBe(
       "one-shot · 0 cycle/1 total · 1 done",
     );
-    expect(fleetAgentCapabilityLabel({ tool_allow: ["memory", "shell"], tool_deny: ["notify"], trust_ceiling: "L2" })).toBe("allow 2 / deny 1 · L2");
-    expect(fleetAgentCapabilityLabel({ trust_ceiling: "L3" })).toBe("trust L3");
-    expect(fleetAgentCapabilityLabel({ system: true, tool_deny: ["memory"], trust_ceiling: "L4" })).toBe("system quiet · deny 1 · L4");
-    expect(fleetAgentAuthorityLabel({ tool_allow: ["memory", "shell"], trust_ceiling: "L2" })).toBe("high-impact allow: shell · L2");
-    expect(fleetAgentAuthorityLabel({ tool_allow: ["memory"], trust_ceiling: "L3" })).toBe("allowlisted 1 · L3");
-    expect(fleetAgentAuthorityLabel({ system: true, tool_deny: ["memory"], trust_ceiling: "L4" })).toBe("system-governed high-impact · notify gated · L4");
-    expect(fleetAgentAuthorityLabel({ tool_deny: ["shell"], trust_ceiling: "L4" })).toBe("broad minus shell · L4");
-    expect(fleetAgentAuthorityLabel({})).toBe("open high-impact tools · L4");
-    expect(fleetAgentResilienceLabel({ retry_policy: { max_attempts: 3 }, health_policy: { doctor_agent: "doctor" }, self_repair: { enabled: true, max_attempts: 2 } })).toBe(
-      "retry 3x · doctor doctor · self-repair 2x",
-    );
-  });
-
-  it("builds one stable identity-card summary for fleet cards", () => {
-    expect(
-      fleetAgentIdentityCardSummary({
-        slug: "worker",
-        enabled: true,
-        kind: "subagent",
-        parent_agent: "lead",
-        tool_deny: ["shell"],
-        lifecycle: { mode: "cycle", completed_cycles: 1, max_cycles: 3 },
-        tasklist: [{ title: "check queue", scope: "cycle", status: "doing" }],
-        retry_policy: { max_attempts: 3 },
-      }, "armed"),
-    ).toEqual({
-      label: "sub-agent of lead · sleeping until trigger",
-      detail: "cycle 1/3 · 1 cycle/0 total · 1 doing · broad minus shell · L4 · retry 3x",
-      tone: "good",
-    });
-    expect(
-      fleetAgentIdentityCardSummary({ slug: "ops", enabled: true }, "running", true),
-    ).toMatchObject({
-      label: "direct agent · awake",
-      tone: "accent",
-    });
-    expect(
-      fleetAgentIdentityCardSummary({ slug: "guardian", enabled: false, retired: true, system: true }, "retired"),
-    ).toEqual({
-      label: "system guardian · graveyard",
-      detail: "graveyard · revive/remove",
-      tone: "muted",
-    });
-    expect(
-      fleetAgentIdentityCardSummary({ slug: "guardian", enabled: true, system: true, tool_deny: ["memory"] }, "armed"),
-    ).toEqual({
-      label: "system guardian · sleeping until trigger",
-      detail: "persistent · no tasks · system-governed high-impact · notify gated · L4 · manual recovery",
-      tone: "good",
-    });
-    expect(fleetAgentIdentityCardSummary({ slug: "open", enabled: true }).tone).toBe("warn");
   });
 });
 
@@ -475,13 +420,13 @@ describe("wakeStateDescriptor", () => {
 describe("fleetAgentRepairOpsSummary", () => {
   it("prioritizes live repair state and falls back to guarded/manual policy", () => {
     expect(fleetAgentRepairOpsSummary({ retired: true }, null)).toEqual({
-      value: "graveyard",
-      detail: "repair blocked until revived",
+      value: "not possible",
+      detail: "Bring it back first",
       tone: "muted",
     });
     expect(fleetAgentRepairOpsSummary({}, null)).toEqual({
-      value: "manual repair",
-      detail: "no retry, doctor, or self-repair policy configured",
+      value: "only when you ask for it",
+      detail: "",
       tone: "warn",
     });
     expect(fleetAgentRepairOpsSummary({
@@ -489,30 +434,27 @@ describe("fleetAgentRepairOpsSummary", () => {
       health_policy: { doctor_agent: "doctor" },
       self_repair: { enabled: true, max_attempts: 2, escalate_to: "lead" },
     }, null)).toEqual({
-      value: "repair guarded",
-      detail: "retry 3x · doctor doctor · self-repair 2x · escalate lead",
+      value: "by itself",
+      detail: "",
       tone: "good",
     });
     expect(fleetAgentRepairOpsSummary({}, {
       repairInflight: 1,
       repairText: "doctor 1",
-      repairKindText: "doctor",
       repairDetail: "attempt 1/2",
       repairTone: "accent",
     } as any)).toEqual({
       value: "doctor 1",
-      detail: "doctor · attempt 1/2",
+      detail: "attempt 1/2",
       tone: "accent",
     });
     expect(fleetAgentRepairOpsSummary({}, {
       repairText: "repair exhausted",
-      repairKindText: "repair",
       repairDetail: "attempt 2/2",
-      repairIncidentDetail: "root lead",
       repairTone: "bad",
     } as any)).toEqual({
       value: "repair exhausted",
-      detail: "repair · attempt 2/2 · root lead",
+      detail: "attempt 2/2",
       tone: "bad",
     });
 
@@ -520,18 +462,17 @@ describe("fleetAgentRepairOpsSummary", () => {
     // the count becomes the value, and the tone is the accent. Without the
     // branch this reads as a profile with no repair policy at all.
     expect(fleetAgentRepairOpsSummary({}, { repairInflight: 2 } as any)).toEqual({
-      value: "repair 2",
-      detail: "repair",
+      value: "being repaired",
+      detail: "",
       tone: "accent",
     });
 
     // Whole-run retry pressure outranks the configured policy, and it is bad.
     expect(fleetAgentRepairOpsSummary({ retry_policy: { max_attempts: 3 } }, {
       retryText: "retry 2/3",
-      retryDetail: "whole-run retry pressure is active",
     } as any)).toEqual({
       value: "retry 2/3",
-      detail: "whole-run retry pressure is active",
+      detail: "Its runs had to start over",
       tone: "bad",
     });
   });
@@ -553,7 +494,7 @@ describe("fleetAgentLiveOpsSummary", () => {
         { value: "repair guarded", detail: "retry 3x", tone: "good" },
       ),
     ).toMatchObject({
-      value: "awake · using tool",
+      value: "using tool",
       tone: "accent",
     });
 
@@ -565,7 +506,7 @@ describe("fleetAgentLiveOpsSummary", () => {
         { value: "manual repair", detail: "no policy", tone: "warn" },
       ),
     ).toMatchObject({
-      value: "sleeping · armed",
+      value: "asleep until something wakes it",
       tone: "warn",
     });
 
@@ -577,8 +518,8 @@ describe("fleetAgentLiveOpsSummary", () => {
         null,
       ),
     ).toEqual({
-      value: "graveyard · asleep",
-      detail: "retired identity · retired identity is inspectable but asleep",
+      value: "retired",
+      detail: "",
       tone: "muted",
     });
 
@@ -591,7 +532,7 @@ describe("fleetAgentLiveOpsSummary", () => {
         { mode: "cron", label: "0 * * * *" },
         { value: "manual repair", detail: "no policy", tone: "warn" },
       ),
-    ).toMatchObject({ value: "sleeping · armed", tone: "bad" });
+    ).toMatchObject({ value: "asleep until something wakes it", tone: "bad" });
 
     expect(
       fleetAgentLiveOpsSummary(
@@ -600,7 +541,7 @@ describe("fleetAgentLiveOpsSummary", () => {
         { mode: "cron", label: "0 * * * *" },
         { value: "repair in flight", detail: "doctor 1", tone: "bad" },
       ),
-    ).toMatchObject({ value: "sleeping · armed", tone: "bad" });
+    ).toMatchObject({ value: "asleep until something wakes it", tone: "bad" });
 
     // The next wake is part of the passport: the entity's own next run, or the
     // runtime's next wake when the daemon knows one the row does not carry.
@@ -610,7 +551,7 @@ describe("fleetAgentLiveOpsSummary", () => {
       { mode: "cron", label: "0 * * * *" },
       null,
     );
-    expect(withNextRun.detail).toContain("next ");
+    expect(withNextRun.detail).toContain("Wakes ");
 
     const withRuntimeWake = fleetAgentLiveOpsSummary(
       { kind: "roster", state: "armed", running: false, nextRunMs: 0 },
@@ -618,7 +559,7 @@ describe("fleetAgentLiveOpsSummary", () => {
       { mode: "cron", label: "0 * * * *" },
       null,
     );
-    expect(withRuntimeWake.detail).toContain("next ");
+    expect(withRuntimeWake.detail).toContain("Wakes ");
   });
 });
 
@@ -669,13 +610,13 @@ describe("the Directory's own rules", () => {
 describe("fleetAgentHealthOpsSummary", () => {
   it("says what the daemon last reported, and never invents pressure", () => {
     expect(fleetAgentHealthOpsSummary({ running: false, state: "retired", retired: true }, null)).toEqual({
-      value: "graveyard",
-      detail: "retired identity is inspectable but asleep",
+      value: "retired",
+      detail: "Nothing wakes it until you bring it back",
       tone: "muted",
     });
     expect(fleetAgentHealthOpsSummary({ running: true, state: "running" }, null)).toEqual({
       value: "awake",
-      detail: "live execution",
+      detail: "It is working",
       tone: "accent",
     });
     // A running identity's health is what the daemon says it is doing, not a
@@ -695,13 +636,13 @@ describe("fleetAgentHealthOpsSummary", () => {
     ).toEqual({ value: "degraded", detail: "bad model", tone: "bad" });
     expect(fleetAgentHealthOpsSummary({ running: false, state: "paused" }, null)).toEqual({
       value: "paused",
-      detail: "wake disabled",
+      detail: "Nothing wakes it until you resume it",
       tone: "warn",
     });
     // No status row at all is not a health problem: it is the absence of one.
     expect(fleetAgentHealthOpsSummary({ running: false, state: "manual" }, null)).toEqual({
-      value: "nominal",
-      detail: "no health pressure reported",
+      value: "well",
+      detail: "Nothing points to a problem",
       tone: "good",
     });
   });

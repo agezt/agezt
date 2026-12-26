@@ -15,6 +15,7 @@ import {
   type RepairProposal,
   type RepairContext,
 } from "@/lib/agentrepair";
+import { recoveryWords } from "@/lib/repair";
 import type { AgentProfile } from "@/lib/agentshared";
 import type { RunLite } from "@/lib/agentdetail";
 import type {
@@ -43,34 +44,24 @@ export function repairReadinessPassport(
   if (profile.retired) {
     return {
       value: "repair blocked",
-      detail: "revive this agent before requesting repair",
+      detail: "Bring it back first. A retired agent is not repaired",
       tone: "bad",
     };
   }
   if (profile.kind === "subagent" || profile.managed || profile.direct_callable === false) {
     return {
       value: "manager repair",
-      detail: manager ? `request repair through ${manager}` : "request repair through parent/owner",
+      detail: `Only its manager can call it. Ask for the repair on the page of ${manager || "the manager"}`,
       tone: "warn",
     };
   }
-  const retry = profile.retry_policy?.max_attempts && profile.retry_policy.max_attempts > 1
-    ? `retry ${profile.retry_policy.max_attempts}x`
-    : "single attempt";
-  const doctor = profile.health_policy?.doctor_agent
-    ? `doctor ${profile.health_policy.doctor_agent}`
-    : "no doctor";
-  const selfRepair = profile.self_repair?.enabled
-    ? `self-repair${profile.self_repair.max_attempts ? ` ${profile.self_repair.max_attempts}x` : ""}`
-    : "self-repair off";
-  const escalation = profile.self_repair?.escalate_to ? `escalate ${profile.self_repair.escalate_to}` : "";
   const value = evidence > 0 ? `ready · ${evidence} evidence` : "ready · proactive";
   const tone = profile.health_policy?.doctor_agent || profile.self_repair?.enabled || (profile.retry_policy?.max_attempts || 0) > 1
     ? "good"
     : "warn";
   return {
     value,
-    detail: [retry, doctor, selfRepair, escalation].filter(Boolean).join(" · "),
+    detail: recoveryWords(profile, (slug) => slug),
     tone,
   };
 }
@@ -87,6 +78,7 @@ export function AgentRepair({
   toolErrors,
   runs,
   configIssues = [],
+  problem,
   taskModelChain,
   onApplied,
 }: {
@@ -97,6 +89,8 @@ export function AgentRepair({
   toolErrors: ToolErrRow[] | null;
   runs: number;
   configIssues?: string[];
+  /** What the page already found to be wrong, as part of a sentence. */
+  problem?: string;
   taskModelChain?: string[];
   onApplied: () => void;
 }) {
@@ -237,10 +231,13 @@ export function AgentRepair({
     setRunning(false);
   }
 
+  const evidence = (fail ? 1 : 0) + (denials?.length || 0) + (toolErrors?.length || 0) + (configIssues?.length || 0);
+  const readiness = repairReadinessPassport(profile, evidence);
+
   const governedRepairBlocked = profile.retired
-    ? "revive this agent before requesting repair"
+    ? "Bring it back first. A retired agent is not repaired"
     : profile.kind === "subagent" || profile.managed || profile.direct_callable === false
-      ? "managed sub-agent; request repair through its parent/owner"
+      ? readiness.detail
       : "";
 
   async function requestGovernedRepair() {
@@ -261,10 +258,9 @@ export function AgentRepair({
     }
   }
 
-  const evidence = (fail ? 1 : 0) + (denials?.length || 0) + (toolErrors?.length || 0) + (configIssues?.length || 0);
-  const readiness = repairReadinessPassport(profile, evidence);
 
   const found = [
+    problem,
     fail && "its last run failed",
     denials?.length && `it was refused ${denials.length} time${denials.length === 1 ? "" : "s"}`,
     toolErrors?.length && `${toolErrors.length} tool error${toolErrors.length === 1 ? "" : "s"}`,
@@ -283,8 +279,8 @@ export function AgentRepair({
         <div className="grid content-start gap-field-gap rounded-xl border border-line-subtle bg-surface-raised p-block">
           <h3 className="font-medium text-ink-primary">Call a doctor</h3>
           <p className="text-sm text-ink-muted" title={readiness.detail}>
-            Another agent looks at what went wrong and keeps to your policy.{" "}
-            {governedRepairBlocked ? sentence(governedRepairBlocked) : sentence(readiness.detail)}
+            Another agent looks at what went wrong and keeps to your policy.
+            {governedRepairBlocked && ` ${sentence(governedRepairBlocked)}`}
           </p>
           <div>
             <Button

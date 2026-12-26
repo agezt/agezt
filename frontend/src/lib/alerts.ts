@@ -1,6 +1,7 @@
 import type { AgentEvent } from "@/app/events";
 import { incidentMetaFromEvent } from "@/lib/incidents";
 import { eventDedupKey } from "@/lib/rundetail";
+import { repairStep } from "@/lib/repair";
 
 // Alerts: the daemon's PROACTIVE signals — what it flagged on its own, distinct
 // from the raw event firehose. Pulse observer deltas (e.g. the self-health
@@ -28,16 +29,6 @@ function str(v: unknown): string {
   return v == null ? "" : String(v);
 }
 
-function incidentBits(p: any): string {
-  const bits: string[] = [];
-  if (str(p.root_agent)) bits.push(`root ${str(p.root_agent)}`);
-  if (typeof p.chain_depth === "number")
-    bits.push(p.chain_depth > 0 ? `hop ${p.chain_depth}` : "hop 0");
-  const owner = str(p.delegate_to) || str(p.target_agent);
-  if (owner) bits.push(`next owner ${owner}`);
-  return bits.join(" · ");
-}
-
 // budgetBits says whose limit it is and how much of it is spent.
 function budgetBits(p: any): string {
   const spent = Number(p.spent_microcents);
@@ -56,44 +47,14 @@ export function classifyAlert(e: AgentEvent): Alert | null {
   const k = (e.kind || "").toLowerCase();
   const p: any = e.payload || {};
   if ((e.subject || "").toLowerCase() === "doctor.auto_repair") {
-    const agent = str(p.agent) || "agent";
-    const mode = String(p.mode || "").toLowerCase();
     const phase = String(p.phase || "").toLowerCase();
-    const lineage = incidentBits(p);
-    if (phase === "routing_force_exhausted_detected") {
-      return {
-        level: "warning",
-        title: "forced chain exhausted",
-        detail: [
-          `${agent} — ${str(p.reason) || str(p.resolution_summary) || "owner-forced chain stayed under pressure after repeated generations"}`,
-          lineage,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-        source: "doctor",
-      };
-    }
-    if (!phase.endsWith("failed")) {
-      return null;
-    }
-    const title =
-      phase === "delegation_failed"
-        ? "delegated wake failed"
-        : phase === "resolution_failed"
-          ? "resolution follow-up failed"
-          : phase === "routing_rollback_failed"
-            ? "routing rollback failed"
-          : mode === "degraded"
-            ? "doctor run failed"
-          : mode === "routing"
-            ? "routing repair failed"
-            : "config repair failed";
-    const body =
-      str(p.error) || str(p.reason) || "An autonomous doctor attempt failed.";
+    const gaveUp = phase === "routing_force_exhausted_detected";
+    if (!gaveUp && !phase.endsWith("failed")) return null;
     return {
       level: "warning",
-      title,
-      detail: [ `${agent} — ${body}`, lineage ].filter(Boolean).join(" · "),
+      title: repairStep({ ...p, seq: 0, title: "a repair failed", subject: "doctor.auto_repair" }, (slug) => slug),
+      detail:
+        str(p.error) || str(p.reason) || str(p.resolution_summary) || (gaveUp ? "Somebody has to choose other models." : "No reason was given."),
       source: "doctor",
     };
   }

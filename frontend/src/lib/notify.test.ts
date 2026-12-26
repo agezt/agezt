@@ -56,8 +56,8 @@ describe("notifyEventClassify (M919)", () => {
         ),
       ),
     ).toMatchObject({
-      title: "Doctor run failed",
-      body: "builder: provider timeout",
+      title: "A doctor could not repair builder",
+      body: "provider timeout",
       hash: "alerts",
     });
     expect(
@@ -76,9 +76,9 @@ describe("notifyEventClassify (M919)", () => {
         ),
       ),
     ).toMatchObject({
-      title: "Delegated wake failed",
+      title: "infra-lead could not be called to take over the repair of builder",
       body:
-        "builder: target agent infra-lead is paused · root builder · hop 1 · next infra-lead",
+        "target agent infra-lead is paused",
       hash: "alerts",
     });
     expect(
@@ -99,9 +99,9 @@ describe("notifyEventClassify (M919)", () => {
         ),
       ),
     ).toMatchObject({
-      title: "Forced chain exhausted",
+      title: "The models chosen for builder failed again and again",
       body:
-        "builder: owner-forced chain stayed under pressure after repeated generations · root builder · hop 2 · next lead",
+        "owner-forced chain stayed under pressure after repeated generations",
       hash: "alerts",
     });
   });

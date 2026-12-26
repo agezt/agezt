@@ -1708,9 +1708,8 @@ describe("AgentDetail capability control", () => {
 
     openTab(/Diagnostics/);
     await openDiagFold();
-    expect((await screen.findAllByText(/up to 3 attempts.*doctor guardian-doctor/i)).length).toBeGreaterThan(0);
-    expect(screen.getByText(/^Repair failing: /)).toBeTruthy();
-    expect(screen.getByText("Failed, doctor, tool denied")).toBeTruthy();
+    expect((await screen.findAllByText(/up to 3 times.*guardian-doctor is its doctor/i)).length).toBeGreaterThan(0);
+    expect(screen.getByText(/^A doctor could not repair .*Reason: tool denied\.$/)).toBeTruthy();
     expect(screen.getByText("90 seconds")).toBeTruthy();
   });
 
@@ -1804,7 +1803,7 @@ describe("AgentDetail capability control", () => {
     expect(repairButtons.length).toBe(2);
     for (const btn of repairButtons) {
       expect(btn.disabled).toBe(true);
-      expect(btn.title).toContain("Managed sub-agent; request repair through its parent/owner");
+      expect(btn.title).toContain("Only its manager can call it");
       fireEvent.click(btn);
     }
     expect(postJSON).not.toHaveBeenCalledWith("/api/agents/repair", expect.anything());

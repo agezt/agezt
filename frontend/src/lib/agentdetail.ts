@@ -3,6 +3,9 @@
 // census adapter, reused as-is) so the deep panel adds no surface to it. All
 // functions are pure + unit-tested; the React component owns fetching/rendering.
 
+import { fmtDateTime } from "@/app/utils";
+import { doctorIncidentPhase } from "@/lib/autonomy";
+import { inOrder, repairStep } from "@/lib/repair";
 import type {
   AgentEscalationsResponseEscalationsItem ,
   AgentListResponseProfilesItemStatus ,
@@ -308,14 +311,10 @@ export interface ProviderRoutingSummary {
 export interface AgentCardRuntimeSummary {
   healthText?: string;
   healthTone: "good" | "bad" | "muted";
-  repairKindText?: string;
-  repairKindTone: "accent" | "warn" | "muted";
   repairText?: string;
   repairDetail?: string;
   repairTone: "good" | "bad" | "accent" | "muted";
-  repairIncidentText?: string;
   repairIncidentId?: string;
-  repairIncidentDetail?: string;
   routingText?: string;
   routingTone: "good" | "bad" | "muted";
   routingDetail?: string;
@@ -678,6 +677,32 @@ export function lastFailure(
   return worst;
 }
 
+// Sentences of a health line; what is not known is left out.
+function words(...parts: (string | number | false | null | undefined)[]): string {
+  return parts
+    .filter(Boolean)
+    .map((part) => {
+      const t = String(part).trim();
+      return /[.!?]$/.test(t) ? t : `${t}.`;
+    })
+    .join(" ");
+}
+
+// Written by a model or a provider, so it is quoted as it is.
+const because = (reason?: string) => (reason ? `Reason: ${reason}` : "");
+
+const listOf = (models?: string[] | null) => (models?.length ? `: ${inOrder(models)}` : "");
+
+const wrongSettings = (n: number) => (n === 1 ? "One setting is wrong" : `${n} settings are wrong`);
+
+function fallbacks(row: { count?: number; window_sec?: number }): string {
+  const n = row.count ?? 0;
+  const sec = row.window_sec ?? 0;
+  if (!n) return "";
+  const span = sec >= 7200 ? `${Math.round(sec / 3600)} hours` : sec >= 120 ? `${Math.round(sec / 60)} minutes` : `${sec} seconds`;
+  return `A backup model was needed ${n === 1 ? "once" : `${n} times`}${sec ? ` in the last ${span}` : ""}`;
+}
+
 // healthSnapshot folds the reaper/degraded scan and the profile lifecycle into a
 // single per-agent health line for the Command Center. Graveyard beats everything,
 // then degraded, then stale/dead candidate, else healthy.
@@ -689,9 +714,8 @@ export function healthSnapshot(
   if (retired) {
     return {
       state: "retired",
-      label: "graveyard",
-      detail:
-        "retired identity — inspectable, but it will not wake until revived",
+      label: "asleep",
+      detail: "Nothing wakes it until you bring it back.",
     };
   }
   const misconfigured = (report?.misconfigured_agents || []).find(
@@ -714,14 +738,14 @@ export function healthSnapshot(
     (r) => r.slug === slug,
   );
   if (forcedExhausted) {
-    const generation =
-      (forcedExhausted.routing_force_generation || 0) > 1
-        ? `; generation ${forcedExhausted.routing_force_generation}`
-        : "";
     return {
       state: "force_exhausted",
-      label: "forced chain exhausted",
-      detail: `${forcedExhausted.count ?? 0} model-chain fallback hop(s) in the last ${forcedExhausted.window_sec ?? 0}s after repeated forced-chain retries${forcedExhausted.task_type ? `; task ${forcedExhausted.task_type}` : ""}${forcedExhausted.forced_chain?.length ? `; forced ${forcedExhausted.forced_chain.join(" → ")}` : ""}${generation}${forcedExhausted.last_reason ? `; ${forcedExhausted.last_reason}` : ""}`,
+      label: "out of models",
+      detail: words(
+        `The models chosen for ${forcedExhausted.task_type || "it"} failed again and again${listOf(forcedExhausted.forced_chain)}`,
+        fallbacks(forcedExhausted),
+        because(forcedExhausted.last_reason),
+      ),
       doctorAgent: forcedExhausted.doctor_agent,
       selfRepairEnabled: forcedExhausted.self_repair_enabled,
       escalateTo: forcedExhausted.escalate_to,
@@ -729,14 +753,14 @@ export function healthSnapshot(
     };
   }
   if (forcedFailed) {
-    const generation =
-      (forcedFailed.routing_force_generation || 0) > 1
-        ? `; generation ${forcedFailed.routing_force_generation}`
-        : "";
     return {
       state: "force_failed",
-      label: "forced chain failed",
-      detail: `${forcedFailed.count ?? 0} model-chain fallback hop(s) in the last ${forcedFailed.window_sec ?? 0}s after forced-chain probation expired${forcedFailed.task_type ? `; task ${forcedFailed.task_type}` : ""}${forcedFailed.forced_chain?.length ? `; forced ${forcedFailed.forced_chain.join(" → ")}` : ""}${generation}${forcedFailed.last_reason ? `; ${forcedFailed.last_reason}` : ""}`,
+      label: "chosen models failed",
+      detail: words(
+        `The models chosen for ${forcedFailed.task_type || "it"} did not work${listOf(forcedFailed.forced_chain)}`,
+        fallbacks(forcedFailed),
+        because(forcedFailed.last_reason),
+      ),
       doctorAgent: forcedFailed.doctor_agent,
       selfRepairEnabled: forcedFailed.self_repair_enabled,
       escalateTo: forcedFailed.escalate_to,
@@ -746,8 +770,13 @@ export function healthSnapshot(
   if (unstable) {
     return {
       state: "unstable",
-      label: "unstable routing",
-      detail: `${unstable.count ?? 0} rollback-linked routing instability event(s) in the last ${unstable.window_sec ?? 0}s${unstable.task_type ? `; task ${unstable.task_type}` : ""}${unstable.current_chain?.length ? `; current ${unstable.current_chain.join(" → ")}` : ""}${unstable.previous_chain?.length ? `; previous ${unstable.previous_chain.join(" → ")}` : ""}${unstable.last_reason ? `; ${unstable.last_reason}` : ""}`,
+      label: "models keep failing",
+      detail: words(
+        `Putting its former models back did not help${unstable.task_type ? ` with ${unstable.task_type}` : ""}`,
+        unstable.current_chain?.length && `Now: ${inOrder(unstable.current_chain)}`,
+        unstable.previous_chain?.length && `Before: ${inOrder(unstable.previous_chain)}`,
+        because(unstable.last_reason),
+      ),
       doctorAgent: unstable.doctor_agent,
       selfRepairEnabled: unstable.self_repair_enabled,
       escalateTo: unstable.escalate_to,
@@ -761,8 +790,12 @@ export function healthSnapshot(
     const issueCount = misconfigured?.issues?.length ?? 0;
     return {
       state: "degraded",
-      label: "degraded",
-      detail: `${failures} failed run(s) in the last ${window} judged runs${threshold > 0 ? `; threshold ${threshold}` : ""}${issueCount > 0 ? `; ${issueCount} config/hierarchy issue(s)` : ""}`,
+      label: "fails often",
+      detail: words(
+        `${failures} of its last ${Math.max(window, failures)} runs failed`,
+        threshold > 0 && `It is called unwell from ${threshold} on`,
+        issueCount > 0 && wrongSettings(issueCount),
+      ),
       doctorAgent: degraded.doctor_agent || misconfigured?.doctor_agent,
       selfRepairEnabled:
         degraded.self_repair_enabled ?? misconfigured?.self_repair_enabled,
@@ -775,8 +808,8 @@ export function healthSnapshot(
     const issues = misconfigured.issues || [];
     return {
       state: "misconfigured",
-      label: "misconfigured",
-      detail: `${issues.length || 1} config/hierarchy issue(s) need repair before this agent is reliable`,
+      label: "settings are wrong",
+      detail: words(wrongSettings(issues.length || 1), "It is not reliable until that is put right"),
       doctorAgent: misconfigured.doctor_agent,
       selfRepairEnabled: misconfigured.self_repair_enabled,
       escalateTo: misconfigured.escalate_to,
@@ -784,14 +817,14 @@ export function healthSnapshot(
     };
   }
   if (forced) {
-    const generation =
-      (forced.routing_force_generation || 0) > 1
-        ? `; generation ${forced.routing_force_generation}`
-        : "";
     return {
       state: "stabilizing",
-      label: "forced-chain probation",
-      detail: `${forced.count ?? 0} model-chain fallback hop(s) in the last ${forced.window_sec ?? 0}s, but the owner-forced ${forced.task_type || "task"} chain is still on probation${forced.forced_chain?.length ? `; forced ${forced.forced_chain.join(" → ")}` : ""}${generation}${forced.last_reason ? `; ${forced.last_reason}` : ""}`,
+      label: "trying other models",
+      detail: words(
+        `It got other models for ${forced.task_type || "its work"} not long ago${listOf(forced.forced_chain)}`,
+        fallbacks(forced),
+        because(forced.last_reason),
+      ),
       doctorAgent: forced.doctor_agent,
       selfRepairEnabled: forced.self_repair_enabled,
       escalateTo: forced.escalate_to,
@@ -801,8 +834,13 @@ export function healthSnapshot(
   if (routing) {
     return {
       state: "degraded",
-      label: "fallback pressure",
-      detail: `${routing.count ?? 0} model-chain fallback hop(s) in the last ${routing.window_sec ?? 0}s${routing.threshold ? `; threshold ${routing.threshold}` : ""}${routing.last_failed_model || routing.last_next_model ? `; latest ${routing.last_failed_model || "?"} → ${routing.last_next_model || "?"}` : ""}${routing.last_reason ? `; ${routing.last_reason}` : ""}`,
+      label: "on backup models",
+      detail: words(
+        fallbacks(routing),
+        (routing.last_failed_model || routing.last_next_model) &&
+          `Last time ${routing.last_failed_model || "a model"} failed and ${routing.last_next_model || "another one"} took over`,
+        because(routing.last_reason),
+      ),
       doctorAgent: routing.doctor_agent,
       selfRepairEnabled: routing.self_repair_enabled,
       escalateTo: routing.escalate_to,
@@ -813,365 +851,82 @@ export function healthSnapshot(
   if (dead) {
     return {
       state: "stale",
-      label: "stale",
-      detail: dead.last_active_ms
-        ? "idle past the reaper threshold"
-        : "never woke and is past the reaper grace window",
+      label: "quiet for long",
+      detail: dead.last_active_ms ? "It has not worked for a long time." : "It has never worked since it was made.",
       lastActiveMs: dead.last_active_ms,
     };
   }
   return {
     state: "healthy",
     label: "healthy",
-    detail: "no reaper or degradation signal is active",
+    detail: "Nothing points to a problem.",
   };
 }
 
+// summarizeAutoRepair says how the latest repair stands. The sentence is the one every other
+// page uses for that step (lib/repair.ts); only the state is worked out here.
 export function summarizeAutoRepair(
   status?: AgentRepairStatus | null,
+  name: (slug: string) => string = (slug) => slug,
 ): AgentRepairSnapshot {
   const latest = status?.latest;
-  if (!latest || !latest.phase) {
-    return {
-      state: "idle",
-      label: "idle",
-      detail: "no autonomous repair attempt has been recorded yet",
-    };
+  if (!latest?.phase) {
+    return { state: "idle", label: "never repaired", detail: "It has never been repaired." };
   }
-  const issues = latest.issues?.length ?? 0;
-  const nextEligibleMs = latest.next_eligible_ms ?? status?.next_eligible_ms;
-  const mode = latest.mode || "misconfigured";
-  const forceGenSuffix =
-    (latest.routing_force_generation || 0) > 1
-      ? ` (gen ${latest.routing_force_generation})`
-      : "";
-  const modeLabel =
-    mode === "degraded" ? "doctor" : mode === "routing" ? "routing repair" : mode === "routing_unstable" ? "unstable routing" : mode === "routing_forced_failed" ? "forced chain failed" : mode === "routing_forced_exhausted" ? "forced chain exhausted" : "repair";
-  const attemptLabel =
+  const tried =
     latest.self_repair_attempt && latest.self_repair_max_attempts
-      ? `${latest.self_repair_attempt}/${latest.self_repair_max_attempts}`
+      ? `It tried ${latest.self_repair_attempt} of ${latest.self_repair_max_attempts} times`
       : "";
-  switch (latest.phase) {
-    case "routing_force_exhausted_detected":
-      return {
-        state: "failed",
-        label: "forced chain exhausted",
-        detail:
-          latest.routing_task_type
-            ? `owner-forced ${latest.routing_task_type} chain stayed unstable through repeated forced generations; escalated for human-grade ownership${forceGenSuffix}`
-            : `owner-forced chain stayed unstable through repeated forced generations; escalated for human-grade ownership${forceGenSuffix}`,
-        mode,
-        nextEligibleMs,
-      };
-    case "routing_forced_failed_detected":
-      return {
-        state: "failed",
-        label: "forced chain failed",
-        detail:
-          latest.routing_task_type
-            ? `owner-forced ${latest.routing_task_type} chain stayed under fallback pressure after probation; escalated again${forceGenSuffix}`
-            : `owner-forced chain stayed under fallback pressure after probation; escalated again${forceGenSuffix}`,
-        mode,
-        nextEligibleMs,
-      };
-    case "routing_unstable_detected":
-      return {
-        state: "failed",
-        label: "unstable routing",
-        detail:
-          latest.routing_task_type
-            ? `routing stayed unstable after rollback for ${latest.routing_task_type}; escalated to the owner/doctor chain`
-            : "routing stayed unstable after rollback; escalated to the owner/doctor chain",
-        mode,
-        nextEligibleMs,
-      };
-    case "attempts_exhausted":
-      return {
-        state: "failed",
-        label: "repair exhausted",
-        detail: attemptLabel
-          ? `self-repair attempt budget exhausted (${attemptLabel}); escalated to owner/parent governance`
-          : "self-repair attempt budget exhausted; escalated to owner/parent governance",
-        mode,
-        nextEligibleMs,
-      };
+  const models = latest.routing_task_model_chain?.length
+    ? `${latest.routing_task_type ? `Models for ${latest.routing_task_type}` : "Models"}: ${inOrder(latest.routing_task_model_chain)}`
+    : "";
+  const state = autoRepairState(latest);
+  const changed = latest.applied?.length ? `Changed: ${latest.applied.join(", ")}` : "";
+  return {
+    state,
+    label: doctorIncidentPhase({ ...latest, subject: DOCTOR })?.label || latest.phase,
+    detail: words(
+      repairStep({ ...latest, seq: latest.seq || 0, title: latest.phase.replaceAll("_", " "), subject: DOCTOR, agent: status?.slug }, name),
+      models,
+      tried,
+      changed,
+      latest.resolution_summary && `Note: ${latest.resolution_summary}`,
+      state !== "completed" && because(latest.error || latest.reason),
+    ),
+    mode: latest.mode || "misconfigured",
+    nextEligibleMs: latest.next_eligible_ms ?? status?.next_eligible_ms,
+  };
+}
+
+const DOCTOR = "doctor.auto_repair";
+
+function autoRepairState(row: AgentRepairEvent): AgentRepairSnapshot["state"] {
+  switch (row.phase) {
     case "queued":
-      return {
-        state: "queued",
-        label: mode === "degraded" ? "doctor queued" : mode === "routing" ? "routing queued" : "repair queued",
-        detail:
-          mode === "degraded"
-            ? "autonomous doctor run is queued or in flight for a degraded agent"
-            : mode === "routing"
-            ? "autonomous routing repair is queued or in flight for repeated model fallback pressure"
-            : `autonomous repair is queued or in flight${issues > 0 ? ` for ${issues} issue(s)` : ""}`,
-        mode,
-        nextEligibleMs,
-      };
     case "routing_rollback_queued":
-      return {
-        state: "queued",
-        label: "rollback queued",
-        detail:
-          latest.routing_task_type && latest.routing_task_model_chain?.length
-            ? `routing rollback is queued to restore ${latest.routing_task_type} → ${latest.routing_task_model_chain.join(" → ")}`
-            : latest.routing_task_type
-              ? `routing rollback is queued for ${latest.routing_task_type}`
-              : "routing rollback is queued",
-        mode,
-        nextEligibleMs,
-      };
-    case "completed":
-      return {
-        state: "completed",
-        label:
-          mode === "degraded"
-            ? "doctor repaired"
-            : mode === "routing"
-              ? "routing stabilized"
-              : "repaired",
-        detail:
-          mode === "degraded"
-            ? latest.applied?.length
-              ? `doctor run completed and applied ${latest.applied.length} profile change(s)`
-              : "doctor run completed without a persisted profile change"
-            : mode === "routing"
-              ? latest.routing_task_type && latest.routing_task_model_chain?.length
-                ? `routing repair rewrote ${latest.routing_task_type} → ${latest.routing_task_model_chain.join(" → ")}`
-                : latest.routing_task_type
-                  ? `routing repair rewrote the ${latest.routing_task_type} task chain`
-                  : latest.applied?.length
-                    ? `routing repair completed and applied ${latest.applied.length} profile change(s)`
-                    : "routing repair completed without a persisted profile change"
-            : latest.applied?.length
-              ? `completed and applied ${latest.applied.length} profile change(s)`
-              : "completed without a persisted profile change",
-        mode,
-        nextEligibleMs,
-      };
-    case "routing_rollback_completed":
-      return {
-        state: "completed",
-        label: "rolled back",
-        detail:
-          latest.routing_task_type && latest.routing_task_model_chain?.length
-            ? `routing rollback restored ${latest.routing_task_type} → ${latest.routing_task_model_chain.join(" → ")}${
-                latest.previous_routing_task_model_chain?.length
-                  ? ` from ${latest.previous_routing_task_model_chain.join(" → ")}`
-                  : ""
-              }`
-            : latest.routing_task_type
-              ? `routing rollback restored the ${latest.routing_task_type} task chain`
-              : "routing rollback completed",
-        mode,
-        nextEligibleMs,
-      };
-    case "failed":
-      return {
-        state: "failed",
-        label:
-          mode === "degraded"
-            ? "doctor failed"
-            : mode === "routing"
-              ? "routing failed"
-              : "repair failed",
-        detail: latest.error
-          ? `autonomous ${modeLabel} failed: ${latest.error}`
-          : `autonomous ${modeLabel} failed`,
-        mode,
-        nextEligibleMs,
-      };
-    case "routing_rollback_failed":
-      return {
-        state: "failed",
-        label: "rollback failed",
-        detail: latest.error
-          ? `deterministic routing rollback failed: ${latest.error}`
-          : latest.reason
-            ? `deterministic routing rollback failed: ${latest.reason}`
-            : "deterministic routing rollback failed",
-        mode,
-        nextEligibleMs,
-      };
-    case "resolution_failed":
-      return {
-        state: "failed",
-        label: latest.resolution
-          ? `${latest.resolution} failed`
-          : "resolution failed",
-        detail: latest.reason
-          ? `deterministic follow-up after the escalation failed: ${latest.reason}`
-          : "deterministic follow-up after the escalation failed",
-        mode,
-        nextEligibleMs,
-      };
     case "delegation_queued":
-      return {
-        state: "queued",
-        label: "delegation queued",
-        detail: latest.delegate_to
-          ? `the escalation was delegated onward to ${latest.delegate_to}${latest.resolution_summary ? `: ${latest.resolution_summary}` : ""}`
-          : "the escalation was delegated onward",
-        mode,
-        nextEligibleMs,
-      };
-    case "delegation_woke":
-      return {
-        state: "completed",
-        label: "delegation woke",
-        detail: latest.delegate_to
-          ? `${latest.delegate_to} was woken to take the delegated follow-up${latest.resolution_summary ? `: ${latest.resolution_summary}` : ""}`
-          : "a delegated agent was woken to take the follow-up",
-        mode,
-        nextEligibleMs,
-      };
-    case "delegation_failed":
-      return {
-        state: "failed",
-        label: "delegation failed",
-        detail: latest.delegate_to
-          ? `delegated wake for ${latest.delegate_to} failed${latest.reason ? `: ${latest.reason}` : ""}`
-          : `delegated wake failed${latest.reason ? `: ${latest.reason}` : ""}`,
-        mode,
-        nextEligibleMs,
-      };
-    case "escalation_answered":
-      if (latest.resolution === "delegated") {
-        return {
-          state: "completed",
-          label: "manager delegated",
-          detail: latest.delegate_to
-            ? `${latest.target_agent || "an owner/parent agent"} delegated the escalation to ${latest.delegate_to}${latest.resolution_summary ? `: ${latest.resolution_summary}` : ""}`
-            : `${latest.target_agent || "an owner/parent agent"} delegated the escalation${latest.resolution_summary ? `: ${latest.resolution_summary}` : ""}`,
-          mode,
-          nextEligibleMs,
-        };
-      }
-      if (latest.resolution === "force_chain") {
-        return {
-          state: "completed",
-          label: "manager forced chain",
-          detail:
-            latest.routing_task_type && latest.routing_task_model_chain?.length
-              ? `${latest.target_agent || "an owner/parent agent"} forced ${latest.routing_task_type} → ${latest.routing_task_model_chain.join(" → ")}${forceGenSuffix}${latest.resolution_summary ? `: ${latest.resolution_summary}` : ""}`
-              : `${latest.target_agent || "an owner/parent agent"} forced a routing chain${forceGenSuffix}${latest.resolution_summary ? `: ${latest.resolution_summary}` : ""}`,
-          mode,
-          nextEligibleMs,
-        };
-      }
-      if (latest.resolution === "retired") {
-        return {
-          state: "completed",
-          label: "manager retired",
-          detail: `${latest.target_agent || "an owner/parent agent"} retired the agent after the escalation${latest.resolution_summary ? `: ${latest.resolution_summary}` : ""}`,
-          mode,
-          nextEligibleMs,
-        };
-      }
-      if (latest.resolution === "paused") {
-        return {
-          state: "completed",
-          label: "manager paused",
-          detail: `${latest.target_agent || "an owner/parent agent"} paused the agent after the escalation${latest.resolution_summary ? `: ${latest.resolution_summary}` : ""}`,
-          mode,
-          nextEligibleMs,
-        };
-      }
-      if (latest.resolution === "blocked") {
-        return {
-          state: "failed",
-          label: "manager blocked",
-          detail: `${latest.target_agent || "an owner/parent agent"} marked the escalation blocked${latest.resolution_summary ? `: ${latest.resolution_summary}` : ""}`,
-          mode,
-          nextEligibleMs,
-        };
-      }
-      return {
-        state: "completed",
-        label: "manager answered",
-        detail: latest.target_agent
-          ? `${latest.target_agent} answered the escalation thread and closed the handoff${latest.resolution_summary ? `: ${latest.resolution_summary}` : ""}`
-          : `an owner/parent agent answered the escalation thread and closed the handoff${latest.resolution_summary ? `: ${latest.resolution_summary}` : ""}`,
-        mode,
-        nextEligibleMs,
-      };
+      return "queued";
+    case "completed":
+    case "routing_rollback_completed":
     case "resolution_applied":
-      if (latest.resolution === "force_chain") {
-        return {
-          state: "completed",
-          label: "manager forced chain",
-          detail:
-            latest.routing_task_type && latest.routing_task_model_chain?.length
-              ? `${latest.target_agent || "an owner/parent agent"} applied a forced ${latest.routing_task_type} → ${latest.routing_task_model_chain.join(" → ")}${forceGenSuffix}${latest.resolution_summary ? `: ${latest.resolution_summary}` : ""}`
-              : `${latest.target_agent || "an owner/parent agent"} applied a forced routing chain${forceGenSuffix}${latest.resolution_summary ? `: ${latest.resolution_summary}` : ""}`,
-          mode,
-          nextEligibleMs,
-        };
-      }
-      if (latest.resolution === "retired") {
-        return {
-          state: "completed",
-          label: "manager retired",
-          detail: `${latest.target_agent || "an owner/parent agent"} retirement was applied${latest.resolution_summary ? `: ${latest.resolution_summary}` : ""}`,
-          mode,
-          nextEligibleMs,
-        };
-      }
-      if (latest.resolution === "paused") {
-        return {
-          state: "completed",
-          label: "manager paused",
-          detail: `${latest.target_agent || "an owner/parent agent"} pause was applied${latest.resolution_summary ? `: ${latest.resolution_summary}` : ""}`,
-          mode,
-          nextEligibleMs,
-        };
-      }
-      return {
-        state: "completed",
-        label: "manager applied",
-        detail: `${latest.target_agent || "an owner/parent agent"} applied the escalation resolution${latest.resolution_summary ? `: ${latest.resolution_summary}` : ""}`,
-        mode,
-        nextEligibleMs,
-      };
+    case "delegation_woke":
+      return "completed";
+    case "escalation_answered":
+      return row.resolution === "blocked" ? "failed" : "completed";
+    case "routing_force_exhausted_detected":
+    case "routing_forced_failed_detected":
+    case "routing_unstable_detected":
+    case "attempts_exhausted":
+    case "failed":
+    case "routing_rollback_failed":
+    case "resolution_failed":
+    case "delegation_failed":
     case "escalation_woke":
-      return {
-        state: "failed",
-        label: "manager woke",
-        detail: latest.target_agent
-          ? `self-repair failed, then woke ${latest.target_agent} to take over`
-          : "self-repair failed, then woke an owner/parent agent to take over",
-        mode,
-        nextEligibleMs,
-      };
     case "escalation_skipped":
-      return {
-        state: "failed",
-        label: "wake skipped",
-        detail:
-          latest.reason ||
-          "self-repair failed, but no eligible owner/parent agent could be woken",
-        mode,
-        nextEligibleMs,
-      };
     case "escalation_failed":
-      return {
-        state: "failed",
-        label: "wake failed",
-        detail:
-          latest.reason ||
-          "self-repair failed, and the owner/parent wake attempt also failed",
-        mode,
-        nextEligibleMs,
-      };
-    default:
-      return {
-        state: "idle",
-        label: latest.phase,
-        detail: latest.reason || "autonomous repair event recorded",
-        mode,
-        nextEligibleMs,
-      };
+      return "failed";
   }
+  return "idle";
 }
 
 export interface AgentPolicyDenialSummary {
@@ -1330,6 +1085,19 @@ export function escalationCausalityLineage(
   };
 }
 
+const times = (n: number) => (n === 1 ? "once" : `${n} times`);
+
+const HEALTH_WORDS: Record<string, [string, AgentCardRuntimeSummary["healthTone"]]> = {
+  force_failed: ["chosen models failed", "bad"],
+  force_exhausted: ["out of models", "bad"],
+  stabilizing: ["trying other models", "muted"],
+  unstable: ["models keep failing", "bad"],
+  degraded: ["fails often", "bad"],
+  misconfigured: ["settings are wrong", "bad"],
+  stale: ["quiet for long", "muted"],
+  retired: ["retired", "muted"],
+};
+
 export function summarizeAgentRuntimeStatus(
   status?: AgentRuntimeStatus | null,
 ): AgentCardRuntimeSummary {
@@ -1338,119 +1106,40 @@ export function summarizeAgentRuntimeStatus(
     status?.misconfiguration_count ?? status?.invalid_runtime_overrides ?? configIssues.length;
   const repairInflight = status?.repair_inflight ?? 0;
   const routingFallbackCount = status?.routing_fallback_count ?? 0;
-  let healthText: string | undefined;
-  let healthTone: AgentCardRuntimeSummary["healthTone"] = "good";
-  switch (status?.health_state) {
-    case "force_failed":
-      healthText = status.health_label || "forced chain failed";
-      healthTone = "bad";
-      break;
-    case "force_exhausted":
-      healthText = status.health_label || "forced chain exhausted";
-      healthTone = "bad";
-      break;
-    case "stabilizing":
-      healthText = status.health_label || "forced-chain probation";
-      healthTone = "muted";
-      break;
-    case "unstable":
-      healthText = status.health_label || "unstable routing";
-      healthTone = "bad";
-      break;
-    case "degraded":
-      healthText = status.health_label || "degraded";
-      healthTone = "bad";
-      break;
-    case "misconfigured":
-      healthText =
-        misconfigurationCount > 0
-          ? `cfg/links !${misconfigurationCount}`
-          : status.health_label || "misconfigured";
-      healthTone = "bad";
-      break;
-    case "stale":
-      healthText = status.health_label || "stale";
-      healthTone = "muted";
-      break;
-    case "retired":
-      healthText = status.health_label || "graveyard";
-      healthTone = "muted";
-      break;
-  }
+  // Our own words for the state: the daemon's label is written for its log.
+  // "degraded" is sent for two things: runs that fail, and runs that worked on a
+  // backup model. Only the label tells them apart (kernel/app/roster/status.go).
+  const onBackup = status?.health_state === "degraded" && status.health_label === "fallback pressure";
+  const [healthText, healthTone] = onBackup
+    ? (["on backup models", "bad"] as const)
+    : (HEALTH_WORDS[status?.health_state || ""] ?? [undefined, "good" as const]);
 
   let repairText: string | undefined;
   let repairTone: AgentCardRuntimeSummary["repairTone"] = "muted";
-  const repairMode = status?.repair_mode || "misconfigured";
-  const repairState = status?.repair_state || "";
-  const repairQueued =
-    repairState === "queued" || repairState === "routing_rollback_queued";
-  const repairFailed =
-    repairState === "failed" || repairState === "routing_rollback_failed" || repairState === "routing_unstable_detected" || repairState === "routing_forced_failed_detected" || repairState === "routing_force_exhausted_detected" || repairState === "attempts_exhausted";
-  const repairCompleted =
-    repairState === "completed" || repairState === "routing_rollback_completed" || repairState === "resolution_applied";
-  let repairKindText: string | undefined;
-  let repairKindTone: AgentCardRuntimeSummary["repairKindTone"] = "muted";
-  if (repairInflight > 0 || repairQueued) {
-    repairKindText =
-      repairMode === "degraded"
-        ? "doctor"
-        : repairMode === "routing" || repairMode === "routing_unstable" || repairMode === "routing_forced_failed" || repairMode === "routing_forced_exhausted"
-          ? "routing"
-          : "repair";
-    repairKindTone = repairMode === "degraded" ? "warn" : "accent";
-    repairText =
-      repairInflight > 0
-        ? `${repairMode === "degraded" ? "doctor" : repairMode === "routing" ? "routing" : "repair"} ${repairInflight}`
-        : repairState === "routing_rollback_queued"
-          ? "rollback queued"
-        : repairMode === "degraded"
-          ? "doctor queued"
-          : repairMode === "routing"
-            ? "routing queued"
-          : "repair queued";
+  const repairPhase = status?.repair_state || "";
+  if (repairInflight > 0 || repairPhase === "queued" || repairPhase === "routing_rollback_queued") {
+    repairText = repairInflight > 0 ? "being repaired" : "repair is waiting";
     repairTone = "accent";
-  } else if (repairFailed) {
-    repairKindText =
-      repairMode === "degraded"
-        ? "doctor"
-        : repairMode === "routing" || repairMode === "routing_unstable" || repairMode === "routing_forced_failed" || repairMode === "routing_forced_exhausted"
-          ? "routing"
-          : "repair";
-    repairKindTone = repairMode === "degraded" ? "warn" : "accent";
-    repairText = status?.repair_label || (repairState === "attempts_exhausted" ? "repair exhausted" : repairState === "routing_unstable_detected" ? "unstable routing" : repairState === "routing_forced_failed_detected" ? "forced chain failed" : repairState === "routing_force_exhausted_detected" ? "forced chain exhausted" : "repair failed");
-    repairTone = "bad";
-  } else if (repairCompleted) {
-    repairKindText =
-      repairMode === "degraded"
-        ? "doctor"
-        : repairMode === "routing" || repairMode === "routing_unstable" || repairMode === "routing_forced_failed" || repairMode === "routing_forced_exhausted"
-          ? "routing"
-          : "repair";
-    repairKindTone = repairMode === "degraded" ? "warn" : "accent";
-    repairText = status?.repair_label || (repairState === "resolution_applied" ? "manager applied" : "repaired");
-    repairTone = "good";
+  } else {
+    const words = doctorIncidentPhase({ subject: DOCTOR, phase: repairPhase, mode: status?.repair_mode })?.label;
+    if (["failed", "routing_rollback_failed", "routing_unstable_detected", "routing_forced_failed_detected", "routing_force_exhausted_detected", "attempts_exhausted"].includes(repairPhase)) {
+      repairText = repairPhase === "failed" ? "repair failed" : words;
+      repairTone = "bad";
+    } else if (["completed", "routing_rollback_completed", "resolution_applied"].includes(repairPhase)) {
+      repairText = words;
+      repairTone = "good";
+    }
   }
   const repairDetail = repairText
     ? [
-        status?.repair_self_attempt && status?.repair_self_max_attempts ? `attempt ${status.repair_self_attempt}/${status.repair_self_max_attempts}` : "",
-        status?.repair_last_error ? `last error: ${status.repair_last_error}` : "",
-        status?.repair_next_eligible_ms ? `next eligible ${new Date(status.repair_next_eligible_ms).toLocaleString()}` : "",
-      ].filter(Boolean).join(" · ")
+        status?.repair_self_attempt && status?.repair_self_max_attempts ? `Tried ${status.repair_self_attempt} of ${status.repair_self_max_attempts} times` : "",
+        status?.repair_last_error || "",
+        status?.repair_next_eligible_ms ? `Next try ${fmtDateTime(status.repair_next_eligible_ms)}` : "",
+      ].filter(Boolean).join(". ")
     : undefined;
   const repairIncidentId = status?.repair_root_incident_id || status?.repair_incident_id || undefined;
-  const repairIncidentText = repairIncidentId ? "incident" : undefined;
-  const repairIncidentDetail = repairIncidentId
-    ? [
-        status?.repair_root_agent ? `root ${status.repair_root_agent}` : "",
-        typeof status?.repair_chain_depth === "number" ? `hop ${status.repair_chain_depth}` : "",
-        status?.repair_incident_id ? `incident ${shortIncidentId(status.repair_incident_id)}` : "",
-        status?.repair_root_incident_id && status.repair_root_incident_id !== status.repair_incident_id
-          ? `root ${shortIncidentId(status.repair_root_incident_id)}`
-          : "",
-      ].filter(Boolean).join(" · ")
-    : undefined;
   const routingText =
-    routingFallbackCount > 0 ? `fallback ${routingFallbackCount}` : undefined;
+    routingFallbackCount > 0 ? `backup model used ${times(routingFallbackCount)}` : undefined;
   const routingTone: AgentCardRuntimeSummary["routingTone"] =
     routingFallbackCount > 0 ? "bad" : "muted";
   const routingDetail =
@@ -1460,12 +1149,12 @@ export function summarizeAgentRuntimeStatus(
           .join(" → ") || status?.routing_last_reason
       : undefined;
   const retryCount = status?.retry_count ?? 0;
-  const retryText = retryCount > 0 ? `retry ${retryCount}` : undefined;
+  const retryText = retryCount > 0 ? `tried again ${times(retryCount)}` : undefined;
   const retryTone: AgentCardRuntimeSummary["retryTone"] = retryCount > 0 ? "bad" : "muted";
   const retryDetail = retryCount > 0
     ? [
         status?.retry_next_attempt && status?.retry_max_attempts
-          ? `attempt ${status.retry_next_attempt}/${status.retry_max_attempts}`
+          ? `attempt ${status.retry_next_attempt} of ${status.retry_max_attempts}`
           : "",
         status?.retry_last_reason || "",
         status?.retry_last_ts_ms ? `last ${new Date(status.retry_last_ts_ms).toLocaleString()}` : "",
@@ -1526,14 +1215,10 @@ export function summarizeAgentRuntimeStatus(
   return {
     healthText,
     healthTone,
-    repairKindText,
-    repairKindTone,
     repairText,
     repairDetail,
     repairTone,
-    repairIncidentText,
     repairIncidentId,
-    repairIncidentDetail,
     routingText,
     routingTone,
     routingDetail,
@@ -1589,15 +1274,15 @@ export function fleetCardIssueSummary(rs: AgentCardRuntimeSummary | null | undef
   if (!rs) return { count: 0, tone: "none", detail: "" };
   const parts: { label: string; tone: "bad" | "warn" | "accent" }[] = [];
   if (rs.healthTone === "bad" && rs.healthText) parts.push({ label: rs.healthText, tone: "bad" });
-  if (rs.routingFallbackCount > 0) parts.push({ label: `routing fallback ×${rs.routingFallbackCount}`, tone: "bad" });
-  if (rs.retryCount > 0) parts.push({ label: `retry ×${rs.retryCount}`, tone: "bad" });
+  if (rs.routingFallbackCount > 0) parts.push({ label: `backup model used ${times(rs.routingFallbackCount)}`, tone: "bad" });
+  if (rs.retryCount > 0) parts.push({ label: `tried again ${times(rs.retryCount)}`, tone: "bad" });
   if (rs.escalationOpenCount > 0) {
     parts.push({
-      label: `${rs.escalationOpenCount} open escalation${rs.escalationOpenCount === 1 ? "" : "s"}`,
+      label: rs.escalationOpenCount === 1 ? "1 call for help is open" : `${rs.escalationOpenCount} calls for help are open`,
       tone: rs.escalationTone === "bad" ? "bad" : "warn",
     });
   }
-  if (rs.repairInflight > 0) parts.push({ label: rs.repairText || `repairing ×${rs.repairInflight}`, tone: "accent" });
+  if (rs.repairInflight > 0) parts.push({ label: rs.repairText || "being repaired", tone: "accent" });
   const tone: FleetCardIssues["tone"] = parts.some((p) => p.tone === "bad")
     ? "bad"
     : parts.some((p) => p.tone === "warn")
@@ -1695,7 +1380,7 @@ export function escalationOperationalTasks(
     const incident = incidentLineageLabel(row);
     out.push({
       id: `escalation:${id}`,
-      title: `Handle escalation for ${source}`,
+      title: `Help ${source}`,
       description: `${mode} · ${action}${chain ? ` · ${chain}` : ""}${incident ? ` · ${incident}` : ""}${row.resolution_summary ? ` · ${row.resolution_summary}` : row.text ? ` · ${row.text}` : ""}`,
       scope: "total",
       status,

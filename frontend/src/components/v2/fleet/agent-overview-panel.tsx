@@ -14,7 +14,6 @@ import { agentLifecycleDetail } from "@/lib/agentdetaillifecycle";
 import { taskGroupSummary, taskStatusTone } from "@/lib/agentdetailtasks";
 import {
   agentScope,
-  incidentLineageLabel,
   type AgentEscalation,
   type AgentHealthSnapshot,
   type AgentOperationalTask,
@@ -123,6 +122,7 @@ export function AgentOverviewPanel({
   onManage,
   onView,
   onFocusRun,
+  nameOf = (slug) => slug,
 }: {
   slug: string;
   profile: AgentProfile;
@@ -147,6 +147,8 @@ export function AgentOverviewPanel({
   onManage: (view: string) => void;
   onView: (t: DetailTab) => void;
   onFocusRun: (correlationId: string | undefined) => void;
+  /** An agent's name, from its slug. */
+  nameOf?: (slug: string) => string;
 }) {
   // A repair is news when it failed, waits or runs.
   const repairNoteworthy = repair.state === "failed" || repair.state === "queued" || !!repairStatus?.inflight_count;
@@ -199,8 +201,8 @@ export function AgentOverviewPanel({
               link={
                 escalation.latest?.source_agent
                   ? {
-                      label: `See the latest, from ${escalation.latest.source_agent}`,
-                      title: "Open this escalation incident",
+                      label: `See the latest, from ${nameOf(escalation.latest.source_agent)}`,
+                      title: "Everything that happened in this repair",
                       onOpen: () => openLatestIncident(escalation.latest),
                     }
                   : undefined
@@ -218,13 +220,13 @@ export function AgentOverviewPanel({
                     ? `${count(inflight, "repair")} running`
                     : "A repair is waiting to start"
               }
-              detail={plain(repair.detail)}
+              detail={repair.detail}
               link={
-                repairStatus?.latest
+                repairStatus?.latest?.root_incident_id || repairStatus?.latest?.incident_id
                   ? {
-                      label: plain(incidentLineageLabel(repairStatus.latest)) || "See the incident",
-                      title: "Open this repair incident",
-                      onOpen: () => openLatestIncident(repairStatus.latest),
+                      label: "Open the repair",
+                      title: "Everything that happened in this repair",
+                      onOpen: () => openLatestIncident(repairStatus?.latest),
                     }
                   : undefined
               }

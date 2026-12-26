@@ -15,19 +15,16 @@ import { SearchInput } from "@/components/ui/v2/search";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/v2/select";
 import { Facts, ReloadButton, Unread, Verbatim } from "@/components/v2/fleet/parts";
 import { useFleetDirectory } from "@/components/v2/fleet/use-directory";
-import { agentSigns, cadenceWords, count, plain, triggerWords, wakesOn, whenNext, whenPast } from "@/components/v2/fleet/words";
+import { agentSigns, cadenceWords, count, plain, triggerWords, TRUST_WORDS, wakesOn, whenNext, whenPast } from "@/components/v2/fleet/words";
 import type { FaceMood } from "@/lib/agent";
 import {
   FLEET_FILTER_LABELS,
   FLEET_ROW_WINDOW,
   filterFleetEntities,
-  fleetAgentAuthorityLabel,
-  fleetAgentCapabilityLabel,
   fleetAgentHealthOpsSummary,
   fleetAgentHierarchyLabel,
   fleetAgentLiveOpsSummary,
   fleetAgentRepairOpsSummary,
-  fleetAgentResilienceLabel,
   fleetAgentTaskContractLabel,
   fleetCensus,
   fleetEntityCanAct,
@@ -35,9 +32,11 @@ import {
   type FleetEntity,
   type FleetEntityFilter,
   type FleetKind,
+  highImpactToolNames,
 } from "@/lib/fleet";
 import { summarizeAgentRuntimeStatus } from "@/lib/agentdetail";
 import { openAgent } from "@/lib/agentnav";
+import { recoveryWords } from "@/lib/repair";
 
 const GROUPS: { kind: FleetKind; title: string }[] = [
   { kind: "roster", title: "Agents" },
@@ -326,7 +325,7 @@ function CensusDetail({
   const repair = p ? fleetAgentRepairOpsSummary(p, runtime) : null;
   const health = p ? fleetAgentHealthOpsSummary(e, runtime) : null;
   const live = p ? fleetAgentLiveOpsSummary(e, runtime, e.triggers[0], repair) : null;
-  const both = (s: { value: string; detail: string } | null) => s && `${plain(s.value)}. ${plain(s.detail)}`;
+  const both = (s: { value: string; detail: string } | null) => s && [plain(s.value), plain(s.detail)].filter(Boolean).join(". ");
 
   return (
     <div className="grid gap-block pb-block pl-0 sm:pl-12">
@@ -405,9 +404,9 @@ function CensusDetail({
                 ["Repair", both(repair)],
                 ["Kind", plain(fleetAgentHierarchyLabel(p))],
                 ["Tasks", plain(fleetAgentTaskContractLabel(p))],
-                ["Tools", plain(fleetAgentCapabilityLabel(p))],
-                ["Authority", plain(fleetAgentAuthorityLabel(p))],
-                ["When it fails", plain(fleetAgentResilienceLabel(p))],
+                ["Tools", toolWords(p)],
+                ["Trust", TRUST_WORDS[p.trust_ceiling || "L4"] ?? p.trust_ceiling],
+                ["When it fails", recoveryWords(p, nameOf)],
                 ["Memory", str("memory_scope") && <code className="font-mono text-xs">{str("memory_scope")}</code>],
                 ["Work folder", str("workdir") && <code className="font-mono text-xs">{str("workdir")}</code>],
               ]}
@@ -450,4 +449,16 @@ function CensusDetail({
       </div>
     </div>
   );
+}
+
+/** Which tools an agent may use. A short list is named, a long one is counted. */
+function toolWords(p: { tool_allow?: string[] | null; tool_deny?: string[] | null }): string {
+  const some = (names: string[]) => {
+    if (names.length <= 4) return names.join(", ");
+    const risky = highImpactToolNames(names);
+    return `${count(names.length, "tool")}${risky.length > 0 ? ` (with ${risky.join(", ")})` : ""}`;
+  };
+  const [only, not] = [p.tool_allow || [], p.tool_deny || []];
+  if (only.length > 0) return `Only ${some(only)}${not.length > 0 ? `, and never ${some(not)}` : ""}`;
+  return not.length > 0 ? `All but ${some(not)}` : "All";
 }

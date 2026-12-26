@@ -848,7 +848,10 @@ This file holds the active `[Unreleased]` working set.
 - **Repairs and places to work, in plain words.** The page of a repair says who is being
   repaired, how it stands and what you can do, with one list of what happened in place of
   three. The checks on Execution Profiles, and `agt exec-profile`, say what is missing and
-  how to turn it on. Their ids and states are the same as before.
+  how to turn it on. Their ids and states are the same as before. The page of an agent,
+  Directory, and the alerts and desktop notices about repairs say it the same way. On the
+  page of an agent, "In general", "Agreed on" and "Latest" are gone from Diagnostics; in
+  Directory "Authority" is now "Trust".
 - **Every page of the console is rewritten in plain words and a calmer order.** Lists
   that read as sentences take the place of most tables; an agent is always its face and
   its name; ids, raw data and rare settings are one fold away; a badge shows only when
@@ -4452,7 +4455,8 @@ This file holds the active `[Unreleased]` working set.
   manager open the message they write; before, nothing was seen to happen. A message that
   could not be sent stays in its field. A list of agents that could not be read is no
   longer shown as "the agent is gone". An agent without attempts left counts as one that
-  needs you.
+  needs you. When a manager hands a repair on, the manager is named as the one who
+  answered, not the agent it chose.
 
 - **Channels lose and leak less.**
   - Mail: a sender written as `Name <address>` works with strict servers; a mail is not lost

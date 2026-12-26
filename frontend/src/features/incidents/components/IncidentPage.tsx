@@ -22,7 +22,7 @@ import {
   type IncidentResolutionRow,
 } from "@/lib/incidents";
 import { isIncidentFamilyEvent } from "@/lib/incidentevents";
-import { laterStep, repairDetail, repairState, repairStep } from "@/lib/repair";
+import { inOrder, laterStep, repairDetail, repairState, repairStep } from "@/lib/repair";
 import { openAgent } from "@/lib/agentnav";
 import { summarizeEscalations, type AgentEscalation } from "@/lib/agentdetail";
 import type { AgentProfile } from "@/lib/agentshared";
@@ -46,7 +46,7 @@ import { Facts, Unread } from "@/components/v2/fleet/parts";
 import { plain } from "@/components/v2/fleet/words";
 import { useAgents, useNow } from "@/components/v2/observe/people";
 import { listed, moment } from "@/components/v2/observe/words";
-import { DecideDialog, inOrder, TEXTAREA } from "./DecideDialog";
+import { DecideDialog, TEXTAREA } from "./DecideDialog";
 
 /** Why a step went the way it did, or what came of it, as it was written down. */
 function stepReason(payload: AgentEvent["payload"]): string {
@@ -860,6 +860,7 @@ export function IncidentPage({
                 toolErrors={null}
                 runs={0}
                 configIssues={ops.configIssues}
+                problem={state.tone === "bad" ? "what this repair is about" : undefined}
                 onApplied={() => void load()}
               />
             </DialogBody>

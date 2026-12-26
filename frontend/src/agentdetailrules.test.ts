@@ -45,10 +45,6 @@ const ONE_HOME: Record<string, string> = {
   agentScheduleBindingTitle: "lib/agentdetaillifecycle.ts",
   agentRemovalPlanFromImpact: "lib/agentdetaillifecycle.ts",
   agentLifecycleDetail: "lib/agentdetaillifecycle.ts",
-  agentRetryPolicyDetail: "lib/agentdetaillifecycle.ts",
-  agentRepairCommandSummary: "lib/agentdetaillifecycle.ts",
-  agentRepairOperationsSummary: "lib/agentdetaillifecycle.ts",
-  agentRepairDecisionSummary: "lib/agentdetaillifecycle.ts",
   // The pure half of `agentdetail/capability.tsx`; the card stayed behind.
   workflowToolAccessSummary: "lib/agentdetailcapability.ts",
   summarizeWakeAccess: "lib/agentdetailcapability.ts",

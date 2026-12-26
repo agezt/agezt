@@ -254,8 +254,7 @@ describe("the Overview panel's attention strips", () => {
       } as never,
     });
 
-    const link = screen.getByRole("button", { name: /hop 0/i });
-    expect(link.textContent?.toLowerCase()).toContain("hop 0");
+    const link = screen.getByRole("button", { name: "Open the repair" });
     fireEvent.click(link);
     // The root is the story; the leaf is where it surfaced.
     expect(window.location.hash).toBe("#incident/root-1");
@@ -280,7 +279,7 @@ describe("the Overview panel's attention strips", () => {
   it("draws the repair strip while a repair is queued or in flight", () => {
     const { unmount } = panel({ repair: { state: "queued", label: "queued", detail: "waiting for a slot" } });
     expect(screen.getByText("A repair is waiting to start")).toBeTruthy();
-    expect(screen.getByText("Waiting for a slot")).toBeTruthy();
+    expect(screen.getByText("waiting for a slot")).toBeTruthy();
     unmount();
 
     // An idle repair with a run in flight is still news — and the badge says how
