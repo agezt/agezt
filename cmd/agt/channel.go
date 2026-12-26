@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	dialpkg "github.com/agezt/agezt/cmd/agt/dial"
@@ -40,12 +41,7 @@ func cmdChannel(args []string, stdout, stderr io.Writer) int {
 }
 
 func cmdChannelList(args []string, stdout, stderr io.Writer) int {
-	asJSON := false
-	for _, a := range args {
-		if a == "--json" {
-			asJSON = true
-		}
-	}
+	asJSON, all := slices.Contains(args, "--json"), slices.Contains(args, "--all")
 	c := dialpkg.New(stderr)
 	if c == nil {
 		return 1
@@ -65,7 +61,7 @@ func cmdChannelList(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "no channels registered\n")
 		return 0
 	}
-	live, configured, broken := 0, 0, 0
+	live, configured, broken, open := 0, 0, 0, 0
 	var problems []string
 	for _, raw := range channels {
 		ch, _ := raw.(map[string]any)
@@ -96,7 +92,7 @@ func cmdChannelList(args []string, stdout, stderr io.Writer) int {
 			}
 			problems = append(problems, fmt.Sprintf("⚠ %s %s: %s", who, what, problem))
 		}
-		status := "needs setup"
+		status := "not set up"
 		switch roundtrip := str(probeOf(ch)["roundtrip_status"]); {
 		case roundtrip == "not_connected":
 			status = "⚠ not connected"
@@ -108,21 +104,32 @@ func cmdChannelList(args []string, stdout, stderr io.Writer) int {
 			status = "⚠ stopped"
 			broken++
 		case isLive:
-			status = "● live"
+			status = "● works"
 			live++
 		case isCfg:
-			status = "configured (restart to start)"
+			status = "set up; restart AGEZT to start it"
 			configured++
 		}
-		dir := "→ outbound"
-		if b, _ := ch["duplex"].(bool); b {
-			dir = "⇄ two-way"
+		if status == "not set up" {
+			open++
+			if !all {
+				continue
+			}
 		}
-		fmt.Fprintf(stdout, "%-14s %-22s %-30s %-18s %s\n", str(ch["kind"]), str(ch["display"]), status, channelProbeText(ch), dir)
+		dir := "sends only"
+		if b, _ := ch["duplex"].(bool); b {
+			dir = "talks both ways"
+		}
+		fmt.Fprintf(stdout, "%-22s %-30s %s\n", str(ch["display"]), status, dir)
 	}
-	fmt.Fprintf(stdout, "%d channel(s) · %d live · %d configured (need a restart)\n", len(channels), live, configured)
+	if live+configured+broken == 0 {
+		fmt.Fprintln(stdout, "No channel is set up.")
+	}
+	if open > 0 && !all {
+		fmt.Fprintf(stdout, "%d more can be set up (%s channel list --all): `%s quickstart` for Telegram, the console under Channels for all.\n", open, brand.CLI, brand.CLI)
+	}
 	if broken > 0 {
-		fmt.Fprintf(stdout, "%d not working:\n", broken)
+		fmt.Fprintf(stdout, "\n%d not working:\n", broken)
 	}
 	for _, p := range problems {
 		fmt.Fprintln(stdout, p)
@@ -133,17 +140,4 @@ func cmdChannelList(args []string, stdout, stderr io.Writer) int {
 func probeOf(ch map[string]any) map[string]any {
 	probe, _ := ch["probe"].(map[string]any)
 	return probe
-}
-
-func channelProbeText(ch map[string]any) string {
-	switch str(probeOf(ch)["roundtrip_status"]) {
-	case "ready":
-		return "roundtrip ready"
-	case "restart_required":
-		return "restart first"
-	case "not_connected", "not_delivered", "stopped":
-		return "see below"
-	default:
-		return "setup first"
-	}
 }

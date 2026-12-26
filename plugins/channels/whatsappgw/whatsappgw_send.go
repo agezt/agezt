@@ -35,7 +35,7 @@ func (c *Channel) Send(ctx context.Context, out channel.Outbound) error {
 	if c.base == "" {
 		return fmt.Errorf("whatsappgw: gateway URL not configured")
 	}
-	for _, chunk := range channel.SplitText(text, waMaxChars) {
+	for _, chunk := range channel.SplitText(channel.StarMarks(text, channel.PlainLink), waMaxChars) {
 		if err := c.sendOne(ctx, target, chunk); err != nil {
 			return err
 		}

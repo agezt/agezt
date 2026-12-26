@@ -10,11 +10,10 @@ package telegram
 // Public API unchanged.
 
 import (
-	"bytes"
-	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -125,49 +124,11 @@ func (c *Channel) send(ctx context.Context, out channel.Outbound, corr string) e
 	if strings.TrimSpace(out.Text) == "" && len(out.Attachments) == 0 {
 		return nil
 	}
-	endpoint := fmt.Sprintf("%s/bot%s/sendMessage", c.base, c.token)
-	for _, chunk := range channel.SplitText(out.Text, telegramMaxChars) {
+	for _, chunk := range closeFences(channel.SplitText(out.Text, telegramMaxChars-len("```\n"))) {
 		if strings.TrimSpace(chunk) == "" {
 			continue
 		}
-		fields := map[string]any{"chat_id": out.ChannelID, "text": chunk}
-		// Forum-topic reply (M885): message_thread_id routes the message into
-		// the originating topic instead of the chat's General stream.
-		if out.ThreadID != "" {
-			if tid, err := strconv.ParseInt(out.ThreadID, 10, 64); err == nil {
-				fields["message_thread_id"] = tid
-			}
-		}
-		body, _ := json.Marshal(fields)
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
-		if err != nil {
-			return c.scrubToken(err)
-		}
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := c.client.Do(req)
-		if err != nil {
-			return c.scrubToken(err)
-		}
-		// Drain+close before the next iteration so the connection is reused.
-		err = func() error {
-			defer resp.Body.Close()
-			if resp.StatusCode/100 != 2 {
-				return fmt.Errorf("telegram sendMessage: status %d", resp.StatusCode)
-			}
-			raw, rerr := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
-			if rerr != nil || len(bytes.TrimSpace(raw)) == 0 {
-				return nil
-			}
-			var api struct {
-				OK          bool   `json:"ok"`
-				Description string `json:"description"`
-			}
-			if json.Unmarshal(raw, &api) == nil && !api.OK {
-				return c.scrubToken(fmt.Errorf("telegram sendMessage: %s", cmp.Or(api.Description, "refused")))
-			}
-			return nil
-		}()
-		if err != nil {
+		if err := c.sendText(ctx, out, chunk); err != nil {
 			return err
 		}
 	}
@@ -184,3 +145,26 @@ func (c *Channel) send(ctx context.Context, out channel.Outbound, corr string) e
 // sendAttachment uploads one media attachment via the matching Bot API method
 // (sendVoice for OGG/Opus, sendAudio for other audio, sendPhoto for images,
 // sendDocument otherwise) as multipart/form-data.
+
+// sendText sends one message with its marks, or as it is when Telegram does not take
+// them.
+func (c *Channel) sendText(ctx context.Context, out channel.Outbound, text string) error {
+	fields := map[string]any{"chat_id": out.ChannelID, "text": text}
+	// Forum-topic reply (M885): message_thread_id routes the message into
+	// the originating topic instead of the chat's General stream.
+	if tid, err := strconv.ParseInt(out.ThreadID, 10, 64); err == nil {
+		fields["message_thread_id"] = tid
+	}
+	if marked := toHTML(text); marked != text {
+		fields["text"], fields["parse_mode"] = marked, "HTML"
+		_, err := c.call(ctx, "sendMessage", fields)
+		var no *refusal
+		if !errors.As(err, &no) || no.status != http.StatusBadRequest {
+			return err
+		}
+		fields["text"] = text
+		delete(fields, "parse_mode")
+	}
+	_, err := c.call(ctx, "sendMessage", fields)
+	return err
+}

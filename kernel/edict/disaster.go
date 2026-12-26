@@ -54,7 +54,7 @@ func wipesSystem(input string) bool {
 			at := slices.Index(args, "-delete")
 			var before []string
 			for _, a := range args[:max(at, 0)] {
-				if a == "-o" || a == "-or" {
+				if a == "-o" || a == "-or" || a == "," {
 					before = nil
 					continue
 				}

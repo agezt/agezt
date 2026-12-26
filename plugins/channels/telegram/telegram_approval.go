@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/agezt/agezt/kernel/channel"
 )
@@ -110,6 +111,11 @@ func (c *Channel) CloseApproval(ctx context.Context, id, outcome string) {
 	c.mu.Lock()
 	o := c.prompts[id]
 	delete(c.prompts, id)
+	if o != nil {
+		if r := c.running[o.prompt.RunID]; r != nil {
+			r.waits = false
+		}
+	}
 	c.mu.Unlock()
 	if o == nil {
 		return
@@ -254,34 +260,72 @@ func (c *Channel) callMessage(ctx context.Context, method string, fields map[str
 	return m.MessageID, nil
 }
 
-// call POSTs one Bot API method and returns its result.
+// maxFloodWait is the longest pause Telegram may ask for before a message is given up.
+const maxFloodWait = time.Minute
+
+// refusal is an answer of the Bot API that says no.
+type refusal struct {
+	method, why string
+	status      int
+}
+
+func (r *refusal) Error() string {
+	text := fmt.Sprintf("telegram %s: status %d", r.method, r.status)
+	if r.status == http.StatusUnauthorized || r.status == http.StatusForbidden || r.why == "" {
+		return text // package channel puts these two in words
+	}
+	return fmt.Sprintf("telegram %s: %s (status %d)", r.method, r.why, r.status)
+}
+
+// call posts one Bot API method and returns its result. Telegram limits how fast a bot
+// may write and says how long to wait; that wait is kept, or the rest of a long answer
+// would be lost.
 func (c *Channel) call(ctx context.Context, method string, fields map[string]any) (json.RawMessage, error) {
 	body, err := json.Marshal(fields)
 	if err != nil {
 		return nil, err
 	}
+	for try := 0; ; try++ {
+		raw, wait, err := c.post(ctx, method, body)
+		if wait <= 0 || wait > maxFloodWait || try == 3 {
+			return raw, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(wait):
+		}
+	}
+}
+
+func (c *Channel) post(ctx context.Context, method string, body []byte) (raw json.RawMessage, wait time.Duration, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, fmt.Sprintf("%s/bot%s/%s", c.base, c.token, method), bytes.NewReader(body))
 	if err != nil {
-		return nil, c.scrubToken(err)
+		return nil, 0, c.scrubToken(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return nil, c.scrubToken(err)
+		return nil, 0, c.scrubToken(err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode/100 != 2 {
-		return nil, fmt.Errorf("telegram %s: status %d", method, resp.StatusCode)
-	}
 	var out struct {
-		OK     bool            `json:"ok"`
-		Result json.RawMessage `json:"result"`
+		OK          bool            `json:"ok"`
+		Result      json.RawMessage `json:"result"`
+		Description string          `json:"description"`
+		Parameters  struct {
+			RetryAfter int `json:"retry_after"`
+		} `json:"parameters"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, tgAPIMaxResponseBytes)).Decode(&out); err != nil {
-		return nil, err
+	derr := json.NewDecoder(io.LimitReader(resp.Body, tgAPIMaxResponseBytes)).Decode(&out)
+	if resp.StatusCode/100 != 2 || derr == nil && !out.OK {
+		if resp.StatusCode == http.StatusTooManyRequests {
+			wait = time.Duration(max(out.Parameters.RetryAfter, 1)) * time.Second
+		}
+		return nil, wait, c.scrubToken(&refusal{method: method, why: out.Description, status: resp.StatusCode})
 	}
-	if !out.OK {
-		return nil, fmt.Errorf("telegram %s: not ok", method)
+	if derr != nil && !errors.Is(derr, io.EOF) {
+		return nil, 0, derr
 	}
-	return out.Result, nil
+	return out.Result, 0, nil
 }

@@ -12,6 +12,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -106,6 +107,11 @@ func (c *Channel) handleInboundAs(ctx context.Context, m *tgMessage, corr string
 			msg.Audio = []string{du}
 		}
 	}
+	// The journal keeps the note, because the agent reads the talk from there.
+	onlyUnreadable := m.unreadable() && text == "" && len(m.Photo) == 0 && m.Voice == nil
+	if m.unreadable() && !onlyUnreadable {
+		msg.Text += "\n\n[The person attached something that cannot be opened here. Say so if it matters.]"
+	}
 	c.emitInbound(msg, corr, allowed)
 
 	if !allowed {
@@ -117,10 +123,28 @@ func (c *Channel) handleInboundAs(ctx context.Context, m *tgMessage, corr string
 	if c.handler == nil {
 		return
 	}
+	if onlyUnreadable {
+		_ = c.send(ctx, channel.Outbound{ChannelID: chatID, ThreadID: msg.ThreadID,
+			Text: "I cannot open files, videos, stickers, places or contacts here yet. Text, photos and voice messages work."}, corr)
+		return
+	}
 
+	typing, stopTyping := context.WithCancel(ctx)
+	defer stopTyping() // also when the handler panics
+	c.wg.Go(func() { c.showTyping(typing, chatID, m, corr) })
 	rep, err := c.handler(ctx, msg, corr)
-	if err != nil {
-		rep = channel.Reply{Text: "sorry — that failed: " + err.Error()}
+	stopTyping()
+	if errors.Is(err, context.Canceled) {
+		c.mu.Lock()
+		r := c.running[corr]
+		quiet := r != nil && r.quiet
+		c.mu.Unlock()
+		if quiet {
+			return
+		}
+		rep = channel.Reply{Text: "Stopped."}
+	} else if err != nil {
+		rep = channel.Reply{Text: "Sorry, that did not work: " + err.Error()}
 	}
 	reply := rep.Text
 	if reply == "" && len(rep.Attachments) == 0 {

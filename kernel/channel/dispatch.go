@@ -113,7 +113,7 @@ func (d *Dispatcher) try(ctx context.Context, j Job) (refused string) {
 	if !j.Known {
 		key = strangers
 	}
-	if _, _, answers := parseApprovalReply(j.Text); answers && j.Known && d.urgent < maxUrgent {
+	if j.Known && urgent(j.Text) && d.urgent < maxUrgent {
 		d.urgent++
 		d.wg.Go(func() {
 			defer func() { d.mu.Lock(); d.urgent--; d.mu.Unlock() }()
@@ -141,6 +141,9 @@ func (d *Dispatcher) try(ctx context.Context, j Job) (refused string) {
 }
 
 // serve runs one key's work until none is left.
+// urgent reports a message that must not wait behind the work it is about.
+func urgent(text string) bool { return IsApprovalAnswer(text) || Command(text) == "stop" }
+
 func (d *Dispatcher) serve(key string, run func()) {
 	for {
 		run()

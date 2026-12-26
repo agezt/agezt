@@ -7,6 +7,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -123,5 +124,50 @@ func TestApprovalRelayCarriesRequestAndAnswer(t *testing.T) {
 	recv(t, out)
 	if !reg.RunAllowed("root", "http.post") || reg.RunAllowed("other", "http.post") {
 		t.Fatal("the run grant must cover its own tree and nothing else")
+	}
+}
+
+func TestStopEndsOnlyWhatThisPersonAskedFor(t *testing.T) {
+	ended := map[string]context.CancelFunc{}
+	var mu sync.Mutex
+	r := &approvalRelay{byReply: map[string]*channel.ReplyApprovals{}, stop: func(id string) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		ended[id]()
+		return true
+	}}
+	begun := make(chan struct{}, 2)
+	h := r.handle(func(ctx context.Context, _ channel.UnifiedMessage, corr string) (channel.Reply, error) {
+		run, cancel := context.WithCancel(ctx)
+		mu.Lock()
+		ended[corr] = cancel
+		mu.Unlock()
+		begun <- struct{}{}
+		<-run.Done()
+		return channel.Reply{}, run.Err()
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	msg := func(sender, text string) channel.UnifiedMessage {
+		return channel.UnifiedMessage{ChannelKind: "signal", ChannelID: "room", Sender: sender, Text: text}
+	}
+	results := make(chan error, 1)
+	go func() { _, err := h(ctx, msg("ana", "work"), "run-ana"); results <- err }()
+	go func() { _, _ = h(ctx, msg("ben", "work"), "run-ben") }()
+	recv(t, begun)
+	recv(t, begun)
+	if reply, _ := h(ctx, msg("cem", "/stop"), "c"); reply.Text != "Nothing is running." {
+		t.Errorf("a stranger's /stop: %q", reply.Text)
+	}
+	if reply, _ := h(ctx, msg("ana", "/stop"), "c"); reply.Text != "Stopped." {
+		t.Errorf("/stop: %q", reply.Text)
+	}
+	if err := recv(t, results); err != nil {
+		t.Errorf("the stopped run is reported as a failure: %v", err)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, on := r.runs["run-ben"]; !on || len(r.runs) != 1 {
+		t.Errorf("runs left: %v", r.runs)
 	}
 }

@@ -279,7 +279,7 @@ func (c *Channel) send(ctx context.Context, out channel.Outbound, corr string) e
 	if strings.TrimSpace(out.Text) == "" && len(out.Attachments) == 0 {
 		return nil
 	}
-	for _, chunk := range channel.SplitText(out.Text, slackMaxChars) {
+	for _, chunk := range channel.SplitText(channel.StarMarks(out.Text, slackLink), slackMaxChars) {
 		if strings.TrimSpace(chunk) == "" {
 			continue
 		}
@@ -299,3 +299,5 @@ func (c *Channel) send(ctx context.Context, out channel.Outbound, corr string) e
 // sendFile uploads an attachment via Slack's external-upload flow:
 // files.getUploadURLExternal → POST bytes to the upload URL →
 // files.completeUploadExternal (which shares it into the channel/thread).
+
+func slackLink(label, url string) string { return "<" + url + "|" + label + ">" }
