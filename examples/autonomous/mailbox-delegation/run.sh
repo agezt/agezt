@@ -159,7 +159,7 @@ echo "=== manual wake + wake causality ==="
 # the key assertion is that the wake event + runbook is journaled.
 wake_out=$("$AGT_BIN" agent wake leader "check the latest status" --reason "demo" 2>&1) || true
 echo "$wake_out"
-echo "$wake_out" | grep -qiE 'accepted|wake|corr' || fail "wake did not produce an accepted event"
+echo "$wake_out" | grep -q 'runs show run-' || fail "wake did not produce an accepted event"
 ok "leader wake accepted"
 
 # Give the daemon a moment to journal the wake event.
