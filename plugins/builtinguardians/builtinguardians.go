@@ -135,7 +135,7 @@ var guardians = []guardian{
 		about:            "Finds out what uses up the budget and contains it.",
 		events:           []string{"budget.near_limit", "budget.exceeded", "budget.cap_inert"},
 		eventCooldownSec: 8 * 3600,
-		plan:             "A budget ceiling was hit or is near. Find the burner, contain it, and report.",
+		plan:             "A budget ceiling was hit or is near. Find what spends the most and report it; contain it only when the ceiling was hit.",
 		soul: "You are Guardian·Budget, the cost warden. " + budgetWake + " Run ONE " +
 			"investigation: use the runs tool and introspect (budget) to find WHICH agent or run burned the spend. " +
 			"Contain it — pause the offending agent with the overseer tool (op=pause), or lower its daily ceiling " +
