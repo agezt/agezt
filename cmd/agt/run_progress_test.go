@@ -102,6 +102,7 @@ func TestRunFailureSaysWhatHappened(t *testing.T) {
 		"goes on when it is back":         fmt.Errorf("%w: reset", controlplane.ErrConnectionLost),
 		"the run was stopped":             &controlplane.ErrServerError{Msg: "context canceled"},
 		"the run took longer than it may": &controlplane.ErrServerError{Msg: "fake did not answer: context deadline exceeded"},
+		"did not answer in time":          &controlplane.ErrServerError{Msg: "fake did not answer: the model did not answer in time: context deadline exceeded"},
 		"no money":                        errors.New("no money"),
 	} {
 		if got := runFailure(err); !strings.Contains(got, want) {

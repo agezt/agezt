@@ -1643,7 +1643,7 @@ func TestRun_AnEmptyAnswerIsAskedForOnce(t *testing.T) {
 			var last []llm.Message
 			calls := 0
 			got, err := agent.Run(context.Background(), agent.LoopConfig{
-				Provider: recorder{prov, func(req llm.CompletionRequest) { calls++; last = req.Messages }}, Bus: b, Actor: "a", CorrelationID: "c", MaxIter: 5,
+				Provider: recorder{prov, func(req llm.CompletionRequest) { calls++; last = req.Messages }}, Bus: b, Actor: "a", CorrelationID: "c", MaxIter: 5, AnswerWanted: true,
 			}, "work")
 			if err != nil || got != c.want || calls != 2 {
 				t.Fatalf("got %q after %d calls, err %v", got, calls, err)
@@ -1665,4 +1665,15 @@ type recorder struct {
 func (r recorder) Complete(ctx context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
 	r.note(req)
 	return r.Provider.Complete(ctx, req)
+}
+
+func TestRun_ASilentRunMayStaySilent(t *testing.T) {
+	b, _ := newTestBus(t)
+	calls := 0
+	got, err := agent.Run(context.Background(), agent.LoopConfig{
+		Provider: recorder{mock.New(mock.FinalText("")), func(llm.CompletionRequest) { calls++ }}, Bus: b, Actor: "a", CorrelationID: "c", MaxIter: 5,
+	}, "sweep")
+	if err != nil || got != "" || calls != 1 {
+		t.Fatalf("got %q after %d calls, err %v", got, calls, err)
+	}
 }

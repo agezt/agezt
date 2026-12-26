@@ -56,6 +56,7 @@ func (s *RunService) resolve(ctx context.Context, in opapi.RunRequest) (*resolve
 	modelRaw := in.Model
 	modelOverride := strings.TrimSpace(modelRaw)
 	agentRaw := in.Agent
+	ctx = runctx.WithAnswerWanted(ctx)
 	resolved := &resolvedRun{ctx: ctx, intent: intent, tenant: tenant}
 	// Run AS a named agent: the profile's soul, model and cost ceiling become
 	// this run's defaults. An unknown, retired, paused or managed agent is a

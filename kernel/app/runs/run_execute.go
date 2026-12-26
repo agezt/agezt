@@ -25,16 +25,27 @@ func (s *RunService) execute(ctx context.Context, resolved *resolvedRun, emit fu
 	// Two kinds of news have subjects of their own: that the run stands still until
 	// someone approves, and that a model failed and is asked again or replaced.
 	// Without them the caller sees a run that hangs.
-	approvals, err := bus.Subscribe("approval.*", 256)
-	if err != nil {
-		return RunOutput{}, err
+	news := make(chan *event.Event, 64)
+	ended := make(chan struct{})
+	defer close(ended)
+	for _, subject := range []string{"approval.*", "governor.retry", "governor.fallback"} {
+		side, err := bus.Subscribe(subject, 256)
+		if err != nil {
+			return RunOutput{}, err
+		}
+		defer side.Cancel()
+		go func() {
+			for ev := range side.C {
+				if isNewsOf(ev, corr) {
+					select {
+					case news <- ev:
+					case <-ended:
+						return
+					}
+				}
+			}
+		}()
 	}
-	defer approvals.Cancel()
-	models, err := bus.Subscribe("governor.*", 1024)
-	if err != nil {
-		return RunOutput{}, err
-	}
-	defer models.Cancel()
 
 	// A per-run cost cap only trips if the run accrues priced spend. Journal
 	// an advisory tied to this run's correlation so `agt why <run>` shows the
@@ -77,23 +88,9 @@ func (s *RunService) execute(ctx context.Context, resolved *resolvedRun, emit fu
 			if err := emit(ev); err != nil {
 				return RunOutput{}, err
 			}
-		case ev, ok := <-approvals.C:
-			if !ok {
-				return RunOutput{}, errors.New("event subscription closed")
-			}
-			if asksFor(ev, corr) {
-				if err := emit(ev); err != nil {
-					return RunOutput{}, err
-				}
-			}
-		case ev, ok := <-models.C:
-			if !ok {
-				return RunOutput{}, errors.New("event subscription closed")
-			}
-			if ev.CorrelationID == corr && (ev.Kind == event.KindProviderRetry || ev.Kind == event.KindProviderFallback) {
-				if err := emit(ev); err != nil {
-					return RunOutput{}, err
-				}
+		case ev := <-news:
+			if err := emit(ev); err != nil {
+				return RunOutput{}, err
 			}
 		case r := <-resultCh:
 			// Drain the in-flight events before the terminal answer.
@@ -121,9 +118,9 @@ func (s *RunService) execute(ctx context.Context, resolved *resolvedRun, emit fu
 	}
 }
 
-// asksFor reports whether an approval event belongs to the run: its own, or one a
+// isNewsOf reports whether an event belongs to the run: its own, or the approval a
 // helper of the run asks for, which names the run in its payload.
-func asksFor(ev *event.Event, corr string) bool {
+func isNewsOf(ev *event.Event, corr string) bool {
 	if ev.CorrelationID == corr {
 		return true
 	}

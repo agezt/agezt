@@ -217,7 +217,7 @@ func (p *refusingProvider) Complete(ctx context.Context, _ llm.CompletionRequest
 // A status decides over what a text happens to contain.
 func TestGovernor_DoesNotMultiplyTheAdaptersRetries(t *testing.T) {
 	for name, c := range map[string]struct{ status, own, calls, told int }{
-		"the adapter gave up": {429, 3, 4, 3},
+		"the adapter gave up": {429, 3, 8, 7}, // one more round, as nothing comes after
 		"a refused request":   {400, 0, 1, 0},
 		"no retry of its own": {503, 0, 3, 2},
 	} {
@@ -244,6 +244,24 @@ func TestGovernor_DoesNotMultiplyTheAdaptersRetries(t *testing.T) {
 				t.Errorf("%d requests, %d told; want %d and %d", p.calls, told, c.calls, c.told)
 			}
 		})
+	}
+}
+
+// With a backup behind it, four requests are enough.
+func TestGovernor_ABackupDoesNotWaitForASecondRound(t *testing.T) {
+	b, _ := newBus(t)
+	p := &refusingProvider{status: 429, own: 3}
+	backup := &fakeProvider{name: "p2", resp: okResp("p2", 1, 1)}
+	r := governor.NewRegistry()
+	mustRegister(t, r,
+		&governor.ProviderInfo{Name: "p1", Provider: p, AuthMode: governor.AuthAPIKey},
+		&governor.ProviderInfo{Name: "p2", Provider: backup, IsFallback: true})
+	g, err := governor.New(governor.Config{Registry: r, Bus: b, RetryBaseDelay: time.Millisecond, ProviderRetries: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Complete(t.Context(), llm.CompletionRequest{Model: "m"}); err != nil || p.calls != 4 {
+		t.Fatalf("%d requests, err %v", p.calls, err)
 	}
 }
 

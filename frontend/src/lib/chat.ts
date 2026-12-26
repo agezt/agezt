@@ -234,7 +234,7 @@ export function foldChatFrame(prev: ChatTurn, f: ChatFrame): ChatTurn {
     case "provider.fallback":
       // Only model-chain fallbacks are user-meaningful (a different MODEL answered);
       // provider→provider fallbacks are infra noise and stay out of the chat.
-      if (p.scope === "model-chain") {
+      if (p.failed_model && p.next_model) {
         const from = String(p.failed_model || "");
         const to = String(p.next_model || "");
         if (from && to) t.fallbacks = [...(t.fallbacks ?? []), { from, to }];

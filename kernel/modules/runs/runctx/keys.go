@@ -42,6 +42,7 @@ const (
 	ctxKeySystem
 	ctxKeyRunTimeout
 	ctxKeyMaxCost
+	ctxKeyAnswerWanted
 	ctxKeyJSONMode
 	ctxKeyTrustCeiling
 	ctxKeyRoot

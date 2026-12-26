@@ -862,14 +862,19 @@ This file holds the active `[Unreleased]` working set.
   says how to get one. A mistyped provider is asked again in place of the end of the setup.
 - **A model that fails is asked four times, not twelve.** Two parts of the program repeated
   a refused request, each without knowing of the other, so a backup model waited up to
-  twenty seconds longer. `agt run` shows each new try and each change to a backup model.
+  twenty seconds longer. When there is no backup, there is one more round after a pause of
+  ten seconds. `agt run` shows each new try and each change to a backup model.
 - **Why a model did not answer, in plain words.** "the provider does not accept the key
   (status 401)" in place of a line of JSON, for every provider. An address that answers with
   a web page is named as such. The messages about the budget, the limit of calls in a minute
   and a missing model follow. Whether a refusal is worth a new try is decided by its status,
   no longer by numbers that happen to stand in its text.
-- **An empty answer is asked for once more.** A model that ended its turn without a word left
-  the person with nothing.
+- **An empty answer is asked for once more**, in `agt run`, the chat and the APIs. A model
+  that ended its turn without a word left the person with nothing.
+- **The chat shows when a backup model took over.** The note was there, but the news of it
+  never reached the page, and it knew one of three kinds of chains.
+- **`agezt` prints events only with `--verbose`.** `agt shutdown` says that work under way
+  gets a moment to finish.
 - **A fallback chain that does not exist** is refused, with the names of those that do. Its
   name used to go to the provider as if it were a model.
 - **A lost connection is explained.** `agt run` says that the run goes on when AGEZT is back.

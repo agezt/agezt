@@ -100,6 +100,14 @@ describe("foldChatFrame", () => {
     expect(plain.agent).toBeUndefined();
   });
 
+  it("shows the backup model of an agent's own chain and of the default chain", () => {
+    const t = fold([
+      { kind: "provider.fallback", payload: { scope: "agent-chain", failed_model: "a", next_model: "b" } },
+      { kind: "provider.fallback", payload: { scope: "default-chain", failed_model: "b", next_model: "c" } },
+    ]);
+    expect(t.fallbacks).toEqual([{ from: "a", to: "b" }, { from: "b", to: "c" }]);
+  });
+
   it("chains multiple model-chain fallback hops in order", () => {
     const t = fold([
       { kind: "provider.fallback", payload: { scope: "model-chain", failed_model: "a", next_model: "b" } },

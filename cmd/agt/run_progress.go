@@ -16,6 +16,7 @@ import (
 
 	"github.com/agezt/agezt/internal/brand"
 	"github.com/agezt/agezt/internal/strutil"
+	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/controlplane"
 	"github.com/agezt/agezt/kernel/event"
 )
@@ -87,7 +88,7 @@ func runFailure(err error) string {
 		return fmt.Sprintf("the connection to %s broke off. If it was stopped or restarted, the run goes on when it is back: %s runs", brand.Name, brand.CLI)
 	case strings.HasSuffix(err.Error(), context.Canceled.Error()):
 		return "the run was stopped"
-	case strings.HasSuffix(err.Error(), context.DeadlineExceeded.Error()):
+	case strings.HasSuffix(err.Error(), context.DeadlineExceeded.Error()) && !strings.Contains(err.Error(), llm.ErrNoAnswer.Error()):
 		return "the run took longer than it may"
 	}
 	return err.Error()

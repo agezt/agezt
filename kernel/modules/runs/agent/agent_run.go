@@ -295,7 +295,7 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 		// A model sometimes ends its turn without a word, mostly after tools. The
 		// person would get nothing, so it is asked once for the answer. The empty
 		// message is left out: some providers refuse a history with one.
-		if final && !askedForWords && iter+1 < segmentEnd && strings.TrimSpace(resp.Message.Content) == "" {
+		if final && cfg.AnswerWanted && !askedForWords && iter+1 < segmentEnd && strings.TrimSpace(resp.Message.Content) == "" {
 			askedForWords = true
 			messages = append(messages, llm.Message{Role: llm.RoleUser, Content: emptyAnswerNudge})
 			continue

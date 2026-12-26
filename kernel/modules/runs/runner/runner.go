@@ -332,8 +332,9 @@ func (r *Runner) RunWith(ctx context.Context, corr, intent string) (string, erro
 	lc.System = system
 	lc.Actor = actor
 	lc.CorrelationID = corr
-	lc.Images = runctx.ImagesFromCtx(runCtx)                // M93: image attachments
-	lc.JSONMode = runctx.JSONModeFromCtx(runCtx)            // M314: structured-output request
+	lc.Images = runctx.ImagesFromCtx(runCtx)     // M93: image attachments
+	lc.JSONMode = runctx.JSONModeFromCtx(runCtx) // M314: structured-output request
+	lc.AnswerWanted = runctx.AnswerWanted(runCtx)
 	lc.MaxRunCostMicrocents = runctx.MaxCostFromCtx(runCtx) // M166: per-run cost cap
 	lc.Steer = steer                                        // M608: live operator steering
 	lc.Checkpoint = resumeCheckpoint                        // M1002: persist snapshot each iteration

@@ -170,26 +170,31 @@ func (g *Governor) callWithRetry(ctx context.Context, req llm.CompletionRequest,
 		base = DefaultRetryBaseDelay
 	}
 	// An adapter repeats a refused request itself. Those retries are reported like
-	// the ones below, and end the matter here: repeating them again made twelve
-	// requests out of four and kept a backup model waiting.
-	retried := false
+	// the ones below and not repeated at once: that made twelve requests out of four
+	// and kept a backup model waiting. Only when nothing comes after this provider is
+	// there one more round, after a pause worth the name.
+	exhausted := false
 	calling := llm.WithRetryNotice(ctx, func(r llm.Retry) {
-		retried = true
+		exhausted = r.Attempt >= r.Of
 		g.publishRetry(req, p.Name, r)
 	})
 	for attempt := 0; ; attempt++ {
+		exhausted = false
 		resp, err := callOne(calling, p)
 		if err == nil {
 			return resp, nil
 		}
 		err = noAnswer(ctx, err)
-		if retried || attempt >= retries || !shouldFallback(err) || !isTransient(err) {
+		if attempt >= retries || !shouldFallback(err) || !isTransient(err) {
 			return nil, err
 		}
-		if errors.Is(err, llm.ErrNoAnswer) && (!last || attempt > 0) {
+		if (exhausted || errors.Is(err, llm.ErrNoAnswer)) && (!last || attempt > 0) {
 			return nil, err
 		}
 		delay := base << attempt // 0.5s, 1s, 2s, …
+		if exhausted {
+			delay = 20 * base // 10s
+		}
 		if delay >= 4 {
 			delay += time.Duration(rand.Int64N(int64(delay) / 4)) // +0–25% jitter
 		}

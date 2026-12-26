@@ -87,6 +87,9 @@ func (e *HTTPError) Error() string {
 	return Explain(e.StatusCode, e.Body)
 }
 
+// HTTPStatus tells the governor what kind of failure this is.
+func (e *HTTPError) HTTPStatus() int { return e.StatusCode }
+
 // NewHTTPError builds an HTTPError from a response, parsing the Retry-After
 // header so 429/503 backoff can honour the server's directive. body is the
 // already-read response body.
