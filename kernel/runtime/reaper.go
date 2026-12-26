@@ -108,7 +108,9 @@ func (k *Kernel) ReaperPorts() api.ReaperPorts {
 			entries := sched.List()
 			out := make([]api.Binding, 0, len(entries))
 			for _, e := range entries {
-				out = append(out, api.Binding{ID: e.ID, Agent: e.Agent})
+				if e.Enabled {
+					out = append(out, api.Binding{ID: e.ID, Agent: e.Agent})
+				}
 			}
 			return out
 		},
@@ -120,7 +122,9 @@ func (k *Kernel) ReaperPorts() api.ReaperPorts {
 			orders := st.List()
 			out := make([]api.Binding, 0, len(orders))
 			for _, o := range orders {
-				out = append(out, api.Binding{ID: o.ID, Agent: o.Agent})
+				if o.Enabled {
+					out = append(out, api.Binding{ID: o.ID, Agent: o.Agent})
+				}
 			}
 			return out
 		},

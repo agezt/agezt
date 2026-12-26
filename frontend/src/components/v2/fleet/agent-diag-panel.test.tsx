@@ -96,14 +96,13 @@ function profile(over: Partial<AgentProfile> = {}): AgentProfile {
 function wake(over: Partial<WakeAccessSummary> = {}): WakeAccessSummary {
   return {
     status: "direct",
-    passport: "direct wake",
-    detail: "Operator, schedule, channel, and delegation wake paths are available.",
+    detail: "",
     tone: "good",
     operatorAllowed: true,
     scheduleAllowed: true,
     channelAllowed: true,
     delegationAllowed: true,
-    delegationDetail: "any lead",
+    delegationDetail: "any of them",
     ...over,
   };
 }
@@ -200,23 +199,23 @@ describe("the wake-policy card", () => {
     panel({
       wakePolicy: wake({
         status: "managed",
-        detail: "managed by lead",
+        detail: "Only lead gives it work.",
         tone: "warn",
         operatorAllowed: false,
         scheduleAllowed: false,
         channelAllowed: false,
         delegationAllowed: true,
-        delegationDetail: "manager: lead",
+        delegationDetail: "only lead",
       }),
     });
 
     await openFold();
 
-    expect(screen.getByText("Managed. Managed by lead")).toBeTruthy();
+    expect(screen.getByText("Only lead gives it work.")).toBeTruthy();
     expect(fact("You")).toBe("No");
     expect(fact("A schedule")).toBe("No");
     expect(fact("A channel")).toBe("No");
-    expect(fact("Another agent")).toBe("Yes, manager: lead");
+    expect(fact("Another agent")).toBe("Yes, only lead");
   });
 });
 

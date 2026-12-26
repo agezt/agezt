@@ -19,7 +19,8 @@ export interface AlertFeed {
   markSeen: () => void;
 }
 
-export function useAlertFeed(): AlertFeed {
+/** name gives the name of an agent for its slug. */
+export function useAlertFeed(name: (slug: string) => string): AlertFeed {
   const { subscribe } = useEvents();
   const [events, setEvents] = useState<AgentEvent[]>([]);
   const [seenMs, setSeenMs] = useState(loadSeen);
@@ -46,7 +47,7 @@ export function useAlertFeed(): AlertFeed {
     [subscribe],
   );
 
-  const groups = useMemo(() => groupAlerts(events, Date.now()), [events]);
+  const groups = useMemo(() => groupAlerts(events, Date.now(), name), [events, name]);
   const latest = groups[0]?.tsMs ?? 0;
   const markSeen = useCallback(() => {
     if (latest <= loadSeen()) return;

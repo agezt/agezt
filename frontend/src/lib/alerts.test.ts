@@ -202,7 +202,7 @@ describe("recentAttentionAlerts (M780)", () => {
     ];
     const out = recentAttentionAlerts(events, 5);
     expect(out.map((r) => r.id)).toEqual(["b", "a", "e"]); // ts 40,30,20; info+dup+non-alert dropped
-    expect(out[0].title).toBe("budget ceiling exceeded");
+    expect(out[0].title).toBe("a spending limit is reached");
     expect(out[1].detail).toBe("boom");
     expect(out[1].correlationId).toBe("c-a"); // correlation threaded for M781
   });

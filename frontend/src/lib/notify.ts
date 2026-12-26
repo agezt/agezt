@@ -55,7 +55,7 @@ function str(v: unknown): string {
 // notifyEventClassify maps an event to a desktop notice, or null when the event
 // isn't worth interrupting the operator for. Deliberately narrow — only the
 // "you need to act / something broke" set, not the firehose. Pure + unit-tested.
-export function notifyEventClassify(e: AgentEvent): DesktopNotice | null {
+export function notifyEventClassify(e: AgentEvent, name: (slug: string) => string = (slug) => slug): DesktopNotice | null {
   const k = (e.kind || "").toLowerCase();
   const p: any = e.payload || {};
   if ((e.subject || "").toLowerCase() === "doctor.auto_repair") {
@@ -63,7 +63,7 @@ export function notifyEventClassify(e: AgentEvent): DesktopNotice | null {
     const gaveUp = phase === "routing_force_exhausted_detected";
     if (!gaveUp && !phase.endsWith("failed")) return null;
     return {
-      title: repairStep({ ...p, seq: 0, title: "A repair failed", subject: "doctor.auto_repair" }, (slug) => slug),
+      title: repairStep({ ...p, seq: 0, title: "A repair failed", subject: "doctor.auto_repair" }, name),
       body: str(p.error) || str(p.reason) || (gaveUp ? "Somebody has to choose other models." : "No reason was given."),
       tag:
         (gaveUp ? "doctor-exhausted-" : "doctor-failed-") +
@@ -74,39 +74,39 @@ export function notifyEventClassify(e: AgentEvent): DesktopNotice | null {
   switch (k) {
     case "approval.requested":
       return {
-        title: "Approval needed",
+        title: "An agent waits for your approval",
         body:
           str(p.capability) ||
           str(p.tool_name) ||
-          "A capability request is waiting.",
+          "It asks to do something.",
         tag: "approval-" + (str(p.id) || str(e.id)),
         hash: "approvals",
       };
     case "task.failed":
       return {
-        title: "Run failed",
-        body: str(p.error) || str(p.reason) || "A run failed.",
+        title: "A run failed",
+        body: str(p.error) || str(p.reason) || "No reason was given.",
         tag: "fail-" + (str(e.correlation_id) || str(e.id)),
         hash: "runs",
       };
     case "halt":
       if (p.shutdown === true) return null; // how every orderly stop ends
       return {
-        title: "Daemon halted",
-        body: str(p.reason) || "The kernel was halted.",
+        title: "Everything is stopped",
+        body: str(p.reason) || "Nothing runs until you resume.",
         tag: "halt",
         hash: "alerts",
       };
     case "budget.exceeded":
       return {
-        title: "Budget ceiling exceeded",
-        body: "Spending hit the configured ceiling.",
+        title: "A spending limit is reached",
+        body: "Work under this limit is refused.",
         tag: "budget",
         hash: "mission",
       };
     case "budget.near_limit":
       return {
-        title: "Daily budget almost used",
+        title: "A daily budget is almost used up",
         body: "80 % of the daily limit is spent.",
         tag: "budget-near",
         hash: "mission",

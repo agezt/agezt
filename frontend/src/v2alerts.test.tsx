@@ -28,8 +28,10 @@ const failed = (seq: number, minutesAgo: number, reason: string): AgentEvent => 
   payload: { reason },
 });
 
+const nameOf = (slug: string) => (slug === "builder" ? "Bob the Builder" : slug);
+
 function Console({ page }: { page: boolean }) {
-  const feed = useAlertFeed();
+  const feed = useAlertFeed(nameOf);
   return (
     <>
       <AlertBell unseen={feed.unseen} />
@@ -39,6 +41,15 @@ function Console({ page }: { page: boolean }) {
 }
 
 describe("alerts", () => {
+  it("names the agent whose repair failed", async () => {
+    answer = async () => ({
+      events: [{ seq: 9, id: "e9", kind: "info", subject: "doctor.auto_repair", ts_unix_ms: NOW, payload: { agent: "builder", mode: "degraded", phase: "failed", error: "timeout" } }],
+      more: false,
+    });
+    render(<Console page />);
+    expect(await screen.findByText("A doctor could not repair Bob the Builder")).toBeTruthy();
+  });
+
   beforeEach(() => {
     localStorage.clear();
     answer = async () => ({ events: [failed(1, 60, "the model refused")], more: false });

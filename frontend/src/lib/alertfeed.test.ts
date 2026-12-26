@@ -53,7 +53,7 @@ describe("the alert feed", () => {
 
   it("keeps a halt after the resume, and drops what is older than a week", () => {
     const groups = groupAlerts([ev(1, "halt", 30), ev(2, "resume", 20), ev(3, "task.failed", 8 * 24 * 60)], NOW);
-    expect(groups.map((g) => g.title)).toEqual(["daemon halted"]);
+    expect(groups.map((g) => g.title)).toEqual(["everything is stopped"]);
   });
 
   it("counts only what happened, or happened again, since the last look", () => {

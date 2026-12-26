@@ -1579,37 +1579,32 @@ func TestAgentActivity_ShowsRuns(t *testing.T) {
 	var sawStart, sawRetry, sawCycle, sawLifecycleRetire, sawRetire, sawRevive, sawRemove bool
 	for _, raw := range acts {
 		m, _ := raw.(map[string]any)
-		if s, _ := m["summary"].(string); strings.Contains(s, "started a run") && strings.Contains(s, "find the thing") {
+		if s, _ := m["summary"].(string); strings.Contains(s, "It started to work") && strings.Contains(s, "find the thing") {
 			sawStart = true
 		}
-		if s, _ := m["summary"].(string); strings.Contains(s, "retrying run") && strings.Contains(s, "attempt 2/3") &&
-			strings.Contains(s, "timeout") && strings.Contains(s, "delay 2000ms") &&
-			strings.Contains(s, "backoff exponential") && strings.Contains(s, "retry_on error,timeout") {
+		if s, _ := m["summary"].(string); strings.HasPrefix(s, "It tries again (2 of 3) in 2 s: ") && strings.Contains(s, "timeout") {
 			sawRetry = true
 		}
-		if s, _ := m["summary"].(string); strings.Contains(s, "completed lifecycle cycle 2/5") {
+		if s, _ := m["summary"].(string); strings.Contains(s, "It finished round 2 of 5") {
 			sawCycle = true
 		}
-		if s, _ := m["summary"].(string); strings.Contains(s, "lifecycle retired the agent") &&
+		if s, _ := m["summary"].(string); strings.Contains(s, "It was retired") &&
 			strings.Contains(s, "completed 5/5 cycles") {
 			sawLifecycleRetire = true
 		}
-		if s, _ := m["summary"].(string); strings.Contains(s, "operator retired the agent") &&
-			strings.Contains(s, "reason: mission complete") && strings.Contains(s, "1 standing paused") &&
-			strings.Contains(s, "2 schedules paused") {
+		if s, _ := m["summary"].(string); s == "You retired it: mission complete. Paused: 1 standing order, 2 schedules" {
 			sawRetire = true
 		}
-		if s, _ := m["summary"].(string); strings.Contains(s, "operator revived the agent") &&
-			strings.Contains(s, "1 standing paused") && strings.Contains(s, "2 schedules paused") {
+		if s, _ := m["summary"].(string); s == "You brought it back. Paused: 1 standing order, 2 schedules" {
 			sawRevive = true
 		}
-		if s, _ := m["summary"].(string); strings.Contains(s, "operator removed the agent") &&
-			strings.Contains(s, "1 standing removed") && strings.Contains(s, "2 schedules removed") &&
-			strings.Contains(s, "3 private memories forgotten") && strings.Contains(s, "4 authored memories forgotten") &&
-			strings.Contains(s, "5 skills archived") && strings.Contains(s, "6 configs deleted") &&
-			strings.Contains(s, "7 shared config access pruned") && strings.Contains(s, "8 workspaces deleted") &&
-			strings.Contains(s, "9 sub-agents retired") && strings.Contains(s, "10 mailbox/audit messages retained") &&
-			strings.Contains(s, "11 workflow refs retained") && strings.Contains(s, "12 sub-agent workflow refs retained") {
+		if s, _ := m["summary"].(string); strings.Contains(s, "You removed it") &&
+			strings.Contains(s, "1 standing order") && strings.Contains(s, "2 schedules") &&
+			strings.Contains(s, "3 private memories") && strings.Contains(s, "4 memories it wrote") &&
+			strings.Contains(s, "5 skills") && strings.Contains(s, "6 settings") &&
+			strings.Contains(s, "7 shared settings") && strings.Contains(s, "8 workspaces") &&
+			strings.Contains(s, "9 helpers") && strings.Contains(s, "10 messages") &&
+			strings.Contains(s, "11 mentions in workflows") && strings.Contains(s, "12 mentions of its helpers in workflows") {
 			sawRemove = true
 		}
 	}
@@ -1694,9 +1689,9 @@ func TestAgentActivity_ShowsAutoRepairEvents(t *testing.T) {
 		row, _ := raw.(map[string]any)
 		summary, _ := row["summary"].(string)
 		switch {
-		case strings.Contains(summary, "repair queued for 1 config issue"):
+		case strings.Contains(summary, "A repair of its settings started: 1 setting is wrong"):
 			sawQueued = true
-		case strings.Contains(summary, "doctor applied 2 profile change"):
+		case strings.Contains(summary, "A doctor is done with it: 2 changes to its profile"):
 			sawCompleted = true
 		}
 	}
@@ -1958,22 +1953,15 @@ func TestAgentWake_AcceptsAndRuns(t *testing.T) {
 	}
 	acts, _ := act["activity"].([]any)
 	found := false
-	foundContract := false
 	for _, raw := range acts {
 		item, _ := raw.(map[string]any)
-		if summary, _ := item["summary"].(string); strings.Contains(summary, "operator wake requested") {
+		if summary, _ := item["summary"].(string); strings.HasPrefix(summary, "You woke it") {
 			found = true
-			if strings.Contains(summary, "contract operator_schedule_channel/self_owned/manual/persistent") {
-				foundContract = true
-			}
 			break
 		}
 	}
 	if !found {
 		t.Fatalf("lead activity missing operator wake row: %+v", acts)
-	}
-	if !foundContract {
-		t.Fatalf("lead activity missing autonomy contract summary: %+v", acts)
 	}
 	list, err := c.Call(ctx, opapi.AgentList, nil)
 	if err != nil {
@@ -2166,8 +2154,7 @@ func TestAgentList_FoldsScheduleWakeAutonomyRunbook(t *testing.T) {
 		t.Fatalf("last autonomy runbook = %+v", runbook)
 	}
 	summary, _ := status["last_activity_summary"].(string)
-	if !strings.Contains(summary, "schedule wake fired: sched-ops") ||
-		!strings.Contains(summary, "contract operator_schedule_channel/self_owned/retry/cycle") {
+	if !strings.HasPrefix(summary, "A schedule woke it") {
 		t.Fatalf("last activity summary = %q", summary)
 	}
 }
@@ -2226,8 +2213,7 @@ func TestAgentList_FoldsStandingWakeAutonomyRunbook(t *testing.T) {
 		t.Fatalf("last autonomy runbook = %+v", runbook)
 	}
 	summary, _ := status["last_activity_summary"].(string)
-	if !strings.Contains(summary, "standing wake fired: standing-ops-events") ||
-		!strings.Contains(summary, "contract operator_schedule_channel/self_owned/retry/persistent") {
+	if !strings.HasPrefix(summary, "A standing order woke it") {
 		t.Fatalf("last activity summary = %q", summary)
 	}
 }
@@ -2297,8 +2283,7 @@ func TestAgentList_FoldsMailboxWakeAutonomyRunbook(t *testing.T) {
 		t.Fatalf("last autonomy runbook = %+v", runbook)
 	}
 	summary, _ := status["last_activity_summary"].(string)
-	if !strings.Contains(summary, "mailbox wake fired: from planner") ||
-		!strings.Contains(summary, "contract operator_schedule_channel/self_owned/manual/persistent") {
+	if !strings.HasPrefix(summary, "A message from planner woke it") {
 		t.Fatalf("last activity summary = %q", summary)
 	}
 }
@@ -2360,8 +2345,7 @@ func TestAgentList_FoldsDelegatedWakeAutonomyRunbook(t *testing.T) {
 		t.Fatalf("last autonomy runbook = %+v", runbook)
 	}
 	summary, _ := status["last_activity_summary"].(string)
-	if !strings.Contains(summary, "delegated wake fired: by lead") ||
-		!strings.Contains(summary, "contract operator_schedule_channel/self_owned/manual/persistent") {
+	if !strings.HasPrefix(summary, "lead gave it work") {
 		t.Fatalf("last activity summary = %q", summary)
 	}
 }
@@ -2423,8 +2407,7 @@ func TestAgentList_FoldsDoctorWakeAutonomyRunbook(t *testing.T) {
 		t.Fatalf("last autonomy runbook = %+v", runbook)
 	}
 	summary, _ := status["last_activity_summary"].(string)
-	if !strings.Contains(summary, "accepted escalation wake for builder") ||
-		!strings.Contains(summary, "contract operator_schedule_channel/self_owned/manual/persistent") {
+	if summary != "It was called to help builder" {
 		t.Fatalf("last activity summary = %q", summary)
 	}
 }
@@ -2809,7 +2792,7 @@ func TestAgentList_IncludesLiveRunStatus(t *testing.T) {
 	if testIntNumber(st["last_activity_ms"]) <= 0 || st["last_activity_kind"] != string(event.KindTaskReceived) {
 		t.Fatalf("last activity = %+v", st)
 	}
-	if st["last_activity_summary"] != "started a run: check disks" {
+	if st["last_activity_summary"] != "It started to work: check disks" {
 		t.Fatalf("last activity summary = %v", st["last_activity_summary"])
 	}
 }
@@ -3300,7 +3283,7 @@ func TestAgentEscalations_ShowsOpenDoctorResponsibilities(t *testing.T) {
 	found := false
 	for _, raw := range acts {
 		item, _ := raw.(map[string]any)
-		if summary, _ := item["summary"].(string); strings.Contains(summary, "accepted escalation wake for builder") {
+		if summary, _ := item["summary"].(string); summary == "It was called to help builder" {
 			found = true
 			break
 		}

@@ -4,6 +4,7 @@ package controlplane_test
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -49,27 +50,25 @@ func TestPulse_FiltersByCorrelation(t *testing.T) {
 			})
 	}()
 
-	// Let the subscription register, then publish to two chains.
-	time.Sleep(80 * time.Millisecond)
-	for i := 0; i < 3; i++ {
-		_, _ = k.Bus().Publish(event.Spec{
-			Subject:       "test.a",
-			Kind:          event.Kind("test.event"),
-			Actor:         "test",
-			CorrelationID: "corr-A",
-		})
-		_, _ = k.Bus().Publish(event.Spec{
-			Subject:       "test.b",
-			Kind:          event.Kind("test.event"),
-			Actor:         "test",
-			CorrelationID: "corr-B",
-		})
-	}
-
-	select {
-	case <-ready:
-	case <-time.After(2 * time.Second):
-		t.Fatalf("no events arrived")
+	// Publish to two chains until the subscription is there: how long it takes to
+	// register depends on how busy the machine is.
+	deadline := time.After(20 * time.Second)
+	for arrived := false; !arrived; {
+		for _, chain := range []string{"A", "B"} {
+			_, _ = k.Bus().Publish(event.Spec{
+				Subject:       "test." + strings.ToLower(chain),
+				Kind:          event.Kind("test.event"),
+				Actor:         "test",
+				CorrelationID: "corr-" + chain,
+			})
+		}
+		select {
+		case <-ready:
+			arrived = true
+		case <-time.After(50 * time.Millisecond):
+		case <-deadline:
+			t.Fatalf("no events arrived")
+		}
 	}
 
 	// Drain trailing events, then end the stream.

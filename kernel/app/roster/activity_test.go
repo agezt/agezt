@@ -97,10 +97,10 @@ func TestRosterActivityScopesOrdersAndPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []ActivityItem{
-		{Seq: 6, Kind: string(event.KindTaskReceived), TSUnixMS: 60, Summary: "started a run: no correlation"},
-		{Seq: 5, Kind: string(event.KindTaskCompleted), TSUnixMS: 50, CorrelationID: "run-a", Summary: "completed a run"},
-		{Seq: 3, Kind: string(event.KindCouncilConvened), TSUnixMS: 30, CorrelationID: "run-a", Summary: "consulted the council: mine"},
-		{Seq: 1, Kind: string(event.KindTaskReceived), TSUnixMS: 10, CorrelationID: "run-a", Summary: "started a run: first"},
+		{Seq: 6, Kind: string(event.KindTaskReceived), TSUnixMS: 60, Summary: "It started to work: no correlation"},
+		{Seq: 5, Kind: string(event.KindTaskCompleted), TSUnixMS: 50, CorrelationID: "run-a", Summary: "It finished its work"},
+		{Seq: 3, Kind: string(event.KindCouncilConvened), TSUnixMS: 30, CorrelationID: "run-a", Summary: "It asked the council: mine"},
+		{Seq: 1, Kind: string(event.KindTaskReceived), TSUnixMS: 10, CorrelationID: "run-a", Summary: "It started to work: first"},
 	}
 	if !reflect.DeepEqual(out.Activity, want) || out.Count != 4 || out.Total != 4 || out.NextCursor != "" || out.Slug != "a" {
 		t.Fatal("timeline", out)
@@ -180,7 +180,7 @@ func TestRosterActivityOperationSpecAndAdmission(t *testing.T) {
 	}
 	out, err = d.Dispatch(context.Background(), opapi.Caller{}, "agent_activity", json.RawMessage(`{"ref":"a"}`), nil)
 	page, ok := out.(ActivityOutput)
-	if err != nil || !ok || page.Count != 1 || page.Activity[0].Summary != "started a run: x" || *reads != 1 {
+	if err != nil || !ok || page.Count != 1 || page.Activity[0].Summary != "It started to work: x" || *reads != 1 {
 		t.Fatal(out, err)
 	}
 }

@@ -401,7 +401,7 @@ describe("the activity timeline", () => {
 
     const rows = screen.getAllByRole("listitem");
     expect(rows).toHaveLength(2);
-    expect(within(rows[0]).getByText("task.received")).toBeTruthy();
+    expect(within(rows[0]).getByTitle("task.received")).toBeTruthy();
     expect(within(rows[0]).getByText("started a run: check disks")).toBeTruthy();
     expect(within(rows[0]).getByTitle(fmtDateTime(3_600_000))).toBeTruthy();
     const row = within(rows[0]).getByRole("button");
@@ -409,7 +409,7 @@ describe("the activity timeline", () => {
 
     // A row with no correlation opens nothing: it is not a control at all.
     expect(within(rows[1]).queryByRole("button")).toBeNull();
-    expect(within(rows[1]).getByText("note")).toBeTruthy();
+    expect(within(rows[1]).getByTitle("note")).toBeTruthy();
     expect(within(rows[1]).getByText("background note")).toBeTruthy();
     expect(within(rows[1]).getByTitle(fmtDateTime(7_200_000))).toBeTruthy();
   });

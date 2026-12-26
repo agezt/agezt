@@ -113,9 +113,9 @@ type ReaperPorts struct {
 	// TaskModelChain returns the live model chain for a task type (the
 	// governor's current routing), if the host has one.
 	TaskModelChain func(taskType string) []string
-	// Schedules lists the schedule bindings.
+	// Schedules lists the bindings of the schedules that are on.
 	Schedules func() []Binding
-	// Standing lists the standing-order bindings.
+	// Standing lists the bindings of the standing orders that are on.
 	Standing func() []Binding
 }
 

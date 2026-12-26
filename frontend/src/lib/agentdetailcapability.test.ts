@@ -74,9 +74,10 @@ describe("workflowToolAccessSummary", () => {
 
 describe("summarizeWakeAccess", () => {
   it("reads a managed sub-agent as not directly wakeable", () => {
-    const summary = summarizeWakeAccess({ slug: "child", kind: "subagent", parent_agent: "lead" });
+    const summary = summarizeWakeAccess({ slug: "child", kind: "subagent", parent_agent: "lead" }, undefined, () => "The Lead");
     expect(summary.status).toBe("managed");
-    expect(summary.passport).toBe("managed by lead");
+    expect(summary.detail).toBe("Only The Lead gives it work.");
+    expect(summary.delegationDetail).toBe("only The Lead");
     expect(summary.operatorAllowed).toBe(false);
     expect(summary.scheduleAllowed).toBe(false);
     expect(summary.channelAllowed).toBe(false);

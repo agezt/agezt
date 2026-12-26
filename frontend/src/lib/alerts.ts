@@ -30,12 +30,12 @@ function str(v: unknown): string {
 }
 
 // budgetBits says whose limit it is and how much of it is spent.
-function budgetBits(p: any): string {
+function budgetBits(p: any, name: (slug: string) => string): string {
   const spent = Number(p.spent_microcents);
   const ceiling = Number(p.ceiling_microcents);
   if (!(ceiling > 0) || !(spent >= 0)) return "";
   const usd = (mc: number) => `$${(mc / 1e9).toFixed(2)}`;
-  return [str(p.agent) || str(p.task_type), `${usd(spent)} of ${usd(ceiling)} today`]
+  return [p.agent ? name(str(p.agent)) : str(p.task_type), `${usd(spent)} of ${usd(ceiling)} today`]
     .filter(Boolean)
     .join(" — ");
 }
@@ -43,7 +43,7 @@ function budgetBits(p: any): string {
 // classifyAlert maps an event to an Alert, or null when the event is not a
 // proactive signal worth surfacing. Kept deliberately narrow: the Alerts view is
 // "what should I look at", not the whole stream.
-export function classifyAlert(e: AgentEvent): Alert | null {
+export function classifyAlert(e: AgentEvent, name: (slug: string) => string = (slug) => slug): Alert | null {
   const k = (e.kind || "").toLowerCase();
   const p: any = e.payload || {};
   if ((e.subject || "").toLowerCase() === "doctor.auto_repair") {
@@ -52,7 +52,7 @@ export function classifyAlert(e: AgentEvent): Alert | null {
     if (!gaveUp && !phase.endsWith("failed")) return null;
     return {
       level: "warning",
-      title: repairStep({ ...p, seq: 0, title: "a repair failed", subject: "doctor.auto_repair" }, (slug) => slug),
+      title: repairStep({ ...p, seq: 0, title: "a repair failed", subject: "doctor.auto_repair" }, name),
       detail:
         str(p.error) || str(p.reason) || str(p.resolution_summary) || (gaveUp ? "Somebody has to choose other models." : "No reason was given."),
       source: "doctor",
@@ -89,7 +89,7 @@ export function classifyAlert(e: AgentEvent): Alert | null {
     case "task.failed":
       return {
         level: "warning",
-        title: "run failed",
+        title: "a run failed",
         // The reason is a word such as "error"; the error says what happened.
         detail: str(p.error) || str(p.reason),
         source: "run",
@@ -97,42 +97,42 @@ export function classifyAlert(e: AgentEvent): Alert | null {
     case "netguard.blocked":
       return {
         level: "warning",
-        title: "egress blocked",
+        title: "a connection was blocked",
         detail: [str(p.ip), str(p.reason)].filter(Boolean).join(" — "),
         source: str(p.tool) || "egress",
       };
     case "budget.exceeded":
       return {
         level: "critical",
-        title: "budget ceiling exceeded",
-        detail: budgetBits(p),
+        title: "a spending limit is reached",
+        detail: budgetBits(p, name),
         source: "budget",
       };
     case "budget.near_limit":
       return {
         level: "warning",
-        title: "daily budget almost used",
-        detail: budgetBits(p),
+        title: "a daily budget is almost used up",
+        detail: budgetBits(p, name),
         source: "budget",
       };
     case "rate.limited":
       return {
         level: "warning",
-        title: "provider rate-limited",
+        title: "a provider asks for fewer requests",
         detail: str(p.provider),
         source: "provider",
       };
     case "provider.breaker_open":
       return {
         level: "warning",
-        title: "provider keeps failing",
+        title: "a provider keeps failing",
         detail: [str(p.provider), str(p.reason)].filter(Boolean).join(" — "),
         source: "provider",
       };
     case "channel.error":
       return {
         level: "warning",
-        title: "channel problem",
+        title: "a channel has a problem",
         detail: [str(p.channel), str(p.error)].filter(Boolean).join(" — "),
         source: "channel",
       };
@@ -140,14 +140,14 @@ export function classifyAlert(e: AgentEvent): Alert | null {
       if (p.shutdown === true) return null; // how every orderly stop ends
       return {
         level: "critical",
-        title: "daemon halted",
+        title: "everything is stopped",
         detail: str(p.reason),
         source: "kernel",
       };
     case "capability.rejected":
       return {
         level: "info",
-        title: "capability rejected",
+        title: "an agent was refused something",
         detail: str(p.capability),
         source: "policy",
       };
@@ -180,7 +180,7 @@ export interface RankedAlert extends Alert {
 const DEFAULT_ATTENTION_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 // daemonHalted reports whether the kernel is CURRENTLY halted, by the most
-// recent halt/resume transition in the stream — so a "daemon halted" alert that
+// recent halt/resume transition in the stream — so an "everything is stopped" alert that
 // a later resume already cleared no longer demands attention (M913). Pure.
 export function daemonHalted(events: AgentEvent[]): boolean {
   let haltMs = -1;
@@ -202,6 +202,8 @@ export function daemonHalted(events: AgentEvent[]): boolean {
 // resume event otherwise reads as "halted" forever, because a daemon restart
 // clears the kernel flag without journaling a resume.
 export interface AttentionOpts {
+  /** The name of an agent, for a slug. */
+  name?: (slug: string) => string;
   limit?: number;
   nowMs?: number;
   windowMs?: number;
@@ -239,7 +241,7 @@ export function recentAttentionAlerts(
   const out: RankedAlert[] = [];
   let anon = 0;
   for (const e of events) {
-    const a = classifyAlert(e);
+    const a = classifyAlert(e, opts.name);
     if (!a || a.level === "info") continue;
     if (!attentionFilter(e, halted, nowMs, windowMs)) continue;
     // Dedup on the event's own identity only. Deriving a key from `kind` when

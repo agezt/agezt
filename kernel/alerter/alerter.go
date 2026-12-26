@@ -66,83 +66,54 @@ func Classify(ev *event.Event) (Alert, bool) {
 	}
 	p := payloadMap(ev.Payload)
 	if strings.EqualFold(strings.TrimSpace(ev.Subject), "doctor.auto_repair") {
-		agent := str(p, "agent")
-		if agent == "" {
-			agent = "agent"
-		}
-		mode := strings.ToLower(strings.TrimSpace(str(p, "mode")))
-		phase := strings.ToLower(strings.TrimSpace(str(p, "phase")))
-		if phase == "routing_force_exhausted_detected" {
-			detail := joinNonEmpty(" · ",
-				joinNonEmpty(" — ", agent, firstStr(p, "reason", "resolution_summary")),
-				doctorIncidentBits(p),
-			)
-			if detail == "" {
-				detail = agent + " — forced chain exhausted"
-			}
-			return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "forced chain exhausted", Detail: detail, Source: "doctor"}, true
-		}
-		if !strings.HasSuffix(phase, "failed") {
+		title := failedRepair(p)
+		if title == "" {
 			return Alert{}, false
 		}
-		title := "config repair failed"
-		switch {
-		case phase == "delegation_failed":
-			title = "delegated wake failed"
-		case phase == "resolution_failed":
-			title = "resolution follow-up failed"
-		case phase == "routing_rollback_failed":
-			title = "routing rollback failed"
-		case mode == "degraded":
-			title = "doctor run failed"
-		case mode == "routing":
-			title = "routing repair failed"
+		detail := firstStr(p, "error", "reason", "resolution_summary")
+		if detail == "" {
+			detail = "No reason was given."
 		}
-		detail := firstStr(p, "error", "reason")
-		if detail != "" {
-			detail = agent + " — " + detail
-		} else {
-			detail = agent + " — autonomous repair failed"
-		}
-		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: title, Detail: detail, Source: "doctor"}, true
+		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: title,
+			Detail: strutil.Ellipsis(detail, 300, "…"), Source: "doctor"}, true
 	}
 	switch ev.Kind {
 	case event.KindTaskFailed:
-		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "run failed",
+		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "A run failed",
 			Detail: strutil.Ellipsis(firstStr(p, "error", "reason"), 300, "…"), Source: "run"}, true
 	case event.KindNetguardBlocked:
 		src := str(p, "tool")
 		if src == "" {
 			src = "egress"
 		}
-		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "egress blocked",
+		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "A connection was blocked",
 			Detail: joinNonEmpty(" — ", str(p, "ip"), str(p, "reason")), Source: src}, true
 	case event.KindBudgetExceeded:
-		return Alert{Kind: ev.Kind, Level: LevelCritical, Title: "budget ceiling exceeded",
+		return Alert{Kind: ev.Kind, Level: LevelCritical, Title: "A spending limit is reached",
 			Detail: budgetDetail(p), Source: "budget"}, true
 	case event.KindBudgetNearLimit:
-		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "daily budget almost used",
+		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "A daily budget is almost used up",
 			Detail: budgetDetail(p), Source: "budget"}, true
 	case event.KindRateLimited:
-		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "provider rate-limited",
+		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "A provider asks for fewer requests",
 			Detail: str(p, "provider"), Source: "provider"}, true
 	case event.KindProviderBreakerOpen:
-		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "provider keeps failing",
+		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "A provider keeps failing",
 			Detail: joinNonEmpty(" — ", str(p, "provider"), strutil.Ellipsis(str(p, "reason"), 300, "…")), Source: "provider"}, true
 	case event.KindChannelError:
-		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "channel problem",
+		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "A channel has a problem",
 			Detail: joinNonEmpty(" — ", str(p, "channel"), strutil.Ellipsis(str(p, "error"), 300, "…")), Source: "channel"}, true
 	case event.KindHalt:
 		if stopping, _ := p["shutdown"].(bool); stopping { // how every orderly stop ends
 			return Alert{}, false
 		}
-		return Alert{Kind: ev.Kind, Level: LevelCritical, Title: "daemon halted",
+		return Alert{Kind: ev.Kind, Level: LevelCritical, Title: "Everything is stopped",
 			Detail: str(p, "reason"), Source: "kernel"}, true
 	case event.KindApprovalRequested:
 		// A run is BLOCKED on the operator's decision (M922). Easy to miss on the
 		// Approvals tab, so push it to the channel like any warning — the agent
 		// stalls until you grant or deny.
-		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "approval needed",
+		return Alert{Kind: ev.Kind, Level: LevelWarning, Title: "An agent waits for your approval",
 			Detail: joinNonEmpty(" — ", firstStr(p, "capability", "tool_name"), str(p, "reason")), Source: "approval"}, true
 	}
 	return Alert{}, false
@@ -158,42 +129,42 @@ func budgetDetail(p map[string]any) string {
 	return joinNonEmpty(" — ", firstStr(p, "agent", "task_type"), fmt.Sprintf("$%.2f of $%.2f today", spent/1e9, ceiling/1e9))
 }
 
-func doctorIncidentBits(p map[string]any) string {
-	var bits []string
-	if root := strings.TrimSpace(str(p, "root_agent")); root != "" {
-		bits = append(bits, "root "+root)
+// failedRepair says which step of a repair went wrong, or nothing for a step that
+// is no reason to call a person. The console words them the same way
+// (frontend/src/lib/repair.ts).
+func failedRepair(p map[string]any) string {
+	who := func(key, otherwise string) string {
+		if name := strings.TrimSpace(str(p, key)); name != "" {
+			return name
+		}
+		return otherwise
 	}
-	switch depth, ok := intAny(p["chain_depth"]); {
-	case ok && depth > 0:
-		bits = append(bits, fmt.Sprintf("hop %d", depth))
-	case ok:
-		bits = append(bits, "hop 0")
-	}
-	if owner := strings.TrimSpace(firstStr(p, "delegate_to", "target_agent")); owner != "" {
-		bits = append(bits, "next owner "+owner)
-	}
-	return strings.Join(bits, " · ")
-}
-
-func intAny(v any) (int, bool) {
-	switch n := v.(type) {
-	case int:
-		return n, true
-	case int8:
-		return int(n), true
-	case int16:
-		return int(n), true
-	case int32:
-		return int(n), true
-	case int64:
-		return int(n), true
-	case float32:
-		return int(n), true
-	case float64:
-		return int(n), true
+	agent := who("agent", "an agent")
+	switch phase := strings.ToLower(strings.TrimSpace(str(p, "phase"))); phase {
+	case "routing_force_exhausted_detected":
+		return "The models chosen for " + agent + " failed again and again"
+	case "routing_rollback_failed":
+		return "The former models of " + agent + " could not be put back"
+	case "escalation_failed":
+		return who("target_agent", "Its manager") + " could not be called to help " + agent
+	case "resolution_failed":
+		return "What " + who("target_agent", "its manager") + " decided about " + agent + " could not be carried out"
+	case "delegation_failed":
+		return who("delegate_to", "Another agent") + " could not be called to take over the repair of " + agent
+	case "failed":
+		switch strings.ToLower(strings.TrimSpace(str(p, "mode"))) {
+		case "degraded":
+			return "A doctor could not repair " + agent
+		case "routing":
+			return "Other models could not be set for " + agent
+		}
+		return "The settings of " + agent + " could not be repaired"
 	default:
-		return 0, false
+		if strings.HasSuffix(phase, "failed") {
+			return "A repair of " + agent + " failed"
+		}
 	}
+	return ""
 }
 
 // Config tunes the notifier. Zero values get safe defaults (see normalize).

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Bell, BellOff, BellRing } from "lucide-react";
 import { useEvents } from "@/app/events";
 import { useUI } from "@/components/feedback";
+import { useAgents } from "@/components/v2/observe/people";
 import { cn } from "@/app/utils";
 import {
   notifyEnabled,
@@ -16,12 +17,13 @@ import {
 // permission. Subscribes to the LIVE stream only (no journal backfill), so it
 // never replays old events on load. Mounted once near the app root.
 function useDesktopNotifications(enabled: boolean) {
+  const { name } = useAgents();
   const { subscribe } = useEvents();
   useEffect(() => {
     if (!enabled) return;
     return subscribe((e) => {
       if (!notifyEnabled() || notifyPermission() !== "granted") return;
-      const n = notifyEventClassify(e);
+      const n = notifyEventClassify(e, name);
       if (!n) return;
       try {
         const note = new Notification(n.title, { body: n.body, tag: n.tag });
@@ -34,7 +36,7 @@ function useDesktopNotifications(enabled: boolean) {
         /* a browser that throws on construction — give up silently */
       }
     });
-  }, [subscribe, enabled]);
+  }, [subscribe, enabled, name]);
 }
 
 // NotifyToggle is the header control to turn proactive desktop notifications on
@@ -72,7 +74,7 @@ export function NotifyToggle() {
     }
     setNotifyEnabled(true);
     setOn(true);
-    ui.toast("Desktop notifications on — you'll be pinged for approvals, failures and halts", "success");
+    ui.toast("Desktop notifications on: for approvals, failures and when everything stops", "success");
   }
 
   const blocked = perm === "denied";
@@ -85,8 +87,8 @@ export function NotifyToggle() {
         blocked
           ? "Notifications blocked in browser settings"
           : on
-            ? "Proactive desktop notifications: ON"
-            : "Enable proactive desktop notifications (approvals, failures, halts)"
+            ? "Desktop notifications are on"
+            : "Turn on desktop notifications"
       }
       aria-label="Toggle desktop notifications"
       className={cn(

@@ -104,13 +104,13 @@ Current state:
 - Standing-order agent wakes now carry `autonomy_runbook` on `standing.fired`
   (when a roster profile is resolved). It folds into `last_autonomy_runbook` with
   `phase: standing_fired`, `source: standing`, `standing_id`, `standing_name`,
-  and `trigger_subject`; activity timeline renders `standing wake fired: <id> ·
-  contract ...`; AgentDetail execution detail shows `via standing <name|id>`.
+  and `trigger_subject`; activity timeline renders `A standing order woke it:
+  <name>`; AgentDetail execution detail shows `via standing <name|id>`.
 - Mailbox wakes are the standing route matched on a `board.*` subject. When a
   standing fire's `trigger_subject` is a board subject the fold adds
   `wake_via: mailbox`, `mailbox_message_id`, `mailbox_from`, `mailbox_to`,
   `mailbox_reply_to`, `mailbox_help` (from the standing.fired `trigger_payload`);
-  activity renders `mailbox wake fired: from <sender>`; AgentDetail shows
+  activity renders `A message from <sender> woke it`; AgentDetail shows
   `via mailbox from <sender>`. Linkage = message id + sender + run correlation
   (the standing.fired CorrelationID) all on one folded runbook.
 - Delegated sub-agent wakes now carry the runbook on the `KindSubAgentSpawned`
@@ -118,7 +118,7 @@ Current state:
   `wake_source: delegated`, `delegated_by` (caller), `parent_correlation_id`. The
   fold sets `phase: delegated_wake`, `source: delegated`, and points
   `correlation_id` at the child run (`child_correlation`); activity renders
-  `delegated wake fired: by <leader>`; AgentDetail shows `via delegation by
+  `<leader> gave it work`; AgentDetail shows `via delegation by
   <leader>`. NOTE: the runbook builder is now centralized as
   `roster.AutonomyRunbook(p)` — the controlplane and cmd/agezt wrappers delegate to
   it. Use it for any future wake-evidence emitter; do not re-derive the shape.

@@ -68,7 +68,8 @@ test.describe("nav screenshots", () => {
     expect(URL, "AGEZT_WEBUI_URL must be set").toBeTruthy();
     const errors: string[] = [];
     page.on("console", (m: ConsoleMessage) => {
-      if (m.type() === "error") errors.push(m.text());
+      // The text of a failed request does not say which one it was.
+      if (m.type() === "error") errors.push(`${m.text()} ${m.location().url}`);
     });
     page.on("pageerror", (e) => errors.push(String(e)));
     await page.addInitScript(() => localStorage.setItem("agezt.setup.skipped", "1"));
