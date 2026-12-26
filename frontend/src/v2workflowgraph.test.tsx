@@ -369,6 +369,18 @@ describe("a trial run of a workflow that reads its input", () => {
     await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/workflows/run", { ref: "greet", payload: { n: 5 }, async: true }));
   });
 
+  it("does not let a template start by itself until it is turned on", async () => {
+    const draft: Wf = { ...reads("x"), nodes: [{ id: "start", type: "trigger", config: { kind: "cron", every: "24h" } }, { id: "say", type: "transform", config: { template: "x" } }] };
+    render(withUI(<WorkflowCanvasV2 name="daily" initial={{ ...draft, fromTemplate: true }} onClose={() => {}} />));
+    const save = await screen.findByRole("button", { name: "Save workflow" });
+    fireEvent.click(save);
+    await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/workflows/enable", { ref: "daily", enabled: "false" }));
+    // Somebody may have turned it on since.
+    fireEvent.click(save);
+    await waitFor(() => expect(postJSON).toHaveBeenCalledTimes(2));
+    expect(postAction).toHaveBeenCalledTimes(1);
+  });
+
   it("offers the example of its template, and takes plain text", async () => {
     render(withUI(<WorkflowCanvasV2 name="greet" initial={{ ...reads("{{trigger.payload}}"), example: "Ada" }} onClose={() => {}} />));
     fireEvent.click(await screen.findByRole("button", { name: "Run workflow" }));

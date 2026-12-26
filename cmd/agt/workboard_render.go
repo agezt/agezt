@@ -147,7 +147,7 @@ func callWorkboard(cmd string, args map[string]any, stderr io.Writer) (map[strin
 		if ref == "" || ulidPattern.MatchString(ref) {
 			continue
 		}
-		id, ok := workboardID(ctx, c, ref, stderr)
+		id, ok := workboardID(ctx, c, ref, key == "depends_on", stderr)
 		if !ok {
 			return nil, 1
 		}
@@ -163,16 +163,16 @@ func callWorkboard(cmd string, args map[string]any, stderr io.Writer) (map[strin
 
 // workboardID turns what a person wrote into the id of a task: the start of its id, as
 // the lists show it, or words of its title.
-func workboardID(ctx context.Context, c *controlplane.Client, ref string, stderr io.Writer) (string, bool) {
+func workboardID(ctx context.Context, c *controlplane.Client, ref string, sayIt bool, stderr io.Writer) (string, bool) {
 	res, err := c.Call(ctx, opapi.WorkboardList, map[string]any{"include_archived": true, "limit": 1000})
 	if err != nil {
 		fmt.Fprintf(stderr, "%s workboard: %v\n", brand.CLI, err)
 		return "", false
 	}
-	// What it hit need not be said: every command shows the task.
+	// Commands show the task they changed. Another one that they name is said here.
 	var said strings.Builder
 	id, ok := pickByWords(res["tasks"], ref, "workboard", func(m map[string]any) string { return str(m["title"]) }, &said)
-	if !ok {
+	if !ok || sayIt {
 		fmt.Fprint(stderr, said.String())
 	}
 	return id, ok

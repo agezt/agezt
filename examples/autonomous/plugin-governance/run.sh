@@ -186,7 +186,7 @@ echo
 echo "=== shutdown ==="
 
 "$AGT_BIN" shutdown >/dev/null 2>&1 || true
-sleep 1
+for _ in $(seq 1 40); do kill -0 "$DPID" 2>/dev/null || break; sleep 0.5; done
 if kill -0 "$DPID" 2>/dev/null; then
   fail "daemon did not exit on shutdown"
 fi

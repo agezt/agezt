@@ -60,6 +60,8 @@ describe("classifyAlert", () => {
   it("names the workflow that failed", () => {
     const a = classifyAlert(ev("workflow.failed", { name: "site", error: "the server answered 404 Not Found" }))!;
     expect([a.level, a.title, a.detail]).toEqual(["warning", "the workflow site failed", "the server answered 404 Not Found"]);
+    expect(classifyAlert(ev("workflow.failed", { name: "site", runner: "manual" }))).toBeNull();
+    expect(classifyAlert(ev("workflow.failed", { name: "site", stale: true }))).toBeNull();
   });
 
   it("says which agent a message is from", () => {

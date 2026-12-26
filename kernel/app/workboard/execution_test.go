@@ -270,3 +270,16 @@ func TestWorkboardExecutionAcrossARestart(t *testing.T) {
 		t.Fatalf("the task had moved on: %+v %v %v", out, err, f.trace)
 	}
 }
+
+// After a restart nobody has checked that the agent may still work.
+func TestWorkboardSettleNeverStartsARun(t *testing.T) {
+	f := runningExecution()
+	f.decision = tasks.RetryDecision{Action: "retry_ready", Retry: true}
+	out, err := f.service(func(context.Context, string, string) (string, error) {
+		f.calls++
+		return "answer", nil
+	}).Settle(context.Background(), executionInput(), "", errors.New("stopped"))
+	if f.calls != 0 || err == nil || out.Phase != "retry_ready" || strings.Contains(strings.Join(f.trace, "|"), "claim") {
+		t.Fatalf("calls=%d %+v %v %v", f.calls, out, err, f.trace)
+	}
+}

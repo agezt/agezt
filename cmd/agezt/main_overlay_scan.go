@@ -12,6 +12,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"time"
 
 	"github.com/agezt/agezt/kernel/event"
 	kernelruntime "github.com/agezt/agezt/kernel/runtime"
@@ -107,8 +108,10 @@ func reconcileOrphanRuns(k *kernelruntime.Kernel) (int, error) {
 	for _, key := range slices.Sorted(maps.Keys(scan.workflows)) {
 		started := scan.workflows[key]
 		var p struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
+			ID     string `json:"id"`
+			Name   string `json:"name"`
+			Source string `json:"source"`
+			Runner string `json:"runner"`
 		}
 		_ = json.Unmarshal(started.Payload, &p)
 		_, _ = k.Bus().Publish(event.Spec{
@@ -116,7 +119,10 @@ func reconcileOrphanRuns(k *kernelruntime.Kernel) (int, error) {
 			Kind:          event.KindWorkflowFailed,
 			Actor:         "workflow",
 			CorrelationID: started.CorrelationID,
-			Payload:       map[string]any{"id": p.ID, "name": p.Name, "error": "AGEZT stopped while it ran. It does not go on by itself; run it again if it is still needed"},
+			Payload: map[string]any{"id": p.ID, "name": p.Name, "source": p.Source, "runner": p.Runner,
+				// An old one, from before this was looked at, is no news.
+				"stale": time.Since(time.UnixMilli(started.TSUnixMS)) > 24*time.Hour,
+				"error": "AGEZT stopped while it ran. It does not go on by itself; run it again if it is still needed"},
 		})
 	}
 	return len(orphans) + len(scan.workflows), nil

@@ -47,16 +47,6 @@ func (k *Kernel) ResumeStore() *resume.Store {
 	return k.tickets.Store()
 }
 
-// RunOwed says whether a run that ended was only cut off: the next start goes on with it.
-func (k *Kernel) RunOwed(corr string) bool {
-	store := k.ResumeStore()
-	if store == nil {
-		return false
-	}
-	_, ok, _ := store.Get(corr)
-	return ok
-}
-
 // ResumeFinalize clears a resumed run's ticket after it terminates, keeping it
 // only if the run was interrupted by a subsequent shutdown. The daemon's resumer
 // owns the ticket lifecycle for runs it re-dispatches (it marks them owned so the

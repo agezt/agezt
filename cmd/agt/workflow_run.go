@@ -199,7 +199,7 @@ func cmdWorkflowRun(args []string, stdout, stderr io.Writer) int {
 		if err := json.Unmarshal([]byte(payloadRaw), &v); err == nil {
 			callArgs["payload"] = v
 		} else if first := strings.TrimSpace(payloadRaw); strings.HasPrefix(first, "{") || strings.HasPrefix(first, "[") {
-			fmt.Fprintf(stderr, "%s workflow run: the payload is not valid JSON: %v\n", brand.CLI, err)
+			fmt.Fprintf(stderr, "%s workflow run: the payload is not valid JSON: %v. To send it as text, put it in double quotes as JSON does\n", brand.CLI, err)
 			return 2
 		} else {
 			callArgs["payload"] = payloadRaw

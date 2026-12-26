@@ -5,7 +5,7 @@
 import * as React from "react";
 import { ArrowLeft, History, Play, Save, Sparkles } from "lucide-react";
 import { useEdgesState, useNodesState, type Edge as RFEdge } from "@xyflow/react";
-import { getJSON, postJSON } from "@/app/api";
+import { getJSON, postAction, postJSON } from "@/app/api";
 import { useEvents } from "@/app/events";
 import { useUI } from "@/components/feedback";
 import { Button } from "@/components/ui/v2/button";
@@ -23,7 +23,7 @@ import { WorkflowInputDialog } from "@/components/v2/automate/workflow-input";
 import { WorkflowNodePanel, type WorkflowNodeData } from "@/components/v2/automate/workflow-node-panel";
 import { WorkflowRunsPanel } from "@/components/v2/automate/workflow-runs";
 import { plural, took } from "@/components/v2/observe/words";
-import { workflowInputDraft, workflowRunStatus, type WorkflowInput } from "@/lib/workflowcanvas";
+import { workflowInputDraft, workflowRunStatus, type WfDraft, type WorkflowInput } from "@/lib/workflowcanvas";
 import type { Wf, WfRunNodeEvent } from "@/lib/workflows";
 
 /**
@@ -41,7 +41,7 @@ export function WorkflowCanvasV2({
   /** The workflow's name — what the canvas shows and what Save writes. */
   name: string;
   /** The graph to open with. When it is absent the canvas loads the named one. */
-  initial?: Wf & { example?: string };
+  initial?: WfDraft;
   /** Leave the canvas. */
   onClose: () => void;
 }) {
@@ -50,6 +50,7 @@ export function WorkflowCanvasV2({
   // The graph the caller handed over — read once, so a caller that rebuilds
   // the object on every render does not reload the canvas.
   const given = React.useRef(initial);
+  const offOnce = React.useRef(false);
 
   const [wf, setWf] = React.useState<Wf | null>(given.current ?? null);
   const [nodes, setNodes, onNodesChange] = useNodesState<WorkflowGraphNode>(
@@ -173,7 +174,14 @@ export function WorkflowCanvasV2({
     const graph = fromFlow(name, wf?.description || "", nodes, edges);
     try {
       await postJSON("/api/workflows/save", { workflow: graph });
-      ui.toast(`${name} is saved`, "success");
+      // A template still has the addresses of its example: it must not start by itself
+      // before somebody turned it on.
+      const starts = nodes.find((n) => n.data.wfType === "trigger")?.data.config as { kind?: string } | undefined;
+      if (given.current?.fromTemplate && !offOnce.current && starts?.kind && starts.kind !== "manual") {
+        await postAction("/api/workflows/enable", { ref: name, enabled: "false" });
+        ui.toast(`${name} is saved. It does not start by itself until you turn it on in the list.`, "success");
+      } else ui.toast(`${name} is saved`, "success");
+      offOnce.current = true;
       return true;
     } catch (e) {
       ui.toast((e as Error).message, "error");

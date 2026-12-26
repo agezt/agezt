@@ -106,7 +106,7 @@ echo "=== agent roster ==="
 roster=$("$AGT_BIN" agent list 2>/dev/null) || fail "agent list failed"
 echo "$roster" | grep -q 'leader' || fail "leader not in roster"
 echo "$roster" | grep -q 'worker' || fail "worker not in roster"
-echo "$roster" | grep -q 'parent=leader' || fail "worker should show parent=leader"
+"$AGT_BIN" agent show worker --json 2>/dev/null | grep -q '"parent_agent": *"leader"' || fail "worker should show parent=leader"
 ok "roster shows leader + worker with parent/child relationship"
 
 # --- 4. effective authority proof ------------------------------------------
@@ -194,7 +194,7 @@ echo
 echo "=== shutdown ==="
 
 "$AGT_BIN" shutdown >/dev/null 2>&1 || true
-sleep 1
+for _ in $(seq 1 40); do kill -0 "$DPID" 2>/dev/null || break; sleep 0.5; done
 if kill -0 "$DPID" 2>/dev/null; then
   fail "daemon did not exit on shutdown"
 fi

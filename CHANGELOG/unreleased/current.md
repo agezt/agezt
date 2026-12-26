@@ -867,7 +867,7 @@ This file holds the active `[Unreleased]` working set.
   thing is and what to do next. An agent that gets a task reads its title, what it is about
   and the points that its answer is checked against; before, nobody told it about those.
 
-- **A workflow made from a template with `agt` does not start by itself** until you turn it on:
+- **A workflow made from a template does not start by itself** until you turn it on:
   a template still has the addresses of its example. `--use` shows how to try it.
 
 - **The console asks what a workflow starts with** when one of its steps reads that, and offers
@@ -4558,7 +4558,8 @@ This file holds the active `[Unreleased]` working set.
 
 - **A board task survives a restart.** The agent went on with its work, but the task stayed
   "running" for ever. Now it is closed when the work ends, and a task whose work cannot go on
-  says so.
+  says so. **On existing installs** the first start closes the tasks and workflows that were
+  left "running" by earlier restarts.
 
 - **A workflow that a restart cut off is shown as failed**, not as running for ever.
 

@@ -79,6 +79,8 @@ func isAlert(e *event.Event) bool {
 		Phase       string `json:"phase"`
 		Disposition string `json:"disposition"`
 		Shutdown    bool   `json:"shutdown"`
+		Runner      string `json:"runner"`
+		Stale       bool   `json:"stale"`
 		Hints       struct {
 			Severity string `json:"severity"`
 		} `json:"hints"`
@@ -92,6 +94,8 @@ func isAlert(e *event.Event) bool {
 		return p.Hints.Severity == "high" || p.Hints.Severity == "critical"
 	case event.KindHalt:
 		return !p.Shutdown // how every orderly stop ends
+	case event.KindWorkflowFailed:
+		return p.Runner != "manual" && !p.Stale // whoever starts one by hand sees how it ends
 	case event.KindBriefingSent:
 		return p.Disposition == "alert"
 	}
