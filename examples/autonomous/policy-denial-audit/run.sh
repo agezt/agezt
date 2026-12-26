@@ -96,14 +96,13 @@ ok "catastrophic shell input hard-denied"
 echo
 echo "=== policy dry-run: benign shell input ==="
 
-# A benign command is not hard-denied. The reported level shows the governing
-# trust level for the shell capability (the value depends on the loaded ladder;
-# we only assert that a decision + level is reported). Ignore the exit code
-# (0=allow, 3=deny) — both are valid here; we only check the output shape.
+# A benign command is not on the list of what is always refused. Whether it runs or asks
+# first depends on the policy, so only that is checked, and not the exit code
+# (0 = it runs, 3 = not without you).
 out=$("$AGT_BIN" edict test shell "echo hi" 2>/dev/null || true)
-echo "$out" | grep -q 'decision' || fail "edict test produced no decision line"
-echo "$out" | grep -q 'level'   || fail "edict test produced no level line"
-ok "benign shell input reports decision + level"
+echo "$out"
+echo "$out" | grep -Eq 'It runs|It waits for your approval' || fail "edict test gave no answer for a benign command"
+ok "benign shell input is not refused"
 
 # --- 4. decision log --------------------------------------------------------
 

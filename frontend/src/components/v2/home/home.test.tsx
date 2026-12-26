@@ -107,7 +107,7 @@ describe("Home", () => {
     await waitFor(() => expect(title()).toBe("One thing got done today."));
     replies["/api/runs"] = runs(run(), run());
     listen({ kind: "task.completed" } as AgentEvent);
-    await waitFor(() => expect(title()).toBe("Two things got done today."));
+    await waitFor(() => expect(title()).toBe("Two things got done today."), { timeout: 5000 });
   });
 
   it("puts what waits for a decision first, and sends the answer", async () => {

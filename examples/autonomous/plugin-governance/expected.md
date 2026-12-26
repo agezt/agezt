@@ -13,7 +13,7 @@ starting keyless echo daemon...
   ok: tool list shows N registered tools
 
 === policy gating: catastrophic tool input denied ===
-decision : deny (level=...)
+Refused, always (rule ...). No setting and no approval changes that.
   ok: catastrophic shell input denied by policy (not just unadvertised)
 
 === tool invocation audit surface ===
