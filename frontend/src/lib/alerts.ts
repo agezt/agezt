@@ -83,7 +83,7 @@ export function classifyAlert(e: AgentEvent, name: (slug: string) => string = (s
         detail: [str(p.body), p.undelivered === true ? "not delivered to every channel" : ""]
           .filter(Boolean)
           .join(" — "),
-        source: "pulse",
+        source: str(p.source) || "pulse",
       };
     }
     case "task.failed":

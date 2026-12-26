@@ -196,6 +196,12 @@ func (s *kernelSource) SearchAgents(filter overseerapi.SearchFilter) []agentapi.
 }
 
 func (s *kernelSource) RepairAgent(ref, reason string) (agentapi.RepairResult, error) {
+	return s.RepairAgentAs(s.ports.NewCorrelationID(), ref, reason)
+}
+
+// RepairAgentAs is RepairAgent under an id that the caller has already told somebody, so
+// that who looks it up finds the run.
+func (s *kernelSource) RepairAgentAs(corr, ref, reason string) (agentapi.RepairResult, error) {
 	p, ok := s.ports.Profile(ref)
 	if !ok {
 		return agentapi.RepairResult{}, fmt.Errorf("unknown agent: %s", ref)
@@ -213,7 +219,6 @@ func (s *kernelSource) RepairAgent(ref, reason string) (agentapi.RepairResult, e
 	report := s.ports.FleetScan(cut)
 	taskType := repairTaskType(p, report)
 	brief := buildRepairBrief(p, report, reason, s.taskModelChain(taskType))
-	corr := s.ports.NewCorrelationID()
 	ctx := runctx.WithAgentProfile(context.Background(), p)
 	if p.MaxCostMc > 0 {
 		ctx = runctx.WithMaxCost(ctx, p.MaxCostMc)

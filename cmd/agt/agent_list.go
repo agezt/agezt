@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	dialpkg "github.com/agezt/agezt/cmd/agt/dial"
@@ -42,37 +43,37 @@ func cmdAgentList(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "no agents yet — create one with `%s agent add <slug> --soul \"...\"`\n", brand.CLI)
 		return 0
 	}
+	var own, shipped []map[string]any
 	for _, raw := range profiles {
-		p, _ := raw.(map[string]any)
-		if p == nil {
-			continue
+		if p, _ := raw.(map[string]any); p != nil {
+			if system, _ := p["system"].(bool); system || str(p["kind"]) == "system" {
+				shipped = append(shipped, p)
+			} else {
+				own = append(own, p)
+			}
 		}
-		state := agentListStateLabel(p)
-		model, _ := p["model"].(string)
-		if model == "" {
-			model = "(default)"
-		}
-		kind := str(p["kind"])
-		if kind == "" {
-			kind = "custom"
-		}
-		fmt.Fprintf(stdout, "%-20s %-9s %-8s model=%s", str(p["slug"]), state, kind, model)
-		if tt, _ := p["task_type"].(string); tt != "" {
-			fmt.Fprintf(stdout, " task=%s", tt)
-		}
-		if parent := str(p["parent_agent"]); parent != "" {
-			fmt.Fprintf(stdout, " parent=%s", parent)
-		} else if owner := str(p["owner_agent"]); owner != "" {
-			fmt.Fprintf(stdout, " owner=%s", owner)
-		}
-		if mc, ok := p["max_cost_mc"].(float64); ok && mc > 0 {
-			fmt.Fprintf(stdout, " max-cost=%s", fmtUSD(int64(mc)))
-		}
-		if suffix := agentListStatusSuffix(p); suffix != "" {
-			fmt.Fprintf(stdout, " %s", suffix)
-		}
-		fmt.Fprintln(stdout)
 	}
-	fmt.Fprintf(stdout, "%v agent(s)\n", res["count"])
+	if len(own) == 0 {
+		fmt.Fprintf(stdout, "You have no agents of your own yet. Create one: %s agent add <name> --soul \"...\"\n", brand.CLI)
+	}
+	printAgents(stdout, own)
+	if len(shipped) > 0 {
+		fmt.Fprintln(stdout, "\nBuilt in, they watch over the rest:")
+		printAgents(stdout, shipped)
+	}
 	return 0
+}
+
+func printAgents(w io.Writer, agents []map[string]any) {
+	for _, p := range agents {
+		line := fmt.Sprintf("  %-20s  %-8s %s", str(p["slug"]), agentState(p), agentAbout(p))
+		if model := str(p["model"]); model != "" {
+			line += " · " + model
+		}
+		st, _ := p["status"].(map[string]any)
+		if denied := intNumber(st["policy_denied_count"]); denied > 0 {
+			line += fmt.Sprintf(" · refused %d %s", denied, plural(denied, "time", "times"))
+		}
+		fmt.Fprintln(w, strings.TrimRight(line, " "))
+	}
 }

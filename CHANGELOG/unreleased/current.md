@@ -863,6 +863,14 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **Agents in plain words.** `agt agent list` shows yours first, what each is for and
+  whether it works. `agt agent add "Weekly Report"` makes the agent weekly-report, and every
+  command takes the name as you wrote it. `agt agent remove` deletes only with `--yes` and
+  names `retire`, which can be undone.
+
+- **The budget guardian wakes at 80 %**, not only when the money is gone and no agent can
+  work any more.
+
 - **The `http` tool also sends PUT, PATCH, DELETE and HEAD**, in workflows too. What
   changes something needs the same permission as POST. An address without `https://` works,
   and pages come back without `\u003c` escapes, which cost several times the tokens.
@@ -4534,6 +4542,17 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
+
+- **What guardians find reaches you without a chat.** With no channel connected they had no way
+  to tell you. Now the message is among the alerts of the console, also when a channel does
+  not take it.
+
+- **The routing guardian can do its work.** It was told to change a setting that its tool does
+  not know. The `overseer` tool now shows the chains of models and puts a failing model last;
+  it cannot add one.
+
+- **`agt agent repair` names the run that repairs**, and tells the agent when there is no
+  evidence instead of pointing at an empty list.
 
 - **A command that ran out of time, or that you stopped, really ends.** On Windows and macOS
   only the shell was ended, and the programs it had started ran on. A command that leaves a

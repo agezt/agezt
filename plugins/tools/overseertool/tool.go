@@ -295,8 +295,22 @@ func (t *Tool) Invoke(_ context.Context, raw json.RawMessage) (toolapi.Result, e
 			"answer":                            res.Answer,
 		}), nil
 
+	case "chains":
+		return okJSON(map[string]any{"task_model_chains": s.TaskModelChains(),
+			"note": "the first model of a chain works; the next ones take over when it fails"}), nil
+
+	case "reorder_chain":
+		if strings.TrimSpace(in.TaskType) == "" || len(in.Models) == 0 {
+			return errResult(`op=reorder_chain needs "task_type" and "models", the whole chain in its new order (from op=chains)`), nil
+		}
+		before := s.TaskModelChains()[in.TaskType]
+		if err := s.ReorderTaskModelChain(in.TaskType, in.Models); err != nil {
+			return errResult(err.Error()), nil
+		}
+		return okJSON(map[string]any{"task_type": in.TaskType, "models": in.Models, "before": before, "action": "reordered"}), nil
+
 	case "":
-		return errResult("op required (status|agents|runs|help|cancel|halt|resume|pause|unpause|retire|revive|impact|edit|create|delete|get|clone|search|repair)"), nil
+		return errResult("op required (status|agents|runs|help|cancel|halt|resume|pause|unpause|retire|revive|impact|edit|create|delete|get|clone|search|repair|chains|reorder_chain)"), nil
 	default:
 		return errResult("unknown op " + op), nil
 	}

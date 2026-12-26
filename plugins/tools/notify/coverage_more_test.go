@@ -38,7 +38,7 @@ func TestNotifyCoverageKinds(t *testing.T) {
 }
 
 func TestNotifyCoverageDefinition(t *testing.T) {
-	// Unconfigured tool: description should mention "(none configured yet)".
+	// Unconfigured tool: description should mention "alerts of the console".
 	tool := New()
 	def := tool.Definition()
 	if def.Name != "notify" {
@@ -47,10 +47,10 @@ func TestNotifyCoverageDefinition(t *testing.T) {
 	if def.Effect.Class != toolapi.EffectCompensable {
 		t.Fatalf("Effect.Class = %v, want %v", def.Effect.Class, toolapi.EffectCompensable)
 	}
-	if !strings.Contains(def.Description, "(none configured yet)") {
+	if !strings.Contains(def.Description, "alerts of the console") {
 		t.Fatalf("description should list empty state, got %q", def.Description)
 	}
-	if !strings.Contains(def.Effect.AffectedResources[0], "(none configured yet)") {
+	if !strings.Contains(def.Effect.AffectedResources[0], "alerts of the console") {
 		t.Fatalf("resources should list empty state, got %q", def.Effect.AffectedResources[0])
 	}
 	// Configured tool: kinds appear in description and resources.

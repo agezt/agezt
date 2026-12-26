@@ -90,6 +90,6 @@ func buildAgentRemovePayload(args []string, stderr io.Writer) (string, map[strin
 }
 
 func printAgentRemoveUsage(w io.Writer) {
-	fmt.Fprintf(w, "usage: %s agent remove <slug|id> [--with-all|--with-schedules|--with-memory|--with-authored-memory|--with-skills|--with-config|--with-workspace|--with-standing|--with-subagents]\n", brand.CLI)
+	fmt.Fprintf(w, "usage: %s agent remove <slug|id> --yes [--with-all|--with-schedules|--with-memory|--with-authored-memory|--with-skills|--with-config|--with-workspace|--with-standing|--with-subagents]\n", brand.CLI)
 	fmt.Fprintf(w, "  --with-memory cleans private memory; --with-authored-memory cleans shared memory records written by the agent\n")
 }

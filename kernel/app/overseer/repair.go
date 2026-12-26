@@ -89,7 +89,7 @@ func buildRepairBrief(p agentapi.Profile, rep kernelruntime.ReaperReport, reason
 		}
 		out = append(out, line)
 	}
-	if len(out) == 2 || (len(out) == 3 && strings.HasPrefix(out[2], "Your current configuration:")) {
+	if out[len(out)-1] == "## Evidence" {
 		out = append(out, "- No explicit reaper failure signal was attached — look for latent weaknesses instead.")
 	}
 	out = append(out,

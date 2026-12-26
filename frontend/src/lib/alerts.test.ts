@@ -57,6 +57,13 @@ describe("classifyAlert", () => {
     ).toBe("info");
   });
 
+  it("says which agent a message is from", () => {
+    const a = classifyAlert(
+      ev("briefing.sent", { title: "guardian-stuck has a message for you", body: "A run hangs", disposition: "alert", source: "guardian-stuck" }),
+    )!;
+    expect([a.source, a.detail]).toEqual(["guardian-stuck", "A run hangs"]);
+  });
+
   it("maps run failures with their reason", () => {
     const a = classifyAlert(ev("task.failed", { reason: "max_iters" }))!;
     expect(a.level).toBe("warning");

@@ -1,14 +1,18 @@
 package main
 
 // Provenance: SPDX-License-Identifier: MIT cmd/agt agent sub-command top-level
-//             handlers + small helpers (cmdAgent, agentUsage, agentListStateLabel,
-//             agentListStatusSuffix). Extracted from agent.go during Day 211
+//             handlers + small helpers (cmdAgent, agentUsage, agentNamed,
+//             agentState). Extracted from agent.go during Day 211
 //             god-file refactor (#41, #60). Public API unchanged.
 
 import (
+	"cmp"
 	"fmt"
 	"io"
+	"regexp"
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/agezt/agezt/internal/brand"
 )
@@ -18,6 +22,16 @@ func cmdAgent(args []string, stdout, stderr io.Writer) int {
 		return agentUsage(stderr)
 	}
 	if sub, ok := cliAgent.lookup(args[0]); ok {
+		if len(args) > 1 && (args[1] == "-h" || args[1] == "--help") && args[0] != "remove" && args[0] != "rm" {
+			agentUsage(stdout)
+			return 0
+		}
+		// "Cook" is the agent cook. Only the first words after these name an agent.
+		if len(args) > 1 && slices.Contains([]string{"show", "authority", "impact", "tombstone", "set", "edit", "wake", "repair",
+			"repair-status", "pause", "resume", "retire", "revive", "remove", "rm"}, args[0]) {
+			args = slices.Clone(args)
+			args[1] = agentNamed(args[1])
+		}
 		return sub.run(nil, args, stdout, stderr)
 	}
 	fmt.Fprintf(stderr, "%s agent: unknown subcommand %q\n", brand.CLI, args[0])
@@ -52,8 +66,8 @@ func agentUsage(w io.Writer) int {
 	fmt.Fprintf(w, "  resume <slug|id>                               re-enable an agent\n")
 	fmt.Fprintf(w, "  retire <slug|id> [reason]                      move a dead agent to the graveyard (paused; delegation refused)\n")
 	fmt.Fprintf(w, "  revive <slug|id>                               bring a retired agent back from the graveyard\n")
-	fmt.Fprintf(w, "  remove <slug|id> [--with-all|--with-schedules|--with-memory|--with-authored-memory|--with-skills|--with-config|--with-workspace|--with-standing|--with-subagents]\n")
-	fmt.Fprintf(w, "                                                   delete an agent and optionally clean related state\n")
+	fmt.Fprintf(w, "  remove <slug|id> [--yes] [--with-all|--with-schedules|--with-memory|--with-authored-memory|--with-skills|--with-config|--with-workspace|--with-standing|--with-subagents]\n")
+	fmt.Fprintf(w, "                                                   delete an agent for good; retire puts it away and revive brings it back\n")
 	fmt.Fprintf(w, "notes:\n")
 	fmt.Fprintf(w, "  managed sub-agents (kind=subagent or --direct-callable false) are woken/repaired through their parent/owner agent\n")
 	fmt.Fprintf(w, "  --with-memory cleans private memory; --with-authored-memory cleans shared memory records written by the agent\n")
@@ -61,55 +75,55 @@ func agentUsage(w io.Writer) int {
 	fmt.Fprintf(w, "run as an agent:  %s run --agent <slug> \"intent\"\n", brand.CLI)
 	return 0
 }
-func agentListStateLabel(p map[string]any) string {
-	if retired, _ := p["retired"].(bool); retired {
-		return "RETIRED"
+
+// agentNamed is what a person wrote, as the daemon knows it. An id and a flag stay.
+func agentNamed(s string) string {
+	if strings.HasPrefix(s, "-") || agentID.MatchString(s) {
+		return s
 	}
-	if en, _ := p["enabled"].(bool); !en {
-		return "PAUSED"
-	}
-	return "enabled"
+	return cmp.Or(slugOf(s), s)
 }
-func agentListStatusSuffix(p map[string]any) string {
+
+var agentID = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{26}$`)
+
+// slugOf makes the short name of an agent out of what a person calls it: "Weekly
+// Report" is weekly-report. A letter that has a plain form in Latin keeps it.
+func slugOf(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(plainLetters.Replace(strings.TrimSpace(name))) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '.', r == '_', r == '-':
+			b.WriteRune(r)
+		case unicode.IsSpace(r):
+			b.WriteByte('-')
+		}
+	}
+	out := strings.Trim(b.String(), "._-")
+	return out[:min(len(out), 64)]
+}
+
+var plainLetters = strings.NewReplacer(
+	"ı", "i", "İ", "I", "ş", "s", "Ş", "S", "ğ", "g", "Ğ", "G",
+	"ü", "u", "Ü", "U", "ö", "o", "Ö", "O", "ç", "c", "Ç", "C",
+	"ä", "a", "Ä", "A", "ß", "ss", "é", "e", "É", "E", "è", "e", "à", "a", "ñ", "n", "Ñ", "N",
+)
+
+// agentState is what an agent does now, in a word.
+func agentState(p map[string]any) string {
 	st, _ := p["status"].(map[string]any)
-	if st == nil {
-		return ""
+	enabled, _ := p["enabled"].(bool)
+	switch retired, _ := p["retired"].(bool); {
+	case retired:
+		return "retired"
+	case !enabled:
+		return "paused"
+	case intNumber(st["active_run_count"]) > 0:
+		return "working"
 	}
-	parts := []string{}
-	if active := intNumber(st["active_run_count"]); active > 0 {
-		live := fmt.Sprintf("live=%d", active)
-		if phase := str(st["active_phase"]); phase != "" {
-			live += ":" + phase
-		}
-		if tool := str(st["active_tool"]); tool != "" {
-			live += "[" + tool + "]"
-		}
-		if model := str(st["active_model"]); model != "" {
-			live += "#" + model
-		}
-		if source := str(st["active_wake_source"]); source != "" {
-			live += "@" + source
-		}
-		if standing := str(st["active_standing_name"]); standing != "" {
-			live += "(" + standing + ")"
-		} else if schedule := str(st["active_schedule_id"]); schedule != "" {
-			live += "(" + schedule + ")"
-		}
-		parts = append(parts, live)
-	}
-	if active := intNumber(st["active_run_count"]); active == 0 {
-		if schedules, standings := intNumber(st["wake_schedule_count"]), intNumber(st["wake_standing_count"]); schedules+standings > 0 {
-			wake := fmt.Sprintf("wake=%d schedule/%d standing", schedules, standings)
-			if label := str(st["next_wake_label"]); label != "" {
-				wake += "(" + label + ")"
-			}
-			parts = append(parts, wake)
-		}
-	}
-	// Compact runtime-enforcement flag so a fleet scan shows which agents hit a
-	// policy wall (full detail in `agt agent show`).
-	if denied := intNumber(st["policy_denied_count"]); denied > 0 {
-		parts = append(parts, fmt.Sprintf("denied=%d", denied))
-	}
-	return strings.Join(parts, " ")
+	return "ready"
+}
+
+// agentAbout says what an agent is for: its description, or how its instructions begin.
+func agentAbout(p map[string]any) string {
+	return oneLine(cmp.Or(str(p["description"]), str(p["soul"])), 70)
 }

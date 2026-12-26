@@ -77,11 +77,20 @@ func cmdAgentRepairStatus(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "%s agent repair-status: %v\n", brand.CLI, err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "agent %s repair: %v history, %v inflight", str(res["slug"]), res["count"], res["inflight_count"])
-	if next := intNumber(res["next_eligible_ms"]); next > 0 {
-		fmt.Fprintf(stdout, " next_eligible_ms=%d", next)
+	n, now := intNumber(res["count"]), intNumber(res["inflight_count"])
+	switch {
+	case n == 0 && now == 0:
+		fmt.Fprintf(stdout, "agent %s has not been repaired on its own initiative\n", str(res["slug"]))
+	default:
+		fmt.Fprintf(stdout, "agent %s: %d %s", str(res["slug"]), n, plural(n, "repair", "repairs"))
+		if now > 0 {
+			fmt.Fprintf(stdout, ", %d under way", now)
+		}
+		if next := intNumber(res["next_eligible_ms"]); next > 0 {
+			fmt.Fprintf(stdout, "; the next one from %s", time.UnixMilli(int64(next)).Format("2006-01-02 15:04"))
+		}
+		fmt.Fprintln(stdout)
 	}
-	fmt.Fprintln(stdout)
 	if latest, _ := res["latest"].(map[string]any); latest != nil {
 		fmt.Fprintf(stdout, "latest: %s %s\n", str(latest["phase"]), str(latest["reason"]))
 	}
@@ -99,9 +108,10 @@ func callAgentAsyncAction(cmd string, label string, payload map[string]any, stdo
 		fmt.Fprintf(stderr, "%s agent %s: %v\n", brand.CLI, label, err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "agent %s %s accepted", str(res["agent"]), label)
+	doing := map[string]string{"wake": "is at work", "repair": "looks into itself"}[label]
+	fmt.Fprintf(stdout, "agent %s %s", str(res["agent"]), doing)
 	if corr := str(res["correlation_id"]); corr != "" {
-		fmt.Fprintf(stdout, " corr=%s", corr)
+		fmt.Fprintf(stdout, "; see how it goes: %s runs show %s", brand.CLI, corr)
 	}
 	fmt.Fprintln(stdout)
 	return 0

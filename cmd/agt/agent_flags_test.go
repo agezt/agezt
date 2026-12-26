@@ -268,50 +268,6 @@ func TestBuildAgentWakeAndRepairPayloads(t *testing.T) {
 	}
 }
 
-func TestAgentListStatusSuffixShowsLiveWakeContext(t *testing.T) {
-	got := agentListStatusSuffix(map[string]any{
-		"status": map[string]any{
-			"active_run_count":     float64(1),
-			"active_phase":         "using tool",
-			"active_tool":          "shell.exec",
-			"active_model":         "gpt-5",
-			"active_wake_source":   "standing",
-			"active_standing_name": "ops events",
-			"active_schedule_id":   "sched-ignored",
-		},
-	})
-	if got != "live=1:using tool[shell.exec]#gpt-5@standing(ops events)" {
-		t.Fatalf("live suffix = %q", got)
-	}
-
-	got = agentListStatusSuffix(map[string]any{
-		"status": map[string]any{
-			"wake_schedule_count": float64(2),
-			"wake_standing_count": float64(1),
-			"next_wake_label":     "check disks",
-		},
-	})
-	if got != "wake=2 schedule/1 standing(check disks)" {
-		t.Fatalf("wake suffix = %q", got)
-	}
-
-	if got := agentListStatusSuffix(map[string]any{}); got != "" {
-		t.Fatalf("empty suffix = %q", got)
-	}
-}
-
-func TestAgentListStateLabelShowsGraveyardSeparately(t *testing.T) {
-	if got := agentListStateLabel(map[string]any{"enabled": true}); got != "enabled" {
-		t.Fatalf("enabled state = %q", got)
-	}
-	if got := agentListStateLabel(map[string]any{"enabled": false}); got != "PAUSED" {
-		t.Fatalf("paused state = %q", got)
-	}
-	if got := agentListStateLabel(map[string]any{"enabled": false, "retired": true}); got != "RETIRED" {
-		t.Fatalf("retired state = %q", got)
-	}
-}
-
 func TestPrintAgentImpactSummaryIncludesDependentResources(t *testing.T) {
 	var out bytes.Buffer
 	if ok := printAgentImpactSummary(&out, map[string]any{

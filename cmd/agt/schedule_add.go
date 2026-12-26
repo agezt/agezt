@@ -96,7 +96,7 @@ func cmdScheduleAdd(args []string, stdout, stderr io.Writer) int {
 				return 2
 			}
 			i++
-			agentRef = args[i]
+			agentRef = agentNamed(args[i])
 		case "--workflow":
 			if i+1 >= len(args) {
 				fmt.Fprintf(stderr, "%s schedule add: --workflow needs a workflow name or id\n", brand.CLI)

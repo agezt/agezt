@@ -338,10 +338,10 @@ func init() {
 		{
 			name:    "agent",
 			group:   "Plans & automation",
-			summary: "the named-agent roster (souls, models, budgets, workdirs)",
+			summary: "your agents: create them, give them work, pause them",
 			detail: []string{
 				"agent " + cliAgent.synopsis(),
-				"agent add <slug> [--soul TEXT] [--model M] ...",
+				"agent add \"Weekly Report\" --soul \"You write ...\" [--model M]",
 			},
 			run: cmdAgent,
 		},

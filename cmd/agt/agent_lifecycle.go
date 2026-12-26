@@ -11,6 +11,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -229,6 +230,8 @@ func cmdAgentRevive(args []string, stdout, stderr io.Writer) int {
 }
 
 func cmdAgentRemove(args []string, stdout, stderr io.Writer) int {
+	yes := slices.Contains(args, "--yes") || slices.Contains(args, "-y")
+	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--yes" || a == "-y" })
 	ref, cascade, help, ok := buildAgentRemovePayload(args, stderr)
 	if help {
 		printAgentRemoveUsage(stdout)
@@ -247,8 +250,16 @@ func cmdAgentRemove(args []string, stdout, stderr io.Writer) int {
 	if len(cascade) > 0 {
 		payload["cascade"] = cascade
 	}
-	if impact, err := c.Call(ctx, opapi.AgentImpact, map[string]any{"ref": ref}); err == nil {
-		printAgentImpactSummary(stdout, impact)
+	impact, err := c.Call(ctx, opapi.AgentImpact, map[string]any{"ref": ref})
+	if err != nil {
+		fmt.Fprintf(stderr, "%s agent remove: %v\n", brand.CLI, err)
+		return 1
+	}
+	printAgentImpactSummary(stdout, impact)
+	if !yes {
+		fmt.Fprintf(stderr, "Nothing was deleted. remove deletes %s for good; `%s agent retire %s` puts it away, and revive brings it back.\nTo delete it: %s agent remove %s --yes\n",
+			ref, brand.CLI, ref, brand.CLI, strings.Join(args, " "))
+		return 2
 	}
 	res, err := c.Call(ctx, opapi.AgentRemove, payload)
 	if err != nil {

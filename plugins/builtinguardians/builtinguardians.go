@@ -47,6 +47,7 @@ type Seeded struct {
 // guardian is one shipped internal agent: identity + soul + exactly one trigger.
 type guardian struct {
 	slug, name, soul, taskType string
+	about                      string // what the owner reads in the list of agents
 	plan                       string // standing plan / schedule intent; agent binding stays structured on the trigger
 	events                     []string
 	intervalSec                int64
@@ -64,11 +65,28 @@ const (
 	defaultTrustCeiling      = "L2"
 )
 
+const (
+	readChains = "Read the current task→model chains with the overseer tool (op=chains)"
+	fixChains  = "fix routing with the overseer tool (op=reorder_chain with the whole chain in its new order)"
+)
+
+// oldBudgetPlan was the plan of the budget guardian before it woke at 80 % too.
+const oldBudgetPlan = "A budget ceiling was hit. Find the burner, contain it, and report."
+
+// soulFixes are words of shipped souls that named what does not exist. Souls that are
+// installed already get the new words; the rest of the text, also what the owner wrote
+// into it, stays.
+var soulFixes = strings.NewReplacer(
+	"Read the current task→model chains with the config tool (op=get name=AGEZT_TASK_MODEL_CHAINS)", readChains,
+	"fix routing with the config tool (op=set name=AGEZT_TASK_MODEL_CHAINS value=...)", fixChains,
+)
+
 // guardians is the shipped fleet. Souls are terse and action-first: assess once,
 // act-or-report, then stop — so idle cost stays low and they never loop.
 var guardians = []guardian{
 	{
 		slug: "guardian-health", name: "Guardian · Health", taskType: "research",
+		about:       "Checks twice a day whether AGEZT itself is well.",
 		intervalSec: 12 * 3600, // twice a day; high-frequency checks live in cheap Pulse observers
 		plan:        "Run one system-health sweep.",
 		soul: "You are Guardian·Health, the daemon's system-health sentinel. Each time you wake, run ONE " +
@@ -80,6 +98,7 @@ var guardians = []guardian{
 	},
 	{
 		slug: "guardian-doctor", name: "Guardian · Doctor", taskType: "research",
+		about:            "Looks after agents that fail or are set up wrong.",
 		events:           []string{"pulse.observer.system:reaper"},
 		eventCooldownSec: 8 * 3600,
 		plan:             "A reaper pulse found dead, degraded, or stale system state. Diagnose and act if safe.",
@@ -95,6 +114,7 @@ var guardians = []guardian{
 	},
 	{
 		slug: "guardian-stuck", name: "Guardian · Stuck", taskType: "research",
+		about:       "Stops work that hangs or burns money.",
 		intervalSec: 12 * 3600, // quiet by default; Pulse/reaper handles cheap high-frequency signals
 		plan:        "Scan for stuck or runaway runs.",
 		soul: "You are Guardian·Stuck, the runaway-run detector. Each wake, run ONE scan and stop. Use the runs " +
@@ -107,10 +127,11 @@ var guardians = []guardian{
 	},
 	{
 		slug: "guardian-budget", name: "Guardian · Budget", taskType: "research",
-		events:           []string{"budget.exceeded", "budget.cap_inert"},
+		about:            "Finds out what uses up the budget and contains it.",
+		events:           []string{"budget.near_limit", "budget.exceeded", "budget.cap_inert"},
 		eventCooldownSec: 8 * 3600,
-		plan:             "A budget ceiling was hit. Find the burner, contain it, and report.",
-		soul: "You are Guardian·Budget, the cost warden. You wake when a budget ceiling is hit. Run ONE " +
+		plan:             "A budget ceiling was hit or is near. Find the burner, contain it, and report.",
+		soul: "You are Guardian·Budget, the cost warden. You wake when a budget is almost or fully used up. Run ONE " +
 			"investigation: use the runs tool and introspect (budget) to find WHICH agent or run burned the spend. " +
 			"Contain it — pause the offending agent with the overseer tool (op=pause), or lower its daily ceiling " +
 			"with overseer op=edit (set a smaller max_daily_mc on its profile). Then notify the owner with what " +
@@ -118,21 +139,23 @@ var guardians = []guardian{
 	},
 	{
 		slug: "guardian-routing", name: "Guardian · Routing", taskType: "research",
+		about:            "Puts a model that keeps failing last.",
 		events:           []string{"provider.fallback", "rate.limited"},
 		eventCooldownSec: 8 * 3600,
 		plan:             "A provider/model is failing over. Diagnose and, if it is a persistent offender, fix routing.",
 		soul: "You are Guardian·Routing, the 429/rate-limit healer. You wake when a provider falls back or gets " +
 			"rate-limited. Run ONE diagnosis: the triggering event names the failing model/provider and reason. " +
-			"Read the current task→model chains with the config tool (op=get name=AGEZT_TASK_MODEL_CHAINS) and the " +
+			readChains + " and the " +
 			"recent provider activity with introspect. Decide if this is a one-off blip (do nothing but note it in " +
 			"your final report only) or a PERSISTENT offender visible across recent events. For a persistent " +
-			"offender, fix routing with the config tool (op=set name=AGEZT_TASK_MODEL_CHAINS value=...): demote the " +
+			"offender, " + fixChains + ": demote the " +
 			"hot model to the END of its chain (or drop it) so healthy providers serve first. Learn across fires by " +
 			"reading event history, not by writing logs to memory. Notify the owner only when you changed routing or need human action; " +
 			"for a one-off blip, finish silently. Be surgical — never empty a chain.",
 	},
 	{
 		slug: "guardian-code", name: "Guardian · Code", taskType: "coding",
+		about: "Reviews the tools and code that agents wrote, each night.",
 		daily: true, dailyAtMinutes: 3 * 60, // 03:00 local
 		plan: "Review agent-written tools and workspace code for efficiency and correctness.",
 		soul: "You are Guardian·Code, the code-health reviewer for the fleet's OWN code. Once a day, review the " +
@@ -151,6 +174,7 @@ var guardians = []guardian{
 		// owner enables it (and tunes its initiative mode/ceiling) to switch on true
 		// proactive autonomy.
 		slug: "guardian-initiative", name: "Guardian · Initiative", taskType: "research",
+		about:            "Acts on what Pulse notices. Off until you turn it on.",
 		events:           []string{"pulse.initiative.act"},
 		eventCooldownSec: minNotifyIntervalSec, // throttle autonomous action; tune on enable
 		disabled:         true,
@@ -184,7 +208,7 @@ func SeedAll(h Host, corr string) ([]Seeded, error) {
 	var firstErr error
 	for _, g := range guardians {
 		if p, ok := have[g.slug]; ok {
-			if err := reconcileExistingGuardian(h, p); err != nil && firstErr == nil {
+			if err := reconcileExistingGuardian(h, g, p); err != nil && firstErr == nil {
 				firstErr = fmt.Errorf("guardian %s reconcile: %w", g.slug, err)
 			}
 			if err := reconcileExistingGuardianStanding(h, g); err != nil && firstErr == nil {
@@ -201,7 +225,7 @@ func SeedAll(h Host, corr string) ([]Seeded, error) {
 			Name:         g.name,
 			Soul:         g.soul,
 			TaskType:     g.taskType,
-			Description:  g.plan,
+			Description:  g.about,
 			MemoryScope:  "system/" + g.slug,
 			MaxCostMc:    maxCostMc,
 			MaxDailyMc:   maxDailyMc,
@@ -224,12 +248,16 @@ func SeedAll(h Host, corr string) ([]Seeded, error) {
 	return out, firstErr
 }
 
-func reconcileExistingGuardian(h Host, p agentapi.Profile) error {
+func reconcileExistingGuardian(h Host, g guardian, p agentapi.Profile) error {
 	if !p.System {
 		return nil
 	}
 	_, _, err := h.UpdateAgent(p.Slug, func(dst *agentapi.Profile) {
 		dst.ToolDeny = appendUnique(dst.ToolDeny, "memory")
+		dst.Soul = soulFixes.Replace(dst.Soul)
+		if dst.Description == "" || dst.Description == g.plan || dst.Description == oldBudgetPlan {
+			dst.Description = g.about
+		}
 		// The built-in spend caps are CEILINGS, and the reconcile only ever
 		// tightens: a cap above the built-in maximum is clamped down and an
 		// unset one is filled, but a ceiling the OPERATOR lowered is left
@@ -280,6 +308,20 @@ func reconcileExistingGuardianStanding(h Host, g guardian) error {
 			fixed, _, err := h.UpdateStanding(o.ID, func(dst *standingapi.Order) {
 				dst.Triggers = slices.Clone(dst.Triggers)
 				dst.Triggers[i].Subject = "budget.cap_inert"
+			})
+			if err != nil {
+				return err
+			}
+			o = fixed
+		}
+		// When the day's budget is gone, no agent runs, this one included. So it also wakes
+		// while there is something left.
+		if g.slug == "guardian-budget" && sameEventSubjects(o.Triggers, []string{"budget.exceeded", "budget.cap_inert"}) {
+			fixed, _, err := h.UpdateStanding(o.ID, func(dst *standingapi.Order) {
+				dst.Triggers = append(slices.Clone(dst.Triggers), standingapi.Trigger{Type: standingapi.TriggerEvent, Subject: "budget.near_limit"})
+				if dst.Plan == oldBudgetPlan {
+					dst.Plan = g.plan
+				}
 			})
 			if err != nil {
 				return err

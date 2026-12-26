@@ -33,7 +33,8 @@ func (t *Tool) Definition() toolapi.ToolDef {
 			"config_overrides via the \"profile\" object), op=create makes a new agent, op=clone duplicates an " +
 			"existing agent with overrides (template-based creation), op=wake triggers an agent " +
 			"asynchronously, and op=repair runs a governed self-repair " +
-			"pass AS a named agent and auto-applies a closing profile proposal when present. Every action is " +
+			"pass AS a named agent and auto-applies a closing profile proposal when present. " +
+			"op=chains shows which models serve which tasks, and op=reorder_chain puts a failing one last. Every action is " +
 			"journaled and reversible. " +
 			"Use this to keep the fleet healthy: stop a runaway, pause or retune a misbehaving agent, fix a " +
 			"hot model, delete defunct identities permanently, answer or route a help request.",
@@ -41,13 +42,15 @@ func (t *Tool) Definition() toolapi.ToolDef {
   "type": "object",
   "required": ["op"],
   "properties": {
-    "op":     {"type":"string", "enum":["status","agents","runs","help","cancel","halt","resume","pause","unpause","retire","revive","impact","edit","create","delete","get","clone","search","bulk_pause","bulk_unpause","bulk_retire","bulk_revive","bulk_delete","wake","repair"]},
+    "op":     {"type":"string", "enum":["status","agents","runs","help","cancel","halt","resume","pause","unpause","retire","revive","impact","edit","create","delete","get","clone","search","bulk_pause","bulk_unpause","bulk_retire","bulk_revive","bulk_delete","wake","repair","chains","reorder_chain"]},
     "agent":  {"type":"string", "description":"For op=pause/unpause/retire/revive/impact/edit/repair/delete/get/wake: the target agent's slug (or id)."},
     "run":    {"type":"string", "description":"For op=cancel: the correlation id of the run to stop (from op=runs)."},
     "source": {"type":"string", "description":"For op=clone: the source agent's slug (or id) to copy fields from."},
     "reason": {"type":"string", "description":"For op=halt/resume/cancel/retire/delete/repair/wake/bulk_retire (optional): why — recorded in the journal, graveyard entry, wake intent, or included in the repair brief."},
+    "task_type":{"type":"string", "description":"For op=reorder_chain: the kind of task, a key of op=chains."},
+    "models": {"type":"array", "items":{"type":"string"}, "description":"For op=reorder_chain: the models of the chain in their new order. A model left out no longer serves."},
     "limit":  {"type":"integer", "description":"For op=help: max requests to list (default 20)."},
-    "profile":{"type":"object", "description":"For op=edit/create/clone: agent fields to apply. Keys include slug (create/clone required), name, soul, model, fallbacks (array), task_type, max_cost_mc, max_daily_mc, memory_scope, workdir, description, tool_allow, tool_deny, trust_ceiling, retry_policy, health_policy, self_repair, noise_policy, config_overrides. op=edit applies them wholesale to the target named by \"agent\"; op=clone applies overrides on top of the source profile."},
+    "profile":{"type":"object", "description":"For op=edit/create/clone: agent fields to apply. Keys include slug (create/clone required), name, soul, model, fallbacks (array), task_type, max_cost_mc and max_daily_mc (1000000000 is one dollar), memory_scope, workdir, description, tool_allow, tool_deny, trust_ceiling, retry_policy, health_policy, self_repair, noise_policy, config_overrides. op=edit changes only the fields given, on the target named by \"agent\"; op=clone applies overrides on top of the source profile."},
     "filter":{"type":"object", "description":"For op=search: filter criteria object. Keys include query (substring match on slug/name/description), state (enabled|paused|retired), model, task_type, system (bool), has_owner (bool), has_parent (bool), tool_allowed, limit (max results, default 100). All keys are optional; empty filter returns all non-retired agents."},
     "intent": {"type":"string", "description":"For op=wake: the run intent (optional — falls back to reason)."},
     "agents": {"type":"array", "items":{"type":"string"}, "description":"For op=bulk_pause/unpause/retire/replicate/delete: list of agent slugs to operate on."}
@@ -77,4 +80,7 @@ type input struct {
 	Profile json.RawMessage `json:"profile"`
 	Filter  *SearchFilter   `json:"filter,omitempty"`
 	Agents  []string        `json:"agents,omitempty"`
+	// For op=reorder_chain.
+	TaskType string   `json:"task_type,omitempty"`
+	Models   []string `json:"models,omitempty"`
 }
