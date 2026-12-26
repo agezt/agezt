@@ -39,7 +39,7 @@ func validateTriggerConfig(n *Node) error {
 	case "event":
 		subj := strings.TrimSpace(c.Subject)
 		if subj == "" {
-			return fmt.Errorf("workflow: node %s: event trigger needs a subject glob", n.ID)
+			return fmt.Errorf("workflow: node %s: a workflow that an event starts needs \"subject\": which events, for example \"task.failed\"", n.ID)
 		}
 		if strings.HasPrefix(subj, "workflow.") || subj == ">" || subj == "*" {
 			// A workflow run publishes workflow.* events — triggering on them

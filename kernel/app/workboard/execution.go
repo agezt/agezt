@@ -57,11 +57,20 @@ type Execution struct {
 	context ExecutionContext
 	run     func(context.Context, string, string) (string, error)
 	publish func(string, workboard.Task, string, string, string, string, string)
+	owed    func(string) bool
 }
 
 func NewExecution(host ExecutionHost, seats ExecutionSeats, tasks ExecutionTasks, ctx ExecutionContext, run func(context.Context, string, string) (string, error), publish func(string, workboard.Task, string, string, string, string, string)) *Execution {
 	return &Execution{host: host, seats: seats, tasks: tasks, context: ctx, run: run, publish: publish}
 }
+
+// WithOwed tells the execution which runs the daemon goes on with after a restart. Such a
+// run has not failed its task: Settle closes the task when the run ends.
+func (s *Execution) WithOwed(owed func(corr string) bool) *Execution {
+	s.owed = owed
+	return s
+}
+
 func executionSummary(s string, n int) string {
 	return strutil.Ellipsis(strings.TrimSpace(s), n, "…")
 }
@@ -70,8 +79,9 @@ func (s *Execution) Run(ctx context.Context, in ExecutionInput) (ExecutionOutput
 	if s.tasks == nil {
 		return ExecutionOutput{}, errNoBoard
 	}
-	corr, p, task, intent, reason := in.CorrelationID, in.Agent, in.Task, in.Intent, in.Reason
-	ctx = s.context.Agent(ctx, reason, task.ID)
+	corr, p, task := in.CorrelationID, in.Agent, in.Task
+	base := ctx
+	ctx = s.context.Agent(ctx, in.Reason, task.ID)
 	// Execution seat: refine HOW this task runs (model tier, tool tier, isolation
 	// surface) on top of the assigned agent. Applied after WithAgentProfile so the
 	// seat overrides where it sets an axis and the agent supplies the rest.
@@ -115,11 +125,35 @@ func (s *Execution) Run(ctx context.Context, in ExecutionInput) (ExecutionOutput
 			ctx = nctx
 		}
 	}
-	var (
-		answer string
-		err    error
-	)
-	answer, err = s.run(ctx, corr, intent)
+	answer, err := s.run(ctx, corr, in.Intent)
+	if err != nil && s.owed != nil && s.owed(corr) {
+		return ExecutionOutput{Task: Project(task), Phase: "interrupted"}, err
+	}
+	return s.close(ctx, in, answer, err, func(claimed workboard.Task) (ExecutionOutput, error) {
+		in.Task = claimed
+		return s.Run(base, in)
+	})
+}
+
+// Settle closes the task of a run that went on after a restart. It does nothing when the
+// task has moved on since. It never starts a run, also where the task may be tried again:
+// nobody has checked that the agent may still work, so a new try is a new dispatch.
+func (s *Execution) Settle(ctx context.Context, in ExecutionInput, answer string, err error) (ExecutionOutput, error) {
+	if s.tasks == nil {
+		return ExecutionOutput{}, errNoBoard
+	}
+	current, found := s.tasks.Get(in.Task.ID)
+	if !found || current.Status != workboard.StatusRunning || current.Claim == nil || current.Claim.RunID != in.CorrelationID {
+		return ExecutionOutput{Task: Project(in.Task), Phase: "moved_on"}, nil
+	}
+	in.Task = current
+	return s.close(s.context.Agent(ctx, in.Reason, current.ID), in, answer, err, nil)
+}
+
+// close writes the end of a run on its task. again starts the next try where the task says
+// that there is one; without it the task waits for a new dispatch.
+func (s *Execution) close(ctx context.Context, in ExecutionInput, answer string, err error, again func(workboard.Task) (ExecutionOutput, error)) (ExecutionOutput, error) {
+	corr, p, task, reason := in.CorrelationID, in.Agent, in.Task, in.Reason
 	if err != nil {
 		failed, decision, failErr := s.host.FailWorkboardTask(corr, task.ID, p.Slug, "dispatch failed: "+err.Error())
 		if failErr != nil {
@@ -129,7 +163,7 @@ func (s *Execution) Run(ctx context.Context, in ExecutionInput) (ExecutionOutput
 		}
 		task = failed
 		s.publish(corr, task, decision.Action, p.Slug, reason, "", err.Error())
-		if decision.Retry {
+		if decision.Retry && again != nil {
 			claimed, claimErr := s.host.ClaimWorkboardTask(corr, task.ID, p.Slug, corr)
 			if claimErr != nil {
 				_, _ = s.host.BlockWorkboardTask(corr, task.ID, p.Slug, "retry claim failed: "+claimErr.Error())
@@ -137,7 +171,7 @@ func (s *Execution) Run(ctx context.Context, in ExecutionInput) (ExecutionOutput
 				return ExecutionOutput{Task: Project(task), Phase: "failed"}, err
 			}
 			s.publish(corr, claimed, "retrying", p.Slug, reason, "", "")
-			return s.Run(ctx, ExecutionInput{CorrelationID: corr, Agent: p, Task: claimed, Intent: intent, Reason: reason})
+			return again(claimed)
 		}
 		return ExecutionOutput{Task: Project(task), Phase: decision.Action}, err
 	}

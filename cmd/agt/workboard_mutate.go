@@ -92,7 +92,7 @@ func cmdWorkboardCreate(args []string, stdout, stderr io.Writer) int {
 		callArgs["criteria"] = criteria
 	}
 	if str(callArgs["title"]) == "" {
-		fmt.Fprintf(stderr, "usage: %s workboard create --title T [--desc D]\n", brand.CLI)
+		fmt.Fprintf(stderr, "usage: %s workboard create \"TITLE\" [--desc TEXT]\n", brand.CLI)
 		return 2
 	}
 	res, code := callWorkboard(opapi.WorkboardCreate, callArgs, stderr)

@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/agezt/agezt/kernel/channel"
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/modules/runs/resume"
+	"github.com/agezt/agezt/kernel/modules/work/workboard"
 	kernelruntime "github.com/agezt/agezt/kernel/runtime"
 	"github.com/agezt/agezt/plugins/providers/mock"
 )
@@ -22,6 +24,7 @@ func TestFinishedRunPaysWhatItsCallerOwed(t *testing.T) {
 	sched := &resume.Ticket{Intent: "check the shop" + scheduledChatNote, AnswerTo: &ownerChat, WakeScheduleID: "s1"}
 	quietSched := &resume.Ticket{Intent: "digest", WakeScheduleID: "s2"}
 	order := &resume.Ticket{Intent: "watch", WakeStandingID: "o1"}
+	task := &resume.Ticket{Intent: "menu", WakeSource: "workboard", WakeTriggerSubject: "workboard.t1"}
 	live := context.Background()
 	stopping, stop := context.WithCancel(live)
 	stop()
@@ -42,6 +45,9 @@ func TestFinishedRunPaysWhatItsCallerOwed(t *testing.T) {
 		{"schedule without a chat", live, quietSched, "news", nil, "notify s2 news"},
 		{"standing order", live, order, "seen", nil, "brief o1 seen"},
 		{"a failed order has no brief", live, order, "", errors.New("boom"), ""},
+		{"board task", live, task, "done", nil, "settle t1 menu done <nil>"},
+		{"board task that failed", live, task, "", errors.New("boom"), "settle t1 menu  boom"},
+		{"board task cut off again", stopping, task, "", context.Canceled, ""},
 		{"cut off again: still owed", stopping, chat, "", context.Canceled, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -50,7 +56,10 @@ func TestFinishedRunPaysWhatItsCallerOwed(t *testing.T) {
 			cut := &interruptedRuns{
 				reply:       reply,
 				onScheduled: func(_ context.Context, id, a string) { got = append(got, "notify "+id+" "+a) },
-				brief:       func(_ context.Context, id, a string) { got = append(got, "brief "+id+" "+a) },
+				settleTask: func(_, id, intent, a string, err error) {
+					got = append(got, fmt.Sprintf("settle %s %s %s %v", id, intent, a, err))
+				},
+				brief: func(_ context.Context, id, a string) { got = append(got, "brief "+id+" "+a) },
 			}
 			cut.finished(c.ctx, c.t, c.answer, c.err)
 			for _, o := range p.sent {
@@ -171,5 +180,36 @@ func TestChatAnswerSurvivesARestart(t *testing.T) {
 	}
 	if _, ok, _ := second.ResumeStore().Get("chan-2"); !ok {
 		t.Error("a run of this boot was taken for unfinished work")
+	}
+}
+
+// A task that an agent was given, whose run nothing goes on with, must not stay "running".
+// What people and agents outside took is theirs.
+func TestLostBoardTasksAreFound(t *testing.T) {
+	board, err := workboard.OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	add := func(title, run string, dispatched bool) string {
+		task, _, err := board.Create(workboard.CreateSpec{Title: title}, now)
+		if err == nil && run != "" {
+			_, err = board.Claim(task.ID, "cook", run, now)
+		}
+		if err == nil && dispatched {
+			_, err = board.Link(task.ID, "run", run, now)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return task.ID
+	}
+	lost := add("lost", "run-1", true)
+	add("goes on", "run-2", true)
+	add("taken by hand", "run-3", false)
+	add("free", "", false)
+	got := lostTasks(board, []*resume.Ticket{{Corr: "run-2"}})
+	if len(got) != 1 || got[0] != (lostTask{corr: "run-1", id: lost}) {
+		t.Errorf("%+v", got)
 	}
 }

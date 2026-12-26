@@ -81,6 +81,10 @@ type Ports struct {
 
 	// Events reads the event journal the board writes its progress to.
 	Events journalview.Reader
+
+	// RunOwed says whether a run that ended was only cut off by a stop of the
+	// daemon and goes on after it. Nil: no run does.
+	RunOwed func(corr string) bool
 }
 
 // PortsFromBoard fills the workboard application's ports from the board's

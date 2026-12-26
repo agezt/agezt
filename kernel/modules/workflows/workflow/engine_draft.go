@@ -172,7 +172,7 @@ func parseWorkflowDraft(answer, nameOverride string) (Workflow, error) {
 func extractJSONObject(s string) (string, error) {
 	start := strings.IndexByte(s, '{')
 	if start < 0 {
-		return "", errors.New("no JSON object in the answer")
+		return "", errors.New("the model answered without a workflow; describe the steps in more detail, or try another model")
 	}
 	depth, inStr, esc := 0, false, false
 	for i := start; i < len(s); i++ {

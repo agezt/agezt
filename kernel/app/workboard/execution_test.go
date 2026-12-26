@@ -251,3 +251,35 @@ func TestWorkboardExecutionRetryKeepsTheCallersContext(t *testing.T) {
 		t.Fatalf("the retry ran under a context whose error is %v, want the caller's cancelled context — a retry must not outlive its caller", retryCtxErr)
 	}
 }
+
+func TestWorkboardExecutionAcrossARestart(t *testing.T) {
+	cut := errors.New("context canceled")
+	f := runningExecution()
+	service := f.service(func(context.Context, string, string) (string, error) { return "", cut }).
+		WithOwed(func(corr string) bool { return corr == "owned-corr" })
+	if out, err := service.Run(context.Background(), executionInput()); !errors.Is(err, cut) || out.Phase != "interrupted" || len(f.publications) != 0 {
+		t.Fatalf("a run that goes on closed its task: %+v %v %v", out, err, f.trace)
+	}
+
+	if out, err := service.Settle(context.Background(), executionInput(), " answer ", nil); err != nil || out.Task.Status != tasks.StatusReview || f.reviews != 1 {
+		t.Fatalf("%+v %v %v", out, err, f.trace)
+	}
+
+	f.current.Claim.RunID = "another"
+	if out, err := service.Settle(context.Background(), executionInput(), "answer", nil); err != nil || out.Phase != "moved_on" || f.reviews != 1 {
+		t.Fatalf("the task had moved on: %+v %v %v", out, err, f.trace)
+	}
+}
+
+// After a restart nobody has checked that the agent may still work.
+func TestWorkboardSettleNeverStartsARun(t *testing.T) {
+	f := runningExecution()
+	f.decision = tasks.RetryDecision{Action: "retry_ready", Retry: true}
+	out, err := f.service(func(context.Context, string, string) (string, error) {
+		f.calls++
+		return "answer", nil
+	}).Settle(context.Background(), executionInput(), "", errors.New("stopped"))
+	if f.calls != 0 || err == nil || out.Phase != "retry_ready" || strings.Contains(strings.Join(f.trace, "|"), "claim") {
+		t.Fatalf("calls=%d %+v %v %v", f.calls, out, err, f.trace)
+	}
+}

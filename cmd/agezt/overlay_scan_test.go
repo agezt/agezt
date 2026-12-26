@@ -23,3 +23,18 @@ func TestAResumedRunIsOpenAgain(t *testing.T) {
 		t.Errorf("open runs after the end: %+v", got)
 	}
 }
+
+func TestAWorkflowCutOffIsFound(t *testing.T) {
+	scan := newRunScan()
+	add := func(kind event.Kind, corr, name string) {
+		scan.observe(&event.Event{Kind: kind, CorrelationID: corr, Subject: "workflow." + name})
+	}
+	add(event.KindWorkflowStarted, "c1", "outer")
+	add(event.KindWorkflowStarted, "c1", "inner")
+	add(event.KindWorkflowCompleted, "c1", "inner")
+	add(event.KindWorkflowStarted, "c2", "outer")
+	add(event.KindWorkflowFailed, "c2", "outer")
+	if len(scan.workflows) != 1 || scan.workflows["c1 workflow.outer"] == nil {
+		t.Errorf("open: %v", scan.workflows)
+	}
+}

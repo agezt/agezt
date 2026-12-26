@@ -17,6 +17,8 @@ import (
 	"github.com/agezt/agezt/cmd/agt/jsonout"
 	"github.com/agezt/agezt/internal/brand"
 	"github.com/agezt/agezt/internal/strutil"
+	"github.com/agezt/agezt/kernel/contract/opapi"
+	"github.com/agezt/agezt/kernel/controlplane"
 )
 
 func parseWorkboardIDJSON(args []string, name string, stderr io.Writer) (string, bool, bool) {
@@ -140,12 +142,40 @@ func callWorkboard(cmd string, args map[string]any, stderr io.Writer) (map[strin
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	for _, key := range []string{"id", "depends_on"} {
+		ref := str(args[key])
+		if ref == "" || ulidPattern.MatchString(ref) {
+			continue
+		}
+		id, ok := workboardID(ctx, c, ref, key == "depends_on", stderr)
+		if !ok {
+			return nil, 1
+		}
+		args[key] = id
+	}
 	res, err := c.Call(ctx, cmd, args)
 	if err != nil {
 		fmt.Fprintf(stderr, "%s workboard: %v\n", brand.CLI, err)
 		return nil, 1
 	}
 	return res, 0
+}
+
+// workboardID turns what a person wrote into the id of a task: the start of its id, as
+// the lists show it, or words of its title.
+func workboardID(ctx context.Context, c *controlplane.Client, ref string, sayIt bool, stderr io.Writer) (string, bool) {
+	res, err := c.Call(ctx, opapi.WorkboardList, map[string]any{"include_archived": true, "limit": 1000})
+	if err != nil {
+		fmt.Fprintf(stderr, "%s workboard: %v\n", brand.CLI, err)
+		return "", false
+	}
+	// Commands show the task they changed. Another one that they name is said here.
+	var said strings.Builder
+	id, ok := pickByWords(res["tasks"], ref, "workboard", func(m map[string]any) string { return str(m["title"]) }, &said)
+	if !ok || sayIt {
+		fmt.Fprint(stderr, said.String())
+	}
+	return id, ok
 }
 
 func renderWorkboardMutation(res map[string]any, code int, asJSON bool, stdout io.Writer) int {
@@ -161,12 +191,14 @@ func renderWorkboardMutation(res map[string]any, code int, asJSON bool, stdout i
 }
 
 func renderWorkboardTaskLine(w io.Writer, task map[string]any) {
-	assignee := str(task["assignee"])
-	if assignee == "" {
-		assignee = "-"
+	line := fmt.Sprintf("%s  %-8s %s", shortID(str(task["id"])), str(task["status"]), oneLine(str(task["title"]), 80))
+	if assignee := str(task["assignee"]); assignee != "" {
+		line += " · " + assignee
 	}
-	fmt.Fprintf(w, "%-26s %-8s p=%-3d %-16s %s\n",
-		shortID(str(task["id"])), str(task["status"]), intNumber(task["priority"]), assignee, str(task["title"]))
+	if priority := intNumber(task["priority"]); priority != 0 {
+		line += fmt.Sprintf(" · priority %d", priority)
+	}
+	fmt.Fprintln(w, line)
 }
 
 func renderWorkboardTask(w io.Writer, task map[string]any) {

@@ -94,6 +94,15 @@ export function classifyAlert(e: AgentEvent, name: (slug: string) => string = (s
         detail: str(p.error) || str(p.reason),
         source: "run",
       };
+    case "workflow.failed":
+      // Whoever starts one by hand sees how it ends; a stale one is from long before.
+      if (p.runner === "manual" || p.stale) return null;
+      return {
+        level: "warning",
+        title: p.name ? `the workflow ${str(p.name)} failed` : "a workflow failed",
+        detail: str(p.error),
+        source: "workflow",
+      };
     case "netguard.blocked":
       return {
         level: "warning",

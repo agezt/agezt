@@ -70,6 +70,12 @@ func TestCmdWorkboardRoundTrip(t *testing.T) {
 	if id == "" || !created.Created {
 		t.Fatalf("created output = %+v", created)
 	}
+	for _, ref := range []string{shortID(id), "ship work"} {
+		var line bytes.Buffer
+		if code := cmdWorkboard([]string{"show", ref}, &line, &errOut); code != 0 || !strings.Contains(line.String(), id) {
+			t.Fatalf("show %q: exit=%d %s%s", ref, code, line.String(), errOut.String())
+		}
+	}
 
 	steps := [][]string{
 		{"claim", id, "--agent", "builder", "--run", "run-1"},
@@ -262,7 +268,7 @@ func TestCmdWorkboardDispatchAndWatch(t *testing.T) {
 	if code := cmdWorkboard([]string{"dispatch", id, "--json"}, &out, &errOut); code == 0 {
 		t.Fatalf("dispatch with blocked dependency unexpectedly succeeded: stdout=%s", out.String())
 	}
-	if !strings.Contains(errOut.String(), "blocked by dependencies") {
+	if !strings.Contains(errOut.String(), "waits for others") {
 		t.Fatalf("dispatch blocked stderr=%q", errOut.String())
 	}
 	out.Reset()

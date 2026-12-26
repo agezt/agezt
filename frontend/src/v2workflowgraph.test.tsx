@@ -343,6 +343,53 @@ describe("the canvas", () => {
   });
 });
 
+describe("a trial run of a workflow that reads its input", () => {
+  const reads = (value: string): Wf => ({
+    name: "greet",
+    nodes: [
+      { id: "start", type: "trigger", config: { kind: "manual" } },
+      { id: "say", type: "transform", config: { template: value } },
+    ],
+    edges: [{ from: "start", to: "say" }],
+  });
+
+  it("asks for the fields the steps read, and refuses broken JSON", async () => {
+    render(withUI(<WorkflowCanvasV2 name="greet" initial={reads("{{trigger.payload.who.name}} {{ trigger.payload.n }}")} onClose={() => {}} />));
+    fireEvent.click(await screen.findByRole("button", { name: "Run workflow" }));
+    const input = (await screen.findByLabelText("Input")) as HTMLTextAreaElement;
+    expect(JSON.parse(input.value)).toEqual({ who: { name: "" }, n: "" });
+
+    fireEvent.change(input, { target: { value: "{who" } });
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(await screen.findByText(/not valid JSON/)).toBeTruthy();
+    expect(postJSON).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: '{"n":5}' } });
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/workflows/run", { ref: "greet", payload: { n: 5 }, async: true }));
+  });
+
+  it("does not let a template start by itself until it is turned on", async () => {
+    const draft: Wf = { ...reads("x"), nodes: [{ id: "start", type: "trigger", config: { kind: "cron", every: "24h" } }, { id: "say", type: "transform", config: { template: "x" } }] };
+    render(withUI(<WorkflowCanvasV2 name="daily" initial={{ ...draft, fromTemplate: true }} onClose={() => {}} />));
+    const save = await screen.findByRole("button", { name: "Save workflow" });
+    fireEvent.click(save);
+    await waitFor(() => expect(postAction).toHaveBeenCalledWith("/api/workflows/enable", { ref: "daily", enabled: "false" }));
+    // Somebody may have turned it on since.
+    fireEvent.click(save);
+    await waitFor(() => expect(postJSON).toHaveBeenCalledTimes(2));
+    expect(postAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers the example of its template, and takes plain text", async () => {
+    render(withUI(<WorkflowCanvasV2 name="greet" initial={{ ...reads("{{trigger.payload}}"), example: "Ada" }} onClose={() => {}} />));
+    fireEvent.click(await screen.findByRole("button", { name: "Run workflow" }));
+    expect(((await screen.findByLabelText("Input")) as HTMLTextAreaElement).value).toBe("Ada");
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    await waitFor(() => expect(postJSON).toHaveBeenCalledWith("/api/workflows/run", { ref: "greet", payload: "Ada", async: true }));
+  });
+});
+
 describe("the two consoles share one canvas", () => {
   it("the V2 table opens the canvas the address names", async () => {
     location.hash = "#workflows/nightly";

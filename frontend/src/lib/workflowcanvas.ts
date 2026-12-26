@@ -368,6 +368,9 @@ export function workflowNodePorts(type: string, config?: Record<string, unknown>
   return ports;
 }
 
+/** A workflow that is not saved yet, and what its template says about it. */
+export type WfDraft = Wf & { example?: string; fromTemplate?: boolean };
+
 /**
  * The graph a NEW workflow starts with.
  *
@@ -378,9 +381,9 @@ export function workflowNodePorts(type: string, config?: Record<string, unknown>
  * Both consoles build the new workflow here, so the two surfaces cannot
  * disagree about what "a new workflow" means.
  */
-export function workflowDraft(name: string, template?: WfTemplate): Wf {
+export function workflowDraft(name: string, template?: WfTemplate): WfDraft {
   if (template) {
-    return { ...template.workflow, name, id: undefined, enabled: undefined };
+    return { ...template.workflow, name, id: undefined, enabled: undefined, example: template.example, fromTemplate: true };
   }
   return {
     name,
@@ -422,4 +425,41 @@ export function workflowRunStatus(run: WfRun): Record<string, string> {
     out[ev.node] = ev.ok !== false || ev.handled === true ? "done" : "failed";
   }
   return out;
+}
+
+/**
+ * What to offer as the input of a trial run: null when no step reads one, "" when a step
+ * takes the input as a whole, and otherwise JSON with the fields the steps ask for.
+ */
+export function workflowInputDraft(configs: unknown[]): string | null {
+  const text = JSON.stringify(configs);
+  const paths = [...text.matchAll(/\{\{\s*trigger\.payload((?:\.[^{}.\s]+)*)\s*\}\}/g)].map((m) => m[1].split(".").slice(1));
+  if (paths.length === 0) return null;
+  const root: Record<string, unknown> = {};
+  for (const path of paths) {
+    let at = root;
+    path.forEach((key, i) => {
+      if (i === path.length - 1) at[key] ??= "";
+      else {
+        if (typeof at[key] !== "object") at[key] = {};
+        at = at[key] as Record<string, unknown>;
+      }
+    });
+  }
+  return Object.keys(root).length === 0 ? "" : JSON.stringify(root, null, 2);
+}
+
+/** What a workflow can be started with. */
+export type WorkflowInput = string | unknown[] | Record<string, unknown>;
+
+/** Reads the input of a trial run: JSON where it looks like it, text otherwise. */
+export function parseWorkflowInput(text: string): { payload: WorkflowInput; error?: string } {
+  const t = text.trim();
+  if (t === "") return { payload: {} };
+  if (!/^[[{"]/.test(t)) return { payload: t };
+  try {
+    return { payload: JSON.parse(t) };
+  } catch (e) {
+    return { payload: {}, error: `This is not valid JSON: ${(e as Error).message}. To send it as text, put it in double quotes as JSON does.` };
+  }
 }

@@ -125,7 +125,7 @@ func TestDraftWorkflow_GivesUpAfterRepair(t *testing.T) {
 	k := openWorkflowKernel(t, prov, &echoTool{out: "x"})
 
 	_, err := k.WorkflowEngine().Draft(context.Background(), k.NewCorrelation(), "x", "do something")
-	if err == nil || !strings.Contains(err.Error(), "no JSON object") {
+	if err == nil || !strings.Contains(err.Error(), "answered without a workflow") {
 		t.Fatalf("err = %v", err)
 	}
 	if prov.CallCount() != 2 {

@@ -863,6 +863,16 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **The board and workflows in plain words.** `agt workboard` and `agt workflow` say what a
+  thing is and what to do next. An agent that gets a task reads its title, what it is about
+  and the points that its answer is checked against; before, nobody told it about those.
+
+- **A workflow made from a template does not start by itself** until you turn it on:
+  a template still has the addresses of its example. `--use` shows how to try it.
+
+- **The console asks what a workflow starts with** when one of its steps reads that, and offers
+  the example of the template. Before, "Save and run" always started it with nothing.
+
 - **Agents in plain words.** `agt agent list` shows yours first, what each is for and
   whether it works. `agt agent add "Weekly Report"` makes the agent weekly-report, and every
   command takes the name as you wrote it. **Scripts need a change:** `agt agent remove`
@@ -4542,6 +4552,27 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
+
+- **`agt workboard` takes the ids that it shows**, and words of a title. Every command refused
+  the short ids of its own list.
+
+- **A board task survives a restart.** The agent went on with its work, but the task stayed
+  "running" for ever. Now it is closed when the work ends, and a task whose work cannot go on
+  says so. **On existing installs** the first start closes the tasks and workflows that were
+  left "running" by earlier restarts.
+
+- **A workflow that a restart cut off is shown as failed**, not as running for ever.
+
+- **A workflow that fails is among the alerts of the console.** Before, one that started by
+  itself could fail every day and nobody was told.
+
+- **A step passes on any text.** A quote or a line break in what a step gave broke the
+  arguments of the next tool, and a page or a model could add fields to them. Text now stays
+  text.
+
+- **Workflows say what is wrong:** input that is not valid JSON is refused instead of taken as
+  text, a page that answers with an error is named by its status, and a comparison without a
+  number names the empty side.
 
 - **What guardians find reaches you without a chat.** With no channel connected they had no way
   to tell you. Now the message is among the alerts of the console, also when a channel does

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	appwork "github.com/agezt/agezt/kernel/app/workboard"
+	"github.com/agezt/agezt/kernel/contract/proofapi"
 	tasks "github.com/agezt/agezt/kernel/modules/work/workboard"
 	"reflect"
 	"strings"
@@ -82,7 +83,7 @@ func TestWorkboardDispatchAdmissionPrecedesEveryEffect(t *testing.T) {
 			if name == "managed" && err.Error() != "managed-source-error" {
 				t.Fatal("managed hint changed")
 			}
-			if name == "blocked" && !strings.Contains(err.Error(), "parent(parent:missing)") {
+			if name == "blocked" && !strings.Contains(err.Error(), "parent (no longer on the board)") {
 				t.Fatalf("dependency summary=%v", err)
 			}
 		})
@@ -146,9 +147,14 @@ func TestWorkboardDispatchIntentPreservesExplicitAndTaskFields(t *testing.T) {
 		t.Fatalf("explicit=%q", got)
 	}
 	got := appwork.DispatchIntent("", task)
-	for _, text := range []string{"Task ID: owned", "Title: title", "Status: ready", "Priority: 3", "Tenant: acme", "Description:\ndescription", "Tags: one, two", `"id":"owned"`} {
+	for _, text := range []string{"title\n\ndescription\n", "Task ID: owned", "Priority: 3", "Tenant: acme", "Tags: one, two", `"id":"owned"`} {
 		if !strings.Contains(got, text) {
 			t.Fatalf("intent missing %q: %s", text, got)
 		}
+	}
+	// The board refuses to complete a task by hand that has criteria.
+	task.Criteria = []proofapi.Criterion{{Text: "names three dishes"}}
+	if got = appwork.DispatchIntent("", task); !strings.Contains(got, "\n- names three dishes\n") || strings.Contains(got, `"complete"`) {
+		t.Fatalf("criteria: %s", got)
 	}
 }

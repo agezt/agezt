@@ -82,8 +82,20 @@ func cmdWorkflowTemplates(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintf(stderr, "%s workflow templates: save: %v\n", brand.CLI, err)
 				return 1
 			}
-			fmt.Fprintf(stdout, "created %s from template %s (%s) — run it with `%s workflow run %s`\n",
-				name, use, savedState(saveRes), brand.CLI, name)
+			run := fmt.Sprintf("%s workflow run %s", brand.CLI, name)
+			if example := str(t["example"]); example != "" {
+				run += " --payload '" + example + "'"
+			}
+			fmt.Fprintf(stdout, "created %s. Try it: %s\n", name, run)
+			if kind := workflowTrigger(saveRes["workflow"]); kind == "" || kind == "manual" {
+				return 0
+			}
+			// It names an example address or listens to everything: first look, then start.
+			if _, err := c.Call(ctx, opapi.WorkflowSetEnabled, map[string]any{"ref": name, "enabled": false}); err != nil {
+				fmt.Fprintf(stderr, "%s workflow templates: %v\n", brand.CLI, err)
+				return 1
+			}
+			fmt.Fprintf(stdout, "It does not start by itself yet. Make it yours in the console, then: %s workflow enable %s\n", brand.CLI, name)
 			return 0
 		}
 		fmt.Fprintf(stderr, "%s workflow templates: unknown template %q\n", brand.CLI, use)
@@ -98,10 +110,9 @@ func cmdWorkflowTemplates(args []string, stdout, stderr io.Writer) int {
 		if t == nil {
 			continue
 		}
-		nodes, _ := t["node_count"].(float64)
-		fmt.Fprintf(stdout, "%-20s %-8s %d node(s)  %s\n", str(t["name"]), str(t["category"]), int(nodes), str(t["description"]))
+		fmt.Fprintf(stdout, "  %-20s %s\n", str(t["name"]), str(t["description"]))
 	}
-	fmt.Fprintf(stdout, "%v template(s) — instantiate with `%s workflow templates --use T --name N`\n", res["count"], brand.CLI)
+	fmt.Fprintf(stdout, "\nMake one yours: %s workflow templates --use <template> --name <name>\n", brand.CLI)
 	return 0
 }
 

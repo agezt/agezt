@@ -15,11 +15,13 @@ import "encoding/json"
 // Template is one gallery entry. The embedded workflow's Name is a slug
 // suggestion; instantiation renames it.
 type Template struct {
-	Name        string   `json:"name"`  // gallery slug
-	Title       string   `json:"title"` // human title
-	Description string   `json:"description"`
-	Category    string   `json:"category"` // monitor | ops | data | demo
-	Workflow    Workflow `json:"workflow"`
+	Name        string `json:"name"`  // gallery slug
+	Title       string `json:"title"` // human title
+	Description string `json:"description"`
+	Category    string `json:"category"` // monitor | ops | data | demo
+	// Example is a payload to try it with; empty when it needs none.
+	Example  string   `json:"example,omitempty"`
+	Workflow Workflow `json:"workflow"`
 }
 
 // raw builds a config payload; templates are authored in Go so a typo is a
@@ -33,34 +35,37 @@ func Templates() []Template {
 		{
 			Name:        "daily-status-check",
 			Title:       "Daily status check",
-			Description: "Every morning, GET a status URL; if the body doesn't contain OK, have the LLM write an alert — otherwise report all-good.",
+			Description: "Every morning, open a status page of yours. When it does not answer or does not say OK, the model writes an alert and you get it.",
 			Category:    "monitor",
 			Workflow: Workflow{
 				Name:        "daily-status-check",
-				Description: "cron → http → condition → llm alert | all-good",
+				Description: "Every morning, looks whether a page answers and says OK, and tells you when it does not",
 				Nodes: []Node{
 					{ID: "start", Type: NodeTrigger, Label: "Daily 09:00", Config: raw(`{"kind":"cron","daily_at":"09:00"}`), X: 40, Y: 40},
 					{ID: "fetch", Type: NodeHTTP, Label: "GET status page", Config: raw(`{"method":"GET","url":"https://example.com/status"}`), X: 40, Y: 190},
 					{ID: "is_ok", Type: NodeCondition, Label: "Contains OK?", Config: raw(`{"left":"{{fetch.output.body}}","op":"contains","right":"OK"}`), X: 40, Y: 340},
 					{ID: "all_good", Type: NodeTransform, Label: "All good", Config: raw(`{"template":"status OK at {{trigger.payload.fired_at}}"}`), X: -80, Y: 490},
-					{ID: "alert", Type: NodeLLM, Label: "Write alert", Config: raw(`{"prompt":"The status page did not report OK. Body was: {{fetch.output.body}}. Write a one-line ops alert."}`), X: 160, Y: 490},
+					{ID: "alert", Type: NodeLLM, Label: "Write alert", Config: raw(`{"prompt":"A status page did not report OK. The answer was: {{fetch.output}}. Write a one-line alert for its owner."}`), X: 160, Y: 490},
+					{ID: "tell", Type: NodeTool, Label: "Tell me", Config: raw(`{"tool":"notify","args":{"text":"{{alert.output}}","severity":"warning"}}`), X: 160, Y: 640},
 				},
 				Edges: []Edge{
 					{From: "start", To: "fetch"},
 					{From: "fetch", To: "is_ok"},
 					{From: "is_ok", To: "all_good", Port: "true"},
 					{From: "is_ok", To: "alert", Port: "false"},
+					{From: "fetch", To: "alert", Port: "error"},
+					{From: "alert", To: "tell"},
 				},
 			},
 		},
 		{
 			Name:        "failed-task-triage",
 			Title:       "Failed-task triage",
-			Description: "When any task fails, summarize the event, have the LLM suggest a one-line fix, and gate the conclusion behind a human approval.",
+			Description: "When a task fails, the model suggests a fix in one line, and you say yes or no.",
 			Category:    "ops",
 			Workflow: Workflow{
 				Name:        "failed-task-triage",
-				Description: "event task.failed → summary → llm fix → approval",
+				Description: "When a task fails, a model suggests a fix and you say yes or no",
 				Nodes: []Node{
 					{ID: "start", Type: NodeTrigger, Label: "On task.failed", Config: raw(`{"kind":"event","subject":"task.failed"}`), X: 40, Y: 40},
 					{ID: "summary", Type: NodeTransform, Label: "Summarize failure", Config: raw(`{"template":"task failed: {{trigger.payload.event}} — {{trigger.payload.data}}"}`), X: 40, Y: 190},
@@ -79,11 +84,12 @@ func Templates() []Template {
 		{
 			Name:        "resilient-fetch",
 			Title:       "Resilient fetch (error port)",
-			Description: "Fetch a URL; on failure the error port rescues the run — the error message flows into a fallback branch instead of failing the workflow.",
+			Description: "Open a page. When it cannot be reached, the workflow goes on another way instead of failing.",
 			Category:    "demo",
+			Example:     `{"url":"https://example.com/"}`,
 			Workflow: Workflow{
 				Name:        "resilient-fetch",
-				Description: "http with an error-port rescue branch",
+				Description: "Opens a page, and goes on another way when that fails",
 				Nodes: []Node{
 					{ID: "start", Type: NodeTrigger, Label: "Manual", Config: raw(`{"kind":"manual"}`), X: 40, Y: 40},
 					{ID: "fetch", Type: NodeHTTP, Label: "GET (may fail)", Config: raw(`{"method":"GET","url":"{{trigger.payload.url}}"}`), X: 40, Y: 190},
@@ -100,11 +106,12 @@ func Templates() []Template {
 		{
 			Name:        "team-router",
 			Title:       "Team router (switch + merge)",
-			Description: "Route a request to the right team's branch with a switch, then join the branches with a merge and summarize whichever ran.",
+			Description: "Send a request to the branch of its team, then come together again and sum it up.",
 			Category:    "ops",
+			Example:     `{"team":"ops","request":"the printer is on fire"}`,
 			Workflow: Workflow{
 				Name:        "team-router",
-				Description: "switch on payload.team → per-team transform → merge any → llm",
+				Description: "Sends a request to the branch of its team, then sums it up",
 				Nodes: []Node{
 					{ID: "start", Type: NodeTrigger, Label: "Manual", Config: raw(`{"kind":"manual"}`), X: 40, Y: 40},
 					{ID: "route", Type: NodeSwitch, Label: "Which team?", Config: raw(`{"value":"{{trigger.payload.team}}","cases":[{"equals":"ops","port":"ops"},{"equals":"dev","port":"dev"}]}`), X: 40, Y: 190},
@@ -129,11 +136,12 @@ func Templates() []Template {
 		{
 			Name:        "list-pipeline",
 			Title:       "List pipeline (filter + map)",
-			Description: "Filter a list from the start payload, template each surviving item, then remember the digest in memory — loops over data without loops.",
+			Description: "Go through a list, keep the items with a high score, and remember them.",
 			Category:    "data",
+			Example:     `{"items":[{"name":"tea","score":9},{"name":"decaf","score":2}]}`,
 			Workflow: Workflow{
 				Name:        "list-pipeline",
-				Description: "filter payload.items → map → memory remember",
+				Description: "Keeps the items with a high score and remembers them",
 				Nodes: []Node{
 					{ID: "start", Type: NodeTrigger, Label: "Manual", Config: raw(`{"kind":"manual"}`), X: 40, Y: 40},
 					{ID: "keep", Type: NodeFilter, Label: "score > 5", Config: raw(`{"items":"{{trigger.payload.items}}","left":"{{item.score}}","op":"gt","right":"5"}`), X: 40, Y: 190},

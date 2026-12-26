@@ -9,7 +9,10 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"sort"
+	"time"
 
 	"github.com/agezt/agezt/kernel/event"
 	kernelruntime "github.com/agezt/agezt/kernel/runtime"
@@ -25,6 +28,7 @@ type runScan struct {
 	completed map[string]bool
 	failed    map[string]bool
 	abandoned map[string]bool
+	workflows map[string]*event.Event // started and not ended, by run and name
 }
 
 func newRunScan() *runScan {
@@ -33,6 +37,7 @@ func newRunScan() *runScan {
 		completed: map[string]bool{},
 		failed:    map[string]bool{},
 		abandoned: map[string]bool{},
+		workflows: map[string]*event.Event{},
 	}
 }
 func (s *runScan) observe(e *event.Event) {
@@ -49,6 +54,10 @@ func (s *runScan) observe(e *event.Event) {
 		delete(s.completed, e.CorrelationID)
 		delete(s.failed, e.CorrelationID)
 		delete(s.abandoned, e.CorrelationID)
+	case event.KindWorkflowStarted:
+		s.workflows[e.CorrelationID+" "+e.Subject] = e
+	case event.KindWorkflowCompleted, event.KindWorkflowFailed:
+		delete(s.workflows, e.CorrelationID+" "+e.Subject)
 	case event.KindTaskCompleted:
 		s.completed[e.CorrelationID] = true
 	case event.KindTaskFailed:
@@ -77,7 +86,8 @@ func reconcileOrphanRuns(k *kernelruntime.Kernel) (int, error) {
 	if err := k.Journal().RangeKinds(func(e *event.Event) error {
 		scan.observe(e)
 		return nil
-	}, event.KindTaskReceived, event.KindTaskCompleted, event.KindTaskFailed, event.KindTaskAbandoned); err != nil {
+	}, event.KindTaskReceived, event.KindTaskCompleted, event.KindTaskFailed, event.KindTaskAbandoned,
+		event.KindWorkflowStarted, event.KindWorkflowCompleted, event.KindWorkflowFailed); err != nil {
 		return 0, err
 	}
 	orphans := scan.orphans()
@@ -94,5 +104,26 @@ func reconcileOrphanRuns(k *kernelruntime.Kernel) (int, error) {
 			},
 		})
 	}
-	return len(orphans), nil
+	// A workflow does not go on after a restart. Say so, instead of "running" for ever.
+	for _, key := range slices.Sorted(maps.Keys(scan.workflows)) {
+		started := scan.workflows[key]
+		var p struct {
+			ID     string `json:"id"`
+			Name   string `json:"name"`
+			Source string `json:"source"`
+			Runner string `json:"runner"`
+		}
+		_ = json.Unmarshal(started.Payload, &p)
+		_, _ = k.Bus().Publish(event.Spec{
+			Subject:       started.Subject,
+			Kind:          event.KindWorkflowFailed,
+			Actor:         "workflow",
+			CorrelationID: started.CorrelationID,
+			Payload: map[string]any{"id": p.ID, "name": p.Name, "source": p.Source, "runner": p.Runner,
+				// An old one, from before this was looked at, is no news.
+				"stale": time.Since(time.UnixMilli(started.TSUnixMS)) > 24*time.Hour,
+				"error": "AGEZT stopped while it ran. It does not go on by itself; run it again if it is still needed"},
+		})
+	}
+	return len(orphans) + len(scan.workflows), nil
 }

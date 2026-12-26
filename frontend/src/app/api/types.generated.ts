@@ -3665,6 +3665,7 @@ export interface WorkflowShowResponse {
 export interface WorkflowTemplatesResponseTemplatesItem {
   category: string;
   description: string;
+  example?: string;
   name: string;
   node_count: number;
   title: string;

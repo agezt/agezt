@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 )
 
@@ -142,5 +143,34 @@ func TestStore_Persistence(t *testing.T) {
 	gone, ok, err := re.Remove("test-flow")
 	if err != nil || !ok || gone.Name != "test-flow" || re.Count() != 0 {
 		t.Fatalf("Remove = %+v/%v/%v count=%d", gone, ok, err, re.Count())
+	}
+}
+
+func TestInterpolateJSON(t *testing.T) {
+	data := map[string]any{"a": map[string]any{
+		"text": "say \"hi\"\nC:\\dir <b>", "evil": `x","path":"/etc/passwd`, "list": []any{"p", "q"}, "n": 5.0, "open": `1,"path":"/etc/passwd"`,
+	}}
+	for _, tc := range []struct {
+		in   string
+		want any
+	}{
+		{`{"content":"digest: {{a.text}}"}`, map[string]any{"content": "digest: say \"hi\"\nC:\\dir <b>"}},
+		{`{"content":"{{a.evil}}","n":"{{a.n}}"}`, map[string]any{"content": `x","path":"/etc/passwd`, "n": "5"}},
+		{`{"items":{{a.list}},"text":"{{a.list}}"}`, map[string]any{"items": []any{"p", "q"}, "text": `["p","q"]`}},
+		{`{"q\"":"\\\\","{{a.n}}":"{{a.text}}"}`, map[string]any{`q"`: `\\`, "5": "say \"hi\"\nC:\\dir <b>"}},
+		{`["{{a.missing}}"]`, []any{""}},
+		{`{"n":{{a.n}},"x":{{a.missing}},"y":{{a.text}},"z":{{a.open}}}`, map[string]any{"n": 5.0, "x": "", "y": "say \"hi\"\nC:\\dir <b>", "z": `1,"path":"/etc/passwd"`}},
+	} {
+		var got any
+		out := InterpolateJSON(tc.in, data)
+		if err := json.Unmarshal([]byte(out), &got); err != nil || !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s\n gives %s (%v)", tc.in, out, err)
+		}
+	}
+	if got := InterpolateJSON(`{{a.n}} said "{{a.text}}"`, data); got != "5 said \"say \"hi\"\nC:\\dir <b>\"" {
+		t.Errorf("text that begins with a value: %q", got)
+	}
+	if got := InterpolateJSON(`plain "{{a.text}}"`, data); got != "plain \"say \"hi\"\nC:\\dir <b>\"" {
+		t.Errorf("text: %q", got)
 	}
 }

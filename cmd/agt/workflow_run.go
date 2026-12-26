@@ -194,10 +194,13 @@ func cmdWorkflowRun(args []string, stdout, stderr io.Writer) int {
 		callArgs["async"] = true
 	}
 	if payloadRaw != "" {
-		// A JSON payload rides structured; anything else rides as a string.
+		// JSON goes as what it says, anything else as text. A slip in JSON is no text.
 		var v any
 		if err := json.Unmarshal([]byte(payloadRaw), &v); err == nil {
 			callArgs["payload"] = v
+		} else if first := strings.TrimSpace(payloadRaw); strings.HasPrefix(first, "{") || strings.HasPrefix(first, "[") {
+			fmt.Fprintf(stderr, "%s workflow run: the payload is not valid JSON: %v. To send it as text, put it in double quotes as JSON does\n", brand.CLI, err)
+			return 2
 		} else {
 			callArgs["payload"] = payloadRaw
 		}

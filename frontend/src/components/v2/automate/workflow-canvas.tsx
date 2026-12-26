@@ -5,7 +5,7 @@
 import * as React from "react";
 import { ArrowLeft, History, Play, Save, Sparkles } from "lucide-react";
 import { useEdgesState, useNodesState, type Edge as RFEdge } from "@xyflow/react";
-import { getJSON, postJSON } from "@/app/api";
+import { getJSON, postAction, postJSON } from "@/app/api";
 import { useEvents } from "@/app/events";
 import { useUI } from "@/components/feedback";
 import { Button } from "@/components/ui/v2/button";
@@ -19,10 +19,11 @@ import {
   toFlow,
   type WorkflowGraphNode,
 } from "@/components/v2/automate/workflow-graph";
+import { WorkflowInputDialog } from "@/components/v2/automate/workflow-input";
 import { WorkflowNodePanel, type WorkflowNodeData } from "@/components/v2/automate/workflow-node-panel";
 import { WorkflowRunsPanel } from "@/components/v2/automate/workflow-runs";
 import { plural, took } from "@/components/v2/observe/words";
-import { workflowRunStatus } from "@/lib/workflowcanvas";
+import { workflowInputDraft, workflowRunStatus, type WfDraft, type WorkflowInput } from "@/lib/workflowcanvas";
 import type { Wf, WfRunNodeEvent } from "@/lib/workflows";
 
 /**
@@ -40,7 +41,7 @@ export function WorkflowCanvasV2({
   /** The workflow's name — what the canvas shows and what Save writes. */
   name: string;
   /** The graph to open with. When it is absent the canvas loads the named one. */
-  initial?: Wf;
+  initial?: WfDraft;
   /** Leave the canvas. */
   onClose: () => void;
 }) {
@@ -49,6 +50,7 @@ export function WorkflowCanvasV2({
   // The graph the caller handed over — read once, so a caller that rebuilds
   // the object on every render does not reload the canvas.
   const given = React.useRef(initial);
+  const offOnce = React.useRef(false);
 
   const [wf, setWf] = React.useState<Wf | null>(given.current ?? null);
   const [nodes, setNodes, onNodesChange] = useNodesState<WorkflowGraphNode>(
@@ -64,6 +66,10 @@ export function WorkflowCanvasV2({
   const [attempt, setAttempt] = React.useState(0);
   const [copilotOpen, setCopilotOpen] = React.useState(false);
   const [runsOpen, setRunsOpen] = React.useState(false);
+  const [asking, setAsking] = React.useState(false);
+  // What the last trial run was started with, or the example of the template.
+  const [lastInput, setLastInput] = React.useState(initial?.example ?? "");
+  const inputDraft = React.useMemo(() => workflowInputDraft(nodes.map((n) => n.data.config)), [nodes]);
   // The live status of each node in the running arc, and the last-run data
   // the node form shows.
   const [nodeStatus, setNodeStatus] = React.useState<Record<string, string>>({});
@@ -168,7 +174,14 @@ export function WorkflowCanvasV2({
     const graph = fromFlow(name, wf?.description || "", nodes, edges);
     try {
       await postJSON("/api/workflows/save", { workflow: graph });
-      ui.toast(`${name} is saved`, "success");
+      // A template still has the addresses of its example: it must not start by itself
+      // before somebody turned it on.
+      const starts = nodes.find((n) => n.data.wfType === "trigger")?.data.config as { kind?: string } | undefined;
+      if (given.current?.fromTemplate && !offOnce.current && starts?.kind && starts.kind !== "manual") {
+        await postAction("/api/workflows/enable", { ref: name, enabled: "false" });
+        ui.toast(`${name} is saved. It does not start by itself until you turn it on in the list.`, "success");
+      } else ui.toast(`${name} is saved`, "success");
+      offOnce.current = true;
       return true;
     } catch (e) {
       ui.toast((e as Error).message, "error");
@@ -183,14 +196,14 @@ export function WorkflowCanvasV2({
    * follows the run live on the SSE arc — a long run is no longer hostage to
    * the HTTP proxy's timeout.
    */
-  async function runGraph() {
+  async function runGraph(payload: WorkflowInput) {
     if (running) return;
     if (!(await saveGraph())) return; // run what you see
     setRunning(true);
     setNodeStatus({});
     setNodeRunInfo({});
     try {
-      await postJSON("/api/workflows/run", { ref: name, payload: {}, async: true });
+      await postJSON("/api/workflows/run", { ref: name, payload, async: true });
       ui.toast("The run started. The canvas shows how far it is.", "info");
     } catch (e) {
       ui.toast((e as Error).message, "error");
@@ -228,7 +241,7 @@ export function WorkflowCanvasV2({
             <Save className="size-4" />
             Save
           </Button>
-          <Button size="sm" variant="primary" onClick={runGraph} disabled={running || !wf || !!loadError} aria-label="Run workflow">
+          <Button size="sm" variant="primary" onClick={() => (inputDraft === null ? void runGraph({}) : setAsking(true))} disabled={running || !wf || !!loadError} aria-label="Run workflow">
             <Play className="size-4" />
             {running ? "Running…" : "Save and run"}
           </Button>
@@ -239,6 +252,16 @@ export function WorkflowCanvasV2({
         <ErrorState title="This workflow could not be opened" message={loadError} onRetry={() => setAttempt((n) => n + 1)} />
       )}
 
+      <WorkflowInputDialog
+        open={asking}
+        onOpenChange={setAsking}
+        initial={lastInput || inputDraft || ""}
+        onRun={(text, payload) => {
+          setLastInput(text);
+          setAsking(false);
+          void runGraph(payload);
+        }}
+      />
       <WorkflowCopilotDialog
         open={copilotOpen}
         onOpenChange={setCopilotOpen}

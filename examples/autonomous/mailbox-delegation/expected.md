@@ -47,7 +47,7 @@ MAILBOX WAKE & AGENT HIERARCHY DEMO: PASS
 ## Key assertions
 
 1. `agt agent add leader` and `agt agent add worker --parent-agent leader --direct-callable false` succeed.
-2. `agt agent list` shows both agents with `parent=leader` on the worker.
+2. `agt agent list` shows both agents, and `agt agent show worker` names `leader` as its parent.
 3. `agt agent authority leader` shows trust ceiling + tool deny (shell denied).
 4. `agt agent authority worker` shows a lower trust ceiling + stricter deny list.
 5. `agt agent wake leader "..." --reason "demo"` produces an accepted event.

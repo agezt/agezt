@@ -159,5 +159,5 @@ func okJSON(v any) toolapi.Result {
 }
 
 func errResult(msg string) toolapi.Result {
-	return toolapi.Result{Output: "workboard: " + msg, IsError: true}
+	return toolapi.Result{Output: "workboard: " + strings.TrimPrefix(msg, "workboard: "), IsError: true}
 }
