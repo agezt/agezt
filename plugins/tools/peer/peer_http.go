@@ -38,8 +38,9 @@ func httpPost(ctx context.Context, endpoint, token string, body []byte) (int, []
 		return 0, nil, err
 	}
 	defer resp.Body.Close()
-	rb, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	return resp.StatusCode, rb, nil
+	rb, rerr := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	// The status stays with a broken body: the peer answered, so it may have worked.
+	return resp.StatusCode, rb, rerr
 }
 
 // httpListModels is the default lister: GET {url}/api/v1/models, returning the

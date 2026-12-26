@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -169,18 +170,27 @@ func (s *Service) File(_ context.Context, in FileRequest) (FileOutput, error) {
 	if !ok {
 		return FileOutput{}, errors.New("illegal file path")
 	}
+	resolvedProj, perr := filepath.EvalSymlinks(projDir)
+	if perr != nil {
+		return FileOutput{}, errors.New("resolve sandbox project: " + perr.Error())
+	}
 	resolved, rerr := filepath.EvalSymlinks(full)
 	if rerr != nil {
 		return FileOutput{}, errors.New("resolve sandbox path: " + rerr.Error())
 	}
-	if !strings.HasPrefix(resolved, s.root+string(filepath.Separator)) {
-		return FileOutput{}, errors.New("sandbox escape: resolved path " + resolved + " is outside " + s.root)
+	if !strings.HasPrefix(resolved, resolvedProj+string(filepath.Separator)) {
+		return FileOutput{}, errors.New("sandbox escape: resolved path " + resolved + " is outside project " + resolvedProj)
 	}
 	info, err := os.Stat(resolved)
 	if err != nil || info.IsDir() {
 		return FileOutput{}, errors.New("no such file")
 	}
-	data, err := os.ReadFile(resolved)
+	f, err := os.Open(resolved)
+	if err != nil {
+		return FileOutput{}, errors.New("read: " + err.Error())
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, MaxFileBytes+1))
 	if err != nil {
 		return FileOutput{}, errors.New("read: " + err.Error())
 	}

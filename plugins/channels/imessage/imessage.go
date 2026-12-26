@@ -203,12 +203,13 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if target == "" || (strings.TrimSpace(m.text) == "" && len(m.attachments) == 0) {
 		return
 	}
-	if m.id != "" && c.seenBefore(m.id) {
-		return
-	}
 	key := m.sender
 	if key == "" {
 		key = target
+	}
+	allowed := c.cfg.Allowlist.Allows(key)
+	if allowed && m.id != "" && c.seenBefore(m.id) {
+		return
 	}
 	msg := channel.UnifiedMessage{
 		ChannelKind:  "imessage",
@@ -218,7 +219,6 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 		PlatformTSMS: time.Now().UnixMilli(),
 	}
 	corr := "chan-" + ulid.New()
-	allowed := c.cfg.Allowlist.Allows(key)
 	// Inbound attachments: download image/audio (allowlisted senders only) so a
 	// voice clip is transcribed and an image reaches a vision model.
 	if allowed {

@@ -83,6 +83,9 @@ func (w *Writes) changed(payload map[string]any) {
 // DenyAdd adds exactly one runtime hard-deny rule, written in the boot-time
 // deny syntax.
 func (w *Writes) DenyAdd(_ context.Context, in opapi.EdictDenyAddRequest) (DenyAddOutput, error) {
+	if w.engine == nil {
+		return DenyAddOutput{}, errNoEdictEngine
+	}
 	parsed, err := core.ParseDenyRules(in.Rule)
 	if err != nil {
 		return DenyAddOutput{}, err
@@ -105,6 +108,9 @@ func (w *Writes) DenyAdd(_ context.Context, in opapi.EdictDenyAddRequest) (DenyA
 // DenyRemove removes one runtime rule; the boot-time floor refuses removal.
 // Only an actual removal is journaled.
 func (w *Writes) DenyRemove(_ context.Context, in opapi.EdictDenyRemoveRequest) (DenyRemoveOutput, error) {
+	if w.engine == nil {
+		return DenyRemoveOutput{}, errNoEdictEngine
+	}
 	name, err := requiredText(in.Name, "name")
 	if err != nil {
 		return DenyRemoveOutput{}, err
@@ -122,6 +128,9 @@ func (w *Writes) DenyRemove(_ context.Context, in opapi.EdictDenyRemoveRequest) 
 
 // SetLevel sets one governed capability's trust level.
 func (w *Writes) SetLevel(_ context.Context, in opapi.EdictSetLevelRequest) (SetLevelOutput, error) {
+	if w.engine == nil {
+		return SetLevelOutput{}, errNoEdictEngine
+	}
 	name, err := requiredText(in.Capability, "capability")
 	if err != nil {
 		return SetLevelOutput{}, err
@@ -151,6 +160,9 @@ func (w *Writes) Allow(ctx context.Context, capability string) error {
 
 // SetMode sets the ask policy.
 func (w *Writes) SetMode(_ context.Context, in opapi.EdictSetModeRequest) (SetModeOutput, error) {
+	if w.engine == nil {
+		return SetModeOutput{}, errNoEdictEngine
+	}
 	mode, err := core.ParseAskPolicy(in.Mode)
 	if err != nil {
 		return SetModeOutput{}, err

@@ -214,6 +214,9 @@ func (t *Tool) callService(ctx context.Context, in haInput) (toolapi.Result, err
 		if err := json.Unmarshal(in.Data, &payload); err != nil {
 			return errResult("homeassistant: invalid data object: " + err.Error()), nil
 		}
+		if payload == nil {
+			payload = map[string]any{}
+		}
 	}
 	if id := strings.TrimSpace(in.EntityID); id != "" {
 		payload["entity_id"] = id

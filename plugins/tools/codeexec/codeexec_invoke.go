@@ -76,14 +76,24 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 	if err := atomicfile.WriteFile(filepath.Join(dir, entry), []byte(in.Code), 0o600); err != nil {
 		return errResult("write entrypoint: " + err.Error()), nil
 	}
+	resolvedDir, _ := filepath.EvalSymlinks(dir)
+	if resolvedDir == "" {
+		resolvedDir = dir
+	}
 	for name, content := range in.Files {
 		rel, ok := sanitizeRelFile(name)
 		if !ok {
 			return errResult(fmt.Sprintf("illegal file name %q (must be a relative path inside the workspace)", name)), nil
 		}
 		full := filepath.Join(dir, filepath.FromSlash(rel))
+		if !pathConfinedNoSymlinkEscape(resolvedDir, full) {
+			return errResult(fmt.Sprintf("illegal file name %q (symlink escapes workspace)", name)), nil
+		}
 		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
 			return errResult("create dir for " + rel + ": " + err.Error()), nil
+		}
+		if !pathConfinedNoSymlinkEscape(resolvedDir, full) {
+			return errResult(fmt.Sprintf("illegal file name %q (symlink escapes workspace)", name)), nil
 		}
 		if err := atomicfile.WriteFile(full, []byte(content), 0o600); err != nil {
 			return errResult("write " + rel + ": " + err.Error()), nil
@@ -197,4 +207,21 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 	t.publish(ctx, lang, projectSlug, len(in.Code), allowNet, res)
 	artifacts, artifactErr := t.exportArtifactsFromDir(ctx, dir, "local")
 	return appendArtifactExport(render(lang, projectSlug, dir, ephemeral, timeout, res), "local", artifacts, artifactErr), nil
+}
+
+// pathConfinedNoSymlinkEscape walks upward to the deepest existing ancestor of
+// target, resolves symlinks on it, and verifies it stays within resolvedRoot.
+func pathConfinedNoSymlinkEscape(resolvedRoot, target string) bool {
+	cur := filepath.Clean(target)
+	for {
+		if rp, err := filepath.EvalSymlinks(cur); err == nil {
+			rel, rerr := filepath.Rel(resolvedRoot, rp)
+			return rerr == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return false
+		}
+		cur = parent
+	}
 }

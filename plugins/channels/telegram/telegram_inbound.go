@@ -33,13 +33,19 @@ func (c *Channel) getUpdates(ctx context.Context) ([]tgUpdate, error) {
 	endpoint := fmt.Sprintf("%s/bot%s/getUpdates?%s", c.base, c.token, q.Encode())
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return nil, err
+		return nil, c.scrubToken(err)
 	}
 	resp, err := c.client.Do(req)
 	if err != nil {
 		return nil, c.scrubToken(err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		// Telegram says why, such as "Unauthorized" for a revoked token.
+		var refused getUpdatesResp
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 8<<10)).Decode(&refused)
+		return nil, c.scrubToken(fmt.Errorf("telegram: %s", cmp.Or(refused.Description, fmt.Sprintf("getUpdates: status %d", resp.StatusCode))))
+	}
 	var out getUpdatesResp
 	if err := json.NewDecoder(io.LimitReader(resp.Body, tgAPIMaxResponseBytes)).Decode(&out); err != nil {
 		return nil, err

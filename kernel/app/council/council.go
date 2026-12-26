@@ -100,6 +100,9 @@ func (s *Service) Set(_ context.Context, in SetRequest) (SetOutput, error) {
 		parsed = append(parsed, Member{Seat: strings.TrimSpace(seat), Model: strings.TrimSpace(model)})
 	}
 	store := s.ports.Store()
+	if store == nil {
+		return SetOutput{}, errors.New("council config store unavailable")
+	}
 	if err := store.Load(); err != nil {
 		return SetOutput{}, errors.New("load config: " + err.Error())
 	}

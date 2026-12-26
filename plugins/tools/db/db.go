@@ -68,7 +68,7 @@ func (t *Tool) Definition() toolapi.ToolDef {
     "equals":     {"type":"object", "description":"query: exact field matches."},
     "sort":       {"type":"string", "description":"query: field to sort by."},
     "desc":       {"type":"boolean", "description":"query: sort descending."},
-    "limit":      {"type":"integer", "description":"query: max records (default 50)."}
+    "limit":      {"type":"integer", "description":"query: max records (default 50, at most 500)."}
   }
 }`),
 		Effect: toolapi.ToolEffect{
@@ -230,6 +230,8 @@ func (t *Tool) del(in input) (toolapi.Result, error) {
 	return jsonResult(map[string]any{"deleted": in.ID})
 }
 
+const maxQueryLimit = 500
+
 func (t *Tool) query(in input) (toolapi.Result, error) {
 	if in.Collection == "" {
 		return errResult("collection required for query"), nil
@@ -237,6 +239,8 @@ func (t *Tool) query(in input) (toolapi.Result, error) {
 	limit := in.Limit
 	if limit <= 0 {
 		limit = defaultQueryLimit
+	} else if limit > maxQueryLimit {
+		limit = maxQueryLimit
 	}
 	recs, err := t.lake.Query(in.Collection, datalakeapi.Query{
 		Search: in.Search, Equals: in.Equals, SortBy: in.Sort, Desc: in.Desc, Limit: limit,
@@ -262,7 +266,10 @@ func firstNonEmpty(a, b string) string {
 }
 
 func jsonResult(v any) (toolapi.Result, error) {
-	out, _ := json.MarshalIndent(v, "", "  ")
+	out, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return errResult("encode: " + err.Error()), nil
+	}
 	return toolapi.Result{Output: string(out)}, nil
 }
 

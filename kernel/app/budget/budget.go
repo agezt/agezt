@@ -6,10 +6,12 @@
 package budget
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"sort"
 	"strconv"
@@ -101,14 +103,27 @@ type SetRequest struct {
 // UI's query-string proxy), refusing fractions and unparseable values rather
 // than truncating them.
 func wholeNumber(raw json.RawMessage) (int64, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
 	var v any
-	_ = json.Unmarshal(raw, &v)
+	if err := dec.Decode(&v); err != nil {
+		return 0, fmt.Errorf("unexpected type %T", v)
+	}
 	switch n := v.(type) {
-	case float64:
-		if n != float64(int64(n)) {
-			return 0, fmt.Errorf("must be a whole number, got %v", n)
+	case json.Number:
+		s := n.String()
+		if i, err := strconv.ParseInt(s, 10, 64); err == nil {
+			return i, nil
 		}
-		return int64(n), nil
+		if strings.ContainsAny(s, ".eE") {
+			if f, err := strconv.ParseFloat(s, 64); err == nil {
+				if !math.IsNaN(f) && !math.IsInf(f, 0) && math.Trunc(f) == f && f >= float64(math.MinInt64) && f < float64(math.MaxInt64) {
+					return int64(f), nil
+				}
+				return 0, fmt.Errorf("must be a whole number, got %v", f)
+			}
+		}
+		return 0, fmt.Errorf("not an integer: %q", s)
 	case string:
 		i, err := strconv.ParseInt(strings.TrimSpace(n), 10, 64)
 		if err != nil {

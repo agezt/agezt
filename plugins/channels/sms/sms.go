@@ -198,13 +198,6 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 		writeTwiML(w, "")
 		return
 	}
-	// Twilio retries a webhook on timeout; de-dupe the MessageSid so a retried
-	// delivery doesn't drive the agent twice.
-	if sid != "" && c.dedup.seenBefore(sid) {
-		writeTwiML(w, "")
-		return
-	}
-
 	msg := channel.UnifiedMessage{
 		ChannelKind: "sms",
 		ChannelID:   from,
@@ -213,6 +206,13 @@ func (c *Channel) handleInbound(w http.ResponseWriter, r *http.Request) {
 	}
 	if !c.allow.Allows(from) {
 		_, _ = c.answer(r.Context(), msg) // journals the refusal, runs nothing
+		writeTwiML(w, "")
+		return
+	}
+	// Twilio retries a webhook on timeout; de-dupe the MessageSid so a retried
+	// delivery doesn't drive the agent twice. Only allowlisted senders enter dedup
+	// so unallowlisted traffic cannot evict legitimate MessageSids.
+	if sid != "" && c.dedup.seenBefore(sid) {
 		writeTwiML(w, "")
 		return
 	}

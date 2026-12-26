@@ -33,8 +33,10 @@ func (c *Channel) Send(ctx context.Context, out channel.Outbound) error {
 	if text == "" {
 		return nil
 	}
-	if err := c.send(ctx, c.apiBase+"/v2/bot/message/push", map[string]any{"to": target, "messages": textMessages(text)}); err != nil {
-		return err
+	for _, batch := range textMessageBatches(text) {
+		if err := c.send(ctx, c.apiBase+"/v2/bot/message/push", map[string]any{"to": target, "messages": batch}); err != nil {
+			return err
+		}
 	}
 	c.emitOutbound(ctx, target, text)
 	return nil

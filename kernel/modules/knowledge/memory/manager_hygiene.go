@@ -57,6 +57,8 @@ func (m *Manager) Hygiene(olderThanMs int64) (HygieneStats, error) {
 // memory.pruned event) and is the ONLY destructive memory op — by construction it
 // only removes records already soft-deleted and aged out.
 func (m *Manager) Prune(corr string, olderThanMs int64, dryRun bool) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	all, err := m.store.All()
 	if err != nil {
 		return 0, err
@@ -73,8 +75,6 @@ func (m *Manager) Prune(corr string, olderThanMs int64, dryRun bool) (int, error
 	if dryRun || len(victims) == 0 {
 		return len(victims), nil
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	pruned := 0
 	for _, id := range victims {
 		if ok, derr := m.store.Delete(id); derr != nil {

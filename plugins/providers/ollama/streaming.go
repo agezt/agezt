@@ -153,6 +153,9 @@ func parseStream(body io.Reader, model string, onChunk func(llm.Chunk) error) (*
 			// frame shouldn't kill the stream.
 			continue
 		}
+		if frame.Error != "" {
+			return nil, fmt.Errorf("ollama: %s", frame.Error)
+		}
 		if frame.Model != "" {
 			st.model = frame.Model
 		}

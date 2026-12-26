@@ -117,11 +117,8 @@ func (m *Manager) DrainAndHalt(timeout time.Duration) (timedOut bool, activeRuns
 	// Not HaltForShutdown: an update that fails after this leaves the daemon halted,
 	// and that has to be an alert.
 	m.Halt() // cancel and mark halted; no-op if already halted
-	m.reg.Lock()
-	activeRuns = m.reg.Count()
-	m.reg.Unlock()
 	if timeout <= 0 {
-		return false, activeRuns
+		return false, m.reg.InFlight()
 	}
 	settled := make(chan struct{})
 	go func() {
@@ -134,7 +131,7 @@ func (m *Manager) DrainAndHalt(timeout time.Duration) (timedOut bool, activeRuns
 		t.Stop()
 		return false, 0
 	case <-t.C:
-		return true, activeRuns
+		return true, m.reg.InFlight()
 	}
 }
 

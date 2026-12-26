@@ -45,16 +45,22 @@ func NewGraveyard(profiles func() []agentapi.Profile, now func() time.Time) *Gra
 
 func (s *GraveyardService) Graveyard(_ context.Context, olderThanDays float64) GraveyardOutput {
 	nowMS := s.now().UnixMilli()
-	cutoffMS := int64(0)
-	if olderThanDays > 0 {
-		cutoffMS = nowMS - int64(olderThanDays*24*3600*1000)
+	filterByAge := olderThanDays > 0
+	var cutoffMS int64
+	if filterByAge {
+		ms := olderThanDays * 24 * 3600 * 1000
+		if ms >= float64(nowMS) {
+			cutoffMS = 0
+		} else {
+			cutoffMS = nowMS - int64(ms)
+		}
 	}
 	rows := make([]GraveyardRow, 0)
 	for _, p := range s.profiles() {
 		if !p.Retired {
 			continue
 		}
-		if cutoffMS > 0 && p.RetiredMS > cutoffMS {
+		if filterByAge && p.RetiredMS > cutoffMS {
 			continue // not yet older than the requested window
 		}
 		ageDays := 0.0

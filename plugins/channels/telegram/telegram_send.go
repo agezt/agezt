@@ -8,7 +8,9 @@ package telegram
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -57,7 +59,7 @@ func (c *Channel) sendAttachment(ctx context.Context, out channel.Outbound, att 
 	endpoint := fmt.Sprintf("%s/bot%s/%s", c.base, c.token, method)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, &buf)
 	if err != nil {
-		return err
+		return c.scrubToken(err)
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	resp, err := c.client.Do(req)
@@ -65,9 +67,18 @@ func (c *Channel) sendAttachment(ctx context.Context, out channel.Outbound, att 
 		return c.scrubToken(err)
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<10))
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("telegram %s: status %d", method, resp.StatusCode)
+	}
+	if len(bytes.TrimSpace(raw)) > 0 {
+		var api struct {
+			OK          bool   `json:"ok"`
+			Description string `json:"description"`
+		}
+		if json.Unmarshal(raw, &api) == nil && !api.OK {
+			return c.scrubToken(fmt.Errorf("telegram %s: %s", method, cmp.Or(api.Description, "refused")))
+		}
 	}
 	return nil
 }

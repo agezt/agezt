@@ -36,6 +36,11 @@ func (c *Channel) sendFile(ctx context.Context, channelID, threadTS string, att 
 	if err != nil {
 		return err
 	}
+	if resp.StatusCode/100 != 2 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<10))
+		resp.Body.Close()
+		return fmt.Errorf("slack getUploadURLExternal: status %d", resp.StatusCode)
+	}
 	var up struct {
 		OK        bool   `json:"ok"`
 		Error     string `json:"error"`
@@ -97,6 +102,10 @@ func (c *Channel) sendFile(ctx context.Context, channelID, threadTS string, att 
 		return err
 	}
 	defer cresp.Body.Close()
+	if cresp.StatusCode/100 != 2 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(cresp.Body, 8<<10))
+		return fmt.Errorf("slack completeUploadExternal: status %d", cresp.StatusCode)
+	}
 	var cr struct {
 		OK    bool   `json:"ok"`
 		Error string `json:"error"`
@@ -166,18 +175,53 @@ func (c *Channel) callAPI(ctx context.Context, method string, fields map[string]
 // control-plane request cap (16 MiB; base64 ≈ 4/3 × raw).
 const slackFileMaxRaw = 12 << 20
 
+// validSlackFileURL enforces HTTPS on Slack hosts before attaching the bot token
+// to an inbound files[].url_private download.
+func validSlackFileURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+		return fmt.Errorf("slack file download: disallowed URL %q", raw)
+	}
+	host := strings.ToLower(u.Hostname())
+	if host != "slack.com" && !strings.HasSuffix(host, ".slack.com") {
+		return fmt.Errorf("slack file download: disallowed host %q", host)
+	}
+	return nil
+}
+
 // fetchFileDataURL downloads a Slack url_private attachment (which requires the
 // bot token in an Authorization header) and returns it as an inline data: URL.
 // The bytes are read here in the channel, where the token lives, and handed
 // onward as a self-describing data: URL the vision providers emit natively
 // (M248).
 func (c *Channel) fetchFileDataURL(ctx context.Context, urlPrivate, mimetype string) (string, error) {
+	check := c.fileURLOK
+	if check == nil {
+		check = validSlackFileURL
+	}
+	if err := check(urlPrivate); err != nil {
+		return "", err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, urlPrivate, nil)
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
-	resp, err := c.client.Do(req)
+	client := *c.client
+	prevRedirect := client.CheckRedirect
+	client.CheckRedirect = func(r *http.Request, via []*http.Request) error {
+		if err := check(r.URL.String()); err != nil {
+			return err
+		}
+		if prevRedirect != nil {
+			return prevRedirect(r, via)
+		}
+		if len(via) >= 10 {
+			return fmt.Errorf("slack file download: stopped after 10 redirects")
+		}
+		return nil
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
 	}

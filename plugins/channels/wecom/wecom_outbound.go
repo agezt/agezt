@@ -60,8 +60,8 @@ func (c *Channel) sendOne(ctx context.Context, token, user, text string) error {
 		"text":    map[string]string{"content": text},
 	}
 	raw, _ := json.Marshal(payload)
-	url := c.apiBase + "/cgi-bin/message/send?access_token=" + token
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(raw))
+	endpoint := c.apiBase + "/cgi-bin/message/send?access_token=" + url.QueryEscape(token)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(raw))
 	if err != nil {
 		return err
 	}
@@ -71,9 +71,18 @@ func (c *Channel) sendOne(ctx context.Context, token, user, text string) error {
 		return err
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<10))
+	rawResp, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("wecom: send returned status %d", resp.StatusCode)
+	}
+	if len(bytes.TrimSpace(rawResp)) > 0 {
+		var api struct {
+			ErrCode int    `json:"errcode"`
+			ErrMsg  string `json:"errmsg"`
+		}
+		if json.Unmarshal(rawResp, &api) == nil && api.ErrCode != 0 {
+			return fmt.Errorf("wecom: send failed (errcode %d): %s", api.ErrCode, api.ErrMsg)
+		}
 	}
 	return nil
 }
@@ -126,8 +135,8 @@ func (c *Channel) accessToken(ctx context.Context) (string, error) {
 	if c.token != "" && time.Now().Before(c.tokenExp) {
 		return c.token, nil
 	}
-	url := fmt.Sprintf("%s/cgi-bin/gettoken?corpid=%s&corpsecret=%s", c.apiBase, c.cfg.CorpID, c.cfg.CorpSecret)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	endpoint := fmt.Sprintf("%s/cgi-bin/gettoken?corpid=%s&corpsecret=%s", c.apiBase, url.QueryEscape(c.cfg.CorpID), url.QueryEscape(c.cfg.CorpSecret))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return "", err
 	}
@@ -137,6 +146,9 @@ func (c *Channel) accessToken(ctx context.Context) (string, error) {
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
+	if resp.StatusCode/100 != 2 {
+		return "", fmt.Errorf("wecom: token fetch returned status %d", resp.StatusCode)
+	}
 	var tr struct {
 		ErrCode int    `json:"errcode"`
 		Token   string `json:"access_token"`
@@ -145,7 +157,7 @@ func (c *Channel) accessToken(ctx context.Context) (string, error) {
 	if err := json.Unmarshal(body, &tr); err != nil {
 		return "", err
 	}
-	if tr.Token == "" {
+	if tr.ErrCode != 0 || tr.Token == "" {
 		return "", fmt.Errorf("wecom: token fetch failed (errcode %d)", tr.ErrCode)
 	}
 	c.token = tr.Token

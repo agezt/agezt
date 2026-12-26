@@ -12,6 +12,7 @@
 package line
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"net/http"
@@ -178,7 +179,8 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 	if m.userID == "" || (strings.TrimSpace(m.text) == "" && m.mediaType == "") {
 		return
 	}
-	if m.id != "" && c.seenBefore(m.id) {
+	allowed := c.cfg.Allowlist.Allows(m.userID)
+	if allowed && m.id != "" && c.seenBefore(m.id) {
 		return
 	}
 	msg := channel.UnifiedMessage{
@@ -190,7 +192,6 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 		PlatformTSMS: time.Now().UnixMilli(),
 	}
 	corr := "chan-" + ulid.New()
-	allowed := c.cfg.Allowlist.Allows(m.userID)
 	// Inbound media: fetch the message content (allowlisted senders only) so a
 	// voice clip is transcribed and an image reaches a vision model.
 	if allowed && m.mediaType != "" {
@@ -216,13 +217,27 @@ func (c *Channel) dispatch(ctx context.Context, m inbound) {
 		return
 	}
 	// Prefer the free reply-token endpoint. The token is good for about a minute,
-	// so a slow answer has to be pushed.
-	if m.replyToken != "" && c.send(ctx, c.apiBase+"/v2/bot/message/reply", map[string]any{"replyToken": m.replyToken, "messages": textMessages(reply)}) == nil {
+	// so a slow answer has to be pushed. It is good for one request of five parts
+	// too: what is left of a very long answer is pushed.
+	batches := textMessageBatches(reply)
+	target := cmp.Or(m.group, m.userID) // a group is a thread of the person who wrote in it
+	if m.replyToken != "" && len(batches) > 0 &&
+		c.send(ctx, c.apiBase+"/v2/bot/message/reply", map[string]any{"replyToken": m.replyToken, "messages": batches[0]}) == nil {
+		batches = batches[1:]
+	}
+	if len(batches) == 0 {
 		c.emitOutbound(ctx, m.userID, reply)
 		return
 	}
 	channel.Deliver(ctx, corr, func() error {
-		return c.Send(ctx, channel.Outbound{ChannelID: m.userID, ThreadID: m.group, Text: reply, Priority: channel.PriorityNotify})
+		for len(batches) > 0 { // a second attempt goes on where the first one stopped
+			if err := c.send(ctx, c.apiBase+"/v2/bot/message/push", map[string]any{"to": target, "messages": batches[0]}); err != nil {
+				return err
+			}
+			batches = batches[1:]
+		}
+		c.emitOutbound(ctx, target, reply)
+		return nil
 	})
 }
 

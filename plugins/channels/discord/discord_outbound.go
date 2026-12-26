@@ -75,7 +75,21 @@ func (c *Channel) fetchAttachmentDataURL(ctx context.Context, att discordAttachm
 	if err != nil {
 		return "", err
 	}
-	resp, err := c.client.Do(req)
+	client := *c.client
+	prevRedirect := client.CheckRedirect
+	client.CheckRedirect = func(r *http.Request, via []*http.Request) error {
+		if err := check(r.URL.String()); err != nil {
+			return err
+		}
+		if prevRedirect != nil {
+			return prevRedirect(r, via)
+		}
+		if len(via) >= 10 {
+			return fmt.Errorf("discord attachment download: stopped after 10 redirects")
+		}
+		return nil
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
 	}
@@ -144,15 +158,15 @@ func (c *Channel) verify(ts, sigHex string, body []byte) bool {
 	if err != nil {
 		return false
 	}
-	delta := c.now().Unix() - n
-	if delta < 0 {
-		delta = -delta
+	now := c.now().Unix()
+	// Unsigned subtraction avoids signed int64 overflow when now - n == math.MinInt64.
+	var delta uint64
+	if now >= n {
+		delta = uint64(now) - uint64(n)
+	} else {
+		delta = uint64(n) - uint64(now)
 	}
-	// Integer-seconds comparison: time.Duration(delta)*time.Second overflows int64
-	// nanoseconds for a far-off timestamp and could wrap negative (passing the
-	// `> window` check). Signed input makes this unreachable today; a freshness
-	// backstop shouldn't rely on that.
-	if delta > int64(signatureWindow/time.Second) {
+	if delta > uint64(signatureWindow/time.Second) {
 		return false
 	}
 	sig, err := hex.DecodeString(sigHex)
@@ -181,6 +195,9 @@ func (c *Channel) Send(ctx context.Context, out channel.Outbound) error {
 		return nil
 	}
 	for _, chunk := range channel.SplitText(out.Text, discordMaxChars) {
+		if strings.TrimSpace(chunk) == "" {
+			continue
+		}
 		body, _ := json.Marshal(map[string]any{"content": chunk})
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/channels/"+out.ChannelID+"/messages", bytes.NewReader(body))
 		if err != nil {

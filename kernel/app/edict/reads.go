@@ -74,9 +74,14 @@ type Service struct{ engine Engine }
 
 func New(engine Engine) *Service { return &Service{engine: engine} }
 
+var errNoEdictEngine = errors.New("edict engine unavailable")
+
 // Show reports the ask policy, every capability's trust level and the
 // hard-deny rules sorted by name.
 func (s *Service) Show(_ context.Context, _ opapi.EdictTenantRequest) (ShowOutput, error) {
+	if s.engine == nil {
+		return ShowOutput{}, errNoEdictEngine
+	}
 	out := ShowOutput{AskPolicy: s.engine.AskPolicy().String(), Levels: map[string]string{}, HardDeny: []HardDenyRow{}}
 	for c, level := range s.engine.Levels() {
 		out.Levels[string(c)] = level.String()
@@ -90,6 +95,9 @@ func (s *Service) Show(_ context.Context, _ opapi.EdictTenantRequest) (ShowOutpu
 // DenyList lists the hard-deny rules by name, marking those added at runtime as
 // removable.
 func (s *Service) DenyList(_ context.Context, _ opapi.EdictTenantRequest) (DenyListOutput, error) {
+	if s.engine == nil {
+		return DenyListOutput{}, errNoEdictEngine
+	}
 	out := DenyListOutput{Rules: []DenyRuleRow{}}
 	for _, r := range sortedRules(s.engine.HardDenyRules()) {
 		out.Rules = append(out.Rules, DenyRuleRow{HardDenyRow: hardDenyRow(r), Removable: core.IsRuntimeRule(r.Name)})
@@ -100,6 +108,9 @@ func (s *Service) DenyList(_ context.Context, _ opapi.EdictTenantRequest) (DenyL
 // Test dry-runs one policy decision in the vocabulary the runtime journals. The
 // capability is required; an empty input is a valid probe.
 func (s *Service) Test(_ context.Context, in opapi.EdictTestRequest) (TestOutput, error) {
+	if s.engine == nil {
+		return TestOutput{}, errNoEdictEngine
+	}
 	if in.Capability == "" {
 		return TestOutput{}, errors.New("args.capability required")
 	}

@@ -4,6 +4,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
@@ -129,6 +130,9 @@ func synthesizeStream(complete CompleteFunc) StreamFunc {
 		resp, err := complete(ctx, req)
 		if err != nil {
 			return nil, err
+		}
+		if resp == nil {
+			return nil, errors.New("agent: provider returned nil response")
 		}
 		if resp.ReasoningContent != "" {
 			if cerr := onChunk(llm.Chunk{ReasoningDelta: resp.ReasoningContent}); cerr != nil {

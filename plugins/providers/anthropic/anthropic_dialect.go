@@ -155,8 +155,12 @@ type anthImageSource struct {
 }
 
 type anthResponse struct {
-	ID         string      `json:"id"`
-	Type       string      `json:"type"`
+	ID    string `json:"id"`
+	Type  string `json:"type"`
+	Error *struct {
+		Type    string `json:"type"`
+		Message string `json:"message"`
+	} `json:"error"`
 	Role       string      `json:"role"`
 	Content    []anthBlock `json:"content"`
 	Model      string      `json:"model"`

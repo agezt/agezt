@@ -21,6 +21,9 @@ func decodeResponse(body []byte) (*llm.CompletionResponse, error) {
 	if err := json.Unmarshal(body, &or); err != nil {
 		return nil, fmt.Errorf("ollama: parse response: %w", err)
 	}
+	if or.Error != "" {
+		return nil, fmt.Errorf("ollama: %s", or.Error)
+	}
 
 	var toolCalls []llm.ToolCall
 	for i, tc := range or.Message.ToolCalls {

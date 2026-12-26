@@ -58,7 +58,7 @@ func (s *ActivityService) Activity(_ context.Context, in opapi.AgentPageRequest)
 	// scope the council consults and delegations that happened during the runs.
 	runCorr := map[string]bool{}
 	var items []ActivityItem
-	_ = s.journal(func(e *event.Event) error {
+	if err := s.journal(func(e *event.Event) error {
 		if e.Kind == event.KindTaskReceived {
 			var pl map[string]any
 			if json.Unmarshal(e.Payload, &pl) == nil && plString(pl, "agent") == slug && e.CorrelationID != "" {
@@ -73,7 +73,9 @@ func (s *ActivityService) Activity(_ context.Context, in opapi.AgentPageRequest)
 		}
 		items = append(items, ActivityItem{Seq: e.Seq, Kind: string(e.Kind), TSUnixMS: e.TSUnixMS, CorrelationID: e.CorrelationID, Summary: summary})
 		return nil
-	})
+	}); err != nil {
+		return ActivityOutput{}, err
+	}
 
 	// Newest first, capped.
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Seq > items[j].Seq })

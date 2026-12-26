@@ -111,7 +111,8 @@ func (c *Channel) handleEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	// Detach from the request context (which ends when we return the ACK); the
 	// async run uses a background context so it survives the HTTP response.
-	go channel.Guard(c.bus, "slack", func() { c.process(c.baseCtx, ev) })
+	baseCtx := c.getBaseCtx()
+	go channel.Guard(c.bus, "slack", func() { c.process(baseCtx, ev) })
 }
 
 // process normalizes one message, enforces the allowlist, runs the handler, and

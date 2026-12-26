@@ -39,6 +39,10 @@ func (s *Service) Prune(ctx context.Context, in PruneInput) (PruneOutput, error)
 	if days <= 0 {
 		days = 30
 	}
+	const maxDays = int((1<<63 - 1) / (24 * time.Hour))
+	if days > maxDays {
+		days = maxDays
+	}
 	cutoff := time.Now().Add(-time.Duration(days) * 24 * time.Hour).UnixMilli()
 	hyg, err := s.manager.Hygiene(cutoff)
 	if err != nil {
@@ -69,9 +73,15 @@ func (s *Service) Tidy(ctx context.Context, in HygieneInput) (TidyOutput, error)
 }
 
 func (s *Service) Audit(_ context.Context, _ struct{}) (memoryapi.AuditReport, error) {
+	if s.manager == nil {
+		return memoryapi.AuditReport{}, errors.New("memory unavailable")
+	}
 	return s.manager.Audit()
 }
 
 func (s *Service) Clean(ctx context.Context, in HygieneInput) (memoryapi.CleanReport, error) {
+	if s.manager == nil {
+		return memoryapi.CleanReport{}, errors.New("memory unavailable")
+	}
 	return s.manager.CleanLowValue(opapi.CorrelationFromContext(ctx), in.DryRun)
 }

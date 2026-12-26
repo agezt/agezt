@@ -133,7 +133,12 @@ func (s *Service) Intervene(_ context.Context, in opapi.SteerInterveneRequest) (
 	}
 	var lease time.Duration
 	if ms := in.LeaseMS.Number(); in.LeaseMS.Present() && ms > 0 {
-		lease = time.Duration(ms) * time.Millisecond
+		const maxLeaseMS = float64((1<<63 - 1) / time.Millisecond)
+		if ms >= maxLeaseMS {
+			lease = time.Duration(1<<63 - 1)
+		} else {
+			lease = time.Duration(ms) * time.Millisecond
+		}
 	}
 	res, err := s.runs.Intervene(intervention.Request{
 		Primitive:      intervention.Primitive(in.Primitive),

@@ -12,8 +12,23 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 )
+
+func validWhatsAppMediaURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+		return fmt.Errorf("whatsapp: disallowed media URL %q", raw)
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, suf := range []string{".fbsbx.com", ".whatsapp.net", ".facebook.com"} {
+		if host == suf[1:] || strings.HasSuffix(host, suf) {
+			return nil
+		}
+	}
+	return fmt.Errorf("whatsapp: disallowed media host %q", host)
+}
 
 // waMediaMaxRaw bounds a downloaded media blob so the resulting data: URL stays
 // within reason (voice notes are small; 16 MiB is generous).
@@ -54,12 +69,29 @@ func (c *Channel) fetchMediaDataURL(ctx context.Context, mediaID string) (string
 		return "", fmt.Errorf("whatsapp: media has no download URL")
 	}
 
+	if err := validWhatsAppMediaURL(meta.URL); err != nil {
+		return "", err
+	}
 	dreq, err := http.NewRequestWithContext(ctx, http.MethodGet, meta.URL, nil)
 	if err != nil {
 		return "", err
 	}
 	dreq.Header.Set("Authorization", "Bearer "+c.accessToken)
-	dresp, err := c.client.Do(dreq)
+	client := *c.client
+	prevRedirect := client.CheckRedirect
+	client.CheckRedirect = func(r *http.Request, via []*http.Request) error {
+		if err := validWhatsAppMediaURL(r.URL.String()); err != nil {
+			return err
+		}
+		if prevRedirect != nil {
+			return prevRedirect(r, via)
+		}
+		if len(via) >= 10 {
+			return fmt.Errorf("whatsapp: media download stopped after 10 redirects")
+		}
+		return nil
+	}
+	dresp, err := client.Do(dreq)
 	if err != nil {
 		return "", err
 	}

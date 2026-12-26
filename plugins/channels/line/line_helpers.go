@@ -59,18 +59,20 @@ func (c *Channel) seenBefore(id string) bool {
 
 // ---- wire shapes ---------------------------------------------------------
 
-// textMessages splits text into LINE message objects (max 5 per request, each
-// ≤5000 chars).
-func textMessages(text string) []map[string]any {
+// textMessageBatches splits text into LINE message batches (≤5 objects per
+// push request, each ≤lineMaxChars chars) without truncating long messages.
+func textMessageBatches(text string) [][]map[string]any {
 	chunks := channel.SplitText(text, lineMaxChars)
-	if len(chunks) > 5 {
-		chunks = chunks[:5]
+	var batches [][]map[string]any
+	for i := 0; i < len(chunks); i += 5 {
+		end := min(i+5, len(chunks))
+		msgs := make([]map[string]any, 0, end-i)
+		for _, ch := range chunks[i:end] {
+			msgs = append(msgs, map[string]any{"type": "text", "text": ch})
+		}
+		batches = append(batches, msgs)
 	}
-	msgs := make([]map[string]any, 0, len(chunks))
-	for _, ch := range chunks {
-		msgs = append(msgs, map[string]any{"type": "text", "text": ch})
-	}
-	return msgs
+	return batches
 }
 
 // fetchContent downloads a LINE message's binary content (image/audio) from the

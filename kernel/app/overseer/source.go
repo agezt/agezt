@@ -313,12 +313,16 @@ func (s *kernelSource) CloneAgent(source string, overrides agentapi.Profile) (ag
 		built.TrustCeiling = v
 	}
 	if len(overrides.ConfigOverrides) > 0 {
-		if built.ConfigOverrides == nil {
-			built.ConfigOverrides = make(map[string]string, len(overrides.ConfigOverrides))
+		// Always clone built.ConfigOverrides so we never mutate the source
+		// profile's live map returned by roster.Store.Get.
+		cloned := make(map[string]string, len(built.ConfigOverrides)+len(overrides.ConfigOverrides))
+		for k, v := range built.ConfigOverrides {
+			cloned[k] = v
 		}
 		for k, v := range overrides.ConfigOverrides {
-			built.ConfigOverrides[k] = v
+			cloned[k] = v
 		}
+		built.ConfigOverrides = cloned
 	}
 	if overrides.RetryPolicy != nil {
 		built.RetryPolicy = overrides.RetryPolicy

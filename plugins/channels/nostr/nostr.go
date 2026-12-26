@@ -169,6 +169,8 @@ func (c *Channel) serveRelay(ctx context.Context, url string) error {
 
 	// Reader goroutine: relay→client frames onto msgs (one reader per conn).
 	msgs := make(chan []byte, 32)
+	done := make(chan struct{})
+	defer close(done)
 	go func() {
 		defer close(msgs)
 		for {
@@ -178,6 +180,8 @@ func (c *Channel) serveRelay(ctx context.Context, url string) error {
 			}
 			select {
 			case msgs <- data:
+			case <-done:
+				return
 			case <-ctx.Done():
 				return
 			}
@@ -225,7 +229,15 @@ func (c *Channel) dispatch(ctx context.Context, ev nostrEvent) {
 	if ev.Pubkey == c.pubHex {
 		return // never react to our own notes (loop guard)
 	}
-	if c.seenBefore(ev.ID) {
+	// Never trust the relay's subscription filter: accept only kind-1 mentions
+	// and kind-4 DMs that explicitly p-tag us.
+	if (ev.Kind != 1 && ev.Kind != 4) || !targetsSelf(ev.Tags, c.pubHex) {
+		return
+	}
+	allowed := c.allow.Allows(ev.Pubkey)
+	// Only allowlisted events enter the shared dedup ring so unallowlisted
+	// senders cannot evict processed event IDs and force replays.
+	if allowed && c.seenBefore(ev.ID) {
 		return
 	}
 	// Resolve the author pubkey (for ECDH on DMs and for threading).
@@ -257,7 +269,6 @@ func (c *Channel) dispatch(ctx context.Context, ev nostrEvent) {
 		msg.ThreadID = dmThread
 	}
 	corr := "chan-" + ulid.New()
-	allowed := c.allow.Allows(ev.Pubkey)
 	c.emitInbound(msg, corr, allowed)
 	if !allowed || c.handler == nil {
 		return
@@ -277,4 +288,14 @@ func (c *Channel) dispatch(ctx context.Context, ev nostrEvent) {
 	// Public reply threaded to the mention (NIP-10): e-tag the root, p-tag the author.
 	tags := [][]string{{"e", ev.ID, "", "reply"}, {"p", ev.Pubkey}}
 	channel.Deliver(ctx, corr, func() error { return c.publishKind1(rep.Text, tags, corr) })
+}
+
+// targetsSelf reports whether tags contains a p-tag addressed to pubHex.
+func targetsSelf(tags [][]string, pubHex string) bool {
+	for _, t := range tags {
+		if len(t) >= 2 && t[0] == "p" && t[1] == pubHex {
+			return true
+		}
+	}
+	return false
 }

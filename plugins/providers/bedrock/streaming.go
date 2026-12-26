@@ -147,6 +147,9 @@ func dispatchBedrockInnerEvent(data []byte, st *bedStreamState, onChunk func(llm
 		if err := json.Unmarshal(data, &f); err != nil {
 			return false, fmt.Errorf("bedrock: parse content_block_start: %w", err)
 		}
+		if err := flushBedrockOpenBlock(st, onChunk); err != nil {
+			return false, err
+		}
 		st.openBlock = &bedOpenBlock{kind: f.ContentBlock.Type}
 		switch f.ContentBlock.Type {
 		case "text":
@@ -202,28 +205,9 @@ func dispatchBedrockInnerEvent(data []byte, st *bedStreamState, onChunk func(llm
 		}
 
 	case "content_block_stop":
-		if st.openBlock == nil {
-			return false, nil
+		if err := flushBedrockOpenBlock(st, onChunk); err != nil {
+			return false, err
 		}
-		ob := st.openBlock
-		switch ob.kind {
-		case "text":
-			st.textParts.WriteString(ob.textBuf.String())
-		case "tool_use":
-			input := strings.TrimSpace(ob.inputBuf.String())
-			if input == "" {
-				input = "{}"
-			}
-			st.finishedTools = append(st.finishedTools, llm.ToolCall{
-				ID:    ob.toolID,
-				Name:  ob.toolName,
-				Input: json.RawMessage(input),
-			})
-			if err := onChunk(llm.Chunk{ToolUseStop: ob.toolID}); err != nil {
-				return false, err
-			}
-		}
-		st.openBlock = nil
 
 	case "message_delta":
 		var f struct {
@@ -245,6 +229,9 @@ func dispatchBedrockInnerEvent(data []byte, st *bedStreamState, onChunk func(llm
 		}
 
 	case "message_stop":
+		if err := flushBedrockOpenBlock(st, onChunk); err != nil {
+			return false, err
+		}
 		return true, nil
 
 	case "ping", "":
@@ -265,7 +252,36 @@ func dispatchBedrockInnerEvent(data []byte, st *bedStreamState, onChunk func(llm
 	return false, nil
 }
 
+func flushBedrockOpenBlock(st *bedStreamState, onChunk func(llm.Chunk) error) error {
+	if st.openBlock == nil {
+		return nil
+	}
+	ob := st.openBlock
+	st.openBlock = nil
+	switch ob.kind {
+	case "text":
+		st.textParts.WriteString(ob.textBuf.String())
+	case "tool_use":
+		input := strings.TrimSpace(ob.inputBuf.String())
+		if input == "" {
+			input = "{}"
+		}
+		st.finishedTools = append(st.finishedTools, llm.ToolCall{
+			ID:    ob.toolID,
+			Name:  ob.toolName,
+			Input: json.RawMessage(input),
+		})
+		if onChunk != nil {
+			if err := onChunk(llm.Chunk{ToolUseStop: ob.toolID}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func assembleBedrockResponse(st *bedStreamState, model string) *llm.CompletionResponse {
+	_ = flushBedrockOpenBlock(st, nil)
 	stop := llm.StopReason(st.stopReason)
 	switch st.stopReason {
 	case "end_turn", "stop_sequence":

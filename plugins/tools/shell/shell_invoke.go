@@ -33,7 +33,10 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 		timeout = t.Timeout
 	}
 	if in.TimeoutMS > 0 {
-		timeout = time.Duration(in.TimeoutMS) * time.Millisecond
+		// A build may well ask for longer than the default; the run's own time
+		// limit still holds. Only a value that does not fit is cut.
+		const maxMS = int64((1<<63 - 1) / time.Millisecond)
+		timeout = time.Duration(min(in.TimeoutMS, maxMS)) * time.Millisecond
 	}
 
 	w := t.Warden

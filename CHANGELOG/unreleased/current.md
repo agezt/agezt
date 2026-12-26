@@ -4464,6 +4464,29 @@ This file holds the active `[Unreleased]` working set.
   every failed step of a repair a failed repair of settings. Pausing or retiring an agent
   that has a schedule or a standing order no longer reports its settings as wrong.
 
+- **An audit of the whole daemon: what services answer is read, and edge cases hold.**
+  - Channels: an answer a service refuses with "200 OK" and an error inside (Telegram,
+    DingTalk, Feishu, WeCom, Zalo, OneBot) counts as not sent, so it is tried again. LINE
+    sends all of a long message, not its first five parts. Mastodon misses no mention when
+    ids get longer. IRC and Nostr leave nothing running after a reconnect, and
+    Nostr answers only what is addressed to the bot. Strangers can
+    no longer push known messages out of the memory that keeps one from being answered
+    twice.
+  - Secrets: Slack and WhatsApp send their token only to their own hosts, also after a
+    redirect; the Teams address and the Telegram token stay out of errors; a memory
+    gateway key does not follow a redirect to another host; `PGPASSFILE`, `*_PASS` and
+    `*PASSPHRASE*` are not handed to commands.
+  - Models: an error a provider sends inside a good answer is an error (Anthropic, Vertex,
+    Ollama); a prompt Gemini refused says so; a stream that skips its closing mark keeps
+    its text and tool calls; a stream cut in the middle is noticed (Bedrock, Responses).
+  - Files: code, a sandbox and a skill cannot reach outside their own folder through a
+    link; on Windows a link is refused before the file it points to is emptied.
+  - Work: tool calls still waiting for their turn do not start after a run is cancelled; an
+    update reports how many runs it really waited for; bulk delete respects the fleet
+    lock; cloning an agent does not change the original's settings; very large numbers of
+    days, seconds or money no longer wrap around. A schedule cannot be changed to a tool
+    its agent may not use. The `db` tool returns at most 500 records at once.
+
 - **Channels lose and leak less.**
   - Mail: a sender written as `Name <address>` works with strict servers; a mail is not lost
     when the journal cannot be read for a moment; a silent POP3 server no longer holds up

@@ -190,6 +190,9 @@ func decodeResponse(body []byte, model string) (*llm.CompletionResponse, error) 
 		return nil, fmt.Errorf("google: parse response: %w", err)
 	}
 	if len(gr.Candidates) == 0 {
+		if gr.PromptFeedback.BlockReason != "" {
+			return nil, fmt.Errorf("google: the prompt was refused: %s", gr.PromptFeedback.BlockReason)
+		}
 		return nil, fmt.Errorf("google: response has no candidates")
 	}
 	cand := gr.Candidates[0]

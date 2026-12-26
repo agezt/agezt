@@ -27,10 +27,11 @@ import (
 // Every verb below expects the lock to be held. The waitgroup and the
 // suspend latch have their own synchronisation and are safe on their own.
 type Registry struct {
-	mu      sync.Mutex
-	entries map[string]context.CancelFunc
-	halted  bool
-	wg      sync.WaitGroup
+	mu       sync.Mutex
+	entries  map[string]context.CancelFunc
+	halted   bool
+	wg       sync.WaitGroup
+	inflight atomic.Int64
 	// suspending latches true when the daemon begins tearing itself down for
 	// a restart (M1002). A run cancelled while this is set is treated as
 	// INTERRUPTED (its ticket is kept for resume) rather than
@@ -123,12 +124,27 @@ func (r *Registry) HaltAll() []context.CancelFunc {
 
 // Add counts a run towards the drain: the daemon waits for these to settle
 // before it tears down the stores they write to (M883).
-func (r *Registry) Add(n int) { r.wg.Add(n) }
+func (r *Registry) Add(n int) {
+	r.inflight.Add(int64(n))
+	r.wg.Add(n)
+}
 
 // Done releases a run from the drain count. It is the LAST step a run takes
 // (after every map / mutex / spawn-cancel cleanup), so the counter tracks the
 // active set monotonically.
-func (r *Registry) Done() { r.wg.Done() }
+func (r *Registry) Done() {
+	r.inflight.Add(-1)
+	r.wg.Done()
+}
+
+// InFlight reports the number of runs accounted for by Add that have not yet
+// called Done. Unlike Count, it remains accurate after HaltAll clears entries.
+func (r *Registry) InFlight() int {
+	if n := r.inflight.Load(); n > 0 {
+		return int(n)
+	}
+	return 0
+}
 
 // Wait blocks until every counted run has settled.
 func (r *Registry) Wait() { r.wg.Wait() }
