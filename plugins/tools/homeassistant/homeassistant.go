@@ -183,7 +183,7 @@ func (t *Tool) getStates(ctx context.Context, in haInput) (toolapi.Result, error
 			kept = append(kept, e)
 		}
 	}
-	out, err := json.MarshalIndent(map[string]any{"count": len(kept), "states": kept}, "", "  ")
+	out, err := toolapi.Indent(map[string]any{"count": len(kept), "states": kept})
 	if err != nil {
 		return errResult("marshal: " + err.Error()), nil
 	}

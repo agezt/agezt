@@ -106,7 +106,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 	if err != nil {
 		return errResult(err.Error()), nil
 	}
-	out, err := json.MarshalIndent(researchOutput(report), "", "  ")
+	out, err := toolapi.Indent(researchOutput(report))
 	if err != nil {
 		return errResult("encode report: " + err.Error()), nil
 	}

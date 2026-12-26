@@ -98,7 +98,7 @@ func TestTheRowsKeepTheirFields(t *testing.T) {
 		}},
 		{"Result", reflect.TypeOf(Result{}), []string{
 			"EffectiveProfile", "RequestedProfile", "Downgraded", "ExitCode",
-			"Stdout", "Stderr", "Truncated", "TimedOut", "Duration", "Started", "Ended",
+			"Stdout", "Stderr", "Truncated", "TimedOut", "LeftRunning", "Duration", "Started", "Ended",
 		}},
 	} {
 		if tc.typ.NumField() != len(tc.want) {

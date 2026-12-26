@@ -168,9 +168,9 @@ func TestRejectsNonHTTPSchemes(t *testing.T) {
 func TestRejectsBadMethod(t *testing.T) {
 	tool := New()
 	tool.AllowAll = true
-	out, isErr := invoke(t, tool, httpInput{Method: "DELETE", URL: "https://x.example/"})
-	if !isErr || !strings.Contains(out, "not allowed") {
-		t.Errorf("DELETE should be rejected in M1; out=%s", out)
+	out, isErr := invoke(t, tool, httpInput{Method: "TRACE", URL: "https://x.example/"})
+	if !isErr || !strings.Contains(out, "is not one of") {
+		t.Errorf("TRACE should be rejected; out=%s", out)
 	}
 }
 
@@ -239,7 +239,7 @@ func TestSSRFGuard_BlocksLoopbackEvenWithAllowAll(t *testing.T) {
 	if strings.Contains(out, "internal-service-secret") {
 		t.Fatal("the guard let the response through — loopback was reachable")
 	}
-	if !strings.Contains(out, "netguard") && !strings.Contains(out, "blocked") {
+	if !strings.Contains(out, "is on this computer") || !strings.Contains(out, "AGEZT_HTTP_ALLOW_LOOPBACK=1") {
 		t.Errorf("expected a netguard rejection, got: %s", out)
 	}
 
@@ -255,8 +255,8 @@ func TestDefinitionSchema(t *testing.T) {
 	if def.Name != "http" {
 		t.Errorf("name=%q", def.Name)
 	}
-	if !strings.Contains(def.Description, "allowlist") {
-		t.Errorf("description missing allowlist hint: %q", def.Description)
+	if !strings.Contains(def.Description, "none configured") {
+		t.Errorf("description does not tell of the limit: %q", def.Description)
 	}
 }
 
@@ -295,5 +295,26 @@ func TestBodyExactlyAtMax(t *testing.T) {
 	out, isErr := invoke(t, tool, httpInput{Method: "POST", URL: srv.URL, Body: body})
 	if isErr || strings.Contains(out, "too large") {
 		t.Errorf("a body of exactly MaxRequestBodyBytes must be accepted (inclusive cap); out=%s isErr=%v", out, isErr)
+	}
+}
+
+func TestItChangesThingsToo(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = append(got, r.Method+" "+string(body))
+		_, _ = w.Write([]byte("<b>a & b</b>"))
+	}))
+	defer srv.Close()
+	tool := New()
+	tool.AllowAll, tool.AllowLoopback = true, true
+	for _, method := range []string{"PUT", "patch", "DELETE", "GET"} {
+		out, isErr := invoke(t, tool, httpInput{Method: method, URL: srv.URL, Body: "x"})
+		if isErr || !strings.Contains(out, "<b>a & b</b>") {
+			t.Errorf("%s: %s", method, out)
+		}
+	}
+	if want := "PUT x,PATCH x,DELETE x,GET "; strings.Join(got, ",") != want {
+		t.Errorf("sent %q", got)
 	}
 }

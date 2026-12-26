@@ -119,7 +119,7 @@ func cleanSlugs(slugs []string) []string {
 }
 
 func okJSON(v any) toolapi.Result {
-	enc, err := json.MarshalIndent(v, "", "  ")
+	enc, err := toolapi.Indent(v)
 	if err != nil {
 		return errResult("marshal: " + err.Error())
 	}

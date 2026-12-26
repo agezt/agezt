@@ -416,9 +416,11 @@ func init() {
 		{
 			name:    "tool",
 			group:   "Providers & models",
-			summary: "in-process tools advertised to the model",
+			summary: "what agents can use, and how their calls went",
 			detail: []string{
-				"tool list [--json]",
+				"tool list [--json]    the tools that agents have",
+				"tool log              the last calls, with what came back",
+				"tool stats            calls and errors for each tool",
 			},
 			run: cmdTool,
 		},

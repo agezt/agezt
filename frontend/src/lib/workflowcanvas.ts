@@ -158,7 +158,7 @@ const WORKFLOW_FIELD_SPECS: Record<string, WorkflowFieldSpec[]> = {
   ],
   delay: [{ key: "seconds", label: "Seconds, up to 600", kind: "number" }],
   http: [
-    { key: "method", label: "Method", kind: "select", options: ["GET", "POST"] },
+    { key: "method", label: "Method", kind: "select", options: ["GET", "POST", "PUT", "PATCH", "DELETE"] },
     {
       key: "url",
       label: "Address",

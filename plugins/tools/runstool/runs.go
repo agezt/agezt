@@ -186,6 +186,7 @@ func fold(evs []journalapi.Record) []runRec {
 			_ = json.Unmarshal(e.Payload, &p)
 			r := get(e.CorrelationID)
 			r.Intent = p.Intent
+			r.Status, r.Reason = "running", "" // also when it goes on after a restart
 			if e.TSUnixMS > r.TSMS {
 				r.TSMS = e.TSUnixMS
 			}
@@ -271,7 +272,7 @@ func clip(runs []runRec, n int) []runRec {
 }
 
 func okJSON(v any) toolapi.Result {
-	enc, err := json.MarshalIndent(v, "", "  ")
+	enc, err := toolapi.Indent(v)
 	if err != nil {
 		return errResult("marshal: " + err.Error())
 	}

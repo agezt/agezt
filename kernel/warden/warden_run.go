@@ -118,10 +118,7 @@ func (e *engine) Run(ctx context.Context, spec Spec) (*Result, error) {
 	}
 	cmd.WaitDelay = waitDelay
 
-	// M1.d: platform-specific pre-Start setup (sets SysProcAttr on
-	// Linux for Setpgid so kill-on-timeout sweeps grandchildren;
-	// no-op on non-Linux).
-	configurePlatformAttrs(cmd, effective)
+	configurePlatformAttrs(cmd)
 	// M958: on Windows, hand `cmd /C <command>` to cmd.exe verbatim (cmd /S /C
 	// "<command>") so a quoted command isn't mangled by os/exec's MSVC-style
 	// escaping. No-op off Windows and for non-cmd invocations.
@@ -169,6 +166,7 @@ func (e *engine) Run(ctx context.Context, spec Spec) (*Result, error) {
 		Stderr:           stderrBuf.Bytes(),
 		Truncated:        stdoutBuf.Truncated() || stderrBuf.Truncated(),
 		TimedOut:         runCtx.Err() == context.DeadlineExceeded,
+		LeftRunning:      errors.Is(err, exec.ErrWaitDelay) && runCtx.Err() == nil,
 		Duration:         end.Sub(start),
 		Started:          start,
 		Ended:            end,
@@ -186,7 +184,7 @@ func (e *engine) Run(ctx context.Context, spec Spec) (*Result, error) {
 
 	e.publishExecuted(spec, res)
 
-	if cerr := classifyWaitErr(err, res.TimedOut, execSpec.Argv[0]); cerr != nil {
+	if cerr := classifyWaitErr(err, res.TimedOut || res.LeftRunning, execSpec.Argv[0]); cerr != nil {
 		return res, cerr
 	}
 	return res, nil
@@ -194,15 +192,18 @@ func (e *engine) Run(ctx context.Context, spec Spec) (*Result, error) {
 
 // classifyWaitErr decides whether a cmd.Wait error is an engine-level failure to
 // surface, or a normal process outcome to absorb into Result. A nil error or a
-// timed-out run is normal (the timeout is reported via Result.TimedOut). An
+// run that expected covers is normal. An
 // *exec.ExitError means the process ran — a non-zero exit is the caller's to
 // interpret via Result.ExitCode — so it is absorbed. Anything else (failed launch,
 // I/O error, WaitDelay abandonment after a kill) is a genuine engine failure and is
 // returned. The earlier guard also required Result.ExitCode == 0, which wrongly
 // SWALLOWED a non-ExitError failure whenever it coincided with a non-zero exit code
 // (the common case for a killed/abandoned process), hiding it from the caller. (M475)
-func classifyWaitErr(err error, timedOut bool, argv0 string) error {
-	if err == nil || timedOut {
+//
+// expected is true when Result already tells of it: the time was up, or the command
+// ended and a program that it started still holds the output open.
+func classifyWaitErr(err error, expected bool, argv0 string) error {
+	if err == nil || expected {
 		return nil
 	}
 	var ee *exec.ExitError

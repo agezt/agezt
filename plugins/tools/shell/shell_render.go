@@ -9,7 +9,9 @@ package shell
 
 import (
 	"fmt"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/toolapi"
@@ -45,6 +47,10 @@ func renderResult(timeout time.Duration, res *warden.Result) toolapi.Result {
 		prefix, isError = fmt.Sprintf("timed out after %s\n", timeout), true
 	} else if res.ExitCode != 0 {
 		suffix, isError = fmt.Sprintf("\n[exit code %d]", res.ExitCode), true
+	}
+
+	if res.LeftRunning {
+		suffix += "\n[the command ended; a program that it started goes on in the background]"
 	}
 
 	final := make([]byte, 0, len(prefix)+len(combined)+len(suffix))
@@ -95,4 +101,22 @@ func (t *Tool) resolveShell() (string, string) {
 		return "cmd", "/C"
 	}
 	return "sh", "-c"
+}
+
+// isCmd reports whether the shell is the one of Windows, cmd.exe.
+func isCmd(shell string) bool {
+	switch strings.ToLower(filepath.Base(strings.ReplaceAll(shell, `\`, "/"))) {
+	case "cmd", "cmd.exe":
+		return true
+	}
+	return false
+}
+
+// utf8Cmd makes cmd.exe write UTF-8. It writes names such as "çay.txt" in the code page
+// that its console had when it started, so one cmd sets the code page and a second one runs
+// the command. The command travels in a variable: the first cmd puts it in after it has
+// parsed its own line, and so does not trip over quotes, & or % in it.
+func utf8Cmd(shell, command string) (argv, env []string) {
+	return []string{shell, "/V:ON", "/C", "chcp 65001>nul 2>&1 & cmd /S /C !AGEZT_LINE!"},
+		[]string{`AGEZT_LINE="` + command + `"`}
 }

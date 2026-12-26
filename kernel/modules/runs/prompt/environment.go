@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"path/filepath"
 	stdruntime "runtime"
-	"slices"
 	"strings"
 	"time"
 
@@ -48,17 +47,6 @@ func injectEnvironment(system, workspaceRoot string, tools map[string]toolapi.To
 	}
 	fmt.Fprintf(&b, "- Today: %s\n", now.Format("2006-01-02"))
 
-	if len(tools) > 0 {
-		names := make([]string, 0, len(tools))
-		for name := range tools {
-			names = append(names, name)
-		}
-		slices.Sort(names)
-		b.WriteString("- Tools available this run:\n")
-		for _, name := range names {
-			fmt.Fprintf(&b, "  - %s — %s\n", name, FirstSentence(tools[name].Definition().Description))
-		}
-	}
 	b.WriteString(skills)
 	if brief := capabilityBriefing(tools); brief != "" {
 		b.WriteString(brief)
@@ -165,7 +153,7 @@ func shellGuidance(shellBin string) string {
 	// to the POSIX advice.
 	switch strings.ToLower(filepath.Base(strings.ReplaceAll(shellBin, `\`, "/"))) {
 	case "cmd", "cmd.exe":
-		return "Use native Windows commands (dir, type, copy, del, move, findstr) — NOT ls/cat/rm/cp/mv/grep. Chain with `&&`."
+		return "Use native Windows commands (dir, type, copy, del, move, findstr) — NOT ls/cat/rm/cp/mv/grep. One line a call; chain with `&&`."
 	case "powershell", "powershell.exe", "pwsh", "pwsh.exe":
 		return "Use PowerShell cmdlets (Get-ChildItem, Get-Content, Copy-Item, Remove-Item) or their aliases."
 	default:

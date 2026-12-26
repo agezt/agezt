@@ -31,6 +31,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 		return toolapi.Result{}, errors.New("browser: url required")
 	}
 
+	in.URL = netout.WithScheme(in.URL)
 	u, err := url.Parse(in.URL)
 	if err != nil {
 		return toolapi.Result{}, fmt.Errorf("browser: parse url: %w", err)
@@ -64,7 +65,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return toolapi.Result{}, fmt.Errorf("browser: fetch: %w", err)
+		return toolapi.Result{}, errors.New("browser: " + netout.Explain(err, "AGEZT_BROWSER"))
 	}
 	defer resp.Body.Close()
 
@@ -87,7 +88,17 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 		return toolapi.Result{}, fmt.Errorf("browser: HTTP %d from %s", resp.StatusCode, in.URL)
 	}
 
-	text := HTMLToText(string(rawBody))
+	kind := resp.Header.Get("Content-Type")
+	if kind == "" {
+		kind = stdhttp.DetectContentType(rawBody)
+	}
+	if !readable(kind) {
+		return toolapi.Result{}, fmt.Errorf("browser: %s is a file (%s), not a page. Save it with fetch, or download and open it with code_exec", in.URL, kind)
+	}
+	text := string(rawBody)
+	if strings.Contains(kind, "html") || strings.Contains(kind, "xml") {
+		text = HTMLToText(text)
+	}
 
 	maxChars := t.MaxChars
 	if maxChars <= 0 {
@@ -129,7 +140,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 	if truncatedText {
 		out["truncated_text"] = true
 	}
-	enc, err := json.MarshalIndent(out, "", "  ")
+	enc, err := toolapi.Indent(out)
 	if err != nil {
 		return toolapi.Result{}, fmt.Errorf("browser: marshal result: %w", err)
 	}
@@ -138,6 +149,18 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 		ObservationTrust:  toolapi.ObservationUntrusted,
 		ObservationSource: in.URL,
 	}, nil
+}
+
+// readable reports whether a content type is text of some sort.
+func readable(contentType string) bool {
+	kind, _, _ := strings.Cut(strings.ToLower(contentType), ";")
+	kind = strings.TrimSpace(kind)
+	for _, part := range []string{"text/", "html", "xml", "json", "javascript", "yaml"} {
+		if strings.Contains(kind, part) {
+			return true
+		}
+	}
+	return false
 }
 
 // hostAllowed reports whether host (a bare hostname, url.URL.Hostname) matches

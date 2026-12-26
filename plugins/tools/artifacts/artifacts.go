@@ -153,11 +153,11 @@ func (t *Tool) list(in input) toolapi.Result {
 		}
 		rows = append(rows, row)
 	}
-	out, _ := json.MarshalIndent(map[string]any{
+	out, _ := toolapi.Indent(map[string]any{
 		"count":     len(rows),
 		"truncated": truncated,
 		"artifacts": rows,
-	}, "", "  ")
+	})
 	return toolapi.Result{Output: string(out)}
 }
 
@@ -171,11 +171,11 @@ func (t *Tool) read(in input) toolapi.Result {
 		return errResult("read " + id + ": " + err.Error())
 	}
 	if !isTextMime(e.Mime, data) {
-		out, _ := json.MarshalIndent(map[string]any{
+		out, _ := toolapi.Indent(map[string]any{
 			"id": e.ID, "name": e.Name, "mime": e.Mime, "size": e.Size,
 			"binary": true,
 			"note":   "binary file — not shown inline; download it from the Files view",
-		}, "", "  ")
+		})
 		return toolapi.Result{Output: string(out)}
 	}
 	text := string(data)

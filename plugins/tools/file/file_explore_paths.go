@@ -10,11 +10,13 @@ package file
 // Public API unchanged.
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/agezt/agezt/kernel/contract/toolapi"
@@ -143,4 +145,88 @@ func fileObservation(path, output string) toolapi.Result {
 		ObservationTrust:  toolapi.ObservationUntrusted,
 		ObservationSource: "workspace:" + filepath.ToSlash(path),
 	}
+}
+
+// pathError says in plain words why a path could not be read. It leaves out where the
+// workspace is on the disk.
+func (t *Tool) pathError(path string, err error) toolapi.Result {
+	if errors.Is(err, fs.ErrNotExist) {
+		return errResult(path + " does not exist. op=list shows a folder, op=glob finds a file.")
+	}
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		err = pe.Err
+	}
+	return errResult(path + ": " + err.Error())
+}
+
+// isBinary looks at the start of a file. A file that cannot be opened is not judged here.
+func (t *Tool) isBinary(p string) bool {
+	f, err := openFileNoFollow(p, os.O_RDONLY, 0, t.root)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head, _ := readUpTo(f, sniffBytes)
+	return looksBinary(head)
+}
+
+const (
+	sniffBytes = 8 << 10
+	// maxHitText bounds a line of a search result: a minified file is one line.
+	maxHitText = 400
+)
+
+// looksBinary uses the rule of git: a zero byte near the start.
+func looksBinary(data []byte) bool {
+	return bytes.IndexByte(data[:min(len(data), sniffBytes)], 0) >= 0
+}
+
+// globPattern turns a pattern into an expression over a path with forward slashes: *
+// and ? stay in one folder, ** crosses folders, and {a,b} is one of several. A pattern
+// without a slash is about the file's name, in any folder.
+func globPattern(pattern string) (*regexp.Regexp, error) {
+	pattern = strings.TrimPrefix(strings.ReplaceAll(pattern, `\`, "/"), "./")
+	if !strings.Contains(pattern, "/") {
+		pattern = "**/" + pattern
+	}
+	var b strings.Builder
+	b.WriteString("^")
+	inClass, inBraces := false, false
+	for i := 0; i < len(pattern); i++ {
+		c := pattern[i]
+		switch {
+		case inClass:
+			if c == '!' && pattern[i-1] == '[' {
+				c = '^'
+			}
+			inClass = c != ']'
+			b.WriteByte(c)
+		case strings.HasPrefix(pattern[i:], "**/"):
+			b.WriteString("(?:.*/)?")
+			i += 2
+		case strings.HasPrefix(pattern[i:], "**"):
+			b.WriteString(".*")
+			i++
+		case c == '*':
+			b.WriteString("[^/]*")
+		case c == '?':
+			b.WriteString("[^/]")
+		case c == '[':
+			inClass = true
+			b.WriteByte(c)
+		case c == '{':
+			inBraces = true
+			b.WriteString("(?:")
+		case c == '}' && inBraces:
+			inBraces = false
+			b.WriteByte(')')
+		case c == ',' && inBraces:
+			b.WriteByte('|')
+		default:
+			b.WriteString(regexp.QuoteMeta(pattern[i : i+1]))
+		}
+	}
+	b.WriteString("$")
+	return regexp.Compile(b.String())
 }

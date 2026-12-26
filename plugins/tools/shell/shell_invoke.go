@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/toolapi"
@@ -157,16 +158,25 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 	}
 
 	shellBin, shellArg := t.resolveShell()
+	argv := []string{shellBin, shellArg, in.Command}
+	var line []string
+	if isCmd(shellBin) {
+		// cmd stops at the end of the first line and says nothing about the rest.
+		if strings.ContainsAny(strings.TrimSpace(in.Command), "\r\n") {
+			return toolapi.Result{Output: "Nothing was run: this shell (cmd) takes one line. Join the commands with && , or run a script of several lines with code_exec.", IsError: true}, nil
+		}
+		argv, line = utf8Cmd(shellBin, strings.TrimSpace(in.Command))
+	}
 	env := executionprofile.AppendEnvPassthrough(scrubEnv(workDir), profileID)
 	secretEnv, cleanupSecrets, _, serr := executionprofile.PrepareSecretFileMounts(t.BaseDir, profileID, workDir)
 	if serr != nil {
 		return toolapi.Result{Output: "shell: secret file mounts: " + serr.Error(), IsError: true}, nil
 	}
 	defer cleanupSecrets()
-	env = append(env, secretEnv...)
+	env = append(append(env, secretEnv...), line...)
 	res, err := w.Run(ctx, warden.Spec{
 		Profile: profile,
-		Argv:    []string{shellBin, shellArg, in.Command},
+		Argv:    argv,
 		// A scrubbed host environment (M957): PATH + the OS vars a shell needs,
 		// secrets dropped. Warden defaults a nil Env to EMPTY (anti-leak), but an
 		// empty env breaks cmd.exe on Windows (no PATH/SystemRoot → "not

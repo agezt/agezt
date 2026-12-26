@@ -349,3 +349,20 @@ func TestRunRows(t *testing.T) {
 		t.Errorf("row = %+v", r)
 	}
 }
+
+// A run that a restart cut off goes on under the same id.
+func TestCollect_AResumedRunIsRunning(t *testing.T) {
+	events := []*event.Event{
+		collectEvent(event.KindTaskReceived, "c1", 100, nil),
+		collectEvent(event.KindTaskFailed, "c1", 700, map[string]any{"reason": "canceled", "error": "context canceled"}),
+		collectEvent(event.KindTaskReceived, "c1", 900, map[string]any{"wake_source": "resume"}),
+	}
+	rows, _ := Collect(collectJournal(events...))
+	if row := rows["c1"]; row.Status() != "running" || row.FailReason != "" || row.FailError != "" {
+		t.Errorf("row = %+v", row)
+	}
+	rows, _ = Collect(collectJournal(append(events, collectEvent(event.KindTaskCompleted, "c1", 950, nil))...))
+	if row := rows["c1"]; row.Status() != "completed" {
+		t.Errorf("row = %+v", row)
+	}
+}

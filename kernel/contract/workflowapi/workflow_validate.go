@@ -11,6 +11,7 @@ package workflowapi
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -191,8 +192,8 @@ func validateNodeConfig(n *Node) error {
 			return fmt.Errorf("workflow: node %s: http config: %w", n.ID, err)
 		}
 		m := strings.ToUpper(strings.TrimSpace(c.Method))
-		if m != "GET" && m != "POST" {
-			return fmt.Errorf("workflow: node %s: http method must be GET or POST", n.ID)
+		if !slices.Contains([]string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}, m) {
+			return fmt.Errorf("workflow: node %s: http method must be GET, HEAD, POST, PUT, PATCH or DELETE", n.ID)
 		}
 		if strings.TrimSpace(c.URL) == "" {
 			return fmt.Errorf("workflow: node %s: http url is required", n.ID)

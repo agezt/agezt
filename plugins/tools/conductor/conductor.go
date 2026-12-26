@@ -106,14 +106,14 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 	if err != nil {
 		return errResult(err.Error()), nil
 	}
-	out, _ := json.MarshalIndent(map[string]any{
+	out, _ := toolapi.Indent(map[string]any{
 		"answer": res.Answer,
 		"passed": res.Passed,
 		"roles":  res.Roles,
 		"rounds": res.Rounds,
 		"plan":   res.Plan,
 		"steps":  res.Steps,
-	}, "", "  ")
+	})
 	return toolapi.Result{Output: string(out)}, nil
 }
 

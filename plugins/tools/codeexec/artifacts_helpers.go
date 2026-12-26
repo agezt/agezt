@@ -19,7 +19,6 @@ import (
 
 	"archive/tar"
 	"compress/gzip"
-	"encoding/json"
 	stdhttp "net/http"
 	"path/filepath"
 
@@ -136,11 +135,11 @@ func appendArtifactExport(res toolapi.Result, profile string, artifacts []artifa
 	}
 	out := strings.TrimRight(res.Output, "\n")
 	if len(artifacts) > 0 {
-		payload, err := json.MarshalIndent(map[string]any{
+		payload, err := toolapi.Indent(map[string]any{
 			"profile":   profile,
 			"directory": artifactExportDir,
 			"artifacts": artifacts,
-		}, "", "  ")
+		})
 		if err == nil {
 			out += "\n[artifact_export]\n" + string(payload)
 		}

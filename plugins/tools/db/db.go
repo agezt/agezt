@@ -266,7 +266,7 @@ func firstNonEmpty(a, b string) string {
 }
 
 func jsonResult(v any) (toolapi.Result, error) {
-	out, err := json.MarshalIndent(v, "", "  ")
+	out, err := toolapi.Indent(v)
 	if err != nil {
 		return errResult("encode: " + err.Error()), nil
 	}

@@ -9,7 +9,6 @@ package websearch
 // hits into toolapi.Result. The Tool struct + Invoke live in websearch.go.
 
 import (
-	"encoding/json"
 	"html"
 	"net/url"
 	"regexp"
@@ -99,7 +98,7 @@ func softResult(query string, results []Result, note string) toolapi.Result {
 	if note != "" {
 		out["note"] = note
 	}
-	enc, err := json.MarshalIndent(out, "", "  ")
+	enc, err := toolapi.Indent(out)
 	if err != nil {
 		return errResult("marshal: " + err.Error())
 	}

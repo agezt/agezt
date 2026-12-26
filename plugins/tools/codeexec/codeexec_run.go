@@ -90,6 +90,9 @@ func render(lang, projectSlug, dir string, ephemeral bool, timeout time.Duration
 	if res.Truncated {
 		combined = append([]byte("[truncated to last 256 KiB]\n"), combined...)
 	}
+	if res.LeftRunning {
+		combined = append(combined, "\n[the program ended; another one that it started goes on in the background]"...)
+	}
 
 	body := strings.TrimRight(string(combined), "\n")
 	if res.TimedOut {

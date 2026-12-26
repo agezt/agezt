@@ -125,3 +125,36 @@ func (e Egress) Client(timeout time.Duration) *http.Client {
 	}
 	return c
 }
+
+// Explain says in plain words why a request failed. When the guard refused an address
+// that the owner may open, it names the setting: prefix is that of the tool, such as
+// "AGEZT_HTTP".
+func Explain(err error, prefix string) string {
+	var blocked *netguard.BlockedError
+	if !errors.As(err, &blocked) {
+		return err.Error()
+	}
+	place, setting := "", ""
+	switch blocked.Reason {
+	case "loopback":
+		place, setting = "this computer", "_ALLOW_LOOPBACK"
+	case "private network":
+		place, setting = "the local network", "_ALLOW_PRIVATE"
+	default:
+		return fmt.Sprintf("%s (%s) is an address that tools may never open.", blocked.IP, blocked.Reason)
+	}
+	return fmt.Sprintf("%s is on %s, and this tool may not open such addresses. The owner can allow it with %s%s=1 and a restart of agezt.",
+		blocked.IP, place, prefix, setting)
+}
+
+// WithScheme makes "example.com/page" the address that a browser makes of it.
+func WithScheme(address string) string {
+	address = strings.TrimSpace(address)
+	if address == "" || strings.Contains(address, "://") || strings.HasPrefix(address, "/") {
+		return address
+	}
+	if scheme, rest, ok := strings.Cut(address, ":"); ok && !strings.Contains(scheme, ".") && (rest == "" || rest[0] < '0' || rest[0] > '9') {
+		return address // file:, data:, javascript:
+	}
+	return "https://" + address
+}

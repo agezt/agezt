@@ -114,36 +114,44 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	} else if hosts == "" {
 		hosts = "none configured"
 	}
+	reach := "Any public host works."
+	if !t.AllowAll {
+		reach = "The owner limits it to these hosts: " + hosts + "."
+	}
 	return toolapi.ToolDef{
 		Name: "http",
 		Capability: toolapi.ToolCapability{
 			Name:  string(edict.CapHTTPGet),
 			Field: "method",
 			ByValue: map[string]string{
-				"post": string(edict.CapHTTPPost),
+				"post":   string(edict.CapHTTPPost),
+				"put":    string(edict.CapHTTPPost),
+				"patch":  string(edict.CapHTTPPost),
+				"delete": string(edict.CapHTTPPost),
 			},
 		},
-		Description: "Fetch a URL (GET) or POST a JSON/text body to it. " +
-			"Hosts must be in the tool's allowlist; otherwise the call is denied.",
+		Description: "Call a web API: GET a URL, or change something with POST, PUT, PATCH or DELETE. " +
+			"Returns the status, the headers and the raw body. " + reach +
+			" For the text of a web page use browser.read; to save a file use fetch.",
 		Effect: toolapi.ToolEffect{
 			Class: toolapi.EffectCompensable,
 			PredictedEffects: []string{
-				"perform an outbound HTTP GET or POST to an allowed host",
-				"POST requests may mutate remote state controlled by that service",
+				"perform an outbound HTTP request to an allowed host",
+				"POST, PUT, PATCH and DELETE requests may change remote state controlled by that service",
 			},
 			AffectedResources: []string{"allowed HTTP hosts: " + hosts},
-			RollbackNotes:     "GET requests need no rollback. POST requests have no guaranteed rollback; compensate with a service-specific follow-up request if needed.",
+			RollbackNotes:     "GET requests need no rollback. The others have no guaranteed rollback; compensate with a service-specific follow-up request if needed.",
 			Confidence:        0.65,
 		},
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "required": ["method","url"],
   "properties": {
-    "method":   {"type":"string", "enum":["GET","POST"]},
+    "method":   {"type":"string", "enum":["GET","HEAD","POST","PUT","PATCH","DELETE"]},
     "url":      {"type":"string", "description":"Absolute http/https URL."},
     "headers":  {"type":"object", "additionalProperties":{"type":"string"}},
-    "body":     {"type":"string", "description":"For POST: the request body (raw string)."},
-    "content_type": {"type":"string", "description":"For POST: Content-Type header. Defaults to application/json."}
+    "body":     {"type":"string", "description":"The request body (raw string), not for GET and HEAD."},
+    "content_type": {"type":"string", "description":"Content-Type of the body. Defaults to application/json."}
   }
 }`),
 	}
@@ -170,12 +178,14 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 
 	method := strings.ToUpper(strings.TrimSpace(in.Method))
 	switch method {
-	case "GET", "POST":
+	case "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE":
 	case "":
-		return errResult("method required (GET or POST)"), nil
+		return errResult("method is required, such as GET or POST"), nil
 	default:
-		return errResult("method " + method + " not allowed in M1"), nil
+		return errResult("method " + method + " is not one of GET, HEAD, POST, PUT, PATCH, DELETE"), nil
 	}
+	hasBody := method != "GET" && method != "HEAD" && in.Body != ""
+	in.URL = netout.WithScheme(in.URL)
 
 	u, err := url.Parse(in.URL)
 	if err != nil {
@@ -196,7 +206,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 	}
 
 	var bodyReader io.Reader
-	if method == "POST" && in.Body != "" {
+	if hasBody {
 		bodyReader = bytes.NewReader([]byte(in.Body))
 	}
 
@@ -205,7 +215,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 		return errResult("build request: " + err.Error()), nil
 	}
 	req.Header.Set("User-Agent", t.UserAgent)
-	if method == "POST" {
+	if hasBody || method == "POST" {
 		ct := in.ContentType
 		if ct == "" {
 			ct = "application/json"
@@ -218,7 +228,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 
 	resp, err := t.client().Do(req)
 	if err != nil {
-		return errResult("http: " + err.Error()), nil
+		return errResult("http: " + netout.Explain(err, "AGEZT_HTTP")), nil
 	}
 	defer resp.Body.Close()
 
@@ -241,7 +251,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 		"truncated":   truncated,
 		"final_url":   resp.Request.URL.String(),
 	}
-	enc, err := json.MarshalIndent(out, "", "  ")
+	enc, err := toolapi.Indent(out)
 	if err != nil {
 		return errResult("marshal: " + err.Error()), nil
 	}

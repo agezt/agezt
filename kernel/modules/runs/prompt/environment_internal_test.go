@@ -48,8 +48,6 @@ func TestInjectEnvironment_CoreFields(t *testing.T) {
 		"OS / arch: " + runtime.GOOS,
 		`C:\ws`,
 		"2026-06-08",
-		"- shell —",
-		"- file —",
 		"BASE PERSONA", // base prompt preserved at the end
 	} {
 		if !strings.Contains(out, want) {

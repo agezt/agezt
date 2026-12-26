@@ -105,9 +105,9 @@ func (t *Tool) Definition() toolapi.ToolDef {
     "description":  {"type":"string", "description":"For op=draft/update: what the tool does and when to call it — the model-facing description."},
     "language":     {"type":"string", "description":"For op=draft/update: the sandbox runtime, e.g. \"python\", \"node\", or \"deno\"."},
     "code":         {"type":"string", "description":"For op=draft/update: the script. Contract: the call's JSON input is in ./stdin.txt; print the result to stdout; exit non-zero on failure."},
-    "input_schema": {"type":"string", "description":"For op=draft/update (optional): a JSON-Schema object (as a string) describing the tool's input."},
+    "input_schema": {"type":["object","string"], "description":"For op=draft/update (optional): a JSON Schema of the tool's input."},
     "ref":          {"type":"string", "description":"For op=update/test/show: the tool's id or name."},
-    "input":        {"type":"string", "description":"For op=test (optional): a sample JSON input for the run (default {})."}
+    "input":        {"type":["object","string"], "description":"For op=test (optional): a sample JSON input for the run (default {})."}
   }
 }`),
 		Effect: toolapi.ToolEffect{
@@ -124,14 +124,26 @@ func (t *Tool) Definition() toolapi.ToolDef {
 }
 
 type input struct {
-	Op          string `json:"op"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Language    string `json:"language"`
-	Code        string `json:"code"`
-	InputSchema string `json:"input_schema"`
-	Ref         string `json:"ref"`
-	Input       string `json:"input"`
+	Op          string   `json:"op"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Language    string   `json:"language"`
+	Code        string   `json:"code"`
+	InputSchema jsonText `json:"input_schema"`
+	Ref         string   `json:"ref"`
+	Input       jsonText `json:"input"`
+}
+
+// jsonText is JSON that a model sends as it is or packed in a string.
+type jsonText string
+
+func (j *jsonText) UnmarshalJSON(raw []byte) error {
+	var s string
+	if json.Unmarshal(raw, &s) != nil {
+		s = string(raw)
+	}
+	*j = jsonText(s)
+	return nil
 }
 
 // Invoke implements toolapi.Tool.
@@ -153,7 +165,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 			Description: in.Description,
 			Language:    in.Language,
 			Code:        in.Code,
-			InputSchema: in.InputSchema,
+			InputSchema: string(in.InputSchema),
 		})
 		if err != nil {
 			return errResult(err.Error()), nil
@@ -176,8 +188,8 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 			if in.Code != "" {
 				dst.Code = in.Code
 			}
-			if strings.TrimSpace(in.InputSchema) != "" {
-				dst.InputSchema = in.InputSchema
+			if strings.TrimSpace(string(in.InputSchema)) != "" {
+				dst.InputSchema = string(in.InputSchema)
 			}
 		})
 		if err != nil {
@@ -198,7 +210,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 		if strings.TrimSpace(in.Ref) == "" {
 			return errResult(`op=test needs a "ref" (the tool's id or name)`), nil
 		}
-		st, out, err := k.TestScriptTool(ctx, corr, in.Ref, in.Input)
+		st, out, err := k.TestScriptTool(ctx, corr, in.Ref, string(in.Input))
 		if err != nil {
 			return errResult(err.Error()), nil
 		}
@@ -287,7 +299,7 @@ func view(st toolforgeapi.ScriptTool) map[string]any {
 }
 
 func okJSON(v any) toolapi.Result {
-	enc, err := json.MarshalIndent(v, "", "  ")
+	enc, err := toolapi.Indent(v)
 	if err != nil {
 		return errResult("marshal: " + err.Error())
 	}

@@ -112,7 +112,7 @@ func (t *Tool) Definition() toolapi.ToolDef {
 		Description: "Download a URL and SAVE its bytes as an artifact (file) — use this to keep " +
 			"an image, PDF, or other file from the web (it appears in the Files view and can be " +
 			"downloaded). Returns the artifact {id, mime, size, name}. For reading a page's TEXT " +
-			"into your context, use the http tool instead.",
+			"into your context, use browser.read instead.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "required": ["url"],
@@ -145,7 +145,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return toolapi.Result{}, fmt.Errorf("fetch: parse input: %w", err)
 	}
-	u := strings.TrimSpace(in.URL)
+	u := netout.WithScheme(in.URL)
 	if u == "" {
 		return errResult("url required"), nil
 	}
@@ -175,7 +175,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 
 	resp, err := t.client().Do(req)
 	if err != nil {
-		return errResult("download failed: " + err.Error()), nil
+		return errResult("download failed: " + netout.Explain(err, "AGEZT_HTTP")), nil
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
@@ -218,7 +218,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 	rec := artifactSaveRecord(e)
 	rec["saved"] = true
 	rec["note"] = "saved to the Files view; reference it by id"
-	out, _ := json.MarshalIndent(rec, "", "  ")
+	out, _ := toolapi.Indent(rec)
 	return toolapi.Result{
 		Output:            string(out),
 		ObservationTrust:  toolapi.ObservationUntrusted,

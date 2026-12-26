@@ -98,7 +98,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 		}
 		opinions = append(opinions, row)
 	}
-	out, _ := json.MarshalIndent(map[string]any{
+	out, _ := toolapi.Indent(map[string]any{
 		"consensus": res.Consensus,
 		"dissent":   res.Dissent,
 		"members":   res.Members,
@@ -106,7 +106,7 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 		"opinions":  opinions,
 		"as_of":     res.AsOf,
 		"brief":     res.Brief,
-	}, "", "  ")
+	})
 	return toolapi.Result{Output: string(out)}, nil
 }
 

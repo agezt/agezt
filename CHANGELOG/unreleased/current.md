@@ -857,6 +857,16 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **The `http` tool also sends PUT, PATCH, DELETE and HEAD**, in workflows too. What
+  changes something needs the same permission as POST. An address without `https://` works,
+  and pages come back without `\u003c` escapes, which cost several times the tokens.
+
+- **The system prompt is half as long.** It no longer repeats the list of tools that goes
+  with each request anyway.
+
+- **`code_exec` programs find the workspace** in `AGEZT_WORKSPACE`, and `tool_forge` takes
+  its schema and test input as JSON or as a string.
+
 - **The command line speaks plainly.** `agezt` starts with the address of the console and
   what is wrong, in five lines in place of seventy; `agezt --verbose` prints the state of
   every setting. `agt run` shows what the agent does (`→ shell: go test ./...`) in place of
@@ -4518,6 +4528,24 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
+
+- **A command that ran out of time, or that you stopped, really ends.** On Windows and macOS
+  only the shell was ended, and the programs it had started ran on. A command that leaves a
+  program in the background is no longer reported as failed.
+
+- **The shell on Windows.** Names such as `çay.txt` came back garbled. Of a command with
+  several lines only the first one ran, without a word; now nothing runs and the agent is
+  told how to do it.
+
+- **The file tool.** `write` without content emptied the file; now it is refused. `glob`
+  understands `**/*.md`, `src/*.go` and `*.{ts,tsx}`, which found nothing. `replace` works in
+  files with Windows line ends. Files that are not text are named as such, and search leaves
+  out `.git` and `node_modules`.
+
+- **Tools say what is wrong.** A wrong value or field is answered with the ones that exist,
+  a blocked address with the setting that allows it, and a PDF is not read as a page.
+
+- **A run that goes on after a restart is shown as running**, not as failed.
 
 - **Agents remember.** A memory reached the model only when a word of it was in the question,
   letter for letter: "what do I drink?" did not find "the user drinks tea", and a question in

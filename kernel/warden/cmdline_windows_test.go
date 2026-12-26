@@ -28,6 +28,12 @@ func TestFixupWindowsCmd_IgnoresNonCmd(t *testing.T) {
 	if c.SysProcAttr != nil && c.SysProcAttr.CmdLine != "" {
 		t.Errorf("non-cmd invocation must not get a raw CmdLine, got %q", c.SysProcAttr.CmdLine)
 	}
+	// Other switches go before the command.
+	c1 := exec.Command("cmd", "/V:ON", "/C", `echo "a" & b`)
+	fixupWindowsCmd(c1)
+	if want := `cmd /V:ON /S /C "echo "a" & b"`; c1.SysProcAttr == nil || c1.SysProcAttr.CmdLine != want {
+		t.Errorf("CmdLine = %+v, want %s", c1.SysProcAttr, want)
+	}
 	// Too few args is also a no-op.
 	c2 := exec.Command("cmd")
 	fixupWindowsCmd(c2)
