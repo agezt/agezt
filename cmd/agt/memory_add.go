@@ -25,7 +25,7 @@ import (
 // cmdMemoryAdd implements `agt memory add <subject> <content> [flags]`.
 func cmdMemoryAdd(args []string, stdout, stderr io.Writer) int {
 	asJSON := false
-	typ := ""
+	typ, replace := "", ""
 	conf := 0.0
 	evidence := ""
 	halfLifeMS := int64(0)
@@ -38,10 +38,23 @@ func cmdMemoryAdd(args []string, stdout, stderr io.Writer) int {
 		case a == "--json":
 			asJSON = true
 		case a == "-h" || a == "--help":
-			fmt.Fprintf(stdout, "usage: %s memory add <subject> <content> [--type T] [--evidence E] [--half-life D] [--tag k=v] [--conf F] [--json]\n", brand.CLI)
-			fmt.Fprintf(stdout, "types: FACT (default) | SUMMARY | RELATION | PREFERENCE | OBSERVATION\n")
-			fmt.Fprintf(stdout, "evidence: observed | inferred | curated | constraint\n")
+			fmt.Fprint(stdout, strings.ReplaceAll(`agt memory add "I like short answers"
+agt memory add "<about>" "<what to remember>"
+agt memory add "<about>" "<what is true now>" --replace <which>
+
+  --replace <which>    in place of an older memory: its id, or a word of it
+  --type PREFERENCE    or FACT (used when left out), RELATION, SUMMARY, OBSERVATION
+  --half-life 720h     forget it by itself when it was not confirmed for so long
+  --evidence E, --conf F, --tag k=v, --json
+`, "agt ", brand.CLI+" "))
 			return 0
+		case a == "--replace":
+			if i+1 >= len(args) {
+				fmt.Fprintf(stderr, "%s memory add: --replace needs the memory to replace\n", brand.CLI)
+				return 2
+			}
+			i++
+			replace = args[i]
 		case a == "--type":
 			if i+1 >= len(args) {
 				fmt.Fprintf(stderr, "%s memory add: --type needs a value\n", brand.CLI)
@@ -96,6 +109,9 @@ func cmdMemoryAdd(args []string, stdout, stderr io.Writer) int {
 				return 2
 			}
 			tags[k] = v
+		case strings.HasPrefix(a, "--"):
+			fmt.Fprintf(stderr, "%s memory add: there is no %s. `%s memory add --help` shows what there is\n", brand.CLI, a, brand.CLI)
+			return 2
 		default:
 			positional = append(positional, a)
 		}
@@ -110,7 +126,7 @@ func cmdMemoryAdd(args []string, stdout, stderr io.Writer) int {
 	case 2:
 		subject, content = positional[0], positional[1]
 	default:
-		fmt.Fprintf(stderr, "%s memory add: expected <subject> <content> (or just <content>)\n", brand.CLI)
+		fmt.Fprintf(stderr, "%s memory add: what should be remembered? For example: %s memory add \"I like short answers\"\n", brand.CLI, brand.CLI)
 		return 2
 	}
 
@@ -137,7 +153,25 @@ func cmdMemoryAdd(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	res, err := c.Call(ctx, opapi.MemoryAdd, callArgs)
+	op := opapi.MemoryAdd
+	var others []string // what is remembered about the same thing already
+	if replace != "" {
+		old, known := memoryID(ctx, c, replace, stderr)
+		if !known {
+			return 3
+		}
+		op, callArgs["old_id"] = opapi.MemorySupersede, old
+	} else if subject != "" && !asJSON {
+		if now, err := c.Call(ctx, opapi.MemoryList, nil); err == nil {
+			records, _ := now["records"].([]any)
+			for _, raw := range records {
+				if r, _ := raw.(map[string]any); strings.EqualFold(str(r["subject"]), subject) && str(r["content"]) != content {
+					others = append(others, renderRecordLine(r))
+				}
+			}
+		}
+	}
+	res, err := c.Call(ctx, op, callArgs)
 	if err != nil {
 		fmt.Fprintf(stderr, "%s memory add: %v\n", brand.CLI, err)
 		return 1
@@ -145,13 +179,18 @@ func cmdMemoryAdd(args []string, stdout, stderr io.Writer) int {
 	if asJSON {
 		return jsonout.Write(stdout, res)
 	}
-	id, _ := res["id"].(string)
-	created, _ := res["created"].(bool)
-	verb := "reinforced"
-	if created {
-		verb = "stored"
+	created, told := res["created"].(bool)
+	switch {
+	case replace != "":
+		fmt.Fprintln(stdout, "Remembered, in place of the older one.")
+	case told && !created:
+		fmt.Fprintln(stdout, "It was remembered already.")
+	default:
+		fmt.Fprintln(stdout, "Remembered.")
 	}
-	fmt.Fprintf(stdout, "%s %s\n", verb, id)
+	if len(others) > 0 {
+		fmt.Fprintf(stdout, "There is more about %q:\n%s\nIf one is not true any more: %s memory forget <its number>\n", subject, strings.Join(others, "\n"), brand.CLI)
+	}
 	return 0
 }
 

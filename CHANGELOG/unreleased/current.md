@@ -900,6 +900,9 @@ This file holds the active `[Unreleased]` working set.
   time. `agt edict` (also `agt policy`) lists by what happens, and `agt edict test` says in a
   sentence what a call would meet.
 - **A key that a provider repeats in its refusal** is masked before it is shown.
+- **`agt memory add --replace <which>`** puts a new memory in place of an old one, and `add`
+  shows what is remembered about the same thing already.
+
 - **Schedules and standing orders in plain words.** `agt schedule` and `agt standing` list
   yours first, with the next time and how the last one went. A word of the task or name is
   enough in place of the id: `agt schedule pause news`. New: `agt standing run`. An unknown
@@ -4515,6 +4518,25 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
+
+- **Agents remember.** A memory reached the model only when a word of it was in the question,
+  letter for letter: "what do I drink?" did not find "the user drinks tea", and a question in
+  another language found nothing. Now each run is told the short facts and preferences,
+  within about 500 tokens, and the search takes forms of a word and prefers rare words over
+  "the". Each line has its date, so that the newer of two that disagree holds. What an agent
+  noted after reading a page or a message is told only when it fits the task.
+- **Skills come when they are asked for.** One everyday word, such as "write" or "what", put
+  the whole text of an unrelated skill into the prompt. Now a skill is loaded when the task
+  names its field, and each run has a one-line list of its skills to load others from.
+- **A good skill is no longer taken out of use** because a provider failed, the budget was
+  used up or you stopped the run. Only a run that got lost counts against its skills.
+- **What you wrote into memory stays.** It expired after 180 days without a word. What an
+  agent writes down on purpose stays for a year in place of 60 days.
+- **A damaged memory, skill or world file no longer stops the start.** It is kept under
+  another name, and AGEZT says so.
+- **The numbers that `agt memory` and `agt skill` list are taken** by `forget`, `show` and the
+  others, and so is a word of the memory or the name of the skill. An agent can use a
+  skill's name too, as the texts of the skills say.
 
 - **Standing orders and workflows wake on events by name.** An order on `task.failed`,
   `task.completed`, `budget.exceeded` or `provider.fallback` never started: the name was

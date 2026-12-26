@@ -100,7 +100,7 @@ type runState struct {
 
 func newRunState(cfg LoopConfig, publish func(event.Kind, string, any) (*event.Event, error)) *runState {
 	cfg.ToolPhases = loopToolPhases(cfg)
-	return &runState{
+	s := &runState{
 		cfg:              cfg,
 		publish:          publish,
 		callCounts:       map[string]int{},
@@ -109,6 +109,12 @@ func newRunState(cfg LoopConfig, publish func(event.Kind, string, any) (*event.E
 		directiveObsIter: -1,
 		directiveWindow:  resolveDirectiveWindow(cfg),
 	}
+	if len(cfg.PriorMessages) > 0 {
+		// A run that goes on after a restart may have read text from outside before it,
+		// and a compacted conversation does not show it any more. Take it that it did.
+		s.untrustedTaint.Sources = []string{"before the restart"}
+	}
+	return s
 }
 
 // Standalone loops and phase-level callers retain the canonical engine.

@@ -3,6 +3,7 @@
 package memory
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -94,10 +95,10 @@ func TestRecall_DefaultIsSharedOnly(t *testing.T) {
 // TestToolTags_Scope: the tool maps a resolved scope onto a scope tag, and
 // omits it when absent.
 func TestToolTags_Scope(t *testing.T) {
-	if tags := toolTags(""); tags["scope"] != "" {
+	if tags := toolTags(context.Background(), ""); tags["scope"] != "" {
 		t.Errorf("no scope → no scope tag, got %v", tags)
 	}
-	tags := toolTags("researcher")
+	tags := toolTags(context.Background(), "researcher")
 	if tags["scope"] != "researcher" {
 		t.Errorf("scope tag = %q, want researcher", tags["scope"])
 	}

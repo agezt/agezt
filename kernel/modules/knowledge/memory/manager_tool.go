@@ -89,7 +89,7 @@ func (t memoryTool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.
 			scope = ScopeFrom(ctx)
 		}
 		rec, created, err := t.mgr.Remember(corr, RememberSpec{
-			Type: in.Type, Subject: in.Subject, Content: in.Content, Tags: toolTags(scope),
+			Type: in.Type, Subject: in.Subject, Content: in.Content, Tags: toolTags(ctx, scope),
 			Evidence: in.Evidence, HalfLifeMS: in.HalfLifeMS,
 			Actor: toolActor(ctx), // who is writing — the agent slug, or "agent" (M851)
 		})

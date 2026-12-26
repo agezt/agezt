@@ -244,3 +244,10 @@ func truncateForJournal(s string) string {
 	}
 	return string(r[:maxJournaledAnswerRunes]) + "…[truncated]"
 }
+
+// TellsOfItsSkills reports whether the end of a run says anything about the skills it was
+// given. A run that got lost does; one that a provider, the budget or the owner stopped
+// does not, and must not count towards taking a good skill out of use.
+func TellsOfItsSkills(err error) bool {
+	return err == nil || errors.Is(err, ErrMaxIter)
+}

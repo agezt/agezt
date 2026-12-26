@@ -8,9 +8,11 @@ package main
 //             unchanged.
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	dialpkg "github.com/agezt/agezt/cmd/agt/dial"
@@ -63,11 +65,12 @@ func cmdSkillList(args []string, stdout, stderr io.Writer) int {
 	}
 	sks, _ := res["skills"].([]any)
 	if len(sks) == 0 {
-		fmt.Fprintln(stdout, "no skills")
+		fmt.Fprintln(stdout, "There are no skills yet.")
 		return 0
 	}
 	active, _ := res["active_count"].(float64)
-	fmt.Fprintf(stdout, "%d skill(s), %d active:\n", len(sks), int(active))
+	fmt.Fprintf(stdout, "%d skills, %d in use, the newest first:\n", len(sks), int(active))
+	slices.SortStableFunc(sks, func(a, b any) int { return cmp.Compare(createdMS(b), createdMS(a)) })
 	for _, raw := range sks {
 		if sk, ok := raw.(map[string]any); ok {
 			fmt.Fprintln(stdout, renderSkillLine(sk))
@@ -103,6 +106,10 @@ func cmdSkillShow(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	id, known := skillID(ctx, c, id, stderr)
+	if !known {
+		return 3
+	}
 	res, err := c.Call(ctx, opapi.SkillGet, map[string]any{"id": id})
 	if err != nil {
 		fmt.Fprintf(stderr, "%s skill show: %v\n", brand.CLI, err)
@@ -121,7 +128,8 @@ func cmdSkillShow(args []string, stdout, stderr io.Writer) int {
 		return 3
 	}
 	sk, _ := res["skill"].(map[string]any)
-	return jsonout.Write(stdout, sk)
+	fmt.Fprintf(stdout, "%s  (%s)\n%s\n\n%s\n", oneLine(str(sk["name"]), 100), str(sk["status"]), plainText(str(sk["description"])), plainText(str(sk["body"])))
+	return 0
 }
 
 func cmdSkillHistory(args []string, stdout, stderr io.Writer) int {
@@ -151,6 +159,10 @@ func cmdSkillHistory(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	id, known := skillID(ctx, c, id, stderr)
+	if !known {
+		return 3
+	}
 	res, err := c.Call(ctx, opapi.SkillHistory, map[string]any{"id": id})
 	if err != nil {
 		fmt.Fprintf(stderr, "%s skill history: %v\n", brand.CLI, err)
@@ -173,4 +185,9 @@ func cmdSkillHistory(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "  seq=%-5d %-18s %s\n", int(seq), kind, renderSkillEventDetail(kind, p))
 	}
 	return 0
+}
+
+func createdMS(row any) int64 {
+	m, _ := row.(map[string]any)
+	return intOfStatus(m["created_ms"])
 }

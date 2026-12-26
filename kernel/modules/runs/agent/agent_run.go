@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/event"
 )
 
@@ -329,7 +330,11 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 		if err != nil {
 			return "", err
 		}
-		executeToolJobs(ctx, cfg, jobs)
+		toolsCtx := ctx
+		if len(st.untrustedTaint.Sources) > 0 {
+			toolsCtx = toolapi.WithOutsideText(ctx)
+		}
+		executeToolJobs(toolsCtx, cfg, jobs)
 		messages, err = st.finalizeToolJobs(ctx, jobs, iter, messages)
 		if err != nil {
 			return "", err

@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/agezt/agezt/kernel/contract/memoryapi"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 )
 
@@ -33,8 +34,11 @@ func toolActor(ctx context.Context) string {
 // they are distinguishable from operator and distilled writes; a non-empty scope
 // tag makes the note private to that namespace (recall only surfaces it when the
 // same scope is requested) — the per-agent layer over shared memory (M652/M915).
-func toolTags(scope string) map[string]string {
+func toolTags(ctx context.Context, scope string) map[string]string {
 	t := map[string]string{"source": "agent"}
+	if toolapi.ReadOutsideText(ctx) {
+		t[memoryapi.OutsideTag] = "yes"
+	}
 	if scope != "" {
 		t["scope"] = scope
 	}

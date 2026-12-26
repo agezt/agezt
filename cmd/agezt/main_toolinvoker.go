@@ -3,6 +3,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"time"
 
@@ -263,7 +264,7 @@ func openAppKernel(cfg kernelruntime.Config) (*kernelruntime.Kernel, error) {
 		//
 		// A file that cannot be opened is a STARTUP ERROR: the world model is
 		// part of the daemon, not a convenience.
-		store, err := worldmodel.Open(filepath.Join(cfg.BaseDir, "worldmodel"))
+		store, err := openOrSetAside(worldmodel.Open, filepath.Join(cfg.BaseDir, "worldmodel"), "worldmodel.json", os.Stderr)
 		if err != nil {
 			return nil, err
 		}
@@ -286,9 +287,9 @@ func openAppKernel(cfg kernelruntime.Config) (*kernelruntime.Kernel, error) {
 		// The file lives under the BASE DIR, so a tenant's kernel — which has
 		// its own base dir — curates its own skills.
 		//
-		// A library that cannot be opened is a STARTUP ERROR: the skill
-		// library is part of the daemon, not a convenience.
-		store, err := skill.Open(filepath.Join(cfg.BaseDir, "skills"))
+		// A library that cannot be opened is a STARTUP ERROR. One that is damaged is
+		// set aside: openOrSetAside.
+		store, err := openOrSetAside(skill.Open, filepath.Join(cfg.BaseDir, "skills"), "skills.json", os.Stderr)
 		if err != nil {
 			return nil, err
 		}
@@ -320,9 +321,9 @@ func openAppKernel(cfg kernelruntime.Config) (*kernelruntime.Kernel, error) {
 		// The file lives under the BASE DIR, so a tenant's kernel — which has
 		// its own base dir — keeps its own memory.
 		//
-		// A store that cannot be opened is a STARTUP ERROR: the memory is
-		// part of the daemon, not a convenience.
-		store, err := memory.Open(filepath.Join(cfg.BaseDir, "memory"))
+		// A store that cannot be opened is a STARTUP ERROR. One that is damaged is
+		// set aside: openOrSetAside.
+		store, err := openOrSetAside(memory.Open, filepath.Join(cfg.BaseDir, "memory"), "memory.json", os.Stderr)
 		if err != nil {
 			return nil, err
 		}

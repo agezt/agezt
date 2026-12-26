@@ -15,6 +15,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	dialpkg "github.com/agezt/agezt/cmd/agt/dial"
@@ -50,6 +51,10 @@ func cmdMemoryForget(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	id, known := memoryID(ctx, c, id, stderr)
+	if !known {
+		return 3
+	}
 	res, err := c.Call(ctx, opapi.MemoryForget, map[string]any{"id": id})
 	if err != nil {
 		fmt.Fprintf(stderr, "%s memory forget: %v\n", brand.CLI, err)
@@ -59,7 +64,7 @@ func cmdMemoryForget(args []string, stdout, stderr io.Writer) int {
 		return jsonout.Write(stdout, res)
 	}
 	if ok, _ := res["forgotten"].(bool); ok {
-		fmt.Fprintf(stdout, "forgot %s\n", id)
+		fmt.Fprintln(stdout, "Forgotten.")
 	} else {
 		fmt.Fprintf(stdout, "no such record %s\n", id)
 	}
@@ -97,6 +102,10 @@ func cmdMemoryPromote(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	id, known := memoryID(ctx, c, id, stderr)
+	if !known {
+		return 3
+	}
 	res, err := c.Call(ctx, opapi.MemoryPromote, map[string]any{"id": id})
 	if err != nil {
 		fmt.Fprintf(stderr, "%s memory promote: %v\n", brand.CLI, err)
@@ -143,16 +152,12 @@ func cmdMemoryAudit(args []string, stdout, stderr io.Writer) int {
 	if asJSON {
 		return jsonout.Write(stdout, res)
 	}
-	fmt.Fprintf(stdout, "memory audit:\n")
-	fmt.Fprintf(stdout, "  usable       : %d\n", int(num(res["usable"])))
-	fmt.Fprintf(stdout, "  expired      : %d\n", int(num(res["expired"])))
-	fmt.Fprintf(stdout, "  suspended    : %d\n", int(num(res["suspended"])))
-	fmt.Fprintf(stdout, "  conflict load: %d\n", int(num(res["contradiction_load"])))
+	fmt.Fprintf(stdout, "%d memories in use, %d too old, %d set aside.\n", int(num(res["usable"])), int(num(res["expired"])), int(num(res["suspended"])))
 	if groups, _ := res["contradictions"].([]any); len(groups) > 0 {
-		fmt.Fprintf(stdout, "  contradictions:\n")
+		fmt.Fprintf(stdout, "These may disagree, because several are about one thing:\n")
 		for _, raw := range groups {
 			g, _ := raw.(map[string]any)
-			fmt.Fprintf(stdout, "    - %s (%d records)\n", str(g["key"]), lenSlice(g["ids"]))
+			fmt.Fprintf(stdout, "  %s (%d memories)\n", str(g["key"]), lenSlice(g["ids"]))
 		}
 	}
 	return 0
@@ -225,21 +230,25 @@ func lenSlice(v any) int {
 	return 0
 }
 
-// renderRecordLine formats a record map (as returned over the wire) into a
-// single human-readable line: "<id12> [TYPE] subject: content".
+// renderRecordLine is one memory in a line: a short number, what it says, and what is
+// special about it.
 func renderRecordLine(r map[string]any) string {
-	id, _ := r["id"].(string)
-	if len(id) > 12 {
-		id = id[:12]
+	var notes []string
+	if typ := str(r["type"]); typ != "" && typ != "FACT" {
+		notes = append(notes, strings.ToLower(typ))
 	}
-	typ, _ := r["type"].(string)
-	subject, _ := r["subject"].(string)
-	content, _ := r["content"].(string)
-	prefix := id
-	if subject != "" {
-		return fmt.Sprintf("  %s [%s] %s: %s", prefix, typ, subject, content)
+	tags, _ := r["tags"].(map[string]any)
+	if scope := str(tags["scope"]); scope != "" {
+		notes = append(notes, "only for "+scope)
 	}
-	return fmt.Sprintf("  %s [%s] %s", prefix, typ, content)
+	if str(tags["outside"]) != "" {
+		notes = append(notes, "written after reading a page or message")
+	}
+	line := "  " + shortID(str(r["id"])) + "  " + oneLine(memoryText(r), 200)
+	if len(notes) > 0 {
+		line += "  (" + strings.Join(notes, ", ") + ")"
+	}
+	return line
 }
 
 // cmdMemoryConsolidate implements `agt memory consolidate [--json]` (M804):

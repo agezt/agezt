@@ -47,9 +47,12 @@ type fakeMemory struct {
 	profile string
 	search  []memoryapi.Scored
 	recall  []memoryapi.Scored
+	records []memoryapi.Record
 }
 
 func (m *fakeMemory) ProfileText() string { return m.profile }
+
+func (m *fakeMemory) Active() ([]memoryapi.Record, error) { return m.records, nil }
 
 func (m *fakeMemory) SearchScoped(query string, limit int, scope string) ([]memoryapi.Scored, error) {
 	return m.search, nil
@@ -236,7 +239,7 @@ func TestBuild_MemoryIsInjectedAndSelected(t *testing.T) {
 		Memory: &fakeMemory{search: oneScoredMemory(), recall: oneScoredMemory()},
 	})
 	system, _ := svc.Build(context.Background(), "corr-1", "actor", "do the thing", false, skillapi.ActivationDirective{})
-	if !strings.Contains(system, "Relevant memory") {
+	if !strings.Contains(system, "What you remember from before") {
 		t.Errorf("the recalled records must reach the prompt:\n%s", system)
 	}
 	if len(host.events) != 1 {
@@ -378,11 +381,11 @@ func TestBuild_NoStoresIsSafe(t *testing.T) {
 // environment is stated only when the configuration asks for it.
 func TestBuildEnvironment_GatedOnTheConfig(t *testing.T) {
 	off, _ := newFixture(Config{})
-	if got := off.BuildEnvironment("BASE", nil); got != "BASE" {
+	if got := off.BuildEnvironment(context.Background(), "BASE", nil); got != "BASE" {
 		t.Errorf("with the gate off the preamble must not touch the prompt: %q", got)
 	}
 	on, _ := newFixture(Config{EnvironmentInject: true, WorkspaceRoot: "/ws"})
-	got := on.BuildEnvironment("BASE", nil)
+	got := on.BuildEnvironment(context.Background(), "BASE", nil)
 	if !strings.Contains(got, "## Runtime environment") {
 		t.Errorf("the preamble must be prepended:\n%s", got)
 	}
@@ -463,5 +466,35 @@ func TestBuildSubagent_ASystemAgentReturnsTheSystemUnchanged(t *testing.T) {
 	}
 	if len(host.events) != 0 {
 		t.Errorf("published %d events, want none", len(host.events))
+	}
+}
+
+func TestBuild_ShortFactsAreKnownWhateverTheTaskIsAbout(t *testing.T) {
+	svc, _ := newFixture(Config{MemoryInject: true})
+	now := fixedTime().UnixMilli()
+	fact := func(id, subject, content string, tags map[string]string) memoryapi.Record {
+		return memoryapi.Record{ID: id, Type: memoryapi.TypeFact, Subject: subject, Content: content, Tags: tags, Confidence: 1, LastSeenMS: now}
+	}
+	svc.deps.Memory = &fakeMemory{records: []memoryapi.Record{
+		fact("1", "name", "The user's name is Deniz", nil),
+		fact("2", "other", "private to somebody else", map[string]string{"scope": "ops"}),
+		fact("3", "long", strings.Repeat("x", 400), nil),
+	}}
+	system, _ := svc.Build(context.Background(), "corr", "actor", "benim ad\u0131m ne?", false, skillapi.ActivationDirective{})
+	if !strings.Contains(system, "The user's name is Deniz (2026-06-08)") || !strings.Contains(system, "(1 more;") || strings.Contains(system, "somebody else") {
+		t.Errorf("system:\n%s", system)
+	}
+}
+
+func TestSkillListNamesOnlyWhatTheAgentMayUse(t *testing.T) {
+	svc, _ := newFixture(Config{SkillInject: true, EnvironmentInject: true})
+	svc.deps.Skills = &fakeSkills{skills: []skillapi.Skill{
+		{Name: "pdf-tools", Status: skillapi.StatusActive, Description: "Work with PDF files \u2014 pull out the text"},
+		{Name: "draft", Status: skillapi.StatusDraft, Description: "not yet"},
+		{Name: "hers", Status: skillapi.StatusActive, Agent: "ops", Description: "of another agent"},
+	}}
+	got := svc.skillList(context.Background())
+	if !strings.Contains(got, "  - pdf-tools: Work with PDF files\n") || strings.Contains(got, "draft") || strings.Contains(got, "hers") {
+		t.Errorf("list:\n%s", got)
 	}
 }

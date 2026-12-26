@@ -41,7 +41,7 @@ func TestInjectEnvironment_CoreFields(t *testing.T) {
 		"file":  envFakeTool{name: "file", desc: "Read, write, and search files within the workspace. Long details follow here."},
 		"shell": envShellTool{envFakeTool{name: "shell", desc: "Run a command."}, "cmd", "/C"},
 	}
-	out := injectEnvironment("BASE PERSONA", `C:\ws`, tools, when)
+	out := injectEnvironment("BASE PERSONA", `C:\ws`, tools, when, "")
 
 	for _, want := range []string{
 		"## Runtime environment",

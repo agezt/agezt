@@ -151,7 +151,7 @@ func TestRenderRecordLine(t *testing.T) {
 	line := renderRecordLine(map[string]any{
 		"id": "abcdef0123456789", "type": "FACT", "subject": "proj", "content": "hello",
 	})
-	if !strings.Contains(line, "abcdef012345") || !strings.Contains(line, "[FACT]") || !strings.Contains(line, "proj: hello") {
+	if !strings.Contains(line, "abcdef012345") || !strings.Contains(line, "proj: hello") {
 		t.Errorf("unexpected line: %q", line)
 	}
 	// No subject → no trailing colon.

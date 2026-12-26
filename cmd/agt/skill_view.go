@@ -21,23 +21,23 @@ import (
 )
 
 func renderSkillLine(sk map[string]any) string {
-	id, _ := sk["id"].(string)
-	if len(id) > 12 {
-		id = id[:12]
+	status := str(sk["status"])
+	line := fmt.Sprintf("  %-18s %s", str(sk["name"]), oneLine(str(sk["description"]), 90))
+	var notes []string
+	if status != "active" {
+		notes = append(notes, status, shortID(str(sk["id"])))
 	}
-	status, _ := sk["status"].(string)
-	name, _ := sk["name"].(string)
-	desc, _ := sk["description"].(string)
-	line := fmt.Sprintf("  %s [%s] %s", id, status, name)
-	if desc != "" {
-		line += " — " + desc
+	if agent := str(sk["agent"]); agent != "" {
+		notes = append(notes, "only for "+agent)
 	}
-	// For a shadow skill, surface its evaluation progress toward promotion
-	// (SPEC-05 §5.2 / M402): "· shadow <wins>/<evals>".
+	// How a shadow skill does on its way to being used (SPEC-05 §5.2 / M402).
 	if status == "shadow" {
 		if ev, wins, ok := shadowProgress(sk); ok {
-			line += fmt.Sprintf("  · shadow %d/%d", wins, ev)
+			notes = append(notes, fmt.Sprintf("would have helped %d of %d times", wins, ev))
 		}
+	}
+	if len(notes) > 0 {
+		line += "  (" + strings.Join(notes, ", ") + ")"
 	}
 	return line
 }

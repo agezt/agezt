@@ -99,8 +99,11 @@ func (s *Service) Build(runCtx context.Context, corr, actor, intent string, syst
 		// Scoped to the run's agent identity (M786): a named agent's private
 		// notes surface in its injected context; an unscoped run sees shared
 		// memory only (RecallScoped with "" ≡ the previous Recall behaviour).
-		if hits, err := s.deps.Memory.RecallScoped(corr, intent, topK, memoryapi.ScopeFrom(runCtx)); err == nil && len(hits) > 0 {
-			system = injectMemory(system, hits)
+		if hits, err := s.deps.Memory.RecallScoped(corr, intent, topK, memoryapi.ScopeFrom(runCtx)); err == nil {
+			fitting := len(hits)
+			hits, more := s.withKnown(hits, memoryapi.ScopeFrom(runCtx))
+			candidates = append(candidates, memoryContextCandidates(hits[fitting:], s.host.Now().UnixMilli())...)
+			system = injectMemory(system, hits, more)
 			ids := make([]string, 0, len(hits))
 			for _, h := range hits {
 				ids = append(ids, h.Record.ID)
@@ -219,13 +222,54 @@ func (s *Service) Build(runCtx context.Context, corr, actor, intent string, syst
 	return system, activatedSkillIDs
 }
 
+// withKnown adds to the records that fit the words of a task the short facts that a run is
+// told in any case (memoryapi.Known). more is how many records stay out.
+func (s *Service) withKnown(hits []memoryapi.Scored, scope string) ([]memoryapi.Scored, int) {
+	records, err := s.deps.Memory.Active()
+	if err != nil {
+		return hits, 0
+	}
+	taken := map[string]bool{}
+	for _, h := range hits {
+		taken[h.Record.ID] = true
+	}
+	known, more := memoryapi.Known(records, scope, taken, s.host.Now().UnixMilli())
+	for _, r := range known {
+		hits = append(hits, memoryapi.Scored{Record: r})
+	}
+	return hits, more
+}
+
+// skillList names the skills that the acting agent can load by itself.
+func (s *Service) skillList(ctx context.Context) string {
+	if !s.cfg.SkillInject || s.deps.Skills == nil || runctx.SystemAgentFromCtx(ctx) {
+		return ""
+	}
+	all, err := s.deps.Skills.List()
+	if err != nil {
+		return ""
+	}
+	slug := runctx.AgentSlugFromCtx(ctx)
+	var mine []skillapi.Skill
+	for _, sk := range all {
+		if sk.Active() && (sk.Agent == "" || sk.Agent == slug) {
+			mine = append(mine, sk)
+		}
+	}
+	return listSkills(mine)
+}
+
 // BuildEnvironment prepends the host-environment preamble (M609) when the
 // configuration turns it on. It is called last — after memory, world and
 // skills, and after the run's tool set is resolved — so it sits at the top of
 // the system prompt and reflects any per-run tool restriction.
-func (s *Service) BuildEnvironment(system string, tools map[string]toolapi.Tool) string {
+func (s *Service) BuildEnvironment(ctx context.Context, system string, tools map[string]toolapi.Tool) string {
 	if s.cfg.EnvironmentInject {
-		system = injectEnvironment(system, s.cfg.WorkspaceRoot, tools, s.host.Now())
+		skills := ""
+		if _, ok := tools["skill"]; ok {
+			skills = s.skillList(ctx)
+		}
+		system = injectEnvironment(system, s.cfg.WorkspaceRoot, tools, s.host.Now(), skills)
 	}
 	return system
 }
@@ -255,8 +299,9 @@ func (s *Service) BuildSubagent(ctx context.Context, corr, actor, intent, system
 		if topK <= 0 {
 			topK = 5
 		}
-		if hits, err := s.deps.Memory.RecallScoped(corr, intent, topK, memoryapi.ScopeFrom(ctx)); err == nil && len(hits) > 0 {
-			system = injectMemory(system, hits)
+		if hits, err := s.deps.Memory.RecallScoped(corr, intent, topK, memoryapi.ScopeFrom(ctx)); err == nil {
+			hits, more := s.withKnown(hits, memoryapi.ScopeFrom(ctx))
+			system = injectMemory(system, hits, more)
 			ids := make([]string, 0, len(hits))
 			for _, h := range hits {
 				ids = append(ids, h.Record.ID)

@@ -133,6 +133,11 @@ func (r Record) Suspended() bool { return r.SuspendedMS > 0 }
 // Expired reports whether the record's reconstruction budget has elapsed.
 // A zero HalfLifeMS means legacy/no-expiry records remain usable.
 func (r Record) Expired(nowMS int64) bool {
+	// Before 2027 the owner's own records got 180 days by default. They do not expire.
+	const oldOwnerDefaultMS = 180 * 24 * 60 * 60 * 1000
+	if r.AddedBy == "operator" && r.HalfLifeMS == oldOwnerDefaultMS && r.Evidence == EvidenceCurated {
+		return false
+	}
 	return r.HalfLifeMS > 0 && nowMS > r.LastSeenMS+r.HalfLifeMS
 }
 

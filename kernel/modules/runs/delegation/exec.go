@@ -5,6 +5,7 @@ package delegation
 import (
 	"context"
 	"fmt"
+	"github.com/agezt/agezt/kernel/modules/runs/agent"
 	"time"
 
 	"github.com/agezt/agezt/kernel/event"
@@ -90,7 +91,9 @@ func (s *Service) execute(p *Plan) (string, error) {
 		}
 	}
 	if len(activatedSkillIDs) > 0 {
-		s.host.RecordSkillOutcome(p.ChildCorr, activatedSkillIDs, err == nil)
+		if agent.TellsOfItsSkills(err) {
+			s.host.RecordSkillOutcome(p.ChildCorr, activatedSkillIDs, err == nil)
+		}
 	}
 	if err != nil {
 		return "", fmt.Errorf("sub-agent %s: %w", p.ChildCorr, err)

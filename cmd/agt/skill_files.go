@@ -42,6 +42,10 @@ func cmdSkillFiles(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	id, known := skillID(ctx, c, id, stderr)
+	if !known {
+		return 3
+	}
 	res, err := c.Call(ctx, opapi.SkillFiles, map[string]any{"id": id})
 	if err != nil {
 		fmt.Fprintf(stderr, "%s skill files: %v\n", brand.CLI, err)
@@ -94,6 +98,10 @@ func cmdSkillCat(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	id, known := skillID(ctx, c, id, stderr)
+	if !known {
+		return 3
+	}
 	res, err := c.Call(ctx, opapi.SkillReadFile, map[string]any{"id": id, "path": path})
 	if err != nil {
 		fmt.Fprintf(stderr, "%s skill cat: %v\n", brand.CLI, err)

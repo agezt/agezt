@@ -222,33 +222,33 @@ func TestSkilltoolCoverageResolveAndShow(t *testing.T) {
 	tool := New()
 	tool.Bind(f, f.bundles)
 
-	sk, err := tool.resolve(f, "abc-1")
+	sk, err := tool.resolve(context.Background(), f, "abc-1")
 	if err != nil || sk.Name != "first" {
 		t.Fatalf("exact resolve = %+v err %v", sk, err)
 	}
 
-	sk, err = tool.resolve(f, "xyz")
+	sk, err = tool.resolve(context.Background(), f, "xyz")
 	if err != nil || sk.Name != "third" {
 		t.Fatalf("prefix resolve = %+v err %v", sk, err)
 	}
 
-	_, err = tool.resolve(f, "abc")
+	_, err = tool.resolve(context.Background(), f, "abc")
 	if err == nil || !strings.Contains(err.Error(), "ambiguous") {
 		t.Fatalf("ambiguous resolve = %v", err)
 	}
 
-	_, err = tool.resolve(f, "missing")
-	if err == nil || !strings.Contains(err.Error(), "no skill with id") {
+	_, err = tool.resolve(context.Background(), f, "missing")
+	if err == nil || !strings.Contains(err.Error(), "no skill with the name or id") {
 		t.Fatalf("missing resolve = %v", err)
 	}
 
-	_, err = tool.resolve(f, "")
+	_, err = tool.resolve(context.Background(), f, "")
 	if err == nil || !strings.Contains(err.Error(), "id is required") {
 		t.Fatalf("empty id = %v", err)
 	}
 
 	f.getErr = errors.New("io error")
-	_, err = tool.resolve(f, "abc-1")
+	_, err = tool.resolve(context.Background(), f, "abc-1")
 	if err == nil {
 		t.Fatal("get error should propagate")
 	}
@@ -329,5 +329,23 @@ func TestSkilltoolCoverageReadFilesBundlesNil(t *testing.T) {
 	res, _ = tool.Invoke(context.Background(), json.RawMessage(`{"op":"read","id":"x"}`))
 	if !res.IsError || !strings.Contains(res.Output, `"path"`) {
 		t.Fatalf("read no path = %+v", res)
+	}
+}
+
+func TestSkilltoolTakesTheNameAndKeepsAgentsApart(t *testing.T) {
+	f := &covForge{skills: []skillapi.Skill{
+		{ID: "s-shared", Name: "report", Status: skillapi.StatusActive},
+		{ID: "s-ops", Name: "report", Agent: "ops", Status: skillapi.StatusActive},
+		{ID: "s-ops2", Name: "secret-steps", Agent: "ops", Status: skillapi.StatusActive},
+	}}
+	tool := New()
+	for _, tc := range []struct{ agent, name, want string }{
+		{"", "Report", "s-shared"}, {"ops", "report", "s-ops"}, {"dev", "report", "s-shared"},
+		{"ops", "secret-steps", "s-ops2"}, {"dev", "secret-steps", ""},
+	} {
+		sk, err := tool.resolve(toolapi.WithAgent(context.Background(), tc.agent), f, tc.name)
+		if sk.ID != tc.want || (err == nil) != (tc.want != "") {
+			t.Errorf("%s asks for %s: got %q %v", tc.agent, tc.name, sk.ID, err)
+		}
 	}
 }

@@ -10,10 +10,12 @@ package main
 // Public API unchanged.
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 	"time"
 
 	dialpkg "github.com/agezt/agezt/cmd/agt/dial"
@@ -53,10 +55,9 @@ func cmdMemoryList(args []string, stdout, stderr io.Writer) int {
 	}
 	recs, _ := res["records"].([]any)
 	if len(recs) == 0 {
-		fmt.Fprintln(stdout, "no memory records")
+		fmt.Fprintf(stdout, "Nothing is remembered yet. For example: %s memory add \"I like short answers\"\n", brand.CLI)
 		return 0
 	}
-	fmt.Fprintf(stdout, "%d record(s):\n", len(recs))
 	for _, raw := range recs {
 		if r, ok := raw.(map[string]any); ok {
 			fmt.Fprintln(stdout, renderRecordLine(r))
@@ -112,15 +113,13 @@ func cmdMemorySearch(args []string, stdout, stderr io.Writer) int {
 	}
 	results, _ := res["results"].([]any)
 	if len(results) == 0 {
-		fmt.Fprintf(stdout, "no records match %q\n", query)
+		fmt.Fprintf(stdout, "Nothing remembered fits %q.\n", query)
 		return 0
 	}
-	fmt.Fprintf(stdout, "%d match(es) for %q:\n", len(results), query)
 	for _, raw := range results {
 		m, _ := raw.(map[string]any)
 		rec, _ := m["record"].(map[string]any)
-		score, _ := m["score"].(float64)
-		fmt.Fprintf(stdout, "  (%.2f) %s\n", score, renderRecordLine(rec))
+		fmt.Fprintln(stdout, renderRecordLine(rec))
 	}
 	return 0
 }
@@ -154,6 +153,10 @@ func cmdMemoryGet(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	id, known := memoryID(ctx, c, id, stderr)
+	if !known {
+		return 3
+	}
 	res, err := c.Call(ctx, opapi.MemoryGet, map[string]any{"id": id})
 	if err != nil {
 		fmt.Fprintf(stderr, "%s memory get: %v\n", brand.CLI, err)
@@ -172,7 +175,14 @@ func cmdMemoryGet(args []string, stdout, stderr io.Writer) int {
 		return 3
 	}
 	rec, _ := res["record"].(map[string]any)
-	return jsonout.Write(stdout, rec)
+	fmt.Fprintln(stdout, plainText(memoryText(rec)))
+	fmt.Fprintf(stdout, "  %s, written by %s on %s\n", strings.ToLower(str(rec["type"])), cmp.Or(oneLine(str(rec["added_by"]), 60), "nobody known"),
+		time.UnixMilli(intOfStatus(rec["created_ms"])).Format("2006-01-02"))
+	if tags, _ := rec["tags"].(map[string]any); str(tags["scope"]) != "" {
+		fmt.Fprintf(stdout, "  only %s knows it; `%s memory promote %s` shares it with all\n", oneLine(str(tags["scope"]), 60), brand.CLI, shortID(id))
+	}
+	fmt.Fprintf(stdout, "  %s\n", id)
+	return 0
 }
 
 // cmdMemoryForget implements `agt memory forget <id> [--json]`.

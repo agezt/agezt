@@ -100,6 +100,9 @@ func (m *Manager) DistillProfile(ctx context.Context, corr string, provider llm.
 		if r.Tags["scope"] != "" {
 			continue // private scope — not operator-global signal
 		}
+		if r.Tags[memoryapi.OutsideTag] != "" {
+			continue // the profile goes into every run; a page must not write it
+		}
 		if strings.HasPrefix(r.Subject, profileSubjectPrefix) {
 			current = append(current, r)
 			continue

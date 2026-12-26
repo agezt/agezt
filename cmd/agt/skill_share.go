@@ -75,6 +75,11 @@ func cmdSkillReassign(args []string, share bool, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	id, known := skillID(ctx, c, id, stderr)
+	if !known {
+		return 3
+	}
+	callArgs["id"] = id
 	res, err := c.Call(ctx, cmd, callArgs)
 	if err != nil {
 		fmt.Fprintf(stderr, "%s skill %s: %v\n", brand.CLI, label, err)
