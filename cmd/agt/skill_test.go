@@ -49,13 +49,6 @@ func TestCmdSkill_Help(t *testing.T) {
 	}
 }
 
-func TestCmdSkill_NoSubcommand(t *testing.T) {
-	var out, errOut bytes.Buffer
-	if code := cmdSkill(nil, &out, &errOut); code != 2 {
-		t.Errorf("missing subcommand should be exit 2, got %d", code)
-	}
-}
-
 func TestCmdSkill_UnknownSubcommand(t *testing.T) {
 	var out, errOut bytes.Buffer
 	if code := cmdSkill([]string{"frobnicate"}, &out, &errOut); code != 2 {

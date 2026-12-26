@@ -72,7 +72,7 @@ func cmdWhy(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if eventID == "" {
-		fmt.Fprintf(stderr, "%s why: event_id required\n", brand.CLI)
+		fmt.Fprintf(stderr, "%s why: which event? `%s runs show <run> --json` and `%s journal tail --json` give their ids\n", brand.CLI, brand.CLI, brand.CLI)
 		return 2
 	}
 

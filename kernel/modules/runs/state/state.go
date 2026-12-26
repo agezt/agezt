@@ -48,7 +48,7 @@ import (
 // This is the ONE definition: the run engine's `ErrHalted` and the daemon's
 // `runtime.ErrHalted` are this same value, so `errors.Is` matches every name
 // without a translation step.
-var ErrHalted = errors.New("runtime: kernel is halted")
+var ErrHalted = errors.New("everything is stopped; `agt resume` starts it again")
 
 // Delegation is the delegation engine's two operations the run's cleanup
 // needs: the fan-out and tree tallies of a finished run, and the async

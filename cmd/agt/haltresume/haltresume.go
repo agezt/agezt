@@ -101,16 +101,9 @@ func run(action string, args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	if action == "halt" {
-		fmt.Fprintf(stdout, "halted (reason: %s)\n", reasonOrPlaceholder(reason))
+		fmt.Fprintf(stdout, "Everything is stopped. `%s resume` starts it again.\n", brand.CLI)
 	} else {
-		fmt.Fprintf(stdout, "resumed (reason: %s)\n", reasonOrPlaceholder(reason))
+		fmt.Fprintf(stdout, "%s works again.\n", brand.Name)
 	}
 	return 0
-}
-
-func reasonOrPlaceholder(r string) string {
-	if r == "" {
-		return "—"
-	}
-	return r
 }

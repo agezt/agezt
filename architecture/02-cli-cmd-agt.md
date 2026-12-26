@@ -315,7 +315,7 @@ Op names are `controlplane.Cmd*` constants with their wire string in parentheses
 
 ### cmd/agt/haltresume (haltresume.go, doc.go)
 - `Halt`, `Resume` → private `run(action, args)`: flags `--reason/-r`, `--json`, `-h`; 10 s `Call(CmdHalt|CmdResume,
-  {reason})`; prints `halted (reason: …)`. Halt cancels every in-flight run and refuses new ones; resume clears the
+  {reason})`; prints "Everything is stopped" and how to go on. Halt cancels every in-flight run and refuses new ones; resume clears the
   flag only.
 
 ### cmd/agt/whoami (whoami.go, doc.go)

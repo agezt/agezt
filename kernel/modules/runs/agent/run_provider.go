@@ -61,13 +61,13 @@ func callProvider(ctx context.Context, cfg LoopConfig, req llm.CompletionRequest
 			return nil
 		})
 		if err != nil {
-			return nil, fmt.Errorf("agent: provider %s (stream): %w", cfg.Provider.Name(), err)
+			return nil, modelError(cfg, err)
 		}
 		resp = r
 	} else {
 		r, err := cfg.Provider.Complete(ctx, req)
 		if err != nil {
-			return nil, fmt.Errorf("agent: provider %s: %w", cfg.Provider.Name(), err)
+			return nil, modelError(cfg, err)
 		}
 		resp = r
 		// A non-streaming provider returns the reasoning whole, with no deltas
@@ -109,4 +109,13 @@ func completionRequestFor(cfg LoopConfig, messages []llm.Message, offered []tool
 		JSONMode:            cfg.JSONMode,      // M314: structured-output request
 		Params:              cfg.Params,        // M997: per-request sampling knobs
 	}
+}
+
+// modelError names the provider, except the governor: that one is always there, and
+// its own error says which model failed or that none is chosen.
+func modelError(cfg LoopConfig, err error) error {
+	if name := cfg.Provider.Name(); name != "governor" {
+		return fmt.Errorf("model provider %s: %w", name, err)
+	}
+	return err
 }

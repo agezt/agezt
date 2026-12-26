@@ -16,8 +16,8 @@ func TestCmdWhy_RejectsMissingID(t *testing.T) {
 	if code != 2 {
 		t.Errorf("exit=%d want 2", code)
 	}
-	if !strings.Contains(errOut.String(), "event_id required") {
-		t.Errorf("stderr missing event_id-required note; got %q", errOut.String())
+	if !strings.Contains(errOut.String(), "which event?") {
+		t.Errorf("stderr does not ask which event; got %q", errOut.String())
 	}
 }
 

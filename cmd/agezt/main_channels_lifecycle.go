@@ -91,10 +91,10 @@ func wireInstances(insts []channelwire.Instance) []chanInstance {
 	}
 	return out
 }
-func startInstances(ctx context.Context, b *bus.Bus, stdout, stderr io.Writer, kind, label, disabledHint string, insts []chanInstance) {
+func startInstances(ctx context.Context, b *bus.Bus, stdout, details, stderr io.Writer, kind, label, disabledHint string, insts []chanInstance) {
 	if len(insts) == 0 {
 		if disabledHint != "" {
-			fmt.Fprintf(stdout, "  %-16s : %s\n", label, disabledHint)
+			fmt.Fprintf(details, "  %-16s : %s\n", label, disabledHint)
 		}
 		return
 	}

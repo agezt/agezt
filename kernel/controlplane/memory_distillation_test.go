@@ -41,7 +41,7 @@ func TestMemoryDistillationNativeNoOpAndHalt(t *testing.T) {
 	}
 	k.LifecycleService().Halt()
 	for _, command := range []string{opapi.MemoryConsolidate, opapi.ProfileRebuild} {
-		if _, err := client.Call(context.Background(), command, nil); err == nil || err.Error() != "controlplane: "+runtime.ErrHalted.Error() {
+		if _, err := client.Call(context.Background(), command, nil); err == nil || err.Error() != runtime.ErrHalted.Error() {
 			t.Errorf("%s halted error=%v", command, err)
 		}
 	}

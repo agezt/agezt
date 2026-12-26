@@ -14,8 +14,7 @@ import (
 // context; this is the operator's read/write path into it.
 func cmdMemory(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintf(stderr, "%s memory: subcommand required (add|list|log|search|get|forget|audit|clean|consolidate|profile|prune|bulk-forget|find-related)\n", brand.CLI)
-		return 2
+		args = []string{"list"} // the question behind the bare word
 	}
 	if sub, ok := cliMemory.lookup(args[0]); ok {
 		return sub.run(nil, args, stdout, stderr)

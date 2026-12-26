@@ -136,7 +136,7 @@ func TestCmdSettingsNativeWireRenderingAndCheckpoints(t *testing.T) {
 		{"unregister-missing", []string{"schema", "unregister", "missing"}, settingsCLIReply{}, []string{opapi.ConfigSchemaUnregister}, map[string]any{"id": "missing", "force": false}, 0, "was not registered"},
 		{"schema-error", []string{"schema"}, settingsCLIReply{fail: opapi.ConfigSchema}, []string{opapi.ConfigSchema}, nil, 1, "owned failure"},
 		{"values-error", []string{"ls"}, settingsCLIReply{fail: opapi.ConfigValues}, []string{opapi.ConfigValues}, nil, 1, "owned failure"},
-		{"checkpoint-error", []string{"set", "AGEZT_W45D_PUBLIC", "v"}, settingsCLIReply{fail: opapi.ConfigValues}, []string{opapi.ConfigValues}, nil, 1, "checkpoint: controlplane: owned failure"},
+		{"checkpoint-error", []string{"set", "AGEZT_W45D_PUBLIC", "v"}, settingsCLIReply{fail: opapi.ConfigValues}, []string{opapi.ConfigValues}, nil, 1, "checkpoint: owned failure"},
 		{"set-error", []string{"set", "AGEZT_W45D_PUBLIC", "v"}, settingsCLIReply{fail: opapi.ConfigSet}, []string{opapi.ConfigValues, opapi.ConfigSet}, map[string]any{"name": "AGEZT_W45D_PUBLIC", "value": "v"}, 1, "owned failure"},
 		{"unregister-error", []string{"schema", "unregister", "owned"}, settingsCLIReply{fail: opapi.ConfigSchemaUnregister}, []string{opapi.ConfigSchemaUnregister}, map[string]any{"id": "owned", "force": false}, 1, "owned failure"},
 	}

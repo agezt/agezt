@@ -49,7 +49,7 @@ func NewAtBase(base string, stderr io.Writer) *controlplane.Client {
 	c, err := controlplane.NewClient(base)
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: %v\n", brand.CLI, err)
-		fmt.Fprintf(stderr, "Hint: start the daemon with `%s` in another terminal.\n", brand.Binary)
+		fmt.Fprintf(stderr, "Start it with `%s` in another terminal.\n", brand.Binary)
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
@@ -57,8 +57,8 @@ func NewAtBase(base string, stderr io.Writer) *controlplane.Client {
 	if _, err := c.Call(ctx, opapi.Status, nil); err != nil {
 		var serr *controlplane.ErrServerError
 		if !errors.As(err, &serr) && !busy(err) {
-			fmt.Fprintf(stderr, "%s: daemon recorded but not responding — a stale socket from a crash?\n", brand.CLI)
-			fmt.Fprintf(stderr, "Hint: (re)start the daemon with `%s`.\n", brand.Binary)
+			fmt.Fprintf(stderr, "%s: AGEZT is not responding; it may have crashed\n", brand.CLI)
+			fmt.Fprintf(stderr, "Start it again with `%s`.\n", brand.Binary)
 			return nil
 		}
 	}

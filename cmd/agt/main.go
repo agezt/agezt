@@ -367,17 +367,18 @@ func cmdRun(args []string, stdout, stderr io.Writer) int {
 	// Stream-aware renderer: KindLLMToken events carry partial text
 	// the model is generating live (ephemeral; never journaled — see
 	// bus.PublishStreaming). Render those inline so the operator sees
-	// progress instead of a frozen prompt. Every other event keeps
-	// the existing `[evt seq=...]` summary line.
+	// progress instead of a frozen prompt. runProgress words the other
+	// events a person wants to see.
 	// Stream renderer state. The answer tokens (KindLLMToken) stream inline; a
 	// reasoning model's chain-of-thought (KindLLMReasoning) is HIDDEN by default —
-	// it's high-rate ephemeral noise (the "[evt seq=0 kind=llm.reasoning]" flood)
+	// it's high-rate ephemeral noise
 	// that the operator rarely wants — and shown, demarcated with 💭, only when
 	// AGEZT_SHOW_REASONING=1. streamMode tracks which inline stream is open so we
 	// emit a clean newline when switching between thinking, answer, and the
 	// per-event summary lines.
 	showReasoning := os.Getenv(brand.EnvPrefix+"SHOW_REASONING") == "1"
-	streamMode := "" // "", "answer", "reason"
+	var shown strings.Builder // the part of the answer that stands on the screen
+	streamMode := ""          // "", "answer", "reason"
 	closeStream := func() {
 		if streamMode != "" {
 			fmt.Fprintln(stdout)
@@ -410,7 +411,11 @@ func cmdRun(args []string, stdout, stderr io.Writer) int {
 				Text string `json:"text"`
 			}
 			_ = json.Unmarshal(ev.Payload, &p)
-			streamText("answer", "  ", p.Text)
+			if streamMode != "answer" {
+				shown.Reset()
+			}
+			shown.WriteString(p.Text)
+			streamText("answer", "\n", p.Text)
 			return
 		case event.KindLLMReasoning:
 			if !showReasoning {
@@ -423,8 +428,11 @@ func cmdRun(args []string, stdout, stderr io.Writer) int {
 			streamText("reason", "  💭 ", p.Text)
 			return
 		}
-		closeStream()
-		fmt.Fprintf(stdout, "  [evt seq=%d kind=%s]\n", ev.Seq, ev.Kind)
+		if line := runProgress(ev); line != "" {
+			closeStream()
+			shown.Reset() // what came before was not the answer
+			fmt.Fprintln(stdout, line)
+		}
 	})
 	closeStream()
 	if err != nil {
@@ -437,8 +445,10 @@ func cmdRun(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, ans)
 		return 0
 	}
-	fmt.Fprintf(stdout, "\n--- final answer ---\n%s\n", ans)
-	fmt.Fprintf(stdout, "(correlation_id: %s; use `%s why <event_id>` to walk the chain)\n", corr, brand.CLI)
+	if strings.TrimSpace(ans) != strings.TrimSpace(shown.String()) {
+		fmt.Fprintf(stdout, "\n%s\n", ans)
+	}
+	fmt.Fprintln(stdout)
 	// Usage summary (M146): model · iterations · cost, when the run journaled them
 	// (omitted for an unpriced run such as the offline mock).
 	var bits []string
@@ -446,13 +456,14 @@ func cmdRun(args []string, stdout, stderr io.Writer) int {
 		bits = append(bits, m)
 	}
 	if it := intOfStatus(result["iters"]); it > 0 {
-		bits = append(bits, fmt.Sprintf("%d iteration(s)", it))
+		bits = append(bits, fmt.Sprintf("%d model call(s)", it))
 	}
 	if mc := mcFromAny(result["spent_mc"]); mc > 0 {
 		bits = append(bits, fmtUSD(mc))
 	}
 	if len(bits) > 0 {
-		fmt.Fprintf(stdout, "usage: %s\n", strings.Join(bits, " · "))
+		fmt.Fprintf(stdout, "%s\n", strings.Join(bits, " · "))
 	}
+	fmt.Fprintf(stdout, "what it did: %s runs show %s\n", brand.CLI, corr)
 	return 0
 }

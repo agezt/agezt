@@ -19,7 +19,7 @@ import (
 // The sentinel lives in the contract layer because the HOST reports it (the
 // kernel maps it to its own ErrHalted) and the host may not name a module's
 // error.
-var ErrHalted = errors.New("workflow: kernel is halted")
+var ErrHalted = errors.New("everything is stopped; `agt resume` starts it again")
 
 // ErrNoEngine is the answer when the daemon holds no workflow engine.
 //

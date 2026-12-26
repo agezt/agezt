@@ -76,7 +76,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		return runDaemon(stdout, stderr)
+		return runDaemon(stdout, stderr, false)
 	}
 	switch args[0] {
 	case "-v", "--version", "version":
@@ -86,7 +86,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		printHelp(stdout)
 		return 0
 	case "daemon":
-		return runDaemon(stdout, stderr)
+		return runDaemon(stdout, stderr, len(args) > 1 && args[1] == "--verbose")
+	case "--verbose":
+		return runDaemon(stdout, stderr, true)
 	case "watchdog":
 		return runWatchdog(stdout, stderr)
 	case "update":
@@ -104,6 +106,7 @@ func printHelp(w io.Writer) {
 	fmt.Fprintf(w, "Commands:\n")
 	fmt.Fprintf(w, "  (none)    run the daemon (default)\n")
 	fmt.Fprintf(w, "  daemon    run the daemon, explicit\n")
+	fmt.Fprintf(w, "  --verbose run the daemon and print the state of every setting\n")
 	fmt.Fprintf(w, "  watchdog  supervise the daemon, restarting it if it exits (self-healing)\n")
 	fmt.Fprintf(w, "  update    update from the daemon's own source (AGEZT_UPDATE_*); most people want: %s update\n", brand.CLI)
 	fmt.Fprintf(w, "  version   show version and exit\n")
@@ -121,7 +124,7 @@ func printHelp(w io.Writer) {
 // arguments it performs a check; `agezt update --apply` triggers a drain-and-swap.
 // runUpdate → boot_ops.go
 
-func runDaemon(stdout, stderr io.Writer) int {
+func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	// Honor a cgroup CPU quota (container `--cpus`, constrained host) by lowering
 	// GOMAXPROCS to match — the Go runtime is not cgroup-aware and would otherwise
 	// over-schedule against a fraction of a core (SPEC-11 §4). No-op off Linux,
@@ -185,13 +188,20 @@ func runDaemon(stdout, stderr io.Writer) int {
 		credsUpgraded = up
 	}
 
+	// What a person needs at the start is where the console is and what is wrong.
+	// The state of every setting is one flag away.
+	details := io.Discard
+	if verbose {
+		details = stdout
+	}
+
 	// Config Center bridge (M693): inject the config store + AGEZT_* vault secrets
 	// into the process environment so the existing os.Getenv consumers (provider,
 	// channels, interfaces) read operator edits unchanged. The real environment
 	// wins; the store/vault only fill gaps. Must run BEFORE boot.Boot +
 	// channel construction read the env. configPinned (schema vars set in the real env) is
 	// handed to the control plane so the Config Center can show them read-only.
-	configPinned := injectConfig(baseDir, credStore, stdout)
+	configPinned := injectConfig(baseDir, credStore, stdout, details)
 
 	// Typed boot config (Phase 2.5): one Load call parses every post-inject
 	// AGEZT_* boot setting — parse shapes, defaults, warn-and-degrade messages,
@@ -1248,8 +1258,8 @@ func runDaemon(stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "%s %s (commit=%s, built=%s) — daemon ready (protocol v%d)\n",
 		brand.Name, ver, commit, btime, brand.ProtocolVersion)
-	fmt.Fprintf(stdout, "  base dir         : %s\n", baseDir)
-	fmt.Fprintf(stdout, "  governor         : %s\n", govDesc)
+	fmt.Fprintf(details, "  base dir         : %s\n", baseDir)
+	fmt.Fprintf(details, "  governor         : %s\n", govDesc)
 	// First-run nudge (M816): when the daemon booted UNCONFIGURED (no provider
 	// selected — the sentinel primary refuses every LLM run), make the fix
 	// impossible to miss — point at both the CLI wizard and the Web UI, which
@@ -1263,22 +1273,22 @@ func runDaemon(stdout, stderr io.Writer) int {
 	if adv := modelAdvisory(cat, model); adv != "" {
 		fmt.Fprintf(stdout, "  model advisory   : ⚠ %s\n", adv)
 	}
-	fmt.Fprintf(stdout, "  credentials      : %s\n", credDesc)
-	fmt.Fprintf(stdout, "  redaction        : %s\n", redactDesc)
-	fmt.Fprintf(stdout, "  tools            : %s\n", toolsDesc)
-	fmt.Fprintf(stdout, "  policy engine    : edict (%s; %s)\n", policyBanner(k.Edict()), askPolicyDesc)
-	fmt.Fprintf(stdout, "  auto-approvals   : %s\n", policy.autoApproveDesc)
-	fmt.Fprintf(stdout, "  delegation       : %s\n", delegationBanner(k))
-	fmt.Fprintf(stdout, "  run timeout      : %s\n", runTimeoutDesc)
-	fmt.Fprintf(stdout, "  max iterations   : %s\n", maxIterDesc)
-	fmt.Fprintf(stdout, "  auto-continue    : %s\n", autoContinueDesc)
-	fmt.Fprintf(stdout, "  tool timeout     : %s\n", toolTimeoutDesc)
-	fmt.Fprintf(stdout, "  approval timeout : %s\n", approvalTimeoutDesc)
-	fmt.Fprintf(stdout, "  warden           : %s\n", wardDesc)
-	fmt.Fprintf(stdout, "  control plane    : %s\n", srv.Addr())
-	fmt.Fprintf(stdout, "  cancel-on-disc.  : %s\n", cancelOnDisconnectDesc)
-	fmt.Fprintf(stdout, "  tenancy          : %s\n", tenantsDesc)
-	fmt.Fprintf(stdout, "  recovery         : %s\n", recoveryDesc)
+	fmt.Fprintf(details, "  credentials      : %s\n", credDesc)
+	fmt.Fprintf(details, "  redaction        : %s\n", redactDesc)
+	fmt.Fprintf(details, "  tools            : %s\n", toolsDesc)
+	fmt.Fprintf(details, "  policy engine    : edict (%s; %s)\n", policyBanner(k.Edict()), askPolicyDesc)
+	fmt.Fprintf(details, "  auto-approvals   : %s\n", policy.autoApproveDesc)
+	fmt.Fprintf(details, "  delegation       : %s\n", delegationBanner(k))
+	fmt.Fprintf(details, "  run timeout      : %s\n", runTimeoutDesc)
+	fmt.Fprintf(details, "  max iterations   : %s\n", maxIterDesc)
+	fmt.Fprintf(details, "  auto-continue    : %s\n", autoContinueDesc)
+	fmt.Fprintf(details, "  tool timeout     : %s\n", toolTimeoutDesc)
+	fmt.Fprintf(details, "  approval timeout : %s\n", approvalTimeoutDesc)
+	fmt.Fprintf(details, "  warden           : %s\n", wardDesc)
+	fmt.Fprintf(details, "  control plane    : %s\n", srv.Addr())
+	fmt.Fprintf(details, "  cancel-on-disc.  : %s\n", cancelOnDisconnectDesc)
+	fmt.Fprintf(details, "  tenancy          : %s\n", tenantsDesc)
+	fmt.Fprintf(details, "  recovery         : %s\n", recoveryDesc)
 	// A daemon with NO world model or NO skill library holds a nil port
 	// (W3.54, W3.55): the line reports zero rather than calling into nothing.
 	worldEntities, activeSkills := 0, 0
@@ -1288,12 +1298,12 @@ func runDaemon(stdout, stderr io.Writer) int {
 	if f := k.Forge(); f != nil {
 		activeSkills = f.Count()
 	}
-	fmt.Fprintf(stdout, "  knowledge        : memory %s · world model %s (%d entities) · skills %s/forge %s (%d active)\n",
+	fmt.Fprintf(details, "  knowledge        : memory %s · world model %s (%d entities) · skills %s/forge %s (%d active)\n",
 		onOff(memOn), onOff(worldOn), worldEntities, onOff(skillOn), onOff(forgeOn), activeSkills)
-	fmt.Fprintf(stdout, "  skill auto-quar. : %s\n", autoQDesc)
-	fmt.Fprintf(stdout, "  skill auto-shadow: %s\n", autoShadowDesc)
-	fmt.Fprintf(stdout, "  skill shadow-eval: %s\n", shadowEvalDesc)
-	fmt.Fprintf(stdout, "  skill auto-promo.: %s\n", autoPromoteDesc)
+	fmt.Fprintf(details, "  skill auto-quar. : %s\n", autoQDesc)
+	fmt.Fprintf(details, "  skill auto-shadow: %s\n", autoShadowDesc)
+	fmt.Fprintf(details, "  skill shadow-eval: %s\n", shadowEvalDesc)
+	fmt.Fprintf(details, "  skill auto-promo.: %s\n", autoPromoteDesc)
 
 	// The shared inbound handler, built ONCE for every factory-migrated channel
 	// (Phase 2.1): channelwire factories receive it through Deps.Handler.
@@ -1319,7 +1329,7 @@ func runDaemon(stdout, stderr io.Writer) int {
 		if label == "" {
 			label = m.Kind
 		}
-		startInstances(ctx, k.Bus(), stdout, stderr, m.Kind, label, m.DisabledHint, insts)
+		startInstances(ctx, k.Bus(), stdout, details, stderr, m.Kind, label, m.DisabledHint, insts)
 		allInsts = append(allInsts, insts)
 	}
 	if err := relay.start(ctx, k.Bus()); err != nil {
@@ -1350,24 +1360,24 @@ func runDaemon(stdout, stderr io.Writer) int {
 			r := k.ReaperScan(cut, cut)
 			return len(r.DeadAgents), len(r.DegradedAgents), len(r.MisconfiguredAgents), len(r.RetryPressure), len(r.RoutingPressure), len(r.RoutingForced), len(r.RoutingForcedFailed), len(r.RoutingForcedExhausted), len(r.RoutingUnstable), r.StaleArtifacts
 		}))
-		fmt.Fprintf(stdout, "  pulse            : %s\n", pulseDesc)
+		fmt.Fprintf(details, "  pulse            : %s\n", pulseDesc)
 	} else {
-		fmt.Fprintf(stdout, "  pulse            : disabled (AGEZT_PULSE=off)\n")
+		fmt.Fprintf(details, "  pulse            : disabled (AGEZT_PULSE=off)\n")
 	}
 
 	// Reflection (SPEC-05 §6). Always available via `agt reflect run`; set
 	// AGEZT_REFLECT_EVERY (e.g. 24h) to also run a pass on a timer (mirrors
 	// the Pulse ticker, on the daemon ctx). Absent → on-demand only.
 	if reflectDesc := startReflectTicker(ctx, k, stdout); reflectDesc != "" {
-		fmt.Fprintf(stdout, "  reflection       : %s\n", reflectDesc)
+		fmt.Fprintf(details, "  reflection       : %s\n", reflectDesc)
 	} else {
-		fmt.Fprintf(stdout, "  reflection       : on-demand (agt reflect run; set AGEZT_REFLECT_EVERY for a timer)\n")
+		fmt.Fprintf(details, "  reflection       : on-demand (agt reflect run; set AGEZT_REFLECT_EVERY for a timer)\n")
 	}
 
 	if wbSweepDesc := startWorkboardSweepTicker(ctx, k, stdout); wbSweepDesc != "" {
-		fmt.Fprintf(stdout, "  workboard sweep  : %s\n", wbSweepDesc)
+		fmt.Fprintf(details, "  workboard sweep  : %s\n", wbSweepDesc)
 	} else {
-		fmt.Fprintf(stdout, "  workboard sweep  : on-demand (agt workboard sweep; set AGEZT_WORKBOARD_SWEEP_EVERY for a timer)\n")
+		fmt.Fprintf(details, "  workboard sweep  : on-demand (agt workboard sweep; set AGEZT_WORKBOARD_SWEEP_EVERY for a timer)\n")
 	}
 
 	// Brain distillation (M804). Always available via `agt memory
@@ -1375,17 +1385,17 @@ func runDaemon(stdout, stderr io.Writer) int {
 	// consolidation pass on a timer — the standing "sleep cycle" that merges
 	// accumulated near-duplicate memories. Mirrors the reflection ticker.
 	if bdDesc := startBrainDistillTicker(ctx, k, stdout); bdDesc != "" {
-		fmt.Fprintf(stdout, "  brain distill    : %s\n", bdDesc)
+		fmt.Fprintf(details, "  brain distill    : %s\n", bdDesc)
 	} else {
-		fmt.Fprintf(stdout, "  brain distill    : on-demand (agt memory consolidate; set AGEZT_BRAIN_DISTILL_EVERY for a timer)\n")
+		fmt.Fprintf(details, "  brain distill    : on-demand (agt memory consolidate; set AGEZT_BRAIN_DISTILL_EVERY for a timer)\n")
 	}
 
 	// Operator profile (M1000): inject what we've learned about the operator into
 	// every run, and synthesize it on a daily timer. Off with AGEZT_USER_PROFILE=off.
 	if pdDesc := startProfileDistillTicker(ctx, k, profileOn, stdout); pdDesc != "" {
-		fmt.Fprintf(stdout, "  user profile     : on, auto-synthesis %s (agt memory profile)\n", pdDesc)
+		fmt.Fprintf(details, "  user profile     : on, auto-synthesis %s (agt memory profile)\n", pdDesc)
 	} else {
-		fmt.Fprintf(stdout, "  user profile     : off\n")
+		fmt.Fprintf(details, "  user profile     : off\n")
 	}
 
 	// Web UI (SPEC-07) — the primary product surface. Default-on, loopback-bound,
@@ -1394,7 +1404,7 @@ func runDaemon(stdout, stderr io.Writer) int {
 	if webSurface.desc != "" {
 		fmt.Fprintf(stdout, "  %s           : %s\n", bannerColor("web ui", "1;35"), webSurface.desc)
 	} else {
-		fmt.Fprintf(stdout, "  web ui           : disabled (AGEZT_WEB_ADDR=off; unset it to serve on 127.0.0.1:8787)\n")
+		fmt.Fprintf(details, "  web ui           : disabled (AGEZT_WEB_ADDR=off; unset it to serve on 127.0.0.1:8787)\n")
 	}
 
 	// Tunnel (SPEC-07) — expose a local HTTP service (the Web UI, else the REST
@@ -1404,7 +1414,7 @@ func runDaemon(stdout, stderr io.Writer) int {
 	if tunDesc := buildTunnel(ctx, stdout, webSurface); tunDesc != "" {
 		fmt.Fprintf(stdout, "  tunnel           : %s\n", tunDesc)
 	} else {
-		fmt.Fprintf(stdout, "  tunnel           : disabled (set AGEZT_TUNNEL=cloudflare|ngrok|tailscale|tailscale-funnel or AGEZT_TUNNEL_CMD)\n")
+		fmt.Fprintf(details, "  tunnel           : disabled (set AGEZT_TUNNEL=cloudflare|ngrok|tailscale|tailscale-funnel or AGEZT_TUNNEL_CMD)\n")
 	}
 
 	// OpenAI-compatible API (P7-API-01) — POST /v1/chat/completions,
@@ -1414,7 +1424,7 @@ func runDaemon(stdout, stderr io.Writer) int {
 	if apiDesc := buildOpenAIAPI(ctx, k, tenantReg, baseDir, stdout); apiDesc != "" {
 		fmt.Fprintf(stdout, "  openai api       : %s\n", apiDesc)
 	} else {
-		fmt.Fprintf(stdout, "  openai api       : disabled (set AGEZT_API_ADDR, e.g. 127.0.0.1:8799)\n")
+		fmt.Fprintf(details, "  openai api       : disabled (set AGEZT_API_ADDR, e.g. 127.0.0.1:8799)\n")
 	}
 
 	// Outbound webhooks (P7-API-02) — POST journal events to operator-configured
@@ -1424,19 +1434,19 @@ func runDaemon(stdout, stderr io.Writer) int {
 	if whDesc := buildWebhooks(ctx, k, stdout); whDesc != "" {
 		fmt.Fprintf(stdout, "  webhooks         : %s\n", whDesc)
 	} else {
-		fmt.Fprintf(stdout, "  webhooks         : disabled (set AGEZT_WEBHOOKS, e.g. https://host/hook|agent.>|secret)\n")
+		fmt.Fprintf(details, "  webhooks         : disabled (set AGEZT_WEBHOOKS, e.g. https://host/hook|agent.>|secret)\n")
 	}
 
 	// Anomaly auto-halt (SPEC-06 §5): a global tool-call-rate circuit breaker
 	// that auto-halts the kernel if a runaway/looping agent floods tool calls.
 	// On by default; AGEZT_ANOMALY_MAX_TOOLCALLS=0 disables.
-	fmt.Fprintf(stdout, "  anomaly halt     : %s\n", buildAnomaly(ctx, k, stdout))
+	fmt.Fprintf(details, "  anomaly halt     : %s\n", buildAnomaly(ctx, k, stdout))
 
 	// Alert notifications (M782): push warning/critical alerts — run failures,
 	// blocked egress, budget/rate trips, halts — to the configured channels, so
 	// the operator hears about problems without the console open. Opt-in via
 	// AGEZT_ALERT_NOTIFY=1; uses the same sinks Pulse briefs go through.
-	fmt.Fprintf(stdout, "  alert notify     : %s\n", buildAlertNotify(ctx, k, channelSinks))
+	fmt.Fprintf(details, "  alert notify     : %s\n", buildAlertNotify(ctx, k, channelSinks))
 
 	// draining flips true at shutdown so /readyz reports not-ready and the daemon
 	// drains in-flight runs before exiting (M136). Shared with buildRESTAPI's
@@ -1458,7 +1468,7 @@ func runDaemon(stdout, stderr io.Writer) int {
 	if restDesc := buildRESTAPI(ctx, k, tenantReg, baseDir, &draining, restBoard, boardNotify, updateSvc, stdout); restDesc != "" {
 		fmt.Fprintf(stdout, "  rest api         : %s\n", restDesc)
 	} else {
-		fmt.Fprintf(stdout, "  rest api         : disabled (set AGEZT_REST_ADDR, e.g. 127.0.0.1:8800)\n")
+		fmt.Fprintf(details, "  rest api         : disabled (set AGEZT_REST_ADDR, e.g. 127.0.0.1:8800)\n")
 	}
 
 	// Wire operator-initiated outbound (`agt send`, M142) to the live channels.
@@ -1590,8 +1600,8 @@ func runDaemon(stdout, stderr io.Writer) int {
 					return "", err
 				}
 				if len(notifyTargets) > 0 {
-					fmt.Fprintf(stdout, "  notify tool      : enabled (%d channel(s) the agent can ping)\n", len(notifyTargets))
-					fmt.Fprintf(stdout, "  send_media tool  : enabled (the agent can send images/voice/files to the operator)\n")
+					fmt.Fprintf(details, "  notify tool      : enabled (%d channel(s) the agent can ping)\n", len(notifyTargets))
+					fmt.Fprintf(details, "  send_media tool  : enabled (the agent can send images/voice/files to the operator)\n")
 				}
 				return "", nil
 			},
@@ -1629,7 +1639,7 @@ func runDaemon(stdout, stderr io.Writer) int {
 				if fg == nil {
 					return "", nil
 				}
-				fmt.Fprintf(stdout, "  skill tool       : enabled (the agent can author and manage its own skills)\n")
+				fmt.Fprintf(details, "  skill tool       : enabled (the agent can author and manage its own skills)\n")
 
 				// Seed the built-in skill bundles baked into the binary (M852), so
 				// capabilities like full browser automation work out of the box — the
@@ -1642,7 +1652,7 @@ func runDaemon(stdout, stderr io.Writer) int {
 					for _, s := range seeded {
 						names = append(names, s.Name)
 					}
-					fmt.Fprintf(stdout, "  built-in skills  : seeded (%s)\n", strings.Join(names, ", "))
+					fmt.Fprintf(details, "  built-in skills  : seeded (%s)\n", strings.Join(names, ", "))
 				}
 				// Wire the capability marketplace (M-market): the built-in "Official"
 				// catalogue (skill/MCP/tool packs) is a plugin the kernel must not import,
@@ -1752,9 +1762,9 @@ func runDaemon(stdout, stderr io.Writer) int {
 					return "  mcp servers      : registered but no registry module to attach them with", nil
 				}
 				attached, failures := svc.AttachEnabledMCPServers(ctx)
-				fmt.Fprintf(stdout, "  mcp servers      : %d attached of %d registered\n", len(attached), registered)
+				fmt.Fprintf(details, "  mcp servers      : %d attached of %d registered\n", len(attached), registered)
 				for name, aerr := range failures {
-					fmt.Fprintf(stdout, "    %s: attach failed: %v\n", name, aerr)
+					fmt.Fprintf(stdout, "  mcp server %s: could not be started: %v\n", name, aerr)
 				}
 				return "", nil
 			},
@@ -1770,7 +1780,7 @@ func runDaemon(stdout, stderr io.Writer) int {
 			continue // best-effort steps report their own failures inside run
 		}
 		if desc != "" {
-			fmt.Fprintln(stdout, desc)
+			fmt.Fprintln(details, desc)
 		}
 	}
 
@@ -1789,9 +1799,9 @@ func runDaemon(stdout, stderr io.Writer) int {
 	chatReply := scheduleReply{live: liveChannels, stderr: stderr, remember: rememberAnswer(k.Bus().Publish)}
 	cutOff.reply, cutOff.onScheduled = chatReply, onScheduledAnswer
 	if schedDesc := buildCadence(ctx, k, schedStore, stdout, onScheduledAnswer, chatReply, cutOff); schedDesc != "" {
-		fmt.Fprintf(stdout, "  schedule         : %s\n", schedDesc)
+		fmt.Fprintf(details, "  schedule         : %s\n", schedDesc)
 	} else {
-		fmt.Fprintf(stdout, "  schedule         : disabled (set AGEZT_SCHEDULE, e.g. \"1h=summarise new commits\")\n")
+		fmt.Fprintf(details, "  schedule         : disabled (set AGEZT_SCHEDULE, e.g. \"1h=summarise new commits\")\n")
 	}
 
 	// Background update checker (M860): when updateSvc.CheckInterval > 0, a
@@ -1802,9 +1812,9 @@ func runDaemon(stdout, stderr io.Writer) int {
 	// fail-safe: human must investigate.
 	if updateSvc != nil && updateSvc.CheckInterval() > 0 {
 		go startUpdateChecker(ctx, k, updateSvc, stdout, stderr)
-		fmt.Fprintf(stdout, "  auto-update      : enabled (check every %s)\n", updateSvc.CheckInterval())
+		fmt.Fprintf(details, "  auto-update      : enabled (check every %s)\n", updateSvc.CheckInterval())
 	} else if updateSvc != nil {
-		fmt.Fprintf(stdout, "  auto-update      : check-only (set AGEZT_UPDATE_CHECK_INTERVAL to enable auto-apply)\n")
+		fmt.Fprintf(details, "  auto-update      : check-only (set AGEZT_UPDATE_CHECK_INTERVAL to enable auto-apply)\n")
 	}
 
 	// Standing-order runner (SPEC-16 §4): wakes an order's governed plan on its
@@ -1837,17 +1847,17 @@ func runDaemon(stdout, stderr io.Writer) int {
 			}
 		}
 	}
-	fmt.Fprintf(stdout, "  standing orders  : %s\n", standingDesc)
+	fmt.Fprintf(details, "  standing orders  : %s\n", standingDesc)
 	// Resume interrupted runs (M1002): re-dispatch any run that a prior restart —
 	// stop/start, self-update, or hard kill — left mid-flight, so ongoing work
 	// survives the interruption. Runs the roster + run infra armed just above.
-	fmt.Fprintf(stdout, "  run resume       : %s\n", buildResumer(ctx, k, cutOff))
+	fmt.Fprintf(details, "  run resume       : %s\n", buildResumer(ctx, k, cutOff))
 	// Self-repair posts to the board when it escalates. It takes the
 	// CONTRACT's port (W3.59), and the conversion happens HERE: a nil
 	// *board.Store handed to the Mailbox interface would be a NON-NIL
 	// interface, the callee's nil check would not fire, and the first
 	// escalation would dereference a board that is not there.
-	fmt.Fprintf(stdout, "  auto repair      : %s\n", selfrepair.WireAutoRepair(ctx, selfrepairPorts(k), repairSource, boardPort(boardStore), boardNotify))
+	fmt.Fprintf(details, "  auto repair      : %s\n", selfrepair.WireAutoRepair(ctx, selfrepairPorts(k), repairSource, boardPort(boardStore), boardNotify))
 
 	// Workflow triggers (M799): arm cron/event triggers for ENABLED workflows.
 	// The runner consults the store live, so canvas/CLI saves take effect
@@ -1876,10 +1886,14 @@ func runDaemon(stdout, stderr io.Writer) int {
 				hook++
 			}
 		}
-		fmt.Fprintf(stdout, "  workflows        : %d defined (%d cron + %d event + %d webhook trigger(s) armed)\n", len(k.Workflows().List()), cron, evt, hook)
+		fmt.Fprintf(details, "  workflows        : %d defined (%d cron + %d event + %d webhook trigger(s) armed)\n", len(k.Workflows().List()), cron, evt, hook)
 	}
 
-	fmt.Fprintf(stdout, "  client commands  : %s run | halt | resume | why <id> | journal verify\n", brand.CLI)
+	fmt.Fprintf(details, "  client commands  : %s run | halt | resume | why <id> | journal verify\n", brand.CLI)
+	if !verbose {
+		fmt.Fprintf(stdout, "  data             : %s\n", baseDir)
+		fmt.Fprintf(stdout, "  every setting    : %s --verbose, or `%s doctor` while it runs\n", brand.Binary, brand.CLI)
+	}
 	fmt.Fprintf(stdout, "Press Ctrl+C to stop.\n")
 
 	// Stream events to stdout so the operator sees activity — but SKIP the

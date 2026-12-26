@@ -42,7 +42,9 @@ func bannerColorEnabled() bool {
 	if strings.HasSuffix(os.Args[0], ".test") {
 		return false
 	}
-	return true
+	// A log file is read as text: colour codes are only noise there.
+	info, err := os.Stdout.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
 // consolePasswordFile holds the per-install built-in console password, beside
