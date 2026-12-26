@@ -323,8 +323,8 @@ export function useAgentDetail({
   );
   const wakeAccess = agentPermissions?.wake_access;
   const wakePolicy = useMemo(
-    () => summarizeWakeAccess(profile, wakeAccess),
-    [profile, wakeAccess],
+    () => summarizeWakeAccess(profile, wakeAccess, nameOf),
+    [profile, wakeAccess, nameOf],
   );
   const wakeOwner =
     wakeAccess?.manager ||

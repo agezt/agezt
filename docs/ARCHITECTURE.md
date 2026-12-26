@@ -200,7 +200,7 @@ Recent backend work also makes schedule-triggered agent wake evidence explicit:
 - `schedule.fired` events include the agent's `autonomy_runbook` when an agent profile is resolved.
 - `agt schedule fires` / control-plane schedule fires output includes `autonomy_runbook`.
 - Agent roster/detail status can show a schedule fire as the latest autonomy contract with `phase: schedule_fired`.
-- Activity summaries can read as `schedule wake fired: <schedule-id> · contract ...`.
+- The activity of an agent says `A schedule woke it`; the contract is in the event and in `autonomy_runbook`.
 
 Continue to defend this boundary.
 

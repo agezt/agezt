@@ -28,10 +28,10 @@ function gist(detail: string): string {
 }
 
 /** groupAlerts lists the problems, the latest first. */
-export function groupAlerts(events: AgentEvent[], nowMs: number): AlertGroup[] {
+export function groupAlerts(events: AgentEvent[], nowMs: number, name?: (slug: string) => string): AlertGroup[] {
   const groups = new Map<string, AlertGroup>();
   // A halt stays listed after a resume: this is what happened, not what is.
-  for (const a of recentAttentionAlerts(events, { limit: MAX_EVENTS, nowMs, windowMs: WEEK_MS, halted: true })) {
+  for (const a of recentAttentionAlerts(events, { limit: MAX_EVENTS, nowMs, windowMs: WEEK_MS, halted: true, name })) {
     const key = [a.level, a.title, a.source, gist(a.detail)].join("\n");
     const g = groups.get(key);
     if (g) {

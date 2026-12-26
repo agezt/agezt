@@ -851,7 +851,10 @@ This file holds the active `[Unreleased]` working set.
   how to turn it on. Their ids and states are the same as before. The page of an agent,
   Directory, and the alerts and desktop notices about repairs say it the same way. On the
   page of an agent, "In general", "Agreed on" and "Latest" are gone from Diagnostics; in
-  Directory "Authority" is now "Trust".
+  Directory "Authority" is now "Trust". The activity of an agent, "Who can wake it",
+  and the titles of alerts, on a channel too, are sentences as well; the codes of the
+  wake contract left the activity and stay in `autonomy_runbook`. In the console an alert
+  uses the name of the agent, and an activity shows its event kind on hover.
 - **Every page of the console is rewritten in plain words and a calmer order.** Lists
   that read as sentences take the place of most tables; an agent is always its face and
   its name; ids, raw data and rare settings are one fold away; a badge shows only when
@@ -4456,7 +4459,10 @@ This file holds the active `[Unreleased]` working set.
   could not be sent stays in its field. A list of agents that could not be read is no
   longer shown as "the agent is gone". An agent without attempts left counts as one that
   needs you. When a manager hands a repair on, the manager is named as the one who
-  answered, not the agent it chose.
+  answered, not the agent it chose. The activity of an agent says why its work failed;
+  it said "failed" when only the error was known. An alert on a channel no longer calls
+  every failed step of a repair a failed repair of settings. Pausing or retiring an agent
+  that has a schedule or a standing order no longer reports its settings as wrong.
 
 - **Channels lose and leak less.**
   - Mail: a sender written as `Name <address>` works with strict servers; a mail is not lost

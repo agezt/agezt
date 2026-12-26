@@ -2394,10 +2394,10 @@ describe("AgentDetail capability control", () => {
 
     openTab(/Diagnostics/);
     await openDiagFold();
-    expect(await screen.findByText(/Managed by lead/)).toBeTruthy();
+    expect(await screen.findByText("Only lead gives it work.")).toBeTruthy();
     const gate = (who: string) => screen.getByText(who, { selector: "dt" }).nextElementSibling?.textContent;
     expect(["You", "A schedule", "A channel"].map(gate)).toEqual(["No", "No", "No"]);
-    expect(gate("Another agent")).toBe("Yes, manager: lead");
+    expect(gate("Another agent")).toBe("Yes, only lead");
     expect((screen.getByRole("button", { name: "Wake worker" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

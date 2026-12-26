@@ -325,7 +325,6 @@ func TestReaperScan_FlagsMisconfiguredAutomationBindings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("add retired standing: %v", err)
 	}
-	_ = standingRetired
 
 	rep := scan.Scan(time.Now().Add(-time.Hour).UnixMilli(), time.Now().Add(-time.Hour).UnixMilli())
 	issues := map[string]string{}
@@ -335,12 +334,15 @@ func TestReaperScan_FlagsMisconfiguredAutomationBindings(t *testing.T) {
 	for slug, want := range map[string]string{
 		"worker":  "bound schedule cannot call managed sub-agent",
 		"ghost":   "bound schedule targets missing agent",
-		"paused":  "bound standing order targets paused agent",
 		"retired": "bound standing order targets retired agent",
 	} {
 		if !strings.Contains(issues[slug], want) {
 			t.Fatalf("%s issue = %q, want %q; all=%+v", slug, issues[slug], want, rep.MisconfiguredAgents)
 		}
+	}
+	// Pausing an agent, or a trigger, is no mistake.
+	if got, ok := issues["paused"]; ok {
+		t.Fatalf("a paused agent was reported: %q", got)
 	}
 	// Both findings belong to the same agent: the broken override and the
 	// broken binding are one row, not two.
@@ -349,6 +351,18 @@ func TestReaperScan_FlagsMisconfiguredAutomationBindings(t *testing.T) {
 	}
 	if !strings.Contains(issues["retired"], "bound schedule targets retired agent") {
 		t.Fatalf("the retired agent's schedule issue was lost: %q", issues["retired"])
+	}
+	// Retiring an agent turns its triggers off; what is off cannot fire.
+	if _, err := k.Schedules().SetEnabled(schedRetired.ID, false); err != nil {
+		t.Fatalf("turn the schedule off: %v", err)
+	}
+	if _, err := k.Standing().SetEnabled(standingRetired.ID, false); err != nil {
+		t.Fatalf("turn the standing order off: %v", err)
+	}
+	for _, row := range scan.Scan(time.Now().Add(-time.Hour).UnixMilli(), time.Now().Add(-time.Hour).UnixMilli()).MisconfiguredAgents {
+		if row.Slug == "retired" {
+			t.Fatalf("a retired agent without live triggers was reported: %v", row.Issues)
+		}
 	}
 }
 

@@ -64,37 +64,37 @@ func TestClassify_MirrorsConsoleAlertRules(t *testing.T) {
 		wantOK bool
 	}{
 		{"task.failed", ev(event.KindTaskFailed, "c1", map[string]any{"reason": "boom"}),
-			Alert{Kind: event.KindTaskFailed, Level: LevelWarning, Title: "run failed", Detail: "boom", Source: "run"}, true},
+			Alert{Kind: event.KindTaskFailed, Level: LevelWarning, Title: "A run failed", Detail: "boom", Source: "run"}, true},
 		{"task.failed error fallback", ev(event.KindTaskFailed, "c1", map[string]any{"error": "exploded"}),
-			Alert{Kind: event.KindTaskFailed, Level: LevelWarning, Title: "run failed", Detail: "exploded", Source: "run"}, true},
+			Alert{Kind: event.KindTaskFailed, Level: LevelWarning, Title: "A run failed", Detail: "exploded", Source: "run"}, true},
 		{"netguard.blocked", ev(event.KindNetguardBlocked, "c2", map[string]any{"ip": "10.0.0.1", "reason": "private", "tool": "http"}),
-			Alert{Kind: event.KindNetguardBlocked, Level: LevelWarning, Title: "egress blocked", Detail: "10.0.0.1 — private", Source: "http"}, true},
+			Alert{Kind: event.KindNetguardBlocked, Level: LevelWarning, Title: "A connection was blocked", Detail: "10.0.0.1 — private", Source: "http"}, true},
 		{"netguard.blocked no tool", ev(event.KindNetguardBlocked, "", nil),
-			Alert{Kind: event.KindNetguardBlocked, Level: LevelWarning, Title: "egress blocked", Source: "egress"}, true},
+			Alert{Kind: event.KindNetguardBlocked, Level: LevelWarning, Title: "A connection was blocked", Source: "egress"}, true},
 		{"budget.exceeded", ev(event.KindBudgetExceeded, "c3", nil),
-			Alert{Kind: event.KindBudgetExceeded, Level: LevelCritical, Title: "budget ceiling exceeded", Source: "budget"}, true},
+			Alert{Kind: event.KindBudgetExceeded, Level: LevelCritical, Title: "A spending limit is reached", Source: "budget"}, true},
 		{"rate.limited", ev(event.KindRateLimited, "", map[string]any{"provider": "openai"}),
-			Alert{Kind: event.KindRateLimited, Level: LevelWarning, Title: "provider rate-limited", Detail: "openai", Source: "provider"}, true},
+			Alert{Kind: event.KindRateLimited, Level: LevelWarning, Title: "A provider asks for fewer requests", Detail: "openai", Source: "provider"}, true},
 		{"halt at an orderly stop", ev(event.KindHalt, "", map[string]any{"shutdown": true}), Alert{}, false},
 		{"halt that only calls itself one", ev(event.KindHalt, "", map[string]any{"reason": "shutdown"}),
-			Alert{Kind: event.KindHalt, Level: LevelCritical, Title: "daemon halted", Detail: "shutdown", Source: "kernel"}, true},
+			Alert{Kind: event.KindHalt, Level: LevelCritical, Title: "Everything is stopped", Detail: "shutdown", Source: "kernel"}, true},
 		{"budget.near_limit", ev(event.KindBudgetNearLimit, "", map[string]any{"agent": "ada", "spent_microcents": 1_600_000_000, "ceiling_microcents": 2_000_000_000}),
-			Alert{Kind: event.KindBudgetNearLimit, Level: LevelWarning, Title: "daily budget almost used", Detail: "ada — $1.60 of $2.00 today", Source: "budget"}, true},
+			Alert{Kind: event.KindBudgetNearLimit, Level: LevelWarning, Title: "A daily budget is almost used up", Detail: "ada — $1.60 of $2.00 today", Source: "budget"}, true},
 		{"provider.breaker_open", ev(event.KindProviderBreakerOpen, "", map[string]any{"provider": "openai", "reason": "status 500"}),
-			Alert{Kind: event.KindProviderBreakerOpen, Level: LevelWarning, Title: "provider keeps failing", Detail: "openai — status 500", Source: "provider"}, true},
+			Alert{Kind: event.KindProviderBreakerOpen, Level: LevelWarning, Title: "A provider keeps failing", Detail: "openai — status 500", Source: "provider"}, true},
 		{"channel.error", ev(event.KindChannelError, "", map[string]any{"channel": "telegram", "error": "port taken"}),
-			Alert{Kind: event.KindChannelError, Level: LevelWarning, Title: "channel problem", Detail: "telegram — port taken", Source: "channel"}, true},
+			Alert{Kind: event.KindChannelError, Level: LevelWarning, Title: "A channel has a problem", Detail: "telegram — port taken", Source: "channel"}, true},
 		{"halt", ev(event.KindHalt, "", map[string]any{"reason": "operator"}),
-			Alert{Kind: event.KindHalt, Level: LevelCritical, Title: "daemon halted", Detail: "operator", Source: "kernel"}, true},
+			Alert{Kind: event.KindHalt, Level: LevelCritical, Title: "Everything is stopped", Detail: "operator", Source: "kernel"}, true},
 		{"approval.requested", ev(event.KindApprovalRequested, "c4", map[string]any{"capability": "shell.exec", "reason": "install deps"}),
-			Alert{Kind: event.KindApprovalRequested, Level: LevelWarning, Title: "approval needed", Detail: "shell.exec — install deps", Source: "approval"}, true},
+			Alert{Kind: event.KindApprovalRequested, Level: LevelWarning, Title: "An agent waits for your approval", Detail: "shell.exec — install deps", Source: "approval"}, true},
 		{"approval.requested tool fallback", ev(event.KindApprovalRequested, "c4", map[string]any{"tool_name": "browser"}),
-			Alert{Kind: event.KindApprovalRequested, Level: LevelWarning, Title: "approval needed", Detail: "browser", Source: "approval"}, true},
+			Alert{Kind: event.KindApprovalRequested, Level: LevelWarning, Title: "An agent waits for your approval", Detail: "browser", Source: "approval"}, true},
 		{"doctor.auto_repair failed degraded", &event.Event{
 			Kind:    event.KindInfo,
 			Subject: "doctor.auto_repair",
 			Payload: mustJSON(map[string]any{"agent": "builder", "mode": "degraded", "phase": "failed", "error": "provider timeout"}),
-		}, Alert{Kind: event.KindInfo, Level: LevelWarning, Title: "doctor run failed", Detail: "builder — provider timeout", Source: "doctor"}, true},
+		}, Alert{Kind: event.KindInfo, Level: LevelWarning, Title: "A doctor could not repair builder", Detail: "provider timeout", Source: "doctor"}, true},
 		{"doctor.auto_repair forced chain exhausted", &event.Event{
 			Kind:    event.KindInfo,
 			Subject: "doctor.auto_repair",
@@ -107,7 +107,7 @@ func TestClassify_MirrorsConsoleAlertRules(t *testing.T) {
 				"chain_depth":  1,
 				"target_agent": "lead",
 			}),
-		}, Alert{Kind: event.KindInfo, Level: LevelWarning, Title: "forced chain exhausted", Detail: "builder — forced chain stayed under fallback pressure after generation 2 · root builder · hop 1 · next owner lead", Source: "doctor"}, true},
+		}, Alert{Kind: event.KindInfo, Level: LevelWarning, Title: "The models chosen for builder failed again and again", Detail: "forced chain stayed under fallback pressure after generation 2", Source: "doctor"}, true},
 		{"tool.invoked is not an alert", ev(event.KindToolInvoked, "", nil), Alert{}, false},
 		{"pulse observer.delta NOT handled here (pulse delivers its own)",
 			&event.Event{Kind: event.Kind("observer.delta")}, Alert{}, false},
@@ -234,10 +234,10 @@ func TestBrief_RendersSeverityAndDisposition(t *testing.T) {
 		t.Fatalf("delivered %d briefs, want 2", len(briefs))
 	}
 	crit, warn := briefs[0], briefs[1]
-	if crit.Title != "🚨 daemon halted" {
+	if crit.Title != "🚨 Everything is stopped" {
 		t.Fatalf("critical title = %q", crit.Title)
 	}
-	if warn.Title != "⚠ run failed" {
+	if warn.Title != "⚠ A run failed" {
 		t.Fatalf("warning title = %q", warn.Title)
 	}
 	for _, b := range briefs {
@@ -284,7 +284,7 @@ func TestStart_DeliversFromRealBus(t *testing.T) {
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		if briefs := sink.all(); len(briefs) >= 1 {
-			if briefs[0].Title != "⚠ run failed" || briefs[0].CorrelationID != "run-1" {
+			if briefs[0].Title != "⚠ A run failed" || briefs[0].CorrelationID != "run-1" {
 				t.Fatalf("unexpected brief: %+v", briefs[0])
 			}
 			break
@@ -413,5 +413,24 @@ func TestStart_SurvivesAPanickingDelivery(t *testing.T) {
 	}
 	if got := sink.all()[0].CorrelationID; got != "run-2" {
 		t.Fatalf("delivered %q, want run-2 (run-1's delivery panicked)", got)
+	}
+}
+
+// A manager who could not be called used to be told as a failed repair of settings.
+func TestClassifyNamesTheRepairStepThatFailed(t *testing.T) {
+	for phase, want := range map[string]string{
+		"escalation_failed":       "lead could not be called to help builder",
+		"resolution_failed":       "What lead decided about builder could not be carried out",
+		"delegation_failed":       "helper could not be called to take over the repair of builder",
+		"routing_rollback_failed": "The former models of builder could not be put back",
+		"failed":                  "The settings of builder could not be repaired",
+		"completed":               "",
+	} {
+		a, ok := Classify(&event.Event{Kind: event.KindInfo, Subject: "doctor.auto_repair", Payload: mustJSON(map[string]any{
+			"agent": "builder", "target_agent": "lead", "delegate_to": "helper", "phase": phase,
+		})})
+		if a.Title != want || ok != (want != "") {
+			t.Errorf("%s: got %q %v, want %q", phase, a.Title, ok, want)
+		}
 	}
 }

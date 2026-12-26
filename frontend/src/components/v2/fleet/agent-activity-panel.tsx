@@ -219,8 +219,9 @@ export function AgentActivityPanel({
                   <li key={a.seq}>
                     <Line open={focused || open} onToggle={toggle(a.correlation_id, focused, open)}>
                       <span className="min-w-0 flex-1">
-                        <span className="block break-words text-ink-primary">{a.summary || a.kind}</span>
-                        <span className="block font-mono text-xs text-ink-muted">{a.kind}</span>
+                        <span className="block break-words text-ink-primary" title={a.kind}>
+                          {a.summary || a.kind}
+                        </span>
                       </span>
                       {focused && <Badge tone="accent">Open above</Badge>}
                       <When ms={a.ts_unix_ms} />

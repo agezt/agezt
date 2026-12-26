@@ -20,7 +20,7 @@ describe("notifyEventClassify (M919)", () => {
         ev("approval.requested", { capability: "shell.exec", id: "ap1" }),
       ),
     ).toMatchObject({
-      title: "Approval needed",
+      title: "An agent waits for your approval",
       body: "shell.exec",
       tag: "approval-ap1",
       hash: "approvals",
@@ -30,16 +30,16 @@ describe("notifyEventClassify (M919)", () => {
         ev("task.failed", { reason: "boom" }, { correlation_id: "c1" }),
       ),
     ).toMatchObject({
-      title: "Run failed",
+      title: "A run failed",
       body: "boom",
       tag: "fail-c1",
       hash: "runs",
     });
     expect(notifyEventClassify(ev("halt", { reason: "manual" }))).toMatchObject(
-      { title: "Daemon halted", hash: "alerts" },
+      { title: "Everything is stopped", hash: "alerts" },
     );
     expect(notifyEventClassify(ev("budget.exceeded"))).toMatchObject({
-      title: "Budget ceiling exceeded",
+      title: "A spending limit is reached",
       hash: "mission",
     });
     expect(
@@ -123,7 +123,7 @@ describe("notifyEventClassify (M919)", () => {
       notifyEventClassify(ev("approval.requested", { tool_name: "browser" }))
         ?.body,
     ).toBe("browser");
-    expect(notifyEventClassify(ev("task.failed"))?.body).toBe("A run failed.");
+    expect(notifyEventClassify(ev("task.failed"))?.body).toBe("No reason was given.");
   });
 });
 

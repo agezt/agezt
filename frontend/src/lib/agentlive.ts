@@ -160,7 +160,10 @@ export function reduceAgentLivePatchMap(prev: AgentLivePatchMap, ev: AgentEvent)
     status.last_activity_ms = ev.ts_unix_ms || status.last_activity_ms;
     status.last_activity_kind = ev.kind;
     status.last_activity_correlation_id = ev.correlation_id || status.last_activity_correlation_id;
-    status.last_activity_summary = ev.kind === "task.completed" ? "run completed" : stringField(ev.payload, "error") || "run failed";
+    // The daemon's own sentences (kernel/app/roster/activity_summary.go), so that a
+    // reload does not change the words.
+    const why = stringField(ev.payload, "error") || stringField(ev.payload, "reason");
+    status.last_activity_summary = ev.kind === "task.completed" ? "It finished its work" : why ? `Its work failed: ${why}` : "Its work failed";
     return { ...prev, [slug]: { ...current, status } };
   }
   return prev;

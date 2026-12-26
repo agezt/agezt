@@ -81,7 +81,6 @@ export function workflowToolAccessSummary(permissions: EffectiveToolPermission[]
 
 export interface WakeAccessSummary {
   status: string;
-  passport: string;
   detail: string;
   tone: "good" | "warn" | "bad" | "muted";
   operatorAllowed: boolean;
@@ -92,7 +91,7 @@ export interface WakeAccessSummary {
 }
 
 
-export function summarizeWakeAccess(profile: AgentProfile, access?: AgentWakeAccess): WakeAccessSummary {
+export function summarizeWakeAccess(profile: AgentProfile, access?: AgentWakeAccess, name: (slug: string) => string = (slug) => slug): WakeAccessSummary {
   const managed = agentManagedSubagent(profile) || access?.status === "managed";
   const direct =
     access?.direct_allowed ??
@@ -104,34 +103,22 @@ export function summarizeWakeAccess(profile: AgentProfile, access?: AgentWakeAcc
     access?.delegation_allowed ??
     (profile.enabled !== false && !profile.retired && (profile.direct_callable !== false || !!profile.parent_agent || !!profile.owner_agent));
   const sources = access?.delegation_sources || [profile.parent_agent || "", profile.owner_agent || ""].filter(Boolean);
-  const manager = access?.manager || profile.parent_agent || profile.owner_agent || "";
   const status = access?.status || (profile.retired ? "retired" : profile.enabled === false ? "paused" : managed ? "managed" : "direct");
-  const delegationDetail =
-    access?.delegation_scope === "manager" || managed
-      ? sources.length > 0
-        ? `manager: ${sources.join(", ")}`
-        : "manager only"
-      : "any lead";
-  const directBits = [
-    operator ? "operator" : "",
-    schedule ? "schedule" : "",
-    channel ? "channel" : "",
-  ].filter(Boolean);
-  const passport = managed
-    ? `managed by ${manager || "parent/owner"}`
-    : directBits.length === 3
-      ? "direct wake"
-      : directBits.length > 0
-        ? `direct: ${directBits.join(", ")}`
-        : status;
+  const from = sources.map(name).join(" or ");
+  const onlyManager = managed || access?.delegation_scope === "manager";
+  const delegationDetail = onlyManager ? (from ? `only ${from}` : "only its manager") : "any of them";
   const detail =
-    access?.reason ||
-    (managed
-      ? `Direct wake is blocked; delegation is accepted from ${delegationDetail}.`
-      : "Operator, schedule, channel, and delegation wake paths are available.");
+    status === "retired"
+      ? "Nothing wakes it. It is retired."
+      : status === "paused"
+        ? "Nothing wakes it. It is paused."
+        : !managed
+          ? ""
+          : from
+            ? `Only ${from} gives it work.`
+            : "Only a manager may give it work, and it has none.";
   return {
     status,
-    passport,
     detail,
     tone: profile.retired || profile.enabled === false ? "bad" : managed ? "warn" : "good",
     operatorAllowed: operator,

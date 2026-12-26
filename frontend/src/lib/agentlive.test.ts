@@ -114,7 +114,7 @@ describe("reduceAgentLivePatchMap", () => {
       active_phase: "completed",
       operational_state: "sleeping",
       operational_label: "sleeping",
-      last_activity_summary: "run completed",
+      last_activity_summary: "It finished its work",
     });
   });
 

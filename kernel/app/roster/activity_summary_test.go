@@ -69,44 +69,44 @@ func TestActivitySummaryGoldenBranches(t *testing.T) {
 		ok   bool
 		text string
 	}{
-		{true, "forced chain exhausted for code gen 3"},
-		{true, "forced chain failed after probation"},
-		{true, "routing instability detected for xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"},
-		{true, "doctor attempts exhausted 2/3"},
-		{true, "doctor queued: bad config"},
-		{true, "routing rewrote code to m1 -> m2"},
-		{true, "routing rolled back code to m1 -> m2"},
-		{true, "repair failed: boom"},
-		{true, "resolution force_chain failed: nope"},
-		{true, "delegated wake failed for helper: busy"},
-		{true, "manager delegated escalation to helper"},
-		{true, "manager applied forced code to m1 -> m2"},
-		{true, "operator repair applied 2 profile change(s)"},
-		{true, "operator wake requested: check · contract t/s"},
-		{true, "operator wake failed: no provider"},
-		{true, "schedule wake fired: s1"},
-		{true, "mailbox wake fired: from ops"},
-		{true, "delegated wake fired"},
-		{true, "operator retired the agent · reason: done · 2 standing paused, 1 schedules paused"},
-		{true, "operator revived the agent"},
-		{true, "operator removed the agent · 1 standing removed, 2 skills archived, 3 workflow refs retained"},
-		{true, "operator requested resolution delegate"},
-		{true, "delegated escalation for broken to a"},
-		{true, "escalation wake failed: x"},
-		{true, "started a run: summarize the news xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"},
-		{true, "completed a run"},
-		{true, "run failed: failed"},
-		{true, "retrying run: attempt 2/4 after rate limit (delay 500ms; backoff exponential; retry_on timeout,429)"},
-		{true, "consulted the council: which plan?"},
-		{true, "delegated to a sub-agent: child"},
+		{true, "The models chosen for code failed again and again"},
+		{true, "The models chosen failed"},
+		{true, "It keeps falling back to other models for xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"},
+		{true, "It has no attempts left to repair itself (2 of 3 used)"},
+		{true, "A doctor was called: bad config"},
+		{true, "It has other models for code: m1, then m2"},
+		{true, "It has its former models back for code: m1, then m2"},
+		{true, "Its settings could not be repaired: boom"},
+		{true, "What its manager decided could not be carried out: nope"},
+		{true, "helper could not be called to take over the repair: busy"},
+		{true, "Its manager gave its repair to helper"},
+		{true, "Its manager chose other models for it: m1, then m2"},
+		{true, "The repair you asked for is done: 2 changes to its profile"},
+		{true, "You woke it: check"},
+		{true, "You woke it, and it failed: no provider"},
+		{true, "A schedule woke it"},
+		{true, "A message from ops woke it"},
+		{true, "Another agent gave it work"},
+		{true, "You retired it: done. Paused: 2 standing orders, 1 schedule"},
+		{true, "You brought it back"},
+		{true, "You removed it. Also removed: 1 standing order. Put away: 2 skills. Kept: 3 mentions in workflows"},
+		{true, "You decided what to do about its repair"},
+		{true, "It gave the repair of broken to a"},
+		{true, "It could not be called to help broken: x"},
+		{true, "It started to work: summarize the news xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"},
+		{true, "It finished its work"},
+		{true, "Its work failed: timeout"},
+		{true, "It tries again (2 of 4): rate limit"},
+		{true, "It asked the council: which plan?"},
+		{true, "It gave work to child"},
 		{false, ""},
-		{true, "messaged ops"},
-		{true, "profile updated"},
+		{true, "It wrote to ops"},
+		{true, "Its profile was changed"},
 		{false, ""},
 		{false, ""},
-		{true, "retrying run: upstream 500"},
-		{true, "memory stored: prefs"},
-		{true, "operator repair applied 1 profile change(s)"},
+		{true, "It tries again: upstream 500"},
+		{true, "It remembered something: prefs"},
+		{true, "The repair you asked for is done: 1 change to its profile"},
 	}
 	cases := activityGoldenCases()
 	if len(cases) != len(want) {
@@ -121,6 +121,19 @@ func TestActivitySummaryGoldenBranches(t *testing.T) {
 	for subject, want := range map[string]bool{"board": true, "board.a": true, "boardx": false, "": false, "agent.board": false} {
 		if IsMailboxWakeSubject(subject) != want {
 			t.Error("mailbox subject", subject)
+		}
+	}
+}
+
+// What the console sends when a person clicks is not a reason anybody gave.
+func TestActivitySummaryLeavesOutTheConsolesOwnReasons(t *testing.T) {
+	for reason, want := range map[string]string{
+		"operator retired from agent identity header": "You retired it",
+		"no longer needed": "You retired it: no longer needed",
+	} {
+		got, _ := ActivitySummary(&event.Event{Kind: event.KindInfo, Subject: "agent.retire"}, map[string]any{"agent": "a", "reason": reason}, "a", nil)
+		if got != want {
+			t.Errorf("%q: got %q, want %q", reason, got, want)
 		}
 	}
 }

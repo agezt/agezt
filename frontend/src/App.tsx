@@ -5,6 +5,7 @@ import { useEvents } from "@/app/events";
 import { ingestCouncilEvent } from "@/lib/councilStore";
 import { ingestConductorEvent } from "@/lib/conductorStore";
 import { useAlertFeed } from "@/app/alerts";
+import { useAgents } from "@/components/v2/observe/people";
 import { useGlobalActivity } from "@/lib/globalActivity";
 import { HelpDrawer } from "@/components/HelpDrawer";
 import { useUI } from "@/components/feedback";
@@ -351,7 +352,8 @@ export default function App() {
   }, [activeGroupId]);
 
   // The alerts not looked at yet, for the bell and the badges of every view.
-  const alertFeed = useAlertFeed();
+  const agents = useAgents();
+  const alertFeed = useAlertFeed(agents.name);
 
   // The global badge is seeded from the daemon before SSE folding, so work that
   // began before this browser opened is still visible from every view.

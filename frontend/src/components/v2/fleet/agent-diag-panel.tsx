@@ -223,9 +223,7 @@ export function AgentDiagPanel({
 
               <div>
                 <h3 className="text-sm font-medium text-ink-primary">Who can wake it</h3>
-                <p className="mt-1 text-sm text-ink-secondary">
-                  {plain(wakePolicy.status)}. {plain(wakePolicy.detail)}
-                </p>
+                {wakePolicy.detail && <p className="mt-1 text-sm text-ink-secondary">{wakePolicy.detail}</p>}
                 <Facts
                   className="mt-field-gap"
                   rows={(

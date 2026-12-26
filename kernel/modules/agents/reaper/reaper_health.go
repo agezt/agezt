@@ -141,6 +141,7 @@ func (s *Scanner) runtimeConfigIssues(overrides map[string]string) []api.ConfigI
 // that cannot run them (missing, retired, paused or a managed sub-agent that
 // may not be called directly).
 func (s *Scanner) bindingConfigIssues(bySlug map[string]roster.Profile) map[string][]api.ConfigIssue {
+	// A paused agent is no mistake: somebody paused it on purpose.
 	out := map[string][]api.ConfigIssue{}
 	add := func(slug, key, issue string) {
 		slug = strings.TrimSpace(slug)
@@ -165,10 +166,6 @@ func (s *Scanner) bindingConfigIssues(bySlug map[string]roster.Profile) map[stri
 				add(slug, key, "bound schedule targets retired agent")
 				continue
 			}
-			if !p.Enabled {
-				add(slug, key, "bound schedule targets paused agent")
-				continue
-			}
 			if !p.AllowsDirectCall() {
 				add(slug, key, "bound schedule cannot call managed sub-agent")
 			}
@@ -188,10 +185,6 @@ func (s *Scanner) bindingConfigIssues(bySlug map[string]roster.Profile) map[stri
 			}
 			if p.Retired {
 				add(slug, key, "bound standing order targets retired agent")
-				continue
-			}
-			if !p.Enabled {
-				add(slug, key, "bound standing order targets paused agent")
 				continue
 			}
 			if !p.AllowsDirectCall() {

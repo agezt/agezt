@@ -191,6 +191,16 @@ func TestPulse_HistoricalReplay_HonoursKindFilter(t *testing.T) {
 				mu.Unlock()
 			})
 	}()
+	// Wait for the replay itself, then a little longer for a kind that should not
+	// have come.
+	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		mu.Lock()
+		n := len(kinds)
+		mu.Unlock()
+		if n > 0 {
+			break
+		}
+	}
 	time.Sleep(200 * time.Millisecond)
 	cancel()
 	<-errCh
