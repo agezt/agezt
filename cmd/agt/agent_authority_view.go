@@ -113,7 +113,7 @@ func renderAgentAuthority(w io.Writer, v agentAuthorityView) {
 	if len(v.HardDeny) > 0 {
 		fmt.Fprintf(w, "\nhard-deny floor (%d rules):\n", len(v.HardDeny))
 		for _, hd := range v.HardDeny {
-			fmt.Fprintf(w, "  %-22s  match=%q  (%s)\n", hd.Name, hd.Substring, hd.Scope)
+			fmt.Fprintf(w, "  %-22s  %s  (%s)\n", hd.Name, hd.Substring, hd.Scope)
 		}
 	}
 }

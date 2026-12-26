@@ -4,6 +4,7 @@ package edict
 
 import (
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -13,9 +14,12 @@ import (
 // spelling of many: `rm -fr /`, `rm -r -f ~` and `Remove-Item -Recurse C:\` do the same
 // harm. This is a net for accidents. A command that hides what it does (a variable, a
 // script, an encoding) passes, so it does not replace asking first or a sandbox.
+//
+// Nobody can lift these rules, so a doubt is decided for the command: what is refused
+// here by mistake can never run.
 
-// wipesSystem reports a command that deletes, or changes the owner or the rights of, a
-// whole disk, a system folder or a home folder.
+// wipesSystem reports a command that deletes a whole disk, a system folder or a home
+// folder, or changes the owner or the rights of the system's own files.
 func wipesSystem(input string) bool {
 	return anyCommand(input, func(name string, args []string) bool {
 		var flags, targets []string
@@ -33,13 +37,19 @@ func wipesSystem(input string) bool {
 		}
 		deep := false
 		switch name {
-		case "rm", "ri", "remove-item", "chmod", "chown":
+		case "chmod", "chown":
+			// One's own home, /opt or /srv is repaired that way; the system never is.
+			return (short("r") || slices.Contains(flags, "--recursive")) && slices.ContainsFunc(targets, func(t string) bool {
+				t, ok := asPath(t)
+				return ok && slices.Contains([]string{"/", "/bin", "/boot", "/etc", "/lib", "/lib64", "/sbin", "/usr", "/windows"}, t)
+			})
+		case "rm", "ri", "remove-item":
 			deep = short("r") || slices.Contains(flags, "--recursive")
 		case "rd", "rmdir", "del", "erase":
 			deep = slices.ContainsFunc(flags, func(f string) bool { return strings.Contains(f, "/s") }) || short("r")
 		case "find":
-			deep = slices.Contains(flags, "-delete") || slices.Contains(flags, "-exec") && slices.Contains(targets, "rm")
-			targets = targets[:min(1, len(targets))] // only the first is where it looks
+			// With a filter it cleans up, as in `find ~ -name "*.pyc" -delete`.
+			deep = len(args) == 2 && slices.Contains(flags, "-delete")
 		}
 		return deep && slices.ContainsFunc(targets, wholeFolder)
 	})
@@ -56,12 +66,17 @@ func formatsDisk(input string) bool {
 func turnsOff(input string) bool {
 	return anyCommand(input, func(name string, args []string) bool {
 		switch name {
-		case "stop-computer", "restart-computer", "halt":
+		case "stop-computer", "restart-computer":
 			return true
+		case "halt":
+			return !slices.ContainsFunc(args, func(a string) bool { return !strings.HasPrefix(a, "-") || a == "--help" })
 		case "shutdown":
-			return len(args) > 0 && !slices.ContainsFunc(args, func(a string) bool {
-				return slices.Contains([]string{"/a", "-a", "-c", "/?", "--help"}, strings.ToLower(a))
-			})
+			if len(args) == 0 {
+				return false
+			}
+			first := strings.ToLower(args[0])
+			return first == "now" || strings.ContainsAny(first[:1], "-/+0123456789") &&
+				!slices.Contains([]string{"/a", "-a", "-c", "/?", "--help"}, first)
 		case "init", "telinit":
 			return len(args) > 0 && (args[0] == "0" || args[0] == "6")
 		}
@@ -99,6 +114,21 @@ var homeNames = []string{
 // wholeFolder reports whether a path is a whole disk, a system folder or a home folder
 // itself. What lies deeper, such as a project, is not.
 func wholeFolder(p string) bool {
+	if slices.Contains(homeNames, homeName(p)) {
+		return true
+	}
+	p, ok := asPath(p)
+	if !ok {
+		return false
+	}
+	parent := path.Dir(p)
+	return p == "/" || slices.Contains(systemFolders, p) || parent == "/home" || parent == "/users"
+}
+
+func homeName(p string) string { return strings.TrimRight(folderOf(p), "/") }
+
+// folderOf turns \ into / and drops an ending that means the folder itself.
+func folderOf(p string) string {
 	p = strings.ToLower(strings.ReplaceAll(p, `\`, "/"))
 	for { // "/", "/*", "/." and "/.." mean the folder too
 		cut := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(p, "*.*"), "*"), "/.")
@@ -107,37 +137,57 @@ func wholeFolder(p string) bool {
 		}
 		p = cut
 	}
-	if slices.Contains(homeNames, strings.TrimRight(p, "/")) {
-		return true
-	}
+	return p
+}
+
+// asPath is a full path without its disk: C:\Windows, /c/windows and /mnt/c/windows are
+// all /windows. It reports false for a path that starts elsewhere.
+func asPath(p string) (string, bool) {
+	p = folderOf(p)
 	if len(p) >= 2 && isDrive(p[:2]) { // C:/x is /x on that disk
 		p = "/" + p[2:]
 	}
 	if !strings.HasPrefix(p, "/") {
-		return false
+		return "", false
 	}
 	p = path.Clean(p)
-	if len(p) == 2 || strings.HasPrefix(p, "/mnt/") && len(p) == len("/mnt/c") { // Git Bash and WSL: /c, /mnt/c
-		return true
+	if rest := strings.TrimPrefix(p, "/mnt"); rest != "" && (len(rest) == 2 || len(rest) > 2 && rest[2] == '/') {
+		p = path.Clean("/" + rest[2:]) // Git Bash and WSL
 	}
-	parent := path.Dir(p)
-	return p == "/" || slices.Contains(systemFolders, p) || parent == "/home" || parent == "/users"
+	return p, true
 }
 
 // Commands that only start another one.
 var starters = []string{
 	"sudo", "doas", "env", "nohup", "time", "command", "exec", "nice", "then", "do", "else", "busybox", "start", "call",
+	"timeout", "xargs", "setsid", "ionice", "stdbuf",
 	"sh", "bash", "zsh", "dash", "cmd", "powershell", "pwsh",
+}
+
+// Words after a starter that belong to it: `sudo -u root`, `timeout 5`, `nice -n 5`.
+func belongsToStarter(words []string, i int) bool {
+	if i == 0 {
+		return false
+	}
+	if strings.Trim(words[i], "0123456789.smhd") == "" {
+		return true
+	}
+	return slices.Contains([]string{"-u", "-g", "-U", "-n", "-s", "-k", "-I"}, words[i-1]) && !slices.Contains(ruinous, strings.ToLower(words[i]))
+}
+
+var ruinous = []string{
+	"rm", "ri", "remove-item", "rd", "rmdir", "del", "erase", "find", "chmod", "chown",
+	"format", "shutdown", "halt", "init", "telinit", "stop-computer", "restart-computer",
 }
 
 // anyCommand splits a command line and reports whether is holds for one of its commands.
 // The name comes in lower case, without its folder and .exe.
 func anyCommand(input string, is func(name string, args []string) bool) bool {
-	for _, words := range commands(input, 0) {
+	for _, words := range commands(withoutHeredocs(input), 0) {
 		for i, w := range words {
 			name := strings.ToLower(w[strings.LastIndexAny(w, `/\`)+1:])
 			name = strings.TrimSuffix(strings.TrimSuffix(name, ".exe"), ".com")
-			if slices.Contains(starters, name) || strings.HasPrefix(w, "-") || i > 0 && strings.HasPrefix(w, "/") && len(w) == 2 || strings.Contains(w, "=") {
+			if slices.Contains(starters, name) || strings.HasPrefix(w, "-") || i > 0 && strings.HasPrefix(w, "/") && len(w) == 2 || strings.Contains(w, "=") || belongsToStarter(words, i) {
 				continue
 			}
 			if is(name, words[i+1:]) {
@@ -198,9 +248,41 @@ func commands(input string, depth int) [][]string {
 	return out
 }
 
+// startsAShell reports whether the word after these is a command line of its own.
 func startsAShell(words []string) bool {
-	return slices.ContainsFunc(words, func(w string) bool {
-		w = strings.ToLower(w)
-		return w == "-c" || w == "/c" || w == "-command" || w == "eval"
+	last := strings.ToLower(words[len(words)-1])
+	if last == "eval" {
+		return true
+	}
+	if last != "-c" && last != "/c" && last != "-command" && !strings.HasPrefix(last, "-") {
+		return false
+	}
+	return slices.ContainsFunc(words[:len(words)-1], func(w string) bool {
+		name := strings.TrimSuffix(strings.ToLower(w[strings.LastIndexAny(w, `/\`)+1:]), ".exe")
+		return slices.Contains([]string{"sh", "bash", "zsh", "dash", "cmd", "powershell", "pwsh"}, name)
 	})
+}
+
+var heredoc = regexp.MustCompile("<<-?[ \t]*[\"']?([A-Za-z_][A-Za-z0-9_]*)[\"']?")
+
+// withoutHeredocs drops the text between <<TAG and TAG: it is written somewhere, not run.
+func withoutHeredocs(input string) string {
+	if !strings.Contains(input, "<<") {
+		return input
+	}
+	var out []string
+	tag := ""
+	for line := range strings.SplitSeq(input, "\n") {
+		if tag != "" {
+			if strings.TrimSpace(line) == tag {
+				tag = ""
+			}
+			continue
+		}
+		out = append(out, line)
+		if m := heredoc.FindStringSubmatch(line); m != nil {
+			tag = m[1]
+		}
+	}
+	return strings.Join(out, "\n")
 }

@@ -117,6 +117,9 @@ func cmdEdictLevel(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	if level == "ask" { // the console's "Ask me"
+		level = "L2"
+	}
 	c := dialpkg.New(stderr)
 	if c == nil {
 		return 1

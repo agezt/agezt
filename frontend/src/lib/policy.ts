@@ -134,6 +134,11 @@ export function policyLevelLabel(level: string): string {
   return POLICY_LEVELS.find((l) => l.value === policyLevelChoice(level))?.label || level;
 }
 
+/** Shipped rules that read a command. Their phrase says what they are about; it is not searched for. */
+export function policyRuleReads(rule: PolicyDenyRule): boolean {
+  return ["wipe-system", "format-disk", "turn-off"].includes(rule.name ?? "");
+}
+
 /** The choice a level belongs to. */
 export function policyLevelChoice(level: string): string {
   return level === "L1" || level === "L3" ? "L2" : level;

@@ -73,6 +73,7 @@ const SHOW = {
   hard_deny: [
     { name: "runtime0", substring: "rm -rf", applies_to: ["shell.exec"] },
     { name: "floor-rm", substring: "rm -rf /", applies_to: null },
+    { name: "format-disk", substring: "formatting a disk", applies_to: ["shell.exec"] },
   ],
 };
 
@@ -225,10 +226,12 @@ describe("the V2 Policy surface", () => {
     expect(within(own).getByRole("button", { name: "Stop blocking “rm -rf”" })).toBeTruthy();
     expect(within(own).getByText("Only for: shell.exec")).toBeTruthy();
 
-    const fold = screen.getByRole("button", { name: "1 phrase blocked by AGEZT itself" });
+    const fold = screen.getByRole("button", { name: "2 phrases blocked by AGEZT itself" });
     expect(fold.getAttribute("aria-expanded")).toBe("false");
     const shipped = screen.getByRole("list", { name: SHIPPED });
-    expect(within(shipped).getByText("rm -rf /")).toBeTruthy();
+    expect(within(shipped).getByText("rm -rf /").tagName).toBe("CODE");
+    // A rule that reads the command has no phrase to show as one.
+    expect(within(shipped).getByText("formatting a disk").tagName).toBe("SPAN");
     expect(within(shipped).getByText("In everything they do")).toBeTruthy();
     expect(within(shipped).queryByRole("button")).toBeNull();
     // Why there is no button.

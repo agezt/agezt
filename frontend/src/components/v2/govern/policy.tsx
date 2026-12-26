@@ -33,6 +33,7 @@ import {
   policyModeLabel,
   policyPosture,
   policyReason,
+  policyRuleReads,
   policySentence,
   policyStatsSentence,
   usePolicyShow,
@@ -319,7 +320,11 @@ function Phrase({ rule, children }: { rule: PolicyDenyRule; children?: React.Rea
   return (
     <li className="flex items-center gap-inline py-row-gap" title={rule.name}>
       <div className="min-w-0 flex-1">
-        <code className="break-all font-mono text-sm text-ink-primary">{rule.substring || rule.name}</code>
+        {policyRuleReads(rule) ? (
+          <span className="text-sm text-ink-primary first-letter:uppercase">{rule.substring}</span>
+        ) : (
+          <code className="break-all font-mono text-sm text-ink-primary">{rule.substring || rule.name}</code>
+        )}
         <p className="text-xs text-ink-muted">
           {scope.length > 0 ? `Only for: ${scope.map(policyCapabilityTitle).join(", ")}` : "In everything they do"}
         </p>
