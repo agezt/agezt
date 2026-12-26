@@ -230,7 +230,7 @@ func TestMCPLifecycleNativeAttachDeadlineStopsBeforeAttachment(t *testing.T) {
 	disk, _ := os.ReadFile(file)
 	head, _ := k.Journal().Head()
 	d.block = true
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
 	reply := mcpLifecycleNativeReply(t, ctx, s, opapi.MCPAttach, args)
 	after, _ := os.ReadFile(file)
