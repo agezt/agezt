@@ -331,19 +331,6 @@ export function worldImportTone(r: WorldImportResult): "success" | "error" {
   return r.importedEntities || r.importedRelations ? "success" : "error";
 }
 
-/** One `/api/world_log` row; a field that is missing or of another type is absent. */
-export function worldLogOp(row: Record<string, unknown>): WorldLogOp {
-  const s = (k: string) => (typeof row[k] === "string" ? (row[k] as string) : undefined);
-  const n = (k: string) => (typeof row[k] === "number" ? (row[k] as number) : undefined);
-  return {
-    seq: n("seq"),
-    op: s("op"),
-    what: s("what"),
-    label: s("label"),
-    ts_unix_ms: n("ts_unix_ms"),
-  };
-}
-
 const LOG_WORDS: Record<string, string> = {
   create: "Learned",
   reinforce: "Heard again",

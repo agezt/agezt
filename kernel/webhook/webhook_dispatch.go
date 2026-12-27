@@ -69,7 +69,7 @@ func (d *Dispatcher) deliver(ctx context.Context, sink Sink, ev *event.Event) {
 			return
 		}
 		if err != nil {
-			lastErr = err.Error()
+			lastErr = reasonOf(err)
 		} else {
 			lastErr = fmt.Sprintf("status %d", status)
 		}

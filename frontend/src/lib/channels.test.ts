@@ -548,44 +548,13 @@ describe("the gateway QR and connection probe", () => {
 });
 
 describe("the delivery log", () => {
-  it("channelDeliveryRow flattens a webhook_log row and badges only 2xx as good", () => {
-    expect(
-      channelDeliveryRow({
-        seq: 5,
-        channel: "telegram",
-        event: "delivered",
-        status_code: 204,
-        ts_unix_ms: 1700000000000,
-      }),
-    ).toEqual({
-      seq: 5,
-      channel: "telegram",
-      event: "delivered",
-      statusCode: "204",
-      ok: true,
-      ts: 1700000000000,
-    });
-    expect(channelDeliveryRow({ status_code: 200 }).ok).toBe(true);
-    expect(channelDeliveryRow({ status_code: 299 }).ok).toBe(true);
-    expect(channelDeliveryRow({ status_code: 300 }).ok).toBe(false);
-    expect(channelDeliveryRow({ status_code: 199 }).ok).toBe(false);
-    expect(channelDeliveryRow({ status_code: "200" })).toEqual({
-      seq: 0,
-      channel: "",
-      event: "",
-      statusCode: "200",
-      ok: true,
-      ts: undefined,
-    });
-    expect(channelDeliveryRow({ status_code: "abc" }).ok).toBe(false);
-    expect(channelDeliveryRow({})).toEqual({
-      seq: 0,
-      channel: "",
-      event: "",
-      statusCode: "",
-      ok: false,
-      ts: undefined,
-    });
+  // The rows were read under names the daemon does not send, so every one was nameless and failed.
+  it("reads a delivery as the daemon sends it", () => {
+    const raw = { seq: 5, url: "https://hooks.example.com/secret-path", event_kind: "task.failed", ok: true, status: 204, attempts: 1, ts_unix_ms: 17 };
+    expect(channelDeliveryRow(raw)).toEqual({ seq: 5, to: "hooks.example.com", event: "task.failed", failure: "", ts: 17 });
+    expect(channelDeliveryRow({ ...raw, ok: false, status: 500 }).failure).toBe("it answered 500");
+    expect(channelDeliveryRow({ ...raw, ok: false, status: undefined, error: 'Post "https://hooks.example.com/secret-path": connection refused by https://x/secret' }).failure).toBe("connection refused by the address");
+    expect(channelDeliveryRow({ ...raw, url: "nonsense" }).to).toBe("an address that cannot be read");
   });
 
   it("channelDeliveryLoadMoreLabel / channelDeliveryMoreError word the pager", () => {

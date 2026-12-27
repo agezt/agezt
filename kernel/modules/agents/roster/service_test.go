@@ -335,3 +335,33 @@ func TestTheServiceKeepsTheStoreSoleOwner(t *testing.T) {
 		t.Errorf("the store holds %q, want the service's %q", got.ID, saved.ID)
 	}
 }
+
+// The guardians are brought up to date at every start. Each of them was announced as
+// changed each time, although nothing about it was different.
+func TestAnEditThatChangesNothingIsNotAnnounced(t *testing.T) {
+	store, err := roster.Open(filepath.Join(t.TempDir(), "roster"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var said []string
+	svc := roster.NewService(api.RosterDependencies{Store: store, Publish: func(s event.Spec) { said = append(said, string(s.Kind)) }})
+	if _, err := svc.Add(agentapi.Profile{Slug: "worker", Instructions: []string{"a"}}); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := store.Get("worker")
+	said = nil
+	edit := func(text string) agentapi.Profile {
+		t.Helper()
+		p, ok, err := svc.Update("worker", func(p *agentapi.Profile) { p.Instructions[0] = text })
+		if err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+		return p
+	}
+	if p := edit("a"); len(said) != 0 || p.UpdatedMS != before.UpdatedMS {
+		t.Errorf("told %v, changed at %d (before %d)", said, p.UpdatedMS, before.UpdatedMS)
+	}
+	if edit("b"); len(said) != 1 {
+		t.Errorf("a real edit told %v", said)
+	}
+}

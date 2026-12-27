@@ -21,6 +21,8 @@ package roster
 // which is the one place that knows both.
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -125,12 +127,19 @@ func (s *service) Update(ref string, mutate func(*agentapi.Profile)) (agentapi.P
 	if err != nil {
 		return agentapi.Profile{}, false, err
 	}
-	p, err := store.Update(ref, mutate)
+	var before []byte
+	p, err := store.Update(ref, func(p *agentapi.Profile) {
+		before, _ = json.Marshal(*p)
+		mutate(p)
+	})
 	if errors.Is(err, agentapi.ErrNotFound) {
 		return agentapi.Profile{}, false, nil
 	}
 	if err != nil {
 		return agentapi.Profile{}, false, err
+	}
+	if after, err := json.Marshal(p); err == nil && bytes.Equal(before, after) {
+		return p, true, nil // an edit that changes nothing is no news
 	}
 	s.publish(event.Spec{
 		Subject: "roster." + p.Slug, Kind: event.KindRosterUpdated, Actor: "roster",

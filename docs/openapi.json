@@ -17507,6 +17507,9 @@
                       "items": {
                         "additionalProperties": false,
                         "properties": {
+                          "correlation_id": {
+                            "type": "string"
+                          },
                           "ip": {
                             "type": "string"
                           },
@@ -25175,6 +25178,9 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "correlation_id": {
+                            "type": "string"
                           },
                           "downgraded": {
                             "type": [

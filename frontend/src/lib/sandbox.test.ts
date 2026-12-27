@@ -15,7 +15,6 @@ import {
   isBuildNoise,
   sandboxCensus,
   sandboxDeleteConfirm,
-  sandboxExitOk,
   sandboxFileCounts,
   sandboxFileIsCode,
   sandboxFileSentence,
@@ -184,24 +183,6 @@ describe("sandboxCensus", () => {
 
   it("answers zero for a daemon that built nothing", () => {
     expect(sandboxCensus([])).toEqual({ projects: 0, authored: 0, generated: 0, bytes: 0 });
-  });
-});
-
-describe("sandboxExitOk", () => {
-  it("reads a clean exit from the number and from its string form", () => {
-    expect(sandboxExitOk(0)).toBe(true);
-    expect(sandboxExitOk("0")).toBe(true);
-  });
-
-  it("refuses everything that is not a clean exit", () => {
-    expect(sandboxExitOk(1)).toBe(false);
-    expect(sandboxExitOk("2")).toBe(false);
-    // A code the row cannot read is not a clean run — an unreadable exit code
-    // must not be painted green.
-    expect(sandboxExitOk(undefined)).toBe(false);
-    expect(sandboxExitOk(null)).toBe(false);
-    expect(sandboxExitOk("")).toBe(false);
-    expect(sandboxExitOk("boom")).toBe(false);
   });
 });
 

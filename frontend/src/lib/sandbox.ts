@@ -168,23 +168,6 @@ export function sandboxCensus(projects: SbProject[]): {
 }
 
 /**
- * Whether a sandbox execution exited cleanly.
- *
- * The daemon sends the exit code as a JSON number, and the log row is read
- * defensively: a string "0" is a clean run too. A code that is NOT a number is
- * not a clean run — and that includes the two values `Number()` silently
- * coerces to zero. `Number(null)` and `Number("")` are both `0`, so the
- * obvious spelling of this rule painted an execution whose exit code was never
- * recorded as green, which is the one thing the badge exists to tell the
- * operator.
- */
-export function sandboxExitOk(exit: unknown): boolean {
-  if (exit === null || exit === undefined || exit === "") return false;
-  const code = typeof exit === "number" ? exit : Number(exit);
-  return !Number.isNaN(code) && code === 0;
-}
-
-/**
  * The confirmation a project delete asks for — ONE object, both surfaces.
  *
  * The sentence names the target and how many files die with it, because a bare

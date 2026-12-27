@@ -10,7 +10,6 @@ import {
   useWardenLogPager,
   type CursorPagerResult,
 } from "@/app/cursor-pager";
-import { Face } from "@/components/Face";
 import { useUI } from "@/components/feedback";
 import { Page, EmptyState, ErrorState, LoadingState, Section } from "@/components/ui/v2/page";
 import { Badge, Button } from "@/components/ui/v2/button";
@@ -18,13 +17,13 @@ import { Input } from "@/components/ui/v2/input";
 import { Label, Switch } from "@/components/ui/v2/controls";
 import { ActionsMenu, ReloadButton, Unread, Verbatim } from "@/components/v2/fleet/parts";
 import { count, plain, whenPast } from "@/components/v2/fleet/words";
+import { took } from "@/components/v2/observe/words";
 import {
   SANDBOX_FILE_WINDOW,
   SANDBOX_PROJECT_WINDOW,
   downloadText,
   sandboxCensus,
   sandboxDeleteConfirm,
-  sandboxExitOk,
   sandboxFileCounts,
   sandboxFileSentence,
   sandboxFilesEmptyReason,
@@ -319,13 +318,12 @@ function SandboxLogs() {
         none="No program ran yet."
         pager={warden}
         row={(r) => {
-          const code = r.exit_code;
-          const known = code !== null && code !== undefined && code !== "";
-          return {
-            text: `Ran ${String(r.lang || "a program")} with ${String(r.tool || "a tool")}`,
-            // Ending well is normal. No code at all is not the same as a good one.
-            badge: sandboxExitOk(code) ? null : known ? `Failed with code ${String(code)}` : "How it ended is not known",
-          };
+          // Told once at each start, and on the page of the execution profiles.
+          if (r.kind === "downgrade") return null;
+          const what = r.argv0?.split(/[\\/]/).pop() || "a program";
+          if (r.kind === "limit") return { text: `${what} used more than it may`, badge: r.reason ? plain(r.reason) : null };
+          const badge = r.timed_out ? "Ran out of time" : r.exit_code ? `Ended with code ${r.exit_code}` : null;
+          return { text: `Ran ${what}${r.duration_ms ? `, took ${took(r.duration_ms)}` : ""}`, badge };
         }}
       />
       <Log
@@ -333,17 +331,14 @@ function SandboxLogs() {
         what="which connections were stopped"
         none="Nothing was stopped."
         pager={netguard}
-        row={(r) => ({
-          text: `Wanted to reach ${String(r.dest_host || "an unknown address")}${r.dest_port ? `, port ${String(r.dest_port)}` : ""}${r.protocol ? `, over ${String(r.protocol).toUpperCase()}` : ""}`,
-          badge: r.action && r.action !== "blocked" && r.action !== "block" && r.action !== "deny" ? plain(String(r.action)) : null,
-        })}
+        row={(r) => ({ text: `${r.tool || "Something"} wanted to reach ${r.ip || "an unknown address"}`, badge: null, why: r.reason })}
       />
     </>
   );
 }
 
 /** One log, newest first, a page at a time. */
-function Log<T extends Record<string, unknown> & { seq: number }>({
+function Log<T extends { seq: number; ts_unix_ms: number; correlation_id?: string }>({
   title,
   what,
   none,
@@ -354,7 +349,8 @@ function Log<T extends Record<string, unknown> & { seq: number }>({
   what: string;
   none: string;
   pager: CursorPagerResult<T>;
-  row: (r: T) => { text: string; badge: string | null };
+  /** null leaves the row out. */
+  row: (r: T) => { text: string; badge: string | null; why?: string } | null;
 }) {
   const { paged } = pager;
   return (
@@ -371,24 +367,26 @@ function Log<T extends Record<string, unknown> & { seq: number }>({
           {paged.length > 0 && (
             <ul aria-label={title} className="divide-y divide-line-subtle">
               {paged.map((r) => {
-                const agent = String(r.agent || "");
-                const ms = typeof r.ts_unix_ms === "number" ? r.ts_unix_ms : 0;
-                const { text, badge } = row(r);
+                const said = row(r);
+                if (!said) return null;
+                const run = r.correlation_id;
                 return (
-                  <li key={r.seq} className="flex items-center gap-inline py-field-gap text-sm">
-                    <Face slug={agent || "nobody"} muted={!agent} size={28} />
+                  <li key={r.seq} className="flex flex-wrap items-baseline gap-x-inline gap-y-1 py-field-gap text-sm">
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-x-row-gap gap-y-1">
-                        <span className="font-medium text-ink-primary">{agent || "Unknown agent"}</span>
-                        {badge && <Badge tone="bad">{badge}</Badge>}
+                        <span className="break-words text-ink-primary">{said.text}</span>
+                        {said.badge && <Badge tone="warn">{said.badge}</Badge>}
                       </span>
-                      <span className="block break-words text-ink-secondary">{text}</span>
+                      {said.why && <span className="block break-words text-ink-muted">{said.why}</span>}
                     </span>
-                    {ms > 0 && (
-                      <time className="shrink-0 text-xs text-ink-muted" title={fmtDateTime(ms)}>
-                        {whenPast(ms)}
-                      </time>
+                    {run && (
+                      <a href={`#runs/${encodeURIComponent(run)}`} className="text-xs font-medium text-accent hover:underline">
+                        Open the run
+                      </a>
                     )}
+                    <time className="shrink-0 text-xs text-ink-muted" title={fmtDateTime(r.ts_unix_ms)}>
+                      {whenPast(r.ts_unix_ms)}
+                    </time>
                   </li>
                 );
               })}

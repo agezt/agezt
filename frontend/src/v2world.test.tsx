@@ -671,11 +671,10 @@ describe("WorldV2 — Import and Export", () => {
 describe("WorldV2 — the history", () => {
   const row = (label: string, over = {}) => ({ seq: 1, op: "create", what: "entity", label, ts_unix_ms: 1, ...over });
 
-  it("tells each operation as a sentence and never prints a field of the wrong type", async () => {
+  it("tells each operation as a sentence, also when a field is missing", async () => {
     pager.paged = [
       row("e1 owns e2", { seq: 9, what: "relation", ts_unix_ms: 1700000000000 }),
       row("Notes [project]", { seq: 8, ts_unix_ms: null }),
-      { seq: 7, op: 42, what: "entity", label: "typed wrong" },
       { seq: 6, entity_type: "entity", entity_id: "e1", field: "name" },
     ];
     render(<WorldV2 />);
@@ -686,7 +685,6 @@ describe("WorldV2 — the history", () => {
     expect(said).toEqual([
       "Learned: Ada owns AGEZT",
       "Learned: Notes (project)",
-      "Changed: typed wrong",
       "Changed: something without a name",
     ]);
     expect(rowsOf(HISTORY)[0].querySelector("time")!.textContent).not.toBe("");

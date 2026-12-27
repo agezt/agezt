@@ -358,25 +358,37 @@ describe("the V2 sandbox row", () => {
     expect(screen.getByText("Nothing was stopped.")).toBeTruthy();
   });
 
-  it("paints an exit code the daemon never recorded as a failure, not a clean run", async () => {
+  // The rows were read under names the daemon does not send: every one was "Unknown agent
+  // ran a program with a tool".
+  it("says which program ran, how it ended and for which run", async () => {
     getJSON.mockImplementation((path: string) => {
       if (path === "/api/sandbox") return Promise.resolve({ projects: [] });
       if (path === "/api/warden_log")
         return Promise.resolve({
           executions: [
-            { seq: 1, agent: "ops", tool: "code_exec", lang: "python", exit_code: 0 },
-            { seq: 2, agent: "ops", tool: "code_exec", lang: "python", exit_code: 1 },
-            { seq: 3, agent: "ops", tool: "code_exec", lang: "python", exit_code: null },
+            { seq: 5, kind: "exec", profile: "none", argv0: "C:\\Python\\python.exe", exit_code: 0, duration_ms: 4200, ts_unix_ms: 5, correlation_id: "run-1" },
+            { seq: 4, kind: "exec", profile: "none", argv0: "cmd", exit_code: 3, duration_ms: 10, ts_unix_ms: 4 },
+            { seq: 3, kind: "exec", profile: "none", argv0: "cmd", exit_code: 1, timed_out: true, ts_unix_ms: 3 },
+            { seq: 2, kind: "downgrade", profile: "none", reason: "not built", ts_unix_ms: 2 },
+            { seq: 1, kind: "limit", profile: "none", argv0: "cmd", reason: "output", ts_unix_ms: 1 },
           ],
           next_cursor: null,
         });
+      if (path === "/api/netguard_log")
+        return Promise.resolve({ blocks: [{ seq: 9, ip: "10.0.0.1", reason: "a private address", tool: "http", ts_unix_ms: 9 }], next_cursor: null });
       return NO_LOGS(path);
     });
     render(withUI(<SandboxV2 />));
-    const [good, bad, unknown] = Array.from((await screen.findByRole("list", { name: "Programs that ran" })).children) as HTMLElement[];
-    expect(within(good).queryByText(/Failed|not known/)).toBeNull();
-    expect(within(bad).getByText("Failed with code 1").className).toContain("status-bad");
-    expect(within(unknown).getByText("How it ended is not known").className).toContain("status-bad");
+    const rows = Array.from((await screen.findByRole("list", { name: "Programs that ran" })).children) as HTMLElement[];
+    expect(rows.map((r) => r.firstElementChild!.textContent)).toEqual([
+      "Ran python.exe, took 4.2 s",
+      "Ran cmd, took 10 msEnded with code 3",
+      "Ran cmdRan out of time",
+      expect.stringMatching(/^cmd used more than it may/),
+    ]);
+    expect(within(rows[0]).getByRole("link", { name: "Open the run" }).getAttribute("href")).toBe("#runs/run-1");
+    expect(await screen.findByText("http wanted to reach 10.0.0.1")).toBeTruthy();
+    expect(screen.getByText("a private address")).toBeTruthy();
   });
 
   it("loads the next page of a log on the daemon's own cursor", async () => {
@@ -385,24 +397,24 @@ describe("the V2 sandbox row", () => {
       if (path === "/api/warden_log") {
         if (params?.cursor === "c1")
           return Promise.resolve({
-            executions: [{ seq: 2, agent: "ops", tool: "shell", lang: "sh", exit_code: 0 }],
+            executions: [{ seq: 2, kind: "exec", profile: "none", argv0: "sh", exit_code: 0, ts_unix_ms: 1 }],
             next_cursor: null,
           });
         return Promise.resolve({
-          executions: [{ seq: 1, agent: "ops", tool: "code_exec", lang: "python", exit_code: 0 }],
+          executions: [{ seq: 1, kind: "exec", profile: "none", argv0: "python", exit_code: 0, ts_unix_ms: 1 }],
           next_cursor: "c1",
         });
       }
       return NO_LOGS(path);
     });
     render(withUI(<SandboxV2 />));
-    await waitFor(() => expect(screen.getByText("Ran python with code_exec")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Ran python")).toBeTruthy());
 
     const more = screen.getByRole("button", { name: "Show older" });
     await act(async () => {
       fireEvent.click(more);
     });
-    await waitFor(() => expect(screen.getByText("Ran sh with shell")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Ran sh")).toBeTruthy());
     expect(getJSON).toHaveBeenCalledWith("/api/warden_log", expect.objectContaining({ cursor: "c1" }));
   });
 });

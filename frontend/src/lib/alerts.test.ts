@@ -76,6 +76,9 @@ describe("classifyAlert", () => {
   });
 
   it("maps run failures with their reason", () => {
+    // Stopped by somebody, or cut off by a restart after which it goes on.
+    expect(classifyAlert(ev("task.failed", { reason: "canceled", error: "context canceled" }))).toBeNull();
+    expect(classifyAlert({ ...ev("system.anomaly", { reason: "its agent is gone" }), subject: "run.resume.quarantined" })?.detail).toContain("its agent is gone");
     const a = classifyAlert(ev("task.failed", { reason: "max_iters" }))!;
     expect(a.level).toBe("warning");
     expect(a.detail).toBe("max_iters");

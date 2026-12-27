@@ -9,8 +9,22 @@ import { actorSlug } from "./words";
 const NOT_AGENTS: Record<string, string> = {
   operator: "you",
   user: "you",
+  controlplane: "a command",
   distill: "an automatic summary",
-  kernel: "agezt",
+  forge: "the skills",
+  governor: "the choice of models",
+  "agent-retry": "a new try",
+  market: "the marketplace",
+  pulse: "the heartbeat",
+  resume: "a restart",
+  roster: "the list of agents",
+  schedule: "the schedules",
+  scheduler: "the schedules",
+  standing: "the standing orders",
+  toolforge: "the tools agents made",
+  warden: "the sandbox",
+  workboard: "the board",
+  workflow: "the workflows",
 };
 
 export type AgentNames = ReadonlyMap<string, string>;
@@ -35,7 +49,7 @@ export function useAgentNames(): AgentNames {
 
 export function whoName(actor: string | undefined, names: AgentNames): string {
   const slug = actorSlug(actor);
-  return names.get(slug) ?? NOT_AGENTS[slug] ?? slug;
+  return names.get(slug) ?? NOT_AGENTS[slug] ?? slug.replace(/^channel-/, "").replace(/^tool\./, "the tool ");
 }
 
 export function Who({ actor, names, className }: { actor?: string; names: AgentNames; className?: string }) {

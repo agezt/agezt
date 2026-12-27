@@ -14,6 +14,7 @@ import type {
   ChannelOauthStartRequest,
   ChannelOauthStatusRequest,
   SendRequest,
+  WebhookLogResponseDeliveriesItem,
   WhatsappgwQrRequest,
   WhatsappgwStatusResponse,
 } from "@/app/api/types.generated";
@@ -529,29 +530,25 @@ export function channelQrVisible(
 
 export interface ChannelDeliveryRow {
   seq: number;
-  channel: string;
+  /** The host it went to: the rest of an address may hold a secret. */
+  to: string;
   event: string;
-  statusCode: string;
-  ok: boolean;
-  ts?: number;
+  /** Why it did not arrive, or "" when it did. */
+  failure: string;
+  ts: number;
 }
 
-// channelDeliveryRow normalises one /api/webhook_log row for the delivery log:
-// the status is good only on a 2xx code, and the fields are flattened to the
-// strings the row prints.
-export function channelDeliveryRow(
-  raw: Record<string, unknown> & { seq?: number },
-): ChannelDeliveryRow {
-  const sc = typeof raw.status_code === "number" ? raw.status_code : Number(raw.status_code);
-  const ok = !Number.isNaN(sc) && sc >= 200 && sc < 300;
-  return {
-    seq: typeof raw.seq === "number" ? raw.seq : 0,
-    channel: String(raw.channel ?? ""),
-    event: String(raw.event ?? ""),
-    statusCode: String(raw.status_code ?? ""),
-    ok,
-    ts: typeof raw.ts_unix_ms === "number" ? raw.ts_unix_ms : undefined,
-  };
+export function channelDeliveryRow(raw: WebhookLogResponseDeliveriesItem): ChannelDeliveryRow {
+  let to = "an address that cannot be read";
+  try {
+    to = new URL(raw.url).host || to;
+  } catch {
+    // It stays unnamed.
+  }
+  // Older deliveries carry the whole address in the error, as in `Post "https://…": …`.
+  const error = raw.error?.replace(/^\w+ "[^"]*": /, "").replace(/https?:\/\/\S+/g, "the address");
+  const failure = raw.ok ? "" : raw.status ? `it answered ${raw.status}` : error || "no answer";
+  return { seq: raw.seq, to, event: raw.event_kind, failure, ts: raw.ts_unix_ms };
 }
 
 export function channelDeliveryLoadMoreLabel(page: number = CHANNELS_DELIVERY_PAGE): string {

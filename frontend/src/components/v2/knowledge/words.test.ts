@@ -36,6 +36,7 @@ describe("the journal in plain words", () => {
     expect(actorSlug("researcher:run-9")).toBe("researcher");
     expect(actorSlug("operator")).toBe("operator");
     expect(actorSlug(undefined)).toBe("");
+    expect(actorSlug("agent-run-01MAVS")).toBe("agezt");
   });
 
   it("counts one and many", () => {

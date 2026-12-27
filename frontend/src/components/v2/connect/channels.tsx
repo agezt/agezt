@@ -14,6 +14,7 @@ import { Disclosure } from "@/components/ui/v2/disclosure";
 import { Input } from "@/components/ui/v2/input";
 import { EmptyState, ErrorState, LoadingState, Page, Section } from "@/components/ui/v2/page";
 import { SearchInput } from "@/components/ui/v2/search";
+import { kindWords } from "@/components/v2/knowledge/words";
 import { ChannelConnectDialog } from "./channels-dialogs";
 import {
   CHANNEL_ACCOUNT_REMOVED_TOAST,
@@ -413,11 +414,10 @@ function Deliveries() {
                 const d = channelDeliveryRow(raw);
                 return (
                   <li key={d.seq || i} className="flex flex-wrap items-center gap-x-inline gap-y-1 py-row-gap text-sm">
-                    <span className="font-medium text-ink-primary">{d.channel}</span>
-                    <span className="text-ink-muted">{d.event}</span>
-                    {/* The code of an answer that arrived says nothing; of one that did not, everything. */}
-                    {!d.ok && <Badge tone="bad">Failed with {d.statusCode || "no answer"}</Badge>}
-                    {d.ts != null && <span className="ml-auto text-ink-muted">{fmtWhen(d.ts)}</span>}
+                    <span className="font-medium text-ink-primary">{d.to}</span>
+                    <span className="text-ink-muted">about: {kindWords(d.event)}</span>
+                    {d.failure && <Badge tone="bad">Did not arrive: {d.failure}</Badge>}
+                    <span className="ml-auto text-ink-muted">{fmtWhen(d.ts)}</span>
                   </li>
                 );
               })}

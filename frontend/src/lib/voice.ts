@@ -6,7 +6,10 @@ import type { ConsoleErrorResponse } from "@/app/api/types.generated";
 // backend (the same one `agt transcribe` and the OpenAI-API surface use). Throws
 // with the server's message on failure — notably a clear "not configured" when no
 // STT endpoint is set, so the caller can tell the user voice isn't set up.
-export async function transcribeAudio(blob: Blob, filename = "clip.webm"): Promise<string> {
+export async function transcribeAudio(blob: Blob, name = "clip"): Promise<string> {
+  // Services read the format off the name, and Safari records mp4, not webm.
+  const kind = /^audio\/([a-z0-9]+)/.exec(blob.type)?.[1] ?? "webm";
+  const filename = `${name}.${kind === "mp4" ? "m4a" : kind}`;
   const form = new FormData();
   form.append("file", blob, filename);
   // No explicit Content-Type: the browser sets multipart/form-data with the

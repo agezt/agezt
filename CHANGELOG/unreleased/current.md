@@ -4572,6 +4572,28 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **Pictures, PDFs and the natural voice work in the console.** Its own security policy refused
+  every picture and PDF that an agent made, and every spoken answer of a speech service; Voice
+  said "Speaking" and nothing was heard. Now they are shown and played. When an answer still
+  cannot be played, the voice of the browser says it. Recordings of Safari keep their format.
+
+- **The delivery log and the Sandbox page tell what happened.** They read fields that the daemon
+  does not send: every notice that had arrived was shown as "Failed with no answer", and every
+  program as "Unknown agent ran a program with a tool". Now they name the address, the program,
+  how it ended and its run.
+
+- **A delivery that failed no longer repeats the address in its error.** The address of a webhook
+  often carries a secret.
+
+- **Stopped work is no alert.** "A run failed: context canceled" was shown for work that somebody
+  stopped, and for work that a restart cut off and that went on afterwards. Work that does not go
+  on after a restart is now an alert, with the reason.
+
+- **The journal says "changed an agent" only when one was changed**, not seven times at every start.
+
+- **The Journal, Home and Jarvis pages use plain words** for what happened and who did it, and no
+  longer show the text that a trigger adds to the task of an agent.
+
 - **A plugin made as the documentation says works.** Its tools were always refused, because they
   named no policy. Now they are governed as `plugin.call`: allowed on an open installation,
   asked first on a guarded one.

@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
 import { getJSON, type ReadArgsPath } from "@/app/api";
+import type {
+  MemoryLogResponseOpsItem,
+  NetguardLogResponseBlocksItem,
+  ScheduleFiresResponseFiresItem,
+  WardenLogResponseExecutionsItem,
+  WebhookLogResponseDeliveriesItem,
+  WorldLogResponseOpsItem,
+} from "@/app/api/types.generated";
 import { usePanel } from "@/lib/usePanel";
 
 /**
@@ -37,7 +45,7 @@ export interface CursorPagerResult<T> {
   reload: () => void;
 }
 
-export function useCursorPager<T extends Record<string, unknown>>(
+export function useCursorPager<T extends object>(
   path: ReadArgsPath,
   itemsKey: string,
   idKey: keyof T & string,
@@ -171,41 +179,32 @@ export function useMemoryPager(limit: number = 100) {
 // expose a `seq` field on every row as the dedup id (plan/schedule use their
 // natural correlation_id). itemsKey matches each handler's response envelope.
 
-export interface LogRow extends Record<string, unknown> {
-  seq: number;
-}
-
 /** useWebhookLogPager — /api/webhook_log (delivery attempts). */
 export function useWebhookLogPager(limit: number = 50) {
-  return useCursorPager<LogRow>("/api/webhook_log", "deliveries", "seq", limit);
+  return useCursorPager<WebhookLogResponseDeliveriesItem>("/api/webhook_log", "deliveries", "seq", limit);
 }
 
 /** useWardenLogPager — /api/warden_log (sandboxed executions). */
 export function useWardenLogPager(limit: number = 50) {
-  return useCursorPager<LogRow>("/api/warden_log", "executions", "seq", limit);
+  return useCursorPager<WardenLogResponseExecutionsItem>("/api/warden_log", "executions", "seq", limit);
 }
 
 /** useNetguardLogPager — /api/netguard_log (blocked egress). */
 export function useNetguardLogPager(limit: number = 50) {
-  return useCursorPager<LogRow>("/api/netguard_log", "blocks", "seq", limit);
+  return useCursorPager<NetguardLogResponseBlocksItem>("/api/netguard_log", "blocks", "seq", limit);
 }
 
 /** useWorldLogPager — /api/world_log (world-model ops). */
 export function useWorldLogPager(limit: number = 50) {
-  return useCursorPager<LogRow>("/api/world_log", "ops", "seq", limit);
+  return useCursorPager<WorldLogResponseOpsItem>("/api/world_log", "ops", "seq", limit);
 }
 
 /** useMemoryLogPager — /api/memory_log (memory write/forget ops). */
 export function useMemoryLogPager(limit: number = 50) {
-  return useCursorPager<LogRow>("/api/memory_log", "ops", "seq", limit);
+  return useCursorPager<MemoryLogResponseOpsItem>("/api/memory_log", "ops", "seq", limit);
 }
-
-/** ScheduleFiresRow — row shape for /api/schedule/fires. */
-export type ScheduleFiresRow = {
-  correlation_id: string;
-};
 
 /** useScheduleFiresPager — /api/schedule/fires (cronjob firings; id = correlation_id). */
 export function useScheduleFiresPager(limit: number = 50) {
-  return useCursorPager<ScheduleFiresRow>("/api/schedule/fires", "fires", "correlation_id", limit);
+  return useCursorPager<ScheduleFiresResponseFiresItem>("/api/schedule/fires", "fires", "correlation_id", limit);
 }

@@ -283,15 +283,8 @@ export type MemoryWriteRow = {
   ts: number | null;
 };
 
-export function memoryWriteRow(row: Record<string, unknown>): MemoryWriteRow {
-  return {
-    seq: Number(row.seq ?? 0),
-    op: String(row.op || ""),
-    recordId: String(row.id || ""),
-    type: String(row.type || ""),
-    subject: String(row.subject || ""),
-    ts: typeof row.ts_unix_ms === "number" ? row.ts_unix_ms : null,
-  };
+export function memoryWriteRow(row: MemoryLogResponseOpsItem): MemoryWriteRow {
+  return { seq: row.seq, op: row.op, recordId: row.id, type: row.type, subject: row.subject, ts: row.ts_unix_ms };
 }
 
 const WRITE_WORDS: Record<string, string> = {

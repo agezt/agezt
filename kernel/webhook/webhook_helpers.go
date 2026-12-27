@@ -15,6 +15,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -161,19 +162,19 @@ func Probe(ctx context.Context, sink Sink, now time.Time, client *http.Client) P
 	}
 	body, err := json.Marshal(ev)
 	if err != nil {
-		res.Err = err.Error()
+		res.Err = reasonOf(err)
 		return res
 	}
 	req, err := newDeliveryRequest(ctx, sink, body, ev, ev.ID)
 	if err != nil {
-		res.Err = err.Error()
+		res.Err = reasonOf(err)
 		return res
 	}
 	start := time.Now()
 	resp, err := client.Do(req)
 	res.Latency = time.Since(start)
 	if err != nil {
-		res.Err = err.Error()
+		res.Err = reasonOf(err)
 		return res
 	}
 	defer resp.Body.Close()
@@ -196,4 +197,14 @@ func Describe(sinks []Sink) string {
 		parts = append(parts, fmt.Sprintf("%s → %s%s", s.Subject, s.URL, sig))
 	}
 	return fmt.Sprintf("%d sink(s): %s", len(sinks), strings.Join(parts, ", "))
+}
+
+// reasonOf says what went wrong without the address, which may carry a secret and which
+// net/http puts in front of every error.
+func reasonOf(err error) string {
+	var failed *url.Error
+	if errors.As(err, &failed) && failed.Err != nil {
+		return failed.Err.Error()
+	}
+	return err.Error()
 }

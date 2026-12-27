@@ -132,6 +132,19 @@ describe("playBlob", () => {
 });
 
 describe("speak fallback", () => {
+  it("says it with the browser's voice when the audio cannot be played", async () => {
+    const browserSpeak = vi.fn();
+    vi.stubGlobal("speechSynthesis", { cancel: vi.fn(), speak: browserSpeak });
+    vi.stubGlobal("SpeechSynthesisUtterance", class { constructor(public text: string) {} });
+    vi.stubGlobal("Audio", class { play() { return Promise.reject(new Error("blocked")); } pause() {} } as unknown as typeof Audio);
+    vi.stubGlobal("URL", { createObjectURL: () => "blob:x", revokeObjectURL: vi.fn() } as unknown as typeof URL);
+    mockFetchOnce(async () => ({ ok: true, status: 200, blob: async () => new Blob(["audio"]) }));
+    const u = await speak("hello");
+    await vi.waitFor(() => expect(browserSpeak).toHaveBeenCalledTimes(1));
+    u.stop();
+    await u.done;
+  });
+
   it("uses the browser voice when server TTS is unavailable", async () => {
     // No speechSynthesis in jsdom → browserUtterance settles immediately, proving
     // speak() degrades without hanging when /api/tts returns nothing.

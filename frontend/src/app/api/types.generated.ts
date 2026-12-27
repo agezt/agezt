@@ -2169,6 +2169,7 @@ export interface MemoryLogResponse {
 
 /** NetguardLogResponseBlocksItem */
 export interface NetguardLogResponseBlocksItem {
+  correlation_id?: string;
   ip: string;
   reason: string;
   seq: number;
@@ -3436,6 +3437,7 @@ export interface VersionResponse {
 /** WardenLogResponseExecutionsItem */
 export interface WardenLogResponseExecutionsItem {
   argv0?: string;
+  correlation_id?: string;
   downgraded?: boolean;
   duration_ms?: number;
   exit_code?: number;
