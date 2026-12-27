@@ -8,6 +8,9 @@ package openaiapi
 
 import (
 	"context"
+	"fmt"
+	"net/http"
+	"strings"
 
 	kernelauth "github.com/agezt/agezt/kernel/auth"
 	"github.com/agezt/agezt/kernel/bus"
@@ -47,6 +50,56 @@ type Engine interface {
 	RunModel(ctx context.Context, corr, intent, model string, images []string, jsonMode bool) (string, error)
 	DefaultModel() string
 	ModelIDs() []string
+}
+
+// AgentEngine is an optional Engine capability: its agents can be used as models.
+type AgentEngine interface {
+	// AsAgent returns the context of a run as the named agent, and the model that the run
+	// asks for: the agent's own, or "" for the default.
+	AsAgent(ctx context.Context, agent, model string) (context.Context, string, error)
+	// AgentSlugs lists the agents that can be called.
+	AgentSlugs() []string
+}
+
+// agentModel begins the model ids that name an agent: "agent:researcher". A client that
+// speaks OpenAI has no other field to choose one with.
+const agentModel = "agent:"
+
+// bindAgent makes the request run as the agent that its model names, if it names one.
+func bindAgent(r *http.Request, eng Engine, model string) (*http.Request, Engine, error) {
+	slug, ok := strings.CutPrefix(model, agentModel)
+	if !ok {
+		return r, eng, nil
+	}
+	agents, ok := eng.(AgentEngine)
+	if !ok {
+		return r, eng, fmt.Errorf("unknown agent: %s", slug)
+	}
+	ctx, own, err := agents.AsAgent(r.Context(), slug, "")
+	if err != nil {
+		return r, eng, err
+	}
+	if own == "" {
+		own = eng.DefaultModel()
+	}
+	return r.WithContext(ctx), asAgent{eng, own}, nil
+}
+
+// asAgent answers under the name of the agent and runs with the agent's model.
+type asAgent struct {
+	Engine
+	model string
+}
+
+func (a asAgent) RunModel(ctx context.Context, corr, intent, _ string, images []string, jsonMode bool) (string, error) {
+	return a.Engine.RunModel(ctx, corr, intent, a.model, images, jsonMode)
+}
+
+func (a asAgent) UsageFor(corr string) (int, int, bool) {
+	if ur, ok := a.Engine.(UsageReporter); ok {
+		return ur.UsageFor(corr)
+	}
+	return 0, 0, false
 }
 
 // UsageReporter is an optional Engine capability: report the REAL provider token

@@ -7,6 +7,7 @@ package openaiapi
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/contract/llm"
@@ -124,10 +125,14 @@ func (s *Server) streamResponses(w http.ResponseWriter, r *http.Request, eng Eng
 		_ = sse.WriteData("[DONE]")
 	}
 
+	quiet := time.NewTicker(streamKeepalive)
+	defer quiet.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-quiet.C:
+			_ = sse.Comment("keepalive")
 		case ev, ok := <-sub.C:
 			if !ok {
 				finish(result{answer: full.String()})

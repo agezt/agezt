@@ -183,6 +183,11 @@ const (
 	// approved agent) attached. Ask-first by default — vet the first use
 	// per session, then flow.
 	CapMCP Capability = "mcp.call"
+	// CapPlugin gates every call of a tool of an external plugin that does not
+	// say which of the other capabilities it belongs to: like CapMCP, code the
+	// daemon did not ship. Without it such a tool was refused as unknown, and a
+	// plugin made as the documentation says could never be used.
+	CapPlugin Capability = "plugin.call"
 
 	// CapMarket gates the `market` tool: an agent discovering and installing
 	// capability packs (skills + MCP servers + CLI tools) from the marketplace

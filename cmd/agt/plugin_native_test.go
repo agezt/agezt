@@ -76,7 +76,7 @@ func TestCmdPluginInventoryNativeWireAndRendering(t *testing.T) {
 	}{
 		{"table", []string{"list"}, map[string]any{"plugins": rows, "count": 3}, "", 0, []string{"3 plugin(s):", "a [pinned]", "path  :  raw path ", "args  :  raw arg  second", "tools : -2 registered", "allow : unrestricted", "allow : \n", "allow :  second , first"}},
 		{"json", []string{"list", "--json"}, map[string]any{"plugins": rows, "count": 3}, "", 0, []string{`"allowed_tools": null`, `"allowed_tools": []`, `"tool_count": -2`, `"hash_pinned": false`}},
-		{"empty", []string{"list"}, map[string]any{"plugins": []any{}, "count": 0}, "", 0, []string{"no external plugins loaded"}},
+		{"empty", []string{"list"}, map[string]any{"plugins": []any{}, "count": 0}, "", 0, []string{"no plugins are set up"}},
 		{"error", []string{"list"}, nil, "owned failure", 1, []string{"owned failure"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

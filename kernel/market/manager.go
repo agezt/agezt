@@ -47,6 +47,11 @@ type MCPInstaller interface {
 type skillQuarantiner interface {
 	Quarantine(corr, id, reason string) error
 }
+
+// mcpFinder is optional too: with it, a server that is already set up is left as it is.
+type mcpFinder interface {
+	MCPServer(ref string) (mcpapi.Server, bool)
+}
 type mcpRemover interface {
 	RemoveMCPServer(corr, ref string) (bool, error)
 }
@@ -96,8 +101,30 @@ func (m *Manager) Sources() ([]Source, error) { return m.store.Sources() }
 // AddSource registers (or updates) a remote marketplace source. It does not
 // fetch — call Sync afterwards. name defaults from the URL host when empty.
 func (m *Manager) AddSource(name, rawURL, pubKey string) (Source, error) {
+	have, err := m.store.Sources()
+	if err != nil {
+		return Source{}, err
+	}
+	taken := map[string]string{}
+	for _, src := range have {
+		taken[src.Name] = src.URL
+		if src.URL == rawURL && (name == "" || name == src.Name) {
+			name = src.Name
+			if pubKey == "" {
+				pubKey = src.PubKey // adding it again does not take the check of signatures away
+			}
+		}
+	}
 	if name == "" {
-		name = deriveSourceName(rawURL)
+		// Two marketplaces may live on one host.
+		base := deriveSourceName(rawURL)
+		name = base
+		for n := 2; taken[name] != ""; n++ {
+			name = fmt.Sprintf("%s-%d", base, n)
+		}
+	}
+	if other := taken[name]; other != "" && other != rawURL {
+		return Source{}, fmt.Errorf("market: the source %q already stands for %s; choose another name or remove it first", name, other)
 	}
 	src := Source{Name: name, URL: rawURL, PubKey: pubKey, AddedMS: m.now()}
 	if err := m.store.AddSource(src); err != nil {

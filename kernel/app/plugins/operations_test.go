@@ -87,7 +87,7 @@ func inventoryJSON(t *testing.T, value any) map[string]any {
 	}
 	return out
 }
-func TestInventoryTypedSchemaRequiresTwoRootsAndSixRowFields(t *testing.T) {
+func TestInventoryTypedSchemaRequiresTwoRootsAndTheRowFields(t *testing.T) {
 	ops, err := Operations(func(context.Context) *Service { return nil })
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +100,7 @@ func TestInventoryTypedSchemaRequiresTwoRootsAndSixRowFields(t *testing.T) {
 		t.Fatal(decl)
 	}
 	rowDecl := props["plugins"].(map[string]any)["items"].(map[string]any)
-	if len(rowDecl["properties"].(map[string]any)) != 6 || len(rowDecl["required"].([]any)) != 6 {
+	if len(rowDecl["properties"].(map[string]any)) != 8 || len(rowDecl["required"].([]any)) != 6 {
 		t.Fatal(rowDecl)
 	}
 	value := inventoryJSON(t, ListOutput{Plugins: []Row{{}}})

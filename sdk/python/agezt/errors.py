@@ -22,7 +22,7 @@ class APIError(AgeztError):
         self.type = type
         self.message = message
         detail = message or type or "request failed"
-        super().__init__(f"agezt: HTTP {status}: {detail}")
+        super().__init__(f"agezt: HTTP {status}: {detail}" if status else f"agezt: {detail}")
 
 
 class ConfigAccessError(AgeztError):

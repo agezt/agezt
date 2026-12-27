@@ -11,6 +11,7 @@ package toolregapi
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -177,6 +178,7 @@ func (s *Set) PluginManifest() []types.PluginInfo {
 			for name := range s.dropped {
 				if strings.HasPrefix(name, info.Prefix+".") && info.ToolCount > 0 {
 					info.ToolCount--
+					info.Tools = slices.DeleteFunc(slices.Clone(info.Tools), func(n string) bool { return n == name })
 				}
 			}
 			out = append(out, info)

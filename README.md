@@ -244,19 +244,21 @@ tour.
 **Any OpenAI client.** Set `AGEZT_API_ADDR=127.0.0.1:8799` and the daemon serves
 `POST /v1/chat/completions`, `POST /v1/responses`,
 `POST /v1/audio/transcriptions`, and `GET /v1/models` — point any OpenAI SDK or
-IDE at it with the printed Bearer token. Both API shapes stream. Every request
+IDE at it with the key in `~/.agezt/openai.token`. The model `agent:<name>` is one of
+your agents, with its own model, memory and tools. Both API shapes stream. Every request
 runs the full governed loop through Edict and the journal (not a raw
 passthrough), and the response carries an `agezt_correlation_id` you can
 `agt why`:
 
 ```bash
+TOKEN=$(cat ~/.agezt/openai.token)
 curl http://127.0.0.1:8799/v1/chat/completions \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"model":"agezt","messages":[{"role":"user","content":"what is this project?"}]}'
 ```
 
 **Native REST.** `AGEZT_REST_ADDR=127.0.0.1:8800` exposes `/api/v1` with
-AGEZT-native semantics: `POST /api/v1/runs` submits an intent (sync JSON, or an
+AGEZT-native semantics (the key is in `~/.agezt/rest.token`): `POST /api/v1/runs` submits an intent, with `"agent"` as one of your agents (sync JSON, or an
 SSE stream with `"stream":true`) and returns a `correlation_id`;
 `GET /api/v1/runs/{id}` returns that run's full journaled event arc; plus
 `/api/v1/health`, `/api/v1/models`, `/api/v1/artifacts`, and `/api/v1/update`.
@@ -266,7 +268,7 @@ ack, or `watch` the stream. A directed message wakes a standing order watching
 `board.dm.<name>`, so external mail can trigger an agent:
 
 ```bash
-curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+curl -H "Authorization: Bearer $(cat ~/.agezt/rest.token)" -H "Content-Type: application/json" \
   -d '{"intent":"what is this project?"}' http://127.0.0.1:8800/api/v1/runs
 ```
 

@@ -34,6 +34,8 @@ type Row struct {
 	ToolCount    int      `json:"tool_count"`
 	HashPinned   bool     `json:"hash_pinned"`
 	AllowedTools []string `json:"allowed_tools"`
+	Tools        []string `json:"tools,omitempty"`
+	Error        string   `json:"error,omitempty"`
 }
 type ListOutput struct {
 	Plugins []Row `json:"plugins"`
@@ -51,7 +53,7 @@ func (s *Service) List(_ context.Context, _ ListInput) (ListOutput, error) {
 			allowed = make([]string, len(p.AllowedTools))
 			copy(allowed, p.AllowedTools)
 		}
-		rows = append(rows, Row{Prefix: p.Prefix, Path: p.Path, Args: args, ToolCount: p.ToolCount, HashPinned: p.HashPinned, AllowedTools: allowed})
+		rows = append(rows, Row{Prefix: p.Prefix, Path: p.Path, Args: args, ToolCount: p.ToolCount, HashPinned: p.HashPinned, AllowedTools: allowed, Tools: append([]string(nil), p.Tools...), Error: p.Error})
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Prefix < rows[j].Prefix })
 	return ListOutput{Plugins: rows, Count: len(rows)}, nil

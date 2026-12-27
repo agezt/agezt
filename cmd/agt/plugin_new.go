@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/agezt/agezt/internal/atomicfile"
@@ -100,12 +101,20 @@ func cmdPluginNew(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	fmt.Fprintf(stdout, "Scaffolded plugin %q in %s\n\n", name, dir)
+	fmt.Fprintf(stdout, "Made the plugin %q in %s\n\n", name, dir)
 	fmt.Fprintf(stdout, "Next steps:\n")
 	fmt.Fprintf(stdout, "  cd %s\n", dir)
-	fmt.Fprintf(stdout, "  go mod tidy            # resolve the agezt SDK dependency\n")
-	fmt.Fprintf(stdout, "  go build -o %s .\n", tool)
-	fmt.Fprintf(stdout, "  %s=%q %s\n", "AGEZT_PLUGINS", tool+"=./"+tool, brand.Binary)
-	fmt.Fprintf(stdout, "\nThe %q tool is then available to the agent. Edit main.go to add your own.\n", tool)
+	fmt.Fprintf(stdout, "  go mod tidy            # download what it needs\n")
+	program := tool
+	if runtime.GOOS == "windows" {
+		program += ".exe"
+	}
+	full := filepath.Join(dir, program)
+	if abs, err := filepath.Abs(full); err == nil {
+		full = abs
+	}
+	fmt.Fprintf(stdout, "  go build -o %s .\n", program)
+	fmt.Fprintf(stdout, "  set AGEZT_PLUGINS to \"%s=%s\" and start %s\n", tool, filepath.ToSlash(full), brand.Binary)
+	fmt.Fprintf(stdout, "\nAgents then have the tool %s_%s; `%s plugin list` shows it. Edit main.go to add your own.\n", tool, tool, brand.CLI)
 	return 0
 }

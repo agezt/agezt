@@ -62,6 +62,9 @@ func (s *Server) Handler() http.Handler {
 	router := httpserver.NewRouter(authenticator, func(w http.ResponseWriter, _ *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "invalid_api_key", "missing or invalid API key")
 	})
+	router.Refuse(func(w http.ResponseWriter, status int, message string) {
+		writeErr(w, status, "invalid_request_error", message)
+	})
 	jsonRoute := httpserver.RouteOpts{
 		Tier:     kernelauth.TierUser,
 		Method:   http.MethodPost,

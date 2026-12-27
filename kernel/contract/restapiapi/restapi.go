@@ -645,6 +645,7 @@ func rows() []Row {
 			Fields: []Field{
 				{Name: "intent", Type: TypeString, Required: true, Doc: "What the agent should do."},
 				{Name: "model", Type: TypeString, Doc: "The model to run with; the tenant's default otherwise."},
+				{Name: "agent", Type: TypeString, Doc: "The agent that does it, by its name; the general one otherwise."},
 				{Name: "stream", Type: TypeBool, Doc: "Answer with Server-Sent Events instead of one JSON body."},
 			},
 		},

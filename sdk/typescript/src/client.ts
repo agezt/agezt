@@ -19,7 +19,9 @@ export interface StreamEvent {
 }
 
 export interface ClientOptions {
-  /** Per-request timeout in milliseconds (default 30000). */
+  /** Per-request timeout in milliseconds. Without it, a request waits 30 seconds and a run
+   * ten minutes: an agent needs time for its work. For work that may take longer than five
+   * minutes use `runStream`; Node ends a request that stays silent for that long. */
   timeoutMs?: number;
   /** Optional tenant id, sent as the `X-Agezt-Tenant` header. */
   tenant?: string;
@@ -41,12 +43,14 @@ export class Client {
   private readonly baseUrl: string;
   private readonly token: string;
   private readonly timeoutMs: number;
+  private readonly runTimeoutMs: number;
   private readonly tenant?: string;
 
   constructor(baseUrl: string, token: string, opts: ClientOptions = {}) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
     this.token = token;
     this.timeoutMs = opts.timeoutMs ?? 30000;
+    this.runTimeoutMs = opts.timeoutMs ?? 600000;
     this.tenant = opts.tenant;
   }
 
@@ -60,28 +64,42 @@ export class Client {
 
   /** Execute an intent and resolve with the final answer (blocking). Throws
    * APIError if the run fails or the request is rejected. */
-  async run(intent: string, model?: string): Promise<RunResult> {
+  async run(intent: string, model?: string, agent?: string): Promise<RunResult> {
     const row: RunRequest = { intent };
     if (model) row.model = model;
-    const res = await this.fetch("POST", PATHS.run, JSON.stringify(runRequestToWire(row)));
+    if (agent) row.agent = agent;
+    const res = await this.fetch(
+      "POST",
+      PATHS.run,
+      JSON.stringify(runRequestToWire(row)),
+      "application/json",
+      this.runTimeoutMs,
+    );
     if (!res.ok) throw await apiError(res);
-    return (await res.json()) as RunResult;
+    return (await this.json(res)) as RunResult;
   }
 
   /** Execute an intent, yielding StreamEvents (start/token/done/error) as the
    * agent produces them. */
-  async *runStream(intent: string, model?: string): AsyncGenerator<StreamEvent> {
+  async *runStream(intent: string, model?: string, agent?: string): AsyncGenerator<StreamEvent> {
     const row: RunRequest = { intent, stream: true };
     if (model) row.model = model;
+    if (agent) row.agent = agent;
     const res = await this.fetch(
       "POST",
       PATHS.run,
       JSON.stringify(runRequestToWire(row)),
       "text/event-stream",
+      this.runTimeoutMs,
     );
     if (!res.ok) throw await apiError(res);
-    if (!res.body) return;
-    yield* parseSSE(res.body);
+    if (res.body) {
+      for await (const ev of parseSSE(res.body)) {
+        yield ev;
+        if (ev.event === "done" || ev.event === "error") return;
+      }
+    }
+    throw new APIError(0, "stream_ended", "the connection ended before the run did");
   }
 
   getRun(correlationId: string): Promise<RunArc> {
@@ -98,7 +116,7 @@ export class Client {
       JSON.stringify(mailDraftToWire(draft)),
     );
     if (!res.ok) throw await apiError(res);
-    const out = (await res.json()) as { message: Mail };
+    const out = (await this.json(res)) as { message: Mail };
     return out.message;
   }
 
@@ -189,10 +207,21 @@ export class Client {
   private async getJSON<T>(path: string): Promise<T> {
     const res = await this.fetch("GET", path);
     if (!res.ok) throw await apiError(res);
-    return (await res.json()) as T;
+    return (await this.json(res)) as T;
   }
 
-  private fetch(method: string, path: string, body?: string, accept = "application/json"): Promise<Response> {
+  private async json(res: Response): Promise<unknown> {
+    try {
+      return await res.json();
+    } catch (cause) {
+      if (cause instanceof SyntaxError) {
+        throw new APIError(0, "not_the_api", `${this.baseUrl} is not the REST API of agezt (AGEZT_REST_ADDR)`);
+      }
+      throw cause;
+    }
+  }
+
+  private fetch(method: string, path: string, body?: string, accept = "application/json", timeoutMs = this.timeoutMs): Promise<Response> {
     const headers: Record<string, string> = {
       Authorization: "Bearer " + this.token,
       Accept: accept,
@@ -200,7 +229,7 @@ export class Client {
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (this.tenant) headers["X-Agezt-Tenant"] = this.tenant;
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), this.timeoutMs);
+    const timer = setTimeout(() => ac.abort(), timeoutMs);
     return fetch(this.baseUrl + path, { method, headers, body, signal: ac.signal }).finally(() =>
       clearTimeout(timer),
     );

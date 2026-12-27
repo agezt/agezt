@@ -20,11 +20,13 @@ package directly.
 
 ## Quick start
 
-Start a daemon with the REST API enabled and note the token it prints:
+Start a daemon with the REST API enabled. Its key is in the file `rest.token` of the
+agezt folder (`~/.agezt`) and stays the same over a restart; delete the file and restart
+to get a new one:
 
 ```bash
 AGEZT_REST_ADDR=127.0.0.1:8800 agezt
-#   rest api : http://127.0.0.1:8800/api/v1  (Authorization: Bearer <token>)
+cat ~/.agezt/rest.token
 ```
 
 ```python
@@ -38,6 +40,9 @@ print(c.models()["default"])
 # Blocking run — returns the final answer.
 result = c.run("summarise the latest commits")
 print(result.answer)
+
+# One of your agents, by its name, with its own model, memory and tools.
+print(c.run("what is new?", agent="researcher").answer)
 
 # Streaming run — tokens as the agent produces them.
 for ev in c.run_stream("write a haiku about Go"):
@@ -79,8 +84,8 @@ asyncio.run(main())
 |---|---|---|
 | `health()` | `GET /api/v1/health` | `dict` (status, version, default_model, model_count) |
 | `models()` | `GET /api/v1/models` | `dict` (`default`, `models`) |
-| `run(intent, model=None)` | `POST /api/v1/runs` | `RunResult` (correlation_id, model, status, answer) |
-| `run_stream(intent, model=None)` | `POST /api/v1/runs` (SSE) | iterator of `StreamEvent` (`start`/`token`/`done`/`error`) |
+| `run(intent, model=None, agent=None)` | `POST /api/v1/runs` | `RunResult` (correlation_id, model, status, answer) |
+| `run_stream(intent, model=None, agent=None)` | `POST /api/v1/runs` (SSE) | iterator of `StreamEvent` (`start`/`token`/`done`/`error`) |
 | `get_run(correlation_id)` | `GET /api/v1/runs/{id}` | `dict` (correlation_id, count, events) |
 | `mailbox_send(text, from_=, to=, topic=, reply_to=, help=)` | `POST /api/v1/mailbox/messages` | `Mail` — DM an agent by name, broadcast (`to="*"`), post, reply, or ask for help |
 | `mailbox_broadcast(from_, text)` | `POST /api/v1/mailbox/messages` | `Mail` (lands in every inbox) |
@@ -94,7 +99,8 @@ asyncio.run(main())
 `Client(base_url, token, timeout=30, tenant=None)` — pass `tenant` to target an
 isolated tenant (sent as the `X-Agezt-Tenant` header) on a multi-tenant daemon.
 `AsyncClient` takes the same arguments and exposes the same methods as
-coroutines (`await c.run(...)`, `async for ev in c.run_stream(...)`).
+coroutines (`await c.run(...)`, `async for ev in c.run_stream(...)`). A run may take
+10 minutes unless you pass a `timeout`, which then counts for every call.
 
 Non-2xx responses raise `agezt.APIError` (`.status`, `.type`, `.message`).
 

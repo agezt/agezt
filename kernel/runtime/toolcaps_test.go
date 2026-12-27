@@ -102,8 +102,8 @@ func TestToolCapabilities_DeclaredAxisGoverns(t *testing.T) {
 	if d := got["plug.read"]; d.cap != "plug.read" || !d.allow {
 		t.Errorf("plug.read decision = %+v, want name-classified + allowed (UnknownAllow)", d)
 	}
-	if d := got["plug.weird"]; d.cap != "plug.weird" || !d.allow {
-		t.Errorf("plug.weird decision = %+v, want unknown declaration DROPPED → name-classified + allowed", d)
+	if d := got["plug.weird"]; d.cap != "plugin.call" || !d.allow {
+		t.Errorf("plug.weird decision = %+v, want an unknown declaration governed as plugin.call", d)
 	}
 }
 

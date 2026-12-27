@@ -90,7 +90,8 @@ class Client:
     Args:
         base_url: the daemon's REST address, e.g. ``http://127.0.0.1:8800``.
         token: the bearer token (the daemon's admin token or a tenant token).
-        timeout: per-request timeout in seconds.
+        timeout: per-request timeout in seconds. Without it, a request waits 30
+            seconds and a run ten minutes: an agent needs time for its work.
         tenant: optional tenant id, sent as the ``X-Agezt-Tenant`` header.
 
     Raises:
@@ -103,7 +104,7 @@ class Client:
         self,
         base_url: str,
         token: str,
-        timeout: float = 30.0,
+        timeout: Optional[float] = None,
         tenant: Optional[str] = None,
     ) -> None:
         scheme = urllib.parse.urlsplit(base_url).scheme.lower()
@@ -114,7 +115,8 @@ class Client:
             )
         self.base_url = base_url.rstrip("/")
         self.token = token
-        self.timeout = timeout
+        self.timeout = 30.0 if timeout is None else timeout
+        self.run_timeout = 600.0 if timeout is None else timeout
         self.tenant = tenant
         # Every request goes through this opener, never the module-level
         # urlopen, so the same-origin redirect guard cannot be bypassed.
@@ -132,29 +134,39 @@ class Client:
         """Return ``{"default": id, "models": [ids…]}``."""
         return self._get(Paths.MODELS)
 
-    def run(self, intent: str, model: Optional[str] = None) -> RunResult:
+    def run(
+        self, intent: str, model: Optional[str] = None, agent: Optional[str] = None
+    ) -> RunResult:
         """Execute an intent and return the final answer (blocking).
+
+        ``agent`` names the agent that does it; without it the general one does.
 
         Raises APIError if the run fails or the request is rejected.
         """
-        row = RunRequest(intent=intent, model=model or "")
-        return RunResult.from_dict(self._post_json(Paths.RUN, row.to_wire()))
+        row = RunRequest(intent=intent, model=model or "", agent=agent or "")
+        return RunResult.from_dict(
+            self._post_json(Paths.RUN, row.to_wire(), timeout=self.run_timeout)
+        )
 
     def run_stream(
-        self, intent: str, model: Optional[str] = None
+        self, intent: str, model: Optional[str] = None, agent: Optional[str] = None
     ) -> Iterator[StreamEvent]:
         """Execute an intent, yielding StreamEvents (start/token/done/error) as
         the agent produces them.
         """
-        row = RunRequest(intent=intent, model=model or "", stream=True)
+        row = RunRequest(intent=intent, model=model or "", stream=True, agent=agent or "")
         data = json.dumps(row.to_wire()).encode("utf-8")
         req = self._request("POST", Paths.RUN, data=data, accept="text/event-stream")
         try:
-            resp = self._opener.open(req, timeout=self.timeout)
+            resp = self._opener.open(req, timeout=self.run_timeout)
         except urllib.error.HTTPError as e:
             raise self._api_error(e) from None
         with resp:
-            yield from _parse_sse(resp)
+            for ev in _parse_sse(resp):
+                yield ev
+                if ev.event in ("done", "error"):
+                    return
+        raise APIError(0, "stream_ended", "the connection ended before the run did")
 
     def get_run(self, correlation_id: str) -> RunArc:
         """Return the journaled event arc of a past run."""
@@ -298,19 +310,30 @@ class Client:
     def _get(self, path: str) -> Dict[str, Any]:
         return self._do(self._request("GET", path))
 
-    def _post_json(self, path: str, body: Dict[str, Any]) -> Dict[str, Any]:
+    def _post_json(
+        self, path: str, body: Dict[str, Any], timeout: Optional[float] = None
+    ) -> Dict[str, Any]:
         data = json.dumps(body).encode("utf-8")
-        return self._do(self._request("POST", path, data=data))
+        return self._do(self._request("POST", path, data=data), timeout)
 
-    def _do(self, req: urllib.request.Request) -> Dict[str, Any]:
+    def _do(
+        self, req: urllib.request.Request, timeout: Optional[float] = None
+    ) -> Dict[str, Any]:
         try:
-            with self._opener.open(req, timeout=self.timeout) as resp:
+            with self._opener.open(
+                req, timeout=self.timeout if timeout is None else timeout
+            ) as resp:
                 raw = resp.read()
         except urllib.error.HTTPError as e:
             raise self._api_error(e) from None
         if not raw:
             return {}
-        return json.loads(raw.decode("utf-8"))
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except ValueError:
+            raise APIError(
+                0, "not_the_api", f"{self.base_url} is not the REST API of agezt (AGEZT_REST_ADDR)"
+            ) from None
 
     @staticmethod
     def _api_error(e: urllib.error.HTTPError) -> APIError:

@@ -29,7 +29,11 @@ type InstalledPack struct {
 	SkillIDs    []string `json:"skill_ids,omitempty"`
 	MCPServers  []string `json:"mcp_servers,omitempty"` // server names this pack added
 	ToolReqs    []string `json:"tool_reqs,omitempty"`
-	Unsigned    bool     `json:"unsigned,omitempty"`
+	// KeptSkillIDs and KeptMCPServers are the ones of the lists above that this home
+	// already had, so an uninstall leaves them.
+	KeptSkillIDs   []string `json:"kept_skill_ids,omitempty"`
+	KeptMCPServers []string `json:"kept_mcp_servers,omitempty"`
+	Unsigned       bool     `json:"unsigned,omitempty"`
 	// VetVerdict records the security review's verdict at install time
 	// (clean|caution|danger) — provenance for "what did I let in, knowing what?".
 	VetVerdict string `json:"vet_verdict,omitempty"`

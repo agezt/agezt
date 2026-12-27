@@ -69,6 +69,8 @@ type PluginInfo struct {
 	ToolCount    int
 	HashPinned   bool
 	AllowedTools []string
+	Tools        []string // the names agents call them by
+	Error        string   // why it did not start; it has no tools then
 }
 
 // CouncilMember is one seat in the Council of Elders (M839). The

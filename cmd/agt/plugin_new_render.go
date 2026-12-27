@@ -83,11 +83,11 @@ An [agezt](https://github.com/agezt/agezt) tool plugin, scaffolded with
 
 ## Run
 
-Point a daemon at the built binary:
+Start agezt with this setting (the full path; on Windows with .exe):
 
-    AGEZT_PLUGINS="%s=./%s" agezt
+    AGEZT_PLUGINS="%s=/path/to/%s"
 
-The %s tool is then available to the agent. (Optionally pin the binary:
+Agents then have the tool %s_%s, and `+"`agt plugin list`"+` shows it. (Optionally pin the binary:
 `+"`AGEZT_PLUGIN_PINS=\"%s=$(agt plugin hash ./%s)\"`"+`.)
 
 ## Develop
@@ -100,5 +100,5 @@ Edit `+"`main.go`"+`. Each tool is one `+"`sdk.Tool`"+` value passed to
 - call an allow-listed host tool with `+"`sdk.CallHost(ctx, name, input)`"+`.
 
 Module: `+"`%s`"+`
-`, displayName, tool, tool, tool, tool, tool, tool, module)
+`, displayName, tool, tool, tool, tool, tool, tool, tool, module)
 }

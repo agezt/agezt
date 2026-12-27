@@ -38,6 +38,13 @@ type Engine interface {
 	EventsForCorrelation(corr string) ([]*event.Event, error)
 }
 
+// AgentRunner is an Engine that can run as one of its agents.
+type AgentRunner interface {
+	// AsAgent returns the context of a run as the named agent, and the model that the run
+	// asks for: the given one, or the agent's own, or "" for the default.
+	AsAgent(ctx context.Context, agent, model string) (context.Context, string, error)
+}
+
 // TenantResolver maps a tenant id to the Engine + bus that serve it. The daemon
 // injects one (backed by the tenant registry) when multi-tenancy is enabled.
 type TenantResolver func(tenant string) (Engine, *bus.Bus, error)

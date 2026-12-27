@@ -51,6 +51,10 @@ before(async () => {
         if (body.stream) {
           res.writeHead(200, { "Content-Type": "text/event-stream" });
           res.write('event: start\ndata: {"correlation_id":"c3","model":"m"}\n\n');
+          if (body.intent === "cut") {
+            res.end();
+            return;
+          }
           res.write('event: token\ndata: {"text":"hel"}\n\n');
           res.write(": heartbeat\n\n");
           res.write('event: token\ndata: {"text":"lo"}\n\n');
@@ -213,4 +217,34 @@ test("tenant header does not break auth", async () => {
   const tc = new Client(base, "testtoken", { timeoutMs: 5000, tenant: "acme" });
   const h = await tc.health();
   assert.equal(h.status, "ok");
+});
+
+test("the agent is forwarded", async () => {
+  await client().run("ping", undefined, "cook");
+  assert.deepEqual(lastBody, { intent: "ping", agent: "cook" });
+});
+
+test("an address that is not the API is named", async () => {
+  const page = createServer((_req, res) => res.end("<!doctype html>"));
+  await new Promise<void>((ok) => page.listen(0, "127.0.0.1", ok));
+  const { port } = page.address() as AddressInfo;
+  try {
+    await assert.rejects(new Client(`http://127.0.0.1:${port}`, "t").health(), (e: unknown) => {
+      return e instanceof APIError && e.type === "not_the_api";
+    });
+  } finally {
+    page.closeAllConnections();
+    page.close();
+  }
+});
+
+test("a stream that is cut off throws", async () => {
+  const got: string[] = [];
+  await assert.rejects(
+    async () => {
+      for await (const ev of client().runStream("cut", undefined, "cook")) got.push(ev.event);
+    },
+    (e: unknown) => e instanceof APIError && e.type === "stream_ended" && !e.message.includes("HTTP"),
+  );
+  assert.deepEqual(got, ["start"]);
 });

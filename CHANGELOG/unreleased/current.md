@@ -381,6 +381,11 @@ This file holds the active `[Unreleased]` working set.
 
 ### Added
 
+- **Your own agents through both APIs.** `POST /api/v1/runs` takes `"agent"`, the SDKs for
+  Python, TypeScript, Rust and Go take it too, and any OpenAI client finds each of your agents
+  as the model `agent:<name>`. Its own model, memory, tools and limits apply. A name that does
+  not exist, or an agent that is paused or retired, is refused before anything runs.
+
 - **Approve from Matrix.** The bot makes a room of its own for each person named in
   `AGEZT_MATRIX_APPROVERS`, invites them, and takes `yes 1234` or `no 1234` there. It
   sends nothing while anybody else is in that room, or if it is encrypted. Messages to
@@ -862,6 +867,14 @@ This file holds the active `[Unreleased]` working set.
   so the one provider you can actually use is not buried among ~180 catalog entries.
 
 ### Changed
+
+- **`/v1/models` and `/api/v1/models` list what you can use**: the models of the providers that
+  are set up. Before, they listed every model of the catalog, more than ten thousand.
+
+- **A run through an SDK may take 10 minutes** before the client gives up; it was 30 seconds,
+  which most work with tools does not fit in. A timeout that you set counts as before.
+
+- **An unknown address of an API answers in JSON**, as its other errors do.
 
 - **`agt shutdown` waits until AGEZT has ended**, which takes up to a quarter of a minute when
   an agent is at work. `--no-wait` returns at once, as before.
@@ -4558,6 +4571,29 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
+
+- **A plugin made as the documentation says works.** Its tools were always refused, because they
+  named no policy. Now they are governed as `plugin.call`: allowed on an open installation,
+  asked first on a guarded one.
+
+- **A plugin that ends is started again** with the next call of its tools. Before, they were gone
+  until AGEZT was restarted. `agt doctor` and `agt plugin list` name a plugin that did not start.
+
+- **Removing a pack takes only what the pack brought.** `agt market uninstall git-workshop`
+  switched off the git skill that every home has. What another installed pack uses stays too.
+  A skill that was switched off this way comes back with `agt skill promote <id>`; `agt skill list`
+  shows its id.
+  A pack with an MCP server that is already set up can be installed, also a second time.
+
+- **Two marketplaces on one host are two.** The second took the place of the first and of the
+  key its signatures were checked with.
+
+- **The keys of the APIs stay the same.** `openai.token` and `rest.token` were made anew at every
+  start, so every client lost its access. Delete the file and restart to get a new key.
+
+- **A stream that is cut off is an error in the SDKs**, not a run that ended without an answer,
+  and a long silence of the model no longer cuts it: the server sends a sign of life every 25
+  seconds.
 
 - **Two daemons never write one history.** One that was stopping no longer answered, but still
   wrote; one that was started in that moment wrote into the same journal. Now it waits.

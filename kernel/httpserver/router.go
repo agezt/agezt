@@ -45,6 +45,7 @@ type Router struct {
 	mux           *http.ServeMux
 	authenticator Authenticator
 	reject        UnauthorizedWriter
+	refuse        RefusalWriter
 
 	mu     sync.RWMutex
 	routes []Route
@@ -59,6 +60,13 @@ func NewRouter(authenticator Authenticator, reject UnauthorizedWriter) *Router {
 		reject:        reject,
 	}
 }
+
+// RefusalWriter answers a request that no route takes: status is 404 or 405.
+type RefusalWriter func(w http.ResponseWriter, status int, message string)
+
+// Refuse sets how the surface words such an answer, so that a client that reads JSON gets
+// JSON also for a wrong address. Call it before Handle.
+func (rt *Router) Refuse(fn RefusalWriter) { rt.refuse = fn }
 
 // Handle registers pattern with its transport policy. Invalid tiers and
 // negative limits panic at startup rather than silently weakening a route.
@@ -110,7 +118,7 @@ func (rt *Router) Handle(pattern string, opts RouteOpts, handler http.HandlerFun
 		// handlers — and Routes() must report the policy the server actually
 		// applies. Sits inside the auth wrapper so unauthenticated requests
 		// keep their 401 regardless of method.
-		wrapped = methodLimit(strings.Split(method, ","))(wrapped)
+		wrapped = methodLimit(strings.Split(method, ","), rt.refuse)(wrapped)
 	}
 	if opts.BodyMax > 0 {
 		wrapped = BodyLimit(opts.BodyMax)(wrapped)
@@ -149,12 +157,18 @@ func (rt *Router) Routes() []Route {
 
 // ServeHTTP implements http.Handler.
 func (rt *Router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if rt.refuse != nil {
+		if _, pattern := rt.mux.Handler(r); pattern == "" {
+			rt.refuse(w, http.StatusNotFound, "there is nothing at "+r.URL.Path)
+			return
+		}
+	}
 	rt.mux.ServeHTTP(w, r)
 }
 
 // methodLimit enforces a route's declared method allowlist ("POST" or
 // "GET,OPTIONS"): any other method is refused with 405 and an Allow header.
-func methodLimit(allowed []string) func(http.HandlerFunc) http.HandlerFunc {
+func methodLimit(allowed []string, refuse RefusalWriter) func(http.HandlerFunc) http.HandlerFunc {
 	set := make(map[string]struct{}, len(allowed))
 	for _, m := range allowed {
 		set[m] = struct{}{}
@@ -164,6 +178,10 @@ func methodLimit(allowed []string) func(http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			if _, ok := set[r.Method]; !ok {
 				w.Header().Set("Allow", allow)
+				if refuse != nil {
+					refuse(w, http.StatusMethodNotAllowed, r.Method+" is not for this address; it takes "+allow)
+					return
+				}
 				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 				return
 			}

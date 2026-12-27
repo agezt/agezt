@@ -95,7 +95,7 @@ func TestCmdMarketNativeRequestsAndStreamingResults(t *testing.T) {
 		wire     map[string]any
 		contains string
 	}{
-		{[]string{"list"}, opapi.MarketList, map[string]any{"query": ""}, "1 pack(s)"},
+		{[]string{"list"}, opapi.MarketList, map[string]any{"query": ""}, "1 pack:"},
 		{[]string{"ls", "--json"}, opapi.MarketList, map[string]any{"query": ""}, `"count": 1`},
 		{[]string{"search", " raw query "}, opapi.MarketList, map[string]any{"query": " raw query "}, "owned description"},
 		{[]string{"show", " owned ", "--marketplace", " raw-market "}, opapi.MarketShow, map[string]any{"name": " owned ", "marketplace": " raw-market "}, "security review: clean"},

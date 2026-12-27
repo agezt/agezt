@@ -22,18 +22,19 @@ func declaredDef(cap toolapi.ToolCapability) toolapi.ToolDef {
 	return toolapi.ToolDef{Name: "probe", Capability: cap}
 }
 
-// TestTheValidatedOverlayKeepsOnlyKnownAxes: a plugin may join an existing
-// policy axis, never invent one.
-func TestTheValidatedOverlayKeepsOnlyKnownAxes(t *testing.T) {
-	got := ValidatedToolCaps(map[string]string{"shell": string(edict.CapShell), "bogus": "not.a.capability"})
-	if len(got) != 1 {
-		t.Fatalf("the overlay must keep only known axes, got %+v", got)
+// A plugin may join an existing policy axis, never invent one: a tool that names none, or
+// one nobody knows, is a plugin.call. It was refused as unknown, so a plugin made as the
+// documentation says could never be used.
+func TestAToolOfAPluginAlwaysHasAPolicy(t *testing.T) {
+	got := ValidatedToolCaps(map[string]string{"shell": string(edict.CapShell), "bogus": "not.a.capability", "plain": ""})
+	if len(got) != 3 || got["bogus"] != edict.CapPlugin || got["plain"] != edict.CapPlugin {
+		t.Fatalf("got %+v", got)
 	}
 	if got["shell"] != edict.CapShell {
 		t.Fatalf("shell = %q, want %q", got["shell"], edict.CapShell)
 	}
-	if got := ValidatedToolCaps(map[string]string{"bogus": "not.a.capability"}); got != nil {
-		t.Fatalf("an overlay with nothing usable must be empty, got %+v", got)
+	if !edict.KnownCapability(string(edict.CapPlugin)) {
+		t.Fatal("plugin.call has no policy")
 	}
 	if got := ValidatedToolCaps(nil); got != nil {
 		t.Fatalf("an empty declaration must be empty, got %+v", got)

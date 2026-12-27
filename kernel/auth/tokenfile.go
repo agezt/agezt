@@ -3,6 +3,8 @@
 package auth
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -85,3 +87,26 @@ func validTokenFilename(filename string) bool {
 	}
 	return filepath.Base(filename) == filename
 }
+
+// KeepTokenFile returns the token of an API that programs are set up with: the one the
+// file holds, or a new one. It must survive a restart, or every program would have to be
+// set up again. To replace it, delete the file and restart.
+func KeepTokenFile(baseDir, filename string) (token, prefix string, err error) {
+	if token, err = ReadTokenFile(baseDir, filename); err != nil {
+		return "", "", err
+	}
+	if raw, derr := hex.DecodeString(token); derr != nil || len(raw) != tokenBytes {
+		raw = make([]byte, tokenBytes)
+		if _, err := rand.Read(raw); err != nil {
+			return "", "", fmt.Errorf("auth: mint token: %w", err)
+		}
+		token = hex.EncodeToString(raw)
+	}
+	// Written also when it is kept: that puts the owner-only mode back.
+	if prefix, err = WriteTokenFile(baseDir, filename, token); err != nil {
+		return "", "", err
+	}
+	return token, prefix, nil
+}
+
+const tokenBytes = 32

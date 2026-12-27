@@ -86,7 +86,7 @@ func cmdPluginList(args []string, stdout, stderr io.Writer) int {
 
 	rows, _ := res["plugins"].([]any)
 	if len(rows) == 0 {
-		fmt.Fprintln(stdout, "no external plugins loaded (set AGEZT_PLUGINS to configure)")
+		fmt.Fprintln(stdout, "no plugins are set up (AGEZT_PLUGINS=\"name=/path/to/program\")")
 		return 0
 	}
 	fmt.Fprintf(stdout, "%d plugin(s):\n", len(rows))
@@ -111,7 +111,15 @@ func cmdPluginList(args []string, stdout, stderr io.Writer) int {
 			}
 			fmt.Fprintf(stdout, "    args  : %s\n", strings.Join(parts, " "))
 		}
-		fmt.Fprintf(stdout, "    tools : %d registered\n", toolCount)
+		if why, _ := r["error"].(string); why != "" {
+			fmt.Fprintf(stdout, "    did not start: %s\n", why)
+			continue
+		}
+		if names := textRows(r["tools"]); len(names) > 0 {
+			fmt.Fprintf(stdout, "    tools : %s\n", strings.Join(names, ", "))
+		} else {
+			fmt.Fprintf(stdout, "    tools : %d registered\n", toolCount)
+		}
 		// allowed_tools is JSON null when no allowlist applies —
 		// surface "unrestricted" so operators don't confuse "no
 		// allowlist set" with "empty allowlist locking it down".
@@ -132,6 +140,10 @@ func cmdPluginList(args []string, stdout, stderr io.Writer) int {
 }
 
 func cmdPluginHash(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+		fmt.Fprintf(stdout, "usage: %s plugin hash <file>   the value to pin it with: AGEZT_PLUGIN_PINS=\"<name>=<value>\"\n", brand.CLI)
+		return 0
+	}
 	if len(args) != 1 {
 		fmt.Fprintf(stderr, "%s plugin hash: exactly one path argument required\n", brand.CLI)
 		return 2
@@ -147,4 +159,16 @@ func cmdPluginHash(args []string, stdout, stderr io.Writer) int {
 	// less they have to post-process.
 	fmt.Fprintln(stdout, sum)
 	return 0
+}
+
+// textRows returns the texts of a list in an answer.
+func textRows(raw any) []string {
+	list, _ := raw.([]any)
+	out := make([]string, 0, len(list))
+	for _, v := range list {
+		if s, ok := v.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
 }

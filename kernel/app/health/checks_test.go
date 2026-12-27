@@ -11,6 +11,16 @@ import (
 	"github.com/agezt/agezt/kernel/contract/guardianapi"
 )
 
+func TestAPluginThatDidNotStartIsNamed(t *testing.T) {
+	got := pluginChecks(map[string]any{"plugins": []any{
+		map[string]any{"prefix": "good"},
+		map[string]any{"prefix": "bad", "error": "wrong pin"},
+	}})
+	if len(got) != 1 || got[0].Name != "plugin bad" || got[0].Status == Pass("", "").Status || !strings.Contains(got[0].Detail, "wrong pin") {
+		t.Fatalf("%+v", got)
+	}
+}
+
 func TestAgentHealthCheckFromScan(t *testing.T) {
 	c := agentHealthCheckFromScan(map[string]any{"degraded_agents": []any{}})
 	if c.Status != StatusOK {

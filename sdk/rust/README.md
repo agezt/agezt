@@ -27,11 +27,13 @@ agezt = { git = "https://github.com/agezt/agezt", branch = "main" }
 
 ## Quick start
 
-Start a daemon with the REST API enabled and note the token it prints:
+Start a daemon with the REST API enabled. Its key is in the file `rest.token` of the
+agezt folder (`~/.agezt`) and stays the same over a restart; delete the file and restart
+to get a new one:
 
 ```bash
 AGEZT_REST_ADDR=127.0.0.1:8800 agezt
-#   rest api : http://127.0.0.1:8800/api/v1  (Authorization: Bearer <token>)
+cat ~/.agezt/rest.token
 ```
 
 ```rust
@@ -46,6 +48,9 @@ fn main() -> agezt::Result<()> {
     // Blocking run — returns the final answer.
     let r = c.run("summarise the latest commits", None)?;
     println!("{}", r.answer);
+
+    // One of your agents, by its name, with its own model, memory and tools.
+    println!("{}", c.run_as("researcher", "what is new?", None)?.answer);
 
     // Streaming run — tokens as the agent produces them.
     for ev in c.run_stream("write a haiku about Go", None)? {
@@ -69,6 +74,7 @@ fn main() -> agezt::Result<()> {
 | `health()` | `GET /api/v1/health` | `Health` (status, version, default_model, model_count) |
 | `models()` | `GET /api/v1/models` | `Models` (`default`, `models`) |
 | `run(intent, model)` | `POST /api/v1/runs` | `RunResult` (correlation_id, model, status, answer) |
+| `run_as(agent, intent, model)` | `POST /api/v1/runs` | `RunResult`, done by one of your agents; `run_stream_as` streams it |
 | `run_stream(intent, model)` | `POST /api/v1/runs` (SSE) | `Iterator<Item = Result<StreamEvent>>` (`start`/`token`/`done`/`error`) |
 | `get_run(correlation_id)` | `GET /api/v1/runs/{id}` | `RunArc` (correlation_id, count, events) |
 | `mailbox_send(&MailDraft)` | `POST /api/v1/mailbox/messages` | `Mail` — DM by name, broadcast (`to: "*"`), post, reply, or help |
@@ -80,8 +86,8 @@ fn main() -> agezt::Result<()> {
 | `mailbox_topics()` | `GET /api/v1/mailbox/topics` | `BTreeMap<String, i64>` topic → count |
 | `mailbox_watch(name, topic)` | `GET /api/v1/mailbox/watch` (SSE) | `Iterator<Item = Result<Mail>>` as messages land (push, no polling) |
 
-`Client::new(base_url, token)` defaults to a 30-second per-request timeout and
-no tenant. Chain `.with_timeout(Duration)` and `.with_tenant("<id>")` to target
+`Client::new(base_url, token)` defaults to a 30-second timeout per request, 10
+minutes for a run, and no tenant. Chain `.with_timeout(Duration)` and `.with_tenant("<id>")` to target
 an isolated tenant on a multi-tenant daemon (sent as the `X-Agezt-Tenant`
 header). The `model` argument is an `Option<&str>` — pass `Some("sonnet")` to
 select a model (and thereby its provider), or `None` for the daemon default.

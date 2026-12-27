@@ -63,12 +63,13 @@ func cmdMarketInstall(args []string, stdout, stderr io.Writer) int {
 	skills, _ := res["skill_ids"].([]any)
 	mcps, _ := res["mcp_servers"].([]any)
 	tools, _ := res["tool_reqs"].([]any)
-	fmt.Fprintf(stdout, "installed %s: %d skill(s), %d MCP server(s), %d tool requirement(s)\n", name, len(skills), len(mcps), len(tools))
+	fmt.Fprintf(stdout, "installed %s: %d %s, %d %s\n", name,
+		len(skills), plural(len(skills), "skill", "skills"), len(mcps), plural(len(mcps), "MCP server", "MCP servers"))
 	if unsigned, _ := res["unsigned"].(bool); unsigned {
-		fmt.Fprintln(stdout, "  ⚠ pack was unsigned (installed anyway)")
+		fmt.Fprintln(stdout, "  ⚠ the pack is not signed: nothing proves who made it")
 	}
 	if len(tools) > 0 {
-		fmt.Fprintf(stdout, "  tools to install in the Toolbox: ")
+		fmt.Fprintf(stdout, "  programs it needs on this computer (Toolbox, or `agt toolbox`): ")
 		for i, t := range tools {
 			if i > 0 {
 				fmt.Fprint(stdout, ", ")

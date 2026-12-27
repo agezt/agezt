@@ -56,6 +56,13 @@ func (s *Service) sources(call Caller) []source {
 			}
 			return []Check{checkChannels(status, list)}, nil
 		}},
+		{[]string{"plugins that did not start"}, func(ctx context.Context) ([]Check, error) {
+			res, err := call(ctx, opapi.PluginList, nil)
+			if err != nil {
+				return nil, err
+			}
+			return pluginChecks(res), nil
+		}},
 		one(opapi.WardenStats, recent, sandboxCheck, "sandbox (warden)"),
 		{[]string{"runs", "netguard"}, s.events},
 		one(opapi.ProviderStats, recent, providerCheckFromStats, "provider routing"),

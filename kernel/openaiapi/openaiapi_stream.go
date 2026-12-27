@@ -42,6 +42,10 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 	if model == "" {
 		model = eng.DefaultModel()
 	}
+	if r, eng, err = bindAgent(r, eng, model); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid_request_error", err.Error())
+		return
+	}
 
 	jsonMode := req.ResponseFormat.wantsJSON() // M314: honour response_format
 

@@ -27,6 +27,14 @@ the governance layer (Edict policy applies to their tool calls regardless).
 OS processes, communicate over line-delimited JSON on stdio, and are isolated
 from the daemon by the process boundary.
 
+A tool of an external plugin may say which policy it belongs to (`Capability`, for
+example `http.post`). One that says nothing, or something unknown, is governed as
+`plugin.call`: allowed on an open installation, and asked first on a guarded one.
+
+A plugin that does not start is named by `agt doctor` and `agt plugin list`. One that
+ends while it works is started again with the next call of its tools, after its pin was
+checked again and at most every 10 seconds; the call that ended it is not repeated.
+
 ## Trust model
 
 ```

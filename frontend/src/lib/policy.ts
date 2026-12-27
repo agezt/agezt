@@ -193,6 +193,7 @@ const CAPABILITIES: Record<string, string> = {
   memory: "Remember and recall",
   notify: "Send you messages",
   oversee: "Stop, pause and wake other agents",
+  "plugin.call": "Use the tools of plugins",
   "provider.call": "Use AI models",
   remote_run: "Run work on another AGEZT",
   research: "Research a question on the web",

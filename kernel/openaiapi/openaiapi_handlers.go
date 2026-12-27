@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -82,6 +83,11 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	add(eng.DefaultModel())
+	if agents, ok := eng.(AgentEngine); ok {
+		for _, slug := range agents.AgentSlugs() {
+			add(agentModel + slug)
+		}
+	}
 	for _, id := range ids {
 		add(id)
 	}
@@ -130,6 +136,10 @@ func (s *Server) handleModelByID(w http.ResponseWriter, r *http.Request) {
 func modelRoutable(eng Engine, id string) bool {
 	if id == eng.DefaultModel() {
 		return true
+	}
+	if slug, ok := strings.CutPrefix(id, agentModel); ok {
+		agents, ok := eng.(AgentEngine)
+		return ok && slices.Contains(agents.AgentSlugs(), slug)
 	}
 	for _, m := range eng.ModelIDs() {
 		if m == id {

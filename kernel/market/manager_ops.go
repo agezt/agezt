@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/agezt/agezt/kernel/contract/marketapi"
 	"github.com/agezt/agezt/kernel/contract/skillapi"
@@ -121,13 +122,13 @@ func (m *Manager) InstallContext(ctx context.Context, corr, marketplace, name, v
 	}
 
 	// Trust: verify a present signature; unsigned is allowed but flagged.
-	unsigned := true
+	unsigned := !m.isBuiltin(marketplace, p)
 	if m.verify != nil {
 		signed, verr := m.verify(p)
 		if verr != nil {
 			return InstalledPack{}, fmt.Errorf("market: signature verification failed for %q: %w", p.Name, verr)
 		}
-		unsigned = !signed
+		unsigned = unsigned && !signed
 	}
 
 	// Security review — informational, never a wall (default-allow): the report
@@ -146,6 +147,11 @@ func (m *Manager) InstallContext(ctx context.Context, corr, marketplace, name, v
 		VetVerdict:  vet.Verdict,
 	}
 
+	installed, err := m.store.Installed()
+	if err != nil {
+		return InstalledPack{}, err
+	}
+
 	// Skills → Forge.Create + promote to active (reuses the seed path's logic).
 	for _, ps := range p.Skills {
 		md, perr := skillapi.ParseSkillMD([]byte(ps.SkillMD))
@@ -158,7 +164,7 @@ func (m *Manager) InstallContext(ctx context.Context, corr, marketplace, name, v
 		if err := ctx.Err(); err != nil {
 			return rec, err
 		}
-		sk, _, cerr := m.skills.Create(corr, skillapi.CreateSpec{
+		sk, created, cerr := m.skills.Create(corr, skillapi.CreateSpec{
 			Name:          md.Name,
 			Description:   md.Description,
 			Triggers:      md.Triggers,
@@ -176,6 +182,9 @@ func (m *Manager) InstallContext(ctx context.Context, corr, marketplace, name, v
 			return rec, err
 		}
 		rec.SkillIDs = append(rec.SkillIDs, sk.ID)
+		if !created && sk.Status == skillapi.StatusActive && !broughtBy(installed, sk.ID, skillsOf) {
+			rec.KeptSkillIDs = append(rec.KeptSkillIDs, sk.ID)
+		}
 		if err := send(Event{Stage: "skill", Name: md.Name, OK: true, Detail: "active"}); err != nil {
 			return rec, err
 		}
@@ -185,6 +194,19 @@ func (m *Manager) InstallContext(ctx context.Context, corr, marketplace, name, v
 	for _, srv := range p.MCPServers {
 		if err := ctx.Err(); err != nil {
 			return rec, err
+		}
+		if f, ok := m.mcp.(mcpFinder); ok {
+			if _, there := f.MCPServer(srv.Name); there {
+				// It may carry the owner's own keys and settings.
+				rec.MCPServers = append(rec.MCPServers, srv.Name)
+				if !broughtBy(installed, srv.Name, serversOf) {
+					rec.KeptMCPServers = append(rec.KeptMCPServers, srv.Name)
+				}
+				if err := send(Event{Stage: "mcp", Name: srv.Name, OK: true, Detail: "already set up, left as it is"}); err != nil {
+					return rec, err
+				}
+				continue
+			}
 		}
 		added, aerr := m.mcp.AddMCPServer(corr, srv)
 		if aerr != nil {
@@ -223,6 +245,45 @@ func (m *Manager) InstallContext(ctx context.Context, corr, marketplace, name, v
 	return rec, nil
 }
 
+// isBuiltin reports whether the pack is one of those that come inside agezt: the library
+// gives them first, and nobody else can have made them.
+func (m *Manager) isBuiltin(marketplace string, p Pack) bool {
+	if marketplace != "" && marketplace != MarketplaceOfficial {
+		return false
+	}
+	return slices.ContainsFunc(m.lib.Marketplaces(), func(mp Marketplace) bool {
+		return mp.Builtin && slices.ContainsFunc(mp.Packs, func(e MarketplaceEntry) bool { return e.Name == p.Name && e.Version == p.Version })
+	})
+}
+
+func skillsOf(p InstalledPack) (all, kept []string)  { return p.SkillIDs, p.KeptSkillIDs }
+func serversOf(p InstalledPack) (all, kept []string) { return p.MCPServers, p.KeptMCPServers }
+
+// broughtBy reports whether one of the packs brought the skill or server into this home.
+func broughtBy(packs []InstalledPack, ref string, of func(InstalledPack) (all, kept []string)) bool {
+	return slices.ContainsFunc(packs, func(p InstalledPack) bool {
+		all, kept := of(p)
+		return slices.Contains(all, ref) && !slices.Contains(kept, ref)
+	})
+}
+
+// toRemove lists what only the pack rec brought and no other installed pack uses. What
+// another pack uses goes over to that pack: the last one to leave takes it along.
+func toRemove(packs []InstalledPack, rec InstalledPack, of func(InstalledPack) (all, kept []string)) []string {
+	all, kept := of(rec)
+	var out []string
+	for _, ref := range all {
+		used := slices.ContainsFunc(packs, func(p InstalledPack) bool {
+			others, _ := of(p)
+			return p.Name != rec.Name && slices.Contains(others, ref)
+		})
+		if !used && !slices.Contains(kept, ref) {
+			out = append(out, ref)
+		}
+	}
+	return out
+}
+
 func (m *Manager) promoteToActiveContext(ctx context.Context, corr string, sk skillapi.Skill) error {
 	status := sk.Status
 	for i := 0; i < 3 && status != skillapi.StatusActive; i++ {
@@ -240,7 +301,7 @@ func (m *Manager) promoteToActiveContext(ctx context.Context, corr string, sk sk
 
 // Uninstall reverses a pack's footprint via its recorded provenance: it
 // quarantines the skills it installed and removes the MCP servers it added. It
-// only touches what THIS pack created (best-effort; missing optional reverse
+// only touches what THIS pack brought, not what the home had before or another pack uses (best-effort; missing optional reverse
 // APIs are skipped). Tool requirements are left alone (host tools are shared).
 func (m *Manager) Uninstall(corr, name string, emit func(Event)) error {
 	return m.UninstallContext(context.Background(), corr, name, func(e Event) error {
@@ -272,8 +333,12 @@ func (m *Manager) UninstallContext(ctx context.Context, corr, name string, emit 
 	if !ok {
 		return fmt.Errorf("market: %q is not installed", name)
 	}
+	installed, err := m.store.Installed()
+	if err != nil {
+		return err
+	}
 	if q, ok := m.skills.(skillQuarantiner); ok {
-		for _, id := range rec.SkillIDs {
+		for _, id := range toRemove(installed, rec, skillsOf) {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
@@ -289,7 +354,7 @@ func (m *Manager) UninstallContext(ctx context.Context, corr, name string, emit 
 		}
 	}
 	if r, ok := m.mcp.(mcpRemover); ok {
-		for _, srv := range rec.MCPServers {
+		for _, srv := range toRemove(installed, rec, serversOf) {
 			if err := ctx.Err(); err != nil {
 				return err
 			}

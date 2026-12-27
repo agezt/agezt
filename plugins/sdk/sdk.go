@@ -94,8 +94,8 @@ type Tool struct {
 	// Capability optionally declares which of the kernel's policy axes this
 	// tool belongs to (M900) — e.g. "http.post", "file.write", "shell" — so
 	// the operator's trust level and hard-deny rules for that axis apply to
-	// this tool exactly like a built-in. Empty keeps the historical
-	// classification; a value the kernel doesn't recognise is ignored.
+	// this tool exactly like a built-in. Empty, or a value the kernel doesn't
+	// know, is governed as "plugin.call".
 	Capability string
 	// Handle runs the tool. Required.
 	Handle Handler
