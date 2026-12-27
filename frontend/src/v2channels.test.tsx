@@ -1414,8 +1414,6 @@ describe("ChannelsV2 — the wiring and the one copy of the rules", () => {
     ]) {
       expect(lib, `lib/channels.ts exports ${fn}`).toContain(`export function ${fn}`);
     }
-    expect(lib).toContain(
-    );
     expect(lib).toContain("export interface ChannelRow");
     expect(lib).toContain("export type ChannelField");
     expect(lib).toContain("export type MediaCaps");
