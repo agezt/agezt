@@ -45,17 +45,16 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "market",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapMarket)},
-		Description: "Discover and install capability packs from the marketplace when you lack a capability the task needs. " +
-			"A pack bundles skills, MCP servers, and CLI tools; installing it makes those available to you from your next step on. " +
-			"op=search lists packs (optional query); op=show inspects one pack's contents; op=install materializes a pack. " +
-			"Prefer searching first, then install only the pack you actually need.",
+		Description: "Discover and install capability packs (skills, MCP servers, CLI tools) from the marketplace when you lack a " +
+			"capability the task needs. search first, show what a pack holds, then install only the one you need; you " +
+			"have it from your next step on.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
-    "op": {"type": "string", "enum": ["search", "show", "install"], "description": "search the catalogue, show one pack, or install one pack"},
-    "query": {"type": "string", "description": "op=search: free-text filter over name/description/category/tags (empty lists all)"},
-    "pack": {"type": "string", "description": "op=show/install: the pack name"},
-    "marketplace": {"type": "string", "description": "optional: restrict to a named marketplace (e.g. a synced remote); defaults to all"}
+    "op": {"type": "string", "enum": ["search", "show", "install"]},
+    "query": {"type": "string", "description": "For op=search: words to look for; empty lists all"},
+    "pack": {"type": "string", "description": "For op=show/install: its name"},
+    "marketplace": {"type": "string", "description": "only this one; default all"}
   },
   "required": ["op"]
 }`),

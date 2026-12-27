@@ -125,13 +125,10 @@ func (t *ActionTool) Definition() toolapi.ToolDef {
 	}
 	return toolapi.ToolDef{
 		Name: "browser.action",
-		Description: "Open a page in a real headless browser, run an ordered action list " +
-			"(goto, click, fill, type, press, select, check, uncheck, hover, scroll, wait), extract " +
-			"text/html/selector text, capture a compact interactive snapshot, record browser events, " +
-			"return cookies when explicitly requested, and optionally write screenshot/download files. Use when JavaScript rendering or page " +
-			"interaction is needed; use browser.read for simple read-only text fetches. profile=session " +
-			"can carry cookies/storage through an AGEZT-managed directory; tab_id can persist the final URL " +
-			"for follow-up actions but is not a live browser tab. Hosts must be allowed by tool config.",
+		Description: "Open a page in a real headless browser, run a list of steps on it, and return its text (or html, or what a " +
+			"selector matches), a snapshot of what can be clicked, and events; also screenshots, downloads, and cookies " +
+			"when asked. Use it when a page needs JavaScript or interaction; to only read a page use browser.read. With " +
+			"profile=session, cookies stay and tab_id keeps the last URL; there is no live tab.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "anyOf": [{"required":["url"]}, {"required":["tab_id"]}],
@@ -140,32 +137,32 @@ func (t *ActionTool) Definition() toolapi.ToolDef {
     "actions": {"type":"array", "items":{"type":"object", "properties":{
       "type": {"type":"string", "enum":["goto","click","fill","type","press","select","check","uncheck","hover","scroll","wait"]},
       "url": {"type":"string", "description":"For goto: absolute http/https URL."},
-      "selector": {"type":"string", "description":"CSS or Playwright text selector for click/fill/type/press/select/check/uncheck/hover/wait/scroll."},
-      "value": {"type":"string", "description":"For fill/type/select: value to enter or select."},
-      "key": {"type":"string", "description":"For press: key name, defaults to Enter in the driver."},
-      "ms": {"type":"integer", "description":"For wait: milliseconds when selector is omitted."},
-      "x": {"type":"integer", "description":"For scroll: horizontal wheel delta."},
-      "y": {"type":"integer", "description":"For scroll: vertical wheel delta."},
-      "delay_ms": {"type":"integer", "description":"For type: per-character delay in ms."}
+      "selector": {"type":"string", "description":"CSS or Playwright text selector. Every step needs it but goto, wait and scroll."},
+      "value": {"type":"string", "description":"fill/type/select."},
+      "key": {"type":"string", "description":"press: default Enter."},
+      "ms": {"type":"integer", "description":"wait: how long, without a selector."},
+      "x": {"type":"integer"},
+      "y": {"type":"integer"},
+      "delay_ms": {"type":"integer", "description":"type: pause between characters."}
     }}},
-    "screenshot": {"type":"boolean", "description":"Whether the driver should write a PNG screenshot. Default true."},
-    "full_page": {"type":"boolean", "description":"Whether screenshot should capture the full page. Default false."},
-    "snapshot": {"type":"boolean", "description":"Whether to return compact refs/selectors for visible interactive elements. Default true."},
-    "snapshot_limit": {"type":"integer", "description":"Maximum snapshot elements returned; default 60, max 200."},
-    "events": {"type":"boolean", "description":"Whether to return console/page/network event summaries. Default true."},
-    "event_limit": {"type":"integer", "description":"Maximum events per event bucket; default 50, max 200."},
-    "downloads": {"type":"boolean", "description":"Whether to accept and save page downloads. Default true."},
-    "cookies": {"type":"boolean", "description":"Whether to return final-page browser cookies. Default false because cookie values are sensitive."},
-    "profile": {"type":"string", "enum":["isolated","session","user-attached","remote-cdp"], "description":"Browser profile policy. Default isolated. session uses an AGEZT-managed persistent browser session directory; user-attached and remote-cdp require operator env opt-in."},
-    "session_id": {"type":"string", "description":"For profile=session: AGEZT-managed browser session id for cookie/session carryover."},
-    "tab_id": {"type":"string", "description":"For profile=session: persistent AGEZT tab ref. A call with url stores/updates it; later calls may omit url and reuse the saved final URL. This is not a live browser tab."},
+    "screenshot": {"type":"boolean", "description":"Default true."},
+    "full_page": {"type":"boolean", "description":"Default false."},
+    "snapshot": {"type":"boolean", "description":"Refs/selectors of the visible interactive elements. Default true."},
+    "snapshot_limit": {"type":"integer", "description":"Default 60, max 200."},
+    "events": {"type":"boolean", "description":"Console, page and network events. Default true."},
+    "event_limit": {"type":"integer", "description":"Of each kind; default 50, max 200."},
+    "downloads": {"type":"boolean", "description":"Save what the page downloads. Default true."},
+    "cookies": {"type":"boolean", "description":"Return them; their values are secret. Default false."},
+    "profile": {"type":"string", "enum":["isolated","session","user-attached","remote-cdp"], "description":"Default isolated. session keeps cookies under session_id; the other two need the owner's permission."},
+    "session_id": {"type":"string"},
+    "tab_id": {"type":"string", "description":"profile=session: a name for the page; later calls may leave out url."},
     "viewport": {"type":"object", "properties":{
-      "width": {"type":"integer", "description":"Viewport width; default 1280."},
-      "height": {"type":"integer", "description":"Viewport height; default 720."}
+      "width": {"type":"integer", "description":"Default 1280."},
+      "height": {"type":"integer", "description":"Default 720."}
     }},
-    "extract": {"type":"string", "description":"text, html, or a selector whose matched visible text should be returned."},
-    "timeout_ms": {"type":"integer", "description":"Per-call browser timeout in ms; default 30000, max 120000."},
-    "max_chars": {"type":"integer", "description":"Maximum returned text chars; default 65536."}
+    "extract": {"type":"string", "description":"text, html, or a selector."},
+    "timeout_ms": {"type":"integer", "description":"Default 30000, max 120000."},
+    "max_chars": {"type":"integer", "description":"Default 65536."}
   }
 }`),
 		Capability: toolapi.ToolCapability{Name: string(edict.CapBrowserAction)},

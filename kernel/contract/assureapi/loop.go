@@ -52,11 +52,15 @@ func clampAttempts(n int) int {
 // instruction, so "complete" means the real goal was met. A run error aborts the
 // loop (it is typically persistent — a down provider — and retrying would only
 // burn the budget); a verify error likewise returns what was produced so far.
-func Until(ctx context.Context, task string, maxAttempts int, run RunFn, verify VerifyFn) (Result, error) {
+//
+// A loop that was cut off goes on with the attempt first (1-based), for which the verifier
+// had found gap missing; a new one begins with 1 and "".
+func Until(ctx context.Context, task string, maxAttempts, first int, gap string, run RunFn, verify VerifyFn) (Result, error) {
 	maxAttempts = clampAttempts(maxAttempts)
-	var res Result
-	cur := task
-	for i := 1; i <= maxAttempts; i++ {
+	first = min(max(first, 1), maxAttempts)
+	res := Result{Gap: gap}
+	cur := Instruction(task, first, gap)
+	for i := first; i <= maxAttempts; i++ {
 		ans, err := run(ctx, i, cur)
 		if err != nil {
 			return res, err
@@ -75,14 +79,17 @@ func Until(ctx context.Context, task string, maxAttempts int, run RunFn, verify 
 			return res, nil
 		}
 		res.Gap = v.Gap
-		cur = retryInstruction(task, v.Gap)
+		cur = Instruction(task, i+1, v.Gap)
 	}
 	return res, nil
 }
 
-// retryInstruction augments the original task with the verifier's gap so the next
-// attempt knows exactly what remained unfinished.
-func retryInstruction(task, gap string) string {
+// Instruction is what an attempt is told to do: the task, and from the second attempt on
+// what the verifier found unfinished.
+func Instruction(task string, attempt int, gap string) string {
+	if attempt <= 1 {
+		return task
+	}
 	var b strings.Builder
 	b.WriteString(task)
 	b.WriteString("\n\nYour previous attempt did NOT fully complete this task.")

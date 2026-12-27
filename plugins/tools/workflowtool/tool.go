@@ -92,23 +92,24 @@ func (t *Tool) Definition() toolapi.ToolDef {
 				"show": string(edict.CapIntrospect),
 			},
 		},
-		Description: "Author and run durable workflows — typed-node graphs (trigger/tool/llm/condition/transform/delay/http/code/map/filter/switch/merge/approval/subworkflow) that can start manually, on a cron, or on a journal event. " +
-			"Workflows are reusable chains, not agent identities; users, agents, schedules, and webhooks can run the same saved graph. " +
-			"op=save validates and stores a whole graph (upsert by name; new workflows arrive DISABLED); " +
-			"op=run executes one now (payload becomes {{trigger.payload}}) and returns per-node outputs; " +
-			"op=enable arms/disarms its triggers; op=list and op=show inspect the library. " +
-			"The graph JSON: {\"name\":..., \"description\":..., \"nodes\":[{\"id\",\"type\",\"label\",\"config\"}], \"edges\":[{\"from\",\"to\",\"port\"}]} — exactly one trigger node, acyclic, condition ports true/false, failable nodes may wire port \"error\". " +
-			"Data flows with {{trigger.payload}} / {{<node_id>.output.<path>}} templates. " +
-			"Use this to turn a repeatable multi-step job into durable, schedulable automation instead of redoing it by hand every run.",
+		Description: "Author and run durable workflows: node graphs that start by hand, on a cron, or on a journal event. " +
+			"They are reusable chains, not agent identities; users, agents, schedules, and webhooks can run the same graph. " +
+			"Use one to turn a repeatable multi-step job into automation. save checks and stores a whole graph (same name " +
+			"replaces it; a new one arrives DISABLED); run executes it now and returns each node's output; enable arms or " +
+			"disarms its triggers; list; show. The graph: {\"name\":..., \"description\":..., " +
+			"\"nodes\":[{\"id\",\"type\",\"label\",\"config\"}], \"edges\":[{\"from\",\"to\",\"port\"}]}. Node types: " +
+			"trigger/tool/llm/condition/transform/delay/http/code/map/filter/switch/merge/approval/subworkflow. Exactly one " +
+			"trigger node, no cycles, condition ports true/false, a node that can fail may wire port \"error\". Data flows " +
+			"with {{trigger.payload}} and {{<node_id>.output.<path>}}.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "required": ["op"],
   "properties": {
     "op":       {"type":"string", "enum":["save","run","enable","list","show"]},
-    "workflow": {"type":"object", "description":"For op=save: the full workflow graph (name, description, nodes, edges)."},
-    "ref":      {"type":"string", "description":"For op=run/enable/show: the workflow's id or name."},
-    "payload":  {"type":"object", "description":"For op=run (optional): the start payload, readable as {{trigger.payload}}."},
-    "enabled":  {"type":"boolean", "description":"For op=enable: true arms the workflow's triggers, false disarms them."}
+    "workflow": {"type":"object", "description":"save: the graph."},
+    "ref":      {"type":"string", "description":"run/enable/show: id or name."},
+    "payload":  {"type":"object", "description":"run: becomes {{trigger.payload}}."},
+    "enabled":  {"type":"boolean", "description":"enable: true arms, false disarms."}
   }
 }`),
 		Effect: toolapi.ToolEffect{

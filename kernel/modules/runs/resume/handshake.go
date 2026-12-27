@@ -20,6 +20,8 @@ package resume
 
 import (
 	"context"
+	"sync"
+	"sync/atomic"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
@@ -32,6 +34,8 @@ type handshakeCtxKey int
 const (
 	ctxKeyOwned    handshakeCtxKey = iota // a resume ticket for this corr is already owned by an outer frame
 	ctxKeySeed                            // prior conversation + iter to seed a resumed run
+	ctxKeyTry                             // the attempt an assured or retried run goes on with
+	ctxKeyTrack                           // where the loop around the run keeps its conversation
 	ctxKeyAnswerTo                        // the chat waiting for the run's answer
 )
 
@@ -44,13 +48,83 @@ func WithSeed(ctx context.Context, messages []llm.Message, iter int) context.Con
 	if len(messages) == 0 {
 		return ctx
 	}
-	return context.WithValue(ctx, ctxKeySeed, seed{messages: messages, iter: iter})
+	return context.WithValue(ctx, ctxKeySeed, &seed{messages: messages, iter: iter})
+}
+
+// WithTry tells the resumed loop of the given kind which attempt was cut off, and what was
+// missing before it.
+func WithTry(ctx context.Context, kind string, n int, gap string) context.Context {
+	return context.WithValue(ctx, ctxKeyTry, try{kind: kind, n: n, gap: gap})
+}
+
+type try struct {
+	kind string
+	n    int
+	gap  string
+}
+
+// TryFromCtx returns the attempt from which a loop of the given kind goes on: the first
+// one, unless the run was cut off in a later one.
+func TryFromCtx(ctx context.Context, kind string) (n int, gap string) {
+	if t, ok := ctx.Value(ctxKeyTry).(try); ok && t.kind == kind && t.n > 1 {
+		return t.n, t.gap
+	}
+	return 1, ""
+}
+
+// Track keeps the conversation of the last attempt for the loop that makes the attempts, so
+// that the next one knows what was done. One that began with nothing but the task sent its
+// letters again.
+type Track struct {
+	corr     string
+	mu       sync.Mutex
+	messages []llm.Message
+	iter     int
+}
+
+// WithTrack returns the track of the run corr: the one of a loop further out, or a new one.
+func WithTrack(ctx context.Context, corr string) (context.Context, *Track) {
+	if t := trackFromCtx(ctx, corr); t != nil {
+		return ctx, t
+	}
+	t := &Track{corr: corr}
+	return context.WithValue(ctx, ctxKeyTrack, t), t
+}
+
+func trackFromCtx(ctx context.Context, corr string) *Track {
+	if t, ok := ctx.Value(ctxKeyTrack).(*Track); ok && t.corr == corr {
+		return t
+	}
+	return nil
+}
+
+// Tracked adds the track of the run, if a loop keeps one, to its checkpoint.
+func Tracked(ctx context.Context, corr string, checkpoint func(int, []llm.Message)) func(int, []llm.Message) {
+	t := trackFromCtx(ctx, corr)
+	if t == nil {
+		return checkpoint
+	}
+	return func(iter int, messages []llm.Message) {
+		t.mu.Lock()
+		t.messages, t.iter = append([]llm.Message(nil), messages...), iter
+		t.mu.Unlock()
+		if checkpoint != nil {
+			checkpoint(iter, messages)
+		}
+	}
+}
+
+// Last returns the conversation so far and its iteration.
+func (t *Track) Last() ([]llm.Message, int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return append([]llm.Message(nil), t.messages...), t.iter
 }
 
 // WithOwned marks that a ticket for this corr already exists and is owned by
 // an outer frame — a governed wrapper (RunAssured/RunWithRetry) or the
 // resumer. The run then neither creates nor deletes the ticket; it only
-// refreshes the snapshot for a message-bearing (Kind=run) resume.
+// refreshes the snapshot.
 func WithOwned(ctx context.Context, kind string) context.Context {
 	return context.WithValue(ctx, ctxKeyOwned, kind)
 }
@@ -59,13 +133,15 @@ func WithOwned(ctx context.Context, kind string) context.Context {
 type seed struct {
 	messages []llm.Message
 	iter     int
+	taken    atomic.Bool
 }
 
 // SeedFromCtx returns the seeded conversation and the iteration to continue
-// from, when the context carries one.
+// from, when the context carries one. It does so once: a later attempt must not start with
+// what an earlier one was given.
 func SeedFromCtx(ctx context.Context) ([]llm.Message, int, bool) {
-	s, ok := ctx.Value(ctxKeySeed).(seed)
-	if !ok || len(s.messages) == 0 {
+	s, ok := ctx.Value(ctxKeySeed).(*seed)
+	if !ok || len(s.messages) == 0 || s.taken.Swap(true) {
 		return nil, 0, false
 	}
 	return s.messages, s.iter, true

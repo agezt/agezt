@@ -43,17 +43,14 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "council",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapDelegate)},
-		Description: "Convene the Council of Elders — a panel of several advisors, each on a DIFFERENT " +
-			"model, that debate your question and return a CONSENSUS (plus any dissent). Use it for hard, " +
-			"high-stakes, or contested decisions where one model's answer isn't enough. Returns " +
-			"{consensus, dissent, opinions}. Costs several model calls, so reserve it for questions that " +
-			"warrant a panel.",
+		Description: "Convene the Council of Elders: several advisors, each on a DIFFERENT model, debate your question and return " +
+			"{consensus, dissent, opinions}. For hard, high-stakes or contested decisions; it costs several model calls.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "required": ["question"],
   "properties": {
-    "question": {"type":"string", "description":"The question to put before the council."},
-    "rounds":   {"type":"integer", "description":"Deliberation rounds after the opening positions (default 1)."}
+    "question": {"type":"string"},
+    "rounds":   {"type":"integer", "description":"Rounds after the opening positions (default 1)."}
   }
 }`),
 		Effect: toolapi.ToolEffect{

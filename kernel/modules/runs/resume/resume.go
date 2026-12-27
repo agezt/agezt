@@ -22,8 +22,8 @@ import (
 // the matching governed entry point.
 const (
 	KindRun     = "run"     // plain RunWith — resume by seeding the saved messages
-	KindAssured = "assured" // RunAssured — resume by re-dispatching the wrapper (re-verifies)
-	KindRetry   = "retry"   // RunWithRetry — resume by re-dispatching the wrapper
+	KindAssured = "assured" // RunAssured — resume by going on with the attempt that was cut off
+	KindRetry   = "retry"   // RunWithRetry — resume by going on with the attempt that was cut off
 )
 
 // Status is a ticket's lifecycle state.
@@ -66,6 +66,12 @@ type Ticket struct {
 	// AnswerTo is the chat waiting for this run's answer. The caller that would
 	// have delivered it is gone after a restart, so the ticket has to know.
 	AnswerTo *toolapi.Conversation `json:"answer_to,omitempty"`
+
+	// Try is the attempt that was under way (1-based) when an assured or retried run was
+	// cut off, and Gap what the verifier had found missing before it. The conversation
+	// below is that attempt's.
+	Try int    `json:"try,omitempty"`
+	Gap string `json:"gap,omitempty"`
 
 	// Continuity snapshot. Messages is the loop's in-flight conversation as of
 	// Iter, captured at a safe boundary (a complete assistant→tool set). Dropped

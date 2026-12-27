@@ -309,12 +309,14 @@ func (r *Runner) RunWith(ctx context.Context, corr, intent string) (string, erro
 	var resumeCheckpoint func(int, []llm.Message)
 	var resumePriorMessages []llm.Message
 	var resumeStartIter int
-	if kind, owned := resume.OwnedKindFromCtx(runCtx); ownedHere || (owned && kind == resume.KindRun) {
+	if _, owned := resume.OwnedKindFromCtx(runCtx); ownedHere || owned {
 		resumeCheckpoint = r.tickets.CheckpointFn(corr)
-		if msgs, it, ok := resume.SeedFromCtx(runCtx); ok {
-			resumePriorMessages, resumeStartIter = msgs, it
-		}
 	}
+	// From the resumer, or from the loop that makes another attempt.
+	if msgs, it, ok := resume.SeedFromCtx(runCtx); ok {
+		resumePriorMessages, resumeStartIter = msgs, it
+	}
+	resumeCheckpoint = resume.Tracked(runCtx, corr, resumeCheckpoint)
 
 	// Run identity + root-run-only concerns layered on the shared base.
 	lc.TaskType = "chat"       // M703: main agent loop → "chat" routing target

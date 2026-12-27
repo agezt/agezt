@@ -10,6 +10,11 @@ This file holds the active `[Unreleased]` working set.
   names begin with `AGEZT_X_`. **This changes existing installs:** all other settings are for
   the owner, in the console and with `agt config set`.
 
+- **The guard against planted instructions holds over a restart and another attempt.** Right
+  after a page that says something like "ignore your instructions", AGEZT asks before the
+  next action. A restart or an error at that moment forgot it, and the action passed. And an
+  error that an MCP server or a website answers with counts as text from outside too.
+
 - **"Only report" really only reports.** The console saved a standing order set to "Only
   report" without a mode, and the daemon takes that as "act". Such an order could use every
   tool. Now the mode is stored by name. An order without a mode is shown as what it is: one
@@ -934,6 +939,15 @@ This file holds the active `[Unreleased]` working set.
 - **The `http` tool also sends PUT, PATCH, DELETE and HEAD**, in workflows too. What
   changes something needs the same permission as POST. An address without `https://` works,
   and pages come back without `\u003c` escapes, which cost several times the tokens.
+
+- **A question costs a quarter less, and a provider can read the tools from its cache.** The
+  definitions of the tools go with every request, and were nine tenths of it. They are
+  shorter now, with every field and choice still there: a plain question went from 10,050 to
+  7,540 tokens on a real model, and with the browser tools on from 14,720 to 10,120. Asked to
+  do 45 different things, the model picked the same tool as before or one as fitting. They also went out in a new order with every run, so that no provider
+  could read them from its prompt cache; now they are the same from run to run. With a
+  ChatGPT plan the instructions come first in the conversation, where the newest models can
+  read them from the cache too; how often they do is up to OpenAI.
 
 - **The system prompt is half as long.** It no longer repeats the list of tools that goes
   with each request anyway.
@@ -4613,6 +4627,18 @@ This file holds the active `[Unreleased]` working set.
 - **Work that goes on after a restart knows what it had already started.** A command or a message
   that the restart cut off was simply done again. Now the agent is told which calls were under
   way, and to check before it repeats one that changes or sends something.
+
+- **Another attempt does not do the work twice.** With `--assure`, when a check found
+  something missing, or when an agent with a retry policy failed in the middle, the next
+  attempt was told the task and nothing of what had been done: a letter went out a second
+  time. Now it goes on in the same conversation, also for helper agents. And the check sees
+  the log of the tool calls next to the answer. It saw only the answer before, and had
+  finished work done again because "done" is no evidence.
+
+- **A task that must get done goes on where a restart cut it off.** With `--assure`, a schedule
+  or order that checks its result, or an agent that tries again after a failure, the work began
+  again with the first attempt: what it had done was done twice, and what the check had found
+  missing was forgotten. Now it goes on with the same attempt, its conversation and that finding.
 
 - **A guardian or standing order rests over a restart too.** The time since it was last woken was
   forgotten, so each restart could start it again at once.

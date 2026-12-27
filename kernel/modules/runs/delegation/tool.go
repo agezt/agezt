@@ -29,40 +29,33 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "delegate",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapDelegate)},
-		Description: "Delegate a focused subtask to a fresh sub-agent that works " +
-			"autonomously (its own tool-loop) and returns a concise result. LEAD the work: " +
-			"break a big task into parts and delegate each — your sub-agents can delegate " +
-			"FURTHER, so you can build a leader/worker tree, not just one flat layer. Issue " +
-			"multiple delegate calls in one turn to fan out concurrently, or pass " +
-			"async=true to get a spawn_id back immediately and keep working while the " +
-			"sub-agent runs — collect each async result with delegate_await BEFORE you " +
-			"give your final answer (un-awaited sub-agents are cancelled when your run " +
-			"ends). Prefer reusing an existing named `agent` (roster slug) whose role fits " +
-			"over inventing an ad-hoc one. Optionally pick the sub-agent's model (otherwise " +
-			"the daemon default) and/or its routing task type (defaults to \"delegate\"); a " +
-			"configured routing chain for that task type provides the fallback models.",
+		Description: "Delegate a focused subtask to a fresh sub-agent that works on its own, with its own tools, and returns a " +
+			"concise result. Break a big task into parts and delegate each; several calls in one turn run at the same time, " +
+			"and sub-agents can delegate further. With async=true you get a spawn_id at once and go on working: collect it " +
+			"with delegate_await BEFORE your final answer (what you did not collect is cancelled when your run ends). " +
+			"Prefer a named `agent` whose role fits over an ad-hoc one.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
     "task": {
       "type": "string",
-      "description": "The complete, self-contained instruction for the sub-agent. Include all context it needs; it does not see this conversation."
+      "description": "The complete instruction, with all context: it does not see this conversation."
     },
     "model": {
       "type": "string",
-      "description": "Optional model id for the sub-agent (e.g. a cheaper or stronger model than the lead). Omit to use the daemon default."
+      "description": "Model id, e.g. a cheaper or a stronger one. Default: the daemon's."
     },
     "task_type": {
       "type": "string",
-      "description": "Optional routing task type for the sub-agent (e.g. \"code\", \"plan\"); its configured model chain supplies the fallbacks. Defaults to \"delegate\"."
+      "description": "Routing task type (e.g. \"code\", \"plan\"); its model chain gives the fallbacks. Default \"delegate\"."
     },
     "agent": {
       "type": "string",
-      "description": "Optional named agent (roster slug) to run the sub-agent AS: its soul becomes the sub-agent's identity and its model/task type/cost ceiling apply as defaults. Explicit model/task_type here still win."
+      "description": "Roster slug of an agent to run it AS: its identity, model and cost limit apply, unless you give model/task_type here."
     },
     "async": {
       "type": "boolean",
-      "description": "When true, return immediately with a spawn_id while the sub-agent runs in the background; collect its result later with delegate_await. Default false (wait for the result)."
+      "description": "Return a spawn_id at once. Default false: wait for the result."
     }
   },
   "required": ["task"]

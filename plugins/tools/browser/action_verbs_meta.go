@@ -22,28 +22,30 @@ func defaultBool(v *bool, fallback bool) *bool {
 	return &fallback
 }
 
+// The ten verbs go with every request next to browser.action, which describes the
+// fields that they share: here a field says only what its name does not.
 func actionVerbDescription(name string) string {
 	switch name {
 	case ActionVerbOpen:
-		return "Open an allowed URL in Playwright and return extracted text, snapshot, events, and optional screenshot artifacts. profile=session can carry cookies/storage and tab_id can save/reuse the final URL, but this does not keep a live tab."
+		return "Open a page in a real browser and return its text, a snapshot of what can be clicked, and events. With profile=session, cookies stay and tab_id keeps the last URL; there is no live tab."
 	case ActionVerbSnapshot:
-		return "Open an allowed URL or saved session tab_id and return compact refs/selectors for visible interactive elements. profile=session can carry cookies/storage, but this does not keep a live tab."
+		return "Open a page or a saved tab_id and return refs/selectors of its visible interactive elements."
 	case ActionVerbClick:
-		return "Open an allowed URL or saved session tab_id, run optional setup actions, click a selector or saved snapshot ref, optionally wait, and return the resulting page state."
+		return "Open a page or a saved tab_id, run `actions` first if given, click a selector or a snapshot ref, and return the page after it."
 	case ActionVerbType:
-		return "Open an allowed URL or saved session tab_id, run optional setup actions, type text into a selector or saved snapshot ref, optionally submit/wait, and return the resulting page state."
+		return "Open a page or a saved tab_id, run `actions` first if given, type into a selector or a snapshot ref, submit if asked, and return the page after it."
 	case ActionVerbWait:
-		return "Open an allowed URL or saved session tab_id, run optional setup actions, wait for a selector, saved snapshot ref, or duration, and return the resulting page state."
+		return "Open a page or a saved tab_id, wait for a selector, a snapshot ref or a time, and return the page after it."
 	case ActionVerbScreenshot:
-		return "Open an allowed URL and save a screenshot artifact from the rendered page."
+		return "Open a page and save a screenshot of it as an artifact."
 	case ActionVerbDownloads:
-		return "Open an allowed URL, run actions or click a selector that may trigger downloads, and save resulting download artifacts."
+		return "Open a page, click or run `actions` that start downloads, and save the files as artifacts."
 	case ActionVerbCookies:
-		return "Open an allowed URL or saved session tab_id and return final-page browser cookies. Cookie values are sensitive and only returned when this tool is called."
+		return "Open a page or a saved tab_id and return the browser's cookies. Their values are secret."
 	case ActionVerbTabs:
-		return "List persistent AGEZT tab refs saved under a browser session. These are URL/ref state records, not live browser tabs."
+		return "List the tabs saved under a browser session: a tab_id and its URL each, not live tabs."
 	case ActionVerbClose:
-		return "Close an AGEZT-managed browser session, or close one persistent tab ref when tab_id is supplied."
+		return "Delete a browser session with its cookies, or only one saved tab when tab_id is given."
 	default:
 		return "Browser verb backed by browser.action."
 	}
@@ -75,50 +77,49 @@ func actionVerbEffect(name string) toolapi.ToolEffect {
 }
 
 func actionVerbSchema(name string) json.RawMessage {
-	if name == ActionVerbClose {
-		return json.RawMessage(`{"type":"object","required":["session_id"],"properties":{"session_id":{"type":"string","description":"AGEZT-managed browser session id to close."},"tab_id":{"type":"string","description":"Optional tab ref to close. When omitted, the entire session directory is deleted."}}}`)
+	switch name {
+	case ActionVerbClose:
+		return json.RawMessage(`{"type":"object","required":["session_id"],"properties":{"session_id":{"type":"string"},"tab_id":{"type":"string","description":"Close only this tab. Default: the whole session."}}}`)
+	case ActionVerbTabs:
+		return json.RawMessage(`{"type":"object","required":["session_id"],"properties":{"session_id":{"type":"string"}}}`)
 	}
-	if name == ActionVerbTabs {
-		return json.RawMessage(`{"type":"object","required":["session_id"],"properties":{"session_id":{"type":"string","description":"AGEZT-managed browser session id whose saved tab refs should be listed."}}}`)
-	}
-	common := `"url":{"type":"string","description":"Initial absolute http/https URL. Required unless tab_id resolves to a saved AGEZT session tab URL."},
-    "actions":{"type":"array","description":"Optional setup actions before the named verb.","items":{"type":"object"}},
-    "ref":{"type":"string","description":"For profile=session with tab_id: snapshot ref such as e1. The selector is resolved from the saved tab snapshot; stale/missing refs ask for a fresh browser.snapshot."},
-    "wait_selector":{"type":"string","description":"Optional selector to wait for after the named verb."},
-    "wait_ms":{"type":"integer","description":"Optional milliseconds to wait after the named verb."},
-    "screenshot":{"type":"boolean","description":"Whether to save a screenshot artifact."},
-    "full_page":{"type":"boolean","description":"Whether screenshot should capture the full page."},
-    "snapshot":{"type":"boolean","description":"Whether to return compact visible interactive element refs."},
-    "snapshot_limit":{"type":"integer","description":"Maximum snapshot elements returned; default 60, max 200."},
-    "events":{"type":"boolean","description":"Whether to return console/page/network event summaries."},
-    "event_limit":{"type":"integer","description":"Maximum events per event bucket; default 50, max 200."},
-    "downloads":{"type":"boolean","description":"Whether to accept and save page downloads."},
-    "cookies":{"type":"boolean","description":"Whether to return final-page browser cookies. Default false; browser.cookies sets it true."},
-    "profile":{"type":"string","enum":["isolated","session","user-attached","remote-cdp"],"description":"Browser profile policy. Default isolated. session uses an AGEZT-managed persistent browser session directory; user-attached and remote-cdp require operator env opt-in."},
-    "session_id":{"type":"string","description":"For profile=session: AGEZT-managed browser session id for cookie/session carryover."},
-    "tab_id":{"type":"string","description":"For profile=session: persistent AGEZT tab ref. A call with url stores/updates it; later calls may omit url and reuse the saved final URL. This is not a live browser tab."},
-    "extract":{"type":"string","description":"text, html, or a selector whose matched visible text should be returned."},
-    "timeout_ms":{"type":"integer","description":"Per-call browser timeout in ms; default 30000, max 120000."},
-    "max_chars":{"type":"integer","description":"Maximum returned text chars; default 65536."},
+	common := `"url":{"type":"string","description":"http/https URL; needed unless tab_id has one saved."},
+    "actions":{"type":"array","description":"Steps to run first, as in browser.action.","items":{"type":"object"}},
+    "wait_selector":{"type":"string","description":"Wait for it at the end."},
+    "wait_ms":{"type":"integer"},
+    "screenshot":{"type":"boolean"},
+    "full_page":{"type":"boolean"},
+    "snapshot":{"type":"boolean"},
+    "snapshot_limit":{"type":"integer"},
+    "events":{"type":"boolean"},
+    "event_limit":{"type":"integer"},
+    "downloads":{"type":"boolean"},
+    "cookies":{"type":"boolean"},
+    "profile":{"type":"string","enum":["isolated","session","user-attached","remote-cdp"],"description":"Default isolated; session keeps cookies under session_id."},
+    "session_id":{"type":"string"},
+    "tab_id":{"type":"string","description":"profile=session: a name for the page; later calls may leave out url."},
+    "extract":{"type":"string","description":"text, html, or a selector."},
+    "timeout_ms":{"type":"integer"},
+    "max_chars":{"type":"integer"},
     "viewport":{"type":"object","properties":{"width":{"type":"integer"},"height":{"type":"integer"}}}`
-	extra := ""
-	required := ``
+	// Only these four resolve a ref; the others refuse it.
+	const ref = `,"ref":{"type":"string","description":"In place of the selector: a ref such as e1 from the last snapshot of tab_id."}`
+	extra, required := "", ""
 	switch name {
 	case ActionVerbClick:
-		extra = `,"selector":{"type":"string","description":"CSS or Playwright text selector to click. Optional when ref is supplied."}`
+		extra = `,"selector":{"type":"string","description":"CSS or Playwright text selector."}` + ref
 	case ActionVerbType:
-		extra = `,"selector":{"type":"string","description":"CSS or Playwright text selector to type into. Optional when ref is supplied."},
-    "value":{"type":"string","description":"Text to type."},
-    "submit":{"type":"boolean","description":"Whether to press Enter or key after typing."},
-    "key":{"type":"string","description":"Key to press when submit=true; default Enter."},
-    "delay_ms":{"type":"integer","description":"Per-character typing delay in ms."}`
+		extra = `,"selector":{"type":"string","description":"CSS or Playwright text selector."},
+    "value":{"type":"string","description":"The text."},
+    "submit":{"type":"boolean","description":"Press key afterwards."},
+    "key":{"type":"string","description":"Default Enter."},
+    "delay_ms":{"type":"integer","description":"Pause between characters."}` + ref
 		required = `"value"`
 	case ActionVerbDownloads:
-		extra = `,"selector":{"type":"string","description":"Optional selector to click to trigger a download."}`
+		extra = `,"selector":{"type":"string","description":"What to click to start the download."}` + ref
 	case ActionVerbWait:
 		// wait_selector or wait_ms is validated by browser.action.
-	case ActionVerbOpen, ActionVerbSnapshot, ActionVerbScreenshot, ActionVerbCookies:
-	default:
+		extra = ref
 	}
 	return json.RawMessage(`{"type":"object","anyOf":[{"required":["url"]},{"required":["tab_id"]}],"required":[` + required + `],"properties":{` + common + extra + `}}`)
 }

@@ -8,6 +8,8 @@ package agent
 //             Day-127 god-file split. Public API unchanged.
 
 import (
+	"strings"
+
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/contract/toolphaseapi"
@@ -119,11 +121,37 @@ func newRunState(cfg LoopConfig, publish func(event.Kind, string, any) (*event.E
 		directiveWindow:  resolveDirectiveWindow(cfg),
 	}
 	if len(cfg.PriorMessages) > 0 {
-		// A run that goes on after a restart may have read text from outside before it,
-		// and a compacted conversation does not show it any more. Take it that it did.
-		s.untrustedTaint.Sources = []string{"before the restart"}
+		// A run that goes on, after a restart or in another attempt, may have read text
+		// from outside before, and a compacted conversation does not show it any more.
+		// Take it that it did.
+		s.untrustedTaint.Sources = []string{"an earlier part of this run"}
+		s.recallDirective(cfg.PriorMessages, cfg.StartIter)
 	}
 	return s
+}
+
+// recallDirective opens the causal window again when the conversation with which a run goes
+// on ends with an injection-shaped observation. Without it an error or a restart right after
+// such a page let the next action pass that the gate would have stopped. A turn without a
+// call took no action, so it does not make the observation older.
+func (s *runState) recallDirective(prior []llm.Message, startIter int) {
+	age := 0
+	for i := len(prior) - 1; i >= 0 && age < s.directiveWindow; i-- {
+		m := prior[i]
+		if m.Role == llm.RoleAssistant && len(m.ToolCalls) > 0 {
+			age++
+			continue
+		}
+		if m.Role != llm.RoleTool || !strings.HasPrefix(m.Content, untrustedHeader) {
+			continue
+		}
+		if matches := directiveLikeMatches(m.Content); len(matches) > 0 || strings.Contains(m.Content, directiveNote) {
+			s.untrustedTaint.DirectiveLike = true
+			s.untrustedTaint.Matches = appendUnique(s.untrustedTaint.Matches, matches...)
+			s.directiveObsIter = max(0, startIter-1-age)
+			return
+		}
+	}
 }
 
 // Standalone loops and phase-level callers retain the canonical engine.

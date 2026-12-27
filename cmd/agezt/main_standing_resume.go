@@ -130,11 +130,10 @@ func buildResumer(ctx context.Context, k *kernelruntime.Kernel, cutOff *interrup
 		if t.AnswerTo != nil && t.WakeScheduleID == "" {
 			rctx = toolapi.WithConversation(rctx, *t.AnswerTo)
 		}
-		// Continue the interrupted conversation for a message-bearing run; assured/
-		// retry re-run from the top (cheap re-verification), so they carry no seed.
-		if t.Kind == resume.KindRun {
-			rctx = resume.WithSeed(rctx, resumeMessages(k.Journal(), t), t.Iter)
-		}
+		// Go on with the interrupted conversation. An assured or retried run goes on with
+		// the attempt that was cut off: from the first one it would do again what it did.
+		rctx = resume.WithTry(rctx, t.Kind, t.Try, t.Gap)
+		rctx = resume.WithSeed(rctx, resumeMessages(k.Journal(), t), t.Iter)
 
 		resumed++
 		_, _ = k.Bus().Publish(event.Spec{

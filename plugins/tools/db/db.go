@@ -44,31 +44,29 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "db",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapMemory)},
-		Description: "Your Personal Data Lake — real databases you can build and use. Collections are " +
-			"shared with other agents and the human (they can read your data from chat / the Files-style " +
-			"Data view). Ops: list_collections; create_collection {name, title?, icon?, view?, fields?}; " +
-			"drop_collection {name}; insert {collection, record}; get {collection, id}; " +
-			"update {collection, id, record}; delete {collection, id}; " +
-			"query {collection, search?, equals?, sort?, desc?, limit?}. Use it to remember structured " +
-			"things (expenses, tasks, contacts, notes, bookmarks, …) deterministically instead of free text.",
+		Description: "Your Personal Data Lake: real databases you can build and use, shared with the other agents and the human, " +
+			"who sees them in the Data view. list_collections; create_collection {name, title?, icon?, view?, fields?}; " +
+			"drop_collection {name}; insert {collection, record}; get/delete {collection, id}; update {collection, id, " +
+			"record}; query {collection, search?, equals?, sort?, desc?, limit?}. For structured things (expenses, tasks, " +
+			"contacts, notes, …) use it instead of free text.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "required": ["op"],
   "properties": {
     "op":         {"type":"string", "enum":["list_collections","create_collection","drop_collection","insert","get","update","delete","query"]},
-    "collection": {"type":"string", "description":"Target collection name."},
-    "name":       {"type":"string", "description":"create_collection/drop_collection: collection name."},
-    "title":      {"type":"string", "description":"create_collection: human title."},
-    "icon":       {"type":"string", "description":"create_collection: lucide icon name for the UI."},
-    "view":       {"type":"string", "description":"create_collection: UI view (table|expense|calendar|tasks|notes|habits|bookmarks|contacts)."},
-    "fields":     {"type":"array", "items":{"type":"object"}, "description":"create_collection: field defs {name,type,label}."},
-    "id":         {"type":"string", "description":"get/update/delete: record id."},
-    "record":     {"type":"object", "description":"insert/update: the field map."},
-    "search":     {"type":"string", "description":"query: case-insensitive text match across fields."},
-    "equals":     {"type":"object", "description":"query: exact field matches."},
-    "sort":       {"type":"string", "description":"query: field to sort by."},
-    "desc":       {"type":"boolean", "description":"query: sort descending."},
-    "limit":      {"type":"integer", "description":"query: max records (default 50, at most 500)."}
+    "collection": {"type":"string"},
+    "name":       {"type":"string", "description":"The collection's name."},
+    "title":      {"type":"string"},
+    "icon":       {"type":"string", "description":"A lucide icon name."},
+    "view":       {"type":"string", "description":"table|expense|calendar|tasks|notes|habits|bookmarks|contacts"},
+    "fields":     {"type":"array", "items":{"type":"object"}, "description":"[{name,type,label}]"},
+    "id":         {"type":"string", "description":"The record."},
+    "record":     {"type":"object", "description":"Its fields."},
+    "search":     {"type":"string", "description":"Text in any field, any case."},
+    "equals":     {"type":"object", "description":"Exact field values."},
+    "sort":       {"type":"string", "description":"Field to sort by."},
+    "desc":       {"type":"boolean"},
+    "limit":      {"type":"integer", "description":"Default 50, max 500."}
   }
 }`),
 		Effect: toolapi.ToolEffect{

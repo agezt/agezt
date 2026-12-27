@@ -52,11 +52,10 @@ func (t *Tool) Definition() toolapi.ToolDef {
 				"unregister": string(edict.CapConfigWrite),
 			},
 		},
-		Description: "Read, write, and register configuration in the Config Center. " +
-			"Ops: schema (list editable settings), get (read one — secrets report presence only; scope can be effective/global/agent), " +
-			"set (write one of your own or a model setting; others are for the owner; empty value clears it; scope=agent writes to the acting agent's private override map, scope=global writes the daemon config; provider/model apply live only for global writes), " +
-			"register (add your own schema section — field names must begin with AGEZT_X_), " +
-			"unregister (remove a registered section). Use this to let a skill configure itself.",
+		Description: "The settings of this daemon (Config Center). schema lists them; get reads one (of a secret only whether it is " +
+			"set); set writes one of your own or a model setting (the others are for the owner), an empty value clears it; " +
+			"register adds a section of your own, with fields that begin with AGEZT_X_, so that a skill can have settings; " +
+			"unregister removes it.",
 		Effect: toolapi.ToolEffect{
 			Class: toolapi.EffectReversible,
 			PredictedEffects: []string{
@@ -71,13 +70,13 @@ func (t *Tool) Definition() toolapi.ToolDef {
   "type": "object",
   "required": ["op"],
   "properties": {
-    "op": {"type": "string", "enum": ["schema", "get", "set", "register", "unregister"], "description": "The operation to perform."},
-    "name": {"type": "string", "description": "For get/set: the AGEZT_* env-var name (e.g. AGEZT_X_WEATHER_API_KEY)."},
-    "value": {"type": "string", "description": "For set: the value to store (empty string clears the setting)."},
-    "scope": {"type": "string", "enum": ["effective", "global", "agent"], "description": "For get/set: read or write the effective value (default), daemon-global config, or the acting agent's private override."},
-    "section": {"type": "object", "description": "For register: a schema section {id, name, help?, locked?, fields:[{env, label, type, secret?, required?, help?, options?, read_only?, locked?}]}. Field env names begin with AGEZT_X_. read_only fields can't be set; locked fields can't be cleared; a locked section can't be unregistered without force."},
-    "id": {"type": "string", "description": "For unregister: the registered section id."},
-    "force": {"type": "boolean", "description": "For unregister: remove even a locked (system-approved) section."}
+    "op": {"type": "string", "enum": ["schema", "get", "set", "register", "unregister"]},
+    "name": {"type": "string", "description": "get/set: e.g. AGEZT_X_WEATHER_API_KEY."},
+    "value": {"type": "string", "description": "set: the value."},
+    "scope": {"type": "string", "enum": ["effective", "global", "agent"], "description": "get/set: the value in use (default), the daemon's, or your own private one. Provider and model take effect at once only with global."},
+    "section": {"type": "object", "description": "register: {id, name, help?, locked?, fields:[{env, label, type, secret?, required?, help?, options?, read_only?, locked?}]}. A read_only field can't be set, a locked one can't be cleared, and a locked section needs force to go."},
+    "id": {"type": "string", "description": "unregister: the section."},
+    "force": {"type": "boolean", "description": "unregister: a locked section too."}
   }
 }`),
 	}

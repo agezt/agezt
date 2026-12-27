@@ -74,22 +74,19 @@ func (t *Tool) Definition() toolapi.ToolDef {
 				"list": string(edict.CapIntrospect),
 			},
 		},
-		Description: "Extend your own toolbox by installing MCP (Model Context Protocol) servers at runtime. " +
-			"op=add registers a server (a stdio command, e.g. command \"npx\" args [\"-y\",\"@modelcontextprotocol/server-everything\"]); " +
-			"op=attach spawns it and discovers its tools — from your NEXT run they are callable as mcp_<name>_<tool>; " +
-			"op=detach stops it (its tools vanish); op=list shows registrations and what is live; op=remove deletes a registration. " +
-			"Use this when a task needs a capability an existing MCP server provides. " +
-			"Installs are operator-governed (approval) and journaled.",
+		Description: "Extend your own toolbox with MCP (Model Context Protocol) servers, when a task needs what one provides. add " +
+			"registers a server (a stdio command); attach starts it, and from your NEXT run its tools are callable as " +
+			"mcp_<name>_<tool>; detach stops it; list; remove. Installs need the operator's approval.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "required": ["op"],
   "properties": {
     "op":          {"type":"string", "enum":["add","attach","detach","list","remove"]},
-    "name":        {"type":"string", "description":"For op=add: the server's handle (lowercase letters/digits, e.g. \"everything\"); its tools appear as mcp_<name>_<tool>."},
-    "command":     {"type":"string", "description":"For op=add: the executable to spawn (stdio MCP server), e.g. \"npx\"."},
-    "args":        {"type":"array", "items":{"type":"string"}, "description":"For op=add: the command's arguments, e.g. [\"-y\",\"@modelcontextprotocol/server-everything\"]."},
-    "description": {"type":"string", "description":"For op=add (optional): what this server provides."},
-    "ref":         {"type":"string", "description":"For op=attach/detach/remove: the server's name or id."}
+    "name":        {"type":"string", "description":"add: lowercase letters/digits, e.g. \"everything\"."},
+    "command":     {"type":"string", "description":"add: the program, e.g. \"npx\"."},
+    "args":        {"type":"array", "items":{"type":"string"}, "description":"add: e.g. [\"-y\",\"@modelcontextprotocol/server-everything\"]."},
+    "description": {"type":"string", "description":"add: what it provides."},
+    "ref":         {"type":"string", "description":"attach/detach/remove: name or id."}
   }
 }`),
 		Effect: toolapi.ToolEffect{

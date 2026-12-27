@@ -66,18 +66,16 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "runs",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapRunsRead)},
-		Description: "Recall your OWN past runs from the journal: op=recent lists recent " +
-			"runs (intent, status, cost, when); op=stats gives aggregate totals " +
-			"(completed/failed/success-rate/spend); op=search finds past runs whose intent " +
-			"matches a query. Use this to check whether you've already worked on something, " +
-			"or to report on your recent activity.",
+		Description: "Your OWN past runs: recent lists them (intent, status, cost, when), stats gives totals " +
+			"(completed/failed/success-rate/spend), search finds those whose intent has a text. Use it to see whether you " +
+			"already worked on something, or to report on your recent activity.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "required": ["op"],
   "properties": {
     "op":    {"type":"string", "enum":["recent","stats","search"]},
-    "limit": {"type":"integer", "description":"For recent/search: max runs to return (default 10, max 50)."},
-    "query": {"type":"string", "description":"For search: case-insensitive substring to match against run intents."}
+    "limit": {"type":"integer", "description":"For op=recent/search: default 10, max 50."},
+    "query": {"type":"string", "description":"For op=search: the text to look for in the intents, any case."}
   }
 }`),
 		Effect: toolapi.ToolEffect{

@@ -39,18 +39,18 @@ func ScopeFrom(ctx context.Context) string {
 const toolInputSchema = `{
   "type": "object",
   "properties": {
-    "action":  {"type": "string", "enum": ["remember", "recall", "forget", "find_related", "bulk_forget"], "description": "what to do"},
-    "subject": {"type": "string", "description": "entity/topic the memory is about (remember)"},
-    "content": {"type": "string", "description": "the text to remember (remember)"},
-    "type":    {"type": "string", "enum": ["FACT","SUMMARY","RELATION","PREFERENCE","OBSERVATION"], "description": "memory type (remember; default FACT)"},
-    "evidence":{"type": "string", "enum": ["observed","inferred","curated","constraint"], "description": "epistemic source class (remember; default inferred/derived from source)"},
-    "half_life_ms":{"type": "integer", "description": "mechanical expiration budget in milliseconds (remember; default by evidence/type)"},
-    "query":   {"type": "string", "description": "search text (recall)"},
-    "limit":   {"type": "integer", "description": "max results (recall; default 5)"},
-    "id":      {"type": "string", "description": "record id (forget, find_related)"},
-    "ids":     {"type": "array", "items": {"type": "string"}, "description": "record ids (bulk_forget)"},
-    "shared":  {"type": "boolean", "description": "remember only: write to the SHARED memory every agent recalls. Be selective — share only durable facts useful to ALL agents (owner preferences, project-wide decisions). Default false: the note stays private to you."},
-    "scope":   {"type": "string", "description": "optional namespace override, e.g. a role like \"researcher\". On remember: store the note private to that scope (default: your own agent scope). On recall: also surface that scope's private notes. Shared memory is ALWAYS visible; another scope's private notes never are."}
+    "action":  {"type": "string", "enum": ["remember", "recall", "forget", "find_related", "bulk_forget"]},
+    "subject": {"type": "string", "description": "remember: who or what it is about"},
+    "content": {"type": "string", "description": "remember: the fact"},
+    "type":    {"type": "string", "enum": ["FACT","SUMMARY","RELATION","PREFERENCE","OBSERVATION"], "description": "remember: default FACT"},
+    "evidence":{"type": "string", "enum": ["observed","inferred","curated","constraint"], "description": "remember: how you know it; default inferred"},
+    "half_life_ms":{"type": "integer", "description": "remember: when it should fade; default by type and evidence"},
+    "query":   {"type": "string", "description": "For recall: what to look for"},
+    "limit":   {"type": "integer", "description": "recall: default 5"},
+    "id":      {"type": "string", "description": "forget/find_related: the record"},
+    "ids":     {"type": "array", "items": {"type": "string"}, "description": "bulk_forget: the records"},
+    "shared":  {"type": "boolean", "description": "remember: write it for every agent. Default false: private to you."},
+    "scope":   {"type": "string", "description": "A namespace of its own, e.g. a role like \"researcher\". remember: keep the note there (default: your own). recall: look there too; shared notes are always found, other agents' never."}
   },
   "required": ["action"]
 }`

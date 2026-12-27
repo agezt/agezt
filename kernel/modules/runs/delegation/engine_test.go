@@ -4,13 +4,16 @@ package delegation
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/agentapi"
+	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/contract/skillapi"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/modules/runs/agent"
 	"github.com/agezt/agezt/kernel/modules/runs/prompt"
 	"github.com/agezt/agezt/kernel/modules/runs/runctx"
 )
@@ -234,5 +237,41 @@ func TestSpawn_RegistersTheChildAndAnnouncesTheCompletion(t *testing.T) {
 			t.Fatal("the async completion was never announced")
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// The next attempt of a helper began with the task alone, and did again what the failed one
+// had done.
+func TestARetriedHelperKnowsWhatWasDone(t *testing.T) {
+	h := newFakeHost()
+	h.profiles["flaky"] = agentapi.Profile{Slug: "flaky", Enabled: true, RetryPolicy: &agentapi.RetryPolicy{MaxAttempts: 3}}
+	svc := newService(t, h, Config{})
+	var began [][]llm.Message
+	svc.deps.RunChild = func(_ context.Context, lc agent.LoopConfig, task string) (string, error) {
+		began = append(began, lc.PriorMessages)
+		said := []llm.Message{{Role: llm.RoleUser, Content: task}}
+		lc.Checkpoint(0, said)
+		if len(began) == 1 {
+			return "", errors.New("the provider is down") // before it did anything
+		}
+		if len(began) == 2 {
+			lc.Checkpoint(1, append(said,
+				llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "c1", Name: "shell"}}},
+				llm.Message{Role: llm.RoleTool, ToolCallID: "c1", Content: "letter sent"}))
+			return "", errors.New("the provider is down again")
+		}
+		if lc.StartIter != 1 {
+			t.Errorf("the third attempt counts from %d", lc.StartIter)
+		}
+		return "sent", nil
+	}
+	if ans, err := svc.Run(context.Background(), Request{Task: "write to Ada", AgentRef: "flaky"}); err != nil || ans != "sent" {
+		t.Fatalf("%q %v", ans, err)
+	}
+	if len(began) != 3 || len(began[0]) != 0 || len(began[1]) != 0 {
+		t.Fatalf("attempts began with %+v", began)
+	}
+	if last := began[2]; len(last) != 4 || last[2].Content != "letter sent" || !strings.Contains(last[3].Content, "the provider is down again") {
+		t.Errorf("the third attempt began with %+v", last)
 	}
 }

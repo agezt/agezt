@@ -67,13 +67,10 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "standing",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapStanding)},
-		Description: "Create durable event/cron wake rules for this agent. " +
-			"A standing order is not an agent identity: it binds event/cron triggers to the bound " +
-			"agent's governed task plan. op=create_event fires the plan whenever a matching journal " +
-			"event is published (trigger on a subject like \"task.failed\"); op=create_cron fires on " +
-			"a cron schedule. op=list / op=remove manage them. Managed sub-agents cannot create " +
-			"independently firing self-wake orders; their parent/owner should schedule or run them. " +
-			"Use this to set up reactive or recurring behaviour that should happen without the user asking again.",
+		Description: "Create durable event/cron wake rules for this agent, for what should happen without the user asking again. " +
+			"An order is not an agent identity: it fires the bound agent's governed task plan. create_event fires it when " +
+			"a matching journal event is published, create_cron on a cron schedule; list; remove. " +
+			"Managed sub-agents cannot create independently firing self-wake orders; their parent or owner does.",
 		Effect: toolapi.ToolEffect{
 			Class: toolapi.EffectReversible,
 			PredictedEffects: []string{
@@ -89,14 +86,14 @@ func (t *Tool) Definition() toolapi.ToolDef {
   "required": ["op"],
   "properties": {
     "op":       {"type":"string", "enum":["create_event","create_cron","list","remove"]},
-    "name":     {"type":"string", "description":"A short name for the standing order."},
-    "plan":     {"type":"string", "description":"The intent/task to run when the order fires."},
-    "subject":  {"type":"string", "description":"For create_event: the journal event subject to trigger on (e.g. \"task.failed\", \"observer.delta\")."},
-    "schedule": {"type":"string", "description":"For create_cron: a 5-field cron expression (e.g. \"0 9 * * *\")."},
-    "mode":     {"type":"string", "enum":["inform_only","ask","act_or_ask"], "description":"Autonomy when it fires. Default ask (confirm before acting)."},
-    "assure":   {"type":"integer", "description":"Optional do-it-for-sure budget: if > 0, each firing runs, verifies it was actually completed, and retries the gap up to this many attempts. Use it for orders whose task must definitely get done."},
-    "cooldown_sec": {"type":"integer", "description":"Optional minimum seconds between event-triggered firings. Use this to prevent event storms from waking the order repeatedly."},
-    "id":       {"type":"string", "description":"For remove: the standing order id."}
+    "name":     {"type":"string"},
+    "plan":     {"type":"string", "description":"The task to run when it fires."},
+    "subject":  {"type":"string", "description":"create_event: the event, e.g. \"task.failed\", \"observer.delta\"."},
+    "schedule": {"type":"string", "description":"create_cron: 5 fields, e.g. \"0 9 * * *\"."},
+    "mode":     {"type":"string", "enum":["inform_only","ask","act_or_ask"], "description":"What it may do when it fires. Default ask: confirm before acting."},
+    "assure":   {"type":"integer", "description":"For a task that must get done: each firing checks that it was, and retries what is missing up to this many attempts."},
+    "cooldown_sec": {"type":"integer", "description":"Fewest seconds between two event firings, against event storms."},
+    "id":       {"type":"string", "description":"remove: the order."}
   }
 }`),
 	}
