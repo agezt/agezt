@@ -7,11 +7,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/agezt/agezt/internal/brand"
+	"github.com/agezt/agezt/internal/strutil"
 	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/journal"
@@ -44,6 +47,16 @@ func (s *Service) sources(call Caller) []source {
 				return nil, err
 			}
 			return []Check{checkHalt(status), checkTools(status), checkExposure(status), checkCredentials(status)}, nil
+		}},
+		{[]string{"browser"}, func(ctx context.Context) ([]Check, error) {
+			if !strutil.IsOn(os.Getenv(brand.EnvPrefix + "BROWSER_ACTIONS")) {
+				return nil, nil
+			}
+			res, err := call(ctx, opapi.ToolList, nil)
+			if err != nil {
+				return nil, err
+			}
+			return []Check{checkBrowser(res)}, nil
 		}},
 		{[]string{"channels"}, func(ctx context.Context) ([]Check, error) {
 			status, err := call(ctx, opapi.Status, nil)

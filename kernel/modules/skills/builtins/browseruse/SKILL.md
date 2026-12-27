@@ -7,6 +7,9 @@ tools: [code_exec, shell, artifacts]
 
 # Browser use — full headless automation
 
+If you have the tool `browser.open` or `browser.action`, use it and stop reading: it drives the
+browser that is installed here, with nothing to set up. This skill is for a run without them.
+
 When a page needs JavaScript, a click, a form submission, or a screenshot, the
 plain `browser.read` fetch isn't enough. This skill drives a **real headless
 Chromium** via Playwright, which you run through the `code_exec` tool. It is

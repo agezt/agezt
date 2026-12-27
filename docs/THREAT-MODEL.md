@@ -355,9 +355,13 @@ pivot.
 - **Opt-in browser actions.** `browser.action` is disabled unless
   `AGEZT_BROWSER_ACTIONS=1`. When enabled, it uses a separate Edict capability,
   a host allowlist, DNS/IP preflight through netguard, a scrubbed child
-  environment, and default blocks for loopback/private/link-local targets.
+  environment, and default blocks for loopback/private/link-local targets. All
+  traffic of the browser that AGEZT starts goes through a proxy inside AGEZT that
+  dials with netguard, so redirects, scripts, subresources and rebound names meet
+  the same blocks. After each step the address of the page is checked against the
+  host allowlist again.
 - **Browser profile policy.** `browser.action` defaults to an isolated
-  Playwright context. `profile=session` stores cookies/storage only under the
+  browser profile that is deleted afterwards. `profile=session` stores cookies/storage only under the
   AGEZT-managed browser session directory and can be deleted with
   `browser.close`. `tab_id` state in that same directory stores the final URL and
   latest snapshot ref-to-selector map for follow-up actions; it is persistent
@@ -374,14 +378,17 @@ pivot.
 
 - `AllowLoopback` / `AllowPrivate` opt back in for legitimate local-service
   use. These are operator choices and weaken the default.
-- `browser.action` drives Playwright through Node, so its browser network stack
-  is not wired into AGEZT's HTTP dial-time guard. The preflight blocks obvious
-  private/internal targets, but strict environments should keep it disabled or
-  pin explicit hosts because DNS can change after preflight.
+- The host allowlist of `browser.action` is about pages, not about what they load:
+  a page may still load pictures and scripts from other public hosts.
+- With a Playwright driver (`AGEZT_BROWSER_ACTION_DRIVER`) or `profile=remote-cdp`
+  the browser's traffic does not pass AGEZT's proxy. Only the preflight applies,
+  and DNS can change after it.
+- On Linux as root, as in many containers, Chrome runs without its own sandbox.
 - `profile=session` persists authenticated browser state under
   `AGEZT_BROWSER_ACTION_SESSION_DIR` (or `<baseDir>/browser-sessions` when
   unset). `tab_id` files also persist final URLs and snapshot selectors under
-  the same session root.
+  the same session root. Cookies that a site ends with the browser are kept for
+  30 days there, because each call closes the browser.
   Treat session ids and tab ids as sensitive workflow state and close them when
   no longer needed.
 - `profile=user-attached` and `profile=remote-cdp` intentionally widen the blast
@@ -486,7 +493,7 @@ surfaced by `agt config show`.
 | `AGEZT_OVERSEER_FLEET_LOCK=on` | off | The agent-reachable `overseer` tool can no longer **edit, create, or delete agents** (no agent→fleet-admin self-administration). Operator control-plane edits and the auto-repair daemon are unaffected. System-guardian edits or deletion are always refused regardless. Maps to T2. |
 | `AGEZT_VAULT_PASSPHRASE=…` | machine-bound | Encrypts the credential vault with a passphrase instead of the machine-bound default — the only mode that resists same-user local code reading secrets. Source it from an OS secret manager, not a committed file. Maps to T4. |
 | `AGEZT_SANDBOX_NO_NET=1` | network on | Drops network from `code_exec`/`shell` sandbox children, closing the in-process-netguard-bypass egress path (incl. cloud metadata) for sandboxed code. Set it when an agent runs untrusted code. Maps to T3/T9. |
-| `AGEZT_BROWSER_ACTIONS=1` | off | Enables the opt-in Playwright-backed `browser.action` tool. Keep off in strict environments unless host allowlists and egress flags are intentionally configured. Maps to T9. |
+| `AGEZT_BROWSER_ACTIONS=1` | off | Enables the opt-in `browser.action` tool, which drives the installed browser. Keep off in strict environments unless host allowlists and egress flags are intentionally configured. Maps to T9. |
 | `AGEZT_BROWSER_ACTION_SESSION_DIR=…` | `<baseDir>/browser-sessions` | Stores AGEZT-managed `profile=session` browser cookies/storage plus `tab_id` final-URL and snapshot-selector refs. Use a private directory and clean unused sessions with `browser.close`. Maps to T4/T9. |
 | `AGEZT_BROWSER_ACTION_ALLOW_USER_PROFILE=1` | off | Allows `profile=user-attached` using `AGEZT_BROWSER_ACTION_USER_DATA_DIR`. Grants access to persistent browser state, so use only for trusted workflows. Maps to T4/T9. |
 | `AGEZT_BROWSER_ACTION_ALLOW_REMOTE_CDP=1` | off | Allows `profile=remote-cdp` using `AGEZT_BROWSER_ACTION_REMOTE_CDP_URL`. The endpoint is operator-configured and egress-checked before use. Maps to T9. |

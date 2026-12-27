@@ -269,14 +269,6 @@ func (r *Runner) RunWith(ctx context.Context, corr, intent string) (string, erro
 		}
 	}
 
-	// System-prompt assembly: per-run override or live default, then
-	// profile/taste/memory/world/skill injection.
-	//
-	// The assembly is the RUNS MODULE's own (W3.76af): the engine holds the
-	// module's prompt service and asks it, instead of asking the host for a
-	// verb over the module's own body.
-	system, activatedSkillIDs := r.prompt.Build(runCtx, corr, actor, intent, systemAgent, skillDirective)
-
 	// The model's RESOLUTION is the run context's own (W3.76al): the per-run
 	// pick is the run context's vocabulary, so the engine applies it itself.
 	// The host is asked only for the DEFAULT — and only when the run carries
@@ -297,6 +289,14 @@ func (r *Runner) RunWith(ctx context.Context, corr, intent string) (string, erro
 	// loop-configuration service and asks it, instead of asking the host for
 	// a verb over the module's own body.
 	lc := r.loopCfg.Build(runCtx, corr, model)
+
+	// System-prompt assembly: per-run override or live default, then
+	// profile/taste/memory/world/skill injection.
+	//
+	// The assembly is the RUNS MODULE's own (W3.76af): the engine holds the
+	// module's prompt service and asks it, instead of asking the host for a
+	// verb over the module's own body.
+	system, activatedSkillIDs := r.prompt.Build(prompt.WithTools(runCtx, lc.Tools), corr, actor, intent, systemAgent, skillDirective)
 
 	// Host-environment preamble (M609) — the module's own assembly.
 	system = r.prompt.BuildEnvironment(runCtx, system, lc.Tools)

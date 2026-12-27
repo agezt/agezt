@@ -113,8 +113,8 @@ carries a rollback class, and is visible to the operator (`agt tool list`):
 | Reach out | `notify`, `send_media`, `homeassistant`, `introspect` (read this daemon's own live state) |
 
 Env-gated tools: `browser.action` and its verb wrappers
-(`AGEZT_BROWSER_ACTIONS=1` — Playwright actions, snapshots, screenshots, cookie
-inspection, download capture, session profiles, persistent `tab_id`), `coding`
+(`AGEZT_BROWSER_ACTIONS=1` — drives the Chrome, Edge or Chromium that is installed:
+clicks, forms, snapshots, screenshots, cookie inspection, download capture, session profiles, persistent `tab_id`), `coding`
 (`AGEZT_CODING_CMD` — hand a task to Claude Code / Codex / Aider in an isolated
 git worktree; returns a diff, never merges), `acp_agent`
 (`AGEZT_ACP_AGENT_CMD`), `remote_run` (`AGEZT_PEERS` — delegate to a peer AGEZT

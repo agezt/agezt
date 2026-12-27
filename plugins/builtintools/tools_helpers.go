@@ -9,6 +9,7 @@ package builtintools
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/agezt/agezt/kernel/contract/toolregapi"
 	"github.com/agezt/agezt/kernel/platform/netout"
 	"github.com/agezt/agezt/plugins/tools/browser"
+	"github.com/agezt/agezt/plugins/tools/browser/chrome"
 	httptool "github.com/agezt/agezt/plugins/tools/http"
 	websearch "github.com/agezt/agezt/plugins/tools/websearch"
 )
@@ -121,17 +123,20 @@ func buildBrowserAction(d toolregapi.BuildDeps) (toolregapi.Built, *browser.Acti
 	if !strutil.IsOn(d.Get(brand.EnvPrefix + "BROWSER_ACTIONS")) {
 		return toolregapi.Built{}, nil, nil
 	}
-	driver := strings.TrimSpace(d.Get(brand.EnvPrefix + "BROWSER_ACTION_DRIVER"))
-	if driver == "" {
-		driver = browser.ResolveActionDriverPath()
-	}
-	if driver == "" {
-		fmt.Fprintf(d.Stderr, "WARNING: %sBROWSER_ACTIONS=1 but no browse.mjs driver was found; set %sBROWSER_ACTION_DRIVER.\n", brand.EnvPrefix, brand.EnvPrefix)
-		return toolregapi.Built{}, nil, nil
-	}
-	ba := browser.NewAction(d.Get(brand.EnvPrefix+"BROWSER_ACTION_NODE"), driver)
+	// The installed browser, unless the owner names a Playwright driver.
+	ba := browser.NewAction(d.Get(brand.EnvPrefix+"BROWSER_ACTION_NODE"), d.Get(brand.EnvPrefix+"BROWSER_ACTION_DRIVER"))
 	if ba == nil {
-		return toolregapi.Built{}, nil, nil
+		program := strings.TrimSpace(d.Get(brand.EnvPrefix + "BROWSER_PATH"))
+		if program == "" {
+			program = chrome.Find()
+		} else if st, err := os.Stat(program); err != nil || st.IsDir() {
+			fmt.Fprintf(d.Stderr, "WARNING: agents have no browser: %sBROWSER_PATH is no program: %s\n", brand.EnvPrefix, program)
+			return toolregapi.Built{}, nil, nil
+		}
+		if ba = browser.NewChromeAction(program); ba == nil {
+			fmt.Fprintf(d.Stderr, "WARNING: agents have no browser: no Chrome, Edge or Chromium was found. Install one, or set %sBROWSER_PATH.\n", brand.EnvPrefix)
+			return toolregapi.Built{}, nil, nil
+		}
 	}
 	actionRestricted := false
 	if hostsCSV := d.Get(brand.EnvPrefix + "BROWSER_ACTION_ALLOWED_HOSTS"); strings.TrimSpace(hostsCSV) != "" {

@@ -59,8 +59,9 @@ type Lifecycle interface {
 // Activator is the port through which a run pulls the skills that match it.
 type Activator interface {
 	// ActivateFor activates the active skills that match the intent for one
-	// agent (its own private ones plus the shared pool).
-	ActivateFor(corr, agentSlug, intent string, limit int) ([]Scored, error)
+	// agent (its own private ones plus the shared pool), but for those named in
+	// except.
+	ActivateFor(corr, agentSlug, intent string, limit int, except ...string) ([]Scored, error)
 	// ActivateExplicitFor activates the named skills; the second answer is the
 	// refs that could not be resolved.
 	ActivateExplicitFor(corr, agentSlug, intent string, refs []string, limit int) ([]Scored, []string, error)

@@ -753,3 +753,15 @@ func TestCheckCredentialsNamesAProfileThatIsNotSetUp(t *testing.T) {
 		t.Errorf("detail = %q", c.Detail)
 	}
 }
+
+func TestBrowserCheck(t *testing.T) {
+	row := func(name string) map[string]any {
+		return map[string]any{"tools": []any{map[string]any{"name": "file"}, map[string]any{"name": name}}}
+	}
+	if c := checkBrowser(row("browser.action")); c.Status != StatusOK {
+		t.Errorf("%+v", c)
+	}
+	if c := checkBrowser(row("browser.read")); c.Status != StatusWarn || c.Hint == "" {
+		t.Errorf("%+v", c)
+	}
+}

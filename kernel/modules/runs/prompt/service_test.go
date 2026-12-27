@@ -13,6 +13,7 @@ import (
 	"github.com/agezt/agezt/kernel/contract/memoryapi"
 	"github.com/agezt/agezt/kernel/contract/skillapi"
 	"github.com/agezt/agezt/kernel/contract/tasteapi"
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/contract/worldmodelapi"
 	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/modules/runs/runctx"
@@ -91,11 +92,13 @@ type fakeSkills struct {
 	active  []skillapi.Scored
 	missing []string
 	refs    []string
+	except  []string
 }
 
 func (s *fakeSkills) List() ([]skillapi.Skill, error) { return s.skills, nil }
 
-func (s *fakeSkills) ActivateFor(corr, agentSlug, intent string, limit int) ([]skillapi.Scored, error) {
+func (s *fakeSkills) ActivateFor(corr, agentSlug, intent string, limit int, except ...string) ([]skillapi.Scored, error) {
+	s.except = except
 	return s.active, nil
 }
 
@@ -493,8 +496,35 @@ func TestSkillListNamesOnlyWhatTheAgentMayUse(t *testing.T) {
 		{Name: "draft", Status: skillapi.StatusDraft, Description: "not yet"},
 		{Name: "hers", Status: skillapi.StatusActive, Agent: "ops", Description: "of another agent"},
 	}}
-	got := svc.skillList(context.Background())
+	got := svc.skillList(context.Background(), nil)
 	if !strings.Contains(got, "  - pdf-tools: Work with PDF files\n") || strings.Contains(got, "draft") || strings.Contains(got, "hers") {
 		t.Errorf("list:\n%s", got)
+	}
+}
+
+// With the browser tools at hand a model read the skill that explains how to install a
+// browser, and then used that.
+func TestASkillThatAToolReplacesStaysOut(t *testing.T) {
+	skill := func(name string) skillapi.Skill {
+		return skillapi.Skill{ID: name, Name: name, Description: "about " + name, Status: skillapi.StatusActive}
+	}
+	skills := &fakeSkills{skills: []skillapi.Skill{skill("browser-use"), skill("pdf-tools")}}
+	svc := New(Config{SkillInject: true, EnvironmentInject: true}, &fakeHost{}, Deps{Skills: skills})
+	for _, tc := range []struct {
+		tools  map[string]toolapi.Tool
+		listed bool
+	}{
+		{map[string]toolapi.Tool{"skill": nil}, true},
+		{map[string]toolapi.Tool{"skill": nil, "browser.action": nil}, false},
+	} {
+		ctx := WithTools(context.Background(), tc.tools)
+		_, _ = svc.Build(ctx, "c", "a", "open the page", false, skillapi.ActivationDirective{})
+		if got := len(skills.except) == 0; got != tc.listed {
+			t.Errorf("%d tools: activation leaves out %v", len(tc.tools), skills.except)
+		}
+		got := svc.BuildEnvironment(ctx, "", tc.tools)
+		if strings.Contains(got, "browser-use") != tc.listed || !strings.Contains(got, "pdf-tools") {
+			t.Errorf("%d tools: %s", len(tc.tools), got)
+		}
 	}
 }

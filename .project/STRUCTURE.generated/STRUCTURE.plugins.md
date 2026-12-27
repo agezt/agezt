@@ -2,7 +2,7 @@
 
 > Do not edit by hand. Re-run `make structure-md` to refresh.
 
-81 package(s):
+82 package(s):
 
 - **`plugins/builtinchannels`** — Package builtinchannels registers the manifests for AGEZT's built-in communication channels (Telegram, WhatsApp, Slack, …) into the channel registry.
 - **`plugins/builtinguardians`** — Package builtinguardians ships the daemon's internal self-healing fleet: a small set of "guardian" agents baked into the binary and seeded into the roster at startup (M961), so the system watches and repairs itself out of the box — no operator setup.
@@ -59,6 +59,7 @@
 - **`plugins/tools/artifacts`** — Package artifacts is the in-process `artifacts` tool: it lets the agent enumerate, read back, and delete the files it has saved — the artifact store / Files view (M822–M823) seen from the agent's side (M832).
 - **`plugins/tools/boardtool`** — Package boardtool is the agent-facing wrapper over kernel/board: the shared, persistent, topic-addressed message board every agent — the lead, its sub-agents, scheduled and standing-order agents, and the continuous loops — can post to and read from, so they can coordinate and talk to each other (M647).
 - **`plugins/tools/browser`** — Package browser is the in-process web-reader tool.
+- **`plugins/tools/browser/chrome`** — Package chrome drives the Chrome, Edge or Chromium that is installed on this computer: it starts the browser without a window, speaks its DevTools protocol, runs a list of steps on a page and returns what the page shows.
 - **`plugins/tools/codeexec`** — Package codeexec is the in-process code-execution tool: it lets the agent WRITE a real program (Python, JavaScript/Node, or TypeScript/Deno), RUN it, see the output, and ITERATE — the "build whatever's needed" primitive (M683).
 - **`plugins/tools/coding`** — Package coding is the in-process coding-agent bridge tool (ROADMAP P6-CODE, SPEC-04 §4): it delegates a coding task to an external coding agent (Claude Code, Codex, Aider, or any command) running in an **isolated git worktree**, captures the resulting diff, and returns it for review.
 - **`plugins/tools/conductor`** — Package conductor is the in-process `conductor` tool: it lets an agent run the Conductor (M997) — the asymmetric, verify-driven sibling of the Council.

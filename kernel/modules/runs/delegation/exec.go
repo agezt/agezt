@@ -10,6 +10,7 @@ import (
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/modules/runs/agent"
+	"github.com/agezt/agezt/kernel/modules/runs/prompt"
 	"github.com/agezt/agezt/kernel/modules/runs/resume"
 	"github.com/agezt/agezt/kernel/modules/runs/retry"
 )
@@ -46,7 +47,7 @@ func (s *Service) execute(p *Plan) (string, error) {
 		// (CostFn — without it the per-run spend ceiling below is inert),
 		// artifact offload, context compaction, and tool policy.
 		lc := s.deps.LoopCfg.Build(p.ChildCtx, p.ChildCorr, p.SubModel)
-		system, skills, task := s.deps.Prompt.BuildSubagent(p.ChildCtx, p.ChildCorr, p.Actor, p.Task, p.System)
+		system, skills, task := s.deps.Prompt.BuildSubagent(prompt.WithTools(p.ChildCtx, lc.Tools), p.ChildCorr, p.Actor, p.Task, p.System)
 		activatedSkillIDs = AppendUniqueStrings(activatedSkillIDs, skills...)
 		lc.TaskType = p.TaskType     // M705: route the sub-agent (chain supplies fallbacks)
 		lc.ModelChain = p.ModelChain // M787: the named agent's own fallbacks win

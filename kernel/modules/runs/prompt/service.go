@@ -4,6 +4,7 @@ package prompt
 
 import (
 	"context"
+	"slices"
 
 	"github.com/agezt/agezt/kernel/contextselect"
 	"github.com/agezt/agezt/kernel/contract/memoryapi"
@@ -193,17 +194,18 @@ func (s *Service) Build(runCtx context.Context, corr, actor, intent string, syst
 				})
 			}
 		} else {
+			replaced := replacedSkills(toolsFromCtx(runCtx))
 			var candidates []contextselect.Candidate
 			if all, err := s.deps.Skills.List(); err == nil {
 				pool := all[:0:0]
 				for _, sk := range all {
-					if sk.Agent == "" || sk.Agent == agentSlug {
+					if (sk.Agent == "" || sk.Agent == agentSlug) && !slices.Contains(replaced, sk.Name) {
 						pool = append(pool, sk)
 					}
 				}
 				candidates = skillContextCandidates(skillapi.Retrieve(pool, intent, contextselect.CandidateLimit, s.host.Now().UnixMilli()), s.host.Now().UnixMilli())
 			}
-			if hits, err := s.deps.Skills.ActivateFor(corr, agentSlug, intent, topK); err == nil && len(hits) > 0 {
+			if hits, err := s.deps.Skills.ActivateFor(corr, agentSlug, intent, topK, replaced...); err == nil && len(hits) > 0 {
 				system = injectSkills(system, hits)
 				for _, h := range hits {
 					activatedSkillIDs = append(activatedSkillIDs, h.Skill.ID)
@@ -240,8 +242,34 @@ func (s *Service) withKnown(hits []memoryapi.Scored, scope string) ([]memoryapi.
 	return hits, more
 }
 
+// toolReplacing names the tool that does what a built-in skill explains how to do without
+// it. A model that sees both reads the long skill first, and then installs a browser.
+var toolReplacing = map[string]string{"browser-use": "browser.action"}
+
+func replacedSkills(tools map[string]toolapi.Tool) []string {
+	var names []string
+	for skill, tool := range toolReplacing {
+		if _, ok := tools[tool]; ok {
+			names = append(names, skill)
+		}
+	}
+	return names
+}
+
+type toolsKey struct{}
+
+// WithTools tells the assembly of the prompt which tools the run has.
+func WithTools(ctx context.Context, tools map[string]toolapi.Tool) context.Context {
+	return context.WithValue(ctx, toolsKey{}, tools)
+}
+
+func toolsFromCtx(ctx context.Context) map[string]toolapi.Tool {
+	tools, _ := ctx.Value(toolsKey{}).(map[string]toolapi.Tool)
+	return tools
+}
+
 // skillList names the skills that the acting agent can load by itself.
-func (s *Service) skillList(ctx context.Context) string {
+func (s *Service) skillList(ctx context.Context, tools map[string]toolapi.Tool) string {
 	if !s.cfg.SkillInject || s.deps.Skills == nil || runctx.SystemAgentFromCtx(ctx) {
 		return ""
 	}
@@ -250,9 +278,10 @@ func (s *Service) skillList(ctx context.Context) string {
 		return ""
 	}
 	slug := runctx.AgentSlugFromCtx(ctx)
+	replaced := replacedSkills(tools)
 	var mine []skillapi.Skill
 	for _, sk := range all {
-		if sk.Active() && (sk.Agent == "" || sk.Agent == slug) {
+		if sk.Active() && !slices.Contains(replaced, sk.Name) && (sk.Agent == "" || sk.Agent == slug) {
 			mine = append(mine, sk)
 		}
 	}
@@ -267,7 +296,7 @@ func (s *Service) BuildEnvironment(ctx context.Context, system string, tools map
 	if s.cfg.EnvironmentInject {
 		skills := ""
 		if _, ok := tools["skill"]; ok {
-			skills = s.skillList(ctx)
+			skills = s.skillList(ctx, tools)
 		}
 		system = injectEnvironment(system, s.cfg.WorkspaceRoot, tools, s.host.Now(), skills)
 	}
@@ -354,7 +383,7 @@ func (s *Service) BuildSubagent(ctx context.Context, corr, actor, intent, system
 				})
 			}
 		} else {
-			if hits, err := s.deps.Skills.ActivateFor(corr, agentSlug, intent, topK); err == nil && len(hits) > 0 {
+			if hits, err := s.deps.Skills.ActivateFor(corr, agentSlug, intent, topK, replacedSkills(toolsFromCtx(ctx))...); err == nil && len(hits) > 0 {
 				system = injectSkills(system, hits)
 				for _, h := range hits {
 					activatedSkillIDs = runctx.AppendUniqueString(activatedSkillIDs, h.Skill.ID)

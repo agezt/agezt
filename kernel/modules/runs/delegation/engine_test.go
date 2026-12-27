@@ -27,7 +27,7 @@ type fakeSkills struct {
 	active []skillapi.Scored
 }
 
-func (s *fakeSkills) ActivateFor(corr, agentSlug, intent string, limit int) ([]skillapi.Scored, error) {
+func (s *fakeSkills) ActivateFor(corr, agentSlug, intent string, limit int, except ...string) ([]skillapi.Scored, error) {
 	return s.active, nil
 }
 

@@ -108,7 +108,7 @@ func browserSessionProfile(tools map[string]bool) Profile {
 		RequestedIsolation: "browser-profile",
 		EffectiveIsolation: "browser-profile",
 		Tools:              presentTools(tools, "browser"),
-		Backends:           []string{"browseruse driver", "Playwright when available"},
+		Backends:           []string{"installed Chrome, Edge or Chromium", "Playwright driver when named"},
 		FileSystem:         "the browser's own folder, and the saved files",
 		Network:            "the web, as the browser's policy allows",
 		Environment:        "browser process environment",

@@ -1,0 +1,448 @@
+// SPDX-License-Identifier: MIT
+
+package chrome
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed page.js
+var pageScript string
+
+// page is the tab on which the steps run.
+type page struct {
+	c       *conn
+	session string
+	target  string
+	frame   string // the main frame
+
+	mu        sync.Mutex
+	loading   bool   // the main frame is on its way to another page
+	document  string // the request of that page
+	requests  map[string]request
+	log       events
+	limit     int
+	downloads []*download
+}
+
+type request struct{ method, url, kind string }
+
+type download struct {
+	id, url, name string
+	size          float64
+	over, ok      bool
+}
+
+// events is what happened on the page, each list bounded.
+type events struct {
+	Console  []consoleLine  `json:"console"`
+	Errors   []string       `json:"page_errors"`
+	Network  []networkLine  `json:"network"`
+	Failures []networkIssue `json:"request_failed"`
+}
+
+type consoleLine struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
+type networkLine struct {
+	Method string `json:"method"`
+	URL    string `json:"url"`
+	Status int    `json:"status"`
+	Type   string `json:"type"`
+}
+
+type networkIssue struct {
+	Method string `json:"method"`
+	URL    string `json:"url"`
+	Type   string `json:"type"`
+	Error  string `json:"error"`
+}
+
+// maxDownload is the largest file that is taken from a page.
+const maxDownload = 200 << 20
+
+func short(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	return strings.ToValidUTF8(s[:max], "") + "...[truncated]"
+}
+
+func add[T any](p *page, list *[]T, v T) {
+	if len(*list) < p.limit {
+		*list = append(*list, v)
+	}
+}
+
+// onEvent keeps what the steps and the answer need. It runs on the reader of the
+// connection, so what asks the browser something runs beside it.
+func (p *page) onEvent(session, method string, params json.RawMessage) {
+	if strings.HasPrefix(method, "Browser.download") {
+		p.onDownload(method, params)
+		return
+	}
+	var e struct {
+		RequestID string `json:"requestId"`
+		FrameID   string `json:"frameId"`
+		Type      string `json:"type"`
+		ErrorText string `json:"errorText"`
+		Request   struct{ Method, URL string }
+		Response  struct {
+			URL    string
+			Status int
+		}
+		Args []struct {
+			Value       json.RawMessage
+			Description string
+		}
+		ExceptionDetails struct {
+			Text      string
+			Exception struct{ Description string }
+		}
+	}
+	if json.Unmarshal(params, &e) != nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if session == "" || session != p.session {
+		return
+	}
+	switch method {
+	case "Page.javascriptDialogOpening":
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = p.c.call(ctx, session, "Page.handleJavaScriptDialog", map[string]any{"accept": false}, nil)
+		}()
+	case "Page.frameStartedLoading":
+		if e.FrameID == p.frame {
+			p.loading = true
+		}
+	case "Page.domContentEventFired":
+		p.loading, p.document = false, ""
+	case "Page.frameStoppedLoading":
+		if e.FrameID == p.frame && p.document == "" {
+			p.loading = false
+		}
+	case "Network.requestWillBeSent":
+		p.requests[e.RequestID] = request{e.Request.Method, e.Request.URL, strings.ToLower(e.Type)}
+		if e.Type == "Document" && e.FrameID == p.frame {
+			p.loading, p.document = true, e.RequestID
+		}
+	case "Network.responseReceived":
+		add(p, &p.log.Network, networkLine{p.requests[e.RequestID].method, short(e.Response.URL, 500), e.Response.Status, strings.ToLower(e.Type)})
+	case "Network.loadingFailed":
+		r := p.requests[e.RequestID]
+		add(p, &p.log.Failures, networkIssue{r.method, short(r.url, 500), r.kind, short(e.ErrorText, 300)})
+		if e.RequestID == p.document {
+			p.loading, p.document = false, ""
+		}
+	case "Runtime.consoleAPICalled":
+		var words []string
+		for _, a := range e.Args {
+			var s string
+			switch {
+			case json.Unmarshal(a.Value, &s) == nil && a.Value != nil:
+				words = append(words, s)
+			case a.Description != "":
+				words = append(words, a.Description)
+			default:
+				words = append(words, string(a.Value))
+			}
+		}
+		add(p, &p.log.Console, consoleLine{e.Type, short(strings.Join(words, " "), 500)})
+	case "Runtime.exceptionThrown":
+		what := e.ExceptionDetails.Exception.Description
+		if what == "" {
+			what = e.ExceptionDetails.Text
+		}
+		add(p, &p.log.Errors, short(what, 500))
+	}
+}
+
+func (p *page) onDownload(method string, params json.RawMessage) {
+	var e struct {
+		GUID              string  `json:"guid"`
+		URL               string  `json:"url"`
+		SuggestedFilename string  `json:"suggestedFilename"`
+		State             string  `json:"state"`
+		ReceivedBytes     float64 `json:"receivedBytes"`
+	}
+	if json.Unmarshal(params, &e) != nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if method == "Browser.downloadWillBegin" {
+		p.downloads = append(p.downloads, &download{id: e.GUID, url: e.URL, name: e.SuggestedFilename})
+		p.loading, p.document = false, "" // the page stays
+		return
+	}
+	for _, d := range p.downloads {
+		if d.id != e.GUID {
+			continue
+		}
+		d.size = e.ReceivedBytes
+		d.over, d.ok = e.State != "inProgress", e.State == "completed"
+		if !d.over && d.size > maxDownload {
+			go func() {
+				_ = p.c.call(context.Background(), "", "Browser.cancelDownload", map[string]any{"guid": e.GUID}, nil)
+			}()
+		}
+	}
+}
+
+func (p *page) call(ctx context.Context, method string, params, out any) error {
+	return p.c.call(ctx, p.session, method, params, out)
+}
+
+// until waits for ok, looking every few milliseconds.
+func until(ctx context.Context, ok func() bool) error {
+	for !ok() {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(15 * time.Millisecond):
+		}
+	}
+	return nil
+}
+
+func (p *page) isLoading() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.loading
+}
+
+// settle gives a step the time to have its effect: a page that it opened is there before
+// the next step looks for something.
+func (p *page) settle(ctx context.Context) error {
+	select {
+	case <-time.After(120 * time.Millisecond):
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if err := until(ctx, func() bool { return !p.isLoading() }); err != nil {
+		return errors.New("the page that it opened did not load in time")
+	}
+	return nil
+}
+
+// ask runs an operation of page.js and reads what it returns.
+func (p *page) ask(ctx context.Context, op string, arg, out any) error {
+	argJSON, err := json.Marshal(arg)
+	if err != nil {
+		return err
+	}
+	opJSON, _ := json.Marshal(op)
+	for try := 0; ; try++ {
+		var world struct{ ExecutionContextID int }
+		err := p.call(ctx, "Page.createIsolatedWorld", map[string]any{"frameId": p.frame, "worldName": "agezt"}, &world)
+		var res struct {
+			Result struct {
+				Value json.RawMessage `json:"value"`
+			} `json:"result"`
+			ExceptionDetails *struct {
+				Text      string
+				Exception struct{ Description string }
+			} `json:"exceptionDetails"`
+		}
+		if err == nil {
+			err = p.call(ctx, "Runtime.evaluate", map[string]any{
+				"expression": "(" + pageScript + ")(" + string(opJSON) + "," + string(argJSON) + ")",
+				"contextId":  world.ExecutionContextID, "returnByValue": true,
+			}, &res)
+		}
+		var refused *protocolError
+		if errors.As(err, &refused) && try < 20 { // the page was just replaced
+			select {
+			case <-time.After(50 * time.Millisecond):
+				continue
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		if err != nil {
+			return err
+		}
+		if x := res.ExceptionDetails; x != nil {
+			what, _, _ := strings.Cut(x.Exception.Description, "\n    at ")
+			if what == "" {
+				what = x.Text
+			}
+			return &fatalError{what}
+		}
+		return json.Unmarshal(res.Result.Value, out)
+	}
+}
+
+// fatalError is a failure that waiting does not mend.
+type fatalError struct{ what string }
+
+func (e *fatalError) Error() string { return e.what }
+
+type answer struct {
+	OK      bool
+	Why     string
+	Fatal   string
+	X, Y    float64
+	Checked bool
+	Found   bool
+	Visible bool
+}
+
+// try repeats an operation until the page is ready for it, and says at the end what was
+// in the way.
+func (p *page) try(ctx context.Context, op string, arg any) (answer, error) {
+	why := "the page does not answer"
+	for {
+		var a answer
+		if err := p.ask(ctx, op, arg, &a); err != nil {
+			if ctx.Err() != nil {
+				return a, errors.New(why)
+			}
+			return a, err
+		}
+		if a.Fatal != "" {
+			return a, &fatalError{a.Fatal}
+		}
+		if a.OK {
+			return a, nil
+		}
+		why = a.Why
+		select {
+		case <-ctx.Done():
+			return a, errors.New(why)
+		case <-time.After(60 * time.Millisecond):
+		}
+	}
+}
+
+func (p *page) open(ctx context.Context, url string) error {
+	p.mu.Lock()
+	begun := len(p.downloads)
+	p.loading = true
+	p.mu.Unlock()
+	var res struct{ ErrorText string }
+	if err := p.call(ctx, "Page.navigate", map[string]any{"url": url}, &res); err != nil {
+		if ctx.Err() != nil {
+			return errors.New("the page did not answer in time")
+		}
+		return err
+	}
+	if res.ErrorText != "" {
+		p.mu.Lock()
+		p.loading = false
+		isFile := len(p.downloads) > begun
+		p.mu.Unlock()
+		if isFile || res.ErrorText == "net::ERR_ABORTED" { // the address of a file, or an empty answer
+			return nil
+		}
+		return errors.New(res.ErrorText)
+	}
+	if err := until(ctx, func() bool { return !p.isLoading() }); err != nil {
+		return errors.New("the page did not load in time")
+	}
+	return nil
+}
+
+// point finds the place of an element once it stands still.
+func (p *page) point(ctx context.Context, selector string) (x, y float64, err error) {
+	last := answer{X: -1}
+	for {
+		a, err := p.try(ctx, "point", map[string]any{"selector": selector})
+		if err != nil {
+			return 0, 0, err
+		}
+		if a.X == last.X && a.Y == last.Y {
+			return a.X, a.Y, nil
+		}
+		last = a
+		select {
+		case <-ctx.Done():
+			return 0, 0, errors.New("it does not stand still")
+		case <-time.After(40 * time.Millisecond):
+		}
+	}
+}
+
+func (p *page) mouse(ctx context.Context, kind string, x, y float64) error {
+	params := map[string]any{"type": kind, "x": x, "y": y}
+	if kind != "mouseMoved" {
+		params["button"], params["clickCount"] = "left", 1
+	}
+	return p.call(ctx, "Input.dispatchMouseEvent", params, nil)
+}
+
+func (p *page) click(ctx context.Context, selector string) error {
+	x, y, err := p.point(ctx, selector)
+	if err != nil {
+		return err
+	}
+	for _, kind := range []string{"mouseMoved", "mousePressed", "mouseReleased"} {
+		if err := p.mouse(ctx, kind, x, y); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *page) press(ctx context.Context, k key, mods int) error {
+	down := map[string]any{"type": "keyDown", "key": k.name, "code": k.code, "windowsVirtualKeyCode": k.num, "modifiers": mods}
+	if k.text != "" && mods&^8 == 0 {
+		down["text"] = k.text
+	} else {
+		down["type"] = "rawKeyDown"
+	}
+	if err := p.call(ctx, "Input.dispatchKeyEvent", down, nil); err != nil {
+		return err
+	}
+	return p.call(ctx, "Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": k.name, "code": k.code, "windowsVirtualKeyCode": k.num, "modifiers": mods}, nil)
+}
+
+func (p *page) write(ctx context.Context, text string, pause time.Duration) error {
+	for _, r := range text {
+		var err error
+		if r > 127 { // no key of a keyboard that the page could expect
+			err = p.call(ctx, "Input.insertText", map[string]any{"text": string(r)}, nil)
+		} else {
+			err = p.press(ctx, charKey(r), 0)
+		}
+		if err != nil {
+			return err
+		}
+		if pause > 0 {
+			select {
+			case <-time.After(pause):
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	}
+	return nil
+}
+
+func (p *page) setChecked(ctx context.Context, selector string, want bool) error {
+	arg := map[string]any{"selector": selector}
+	a, err := p.try(ctx, "checked", arg)
+	if err != nil || a.Checked == want {
+		return err
+	}
+	if err := p.click(ctx, selector); err != nil {
+		return err
+	}
+	if a, err = p.try(ctx, "checked", arg); err == nil && a.Checked != want {
+		return fmt.Errorf("it was clicked and did not change")
+	}
+	return err
+}
