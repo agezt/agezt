@@ -4,7 +4,7 @@ import type { Msg } from "@/lib/conversations";
 
 export const MAX_PICTURES = 3;
 /** Characters of one data URL. Three of them leave room for the conversation. */
-export const MAX_PICTURE_CHARS = 240_000;
+const MAX_PICTURE_CHARS = 240_000;
 const LONGEST_SIDE = 1568;
 
 /** The pictures among files that were chosen, dropped or pasted. */
