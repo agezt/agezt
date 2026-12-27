@@ -891,3 +891,48 @@ func TestOpen_FailOnCorruptionLeavesTheJournalAlone(t *testing.T) {
 		t.Fatalf("FailOnCorruption still modified the journal (%d entries)", len(entries))
 	}
 }
+
+// `agt backup` reads the journal of a daemon that may be in the middle of a line.
+func TestReadOnlyChangesNothing(t *testing.T) {
+	dir := t.TempDir()
+	j, err := Open(dir, Options{SegmentBytes: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 5 {
+		if _, err := j.Append(event.Spec{Subject: "s", Kind: event.KindInfo, Actor: "a", Payload: map[string]any{"x": strings.Repeat("y", 200)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seq, hash := j.Head()
+	if err := j.Close(); err != nil {
+		t.Fatal(err)
+	}
+	segs, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))
+	last := segs[len(segs)-1]
+	f, err := os.OpenFile(last, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.WriteString(`{"id":"half`)
+	f.Close()
+	before, _ := os.ReadFile(last)
+
+	r, err := Open(dir, Options{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotSeq, gotHash := r.Head(); gotSeq != seq || gotHash != hash {
+		t.Errorf("head %d %s", gotSeq, gotHash)
+	}
+	if err := r.Verify(); err != nil {
+		t.Error(err)
+	}
+	if _, err := r.Append(event.Spec{Subject: "s", Kind: event.KindInfo, Actor: "a"}); err == nil {
+		t.Error("it can be written")
+	}
+	after, _ := os.ReadFile(last)
+	if now, _ := filepath.Glob(filepath.Join(dir, "*.jsonl")); len(now) != len(segs) || string(after) != string(before) {
+		t.Errorf("changed: %d files, then %d", len(segs), len(now))
+	}
+}

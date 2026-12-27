@@ -13,5 +13,6 @@ import (
 // in practice; a process-wide mutex still serialises goroutines.
 var fallback sync.Mutex
 
-func lockFile(*os.File) error   { fallback.Lock(); return nil }
-func unlockFile(*os.File) error { fallback.Unlock(); return nil }
+func lockFile(*os.File) error            { fallback.Lock(); return nil }
+func tryLockFile(*os.File) (bool, error) { return fallback.TryLock(), nil }
+func unlockFile(*os.File) error          { fallback.Unlock(); return nil }

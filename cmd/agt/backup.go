@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -72,7 +73,7 @@ func cmdBackup(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "write a portable home snapshot: journal, memory, agents, schedules, workflows, settings...\n")
 			fmt.Fprintf(stdout, "  --out <file>  archive path (default agezt-backup.tar.gz)\n")
 			fmt.Fprintf(stdout, "  inspect       show a bundle's manifest + contents without restoring it\n")
-			fmt.Fprintf(stdout, "keys, tokens and passwords are left out; the workspace directory is not included\nrun with the daemon stopped\n")
+			fmt.Fprintf(stdout, "keys, tokens and passwords are left out; the workspace directory is not included\nthe daemon may run meanwhile\n")
 			return 0
 		default:
 			fmt.Fprintf(stderr, "%s backup: unexpected arg %q\n", brand.CLI, a)
@@ -112,6 +113,9 @@ func cmdBackup(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintf(stdout, "Backed up into %s: %s.\n", outPath, strings.Join(man.Includes, ", "))
 	fmt.Fprintf(stdout, "  journal head: seq=%d hash=%s\n", man.JournalHeadSeq, shortHash(man.JournalHeadHsh))
+	for _, file := range setAsideParts(home) {
+		fmt.Fprintf(stdout, "  a damaged part of the history is in it as a file: %s\n", filepath.Base(file))
+	}
 	for _, s := range man.Skipped {
 		fmt.Fprintf(stdout, "  not included: %s (%s)\n", s.Name, s.Reason)
 	}

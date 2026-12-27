@@ -180,8 +180,15 @@ func Reload(gov *governor.Governor, d Deps) (string, error) {
 	// rotation should be visible immediately, not next time the daemon happens
 	// to dispatch an LLM call.
 	prov, _, model, auth, err := SelectPrimary(d)
+	var unusable error
 	if err != nil {
-		return "", fmt.Errorf("select primary: %w", err)
+		// Without a provider that works there is nothing to keep, and a key that was
+		// added for another one must count at once, as it would after a restart.
+		if _, none := gov.Registry().Get(UnconfiguredName); !none {
+			return "", fmt.Errorf("select primary: %w", err)
+		}
+		unusable = fmt.Errorf("the model provider cannot be used: %w", err)
+		prov, auth = unconfiguredProvider{why: err}, governor.AuthLocal
 	}
 	// Demote the stale "unconfigured" sentinel before installing the real one
 	// (M816). When the daemon booted with no AGEZT_PROVIDER, Boot registered
@@ -208,13 +215,22 @@ func Reload(gov *governor.Governor, d Deps) (string, error) {
 	}
 	// The primary is installed LAST via gov.Replace, which also rebuilds the
 	// routing chains over the reconciled registry.
-	if err := gov.Replace(&governor.ProviderInfo{
+	chosen := &governor.ProviderInfo{
 		Name:     prov.Name(),
 		Provider: wrap(prov),
 		AuthMode: auth,
 		Models:   catalogModelIDs(d.Catalog, prov.Name()),
-	}); err != nil {
+	}
+	if err := reg.Replace(chosen); err != nil {
 		return "", fmt.Errorf("registry replace: %w", err)
+	}
+	// The one that was first before may still be there, as one of the others.
+	reg.Promote(chosen.Name)
+	if err := gov.Replace(chosen); err != nil {
+		return "", fmt.Errorf("registry replace: %w", err)
+	}
+	if unusable != nil {
+		return "", unusable // the others are in place; still say it
 	}
 	return model, nil
 }

@@ -20,6 +20,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -124,6 +125,9 @@ func printHelp(w io.Writer) {
 // arguments it performs a check; `agezt update --apply` triggers a drain-and-swap.
 // runUpdate → boot_ops.go
 
+// homeWait is how long a start waits for the last daemon to end.
+const homeWait = time.Minute
+
 func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	// Honor a cgroup CPU quota (container `--cpus`, constrained host) by lowering
 	// GOMAXPROCS to match — the Go runtime is not cgroup-aware and would otherwise
@@ -153,6 +157,22 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 			return 1
 		}
 		fmt.Fprintf(stderr, "%s: warning: %sFORCE_START=1 — starting despite a live daemon at %s\n", brand.Binary, brand.EnvPrefix, addr)
+	}
+	// One that was told to stop no longer answers, but still writes its last events. Two
+	// that write one journal would damage it.
+	unlockHome, err := controlplane.LockHome(baseDir, 0)
+	if errors.Is(err, controlplane.ErrHomeInUse) && strings.TrimSpace(os.Getenv(brand.EnvPrefix+"FORCE_START")) != "1" {
+		fmt.Fprintf(stdout, "%s: waiting for the one that is stopping...\n", brand.Binary)
+		unlockHome, err = controlplane.LockHome(baseDir, homeWait)
+	}
+	switch {
+	case err == nil:
+		defer unlockHome()
+	case errors.Is(err, controlplane.ErrHomeInUse) && strings.TrimSpace(os.Getenv(brand.EnvPrefix+"FORCE_START")) != "1":
+		fmt.Fprintf(stderr, "%s: another %s still uses %s, and does not answer. End its process, then start again.\n", brand.Binary, brand.Binary, baseDir)
+		return 1
+	default: // forced, or a disk without locks
+		fmt.Fprintf(stderr, "%s: warning: %s is not locked against a second %s: %v\n", brand.Binary, baseDir, brand.Binary, err)
 	}
 
 	// Load catalog once; share with boot.Boot + runtime.Config so
@@ -1269,7 +1289,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	// resolves model "", and "mock" only appears via the explicit
 	// AGEZT_DEMO_ECHO=1 escape hatch, which is a deliberately configured state).
 	if firstRunSetupNeeded(bootRes) {
-		fmt.Fprintf(stdout, "  ⚠ setup needed   : no provider key yet — run `%s quickstart`, or open the Web UI (URL below) to add one\n", brand.CLI)
+		fmt.Fprintf(stdout, "  ⚠ setup needed   : no model provider works yet — run `%s quickstart`, or open the Web UI (URL below) to set one up\n", brand.CLI)
 	}
 	if adv := modelAdvisory(cat, model); adv != "" {
 		fmt.Fprintf(stdout, "  model advisory   : ⚠ %s\n", adv)

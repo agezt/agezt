@@ -96,7 +96,7 @@ var ErrPassphraseRequired = errors.New("creds: vault is encrypted but AGEZT_VAUL
 // fails to decrypt (GCM authentication tag mismatch). Distinct
 // sentinel so the caller can produce a clear "passphrase wrong"
 // message rather than "data corrupted."
-var ErrWrongPassphrase = errors.New("the key file cannot be opened")
+var ErrWrongPassphrase = errors.New("the key file cannot be opened: the passphrase is wrong or the file is damaged")
 
 // isEncryptedVault returns true if raw looks like an encrypted-vault
 // envelope (presence of the `schema` field with our expected value).

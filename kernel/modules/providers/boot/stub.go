@@ -41,7 +41,7 @@ func (p unconfiguredProvider) Complete(ctx context.Context, _ llm.CompletionRequ
 		return nil, err
 	}
 	if p.why != nil {
-		return nil, fmt.Errorf("the model provider cannot be used: %w. Set it up again under Setup in the console, or with `%s provider`", p.why, brand.CLI)
+		return nil, fmt.Errorf("the model provider cannot be used: %w. Set it up again under Setup in the console, or with `%s provider creds set`", p.why, brand.CLI)
 	}
 	return nil, fmt.Errorf("no LLM provider configured — add a provider and API key (Setup → Providers, or set %sPROVIDER) and a model (%sMODEL, a per-task route, or a fallback chain)", brand.EnvPrefix, brand.EnvPrefix)
 }

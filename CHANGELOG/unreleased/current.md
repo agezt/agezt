@@ -863,6 +863,9 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **`agt shutdown` waits until AGEZT has ended**, which takes up to a quarter of a minute when
+  an agent is at work. `--no-wait` returns at once, as before.
+
 - **`agt journal verify` answers in words**, and names parts of the history that were damaged
   and set aside. **Scripts:** use the exit code, or `--json` for the answer as it was.
 
@@ -4555,6 +4558,15 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
+
+- **Two daemons never write one history.** One that was stopping no longer answered, but still
+  wrote; one that was started in that moment wrote into the same journal. Now it waits.
+
+- **`agt backup` only reads.** While AGEZT ran, it could take a line that was just being
+  written for a damaged one, and cut it off.
+
+- **The provider that you choose is the first one at once.** When another one with a key was
+  chosen while AGEZT ran, the old one stayed first until the next start.
 
 - **A restored backup starts.** Keys are not in a backup, and without the key of its provider
   AGEZT refused to start, so there was no console to give the key in. Now it starts, says what

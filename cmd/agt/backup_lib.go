@@ -41,7 +41,7 @@ func inspectBackup(r io.Reader) (backupManifest, []backupEntry, error) {
 			break
 		}
 		if err != nil {
-			return man, entries, fmt.Errorf("read archive: %w", err)
+			return man, entries, damaged(err)
 		}
 		if hdr.Typeflag != tar.TypeReg {
 			continue
@@ -59,6 +59,9 @@ func inspectBackup(r io.Reader) (backupManifest, []backupEntry, error) {
 		entries = append(entries, backupEntry{
 			Name: hdr.Name, Size: hdr.Size, OK: isAllowedBackupPath(hdr.Name),
 		})
+	}
+	if _, err := io.Copy(io.Discard, gz); err != nil { // the checksum is at the end
+		return man, entries, damaged(err)
 	}
 	return man, entries, nil
 }

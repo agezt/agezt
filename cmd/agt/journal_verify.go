@@ -58,11 +58,17 @@ func cmdJournalVerify(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprint(stdout, raw.String())
 			return 0
 		}
-		fmt.Fprintln(stdout, "The journal is complete and unchanged.")
+		var aside []string
 		if base, err := paths.BaseDir(); err == nil {
-			for _, file := range setAsideParts(base) {
-				fmt.Fprintf(stdout, "Not in it: %s, a part that was damaged and had to be set aside.\n", file)
-			}
+			aside = setAsideParts(base)
+		}
+		if len(aside) == 0 {
+			fmt.Fprintln(stdout, "The journal is complete and unchanged.")
+			return 0
+		}
+		fmt.Fprintln(stdout, "What is in the journal is unchanged, but a part of the history is missing. It was damaged and had to be set aside:")
+		for _, file := range aside {
+			fmt.Fprintf(stdout, "  %s\n", file)
 		}
 		return 0
 	}

@@ -129,6 +129,6 @@ func cmdJournalImport(args []string, stdout, stderr io.Writer) int {
 
 	fmt.Fprintf(stdout, "restored %d event(s) into %s\n", len(events), journalDir)
 	fmt.Fprintf(stdout, "  head: seq=%d hash=%s\n", headSeq, shortHash(headHash))
-	fmt.Fprintf(stdout, "  start the daemon to rebuild projections from the restored journal\n")
+	fmt.Fprintf(stdout, "  this is the history only: memory, agents and schedules come back with a backup\n")
 	return 0
 }

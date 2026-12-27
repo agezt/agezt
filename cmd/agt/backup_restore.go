@@ -133,7 +133,7 @@ func cmdRestore(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "  set this secret again: %s\n", r)
 	}
 	fmt.Fprintf(stdout, "  its schedules, MCP servers and tools are at work again as soon as agezt starts\n")
-	fmt.Fprintf(stdout, "  keys are not in a backup: start agezt and give them again in the console, or with `%s vault`\n", brand.CLI)
+	fmt.Fprintf(stdout, "  keys are not in a backup: start agezt and give them again in the console, or with `%s provider creds set` and `%s provider reload`\n", brand.CLI, brand.CLI)
 	return 0
 }
 
@@ -272,7 +272,7 @@ func verifyHomeJournal(home string) (int64, string, error) {
 	if segs, _ := filepath.Glob(filepath.Join(dir, "*.jsonl")); len(segs) == 0 {
 		return 0, "", fmt.Errorf("no journal at %s", dir)
 	}
-	j, err := journal.Open(dir, journal.Options{FailOnCorruption: true})
+	j, err := journal.Open(dir, journal.Options{ReadOnly: true})
 	if err != nil {
 		return 0, "", fmt.Errorf("open journal: %w", err)
 	}

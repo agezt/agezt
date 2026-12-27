@@ -4,6 +4,7 @@ package filestore
 
 import (
 	"bufio"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -101,6 +102,9 @@ func TestLockExcludesProcesses(t *testing.T) {
 	sc := bufio.NewScanner(stdout)
 	for sc.Scan() && sc.Text() != "locked" {
 	}
+	if _, err := LockWithin(path, 0); !errors.Is(err, ErrLocked) {
+		t.Fatalf("a lock that another process holds: %v", err)
+	}
 	start := time.Now()
 	unlock, err := Lock(path)
 	if err != nil {
@@ -127,4 +131,18 @@ func TestLockHelperProcess(t *testing.T) {
 	os.Stdout.WriteString("locked\n")
 	time.Sleep(hold)
 	unlock()
+}
+
+func TestLockWithinWaits(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sub", "daemon")
+	unlock, err := LockWithin(path, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(300*time.Millisecond, unlock)
+	again, err := LockWithin(path, 20*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again()
 }

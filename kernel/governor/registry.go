@@ -112,6 +112,18 @@ func (r *Registry) Replace(info *ProviderInfo) error {
 	return nil
 }
 
+// Promote puts the named provider first, where the primary is.
+func (r *Registry) Promote(name string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i := slices.Index(r.order, name)
+	if i <= 0 {
+		return
+	}
+	order := append(make([]string, 0, len(r.order)), name)
+	r.order = append(append(order, r.order[:i]...), r.order[i+1:]...)
+}
+
 // Remove deletes the named provider from the registry. Returns
 // (true, nil) if removed, (false, nil) if absent. Insertion order is
 // preserved for the remaining entries.
