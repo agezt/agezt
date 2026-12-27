@@ -42,7 +42,7 @@ const (
 	// task.received (best-effort), so `agt runs` can tell a real failure
 	// apart from a true orphan (M28) and `agt runs stats` (M29) can split
 	// the success rate. The payload carries {error, reason} where reason ∈
-	// {error, max_iters, canceled, timeout}. The boot-time abandon
+	// {error, max_iters, repeats, canceled, timeout}. The boot-time abandon
 	// reconciliation treats task.failed as terminal (a failed run is not
 	// abandoned) (M30).
 	KindTaskFailed Kind = "task.failed"

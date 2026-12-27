@@ -5,6 +5,7 @@ package runtime_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -36,8 +37,9 @@ func (steerLoopProvider) Complete(_ context.Context, req llm.CompletionRequest) 
 	}
 	return &llm.CompletionResponse{
 		Message: llm.Message{
-			Role:      llm.RoleAssistant,
-			ToolCalls: []llm.ToolCall{{ID: "t", Name: "tick", Input: json.RawMessage(`{}`)}},
+			Role: llm.RoleAssistant,
+			// Another input each time: a run that only repeats one call ends by itself.
+			ToolCalls: []llm.ToolCall{{ID: "t", Name: "tick", Input: json.RawMessage(fmt.Sprintf(`{"n":%d}`, len(req.Messages)))}},
 		},
 		StopReason: llm.StopToolUse,
 	}, nil

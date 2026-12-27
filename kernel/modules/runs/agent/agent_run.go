@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -339,6 +340,17 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 		if err != nil {
 			return "", err
 		}
+
+		if slices.ContainsFunc(jobs, func(j *toolJob) bool { return !j.repeat }) {
+			st.repeatTurns = 0
+			continue
+		}
+		switch st.repeatTurns++; st.repeatTurns {
+		case repeatsBeforeNudge:
+			messages = append(messages, llm.Message{Role: llm.RoleUser, Content: repeatNudge})
+		case repeatsBeforeEnd:
+			return "", ErrRepeats
+		}
 	}
 
 	return "", ErrMaxIter
@@ -347,6 +359,9 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 // emptyAnswerNudge follows a turn in which the model said nothing.
 const emptyAnswerNudge = "Your last turn was empty, so the person got no answer. Answer now, in words: the result, or what you did and what is still open."
 
+// repeatNudge follows turns in which the model only repeated calls that were refused.
+const repeatNudge = "You keep asking for calls that were already made, and they will not run again. Do not repeat them. Answer now with what you have, and say what is missing."
+
 // failureReason classifies a run's terminal error into a short, stable
 // tag carried on the task.failed payload (the full error string rides
 // alongside in "error"). Operators and `agt runs` use the tag to group
@@ -354,6 +369,7 @@ const emptyAnswerNudge = "Your last turn was empty, so the person got no answer.
 //
 //	panic       — a provider/tool panicked; the firewall recovered it (M168).
 //	max_iters   — the loop exhausted MaxIter without a final answer.
+//	repeats     — the model only repeated calls that were refused (ErrRepeats).
 //	cost_budget — the per-run cost cap (MaxRunCostMicrocents) was reached (M166).
 //	canceled    — the context was cancelled (operator halt / shutdown).
 //	timeout     — the context deadline elapsed (a per-run / daemon timeout), or
@@ -369,6 +385,8 @@ func failureReason(ctx context.Context, err error) string {
 		return "panic"
 	case errors.Is(err, ErrMaxIter):
 		return "max_iters"
+	case errors.Is(err, ErrRepeats):
+		return "repeats"
 	case errors.Is(err, ErrRunBudgetExceeded):
 		return "cost_budget"
 	case errors.Is(err, context.Canceled) || ctx.Err() == context.Canceled:
