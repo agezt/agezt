@@ -26,14 +26,15 @@ export interface ChatGPTSignInCardProps {
 }
 
 /**
- * Connect a ChatGPT subscription (Plus/Pro) as a provider via OAuth — no API
- * key. Backed by the same login Codex CLI uses; gated behind a one-time
- * acknowledgement. Returns nothing — `onChanged` is fired when status changes.
+ * Connect a ChatGPT plan as a provider, without an API key. This is the sign-in that
+ * OpenAI offers to open-source apps on the person's own computer.
  */
 export function ChatGPTSignInCard({ onChanged, onSignedIn, compact = false, pollTimeoutSec = 180 }: ChatGPTSignInCardProps) {
-  const { toast, confirm } = useUI();
+  const { toast } = useUI();
   const [connected, setConnected] = useState(false);
   const [email, setEmail] = useState("");
+  // False for a login taken over from the Codex CLI.
+  const [official, setOfficial] = useState(true);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   // The sign-in page, for when the browser did not open the new tab.
@@ -76,6 +77,7 @@ export function ChatGPTSignInCard({ onChanged, onSignedIn, compact = false, poll
       const nowConnected = !!r.connected;
       setConnected(nowConnected);
       setEmail(r.email || "");
+      setOfficial(r.official !== false);
       if (nowConnected && !wasConnected) onChangedRef.current?.();
     } catch {
       /* unauthenticated console or daemon down — leave as disconnected */
@@ -103,14 +105,6 @@ export function ChatGPTSignInCard({ onChanged, onSignedIn, compact = false, poll
   }
 
   async function signIn() {
-    const ok = await confirm({
-      title: "Sign in with ChatGPT?",
-      message:
-        "AGEZT signs in the way the Codex CLI does and uses only your own account. OpenAI does not offer this officially, so it may stop working, and it may go against their terms. Continue?",
-      confirmLabel: "Continue",
-      danger: true,
-    });
-    if (!ok) return;
     setBusy(true);
     setStatus("Opening ChatGPT…");
     abortRef.current = false;
@@ -194,8 +188,15 @@ export function ChatGPTSignInCard({ onChanged, onSignedIn, compact = false, poll
           {connected ? "ChatGPT is connected" : "Do you pay for ChatGPT?"}
         </p>
         <p className="break-words text-sm text-ink-muted">
-          {connected ? email || "Your plan is used, without an API key." : "A Plus or Pro plan works here, without an API key."}
+          {connected
+            ? email || "Your plan is used, without an API key."
+            : "A Go, Plus, Pro or Business plan works here, without an API key. Your agents use its allowance, also when they work on their own."}
         </p>
+        {connected && !official && (
+          <p className="mt-1 text-sm text-status-warn">
+            This is the login of the Codex CLI. OpenAI does not support it here, so it can stop working. Sign in once more to replace it.
+          </p>
+        )}
         {!compact && status && (
           <p className="mt-1 text-sm text-ink-secondary" aria-live="polite">
             {status}
@@ -211,22 +212,28 @@ export function ChatGPTSignInCard({ onChanged, onSignedIn, compact = false, poll
         )}
       </div>
       <div className="flex flex-wrap items-center gap-field-gap">
-        {connected ? (
+        {connected && official ? (
           <Button variant="ghost" onClick={disconnect} disabled={busy} aria-label="Disconnect ChatGPT">
             Disconnect
           </Button>
         ) : (
           <>
-            <Button variant="ghost" onClick={importCodex} disabled={busy} title="Uses the login that `codex login` made on this computer">
-              Import from Codex CLI
-            </Button>
+            {connected ? (
+              <Button variant="ghost" onClick={disconnect} disabled={busy} aria-label="Disconnect ChatGPT">
+                Disconnect
+              </Button>
+            ) : (
+              <Button variant="ghost" onClick={importCodex} disabled={busy} title="Uses the login that `codex login` made on this computer">
+                Import from Codex CLI
+              </Button>
+            )}
             {busy && (
               <Button variant="ghost" onClick={cancel} aria-label="Cancel ChatGPT sign-in">
                 Cancel
               </Button>
             )}
             <Button onClick={signIn} disabled={busy}>
-              {busy && <RefreshCw className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />} Sign in with ChatGPT
+              {busy && <RefreshCw className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />} Continue with ChatGPT
             </Button>
           </>
         )}

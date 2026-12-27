@@ -73,7 +73,10 @@ func ListModels(ctx context.Context, base string, token TokenFunc) ([]ModelInfo,
 	if base == "" {
 		base = DefaultBaseURL
 	}
-	endpoint := base + "/models?client_version=" + url.QueryEscape(ClientVersion)
+	endpoint := base + "/models"
+	if base != officialBaseURL {
+		endpoint += "?client_version=" + url.QueryEscape(ClientVersion)
+	}
 
 	ctx, cancel := context.WithTimeout(ctx, modelsTimeout)
 	defer cancel()
@@ -143,11 +146,13 @@ func getModels(ctx context.Context, endpoint string, token TokenFunc, force bool
 			return nil, err
 		}
 		req.Header.Set("Authorization", "Bearer "+access)
-		if accountID != "" {
-			req.Header.Set("chatgpt-account-id", accountID)
+		if !strings.HasPrefix(endpoint, officialBaseURL) {
+			if accountID != "" {
+				req.Header.Set("chatgpt-account-id", accountID)
+			}
+			req.Header.Set("originator", originator)
+			req.Header.Set("version", ClientVersion)
 		}
-		req.Header.Set("originator", originator)
-		req.Header.Set("version", ClientVersion)
 		req.Header.Set("Accept", "application/json")
 		return req, nil
 	}, 8<<20)

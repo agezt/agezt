@@ -28,9 +28,9 @@ func TestOAuthCallbackBusinessAdmissionBlocksExchangeAndEffects(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			effects := 0
 			auth := NewOAuth(appcatalog.Ports{}, t.TempDir(), func() ([]string, string) { effects++; return nil, "" })
-			login := &providerLogin{state: "expected", verifier: "fixture-verifier", status: "pending"}
+			login := &providerLogin{state: "expected", status: "pending"}
 			auth.provLogin = login
-			result := auth.completeProviderLogin(context.Background(), login, tc.in, func(context.Context, string, string) error { effects++; return nil })
+			result := auth.completeProviderLogin(context.Background(), login, tc.in, func(context.Context, string) error { effects++; return nil })
 			if result != tc.want || effects != 0 || login.status != tc.state || login.errMsg != tc.message || auth.chatgpt != nil {
 				t.Fatalf("result/state/effects = %+v %q %q %d manager=%v", result, login.status, login.errMsg, effects, auth.chatgpt)
 			}
@@ -41,7 +41,7 @@ func TestOAuthCallbackBusinessAdmissionBlocksExchangeAndEffects(t *testing.T) {
 func TestOAuthCallbackBusinessSuccessPreservesIdentityBudgetAndEffectOrder(t *testing.T) {
 	type parentKey struct{}
 	parent := context.WithValue(context.Background(), parentKey{}, "parent-marker")
-	login := &providerLogin{state: "expected", verifier: "fixture-verifier", status: "pending"}
+	login := &providerLogin{state: "expected", status: "pending"}
 	var order []string
 	dir := t.TempDir()
 	k := openKernel(t, runtime.Config{BaseDir: dir, Provider: mock.New(), OnReload: func() error {
@@ -57,10 +57,10 @@ func TestOAuthCallbackBusinessSuccessPreservesIdentityBudgetAndEffectOrder(t *te
 	})
 	auth.provLogin = login
 	var exchangeContext context.Context
-	result := auth.completeProviderLogin(parent, login, providerCallbackInput{Code: "fixture-code", State: "expected"}, func(ctx context.Context, code, verifier string) error {
+	result := auth.completeProviderLogin(parent, login, providerCallbackInput{Code: "fixture-code", State: "expected"}, func(ctx context.Context, code string) error {
 		exchangeContext = ctx
-		if ctx.Value(parentKey{}) != "parent-marker" || code != "fixture-code" || verifier != "fixture-verifier" {
-			t.Fatal("exchange lost parent/code/verifier")
+		if ctx.Value(parentKey{}) != "parent-marker" || code != "fixture-code" {
+			t.Fatal("exchange lost parent/code")
 		}
 		deadline, ok := ctx.Deadline()
 		if remaining := time.Until(deadline); !ok || remaining <= 29*time.Second || remaining > 30*time.Second {
@@ -88,9 +88,9 @@ func TestOAuthCallbackBusinessExchangeFailureAndCancellationPreserveTerminalShap
 		}
 		models := 0
 		auth := NewOAuth(appcatalog.Ports{}, t.TempDir(), func() ([]string, string) { models++; return nil, "" })
-		login := &providerLogin{state: "expected", verifier: "fixture-verifier", status: "pending"}
+		login := &providerLogin{state: "expected", status: "pending"}
 		auth.provLogin = login
-		result := auth.completeProviderLogin(parent, login, providerCallbackInput{Code: "fixture-code", State: "expected"}, func(ctx context.Context, _, _ string) error {
+		result := auth.completeProviderLogin(parent, login, providerCallbackInput{Code: "fixture-code", State: "expected"}, func(ctx context.Context, _ string) error {
 			if canceled && !errors.Is(ctx.Err(), context.Canceled) {
 				t.Fatal("parent cancellation lost")
 			}

@@ -251,3 +251,12 @@ func TestQuickstartSaysWhatToDoWithoutOllama(t *testing.T) {
 		t.Fatalf("exit %d\n%s%s", code, out.String(), errOut.String())
 	}
 }
+
+// A ChatGPT plan has no key to paste, and nobody must be asked for one.
+func TestQuickstartSendsAChatGPTPlanToTheSignIn(t *testing.T) {
+	seedQuickstart(t, "chatgpt\n\n")
+	var out, errOut bytes.Buffer
+	if code := cmdQuickstart(nil, &out, &errOut); code != 2 || !strings.Contains(out.String(), "agt provider chatgpt login") {
+		t.Fatalf("exit %d\n%s%s", code, out.String(), errOut.String())
+	}
+}

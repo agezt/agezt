@@ -23,16 +23,12 @@ import (
 	"net/url"
 )
 
-// OAuth + backend constants (the Codex CLI public client).
+// The Codex CLI's public client. Only a login that was imported from the Codex CLI, or made
+// before AGEZT had a registration of its own (official.go), is refreshed with it.
 const (
-	ClientID     = "app_EMoamEEZ73f0CkXaXp7hrann"
-	AuthBase     = "https://auth.openai.com"
-	AuthorizeEP  = AuthBase + "/oauth/authorize"
-	TokenEP      = AuthBase + "/oauth/token"
-	RedirectURI  = "http://localhost:1455/auth/callback"
-	CallbackAddr = "127.0.0.1:1455"
-	Scopes       = "openid profile email offline_access api.connectors.read api.connectors.invoke"
-	Originator   = "codex_cli_rs"
+	ClientID = "app_EMoamEEZ73f0CkXaXp7hrann"
+	TokenEP  = Issuer + "/oauth/token"
+	Scopes   = "openid profile email offline_access api.connectors.read api.connectors.invoke"
 
 	// VaultKey is the single vault secret holding the JSON token blob.
 	VaultKey = brand.EnvPrefix + "CHATGPT_OAUTH"
@@ -58,6 +54,8 @@ type Tokens struct {
 	IDToken      string `json:"id_token"`
 	AccountID    string `json:"account_id"`
 	LastRefresh  string `json:"last_refresh,omitempty"`
+	// ClientID is this install's own id at OpenAI. Empty means a login of the Codex CLI.
+	ClientID string `json:"client_id,omitempty"`
 }
 
 // Manager loads/refreshes/persists the ChatGPT tokens, backed by the kernel
@@ -136,10 +134,9 @@ func (m *Manager) Token(ctx context.Context) (access, accountID string, err erro
 		return "", "", fmt.Errorf("chatgptauth: not signed in")
 	}
 	if m.needsRefreshLocked() {
-		if err := m.refreshLocked(ctx); err != nil {
-			// A stale access token that hasn't hard-expired may still work; only
-			// fail when we have nothing usable.
-			if m.toks.AccessToken == "" {
+		if err := m.refreshLocked(ctx, m.toks.AccessToken); err != nil {
+			// An access token that has not expired yet still works.
+			if exp, ok := jwtExp(m.toks.AccessToken); m.toks.AccessToken == "" || (ok && !exp.After(m.clock())) {
 				return "", "", err
 			}
 		}
@@ -154,7 +151,7 @@ func (m *Manager) ForceRefresh(ctx context.Context) (access, accountID string, e
 	if err := m.ensureLoaded(); err != nil {
 		return "", "", err
 	}
-	if err := m.refreshLocked(ctx); err != nil {
+	if err := m.refreshLocked(ctx, m.toks.AccessToken); err != nil {
 		return "", "", err
 	}
 	return m.toks.AccessToken, m.toks.AccountID, nil
@@ -174,17 +171,38 @@ func (m *Manager) needsRefreshLocked() bool {
 	return m.clock().Add(refreshSkew).After(exp)
 }
 
-// refreshLocked exchanges the refresh token for a new access token. Caller holds mu.
-func (m *Manager) refreshLocked(ctx context.Context) error {
+// refreshing holds one lock per vault. A refresh token works once, and a daemon has several
+// managers over the same vault: without the lock the second one to refresh sends a token
+// that is used up, and OpenAI ends the session.
+var refreshing sync.Map
+
+func (m *Manager) lockVault() (unlock func()) {
+	lock, _ := refreshing.LoadOrStore(m.baseDir, &sync.Mutex{})
+	lock.(*sync.Mutex).Lock()
+	return lock.(*sync.Mutex).Unlock
+}
+
+// refreshLocked exchanges the refresh token for a new access token. used is the access
+// token that is no longer good; where another manager has replaced it already, its
+// successor is taken from the vault. Caller holds mu.
+func (m *Manager) refreshLocked(ctx context.Context, used string) error {
+	defer m.lockVault()()
+	m.loaded = false
+	m.toks = Tokens{}
+	if err := m.ensureLoaded(); err != nil {
+		return err
+	}
+	if m.toks.AccessToken != "" && m.toks.AccessToken != used && !m.needsRefreshLocked() {
+		return nil
+	}
 	if m.toks.RefreshToken == "" {
 		return fmt.Errorf("chatgptauth: no refresh token")
 	}
-	form := url.Values{}
-	form.Set("grant_type", "refresh_token")
-	form.Set("client_id", ClientID)
-	form.Set("refresh_token", m.toks.RefreshToken)
-	form.Set("scope", Scopes)
-	out, err := postToken(ctx, form)
+	endpoint, form := tokenEP, url.Values{"grant_type": {"refresh_token"}, "client_id": {ClientID}, "refresh_token": {m.toks.RefreshToken}, "scope": {Scopes}}
+	if m.toks.ClientID != "" {
+		endpoint, form = official.token, url.Values{"grant_type": {"refresh_token"}, "client_id": {m.toks.ClientID}, "refresh_token": {m.toks.RefreshToken}, "resource": {Resource}}
+	}
+	out, err := postToken(ctx, endpoint, form)
 	if err != nil {
 		return err
 	}
@@ -207,6 +225,7 @@ func (m *Manager) refreshLocked(ctx context.Context) error {
 func (m *Manager) StoreTokens(t Tokens) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	defer m.lockVault()()
 	_ = m.ensureLoaded()
 	if t.AccountID == "" {
 		t.AccountID = accountIDFromIDToken(t.IDToken)
@@ -216,7 +235,31 @@ func (m *Manager) StoreTokens(t Tokens) error {
 	}
 	m.toks = t
 	m.loaded = true
-	return m.persist()
+	if err := m.persist(); err != nil || t.ClientID == "" {
+		return err
+	}
+	// Later sign-ins are made with the id that OpenAI gave this install.
+	reg, err := m.registration()
+	if err != nil {
+		return err
+	}
+	if reg.ClientID == t.ClientID {
+		return nil
+	}
+	reg.ClientID = t.ClientID
+	v := creds.NewStore(m.baseDir)
+	if err := v.Load(); err != nil {
+		return err
+	}
+	return saveRegistration(v, reg)
+}
+
+// Official reports whether the person signed in to AGEZT itself, and not to the Codex CLI.
+// It decides which address of OpenAI answers.
+func (m *Manager) Official() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.ensureLoaded() == nil && m.toks.ClientID != ""
 }
 
 // Account returns the connected account's email + id for display (best-effort).
@@ -229,10 +272,15 @@ func (m *Manager) Account() (email, accountID string) {
 	return jwtEmail(m.toks.IDToken), m.toks.AccountID
 }
 
-// Logout clears the stored tokens.
+// Logout ends the session at OpenAI and clears the stored tokens.
 func (m *Manager) Logout() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	defer m.lockVault()()
+	m.loaded, m.toks = false, Tokens{} // another manager may have refreshed since
+	if m.ensureLoaded() == nil {
+		revoke(context.Background(), m.toks)
+	}
 	v := creds.NewStore(m.baseDir)
 	if err := v.Load(); err != nil {
 		return err

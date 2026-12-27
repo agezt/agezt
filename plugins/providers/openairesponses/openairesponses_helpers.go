@@ -35,10 +35,11 @@ func toInput(msgs []llm.Message, fwd map[string]string) []any {
 	for _, m := range msgs {
 		switch m.Role {
 		case llm.RoleUser:
-			out = append(out, map[string]any{
-				"type": "message", "role": "user",
-				"content": []any{contentText("input_text", m.Content)},
-			})
+			content := []any{contentText("input_text", m.Content)}
+			for _, img := range m.Images {
+				content = append(content, map[string]any{"type": "input_image", "image_url": img})
+			}
+			out = append(out, map[string]any{"type": "message", "role": "user", "content": content})
 		case llm.RoleSystem:
 			out = append(out, map[string]any{
 				"type": "message", "role": "developer",

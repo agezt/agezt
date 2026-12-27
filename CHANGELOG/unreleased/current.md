@@ -381,6 +381,14 @@ This file holds the active `[Unreleased]` working set.
 
 ### Added
 
+- **Sign in with ChatGPT the way OpenAI offers it.** "Continue with ChatGPT" now registers
+  this install at OpenAI and uses the plan (Go, Plus, Pro or Business) at the documented
+  address, instead of passing itself off as the Codex CLI. Signing out also ends the session at
+  OpenAI. A connection made before goes on working; Models & keys and
+  `agt provider chatgpt status` say that it is the old kind, and one new sign-in replaces it.
+  Pictures sent through a channel reach the model on both, and when the plan's limit is
+  reached the next model of the chain takes over at once. `agt quickstart` knows `chatgpt`.
+
 - **Send your agent a file in Telegram.** A PDF, a table or any other file up to 20 MB is kept
   in the workspace under `inbox/`, and the agent is told where. Before, the answer was that
   files cannot be opened. A picture sent as a file is shown to the model like a photo.

@@ -159,4 +159,9 @@ func (f *fakePorts) ChatGPTProvider(_ api.TokenSource, model string, instruction
 	return &fakeProvider{name: "chatgpt", text: "chatgpt:" + model}
 }
 
-func (f *fakePorts) ChatGPTBaseURL() string { return "https://chatgpt.test/v1" }
+func (f *fakePorts) ChatGPTBaseURL(official bool) string {
+	if official {
+		return "https://api.test/v1"
+	}
+	return "https://chatgpt.test/v1"
+}

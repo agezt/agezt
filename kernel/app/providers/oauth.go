@@ -3,9 +3,8 @@
 package providers
 
 // "Sign in with ChatGPT" provider login. Unlike the channel OAuth flow (which
-// uses the daemon's public /oauth/callback), this impersonates the Codex CLI
-// client, whose redirect URI is fixed to http://localhost:1455/auth/callback —
-// so login spins a one-shot listener on 127.0.0.1:1455 that captures the code,
+// uses the daemon's public /oauth/callback), OpenAI sends the browser back to
+// 127.0.0.1:1455, so login spins a one-shot listener there that captures the code,
 // exchanges it via chatgptauth, and stores the tokens in the vault. The provider
 // goes live on the next kernel reload (triggered here).
 
@@ -27,7 +26,7 @@ const providerLoginTTL = 5 * time.Minute
 type providerLogin struct {
 	provider   string
 	state      string
-	verifier   string
+	attempt    chatgptauth.Attempt
 	status     string // pending | done | error
 	errMsg     string
 	srv        *browsercallback.Listener
@@ -44,7 +43,7 @@ type OAuth struct {
 	provLoginMu sync.Mutex
 	provLogin   *providerLogin
 	chatgptSync func() ([]string, string)
-	fetchTokens func(context.Context, string, string) (chatgptauth.Tokens, error)
+	fetchTokens func(context.Context, chatgptauth.Attempt, chatgptauth.Callback) (chatgptauth.Tokens, error)
 }
 
 // NewOAuth builds the provider login.
@@ -54,8 +53,8 @@ type OAuth struct {
 // at the binding.
 func NewOAuth(cat appcatalog.Ports, baseDir string, syncModels func() ([]string, string)) *OAuth {
 	s := &OAuth{cat: cat, baseDir: baseDir, chatgptSync: syncModels}
-	s.fetchTokens = func(ctx context.Context, code, verifier string) (chatgptauth.Tokens, error) {
-		return s.chatgptMgr().ExchangeTokens(ctx, code, verifier)
+	s.fetchTokens = func(ctx context.Context, attempt chatgptauth.Attempt, cb chatgptauth.Callback) (chatgptauth.Tokens, error) {
+		return s.chatgptMgr().Finish(ctx, attempt, cb)
 	}
 	return s
 }
@@ -87,18 +86,14 @@ func (s *OAuth) Start(_ context.Context, in OAuthStartInput) (OAuthStartOutput, 
 	if provider != "chatgpt" {
 		return OAuthStartOutput{}, fmt.Errorf("%s does not support OAuth sign-in", provider)
 	}
-	verifier, challenge, err := chatgptauth.GeneratePKCE()
+	attempt, err := s.chatgptMgr().Begin()
 	if err != nil {
-		return OAuthStartOutput{}, fmt.Errorf("pkce: %w", err)
-	}
-	state, err := chatgptauth.RandomState()
-	if err != nil {
-		return OAuthStartOutput{}, fmt.Errorf("state: %w", err)
+		return OAuthStartOutput{}, err
 	}
 
-	// Tear down any previous login, then bind the Codex client's fixed redirect.
+	// Tear down any previous login, then bind the address OpenAI redirects to.
 	s.stopProviderLogin()
-	login := &providerLogin{provider: provider, state: state, verifier: verifier, status: "pending", expiryStop: make(chan struct{}), expiryDone: make(chan struct{})}
+	login := &providerLogin{provider: provider, state: attempt.State, attempt: attempt, status: "pending", expiryStop: make(chan struct{}), expiryDone: make(chan struct{})}
 	listener, err := browsercallback.Prepare(chatgptauth.CallbackAddr, s.providerCompletion(login), func() { s.deferredClose(login) })
 	if err != nil {
 		return OAuthStartOutput{}, fmt.Errorf("cannot bind %s for the sign-in redirect (is it in use?): %w", chatgptauth.CallbackAddr, err)
@@ -113,14 +108,14 @@ func (s *OAuth) Start(_ context.Context, in OAuthStartInput) (OAuthStartOutput, 
 	// Auto-expire only while this login owns its listener.
 	go s.expireProviderLogin(login, providerLoginTTL)
 
-	return OAuthStartOutput{AuthorizeURL: chatgptauth.AuthorizeURL(challenge, state), State: state}, nil
+	return OAuthStartOutput{AuthorizeURL: attempt.URL, State: attempt.State}, nil
 }
 
 // providerCompletion binds the captured login to the socket-free callback business.
 func (s *OAuth) providerCompletion(login *providerLogin) browsercallback.Complete {
-	return func(ctx context.Context, code, state, denial string) (bool, string, bool) {
-		result := s.completeProviderLogin(ctx, login, providerCallbackInput{Code: code, State: state, Error: denial}, func(ctx context.Context, code, verifier string) error {
-			tokens, err := s.fetchTokens(ctx, code, verifier)
+	return func(ctx context.Context, cb browsercallback.Callback) (bool, string, bool) {
+		result := s.completeProviderLogin(ctx, login, providerCallbackInput{Code: cb.Code, State: cb.State, Error: cb.Error}, func(ctx context.Context, code string) error {
+			tokens, err := s.fetchTokens(ctx, login.attempt, chatgptauth.Callback{Code: code, ClientID: cb.ClientID, Issuer: cb.Issuer})
 			if err != nil {
 				return err
 			}
@@ -169,7 +164,7 @@ func (s *OAuth) Status(_ context.Context, in OAuthStatusInput) (OAuthStatusOutpu
 	// the TTL expiry goroutine both write them under it — so copying the pointer
 	// out and dereferencing after the unlock protected nothing: an operator
 	// polling status while the browser callback lands raced on both fields.
-	// (state and verifier are safe unlocked: written once before the callback
+	// (state and attempt are safe unlocked: written once before the callback
 	// server goroutine starts, so the `go` statement orders them.)
 	status := "unknown"
 	errMsg := ""
@@ -188,10 +183,11 @@ func (s *OAuth) Status(_ context.Context, in OAuthStatusInput) (OAuthStatusOutpu
 	if connected {
 		models, defaultModel = s.syncChatGPTModels()
 	}
-	return OAuthStatusOutput{Status: status, Error: errMsg, Connected: connected, Email: email, Account: account, Models: models, DefaultModel: defaultModel}, nil
+	return OAuthStatusOutput{Status: status, Error: errMsg, Connected: connected, Official: s.chatgptMgr().Official(), Email: email, Account: account, Models: models, DefaultModel: defaultModel}, nil
 }
 
-// handleProviderOAuthImport pulls tokens from a local Codex CLI auth.json.
+// Import takes over the login of the Codex CLI on this computer, or a sign-in to AGEZT that
+// was made on another one: a computer without a browser gets it that way.
 func (s *OAuth) Import(_ context.Context, in OAuthImportInput) (OAuthImportOutput, error) {
 	path := strings.TrimSpace(in.Path)
 	if err := s.chatgptMgr().ImportFromCodexCLI(path); err != nil {

@@ -86,7 +86,7 @@ func (providerAdapters) Wrap(get func(string) string) func(llm.Provider) llm.Pro
 // ChatGPTDiscover lists the ChatGPT model surface from the backend and maps it
 // into the module's own model row.
 func (providerAdapters) ChatGPTDiscover(src api.TokenSource) ([]api.ModelInfo, bool) {
-	models, err := openairesponses.ListModels(context.Background(), openairesponses.DefaultBaseURL, chatGPTTokenFn(src))
+	models, err := openairesponses.ListModels(context.Background(), openairesponses.BaseURL(src.Official()), chatGPTTokenFn(src))
 	if err != nil {
 		return nil, false
 	}
@@ -123,12 +123,18 @@ func chatGPTModelRows(models []openairesponses.ModelInfo) []api.ModelInfo {
 // prompts the module discovered attached.
 func (providerAdapters) ChatGPTProvider(src api.TokenSource, model string, instructions map[string]string) llm.Provider {
 	p := openairesponses.New("chatgpt", model, chatGPTTokenFn(src))
-	p.Instructions = instructions
+	if src.Official() {
+		p.Official, p.BaseURL = true, openairesponses.BaseURL(true)
+	} else {
+		p.Instructions = instructions
+	}
 	return p
 }
 
 // ChatGPTBaseURL is the backend base URL recorded in the catalog entry.
-func (providerAdapters) ChatGPTBaseURL() string { return openairesponses.DefaultBaseURL }
+func (providerAdapters) ChatGPTBaseURL(official bool) string {
+	return openairesponses.BaseURL(official)
+}
 
 // chatGPTTokenFn adapts the module's token source to the Responses adapter's
 // token function: a forced refresh is the adapter's 401-retry path.

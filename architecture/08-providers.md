@@ -103,7 +103,7 @@ Legend: ✓ supported, — not supported/ignored. "DoHTTP" = `retry.DoHTTP` (sha
 |---|---|---|---|---|---|---|---|---|---|---|
 | `anthropic` (`"anthropic"`) | Messages API, `POST {BaseURL}/messages` (default `https://api.anthropic.com/v1/messages`), `anthropic-version: 2023-06-01` | `x-api-key` | SSE (`message_start`, `content_block_*`, `message_delta`, `message_stop`, `ping`, `error`); 1 MiB frame cap | ✓ `tool_use`/`tool_result` blocks; tool results sent as `user` messages; last tool + system block carry `cache_control: ephemeral` (prompt caching M299/M301) | — (prompt fallback) | Extended thinking: `ThinkingBudget` (env `AGEZT_ANTHROPIC_THINKING_BUDGET`) or `Params.ReasoningEffort`→budget (1024/2048/8192/16384); `max_tokens` bumped above budget; `thinking` blocks → `ReasoningContent`, stream `ReasoningDelta` | ✓ base64 `image` blocks before text | temperature, top_p, top_k, stop_sequences (no seed/penalties) | `anthropic` | Do |
 | `openai` (`"openai"`) — also serves OpenAI-compatible, Mistral, Azure | Chat Completions, `{BaseURL}[/v1]/chat/completions` (default `https://api.openai.com/v1/chat/completions`) | `Authorization: Bearer` (configurable `AuthHeader`/`AuthScheme`; Azure = `api-key` raw) | SSE `data:` frames, `stream_options.include_usage=true`, tool calls correlated by `index` | ✓ `type:function` tools; empty schema → `{"type":"object","properties":{}}` | ✓ `response_format: json_object` (no json_schema, for compat vendors) | `reasoning_effort` pass-through (normalised); reads `reasoning_content` (DeepSeek-R1) or `reasoning` on response + stream | ✓ content-parts `image_url` (data: or http(s) URL) | temperature, top_p, stop, seed, frequency/presence penalty, reasoning_effort (no top_k) | `openai` | Do |
-| `openairesponses` (`ID`, `"chatgpt"` in prod) | OpenAI **Responses** API on ChatGPT backend `https://chatgpt.com/backend-api/codex/responses` (unofficial, Codex CLI wire) | OAuth bearer from `TokenFunc` + `chatgpt-account-id`, `OpenAI-Beta: responses=experimental`, `originator: codex_cli_rs`, random `session_id` | Request is always `stream:true` but the body is **buffered** (16 MiB) and parsed after; **not** a `StreamingProvider` | ✓ `function` tools (`strict:false`, `tool_choice:auto`, `parallel_tool_calls:false`), `function_call`/`function_call_output` items | — | `reasoning.effort` (default `"medium"`, overridden by `Params.ReasoningEffort`); no reasoning text returned | — (images dropped) | temperature, top_p only | `openai` (shared with Chat Completions!) | DoHTTP + one forced token refresh on 401 |
+| `openairesponses` (`ID`, `"chatgpt"` in prod) | OpenAI **Responses** API at `https://api.openai.com/v1/responses`, or `https://chatgpt.com/backend-api/codex/responses` for a Codex CLI login | OAuth bearer from `TokenFunc`; CLI login also `chatgpt-account-id`, `OpenAI-Beta: responses=experimental`, `originator: codex_cli_rs`, random `session_id` | Request is always `stream:true` but the body is **buffered** (16 MiB) and parsed after; **not** a `StreamingProvider` | ✓ `function` tools (`strict:false`, `tool_choice:auto`, `parallel_tool_calls:false`), `function_call`/`function_call_output` items | — | `reasoning.effort` (default `"medium"`, overridden by `Params.ReasoningEffort`); no reasoning text returned | ✓ `input_image` | temperature, top_p on a CLI login only | `openai` (shared with Chat Completions!) | DoHTTP + one forced token refresh on 401 |
 | `google` (`"google"`) | Generative Language API `v1beta/models/{model}:generateContent` | `x-goog-api-key` header | SSE via `:streamGenerateContent?alt=sse`; whole tool calls → synthesized chunk triple | ✓ `functionDeclarations`; IDs synthesised `call-<partIndex>`; tool results as `functionResponse{name: ToolCallID surrogate, response:{"result":…}}` | ✓ `generationConfig.responseMimeType=application/json` | `thinkingConfig{includeThoughts, thinkingBudget}` via `AGEZT_GOOGLE_THINKING_BUDGET` (-1 = dynamic) or ReasoningEffort; `thought:true` parts → reasoning; thoughtsTokenCount folded into output tokens | ✓ `inlineData` | temperature, topP, topK, stopSequences (inside generationConfig) | `google` | DoHTTP |
 | `vertex` (`"google-vertex"`) | Gemini: `https://{loc}-aiplatform.googleapis.com/v1/projects/{p}/locations/{loc}/publishers/google/models/{m}:generateContent`; **`claude-*` models** dispatch to `publishers/anthropic/models/{m}:rawPredict` / `:streamRawPredict` with Anthropic body (`anthropic_version: vertex-2023-10-16`) | OAuth2 bearer from `TokenMinter`: service-account JWT-bearer (`TokenSource`) or GCE/GKE metadata server (`MetadataTokenSource`) | ✓ both publishers (`:streamGenerateContent?alt=sse`, `:streamRawPredict` SSE) | ✓ (Gemini shape / Anthropic shape) | ✓ Gemini path; ignored on claude path | Gemini thinkingConfig (`AGEZT_GOOGLE_VERTEX_THINKING_BUDGET`) / Anthropic thinking budget (negative = off), both map ReasoningEffort | ✓ both paths | same as google / anthropic | `vertex` | DoHTTP |
 | `bedrock` (`"bedrock"`) | `POST https://bedrock-runtime.{region}.amazonaws.com/model/{id}/invoke`; vendor body chosen by model id: anthropic, mistral, cohere, meta (Llama 3 prompt template), ai21.jamba, amazon.nova, deepseek (R1 template); Titan/AI21-J2 intentionally unwired | `Authorization: Bearer AWS_BEARER_TOKEN_BEDROCK` **or** SigV4 (`service=bedrock`, re-signed per retry attempt) | AWS binary event-stream (`/invoke-with-response-stream`, base64 inner Anthropic events; CRC not validated); **anthropic.* only** — other vendors return `ErrVendorUnsupported` | ✓ Anthropic-on-Bedrock only (Mistral/Cohere/Nova/Llama: no tools) | — | Anthropic: thinking via ReasoningEffort (request only — **thinking blocks not decoded**); DeepSeek-R1: `<think>` → ReasoningContent | ✓ Anthropic path | per-vendor applyParams (temperature/top_p etc.) | `bedrock` (one key for all vendors) | DoHTTP; usage falls back to `X-Amzn-Bedrock-*-Token-Count` headers |
@@ -244,8 +244,11 @@ streaming + `empty_response_test.go`.
 
 ### 3.7 `plugins/providers/openairesponses` (ChatGPT subscription — "Sign in with ChatGPT")
 
-Purpose: use a ChatGPT Plus/Pro plan as a provider via the **unofficial** Codex backend
-(`DefaultBaseURL = https://chatgpt.com/backend-api/codex`). Tokens come from `kernel/modules/providers/chatgptauth` (05).
+Purpose: use a ChatGPT plan as a provider. `Official` (a sign-in to AGEZT itself) goes to
+`https://api.openai.com/v1` with only the bearer token, the request's own system text, and without
+the body fields OpenAI refuses there (`refused`). A login of the Codex CLI goes to the CLI's
+undocumented backend (`DefaultBaseURL = https://chatgpt.com/backend-api/codex`); the headers,
+instructions and `client_version` below are of that route. Tokens come from `kernel/modules/providers/chatgptauth` (05).
 
 * `Provider{ID, Model, BaseURL, Token TokenFunc, ReasoningEffort, Instructions map[string]string}`;
   `New(id, model, token)` sets `ReasoningEffort="medium"`. `TokenFunc func(ctx, force bool) (access, accountID, err)`.
@@ -265,7 +268,7 @@ Purpose: use a ChatGPT Plus/Pro plan as a provider via the **unofficial** Codex 
 
 | File | What it does |
 |---|---|
-| `doc.go` | Package doc + ToS/unofficial warning. |
+| `doc.go` | Package doc: the two routes. |
 | `openairesponses.go` | `codexInstructions` embed, consts (`betaHeader`, `originator`), `httpClientFor`, `TokenFunc`, `Provider`, `New`, `Name`, `base`, `session` (random hex per request), `Complete`, `send`, `client`, request structs `toolDef`/`reasoningField`/`reqBody`, `instructionsFor`, `buildBody` (merges `ProviderOptions["openai"]`). |
 | `openairesponses_helpers.go` | `contentText`, `toInput` (message/function_call/function_call_output items), `toTools`. |
 | `openairesponses_wire.go` | `sseEvent`, `respItem`, `respObj`, `parseSSE`, `sseError`. |
@@ -557,16 +560,16 @@ Sign-in (control plane / Setup, kernel/modules/providers/chatgptauth — 05): to
 SyncChatGPTCatalog (every sign-in status poll) / SeedChatGPTCatalog (boot)
      │  resolveChatGPTModels(mgr):
      │    memo (authoritative only, TTL 6h) ─hit→ return
-     │    1. discoverChatGPTModels → openairesponses.ListModels(DefaultBaseURL, chatgptTokenFn(mgr))   source "backend"
-     │    2. chatgptModelsFromCLICache(dir(DefaultCodexAuthPath)/models_cache.json)                     source "codex-cli-cache"
+     │    1. discoverChatGPTModels → openairesponses.ListModels(BaseURL(mgr.Official()), chatgptTokenFn(mgr))   source "backend"
+     │    2. (login of the Codex CLI only) chatgptModelsFromCLICache(dir(DefaultCodexAuthPath)/models_cache.json)                     source "codex-cli-cache"
      │    3. builtinChatGPTModelSet (chatgptFallbackModels, default gpt-5.6-sol; never memoised)        source "builtin"
      │  chatgptModelSetFrom: Listed() ids in backend priority order; Instructions kept even for hidden models
      ▼
 writeChatGPTEntry → catalog.Store.UpsertCustomProvider(chatgptCatalogEntry(set))
-   entry: ID "chatgpt", Env [AGEZT_CHATGPT_OAUTH] (so HasCredentials == signed in), API = codex base,
+   entry: ID "chatgpt", Env [AGEZT_CHATGPT_OAUTH] (so HasCredentials == signed in), API = api.openai.com/v1, or codex base for a CLI login,
    NPM "" ⇒ FamilyUnknown ⇒ compat/registerAlternates' Eligible() skip it; models ToolCall+Reasoning=true,
    context from max_context_window, vision from input_modalities.
-   Builtin set never overwrites an existing entry; identical id set ⇒ no write.
+   Builtin set never overwrites an existing entry; identical id set at the same address ⇒ no write.
      ▼
 Boot/Reload: AGEZT_PROVIDER=chatgpt → buildChatGPTPrimary; otherwise registerChatGPTAlternate
    provider = openairesponses.New("chatgpt", set.Default|AGEZT_MODEL, tokenFn) + Instructions = set.Instructions
@@ -786,7 +789,7 @@ Tests: `main_test.go`, `mcp_m428_test.go` (panic/wedge regression), `limits_test
 14. **Vertex metadata project lookup** happens inside `compat.Build` with `context.Background()` — on a non-GCP host
     with `GOOGLE_VERTEX_USE_METADATA=1` and no project, boot/registration pays a network timeout (the failure is
     non-fatal for alternates).
-15. **ChatGPT backend is unofficial.** `ClientVersion` must be bumped to see newer models; hidden models still
+15. **The backend of a Codex CLI login is undocumented.** `ClientVersion` must be bumped to see newer models; hidden models still
     contribute `base_instructions`; the builtin model list must never overwrite a discovered catalog entry.
 16. **Stale doc comments** (verify against code, not prose): `anthropic/doc.go` (non-streaming), `google/doc.go`
     (Vertex unsupported), `bedrock/doc.go` and `compat.go` package doc (bearer/Anthropic-only Bedrock), `vertex/doc.go`

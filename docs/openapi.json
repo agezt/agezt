@@ -18945,6 +18945,9 @@
                         "null"
                       ]
                     },
+                    "official": {
+                      "type": "boolean"
+                    },
                     "status": {
                       "type": "string"
                     }
@@ -18956,6 +18959,7 @@
                     "email",
                     "error",
                     "models",
+                    "official",
                     "status"
                   ],
                   "type": "object"

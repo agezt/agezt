@@ -2439,6 +2439,7 @@ export interface ProviderOauthStatusResponse {
   email: string;
   error: string;
   models: string[] | null;
+  official: boolean;
   status: string;
 }
 

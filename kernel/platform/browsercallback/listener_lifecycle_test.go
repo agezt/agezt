@@ -12,7 +12,7 @@ import (
 )
 
 func TestListenerCloseBeforeServeReleasesOwnedAddress(t *testing.T) {
-	listener, err := Prepare("127.0.0.1:0", func(context.Context, string, string, string) (bool, string, bool) { return false, "", false }, nil)
+	listener, err := Prepare("127.0.0.1:0", func(context.Context, Callback) (bool, string, bool) { return false, "", false }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestListenerCloseBeforeServeReleasesOwnedAddress(t *testing.T) {
 }
 
 func TestListenerConcurrentCloseAndServeReleaseOwnedAddress(t *testing.T) {
-	listener, err := Prepare("127.0.0.1:0", func(context.Context, string, string, string) (bool, string, bool) { return true, "", false }, nil)
+	listener, err := Prepare("127.0.0.1:0", func(context.Context, Callback) (bool, string, bool) { return true, "", false }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

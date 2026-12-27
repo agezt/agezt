@@ -54,11 +54,11 @@ func TestProviderOAuthStartStatus(t *testing.T) {
 	}
 	authorize, _ := res["authorize_url"].(string)
 	state, _ := res["state"].(string)
-	if state == "" || !strings.HasPrefix(authorize, chatgptauth.AuthorizeEP+"?") {
+	if state == "" || !strings.HasPrefix(authorize, chatgptauth.Issuer+"/api/accounts/authorize?") {
 		t.Fatalf("authorize=%q state=%q", authorize, state)
 	}
 	u, _ := url.Parse(authorize)
-	if u.Query().Get("client_id") != chatgptauth.ClientID || u.Query().Get("state") != state {
+	if u.Query().Get("client_id") != "dynamic_agent_client" || u.Query().Get("redirect_uri") != chatgptauth.RedirectURI || u.Query().Get("state") != state {
 		t.Fatalf("authorize query = %v", u.Query())
 	}
 

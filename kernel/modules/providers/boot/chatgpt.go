@@ -59,6 +59,8 @@ type chatgptModelSet struct {
 	Info map[string]api.ModelInfo
 	// Instructions maps model id → its backend-served system prompt.
 	Instructions map[string]string
+	// Official says which of the two logins the set belongs to.
+	Official bool
 	// Source records which of the three sources answered.
 	Source string
 }
@@ -89,20 +91,24 @@ var chatgptModelCache struct {
 // boot-resilient-config rule (a recoverable mismatch must warn and degrade, not
 // block boot).
 func resolveChatGPTModels(ports api.Ports, mgr *chatgptauth.Manager) chatgptModelSet {
+	official := mgr != nil && mgr.Official()
 	chatgptModelCache.mu.Lock()
-	if cached := chatgptModelCache.set; cached.Authoritative() && time.Since(chatgptModelCache.at) < chatgptCacheTTL {
+	if cached := chatgptModelCache.set; cached.Authoritative() && cached.Official == official && time.Since(chatgptModelCache.at) < chatgptCacheTTL {
 		chatgptModelCache.mu.Unlock()
 		return cached
 	}
 	chatgptModelCache.mu.Unlock()
 
 	set, ok := discoverChatGPTModels(ports, mgr)
-	if !ok {
+	if !ok && !official {
 		set, ok = chatgptModelsFromCLICache(chatgptCLICachePath())
 	}
 	if !ok {
-		return builtinChatGPTModelSet()
+		set = builtinChatGPTModelSet()
+		set.Official = official
+		return set
 	}
+	set.Official = official
 	chatgptModelCache.mu.Lock()
 	chatgptModelCache.set, chatgptModelCache.at = set, time.Now()
 	chatgptModelCache.mu.Unlock()
@@ -219,7 +225,7 @@ func chatgptCatalogEntry(ports api.Ports, set chatgptModelSet) *catalog.Provider
 		ID:     "chatgpt",
 		Name:   "ChatGPT (Sign in with ChatGPT)",
 		Env:    []string{chatgptauth.VaultKey},
-		API:    ports.ChatGPTBaseURL(),
+		API:    ports.ChatGPTBaseURL(set.Official),
 		Doc:    "https://chatgpt.com",
 		Models: models,
 	}

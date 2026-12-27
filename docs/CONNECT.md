@@ -18,38 +18,39 @@ provider only goes live once you connect it.
 
 ## Sign in with ChatGPT
 
-Use a **ChatGPT Plus/Pro subscription** as an LLM provider — **no API key**. This
-is the same "Sign in with ChatGPT" that the Codex CLI offers, exposed as a
-first-class Agezt provider (catalog id `chatgpt`).
+Use your **ChatGPT plan** (Go, Plus, Pro or Business) as an LLM provider, **without an
+API key**. This is the sign-in that
+[OpenAI offers to open-source apps](https://developers.openai.com/siwc/token-sharing-open-source)
+which run on your own computer. In the catalog the provider is called `chatgpt`.
+
+Your agents then use the allowance of your plan, together with ChatGPT and Codex. That
+includes what they do on their own, such as schedules and standing orders. When the limit
+is reached, the next model of the [fallback chain](#using-it) takes over; without a chain
+the run says so. <https://chatgpt.com/settings/usage> shows what is left. Agezt
+counts these calls at the price they would have with a key, although nobody bills them: that
+way your money limits also bound how much of the plan your agents use.
 
 The **model ids are discovered**, not fixed: on sign-in — and on each daemon boot
 while connected — Agezt asks the backend which models your plan serves and
-rewrites the catalog entry from the answer. OpenAI retires Codex model ids on its
-own cadence, so run `agt provider chatgpt status` to see the current list before
-pinning `AGEZT_MODEL`. Offline, Agezt falls back to the Codex CLI's own
-`models_cache.json`, then to a built-in snapshot.
-
-> ⚠️ **Important — this is an unofficial path.** There is no public OpenAI product
-> for "use my subscription via API". Agezt obtains it the way Codex does: it
-> reuses the **Codex CLI's public OAuth client** and calls the **ChatGPT backend
-> Responses API**. This backend is **undocumented and unsupported** — it may stop
-> working at any time, and using it outside the official Codex clients **may
-> violate OpenAI's Terms of Service and put your account at risk**. It only ever
-> authenticates **your own** account. The Web UI and CLI both require you to
-> acknowledge this before connecting. The fully-supported alternative is an
-> [OpenAI API key](#api-key-providers).
+rewrites the catalog entry from the answer. OpenAI retires model ids on its own
+cadence, so run `agt provider chatgpt status` to see the current list before
+pinning `AGEZT_MODEL`. Offline, Agezt falls back to a built-in snapshot.
 
 ### Connect from the Web UI
 
 1. Open the console → **Models**.
-2. In the **"Sign in with ChatGPT"** card, click **Sign in with ChatGPT** and
-   accept the warning.
-3. A browser tab opens at `auth.openai.com`. Sign in to ChatGPT and approve.
-4. The card flips to **connected · `<your email>`**. Done — `chatgpt` is now a
-   live provider.
+2. Next to "Do you pay for ChatGPT?", click **Continue with ChatGPT**.
+3. A browser tab opens at `auth.openai.com`. Sign in to ChatGPT and allow Agezt to use
+   your plan.
+4. The row says **ChatGPT is connected** and shows your email address.
 
-Already use the Codex CLI on this machine? Click **Import from Codex CLI** instead
-to reuse your existing `~/.codex/auth.json` login — no browser round-trip.
+### A login of the Codex CLI
+
+**Import from Codex CLI** reuses the login in `~/.codex/auth.json`. Prefer the sign-in
+above: a login of the Codex CLI works only at the CLI's own backend, which OpenAI does not
+document or support for other apps. It can stop working at any time, and using it here may
+go against OpenAI's terms. Until now it was the only way, so an older connection is of this
+kind. It goes on working; the row then says so, and **Continue with ChatGPT** replaces it.
 
 ### Connect from the CLI
 
@@ -57,7 +58,7 @@ to reuse your existing `~/.codex/auth.json` login — no browser round-trip.
 agt provider chatgpt login      # prints an authorize URL, then waits for you to approve
 agt provider chatgpt import     # OR: reuse a local `codex login` (~/.codex/auth.json)
 agt provider chatgpt status     # show connected account
-agt provider chatgpt logout     # disconnect (clears stored tokens)
+agt provider chatgpt logout     # disconnect (ends the session at OpenAI, clears the tokens)
 ```
 
 `login` prints a URL to open **in a browser on the daemon host** (see
@@ -79,26 +80,22 @@ over API-key providers. To actually route runs to it:
 
 ### How it works (for the curious / for debugging)
 
-- **Auth**: OAuth 2.0 **PKCE** against `auth.openai.com` using the Codex public
-  client id. The redirect URI is fixed to `http://localhost:1455/auth/callback`,
-  so the **daemon** runs a one-shot listener on `127.0.0.1:1455` during sign-in,
-  captures the code, and exchanges it. (`kernel/modules/providers/chatgptauth`)
-- **Storage**: the token set (access + refresh + id token + account id) is stored
-  as **one encrypted secret in the vault** (`AGEZT_CHATGPT_OAUTH`, same
-  AES-256-GCM at-rest as every other credential). The access token is refreshed
+- **Auth**: OAuth 2.0 **PKCE** against `auth.openai.com`. The first sign-in registers this
+  install and returns a client id of its own, which later ones use. The **daemon** runs a
+  one-shot listener on `127.0.0.1:1455` meanwhile, captures the code, exchanges it, and
+  checks the signature of the ID token. (`kernel/modules/providers/chatgptauth`)
+- **Storage**: the tokens are **one encrypted secret in the vault** (`AGEZT_CHATGPT_OAUTH`,
+  same AES-256-GCM at-rest as every other credential), and the registration is another
+  (`chatgpt:registration`), which stays after a sign-out. The access token is refreshed
   **proactively** (before its JWT `exp`) and **reactively** (on a `401`).
-- **Wire**: requests go to `https://chatgpt.com/backend-api/codex/responses` using
-  the OpenAI **Responses API** (not chat/completions), with the `chatgpt-account-id`
-  header and Codex's own system instructions (the backend validates them; the
-  prompt is vendored under Apache-2.0). The backend now serves a **per-model**
-  system prompt, so Agezt sends each model its own discovered `base_instructions`
-  and only falls back to the vendored prompt for a model discovery didn't cover.
-  Agezt translates its chat-shaped requests and tool calls to/from Responses items
-  and streams the reply. (`plugins/providers/openairesponses`)
-- **Models**: `GET /backend-api/codex/models?client_version=…` (the call Codex
-  CLI makes) lists what your plan serves, ordered by the backend's own priority —
-  the first listed entry is the default Agezt pins. Hidden entries stay out of the
-  picker.
+- **Wire**: requests go to `https://api.openai.com/v1/responses` (the OpenAI **Responses
+  API**, not chat/completions), and nothing is stored there. OpenAI refuses some settings
+  for these requests, such as `temperature`; Agezt leaves them out. Agezt translates its
+  chat-shaped requests and tool calls to/from Responses items and streams the reply. A
+  login of the Codex CLI goes to `https://chatgpt.com/backend-api/codex` instead, with the
+  CLI's own system prompt. (`plugins/providers/openairesponses`)
+- **Models**: `GET /v1/models` lists what your plan serves, in OpenAI's own order; the first
+  listed entry is the default Agezt pins. Hidden entries stay out of the picker.
 - **Live application**: a successful sign-in triggers a kernel reload **and** a
   catalog refresh, so the provider and its current models appear **without
   restarting** the daemon.
@@ -110,7 +107,9 @@ over API-key providers. To actually route runs to it:
 | `cannot bind 127.0.0.1:1455` | Something else holds the port (e.g. a running `codex login`). Close it and retry, or use `agt provider chatgpt import`. |
 | Browser can't reach the redirect | The listener is on the **daemon** host. See [remote daemons](#remote-daemons-and-port-1455). |
 | `not signed in` when routing to a ChatGPT model | Connect first (UI card / `agt provider chatgpt login`). The provider is only registered while signed in. |
-| Worked before, now `400`/`403` from the backend | OpenAI changed the unofficial backend or required prompt. This is expected fragility; an update to `plugins/providers/openairesponses` may be needed. |
+| `the limit of your ChatGPT plan is reached` | Wait until it is renewed (<https://chatgpt.com/settings/usage>), or add another model to the fallback chain. |
+| `sign in again` / `refresh_token_reused` | The session ended. Sign in once more. |
+| Worked before, now `400`/`403`, with a login of the Codex CLI | That backend changed. Use **Continue with ChatGPT**. |
 | `AGEZT_PROVIDER=chatgpt but not signed in` at boot | You pinned ChatGPT as primary but no tokens are stored — sign in, or unset `AGEZT_PROVIDER`. |
 
 #### Remote daemons and port 1455
@@ -122,7 +121,10 @@ For a local daemon this just works. For a remote daemon, either:
 - forward the port to your laptop while signing in:
   `ssh -L 1455:127.0.0.1:1455 user@daemon-host`, then open the printed URL
   locally, or
-- use **Import from Codex CLI** on the daemon host (`codex login` there first).
+- sign in on your own computer and take the login over. Save its tokens in a file on the
+  daemon host as `{"tokens": {"client_id": …, "access_token": …, "refresh_token": …,
+  "id_token": …}}`, run `agt provider chatgpt import <file>`, and delete the file. A
+  refresh token works once, so only one of the two computers can go on with it.
 
 ---
 

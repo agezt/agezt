@@ -43,6 +43,9 @@ type respObj struct {
 		InputTokens       int `json:"input_tokens"`
 		OutputTokens      int `json:"output_tokens"`
 		CachedInputTokens int `json:"cached_input_tokens"`
+		InputDetails      struct {
+			Cached int `json:"cached_tokens"`
+		} `json:"input_tokens_details"`
 	} `json:"usage"`
 	Output []respItem `json:"output"`
 	Error  struct {
@@ -108,7 +111,7 @@ func parseSSE(raw []byte) (*llm.CompletionResponse, error) {
 				usage = llm.Usage{
 					InputTokens:       r.Usage.InputTokens,
 					OutputTokens:      r.Usage.OutputTokens,
-					CachedInputTokens: r.Usage.CachedInputTokens,
+					CachedInputTokens: max(r.Usage.CachedInputTokens, r.Usage.InputDetails.Cached),
 				}
 				// Fall back to the terminal output array if no item.done arrived.
 				if len(textParts) == 0 && len(toolCalls) == 0 {

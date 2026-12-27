@@ -426,3 +426,36 @@ func TestSortModels(t *testing.T) {
 		}
 	}
 }
+
+// A new sign-in replaces a login of the Codex CLI: the entry then names the other address,
+// although the models are the same, and nothing of the CLI's cache is taken.
+func TestAnOfficialSignInMovesTheEntryToItsOwnAddress(t *testing.T) {
+	resetChatGPTModelCache(t)
+	codexHome(t, cliCachePayload)
+	t.Setenv("AGEZT_VAULT_PASSPHRASE", "test-pass")
+	dir := t.TempDir()
+	store, mgr, p := catalog.NewStore(dir), chatgptauth.NewManager(dir), ports()
+	address := func() string {
+		cat, err := store.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cat.Providers["chatgpt"].API
+	}
+	p.models = []api.ModelInfo{{Slug: "gpt-x", Visibility: "list"}}
+	for _, step := range []struct{ clientID, want string }{{"", "https://chatgpt.test/v1"}, {"oaiapp_1", "https://api.test/v1"}} {
+		if err := mgr.StoreTokens(chatgptauth.Tokens{AccessToken: "a", ClientID: step.clientID}); err != nil {
+			t.Fatal(err)
+		}
+		writeChatGPTEntry(store, p, resolveChatGPTModels(p, mgr))
+		if got := address(); got != step.want {
+			t.Errorf("client id %q: the entry points to %q, want %q", step.clientID, got, step.want)
+		}
+	}
+
+	resetChatGPTModelCache(t)
+	p.models = nil
+	if set := resolveChatGPTModels(p, mgr); set.Source != chatgptSourceBuiltin || !set.Official {
+		t.Errorf("with no answer from OpenAI: %s, official %v", set.Source, set.Official)
+	}
+}
