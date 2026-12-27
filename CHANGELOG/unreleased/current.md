@@ -388,6 +388,7 @@ This file holds the active `[Unreleased]` working set.
   `agt provider chatgpt status` say that it is the old kind, and one new sign-in replaces it.
   Pictures sent through a channel reach the model on both, and when the plan's limit is
   reached the next model of the chain takes over at once. `agt quickstart` knows `chatgpt`.
+  The answer shows while it is written, as with the other services.
 
 - **Send your agent a file in Telegram.** A PDF, a table or any other file up to 20 MB is kept
   in the workspace under `inbox/`, and the agent is told where. Before, the answer was that

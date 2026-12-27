@@ -9,6 +9,7 @@ package openairesponses
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"strings"
 
 	"encoding/json"
@@ -53,9 +54,10 @@ type respObj struct {
 	} `json:"error"`
 }
 
-// parseSSE walks the event stream, assembling text + tool calls + usage.
-func parseSSE(raw []byte) (*llm.CompletionResponse, error) {
-	sc := bufio.NewScanner(strings.NewReader(string(raw)))
+// parseSSE walks the event stream, assembling text + tool calls + usage, and hands on each
+// piece as it comes.
+func parseSSE(stream io.Reader, onChunk func(llm.Chunk) error) (*llm.CompletionResponse, error) {
+	sc := bufio.NewScanner(stream)
 	sc.Buffer(make([]byte, 0, 1024*1024), 16<<20)
 
 	var textParts []string
@@ -95,13 +97,25 @@ func parseSSE(raw []byte) (*llm.CompletionResponse, error) {
 		if json.Unmarshal([]byte(data), &ev) != nil {
 			continue
 		}
+		var chunk llm.Chunk
 		switch ev.Type {
 		case "response.output_text.delta":
 			deltaBuf.WriteString(ev.Delta)
+			chunk.TextDelta = ev.Delta
+		case "response.output_item.added":
+			var it respItem
+			if json.Unmarshal(ev.Item, &it) == nil && it.Type == "function_call" {
+				chunk.ToolUseStart = &llm.ToolCall{ID: it.CallID, Name: it.Name}
+			}
+		case "response.function_call_arguments.delta":
+			chunk.ToolInputJSONDelta = ev.Delta
 		case "response.output_item.done":
 			var it respItem
 			if json.Unmarshal(ev.Item, &it) == nil {
 				addItem(it)
+				if it.Type == "function_call" {
+					chunk.ToolUseStop = it.CallID
+				}
 			}
 		case "response.completed", "response.incomplete":
 			// "incomplete" is the model reaching its output limit.
@@ -123,6 +137,11 @@ func parseSSE(raw []byte) (*llm.CompletionResponse, error) {
 			completed = true
 		case "response.failed", "error":
 			failure = sseError(ev)
+		}
+		if chunk != (llm.Chunk{}) {
+			if err := onChunk(chunk); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if err := sc.Err(); err != nil {

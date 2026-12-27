@@ -5,13 +5,16 @@ package openairesponses
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 )
 
 type roundTrip func(*http.Request) (*http.Response, error)
@@ -102,5 +105,55 @@ func TestTheLimitOfAPlanIsNotTriedAgain(t *testing.T) {
 	_, err := p.Complete(context.Background(), llm.CompletionRequest{Messages: []llm.Message{{Role: llm.RoleUser, Content: "hi"}}})
 	if err == nil || *calls != 1 || !strings.Contains(err.Error(), "https://chatgpt.com/settings/usage") {
 		t.Errorf("%d calls: %v", *calls, err)
+	}
+}
+
+// What is written is handed on while it is written, and adds up to the answer.
+func TestTheAnswerFlowsWhileItIsWritten(t *testing.T) {
+	answer(t, 200, `data: {"type":"response.output_text.delta","delta":"Let me "}
+
+data: {"type":"response.output_text.delta","delta":"look."}
+
+data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Let me look."}]}}
+
+data: {"type":"response.output_item.added","item":{"type":"function_call","call_id":"c1","name":"browser_read","arguments":""}}
+
+data: {"type":"response.function_call_arguments.delta","delta":"{\"url\":"}
+
+data: {"type":"response.function_call_arguments.delta","delta":"\"x\"}"}
+
+data: {"type":"response.output_item.done","item":{"type":"function_call","call_id":"c1","name":"browser_read","arguments":"{\"url\":\"x\"}"}}
+
+data: {"type":"response.completed","response":{"status":"completed"}}
+
+`)
+	p := New("chatgpt", "gpt-x", staticToken)
+	p.Official, p.BaseURL = true, BaseURL(true)
+	req := llm.CompletionRequest{Messages: []llm.Message{{Role: llm.RoleUser, Content: "hi"}}, Tools: []toolapi.ToolDef{{Name: "browser.read"}}}
+	var got []string
+	resp, err := p.CompleteStream(context.Background(), req, func(c llm.Chunk) error {
+		switch {
+		case c.ToolUseStart != nil:
+			got = append(got, "start "+c.ToolUseStart.ID+" "+c.ToolUseStart.Name)
+		case c.ToolUseStop != "":
+			got = append(got, "stop "+c.ToolUseStop)
+		default:
+			got = append(got, c.TextDelta+c.ToolInputJSONDelta)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Let me ", "look.", "start c1 browser.read", `{"url":`, `"x"}`, "stop c1"}
+	if !slices.Equal(got, want) {
+		t.Errorf("handed on %q, want %q", got, want)
+	}
+	if resp.Message.Content != "Let me look." || len(resp.Message.ToolCalls) != 1 || resp.Message.ToolCalls[0].Name != "browser.read" {
+		t.Errorf("answer: %+v", resp.Message)
+	}
+	enough := errors.New("enough")
+	if _, err := p.CompleteStream(context.Background(), req, func(llm.Chunk) error { return enough }); !errors.Is(err, enough) {
+		t.Errorf("a reader that stops: %v", err)
 	}
 }

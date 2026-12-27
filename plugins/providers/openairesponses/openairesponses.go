@@ -21,7 +21,6 @@ import (
 
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/netguard"
-	"github.com/agezt/agezt/plugins/providers/internal/httpread"
 	"github.com/agezt/agezt/plugins/providers/internal/provopts"
 	"github.com/agezt/agezt/plugins/providers/internal/retry"
 	"github.com/agezt/agezt/plugins/providers/internal/toolname"
@@ -100,6 +99,11 @@ func (p *Provider) session() string {
 
 // Complete sends one request, retrying once after a forced token refresh on 401.
 func (p *Provider) Complete(ctx context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
+	return p.CompleteStream(ctx, req, func(llm.Chunk) error { return nil })
+}
+
+// CompleteStream is Complete, with the answer handed on while it is written.
+func (p *Provider) CompleteStream(ctx context.Context, req llm.CompletionRequest, onChunk func(llm.Chunk) error) (*llm.CompletionResponse, error) {
 	if p.Token == nil {
 		return nil, fmt.Errorf("openairesponses: no token source")
 	}
@@ -115,41 +119,41 @@ func (p *Provider) Complete(ctx context.Context, req llm.CompletionRequest) (*ll
 		return nil, err
 	}
 
-	resp, status, err := p.send(ctx, body, false)
+	resp, err := p.send(ctx, body, false)
+	var refusal *retry.HTTPError
+	if errors.As(err, &refusal) && refusal.StatusCode == http.StatusUnauthorized {
+		// Reactive refresh-and-retry once.
+		resp, err = p.send(ctx, body, true)
+	}
 	if err != nil {
 		return nil, err
 	}
-	if status == http.StatusUnauthorized {
-		// Reactive refresh-and-retry once.
-		resp, status, err = p.send(ctx, body, true)
-		if err != nil {
-			return nil, err
+	defer resp.Body.Close()
+	names := toolname.Reverse(req.Tools)
+	out, err := parseSSE(resp.Body, func(c llm.Chunk) error {
+		if c.ToolUseStart != nil && names[c.ToolUseStart.Name] != "" {
+			c.ToolUseStart.Name = names[c.ToolUseStart.Name]
 		}
-	}
-	if status < 200 || status >= 300 {
-		return nil, &retry.HTTPError{StatusCode: status, Body: string(resp)}
-	}
-	out, err := parseSSE(resp)
+		return onChunk(c)
+	})
 	if err != nil {
 		return nil, err
 	}
 	// The model calls tools by their wire name; map them back so the call routes
 	// to the real tool.
-	toolname.RestoreCalls(out, toolname.Reverse(req.Tools))
+	toolname.RestoreCalls(out, names)
 	return out, nil
 }
 
 // send performs one POST, returning the raw body bytes + status. When force, it
 // asks the token source to refresh first.
-func (p *Provider) send(ctx context.Context, body []byte, force bool) ([]byte, int, error) {
+func (p *Provider) send(ctx context.Context, body []byte, force bool) (*http.Response, error) {
 	// Transient failures (connection errors, 429/5xx) retry via the shared
 	// transport (LD-4). The forced token refresh applies to the FIRST attempt
 	// only — later attempts reuse the freshly cached token instead of hammering
-	// the OAuth endpoint once per backoff round. A terminal non-2xx (401, 4xx)
-	// is surfaced as (body, status, nil) to preserve this method's contract —
-	// Complete's reactive 401-refresh branch keys on the status code.
+	// the OAuth endpoint once per backoff round.
 	first := true
-	resp, err := retry.DoHTTPStream(ctx, p.client(), func() (*http.Request, error) {
+	return retry.DoHTTPStream(ctx, p.client(), func() (*http.Request, error) {
 		access, accountID, err := p.Token(ctx, force && first)
 		first = false
 		if err != nil {
@@ -172,19 +176,6 @@ func (p *Provider) send(ctx context.Context, body []byte, force bool) ([]byte, i
 		httpReq.Header.Set("Accept", "text/event-stream")
 		return httpReq, nil
 	}, 16<<20)
-	if err != nil {
-		var h *retry.HTTPError
-		if errors.As(err, &h) {
-			return []byte(h.Body), h.StatusCode, nil
-		}
-		return nil, 0, err
-	}
-	defer resp.Body.Close()
-	raw, err := httpread.All(resp.Body, 16<<20)
-	if err != nil {
-		return nil, 0, retry.BrokeOff(err)
-	}
-	return raw, http.StatusOK, nil
 }
 
 func (p *Provider) client() *http.Client {
