@@ -381,6 +381,9 @@ This file holds the active `[Unreleased]` working set.
 
 ### Added
 
+- **Send your agent a file in Telegram.** A PDF, a table or any other file up to 20 MB is kept
+  in the workspace under `inbox/`, and the agent is told where. Before, the answer was that
+  files cannot be opened. A picture sent as a file is shown to the model like a photo.
 - **An agent can send you a file it wrote.** The `send_media` tool takes the path of a
   workspace file, such as `report.pdf`, and sends it under its own name. Before, only content
   from the artifact store could be sent, so a table or report an agent had written could not

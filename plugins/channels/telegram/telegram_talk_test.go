@@ -168,12 +168,12 @@ func TestWhatCannotBeOpenedIsSaid(t *testing.T) {
 		return channel.Reply{Text: "ok"}, nil
 	})
 	file := json.RawMessage(`{"file_id":"x"}`)
-	if !dispatchable(&tgMessage{Document: file}) || dispatchable(&tgMessage{}) {
+	if !dispatchable(&tgMessage{Video: file}) || dispatchable(&tgMessage{}) {
 		t.Fatal("a file is passed over in silence, or nothing is taken for something")
 	}
-	c.handleInbound(t.Context(), &tgMessage{Chat: tgChat{ID: 42}, Document: file})
-	c.handleInbound(t.Context(), &tgMessage{Chat: tgChat{ID: 42}, Document: file, Caption: "read this"})
-	if texts := b.texts(); len(texts) != 2 || !strings.Contains(texts[0], "cannot open files") {
+	c.handleInbound(t.Context(), &tgMessage{Chat: tgChat{ID: 42}, Video: file})
+	c.handleInbound(t.Context(), &tgMessage{Chat: tgChat{ID: 42}, Video: file, Caption: "read this"})
+	if texts := b.texts(); len(texts) != 2 || !strings.Contains(texts[0], "cannot open videos") {
 		t.Errorf("said %q", texts)
 	}
 	if len(got) != 1 || !strings.Contains(got[0], "read this") || !strings.Contains(got[0], "cannot be opened") {

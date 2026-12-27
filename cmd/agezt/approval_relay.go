@@ -33,6 +33,7 @@ type approvalRelay struct {
 	channels map[string]channel.ApprovalChannel
 	stderr   io.Writer
 	stop     func(runID string) bool
+	files    func(name string, data []byte) (string, error) // keeps a file that a person sent
 
 	mu      sync.Mutex // channels already run while later ones are bound
 	byReply map[string]*channel.ReplyApprovals
@@ -58,6 +59,11 @@ func newApprovalRelay(k *kernelruntime.Kernel, stderr io.Writer) *approvalRelay 
 // instances start.
 func (r *approvalRelay) bind(insts []chanInstance) {
 	for i, in := range insts {
+		if f, ok := in.ch.(interface {
+			BindFiles(func(name string, data []byte) (string, error))
+		}); ok && r.files != nil {
+			f.BindFiles(r.files)
+		}
 		if s, ok := in.ch.(interface {
 			BindStop(stop, stopResumed func(string) bool)
 		}); ok {
