@@ -31,8 +31,8 @@ test.describe("Agezt Web UI — the V2 Observe surfaces", () => {
     const nav = page.getByRole("navigation");
     await nav.getByRole("button", { name: "Work", exact: true }).first().click();
 
-    // The Timeline is a row of its own…
-    await expect(nav.getByRole("button", { name: "Timeline", exact: true }).last()).toBeVisible();
+    // The Timeline opens the History row…
+    await expect(nav.getByRole("button", { name: "History", exact: true }).last()).toBeVisible();
     // …and Runs is still there.
     await expect(nav.getByRole("button", { name: "Runs", exact: true }).last()).toBeVisible();
   });
@@ -52,7 +52,7 @@ test.describe("Agezt Web UI — the V2 Observe surfaces", () => {
 
     const nav = page.getByRole("navigation");
     await nav.getByRole("button", { name: "Work", exact: true }).first().click();
-    await nav.getByRole("button", { name: "Timeline", exact: true }).last().click();
+    await nav.getByRole("button", { name: "History", exact: true }).last().click();
 
     // The row holds both facets — the raw one did not die.
     await expect(page.getByRole("tab", { name: "Timeline", exact: true })).toBeVisible();

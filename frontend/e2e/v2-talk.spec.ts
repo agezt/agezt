@@ -7,7 +7,7 @@ import { test, expect, type Page } from "@playwright/test";
 // V2-3a is the first slice where the strangler moves a SURFACE. Three things
 // have to hold in a real browser, not just in a unit test:
 //
-//   1. THE FOLD: the Talk section shows Jarvis and Chat — and no Voice row,
+//   1. THE FOLD: the Chat row has a Chat and a Jarvis tab — and no Voice,
 //      because Voice is a MODE of Chat now.
 //   2. THE ADDRESS: `#voice` still resolves. It lands on Chat, in voice mode.
 //      A fold that dropped the id would break every old bookmark.
@@ -42,10 +42,10 @@ test.describe("Agezt Web UI — the V2 Talk surface", () => {
     const nav = page.getByRole("navigation");
     await nav.getByRole("button", { name: "Chat", exact: true }).first().click();
 
-    // Jarvis and Chat are rows.
-    await expect(nav.getByRole("button", { name: "Jarvis", exact: true }).last()).toBeVisible();
-    await expect(nav.getByRole("button", { name: "Chat", exact: true }).last()).toBeVisible();
-    // Voice is a MODE, not a row.
+    // Chat is the row, Jarvis a tab of it.
+    await nav.getByRole("button", { name: "Chat", exact: true }).last().click();
+    await expect(page.getByRole("tab")).toHaveText(["Chat", "Jarvis"]);
+    // Voice is a MODE, neither a row nor a tab.
     await expect(nav.getByRole("button", { name: "Voice", exact: true })).toHaveCount(0);
   });
 

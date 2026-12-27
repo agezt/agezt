@@ -148,7 +148,7 @@ Three principles:
    *how it is addressed* — and a view that is genuinely merged away keeps its
    hash through `VIEW_ALIASES`.
 
-### 3.1 The nav as shipped (31 destinations, 39 views, 0 lost addresses)
+### 3.1 The nav as shipped (17 destinations, 39 views, 0 lost addresses)
 
 Measured from `NAV_GROUPS` in `frontend/src/nav.tsx`. This table is the
 canonical current-state map; `frontend/src/nav-docs.test.ts` fails the build
@@ -157,36 +157,28 @@ if it stops matching the code, so do not hand-edit the counts above.
 | Section | Destination | Tabs (view ids) |
 |---|---|---|
 | **Home** | Home | `mission` (the day: a headline, the 24-hour strip, what waits, what happened, what comes next, and the box that asks for the next thing) |
-| **Chat** | Chat | `chat` |
-| | Voice | `voice` (a mode of Chat: `#voice` opens Chat in voice mode, and the sidebar folds the row away) |
-| | Jarvis | `jarvis` |
-| | Council | `council` (one question put before several models) |
-| | Research | `research` |
+| **Chat** | Chat | `chat` · `voice` (a mode of Chat: `#voice` opens Chat in voice mode, and there is no tab for it) · `jarvis` |
+| | Research | `research` · `council` (one question worked on for longer: checked sources, or several models) |
 | **Work** | Needs you | `approvals` · `alerts` |
 | | Runs | `runs` (a run's own page: `#runs/<correlation_id>`) |
-| | Timeline | `timeline` · `feed` (the same events as a story, and raw) |
-| | Workflows | `workflows` (a workflow's own page: `#workflows/<name>`) |
-| | Triggers | `schedules` · `standing` |
-| | Autonomy | `autonomy` |
-| **Agents** | Agents | `agents` (an agent's own page: `#agent/<slug>`) |
-| | Roster | `roster` |
-| | Overseer | `overseer` |
-| | Skills | `skills` |
-| | Capabilities | `market` · `execution-profiles` |
-| | Sandbox | `sandbox` |
-| **Knowledge** | Memory | `memory` |
-| | World | `world` |
-| | Data & Files | `data` · `artifacts` |
-| | Journal | `analyst` · `reflect` |
-| **Connections** | Providers & Models | `models` |
-| | Routing | `chains` |
+| | Automations | `workflows` (a workflow's own page: `#workflows/<name>`) · `schedules` · `standing` · `autonomy` |
+| | History | `timeline` · `feed` · `analyst` · `reflect` (one journal: as a story, as it arrives, counted, and what was learned from it) |
+| **Agents** | Agents | `agents` (an agent's own page: `#agent/<slug>`) · `roster` · `overseer` |
+| | Skills | `skills` · `market` |
+| **Knowledge** | Memory | `memory` · `world` |
+| | Data & Files | `data` · `artifacts` · `sandbox` |
+| **Connections** | Providers & Models | `models` · `chains` |
 | | Channels | `channels` |
 | | Integrations | `mcp` · `acp` · `connections` |
-| **Settings** | Setup | `setup` |
-| | Config Center | `configcenter` |
-| | Policy | `policy` |
-| | Health | `health` |
-| | Backups | `backup` |
+| **Settings** | Config Center | `configcenter` · `setup` |
+| | Policy | `policy` · `execution-profiles` (what agents may do, and where their commands run) |
+| | Health | `health` · `backup` (is it well, and the way back when it is not) |
+
+In 2026-12 the owner asked for a smaller console, and a sidebar almost twice this long
+became this one. Only the rows changed: every view kept its id and its name, so nothing a person had learned to
+look for was renamed. Agents, Roster and Overseer had been rows of their own because an
+earlier fold hid them behind a new name; now the row is Agents and the tabs carry the
+three old words.
 
 The seven sections replaced eight job names (Talk, Observe, Automate, Govern, Agents,
 Knowledge, Connect, Admin) in 2026-12, with the redesign. Four of those named an
@@ -194,7 +186,7 @@ activity of an operator, and "is this Observe or Govern?" had no answer a newcom
 could find. Now a section is a thing you can point at, and what waits for a decision
 is one row, whichever part of the daemon it comes from.
 
-No section exceeds six rows — pinned by `nav.test.ts`. The sidebar is
+No section exceeds four rows — pinned by `nav.test.ts`. The sidebar is
 glanceable.
 
 #### Retired 2026-10-01: three entries that opened a page already one click away

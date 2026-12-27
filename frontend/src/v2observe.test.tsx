@@ -302,12 +302,12 @@ describe("the shared filters", () => {
   });
 });
 
-describe("the Timeline row in the nav", () => {
-  it("is a real row in the Work section, with a real address", () => {
+describe("the Timeline in the nav", () => {
+  it("opens the History row of the Work section, with a real address", () => {
     const work = NAV_GROUPS.find((g) => g.id === "work");
-    const row = work?.rows.find((r) => r.id === "timeline");
+    const row = work?.rows.find((r) => r.id === "history");
     expect(row).toBeDefined();
-    expect(row!.views.map((v) => v.id)).toEqual(["timeline", "feed"]);
+    expect(row!.views.map((v) => v.id)).toEqual(["timeline", "feed", "analyst", "reflect"]);
     expect(NAV.some((n) => n.id === "timeline")).toBe(true);
     // A fresh id for a fresh surface: the retired `activity` keeps its own
     // meaning (it is still an alias for Runs).

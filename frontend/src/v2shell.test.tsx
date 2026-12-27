@@ -53,7 +53,6 @@ import { SectionNav } from "@/components/v2/nav";
 import { CommandPalette } from "@/components/v2/command-palette";
 import { ViewTabs } from "@/components/ui/v2/tabs";
 import { NAV_GROUPS, rowForView } from "@/nav";
-import { v2RowsFor } from "@/components/v2/talk/routing";
 
 afterEach(() => {
   cleanup();
@@ -81,7 +80,7 @@ describe("the V2 navigation", () => {
 
   it("shows the open section's rows, right under it, and no other section's", () => {
     show(group.rows[0].views[0].id);
-    const rows = v2RowsFor(group).map((r) => r.label);
+    const rows = group.rows.map((r) => r.label);
     expect(names().slice(1, rows.length + 2)).toEqual([group.label, ...rows]);
     expect(screen.queryByRole("button", { name: exactName(other.rows[0].label) })).toBeNull();
     expect(screen.getAllByRole("button", { name: exactName(group.label) })[0].getAttribute("aria-expanded")).toBe("true");
@@ -89,7 +88,7 @@ describe("the V2 navigation", () => {
   });
 
   it("marks the row of the page on screen, and only it", () => {
-    const view = group.rows[2].views[0].id;
+    const view = group.rows[1].views[0].id;
     show(view);
     const current = screen.getAllByRole("button").filter((b) => b.getAttribute("aria-current") === "page");
     expect(current.map((b) => b.getAttribute("aria-label"))).toEqual([rowForView[view].label]);

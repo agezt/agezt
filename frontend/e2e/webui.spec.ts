@@ -17,7 +17,8 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
 
     const nav = page.getByRole("navigation");
     await nav.getByRole("button", { name: "Chat", exact: true }).first().click();
-    await nav.getByRole("button", { name: "Jarvis", exact: true }).last().click();
+    await nav.getByRole("button", { name: "Chat", exact: true }).last().click();
+    await page.getByRole("tab", { name: "Jarvis", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Jarvis" })).toBeVisible();
     await expect(page.getByText("Voice needs setup").first()).toBeVisible();
     await expect(page.getByText(/I need a speech provider/)).toBeVisible();
@@ -122,7 +123,7 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     // the same Standing surface), so this navigates the unambiguous Triggers
     // path that surfaces the same real backend data without promising a
     // Dashboard that no longer exists.
-    await openView("Work", "Standing orders", "Triggers");
+    await openView("Work", "Standing orders", "Automations");
     // Generous timeout: clicking + lazy-loaded chunk + journal-fetch under
     // WSL runner load can exceed the default 10s.
     await expect(
@@ -164,7 +165,7 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     await expect(page.getByText("[echo] hello e2e")).toBeVisible();
 
     // --- World: the React Flow panel mounts -----------------------------
-    await openView("Knowledge", "World");
+    await openView("Knowledge", "World", "Memory");
     await expect(
       page.getByRole("heading", { level: 1, name: "World" }),
     ).toBeVisible();
@@ -172,7 +173,7 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     // --- Autonomy: the proactive-heartbeat controls render + work -------
     // (M743 pause/resume, M756 beat-now, M757 cadence, M758 dial, M761 flush).
     // Pulse is on by default in the demo daemon, so the steering controls render.
-    await openView("Work", "Autonomy");
+    await openView("Work", "Autonomy", "Automations");
     await expect(page.getByRole("heading", { level: 1, name: "Autonomy" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Look now" })).toBeVisible();
     await expect(page.getByRole("radiogroup", { name: "How often it looks around" })).toBeVisible();
@@ -185,7 +186,7 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     // The schedule surface must be more than "run this prompt later": it can
     // schedule typed daemon work such as syncing models.dev/api.json with no
     // LLM agent wake.
-    await openView("Work", "Schedules", "Triggers");
+    await openView("Work", "Schedules", "Automations");
     await expect(page.getByRole("heading", { level: 1, name: "Schedules" })).toBeVisible();
     await page.getByRole("button", { name: /New schedule/ }).click();
     await page.getByRole("radio", { name: /Upkeep/ }).click();
@@ -213,10 +214,10 @@ test.describe("Agezt Web UI — embedded SPA against a real daemon", () => {
     // by kernel/journal_verify_test.go — the cron is the auditor, the e2e is
     // not. We navigate directly to a different Knowledge surface that has
     // real data so the breadth walk stays loud on broken consoles.
-    await openView("Knowledge", "World");
+    await openView("Knowledge", "World", "Memory");
 
     // --- Agents: a row opens its details, and those lead to the agent's own page ---
-    await openView("Agents", "Agents");
+    await openView("Agents", "Agents", "Agents");
     await expect(page.getByRole("heading", { level: 1, name: "Agents" })).toBeVisible();
     const guardian = page.getByRole("button", { name: "Guardian · Health", exact: true });
     await expect(guardian).toBeVisible();
