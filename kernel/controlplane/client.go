@@ -10,6 +10,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"github.com/agezt/agezt/kernel/platform/filestore"
 	"os"
 	"strings"
 	"time"
@@ -58,6 +59,16 @@ func NewClient(baseDir string) (*Client, error) {
 		token: token,
 	}, nil
 }
+
+// LockHome keeps a second daemon off a base directory for as long as the first one lives,
+// also after that one stopped answering and while it writes its last events. The system
+// frees the lock when the process ends, however it ends.
+func LockHome(baseDir string, wait time.Duration) (unlock func(), err error) {
+	return filestore.LockWithin(filepath.Join(baseDir, "runtime", "daemon"), wait)
+}
+
+// ErrHomeInUse: another daemon holds the base directory.
+var ErrHomeInUse = filestore.ErrLocked
 
 // ProbeExisting reports whether a live daemon is already serving at the
 // address recorded in <baseDir>/runtime. It is the single-instance guard the

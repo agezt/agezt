@@ -80,7 +80,7 @@ func (s *Store) readFile(passphrases ...string) (data map[string]string, encrypt
 	// that is no longer in the env — say so, the bare "wrong passphrase" reads
 	// like corruption to an operator who never set one.
 	if errors.Is(lastErr, ErrWrongPassphrase) && triedMachine {
-		return nil, false, "", fmt.Errorf("%w (the machine-bound key did not open it: the vault was likely encrypted on another machine/user, or with an explicit %s — set that env var to unlock)", lastErr, PassphraseEnvVar)
+		return nil, false, "", fmt.Errorf("%w. %s may come from another computer or user, or it was locked with a passphrase. If it was, set %s. If not, rename the file, start again and give the keys anew", lastErr, s.Path, PassphraseEnvVar)
 	}
 	return nil, false, "", lastErr
 }

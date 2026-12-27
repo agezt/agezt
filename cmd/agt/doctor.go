@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/agezt/agezt/kernel/app/health"
 	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/controlplane"
+	"github.com/agezt/agezt/kernel/journal"
 )
 
 func cmdDoctor(args []string, stdout, stderr io.Writer) int {
@@ -105,13 +107,15 @@ func runDoctorChecks(opts doctorOptions) []health.Check {
 	}
 	checks = append(checks, health.Pass("daemon", "running at "+addr), checkVersionSkew(status))
 
-	journal := make(chan health.Check, 1)
-	go func() { journal <- checkJournal(callWithin(client, journalVerifyTimeout), status) }()
+	journalCheck := make(chan health.Check, 1)
+	go func() {
+		journalCheck <- checkJournal(callWithin(client, journalVerifyTimeout), status, setAsideParts(base))
+	}()
 	theirs := daemonChecks(callWithin(client, 15*time.Second))
 	if opts.Repair {
 		theirs = health.Repair(context.Background(), callWithin(client, 2*time.Minute), theirs)
 	}
-	return append(append(checks, <-journal), theirs...)
+	return append(append(checks, <-journalCheck), theirs...)
 }
 
 // callWithin gives each call its own time: a slow one must not use up the others'.
@@ -146,10 +150,19 @@ func daemonChecks(call health.Caller) []health.Check {
 	return out.Checks
 }
 
-func checkJournal(call health.Caller, status map[string]any) health.Check {
+// setAsideParts lists what the journal put aside because it was damaged.
+func setAsideParts(base string) []string {
+	files, _ := filepath.Glob(filepath.Join(base, "journal", "*"+journal.QuarantineMarker+"*"))
+	return files
+}
+
+func checkJournal(call health.Caller, status map[string]any, aside []string) health.Check {
 	const name = "journal"
 	_, err := call(context.Background(), opapi.JournalVerify, nil)
 	switch {
+	case err == nil && len(aside) > 0:
+		return health.Warn(name, fmt.Sprintf("in order up to entry %d, but %d damaged part(s) had to be set aside, and what they hold is missing from the history", intOfStatus(status["journal_head"]), len(aside)),
+			fmt.Sprintf("keep %s; `%s journal grep journal.recovered` says when and why. Once you moved the file elsewhere this line goes away", strings.Join(aside, ", "), brand.CLI))
 	case err == nil:
 		return health.Pass(name, fmt.Sprintf("complete and unchanged up to entry %d", intOfStatus(status["journal_head"])))
 	case errors.Is(err, context.DeadlineExceeded) || errors.Is(err, os.ErrDeadlineExceeded):

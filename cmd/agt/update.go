@@ -129,6 +129,12 @@ func (u *updater) run(ctx context.Context, want string, check bool) error {
 		if _, err := os.Stat(file); err != nil {
 			return fmt.Errorf("%s is not there; %s and %s are updated together", file, brand.Binary, brand.CLI)
 		}
+		// Copies left by an earlier update. One that still runs on Windows stays.
+		if left, err := filepath.Glob(file + ".old-*"); err == nil {
+			for _, f := range left {
+				_ = os.Remove(f)
+			}
+		}
 		// One that does not run is what an update may repair.
 		installed[name], _ = u.versionOf(ctx, file)
 	}
@@ -278,12 +284,6 @@ func swapPrograms(from, dir string, programs []string) error {
 	}
 	for _, name := range programs {
 		live := filepath.Join(dir, name)
-		// Copies left by an earlier update. One that still runs on Windows stays.
-		if left, err := filepath.Glob(live + ".old-*"); err == nil {
-			for _, f := range left {
-				_ = os.Remove(f)
-			}
-		}
 		old := fmt.Sprintf("%s.old-%d", live, time.Now().UnixNano())
 		if err := os.Rename(live, old); err != nil {
 			return undo(fmt.Errorf("could not replace %s: %w", live, err))

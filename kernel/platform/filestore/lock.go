@@ -3,9 +3,11 @@
 package filestore
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // LockSuffix names the sidecar file Lock holds. The data file itself cannot
@@ -28,6 +30,43 @@ const LockSuffix = ".lock"
 // of the same file even inside one process, which is what makes a single
 // mechanism cover goroutines too.
 func Lock(path string) (unlock func(), err error) {
+	f, err := openLock(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := lockFile(f); err != nil {
+		_ = f.Close()
+		return nil, fmt.Errorf("filestore: lock %s: %w", path, err)
+	}
+	return release(f), nil
+}
+
+// ErrLocked is returned by LockWithin when the lock did not get free in time.
+var ErrLocked = errors.New("filestore: locked by another process")
+
+// LockWithin is Lock that gives up after wait. A wait of 0 tries once.
+func LockWithin(path string, wait time.Duration) (unlock func(), err error) {
+	f, err := openLock(path)
+	if err != nil {
+		return nil, err
+	}
+	for end := time.Now().Add(wait); ; time.Sleep(100 * time.Millisecond) {
+		ok, err := tryLockFile(f)
+		if ok {
+			return release(f), nil
+		}
+		if err == nil && time.Now().Before(end) {
+			continue
+		}
+		_ = f.Close()
+		if err != nil {
+			return nil, fmt.Errorf("filestore: lock %s: %w", path, err)
+		}
+		return nil, ErrLocked
+	}
+}
+
+func openLock(path string) (*os.File, error) {
 	// Create a missing directory, but never re-permission an existing one: a
 	// locked file may sit directly in the base directory (the vault does), and
 	// tightening that is not this call's decision.
@@ -38,12 +77,12 @@ func Lock(path string) (unlock func(), err error) {
 	if err != nil {
 		return nil, fmt.Errorf("filestore: open lock %s: %w", path+LockSuffix, err)
 	}
-	if err := lockFile(f); err != nil {
-		_ = f.Close()
-		return nil, fmt.Errorf("filestore: lock %s: %w", path, err)
-	}
+	return f, nil
+}
+
+func release(f *os.File) func() {
 	return func() {
 		_ = unlockFile(f)
 		_ = f.Close()
-	}, nil
+	}
 }

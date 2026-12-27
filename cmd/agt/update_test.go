@@ -67,7 +67,11 @@ func releasesPage(t *testing.T, version, name string, pkg []byte, sum string) *h
 		http.Redirect(w, r, "/tag/v"+version, http.StatusFound)
 	})
 	mux.HandleFunc("/download/v"+version+"/SHA256SUMS", func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprintf(w, "%s  other\n%s  %s\n", strings.Repeat("0", 64), sum, name)
+		mark := " "
+		if strings.HasSuffix(name, ".zip") {
+			mark = "*" // as sha256sum writes it on Windows
+		}
+		fmt.Fprintf(w, "%s  other\n%s %s%s\n", strings.Repeat("0", 64), sum, mark, name)
 	})
 	mux.HandleFunc("/download/v"+version+"/"+name, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(pkg) })
 	srv := httptest.NewServer(mux)

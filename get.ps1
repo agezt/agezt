@@ -29,7 +29,7 @@
     Invoke-WebRequest -UseBasicParsing "$url/SHA256SUMS" -OutFile (Join-Path $tmp 'SHA256SUMS')
 
     $want = Get-Content (Join-Path $tmp 'SHA256SUMS') | ForEach-Object { , ($_ -split '\s+') } |
-      Where-Object { $_[1] -eq $name } | ForEach-Object { $_[0] }
+      Where-Object { $_[1] -eq $name -or $_[1] -eq "*$name" } | ForEach-Object { $_[0] }
     $have = (Get-FileHash -Algorithm SHA256 (Join-Path $tmp $name)).Hash
     if (-not $want -or $want -ne $have) { throw "The checksum of $name does not match; nothing was installed." }
 

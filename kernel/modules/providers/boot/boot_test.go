@@ -19,6 +19,7 @@ package boot
 import (
 	"context"
 	"fmt"
+	"io"
 	"reflect"
 	"sort"
 	"strings"
@@ -480,5 +481,86 @@ func TestReload_AlternatesRegisteredBeforeReplace(t *testing.T) {
 	}
 	if names[UnconfiguredName] {
 		t.Errorf("routing chain still contains the %q sentinel", UnconfiguredName)
+	}
+}
+
+// A restored home has no keys. The daemon must start all the same: the console is where
+// they are given again.
+func TestBootWithoutTheKeyOfItsProvider(t *testing.T) {
+	t.Setenv(brand.EnvPrefix+"DEMO_ECHO", "")
+	for name, env := range map[string]map[string]string{
+		"unknown provider": {brand.EnvPrefix + "PROVIDER": "gone", brand.EnvPrefix + "MODEL": "m"},
+		"not signed in":    {brand.EnvPrefix + "PROVIDER": "chatgpt", brand.EnvPrefix + "MODEL": "m"},
+	} {
+		var said strings.Builder
+		res, err := Boot(Deps{Catalog: catalog.NewEmpty(), Lookup: func(string) string { return "" }, BaseDir: t.TempDir(), Get: mapGet(env), Ports: ports(), Stderr: &said})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if res.Primary != UnconfiguredName || res.Model != "m" || !strings.Contains(said.String(), "cannot be used") {
+			t.Errorf("%s: %+v, said %q", name, res, said.String())
+		}
+		_, err = res.Governor.Complete(context.Background(), llm.CompletionRequest{Model: "m", Messages: []llm.Message{{Role: llm.RoleUser, Content: "hi"}}})
+		if err == nil || !strings.Contains(err.Error(), "Set it up again") {
+			t.Errorf("%s: a run says %v", name, err)
+		}
+	}
+}
+
+// The key of a provider that is not the chosen one counts at once, as after a restart.
+func TestReloadWithoutTheChosenProvider(t *testing.T) {
+	cat := catalog.NewEmpty()
+	env := mapGet(map[string]string{brand.EnvPrefix + "PROVIDER": "gone", brand.EnvPrefix + "MODEL": "m"})
+	d := Deps{Catalog: cat, Lookup: func(string) string { return "" }, BaseDir: t.TempDir(), Get: env, Ports: ports(), Stderr: io.Discard}
+	res, err := Boot(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat.Providers["other"] = &catalog.Provider{ID: "other", Name: "Other", NPM: "@ai-sdk/openai-compatible", API: "http://127.0.0.1:1", Env: []string{"OTHER_KEY"}, Models: map[string]*catalog.Model{"o1": {ID: "o1"}}}
+	d.Lookup = func(name string) string { return map[string]string{"OTHER_KEY": "k"}[name] }
+	if _, err := Reload(res.Governor, d); err == nil || !strings.Contains(err.Error(), "cannot be used") {
+		t.Fatalf("reload: %v", err)
+	}
+	var names []string
+	for _, p := range res.Governor.Providers() {
+		names = append(names, p.Name)
+	}
+	if strings.Join(names, ",") != UnconfiguredName+",other" {
+		t.Fatalf("%v", names)
+	}
+	// One that works is kept when the new choice does not.
+	d.Get = mapGet(map[string]string{brand.EnvPrefix + "DEMO_ECHO": "1"})
+	if _, err := Reload(res.Governor, d); err != nil {
+		t.Fatal(err)
+	}
+	d.Get = env
+	if _, err := Reload(res.Governor, d); err == nil {
+		t.Fatal("no error")
+	}
+	if provs := res.Governor.Providers(); len(provs) == 0 || provs[0].Name != "mock" {
+		t.Fatalf("%v", provs)
+	}
+}
+
+// What is chosen while the daemon runs is first at once, as after a restart.
+func TestReloadPutsTheChosenProviderFirst(t *testing.T) {
+	cat := catalog.NewEmpty()
+	for _, id := range []string{"alpha", "beta", "gamma"} {
+		cat.Providers[id] = &catalog.Provider{ID: id, Name: id, NPM: "@ai-sdk/openai-compatible", API: "http://127.0.0.1:1", Env: []string{"KEY"}, Models: map[string]*catalog.Model{"m": {ID: "m"}}}
+	}
+	choose := func(id string) Deps {
+		return Deps{Catalog: cat, Lookup: func(string) string { return "k" }, BaseDir: t.TempDir(), Get: mapGet(map[string]string{brand.EnvPrefix + "PROVIDER": id}), Ports: ports(), Stderr: io.Discard}
+	}
+	res, err := Boot(choose("alpha"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"gamma", "beta", "alpha"} {
+		if _, err := Reload(res.Governor, choose(id)); err != nil {
+			t.Fatal(err)
+		}
+		if provs := res.Governor.Providers(); len(provs) != 3 || provs[0].Name != id {
+			t.Errorf("chose %s, first is %s of %d", id, provs[0].Name, len(provs))
+		}
 	}
 }

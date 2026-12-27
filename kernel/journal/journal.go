@@ -10,6 +10,7 @@ package journal
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"sync"
@@ -39,6 +40,10 @@ type Options struct {
 	// error instead of quarantining it. Offline tools (agt backup/import/
 	// restore) set it: only the daemon may move a journal's bytes aside.
 	FailOnCorruption bool
+	// ReadOnly changes nothing on disk: the journal may belong to a daemon that runs, and
+	// a last line that looks torn may be one that it is writing. Implies
+	// FailOnCorruption; Append fails.
+	ReadOnly bool
 }
 
 // Journal owns the on-disk event log under a single directory.
@@ -51,6 +56,7 @@ type Journal struct {
 	mu       sync.Mutex
 	nextSeq  int64
 	head     string // last event hash, GenesisHash for an empty chain
+	readOnly bool
 	curFile  *os.File
 	curBytes int64
 	curIndex int // current segment number (1-based)
@@ -107,6 +113,9 @@ func (j *Journal) Head() (seq int64, hash string) {
 func (j *Journal) Append(spec event.Spec) (*event.Event, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if j.readOnly {
+		return nil, errors.New("journal: opened to read only")
+	}
 
 	id := j.idGen()
 	seq := j.nextSeq

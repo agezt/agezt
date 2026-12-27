@@ -42,7 +42,7 @@ func (u *updater) fetch(ctx context.Context, from, dir string, programs []string
 	}
 	want := ""
 	for line := range strings.Lines(sums.String()) {
-		if f := strings.Fields(line); len(f) == 2 && f[1] == name {
+		if f := strings.Fields(line); len(f) == 2 && strings.TrimPrefix(f[1], "*") == name {
 			want = f[0]
 		}
 	}

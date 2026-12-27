@@ -43,7 +43,7 @@ main() {
   curl -fsSL "$url/$name" -o "$tmp/$name" || fail "could not download $url/$name"
   curl -fsSL "$url/SHA256SUMS" -o "$tmp/SHA256SUMS" || fail "could not download $url/SHA256SUMS"
 
-  want="$(awk -v n="$name" '$2 == n { print $1 }' "$tmp/SHA256SUMS")"
+  want="$(awk -v n="$name" '$2 == n || $2 == "*" n { print $1 }' "$tmp/SHA256SUMS")"
   if command -v sha256sum >/dev/null 2>&1; then
     have="$(sha256sum "$tmp/$name" | cut -d' ' -f1)"
   else

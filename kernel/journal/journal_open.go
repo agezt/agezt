@@ -22,6 +22,9 @@ import (
 // it scans them to recover the head sequence and hash. A chain break in any
 // existing segment is reported as an error.
 func Open(dir string, opt Options) (*Journal, error) {
+	if opt.ReadOnly {
+		return openReadOnly(dir)
+	}
 	if err := os.MkdirAll(dir, journalDirPerm); err != nil {
 		return nil, fmt.Errorf("journal: mkdir %s: %w", dir, err)
 	}
@@ -141,6 +144,20 @@ func Open(dir string, opt Options) (*Journal, error) {
 		if err := j.recordRecovery(); err != nil {
 			_ = j.Close()
 			return nil, fmt.Errorf("journal: record recovery: %w", err)
+		}
+	}
+	return j, nil
+}
+
+func openReadOnly(dir string) (*Journal, error) {
+	j := &Journal{dir: dir, head: event.GenesisHash, readOnly: true}
+	segs, err := listSegments(dir)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range segs {
+		if _, err := j.scanSegment(s); err != nil {
+			return nil, err
 		}
 	}
 	return j, nil

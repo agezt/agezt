@@ -138,3 +138,62 @@ func archiveContains(t *testing.T, data []byte, sub string) bool {
 	}
 	return false
 }
+
+// A damaged backup must not leave half a home: nothing could be restored into it.
+func TestRestoreIsAllOrNothing(t *testing.T) {
+	src := makeHomeWithJournal(t)
+	seq, hash, err := verifyHomeJournal(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if _, err := createBackup(src, &buf, seq, hash, time.UnixMilli(1)); err != nil {
+		t.Fatal(err)
+	}
+	whole := buf.Bytes()
+	flipped := bytes.Clone(whole)
+	flipped[len(flipped)-6] ^= 0xff // in the checksum
+	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, "creds.json"), []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, archive := range map[string][]byte{"cut": whole[:len(whole)*2/3], "cut at the end": whole[:len(whole)-4], "checksum": flipped} {
+		if _, _, _, err := restoreInto(bytes.NewReader(archive), home); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+		if left, _ := os.ReadDir(home); len(left) != 1 {
+			t.Errorf("%s: left %v", name, left)
+		}
+	}
+	fresh := filepath.Join(t.TempDir(), "new")
+	if _, _, _, err := restoreInto(bytes.NewReader(whole[:40]), fresh); err == nil {
+		t.Error("no error")
+	}
+	if _, err := os.Stat(fresh); !os.IsNotExist(err) {
+		t.Errorf("a home that was not there stays: %v", err)
+	}
+
+	// What is in the way stays.
+	inWay := filepath.Join(home, "catalog")
+	if err := os.WriteFile(inWay, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := restoreInto(bytes.NewReader(whole), home); err == nil {
+		t.Error("restored over a file")
+	}
+	if b, _ := os.ReadFile(inWay); string(b) != "mine" {
+		t.Error("the file in the way is gone")
+	}
+	if err := os.Remove(inWay); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(home, "journal"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, got, _, err := restoreInto(bytes.NewReader(whole), home); err != nil || got != seq {
+		t.Fatalf("seq %d, %v", got, err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(home, ".restore-*")); len(left) != 0 {
+		t.Errorf("left %v", left)
+	}
+}

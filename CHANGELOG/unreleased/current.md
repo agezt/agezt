@@ -863,6 +863,12 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **`agt shutdown` waits until AGEZT has ended**, which takes up to a quarter of a minute when
+  an agent is at work. `--no-wait` returns at once, as before.
+
+- **`agt journal verify` answers in words**, and names parts of the history that were damaged
+  and set aside. **Scripts:** use the exit code, or `--json` for the answer as it was.
+
 - **The board and workflows in plain words.** `agt workboard` and `agt workflow` say what a
   thing is and what to do next. An agent that gets a task reads its title, what it is about
   and the points that its answer is checked against; before, nobody told it about those.
@@ -4552,6 +4558,30 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
+
+- **Two daemons never write one history.** One that was stopping no longer answered, but still
+  wrote; one that was started in that moment wrote into the same journal. Now it waits.
+
+- **`agt backup` only reads.** While AGEZT ran, it could take a line that was just being
+  written for a damaged one, and cut it off.
+
+- **The provider that you choose is the first one at once.** When another one with a key was
+  chosen while AGEZT ran, the old one stayed first until the next start.
+
+- **A restored backup starts.** Keys are not in a backup, and without the key of its provider
+  AGEZT refused to start, so there was no console to give the key in. Now it starts, says what
+  is missing, and the same goes for a provider that is no longer known or signed in.
+
+- **A damaged backup restores nothing.** Half of it was left in the new home, and no other
+  backup could be restored there.
+
+- **Lost history is reported.** When a damaged part of the journal had to be set aside, `agt
+  doctor` still called the journal complete. Now it names the file, and the console has an alert.
+
+- **A key file from another computer** is explained: which file it is, and what to do.
+
+- **`agt update` and the install scripts** also read a list of checksums that was made on
+  Windows, which marks names with a star.
 
 - **`agt workboard` takes the ids that it shows**, and words of a title. Every command refused
   the short ids of its own list.

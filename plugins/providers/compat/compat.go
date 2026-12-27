@@ -80,7 +80,7 @@ var ErrFamilyUnsupported = errors.New("compat: provider family not yet supported
 
 // ErrMissingCredentials is returned when the catalog entry lists
 // env-var credentials but none of them are set in the lookup.
-var ErrMissingCredentials = errors.New("compat: no credentials available")
+var ErrMissingCredentials = errors.New("no key is stored")
 
 // ErrModelUnknown is returned when the requested modelID isn't in the
 // provider's models map. Build is strict: we don't guess.

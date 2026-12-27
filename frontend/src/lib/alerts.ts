@@ -145,6 +145,13 @@ export function classifyAlert(e: AgentEvent, name: (slug: string) => string = (s
         detail: [str(p.channel), str(p.error)].filter(Boolean).join(" — "),
         source: "channel",
       };
+    case "journal.recovered":
+      return {
+        level: "warning",
+        title: "a damaged part of the history was set aside",
+        detail: "What it holds is missing from the journal. `agt doctor` names the file.",
+        source: "journal",
+      };
     case "halt":
       if (p.shutdown === true) return null; // how every orderly stop ends
       return {
