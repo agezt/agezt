@@ -381,6 +381,12 @@ This file holds the active `[Unreleased]` working set.
 
 ### Added
 
+- **An agent can send you a file it wrote.** The `send_media` tool takes the path of a
+  workspace file, such as `report.pdf`, and sends it under its own name. Before, only content
+  from the artifact store could be sent, so a table or report an agent had written could not
+  reach your phone. A path outside the workspace is refused, and so is every path where the
+  `file.read` rule or the agent's tool list keeps it from reading files.
+
 - **Your own agents through both APIs.** `POST /api/v1/runs` takes `"agent"`, the SDKs for
   Python, TypeScript, Rust and Go take it too, and any OpenAI client finds each of your agents
   as the model `agent:<name>`. Its own model, memory, tools and limits apply. A name that does

@@ -9,6 +9,8 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/agezt/agezt/kernel/approval"
 	"github.com/agezt/agezt/kernel/contract/llm"
@@ -59,10 +61,42 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 	var out edict.Outcome
 	ceiling, capped := runctx.TrustCeilingFromCtx(ctx)
 	capped = capped && ceiling < edict.LevelAllow
-	if capped {
-		out = k.edict.DecideWithCeiling(cap, string(tc.Input), ceiling) // SPEC-16 §4 initiative ceiling
-	} else {
-		out = k.edict.Decide(cap, string(tc.Input))
+	decide := func(cap edict.Capability) edict.Outcome {
+		if capped {
+			return k.edict.DecideWithCeiling(cap, string(tc.Input), ceiling) // SPEC-16 §4 initiative ceiling
+		}
+		return k.edict.Decide(cap, string(tc.Input))
+	}
+	// Three answers to the Ask axis that need no person. One is the grant the run carries.
+	// One is the operator's own "allow for this run" on an earlier request of its tree; it
+	// never answers for a capped run. The last lets a capped run in the guarded profile do
+	// what the profile leaves free, so an order does not stop at every memory read.
+	runID := cmp.Or(runctx.RootFromCtx(ctx), runctx.CorrelationFromCtx(ctx))
+	answered := func(o edict.Outcome) bool {
+		return runctx.AutoApproveCap(ctx, string(o.Capability)) ||
+			(!capped && k.approvals.RunAllowed(runID, string(o.Capability))) ||
+			(k.cfg.AutoApproveFree && o.CeilingOnly && (ceiling > edict.LevelAsk || edict.PassesCeiling(o.Capability, ceiling))) ||
+			(k.edict.Guarded() && o.CeilingOnly && edict.PassesCeiling(o.Capability, ceiling))
+	}
+	out = decide(cap)
+	readsFile := edict.AlsoReadsFile(tc.Name, tc.Input)
+	if readsFile {
+		// Two capabilities, one call: the stricter answer stands, and a question that is
+		// already answered is less strict than one a person must answer.
+		strictness := func(o edict.Outcome) int {
+			switch {
+			case o.Decision == edict.DecisionAllow:
+				return 0
+			case !o.RequiresApproval:
+				return 3
+			case answered(o):
+				return 1
+			}
+			return 2
+		}
+		if read := decide(edict.CapFileRead); strictness(read) > strictness(out) {
+			out = read
+		}
 	}
 
 	verdict := agent.PolicyVerdict{
@@ -92,6 +126,22 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 		verdict.WouldAsk = false
 		verdict.HardDenied = true
 		return verdict
+	}
+	if readsFile {
+		reason, denied := loopcfg.AgentToolPolicyDenial(runctx.AgentToolPolicyFromCtx(ctx), "file")
+		if tools, listed := runctx.ToolsFromCtx(ctx); !denied && listed {
+			// The run's own tool list binds as well.
+			reason, denied = "file is not in the tools of this run", !slices.ContainsFunc(tools, func(name string) bool {
+				return strings.EqualFold(strings.TrimSpace(name), "file")
+			})
+		}
+		if denied {
+			verdict.Allow = false
+			verdict.Reason = reason
+			verdict.WouldAsk = false
+			verdict.HardDenied = true
+			return verdict
+		}
 	}
 	if reason, denied := k.agentNoisePolicyDenial(ctx, tc); denied {
 		verdict.Allow = false
@@ -129,15 +179,6 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 	// stopped the call cannot be answered by a later one. The daemon keeps
 	// the doors: it reads the context, it publishes the events, and it
 	// submits the approval.
-	// Two more answers to the Ask axis. One is the operator's own "allow for this
-	// run" on an earlier request of its tree; it never answers for a capped run.
-	// The other lets a capped run in the guarded profile do what the profile
-	// leaves free, so an order does not stop at every memory read.
-	runID := cmp.Or(runctx.RootFromCtx(ctx), runctx.CorrelationFromCtx(ctx))
-	autoApprove := runctx.AutoApproveCap(ctx, string(out.Capability)) ||
-		(!capped && k.approvals.RunAllowed(runID, string(out.Capability))) ||
-		(k.cfg.AutoApproveFree && out.CeilingOnly && (ceiling > edict.LevelAsk || edict.PassesCeiling(out.Capability, ceiling))) ||
-		(k.edict.Guarded() && out.CeilingOnly && edict.PassesCeiling(out.Capability, ceiling))
 	outcome := guards.Evaluate(guards.Input{
 		Allow:                verdict.Allow,
 		AskRequired:          out.RequiresApproval,
@@ -152,7 +193,7 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 		EpistemicEscalation:  k.cfg.EpistemicEscalation,
 		IntentRegretGating:   k.cfg.IntentRegretGating,
 		PromptInjection:      k.cfg.PromptInjectionGuard,
-		AutoApprove:          autoApprove,
+		AutoApprove:          answered(out),
 	})
 	requiresApproval := outcome.RequiresApproval
 	approvalReason := outcome.Reason
