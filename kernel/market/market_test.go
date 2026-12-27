@@ -121,8 +121,8 @@ func TestInstall_MaterializesSkillsMCPAndTools(t *testing.T) {
 	if len(rec.SkillIDs) != 1 || len(rec.MCPServers) != 1 || len(rec.ToolReqs) != 2 {
 		t.Fatalf("record = %+v", rec)
 	}
-	if !rec.Unsigned {
-		t.Errorf("pack had no signature and no verifier → should be flagged unsigned")
+	if rec.Unsigned {
+		t.Errorf("a pack that comes inside agezt needs no signature")
 	}
 	// A done event was emitted.
 	if len(events) == 0 || events[len(events)-1].Stage != "done" {

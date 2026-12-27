@@ -25,6 +25,13 @@ func (s *Server) Handler() http.Handler {
 	router := httpserver.NewRouter(authenticator, func(w http.ResponseWriter, _ *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "missing or invalid token")
 	})
+	router.Refuse(func(w http.ResponseWriter, status int, message string) {
+		kind := "not_found"
+		if status == http.StatusMethodNotAllowed {
+			kind = "method_not_allowed"
+		}
+		writeErr(w, status, kind, message)
+	})
 
 	// The route table lives in kernel/contract/restapiapi — the one home of
 	// the `/api/v1` surface (W5.2). The daemon registers FROM it, and
@@ -197,7 +204,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, restapiapi.Health{
 		DefaultModel: eng.DefaultModel(),
-		ModelCount:   len(eng.ModelIDs()),
+		ModelCount:   len(modelsOf(eng)),
 		Status:       "ok",
 		Version:      s.version,
 	})
@@ -215,6 +222,11 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid_tenant", err.Error())
 		return
 	}
+	writeJSON(w, http.StatusOK, restapiapi.Models{Default: eng.DefaultModel(), Models: modelsOf(eng)})
+}
+
+// modelsOf lists the default model and the others, each once.
+func modelsOf(eng Engine) []string {
 	ids := eng.ModelIDs()
 	seen := map[string]bool{}
 	out := make([]string, 0, len(ids)+1)
@@ -229,7 +241,7 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 	for _, id := range ids {
 		add(id)
 	}
-	writeJSON(w, http.StatusOK, restapiapi.Models{Default: eng.DefaultModel(), Models: out})
+	return out
 }
 
 // --- POST /api/v1/runs ---

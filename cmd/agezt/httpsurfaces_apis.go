@@ -9,8 +9,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"net"
@@ -36,13 +34,9 @@ import (
 	"github.com/agezt/agezt/kernel/webhook"
 )
 
-func writeAPIListenToken(baseDir, filename, token string) (prefix string, err error) {
-	return kernelauth.WriteTokenFile(baseDir, filename, token)
-}
-
 // buildOpenAIAPI starts the OpenAI-compatible HTTP resident when AGEZT_API_ADDR
 // is set, mirroring buildWebUI's lifecycle (daemon ctx, graceful shutdown,
-// minted token, loopback warning). Returns the banner description or "".
+// kept token, loopback warning). Returns the banner description or "".
 //
 // The minted bearer token is written to <baseDir>/openai.token with 0600 perms
 // and only a short prefix is shown in the banner — the FULL token must NEVER
@@ -53,15 +47,9 @@ func buildOpenAIAPI(ctx context.Context, k *kernelruntime.Kernel, reg *tenant.Re
 	if addr == "" {
 		return ""
 	}
-	tokBytes := make([]byte, 32)
-	if _, err := rand.Read(tokBytes); err != nil {
-		fmt.Fprintf(stdout, "  openai api       : disabled (token mint failed: %v)\n", err)
-		return ""
-	}
-	token := hex.EncodeToString(tokBytes)
-	prefix, tokErr := writeAPIListenToken(baseDir, "openai.token", token)
+	token, prefix, tokErr := kernelauth.KeepTokenFile(baseDir, "openai.token")
 	if tokErr != nil {
-		fmt.Fprintf(stdout, "  openai api       : disabled (token persist failed: %v)\n", tokErr)
+		fmt.Fprintf(stdout, "  openai api       : disabled (its key cannot be kept: %v)\n", tokErr)
 		return ""
 	}
 
@@ -113,15 +101,9 @@ func buildRESTAPI(ctx context.Context, k *kernelruntime.Kernel, reg *tenant.Regi
 	if addr == "" {
 		return ""
 	}
-	tokBytes := make([]byte, 32)
-	if _, err := rand.Read(tokBytes); err != nil {
-		fmt.Fprintf(stdout, "  rest api         : disabled (token mint failed: %v)\n", err)
-		return ""
-	}
-	token := hex.EncodeToString(tokBytes)
-	prefix, tokErr := writeAPIListenToken(baseDir, "rest.token", token)
+	token, prefix, tokErr := kernelauth.KeepTokenFile(baseDir, "rest.token")
 	if tokErr != nil {
-		fmt.Fprintf(stdout, "  rest api         : disabled (token persist failed: %v)\n", tokErr)
+		fmt.Fprintf(stdout, "  rest api         : disabled (its key cannot be kept: %v)\n", tokErr)
 		return ""
 	}
 

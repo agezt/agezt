@@ -46,25 +46,29 @@ pub struct Client {
     base_url: String,
     token: String,
     timeout: Duration,
+    run_timeout: Duration,
     tenant: Option<String>,
 }
 
 impl Client {
     /// Create a client for the daemon at `base_url` (e.g.
     /// `http://127.0.0.1:8800`) authenticating with `token` (the daemon's admin
-    /// token or a tenant token). Defaults to a 30s per-request timeout.
+    /// token or a tenant token). A request waits 30 seconds, a run ten minutes: an
+    /// agent needs time for its work.
     pub fn new(base_url: impl Into<String>, token: impl Into<String>) -> Client {
         Client {
             base_url: base_url.into().trim_end_matches('/').to_string(),
             token: token.into(),
             timeout: Duration::from_secs(30),
+            run_timeout: Duration::from_secs(600),
             tenant: None,
         }
     }
 
-    /// Set the per-request timeout (connect + read).
+    /// Set the timeout of every request, runs included (connect + read).
     pub fn with_timeout(mut self, timeout: Duration) -> Client {
         self.timeout = timeout;
+        self.run_timeout = timeout;
         self
     }
 
@@ -94,7 +98,21 @@ impl Client {
     ///
     /// Returns [`Error::Api`] if the run fails or the request is rejected.
     pub fn run(&self, intent: &str, model: Option<&str>) -> Result<RunResult> {
-        let body = run_body(intent, model, false);
+        self.run_request(intent, model, None)
+    }
+
+    /// [`Client::run`] with the named agent instead of the general one.
+    pub fn run_as(&self, agent: &str, intent: &str, model: Option<&str>) -> Result<RunResult> {
+        self.run_request(intent, model, Some(agent))
+    }
+
+    fn run_request(
+        &self,
+        intent: &str,
+        model: Option<&str>,
+        agent: Option<&str>,
+    ) -> Result<RunResult> {
+        let body = run_body(intent, model, agent, false);
         let v = self.post_json(paths::RUN, &body)?;
         Ok(RunResult::from_value(&v))
     }
@@ -103,7 +121,26 @@ impl Client {
     /// (`start`/`token`/`done`/`error`) as the agent produces them. Each item
     /// is a [`Result`] so a mid-stream transport failure surfaces in the loop.
     pub fn run_stream(&self, intent: &str, model: Option<&str>) -> Result<RunStream> {
-        let body = run_body(intent, model, true);
+        self.stream_request(intent, model, None)
+    }
+
+    /// [`Client::run_stream`] with the named agent instead of the general one.
+    pub fn run_stream_as(
+        &self,
+        agent: &str,
+        intent: &str,
+        model: Option<&str>,
+    ) -> Result<RunStream> {
+        self.stream_request(intent, model, Some(agent))
+    }
+
+    fn stream_request(
+        &self,
+        intent: &str,
+        model: Option<&str>,
+        agent: Option<&str>,
+    ) -> Result<RunStream> {
+        let body = run_body(intent, model, agent, true);
         let resp = self.send(
             "POST",
             paths::RUN,
@@ -116,6 +153,7 @@ impl Client {
         Ok(RunStream {
             lines: resp.body.into_lines(),
             done: false,
+            run: true,
         })
     }
 
@@ -222,6 +260,7 @@ impl Client {
             inner: RunStream {
                 lines: resp.body.into_lines(),
                 done: false,
+                run: false,
             },
         })
     }
@@ -253,7 +292,12 @@ impl Client {
         if text.trim().is_empty() {
             return Ok(Value::Object(Default::default()));
         }
-        Value::parse(&text).map_err(|e| Error::Transport(format!("invalid JSON response: {e}")))
+        Value::parse(&text).map_err(|e| {
+            Error::Transport(format!(
+                "{} is not the REST API of agezt (AGEZT_REST_ADDR): {e}",
+                self.base_url
+            ))
+        })
     }
 
     fn send(
@@ -272,7 +316,12 @@ impl Client {
         if let Some(t) = &self.tenant {
             headers.push(("X-Agezt-Tenant", t));
         }
-        http::request(&target, method, path, &headers, body, self.timeout).map_err(Error::from)
+        let timeout = if path == paths::RUN {
+            self.run_timeout
+        } else {
+            self.timeout
+        };
+        http::request(&target, method, path, &headers, body, timeout).map_err(Error::from)
     }
 }
 
@@ -280,6 +329,8 @@ impl Client {
 pub struct RunStream {
     lines: std::io::BufReader<BodyReader>,
     done: bool,
+    /// A run says how it ended; a watch just stops.
+    run: bool,
 }
 
 impl Iterator for RunStream {
@@ -298,7 +349,11 @@ impl Iterator for RunStream {
                     // EOF: flush a trailing frame with no terminating blank line.
                     self.done = true;
                     if data_lines.is_empty() {
-                        return None;
+                        return self.run.then(|| {
+                            Err(Error::Transport(
+                                "the connection ended before the run did".to_string(),
+                            ))
+                        });
                     }
                     return Some(Ok(make_event(event, &data_lines)));
                 }
@@ -314,6 +369,7 @@ impl Iterator for RunStream {
                     // A blank line with no preceding data: keep scanning.
                     continue;
                 }
+                self.done = self.run && (event == "done" || event == "error");
                 return Some(Ok(make_event(event, &data_lines)));
             }
             if line.starts_with(':') {
@@ -359,10 +415,11 @@ fn make_event(event: String, data_lines: &[String]) -> StreamEvent {
     StreamEvent { event, data }
 }
 
-fn run_body(intent: &str, model: Option<&str>, stream: bool) -> String {
+fn run_body(intent: &str, model: Option<&str>, agent: Option<&str>, stream: bool) -> String {
     let request = RunRequest {
         intent: intent.to_string(),
         model: model.unwrap_or("").to_string(),
+        agent: agent.unwrap_or("").to_string(),
         stream,
     };
     request.to_value().to_json()
@@ -415,10 +472,10 @@ mod tests {
 
     #[test]
     fn builds_run_body_with_optional_fields() {
-        assert_eq!(run_body("hi", None, false), r#"{"intent":"hi"}"#);
+        assert_eq!(run_body("hi", None, None, false), r#"{"intent":"hi"}"#);
         assert_eq!(
-            run_body("hi", Some("m"), true),
-            r#"{"intent":"hi","model":"m","stream":true}"#
+            run_body("hi", Some("m"), Some("cook"), true),
+            r#"{"agent":"cook","intent":"hi","model":"m","stream":true}"#
         );
     }
 

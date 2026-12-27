@@ -62,36 +62,11 @@ func (s *RunService) resolve(ctx context.Context, in opapi.RunRequest) (*resolve
 	// this run's defaults. An unknown, retired, paused or managed agent is a
 	// usage error — silently running as the default identity would be worse.
 	if ref := strings.TrimSpace(agentRaw); ref != "" {
-		p, found := s.ports.Profile(ref)
-		if !found {
-			return nil, errors.New("unknown agent: " + ref)
+		p, actx, model, err := AsAgent(ctx, s.ports.Profile, s.ports.DefaultModel, ref, modelOverride)
+		if err != nil {
+			return nil, err
 		}
-		if p.Retired {
-			return nil, fmt.Errorf("agent %s is retired — revive it first (agt agent revive %s)", p.Slug, p.Slug)
-		}
-		if !p.Enabled {
-			return nil, fmt.Errorf("agent %s is paused (agt agent resume %s)", p.Slug, p.Slug)
-		}
-		if !p.AllowsDirectCall() {
-			return nil, errors.New(approster.ManagedDirectCallError(p, "called"))
-		}
-		resolved.agent = &p
-		// The whole profile binds the run: tool allow/deny, trust ceiling,
-		// standing instructions, memory scope, workdir, ledger identity.
-		ctx = runctx.WithAgentProfile(ctx, p)
-		if modelOverride == "" {
-			modelOverride = strings.TrimSpace(p.Model)
-		}
-		// The fallback chain is rebuilt around the resolved primary: an
-		// explicit model, or the daemon default when the profile names none,
-		// still takes the front slot.
-		if len(p.Fallbacks) > 0 {
-			primary := modelOverride
-			if primary == "" {
-				primary = s.ports.DefaultModel()
-			}
-			ctx = runctx.WithModelChain(ctx, approster.AgentModelChain(primary, p.Fallbacks))
-		}
+		resolved.agent, ctx, modelOverride = &p, actx, model
 	}
 	resolved.ctx = ctx
 	resolved.model = s.ports.DefaultModel()
@@ -282,4 +257,39 @@ func requireShellTool(ports RunPorts, profile string) error {
 		}
 	}
 	return nil
+}
+
+// AsAgent binds a run to a named agent, for every way in from outside: the profile's soul,
+// tools, trust ceiling and memory. It returns the model that the run asks for: the given
+// one, or the agent's own, or "" for the default. An unknown, retired, paused or managed
+// agent is an error; running as somebody else instead would be worse.
+func AsAgent(ctx context.Context, lookup func(string) (agentapi.Profile, bool), defaultModel func() string, ref, model string) (agentapi.Profile, context.Context, string, error) {
+	fail := func(err error) (agentapi.Profile, context.Context, string, error) {
+		return agentapi.Profile{}, ctx, "", err
+	}
+	p, found := lookup(ref)
+	switch {
+	case !found:
+		return fail(errors.New("unknown agent: " + ref))
+	case p.Retired:
+		return fail(fmt.Errorf("agent %s is retired — revive it first (agt agent revive %s)", p.Slug, p.Slug))
+	case !p.Enabled:
+		return fail(fmt.Errorf("agent %s is paused (agt agent resume %s)", p.Slug, p.Slug))
+	case !p.AllowsDirectCall():
+		return fail(errors.New(approster.ManagedDirectCallError(p, "called")))
+	}
+	ctx = runctx.WithAgentProfile(ctx, p)
+	if model == "" {
+		model = strings.TrimSpace(p.Model)
+	}
+	// The fallback chain is rebuilt around the resolved primary: an explicit model, or the
+	// daemon default when the profile names none, still takes the front slot.
+	if len(p.Fallbacks) > 0 {
+		primary := model
+		if primary == "" {
+			primary = defaultModel()
+		}
+		ctx = runctx.WithModelChain(ctx, approster.AgentModelChain(primary, p.Fallbacks))
+	}
+	return p, ctx, model, nil
 }

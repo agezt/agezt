@@ -18,6 +18,10 @@ import (
 	"github.com/agezt/agezt/kernel/ulid"
 )
 
+// streamKeepalive is how often a stream shows a sign of life while a tool works and
+// nothing is said. Clients give up on a silent connection.
+const streamKeepalive = 25 * time.Second
+
 // runCapturingReasoning runs the model and, in parallel, accumulates the run's
 // llm.reasoning deltas (M323) so the non-streaming chat response can carry
 // `reasoning_content`. Mirrors streamChat's no-race subscribe-then-run pattern;
@@ -157,10 +161,14 @@ func (s *Server) streamChat(w http.ResponseWriter, r *http.Request, eng Engine, 
 	}()
 
 	ctx := r.Context()
+	quiet := time.NewTicker(streamKeepalive)
+	defer quiet.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-quiet.C:
+			_ = sse.Comment("keepalive")
 		case ev, ok := <-sub.C:
 			if !ok {
 				endStream("stop")

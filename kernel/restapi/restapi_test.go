@@ -31,6 +31,7 @@ type fakeEngine struct {
 	events    []*event.Event
 	ranIntent string
 	ranModel  string
+	ranAgent  string
 	ranHop    int // mesh hop observed in the Run context (M339)
 }
 
@@ -42,6 +43,7 @@ func (f *fakeEngine) RunModel(ctx context.Context, corr, intent, model string, _
 	f.ranIntent = intent
 	f.ranModel = model
 	f.ranHop = meshctx.Hop(ctx)
+	f.ranAgent, _ = ctx.Value(agentKey{}).(string)
 	for _, tok := range f.tokens {
 		_, _ = f.b.PublishStreaming(event.Spec{
 			Subject:       f.SubjectForRun(corr),
@@ -53,6 +55,18 @@ func (f *fakeEngine) RunModel(ctx context.Context, corr, intent, model string, _
 	}
 	return f.answer, nil
 }
+func (f *fakeEngine) AsAgent(ctx context.Context, agent, model string) (context.Context, string, error) {
+	if agent != "cook" && agent != "x" {
+		return ctx, "", errors.New("unknown agent: " + agent)
+	}
+	if model == "" {
+		model = "model-of-" + agent
+	}
+	return context.WithValue(ctx, agentKey{}, agent), model, nil
+}
+
+type agentKey struct{}
+
 func (f *fakeEngine) EventsForCorrelation(corr string) ([]*event.Event, error) {
 	return f.events, nil
 }
@@ -613,5 +627,47 @@ func TestSubmitRun_MeshHopLimit(t *testing.T) {
 		t.Errorf("hop 2 (limit 2, inclusive): status = %d, want 200", code)
 	} else if eng.ranHop != 2 {
 		t.Errorf("hop not threaded into the run context: ranHop = %d, want 2", eng.ranHop)
+	}
+}
+
+// A named agent does the work, or nobody does: the general agent answering instead would
+// look like success.
+func TestARunNamesItsAgent(t *testing.T) {
+	for _, stream := range []string{"false", "true"} {
+		eng := &fakeEngine{answer: "a", model: "default"}
+		s := newServer(t, eng, "tok")
+		rec := do(t, s, http.MethodPost, "/api/v1/runs", `{"intent":"hi","agent":"cook","stream":`+stream+`}`, "tok")
+		if rec.Code != http.StatusOK || eng.ranAgent != "cook" || eng.ranModel != "model-of-cook" {
+			t.Errorf("stream %s: %d, ran as %q with %q", stream, rec.Code, eng.ranAgent, eng.ranModel)
+		}
+		eng.ranIntent = ""
+		rec = do(t, s, http.MethodPost, "/api/v1/runs", `{"intent":"hi","agent":"nobody","stream":`+stream+`}`, "tok")
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "unknown agent: nobody") || eng.ranIntent != "" {
+			t.Errorf("stream %s: %d %s, ran %q", stream, rec.Code, rec.Body, eng.ranIntent)
+		}
+	}
+}
+
+// The count said 0 while the list named the default model.
+func TestHealthCountsTheModelsOfTheList(t *testing.T) {
+	rec := do(t, newServer(t, &fakeEngine{model: "default"}, "tok"), http.MethodGet, "/api/v1/health", "", "tok")
+	if !strings.Contains(rec.Body.String(), `"model_count":1`) {
+		t.Error(rec.Body)
+	}
+}
+
+func TestAWrongAddressAnswersInJSON(t *testing.T) {
+	s := newServer(t, &fakeEngine{}, "tok")
+	for _, c := range []struct {
+		method, path, kind string
+		code               int
+	}{{"GET", "/api/v1/nope", "not_found", 404}, {"DELETE", "/api/v1/runs", "method_not_allowed", 405}} {
+		rec := do(t, s, c.method, c.path, "", "tok")
+		var got struct {
+			Error struct{ Type, Message string }
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != c.code || got.Error.Type != c.kind || got.Error.Message == "" {
+			t.Errorf("%s %s: %d %s", c.method, c.path, rec.Code, rec.Body)
+		}
 	}
 }

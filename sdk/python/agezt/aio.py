@@ -43,7 +43,7 @@ class AsyncClient:
     Args:
         base_url: the daemon's REST address, e.g. ``http://127.0.0.1:8800``.
         token: the bearer token (the daemon's admin token or a tenant token).
-        timeout: per-request timeout in seconds.
+        timeout: per-request timeout in seconds; see :class:`Client`.
         tenant: optional tenant id, sent as the ``X-Agezt-Tenant`` header.
 
     The client holds no persistent connection, so it is cheap to create and
@@ -55,7 +55,7 @@ class AsyncClient:
         self,
         base_url: str,
         token: str,
-        timeout: float = 30.0,
+        timeout: Optional[float] = None,
         tenant: Optional[str] = None,
     ) -> None:
         # Reuse the synchronous client's request building, error mapping, and SSE
@@ -90,19 +90,21 @@ class AsyncClient:
         """Return ``{"default": id, "models": [ids…]}``."""
         return await self._in_thread(self._sync.models)
 
-    async def run(self, intent: str, model: Optional[str] = None) -> RunResult:
+    async def run(
+        self, intent: str, model: Optional[str] = None, agent: Optional[str] = None
+    ) -> RunResult:
         """Execute an intent and return the final answer.
 
         Raises APIError if the run fails or the request is rejected.
         """
-        return await self._in_thread(lambda: self._sync.run(intent, model))
+        return await self._in_thread(lambda: self._sync.run(intent, model, agent))
 
     async def get_run(self, correlation_id: str) -> Dict[str, Any]:
         """Return the journaled event arc of a past run."""
         return await self._in_thread(lambda: self._sync.get_run(correlation_id))
 
     async def run_stream(
-        self, intent: str, model: Optional[str] = None
+        self, intent: str, model: Optional[str] = None, agent: Optional[str] = None
     ) -> AsyncIterator[StreamEvent]:
         """Execute an intent, yielding StreamEvents (start/token/done/error) to
         ``async for`` as the agent produces them.
@@ -118,7 +120,7 @@ class AsyncClient:
 
         def produce() -> None:
             try:
-                for ev in self._sync.run_stream(intent, model):
+                for ev in self._sync.run_stream(intent, model, agent):
                     loop.call_soon_threadsafe(queue.put_nowait, ev)
             except BaseException as exc:  # surface to the consumer, don't swallow
                 loop.call_soon_threadsafe(queue.put_nowait, exc)

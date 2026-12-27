@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/contract/llm"
@@ -33,6 +34,7 @@ func runField(value string) *string {
 type runRequest struct {
 	Intent string `json:"intent"`
 	Model  string `json:"model"`
+	Agent  string `json:"agent"`
 	Stream bool   `json:"stream"`
 }
 
@@ -91,6 +93,19 @@ func (s *Server) handleRunsRoot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	model := req.Model
+	if agent := strings.TrimSpace(req.Agent); agent != "" {
+		agents, ok := eng.(AgentRunner)
+		if !ok {
+			writeErr(w, http.StatusBadRequest, "invalid_agent", "runs cannot name an agent here")
+			return
+		}
+		ctx, own, err := agents.AsAgent(r.Context(), agent, model)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid_agent", err.Error())
+			return
+		}
+		r, model = r.WithContext(ctx), own
+	}
 	if model == "" {
 		model = eng.DefaultModel()
 	}
@@ -161,10 +176,15 @@ func (s *Server) streamRun(w http.ResponseWriter, r *http.Request, eng Engine, b
 	}
 
 	ctx := r.Context()
+	// Nothing is said while a tool works. Without a sign of life clients give up.
+	quiet := time.NewTicker(mailboxKeepalive)
+	defer quiet.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-quiet.C:
+			_ = sse.Comment("keepalive")
 		case ev, ok := <-sub.C:
 			if !ok {
 				send("done", restapiapi.RunResult{CorrelationID: corr, Status: runField("completed")})

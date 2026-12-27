@@ -76,6 +76,10 @@ func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 	if model == "" {
 		model = eng.DefaultModel()
 	}
+	if r, eng, err = bindAgent(r, eng, model); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid_request_error", err.Error())
+		return
+	}
 
 	jsonMode := req.wantsJSON() // M315: honour text.format / response_format
 

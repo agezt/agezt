@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -144,5 +145,28 @@ func TestTokenPrefixDoesNotRevealShortCredentials(t *testing.T) {
 	}
 	if got := TokenPrefix("123456789"); got != "1234…6789" {
 		t.Fatalf("long token prefix = %q", got)
+	}
+}
+
+// Programs are set up with this token once. A restart must not lock them out.
+func TestKeepTokenFile(t *testing.T) {
+	dir := t.TempDir()
+	first, prefix, err := KeepTokenFile(dir, "rest.token")
+	if err != nil || len(first) != 64 || prefix == first || strings.Contains(prefix, first[4:60]) {
+		t.Fatalf("%q %q %v", first, prefix, err)
+	}
+	if again, _, err := KeepTokenFile(dir, "rest.token"); err != nil || again != first {
+		t.Fatalf("after a restart: %q, was %q (%v)", again, first, err)
+	}
+	for _, bad := range []string{"", "short", first + "00", "zz" + first[2:]} {
+		if err := os.WriteFile(filepath.Join(dir, "rest.token"), []byte(bad), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, _, err := KeepTokenFile(dir, "rest.token"); err != nil || got == first || len(got) != 64 {
+			t.Errorf("%q: %q %v", bad, got, err)
+		}
+	}
+	if _, _, err := KeepTokenFile("", "rest.token"); err == nil {
+		t.Error("no error")
 	}
 }

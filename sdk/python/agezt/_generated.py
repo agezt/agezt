@@ -35,6 +35,7 @@ class RunRequest:
 
     intent: str = ""
     model: str = ""
+    agent: str = ""
     stream: bool = False
 
     @classmethod
@@ -42,6 +43,7 @@ class RunRequest:
         return cls(
             intent=str(d.get("intent") or ""),
             model=str(d.get("model") or ""),
+            agent=str(d.get("agent") or ""),
             stream=bool(d.get("stream") or False),
         )
 
@@ -51,6 +53,8 @@ class RunRequest:
         body["intent"] = self.intent
         if self.model:
             body["model"] = self.model
+        if self.agent:
+            body["agent"] = self.agent
         if self.stream:
             body["stream"] = self.stream
         return body

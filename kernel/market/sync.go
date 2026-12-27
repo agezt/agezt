@@ -71,7 +71,7 @@ func (s *Syncer) Sync(ctx context.Context, store *Store, src Source, nowMS int64
 	res.Bytes += len(raw)
 	var mp Marketplace
 	if err := json.Unmarshal(raw, &mp); err != nil {
-		return res, fmt.Errorf("market: parse marketplace.json from %s: %w", src.URL, err)
+		return res, fmt.Errorf("market: what %s answers is not a marketplace.json: %w", src.URL, err)
 	}
 	if len(mp.Packs) == 0 {
 		return res, fmt.Errorf("market: %s lists no packs; refusing to overwrite the cached catalogue", src.URL)
@@ -179,8 +179,8 @@ func deriveSourceName(rawURL string) string {
 	if len(b) == 0 {
 		return "remote"
 	}
-	if len(b) > 64 {
-		b = b[:64]
+	if len(b) > 60 { // leaves room for a number
+		b = b[:60]
 	}
 	return string(b)
 }

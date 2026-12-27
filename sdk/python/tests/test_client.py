@@ -61,6 +61,9 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
+            if body.get("intent") == "cut":
+                self.wfile.write(b'event: start\ndata: {}\n\n')
+                return
             for frame in (
                 'event: start\ndata: {"correlation_id": "c3", "model": "m"}\n\n',
                 'event: token\ndata: {"text": "hel"}\n\n',
@@ -97,6 +100,42 @@ class ClientTest(unittest.TestCase):
         m = self.c.models()
         self.assertEqual(m["default"], "m")
         self.assertIn("n", m["models"])
+
+    def test_agent_is_forwarded(self):
+        self.c.run("ping", agent="cook")
+        self.assertEqual(self.srv.last_body, {"intent": "ping", "agent": "cook"})
+        list(self.c.run_stream("ping", agent="cook"))
+        self.assertEqual(self.srv.last_body["agent"], "cook")
+
+    def test_stream_that_is_cut_off_raises(self):
+        got = []
+        with self.assertRaises(APIError) as caught:
+            for ev in self.c.run_stream("cut"):
+                got.append(ev.event)
+        self.assertEqual((got, caught.exception.type), (["start"], "stream_ended"))
+
+    def test_an_address_that_is_not_the_api_is_named(self):
+        class Page(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"<!doctype html>")
+
+            def log_message(self, *args):
+                pass
+
+        srv = HTTPServer(("127.0.0.1", 0), Page)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        with self.assertRaises(APIError) as caught:
+            Client(f"http://127.0.0.1:{srv.server_port}", token="t").health()
+        self.assertEqual(caught.exception.type, "not_the_api")
+
+    def test_a_run_may_take_longer_than_a_request(self):
+        c = Client("http://127.0.0.1:1", token="t")
+        self.assertGreater(c.run_timeout, 10 * c.timeout)
+        self.assertEqual(self.c.run_timeout, 5)
 
     def test_run_sync(self):
         r = self.c.run("ping", model="m")

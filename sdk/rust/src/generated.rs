@@ -120,6 +120,8 @@ pub struct RunRequest {
     pub intent: String,
     /// The model to run with; the tenant's default otherwise.
     pub model: String,
+    /// The agent that does it, by its name; the general one otherwise.
+    pub agent: String,
     /// Answer with Server-Sent Events instead of one JSON body.
     pub stream: bool,
 }
@@ -130,6 +132,7 @@ impl RunRequest {
         Self {
             intent: v.str("intent").unwrap_or("").to_string(),
             model: v.str("model").unwrap_or("").to_string(),
+            agent: v.str("agent").unwrap_or("").to_string(),
             stream: v.get("stream").and_then(Value::as_bool).unwrap_or(false),
         }
     }
@@ -140,6 +143,9 @@ impl RunRequest {
         m.insert("intent".to_string(), Value::Str(self.intent.clone()));
         if !self.model.is_empty() {
             m.insert("model".to_string(), Value::Str(self.model.clone()));
+        }
+        if !self.agent.is_empty() {
+            m.insert("agent".to_string(), Value::Str(self.agent.clone()));
         }
         if self.stream {
             m.insert("stream".to_string(), Value::Bool(self.stream));

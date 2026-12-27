@@ -324,7 +324,7 @@ one as it is; a daemon you build and start yourself needs the setting.
 |---|---|
 | shell commands and code (`shell`, `code.exec`, `coding`, `acp_agent`, `remote_run`) | files inside the workspace |
 | changing something on the web or at home (`http.post`, `browser.action`, `homeassistant.call`) | reading the web and searching |
-| MCP tools and installing tools (`mcp.call`, `mcp.install`, `market.install`, `tool.forge`) | memory, notes, tasks and schedules |
+| the tools of MCP servers and plugins, and installing tools (`mcp.call`, `plugin.call`, `mcp.install`, `market.install`, `tool.forge`) | memory, notes, tasks and schedules |
 | the daemon's settings (`config.write`) | messages to your own configured recipients |
 
 Runs that a schedule, a standing order or a sub-agent starts ask in the same way.

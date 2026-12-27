@@ -17,11 +17,13 @@ npm install @agezt/sdk
 
 ## Quick start
 
-Start a daemon with the REST API enabled and note the token it prints:
+Start a daemon with the REST API enabled. Its key is in the file `rest.token` of the
+agezt folder (`~/.agezt`) and stays the same over a restart; delete the file and restart
+to get a new one:
 
 ```bash
 AGEZT_REST_ADDR=127.0.0.1:8800 agezt
-#   rest api : http://127.0.0.1:8800/api/v1  (Authorization: Bearer <token>)
+cat ~/.agezt/rest.token
 ```
 
 ```ts
@@ -35,6 +37,9 @@ console.log((await c.models()).default);
 // Blocking run.
 const result = await c.run("summarise the latest commits");
 console.log(result.answer);
+
+// One of your agents, by its name, with its own model, memory and tools.
+console.log((await c.run("what is new?", undefined, "researcher")).answer);
 
 // Streaming run — tokens as the agent produces them.
 for await (const ev of c.runStream("write a haiku about Go")) {
@@ -52,8 +57,8 @@ console.log(arc.count, "events");
 |---|---|---|
 | `health()` | `GET /api/v1/health` | `Promise<Health>` |
 | `models()` | `GET /api/v1/models` | `Promise<Models>` |
-| `run(intent, model?)` | `POST /api/v1/runs` | `Promise<RunResult>` |
-| `runStream(intent, model?)` | `POST /api/v1/runs` (SSE) | `AsyncGenerator<StreamEvent>` (`start`/`token`/`done`/`error`) |
+| `run(intent, model?, agent?)` | `POST /api/v1/runs` | `Promise<RunResult>` |
+| `runStream(intent, model?, agent?)` | `POST /api/v1/runs` (SSE) | `AsyncGenerator<StreamEvent>` (`start`/`token`/`done`/`error`) |
 | `getRun(correlationId)` | `GET /api/v1/runs/{id}` | `Promise<RunArc>` |
 | `mailboxSend(draft)` | `POST /api/v1/mailbox/messages` | `Promise<Mail>` — DM by name, broadcast (`to: "*"`), post, reply, or help |
 | `mailboxBroadcast(from, text)` | `POST /api/v1/mailbox/messages` | `Promise<Mail>` (lands in every inbox) |
@@ -66,6 +71,7 @@ console.log(arc.count, "events");
 
 `new Client(baseUrl, token, { timeoutMs?, tenant? })` — pass `tenant` to target an
 isolated tenant (sent as `X-Agezt-Tenant`) on a multi-tenant daemon.
+A run may take 10 minutes unless you pass `timeoutMs`, which then counts for every call.
 
 Non-2xx responses throw `APIError` (`.status`, `.type`, `.detail`).
 

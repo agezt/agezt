@@ -367,12 +367,12 @@ func init() {
 		{
 			name:    "market",
 			group:   "Plans & automation",
-			summary: "capability marketplace: browse + install packs (skills + MCP + tools)",
+			summary: "browse and install packs of skills and MCP servers",
 			detail: []string{
 				"market " + cliMarket.synopsis(),
-				"market install <pack> [--marketplace M] [--version V]   materialize a pack into the Forge + MCP registry",
-				"market <sources|add <url>|remove|sync>                 manage + sync remote marketplaces",
-				"market " + cliMarket.synopsis() + "   author, sign, and publish your own packs",
+				"market install <pack> [--marketplace M] [--version V]   add its skills and MCP servers to this home",
+				"market add <url> [--pubkey hex], then market sync       use a marketplace of somebody else",
+				"market keygen, validate <dir>, publish <dir> --out DIR  make and sign packs of your own",
 			},
 			run: cmdMarket,
 		},

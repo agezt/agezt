@@ -15190,6 +15190,24 @@
                     "installed_ms": {
                       "type": "integer"
                     },
+                    "kept_mcp_servers": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "kept_skill_ids": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
                     "marketplace": {
                       "type": "string"
                     },

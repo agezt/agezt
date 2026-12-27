@@ -806,18 +806,18 @@ func fillDomains() {
 				hidden: true,
 				run: func(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 					fmt.Fprintf(stdout, "usage: %s market <subcommand>\n", brand.CLI)
-					fmt.Fprintf(stdout, "  list [--json]                  browse the catalogue + install state\n")
-					fmt.Fprintf(stdout, "  search <query> [--json]        filter packs by name/description/tag\n")
-					fmt.Fprintf(stdout, "  show <pack> [--json]           a pack's contents (skills, MCP, tools)\n")
-					fmt.Fprintf(stdout, "  install <pack> [--marketplace m] [--version v] [--json]   materialize a pack\n")
-					fmt.Fprintf(stdout, "  uninstall <pack> [--json]      reverse a pack's footprint\n")
-					fmt.Fprintf(stdout, "  sources [--json]               list configured remote marketplaces\n")
-					fmt.Fprintf(stdout, "  add <url> [--name n] [--pubkey hex] [--json]   register a remote source\n")
-					fmt.Fprintf(stdout, "  remove <source> [--json]       drop a source + its cached catalogue\n")
-					fmt.Fprintf(stdout, "  sync [source] [--json]         fetch a source (or all) into the local cache\n")
-					fmt.Fprintf(stdout, "  validate <dir>                 compile + validate a pack authoring dir (pack.json)\n")
-					fmt.Fprintf(stdout, "  publish <dir> --out <dir> [--key <file>] [--name N]   build (+sign) a pack into a hostable marketplace\n")
-					fmt.Fprintf(stdout, "  keygen [--out <prefix>]        generate an Ed25519 signing keypair\n")
+					fmt.Fprintf(stdout, "  list [--json]                  all packs, a ✓ marks the installed ones\n")
+					fmt.Fprintf(stdout, "  search <query> [--json]        packs whose name, description or tag has these words\n")
+					fmt.Fprintf(stdout, "  show <pack> [--json]           what a pack contains\n")
+					fmt.Fprintf(stdout, "  install <pack> [--marketplace m] [--version v] [--json]   add its skills and MCP servers to this home\n")
+					fmt.Fprintf(stdout, "  uninstall <pack> [--json]      take away what the pack brought\n")
+					fmt.Fprintf(stdout, "  sources [--json]               the marketplaces of others you added\n")
+					fmt.Fprintf(stdout, "  add <url> [--name n] [--pubkey hex] [--json]   add the marketplace of somebody else\n")
+					fmt.Fprintf(stdout, "  remove <source> [--json]       forget a marketplace\n")
+					fmt.Fprintf(stdout, "  sync [source] [--json]         read what a marketplace (or all) offers now\n")
+					fmt.Fprintf(stdout, "  validate <dir>                 check a pack you are making (a folder with pack.json)\n")
+					fmt.Fprintf(stdout, "  publish <dir> --out <dir> [--key <file>] [--name N]   put a pack into a marketplace folder you can host\n")
+					fmt.Fprintf(stdout, "  keygen [--out <prefix>]        make a key to sign your packs with\n")
 					return 0
 				},
 			},

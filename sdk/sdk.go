@@ -84,6 +84,7 @@ type Option func(*runConfig)
 
 type runConfig struct {
 	model             string
+	agent             string
 	tenant            string
 	system            string
 	timeout           time.Duration
@@ -94,6 +95,10 @@ type runConfig struct {
 
 // WithModel overrides the model for this run (empty → the daemon's default).
 func WithModel(m string) Option { return func(c *runConfig) { c.model = m } }
+
+// WithAgent lets one of the daemon's agents do the work, by its name: with its own model,
+// memory, tools and limits. A name that does not exist is refused.
+func WithAgent(name string) Option { return func(c *runConfig) { c.agent = name } }
 
 // WithTenant routes the run to an isolated tenant's kernel (requires the daemon
 // started with multi-tenancy enabled).
@@ -165,6 +170,9 @@ func buildRunArgs(intent string, cfg runConfig) map[string]any {
 	args := map[string]any{"intent": intent}
 	if cfg.tenant != "" {
 		args["tenant"] = cfg.tenant
+	}
+	if cfg.agent != "" {
+		args["agent"] = cfg.agent
 	}
 	if cfg.model != "" {
 		args["model"] = cfg.model

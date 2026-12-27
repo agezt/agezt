@@ -46,10 +46,10 @@ func cmdMarketList(args []string, query string, stdout, stderr io.Writer) int {
 	}
 	packs, _ := res["packs"].([]any)
 	if len(packs) == 0 {
-		fmt.Fprintln(stdout, "no packs")
+		fmt.Fprintln(stdout, "no pack matches")
 		return 0
 	}
-	fmt.Fprintf(stdout, "%d pack(s):\n", len(packs))
+	fmt.Fprintf(stdout, "%d %s:\n", len(packs), plural(len(packs), "pack", "packs"))
 	for _, raw := range packs {
 		p, ok := raw.(map[string]any)
 		if !ok {
@@ -62,7 +62,7 @@ func cmdMarketList(args []string, query string, stdout, stderr io.Writer) int {
 		name, _ := p["name"].(string)
 		cat, _ := p["category"].(string)
 		desc, _ := p["description"].(string)
-		fmt.Fprintf(stdout, "  %s %-22s [%s] %s\n", mark, name, cat, desc)
+		fmt.Fprintf(stdout, "  %s %-22s [%s] %s\n", mark, name, cat, truncate(desc, 110))
 	}
 	return 0
 }

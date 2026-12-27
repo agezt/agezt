@@ -14,7 +14,7 @@ export class APIError extends AgeztError {
   readonly detail: string;
 
   constructor(status: number, type = "", detail = "") {
-    super(`agezt: HTTP ${status}: ${detail || type || "request failed"}`);
+    super(`agezt: ${status ? `HTTP ${status}: ` : ""}${detail || type || "request failed"}`);
     this.name = "APIError";
     this.status = status;
     this.type = type;

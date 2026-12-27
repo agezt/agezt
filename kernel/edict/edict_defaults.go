@@ -61,7 +61,7 @@ func AllCapabilities() []Capability {
 		CapACPAgent, CapRemoteRun, CapNotify,
 		CapHomeAssistantRead, CapHomeAssistantCall,
 		CapBrowserRead, CapBrowserAction, CapMemory, CapWorld, CapWebSearch, CapResearch, CapSchedule, CapRunsRead, CapStanding, CapBoard, CapWorkboard, CapSkill,
-		CapIntrospect, CapOversee, CapCodeExec, CapToolForge, CapMCPInstall, CapMCP, CapConfigRead, CapConfigWrite,
+		CapIntrospect, CapOversee, CapCodeExec, CapToolForge, CapMCPInstall, CapMCP, CapPlugin, CapConfigRead, CapConfigWrite,
 		CapWorkflow, CapMarket,
 	}
 	slices.Sort(caps)

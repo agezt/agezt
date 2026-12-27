@@ -114,6 +114,19 @@ func approvalsCheckFromStats(res map[string]any) Check {
 	return Pass(name, fmt.Sprintf("%s in the last 24 hours, all answered", count(total, "request")))
 }
 
+// pluginChecks reports only plugins that are set up and did not start.
+func pluginChecks(res map[string]any) []Check {
+	var checks []Check
+	rows, _ := res["plugins"].([]any)
+	for _, raw := range rows {
+		row, _ := raw.(map[string]any)
+		if why := text(row["error"]); why != "" {
+			checks = append(checks, Fail("plugin "+text(row["prefix"]), "it did not start: "+why, "agents do not have its tools; correct it and restart agezt"))
+		}
+	}
+	return checks
+}
+
 func webhookCheckFromStats(res map[string]any) Check {
 	const name = "webhooks"
 	total := num(res["total"])

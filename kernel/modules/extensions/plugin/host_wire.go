@@ -77,6 +77,11 @@ func startWaiter(cmd *exec.Cmd) chan struct{} {
 // exit, then kills it. Idempotent — Close on an already-dead
 // plugin is a no-op.
 func (p *Plugin) Close() error {
+	p.closed.Store(true)
+	return p.stop()
+}
+
+func (p *Plugin) stop() error {
 	p.mu.Lock()
 	cmd := p.cmd
 	stdin := p.stdin

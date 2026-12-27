@@ -446,3 +446,23 @@ fn mailbox_watch_yields_mail_frames_only() {
     assert_eq!(mails[0].id, "m-9");
     assert_eq!(mails[0].text, "name=researcher");
 }
+
+#[test]
+fn a_run_stream_that_is_cut_off_is_an_error() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let req = read_request(&stream).unwrap();
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\nevent: start\ndata: {}\n\n")
+            .unwrap();
+        req.body
+    });
+    let c = Client::new(url, "testtoken").with_timeout(Duration::from_secs(5));
+    let got: Vec<_> = c.run_stream_as("cook", "hi", None).unwrap().collect();
+    assert_eq!(got.len(), 2);
+    assert!(got[0].is_ok());
+    assert!(matches!(got[1], Err(Error::Transport(_))));
+    assert!(server.join().unwrap().contains(r#""agent":"cook""#));
+}

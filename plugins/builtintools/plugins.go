@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -127,23 +128,25 @@ func buildPlugins(d toolregapi.BuildDeps) (toolregapi.Built, error) {
 		p, err := d.Plugins.Spawn(ctx, cfg)
 		if err != nil {
 			fmt.Fprintf(d.Stderr, "WARNING: plugin %q (%s) failed to start: %v\n", prefix, e.Path, err)
+			built.Infos = append(built.Infos, types.PluginInfo{Prefix: prefix, Path: e.Path, Args: append([]string(nil), e.Args...), HashPinned: pins[prefix] != "", Error: err.Error()})
 			continue
 		}
 		spawned = append(spawned, p)
 		pluginTools := p.Tools(prefix + ".")
 		declaredCaps := p.ToolCapabilities(prefix + ".") // M900: manifest-declared policy axes
+		names := make([]string, 0, len(pluginTools))
 		for name, tool := range pluginTools {
 			if built.Extra == nil {
 				built.Extra = map[string]toolapi.Tool{}
 			}
 			built.Extra[name] = tool
-			if cap, ok := declaredCaps[name]; ok {
-				if built.Caps == nil {
-					built.Caps = map[string]string{}
-				}
-				built.Caps[name] = cap
+			names = append(names, name)
+			if built.Caps == nil {
+				built.Caps = map[string]string{}
 			}
+			built.Caps[name] = declaredCaps[name] // "" is governed as plugin.call
 		}
+		slices.Sort(names)
 		registered = append(registered, fmt.Sprintf("plugin:%s(%d tools)", prefix, len(pluginTools)))
 		// Record manifest entry. ToolCount here is the loaded count; a name
 		// later dropped by BuildAll's in-process-wins conflict handling is
@@ -155,6 +158,7 @@ func buildPlugins(d toolregapi.BuildDeps) (toolregapi.Built, error) {
 			Path:         e.Path,
 			Args:         append([]string(nil), e.Args...),
 			ToolCount:    len(pluginTools),
+			Tools:        names,
 			HashPinned:   pins[prefix] != "",
 			AllowedTools: append([]string(nil), allowedTools[prefix]...),
 		})

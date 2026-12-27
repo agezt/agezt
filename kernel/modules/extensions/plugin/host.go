@@ -238,6 +238,11 @@ type Plugin struct {
 	// Access via deathError(); store via setDeathErr().
 	dead     atomic.Bool
 	deathErr atomic.Pointer[error]
+
+	// closed: the host ended the plugin on purpose, so nothing starts it again.
+	closed   atomic.Bool
+	reviveMu sync.Mutex
+	revived  time.Time // the last start after a crash
 }
 
 // deathError returns the recorded cause of the plugin's death, or nil
@@ -246,8 +251,9 @@ func (r *remoteTool) Definition() toolapi.ToolDef { return r.def }
 
 func (r *remoteTool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result, error) {
 	if !r.plugin.IsAlive() {
-		return toolapi.Result{}, fmt.Errorf("plugin: tool %q unavailable (plugin process is dead: %v)",
-			r.def.Name, r.plugin.deathError())
+		if err := r.plugin.revive(ctx); err != nil {
+			return toolapi.Result{}, fmt.Errorf("plugin: tool %q unavailable: %w", r.def.Name, err)
+		}
 	}
 	res, err := r.plugin.Invoke(ctx, r.remoteName, raw)
 	if err != nil {

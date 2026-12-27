@@ -32,21 +32,18 @@ import (
 )
 
 // ValidatedToolCaps keeps only declarations naming a capability Edict knows
-// (M900). A plugin may join an existing policy axis, never invent one — an
-// unknown capability is default-denied, so honouring a typo would silently
-// kill the tool.
+// (M900). A plugin may join an existing policy axis, never invent one: a tool
+// that names none, or one that is not known, is a plugin.call.
 func ValidatedToolCaps(declared map[string]string) map[string]edict.Capability {
 	if len(declared) == 0 {
 		return nil
 	}
 	out := make(map[string]edict.Capability, len(declared))
 	for tool, cap := range declared {
-		if edict.KnownCapability(cap) {
-			out[tool] = edict.Capability(cap)
+		if !edict.KnownCapability(cap) {
+			cap = string(edict.CapPlugin)
 		}
-	}
-	if len(out) == 0 {
-		return nil
+		out[tool] = edict.Capability(cap)
 	}
 	return out
 }
@@ -170,7 +167,7 @@ func EffectClassFor(cap edict.Capability) string {
 	case edict.CapNotify, edict.CapHTTPPost, edict.CapRemoteRun:
 		return string(toolapi.EffectCompensable)
 	case edict.CapShell, edict.CapFileDelete, edict.CapCoding, edict.CapACPAgent,
-		edict.CapHomeAssistantCall, edict.CapCodeExec, edict.CapMCPInstall, edict.CapMCP,
+		edict.CapHomeAssistantCall, edict.CapCodeExec, edict.CapMCPInstall, edict.CapMCP, edict.CapPlugin,
 		edict.CapMarket:
 		return string(toolapi.EffectIrreversible)
 	default:

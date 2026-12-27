@@ -14,7 +14,7 @@ func TestBuildRunArgs_DefaultsToIntentOnly(t *testing.T) {
 	if args["intent"] != "hello" {
 		t.Errorf("intent = %v", args["intent"])
 	}
-	for _, k := range []string{"model", "tenant", "system", "timeout", "tools", "images", "max_cost"} {
+	for _, k := range []string{"model", "agent", "tenant", "system", "timeout", "tools", "images", "max_cost"} {
 		if _, ok := args[k]; ok {
 			t.Errorf("unset option leaked key %q into args", k)
 		}
@@ -25,6 +25,7 @@ func TestBuildRunArgs_AllOptions(t *testing.T) {
 	var cfg runConfig
 	for _, o := range []Option{
 		WithModel("m1"),
+		WithAgent("cook"),
 		WithTenant("t1"),
 		WithSystem("be terse"),
 		WithTimeout(90 * time.Second),
@@ -36,7 +37,7 @@ func TestBuildRunArgs_AllOptions(t *testing.T) {
 	}
 	args := buildRunArgs("go", cfg)
 
-	if args["model"] != "m1" || args["tenant"] != "t1" || args["system"] != "be terse" {
+	if args["model"] != "m1" || args["agent"] != "cook" || args["tenant"] != "t1" || args["system"] != "be terse" {
 		t.Errorf("string options wrong: %+v", args)
 	}
 	if args["timeout"] != "1m30s" {

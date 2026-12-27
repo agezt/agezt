@@ -9,7 +9,9 @@ package plugin
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
+	"time"
 
 	"encoding/json"
 
@@ -17,6 +19,35 @@ import (
 )
 
 func (p *Plugin) IsAlive() bool { return !p.dead.Load() }
+
+// reviveEvery keeps a plugin that always crashes from being started in a loop.
+const reviveEvery = 10 * time.Second
+
+// revive starts a plugin again that ended by itself, so that one crash does not take its
+// tools away until the daemon restarts. The call that crashed it is not repeated. The pin
+// is checked again, as in every Reload.
+func (p *Plugin) revive(ctx context.Context) error {
+	p.reviveMu.Lock()
+	defer p.reviveMu.Unlock()
+	switch {
+	case p.IsAlive():
+		return nil // somebody else did
+	case p.closed.Load():
+		return errors.New("the plugin was closed")
+	case time.Since(p.revived) < reviveEvery:
+		return fmt.Errorf("the plugin ended (%v) shortly after it was started again; try later", p.deathError())
+	}
+	p.revived = time.Now()
+	cause := p.deathError() // Reload writes its own
+	if err := p.Reload(ctx); err != nil {
+		return fmt.Errorf("the plugin ended (%v) and could not be started again: %w", cause, err)
+	}
+	if p.closed.Load() { // while it started
+		_ = p.stop()
+		return errors.New("the plugin was closed")
+	}
+	return nil
+}
 
 // Reload swaps the underlying child process IN PLACE: the existing
 // child is terminated (shutdown + grace + kill), a fresh one is
@@ -67,7 +98,7 @@ func (p *Plugin) Reload(ctx context.Context) error {
 	p.mu.Lock()
 	oldReadDone := p.readDone
 	p.mu.Unlock()
-	_ = p.Close()
+	_ = p.stop()
 	// Join the old read loop before respawn reuses the struct (M560). Close reaps
 	// the process, which shuts the old stdout pipe, so the loop's readFrame errors
 	// and it returns promptly. Without this wait its trailing markDead ("read

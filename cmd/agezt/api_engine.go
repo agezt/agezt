@@ -14,11 +14,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 	"time"
 
+	appruns "github.com/agezt/agezt/kernel/app/runs"
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/governor"
 	"github.com/agezt/agezt/kernel/journal"
 	"github.com/agezt/agezt/kernel/modules/artifacts/artifact"
 	"github.com/agezt/agezt/kernel/modules/runs/runctx"
@@ -106,19 +108,39 @@ func (e kernelAPIEngine) UsageFor(corr string) (int, int, bool) {
 }
 
 func (e kernelAPIEngine) DefaultModel() string { return e.k.Model() }
+
+// ModelIDs lists the models that can answer: those of the providers in use. The catalog
+// knows thousands more, for which there is no key.
 func (e kernelAPIEngine) ModelIDs() []string {
-	cat := e.k.Catalog()
-	if cat == nil {
+	gov, ok := e.k.Provider().(interface{ Registry() *governor.Registry })
+	if !ok {
 		return nil
 	}
 	var ids []string
-	for _, p := range cat.ProviderList() {
-		for id := range p.Models {
-			ids = append(ids, id)
+	for _, p := range gov.Registry().All() {
+		ids = append(ids, p.Models...)
+	}
+	slices.Sort(ids)
+	return slices.Compact(ids)
+}
+
+// AsAgent implements AgentRunner of the REST API and AgentEngine of the OpenAI one, with
+// the rule that `agt run --agent` follows.
+func (e kernelAPIEngine) AsAgent(ctx context.Context, agent, model string) (context.Context, string, error) {
+	_, ctx, model, err := appruns.AsAgent(ctx, e.k.RosterGet, e.k.Model, agent, model)
+	return ctx, model, err
+}
+
+// AgentSlugs lists the agents of the owner that can be called.
+func (e kernelAPIEngine) AgentSlugs() []string {
+	var slugs []string
+	for _, p := range e.k.RosterList() {
+		if p.Enabled && !p.Retired && !p.System && p.AllowsDirectCall() {
+			slugs = append(slugs, p.Slug)
 		}
 	}
-	sort.Strings(ids)
-	return ids
+	slices.Sort(slugs)
+	return slugs
 }
 
 // EventsForCorrelation returns the journaled events of a run, in order

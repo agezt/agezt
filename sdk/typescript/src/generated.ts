@@ -39,6 +39,7 @@ export interface Models {
 export interface RunRequest {
   intent: string;
   model?: string;
+  agent?: string;
   stream?: boolean;
 }
 
@@ -47,6 +48,7 @@ export function runRequestToWire(row: RunRequest): Record<string, unknown> {
   const body: Record<string, unknown> = {};
   body["intent"] = row.intent;
   if (row.model) body["model"] = row.model;
+  if (row.agent) body["agent"] = row.agent;
   if (row.stream) body["stream"] = row.stream;
   return body;
 }
@@ -55,6 +57,7 @@ export function runRequestToWire(row: RunRequest): Record<string, unknown> {
 export const RUN_REQUEST_NAMES: Record<string, string> = {
   "intent": "intent",
   "model": "model",
+  "agent": "agent",
   "stream": "stream",
 };
 

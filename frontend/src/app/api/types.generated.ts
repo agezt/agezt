@@ -1790,6 +1790,8 @@ export interface MarketListResponse {
 /** MarketInstallResponse */
 export interface MarketInstallResponse {
   installed_ms: number;
+  kept_mcp_servers?: string[];
+  kept_skill_ids?: string[];
   marketplace: string;
   mcp_servers?: string[];
   name: string;

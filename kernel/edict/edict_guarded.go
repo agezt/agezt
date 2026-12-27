@@ -18,7 +18,7 @@ import "slices"
 var guardedAsk = []Capability{
 	CapShell, CapCodeExec, CapCoding, CapACPAgent, CapRemoteRun,
 	CapHTTPPost, CapBrowserAction, CapHomeAssistantCall,
-	CapMCP, CapMCPInstall, CapMarket, CapToolForge, CapConfigWrite,
+	CapMCP, CapPlugin, CapMCPInstall, CapMarket, CapToolForge, CapConfigWrite,
 }
 
 // GuardedLevels is the level map of the guarded profile: the default grants

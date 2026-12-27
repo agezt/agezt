@@ -7,7 +7,10 @@ package market
 //             because the cache is the only copy the operator has of a
 //             catalogue that was fetched once.
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // TestSaveMarketplaceKeepsThePreviousCacheWhenThePublishFails: the publish
 // fails while the staging tree is being written, and the previous cache is
@@ -68,5 +71,26 @@ func TestSaveMarketplaceReplacesTheWholeCache(t *testing.T) {
 	}
 	if _, err := store.CachedPack("acme", "old"); err == nil {
 		t.Fatal("the previous catalogue's pack is still cached — the tree was not replaced")
+	}
+}
+
+// Two marketplaces on one host had one name, so the second replaced the first and its key.
+func TestAddingASourceNeverReplacesAnother(t *testing.T) {
+	m := NewManager(Config{Library: packs{}, Store: NewStore(t.TempDir()), Now: func() int64 { return 1 }})
+	const one, two = "https://raw.example.com/one/marketplace.json", "https://raw.example.com/two/marketplace.json"
+	key := strings.Repeat("ab", 32)
+	a, err := m.AddSource("", one, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := m.AddSource("", two, "")
+	if err != nil || b.Name == a.Name {
+		t.Fatalf("%+v, %v", b, err)
+	}
+	if again, err := m.AddSource("", one, ""); err != nil || again.Name != a.Name || again.PubKey != key {
+		t.Fatalf("added again: %+v, %v", again, err)
+	}
+	if _, err := m.AddSource(a.Name, two, ""); err == nil {
+		t.Fatal("a name was taken over by another address")
 	}
 }
