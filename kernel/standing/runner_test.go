@@ -280,3 +280,48 @@ func TestRunner_AsksByWhatHappenedAndDoesNotWakeItself(t *testing.T) {
 		t.Errorf("woken by %v", rec.lastPayload)
 	}
 }
+
+// A restart forgot when an order last fired, so a guardian with a cooldown of hours ran
+// again at once.
+func TestRunner_TheCooldownOutlivesARestart(t *testing.T) {
+	j, err := journal.Open(t.TempDir(), journal.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	b := bus.New(j)
+	s, _ := standing.Open(t.TempDir())
+	add := func(name string) standing.Order {
+		o, err := s.Add(standing.Order{Name: name, CooldownSec: 3600, Triggers: []standing.Trigger{{Type: standing.TriggerEvent, Subject: "github.>"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	rested, byHand, byClock := add("rested"), add("by hand"), add("by the clock")
+	for o, trigger := range map[string]string{rested.ID: "github.push", byHand.ID: "manual", byClock.ID: "cron:0 9 * * *"} {
+		_, _ = b.Publish(event.Spec{Subject: "standing." + o, Kind: event.KindStandingFired, Actor: "standing", Payload: map[string]any{"id": o, "trigger_subject": trigger}})
+	}
+	last, err := standing.LastFired(j, s.List(), time.Now())
+	if err != nil || len(last) != 1 || last[rested.ID].IsZero() {
+		t.Fatalf("%v, %v", last, err)
+	}
+	rec := &fireRec{}
+	standing.StartRunner(context.Background(), b, s, standing.RunnerConfig{LastFired: last}, rec.fn)
+	_, _ = b.Publish(event.Spec{Subject: "github.push", Kind: event.KindTaskReceived, Actor: "x"})
+	if !waitFor(t, func() bool { return rec.count() == 2 }) {
+		t.Fatalf("fired %d, want the two that did not rest", rec.count())
+	}
+	time.Sleep(40 * time.Millisecond)
+	if rec.count() != 2 {
+		t.Fatalf("the rested one fired too: %d", rec.count())
+	}
+
+	// A clock that was set back does not silence an order.
+	again := &fireRec{}
+	standing.StartRunner(context.Background(), b, s, standing.RunnerConfig{LastFired: map[string]time.Time{rested.ID: time.Now().Add(48 * time.Hour)}}, again.fn)
+	_, _ = b.Publish(event.Spec{Subject: "github.push", Kind: event.KindTaskReceived, Actor: "x"})
+	if !waitFor(t, func() bool { return again.count() == 3 }) {
+		t.Fatalf("fired %d of 3", again.count())
+	}
+}

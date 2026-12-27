@@ -120,7 +120,7 @@ export function VoiceSetup() {
   const halfReady = useCallback(
     (half: Half, providers: SpeechProvider[]) => {
       const envs = ENVS[half];
-      if (!isSet(envs.url) || !isSet(envs.model)) return false;
+      if (!isSet(envs.url)) return false; // without a model the daemon takes the usual one
       const selected = selectProvider(providers, values[envs.url]?.value, values[envs.provider]?.value);
       if (selected?.needsKey && !isSet(envs.key)) return false;
       if (half === "tts" && selected?.voiceFree && envs.voice && !isSet(envs.voice)) return false;

@@ -46,11 +46,11 @@ func builtinSections() []Section {
 			Fields: []Field{
 				{Env: "AGEZT_STT_PROVIDER", Label: "Hearing: service", Type: TypeSelect, Apply: ApplyRestart, Options: []string{"", "openai", "elevenlabs", "deepgram"}, Help: "Blank or openai = any service that works like OpenAI's, with its address below. ElevenLabs and Deepgram need only a key."},
 				{Env: "AGEZT_STT_URL", Label: "Hearing: address", Type: TypeText, Apply: ApplyRestart, Help: "For example http://localhost:8000 or https://api.openai.com/v1. Not needed for ElevenLabs and Deepgram."},
-				{Env: "AGEZT_STT_MODEL", Label: "Hearing: model", Type: TypeText, Apply: ApplyRestart, Help: "e.g. whisper-1 (OpenAI), whisper-large-v3-turbo (Groq), scribe_v2 (ElevenLabs), nova-3 (Deepgram)."},
+				{Env: "AGEZT_STT_MODEL", Label: "Hearing: model", Type: TypeText, Apply: ApplyRestart, Help: "Blank = whisper-1, as at OpenAI. Others: whisper-large-v3-turbo (Groq), scribe_v2 (ElevenLabs), nova-3 (Deepgram)."},
 				{Env: "AGEZT_STT_KEY", Label: "Hearing: API key", Type: TypePassword, Secret: true, Apply: ApplyRestart, Help: "The key of an online service. Leave it empty for a server of your own."},
 				{Env: "AGEZT_TTS_PROVIDER", Label: "Speaking: service", Type: TypeSelect, Apply: ApplyRestart, Options: []string{"", "openai", "elevenlabs", "deepgram", "cartesia"}, Help: "Blank or openai = any service that works like OpenAI's, with its address below. ElevenLabs, Deepgram and Cartesia need only a key and a voice; with Deepgram the model is the voice."},
 				{Env: "AGEZT_TTS_URL", Label: "Speaking: address", Type: TypeText, Apply: ApplyRestart, Help: "For example https://api.openai.com/v1. Not needed for ElevenLabs, Deepgram and Cartesia."},
-				{Env: "AGEZT_TTS_MODEL", Label: "Speaking: model", Type: TypeText, Apply: ApplyRestart, Help: "e.g. tts-1 (OpenAI), kokoro, eleven_multilingual_v2 (ElevenLabs), aura-2-thalia-en (Deepgram), sonic-3.5 (Cartesia)."},
+				{Env: "AGEZT_TTS_MODEL", Label: "Speaking: model", Type: TypeText, Apply: ApplyRestart, Help: "Blank = tts-1, as at OpenAI. Others: kokoro, eleven_multilingual_v2 (ElevenLabs), aura-2-thalia-en (Deepgram), sonic-3.5 (Cartesia)."},
 				{Env: "AGEZT_TTS_VOICE", Label: "Speaking: voice", Type: TypeText, Apply: ApplyRestart, Help: "A name such as alloy, or the voice ID of ElevenLabs or Cartesia. Blank for Deepgram."},
 				{Env: "AGEZT_TTS_KEY", Label: "Speaking: API key", Type: TypePassword, Secret: true, Apply: ApplyRestart, Help: "The key of an online service. Leave it empty for a server of your own."},
 			},

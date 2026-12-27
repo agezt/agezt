@@ -274,8 +274,6 @@ func TestLoad_Sidecars(t *testing.T) {
 		{"AGEZT_EMBED_URL", "AGEZT_EMBED_URL is set but AGEZT_EMBED_MODEL is empty — provider embeddings disabled"},
 		{"AGEZT_IMAGE_URL", "AGEZT_IMAGE_URL is set but AGEZT_IMAGE_MODEL is empty — image generation disabled"},
 		{"AGEZT_RERANK_URL", "AGEZT_RERANK_URL is set but AGEZT_RERANK_MODEL is empty — reranking disabled"},
-		{"AGEZT_STT_URL", "AGEZT_STT_URL is set but AGEZT_STT_MODEL is empty — transcription disabled"},
-		{"AGEZT_TTS_URL", "AGEZT_TTS_URL is set but AGEZT_TTS_MODEL is empty — synthesis disabled"},
 	} {
 		c, warn := load(t, map[string]string{tc.urlVar: "http://localhost:9999"})
 		if !strings.Contains(warn, "agezt: "+tc.wantMsg) {
@@ -285,6 +283,12 @@ func TestLoad_Sidecars(t *testing.T) {
 			c.Sidecars.STT.Attempt || c.Sidecars.TTS.Attempt {
 			t.Errorf("%s without model should leave every sidecar disabled", tc.urlVar)
 		}
+	}
+
+	// Speech needs only an address: without a model it was off, and only the log said so.
+	speech, said := load(t, map[string]string{"AGEZT_STT_URL": "http://localhost:1", "AGEZT_TTS_URL": "http://localhost:2"})
+	if v := speech.Sidecars; !v.STT.Attempt || !v.TTS.Attempt || v.STT.Model != "whisper-1" || v.TTS.Model != "tts-1" || said != "" {
+		t.Errorf("%+v %+v %q", v.STT, v.TTS, said)
 	}
 
 	// Happy path: URL + model (values trimmed).
