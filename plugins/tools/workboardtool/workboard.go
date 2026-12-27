@@ -71,38 +71,38 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "workboard",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapWorkboard)},
-		Description: "Use AGEZT's durable typed workboard: list/show tasks, create new tasks, claim work, heartbeat while running, comment, block/unblock, complete, archive, link runs/artifacts/workflows, declare dependencies, and reclaim stale claims. " +
-			"Tasks are not agents; they are visible durable work records with status, priority, assignee, tenant, idempotency key, comments, links, claims, and journaled transitions. " +
-			"Use this when work must survive restarts, be picked up by another agent, or be reviewed later instead of hiding it in chat.",
+		Description: "The shared board of durable tasks: list/show, create, claim, heartbeat while you work, comment, block/unblock, " +
+			"fail, complete, archive, link a run/artifact/workflow, depend, policy (retries), reclaim stale claims. " +
+			"Use it when work must survive restarts, be picked up by another agent, or be reviewed later.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "required": ["op"],
   "properties": {
     "op": {"type":"string", "enum":["list","show","create","claim","heartbeat","comment","block","fail","unblock","complete","archive","link","policy","depend","reclaim"]},
-    "id": {"type":"string", "description":"Task id for show/claim/heartbeat/comment/block/fail/unblock/complete/archive/link/policy/depend/reclaim."},
-    "title": {"type":"string", "description":"For create: task title."},
-    "description": {"type":"string", "description":"For create: task details."},
-    "status": {"type":"string", "enum":["triage","todo","ready","running","blocked","review","done","archived"], "description":"For list filter or create initial status."},
-    "priority": {"type":"integer", "description":"For create: higher sorts first."},
-    "tenant": {"type":"string", "description":"For create/list: tenant label."},
-    "assignee": {"type":"string", "description":"For create/list: assigned agent/person."},
-    "owner": {"type":"string", "description":"For create: owner. Defaults to the acting agent when available."},
-    "idempotency_key": {"type":"string", "description":"For create: prevents duplicate tasks for the same external/job key."},
+    "id": {"type":"string", "description":"The task, for every op but list, create."},
+    "title": {"type":"string"},
+    "description": {"type":"string", "description":"create: the details."},
+    "status": {"type":"string", "enum":["triage","todo","ready","running","blocked","review","done","archived"], "description":"list: filter; create: first status."},
+    "priority": {"type":"integer", "description":"Higher comes first."},
+    "tenant": {"type":"string", "description":"create/list: a label."},
+    "assignee": {"type":"string", "description":"create/list: agent or person."},
+    "owner": {"type":"string", "description":"create: default you."},
+    "idempotency_key": {"type":"string", "description":"create: the same key makes no second task."},
     "tags": {"type":"array", "items":{"type":"string"}},
     "artifacts": {"type":"array", "items":{"type":"string"}},
-    "agent": {"type":"string", "description":"For claim/heartbeat. Defaults to the acting agent when available."},
-    "run_id": {"type":"string", "description":"For claim/heartbeat. Defaults to the current run correlation when available."},
-    "body": {"type":"string", "description":"For comment."},
-    "reason": {"type":"string", "description":"For block/fail."},
-    "type": {"type":"string", "description":"For link: link type, e.g. run, workflow, artifact, url, depends_on."},
-    "target": {"type":"string", "description":"For link: linked id/ref/url."},
-    "depends_on": {"type":"string", "description":"For depend: prerequisite task id that must complete before this task is dispatched."},
-    "max_attempts": {"type":"integer", "description":"For create/policy: max Workboard attempts before escalation/blocking."},
-    "escalate_to": {"type":"string", "description":"For create/policy: operator, owner, or agent to escalate to when attempts are exhausted."},
-    "clear": {"type":"boolean", "description":"For policy: clear the task retry policy."},
-    "stale_after_sec": {"type":"integer", "description":"For reclaim: reclaim only if the current claim heartbeat is older than this many seconds."},
-    "limit": {"type":"integer", "description":"For list: max tasks, default 20, max 100."},
-    "include_archived": {"type":"boolean", "description":"For list: include archived tasks."}
+    "agent": {"type":"string", "description":"claim/heartbeat: default you."},
+    "run_id": {"type":"string", "description":"claim/heartbeat: default this run."},
+    "body": {"type":"string", "description":"comment: the text."},
+    "reason": {"type":"string", "description":"block/fail: why."},
+    "type": {"type":"string", "description":"link: run, workflow, artifact, url, depends_on."},
+    "target": {"type":"string", "description":"link: the id or url."},
+    "depends_on": {"type":"string", "description":"depend: id of the task that must be complete first."},
+    "max_attempts": {"type":"integer", "description":"create/policy: attempts before it is escalated or blocked."},
+    "escalate_to": {"type":"string", "description":"create/policy: operator, owner, or an agent."},
+    "clear": {"type":"boolean", "description":"policy: remove the retry policy."},
+    "stale_after_sec": {"type":"integer", "description":"reclaim: only if the last heartbeat is older."},
+    "limit": {"type":"integer", "description":"list: default 20, max 100."},
+    "include_archived": {"type":"boolean"}
   }
 }`),
 		Effect: toolapi.ToolEffect{

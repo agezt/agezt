@@ -72,18 +72,14 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "introspect",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapIntrospect)},
-		Description: "Read THIS daemon's OWN live state — use this to report on AGEZT's health " +
-			"instead of guessing. op=overview (default) gives the at-a-glance snapshot: version, " +
-			"model, uptime, halted, active runs, registered tools, memory/world/skill counts, " +
-			"journal head, schedule & standing-order & pending-approval counts, provider-fallback " +
-			"health, reaper candidates (dead/degraded/misconfigured agents), and delegation ceilings. op=reaper gives the full current reaper scan. op=schedules lists the scheduled (time-driven) runs " +
-			"in detail; op=standing lists the standing orders (event/cron-triggered autonomous " +
-			"agents) in detail. For deeper drill-down combine with the runs, memory, world and " +
-			"skill tools.",
+		Description: "Read THIS daemon's OWN live state, to report on AGEZT's health instead of guessing. overview: version, model, " +
+			"uptime, halted, active runs, tools, memory/world/skill counts, schedules, standing orders, pending approvals, " +
+			"provider fallbacks, agents in trouble, delegation limits. reaper: the full scan for dead, degraded or " +
+			"misconfigured agents. schedules and standing: those lists in detail.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
-    "op": {"type":"string", "enum":["overview","reaper","schedules","standing"], "description":"What to read (default overview)."}
+    "op": {"type":"string", "enum":["overview","reaper","schedules","standing"], "description":"Default overview."}
   }
 }`),
 		Effect: toolapi.ToolEffect{

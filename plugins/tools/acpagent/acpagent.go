@@ -71,22 +71,18 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "acp_agent",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapACPAgent)},
-		Description: "Delegate a task to an EXTERNAL agent that speaks the Agent Client Protocol " +
-			"(Claude Code, Codex, Gemini CLI, …) and return its answer. The external agent runs in " +
-			"its own sandbox with the workspace as its working directory; use it to hand off work to " +
-			"a specialised agent. Optionally pick which installed ACP agent to use with `agent` " +
-			"(a catalog slug like \"gemini\", \"claude-code\", or \"codex\"); omit it to use the " +
-			"configured default. The result is what that agent reports back.",
+		Description: "Delegate a task to an EXTERNAL agent that speaks the Agent Client Protocol (Claude Code, Codex, Gemini CLI, …) " +
+			"and return its answer. It works in the workspace, with its own tools.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
     "task": {
       "type": "string",
-      "description": "The complete, self-contained instruction for the external agent."
+      "description": "The complete instruction; it does not see this conversation."
     },
     "agent": {
       "type": "string",
-      "description": "Optional: which installed ACP agent to delegate to (catalog slug, e.g. \"gemini\", \"claude-code\", \"codex\"). Omit to use the configured default."
+      "description": "Which installed one: \"gemini\", \"claude-code\", \"codex\". Default: the configured one."
     }
   },
   "required": ["task"]

@@ -19,41 +19,29 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "overseer",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapOversee)},
-		Description: "Supervise and intervene on the whole system — the brain/overseer's controls. " +
-			"op=status shows the daemon's health (halted?, active runs, agent count, open help); " +
-			"op=agents lists every agent with its state (enabled/paused/retired) and model; " +
-			"op=runs lists the runs in flight right now (correlation ids you can cancel); " +
-			"op=help lists the open help requests waiting for an answer (triage). " +
-			"Intervene: op=cancel stops one run by its correlation id; op=halt stops ALL runs and blocks " +
-			"new ones until op=resume; op=pause/op=unpause pause or resume a named agent; op=retire moves " +
-			"an agent to the graveyard (op=impact first to see what depends on it) and op=revive brings it " +
-			"back; op=delete permanently removes an agent from the roster. Inspect: op=get shows the full " +
-			"profile of one agent; op=search finds agents by state, model, task type, or owner. " +
-			"Treat the fleet: op=edit retunes another agent (identity, budgets, policy, " +
-			"config_overrides via the \"profile\" object), op=create makes a new agent, op=clone duplicates an " +
-			"existing agent with overrides (template-based creation), op=wake triggers an agent " +
-			"asynchronously, and op=repair runs a governed self-repair " +
-			"pass AS a named agent and auto-applies a closing profile proposal when present. " +
-			"op=chains shows which models serve which tasks, and op=reorder_chain puts a failing one last. Every action is " +
-			"journaled and reversible. " +
-			"Use this to keep the fleet healthy: stop a runaway, pause or retune a misbehaving agent, fix a " +
-			"hot model, delete defunct identities permanently, answer or route a help request.",
+		Description: "Watch over the whole system and step in. Look: status (halted?, active runs, agents, open help), agents, " +
+			"runs (the ids you can cancel), help (requests waiting for an answer), get (one agent's profile), search, " +
+			"chains (which models serve which tasks). Step in: cancel stops one run; halt stops ALL runs and blocks new " +
+			"ones until resume; pause/unpause; retire puts an agent in the graveyard (see impact first), revive brings it " +
+			"back, delete is for good. Change: edit, create, clone (a copy with overrides), wake (start an agent in the " +
+			"background), repair (a self-repair run AS that agent, its closing profile proposal applied), reorder_chain " +
+			"(put a failing model last). Every action is journaled.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "required": ["op"],
   "properties": {
     "op":     {"type":"string", "enum":["status","agents","runs","help","cancel","halt","resume","pause","unpause","retire","revive","impact","edit","create","delete","get","clone","search","bulk_pause","bulk_unpause","bulk_retire","bulk_revive","bulk_delete","wake","repair","chains","reorder_chain"]},
-    "agent":  {"type":"string", "description":"For op=pause/unpause/retire/revive/impact/edit/repair/delete/get/wake: the target agent's slug (or id)."},
-    "run":    {"type":"string", "description":"For op=cancel: the correlation id of the run to stop (from op=runs)."},
-    "source": {"type":"string", "description":"For op=clone: the source agent's slug (or id) to copy fields from."},
-    "reason": {"type":"string", "description":"For op=halt/resume/cancel/retire/delete/repair/wake/bulk_retire (optional): why — recorded in the journal, graveyard entry, wake intent, or included in the repair brief."},
-    "task_type":{"type":"string", "description":"For op=reorder_chain: the kind of task, a key of op=chains."},
-    "models": {"type":"array", "items":{"type":"string"}, "description":"For op=reorder_chain: every model of the chain, in the new order."},
-    "limit":  {"type":"integer", "description":"For op=help: max requests to list (default 20)."},
-    "profile":{"type":"object", "description":"For op=edit/create/clone: agent fields to apply. Keys include slug (create/clone required), name, soul, model, fallbacks (array), task_type, max_cost_mc and max_daily_mc (1000000000 is one dollar), memory_scope, workdir, description, tool_allow, tool_deny, trust_ceiling, retry_policy, health_policy, self_repair, noise_policy, config_overrides. op=edit changes only the fields given, on the target named by \"agent\"; op=clone applies overrides on top of the source profile."},
-    "filter":{"type":"object", "description":"For op=search: filter criteria object. Keys include query (substring match on slug/name/description), state (enabled|paused|retired), model, task_type, system (bool), has_owner (bool), has_parent (bool), tool_allowed, limit (max results, default 100). All keys are optional; empty filter returns all non-retired agents."},
-    "intent": {"type":"string", "description":"For op=wake: the run intent (optional — falls back to reason)."},
-    "agents": {"type":"array", "items":{"type":"string"}, "description":"For op=bulk_pause/unpause/retire/replicate/delete: list of agent slugs to operate on."}
+    "agent":  {"type":"string", "description":"The target agent's slug or id."},
+    "run":    {"type":"string", "description":"cancel: the run's id, from runs."},
+    "source": {"type":"string", "description":"clone: slug or id of the agent to copy."},
+    "reason": {"type":"string", "description":"Why; it is journaled, and is the brief of a repair or wake."},
+    "task_type":{"type":"string", "description":"reorder_chain: a key of chains."},
+    "models": {"type":"array", "items":{"type":"string"}, "description":"reorder_chain: every model of the chain, in the new order."},
+    "limit":  {"type":"integer", "description":"help: default 20."},
+    "profile":{"type":"object", "description":"edit/create/clone: the fields to set; the others stay. slug (needed for create/clone), name, soul, model, fallbacks (array), task_type, max_cost_mc and max_daily_mc (1000000000 is one dollar), memory_scope, workdir, description, tool_allow, tool_deny, trust_ceiling, retry_policy, health_policy, self_repair, noise_policy, config_overrides."},
+    "filter":{"type":"object", "description":"For op=search, all optional: query (in slug/name/description), state (enabled|paused|retired), model, task_type, system, has_owner, has_parent (bool), tool_allowed, limit (default 100). Empty: every agent not retired."},
+    "intent": {"type":"string", "description":"wake: what to do (default: reason)."},
+    "agents": {"type":"array", "items":{"type":"string"}, "description":"bulk_*: the agents' slugs."}
   }
 }`),
 		Effect: toolapi.ToolEffect{

@@ -125,26 +125,23 @@ func (t *Tool) Definition() toolapi.ToolDef {
 		workspaceLine = ", not in the workspace: the path to the files of the shell and file tools is in the environment variable AGEZT_WORKSPACE"
 	}
 	desc := "Write and run code, then read its output. Languages: " + strings.Join(langs, ", ") +
-		". Each call runs in its own scratch directory" + workspaceLine + "; pass a `project` name to keep a " +
-		"persistent directory you can revisit and extend across calls (write more files, re-run). " +
-		"Use `files` to drop extra source files alongside the entrypoint, and `packages` to pip-install " +
-		"Python dependencies (they persist in a project). Save files you want to keep under `.agezt-artifacts/`; " +
-		"they are copied into the artifact store when artifact storage is available. " + netLine +
-		". The daemon's secrets are never visible to your code. Good for computation, scraping, " +
-		"data processing, and building small programs. Returns combined stdout+stderr (truncated to 256 KiB)."
+		". Each call runs in its own scratch directory" + workspaceLine + "; name a `project` to keep the directory " +
+		"and go on in it. `files` adds files, `packages` installs Python dependencies. What you save under " +
+		"`.agezt-artifacts/` goes to the artifact store. " + netLine + ". The daemon's secrets are never visible to " +
+		"your code. Returns stdout and stderr together (at most 256 KiB)."
 
 	schema := `{
   "type": "object",
   "required": ["language", "code"],
   "properties": {
-    "language": {"type":"string", "enum": ` + string(enum) + `, "description":"Which runtime to use."},
-    "code": {"type":"string", "description":"The program source to run (the entrypoint)."},
-    "stdin": {"type":"string", "description":"Optional input; written to stdin.txt in the working dir for your code to read."},
-    "project": {"type":"string", "description":"Optional persistent project name. Reuse the same name across calls to keep and extend a working directory."},
-    "files": {"type":"object", "description":"Optional extra files to write before running, as {\"relative/name\": \"content\"}."},
-    "packages": {"type":"array", "items":{"type":"string"}, "description":"Python only: pip packages to install before running, e.g. [\"requests\",\"beautifulsoup4\"]. In a project they persist across calls. For Deno/JS import npm packages inline instead: import x from \"npm:cheerio\"."},
-    "timeout_ms": {"type":"integer", "description":"Per-call timeout in ms (default 120000, max 600000)."},
-    "allow_net": {"type":"boolean", "description":"Deno only: grant network (default true). Ignored if the daemon has network disabled."}
+    "language": {"type":"string", "enum": ` + string(enum) + `},
+    "code": {"type":"string", "description":"The program."},
+    "stdin": {"type":"string", "description":"Input; your code reads it from stdin.txt in its directory."},
+    "project": {"type":"string", "description":"Name of a directory that stays between calls."},
+    "files": {"type":"object", "description":"More files to write first: {\"relative/name\": \"content\"}."},
+    "packages": {"type":"array", "items":{"type":"string"}, "description":"Python: pip packages, e.g. [\"requests\"]; they stay in a project. In Deno/JS import inline: import x from \"npm:cheerio\"."},
+    "timeout_ms": {"type":"integer", "description":"Default 120000, max 600000."},
+    "allow_net": {"type":"boolean", "description":"Deno: network (default true, unless the daemon has it off)."}
   }
 }`
 

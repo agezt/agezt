@@ -44,21 +44,20 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "conductor",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapCodeExec)},
-		Description: "Run the Conductor — three roles on (usually) DIFFERENT models collaborate to solve a hard, " +
-			"verifiable task: a THINKER plans, a WORKER writes the solution, and a VERIFIER checks it (RUNNING the " +
-			"worker's code when it can), looping until the verifier accepts or the round cap is hit. Best for coding, " +
-			"math, and multi-step reasoning where one model's answer isn't enough. Returns {answer, passed, steps}. " +
-			"Costs several model calls (and a sandbox run), so reserve it for tasks that warrant it.",
+		Description: "Have three roles, usually on DIFFERENT models, solve a hard, verifiable task: a thinker plans, a worker writes " +
+			"the solution, a verifier checks it (RUNNING the code when it can) until it is accepted or the rounds are used " +
+			"up. For coding, math and multi-step reasoning where one model's answer isn't enough; it costs several model " +
+			"calls. Returns {answer, passed, steps}.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "required": ["task"],
   "properties": {
-    "task":       {"type":"string", "description":"The task to solve."},
-    "thinker":    {"type":"string", "description":"Model id or @chain for the planning role (default: a keyed provider)."},
-    "worker":     {"type":"string", "description":"Model id or @chain for the solving role (default: a different keyed provider)."},
-    "verifier":   {"type":"string", "description":"Model id or @chain for the checking role (default: a different keyed provider)."},
-    "max_rounds": {"type":"integer", "description":"Worker/verifier retry cap (default 2)."},
-    "plan":       {"type":"boolean", "description":"Tailor per-role instructions with a planning call first (default false)."}
+    "task":       {"type":"string"},
+    "thinker":    {"type":"string", "description":"Model id or @chain that plans."},
+    "worker":     {"type":"string", "description":"Model id or @chain that solves."},
+    "verifier":   {"type":"string", "description":"Model id or @chain that checks."},
+    "max_rounds": {"type":"integer", "description":"Default 2."},
+    "plan":       {"type":"boolean", "description":"First write instructions for each role (default false)."}
   }
 }`),
 		Effect: toolapi.ToolEffect{

@@ -935,6 +935,15 @@ This file holds the active `[Unreleased]` working set.
   changes something needs the same permission as POST. An address without `https://` works,
   and pages come back without `\u003c` escapes, which cost several times the tokens.
 
+- **A question costs a quarter less, and the tools are read from the provider's cache.** The
+  definitions of the tools go with every request, and were nine tenths of it. They say the
+  same in a third fewer words: a plain question went from 10,050 to 7,490 tokens on a real
+  model, and with the browser tools on from 14,720 to 10,120. The model chose the same tools
+  for the same tasks. They also went out in a new order with every run, so that no provider
+  could read them from its prompt cache; now they are the same from run to run. With a
+  ChatGPT plan the instructions come first in the conversation, where the newest models can
+  read them from the cache too; how often they do is up to OpenAI.
+
 - **The system prompt is half as long.** It no longer repeats the list of tools that goes
   with each request anyway.
 

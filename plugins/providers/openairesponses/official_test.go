@@ -71,7 +71,13 @@ data: {"type":"response.completed","response":{"status":"completed","usage":{"in
 		}
 	}
 	body := *sent
-	if body["instructions"] != "be brief" || body["store"] != false || body["stream"] != true || body["parallel_tool_calls"] != false {
+	// The instructions come first in the input: there, and not in a field of their own, they
+	// and the tools before them can be read from the prompt cache.
+	input, _ := json.Marshal(body["input"].([]any)[0])
+	if want := `{"content":[{"text":"be brief","type":"input_text"}],"role":"developer","type":"message"}`; string(input) != want || body["instructions"] != nil {
+		t.Errorf("the input begins with %s, instructions %v", input, body["instructions"])
+	}
+	if body["store"] != false || body["stream"] != true || body["parallel_tool_calls"] != false {
 		t.Errorf("body: %v", body)
 	}
 	for _, name := range refused {

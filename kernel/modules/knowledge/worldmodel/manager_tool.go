@@ -33,15 +33,15 @@ func CorrelationFrom(ctx context.Context) string {
 const toolInputSchema = `{
   "type": "object",
   "properties": {
-    "action":  {"type": "string", "enum": ["add", "relate", "resolve", "neighbors"], "description": "what to do"},
-    "kind":    {"type": "string", "description": "entity kind for add (project|repo|person|org|account|device|channel|topic|task; default topic)"},
-    "name":    {"type": "string", "description": "entity name (add)"},
-    "aliases": {"type": "array", "items": {"type": "string"}, "description": "alternative phrases that resolve to this entity (add)"},
-    "from":    {"type": "string", "description": "source entity name (relate)"},
-    "verb":    {"type": "string", "description": "relation verb (relate; owns|depends_on|member_of|prefers|relates_to|assigned_to|derived_from)"},
-    "to":      {"type": "string", "description": "target entity name (relate)"},
-    "query":   {"type": "string", "description": "phrase to resolve to entities (resolve), or an entity name (neighbors)"},
-    "limit":   {"type": "integer", "description": "max results (resolve; default 5)"}
+    "action":  {"type": "string", "enum": ["add", "relate", "resolve", "neighbors"]},
+    "kind":    {"type": "string", "description": "add: project|repo|person|org|account|device|channel|topic|task; default topic"},
+    "name":    {"type": "string", "description": "add: the entity"},
+    "aliases": {"type": "array", "items": {"type": "string"}, "description": "add: other phrases for it"},
+    "from":    {"type": "string", "description": "relate: an entity"},
+    "verb":    {"type": "string", "description": "relate: owns|depends_on|member_of|prefers|relates_to|assigned_to|derived_from"},
+    "to":      {"type": "string", "description": "relate: the other entity"},
+    "query":   {"type": "string", "description": "resolve: a phrase; neighbors: an entity"},
+    "limit":   {"type": "integer", "description": "resolve: default 5"}
   },
   "required": ["action"]
 }`
@@ -69,10 +69,9 @@ func (t worldTool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "world",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapWorld)},
-		Description: "Read and grow the world model — the graph of the operator's projects, repos, " +
-			"people and topics and how they relate. action=add records an entity (kind, name, aliases); " +
-			"action=relate links two entities (from, verb, to); action=resolve looks up what a phrase " +
-			"refers to (query); action=neighbors lists what an entity connects to (query=name).",
+		Description: "The world model: the graph of the operator's projects, repos, people and topics and how they relate. " +
+			"add records an entity, relate links two, resolve finds what a phrase refers to, neighbors lists what an " +
+			"entity connects to.",
 		Effect: toolapi.ToolEffect{
 			Class: toolapi.EffectReversible,
 			PredictedEffects: []string{

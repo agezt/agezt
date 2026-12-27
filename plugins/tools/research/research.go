@@ -46,21 +46,19 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "research",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapResearch)},
-		Description: "Run the deep-research harness: break a question into sub-questions, gather " +
-			"independent web sources (search + fetch), and return a synthesized answer where every claim " +
-			"cites a numbered source [S1], [S2], .... Use it for open questions needing current, " +
-			"cross-checked evidence — not one model's memory. Returns {markdown, sources, confidence, " +
-			"cited_sources, sub_questions}. Costs several searches, fetches, and model calls, so reserve " +
-			"it for questions that warrant real research.",
+		Description: "Run the deep-research harness on the web: break a question into sub-questions, gather independent sources, and return an " +
+			"answer where every claim cites one ([S1], [S2], …). For open questions that need current, cross-checked " +
+			"evidence; it costs several searches and model calls. Returns {markdown, sources, confidence, cited_sources, " +
+			"sub_questions}.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "required": ["question"],
   "properties": {
-    "question":          {"type":"string",  "description":"The question to research."},
-    "max_sub_questions": {"type":"integer", "description":"Cap on sub-questions to explore (default 3, max 8)."},
-    "max_sources":       {"type":"integer", "description":"Cap on distinct sources to gather (default 8, max 20)."},
-    "verify":            {"type":"boolean", "description":"Adversarially verify each cited claim against its source (default true)."},
-    "max_verify_claims": {"type":"integer", "description":"Cap on claims to verify (default 6, max 12)."}
+    "question":          {"type":"string"},
+    "max_sub_questions": {"type":"integer", "description":"Default 3, max 8."},
+    "max_sources":       {"type":"integer", "description":"Default 8, max 20."},
+    "verify":            {"type":"boolean", "description":"Check each cited claim against its source (default true)."},
+    "max_verify_claims": {"type":"integer", "description":"Default 6, max 12."}
   }
 }`),
 		Effect: toolapi.ToolEffect{

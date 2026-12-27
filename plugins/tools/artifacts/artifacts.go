@@ -71,21 +71,19 @@ func (t *Tool) Definition() toolapi.ToolDef {
 				"delete": string(edict.CapFileDelete),
 			},
 		},
-		Description: "List, read, or delete the files saved in the artifact store / Files view — " +
-			"the images, downloads (from `fetch`), and offloaded tool outputs you've produced. " +
-			"op=list returns metadata {id, name, mime, kind, source, size} (filter by kind/source/corr); " +
-			"op=read returns a text file's content by id (binary files report their metadata instead — " +
-			"download them from the Files view); op=delete removes one by id.",
+		Description: "The files saved in the artifact store / Files view: images, downloads (from `fetch`), and long tool outputs. " +
+			"list returns {id, name, mime, kind, source, size}; read returns a text file's content (of a binary file only " +
+			"its data; the user downloads it from the Files view); delete.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "required": ["op"],
   "properties": {
-    "op":     {"type":"string", "enum":["list","read","delete"], "description":"What to do."},
-    "id":     {"type":"string", "description":"Artifact id (required for read/delete)."},
-    "kind":   {"type":"string", "description":"list filter: image | download | tool-output | …"},
-    "source": {"type":"string", "description":"list filter: fetch | telegram | run | …"},
-    "corr":   {"type":"string", "description":"list filter: correlation id of the run/message."},
-    "limit":  {"type":"integer", "description":"list: max entries to return (default 50)."}
+    "op":     {"type":"string", "enum":["list","read","delete"]},
+    "id":     {"type":"string", "description":"read/delete: the file."},
+    "kind":   {"type":"string", "description":"list: image | download | tool-output | …"},
+    "source": {"type":"string", "description":"list: fetch | telegram | run | …"},
+    "corr":   {"type":"string", "description":"list: id of the run or message."},
+    "limit":  {"type":"integer", "description":"list: default 50."}
   }
 }`),
 		Effect: toolapi.ToolEffect{

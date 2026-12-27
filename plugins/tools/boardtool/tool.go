@@ -18,30 +18,22 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "board",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapBoard)},
-		Description: "A shared mailbox every agent on this daemon uses to coordinate: " +
-			"op=post leaves a message on a topic; op=read returns recent messages (optionally for " +
-			"one topic); op=topics lists the active topics. Direct agent-to-agent messaging: " +
-			"op=send addresses a message to a named agent (to = its agent slug; returns the message id) " +
-			"— it journals board.dm.<slug>, so a standing order can wake that agent; op=inbox lists what " +
-			"is waiting for an agent (unanswered first; includes broadcasts to everyone); op=reply answers " +
-			"a message by id; op=replies reads the answers to a message you sent. " +
-			"op=broadcast sends a message to EVERY agent's inbox (an announcement); op=ack marks a message " +
-			"as read (id = the message, from = YOUR slug) so it leaves your inbox without a reply — use it to " +
-			"clear announcements you've seen; op=help asks for " +
-			"assistance — broadcast to all (or directed with to=<slug>), it stays open until someone answers " +
-			"and journals board.help so a responder can be woken; op=help with no text LISTS the open help " +
-			"requests (what needs answering). The board is shared and persistent.",
+		Description: "A shared mailbox every agent on this daemon uses to coordinate. Topics: post, read, topics. Direct: send to a " +
+			"named agent (returns the message id; journals board.dm.<slug>, so a standing order can wake it), inbox (what " +
+			"waits for an agent, with broadcasts, unanswered first), reply, replies (answers to a message you sent), " +
+			"broadcast to every agent, ack (marks a message read without a reply). help asks everyone, or one agent, for " +
+			"assistance, stays open until answered and journals board.help; without text it lists the open requests.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
-    "op":    {"type":"string", "enum":["post","read","topics","send","inbox","reply","replies","broadcast","ack","help"], "description":"What to do. Optional — if omitted it is inferred: text+to → send, text+id → reply, text (alone/with topic) → post, otherwise read."},
-    "topic": {"type":"string", "description":"The topic to post under, or to filter reads by (a short label). For op=send: optional, defaults to \"dm\"."},
-    "text":  {"type":"string", "description":"For op=post/send/reply/broadcast/help: the message body. For op=help with no text: list the open help requests instead."},
-    "from":  {"type":"string", "description":"Who is posting/sending/replying — use YOUR agent slug so replies can find you."},
-    "to":    {"type":"string", "description":"For op=send: the recipient agent's slug. For op=help: optional — direct the ask to one agent (default: anyone). For op=inbox: whose inbox to read (your slug)."},
-    "id":    {"type":"string", "description":"For op=reply: the message id being answered. For op=replies: the message id whose answers to read. For op=ack: the message id to mark read."},
-    "all":   {"type":"boolean", "description":"For op=inbox: include already-answered messages too (default false = only what's waiting)."},
-    "limit": {"type":"integer", "description":"For op=read/inbox/replies/help-list: max messages (default 20, max 100)."}
+    "op":    {"type":"string", "enum":["post","read","topics","send","inbox","reply","replies","broadcast","ack","help"], "description":"If left out: text+to → send, text+id → reply, text → post, else read."},
+    "topic": {"type":"string", "description":"A short label to post under or read by. For send: default \"dm\"."},
+    "text":  {"type":"string", "description":"The message."},
+    "from":  {"type":"string", "description":"YOUR agent slug, so that replies find you."},
+    "to":    {"type":"string", "description":"send: the recipient's slug. help: one agent to ask (default anyone). inbox: whose (your slug)."},
+    "id":    {"type":"string", "description":"reply/replies/ack: the message."},
+    "all":   {"type":"boolean", "description":"inbox: answered ones too."},
+    "limit": {"type":"integer", "description":"Default 20, max 100."}
   }
 }`),
 		Effect: toolapi.ToolEffect{

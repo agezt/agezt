@@ -5,6 +5,8 @@ package agent
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
@@ -105,6 +107,10 @@ func initialMessages(cfg LoopConfig, userIntent string) []llm.Message {
 // the definitions to offer the model. Linting here (before task.received's
 // sibling work) means a malformed schema fails the run immediately instead of
 // surfacing as a provider 400 several iterations in.
+//
+// They come in name order. The tools are the first and largest part of a request, and
+// a provider reads a request it has seen before from its cache only as far as it is the
+// same: in the order of a Go map no run shared anything with the one before.
 func buildToolDefs(tools map[string]toolapi.Tool) ([]toolapi.ToolDef, error) {
 	defs := make([]toolapi.ToolDef, 0, len(tools))
 	for name, t := range tools {
@@ -114,6 +120,7 @@ func buildToolDefs(tools map[string]toolapi.Tool) ([]toolapi.ToolDef, error) {
 		}
 		defs = append(defs, def)
 	}
+	slices.SortFunc(defs, func(a, b toolapi.ToolDef) int { return strings.Compare(a.Name, b.Name) })
 	return defs, nil
 }
 

@@ -65,9 +65,8 @@ func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "schedule",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapSchedule)},
-		Description: "Schedule future work: run your own agent task later, wake a workflow, " +
-			"run a system task, or invoke a registered tool on a cadence. Use typed targets " +
-			"instead of embedding execution instructions in the task/label.",
+		Description: "Schedule future work: run your own task later or repeatedly, or fire a workflow, a system task, or a " +
+			"registered tool. Use typed targets for those instead of embedding execution instructions in the intent.",
 		Effect: toolapi.ToolEffect{
 			Class: toolapi.EffectReversible,
 			PredictedEffects: []string{
@@ -82,21 +81,21 @@ func (t *Tool) Definition() toolapi.ToolDef {
   "type": "object",
   "required": ["op"],
   "properties": {
-    "op":       {"type":"string", "enum":["in","every","daily","continuous","list","remove"], "description":"in=one-shot after a delay; every=recurring interval; daily=at a wall-clock time; continuous=a never-ending loop that re-runs after each run finishes; list; remove."},
-    "intent":   {"type":"string", "description":"For target=agent/intent: the task to run at the scheduled time. For workflow/system_task/tool, optional label only, not instructions."},
-    "target":   {"type":"string", "enum":["agent","intent","workflow","system_task","tool"], "description":"What this schedule fires. Default agent/intent runs this agent's own task. workflow runs a stored workflow. system_task runs daemon maintenance. tool invokes a registered tool."},
-    "workflow": {"type":"string", "description":"Workflow name/id when target=workflow."},
-    "system_task": {"type":"string", "enum":%s, "description":"System maintenance task when target=system_task."},
-    "tool":     {"type":"string", "description":"Registered tool name when target=tool."},
-    "payload":  {"description":"JSON payload for target=workflow or target=tool."},
-    "delay":    {"type":"string", "description":"For op=in: how far out, e.g. \"30m\", \"2h\", \"24h\"."},
-    "interval": {"type":"string", "description":"For op=every: the firing period, e.g. \"1h\", \"15m\"."},
-    "cooldown": {"type":"string", "description":"For op=continuous: the breather between cycles, e.g. \"30s\", \"5m\". The loop runs forever; pause/remove it to stop."},
-    "at":       {"type":"string", "description":"For op=daily: wall-clock time \"HH:MM\" (24h, daemon local time)."},
-    "days":     {"type":"string", "description":"For op=daily (optional): which days, e.g. \"mon-fri\", \"weekends\". Default every day."},
-    "model":    {"type":"string", "description":"Optional model override for the scheduled run."},
-    "assure":   {"type":"integer", "description":"Optional do-it-for-sure budget for in/every/daily/continuous: if > 0, each firing runs, verifies it was actually completed, and retries the gap up to this many attempts. Use it for tasks that must definitely get done."},
-    "id":       {"type":"string", "description":"For op=remove: the schedule id to delete."}
+    "op":       {"type":"string", "enum":["in","every","daily","continuous","list","remove"], "description":"in=once after a delay; every=at an interval; daily=at a time of day; continuous=again after each run ends, forever."},
+    "intent":   {"type":"string", "description":"The task to run; for the other targets only a label."},
+    "target":   {"type":"string", "enum":["agent","intent","workflow","system_task","tool"], "description":"What it fires. Default: your own task (agent = intent)."},
+    "workflow": {"type":"string", "description":"target=workflow: name or id."},
+    "system_task": {"type":"string", "enum":%s},
+    "tool":     {"type":"string", "description":"target=tool: its name."},
+    "payload":  {"description":"JSON input for a workflow or tool."},
+    "delay":    {"type":"string", "description":"in: \"30m\", \"2h\"."},
+    "interval": {"type":"string", "description":"every: \"15m\", \"1h\"."},
+    "cooldown": {"type":"string", "description":"continuous: the pause between runs, \"30s\", \"5m\"."},
+    "at":       {"type":"string", "description":"daily: \"HH:MM\", 24h, local time."},
+    "days":     {"type":"string", "description":"daily: \"mon-fri\", \"weekends\". Default every day."},
+    "model":    {"type":"string", "description":"Model for the scheduled run, if not the default."},
+    "assure":   {"type":"integer", "description":"For a task that must get done: each firing checks that it was, and retries what is missing up to this many attempts."},
+    "id":       {"type":"string", "description":"remove: the schedule."}
   }
 }`, string(systemTaskEnum))),
 	}

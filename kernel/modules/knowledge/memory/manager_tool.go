@@ -47,13 +47,9 @@ func (t memoryTool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "memory",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapMemory)},
-		Description: "Persist and retrieve durable knowledge across tasks. " +
-			"action=remember stores a fact (subject, content); " +
-			"action=recall searches stored memory (query); " +
-			"action=forget tombstones a record (id). " +
-			"Your notes are PRIVATE to you by default — recall surfaces them plus the shared memory. " +
-			"Pass shared=true only for facts genuinely useful to ALL agents " +
-			"(owner preferences, project-wide decisions); be selective about the shared brain.",
+		Description: "Keep what is worth knowing across tasks. remember stores a fact, recall searches, find_related, forget and " +
+			"bulk_forget remove. Your notes are PRIVATE to you; recall finds them and the shared ones. Pass shared=true " +
+			"only for facts useful to ALL agents (owner preferences, project-wide decisions).",
 		Effect: toolapi.ToolEffect{
 			Class: toolapi.EffectReversible,
 			PredictedEffects: []string{

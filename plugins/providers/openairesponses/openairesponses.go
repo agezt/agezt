@@ -237,6 +237,17 @@ func (p *Provider) buildBody(req llm.CompletionRequest, model string) ([]byte, e
 		Store:        false,
 		Stream:       true,
 	}
+	if p.Official && instructions != "" {
+		// From GPT-6.2 on OpenAI appends `instructions` after the input, where they are
+		// never read from the prompt cache. As the first message they can be. OpenAI gives
+		// each request on a plan a cache key of its own whatever is asked for, so hits are
+		// a matter of luck there.
+		b.Instructions = ""
+		b.Input = append([]any{map[string]any{
+			"type": "message", "role": "developer",
+			"content": []any{map[string]any{"type": "input_text", "text": instructions}},
+		}}, b.Input...)
+	}
 	if len(b.Tools) > 0 {
 		b.ToolChoice = "auto"
 	}

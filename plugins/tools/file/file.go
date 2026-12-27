@@ -130,16 +130,16 @@ func (t *Tool) Definition() toolapi.ToolDef {
   "required": ["op"],
   "properties": {
     "op":   {"type": "string", "enum": ["read","write","append","list","search","stat","delete","replace","glob"]},
-    "path": {"type": "string", "description": "Path relative to the workspace root."},
-    "content": {"type": "string", "description": "For write/append: the bytes to write."},
-    "pattern": {"type": "string", "description": "For search: a substring (or RE2 regex when regex=true) to grep for. For glob: a file pattern such as *.go, which finds files in every folder, or src/**/*.{ts,tsx}, which is matched against the path."},
-    "regex": {"type": "boolean", "description": "For search: treat 'pattern' as an RE2 regular expression instead of a literal substring."},
-    "start_line": {"type": "integer", "description": "For read: 1-based first line to return (pages a large file; pair with search)."},
-    "end_line": {"type": "integer", "description": "For read: 1-based last line to return (default: start_line + 200)."},
-    "find": {"type": "string", "description": "For replace: the exact substring to find. Must be unique unless all=true."},
-    "replacement": {"type": "string", "description": "For replace: the text to substitute for 'find'."},
-    "all": {"type": "boolean", "description": "For replace: replace every occurrence instead of requiring a single unique match."},
-    "max_results": {"type": "integer", "description": "For list/search: cap the entries returned."}
+    "path": {"type": "string"},
+    "content": {"type": "string", "description": "write/append: the text."},
+    "pattern": {"type": "string", "description": "For op=search: the text to find in the files. For op=glob: *.go finds files in every folder; src/**/*.{ts,tsx} is matched against the path."},
+    "regex": {"type": "boolean", "description": "For op=search: pattern is an RE2 regular expression."},
+    "start_line": {"type": "integer", "description": "read: first line, from 1."},
+    "end_line": {"type": "integer", "description": "read: last line (default start_line + 200)."},
+    "find": {"type": "string", "description": "replace: the exact text; it must be there once, unless all=true."},
+    "replacement": {"type": "string", "description": "replace: the new text."},
+    "all": {"type": "boolean", "description": "replace: every occurrence."},
+    "max_results": {"type": "integer", "description": "list/search: at most so many."}
   }
 }`),
 	}

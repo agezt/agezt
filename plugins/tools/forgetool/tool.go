@@ -88,26 +88,22 @@ func (t *Tool) Definition() toolapi.ToolDef {
 				"test": string(edict.CapCodeExec),
 			},
 		},
-		Description: "Build your own durable tools out of code. " +
-			"op=draft saves a named script (python/node/deno) as a DRAFT tool; " +
-			"op=test runs the draft once in the sandbox with a sample JSON input (your script reads it from ./stdin.txt and must print its result to stdout); " +
-			"op=update edits a draft (changing the code clears its test record and demotes an active tool back to draft); " +
-			"op=request_promotion asks the human operator to take a TESTED draft live — the call waits for their decision; " +
-			"op=list and op=show inspect your tools. " +
-			"A draft only goes LIVE when the operator approves — after a passing test — and is then callable by every agent as forge_<name>. " +
-			"Use this when you've written code worth keeping: turn it into a tool instead of rewriting it every run.",
+		Description: "Build your own durable tools out of code. draft saves a script (python/node/deno); test runs it once in the " +
+			"sandbox; update edits it (new code must be tested again, and takes an active tool back to draft); " +
+			"request_promotion asks the operator to take a TESTED draft live and waits for the decision; then every agent " +
+			"can call it as forge_<name>. list and show. Use it when you have written code worth keeping.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "required": ["op"],
   "properties": {
     "op":           {"type":"string", "enum":["draft","update","test","request_promotion","list","show"]},
-    "name":         {"type":"string", "description":"For op=draft: the tool's handle (lowercase letters/digits/underscore, e.g. \"fetch_weather\"); callable as forge_<name> once promoted."},
-    "description":  {"type":"string", "description":"For op=draft/update: what the tool does and when to call it — the model-facing description."},
-    "language":     {"type":"string", "description":"For op=draft/update: the sandbox runtime, e.g. \"python\", \"node\", or \"deno\"."},
-    "code":         {"type":"string", "description":"For op=draft/update: the script. Contract: the call's JSON input is in ./stdin.txt; print the result to stdout; exit non-zero on failure."},
-    "input_schema": {"type":"object", "description":"For op=draft/update (optional): a JSON Schema of the tool's input."},
-    "ref":          {"type":"string", "description":"For op=update/test/show: the tool's id or name."},
-    "input":        {"type":"object", "description":"For op=test (optional): a sample JSON input for the run (default {})."}
+    "name":         {"type":"string", "description":"draft: lowercase letters/digits/underscore, e.g. \"fetch_weather\"."},
+    "description":  {"type":"string", "description":"What the tool does and when to call it; the model reads this."},
+    "language":     {"type":"string", "description":"python, node or deno."},
+    "code":         {"type":"string", "description":"The script: reads its JSON input from ./stdin.txt, prints the result, exits non-zero on failure."},
+    "input_schema": {"type":"object", "description":"JSON Schema of the input."},
+    "ref":          {"type":"string", "description":"update/test/request_promotion/show: the tool's id or name."},
+    "input":        {"type":"object", "description":"test: a sample input (default {})."}
   }
 }`),
 		Effect: toolapi.ToolEffect{
