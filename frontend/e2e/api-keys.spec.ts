@@ -92,7 +92,7 @@ test.describe("API key pages — shared primitives smoke test", () => {
     // --- Setup wizard (Admin › Setup, direct row — provider + telegram --
     //     steps now use ApiKeyField; ChatGPTSignInCard sits at the top of
     //     the provider step rather than being embedded in the wizard) ----
-    await openView("Settings", "Setup");
+    await openView("Settings", "Setup", "Config Center");
     await expect(
       page.getByRole("heading", { level: 1, name: /Setup/i }),
     ).toBeVisible({ timeout: 30_000 });

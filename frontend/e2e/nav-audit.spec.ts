@@ -30,50 +30,50 @@ const URL = process.env.AGEZT_WEBUI_URL;
 // alias-routing case below.
 const VIEWS: { section: string; row: string; id: string }[] = [
   // Talk
-  { section: "Chat", row: "Jarvis", id: "jarvis" },
+  { section: "Chat", row: "Chat", id: "jarvis" },
   { section: "Chat", row: "Chat", id: "chat" },
-  { section: "Chat", row: "Voice", id: "voice" },
+  { section: "Chat", row: "Chat", id: "voice" },
   // Observe (Monitor was renamed from Overview in Day 28)
   { section: "Home", row: "Home", id: "mission" },
-  { section: "Work", row: "Timeline", id: "feed" },
+  { section: "Work", row: "History", id: "feed" },
   { section: "Work", row: "Runs", id: "runs" },
-  { section: "Work", row: "Timeline", id: "timeline" },
+  { section: "Work", row: "History", id: "timeline" },
   // Automate
-  { section: "Work", row: "Workflows", id: "workflows" },
-  { section: "Work", row: "Triggers", id: "schedules" },
-  { section: "Work", row: "Triggers", id: "standing" },
-  { section: "Work", row: "Autonomy", id: "autonomy" },
+  { section: "Work", row: "Automations", id: "workflows" },
+  { section: "Work", row: "Automations", id: "schedules" },
+  { section: "Work", row: "Automations", id: "standing" },
+  { section: "Work", row: "Automations", id: "autonomy" },
   // Govern
   { section: "Work", row: "Needs you", id: "approvals" },
   { section: "Settings", row: "Policy", id: "policy" },
-  { section: "Agents", row: "Overseer", id: "overseer" },
-  { section: "Chat", row: "Council", id: "council" },
+  { section: "Agents", row: "Agents", id: "overseer" },
+  { section: "Chat", row: "Research", id: "council" },
   // Agents
   { section: "Agents", row: "Agents", id: "agents" },
-  { section: "Agents", row: "Roster", id: "roster" },
+  { section: "Agents", row: "Agents", id: "roster" },
   { section: "Agents", row: "Skills", id: "skills" },
-  { section: "Agents", row: "Capabilities", id: "market" },
-  { section: "Agents", row: "Capabilities", id: "execution-profiles" },
-  { section: "Agents", row: "Sandbox", id: "sandbox" },
+  { section: "Agents", row: "Skills", id: "market" },
+  { section: "Settings", row: "Policy", id: "execution-profiles" },
+  { section: "Knowledge", row: "Data & Files", id: "sandbox" },
   // Knowledge
   { section: "Knowledge", row: "Memory", id: "memory" },
-  { section: "Knowledge", row: "World", id: "world" },
+  { section: "Knowledge", row: "Memory", id: "world" },
   { section: "Chat", row: "Research", id: "research" },
-  { section: "Knowledge", row: "Journal", id: "analyst" },
-  { section: "Knowledge", row: "Journal", id: "reflect" },
+  { section: "Work", row: "History", id: "analyst" },
+  { section: "Work", row: "History", id: "reflect" },
   { section: "Knowledge", row: "Data & Files", id: "data" },
   { section: "Knowledge", row: "Data & Files", id: "artifacts" },
   // Connect
   { section: "Connections", row: "Providers & Models", id: "models" },
-  { section: "Connections", row: "Routing", id: "chains" },
+  { section: "Connections", row: "Providers & Models", id: "chains" },
   { section: "Connections", row: "Channels", id: "channels" },
   { section: "Connections", row: "Integrations", id: "mcp" },
   { section: "Connections", row: "Integrations", id: "acp" },
   { section: "Connections", row: "Integrations", id: "connections" },
   // Admin
-  { section: "Settings", row: "Setup", id: "setup" },
+  { section: "Settings", row: "Config Center", id: "setup" },
   { section: "Settings", row: "Config Center", id: "configcenter" },
-  { section: "Settings", row: "Backups", id: "backup" },
+  { section: "Settings", row: "Health", id: "backup" },
 ];
 
 // Retired ids that VIEW_ALIASES routes somewhere real. These are the ones a

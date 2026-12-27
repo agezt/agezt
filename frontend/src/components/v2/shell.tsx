@@ -26,6 +26,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/v2/dialog";
 import { SectionNav } from "@/components/v2/nav";
 import { ViewTabs } from "@/components/ui/v2/tabs";
 import { rowForView } from "@/nav";
+import { v2TabsFor } from "./talk/routing";
 import { Inspector, InspectorClosedBar } from "@/components/Inspector";
 import { useAdvanced } from "@/lib/advanced";
 
@@ -88,7 +89,7 @@ export function AppShell({
   const { advanced } = useAdvanced();
 
   const row = rowForView[active];
-  const tabs = row ? row.views.map((v) => ({ id: v.id, label: v.label })) : [];
+  const tabs = row ? v2TabsFor(row).map((v) => ({ id: v.id, label: v.label })) : [];
 
   const waiting = (
     <>

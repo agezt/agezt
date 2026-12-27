@@ -21,7 +21,7 @@ describe("operator-job navigation", () => {
     expect(ids).toEqual(NAV.map((item) => item.id));
     // A section the operator cannot take in at a glance is not an IA. Rows —
     // not views — are what the sidebar shows, so this is the number that counts.
-    expect(Math.max(...NAV_GROUPS.map((g) => g.rows.length))).toBeLessThanOrEqual(6);
+    expect(Math.max(...NAV_GROUPS.map((g) => g.rows.length))).toBeLessThanOrEqual(4);
   });
 
   it("gives every row a unique id and at least one view", () => {
@@ -67,14 +67,18 @@ describe("operator-job navigation", () => {
     expect(rowForView.health.label).toBe("Health");
   });
 
-  it("keeps Agents and Roster as their own destinations", () => {
-    // Folding these two into one row hid "Roster" behind a tab and renamed
-    // "Agents" to something cleverer — and the operator immediately asked where
-    // they had gone. Seeing what runs and managing identities are two jobs.
-    expect(rowForView.agents.id).toBe("agents");
+  it("keeps Agents, Roster and Overseer in one place under the names people look for", () => {
+    // An earlier fold renamed "Agents" to something cleverer and hid Roster, and the owner
+    // asked where they had gone, so they were rows of their own until 2026-12. Then the
+    // owner asked for a smaller sidebar. The words stay: the row is Agents, and each tab
+    // has the name it had as a row.
     expect(rowForView.agents.label).toBe("Agents");
-    expect(rowForView.roster.id).toBe("roster");
-    expect(rowForView.roster.label).toBe("Roster");
+    expect(rowForView.agents.views.map((v) => v.label)).toEqual(["Agents", "Roster", "Overseer"]);
+  });
+
+  it("keeps the sidebar small: 17 places at most, and Health one of them", () => {
+    expect(ROWS.length).toBeLessThanOrEqual(17);
+    expect(rowForView.health.id).toBe("health");
   });
 
   it("labels every view with the name the operator already knows it by", () => {
@@ -138,34 +142,23 @@ describe("operator-job navigation", () => {
       // Day 28: drop every row whose label misrepresented its render — the
       // remaining ids in this list are all multi-tab rows where the row's
       // first facet shares a recognisable word with the row label.
-      jarvis: ["jarvis"],
-      chat: ["chat", "talk"],
-      voice: ["voice"],
       home: ["home"],
+      chat: ["chat"],
+      research: ["research"],
+      needs: ["approval"], // row labelled "Needs you"
       runs: ["run"],
-      workflows: ["workflow"],
-      triggers: ["schedule", "cron", "standing"],
-      autonomy: ["autonomy"],
-      approvals: ["approval"],
-      policy: ["policy"],
-      oversight: ["overseer"],
+      automations: ["workflow"],
+      history: ["timeline"],
       agents: ["agent"],
-      roster: ["roster"],
-      skills: ["skill", "prompt"],
-      capabilities: ["market", "execution"],
-      sandbox: ["sandbox"],
+      skills: ["skill"],
       memory: ["memory"],
-      world: ["world"],
-      data: ["data", "artifact"], // row labelled "Data & Files"
-      journal: ["analyst", "reflect"], // row labelled "Journal"
-      needs: ["approval", "alert"], // row labelled "Needs you"
-      "providers-models": ["model", "key", "provider"],
-      routing: ["chain", "fallback"],
+      data: ["data"], // row labelled "Data & Files"
+      "providers-models": ["model"],
       channels: ["channel"],
-      integrations: ["mcp", "acp", "connection"],
-      setup: ["setup"],
+      integrations: ["mcp"],
       configcenter: ["config"],
-      backups: ["backup", "rollback"],
+      policy: ["policy"],
+      health: ["health"],
     };
     // The acceptable list above is the ONLY way to ship an alias-by-design;
     // a render whose title doesn't match either its own label OR a listed

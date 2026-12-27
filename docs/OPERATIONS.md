@@ -68,7 +68,7 @@ It checks on this side:
 The daemon then checks itself: a model provider is set up, tools, channels, budget,
 disk, schedules, standing orders, agents, peers, whether the latest runs all failed, and in the last 24 hours the provider
 fallbacks, approvals nobody answered, webhook failures and blocked connections. The
-console's **Monitor → Health** page shows the same list. A check that could not be made
+console's **Settings → Health** page shows the same list. A check that could not be made
 is a warning that says so.
 
 Exit codes:

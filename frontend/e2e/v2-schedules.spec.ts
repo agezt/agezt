@@ -60,16 +60,12 @@ test.describe("Agezt Web UI — the V2 Schedules row", () => {
     await expect(chips.getByRole("button", { name: /^Upkeep/ })).toBeVisible();
   });
 
-  test("keeps the Triggers row where it was", async ({ page }) => {
+  test("has its place under Automations", async ({ page }) => {
     await openConsole(page);
 
     const nav = page.getByRole("navigation");
-    // The Triggers row is still a row — the migration moves a surface, it does
-    // not rename one.
-    await expect(nav.getByRole("button", { name: "Triggers", exact: true })).toHaveCount(1);
-
-    // And it still lands on the Schedules view, which is where it always did.
-    await nav.getByRole("button", { name: "Triggers", exact: true }).click();
+    await nav.getByRole("button", { name: "Automations", exact: true }).click();
+    await page.getByRole("tab", { name: "Schedules", exact: true }).click();
     await expect(page.locator("[data-view-root]")).toHaveAttribute("data-view", "schedules");
   });
 

@@ -59,21 +59,24 @@ strip at the top of the page — the tabs are ordinary views with their own
   agent's work on it, what needs you, what happened, what comes next, and a box to ask
   for something. Press a mark on the strip to open that run. Spending, the daily limit
   and the version are in one fold at the end.
-- **Chat** — Chat, Voice (a mode of Chat), Jarvis (the presence surface), Council (one
-  question before several models), Research (an answer with checked sources).
+- **Chat** — Chat (*Chat*, with Voice as a mode of it · *Jarvis*, the presence surface),
+  Research (*Research*, an answer with checked sources · *Council*, one question before
+  several models).
 - **Work** — Needs you (*Approvals* · *Alerts*), Runs (every run has its own page at
-  `#runs/<correlation_id>`), Timeline (*Timeline*, the events as a story · *Live Stream*,
-  the events as they arrive), Workflows (each at `#workflows/<name>`), Triggers
-  (*Schedules* · *Standing orders*), Autonomy (the proactive heartbeat and what it did).
-- **Agents** — Agents (everything that runs by itself), Roster (who your agents are),
-  Overseer (what they do right now and who asks for help), Skills, Capabilities
-  (*Marketplace* · *Execution Profiles*), Sandbox.
-- **Knowledge** — Memory, World, Data & Files (*Data* · *Artifacts & Files*),
-  Journal (*Analyst* · *Reflect*).
-- **Connections** — Providers & Models (*Models & Keys*: this is where API keys live),
-  Routing (*Fallback Chains*), Channels, Integrations (*MCP Servers* · *ACP Agents* ·
+  `#runs/<correlation_id>`), Automations (*Workflows*, each at `#workflows/<name>` ·
+  *Schedules* · *Standing orders* · *Autonomy*, the proactive heartbeat and what it did),
+  History (*Timeline*, the events as a story · *Live Stream*, the events as they arrive ·
+  *Analyst*, the events counted · *Reflect*, what was learned from them).
+- **Agents** — Agents (*Agents*, everything that runs by itself · *Roster*, who your
+  agents are · *Overseer*, what they do right now and who asks for help), Skills
+  (*Skills* · *Marketplace*).
+- **Knowledge** — Memory (*Memory* · *World*), Data & Files (*Data* · *Artifacts & Files* ·
+  *Sandbox*, what agents built with code).
+- **Connections** — Providers & Models (*Models & Keys*: this is where API keys live ·
+  *Fallback Chains*), Channels, Integrations (*MCP Servers* · *ACP Agents* ·
   *Connections*).
-- **Settings** — Setup, Config Center, Policy (what agents may do), Health, Backups.
+- **Settings** — Config Center (*Config Center* · *Setup*), Policy (*Policy*, what agents
+  may do · *Execution Profiles*, where their commands run), Health (*Health* · *Backups*).
 
 Four legacy hashes are aliases for the surfaces that absorbed them: `#files` opens
 Artifacts & Files in its file-manager mode, `#config` opens Config Center (the

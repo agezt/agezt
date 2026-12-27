@@ -40,14 +40,14 @@ const VIEWS = [
   { id: "roster", section: "Agents" },
   { id: "skills", section: "Agents" },
   { id: "market", section: "Agents" },
-  { id: "execution-profiles", section: "Agents" },
-  { id: "sandbox", section: "Agents" },
+  { id: "execution-profiles", section: "Settings" },
+  { id: "sandbox", section: "Knowledge" },
   // Knowledge
   { id: "memory", section: "Knowledge" },
   { id: "world", section: "Knowledge" },
   { id: "research", section: "Chat" },
-  { id: "analyst", section: "Knowledge" },
-  { id: "reflect", section: "Knowledge" },
+  { id: "analyst", section: "Work" },
+  { id: "reflect", section: "Work" },
   { id: "data", section: "Knowledge" },
   { id: "artifacts", section: "Knowledge" },
   // Connect

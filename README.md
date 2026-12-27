@@ -206,22 +206,22 @@ commands run from `frontend/` (`npm test`, `npm run build` — npm, not pnpm).
 
 The console is on by default at `127.0.0.1:8787` (`AGEZT_WEB_ADDR` moves it, `off`
 disables it), and the startup banner prints a tokenized URL. The
-console is **39 views, folded into 31 rows across 7 sections**, organized by
+console is **39 views, folded into 17 rows across 7 sections**, organized by
 what a person looks for rather than by backend package: a row is a place and a tab is
 a facet of it (see
 [docs/CONSOLE-IA.md](docs/CONSOLE-IA.md)):
 
 - **Home** — the day in a sentence, its twenty-four hours with every agent's work on them, what needs you, what comes next, and a box to ask for something
-- **Chat** — Chat (the streaming answer, every tool call with its policy verdict, the run's real cost) · Voice · Jarvis · Council · Research
-- **Work** — Needs you (Approvals / Alerts) · Runs · Timeline (Timeline / Live Stream) · Workflows · Triggers (Schedules / Standing orders) · Autonomy
-- **Agents** — Agents · Roster · Overseer · Skills · Capabilities (Marketplace / Execution Profiles) · Sandbox
-- **Knowledge** — Memory · World · Data & Files (Data / Artifacts & Files) · Journal (Analyst / Reflect)
-- **Connections** — Providers & Models · Routing (Fallback Chains) · Channels · Integrations (MCP Servers / ACP Agents / Connections)
-- **Settings** — Setup · Config Center · Policy · Health · Backups
+- **Chat** — Chat (Chat, the streaming answer with every tool call, its policy verdict and the run's real cost, and Voice as a mode of it / Jarvis) · Research (Research / Council)
+- **Work** — Needs you (Approvals / Alerts) · Runs · Automations (Workflows / Schedules / Standing orders / Autonomy) · History (Timeline / Live Stream / Analyst / Reflect)
+- **Agents** — Agents (Agents / Roster / Overseer) · Skills (Skills / Marketplace)
+- **Knowledge** — Memory (Memory / World) · Data & Files (Data / Artifacts & Files / Sandbox)
+- **Connections** — Providers & Models (Models & Keys / Fallback Chains) · Channels · Integrations (MCP Servers / ACP Agents / Connections)
+- **Settings** — Config Center (Config Center / Setup) · Policy (Policy / Execution Profiles) · Health (Health / Backups)
 
 Views that were folded away during the Day-23/28 information-architecture
 cleanup (Workboard, Objectives, Taste, Seats, Tool Forge, Toolbox, Search,
-Storage, Conductor, Health, Alerts, Budget, Catalog) have no console surface.
+Storage, Conductor, Budget, Catalog) have no console surface.
 **Their kernel capabilities are intact and still reachable from the CLI** —
 `agt workboard`, `agt okr`, `agt taste`, `agt seats`, `agt toolforge` — and
 from the SDK; only the console surface and its HTTP routes were removed.

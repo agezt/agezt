@@ -19,21 +19,16 @@
 // V2-4 deleted the old shell and the `?v2=1` flag, so this module is the one
 // routing table the console reads: the nav rows and the App dispatch both ask
 // it, and no view can be reachable in the shell while missing from the App.
-import type { NavGroup, NavRow } from "@/nav";
+import type { NavItem, NavRow } from "@/nav";
 
-/**
- * The rows the V2 nav folds into another row of the same section.
- *
- * `voice` → `chat`: the Voice surface is a mode of Chat, not a rival
- * destination. The value is the row the folded row lands in.
- */
-const V2_FOLDED_ROWS: Record<string, string> = {
+/** View ids that are a mode of another view: `voice` is Chat with the microphone on. */
+const FOLDED_VIEWS: Record<string, string> = {
   voice: "chat",
 };
 
 /** The view id a V2 view id resolves to. */
 export function v2ViewFor(id: string): string {
-  return V2_FOLDED_ROWS[id] ?? id;
+  return FOLDED_VIEWS[id] ?? id;
 }
 
 /** Which mode of Chat a view id asks for. */
@@ -44,7 +39,7 @@ export function v2TalkMode(id: string): TalkMode {
   return id === "voice" ? "voice" : "text";
 }
 
-/** The rows the V2 nav shows for a section — the folded rows are gone. */
-export function v2RowsFor(group: NavGroup): NavRow[] {
-  return group.rows.filter((row) => !(row.id in V2_FOLDED_ROWS));
+/** The tabs a row shows: its views without the ones that are a mode of another. */
+export function v2TabsFor(row: NavRow): NavItem[] {
+  return row.views.filter((v) => !(v.id in FOLDED_VIEWS));
 }

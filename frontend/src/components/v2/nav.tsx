@@ -7,7 +7,6 @@
 import * as React from "react";
 import { cn } from "@/app/utils";
 import { NAV_GROUPS, groupForView, rowForView, type NavRow } from "@/nav";
-import { v2RowsFor } from "./talk/routing";
 
 const focus = "outline-none focus-visible:ring-2 focus-visible:ring-focus-ring";
 
@@ -45,7 +44,7 @@ export function SectionNav({
   return (
     <ul className="flex flex-col gap-0.5">
       {NAV_GROUPS.map((g) => {
-        const rows = v2RowsFor(g);
+        const rows = g.rows;
         // A section with one page is that page; there is nothing to open.
         const only = rows.length === 1 ? rows[0].views[0].id : null;
         const open = !only && openSection === g.id;

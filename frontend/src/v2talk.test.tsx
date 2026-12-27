@@ -34,7 +34,7 @@ import { JarvisV2 } from "@/components/v2/talk/jarvis";
 import { ChatPeek } from "@/components/v2/talk/peek";
 import { TalkSurface } from "@/components/v2/talk/surface";
 import { Combobox, filterOptions } from "@/components/ui/v2/combobox";
-import { v2RowsFor, v2TalkMode, v2ViewFor } from "@/components/v2/talk/routing";
+import { v2TabsFor, v2TalkMode, v2ViewFor } from "@/components/v2/talk/routing";
 import type { TalkSession } from "@/components/v2/talk/session";
 
 afterEach(cleanup);
@@ -103,13 +103,12 @@ describe("the Talk fold", () => {
     expect(NAV.some((n) => n.id === "voice")).toBe(true);
   });
 
-  it("drops the Voice row from the V2 nav and keeps the others", () => {
-    const talk = NAV_GROUPS.find((g) => g.id === "talk");
-    expect(talk).toBeDefined();
-    const rows = v2RowsFor(talk!);
-    expect(rows.map((r) => r.id)).toEqual(["chat", "jarvis", "council", "research"]);
+  it("gives Chat a tab for Jarvis and none for Voice, which is a mode of Chat", () => {
+    const talk = NAV_GROUPS.find((g) => g.id === "talk")!;
+    expect(talk.rows.map((r) => r.id)).toEqual(["chat", "research"]);
+    expect(v2TabsFor(talk.rows[0]).map((v) => v.id)).toEqual(["chat", "jarvis"]);
     // The view itself stays in the nav data: `#voice` is its address.
-    expect(talk!.rows.map((r) => r.id)).toEqual(["chat", "voice", "jarvis", "council", "research"]);
+    expect(talk.rows[0].views.map((v) => v.id)).toEqual(["chat", "voice", "jarvis"]);
   });
 });
 

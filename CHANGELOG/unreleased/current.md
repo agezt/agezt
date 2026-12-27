@@ -868,6 +868,11 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **A smaller console.** The sidebar has 17 places instead of 31. What belongs together is now
+  one place with tabs: Automations (workflows, schedules, standing orders, autonomy), History
+  (timeline, live stream, analyst, reflect), Agents (agents, roster, overseer). Every page
+  kept its name and its address, so bookmarks and the search (⌘K) work as before.
+
 - **`/v1/models` and `/api/v1/models` list what you can use**: the models of the providers that
   are set up. Before, they listed every model of the catalog, more than ten thousand.
 

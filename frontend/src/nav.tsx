@@ -183,7 +183,9 @@ const row = (id: string, label: string, icon: LucideIcon, views: NavItem[]): Nav
 
 // NAV_GROUPS: seven sections in the words of the person who uses the console. A row is a
 // place, a tab is a facet of that place. View ids are permanent addresses, so moving a
-// view between sections costs no bookmark, help topic or palette entry.
+// view between rows costs no bookmark, help topic or palette entry.
+//
+// 2026-12: 31 rows became 17, at the owner's word. Every view kept its id and its label.
 export const NAV_GROUPS: NavGroup[] = [
   {
     id: "home",
@@ -205,6 +207,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Chat",
     icon: MessageSquare,
     rows: [
+      // Talking with it. Voice is a mode of Chat, so it has an address and no tab of its own.
       row("chat", "Chat", MessageSquare, [
         {
           id: "chat",
@@ -212,16 +215,12 @@ export const NAV_GROUPS: NavGroup[] = [
           icon: MessageSquare,
           keywords: "conversation talk ask prompt sohbet message thread regenerate steer",
         },
-      ]),
-      row("voice", "Voice", Mic, [
         {
           id: "voice",
           label: "Voice",
           icon: Mic,
           keywords: "speak listen speech tts stt microphone hands-free wake word ses",
         },
-      ]),
-      row("jarvis", "Jarvis", Sparkles, [
         {
           id: "jarvis",
           label: "Jarvis",
@@ -229,14 +228,7 @@ export const NAV_GROUPS: NavGroup[] = [
           keywords: "presence companion assistant pillars hears acts knows profile",
         },
       ]),
-      row("council", "Council", Scale, [
-        {
-          id: "council",
-          label: "Council",
-          icon: Scale,
-          keywords: "deliberation debate multiple models vote second opinion members",
-        },
-      ]),
+      // One question, worked on for longer: checked sources, or several models.
       row("research", "Research", BookOpen, [
         {
           id: "research",
@@ -244,6 +236,12 @@ export const NAV_GROUPS: NavGroup[] = [
           icon: BookOpen,
           keywords:
             "research plan sub-question source citation verify claim grounded multi-hop answer think partner araştır kaynak doğrula",
+        },
+        {
+          id: "council",
+          label: "Council",
+          icon: Scale,
+          keywords: "deliberation debate multiple models vote second opinion members",
         },
       ]),
     ],
@@ -277,8 +275,35 @@ export const NAV_GROUPS: NavGroup[] = [
             "history executions correlation cancel stop trace transcript koşu daemon recent activity log",
         },
       ]),
-      // The same events twice: as a story grouped into runs, and raw as they arrive.
-      row("timeline", "Timeline", History, [
+      // What starts work without being asked.
+      row("automations", "Automations", CalendarClock, [
+        {
+          id: "workflows",
+          label: "Workflows",
+          icon: GitFork,
+          keywords: "automation nodes pipeline webhook trigger n8n retry test node dag",
+        },
+        {
+          id: "schedules",
+          label: "Schedules",
+          icon: CalendarClock,
+          keywords: "cron timer recurring every day periodic job system tasks zamanlama",
+        },
+        {
+          id: "standing",
+          label: "Standing orders",
+          icon: Anchor,
+          keywords: "rules always when this happens do that reactive orders why fire",
+        },
+        {
+          id: "autonomy",
+          label: "Autonomy",
+          icon: Waves,
+          keywords: "pulse heartbeat proactive initiative cadence dial quiet chatty pause beat observers",
+        },
+      ]),
+      // One journal: as a story, as it arrives, counted, and what was learned from it.
+      row("history", "History", History, [
         {
           id: "timeline",
           label: "Timeline",
@@ -292,35 +317,19 @@ export const NAV_GROUPS: NavGroup[] = [
           icon: Radio,
           keywords: "live stream firehose events sse tail log raw",
         },
-      ]),
-      row("workflows", "Workflows", GitFork, [
         {
-          id: "workflows",
-          label: "Workflows",
-          icon: GitFork,
-          keywords: "automation nodes pipeline webhook trigger n8n retry test node dag",
-        },
-      ]),
-      row("triggers", "Triggers", CalendarClock, [
-        {
-          id: "schedules",
-          label: "Schedules",
-          icon: CalendarClock,
-          keywords: "cron timer recurring every day periodic job system tasks zamanlama",
+          id: "analyst",
+          label: "Analyst",
+          icon: BarChart3,
+          keywords:
+            "analyst journal audit log breakdown distribution pattern frequency actor kind count top entries analiz ne kadar kim ne yapmış",
         },
         {
-          id: "standing",
-          label: "Standing orders",
-          icon: Anchor,
-          keywords: "rules always when this happens do that reactive orders why fire",
-        },
-      ]),
-      row("autonomy", "Autonomy", Waves, [
-        {
-          id: "autonomy",
-          label: "Autonomy",
-          icon: Waves,
-          keywords: "pulse heartbeat proactive initiative cadence dial quiet chatty pause beat observers",
+          id: "reflect",
+          label: "Reflect",
+          icon: Brain,
+          keywords:
+            "reflect self-talk lesson correction supersede journal memory audit agent reflection düşün öğren kendini düzelt",
         },
       ]),
     ],
@@ -330,8 +339,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Agents",
     icon: Users,
     rows: [
-      // Agents and Roster stay separate rows: seeing everything that runs and managing who
-      // an agent is are different jobs, and both words are how people look for them.
+      // Everything that runs by itself, who the agents are, and what they do right now.
       row("agents", "Agents", Waypoints, [
         {
           id: "agents",
@@ -339,16 +347,12 @@ export const NAV_GROUPS: NavGroup[] = [
           icon: Waypoints,
           keywords: "everything that runs triggers automations census fleet multi agent overview ajanlar",
         },
-      ]),
-      row("roster", "Roster", Users, [
         {
           id: "roster",
           label: "Roster",
           icon: Users,
           keywords: "create agent identity persona guardian system agents retire graveyard passport ajan kadro",
         },
-      ]),
-      row("oversight", "Overseer", Eye, [
         {
           id: "overseer",
           label: "Overseer",
@@ -356,6 +360,7 @@ export const NAV_GROUPS: NavGroup[] = [
           keywords: "supervision what is running who needs help live watch retire revive",
         },
       ]),
+      // What agents know how to do, and where to get more of it.
       row("skills", "Skills", Sparkles, [
         {
           id: "skills",
@@ -363,27 +368,11 @@ export const NAV_GROUPS: NavGroup[] = [
           icon: Sparkles,
           keywords: "learned procedures bundles promote quarantine revert triggers hygiene yetenek",
         },
-      ]),
-      row("capabilities", "Capabilities", Hammer, [
         {
           id: "market",
           label: "Marketplace",
           icon: Store,
           keywords: "install packs bundles browse download capability store publish sign sources mağaza",
-        },
-        {
-          id: "execution-profiles",
-          label: "Execution Profiles",
-          icon: Terminal,
-          keywords: "shell interpreter runtime environment command profile python node docker",
-        },
-      ]),
-      row("sandbox", "Sandbox", FlaskConical, [
-        {
-          id: "sandbox",
-          label: "Sandbox",
-          icon: FlaskConical,
-          keywords: "code exec projects what agents built files scratch workspace",
         },
       ]),
     ],
@@ -400,8 +389,6 @@ export const NAV_GROUPS: NavGroup[] = [
           icon: Brain,
           keywords: "facts remember forget distill prune promote shared brain profile hafıza",
         },
-      ]),
-      row("world", "World", Network, [
         {
           id: "world",
           label: "World",
@@ -423,21 +410,11 @@ export const NAV_GROUPS: NavGroup[] = [
           keywords:
             "outputs images html markdown pdf generated gallery preview çıktı file manager browse download delete attachments uploads tree dosya collect disk usage reclaim",
         },
-      ]),
-      row("journal", "Journal", BarChart3, [
         {
-          id: "analyst",
-          label: "Analyst",
-          icon: BarChart3,
-          keywords:
-            "analyst journal audit log breakdown distribution pattern frequency actor kind count top entries analiz ne kadar kim ne yapmış",
-        },
-        {
-          id: "reflect",
-          label: "Reflect",
-          icon: Brain,
-          keywords:
-            "reflect self-talk lesson correction supersede journal memory audit agent reflection düşün öğren kendini düzelt",
+          id: "sandbox",
+          label: "Sandbox",
+          icon: FlaskConical,
+          keywords: "code exec projects what agents built files scratch workspace",
         },
       ]),
     ],
@@ -454,8 +431,6 @@ export const NAV_GROUPS: NavGroup[] = [
           icon: Layers,
           keywords: "api key token credential keyring secret models.dev catalog sync oauth sign in llm anahtar",
         },
-      ]),
-      row("routing", "Routing", RouteIcon, [
         {
           id: "chains",
           label: "Fallback Chains",
@@ -498,14 +473,6 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Settings",
     icon: Settings,
     rows: [
-      row("setup", "Setup", Wand2, [
-        {
-          id: "setup",
-          label: "Setup",
-          icon: Wand2,
-          keywords: "first run onboarding wizard get started install configure kurulum",
-        },
-      ]),
       row("configcenter", "Config Center", SlidersHorizontal, [
         {
           id: "configcenter",
@@ -514,7 +481,14 @@ export const NAV_GROUPS: NavGroup[] = [
           keywords:
             "settings env vars options toggles password tunnel external access schema ayarlar raw dump effective configuration debug values",
         },
+        {
+          id: "setup",
+          label: "Setup",
+          icon: Wand2,
+          keywords: "first run onboarding wizard get started install configure kurulum",
+        },
       ]),
+      // What agents may do, and where their commands run.
       row("policy", "Policy", Shield, [
         {
           id: "policy",
@@ -522,7 +496,14 @@ export const NAV_GROUPS: NavGroup[] = [
           icon: Shield,
           keywords: "edict capability trust level allow ask deny hard deny rules redaction secrets test decision izin",
         },
+        {
+          id: "execution-profiles",
+          label: "Execution Profiles",
+          icon: Terminal,
+          keywords: "shell interpreter runtime environment command profile python node docker",
+        },
       ]),
+      // Is it well, and the way back when it is not.
       row("health", "Health", HeartPulse, [
         {
           id: "health",
@@ -530,8 +511,6 @@ export const NAV_GROUPS: NavGroup[] = [
           icon: HeartPulse,
           keywords: "doctor check diagnose is it working daemon disk journal broken status warning sağlık kontrol",
         },
-      ]),
-      row("backups", "Backups", Archive, [
         {
           id: "backup",
           label: "Backups",
