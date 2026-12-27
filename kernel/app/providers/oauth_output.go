@@ -7,9 +7,11 @@ type OAuthStartOutput struct {
 	State        string `json:"state"`
 }
 type OAuthStatusOutput struct {
-	Status       string   `json:"status"`
-	Error        string   `json:"error"`
-	Connected    bool     `json:"connected"`
+	Status    string `json:"status"`
+	Error     string `json:"error"`
+	Connected bool   `json:"connected"`
+	// Official is false for a login of the Codex CLI, which OpenAI does not support here.
+	Official     bool     `json:"official"`
 	Email        string   `json:"email"`
 	Account      string   `json:"account"`
 	Models       []string `json:"models"`

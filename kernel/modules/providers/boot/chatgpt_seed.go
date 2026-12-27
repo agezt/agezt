@@ -63,7 +63,7 @@ func writeChatGPTEntry(store *catalog.Store, ports api.Ports, set chatgptModelSe
 		if !set.Authoritative() {
 			return // nothing better to say than what's already stored
 		}
-		if sameModelIDs(existing.Models, set.IDs) {
+		if existing.API == ports.ChatGPTBaseURL(set.Official) && sameModelIDs(existing.Models, set.IDs) {
 			return
 		}
 	}

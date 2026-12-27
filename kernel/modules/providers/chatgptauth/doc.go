@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 
-// Package chatgptauth manages the OAuth tokens for the "Sign in with ChatGPT"
-// provider — the same subscription auth Codex CLI uses. It owns the PKCE
-// constants, the authorize-URL + code/refresh exchanges against auth.openai.com,
-// the at-rest token store (one JSON secret in the kernel vault), and extraction
-// of the ChatGPT account id from the id_token.
+// Package chatgptauth manages the OAuth tokens of the "Sign in with ChatGPT" provider,
+// which uses a person's ChatGPT plan instead of an API key. It owns the sign-in and the
+// refresh at auth.openai.com, and the token store: one JSON secret in the kernel vault.
 //
-// This deliberately reuses the Codex CLI's public OAuth client and the ChatGPT
-// backend — an UNOFFICIAL, undocumented path that may break or run afoul of
-// OpenAI's terms. It only ever authenticates the operator's own account; the UI
-// gates it behind an explicit acknowledgement.
+// There are two kinds of login. A sign-in to AGEZT itself is the one that OpenAI offers to
+// open-source apps running on the person's own computer: this install registers and gets a
+// client id of its own (official.go). A login of the Codex CLI can be imported; it is
+// refreshed with the CLI's public client and works only at the backend of the CLI, which
+// OpenAI does not document, so it can stop working at any time.
 package chatgptauth

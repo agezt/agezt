@@ -92,6 +92,7 @@ export const Converse: Record<string, HelpTopic> = {
         items: [
           { term: "Who, which model, where", desc: "The agent that answers, the model it uses, and where commands run. Each conversation keeps its own." },
           { term: "Identity", desc: "Tell it who to be in this conversation only." },
+          { term: "Pictures", desc: "Choose, paste or drop up to three with a message. A reload keeps the words of a conversation, not its pictures." },
           { term: "Attach", desc: "Hand it a skill, a memory or an older run to read first." },
           { term: "Enter", desc: "Sends; Shift+Enter starts a new line. While it works, your next message waits and is sent when it is done." },
         ],

@@ -13,7 +13,7 @@ type providerCallbackResult struct {
 	Message string
 	Close   bool
 }
-type providerCodeExchange func(context.Context, string, string) error
+type providerCodeExchange func(ctx context.Context, code string) error
 
 // completeProviderLogin owns callback admission and effects independently of HTTP.
 // The adapter renders its result and schedules the existing delayed listener close.
@@ -33,7 +33,7 @@ func (s *OAuth) completeProviderLogin(parent context.Context, login *providerLog
 	}
 	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 	defer cancel()
-	if err := exchange(ctx, in.Code, login.verifier); err != nil {
+	if err := exchange(ctx, in.Code); err != nil {
 		s.setProviderLoginStatus(login, "error", err.Error())
 		return providerCallbackResult{Message: err.Error(), Close: true}
 	}

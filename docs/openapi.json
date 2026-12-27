@@ -18945,6 +18945,9 @@
                         "null"
                       ]
                     },
+                    "official": {
+                      "type": "boolean"
+                    },
                     "status": {
                       "type": "string"
                     }
@@ -18956,6 +18959,7 @@
                     "email",
                     "error",
                     "models",
+                    "official",
                     "status"
                   ],
                   "type": "object"
@@ -20814,7 +20818,7 @@
     "/api/run": {
       "post": {
         "operationId": "run",
-        "summary": "run — POST /api/run (forwards intent, model, system, agent, execution_profile, auto_approve_caps) (consumes history)",
+        "summary": "run — POST /api/run (forwards intent, images, model, system, agent, execution_profile, auto_approve_caps) (consumes history)",
         "tags": [
           "run"
         ],

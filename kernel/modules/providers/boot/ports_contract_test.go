@@ -84,8 +84,8 @@ func TestAlternatesAreWrappedToo(t *testing.T) {
 func TestChatGPTCatalogEntryUsesTheAdapterBaseURL(t *testing.T) {
 	p := ports()
 	entry := chatgptCatalogEntry(p, builtinChatGPTModelSet())
-	if entry.API != p.ChatGPTBaseURL() {
-		t.Errorf("API = %q, want the adapter's base URL %q", entry.API, p.ChatGPTBaseURL())
+	if entry.API != p.ChatGPTBaseURL(false) {
+		t.Errorf("API = %q, want the adapter's base URL %q", entry.API, p.ChatGPTBaseURL(false))
 	}
 	if entry.API == "" {
 		t.Error("API = empty — the catalog entry would point nowhere")

@@ -10,24 +10,24 @@ import (
 	appcatalog "github.com/agezt/agezt/kernel/app/catalog"
 	"github.com/agezt/agezt/kernel/creds"
 	"github.com/agezt/agezt/kernel/modules/providers/chatgptauth"
+	"github.com/agezt/agezt/kernel/platform/browsercallback"
 )
 
 func TestOAuthLogoutPreventsLateCallbackPersistence(t *testing.T) {
 	t.Setenv(creds.PassphraseEnvVar, "isolated-oauth-fixture")
 	auth := NewOAuth(appcatalog.Ports{}, t.TempDir(), nil)
 	login := expiryLogin()
-	login.verifier = "fixture-verifier"
 	auth.provLogin = login
 	started := make(chan struct{})
 	release := make(chan struct{})
-	auth.fetchTokens = func(context.Context, string, string) (chatgptauth.Tokens, error) {
+	auth.fetchTokens = func(context.Context, chatgptauth.Attempt, chatgptauth.Callback) (chatgptauth.Tokens, error) {
 		close(started)
 		<-release
 		return chatgptauth.Tokens{AccessToken: "late-fixture-access", RefreshToken: "late-fixture-refresh"}, nil
 	}
 	result := make(chan bool, 1)
 	go func() {
-		success, _, _ := auth.providerCompletion(login)(context.Background(), "fixture-code", login.state, "")
+		success, _, _ := auth.providerCompletion(login)(context.Background(), browsercallback.Callback{Code: "fixture-code", State: login.state})
 		result <- success
 	}()
 	select {
@@ -57,14 +57,14 @@ func TestOAuthReplacementPreventsLateCallbackPersistenceAndModelEffects(t *testi
 	old := expiryLogin()
 	auth.provLogin = old
 	started, release := make(chan struct{}), make(chan struct{})
-	auth.fetchTokens = func(context.Context, string, string) (chatgptauth.Tokens, error) {
+	auth.fetchTokens = func(context.Context, chatgptauth.Attempt, chatgptauth.Callback) (chatgptauth.Tokens, error) {
 		close(started)
 		<-release
 		return chatgptauth.Tokens{AccessToken: "retired-fixture-access"}, nil
 	}
 	done := make(chan bool, 1)
 	go func() {
-		success, _, _ := auth.providerCompletion(old)(context.Background(), "fixture-code", old.state, "")
+		success, _, _ := auth.providerCompletion(old)(context.Background(), browsercallback.Callback{Code: "fixture-code", State: old.state})
 		done <- success
 	}()
 	<-started
@@ -119,15 +119,14 @@ func TestOAuthCurrentSessionPersistsCandidateAndCompletes(t *testing.T) {
 	models := 0
 	auth := NewOAuth(appcatalog.Ports{}, t.TempDir(), func() ([]string, string) { models++; return []string{}, "" })
 	login := expiryLogin()
-	login.verifier = "owned-verifier"
 	auth.provLogin = login
-	auth.fetchTokens = func(_ context.Context, code, verifier string) (chatgptauth.Tokens, error) {
-		if code != "owned-code" || verifier != "owned-verifier" {
+	auth.fetchTokens = func(_ context.Context, attempt chatgptauth.Attempt, cb chatgptauth.Callback) (chatgptauth.Tokens, error) {
+		if cb.Code != "owned-code" || cb.ClientID != "oaiapp_1" || attempt != login.attempt {
 			t.Fatal("owned exchange identity changed")
 		}
 		return chatgptauth.Tokens{AccessToken: "owned-fixture-access", RefreshToken: "owned-fixture-refresh"}, nil
 	}
-	success, message, closeListener := auth.providerCompletion(login)(context.Background(), "owned-code", login.state, "")
+	success, message, closeListener := auth.providerCompletion(login)(context.Background(), browsercallback.Callback{Code: "owned-code", State: login.state, ClientID: "oaiapp_1"})
 	if !success || message != "" || !closeListener || !auth.chatgptMgr().HasTokens() || login.status != "done" || models != 1 {
 		t.Fatalf("owned completion failed: %v %q %v status=%s models=%d", success, message, closeListener, login.status, models)
 	}
@@ -138,7 +137,7 @@ func TestOAuthCallbackRetiredAfterExchangeSkipsCompletionEffects(t *testing.T) {
 	auth := NewOAuth(appcatalog.Ports{}, t.TempDir(), func() ([]string, string) { models++; return nil, "" })
 	login := expiryLogin()
 	auth.provLogin = login
-	result := auth.completeProviderLogin(context.Background(), login, providerCallbackInput{Code: "fixture-code", State: login.state}, func(context.Context, string, string) error {
+	result := auth.completeProviderLogin(context.Background(), login, providerCallbackInput{Code: "fixture-code", State: login.state}, func(context.Context, string) error {
 		auth.stopProviderLogin()
 		return nil
 	})

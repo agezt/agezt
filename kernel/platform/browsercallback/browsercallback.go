@@ -11,13 +11,16 @@ import (
 	"strings"
 )
 
-type Complete func(context.Context, string, string, string) (bool, string, bool)
+// Callback is what the authorization server put into the redirect.
+type Callback struct{ Code, State, Error, ClientID, Issuer string }
+
+type Complete func(context.Context, Callback) (success bool, message string, close bool)
 
 // Handle projects query fields and request context into the caller's completion,
 // renders its legacy result page, then schedules requested listener cleanup.
 func Handle(w http.ResponseWriter, r *http.Request, complete Complete, closeListener func()) {
 	q := r.URL.Query()
-	success, message, close := complete(r.Context(), q.Get("code"), q.Get("state"), q.Get("error"))
+	success, message, close := complete(r.Context(), Callback{Code: q.Get("code"), State: q.Get("state"), Error: q.Get("error"), ClientID: q.Get("client_id"), Issuer: q.Get("iss")})
 	Render(w, success, message)
 	if close && closeListener != nil {
 		go closeListener()

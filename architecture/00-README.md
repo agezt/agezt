@@ -220,7 +220,7 @@ Every Go package, one line each, with the document that covers it in depth.
 | `governor` | LLM routing brain: model→provider resolution, `@chain` expansion, per-task/agent chains, budgets (µ¢), rate limits, circuit breaker, retries, response cache, cost accounting. Itself a `llm.Provider`. |
 | `catalog` | Live provider/model registry (models.dev sync; `api.json`/`custom.json`/`local.json`). |
 | `creds` (+`sigv4`) | Machine-bound AES-256-GCM vault for provider env vars, multi-key keyring `NAME#label`, AWS credential chain; SigV4 signer. |
-| `chatgptauth` | OAuth tokens for "Sign in with ChatGPT" (Codex subscription auth). |
+| `chatgptauth` | OAuth tokens for "Sign in with ChatGPT". |
 | `settings` | `config.json` + schema registry behind the UI Config Center (non-secret operator settings). |
 | `configcenter` | Separate agent-facing typed/audited config store with sensitivity + approval gating. Same name as `settings`' UI but a different store. |
 | `executionprofile` | Named execution surfaces (host, docker, …) for high-risk work. |

@@ -1084,7 +1084,7 @@ func fillDomains() {
 			},
 			{
 				names: []string{"chatgpt"},
-				ops:   []string{opapi.ProviderOAuthImport, opapi.ProviderOAuthLogout, opapi.ProviderOAuthStart, opapi.ProviderOAuthStatus},
+				ops:   []string{opapi.ConfigValues, opapi.ProviderOAuthImport, opapi.ProviderOAuthLogout, opapi.ProviderOAuthStart, opapi.ProviderOAuthStatus},
 				run:   shifted(cmdProviderChatGPT),
 			},
 			{
@@ -1133,14 +1133,14 @@ func fillDomains() {
 		commands: []cliCommand{
 			{
 				names: []string{"login", "signin", "connect"},
-				ops:   []string{opapi.ProviderOAuthStart, opapi.ProviderOAuthStatus},
+				ops:   []string{opapi.ConfigValues, opapi.ProviderOAuthStart, opapi.ProviderOAuthStatus},
 				run: func(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 					return chatgptLogin(stdout, stderr)
 				},
 			},
 			{
 				names: []string{"import"},
-				ops:   []string{opapi.ProviderOAuthImport},
+				ops:   []string{opapi.ConfigValues, opapi.ProviderOAuthImport, opapi.ProviderOAuthStatus},
 				run:   shifted(chatgptImport),
 			},
 			{

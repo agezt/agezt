@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -96,32 +95,6 @@ func TestProactiveRefreshOnExpiry(t *testing.T) {
 	}
 }
 
-func TestExchangeCode(t *testing.T) {
-	withLoopbackClient(t)
-	var gotForm url.Values
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = r.ParseForm()
-		gotForm = r.Form
-		_, _ = w.Write([]byte(`{"access_token":"at-x","refresh_token":"rt-x","id_token":"h.h.h"}`))
-	}))
-	defer srv.Close()
-	prevEP := tokenEP
-	tokenEP = srv.URL
-	t.Cleanup(func() { tokenEP = prevEP })
-
-	m := newTestManager(t)
-	if err := m.ExchangeCode(context.Background(), "the-code", "the-verifier"); err != nil {
-		t.Fatalf("ExchangeCode: %v", err)
-	}
-	if gotForm.Get("grant_type") != "authorization_code" || gotForm.Get("code") != "the-code" ||
-		gotForm.Get("code_verifier") != "the-verifier" || gotForm.Get("redirect_uri") != RedirectURI {
-		t.Fatalf("exchange form = %v", gotForm)
-	}
-	if !m.HasTokens() {
-		t.Fatal("tokens not stored after exchange")
-	}
-}
-
 func TestImportFromCodexCLI(t *testing.T) {
 	m := newTestManager(t)
 	dir := t.TempDir()
@@ -146,31 +119,6 @@ func TestImportFromCodexCLI(t *testing.T) {
 	_ = os.WriteFile(bad, []byte(`{"tokens":{}}`), 0o600)
 	if err := m.ImportFromCodexCLI(bad); err == nil {
 		t.Fatal("import of empty tokens should fail")
-	}
-}
-
-func TestAuthorizeURLAndPKCE(t *testing.T) {
-	verifier, challenge, err := GeneratePKCE()
-	if err != nil || verifier == "" || challenge == "" || verifier == challenge {
-		t.Fatalf("pkce = %q/%q err=%v", verifier, challenge, err)
-	}
-	state, _ := RandomState()
-	u, err := url.Parse(AuthorizeURL(challenge, state))
-	if err != nil {
-		t.Fatal(err)
-	}
-	q := u.Query()
-	for k, want := range map[string]string{
-		"response_type": "code", "client_id": ClientID, "redirect_uri": RedirectURI,
-		"code_challenge_method": "S256", "code_challenge": challenge, "state": state,
-		"codex_cli_simplified_flow": "true", "originator": Originator,
-	} {
-		if q.Get(k) != want {
-			t.Errorf("authorize %s = %q want %q", k, q.Get(k), want)
-		}
-	}
-	if !strings.HasPrefix(u.String(), AuthorizeEP) {
-		t.Errorf("authorize URL base = %s", u.String())
 	}
 }
 

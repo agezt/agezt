@@ -94,10 +94,10 @@ one, or per-task routing and named fallback chains resolve one per run — a run
 that resolves no model fails *that run* with an actionable error rather than
 silently picking something.
 
-**"Sign in with ChatGPT."** A ChatGPT Plus/Pro **subscription** can act as a
-provider with no API key, over the Responses backend (`agt provider chatgpt
-login`, or the console). Unofficial backend — see
-[`docs/CONNECT.md`](docs/CONNECT.md) for the terms/risk caveat.
+**"Sign in with ChatGPT."** A ChatGPT plan (Go, Plus, Pro or Business) can act as a
+provider with no API key: OpenAI offers this sign-in to open-source apps that run on
+your own computer (`agt provider chatgpt login`, or the console). See
+[`docs/CONNECT.md`](docs/CONNECT.md#sign-in-with-chatgpt).
 
 **Tools — 30 registered by default.** Each is gated on a policy capability,
 carries a rollback class, and is visible to the operator (`agt tool list`):

@@ -3,6 +3,7 @@
 package openairesponses
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -46,7 +47,7 @@ func TestOpenAIResponsesCoverageSendTokenErrorAndNoAccountHeader(t *testing.T) {
 	p := New("chatgpt", "m", func(context.Context, bool) (string, string, error) {
 		return "", "", errors.New("token unavailable")
 	})
-	if _, _, err := p.send(context.Background(), []byte(`{}`), true); err == nil || !strings.Contains(err.Error(), "token unavailable") {
+	if _, err := p.send(context.Background(), []byte(`{}`), true); err == nil || !strings.Contains(err.Error(), "token unavailable") {
 		t.Fatalf("send token error = %v", err)
 	}
 
@@ -59,10 +60,11 @@ func TestOpenAIResponsesCoverageSendTokenErrorAndNoAccountHeader(t *testing.T) {
 	defer srv.Close()
 	p = New("chatgpt", "m", func(context.Context, bool) (string, string, error) { return "access", "", nil })
 	p.BaseURL = srv.URL
-	_, status, err := p.send(context.Background(), []byte(`{}`), false)
-	if err != nil || status != http.StatusOK {
-		t.Fatalf("send = status %d err %v", status, err)
+	resp, err := p.send(context.Background(), []byte(`{}`), false)
+	if err != nil {
+		t.Fatal(err)
 	}
+	resp.Body.Close()
 	if accountHeader != "" {
 		t.Fatalf("empty account id should omit header, got %q", accountHeader)
 	}
@@ -123,7 +125,7 @@ func TestOpenAIResponsesCoverageBuildBodyOptionsAndTools(t *testing.T) {
 
 func TestOpenAIResponsesCoverageParseSSEFallbacksAndErrors(t *testing.T) {
 	fallback := []byte("data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":3,\"output_tokens\":4,\"cached_input_tokens\":1},\"output\":[{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"fallback text\"}]}]}}\n\n")
-	resp, err := parseSSE(fallback)
+	resp, err := parseSSE(bytes.NewReader(fallback), func(llm.Chunk) error { return nil })
 	if err != nil {
 		t.Fatalf("parse fallback: %v", err)
 	}
@@ -132,25 +134,25 @@ func TestOpenAIResponsesCoverageParseSSEFallbacksAndErrors(t *testing.T) {
 	}
 
 	deltaOnly := []byte("data: {\"type\":\"response.output_text.delta\",\"delta\":\"hello\"}\n\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\" world\"}\n\ndata: {\"type\":\"response.completed\",\"response\":{}}\n\n")
-	resp, err = parseSSE(deltaOnly)
+	resp, err = parseSSE(bytes.NewReader(deltaOnly), func(llm.Chunk) error { return nil })
 	if err != nil || resp.Message.Content != "hello world" {
 		t.Fatalf("delta parse resp=%+v err=%v", resp, err)
 	}
 
 	// Without its closing event the answer is not whole.
 	cut := []byte("data: {\"type\":\"response.output_text.delta\",\"delta\":\"hel\"}\n\n")
-	if resp, err := parseSSE(cut); !errors.Is(err, retry.ErrCutShort) {
+	if resp, err := parseSSE(bytes.NewReader(cut), func(llm.Chunk) error { return nil }); !errors.Is(err, retry.ErrCutShort) {
 		t.Fatalf("cut stream resp=%+v err=%v, want ErrCutShort", resp, err)
 	}
 	// The length limit is an end, not a lost connection.
 	limit := []byte("data: {\"type\":\"response.output_text.delta\",\"delta\":\"long\"}\n\ndata: {\"type\":\"response.incomplete\",\"response\":{\"incomplete_details\":{\"reason\":\"max_output_tokens\"}}}\n\n")
-	resp, err = parseSSE(limit)
+	resp, err = parseSSE(bytes.NewReader(limit), func(llm.Chunk) error { return nil })
 	if err != nil || resp.Message.Content != "long" || resp.StopReason != llm.StopMaxTokens {
 		t.Fatalf("length-limited resp=%+v err=%v", resp, err)
 	}
 
 	failed := []byte("data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"message\":\"bad things\"}}}\n\n")
-	if _, err := parseSSE(failed); err == nil || !strings.Contains(err.Error(), "bad things") {
+	if _, err := parseSSE(bytes.NewReader(failed), func(llm.Chunk) error { return nil }); err == nil || !strings.Contains(err.Error(), "bad things") {
 		t.Fatalf("failed SSE error = %v", err)
 	}
 	errorEvent := sseEvent{Error: json.RawMessage(`{"message":"event failed"}`)}

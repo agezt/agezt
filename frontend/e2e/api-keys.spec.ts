@@ -55,9 +55,9 @@ test.describe("API key pages — shared primitives smoke test", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: /Models & Keys/i }),
     ).toBeVisible({ timeout: 30_000 });
-    // ChatGPTSignInCard renders the "Sign in with ChatGPT" CTA — proves the
+    // ChatGPTSignInCard renders the "Continue with ChatGPT" CTA — proves the
     // shared OAuth card mounts rather than the old bespoke inline flow.
-    await expect(page.getByText(/sign in with chatgpt/i).first()).toBeVisible();
+    await expect(page.getByText(/continue with chatgpt/i).first()).toBeVisible();
 
     // --- Connections (Connect › Integrations › Connections) --------------
     await openView("Connections", "Connections", "Integrations");

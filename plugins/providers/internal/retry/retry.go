@@ -9,6 +9,7 @@ import (
 	"math/rand"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
@@ -136,6 +137,10 @@ func RetryAfterOf(err error) time.Duration {
 
 // Transient reports whether this HTTP error is transient and worth retrying.
 func (e *HTTPError) Transient() bool {
+	// The limit of a ChatGPT plan ends in hours or days, not in seconds.
+	if strings.Contains(e.Body, "subscription_sharing_usage_limit_exceeded") {
+		return false
+	}
 	// 429 Rate Limit — retry after backoff
 	if e.StatusCode == http.StatusTooManyRequests {
 		return true

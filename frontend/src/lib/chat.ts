@@ -416,6 +416,7 @@ export function buildHistoryWithSummary(
 export async function streamRun(
   body: {
     intent: string;
+    images?: string[];
     model?: string;
     history?: ChatHistoryTurn[];
     system?: string;

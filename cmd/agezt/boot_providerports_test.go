@@ -124,8 +124,9 @@ func TestProviderPortsCatalogHelpers(t *testing.T) {
 // TestProviderPortsChatGPTBaseURL pins that the ChatGPT base URL reaches the
 // catalog entry: an empty one would point the entry nowhere.
 func TestProviderPortsChatGPTBaseURL(t *testing.T) {
-	if got := providerPorts().ChatGPTBaseURL(); got == "" {
-		t.Error("ChatGPTBaseURL = empty — the catalog entry would point nowhere")
+	official, codex := providerPorts().ChatGPTBaseURL(true), providerPorts().ChatGPTBaseURL(false)
+	if official != "https://api.openai.com/v1" || codex == "" || codex == official {
+		t.Errorf("a sign-in to AGEZT is answered at %q, one of the Codex CLI at %q", official, codex)
 	}
 }
 
@@ -201,6 +202,7 @@ func (s *emptyTokenSource) ForceRefresh(context.Context) (string, string, error)
 }
 
 func (s *emptyTokenSource) Account() (string, string) { return "", "" }
+func (s *emptyTokenSource) Official() bool            { return false }
 
 var errNoToken = errNoTokenType{}
 

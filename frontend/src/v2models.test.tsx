@@ -326,7 +326,7 @@ describe("ModelsV2 — the catalog table", () => {
   it("renders the shared ChatGPT sign-in card above the table", async () => {
     render(<ModelsV2 />);
     await screen.findByText("DeepSeek");
-    expect(screen.getByRole("button", { name: "Sign in with ChatGPT" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Continue with ChatGPT" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Import from Codex CLI" })).toBeTruthy();
   });
 });

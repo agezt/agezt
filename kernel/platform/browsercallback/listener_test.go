@@ -15,7 +15,8 @@ import (
 
 func TestPreparedListenerPreservesBindServerOptionsAndCallerOwnedServe(t *testing.T) {
 	var published atomic.Bool
-	listener, err := Prepare("127.0.0.1:0", func(_ context.Context, code, state, denial string) (bool, string, bool) {
+	listener, err := Prepare("127.0.0.1:0", func(_ context.Context, cb Callback) (bool, string, bool) {
+		code, state, denial := cb.Code, cb.State, cb.Error
 		if !published.Load() || code != "fixture" || state != "owned" || denial != "" {
 			t.Errorf("callback entered without published ownership or lost query: %q %q %q", code, state, denial)
 		}
@@ -29,7 +30,7 @@ func TestPreparedListenerPreservesBindServerOptionsAndCallerOwnedServe(t *testin
 	if listener.srv.ReadHeaderTimeout != 10*time.Second || listener.srv.ReadTimeout != 0 || listener.srv.WriteTimeout != 0 {
 		t.Fatalf("server options changed: %+v", listener.srv)
 	}
-	if _, err := Prepare(listener.ln.Addr().String(), func(context.Context, string, string, string) (bool, string, bool) { return false, "", false }, nil); err == nil {
+	if _, err := Prepare(listener.ln.Addr().String(), func(context.Context, Callback) (bool, string, bool) { return false, "", false }, nil); err == nil {
 		t.Fatal("bound address unexpectedly shared")
 	}
 	published.Store(true)
@@ -64,7 +65,7 @@ func TestPreparedListenerPreservesBindServerOptionsAndCallerOwnedServe(t *testin
 }
 
 func TestPreparedListenerPreservesNilResultOnBindFailure(t *testing.T) {
-	listener, err := Prepare("invalid-address", func(context.Context, string, string, string) (bool, string, bool) { return false, "", false }, nil)
+	listener, err := Prepare("invalid-address", func(context.Context, Callback) (bool, string, bool) { return false, "", false }, nil)
 	if listener != nil || err == nil {
 		t.Fatalf("bind failure changed: %v %v", listener, err)
 	}

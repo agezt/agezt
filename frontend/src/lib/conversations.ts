@@ -1,10 +1,13 @@
 import type { ChatTurn } from "@/lib/chat";
 import type { QueuedMsg } from "@/lib/queue";
+import { withoutPictures } from "@/lib/pictures";
 
 // A chat message: a user prompt, or an assistant turn (the folded ChatTurn).
 interface UserMsg {
   role: "user";
   text: string;
+  /** Pictures sent along, as data URLs. After a reload only that there were some: "". */
+  images?: string[];
 }
 interface BotMsg {
   role: "assistant";
@@ -115,7 +118,7 @@ export function loadStore(genId: () => string, now: number): Store {
 
 export function saveStore(store: Store): void {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(store));
+    localStorage.setItem(STORE_KEY, JSON.stringify(store, withoutPictures));
     localStorage.removeItem(LEGACY_THREAD_KEY); // superseded by the v2 store
   } catch {
     /* storage full/unavailable — history is best-effort */

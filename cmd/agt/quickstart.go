@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -77,14 +78,11 @@ func cmdQuickstart(args []string, stdout, stderr io.Writer) int {
 	}
 
 	// [3/5] Choose a provider and (if needed) add its key.
-	def := ""
-	if len(ready) > 0 {
-		def = ready[0]
-	}
 	fmt.Fprintf(stdout, "[3/5] Which provider do you want to use?\n")
 	fmt.Fprintf(stdout, "      For example anthropic, openai, google or deepseek, with a key from them;\n")
-	fmt.Fprintf(stdout, "      or %s for the models Ollama runs on this computer, without a key.\n", catalog.OllamaProviderID)
-	pid, p, ok := chooseProvider(cat, def, stdout)
+	fmt.Fprintf(stdout, "      or %s for the models Ollama runs on this computer, without a key;\n", catalog.OllamaProviderID)
+	fmt.Fprintf(stdout, "      or chatgpt to use the plan you pay for there.\n")
+	pid, p, ok := chooseProvider(cat, ready, stdout)
 	if !ok {
 		fmt.Fprintf(stderr, "%s quickstart: no provider chosen\n", brand.CLI)
 		return 2
@@ -162,9 +160,10 @@ func cmdQuickstart(args []string, stdout, stderr io.Writer) int {
 }
 
 // chooseProvider asks until the answer is a provider that can be used, or empty.
-func chooseProvider(cat *catalog.Catalog, def string, stdout io.Writer) (string, *catalog.Provider, bool) {
-	question := "      provider: "
-	if def != "" {
+func chooseProvider(cat *catalog.Catalog, ready []string, stdout io.Writer) (string, *catalog.Provider, bool) {
+	def, question := "", "      provider: "
+	if len(ready) > 0 {
+		def = ready[0]
 		question = fmt.Sprintf("      provider [%s]: ", def)
 	}
 	for {
@@ -186,6 +185,12 @@ func chooseProvider(cat *catalog.Catalog, def string, stdout io.Writer) (string,
 			} else {
 				fmt.Fprintf(stdout, "      Ollama has no model yet. Get one with `ollama pull <model>`, or name another\n      provider.\n")
 			}
+			continue
+		}
+		if pid == "chatgpt" && !slices.Contains(ready, pid) {
+			// The daemon takes the answer of the sign-in, so it has to run.
+			fmt.Fprintf(stdout, "      Sign in first: start %s, then run `%s provider chatgpt login`.\n", brand.Binary, brand.CLI)
+			fmt.Fprintf(stdout, "      After that, start this again. Or name another provider.\n")
 			continue
 		}
 		if p, ok := cat.Providers[pid]; ok {
@@ -247,6 +252,9 @@ func chooseModel(p *catalog.Provider, stdout io.Writer) (string, bool) {
 	sort.Slice(models, func(i, j int) bool {
 		if models[i].Release != models[j].Release {
 			return models[i].Release > models[j].Release
+		}
+		if models[i].Release == "" { // no dates, as for a ChatGPT plan: gpt-6 before gpt-5
+			return models[i].ID > models[j].ID
 		}
 		return models[i].ID < models[j].ID
 	})

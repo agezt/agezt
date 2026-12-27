@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import * as React from "react";
 import { ChatGPTSignInCard } from "@/components/apikeys/ChatGPTSignInCard";
-import { UIProvider, useUI } from "@/components/feedback";
+import { UIProvider } from "@/components/feedback";
 import { postJSON } from "@/app/api";
 
 vi.mock("@/app/api", () => ({
@@ -34,7 +34,7 @@ describe("ChatGPTSignInCard", () => {
   it("renders disconnected state and the two CTAs", async () => {
     render(withUI(<ChatGPTSignInCard />));
     await waitFor(() => expect(screen.getByText("Do you pay for ChatGPT?")).toBeTruthy());
-    expect(screen.getByRole("button", { name: /sign in with chatgpt/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /continue with chatgpt/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /import from codex cli/i })).toBeTruthy();
   });
 
@@ -64,36 +64,23 @@ describe("ChatGPTSignInCard", () => {
     expect(onChanged).not.toHaveBeenCalled();
   });
 
-  it("gates the OAuth flow behind a confirm modal", async () => {
-    // Build a tiny host component to read useUI() so we can confirm the modal
-    // pattern (it's how the existing inline ChatGPTSignIn behaves too).
-    function Probe() {
-      const { confirm } = useUI();
-      React.useEffect(() => {
-        // Trigger the sign-in flow from outside — emulate a click.
-        confirm({
-          title: "Sign in with ChatGPT?",
-          message: "headless test",
-          confirmLabel: "Continue",
-          danger: true,
-        }).then((ok) => {
-          // just record; the assertion below is the visible confirm modal
-          (window as unknown as { __confirmResult: boolean }).__confirmResult = ok;
-        });
-      }, [confirm]);
-      return null;
-    }
-    render(
-      <UIProvider>
-        <Probe />
-      </UIProvider>,
-    );
-    expect(await screen.findByRole("dialog")).toBeTruthy();
-    expect(screen.getByText(/sign in with chatgpt\?/i)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /continue/i })).toBeTruthy();
+  it("says that a login of the Codex CLI can be replaced, and does so", async () => {
+    mockedPostJSON.mockResolvedValue({ connected: true, official: false, email: "owner@example.com" } as never);
+    render(withUI(<ChatGPTSignInCard />));
+    expect(await screen.findByText(/login of the Codex CLI/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Continue with ChatGPT" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Disconnect ChatGPT" })).toBeTruthy();
   });
 
-  it("calls /api/provider/oauth/start when the user confirms and opens a window", async () => {
+  it("has nothing to warn about after a sign-in to AGEZT itself", async () => {
+    mockedPostJSON.mockResolvedValue({ connected: true, official: true, email: "owner@example.com" } as never);
+    render(withUI(<ChatGPTSignInCard />));
+    await screen.findByText("ChatGPT is connected");
+    expect(screen.queryByText(/login of the Codex CLI/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Continue with ChatGPT" })).toBeNull();
+  });
+
+  it("calls /api/provider/oauth/start and opens a window", async () => {
     mockedPostJSON.mockImplementation(async (path: string) => {
       if (path === "/api/provider/oauth/start") return { authorize_url: "https://example.com/auth", state: "abc" };
       if (path === "/api/provider/oauth/status") return { status: "done", connected: true, email: "owner@example.com" };
@@ -102,10 +89,7 @@ describe("ChatGPTSignInCard", () => {
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
     const onSignedIn = vi.fn();
     render(withUI(<ChatGPTSignInCard onSignedIn={onSignedIn} />));
-    // Click the button — opens the confirm modal. Confirm it.
-    fireEvent.click(screen.getByRole("button", { name: /sign in with chatgpt/i }));
-    const confirmBtn = await screen.findByRole("button", { name: /continue/i });
-    fireEvent.click(confirmBtn);
+    fireEvent.click(screen.getByRole("button", { name: /continue with chatgpt/i }));
     // Window opens, start is called, polling completes.
     await waitFor(() => expect(openSpy).toHaveBeenCalledWith("https://example.com/auth", "_blank", "noopener,noreferrer"));
     await waitFor(() =>
@@ -124,7 +108,7 @@ describe("ChatGPTSignInCard", () => {
     });
     render(withUI(<ChatGPTSignInCard compact />));
     // compact card still renders the same header CTAs, just no status line.
-    expect(screen.getByRole("button", { name: /sign in with chatgpt/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /continue with chatgpt/i })).toBeTruthy();
   });
 
   it("shows a Cancel button while the OAuth flow is in flight, and Cancel aborts polling", async () => {
@@ -139,9 +123,7 @@ describe("ChatGPTSignInCard", () => {
       return { connected: false };
     });
     render(withUI(<ChatGPTSignInCard pollTimeoutSec={120} />));
-    fireEvent.click(screen.getByRole("button", { name: /sign in with chatgpt/i }));
-    const confirmBtn = await screen.findByRole("button", { name: /continue/i });
-    fireEvent.click(confirmBtn);
+    fireEvent.click(screen.getByRole("button", { name: /continue with chatgpt/i }));
     // The Cancel button appears alongside the in-flight spinner.
     const cancelBtn = await screen.findByRole("button", { name: /cancel chatgpt sign-in/i });
     expect(cancelBtn).toBeTruthy();
@@ -154,7 +136,7 @@ describe("ChatGPTSignInCard", () => {
     expect(screen.queryByRole("link", { name: /open the sign-in page/i })).toBeNull();
     // After Cancel the Sign-in CTA comes back; the in-flight spinner goes.
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: /sign in with chatgpt/i })).toBeTruthy(),
+      expect(screen.getByRole("button", { name: /continue with chatgpt/i })).toBeTruthy(),
     );
     // Give a tick for any queued poll promise to settle — it must NOT have
     // re-entered the loop. Allow a tiny window for in-flight work to drain.
@@ -190,9 +172,7 @@ describe("ChatGPTSignInCard", () => {
     console.error = (...args: unknown[]) => errors.push(args.map(String).join(" "));
     try {
       const { unmount } = render(withUI(<ChatGPTSignInCard />));
-      fireEvent.click(screen.getByRole("button", { name: /sign in with chatgpt/i }));
-      const confirmBtn = await screen.findByRole("button", { name: /continue/i });
-      fireEvent.click(confirmBtn);
+      fireEvent.click(screen.getByRole("button", { name: /continue with chatgpt/i }));
       // Give polling a beat to start, then unmount.
       await new Promise((res) => setTimeout(res, 50));
       unmount();

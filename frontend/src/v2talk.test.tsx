@@ -81,6 +81,9 @@ function emptySession(overrides: Partial<TalkSession> = {}): TalkSession {
     setAttachOpen: () => {},
     addAttachment: () => {},
     removeAttachment: () => {},
+    pictures: [],
+    addPictures: () => {},
+    removePicture: () => {},
     ...overrides,
   };
 }

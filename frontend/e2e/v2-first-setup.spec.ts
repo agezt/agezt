@@ -27,7 +27,7 @@ for (const [name, size] of [
   ["desktop", { width: 1280, height: 720 }],
   ["phone", { width: 390, height: 700 }],
 ] as const) {
-  test(`first setup: the ChatGPT question and its messages are above the setup screen (${name})`, async ({ page }) => {
+  test(`first setup: the ChatGPT sign-in and its messages are above the setup screen (${name})`, async ({ page }) => {
     await page.setViewportSize(size);
     const setup = await openProviderStep(page);
 
@@ -38,10 +38,7 @@ for (const [name, size] of [
     // Playwright presses only what is really on top at that point.
     await message.click({ trial: true });
 
-    await setup.getByRole("button", { name: "Sign in with ChatGPT" }).click();
-    const dialog = page.getByRole("dialog", { name: "Sign in with ChatGPT?" });
-    await dialog.getByRole("button", { name: "Continue" }).click();
-    await expect(dialog).toBeHidden();
+    await setup.getByRole("button", { name: "Continue with ChatGPT" }).click();
 
     // The page can be opened by hand when the browser did not open it.
     const link = setup.getByRole("link", { name: "Open the sign-in page" });

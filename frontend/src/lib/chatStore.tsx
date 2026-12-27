@@ -1,3 +1,4 @@
+import { picturesFor } from "@/lib/pictures";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { getJSON, postAction, postJSON } from "@/app/api";
 import { useEvents, type AgentEvent } from "@/app/events";
@@ -103,7 +104,7 @@ export interface ChatEngine {
   activeModel: string; // the daemon's configured default (a hint)
   /** Send a message. `context`, when given, is prepended to the run intent only —
    *  the conversation still shows the clean `intent` as the user's message. */
-  send: (intent: string, context?: string) => void;
+  send: (intent: string, context?: string, images?: string[]) => void;
   retry: () => void;
   /** Resume an errored/maxed-out turn: keep the partial answer as context and ask
    *  the model to finish, instead of restarting the whole task like retry(). */
@@ -151,7 +152,7 @@ export interface ChatEngine {
   /** The active thread's pending message queue (M962). */
   queue: QueuedMsg[];
   /** Append a message to the queue (auto-sent when the current run finishes). */
-  enqueue: (text: string) => void;
+  enqueue: (text: string, images?: string[]) => void;
   /** Remove one queued message by id. */
   removeQueued: (id: string) => void;
   /** Move a queued message up (-1) or down (+1). */
@@ -240,7 +241,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     const { front, rest } = dequeueFront(q);
     if (!front) return;
     setStore((s) => withActiveQueue(s, rest, Date.now()));
-    send(front.text);
+    send(front.text, undefined, front.images);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy]);
 
@@ -275,7 +276,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   // the trailing assistant turn (which the caller must have just appended). The
   // AbortController lives here (above the router), so leaving the Chat view does
   // NOT abort the run — it keeps folding into the store and persists on finish.
-  async function streamIntent(intent: string, history: ChatHistoryTurn[]) {
+  async function streamIntent(intent: string, history: ChatHistoryTurn[], images?: string[]) {
     setBusy(true);
     const ctrl = new AbortController();
     abortRef.current = ctrl;
@@ -285,6 +286,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       await streamRun(
         {
           intent,
+          images: images?.length ? images : undefined,
           model: activeConvModel(store).trim() || undefined, // per-conversation model (M712)
           agent: activeConvAgent(store).trim() || undefined, // per-conversation agent (M789)
           execution_profile: activeConvExecutionProfile(store).trim() || undefined, // per-run execution profile
@@ -368,19 +370,19 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  function send(intent: string, context?: string) {
+  function send(intent: string, context?: string, images?: string[]) {
     const t = intent.trim();
     if (!t || busy) return;
     const msgs = messages;
     // The conversation records the clean intent; the run receives the attachment
     // context (if any) prepended, so the user's bubble stays uncluttered.
-    setMessages((m) => [...m, { role: "user", text: t }, { role: "assistant", turn: freshTurn() }]);
+    setMessages((m) => [...m, { role: "user", text: t, ...(images?.length ? { images } : {}) }, { role: "assistant", turn: freshTurn() }]);
     // Busy now, not when streamIntent starts — the summarize call below awaits
     // first, and a double-send must not slip through that gap.
     setBusy(true);
     void (async () => {
       const summary = await ensureSummary(msgs);
-      await streamIntent(context ? `${context}\n\n---\n\n${t}` : t, buildHistoryWithSummary(msgs, summary));
+      await streamIntent(context ? `${context}\n\n---\n\n${t}` : t, buildHistoryWithSummary(msgs, summary), picturesFor(msgs, images));
     })();
   }
 
@@ -397,10 +399,10 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       }
     }
     if (userIdx < 0) return;
-    const intent = (messages[userIdx] as Extract<Msg, { role: "user" }>).text;
+    const { text: intent, images } = messages[userIdx] as Extract<Msg, { role: "user" }>;
     const history = buildHistoryWithSummary(messages.slice(0, userIdx), activeSummary(store));
     setMessages((prev) => [...prev.slice(0, userIdx + 1), { role: "assistant", turn: freshTurn() }]);
-    void streamIntent(intent, history);
+    void streamIntent(intent, history, picturesFor(messages.slice(0, userIdx), images));
   }
 
   // continueRun resumes the trailing assistant turn that stopped (e.g. hit the
@@ -417,6 +419,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     void streamIntent(
       "Continue from where you stopped and finish the task. Do not repeat work already completed.",
       history,
+      picturesFor(messages),
     );
   }
 
@@ -435,8 +438,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     const cur = activeSummary(store);
     if (cur && index < cur.upto) setStore((s) => withActiveSummary(s, undefined, Date.now()));
     const history = buildHistoryWithSummary(messages.slice(0, index), cur && index < cur.upto ? undefined : cur);
-    setMessages((prev) => [...prev.slice(0, index), { role: "user", text: t }, { role: "assistant", turn: freshTurn() }]);
-    void streamIntent(t, history);
+    setMessages((prev) => [...prev.slice(0, index), { ...msg, text: t }, { role: "assistant", turn: freshTurn() }]);
+    void streamIntent(t, history, picturesFor(messages.slice(0, index), msg.images));
   }
 
   function setConversationPersona(persona: string) {
@@ -472,10 +475,10 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   }
 
   // ── Message queue (M962) ──────────────────────────────────────────────────
-  function enqueue(text: string) {
+  function enqueue(text: string, images?: string[]) {
     const t = text.trim();
     if (!t) return;
-    setStore((s) => withActiveQueue(s, addQueued(activeQueue(s), t, genId()), Date.now()));
+    setStore((s) => withActiveQueue(s, addQueued(activeQueue(s), t, genId(), images), Date.now()));
   }
   function removeQueued(id: string) {
     setStore((s) => withActiveQueue(s, removeFromQueue(activeQueue(s), id), Date.now()));
@@ -493,7 +496,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     const { front, rest } = dequeueFront(activeQueue(store));
     if (!front) return;
     setStore((s) => withActiveQueue(s, rest, Date.now()));
-    send(front.text);
+    send(front.text, undefined, front.images);
   }
 
   const engine: ChatEngine = {

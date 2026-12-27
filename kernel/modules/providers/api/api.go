@@ -93,6 +93,9 @@ type TokenSource interface {
 	ForceRefresh(ctx context.Context) (access, accountID string, err error)
 	// Account returns the connected account's email + id (best-effort).
 	Account() (email, accountID string)
+	// Official reports a sign-in to AGEZT itself, not one of the Codex CLI. The two are
+	// answered at different addresses.
+	Official() bool
 }
 
 // Ports are the seams the providers module needs from the adapters above it.
@@ -124,5 +127,5 @@ type Ports interface {
 	// per-model system prompts attached.
 	ChatGPTProvider(src TokenSource, model string, instructions map[string]string) llm.Provider
 	// ChatGPTBaseURL is the backend base URL recorded in the catalog entry.
-	ChatGPTBaseURL() string
+	ChatGPTBaseURL(official bool) string
 }

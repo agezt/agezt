@@ -21,7 +21,6 @@ import (
 
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/netguard"
-	"github.com/agezt/agezt/plugins/providers/internal/httpread"
 	"github.com/agezt/agezt/plugins/providers/internal/provopts"
 	"github.com/agezt/agezt/plugins/providers/internal/retry"
 	"github.com/agezt/agezt/plugins/providers/internal/toolname"
@@ -31,10 +30,12 @@ import (
 var codexInstructions string
 
 const (
-	// DefaultBaseURL is the ChatGPT subscription backend (NOT api.openai.com).
+	// DefaultBaseURL is the backend of the Codex CLI, for a login taken over from it.
 	DefaultBaseURL = "https://chatgpt.com/backend-api/codex"
-	betaHeader     = "responses=experimental"
-	originator     = "codex_cli_rs"
+	// officialBaseURL answers a sign-in to AGEZT itself.
+	officialBaseURL = "https://api.openai.com/v1"
+	betaHeader      = "responses=experimental"
+	originator      = "codex_cli_rs"
 )
 
 // httpClientFor builds the HTTP client. Defaults to an SSRF-guarded client
@@ -43,16 +44,27 @@ var httpClientFor = func(timeout time.Duration) *http.Client {
 	return netguard.New().HTTPClient(timeout)
 }
 
+// BaseURL is the address that answers one of the two kinds of login.
+func BaseURL(official bool) string {
+	if official {
+		return officialBaseURL
+	}
+	return DefaultBaseURL
+}
+
 // TokenFunc returns a valid access token + ChatGPT account id; force requests a
 // refresh (used after a 401). Backed by chatgptauth.Manager in production.
 type TokenFunc func(ctx context.Context, force bool) (access, accountID string, err error)
 
 // Provider implements llm.Provider over the ChatGPT Responses backend.
 type Provider struct {
-	ID              string
-	Model           string
-	BaseURL         string
-	Token           TokenFunc
+	ID      string
+	Model   string
+	BaseURL string
+	Token   TokenFunc
+	// Official: the person signed in to AGEZT itself. The request then carries nothing of
+	// the Codex CLI, neither its headers nor its system prompt.
+	Official        bool
 	ReasoningEffort string // "" omits the reasoning field; default "medium"
 	// Instructions holds each model's own base_instructions, as served by
 	// /models (see ListModels). The backend ships a distinct system prompt per
@@ -87,6 +99,11 @@ func (p *Provider) session() string {
 
 // Complete sends one request, retrying once after a forced token refresh on 401.
 func (p *Provider) Complete(ctx context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
+	return p.CompleteStream(ctx, req, func(llm.Chunk) error { return nil })
+}
+
+// CompleteStream is Complete, with the answer handed on while it is written.
+func (p *Provider) CompleteStream(ctx context.Context, req llm.CompletionRequest, onChunk func(llm.Chunk) error) (*llm.CompletionResponse, error) {
 	if p.Token == nil {
 		return nil, fmt.Errorf("openairesponses: no token source")
 	}
@@ -102,41 +119,41 @@ func (p *Provider) Complete(ctx context.Context, req llm.CompletionRequest) (*ll
 		return nil, err
 	}
 
-	resp, status, err := p.send(ctx, body, false)
+	resp, err := p.send(ctx, body, false)
+	var refusal *retry.HTTPError
+	if errors.As(err, &refusal) && refusal.StatusCode == http.StatusUnauthorized {
+		// Reactive refresh-and-retry once.
+		resp, err = p.send(ctx, body, true)
+	}
 	if err != nil {
 		return nil, err
 	}
-	if status == http.StatusUnauthorized {
-		// Reactive refresh-and-retry once.
-		resp, status, err = p.send(ctx, body, true)
-		if err != nil {
-			return nil, err
+	defer resp.Body.Close()
+	names := toolname.Reverse(req.Tools)
+	out, err := parseSSE(resp.Body, func(c llm.Chunk) error {
+		if c.ToolUseStart != nil && names[c.ToolUseStart.Name] != "" {
+			c.ToolUseStart.Name = names[c.ToolUseStart.Name]
 		}
-	}
-	if status < 200 || status >= 300 {
-		return nil, &retry.HTTPError{StatusCode: status, Body: string(resp)}
-	}
-	out, err := parseSSE(resp)
+		return onChunk(c)
+	})
 	if err != nil {
 		return nil, err
 	}
 	// The model calls tools by their wire name; map them back so the call routes
 	// to the real tool.
-	toolname.RestoreCalls(out, toolname.Reverse(req.Tools))
+	toolname.RestoreCalls(out, names)
 	return out, nil
 }
 
 // send performs one POST, returning the raw body bytes + status. When force, it
 // asks the token source to refresh first.
-func (p *Provider) send(ctx context.Context, body []byte, force bool) ([]byte, int, error) {
+func (p *Provider) send(ctx context.Context, body []byte, force bool) (*http.Response, error) {
 	// Transient failures (connection errors, 429/5xx) retry via the shared
 	// transport (LD-4). The forced token refresh applies to the FIRST attempt
 	// only — later attempts reuse the freshly cached token instead of hammering
-	// the OAuth endpoint once per backoff round. A terminal non-2xx (401, 4xx)
-	// is surfaced as (body, status, nil) to preserve this method's contract —
-	// Complete's reactive 401-refresh branch keys on the status code.
+	// the OAuth endpoint once per backoff round.
 	first := true
-	resp, err := retry.DoHTTPStream(ctx, p.client(), func() (*http.Request, error) {
+	return retry.DoHTTPStream(ctx, p.client(), func() (*http.Request, error) {
 		access, accountID, err := p.Token(ctx, force && first)
 		first = false
 		if err != nil {
@@ -147,29 +164,18 @@ func (p *Provider) send(ctx context.Context, body []byte, force bool) ([]byte, i
 			return nil, err
 		}
 		httpReq.Header.Set("Authorization", "Bearer "+access)
-		if accountID != "" {
-			httpReq.Header.Set("chatgpt-account-id", accountID)
+		if !p.Official {
+			if accountID != "" {
+				httpReq.Header.Set("chatgpt-account-id", accountID)
+			}
+			httpReq.Header.Set("OpenAI-Beta", betaHeader)
+			httpReq.Header.Set("originator", originator)
+			httpReq.Header.Set("session_id", p.session())
 		}
-		httpReq.Header.Set("OpenAI-Beta", betaHeader)
-		httpReq.Header.Set("originator", originator)
-		httpReq.Header.Set("session_id", p.session())
 		httpReq.Header.Set("Content-Type", "application/json")
 		httpReq.Header.Set("Accept", "text/event-stream")
 		return httpReq, nil
 	}, 16<<20)
-	if err != nil {
-		var h *retry.HTTPError
-		if errors.As(err, &h) {
-			return []byte(h.Body), h.StatusCode, nil
-		}
-		return nil, 0, err
-	}
-	defer resp.Body.Close()
-	raw, err := httpread.All(resp.Body, 16<<20)
-	if err != nil {
-		return nil, 0, retry.BrokeOff(err)
-	}
-	return raw, http.StatusOK, nil
 }
 
 func (p *Provider) client() *http.Client {
@@ -192,7 +198,7 @@ type reasoningField struct {
 
 type reqBody struct {
 	Model             string          `json:"model"`
-	Instructions      string          `json:"instructions"`
+	Instructions      string          `json:"instructions,omitempty"`
 	Input             []any           `json:"input"`
 	Tools             []toolDef       `json:"tools,omitempty"`
 	ToolChoice        string          `json:"tool_choice,omitempty"`
@@ -218,9 +224,9 @@ func (p *Provider) instructionsFor(model string) string {
 }
 
 func (p *Provider) buildBody(req llm.CompletionRequest, model string) ([]byte, error) {
-	instructions := p.instructionsFor(model)
-	if s := strings.TrimSpace(req.System); s != "" {
-		instructions += "\n\n" + s
+	instructions := strings.TrimSpace(req.System)
+	if !p.Official {
+		instructions = strings.TrimSpace(p.instructionsFor(model) + "\n\n" + instructions)
 	}
 	fwd, _ := toolname.Maps(req.Tools)
 	b := reqBody{
@@ -252,5 +258,29 @@ func (p *Provider) buildBody(req llm.CompletionRequest, model string) ([]byte, e
 	if err != nil {
 		return nil, err
 	}
-	return provopts.Merge(body, req.ProviderOptions["openai"])
+	if body, err = provopts.Merge(body, req.ProviderOptions["openai"]); err != nil || !p.Official {
+		return body, err
+	}
+	return withoutRefused(body)
+}
+
+// refused are the fields for which a request that uses a ChatGPT plan is turned down.
+var refused = []string{
+	"background", "conversation", "max_output_tokens", "max_tool_calls", "metadata", "moderation", "multi_agent",
+	"previous_response_id", "programmatic_tool_calling", "prompt", "prompt_cache_retention", "safety_identifier", "temperature", "top_logprobs",
+	"top_p", "truncation", "user",
+}
+
+// withoutRefused drops them, whoever set them: an agent with a temperature of its own must
+// not fail because of it.
+func withoutRefused(body []byte) ([]byte, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(body, &fields); err != nil {
+		return nil, err
+	}
+	for _, name := range refused {
+		delete(fields, name)
+	}
+	fields["store"], fields["stream"] = json.RawMessage("false"), json.RawMessage("true")
+	return json.Marshal(fields)
 }

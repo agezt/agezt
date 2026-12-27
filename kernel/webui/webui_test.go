@@ -1715,7 +1715,7 @@ func TestRunStreamForwardsEventsInline(t *testing.T) {
 func TestRunStreamForwardsExecutionProfile(t *testing.T) {
 	fc := &fakeCaller{result: map[string]any{"answer": "ok"}}
 	s, _ := newServer(t, fc, "secret")
-	body := `{"intent":"say hi","execution_profile":"local","evil":"x"}`
+	body := `{"intent":"say hi","execution_profile":"local","images":["data:image/png;base64,AA=="],"evil":"x"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/run?token=secret", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)
@@ -1725,6 +1725,9 @@ func TestRunStreamForwardsExecutionProfile(t *testing.T) {
 	}
 	if got, _ := fc.lastArgs["execution_profile"].(string); got != "local" {
 		t.Errorf("execution_profile not forwarded: %v", fc.lastArgs)
+	}
+	if got, _ := fc.lastArgs["images"].([]any); len(got) != 1 || got[0] != "data:image/png;base64,AA==" {
+		t.Errorf("the picture is not forwarded: %v", fc.lastArgs)
 	}
 	if _, leaked := fc.lastArgs["evil"]; leaked {
 		t.Errorf("non-allowlisted body key leaked through: %v", fc.lastArgs)

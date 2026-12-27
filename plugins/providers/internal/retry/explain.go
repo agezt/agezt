@@ -51,6 +51,8 @@ func BrokeOff(err error) error {
 func Explain(status int, body string) string {
 	what := "the provider refused the request"
 	switch {
+	case strings.Contains(body, "subscription_sharing_usage_limit_exceeded"):
+		return "the limit of your ChatGPT plan is reached; see https://chatgpt.com/settings/usage"
 	case status == http.StatusUnauthorized:
 		what = "the provider does not accept the key"
 	case status == http.StatusPaymentRequired:

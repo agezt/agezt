@@ -22,7 +22,7 @@ func TestOAuthLogoutClosesPendingLoginAndReleasesCallbackAddress(t *testing.T) {
 	}
 	addr := reservation.Addr().String()
 	_ = reservation.Close()
-	listener, err := browsercallback.Prepare(addr, func(context.Context, string, string, string) (bool, string, bool) { return false, "", false }, nil)
+	listener, err := browsercallback.Prepare(addr, func(context.Context, browsercallback.Callback) (bool, string, bool) { return false, "", false }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
