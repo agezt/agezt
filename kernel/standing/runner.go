@@ -10,6 +10,7 @@ import (
 
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 )
 
 // DefaultRunnerCooldown is the minimum gap between event-trigger firings of the
@@ -30,6 +31,9 @@ type RunnerConfig struct {
 	Cooldown time.Duration
 	// Now is the clock used for the cooldown. nil → time.Now. Injectable for tests.
 	Now func() time.Time
+	// LastFired says when an event last fired each order, by its id. Without it every
+	// order may fire again right after a restart.
+	LastFired map[string]time.Time
 }
 
 // StartRunner wires the event-trigger half of standing orders onto the bus
@@ -63,6 +67,11 @@ func StartRunner(ctx context.Context, b *bus.Bus, store *Store, cfg RunnerConfig
 	}
 	var wakes bus.Wakes
 	lastFireMS := map[string]int64{} // order id → last fire time; runner-goroutine-only
+	for id, at := range cfg.LastFired {
+		if !at.After(now()) { // a clock that was set back must not silence the order
+			lastFireMS[id] = at.UnixMilli()
+		}
+	}
 	go func() {
 		defer func() {
 			sub.Cancel()
@@ -121,6 +130,27 @@ func StartRunner(ctx context.Context, b *bus.Bus, store *Store, cfg RunnerConfig
 		}
 	}()
 	return true
+}
+
+// LastFired reads from the journal when an event last fired each order, as far back as a
+// cooldown reaches. A fire by hand or by the clock does not count, as in the runner.
+func LastFired(j journal.Ranger, orders []Order, now time.Time) (map[string]time.Time, error) {
+	longest := DefaultRunnerCooldown
+	for _, o := range orders {
+		longest = max(longest, time.Duration(o.CooldownSec)*time.Second)
+	}
+	fired := map[string]time.Time{}
+	err := journal.RangeSince(j, now.Add(-longest).UnixMilli(), func(e *event.Event) error {
+		var p struct {
+			ID      string `json:"id"`
+			Trigger string `json:"trigger_subject"`
+		}
+		if json.Unmarshal(e.Payload, &p) == nil && p.ID != "" && p.Trigger != "manual" && !strings.HasPrefix(p.Trigger, "cron:") {
+			fired[p.ID] = time.UnixMilli(e.TSUnixMS)
+		}
+		return nil
+	}, event.KindStandingFired)
+	return fired, err
 }
 
 // ScopedIntent grounds a fired order's run in what the order watches (SPEC-16 §4

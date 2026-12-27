@@ -4572,6 +4572,16 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **Work that goes on after a restart knows what it had already started.** A command or a message
+  that the restart cut off was simply done again. Now the agent is told which calls were under
+  way, and to check before it repeats one that changes or sends something.
+
+- **A guardian or standing order rests over a restart too.** The time since it was last woken was
+  forgotten, so each restart could start it again at once.
+
+- **Voice needs only an address.** With `AGEZT_STT_URL` or `AGEZT_TTS_URL` but no model, it stayed
+  off and only the log said so. Now the usual models are taken, `whisper-1` and `tts-1`.
+
 - **Pictures, PDFs and the natural voice work in the console.** Its own security policy refused
   every picture and PDF that an agent made, and every spoken answer of a speech service; Voice
   said "Speaking" and nothing was heard. Now they are shown and played. When an answer still

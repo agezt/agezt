@@ -153,10 +153,9 @@ func Load(get func(string) string, warn io.Writer) (Config, error) {
 	c.Sidecars.STT.Key = strings.TrimSpace(get(brand.EnvPrefix + "STT_KEY"))
 	if native := voiceProviderIsNative(c.Sidecars.STT.Provider); c.Sidecars.STT.URL != "" || native {
 		if c.Sidecars.STT.Model == "" && !native {
-			fmt.Fprintf(warn, "%s: %sSTT_URL is set but %sSTT_MODEL is empty — transcription disabled\n", brand.Binary, brand.EnvPrefix, brand.EnvPrefix)
-		} else {
-			c.Sidecars.STT.Attempt = true
+			c.Sidecars.STT.Model = "whisper-1" // the name every service that works like OpenAI's knows
 		}
+		c.Sidecars.STT.Attempt = true
 	}
 	c.Sidecars.TTS.Provider = strings.TrimSpace(get(brand.EnvPrefix + "TTS_PROVIDER"))
 	c.Sidecars.TTS.URL = strings.TrimSpace(get(brand.EnvPrefix + "TTS_URL"))
@@ -165,10 +164,9 @@ func Load(get func(string) string, warn io.Writer) (Config, error) {
 	c.Sidecars.TTS.Voice = strings.TrimSpace(get(brand.EnvPrefix + "TTS_VOICE"))
 	if native := voiceProviderIsNative(c.Sidecars.TTS.Provider); c.Sidecars.TTS.URL != "" || native {
 		if c.Sidecars.TTS.Model == "" && !native {
-			fmt.Fprintf(warn, "%s: %sTTS_URL is set but %sTTS_MODEL is empty — synthesis disabled\n", brand.Binary, brand.EnvPrefix, brand.EnvPrefix)
-		} else {
-			c.Sidecars.TTS.Attempt = true
+			c.Sidecars.TTS.Model = "tts-1" // the name every service that works like OpenAI's knows
 		}
+		c.Sidecars.TTS.Attempt = true
 	}
 
 	c.Sidecars.Image.URL = strings.TrimSpace(get(brand.EnvPrefix + "IMAGE_URL"))

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/contract/agentapi"
@@ -177,7 +178,11 @@ func buildStandingRunner(ctx context.Context, k *kernelruntime.Kernel, store *st
 		return true
 	}
 
-	evOK := standing.StartRunner(ctx, k.Bus(), store, standing.RunnerConfig{}, fire)
+	lastFired, err := standing.LastFired(k.Journal(), store.List(), time.Now())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "standing orders: when they last ran cannot be read: %v\n", err)
+	}
+	evOK := standing.StartRunner(ctx, k.Bus(), store, standing.RunnerConfig{LastFired: lastFired}, fire)
 	cronOK := standing.StartCron(ctx, store, nil, fire)
 	if !evOK && !cronOK {
 		return "disabled", fireNow

@@ -131,8 +131,8 @@ func buildResumer(ctx context.Context, k *kernelruntime.Kernel, cutOff *interrup
 		}
 		// Continue the interrupted conversation for a message-bearing run; assured/
 		// retry re-run from the top (cheap re-verification), so they carry no seed.
-		if t.Kind == resume.KindRun && len(t.Messages) > 0 {
-			rctx = resume.WithSeed(rctx, t.Messages, t.Iter)
+		if t.Kind == resume.KindRun {
+			rctx = resume.WithSeed(rctx, resumeMessages(k.Journal(), t), t.Iter)
 		}
 
 		resumed++
