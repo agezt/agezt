@@ -10,6 +10,11 @@ This file holds the active `[Unreleased]` working set.
   names begin with `AGEZT_X_`. **This changes existing installs:** all other settings are for
   the owner, in the console and with `agt config set`.
 
+- **The guard against planted instructions holds over a restart and another attempt.** Right
+  after a page that says something like "ignore your instructions", AGEZT asks before the
+  next action. A restart or an error at that moment forgot it, and the action passed. And an
+  error that an MCP server or a website answers with counts as text from outside too.
+
 - **"Only report" really only reports.** The console saved a standing order set to "Only
   report" without a mode, and the daemon takes that as "act". Such an order could use every
   tool. Now the mode is stored by name. An order without a mode is shown as what it is: one
