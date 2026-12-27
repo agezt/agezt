@@ -49,7 +49,7 @@
 - **`plugins/providers/mock`** — Package mock is an offline Provider for tests and demos when no real LLM is available.
 - **`plugins/providers/ollama`** — Package ollama is the in-process Ollama Provider implementation.
 - **`plugins/providers/openai`** — Package openai is the in-process OpenAI Chat Completions Provider.
-- **`plugins/providers/openairesponses`** — Package openairesponses is the provider adapter for "Sign in with ChatGPT": it speaks the OpenAI Responses API against the ChatGPT backend (https://chatgpt.com/backend-api/codex/responses) using a subscription OAuth access token, the same wire Codex CLI uses.
+- **`plugins/providers/openairesponses`** — Package openairesponses is the provider adapter for "Sign in with ChatGPT": it speaks the OpenAI Responses API with the token of a person's ChatGPT plan.
 - **`plugins/providers/rerank`** — Package rerank is the Cohere/Jina-style document reranking client (M997) — the retrieval-quality sibling of plugins/providers/embed.
 - **`plugins/providers/vertex`** — Package vertex is the in-process Google Vertex AI Provider.
 - **`plugins/providers/voice`** — Package voice is the OpenAI-compatible voice adapter — speech-to-text (transcription) and text-to-speech (synthesis) over the same wire shape the embeddings adapter uses (see plugins/providers/embed).

@@ -173,7 +173,7 @@
 - **`kernel/modules/providers/api`** — Package api is the providers module's gate: the vocabulary the module owns and the seams it needs from the world above it.
 - **`kernel/modules/providers/boot`** — Package boot owns provider bootstrap for the daemon: primary selection, alternate registration, the governor's construction, and the hot-reload path — Boot and Reload share ONE registration path (registerAlternates), retiring the boot-vs-reload drift class (M928/M816 and the 2026-08 survey's live drifts: middleware dropped on reload, the cross-provider down-route eligibility set frozen at boot).
 - **`kernel/modules/providers/catalog`** — Package catalog is the live provider/model registry.
-- **`kernel/modules/providers/chatgptauth`** — Package chatgptauth manages the OAuth tokens for the "Sign in with ChatGPT" provider — the same subscription auth Codex CLI uses.
+- **`kernel/modules/providers/chatgptauth`** — Package chatgptauth manages the OAuth tokens of the "Sign in with ChatGPT" provider, which uses a person's ChatGPT plan instead of an API key.
 - **`kernel/modules/reasoning`** — Package reasoning is the reasoning module: the Council of Elders (a multi-model panel that deliberates and reconciles), the Conductor (a verify-driven Thinker→Worker→Verifier loop) and the deep-research harness.
 - **`kernel/modules/reasoning/api`** — Package api is the reasoning module's public vocabulary: the rows and results the council, the conductor and the research harness produce, and the pure helpers both sides share.
 - **`kernel/modules/runs/agent`** — Package agent is the canonical first-party single-agent tool-loop (DECISIONS B0d) — the orchestration core that the rest of the kernel builds on.
