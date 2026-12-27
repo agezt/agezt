@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +20,7 @@ import (
 	"github.com/agezt/agezt/kernel/approval"
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/channel"
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/event"
 	kernelruntime "github.com/agezt/agezt/kernel/runtime"
 )
@@ -35,6 +37,7 @@ type approvalRelay struct {
 	mu      sync.Mutex // channels already run while later ones are bound
 	byReply map[string]*channel.ReplyApprovals
 	runs    map[string]talk // run id → whose message it answers
+	resumed map[string]talk // the same, for runs that a restart cut off and that go on
 }
 
 func newApprovalRelay(k *kernelruntime.Kernel, stderr io.Writer) *approvalRelay {
@@ -44,6 +47,8 @@ func newApprovalRelay(k *kernelruntime.Kernel, stderr io.Writer) *approvalRelay 
 		pending:  k.Approvals().Get,
 		channels: map[string]channel.ApprovalChannel{},
 		byReply:  map[string]*channel.ReplyApprovals{},
+		runs:     map[string]talk{},
+		resumed:  map[string]talk{},
 		stderr:   stderr,
 		stop:     k.LifecycleService().CancelRun,
 	}
@@ -53,8 +58,10 @@ func newApprovalRelay(k *kernelruntime.Kernel, stderr io.Writer) *approvalRelay 
 // instances start.
 func (r *approvalRelay) bind(insts []chanInstance) {
 	for i, in := range insts {
-		if s, ok := in.ch.(interface{ BindStop(func(string) bool) }); ok {
-			s.BindStop(r.stop)
+		if s, ok := in.ch.(interface {
+			BindStop(stop, stopResumed func(string) bool)
+		}); ok {
+			s.BindStop(r.stop, func(chatID string) bool { return r.stopChat(in.key, chatID) })
 		}
 		ch, ok := in.ch.(channel.ApprovalChannel)
 		if !ok {
@@ -196,9 +203,6 @@ type talk struct{ account, chat, thread, sender string }
 func (r *approvalRelay) stoppable(who talk, next channel.InboundHandler) channel.InboundHandler {
 	return func(ctx context.Context, msg channel.UnifiedMessage, corr string) (channel.Reply, error) {
 		r.mu.Lock()
-		if r.runs == nil {
-			r.runs = map[string]talk{}
-		}
 		r.runs[corr] = who
 		r.mu.Unlock()
 		reply, err := next(ctx, msg, corr)
@@ -213,13 +217,42 @@ func (r *approvalRelay) stoppable(who talk, next channel.InboundHandler) channel
 	}
 }
 
-func (r *approvalRelay) stopTalk(who talk) (stopped bool) {
+// follow lets /stop end a run that goes on after a restart: no message of this daemon
+// waits for it. The returned func ends that, and says whether /stop ended the run.
+func (r *approvalRelay) follow(corr string, chat toolapi.Conversation) (stopped func() bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.resumed[corr] = talk{cmp.Or(chat.Account, chat.Channel), chat.ChatID, chat.Thread, chat.Sender}
+	return func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		_, still := r.resumed[corr]
+		delete(r.resumed, corr)
+		return !still
+	}
+}
+
+// stopTalk ends what one person asked for in one chat.
+func (r *approvalRelay) stopTalk(who talk) bool {
+	mine := func(t talk) bool { return t == who }
+	return r.end(mine, r.runs, r.resumed)
+}
+
+// stopChat ends the resumed runs of a whole chat, for a channel that keeps its own list of
+// the others.
+func (r *approvalRelay) stopChat(account, chatID string) bool {
+	return r.end(func(t talk) bool { return t.account == account && t.chat == chatID }, r.resumed)
+}
+
+func (r *approvalRelay) end(which func(talk) bool, from ...map[string]talk) (stopped bool) {
 	r.mu.Lock()
 	var ids []string
-	for id, t := range r.runs {
-		if t == who {
-			ids = append(ids, id)
-			delete(r.runs, id)
+	for _, runs := range from {
+		for id, t := range runs {
+			if which(t) {
+				ids = append(ids, id)
+				delete(runs, id)
+			}
 		}
 	}
 	r.mu.Unlock()

@@ -121,7 +121,7 @@ func TestStopEndsTheRunsOfThisChatOnly(t *testing.T) {
 	runs := map[string]context.CancelFunc{}
 	var mu sync.Mutex
 	started := make(chan struct{}, 2)
-	c, _ := newTestChannel(t, srv, channel.NewAllowlist([]string{"42", "43"}), func(ctx context.Context, _ channel.UnifiedMessage, corr string) (channel.Reply, error) {
+	c, _ := newTestChannel(t, srv, channel.NewAllowlist([]string{"42", "43", "44"}), func(ctx context.Context, _ channel.UnifiedMessage, corr string) (channel.Reply, error) {
 		run, cancel := context.WithCancel(ctx)
 		mu.Lock()
 		runs[corr] = cancel
@@ -137,7 +137,7 @@ func TestStopEndsTheRunsOfThisChatOnly(t *testing.T) {
 		stopped++
 		runs[id]()
 		return true
-	})
+	}, func(chatID string) bool { return chatID == "44" }) // 44 has a run that a restart cut off
 	ctx, cancel := context.WithCancel(t.Context())
 	defer func() { cancel(); c.wg.Wait() }()
 	c.dispatch(ctx, &tgMessage{Chat: tgChat{ID: 42}, Text: "work"})
@@ -150,6 +150,11 @@ func TestStopEndsTheRunsOfThisChatOnly(t *testing.T) {
 	time.Sleep(50 * time.Millisecond) // a second answer would come now
 	if got := b.texts(); len(got) != 1 || got[0] != "Stopped." || stopped != 1 {
 		t.Errorf("said %q, stopped %d", got, stopped)
+	}
+	c.dispatch(ctx, &tgMessage{Chat: tgChat{ID: 44}, Text: "/stop"})
+	waitFor(t, func() bool { return len(b.texts()) > 1 })
+	if got := b.texts(); got[1] != "Stopped." || stopped != 1 {
+		t.Errorf("the resumed run: said %q, stopped %d", got, stopped)
 	}
 }
 

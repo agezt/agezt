@@ -15,6 +15,7 @@ import (
 	"github.com/agezt/agezt/kernel/approval"
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/channel"
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/journal"
 	"github.com/agezt/agezt/kernel/redact"
 )
@@ -130,7 +131,7 @@ func TestApprovalRelayCarriesRequestAndAnswer(t *testing.T) {
 func TestStopEndsOnlyWhatThisPersonAskedFor(t *testing.T) {
 	ended := map[string]context.CancelFunc{}
 	var mu sync.Mutex
-	r := &approvalRelay{byReply: map[string]*channel.ReplyApprovals{}, stop: func(id string) bool {
+	r := &approvalRelay{byReply: map[string]*channel.ReplyApprovals{}, runs: map[string]talk{}, resumed: map[string]talk{}, stop: func(id string) bool {
 		mu.Lock()
 		defer mu.Unlock()
 		ended[id]()
@@ -169,5 +170,37 @@ func TestStopEndsOnlyWhatThisPersonAskedFor(t *testing.T) {
 	defer r.mu.Unlock()
 	if _, on := r.runs["run-ben"]; !on || len(r.runs) != 1 {
 		t.Errorf("runs left: %v", r.runs)
+	}
+}
+
+// A run that goes on after a restart answers no message of this daemon, and /stop must
+// reach it all the same: for its person only, and in Telegram for its chat only.
+func TestStopReachesAResumedRun(t *testing.T) {
+	var ended []string
+	r := &approvalRelay{byReply: map[string]*channel.ReplyApprovals{}, runs: map[string]talk{}, resumed: map[string]talk{}, stop: func(id string) bool {
+		ended = append(ended, id)
+		return true
+	}}
+	h := r.handle(nil)
+	say := func(sender string) string {
+		reply, _ := h(channel.WithInstance(t.Context(), "signal#work"), channel.UnifiedMessage{ChannelKind: "signal", ChannelID: "room", Sender: sender, Text: "/stop"}, "c")
+		return reply.Text
+	}
+	ana := r.follow("run-ana", toolapi.Conversation{Channel: "signal", Account: "signal#work", ChatID: "room", Sender: "ana"})
+	tg := r.follow("run-tg", toolapi.Conversation{Channel: "telegram", ChatID: "42", Sender: "ana"})
+	if got := say("ben"); got != "Nothing is running." {
+		t.Errorf("somebody else's /stop: %q", got)
+	}
+	if got := say("ana"); got != "Stopped." || !ana() {
+		t.Errorf("/stop: %q", got)
+	}
+	if r.stopChat("telegram", "43") || r.stopChat("telegram#work", "42") {
+		t.Error("/stop reached another chat")
+	}
+	if !r.stopChat("telegram", "42") || !tg() || !slices.Equal(ended, []string{"run-ana", "run-tg"}) {
+		t.Errorf("ended %v", ended)
+	}
+	if done := r.follow("run-end", toolapi.Conversation{Channel: "telegram", ChatID: "42"}); done() || r.stopChat("telegram", "42") {
+		t.Error("a run that ended by itself counts as stopped, or can still be stopped")
 	}
 }

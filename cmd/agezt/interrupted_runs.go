@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/agezt/agezt/kernel/cadence"
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/contract/workboardapi"
 	"github.com/agezt/agezt/kernel/modules/runs/resume"
 	kernelruntime "github.com/agezt/agezt/kernel/runtime"
@@ -30,6 +31,7 @@ type interruptedRuns struct {
 	reply       scheduleReply
 	onScheduled func(ctx context.Context, id, answer string)
 	brief       func(ctx context.Context, standingID, answer string)
+	follow      func(corr string, chat toolapi.Conversation) (stopped func() bool) // lets /stop reach the run
 	settleTask  func(corr, taskID, intent, answer string, err error)
 }
 

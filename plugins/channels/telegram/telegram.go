@@ -60,6 +60,9 @@ type Channel struct {
 	approvers map[string]bool
 	answer    func(context.Context, channel.ApprovalAnswer) error
 	stop      func(runID string) bool // ends a run; nil when nobody bound it
+	// stopResumed ends the runs of a chat that a restart cut off and that go on; they are
+	// not in running, because no message of this process waits for them.
+	stopResumed func(chatID string) bool
 
 	queues map[string]chan *tgMessage // per chat; only the poll loop touches it
 	wg     sync.WaitGroup             // chat workers and button presses

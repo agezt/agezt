@@ -4587,6 +4587,10 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **`/stop` reaches work that goes on after a restart.** AGEZT picks up what a restart cut off,
+  but `/stop` in the chat answered "Nothing is running." and the work went on. Now it ends it,
+  for the person who asked for it.
+
 - **Work that goes on after a restart knows what it had already started.** A command or a message
   that the restart cut off was simply done again. Now the agent is told which calls were under
   way, and to check before it repeats one that changes or sends something.

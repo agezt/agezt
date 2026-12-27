@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -155,6 +156,11 @@ func buildResumer(ctx context.Context, k *kernelruntime.Kernel, cutOff *interrup
 			}()
 			rctx, cancel := cutOff.bounded(rctx, t)
 			defer cancel()
+			stopped := func() bool { return false }
+			if t.AnswerTo != nil && t.WakeScheduleID == "" && cutOff.follow != nil {
+				stopped = cutOff.follow(t.Corr, *t.AnswerTo)
+				defer stopped() // also when the run panics
+			}
 			var answer string
 			var rerr error
 			switch t.Kind {
@@ -176,6 +182,9 @@ func buildResumer(ctx context.Context, k *kernelruntime.Kernel, cutOff *interrup
 			// The resumer owns the ticket: clear it on a clean/failed terminal, keep
 			// it if a NEW shutdown interrupted the resumed run.
 			k.ResumeFinalize(t.Corr, rerr)
+			if stopped() && errors.Is(rerr, context.Canceled) {
+				return // /stop has answered
+			}
 			cutOff.finished(ctx, t, answer, rerr)
 		}()
 	}
