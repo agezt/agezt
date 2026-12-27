@@ -4590,6 +4590,9 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **A model that is stuck no longer runs up the bill.** A call made more than five times with the
+  same input was refused, but the model could go on asking for it for up to 300 steps. Now it
+  is told to answer with what it has, and if it still repeats itself the run ends and says why.
 - **`/stop` reaches work that goes on after a restart.** AGEZT picks up what a restart cut off,
   but `/stop` in the chat answered "Nothing is running." and the work went on. Now it ends it,
   for the person who asked for it.

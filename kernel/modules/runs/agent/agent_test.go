@@ -1580,21 +1580,55 @@ func (p *repeatEchoProvider) Complete(_ context.Context, _ llm.CompletionRequest
 	}, nil
 }
 
-func TestRun_LoopGuard_CapsIdenticalCalls(t *testing.T) {
+// A model that repeats one call for ever is told to answer, and then the run ends: not at
+// MaxIter, and not after every continuation.
+func TestRun_LoopGuard_EndsARunThatOnlyRepeats(t *testing.T) {
+	for name, args := range map[string]struct {
+		tools    map[string]toolapi.Tool
+		executed int
+	}{
+		"a call that works":          {map[string]toolapi.Tool{"echo": &countingTool{}}, 3},
+		"a tool that does not exist": {map[string]toolapi.Tool{}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, _ := newTestBus(t)
+			p := &repeatEchoProvider{}
+			_, err := agent.Run(context.Background(), agent.LoopConfig{
+				Provider: p, Tools: args.tools, Bus: b, Actor: "a", CorrelationID: "c",
+				MaxIter: 50, MaxIdenticalToolCalls: 3, MaxAutoContinue: 5, AutoContinueWait: time.Millisecond,
+			}, "loop")
+			if !errors.Is(err, agent.ErrRepeats) || p.n != 3+4 {
+				t.Errorf("ended with %v after %d model calls, want ErrRepeats after 7", err, p.n)
+			}
+			if tool, ok := args.tools["echo"].(*countingTool); ok && tool.calls != args.executed {
+				t.Errorf("the tool ran %d times, want %d", tool.calls, args.executed)
+			}
+		})
+	}
+}
+
+// The nudge gives the model its chance: what it answers then is the answer of the run.
+func TestRun_LoopGuard_AModelThatTakesTheNudgeAnswers(t *testing.T) {
 	b, _ := newTestBus(t)
-	tool := &countingTool{}
-	_, err := agent.Run(context.Background(), agent.LoopConfig{
-		Provider: &repeatEchoProvider{}, Tools: map[string]toolapi.Tool{"echo": tool},
-		Bus: b, Actor: "a", CorrelationID: "c",
-		MaxIter: 12, MaxIdenticalToolCalls: 3, MaxAutoContinue: -1,
+	p := &nudgedProvider{}
+	got, err := agent.Run(context.Background(), agent.LoopConfig{
+		Provider: p, Tools: map[string]toolapi.Tool{"echo": &countingTool{}}, Bus: b, Actor: "a", CorrelationID: "c",
+		MaxIter: 50, MaxIdenticalToolCalls: 3,
 	}, "loop")
-	if !errors.Is(err, agent.ErrMaxIter) {
-		t.Errorf("got err=%v, want ErrMaxIter", err)
+	if err != nil || got != "what I have" || p.n != 3+2+1 {
+		t.Errorf("%q, %v after %d model calls", got, err, p.n)
 	}
-	// Executed at most the cap, not all 12 iterations.
-	if tool.calls != 3 {
-		t.Errorf("tool executed %d times, want 3 (loop guard cap)", tool.calls)
+}
+
+// nudgedProvider repeats one call until the last message is the user's.
+type nudgedProvider struct{ repeatEchoProvider }
+
+func (p *nudgedProvider) Complete(ctx context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
+	if last := req.Messages[len(req.Messages)-1]; len(req.Messages) > 1 && last.Role == llm.RoleUser {
+		p.n++
+		return &llm.CompletionResponse{Message: llm.Message{Role: llm.RoleAssistant, Content: "what I have"}, StopReason: llm.StopEndTurn}, nil
 	}
+	return p.repeatEchoProvider.Complete(ctx, req)
 }
 
 func TestRun_LoopGuard_DistinctInputsNotCapped(t *testing.T) {

@@ -184,6 +184,18 @@ const noteSteeringPrefix = "[operator note — FYI; finish your current step, th
 // daemon goroutine. The original panic value rides in the wrapped error text.
 var ErrPanic = errors.New("agent: recovered panic")
 
+// Turns in a row in which every call was refused as a repeat: after repeatsBeforeNudge the
+// model is told to answer with what it has, after repeatsBeforeEnd the run ends with
+// ErrRepeats. Without the end, a stuck model went on, and cost money, up to MaxIter in
+// every continuation.
+const (
+	repeatsBeforeNudge = 2
+	repeatsBeforeEnd   = 4
+)
+
+// ErrRepeats ends a run whose model only asks for calls that were refused as repeats.
+var ErrRepeats = errors.New("it stopped before the end: the model kept asking for the same step again and again")
+
 // ErrRunBudgetExceeded is returned by Run when a per-run cost cap
 // (LoopConfig.MaxRunCostMicrocents) is reached (M166). Terminal, like ErrMaxIter
 // — the run stops rather than the model adapting. failureReason tags it

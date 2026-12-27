@@ -54,6 +54,7 @@ type toolJob struct {
 	memoEligible bool
 	memoHit      bool
 	memoSource   *toolJob
+	repeat       bool // refused: this exact call was made too often
 }
 
 // runState is the mutable state one run carries across its iterations. Hoisted
@@ -72,6 +73,13 @@ type runState struct {
 	// callCounts counts how many times each exact (tool, input) has been
 	// requested in this run, for the M116 loop guard.
 	callCounts map[string]int
+
+	// badCalls counts the same for calls that never got as far as the loop guard: a tool
+	// that is not there, or input that the schema refuses.
+	badCalls map[string]int
+
+	// repeatTurns counts the turns in a row in which every call was refused as a repeat.
+	repeatTurns int
 
 	// observations holds the last successful output per exact (tool, input) so a
 	// repeated observation can be delivered to the model as a delta (CH-04).
@@ -104,6 +112,7 @@ func newRunState(cfg LoopConfig, publish func(event.Kind, string, any) (*event.E
 		cfg:              cfg,
 		publish:          publish,
 		callCounts:       map[string]int{},
+		badCalls:         map[string]int{},
 		observations:     map[string]string{},
 		toolDenials:      map[string]int{},
 		directiveObsIter: -1,

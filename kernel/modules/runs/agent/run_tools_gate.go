@@ -32,6 +32,11 @@ func (s *runState) gateToolCalls(ctx context.Context, calls []llm.ToolCall, iter
 			tool, ok := s.cfg.Tools[name]
 			return tool, ok
 		})
+		callKey := tc.Name + "\x00" + string(tc.Input)
+		if !resolved.Found || resolved.InputError != nil {
+			s.badCalls[callKey]++
+			job.repeat = s.cfg.MaxIdenticalToolCalls > 0 && s.badCalls[callKey] > s.cfg.MaxIdenticalToolCalls
+		}
 		if !resolved.Found {
 			job.result = toolapi.Result{
 				Output:  fmt.Sprintf("tool %q is not available", tc.Name),
@@ -56,9 +61,9 @@ func (s *runState) gateToolCalls(ctx context.Context, calls []llm.ToolCall, iter
 		// legitimate re-call with different args is unaffected. A negative cap
 		// disables the guard.
 		if s.cfg.MaxIdenticalToolCalls > 0 {
-			callKey := tc.Name + "\x00" + string(tc.Input)
 			s.callCounts[callKey]++
 			if s.callCounts[callKey] > s.cfg.MaxIdenticalToolCalls {
+				job.repeat = true
 				job.result = toolapi.Result{
 					Output:  fmt.Sprintf("loop guard: %q was already called with this exact input %d times in this run; the result will not change. Use different input or stop and give your answer.", tc.Name, s.cfg.MaxIdenticalToolCalls),
 					IsError: true,
