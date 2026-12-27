@@ -60,6 +60,9 @@ func cmdExecProfileList(args []string, stdout, stderr io.Writer) int {
 		if p["degraded"] == true {
 			iso += " (degraded)"
 		}
+		if p["experimental"] == true {
+			iso += " (experimental)"
+		}
 		tools := strings.Join(toStringSlice(p["tools"]), ",")
 		if tools == "" {
 			tools = "-"
@@ -119,6 +122,9 @@ func cmdExecProfileShow(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "%s (%s)\n", str(p["name"]), str(p["id"]))
 	fmt.Fprintf(stdout, "  status     : %s\n", str(p["status"]))
 	fmt.Fprintf(stdout, "  routed     : %v\n", p["routed"] == true)
+	if p["experimental"] == true {
+		fmt.Fprintf(stdout, "  experimental: few people use it, so try it with something small first\n")
+	}
 	fmt.Fprintf(stdout, "  isolation  : %s -> %s\n", str(p["requested_isolation"]), str(p["effective_isolation"]))
 	if p["degraded"] == true {
 		fmt.Fprintf(stdout, "  degraded   : %s\n", str(p["degrade_reason"]))

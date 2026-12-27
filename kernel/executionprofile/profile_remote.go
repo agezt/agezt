@@ -26,6 +26,7 @@ func sshProfile(tools map[string]bool, cfg SSHConfig) Profile {
 	}
 	return Profile{
 		ID:                 IDSSH,
+		Experimental:       true,
 		Name:               "Another computer over SSH",
 		Summary:            "Commands and code run on a computer you reach with ssh.",
 		Status:             status,
@@ -99,6 +100,7 @@ func modalProfile(tools map[string]bool, cfg ModalConfig) Profile {
 	}
 	return Profile{
 		ID:                 IDModal,
+		Experimental:       true,
 		Name:               "Modal cloud",
 		Summary:            "Commands and code run in your Modal account, through its modal program.",
 		Status:             status,
@@ -143,6 +145,7 @@ func daytonaProfile(tools map[string]bool, cfg DaytonaConfig) Profile {
 	}
 	return Profile{
 		ID:                 IDDaytona,
+		Experimental:       true,
 		Name:               "Daytona sandbox",
 		Summary:            "Commands and code run in a Daytona sandbox, through its daytona program.",
 		Status:             status,
@@ -187,6 +190,7 @@ func k8sProfile(tools map[string]bool, cfg K8sConfig) Profile {
 	}
 	return Profile{
 		ID:                 IDK8s,
+		Experimental:       true,
 		Name:               "Kubernetes pod",
 		Summary:            "Commands and code run in a pod you already have, through kubectl.",
 		Status:             status,

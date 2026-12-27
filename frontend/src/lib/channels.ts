@@ -70,6 +70,8 @@ export interface ChannelRow {
   docs_url?: ChannelListResponseChannelsItem["docs_url"];
   connect_method?: ChannelListResponseChannelsItem["connect_method"];
   setup_steps?: ChannelListResponseChannelsItem["setup_steps"];
+  /** Few people use it. A label only: it works like any other. */
+  experimental?: ChannelListResponseChannelsItem["experimental"];
   configured?: ChannelListResponseChannelsItem["configured"];
   live?: ChannelListResponseChannelsItem["live"];
   probe?: ChannelProbe;
@@ -78,10 +80,6 @@ export interface ChannelRow {
 }
 
 // ── the copy ──────────────────────────────────────────────
-
-// The ones most people want lead the list, so the likely answer is not somewhere in an
-// alphabet of 34.
-export const POPULAR_CHANNELS = ["telegram", "email", "slack", "discord", "whatsapp"];
 
 export const CHANNELS_START_HERE = "Connect your first channel";
 export const CHANNELS_EMPTY_TITLE = "No channels to connect";
@@ -176,10 +174,10 @@ export function channelProblems(accounts: ChannelAccount[]): string[] {
 }
 
 // channelGridOrder sorts the grid: live first, then configured, then the
-// popular kinds, then the long tail alphabetically. Returns a copy.
+// ones most people use, then the experimental ones, each alphabetically. Returns a copy.
 export function channelGridOrder(rows: ChannelRow[]): ChannelRow[] {
   const rank = (r: ChannelRow) =>
-    r.live ? 0 : r.configured ? 1 : POPULAR_CHANNELS.includes(r.kind) ? 2 : 3;
+    r.live ? 0 : r.configured ? 1 : r.experimental ? 3 : 2;
   return [...rows].sort(
     (a, b) => rank(a) - rank(b) || a.display.localeCompare(b.display),
   );

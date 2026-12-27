@@ -3,6 +3,7 @@
 package builtinchannels
 
 import (
+	"maps"
 	"testing"
 
 	"github.com/agezt/agezt/kernel/channel"
@@ -70,5 +71,21 @@ func TestManifests_HaveRequiredEnv(t *testing.T) {
 		if len(m.RequiredEnv) == 0 {
 			t.Errorf("manifest %q (%s) has no RequiredEnv", m.Kind, m.Display)
 		}
+	}
+}
+
+// The channels most people use carry no label, every other one is marked experimental, and
+// no name in the list is misspelt.
+func TestOnlyTheSettledChannelsAreNotExperimental(t *testing.T) {
+	RegisterAll()
+	left := maps.Clone(settled)
+	for _, m := range channel.Manifests() {
+		if m.Experimental == settled[m.Kind] {
+			t.Errorf("%s: experimental = %v", m.Kind, m.Experimental)
+		}
+		delete(left, m.Kind)
+	}
+	if len(left) > 0 {
+		t.Errorf("settled names channels that do not exist: %v", left)
 	}
 }

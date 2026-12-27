@@ -1236,6 +1236,7 @@ export interface ChannelListResponseChannelsItem {
   display: string;
   docs_url: string;
   duplex: boolean;
+  experimental: boolean;
   fields: ChannelListResponseChannelsItemAccountsItemFieldsItem[] | null;
   kind: string;
   live: boolean;
@@ -1679,6 +1680,7 @@ export interface ExecutionProfilesResponseProfilesItem {
   degraded: boolean;
   effective_isolation: string;
   environment: string;
+  experimental: boolean;
   filesystem: string;
   id: string;
   limits: string[] | null;

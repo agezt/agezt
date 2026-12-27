@@ -214,6 +214,7 @@ function ProfileRow({
               {profile.name || profile.id || "No name"}
             </span>
             {ready && profile.degraded && <Badge tone="warn">Degraded</Badge>}
+            {profile.experimental && <Badge>Experimental</Badge>}
           </span>
           {profile.summary && <span className="block text-sm text-ink-secondary">{profile.summary}</span>}
           {profile.degrade_reason && <span className="block text-sm text-ink-muted">{plain(profile.degrade_reason)}</span>}

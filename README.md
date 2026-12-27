@@ -128,7 +128,9 @@ IMAP/POP in), Microsoft Teams, Mattermost, Rocket.Chat, Zulip, Google Chat, IRC,
 Mastodon, Nostr, LINE, Feishu/Lark, DingTalk, WeCom, WeChat, QQ, Zalo, Twitch,
 iMessage, Nextcloud Talk, Synology Chat, Home Assistant, ntfy, Gotify, Pushover,
 Pushbullet, and generic webhooks — `agt channel list` shows each one's live
-state. Inbound messages drive the agent, allowlisted and fail-closed, with the
+state. Telegram, WhatsApp, Slack, Discord, email and generic webhooks are the ones most
+people use and that are looked after first. The others work the same way but are marked
+**experimental**: few people use them, so a fault can go unnoticed. Inbound messages drive the agent, allowlisted and fail-closed, with the
 account's own messages skipped so a reply never loops; outbound carries replies
 and Pulse briefs. Each channel can run **multiple accounts at once** (ten
 mailboxes, several bots) through guided **Connect pages** with per-channel help

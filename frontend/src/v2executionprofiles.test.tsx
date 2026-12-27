@@ -266,6 +266,18 @@ describe("the V2 execution-profiles row", () => {
     expect(screen.getByText("Where an agent can work, on this linux/amd64 computer or away from it.")).toBeTruthy();
   });
 
+  it("marks a place that few people use", async () => {
+    getJSON.mockImplementation((path: string) => {
+      if (path === "/api/execution_profiles")
+        return Promise.resolve({ ...inventory, profiles: inventory.profiles.map((p, i) => ({ ...p, experimental: i === 0 })) });
+      if (path === "/api/execution_profile_check") return Promise.resolve(report);
+      if (path === "/api/config/values") return Promise.resolve({ fields: configFields() });
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
+    render(<ExecutionProfilesV2 />);
+    expect(await screen.findAllByText("Experimental")).toHaveLength(1);
+  });
+
   it("groups the profiles by whether a run can use them, and says why not", async () => {
     await renderRow();
     const [local] = group("Ready to use");

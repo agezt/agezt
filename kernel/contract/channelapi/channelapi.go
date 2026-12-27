@@ -120,6 +120,9 @@ type Manifest struct {
 	RequiredEnv   []string  `json:"required_env"`   // env vars that must be set for the channel to start
 	DocsURL       string    `json:"docs_url,omitempty"`
 	Media         MediaCaps `json:"media"` // which non-text modalities this channel carries, per direction
+	// Experimental says that few people use this channel, so it may break without anybody
+	// noticing. It is a label only: an experimental channel works like any other.
+	Experimental bool `json:"experimental,omitempty"`
 	// SetupSteps are terse "what you'll need / how to get credentials" bullets the
 	// guided Connect flow shows before the field form. Optional.
 	SetupSteps []string `json:"setup_steps,omitempty"`

@@ -868,6 +868,10 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **What few people use is marked experimental.** Telegram, WhatsApp, Slack, Discord, email and
+  webhooks lead the Channels page; the other channels wait in a fold and say what they are, and
+  so do the execution profiles for SSH, Kubernetes, Modal and Daytona. It is a label only:
+  nothing was removed, and what you have set up works as before.
 - **A smaller console.** The sidebar has 17 places instead of 31. What belongs together is now
   one place with tabs: Automations (workflows, schedules, standing orders, autonomy), History
   (timeline, live stream, analyst, reflect), Agents (agents, roster, overseer). Every page

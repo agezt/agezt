@@ -58,6 +58,7 @@ export const System: Record<string, HelpTopic> = {
         heading: "Connecting one",
         items: [
           { term: "The form", desc: "Shows where to get what it asks for. A key that was saved is never shown again." },
+          { term: "Experimental", desc: "Few people use these, so a fault can go unnoticed. They work like the others; send a test after you set one up." },
           { term: "Who may write", desc: "Name the people or chats that may give orders. While the list is empty, nobody can." },
         ],
       },
@@ -347,6 +348,7 @@ export const System: Record<string, HelpTopic> = {
         items: [
           { term: "Ready to use", desc: "A run can go there now. Degraded means it is less isolated than was asked for." },
           { term: "Not available for runs", desc: "Not set up, or not for runs. The line says why." },
+          { term: "Experimental", desc: "Few people use it, so a fault can go unnoticed. Try it with something small first." },
           { term: "Open one", desc: "Its isolation, network, files, secrets and limits, and the checks about it." },
           { term: "Health checks", desc: "What needs a look comes first, with how to fix it." },
         ],

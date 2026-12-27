@@ -101,7 +101,7 @@ func (s *Inventory) List(_ context.Context, _ opapi.ChannelListRequest) (ListOut
 		probe := channelProbe(m, accounts)
 		addChannelProbeTotals(&probeMatrix, probe)
 		addChannelMediaTotals(&mediaMatrix, m.Media)
-		rows = append(rows, ChannelRow{Kind: m.Kind, Display: m.Display, Description: m.Description, Transport: m.Transport, Duplex: m.Duplex, Media: m.Media, SetupSteps: m.SetupSteps, ConnectMethod: m.ConnectMethod, ConfigSection: m.ConfigSection, DocsURL: m.DocsURL, Configured: configuredFor(m.RequiredEnv, ""), Live: s.reader.IsLive(m.Kind), Probe: probe, Fields: fieldsFor(sectionFields, m.RequiredEnv, ""), Accounts: accounts})
+		rows = append(rows, ChannelRow{Kind: m.Kind, Display: m.Display, Description: m.Description, Transport: m.Transport, Duplex: m.Duplex, Media: m.Media, SetupSteps: m.SetupSteps, ConnectMethod: m.ConnectMethod, ConfigSection: m.ConfigSection, DocsURL: m.DocsURL, Experimental: m.Experimental, Configured: configuredFor(m.RequiredEnv, ""), Live: s.reader.IsLive(m.Kind), Probe: probe, Fields: fieldsFor(sectionFields, m.RequiredEnv, ""), Accounts: accounts})
 	}
 	return ListOutput{Channels: rows, Count: len(rows), ProbeMatrix: probeMatrix, MediaMatrix: mediaMatrix}, nil
 }

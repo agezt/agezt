@@ -34,7 +34,6 @@ import {
   CHANNELS_EMPTY_HINT,
   CHANNELS_EMPTY_TITLE,
   CHANNELS_START_HERE,
-  POPULAR_CHANNELS,
   channelAccountCountLabel,
   channelAccountNameError,
   channelAccountTitle,
@@ -103,10 +102,6 @@ function account(over: Partial<ChannelAccount> = {}): ChannelAccount {
 }
 
 describe("the shared copy", () => {
-  it("keeps the popular five in the order operators wire them", () => {
-    expect(POPULAR_CHANNELS).toEqual(["telegram", "email", "slack", "discord", "whatsapp"]);
-  });
-
   it("keeps the text of the test message", () => {
     expect(CHANNEL_TEST_TEXT).toBe("✅ AGEZT test message");
     expect(CHANNELS_DELIVERY_PAGE).toBe(50);
@@ -203,14 +198,14 @@ describe("accounts and their status", () => {
 
 describe("the grid order and the census", () => {
   const rows: ChannelRow[] = [
-    row({ kind: "beta", display: "Beta" }),
+    row({ kind: "beta", display: "Beta", experimental: true }),
     row({ kind: "slack", display: "Slack" }),
     row({ kind: "alpha", display: "Alpha", configured: true }),
     row({ kind: "zeta", display: "Zeta", live: true }),
     row({ kind: "delta", display: "Delta", live: true }),
   ];
 
-  it("channelGridOrder sorts live, configured, popular, then alphabetically — as a copy", () => {
+  it("channelGridOrder sorts live, configured, the settled ones, then the experimental ones — as a copy", () => {
     const ordered = channelGridOrder(rows);
     expect(ordered.map((r) => r.display)).toEqual(["Delta", "Zeta", "Alpha", "Slack", "Beta"]);
     expect(ordered).not.toBe(rows);

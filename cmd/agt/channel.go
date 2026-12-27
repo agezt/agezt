@@ -120,6 +120,9 @@ func cmdChannelList(args []string, stdout, stderr io.Writer) int {
 		if b, _ := ch["duplex"].(bool); b {
 			dir = "talks both ways"
 		}
+		if b, _ := ch["experimental"].(bool); b {
+			dir += ", experimental"
+		}
 		fmt.Fprintf(stdout, "%-22s %-30s %s\n", str(ch["display"]), status, dir)
 	}
 	if live+configured+broken == 0 {

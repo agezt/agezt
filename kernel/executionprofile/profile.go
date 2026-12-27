@@ -40,6 +40,7 @@ type Profile struct {
 	Name               string        `json:"name"`
 	Summary            string        `json:"summary"`
 	Status             Status        `json:"status"`
+	Experimental       bool          `json:"experimental"` // few people use it; a label only
 	Routed             bool          `json:"routed"`
 	RequestedIsolation string        `json:"requested_isolation"`
 	EffectiveIsolation string        `json:"effective_isolation"`

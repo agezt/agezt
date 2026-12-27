@@ -100,7 +100,7 @@ func inventoryField(t *testing.T, fields []map[string]any, name string) map[stri
 func TestChannelInventoryPresencePrecedenceAccountsProbeAndSecretShape(t *testing.T) {
 	p := &inventoryProbe{
 		sections:  []settings.Section{{ID: "owned", Fields: []settings.Field{{Env: "PUB", Label: " raw label ", Required: true, Help: " raw help "}, {Env: "SEC", Label: "Secret", Secret: true}, {Env: "EMPTY", Label: "Empty"}}}},
-		manifests: []channel.Manifest{{Kind: "owned-kind", Display: " raw display ", Description: " raw description ", Transport: " raw transport ", Duplex: true, Media: channel.MediaCaps{ImageIn: true, VoiceOut: true}, ConfigSection: "owned", RequiredEnv: []string{"PUB", "SEC"}, DocsURL: " raw docs ", SetupSteps: []string{}, ConnectMethod: " raw method "}},
+		manifests: []channel.Manifest{{Kind: "owned-kind", Display: " raw display ", Description: " raw description ", Transport: " raw transport ", Duplex: true, Experimental: true, Media: channel.MediaCaps{ImageIn: true, VoiceOut: true}, ConfigSection: "owned", RequiredEnv: []string{"PUB", "SEC"}, DocsURL: " raw docs ", SetupSteps: []string{}, ConnectMethod: " raw method "}},
 		env:       map[string]string{"PUB": " live ", "PUB#work": " labelled env ", "SEC#env-only": "present-only"}, stored: map[string]string{"PUB": "stored shadow", "SEC": "never-display-this", "PUB#work": "shadow", "EMPTY": ""},
 		secret: map[string]bool{"SEC#work": true}, pinned: map[string]bool{"PUB": true, "SEC": true}, names: []string{"PUB#work", "SEC#work", "PUB#alpha", "PUB#Bad Label", "UNRELATED#ignored", "PUB#work"},
 		live: map[string]bool{"owned-kind": true}, instances: map[string]bool{"owned-kind#work": true},
@@ -114,7 +114,7 @@ func TestChannelInventoryPresencePrecedenceAccountsProbeAndSecretShape(t *testin
 	}
 	rows := out["channels"].([]map[string]any)
 	row := rows[0]
-	if len(row) != 15 || row["kind"] != "owned-kind" || row["display"] != " raw display " || row["description"] != " raw description " || row["transport"] != " raw transport " || row["docs_url"] != " raw docs " || row["duplex"] != true || row["connect_method"] != " raw method " || row["configured"] != true || row["live"] != true {
+	if len(row) != 16 || row["experimental"] != true || row["kind"] != "owned-kind" || row["display"] != " raw display " || row["description"] != " raw description " || row["transport"] != " raw transport " || row["docs_url"] != " raw docs " || row["duplex"] != true || row["connect_method"] != " raw method " || row["configured"] != true || row["live"] != true {
 		t.Fatal(row)
 	}
 	fields := row["fields"].([]map[string]any)
