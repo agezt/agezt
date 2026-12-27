@@ -5,6 +5,9 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/agezt/agezt/kernel/journal"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -30,10 +33,21 @@ func TestJournalThatIsSlowToVerifyIsNotTampered(t *testing.T) {
 	answer := func(err error) health.Caller {
 		return func(context.Context, string, map[string]any) (map[string]any, error) { return nil, err }
 	}
-	if c := checkJournal(answer(context.DeadlineExceeded), nil); c.Status != health.StatusWarn || strings.Contains(c.Hint, "tampered") {
+	if c := checkJournal(answer(context.DeadlineExceeded), nil, nil); c.Status != health.StatusWarn || strings.Contains(c.Hint, "tampered") {
 		t.Errorf("timeout = %+v", c)
 	}
-	if c := checkJournal(answer(errors.New("hash mismatch at 7")), nil); c.Status != health.StatusFail {
+	if c := checkJournal(answer(errors.New("hash mismatch at 7")), nil, nil); c.Status != health.StatusFail {
 		t.Errorf("broken chain = %+v", c)
+	}
+	home := t.TempDir()
+	file := filepath.Join(home, "journal", "00000001.jsonl"+journal.QuarantineMarker+"20261227T000116Z")
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if c := checkJournal(answer(nil), nil, setAsideParts(home)); c.Status != health.StatusWarn || !strings.Contains(c.Hint, file) {
+		t.Errorf("damaged part = %+v", c)
 	}
 }

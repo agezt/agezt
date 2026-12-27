@@ -26,7 +26,11 @@ func Boot(d Deps) (*Result, error) {
 	}
 	primary, primaryDesc, model, authMode, err := SelectPrimary(d)
 	if err != nil {
-		return nil, err
+		// A key that is gone, such as after a restore, must not keep the daemon down: the
+		// place to give it a new one is the console.
+		fmt.Fprintf(d.stderr(), "%s: the model provider cannot be used: %v\n", brand.Binary, err)
+		primary, primaryDesc, model = unconfiguredProvider{why: err}, "unconfigured ("+err.Error()+")", d.get(brand.EnvPrefix+"MODEL")
+		authMode = governor.AuthLocal
 	}
 	primaryName := primary.Name()
 	if err := reg.Register(&governor.ProviderInfo{

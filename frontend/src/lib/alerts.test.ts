@@ -64,6 +64,10 @@ describe("classifyAlert", () => {
     expect(classifyAlert(ev("workflow.failed", { name: "site", stale: true }))).toBeNull();
   });
 
+  it("says that a part of the history was damaged", () => {
+    expect(classifyAlert(ev("journal.recovered", { break_seq: 100 }))!.level).toBe("warning");
+  });
+
   it("says which agent a message is from", () => {
     const a = classifyAlert(
       ev("briefing.sent", { title: "guardian-stuck has a message for you", body: "A run hangs", disposition: "alert", source: "guardian-stuck" }),

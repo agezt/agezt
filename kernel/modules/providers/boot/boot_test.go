@@ -482,3 +482,26 @@ func TestReload_AlternatesRegisteredBeforeReplace(t *testing.T) {
 		t.Errorf("routing chain still contains the %q sentinel", UnconfiguredName)
 	}
 }
+
+// A restored home has no keys. The daemon must start all the same: the console is where
+// they are given again.
+func TestBootWithoutTheKeyOfItsProvider(t *testing.T) {
+	t.Setenv(brand.EnvPrefix+"DEMO_ECHO", "")
+	for name, env := range map[string]map[string]string{
+		"unknown provider": {brand.EnvPrefix + "PROVIDER": "gone", brand.EnvPrefix + "MODEL": "m"},
+		"not signed in":    {brand.EnvPrefix + "PROVIDER": "chatgpt", brand.EnvPrefix + "MODEL": "m"},
+	} {
+		var said strings.Builder
+		res, err := Boot(Deps{Catalog: catalog.NewEmpty(), Lookup: func(string) string { return "" }, BaseDir: t.TempDir(), Get: mapGet(env), Ports: ports(), Stderr: &said})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if res.Primary != UnconfiguredName || res.Model != "m" || !strings.Contains(said.String(), "cannot be used") {
+			t.Errorf("%s: %+v, said %q", name, res, said.String())
+		}
+		_, err = res.Governor.Complete(context.Background(), llm.CompletionRequest{Model: "m", Messages: []llm.Message{{Role: llm.RoleUser, Content: "hi"}}})
+		if err == nil || !strings.Contains(err.Error(), "Set it up again") {
+			t.Errorf("%s: a run says %v", name, err)
+		}
+	}
+}

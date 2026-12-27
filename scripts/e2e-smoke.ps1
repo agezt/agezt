@@ -118,8 +118,8 @@ try {
     Fail "doctor did not verify journal chain: $($doctorOut -join ' ')"
   }
   $verifyOut = & $AgtBin journal verify 2>&1
-  if (($verifyOut -join "`n") -notmatch '"ok":\s*true') {
-    Fail "journal verify did not return ok=true: $($verifyOut -join ' ')"
+  if (($verifyOut -join "`n") -notmatch 'complete and unchanged') {
+    Fail "journal verify did not say so: $($verifyOut -join ' ')"
   }
   Ok "doctor + journal chain verified"
 

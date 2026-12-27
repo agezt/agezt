@@ -15,12 +15,14 @@ import (
 	"strings"
 
 	"github.com/agezt/agezt/internal/brand"
+	"github.com/agezt/agezt/internal/paths"
 	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/event"
 )
 
 func cmdJournalVerify(args []string, stdout, stderr io.Writer) int {
 	bundlePath := ""
+	asJSON := false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -31,10 +33,12 @@ func cmdJournalVerify(args []string, stdout, stderr io.Writer) int {
 			}
 			i++
 			bundlePath = args[i]
+		case a == "--json":
+			asJSON = true
 		case strings.HasPrefix(a, "--bundle="):
 			bundlePath = strings.TrimPrefix(a, "--bundle=")
 		case a == "-h" || a == "--help":
-			fmt.Fprintf(stdout, "usage: %s journal verify [--bundle <file>]\n", brand.CLI)
+			fmt.Fprintf(stdout, "usage: %s journal verify [--json] [--bundle <file>]\n", brand.CLI)
 			fmt.Fprintf(stdout, "verify the BLAKE3 hash chain of the live journal, or an exported bundle offline\n")
 			fmt.Fprintf(stdout, "  --bundle <file>  re-verify an `%s journal export` bundle without the daemon\n", brand.CLI)
 			return 0
@@ -46,7 +50,21 @@ func cmdJournalVerify(args []string, stdout, stderr io.Writer) int {
 
 	if bundlePath == "" {
 		// Live chain verify against the daemon (original behaviour).
-		return cmdSimple(opapi.JournalVerify, nil, stdout, stderr)
+		var raw strings.Builder
+		if code := cmdSimple(opapi.JournalVerify, nil, &raw, stderr); code != 0 {
+			return code
+		}
+		if asJSON {
+			fmt.Fprint(stdout, raw.String())
+			return 0
+		}
+		fmt.Fprintln(stdout, "The journal is complete and unchanged.")
+		if base, err := paths.BaseDir(); err == nil {
+			for _, file := range setAsideParts(base) {
+				fmt.Fprintf(stdout, "Not in it: %s, a part that was damaged and had to be set aside.\n", file)
+			}
+		}
+		return 0
 	}
 
 	data, err := os.ReadFile(bundlePath)

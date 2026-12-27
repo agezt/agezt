@@ -35,6 +35,7 @@ var alertKinds = []event.Kind{
 	event.KindObserverDelta,
 	event.KindBriefingSent,
 	event.KindWorkflowFailed,
+	event.KindJournalRecovered,
 }
 
 // AlertsOutput holds journal events, newest first. More says that the window holds

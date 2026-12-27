@@ -110,7 +110,7 @@ func cmdBackup(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "%s backup: %v\n", brand.CLI, err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "backed up %s → %s\n", strings.Join(man.Includes, " + "), outPath)
+	fmt.Fprintf(stdout, "Backed up into %s: %s.\n", outPath, strings.Join(man.Includes, ", "))
 	fmt.Fprintf(stdout, "  journal head: seq=%d hash=%s\n", man.JournalHeadSeq, shortHash(man.JournalHeadHsh))
 	for _, s := range man.Skipped {
 		fmt.Fprintf(stdout, "  not included: %s (%s)\n", s.Name, s.Reason)

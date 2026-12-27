@@ -31,12 +31,17 @@ const UnconfiguredName = api.UnconfiguredName
 // call fails fast with an actionable message telling the operator to add a
 // provider + key and a model (via AGEZT_MODEL or a routing/fallback chain). It
 // is swapped for a real provider by the reload path once one is configured.
-type unconfiguredProvider struct{}
+type unconfiguredProvider struct {
+	why error // what is wrong with the provider that was chosen, if one was
+}
 
 func (unconfiguredProvider) Name() string { return UnconfiguredName }
-func (unconfiguredProvider) Complete(ctx context.Context, _ llm.CompletionRequest) (*llm.CompletionResponse, error) {
+func (p unconfiguredProvider) Complete(ctx context.Context, _ llm.CompletionRequest) (*llm.CompletionResponse, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if p.why != nil {
+		return nil, fmt.Errorf("the model provider cannot be used: %w. Set it up again under Setup in the console, or with `%s provider`", p.why, brand.CLI)
 	}
 	return nil, fmt.Errorf("no LLM provider configured — add a provider and API key (Setup → Providers, or set %sPROVIDER) and a model (%sMODEL, a per-task route, or a fallback chain)", brand.EnvPrefix, brand.EnvPrefix)
 }

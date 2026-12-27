@@ -12,6 +12,7 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -113,23 +114,16 @@ func cmdRestore(args []string, stdout, stderr io.Writer) int {
 
 	f, err := os.Open(archivePath)
 	if err != nil {
-		fmt.Fprintf(stderr, "%s restore: open %s: %v\n", brand.CLI, archivePath, err)
+		fmt.Fprintf(stderr, "%s restore: %v\n", brand.CLI, err)
 		return 1
 	}
-	man, rerr := restoreBackup(f, home)
-	f.Close()
-	if rerr != nil {
-		fmt.Fprintf(stderr, "%s restore: %v\n", brand.CLI, rerr)
+	defer f.Close()
+	man, headSeq, headHash, err := restoreInto(f, home)
+	if err != nil {
+		fmt.Fprintf(stderr, "%s restore: %v. Nothing was restored.\n", brand.CLI, err)
 		return 1
 	}
-
-	// Confirm the restored journal boots + verifies.
-	headSeq, headHash, verr := verifyHomeJournal(home)
-	if verr != nil {
-		fmt.Fprintf(stderr, "%s restore: unpacked, but journal does not verify: %v\n", brand.CLI, verr)
-		return 1
-	}
-	fmt.Fprintf(stdout, "restored %s into %s\n", strings.Join(man.Includes, " + "), home)
+	fmt.Fprintf(stdout, "Restored into %s: %s.\n", home, strings.Join(man.Includes, ", "))
 	fmt.Fprintf(stdout, "  journal head: seq=%d hash=%s\n", headSeq, shortHash(headHash))
 	if man.FormatVersion < 2 {
 		fmt.Fprintf(stdout, "  WARNING: this bundle is from an older version that saved only the journal and catalog.\n")
@@ -138,9 +132,59 @@ func cmdRestore(args []string, stdout, stderr io.Writer) int {
 	for _, r := range man.Redacted {
 		fmt.Fprintf(stdout, "  set this secret again: %s\n", r)
 	}
-	fmt.Fprintf(stdout, "  the bundle's MCP servers, forged tools and schedules run once the daemon starts\n")
-	fmt.Fprintf(stdout, "  re-provision credentials (`%s vault`/provider setup), then start the daemon\n", brand.CLI)
+	fmt.Fprintf(stdout, "  its schedules, MCP servers and tools are at work again as soon as agezt starts\n")
+	fmt.Fprintf(stdout, "  keys are not in a backup: start agezt and give them again in the console, or with `%s vault`\n", brand.CLI)
 	return 0
+}
+
+// restoreInto unpacks a backup beside the home's files, checks it, and only then moves it
+// in: a damaged archive leaves no half home behind, into which nothing could be restored.
+func restoreInto(r io.Reader, home string) (man backupManifest, seq int64, hash string, err error) {
+	_, statErr := os.Stat(home)
+	if err = os.MkdirAll(home, 0o700); err != nil {
+		return man, 0, "", err
+	}
+	stage, err := os.MkdirTemp(home, ".restore-")
+	if err != nil {
+		return man, 0, "", err
+	}
+	var moved []string
+	defer func() {
+		if err != nil {
+			for _, name := range moved {
+				_ = os.RemoveAll(filepath.Join(home, name))
+			}
+		}
+		_ = os.RemoveAll(stage)
+		if err != nil && os.IsNotExist(statErr) {
+			_ = os.Remove(home)
+		}
+	}()
+	if man, err = restoreBackup(r, stage); err != nil {
+		return man, 0, "", err
+	}
+	if seq, hash, err = verifyHomeJournal(stage); err != nil {
+		return man, 0, "", fmt.Errorf("the journal in the backup is not intact: %w", err)
+	}
+	entries, err := os.ReadDir(stage)
+	if err != nil {
+		return man, 0, "", err
+	}
+	for _, e := range entries {
+		target := filepath.Join(home, e.Name())
+		if fi, serr := os.Lstat(target); serr == nil && fi.IsDir() {
+			_ = os.Remove(target) // succeeds only when it is empty
+		}
+		if _, serr := os.Lstat(target); serr == nil {
+			err = fmt.Errorf("%s is in the way", target)
+			return man, 0, "", err
+		}
+		if err = os.Rename(filepath.Join(stage, e.Name()), target); err != nil {
+			return man, 0, "", err
+		}
+		moved = append(moved, e.Name())
+	}
+	return man, seq, hash, nil
 }
 
 // restoreBackup unpacks a gzip+tar backup into destHome. Each entry's path is
@@ -163,7 +207,7 @@ func restoreBackup(r io.Reader, destHome string) (backupManifest, error) {
 			break
 		}
 		if err != nil {
-			return man, fmt.Errorf("read archive: %w", err)
+			return man, damaged(err)
 		}
 		if hdr.Typeflag != tar.TypeReg {
 			continue
@@ -191,13 +235,25 @@ func restoreBackup(r io.Reader, destHome string) (backupManifest, error) {
 		}
 		if _, err := io.Copy(out, tr); err != nil {
 			out.Close()
-			return man, err
+			return man, damaged(err)
 		}
 		if err := out.Close(); err != nil {
 			return man, err
 		}
 	}
+	// The end of the stream carries the checksum of all of it.
+	if _, err := io.Copy(io.Discard, gz); err != nil {
+		return man, damaged(err)
+	}
 	return man, nil
+}
+
+// damaged says in words that an archive ends too early or was changed.
+func damaged(err error) error {
+	if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, gzip.ErrChecksum) || errors.Is(err, gzip.ErrHeader) {
+		return fmt.Errorf("the backup is damaged or not complete (%w)", err)
+	}
+	return err
 }
 
 // resolveHome returns the override if set, else the configured base dir.

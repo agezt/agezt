@@ -61,7 +61,7 @@ ok "agt run (control-plane loop)"
 out=$("$AGT_BIN" doctor 2>&1) || fail "doctor: $out"
 echo "$out" | grep -q 'complete and unchanged up to entry' || fail "doctor journal chain: $out"
 out=$("$AGT_BIN" journal verify 2>&1) || fail "journal verify: $out"
-echo "$out" | grep -q '"ok": true' || fail "journal verify: $out"
+echo "$out" | grep -q 'complete and unchanged' || fail "journal verify: $out"
 ok "doctor + journal chain verified"
 
 # 3. OpenAI chat (non-stream)

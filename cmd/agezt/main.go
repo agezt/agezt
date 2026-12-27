@@ -173,7 +173,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	// can temporarily override a vaulted value in a shell session.
 	credStore := creds.NewStore(baseDir)
 	if err := credStore.Load(); err != nil {
-		fmt.Fprintf(stderr, "%s: creds load: %v\n", brand.Binary, err)
+		fmt.Fprintf(stderr, "%s: %v\n", brand.Binary, err)
 		return 1
 	}
 	// Machine-bound at-rest encryption (M934): a plaintext vault left over from
