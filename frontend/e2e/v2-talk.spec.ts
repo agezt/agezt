@@ -84,4 +84,43 @@ test.describe("Agezt Web UI — the V2 Talk surface", () => {
     await page.keyboard.press("Escape");
     await expect(peek).toHaveCount(0);
   });
+
+  test("sends a picture with a message, small enough, and a question after it", async ({ page }) => {
+    const sent: { intent: string; images?: string[] }[] = [];
+    await page.route("**/api/run", async (route) => {
+      sent.push(route.request().postDataJSON());
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: `data: {"kind":"task.completed","payload":{"answer":"A red square."}}\n\ndata: {"kind":"done","result":{"answer":"A red square."}}\n\n`,
+      });
+    });
+    await openConsole(page);
+    // A noisy picture of the size of a photo: it is megabytes as a PNG.
+    const png = await page.evaluate(() => {
+      const c = document.createElement("canvas");
+      c.width = 2400;
+      c.height = 1800;
+      const pen = c.getContext("2d")!;
+      const data = pen.createImageData(c.width, c.height);
+      for (let i = 0; i < data.data.length; i++) data.data[i] = (i * 2654435761) >>> 24;
+      pen.putImageData(data, 0, 0);
+      return c.toDataURL("image/png").split(",")[1];
+    });
+    await page.getByTestId("picture-input").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+    await expect(page.getByRole("img", { name: "Picture 1 to send" })).toBeVisible();
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+
+    await expect(page.getByRole("img", { name: "Picture 1 you sent" })).toBeVisible();
+    await expect(page.getByText("A red square.").first()).toBeVisible();
+    expect(sent[0].intent).toBe("What is in this picture?");
+    expect(sent[0].images).toHaveLength(1);
+    expect(sent[0].images![0]).toMatch(/^data:image\/jpeg;base64,/);
+    expect(sent[0].images![0].length).toBeLessThanOrEqual(240_000);
+
+    // The conversation travels as text, so the next question brings the picture again.
+    await page.getByRole("textbox", { name: "Message the agent" }).fill("And its colour?");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => sent.length).toBe(2);
+    expect(sent[1].images).toEqual(sent[0].images);
+  });
 });

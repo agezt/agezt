@@ -6,13 +6,14 @@
 export interface QueuedMsg {
   id: string;
   text: string;
+  images?: string[];
 }
 
 // addQueued appends a message to the end of the queue (skips blank text).
-export function addQueued(queue: QueuedMsg[], text: string, id: string): QueuedMsg[] {
+export function addQueued(queue: QueuedMsg[], text: string, id: string, images?: string[]): QueuedMsg[] {
   const t = text.trim();
   if (!t) return queue;
-  return [...queue, { id, text: t }];
+  return [...queue, images?.length ? { id, text: t, images } : { id, text: t }];
 }
 
 // removeQueued drops the message with the given id.

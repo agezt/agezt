@@ -522,7 +522,7 @@ var consoleRoutes = []HTTPRoute{
 	// `history` is the console's OWN input: the browser sends the prior turns,
 	// the console folds them into the intent and keeps them — the operation
 	// never sees them, so they are not the operation's arguments.
-	{Op: Run, Method: "POST", Path: "/api/run", Kind: HTTPRouteStream, Args: []string{"intent", "model", "system", "agent", "execution_profile", "auto_approve_caps"}, Consumed: []string{"history"}},
+	{Op: Run, Method: "POST", Path: "/api/run", Kind: HTTPRouteStream, Args: []string{"intent", "images", "model", "system", "agent", "execution_profile", "auto_approve_caps"}, Consumed: []string{"history"}},
 	// CLI Toolbox install (M956): runs the host package manager for the requested
 	// tools and streams the per-tool progress event then a final summary.
 	{Op: ToolboxInstall, Method: "POST", Path: "/api/toolbox/install", Kind: HTTPRouteStream, Args: []string{"names"}},

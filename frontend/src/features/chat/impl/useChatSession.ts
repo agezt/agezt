@@ -57,6 +57,9 @@ export function useChatSession() {
     doSend,
     addAttachment,
     removeAttachment,
+    pictures,
+    addPictures,
+    removePicture,
     onKeyDown,
   } = useComposer({ busy, enqueue, send, setPinned });
 
@@ -123,6 +126,9 @@ export function useChatSession() {
     doSteer,
     addAttachment,
     removeAttachment,
+    pictures,
+    addPictures,
+    removePicture,
     startNewChat,
     onKeyDown,
   };

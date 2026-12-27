@@ -69,6 +69,11 @@ export interface TalkSession {
   addAttachment: (ref: AttachRef) => void;
   removeAttachment: (id: string) => void;
 
+  // The pictures staged for the next message, as data URLs.
+  pictures: string[];
+  addPictures: (files: File[]) => void;
+  removePicture: (index: number) => void;
+
   /** The briefing that replaced the older half of a long thread. */
   historySummary?: { upto: number; text: string };
 }

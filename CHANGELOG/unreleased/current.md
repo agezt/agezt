@@ -381,6 +381,10 @@ This file holds the active `[Unreleased]` working set.
 
 ### Added
 
+- **Pictures in the chat of the console.** Choose, paste or drop up to three with a message, and
+  ask about them; a follow-up question sees them too. The browser makes them small before they
+  are sent and does not keep them: after a reload the conversation says that there was one.
+
 - **Sign in with ChatGPT the way OpenAI offers it.** "Continue with ChatGPT" now registers
   this install at OpenAI and uses the plan (Go, Plus, Pro or Business) at the documented
   address, instead of passing itself off as the Codex CLI. Signing out also ends the session at

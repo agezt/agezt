@@ -243,6 +243,9 @@ export function TalkSurface({
               setAttachOpen={session.setAttachOpen}
               addAttachment={session.addAttachment}
               removeAttachment={session.removeAttachment}
+              pictures={session.pictures}
+              addPictures={session.addPictures}
+              removePicture={session.removePicture}
               onPickPrompt={session.setInput}
               compact={variant === "peek"}
             />

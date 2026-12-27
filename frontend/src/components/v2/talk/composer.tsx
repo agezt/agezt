@@ -2,12 +2,13 @@
 // model, where commands run, and an identity for this one conversation.
 //
 // While a run is going, Enter lines the message up; it is sent when the run ends.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
   Bookmark,
   ChevronDown,
+  ImagePlus,
   Paperclip,
   Square,
   Terminal,
@@ -32,6 +33,7 @@ import { Button } from "@/components/ui/v2/button";
 import { ModelPicker } from "@/components/v2/model-picker";
 import { AttachPicker } from "@/components/AttachPicker";
 import type { AttachRef } from "@/lib/attach";
+import { picturesAmong } from "@/lib/pictures";
 import type { QueuedMsg } from "@/lib/queue";
 import { HOUSE_FACE } from "./names";
 
@@ -73,6 +75,9 @@ export function Composer({
   setAttachOpen,
   addAttachment,
   removeAttachment,
+  pictures,
+  addPictures,
+  removePicture,
   onPickPrompt,
   compact,
 }: {
@@ -103,11 +108,22 @@ export function Composer({
   setAttachOpen: (v: boolean) => void;
   addAttachment: (ref: AttachRef) => void;
   removeAttachment: (id: string) => void;
+  pictures: string[];
+  addPictures: (files: File[]) => void;
+  removePicture: (index: number) => void;
   onPickPrompt?: (text: string) => void;
   /** The peek: narrower, so the choices show without their words. */
   compact?: boolean;
 }) {
-  const ready = input.trim().length > 0;
+  const ready = input.trim().length > 0 || pictures.length > 0;
+  const fileRef = useRef<HTMLInputElement>(null);
+  /** Takes the pictures among what was pasted or dropped, and leaves the rest alone. */
+  function take(e: React.ClipboardEvent | React.DragEvent, files: FileList) {
+    const found = picturesAmong(files);
+    if (!found.length) return;
+    e.preventDefault();
+    addPictures(found);
+  }
   return (
     <div className="flex flex-col gap-field-gap">
       {attachOpen && (
@@ -130,7 +146,28 @@ export function Composer({
         />
       )}
 
-      <div className="rounded-2xl border border-line-control bg-surface-raised p-field-gap shadow-e1 focus-within:ring-2 focus-within:ring-focus-ring">
+      <div
+        className="rounded-2xl border border-line-control bg-surface-raised p-field-gap shadow-e1 focus-within:ring-2 focus-within:ring-focus-ring"
+        onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
+        onDrop={(e) => take(e, e.dataTransfer.files)}
+      >
+        {pictures.length > 0 && (
+          <ul className="flex flex-wrap gap-field-gap px-field-gap pt-1">
+            {pictures.map((src, i) => (
+              <li key={i} className="relative">
+                <img src={src} alt={`Picture ${i + 1} to send`} className="size-16 rounded-lg border border-line-hairline object-cover" />
+                <button
+                  type="button"
+                  onClick={() => removePicture(i)}
+                  aria-label={`Remove picture ${i + 1}`}
+                  className="absolute -right-1.5 -top-1.5 rounded-full border border-line-control bg-surface-raised p-0.5 text-ink-secondary outline-none hover:text-ink-primary focus-visible:ring-2 focus-visible:ring-focus-ring"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {attached.length > 0 && (
           <ul className="flex flex-wrap gap-field-gap px-field-gap pt-1">
             {attached.map((r) => (
@@ -156,6 +193,7 @@ export function Composer({
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKeyDown}
+          onPaste={(e) => take(e, e.clipboardData.files)}
           rows={compact ? 1 : 2}
           placeholder={busy ? "What should come after this?" : `Ask ${agentName}`}
           aria-label="Message the agent"
@@ -177,6 +215,22 @@ export function Composer({
           <button type="button" onClick={() => setAttachOpen(true)} title="Attach a skill, a memory or a run" aria-label="Attach a skill, a memory or a run" className={QUIET}>
             <Paperclip className="size-4 shrink-0" />
           </button>
+          <button type="button" onClick={() => fileRef.current?.click()} title="Add a picture" aria-label="Add a picture" className={QUIET}>
+            <ImagePlus className="size-4 shrink-0" />
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            data-testid="picture-input"
+            onChange={(e) => {
+              const found = picturesAmong(e.target.files);
+              e.target.value = ""; // the same picture can be chosen again
+              if (found.length) addPictures(found);
+            }}
+          />
 
           <div className="ml-auto flex shrink-0 items-center gap-field-gap">
             {busy && (

@@ -4,7 +4,7 @@
 // it streams the text is plain, because an unclosed code fence would swallow the rest;
 // once it is done it is Markdown.
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, ChevronRight, Copy, Pencil, RotateCcw } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, Copy, Image as ImageIcon, Pencil, RotateCcw } from "lucide-react";
 import { cn, fmtWhen } from "@/app/utils";
 import { Markdown } from "@/components/Markdown";
 import { ToolOutput } from "@/components/DataView";
@@ -43,7 +43,7 @@ export function Thread({
     <div className={cn("space-y-section", className)}>
       {messages.map((m, i) =>
         m.role === "user" ? (
-          <UserMessage key={i} text={m.text} onEdit={onEdit} />
+          <UserMessage key={i} text={m.text} images={m.images} onEdit={onEdit} />
         ) : (
           <Answer
             key={i}
@@ -62,7 +62,7 @@ export function Thread({
 
 /** What the person wrote. The pencil turns it into a box, to say it better and run it
  *  again from there. Enter runs it, Escape leaves it as it was. */
-function UserMessage({ text, onEdit }: { text: string; onEdit?: (text: string) => void }) {
+function UserMessage({ text, images, onEdit }: { text: string; images?: string[]; onEdit?: (text: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -128,9 +128,25 @@ function UserMessage({ text, onEdit }: { text: string; onEdit?: (text: string) =
           <Pencil className="size-4" />
         </button>
       )}
-      <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-surface-inset px-block py-row-gap text-base text-ink-primary">
-        {text}
-      </p>
+      <div className="flex max-w-[85%] flex-col items-end gap-field-gap">
+        {!!images?.length && (
+          <div className="flex flex-wrap justify-end gap-field-gap">
+            {images.map((src, i) =>
+              src ? (
+                <img key={i} src={src} alt={`Picture ${i + 1} you sent`} className="max-h-48 max-w-full rounded-xl border border-line-hairline" />
+              ) : (
+                // This browser keeps the words of a conversation, not its pictures.
+                <span key={i} className="inline-flex items-center gap-1 rounded-full bg-surface-inset px-row-gap py-0.5 text-xs text-ink-muted">
+                  <ImageIcon className="size-3.5" aria-hidden /> A picture, no longer kept
+                </span>
+              ),
+            )}
+          </div>
+        )}
+        <p className="whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-surface-inset px-block py-row-gap text-base text-ink-primary">
+          {text}
+        </p>
+      </div>
     </div>
   );
 }
