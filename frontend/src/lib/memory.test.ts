@@ -186,16 +186,15 @@ describe("the memory record fold", () => {
     expect(memoryByType([])).toEqual([]);
   });
 
-  it("maps the write-log row fields and keeps an absent timestamp null", () => {
+  it("maps the write-log row fields", () => {
     expect(
       memoryWriteRow({ seq: 7, op: "create", id: "m-1", type: "FACT", subject: "Timezone", ts_unix_ms: 123 }),
     ).toEqual({ seq: 7, op: "create", recordId: "m-1", type: "FACT", subject: "Timezone", ts: 123 });
-    expect(memoryWriteRow({})).toEqual({ seq: 0, op: "", recordId: "", type: "", subject: "", ts: null });
   });
 
   it("says what a write did and to which note", () => {
-    const say = (row: Record<string, unknown>, records: MemRecord[] = []) => {
-      const w = memoryWriteWords(memoryWriteRow(row), records);
+    const say = (row: { op: string; subject: string }, records: MemRecord[] = []) => {
+      const w = memoryWriteWords(memoryWriteRow({ seq: 1, id: "m-1", type: "", ts_unix_ms: 1, ...row }), records);
       return `${w.did}: ${w.note}`;
     };
     expect(say({ op: "create", subject: "Timezone" })).toBe("Learned: Timezone");

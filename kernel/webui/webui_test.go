@@ -250,6 +250,15 @@ func TestSPACSPIsStaticNoNonce(t *testing.T) {
 	if !strings.Contains(csp, "default-src 'none'") {
 		t.Errorf("CSP missing default-src 'none': %q", csp)
 	}
+	// Without these no picture, PDF or spoken answer of an agent reaches the page.
+	for _, want := range []string{"img-src 'self' data: blob:;", "media-src blob:;", "frame-src blob:;"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("CSP missing %s: %q", want, csp)
+		}
+	}
+	if strings.Contains(csp, "script-src 'self' blob:") {
+		t.Errorf("a script may come from a blob: %q", csp)
+	}
 	if strings.Contains(csp, "nonce-") || strings.Contains(csp, "__CSP_NONCE__") {
 		t.Errorf("CSP unexpectedly carries a nonce: %q", csp)
 	}

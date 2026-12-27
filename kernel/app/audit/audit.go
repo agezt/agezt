@@ -59,6 +59,7 @@ type BlockRow struct {
 	IP     string `json:"ip"`
 	Reason string `json:"reason"`
 	Tool   string `json:"tool"`
+	Run    string `json:"correlation_id,omitempty"`
 	Stamp
 }
 
@@ -81,6 +82,7 @@ type ExecutionRow struct {
 	TimedOut   *bool   `json:"timed_out,omitempty"`
 	Requested  *string `json:"requested,omitempty"`
 	Reason     *string `json:"reason,omitempty"`
+	Run        string  `json:"correlation_id,omitempty"`
 	Stamp
 }
 
@@ -167,7 +169,7 @@ func (s *Service) NetguardLog(_ context.Context, in PageRequest) (BlocksOutput, 
 			Tool   string `json:"tool"`
 		}
 		decode(e, &p)
-		return BlockRow{IP: p.IP, Reason: p.Reason, Tool: p.Tool, Stamp: stamp(e)}, true
+		return BlockRow{IP: p.IP, Reason: p.Reason, Tool: p.Tool, Run: e.CorrelationID, Stamp: stamp(e)}, true
 	}, event.KindNetguardBlocked)
 	if err != nil {
 		return BlocksOutput{}, err
@@ -243,7 +245,7 @@ func (s *Service) WardenLog(_ context.Context, in WardenLogRequest) (ExecutionsO
 				TimedOut         bool   `json:"timed_out"`
 			}
 			decode(e, &p)
-			return ExecutionRow{Kind: "exec", Profile: p.ProfileEffective, Argv0: new(p.Argv0), ExitCode: new(p.ExitCode), DurationMS: new(p.DurationMS), Downgraded: new(p.Downgraded), TimedOut: new(p.TimedOut), Stamp: stamp(e)}, true
+			return ExecutionRow{Kind: "exec", Profile: p.ProfileEffective, Argv0: new(p.Argv0), ExitCode: new(p.ExitCode), DurationMS: new(p.DurationMS), Downgraded: new(p.Downgraded), TimedOut: new(p.TimedOut), Run: e.CorrelationID, Stamp: stamp(e)}, true
 		case event.KindWardenProfileDowngraded:
 			var p struct {
 				Requested string `json:"requested"`
@@ -258,7 +260,7 @@ func (s *Service) WardenLog(_ context.Context, in WardenLogRequest) (ExecutionsO
 				Argv0 string `json:"argv0"`
 			}
 			decode(e, &p)
-			return ExecutionRow{Kind: "limit", Argv0: new(p.Argv0), Reason: new(p.Limit), Stamp: stamp(e)}, true
+			return ExecutionRow{Kind: "limit", Argv0: new(p.Argv0), Reason: new(p.Limit), Run: e.CorrelationID, Stamp: stamp(e)}, true
 		default:
 			return ExecutionRow{}, false
 		}

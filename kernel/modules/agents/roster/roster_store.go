@@ -7,6 +7,8 @@ package roster
 //             roster.go during the Day-45 god-file split. Public API unchanged.
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -157,6 +159,7 @@ func (s *Store) Update(ref string, mutate func(*Profile)) (Profile, error) {
 		return Profile{}, ErrNotFound
 	}
 	snapshot := *p
+	before, _ := json.Marshal(snapshot) // the copy shares its lists with p
 	if err := safeCall(func() error { mutate(p); return nil }); err != nil {
 		return Profile{}, fmt.Errorf("roster: mutate panicked: %w", err)
 	}
@@ -167,6 +170,9 @@ func (s *Store) Update(ref string, mutate func(*Profile)) (Profile, error) {
 	p.System = snapshot.System                                                                             // kernel-owned: System marks a protected guardian. No mutator writes it today, but a future one doing *dst = in would otherwise allow self-promotion (MASS-003).
 	now := s.now().UnixMilli()
 	normalizeProfile(p, now)
+	if after, err := json.Marshal(*p); err == nil && bytes.Equal(before, after) {
+		return *p, nil // nothing changed: the guardians are written like this at every start
+	}
 	p.UpdatedMS = now
 	if err := Validate(*p); err != nil {
 		*p = snapshot

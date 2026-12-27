@@ -55,8 +55,8 @@ export interface Utterance {
 }
 
 // playBlob plays synthesized audio through an <audio> element and revokes the
-// object URL when done. Exposed for the server-TTS path.
-export function playBlob(blob: Blob): Utterance {
+// object URL when done. When it cannot be played, `otherwise` says it in another way.
+export function playBlob(blob: Blob, otherwise?: () => Utterance): Utterance {
   const url = URL.createObjectURL(blob);
   const audio = new Audio(url);
   let settle!: () => void;
@@ -68,11 +68,19 @@ export function playBlob(blob: Blob): Utterance {
     URL.revokeObjectURL(url);
     settle();
   };
+  let instead: Utterance | null = null;
+  const fail = () => {
+    if (finished || instead) return;
+    if (!otherwise) return finish();
+    instead = otherwise();
+    void instead.done.then(finish);
+  };
   audio.onended = finish;
-  audio.onerror = finish;
-  audio.play().catch(finish); // autoplay blocked / decode error → don't hang
+  audio.onerror = fail;
+  audio.play().catch(fail); // autoplay blocked, a format the browser cannot play
   return {
     stop() {
+      instead?.stop();
       try {
         audio.pause();
       } catch {
@@ -108,7 +116,7 @@ function browserUtterance(text: string): Utterance {
 export async function speak(text: string, signal?: AbortSignal): Promise<Utterance> {
   stopSpeech();
   const blob = await fetchSpeech(text, signal);
-  const utterance = blob ? playBlob(blob) : browserUtterance(text);
+  const utterance = blob ? playBlob(blob, () => browserUtterance(text)) : browserUtterance(text);
   activeUtterance = utterance;
   void utterance.done.finally(() => {
     if (activeUtterance === utterance) activeUtterance = null;

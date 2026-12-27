@@ -7,7 +7,7 @@ import { MoreHorizontal, Pencil, Plus, RefreshCw } from "lucide-react";
 import { getJSON, postAction } from "@/app/api";
 import { downloadText } from "@/app/export";
 import { cn, fmtDateTime, fmtWhen } from "@/app/utils";
-import { useWorldLogPager, type CursorPagerResult, type LogRow } from "@/app/cursor-pager";
+import { useWorldLogPager, type CursorPagerResult } from "@/app/cursor-pager";
 import { useUI } from "@/components/feedback";
 import { Button } from "@/components/ui/v2/button";
 import { Disclosure } from "@/components/ui/v2/disclosure";
@@ -34,7 +34,6 @@ import {
   worldForgetRelationConfirm,
   worldImportSummary,
   worldImportTone,
-  worldLogOp,
   worldLogWords,
   worldName,
   worldRelationCount,
@@ -42,7 +41,7 @@ import {
   type WorldEdge,
   type WorldEntity,
 } from "@/lib/world";
-import type { WorldListResponse } from "@/app/api/types.generated";
+import type { WorldListResponse, WorldLogResponseOpsItem } from "@/app/api/types.generated";
 import { More } from "./more";
 import { capital, count } from "./words";
 import { WorldAddDialog, WorldEditDialog, WorldRelateDialog } from "./world-dialogs";
@@ -411,8 +410,8 @@ function Rest({ total, shown, onMore }: { total: number; shown: number; onMore: 
 }
 
 /** What was learned and forgotten here, newest first, a page of the journal at a time. */
-function History({ pager, names }: { pager: CursorPagerResult<LogRow>; names: Record<string, string> }) {
-  const rows = pager.paged.map(worldLogOp);
+function History({ pager, names }: { pager: CursorPagerResult<WorldLogResponseOpsItem>; names: Record<string, string> }) {
+  const rows = pager.paged;
   return (
     <Disclosure summary="History">
       <div className="flex max-w-3xl flex-col gap-inline px-field-gap pb-inline text-sm">

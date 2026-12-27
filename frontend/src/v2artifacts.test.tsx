@@ -746,7 +746,7 @@ describe("ArtifactsV2 — the shared preview dialog", () => {
     expect(within(dialog).getByText("A photo")).toBeTruthy();
   });
 
-  it("renders PDF artifacts in a sandboxed frame", async () => {
+  it("renders PDF artifacts in a frame", async () => {
     render(<ArtifactsV2 />);
     await screen.findByTitle("report.html");
     fireEvent.click(screen.getByTitle("doc.pdf"));
@@ -757,8 +757,8 @@ describe("ArtifactsV2 — the shared preview dialog", () => {
       expect(f).toBeTruthy();
       return f!;
     })) as HTMLIFrameElement;
-    expect(frame.hasAttribute("sandbox")).toBe(true);
-    expect(frame.getAttribute("sandbox")).toBe("");
+    // Chrome shows no PDF in a frame with a sandbox (see lib/artifacts.test.tsx).
+    expect(frame.hasAttribute("sandbox")).toBe(false);
     expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(frame.getAttribute("title")).toBe("doc.pdf");
     expect(frame.getAttribute("src")).toBe("blob:test-artifact");

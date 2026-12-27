@@ -31,7 +31,6 @@ import {
   worldImportTone,
   worldGraphEntities,
   worldLayout,
-  worldLogOp,
   worldLogWords,
   worldRelateLabel,
   worldRelateValid,
@@ -423,42 +422,6 @@ describe("worldImportSummary and worldImportTone", () => {
     expect(worldImportTone({ entities: 2, importedEntities: 0, relations: 0, importedRelations: 0 })).toBe(
       "error",
     );
-  });
-});
-
-describe("worldLogOp — the real /api/world_log fields", () => {
-  it("picks seq, op, what, label and ts_unix_ms from the row", () => {
-    expect(
-      worldLogOp({
-        seq: 12,
-        op: "relate",
-        what: "relation",
-        label: "Ada wrote Notes",
-        ts_unix_ms: 1700000000000,
-      }),
-    ).toEqual({ seq: 12, op: "relate", what: "relation", label: "Ada wrote Notes", ts_unix_ms: 1700000000000 });
-  });
-
-  it("reads wrong-typed and missing fields as undefined — never as the string 'undefined'", () => {
-    const row = worldLogOp({ seq: "12", op: 42, what: false, label: 7, ts_unix_ms: "1700000000000" });
-    expect(row).toEqual({
-      seq: undefined,
-      op: undefined,
-      what: undefined,
-      label: undefined,
-      ts_unix_ms: undefined,
-    });
-    expect(Object.values(worldLogOp({}))).toEqual([undefined, undefined, undefined, undefined, undefined]);
-  });
-
-  it("does not read the legacy entity_type/entity_id/field names the daemon never sends", () => {
-    expect(worldLogOp({ entity_type: "entity", entity_id: "e1", field: "name" })).toEqual({
-      seq: undefined,
-      op: undefined,
-      what: undefined,
-      label: undefined,
-      ts_unix_ms: undefined,
-    });
   });
 });
 

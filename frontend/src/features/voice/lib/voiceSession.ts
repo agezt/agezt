@@ -436,7 +436,7 @@ export function createBrowserVoiceIO(cfg: BrowserIOConfig = {}): VoiceIO {
   const io: VoiceIO = {
     capture,
     watchBargeIn,
-    transcribe: (audio) => transcribeAudio(audio, "utterance.webm"),
+    transcribe: (audio) => transcribeAudio(audio, "utterance"),
     run: defaultRun({ agent: cfg.agent, model: cfg.model }),
     speak: (t) => ttsSpeak(t),
     release() {

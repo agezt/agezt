@@ -22,7 +22,7 @@ import {
 import { Bars } from "./bars";
 import { JournalList } from "./journal-list";
 import { Who, useAgentNames } from "./who";
-import { count, kindWords } from "./words";
+import { actorSlug, count, kindWords } from "./words";
 
 /** How many kinds the ranking names; the list above it offers all of them. */
 const TOP_KINDS = 8;
@@ -57,7 +57,7 @@ export function AnalystV2() {
 
   const all = React.useMemo(() => events ?? [], [events]);
   const kinds = React.useMemo(() => journalKinds(all), [all]);
-  const actors = React.useMemo(() => journalActors(all), [all]);
+  const actors = React.useMemo(() => journalActors(all.map((e) => ({ ...e, actor: actorSlug(e.actor) }))), [all]);
   const filtered = React.useMemo(() => journalFilter(all, filterKind, filterText), [all, filterKind, filterText]);
 
   return (

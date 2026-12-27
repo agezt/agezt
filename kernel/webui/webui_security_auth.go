@@ -67,7 +67,9 @@ func (s *Server) shellAuth(next http.HandlerFunc) http.HandlerFunc {
 //     required because React Flow / Radix inject runtime inline styles (measured
 //     transforms) that can't be hashed at build time; 'unsafe-inline' on
 //     style-src enables no code execution. `connect-src 'self'` confines fetch +
-//     EventSource to the daemon; the rest closes framing/exfil/pivot avenues.
+//     EventSource to the daemon. `blob:` is what the page itself made from bytes it read
+//     with its token: the pictures and PDFs of agents and the spoken answers; scripts
+//     never come from there, and a frame made from one keeps this policy. The rest closes framing/exfil/pivot avenues.
 func setSecurityHeaders(w http.ResponseWriter) {
 	h := w.Header()
 	h.Set("X-Content-Type-Options", "nosniff")
@@ -78,7 +80,9 @@ func setSecurityHeaders(w http.ResponseWriter) {
 			"script-src 'self'; "+
 			"style-src 'self' 'unsafe-inline'; "+
 			"connect-src 'self'; "+
-			"img-src 'self' data:; "+
+			"img-src 'self' data: blob:; "+
+			"media-src blob:; "+
+			"frame-src blob:; "+
 			"font-src 'self' data:; "+
 			"base-uri 'none'; "+
 			"form-action 'none'; "+

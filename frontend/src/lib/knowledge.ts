@@ -232,7 +232,8 @@ export function reflectSubjects(
 ): [string, number][] {
   const counts = new Map<string, number>();
   for (const e of [...memories, ...journal]) {
-    if (!e.subject) continue;
+    // A journal subject with a dot is an address inside AGEZT, such as "governor.budget".
+    if (!e.subject || ("kind" in e && e.subject.includes("."))) continue;
     counts.set(e.subject, (counts.get(e.subject) || 0) + 1);
   }
   return Array.from(counts.entries())

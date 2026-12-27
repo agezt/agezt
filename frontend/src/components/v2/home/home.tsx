@@ -7,6 +7,7 @@
 // A read that fails is said, and what was read before stays: a page of zeroes after a
 // blip looks like a quiet day.
 import * as React from "react";
+import { humanizeIntent } from "@/lib/intent";
 import { ArrowUp } from "lucide-react";
 import { getJSON, postAction } from "@/app/api";
 import { money } from "@/app/format";
@@ -278,7 +279,7 @@ function Happened({ work, nameOf, now }: { work: Work; nameOf: (slug: string) =>
       >
         <Face slug={work.agent || "agezt"} mood={o === "running" ? "working" : o === "failed" ? "trouble" : "idle"} size={32} />
         <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-sm font-medium text-ink-primary">{work.intent || "Untitled work"}</span>
+          <span className="line-clamp-2 text-sm font-medium text-ink-primary">{humanizeIntent(work.intent) || "Untitled work"}</span>
           {reply && <span className="line-clamp-2 break-words text-sm text-ink-muted">{reply}</span>}
           <span className="block text-xs text-ink-muted">
             {nameOf(work.agent)}, {fmtWhen(work.started_unix_ms, now)}

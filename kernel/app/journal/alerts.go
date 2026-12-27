@@ -19,6 +19,8 @@ const (
 	maxPerKind = 100
 	// doctorSubject marks the repairs the daemon tries on its own; failed ones count.
 	doctorSubject = "doctor.auto_repair"
+	// droppedSubject marks a run that a restart cut off and that does not go on.
+	droppedSubject = "run.resume.quarantined"
 )
 
 // alertKinds are the events that can be an alert. The console decides how each is
@@ -36,6 +38,7 @@ var alertKinds = []event.Kind{
 	event.KindBriefingSent,
 	event.KindWorkflowFailed,
 	event.KindJournalRecovered,
+	event.KindAnomalyDetected,
 }
 
 // AlertsOutput holds journal events, newest first. More says that the window holds
@@ -82,6 +85,7 @@ func isAlert(e *event.Event) bool {
 		Shutdown    bool   `json:"shutdown"`
 		Runner      string `json:"runner"`
 		Stale       bool   `json:"stale"`
+		Reason      string `json:"reason"`
 		Hints       struct {
 			Severity string `json:"severity"`
 		} `json:"hints"`
@@ -97,6 +101,11 @@ func isAlert(e *event.Event) bool {
 		return !p.Shutdown // how every orderly stop ends
 	case event.KindWorkflowFailed:
 		return p.Runner != "manual" && !p.Stale // whoever starts one by hand sees how it ends
+	case event.KindTaskFailed:
+		// Somebody stopped it, or AGEZT ended: then it goes on by itself, or the one below says so.
+		return p.Reason != "canceled"
+	case event.KindAnomalyDetected:
+		return e.Subject == droppedSubject
 	case event.KindBriefingSent:
 		return p.Disposition == "alert"
 	}

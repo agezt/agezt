@@ -1308,8 +1308,8 @@ describe("ChannelsV2 — the delivery log", () => {
     const ts = 1700000000000;
     await renderWithPager({
       paged: [
-        { seq: 2, channel: "telegram", event: "delivered", status_code: 200, ts_unix_ms: ts },
-        { seq: 1, channel: "email", event: "failed", status_code: 500 },
+        { seq: 2, url: "https://ok.example.com/x", event_kind: "task.failed", ok: true, status: 200, attempts: 1, ts_unix_ms: ts },
+        { seq: 1, url: "https://bad.example.com/x", event_kind: "halt", ok: false, status: 500, attempts: 3, ts_unix_ms: ts },
       ],
     });
     const section = screen.getByRole("region", { name: "Recent deliveries" });
@@ -1317,13 +1317,13 @@ describe("ChannelsV2 — the delivery log", () => {
     const list = within(section).getByRole("list", { name: "Delivery log entries" });
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(2);
-    expect(within(items[0]).getByText("telegram")).toBeTruthy();
-    expect(within(items[0]).getByText("delivered")).toBeTruthy();
-    expect(within(items[0]).queryByText(/failed with/i)).toBeNull();
+    expect(within(items[0]).getByText("ok.example.com")).toBeTruthy();
+    expect(within(items[0]).getByText("about: Work failed")).toBeTruthy();
+    expect(within(items[0]).queryByText(/did not arrive/i)).toBeNull();
     expect(within(items[0]).getByText(fmtWhen(ts))).toBeTruthy();
-    expect(within(items[1]).getByText("email")).toBeTruthy();
-    expect(within(items[1]).getByText("failed")).toBeTruthy();
-    expect(within(items[1]).getByText("Failed with 500")).toBeTruthy();
+    expect(within(items[1]).getByText("bad.example.com")).toBeTruthy();
+    expect(within(items[1]).getByText("about: Everything was stopped")).toBeTruthy();
+    expect(within(items[1]).getByText("Did not arrive: it answered 500")).toBeTruthy();
     expect(within(section).getByText(CHANNELS_DELIVERY_END)).toBeTruthy();
   });
 });

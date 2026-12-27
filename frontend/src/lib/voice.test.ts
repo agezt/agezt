@@ -27,7 +27,7 @@ describe("transcribeAudio", () => {
     );
 
     const blob = new Blob(["audio"], { type: "audio/webm" });
-    const text = await transcribeAudio(blob, "clip.webm");
+    const text = await transcribeAudio(blob, "clip");
     expect(text).toBe("hello jarvis");
 
     // POSTed to /api/transcribe with a FormData body carrying the file.
@@ -36,7 +36,9 @@ describe("transcribeAudio", () => {
     expect(calls[0].init.method).toBe("POST");
     const form = calls[0].init.body as FormData;
     expect(form).toBeInstanceOf(FormData);
-    expect(form.get("file")).toBeInstanceOf(Blob);
+    expect((form.get("file") as File).name).toBe("clip.webm");
+    await transcribeAudio(new Blob(["audio"], { type: "audio/mp4;codecs=mp4a.40.2" }), "clip");
+    expect(((calls[1].init.body as FormData).get("file") as File).name).toBe("clip.m4a");
   });
 
   it("surfaces the server's error message (e.g. STT not configured)", async () => {

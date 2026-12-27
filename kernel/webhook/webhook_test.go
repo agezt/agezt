@@ -440,3 +440,13 @@ func TestProbe_ConnError(t *testing.T) {
 		t.Errorf("connection failure should set Err and not be OK: %+v", r)
 	}
 }
+
+func TestAFailureDoesNotRepeatTheAddress(t *testing.T) {
+	_, err := http.Get("http://127.0.0.1:1/services/secret-path")
+	if err == nil {
+		t.Fatal("something answers on port 1")
+	}
+	if got := reasonOf(err); strings.Contains(got, "secret-path") || got == "" {
+		t.Errorf("%q", got)
+	}
+}

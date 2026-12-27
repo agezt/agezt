@@ -73,11 +73,11 @@ func buildResumer(ctx context.Context, k *kernelruntime.Kernel, cutOff *interrup
 	resumed := 0
 	for _, t := range tickets {
 		if !t.Resumable {
-			quarantine(t, "non-resumable (per-run override cannot be reconstructed)", false)
+			quarantine(t, "it was started with settings of its own that are not kept", false)
 			continue
 		}
 		if t.Attempts >= maxAttempts {
-			quarantine(t, fmt.Sprintf("exceeded resume attempt cap (%d)", maxAttempts), true)
+			quarantine(t, fmt.Sprintf("it was cut off again after %d of %d new starts", t.Attempts, maxAttempts), true)
 			continue
 		}
 		// Resolve the agent this run ran AS. If it named an agent that is now gone
@@ -87,7 +87,7 @@ func buildResumer(ctx context.Context, k *kernelruntime.Kernel, cutOff *interrup
 		if slug := strings.TrimSpace(t.AgentSlug); slug != "" {
 			p, ok := k.RosterGet(slug)
 			if !ok || p.Retired || !p.Enabled {
-				quarantine(t, "agent "+slug+" is gone, retired, or disabled", false)
+				quarantine(t, "its agent "+slug+" is paused, retired or gone", false)
 				continue
 			}
 			prof = &p

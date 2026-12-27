@@ -390,7 +390,7 @@ describe("AnalystV2 — the journal as a diary", () => {
 
     expect(rows(j)).toHaveLength(6);
     expect(rows(j)[0].textContent).toContain("Denied deploy");
-    expect(rows(j)[0].textContent).toContain("governor");
+    expect(rows(j)[0].textContent).toContain("the choice of models");
     expect(rows(j)[2].textContent).toContain("Called fs");
     expect(rows(j)[2].textContent).toContain("Researcher");
     expect(within(j).getByText("Wrote a note: world")).toBeTruthy();
@@ -647,7 +647,7 @@ describe("ReflectV2 — what was learned and put right", () => {
     const decisions = part("Decisions and changes");
     expect(within(decisions).getAllByRole("listitem")).toHaveLength(3);
     expect(within(decisions).getByText("Wrote a note: world")).toBeTruthy();
-    expect(within(decisions).getByText("governor")).toBeTruthy();
+    expect(within(decisions).getByText("the choice of models")).toBeTruthy();
     expect(within(decisions).queryByText(/Got a message/)).toBeNull();
     expect(within(decisions).getByText("Work failed").className).toContain("text-status-bad");
   });

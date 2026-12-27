@@ -86,7 +86,17 @@ export function classifyAlert(e: AgentEvent, name: (slug: string) => string = (s
         source: str(p.source) || "pulse",
       };
     }
+    case "system.anomaly":
+      if (e.subject !== "run.resume.quarantined") return null;
+      return {
+        level: "warning",
+        title: "a run was cut off and does not go on",
+        detail: `AGEZT ended while it worked: ${str(p.reason)}`,
+        source: "run",
+      };
     case "task.failed":
+      // Somebody stopped it, or AGEZT ended: then it goes on by itself, or the one above says so.
+      if (p.reason === "canceled") return null;
       return {
         level: "warning",
         title: "a run failed",

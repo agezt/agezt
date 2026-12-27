@@ -21,7 +21,9 @@ export function BlobArtifact({ entry, kind, alt, title, className }: { entry: Ar
     fetchRawBlob(entry)
       .then((blob) => {
         if (cancelled) return;
-        objectURL = URL.createObjectURL(blob);
+        // Read as a PDF whatever it is: a page in disguise must not run here. Chrome shows no
+        // PDF in a frame with a sandbox, so the type and the console's policy are what holds.
+        objectURL = URL.createObjectURL(kind === "pdf" ? new Blob([blob], { type: "application/pdf" }) : blob);
         setHref(objectURL);
       })
       .catch((e) => !cancelled && setErr((e as Error).message));
@@ -29,7 +31,7 @@ export function BlobArtifact({ entry, kind, alt, title, className }: { entry: Ar
       cancelled = true;
       if (objectURL) URL.revokeObjectURL(objectURL);
     };
-  }, [entry]);
+  }, [entry, kind]);
 
   if (err) return <p className="py-6 text-center text-sm text-ink-muted">{err}</p>;
   if (!href) {
@@ -43,7 +45,6 @@ export function BlobArtifact({ entry, kind, alt, title, className }: { entry: Ar
     return (
       <iframe
         src={href}
-        sandbox=""
         referrerPolicy="no-referrer"
         title={title || entry.name || "pdf"}
         className={className}

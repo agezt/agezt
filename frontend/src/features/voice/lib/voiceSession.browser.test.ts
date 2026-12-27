@@ -103,7 +103,7 @@ describe("createBrowserVoiceIO", () => {
     expect(FakeMediaRecorder.instances[0].start).toHaveBeenCalled();
 
     await expect(io.transcribe(blob!)).resolves.toBe("transcript");
-    expect(deps.transcribeAudio).toHaveBeenCalledWith(blob, "utterance.webm");
+    expect(deps.transcribeAudio).toHaveBeenCalledWith(blob, "utterance");
     await io.run("hello", vi.fn(), new AbortController().signal);
     expect(deps.streamRun).toHaveBeenCalledWith(
       { intent: "hello", agent: "ops", model: "model-x" },

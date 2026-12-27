@@ -11,6 +11,7 @@ import { outcome } from "@/components/v2/home/day";
 import { usePolled } from "@/components/v2/observe/poll";
 import { openAgent } from "@/lib/agentnav";
 import { useChat } from "@/lib/chatStore";
+import { humanizeIntent } from "@/lib/intent";
 import { goToView } from "@/lib/nav";
 import { openRun } from "@/lib/runnav";
 import { useAskAfresh } from "./ask";
@@ -118,7 +119,7 @@ export function JarvisV2() {
                       size={32}
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 text-sm font-medium text-ink-primary">{r.intent || "Untitled work"}</span>
+                      <span className="line-clamp-2 text-sm font-medium text-ink-primary">{humanizeIntent(r.intent) || "Untitled work"}</span>
                       <span className="block text-xs text-ink-muted">
                         {[nameOf(r.agent), fmtWhen(r.started_unix_ms)].filter(Boolean).join(", ")}
                       </span>

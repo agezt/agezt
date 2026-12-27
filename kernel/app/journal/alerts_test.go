@@ -27,12 +27,14 @@ func TestAlertsAreTheWeeksProblemsNewestFirst(t *testing.T) {
 		}
 	}
 	add(event.KindTaskFailed, "one", map[string]any{"reason": "x"})
+	add(event.KindTaskFailed, "no: somebody stopped it", map[string]any{"reason": "canceled"})
 	add(event.KindTaskCompleted, "no: went well", map[string]any{"answer": "task.failed"})
 	add(event.KindObserverDelta, "no: only informs", map[string]any{"hints": map[string]any{"severity": "low"}})
 	add(event.KindObserverDelta, "two", map[string]any{"hints": map[string]any{"severity": "critical"}})
 	add(event.KindBriefingSent, "no: a digest", map[string]any{"disposition": "digest"})
 	add(event.KindAnomalyDetected, "doctor.auto_repair", map[string]any{"phase": "repaired"})
 	add(event.KindAnomalyDetected, "doctor.auto_repair", map[string]any{"phase": "resolution_failed"})
+	add(event.KindAnomalyDetected, "run.resume.quarantined", map[string]any{"reason": "its agent is gone"})
 	add(event.KindHalt, "no: a normal stop", map[string]any{"shutdown": true})
 	add(event.KindChannelError, "four", map[string]any{"channel": "telegram"})
 
@@ -47,7 +49,7 @@ func TestAlertsAreTheWeeksProblemsNewestFirst(t *testing.T) {
 		}
 		return out, got.More
 	}
-	want := []string{"four", "doctor.auto_repair", "two", "one"}
+	want := []string{"four", "run.resume.quarantined", "doctor.auto_repair", "two", "one"}
 	if got, more := subjects(time.Now()); !slices.Equal(got, want) || more {
 		t.Errorf("alerts %q (more %v), want %q", got, more, want)
 	}
