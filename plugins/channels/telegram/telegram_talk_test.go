@@ -121,7 +121,7 @@ func TestStopEndsTheRunsOfThisChatOnly(t *testing.T) {
 	runs := map[string]context.CancelFunc{}
 	var mu sync.Mutex
 	started := make(chan struct{}, 2)
-	c, _ := newTestChannel(t, srv, channel.NewAllowlist([]string{"42", "43"}), func(ctx context.Context, _ channel.UnifiedMessage, corr string) (channel.Reply, error) {
+	c, _ := newTestChannel(t, srv, channel.NewAllowlist([]string{"42", "43", "44"}), func(ctx context.Context, _ channel.UnifiedMessage, corr string) (channel.Reply, error) {
 		run, cancel := context.WithCancel(ctx)
 		mu.Lock()
 		runs[corr] = cancel
@@ -137,7 +137,7 @@ func TestStopEndsTheRunsOfThisChatOnly(t *testing.T) {
 		stopped++
 		runs[id]()
 		return true
-	})
+	}, func(chatID string) bool { return chatID == "44" }) // 44 has a run that a restart cut off
 	ctx, cancel := context.WithCancel(t.Context())
 	defer func() { cancel(); c.wg.Wait() }()
 	c.dispatch(ctx, &tgMessage{Chat: tgChat{ID: 42}, Text: "work"})
@@ -151,6 +151,11 @@ func TestStopEndsTheRunsOfThisChatOnly(t *testing.T) {
 	if got := b.texts(); len(got) != 1 || got[0] != "Stopped." || stopped != 1 {
 		t.Errorf("said %q, stopped %d", got, stopped)
 	}
+	c.dispatch(ctx, &tgMessage{Chat: tgChat{ID: 44}, Text: "/stop"})
+	waitFor(t, func() bool { return len(b.texts()) > 1 })
+	if got := b.texts(); got[1] != "Stopped." || stopped != 1 {
+		t.Errorf("the resumed run: said %q, stopped %d", got, stopped)
+	}
 }
 
 func TestWhatCannotBeOpenedIsSaid(t *testing.T) {
@@ -163,12 +168,12 @@ func TestWhatCannotBeOpenedIsSaid(t *testing.T) {
 		return channel.Reply{Text: "ok"}, nil
 	})
 	file := json.RawMessage(`{"file_id":"x"}`)
-	if !dispatchable(&tgMessage{Document: file}) || dispatchable(&tgMessage{}) {
+	if !dispatchable(&tgMessage{Video: file}) || dispatchable(&tgMessage{}) {
 		t.Fatal("a file is passed over in silence, or nothing is taken for something")
 	}
-	c.handleInbound(t.Context(), &tgMessage{Chat: tgChat{ID: 42}, Document: file})
-	c.handleInbound(t.Context(), &tgMessage{Chat: tgChat{ID: 42}, Document: file, Caption: "read this"})
-	if texts := b.texts(); len(texts) != 2 || !strings.Contains(texts[0], "cannot open files") {
+	c.handleInbound(t.Context(), &tgMessage{Chat: tgChat{ID: 42}, Video: file})
+	c.handleInbound(t.Context(), &tgMessage{Chat: tgChat{ID: 42}, Video: file, Caption: "read this"})
+	if texts := b.texts(); len(texts) != 2 || !strings.Contains(texts[0], "cannot open videos") {
 		t.Errorf("said %q", texts)
 	}
 	if len(got) != 1 || !strings.Contains(got[0], "read this") || !strings.Contains(got[0], "cannot be opened") {

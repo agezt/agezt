@@ -45,6 +45,8 @@ export type ExecutionProfile = {
   name?: ExecutionProfilesResponseProfilesItem["name"];
   summary?: ExecutionProfilesResponseProfilesItem["summary"];
   status?: ExecutionProfilesResponseProfilesItem["status"];
+  /** Few people use it. A label only: it works like any other. */
+  experimental?: ExecutionProfilesResponseProfilesItem["experimental"];
   routed?: ExecutionProfilesResponseProfilesItem["routed"];
   requested_isolation?: ExecutionProfilesResponseProfilesItem["requested_isolation"];
   effective_isolation?: ExecutionProfilesResponseProfilesItem["effective_isolation"];

@@ -87,6 +87,9 @@ export function ChannelsV2() {
   const connected = ordered.filter((r) => r.live || r.configured);
   const others = ordered.filter((r) => !r.live && !r.configured);
   const found = channelFilter(others, query);
+  // A search shows all it finds; without one the experimental channels wait in a fold.
+  const front = query.trim() ? found : found.filter((r) => !r.experimental);
+  const folded = found.filter((r) => !front.includes(r));
 
   /** A channel that nobody finished: what was filled in before is kept in the form. */
   function connect(row: ChannelRow) {
@@ -155,21 +158,21 @@ export function ChannelsV2() {
               {found.length === 0 ? (
                 <p className="text-sm text-ink-muted">No channel matches “{query.trim()}”.</p>
               ) : (
-                <ul aria-label="Channels to connect" className="grid gap-field-gap sm:grid-cols-2 lg:grid-cols-3">
-                  {found.map((r) => (
-                    <li key={r.kind}>
-                      <button
-                        type="button"
-                        onClick={() => connect(r)}
-                        aria-label={`Connect ${r.display}`}
-                        className="flex h-full w-full flex-col rounded-xl border border-line-subtle bg-surface-raised px-inline py-row-gap text-left outline-none transition-colors hover:border-line-control focus-visible:ring-2 focus-visible:ring-focus-ring"
-                      >
-                        <span className="text-sm font-medium text-ink-primary">{r.display}</span>
-                        <span className="text-xs text-ink-muted">{channelAbility(r)}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <div className="grid gap-block">
+                  {front.length > 0 && <Choices label="Channels to connect" rows={front} onPick={connect} />}
+                  {folded.length > 0 && (
+                    <Disclosure
+                      summary={`${folded.length} experimental ${folded.length === 1 ? "channel" : "channels"}`}
+                      summaryClassName="-ml-1.5 w-fit text-ink-muted"
+                      defaultOpen={front.length === 0}
+                    >
+                      <p className="mb-row-gap max-w-prose text-sm text-ink-muted">
+                        Few people use these, so a fault can go unnoticed. Send a test after you set one up.
+                      </p>
+                      <Choices label="Experimental channels" rows={folded} onPick={connect} />
+                    </Disclosure>
+                  )}
+                </div>
               )}
             </Section>
           )}
@@ -192,6 +195,30 @@ export function ChannelsV2() {
         />
       )}
     </Page>
+  );
+}
+
+/** Channels to choose from; a press opens the form of one. */
+function Choices({ label, rows, onPick }: { label: string; rows: ChannelRow[]; onPick: (row: ChannelRow) => void }) {
+  return (
+    <ul aria-label={label} className="grid gap-field-gap sm:grid-cols-2 lg:grid-cols-3">
+      {rows.map((r) => (
+        <li key={r.kind}>
+          <button
+            type="button"
+            onClick={() => onPick(r)}
+            aria-label={`Connect ${r.display}`}
+            className="flex h-full w-full flex-col rounded-xl border border-line-subtle bg-surface-raised px-inline py-row-gap text-left outline-none transition-colors hover:border-line-control focus-visible:ring-2 focus-visible:ring-focus-ring"
+          >
+            <span className="text-sm font-medium text-ink-primary">{r.display}</span>
+            <span className="text-xs text-ink-muted">
+              {channelAbility(r)}
+              {r.experimental && ", experimental"}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -221,6 +248,7 @@ function Connected({
           <div className="flex flex-wrap items-center gap-x-row-gap gap-y-1">
             <h3 className="text-base font-semibold text-ink-primary">{row.display}</h3>
             {!status.live && <Badge tone={status.tone}>{status.label}</Badge>}
+            {row.experimental && <Badge>Experimental</Badge>}
           </div>
           <p className="text-sm text-ink-muted">
             {accounts.length > 1 ? channelAccountCountLabel(accounts) : channelAbility(row)}

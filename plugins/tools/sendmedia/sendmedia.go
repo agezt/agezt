@@ -8,11 +8,11 @@
 //
 // Security (mirrors notify, SPEC-04 §1.7): outbound from an agent is an
 // injection-adjacent surface, so destinations are PINNED to the operator's own
-// pre-configured allowlist — the agent supplies only the artifact ref, an
-// optional caption and optionally which channel kind, NEVER a recipient id. The
-// payload is referenced by content-addressed artifact ref (not raw bytes), so a
-// prompt-injected agent can only ever send blobs that already exist in the store
-// to the operator's own chats. Gated by the same Edict capability as notify.
+// pre-configured allowlist — the agent supplies only what to send, an
+// optional caption and optionally which channel kind, NEVER a recipient id. What it
+// sends is an artifact ref or a file of the workspace (never raw bytes, never a path
+// outside it), so a prompt-injected agent can only ever send what it could read anyway,
+// and only to the operator's own chats. Gated by the same Edict capability as notify.
 //
 // Lifecycle: like notify, the tool is registered unbound BEFORE the kernel (and
 // its channels) start — so the tool map is never written while the agent loop
@@ -23,8 +23,11 @@ package sendmedia
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	mimetypes "mime"
 	"net/http"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -42,17 +45,22 @@ type MediaSender func(ctx context.Context, kind, channelID, text string, atts []
 // ArtifactResolver resolves a content-addressed artifact ref to its bytes.
 type ArtifactResolver func(ref string) ([]byte, error)
 
+// FileReader returns the bytes of a workspace file, or an error for a path outside it.
+type FileReader func(ctx context.Context, path string) ([]byte, error)
+
 // Tool implements toolapi.Tool. Constructed unbound via New; the daemon calls Bind
 // once the live channels exist. Until bound, Invoke returns a clean error.
 type Tool struct {
 	mu      sync.RWMutex
 	send    MediaSender
 	resolve ArtifactResolver
+	files   FileReader
 	targets map[string][]string // channel kind → operator's allowlisted ids
 }
 
-// New returns an unbound sendmedia Tool. Call Bind before runs begin.
-func New() *Tool { return &Tool{} }
+// New returns an unbound sendmedia Tool. Call Bind before runs begin. files reads the
+// workspace; nil leaves only artifacts to send.
+func New(files FileReader) *Tool { return &Tool{files: files} }
 
 // Bind wires the tool to the media sender, the operator's per-kind allowlist ids
 // and the artifact resolver. Kinds with no ids are dropped. A nil sender,
@@ -96,8 +104,8 @@ func (t *Tool) Definition() toolapi.ToolDef {
 		Name:       "send_media",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapNotify)},
 		Description: "Send an image, voice clip or file to the operator over a configured chat channel " +
-			"(" + avail + "). Reference the content by its artifact ref (e.g. an image you rendered or a " +
-			"clip you produced this run) and optionally add a caption. The media goes ONLY to the operator's " +
+			"(" + avail + "). Name a file of the workspace by its path, or content you produced this run by its " +
+			"artifact ref, and optionally add a caption. The media goes ONLY to the operator's " +
 			"pre-configured chats; you cannot choose arbitrary recipients. Text-only channels receive just the caption.",
 		Effect: toolapi.ToolEffect{
 			Class: toolapi.EffectCompensable,
@@ -114,7 +122,11 @@ func (t *Tool) Definition() toolapi.ToolDef {
   "properties": {
     "artifact": {
       "type": "string",
-      "description": "Content-addressed artifact ref of the media to send (the bytes must already be in the artifact store)."
+      "description": "Artifact ref of the content to send. Give this or path."
+    },
+    "path": {
+      "type": "string",
+      "description": "Path of a workspace file to send, such as report.pdf. Give this or artifact."
     },
     "caption": {
       "type": "string",
@@ -129,8 +141,7 @@ func (t *Tool) Definition() toolapi.ToolDef {
       "type": "string",
       "description": "Optional: restrict delivery to one channel kind. Omit to send to all configured channels."
     }
-  },
-  "required": ["artifact"]
+  }
 }`),
 	}
 }
@@ -143,6 +154,7 @@ func (t *Tool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.Resul
 
 	var in struct {
 		Artifact string `json:"artifact"`
+		Path     string `json:"path"`
 		Caption  string `json:"caption"`
 		Kind     string `json:"kind"`
 		Channel  string `json:"channel"`
@@ -150,20 +162,33 @@ func (t *Tool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.Resul
 	if err := json.Unmarshal(input, &in); err != nil {
 		return toolapi.Result{Output: "invalid input: " + err.Error(), IsError: true}, nil
 	}
-	ref := strings.TrimSpace(in.Artifact)
-	if ref == "" {
-		return toolapi.Result{Output: "artifact is required", IsError: true}, nil
+	ref, path := strings.TrimSpace(in.Artifact), strings.TrimSpace(in.Path)
+	if (ref == "") == (path == "") {
+		return toolapi.Result{Output: "give either artifact or path: the content to send", IsError: true}, nil
 	}
 
-	data, err := resolve(ref)
+	var data []byte
+	var err error
+	what := "artifact " + ref
+	switch {
+	case path == "":
+		data, err = resolve(ref)
+	case t.files == nil:
+		err = errors.New("there is no workspace to read from")
+	default:
+		data, err = t.files(ctx, path)
+	}
+	if path != "" {
+		what = path
+	}
 	if err != nil {
-		return toolapi.Result{Output: "could not resolve artifact " + ref + ": " + err.Error(), IsError: true}, nil
+		return toolapi.Result{Output: "could not read " + what + ": " + err.Error(), IsError: true}, nil
 	}
 	if len(data) == 0 {
-		return toolapi.Result{Output: "artifact " + ref + " is empty", IsError: true}, nil
+		return toolapi.Result{Output: what + " is empty", IsError: true}, nil
 	}
 
-	att := buildAttachment(data, strings.ToLower(strings.TrimSpace(in.Kind)))
+	att := buildAttachment(data, strings.ToLower(strings.TrimSpace(in.Kind)), path)
 	caption := strings.TrimSpace(in.Caption)
 
 	// Resolve which channel kinds to deliver to.
@@ -200,9 +225,16 @@ func (t *Tool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.Resul
 }
 
 // buildAttachment classifies the bytes into an image/audio/file attachment. An
-// explicit kind hint wins; otherwise the MIME is sniffed from the content.
-func buildAttachment(data []byte, hint string) channel.Attachment {
+// explicit kind hint wins; otherwise the MIME is sniffed from the content. A workspace
+// file keeps its name, and its extension says what the bytes alone do not (a .csv is
+// text, a .docx a zip).
+func buildAttachment(data []byte, hint, path string) channel.Attachment {
 	mime := http.DetectContentType(data)
+	if path != "" && !strings.HasPrefix(mime, "image/") {
+		if byName := mimetypes.TypeByExtension(strings.ToLower(filepath.Ext(path))); byName != "" {
+			mime = byName
+		}
+	}
 	kind := hint
 	if kind == "" {
 		switch {
@@ -223,12 +255,11 @@ func buildAttachment(data []byte, hint string) channel.Attachment {
 			mime = "audio/ogg"
 		}
 	}
-	return channel.Attachment{
-		Kind:     kind,
-		Data:     data,
-		MIME:     mime,
-		Filename: "media" + extForMIME(mime, kind),
+	name := "media" + extForMIME(mime, kind)
+	if path != "" {
+		name = filepath.Base(filepath.FromSlash(path))
 	}
+	return channel.Attachment{Kind: kind, Data: data, MIME: mime, Filename: name}
 }
 
 // extForMIME maps a MIME (or the kind, as a fallback) to a file extension.

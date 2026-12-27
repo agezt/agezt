@@ -38,6 +38,7 @@ type ChannelRow struct {
 	ConnectMethod string            `json:"connect_method"`
 	ConfigSection string            `json:"config_section"`
 	DocsURL       string            `json:"docs_url"`
+	Experimental  bool              `json:"experimental"`
 	Configured    bool              `json:"configured"`
 	Live          bool              `json:"live"`
 	Probe         ChannelProbe      `json:"probe"`

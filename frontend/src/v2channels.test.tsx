@@ -317,6 +317,31 @@ describe("ChannelsV2 — the page and the channel grid", () => {
     expect(names("Channels to connect")).toEqual(["Slack", "WhatsApp"]);
   });
 
+  it("folds the experimental ones, and a search brings them out", async () => {
+    mockAPI({
+      channels: [
+        { kind: "nostr", display: "Nostr", experimental: true, configured: false, duplex: true, fields: [] },
+        { kind: "slack", display: "Slack", configured: false, duplex: true, fields: [] },
+        { kind: "irc", display: "IRC", experimental: true, configured: true, live: true, duplex: true, fields: [] },
+      ],
+    });
+    render(<ChannelsV2 />);
+    await waitLoaded();
+    const names = (list: string) =>
+      within(screen.getByRole("list", { name: list, hidden: true }))
+        .getAllByRole("button", { hidden: true })
+        .map((b) => b.getAttribute("aria-label"));
+    expect(names("Channels to connect")).toEqual(["Connect Slack"]);
+    expect(names("Experimental channels")).toEqual(["Connect Nostr"]);
+    expect(screen.getByRole("button", { name: "1 experimental channel" }).getAttribute("aria-expanded")).toBe("false");
+    // One that is in use stays with the connected ones, and says what it is.
+    expect(within(region("IRC")).getByText("Experimental")).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search channels" }), { target: { value: "nos" } });
+    expect(names("Channels to connect")).toEqual(["Connect Nostr"]);
+    expect(screen.queryByRole("list", { name: "Experimental channels", hidden: true })).toBeNull();
+  });
+
   it("says a state only where something is off, and what the channel can do", async () => {
     render(<ChannelsV2 />);
     await waitLoaded();
@@ -1389,9 +1414,6 @@ describe("ChannelsV2 — the wiring and the one copy of the rules", () => {
     ]) {
       expect(lib, `lib/channels.ts exports ${fn}`).toContain(`export function ${fn}`);
     }
-    expect(lib).toContain(
-      'export const POPULAR_CHANNELS = ["telegram", "email", "slack", "discord", "whatsapp"]',
-    );
     expect(lib).toContain("export interface ChannelRow");
     expect(lib).toContain("export type ChannelField");
     expect(lib).toContain("export type MediaCaps");

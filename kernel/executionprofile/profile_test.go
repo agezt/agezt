@@ -657,3 +657,13 @@ func join(v []string) string {
 	}
 	return out
 }
+
+// The places few people use say so; the ones on this computer do not.
+func TestRemoteProfilesAreMarkedExperimental(t *testing.T) {
+	want := map[string]bool{IDSSH: true, IDK8s: true, IDModal: true, IDDaytona: true}
+	for _, p := range Build(Options{}).Profiles {
+		if p.Experimental != want[p.ID] {
+			t.Errorf("%s: experimental = %v", p.ID, p.Experimental)
+		}
+	}
+}

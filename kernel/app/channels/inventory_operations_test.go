@@ -41,7 +41,7 @@ func TestChannelInventoryOperationSpecFullTypedGETAndSecretPublicPresence(t *tes
 	props := fields["properties"].(map[string]any)
 	channelNode := props["channels"].(map[string]any)["items"].(map[string]any)
 	channelProps := channelNode["properties"].(map[string]any)
-	if len(props) != 4 || len(channelProps) != 15 || len(channelProps["accounts"].(map[string]any)["items"].(map[string]any)["properties"].(map[string]any)) != 5 || len(channelProps["fields"].(map[string]any)["items"].(map[string]any)["properties"].(map[string]any)) != 8 {
+	if len(props) != 4 || len(channelProps) != 16 || len(channelProps["accounts"].(map[string]any)["items"].(map[string]any)["properties"].(map[string]any)) != 5 || len(channelProps["fields"].(map[string]any)["items"].(map[string]any)["properties"].(map[string]any)) != 8 {
 		t.Fatal("nested schema erased", string(spec.OutputSchema))
 	}
 	if err := schema.ValidateJSON(spec.InputSchema, json.RawMessage(`{"force":true,"unknown":{"value":42}}`)); err != nil {

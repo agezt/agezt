@@ -105,7 +105,9 @@ func (c *Channel) park(runID string) (chatID string, first bool) {
 }
 
 // BindStop sets how a run is ended; /stop in a chat ends the runs of that chat.
-func (c *Channel) BindStop(stop func(runID string) bool) { c.stop = stop }
+func (c *Channel) BindStop(stop, stopResumed func(string) bool) {
+	c.stop, c.stopResumed = stop, stopResumed
+}
 
 func (c *Channel) stopChat(ctx context.Context, chatID string, m *tgMessage) {
 	c.mu.Lock()
@@ -118,6 +120,9 @@ func (c *Channel) stopChat(ctx context.Context, chatID string, m *tgMessage) {
 	}
 	c.mu.Unlock()
 	text := "Nothing is running."
+	if c.stopResumed != nil && c.stopResumed(chatID) {
+		text = "Stopped."
+	}
 	for _, id := range runs {
 		if c.stop(id) {
 			text = "Stopped."

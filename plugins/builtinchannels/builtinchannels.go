@@ -10,12 +10,20 @@ import (
 	"github.com/agezt/agezt/plugins/channels/chatwebhook"
 )
 
+// settled holds the channels that most people use and that are looked after first. Every
+// other one is marked experimental, so a new channel starts as that.
+var settled = map[string]bool{
+	"telegram": true, "whatsapp": true, "whatsappgw": true, "slack": true,
+	"discord": true, "email": true, "webhook": true,
+}
+
 // RegisterAll seeds the channel registry with the built-in manifests and the
 // channelwire factories (Phase 2.1) for the migrated kinds. Called once at
 // daemon start (idempotent — manifest registration replaces by Kind, factory
 // Register replaces by kind).
 func RegisterAll() {
 	for _, m := range manifests {
+		m.Experimental = !settled[m.Kind]
 		channel.RegisterManifest(m)
 	}
 	channelwire.Register("telegram", buildTelegram)

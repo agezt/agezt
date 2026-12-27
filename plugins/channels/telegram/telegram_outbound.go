@@ -26,14 +26,24 @@ import (
 )
 
 func (c *Channel) fetchPhotoDataURL(ctx context.Context, fileID string) (string, error) {
+	path, data, err := c.fetchFile(ctx, fileID, tgPhotoMaxRaw)
+	if err != nil {
+		return "", err
+	}
+	return "data:" + tgMediaType(path) + ";base64," + base64.StdEncoding.EncodeToString(data), nil
+}
+
+// fetchFile downloads what a person sent, up to limit bytes, and returns it with its path
+// at Telegram.
+func (c *Channel) fetchFile(ctx context.Context, fileID string, limit int64) (string, []byte, error) {
 	gf := fmt.Sprintf("%s/bot%s/getFile?file_id=%s", c.base, c.token, url.QueryEscape(fileID))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, gf, nil)
 	if err != nil {
-		return "", c.scrubToken(err)
+		return "", nil, c.scrubToken(err)
 	}
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return "", c.scrubToken(err)
+		return "", nil, c.scrubToken(err)
 	}
 	var gfResp struct {
 		OK     bool `json:"ok"`
@@ -48,36 +58,36 @@ func (c *Channel) fetchPhotoDataURL(ctx context.Context, fileID string) (string,
 		}
 		return json.NewDecoder(io.LimitReader(resp.Body, tgAPIMaxResponseBytes)).Decode(&gfResp)
 	}(); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if !gfResp.OK || gfResp.Result.FilePath == "" {
-		return "", fmt.Errorf("telegram getFile: no file_path")
+		return "", nil, fmt.Errorf("telegram getFile: no file_path")
 	}
 
 	dl := fmt.Sprintf("%s/file/bot%s/%s", c.base, c.token, gfResp.Result.FilePath)
 	dreq, err := http.NewRequestWithContext(ctx, http.MethodGet, dl, nil)
 	if err != nil {
-		return "", c.scrubToken(err)
+		return "", nil, c.scrubToken(err)
 	}
 	dresp, err := c.client.Do(dreq)
 	if err != nil {
-		return "", c.scrubToken(err)
+		return "", nil, c.scrubToken(err)
 	}
 	defer dresp.Body.Close()
 	if dresp.StatusCode/100 != 2 {
-		return "", fmt.Errorf("telegram file download: status %d", dresp.StatusCode)
+		return "", nil, fmt.Errorf("telegram file download: status %d", dresp.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(dresp.Body, tgPhotoMaxRaw+1))
+	data, err := io.ReadAll(io.LimitReader(dresp.Body, limit+1))
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if len(data) == 0 {
-		return "", fmt.Errorf("telegram file download: empty")
+		return "", nil, fmt.Errorf("telegram file download: empty")
 	}
-	if len(data) > tgPhotoMaxRaw {
-		return "", fmt.Errorf("telegram photo exceeds %d bytes", tgPhotoMaxRaw)
+	if int64(len(data)) > limit {
+		return "", nil, fmt.Errorf("telegram file exceeds %d bytes", limit)
 	}
-	return "data:" + tgMediaType(gfResp.Result.FilePath) + ";base64," + base64.StdEncoding.EncodeToString(data), nil
+	return gfResp.Result.FilePath, data, nil
 }
 
 // tgMediaType maps a Telegram file_path extension to an image media type.

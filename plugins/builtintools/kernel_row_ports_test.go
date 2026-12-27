@@ -87,6 +87,7 @@ func TestTheSendMediaSpecResolvesArtifactsThroughTheRow(t *testing.T) {
 	spec := specSendMedia()
 	built, err := spec.Build(toolregapi.BuildDeps{
 		NotifyTargets: map[string][]string{"slack": {"C1"}},
+		WorkspaceRoot: t.TempDir(),
 	})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
@@ -131,6 +132,7 @@ func TestTheSendMediaSpecSurvivesAMissingArtifactRow(t *testing.T) {
 	spec := specSendMedia()
 	built, err := spec.Build(toolregapi.BuildDeps{
 		NotifyTargets: map[string][]string{"slack": {"C1"}},
+		WorkspaceRoot: t.TempDir(),
 	})
 	if err != nil {
 		t.Fatalf("Build: %v", err)

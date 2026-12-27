@@ -16,7 +16,7 @@ func TestProfileRowCarriesEveryField(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"id":"bare","name":"","summary":"","status":"","routed":false,"requested_isolation":"","effective_isolation":"","degraded":false,"degrade_reason":"","tools":null,"backends":null,"filesystem":"","network":"","environment":"","secrets":"","limits":null,"browser_access":"","cleanup":"","policy_capability":"","notes":null}`
+	want := `{"id":"bare","name":"","summary":"","status":"","experimental":false,"routed":false,"requested_isolation":"","effective_isolation":"","degraded":false,"degrade_reason":"","tools":null,"backends":null,"filesystem":"","network":"","environment":"","secrets":"","limits":null,"browser_access":"","cleanup":"","policy_capability":"","notes":null}`
 	if string(raw) != want {
 		t.Fatalf("the profile row lost a field or moved one:\n%s\n%s", string(raw), want)
 	}

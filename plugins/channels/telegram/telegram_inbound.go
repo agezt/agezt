@@ -107,8 +107,11 @@ func (c *Channel) handleInboundAs(ctx context.Context, m *tgMessage, corr string
 			msg.Audio = []string{du}
 		}
 	}
+	if allowed && m.Document != nil {
+		c.takeDocument(ctx, m.Document, &msg)
+	}
 	// The journal keeps the note, because the agent reads the talk from there.
-	onlyUnreadable := m.unreadable() && text == "" && len(m.Photo) == 0 && m.Voice == nil
+	onlyUnreadable := m.unreadable() && text == "" && len(m.Photo) == 0 && m.Voice == nil && m.Document == nil
 	if m.unreadable() && !onlyUnreadable {
 		msg.Text += "\n\n[The person attached something that cannot be opened here. Say so if it matters.]"
 	}
@@ -125,7 +128,7 @@ func (c *Channel) handleInboundAs(ctx context.Context, m *tgMessage, corr string
 	}
 	if onlyUnreadable {
 		_ = c.send(ctx, channel.Outbound{ChannelID: chatID, ThreadID: msg.ThreadID,
-			Text: "I cannot open files, videos, stickers, places or contacts here yet. Text, photos and voice messages work."}, corr)
+			Text: "I cannot open videos, songs, stickers, places or contacts here yet. Text, photos, files and voice messages work."}, corr)
 		return
 	}
 

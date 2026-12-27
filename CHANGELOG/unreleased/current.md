@@ -381,6 +381,15 @@ This file holds the active `[Unreleased]` working set.
 
 ### Added
 
+- **Send your agent a file in Telegram.** A PDF, a table or any other file up to 20 MB is kept
+  in the workspace under `inbox/`, and the agent is told where. Before, the answer was that
+  files cannot be opened. A picture sent as a file is shown to the model like a photo.
+- **An agent can send you a file it wrote.** The `send_media` tool takes the path of a
+  workspace file, such as `report.pdf`, and sends it under its own name. Before, only content
+  from the artifact store could be sent, so a table or report an agent had written could not
+  reach your phone. A path outside the workspace is refused, and so is every path where the
+  `file.read` rule or the agent's tool list keeps it from reading files.
+
 - **Your own agents through both APIs.** `POST /api/v1/runs` takes `"agent"`, the SDKs for
   Python, TypeScript, Rust and Go take it too, and any OpenAI client finds each of your agents
   as the model `agent:<name>`. Its own model, memory, tools and limits apply. A name that does
@@ -868,6 +877,10 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **What few people use is marked experimental.** Telegram, WhatsApp, Slack, Discord, email and
+  webhooks lead the Channels page; the other channels wait in a fold and say what they are, and
+  so do the execution profiles for SSH, Kubernetes, Modal and Daytona. It is a label only:
+  nothing was removed, and what you have set up works as before.
 - **A smaller console.** The sidebar has 17 places instead of 31. What belongs together is now
   one place with tabs: Automations (workflows, schedules, standing orders, autonomy), History
   (timeline, live stream, analyst, reflect), Agents (agents, roster, overseer). Every page
@@ -4576,6 +4589,10 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
+
+- **`/stop` reaches work that goes on after a restart.** AGEZT picks up what a restart cut off,
+  but `/stop` in the chat answered "Nothing is running." and the work went on. Now it ends it,
+  for the person who asked for it.
 
 - **Work that goes on after a restart knows what it had already started.** A command or a message
   that the restart cut off was simply done again. Now the agent is told which calls were under

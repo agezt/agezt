@@ -11786,6 +11786,9 @@
                           "duplex": {
                             "type": "boolean"
                           },
+                          "experimental": {
+                            "type": "boolean"
+                          },
                           "fields": {
                             "items": {
                               "additionalProperties": true,
@@ -11913,6 +11916,7 @@
                           "display",
                           "docs_url",
                           "duplex",
+                          "experimental",
                           "fields",
                           "kind",
                           "live",
@@ -14527,6 +14531,9 @@
                           "environment": {
                             "type": "string"
                           },
+                          "experimental": {
+                            "type": "boolean"
+                          },
                           "filesystem": {
                             "type": "string"
                           },
@@ -14628,6 +14635,7 @@
                           "degraded",
                           "effective_isolation",
                           "environment",
+                          "experimental",
                           "filesystem",
                           "id",
                           "limits",

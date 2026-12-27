@@ -15,7 +15,7 @@ import (
 )
 
 func TestSendmediaCoverageDefinition(t *testing.T) {
-	tl := New()
+	tl := New(nil)
 	def := tl.Definition()
 	if def.Name != "send_media" {
 		t.Fatalf("Name = %q", def.Name)
@@ -70,7 +70,7 @@ func TestSendmediaCoverageExtForMIME(t *testing.T) {
 }
 
 func TestSendmediaCoverageBindPruning(t *testing.T) {
-	tl := New()
+	tl := New(nil)
 	tl.Bind(
 		func(context.Context, string, string, string, []channel.Attachment) error { return nil },
 		map[string][]string{"telegram": {"1"}, "discord": {}},
@@ -96,7 +96,7 @@ func TestSendmediaCoverageKinds(t *testing.T) {
 
 func TestSendmediaCoverageInvokeBranches(t *testing.T) {
 	// Channel-restricted delivery + send error aggregation.
-	tl := New()
+	tl := New(nil)
 	var calls []string
 	tl.Bind(
 		func(_ context.Context, kind, id, _ string, _ []channel.Attachment) error {
@@ -108,7 +108,7 @@ func TestSendmediaCoverageInvokeBranches(t *testing.T) {
 	)
 
 	// Empty artifact data → error.
-	tlEmpty := New()
+	tlEmpty := New(nil)
 	tlEmpty.Bind(
 		func(context.Context, string, string, string, []channel.Attachment) error { return nil },
 		map[string][]string{"telegram": {"1"}},

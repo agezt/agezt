@@ -1330,6 +1330,8 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	// (Phase 2.1): channelwire factories receive it through Deps.Handler.
 	relay := newApprovalRelay(k, stderr)
 	chanHandler := relay.handle(makeChannelHandler(k))
+	cutOff.follow = relay.follow
+	relay.files = inboundFiles(workspaceRoot(baseDir))
 
 	// Every channel kind, built and started from its registered manifest
 	// (Phase 2.1 PR 8): one uniform loop replaces the 34 hand-written

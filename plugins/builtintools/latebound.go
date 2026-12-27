@@ -16,11 +16,13 @@ package builtintools
 // failed to open (LateDeps.Board nil).
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/contract/toolregapi"
 	boardtool "github.com/agezt/agezt/plugins/tools/boardtool"
+	filetool "github.com/agezt/agezt/plugins/tools/file"
 	"github.com/agezt/agezt/plugins/tools/notify"
 	"github.com/agezt/agezt/plugins/tools/sendmedia"
 )
@@ -50,6 +52,9 @@ func specNotify() toolregapi.Spec {
 	}
 }
 
+// maxSentFile is the largest workspace file send_media takes; Telegram's bots stop at 50 MB.
+const maxSentFile = 48 << 20
+
 // specSendMedia — the attachment-carrying sibling of notify (same allowlist
 // pinning), so the agent can push an image/voice/file artifact to the
 // operator. The artifact resolver goes through the registry's row — a plain
@@ -65,7 +70,13 @@ func specSendMedia() toolregapi.Spec {
 				return toolregapi.Built{}, nil
 			}
 			targets = d.NotifyTargets
-			smt = sendmedia.New()
+			files, err := filetool.New(d.WorkspaceRoot)
+			if err != nil {
+				return toolregapi.Built{}, err
+			}
+			smt = sendmedia.New(func(ctx context.Context, path string) ([]byte, error) {
+				return files.Load(ctx, path, maxSentFile)
+			})
 			return toolregapi.Built{Tool: smt}, nil
 		},
 		Late: func(_ toolapi.Tool, d toolregapi.LateDeps) error {

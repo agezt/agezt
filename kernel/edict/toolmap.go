@@ -218,3 +218,17 @@ func CapabilityForToolCall(toolName string, input json.RawMessage) Capability {
 		return Capability(toolName)
 	}
 }
+
+// AlsoReadsFile reports whether a call reads a workspace file besides what its own
+// capability covers. send_media with a path does: it must not send a file that the
+// owner's file.read rule, or the agent's own tool list, keeps from the file tool.
+func AlsoReadsFile(toolName string, input json.RawMessage) bool {
+	if toolName != "send_media" {
+		return false
+	}
+	var p struct {
+		Path string `json:"path"`
+	}
+	_ = json.Unmarshal(input, &p)
+	return strings.TrimSpace(p.Path) != ""
+}

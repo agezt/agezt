@@ -60,6 +60,12 @@ type Channel struct {
 	approvers map[string]bool
 	answer    func(context.Context, channel.ApprovalAnswer) error
 	stop      func(runID string) bool // ends a run; nil when nobody bound it
+	// stopResumed ends the runs of a chat that a restart cut off and that go on; they are
+	// not in running, because no message of this process waits for them.
+	stopResumed func(chatID string) bool
+	// save puts a file that a person sent into the agent's workspace and returns its path
+	// there; nil when nobody bound it.
+	save func(name string, data []byte) (path string, err error)
 
 	queues map[string]chan *tgMessage // per chat; only the poll loop touches it
 	wg     sync.WaitGroup             // chat workers and button presses
@@ -129,10 +135,10 @@ type tgMessage struct {
 	// message_thread_id + is_topic_message. The flag matters — a plain REPLY in
 	// a non-forum chat also sets message_thread_id, and treating that as a
 	// conversation boundary would split ordinary chats.
-	MessageThreadID int64 `json:"message_thread_id"`
-	IsTopicMessage  bool  `json:"is_topic_message"`
+	MessageThreadID int64       `json:"message_thread_id"`
+	IsTopicMessage  bool        `json:"is_topic_message"`
+	Document        *tgDocument `json:"document"`
 	// What the agent cannot be given yet; the sender is told so.
-	Document  json.RawMessage `json:"document"`
 	Video     json.RawMessage `json:"video"`
 	VideoNote json.RawMessage `json:"video_note"`
 	Audio     json.RawMessage `json:"audio"`
@@ -157,6 +163,14 @@ type tgVoice struct {
 	Duration int    `json:"duration"`
 	MimeType string `json:"mime_type"`
 	FileSize int    `json:"file_size"`
+}
+
+// tgDocument is a file that a person sent as a file.
+type tgDocument struct {
+	FileID   string `json:"file_id"`
+	FileName string `json:"file_name"`
+	MimeType string `json:"mime_type"`
+	FileSize int64  `json:"file_size"`
 }
 
 type tgUser struct {
@@ -226,12 +240,12 @@ func (c *Channel) Start(ctx context.Context) error {
 // they reached handleInbound — killing the inbound-image path (M247) on the live
 // poll loop, even though handleInbound fully supports it. (M476)
 func dispatchable(m *tgMessage) bool {
-	return m != nil && (m.Text != "" || m.Caption != "" || len(m.Photo) > 0 || m.Voice != nil || m.unreadable())
+	return m != nil && (m.Text != "" || m.Caption != "" || len(m.Photo) > 0 || m.Voice != nil || m.Document != nil || m.unreadable())
 }
 
 // unreadable reports content that the agent cannot be given.
 func (m *tgMessage) unreadable() bool {
-	for _, part := range []json.RawMessage{m.Document, m.Video, m.VideoNote, m.Audio, m.Sticker, m.Location, m.Contact} {
+	for _, part := range []json.RawMessage{m.Video, m.VideoNote, m.Audio, m.Sticker, m.Location, m.Contact} {
 		if len(part) > 0 && string(part) != "null" {
 			return true
 		}
