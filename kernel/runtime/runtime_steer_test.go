@@ -172,7 +172,8 @@ func (subDelegateSteerProvider) Complete(_ context.Context, req llm.CompletionRe
 			}
 		}
 		return &llm.CompletionResponse{
-			Message:    llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "t", Name: "tick", Input: json.RawMessage(`{}`)}}},
+			// Another input each time: a run that only repeats one call ends by itself.
+			Message:    llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "t", Name: "tick", Input: json.RawMessage(fmt.Sprintf(`{"n":%d}`, len(req.Messages)))}}},
 			StopReason: llm.StopToolUse,
 		}, nil
 	}
