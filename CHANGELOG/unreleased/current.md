@@ -935,11 +935,11 @@ This file holds the active `[Unreleased]` working set.
   changes something needs the same permission as POST. An address without `https://` works,
   and pages come back without `\u003c` escapes, which cost several times the tokens.
 
-- **A question costs a quarter less, and the tools are read from the provider's cache.** The
-  definitions of the tools go with every request, and were nine tenths of it. They say the
-  same in a third fewer words: a plain question went from 10,050 to 7,490 tokens on a real
-  model, and with the browser tools on from 14,720 to 10,120. The model chose the same tools
-  for the same tasks. They also went out in a new order with every run, so that no provider
+- **A question costs a quarter less, and a provider can read the tools from its cache.** The
+  definitions of the tools go with every request, and were nine tenths of it. They are
+  shorter now, with every field and choice still there: a plain question went from 10,050 to
+  7,540 tokens on a real model, and with the browser tools on from 14,720 to 10,120. Asked to
+  do 45 different things, the model picked the same tool as before or one as fitting. They also went out in a new order with every run, so that no provider
   could read them from its prompt cache; now they are the same from run to run. With a
   ChatGPT plan the instructions come first in the conversation, where the newest models can
   read them from the cache too; how often they do is up to OpenAI.
@@ -4622,6 +4622,18 @@ This file holds the active `[Unreleased]` working set.
 - **Work that goes on after a restart knows what it had already started.** A command or a message
   that the restart cut off was simply done again. Now the agent is told which calls were under
   way, and to check before it repeats one that changes or sends something.
+
+- **Another attempt does not do the work twice.** With `--assure`, when a check found
+  something missing, or when an agent with a retry policy failed in the middle, the next
+  attempt was told the task and nothing of what had been done: a letter went out a second
+  time. Now it goes on in the same conversation, also for helper agents. And the check sees
+  the log of the tool calls next to the answer. It saw only the answer before, and had
+  finished work done again because "done" is no evidence.
+
+- **A task that must get done goes on where a restart cut it off.** With `--assure`, a schedule
+  or order that checks its result, or an agent that tries again after a failure, the work began
+  again with the first attempt: what it had done was done twice, and what the check had found
+  missing was forgotten. Now it goes on with the same attempt, its conversation and that finding.
 
 - **A guardian or standing order rests over a restart too.** The time since it was last woken was
   forgotten, so each restart could start it again at once.

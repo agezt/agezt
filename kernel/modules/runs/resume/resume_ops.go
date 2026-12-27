@@ -72,6 +72,20 @@ func (s *Store) Snapshot(corr string, msgs []llm.Message, iter int) error {
 	return s.putLocked(t)
 }
 
+// BeginTry records that an assured or retried run starts attempt n, and the conversation
+// with which it starts. No-op if the ticket is gone, as in Snapshot.
+func (s *Store) BeginTry(corr string, n int, gap string, messages []llm.Message, iter int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok, err := s.getLocked(corr)
+	if err != nil || !ok {
+		return err
+	}
+	t.Try, t.Gap = n, gap
+	t.Messages, t.Iter, t.SnapshotDropped = messages, iter, false
+	return s.putLocked(t)
+}
+
 // Get loads one ticket. ok is false if no such ticket exists.
 func (s *Store) Get(corr string) (*Ticket, bool, error) {
 	s.mu.Lock()

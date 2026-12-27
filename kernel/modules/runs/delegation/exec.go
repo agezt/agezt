@@ -5,10 +5,12 @@ package delegation
 import (
 	"context"
 	"fmt"
-	"github.com/agezt/agezt/kernel/modules/runs/agent"
 	"time"
 
+	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/modules/runs/agent"
+	"github.com/agezt/agezt/kernel/modules/runs/resume"
 	"github.com/agezt/agezt/kernel/modules/runs/retry"
 )
 
@@ -36,6 +38,8 @@ func (s *Service) execute(p *Plan) (string, error) {
 	}()
 
 	var activatedSkillIDs []string
+	var said, goOn []llm.Message // the conversation of the last attempt, and what the next one starts with
+	var iter int
 	runOnce := func() (string, error) {
 		// Shared governance/capacity base (LD-1): identical to the daemon's
 		// root run's, so a delegated run gets the same cost accounting
@@ -56,6 +60,10 @@ func (s *Service) execute(p *Plan) (string, error) {
 		lc.Actor = p.Actor
 		lc.CorrelationID = p.ChildCorr
 		lc.Steer = p.Steer // M631: individual sub-agent steering
+		lc.PriorMessages, lc.StartIter = goOn, iter
+		lc.Checkpoint = func(n int, messages []llm.Message) {
+			said, iter = append([]llm.Message(nil), messages...), n
+		}
 		return s.deps.RunChild(p.ChildCtx, lc, task)
 	}
 	answer, err := runOnce()
@@ -87,6 +95,11 @@ func (s *Service) execute(p *Plan) (string, error) {
 					return "", werr
 				}
 			}
+			// The next attempt goes on in the conversation: from the task alone it
+			// would do again what this one did.
+			if goOn = resume.AfterFailure(s.toolEvents(p.ChildCorr), said, err); goOn == nil {
+				iter = 0
+			}
 			answer, err = runOnce()
 		}
 	}
@@ -102,6 +115,18 @@ func (s *Service) execute(p *Plan) (string, error) {
 	// engine owns the delegation, the daemon owns the run lifecycle.
 	s.host.CompleteChildLifecycle(p.ChildCtx, p.ChildCorr)
 	return answer, nil
+}
+
+// toolEvents reads from the journal what the child's calls were.
+func (s *Service) toolEvents(corr string) []*event.Event {
+	var events []*event.Event
+	_ = s.host.RangeJournal(func(e *event.Event) error {
+		if e.CorrelationID == corr {
+			events = append(events, e)
+		}
+		return nil
+	}, event.KindLLMResponse, event.KindToolInvoked, event.KindToolResult)
+	return events
 }
 
 // reason classifies a child failure with the daemon's own halt sentinel.

@@ -136,6 +136,18 @@ func (s *Service) CheckpointFn(corr string) func(int, []llm.Message) {
 	}
 }
 
+// BeginTry records that the loop which owns the run's ticket starts attempt n. gap is what
+// was found missing after the one before. A loop inside another one owns no ticket, and
+// records nothing.
+func (s *Service) BeginTry(ctx context.Context, corr, kind string, n int, gap string, messages []llm.Message, iter int) {
+	if owner, owned := OwnedKindFromCtx(ctx); s.store == nil || !owned || owner != kind {
+		return
+	}
+	if err := s.store.BeginTry(corr, n, gap, messages, iter); err != nil {
+		s.publishAnomaly("ticket_write_failed", corr, err)
+	}
+}
+
 // SuspendAll flips every live ticket to "suspended" — the durable signal that
 // these runs were interrupted by a restart, not completed. It returns the
 // number of tickets marked; a failure is published as an anomaly and

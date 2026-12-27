@@ -120,21 +120,47 @@ func (r *Runner) updateAgent(slug string, mutate func(*agentapi.Profile)) (agent
 // gap).
 func (r *Runner) RunAssured(ctx context.Context, corr, intent string, maxAttempts int) (string, assureapi.Result, error) {
 	ctx, owns := r.tickets.Claim(ctx, corr, intent, resume.KindAssured, maxAttempts)
-	res, err := assureapi.Until(ctx, intent, maxAttempts,
-		func(ctx context.Context, _ int, task string) (string, error) {
+	first, gap := resume.TryFromCtx(ctx, resume.KindAssured)
+	ctx, track := resume.WithTrack(ctx, corr)
+	var last string
+	res, err := assureapi.Until(ctx, intent, maxAttempts, first, gap,
+		func(ctx context.Context, attempt int, task string) (string, error) {
+			if attempt > first { // the first one is on the ticket, perhaps with its conversation
+				messages, iter := track.Last()
+				if len(messages) > 0 {
+					if strings.TrimSpace(last) != "" {
+						messages = append(messages, llm.Message{Role: llm.RoleAssistant, Content: last})
+					}
+					messages = append(messages, llm.Message{Role: llm.RoleUser, Content: goOnWith(gap)})
+					ctx, iter = resume.WithSeed(ctx, messages, iter+1), iter+1
+				}
+				r.tickets.BeginTry(ctx, corr, resume.KindAssured, attempt, gap, messages, iter)
+			}
 			if pol, ok := runctx.AgentRetryPolicyFromCtx(ctx); ok && pol.MaxAttempts > 1 {
 				return r.RunWithRetry(ctx, corr, task, pol)
 			}
 			return r.RunWith(ctx, corr, task)
 		},
 		func(ctx context.Context, task, answer string) (assureapi.Verdict, error) {
-			return r.VerifyCompletion(ctx, corr, task, answer)
+			v, err := r.VerifyCompletion(ctx, corr, task, answer)
+			last, gap = answer, v.Gap
+			return v, err
 		},
 	)
 	if owns {
 		r.tickets.Finalize(corr, err)
 	}
 	return res.Answer, res, err
+}
+
+// goOnWith asks for what the check found missing, in the conversation that did the rest.
+func goOnWith(gap string) string {
+	if gap = strings.TrimSpace(gap); gap == "" {
+		gap = "it does not say what."
+	}
+	return "A check of your work says that the task is not complete. What is missing: " + gap + "\n" +
+		"Finish it now. What you have done stays done: do not do it again, and above all do not send anything twice. " +
+		"If the check is wrong, say what you did and how that shows."
 }
 
 // MaybeDistill folds the run's journal and, if the run made at
