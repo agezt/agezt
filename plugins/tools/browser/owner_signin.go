@@ -56,12 +56,13 @@ func (d *Desk) unavailable() string {
 		return "Agents have no browser. Turn on Browser Actions in the Config Center and restart AGEZT."
 	case d.tool.DriverPath != "":
 		return "Agents use a Playwright driver here, which has no window to sign in."
+	case d.tool.canSignIn():
+		return ""
 	case runtime.GOOS == "darwin":
 		return "This does not work on a Mac yet."
-	case !d.tool.canSignIn():
+	default:
 		return "AGEZT runs without a screen here, so nobody could see the window."
 	}
-	return ""
 }
 
 // Desk implements browserapi.OwnerSignIn.
@@ -194,7 +195,7 @@ func (t *ActionTool) tellSignedIn(answer string, in actionInput, finalURL string
 	if json.Unmarshal([]byte(answer), &out) != nil {
 		return answer
 	}
-	out["signed_in_session"] = "This page was opened without a sign-in. The person signed in at " + site +
+	out["signed_in_session"] = "This page was opened without a sign-in. The person was in a window to sign in at " + site +
 		" for agents: if the task needs their account, use profile=session and session_id=" + session + "."
 	enc, err := toolapi.Indent(out)
 	if err != nil {

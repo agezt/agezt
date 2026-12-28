@@ -25,7 +25,14 @@ const signInTime = 15 * time.Minute
 // window that somebody can see. On a Mac a browser goes on when its last window is closed,
 // and nothing would say that the person is done.
 func (t *ActionTool) canSignIn() bool {
-	return runtime.GOOS != "darwin" && t.DriverPath == "" && t.Program != "" && chrome.HasScreen()
+	return t.DriverPath == "" && t.Program != "" && t.screen()
+}
+
+func (t *ActionTool) screen() bool {
+	if t.canSee != nil {
+		return t.canSee()
+	}
+	return runtime.GOOS != "darwin" && chrome.HasScreen()
 }
 
 func computerName() string {
@@ -56,7 +63,7 @@ func (t *ActionTool) signInAt(ctx context.Context, address, session string) (dir
 	if err = t.validateURL(ctx, address); err != nil {
 		return "", "", err
 	}
-	return dir, u.Host, nil
+	return dir, strings.ToLower(u.Host), nil
 }
 
 // waitForSignIn opens the window and returns when the person has closed it. The error is for

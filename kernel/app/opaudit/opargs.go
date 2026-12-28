@@ -35,10 +35,14 @@ func IsSecretArg(name string) bool {
 // withoutURLSecrets cuts an address where secrets are: the name and password before the host,
 // and everything after the path.
 func withoutURLSecrets(name, value string) string {
+	isURL := strings.Contains(strings.ToLower(name), "url")
+	if !isURL && strings.ContainsAny(strings.TrimSpace(value), " \t\r\n") {
+		return value // a text, also when it begins with an address
+	}
 	scheme, rest, ok := strings.Cut(strings.TrimSpace(value), "://")
 	if ok = ok && urlScheme.MatchString(scheme); !ok {
-		if !strings.Contains(strings.ToLower(name), "url") {
-			return value // a text, also when it holds an address
+		if !isURL {
+			return value
 		}
 		scheme, rest = "", strings.TrimSpace(value) // typed without its scheme
 	}

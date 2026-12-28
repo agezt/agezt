@@ -7,22 +7,18 @@ import (
 	"errors"
 	"net"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/browserapi"
-	"github.com/agezt/agezt/plugins/tools/browser/chrome"
 )
 
 func deskFor(t *testing.T, open func(ctx context.Context, url, dir string) error) (*Desk, string) {
 	t.Helper()
-	if runtime.GOOS == "darwin" || !chrome.HasScreen() {
-		t.Skip("nobody can sign in here")
-	}
 	tool := NewChromeAction("chrome")
 	tool.SessionRoot, tool.AllowAll, tool.openSignIn = t.TempDir(), true, open
+	tool.canSee = func() bool { return true }
 	tool.lookupIP = func(context.Context, string, string) ([]net.IP, error) {
 		return []net.IP{net.ParseIP("93.184.216.34")}, nil
 	}
@@ -76,7 +72,7 @@ func TestTheOwnerOpensAWindow(t *testing.T) {
 	if last := closed(t, d); last.Problem != "" {
 		t.Errorf("%+v", last)
 	}
-	if in := readSignIns(filepath.Join(root, "shop.example")); len(in) != 1 || in[0].Site != "Shop.example" {
+	if in := readSignIns(filepath.Join(root, "shop.example")); len(in) != 1 || in[0].Site != "shop.example" {
 		t.Errorf("%+v", in)
 	}
 
@@ -125,6 +121,11 @@ func TestADeskThatCannotOpen(t *testing.T) {
 		if _, err := d.Open(context.Background(), "https://shop.example/", ""); err == nil || !strings.Contains(err.Error(), want) {
 			t.Error(err)
 		}
+	}
+	blind := NewChromeAction("chrome")
+	blind.canSee = func() bool { return false }
+	if NewDesk(blind).Desk().Unavailable == "" {
+		t.Error("a window that nobody sees")
 	}
 	d, _ := deskFor(t, func(context.Context, string, string) error { t.Error("opened"); return nil })
 	for _, address := range []string{"", "ftp://shop.example/", "https://shop.example/%zz?ticket=s3cret"} {

@@ -76,6 +76,7 @@ type ActionTool struct {
 	index    actionArtifactIndexer
 
 	openSignIn func(ctx context.Context, url, dir string) error // nil: chrome.SignIn
+	canSee     func() bool                                      // nil: whether this computer shows a window to somebody
 	signInWait time.Duration                                    // 0: signInTime
 }
 

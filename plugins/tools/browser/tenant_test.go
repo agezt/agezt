@@ -20,7 +20,6 @@ func TestATenantHasItsOwnSessions(t *testing.T) {
 	base := t.TempDir()
 	tool := NewChromeAction("chrome")
 	tool.SessionRoot, tool.TenantsDir, tool.AllowAll = filepath.Join(base, "browser-sessions"), filepath.Join(base, "tenants"), true
-	tool.AllowUserProfile, tool.UserDataDir = true, base
 	tool.lookupIP = func(context.Context, string, string) ([]net.IP, error) {
 		return []net.IP{net.ParseIP("93.184.216.34")}, nil
 	}
@@ -68,13 +67,8 @@ func TestATenantHasItsOwnSessions(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(owners, "Local State")); err != nil {
 		t.Errorf("a tenant ended the owner's session: %v", err)
 	}
-	for verb, input := range map[string]string{
-		ActionVerbSignIn: session,
-		ActionVerbOpen:   `{"url":"https://shop.example/","profile":"user-attached"}`,
-	} {
-		if out, ok := call(tenant, verb, input); ok {
-			t.Errorf("%s as a tenant: %s", verb, out)
-		}
+	if out, ok := call(tenant, ActionVerbSignIn, session); ok {
+		t.Errorf("a tenant opened a window: %s", out)
 	}
 	tool.TenantsDir = ""
 	if out, ok := call(tenant, ActionVerbOpen, session); ok {

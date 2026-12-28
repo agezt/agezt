@@ -13,6 +13,7 @@ func TestAddressesLoseTheirSecrets(t *testing.T) {
 		{"url", "shop.example/x?next=https://y.example/?t=s3cret", "shop.example/x?\u2026"},
 		{"callback_url", "a b://me:pw@shop.example/#s3cret", "shop.example/#\u2026"},
 		{"url", "https://shop.example", "https://shop.example"},
+		{"text", "https://shop.example/?q=1 is down", "https://shop.example/?q=1 is down"},
 		{"text", "is it here? #1", "is it here? #1"},
 		{"text", "see https://shop.example/?q=1 now", "see https://shop.example/?q=1 now"},
 	} {
