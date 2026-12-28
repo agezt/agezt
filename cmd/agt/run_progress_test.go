@@ -30,6 +30,8 @@ func TestRunProgressSaysWhatTheAgentDoes(t *testing.T) {
 		{event.KindPolicyDecision, `{"allow":false,"reason":"approval deny: not today"}`, "    ✗ you said no: not today"},
 		{event.KindPolicyDecision, `{"allow":false,"reason":"approval timeout: no operator response"}`, "    ✗ nobody answered in time, so it goes on without that"},
 		{event.KindApprovalRequested, `{"approval_id":"ap-1","tool_name":"shell","input":"{\"command\":\"ls\"}"}`, "  ? may it use shell: ls\n    it waits for your answer: agt approve ap-1  or  agt deny ap-1"},
+		{event.KindApprovalRequested, `{"approval_id":"ap-1","tool_name":"shell","input":"{\"command\":\"ls\"}","reason":"level L2; AskPolicy=AskPrompt"}`, "  ? may it use shell: ls\n    it waits for your answer: agt approve ap-1  or  agt deny ap-1"},
+		{event.KindApprovalRequested, `{"approval_id":"ap-1","tool_name":"shell","input":"{\"command\":\"ls\"}","reason":"Sit down there."}`, "  ? may it use shell: ls\n    Sit down there.\n    it waits for your answer: agt approve ap-1  or  agt deny ap-1"},
 		{event.KindAgentRetry, `{"reason":"timeout"}`, "  … it tries again: timeout"},
 		{event.KindLLMRequest, `{}`, ""},
 		{event.KindBudgetConsumed, `{}`, ""},
