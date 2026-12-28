@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/agezt/agezt/kernel/platform/sandbox"
@@ -42,7 +43,7 @@ func SignIn(ctx context.Context, url, dir string, opts Options) (err error) {
 	defer px.close()
 
 	if err := inFolder(ctx, program, dir, prepare); err != nil {
-		return fmt.Errorf("the browser folder could not be prepared: %w", err)
+		return fmt.Errorf("the browser could not be prepared (is the window of an earlier sign-in still open?): %w", err)
 	}
 	forgetTabs(dir)
 	defer func() {
@@ -50,7 +51,7 @@ func SignIn(ctx context.Context, url, dir string, opts Options) (err error) {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
 		forgetTabs(dir)
-		if ferr := inFolder(ctx, program, dir, func(ctx context.Context, c *conn) error { return settleIn(ctx, c, dir) }); ferr != nil && err == nil {
+		if ferr := inFolder(ctx, program, dir, func(ctx context.Context, c *conn) error { return settleIn(ctx, c, program, dir) }); ferr != nil && err == nil {
 			err = fmt.Errorf("the sign-in could not be kept: %w", ferr)
 		}
 	}()
@@ -60,6 +61,13 @@ func SignIn(ctx context.Context, url, dir string, opts Options) (err error) {
 	}
 	select {
 	case <-window.done:
+		if window.cmd.ProcessState.ExitCode() != 0 {
+			return fmt.Errorf("the browser %s ended with an error: %s", program, window.said)
+		}
+		if !px.asked.Load() {
+			// It handed the page to a browser that has this folder open already.
+			return errors.New("the window opened no page. Close all browser windows that AGEZT opened before, and try again")
+		}
 		return nil
 	case <-ctx.Done():
 		window.kill()
@@ -110,8 +118,8 @@ func prepare(ctx context.Context, c *conn) error {
 	return setPrefs(ctx, c, beginLast)
 }
 
-func settleIn(ctx context.Context, c *conn, dir string) error {
-	if account, err := ownAccount(dir); err != nil || account {
+func settleIn(ctx context.Context, c *conn, program, dir string) error {
+	if account, err := ownAccount(program, dir); err != nil || account {
 		_ = c.call(ctx, "", "Storage.clearCookies", nil, nil)
 		_ = setPrefs(ctx, c, beginNew)
 		if err != nil {
@@ -164,8 +172,12 @@ func setPrefs(ctx context.Context, c *conn, begin int) error {
 	}
 }
 
-// ownAccount reports whether the browser itself, not a site in it, is signed in.
-func ownAccount(dir string) (bool, error) {
+// ownAccount reports whether the browser itself, not a site in it, is signed in. Only Edge
+// does that without being asked.
+func ownAccount(program, dir string) (bool, error) {
+	if !strings.Contains(strings.ToLower(filepath.Base(program)), "edge") {
+		return false, nil
+	}
 	b, err := os.ReadFile(filepath.Join(dir, "Default", "Preferences"))
 	if err != nil {
 		return false, err

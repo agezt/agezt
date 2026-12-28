@@ -960,7 +960,7 @@ This file holds the active `[Unreleased]` working set.
   one, and close the browser. The agent goes on in that session, signed in. AGEZT is not
   connected to the window while you type, and the browser does not save the password there.
   You are asked every time, also in an install that allows everything. It needs a screen:
-  on a server without one, and with a Playwright driver, agents do not have it
+  on a server without one, on a Mac for now, and with a Playwright driver, agents do not have it
   (`browser.sign_in`).
 
 - **Every step costs much less, because rarely used tools are only listed.** The full

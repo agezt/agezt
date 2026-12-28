@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -20,9 +21,10 @@ import (
 const signInTime = 15 * time.Minute
 
 // canSignIn reports whether a person can sign in here: in a browser of this computer, in a
-// window that somebody can see.
+// window that somebody can see. On a Mac a browser goes on when its last window is closed,
+// and nothing would say that the person is done.
 func (t *ActionTool) canSignIn() bool {
-	return t.DriverPath == "" && t.Program != "" && chrome.HasScreen()
+	return runtime.GOOS != "darwin" && t.DriverPath == "" && t.Program != "" && chrome.HasScreen()
 }
 
 // signInQuestion is what the person is asked before the window opens. It is asked always:

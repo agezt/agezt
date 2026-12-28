@@ -167,6 +167,9 @@ func Evaluate(in Input) Outcome {
 	}
 	if out.Guard == "" {
 		out.Guard, out.Reason = GuardPerson, in.AsksPerson
+		if out.Warn {
+			out.Reason += " Careful: the agent has just read something that tries to give it orders, from " + strings.Join(in.TaintSources, ", ")
+		}
 	} else {
 		out.Reason = in.AsksPerson + " " + out.Reason
 	}

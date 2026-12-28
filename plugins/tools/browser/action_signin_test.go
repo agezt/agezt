@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -83,7 +84,7 @@ func TestSignInIsOfferedWhereAPersonCan(t *testing.T) {
 		}
 		return found
 	}
-	if got := offered(NewChromeAction("chrome")); got != chrome.HasScreen() {
+	if got := offered(NewChromeAction("chrome")); got != (chrome.HasScreen() && runtime.GOOS != "darwin") {
 		t.Errorf("offered %v, a screen %v", got, chrome.HasScreen())
 	}
 	if offered(NewAction("node", "browse.mjs")) {

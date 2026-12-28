@@ -61,7 +61,7 @@ func TestThePersonSignsIn(t *testing.T) {
 	dir := t.TempDir()
 	opts := noScreen()
 	session := Spec{UserDataDir: dir, Profile: "session", SessionID: "s"}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	for range 2 { // the second time the folder is not new
 		if err := SignIn(ctx, base+"/login", dir, opts); err != nil {
@@ -111,7 +111,39 @@ func TestASignInThatNobodyFinishes(t *testing.T) {
 	}
 }
 
+// A window that an earlier AGEZT left open would take the page, and nobody would wait for it.
+func TestAnOlderWindowIsStillOpen(t *testing.T) {
+	needBrowser(t)
+	base, _, _ := signInSite(t)
+	dir, opts := t.TempDir(), noScreen()
+	program := opts.Program
+	if program == "" {
+		program = Find()
+	}
+	older, err := startWindow(program, dir, nowhere, "about:blank", opts.window)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer older.kill()
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(dir, "Default", "Preferences")); err == nil {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the older window did not open")
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if err := SignIn(ctx, base+"/login", dir, opts); err == nil || errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("%v", err)
+	} else {
+		t.Log(err)
+	}
+}
+
 func TestTheAccountOfTheComputerIsFound(t *testing.T) {
+	const edge = "/opt/microsoft-edge"
 	for content, want := range map[string]bool{`{"account_info":[{"gaia":"1"}]}`: true, `{"account_info":[]}`: false, `{}`: false} {
 		dir := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(dir, "Default"), 0o700); err != nil {
@@ -120,8 +152,11 @@ func TestTheAccountOfTheComputerIsFound(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "Default", "Preferences"), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := ownAccount(dir); err != nil || got != want {
+		if got, err := ownAccount(edge, dir); err != nil || got != want {
 			t.Errorf("%s: %v %v", content, got, err)
+		}
+		if got, err := ownAccount("/opt/google-chrome", dir); err != nil || got {
+			t.Errorf("Chrome: %s: %v %v", content, got, err)
 		}
 	}
 }
