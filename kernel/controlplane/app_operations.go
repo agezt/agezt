@@ -119,7 +119,8 @@ var sandboxOperations = func() []app.Operation {
 
 var browserSessionOperations = func() []app.Operation {
 	ops, err := appbrowsersessions.Operations(func(ctx context.Context) *appbrowsersessions.Service {
-		return appbrowsersessions.New(ctx.Value(systemHostKey{}).(*Server).browserSessions)
+		s := ctx.Value(systemHostKey{}).(*Server)
+		return appbrowsersessions.New(s.browserSessions, s.browserSignIn)
 	})
 	if err != nil {
 		panic(err)

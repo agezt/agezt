@@ -3,6 +3,7 @@
 package opaudit
 
 import (
+	"regexp"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -30,6 +31,39 @@ func IsSecretArg(name string) bool {
 	}
 	return false
 }
+
+// withoutURLSecrets cuts an address where secrets are: the name and password before the host,
+// and everything after the path.
+func withoutURLSecrets(name, value string) string {
+	isURL := strings.Contains(strings.ToLower(name), "url")
+	if !isURL && strings.ContainsAny(strings.TrimSpace(value), " \t\r\n") {
+		return value // a text, also when it begins with an address
+	}
+	scheme, rest, ok := strings.Cut(strings.TrimSpace(value), "://")
+	if ok = ok && urlScheme.MatchString(scheme); !ok {
+		if !isURL {
+			return value
+		}
+		scheme, rest = "", strings.TrimSpace(value) // typed without its scheme
+	}
+	if i := strings.IndexAny(rest, "?#"); i >= 0 {
+		rest = rest[:i+1] + "…"
+	}
+	if _, after, broken := strings.Cut(rest, "://"); broken && !ok {
+		rest = after // what is before it is no scheme
+	}
+	host, path, slash := strings.Cut(rest, "/")
+	host = host[strings.LastIndexByte(host, '@')+1:]
+	if slash {
+		host += "/" + path
+	}
+	if ok {
+		host = scheme + "://" + host
+	}
+	return host
+}
+
+var urlScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*$`)
 
 // TruncateValue bounds a journaled string to ValueMax runes, with an
 // ellipsis when it was longer.
@@ -60,7 +94,7 @@ func SummarizeArgs(args map[string]any) map[string]any {
 		switch x := v.(type) {
 		case nil:
 		case string:
-			out[k] = TruncateValue(x)
+			out[k] = TruncateValue(withoutURLSecrets(k, x))
 		case bool, float64, int, int64:
 			out[k] = x
 		case []any:

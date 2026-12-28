@@ -91,6 +91,7 @@ func (t *ActionVerbTool) Invoke(ctx context.Context, raw json.RawMessage) (toola
 	if t == nil || t.Base == nil {
 		return errResult("browser action driver not configured"), nil
 	}
+	t = &ActionVerbTool{Name: t.Name, Base: t.Base.forTenant(ctx)}
 	var in actionVerbInput
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return toolapi.Result{}, fmt.Errorf("%s: parse input: %w", t.Name, err)

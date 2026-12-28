@@ -1026,15 +1026,46 @@ export interface BrowserSessionsResponseSessionsItem {
   used_ms: number;
 }
 
+/** BrowserSessionsResponseSignInLast */
+export interface BrowserSessionsResponseSignInLast {
+  open: boolean;
+  opened_ms: number;
+  problem: string;
+  session: string;
+  site: string;
+}
+
+/** BrowserSessionsResponseSignIn */
+export interface BrowserSessionsResponseSignIn {
+  computer: string;
+  last?: BrowserSessionsResponseSignInLast;
+  unavailable: string;
+}
+
 /** BrowserSessionsResponse */
 export interface BrowserSessionsResponse {
   count: number;
   sessions: BrowserSessionsResponseSessionsItem[] | null;
+  sign_in: BrowserSessionsResponseSignIn;
 }
 
 /** BrowserSessionEndResponse */
 export interface BrowserSessionEndResponse {
   ended: string;
+}
+
+/** BrowserSessionSignInResponseWindow */
+export interface BrowserSessionSignInResponseWindow {
+  open: boolean;
+  opened_ms: number;
+  problem: string;
+  session: string;
+  site: string;
+}
+
+/** BrowserSessionSignInResponse */
+export interface BrowserSessionSignInResponse {
+  window: BrowserSessionSignInResponseWindow;
 }
 
 /** BudgetResponsePerTaskItem */
@@ -4377,6 +4408,7 @@ export interface OperationResponseMap {
   "/api/board/send": BoardSendResponse;
   "/api/browser_sessions": BrowserSessionsResponse;
   "/api/browser_sessions/end": BrowserSessionEndResponse;
+  "/api/browser_sessions/sign_in": BrowserSessionSignInResponse;
   "/api/budget": BudgetResponse;
   "/api/budget/set": BudgetSetResponse;
   "/api/cancel_run": CancelRunResponse;

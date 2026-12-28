@@ -110,6 +110,7 @@ export type WritePath =
   | "/api/artifact/collect"
   | "/api/artifact/delete"
   | "/api/browser_sessions/end"
+  | "/api/browser_sessions/sign_in"
   | "/api/budget/set"
   | "/api/cancel_run"
   | "/api/data/delete"

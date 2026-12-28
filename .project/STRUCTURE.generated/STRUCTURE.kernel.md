@@ -17,7 +17,7 @@
 - **`kernel/app/basedir`** — —
 - **`kernel/app/binding`** — Package binding hands the daemon's own kernel to the family that owns the ports.
 - **`kernel/app/board`** — Package board owns transport-independent message-board use cases.
-- **`kernel/app/browsersessions`** — Package browsersessions lets the owner see the browser sessions that agents keep, with the sites a person signed in to, and end one.
+- **`kernel/app/browsersessions`** — Package browsersessions lets the owner see the browser sessions that agents keep, with the sites a person signed in to, end one, and sign in before an agent needs it.
 - **`kernel/app/budget`** — Package budget owns the operator's view of the governor's daily spend: the snapshot behind `agt budget` and the console's budget panel, and the runtime knob that adjusts the global daily ceiling (M607).
 - **`kernel/app/catalog`** — Package catalog owns transport-independent catalog sync, listing and discovery.
 - **`kernel/app/channels`** — SPDX-License-Identifier: MIT

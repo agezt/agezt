@@ -65,6 +65,7 @@ type ActionTool struct {
 	AllowRemoteCDP   bool
 	RemoteCDPURL     string
 	SessionRoot      string
+	TenantsDir       string // holds a folder for each tenant; empty: a tenant has no sessions
 
 	Timeout      time.Duration
 	MaxTextChars int
@@ -75,6 +76,7 @@ type ActionTool struct {
 	index    actionArtifactIndexer
 
 	openSignIn func(ctx context.Context, url, dir string) error // nil: chrome.SignIn
+	canSee     func() bool                                      // nil: whether this computer shows a window to somebody
 	signInWait time.Duration                                    // 0: signInTime
 }
 

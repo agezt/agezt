@@ -319,6 +319,11 @@ roster; a tenant token is reused against the primary engine.
   `kernel/restapi/restapi.go`, `kernel/tenant/`.
 - **Tenant token scoping.** A tenant token authorizes only its own tenant; the
   admin token authorizes any. Tokens are compared in constant time.
+- **Browser sessions of their own.** One browser tool serves all tenants. For a tenant's run
+  it keeps sessions under `tenants/<id>/browser-sessions`, never the owner's, and refuses
+  `browser.sign_in`. The owner does not see these in Browser Sessions. `user-attached` and
+  `remote-cdp`, when the operator allows them, are open to tenants too: leave them off when
+  tenants must not act in that browser.
 - **Isolated journals.** Tenant runs land in that tenant's journal; `agt why`
   traces stay within the tenant when invoked with the tenant token.
 
@@ -380,8 +385,14 @@ pivot.
   traffic passes the same netguard proxy, and saving passwords is switched off in it. The
   tool returns only the host, never the address or the page. Edge can sign in by itself with
   the account of the computer's user: that is switched off, and if it happens all the same,
-  the cookies of that session are cleared. The owner sees every session under
+  the cookies of that session are cleared. The owner sees every session of their own agents under
   Browser Sessions or with `agt browser` and can end it there; tenants cannot.
+  The owner can open the same window without an agent (`browser_session_sign_in`, primary
+  token only). It asks for no approval, checks the address as the tool does, allows one
+  window at a time, and only the host is kept. An agent that can run `agt` or read the
+  owner's token could open such a window too; it gets nothing unless a person signs in there.
+  A page that an agent opens without a session names the session in which the person
+  signed in to the same site.
 
 **Limitations.**
 

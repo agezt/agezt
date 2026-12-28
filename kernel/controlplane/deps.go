@@ -60,6 +60,8 @@ type Deps struct {
 	// BrowserSessions are the browser sessions that agents keep: the CONTRACT's port. Nil
 	// when the daemon has no browser tool; the commands then say so.
 	BrowserSessions browserapi.Sessions
+	// BrowserSignIn opens a window in which the owner signs in for the agents.
+	BrowserSignIn browserapi.OwnerSignIn
 	// UpdateSvc is the self-update engine (M860) — the CONTRACT's port
 	// (W5.4c). Nil when update is disabled: the update commands then answer
 	// "update is disabled" instead of dereferencing nil.
@@ -123,6 +125,7 @@ func NewServerWithDeps(scope binding.Scope, d Deps) *Server {
 	s.boardNotify = d.BoardNotify
 	s.toolboxHost = d.Toolbox
 	s.browserSessions = d.BrowserSessions
+	s.browserSignIn = d.BrowserSignIn
 	s.updateSvc = d.UpdateSvc
 	s.repairSource = d.RepairSource
 	s.diskFree = d.DiskFree

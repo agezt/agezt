@@ -10868,11 +10868,59 @@
                         "array",
                         "null"
                       ]
+                    },
+                    "sign_in": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "computer": {
+                          "type": "string"
+                        },
+                        "last": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "open": {
+                              "type": "boolean"
+                            },
+                            "opened_ms": {
+                              "type": "integer"
+                            },
+                            "problem": {
+                              "type": "string"
+                            },
+                            "session": {
+                              "type": "string"
+                            },
+                            "site": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "open",
+                            "opened_ms",
+                            "problem",
+                            "session",
+                            "site"
+                          ],
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        },
+                        "unavailable": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "computer",
+                        "unavailable"
+                      ],
+                      "type": "object"
                     }
                   },
                   "required": [
                     "count",
-                    "sessions"
+                    "sessions",
+                    "sign_in"
                   ],
                   "type": "object"
                 }
@@ -10912,6 +10960,77 @@
                   },
                   "required": [
                     "ended"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/browser_sessions/sign_in": {
+      "post": {
+        "operationId": "browser_session_sign_in",
+        "summary": "browser_session_sign_in — POST /api/browser_sessions/sign_in (forwards url, session)",
+        "tags": [
+          "browser"
+        ],
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "session",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "window": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "open": {
+                          "type": "boolean"
+                        },
+                        "opened_ms": {
+                          "type": "integer"
+                        },
+                        "problem": {
+                          "type": "string"
+                        },
+                        "session": {
+                          "type": "string"
+                        },
+                        "site": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "open",
+                        "opened_ms",
+                        "problem",
+                        "session",
+                        "site"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "window"
                   ],
                   "type": "object"
                 }

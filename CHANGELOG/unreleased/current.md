@@ -969,6 +969,19 @@ This file holds the active `[Unreleased]` working set.
   `agt browser` and `agt browser end <session> --yes`. A session that a browser has open is
   left whole and says so. Before, closing it at that moment could delete half of it.
 
+- **Sign in for your agents before they need it.** Browser Sessions has a button, **Sign in
+  to a site**: a window opens on the computer on which AGEZT runs, you sign in and close it.
+  So a job at night does not have to wait for you. An agent that opens the site as a stranger
+  is told that you signed in there, and in which session. **Sign in again** renews a
+  sign-in that the site has ended.
+- **Tenants have their own browser sessions.** With several tenants on one daemon, an agent
+  of a tenant could use or end a browser session of the owner if it guessed its name, and so
+  act as the owner at a site. Now each tenant's sessions are in its own folder, and sign-in
+  windows are for the owner's agents only.
+  Sessions that tenants had before stay in the owner's list; end those you do not know.
+- The audit journal keeps an address in the arguments of a command without its name and
+  password, and without what follows the `?` or `#`. Those can hold a secret.
+
 - **Every step costs much less, because rarely used tools are only listed.** The full
   description of over 30 tools went with every step, and most tasks need three of them. Now
   the model gets the common ones in full and a line for each of the others, and loads one

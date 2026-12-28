@@ -318,6 +318,7 @@ var consoleRoutes = []HTTPRoute{
 	{Op: WorldForget, Method: "POST", Path: "/api/world/forget", Kind: HTTPRouteWrite, Args: []string{"id"}},
 	{Op: WorldRelate, Method: "POST", Path: "/api/world/relate", Kind: HTTPRouteWrite, Args: []string{"from", "verb", "to"}},
 	{Op: BrowserSessionEnd, Method: "POST", Path: "/api/browser_sessions/end", Kind: HTTPRouteWrite, Args: []string{"id"}},
+	{Op: BrowserSessionSignIn, Method: "POST", Path: "/api/browser_sessions/sign_in", Kind: HTTPRouteWrite, Args: []string{"url", "session"}},
 	{Op: SandboxDelete, Method: "POST", Path: "/api/sandbox/delete", Kind: HTTPRouteWrite, Args: []string{"project"}},
 	{Op: EdictSetLevel, Method: "POST", Path: "/api/edict/set_level", Kind: HTTPRouteWrite, Args: []string{"capability", "level"}},
 	{Op: EdictSetMode, Method: "POST", Path: "/api/edict/set_mode", Kind: HTTPRouteWrite, Args: []string{"mode"}},
