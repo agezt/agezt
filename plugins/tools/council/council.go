@@ -42,6 +42,7 @@ func (t *Tool) SetRunner(r Runner) { t.runner = r }
 func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "council",
+		Brief:      "opinions of several different models on one question",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapDelegate)},
 		Description: "Convene the Council of Elders: several advisors, each on a DIFFERENT model, debate your question and return " +
 			"{consensus, dissent, opinions}. For hard, high-stakes or contested decisions; it costs several model calls.",

@@ -34,7 +34,7 @@ func TestTheLoopConfigurationLivesInTheRunsModule(t *testing.T) {
 			t.Fatalf("the daemon kept %s; the loop configuration is the module's", gone)
 		}
 	}
-	for _, want := range []string{"doc.go", "config.go", "service.go", "tools.go", "search.go", "elision.go"} {
+	for _, want := range []string{"doc.go", "config.go", "service.go", "tools.go", "more_tools.go", "elision.go"} {
 		if _, err := os.Stat(filepath.Join("..", "modules", "runs", "loopcfg", want)); err != nil {
 			t.Fatalf("the runs module must carry %s: %v", want, err)
 		}

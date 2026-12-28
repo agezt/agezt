@@ -75,7 +75,8 @@ func (t *Tool) Definition() toolapi.ToolDef {
 		avail = "(nothing enabled)"
 	}
 	return toolapi.ToolDef{
-		Name: "homeassistant",
+		Name:  "homeassistant",
+		Brief: "the smart home: read states, switch lights and other devices",
 		Capability: toolapi.ToolCapability{
 			// get_states — and anything unrecognised — is the read axis. Actuating the
 			// physical world must never be what an unparsed call falls back to.

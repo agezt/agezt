@@ -51,13 +51,7 @@ func (s *Service) BuildWith(runCtx context.Context, corr, model string, cfg Conf
 	if allow, ok := runctx.ToolsFromCtx(runCtx); ok {
 		runTools = filterTools(runTools, allow)
 	}
-	if cfg.ToolDiscoveryMax > 0 && len(runTools) > cfg.ToolDiscoveryMax {
-		runTools = withToolSearch(runTools)
-	}
-	toolSelector := agent.LexicalToolSelector(cfg.ToolDiscoveryMax)
-	if _, ok := runTools[toolSearchName]; ok && cfg.ToolDiscoveryMax > 0 {
-		toolSelector = agent.DeferredLexicalToolSelector(cfg.ToolDiscoveryMax, []string{toolSearchName})
-	}
+	runTools, toolSelector := withMoreTools(runTools, cfg.ToolDiscoveryMax)
 
 	// Context budget (SPEC-10 §3): an explicit budget wins; otherwise, in auto
 	// mode, derive one from the resolved model's catalog context window. An

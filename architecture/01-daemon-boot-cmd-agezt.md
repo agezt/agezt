@@ -334,7 +334,7 @@ Column "When": **pre** = before `injectConfig`; **Load** = captured once by `dae
 | `AGEZT_MAX_AUTO_CONTINUE` | `RunLoop.MaxAutoContinue(+Set)` | `agent.DefaultMaxAutoContinue` | any int (negative disables); malformed **fatal**. |
 | `AGEZT_AUTO_CONTINUE_WAIT` | `RunLoop.AutoContinueWait` | 0 (kernel default) | non-negative duration; else **fatal**. |
 | `AGEZT_PARALLEL_TOOLS` | `RunLoop.MaxParallelTools` | agent default | positive int; else **fatal**. 1 = sequential. |
-| `AGEZT_TOOL_DISCOVERY_MAX` | `RunLoop.ToolDiscoveryMax` | 0 (off) | non-negative int; else **fatal**. |
+| `AGEZT_TOOL_DISCOVERY_MAX` | `RunLoop.ToolDiscoveryMax` | 20 (0 = off) | non-negative int; else **fatal**. |
 | `AGEZT_TOOL_TIMEOUT` | `RunLoop.ToolTimeout` | off | duration; malformed **fatal**. |
 | `AGEZT_SUBAGENT` | `SubAgents.Enabled` | on | `delegate`/`delegate_await` tools. |
 | `AGEZT_SUBAGENT_DEPTH` | `…Depth` | 3 | bad ⇒ default. |

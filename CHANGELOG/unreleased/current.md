@@ -954,6 +954,15 @@ This file holds the active `[Unreleased]` working set.
   changes something needs the same permission as POST. An address without `https://` works,
   and pages come back without `\u003c` escapes, which cost several times the tokens.
 
+- **Every step costs much less, because rarely used tools are only listed.** The full
+  description of over 30 tools went with every step, and most tasks need three of them. Now
+  the model gets the common ones in full and a line for each of the others, and loads one
+  when it needs it (`more_tools`). A plain question sends 4,100 tokens instead of 7,600. No
+  tool is gone, and an agent with 20 tools or fewer sees them all in full.
+  `AGEZT_TOOL_DISCOVERY_MAX` is now the number of tools above which this happens (20), and
+  `0` shows everything in full. It replaces `tool_search`, which chose tools by the words of
+  the task and missed the right one in a third of our questions.
+
 - **Long work costs less.** Every step sends the whole conversation again, and what a provider
   has just read is much cheaper, as long as it is the same from the start on. When a
   conversation got too long, one old result was shortened in every step, and the rest was

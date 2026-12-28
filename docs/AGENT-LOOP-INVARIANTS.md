@@ -25,11 +25,13 @@ discipline from DeerFlow. They are deliberately small and testable.
 
 ## Deferred Tool Discovery
 
-1. `tool_search` is read-only capability lookup over the current run's allowed
-   tool set.
-2. It must not reveal tools hidden by agent policy.
-3. It must not bypass the normal policy gate for the selected tool.
-4. It is visible only as the pinned catalog tool when schema exposure is capped.
+1. With more tools than `AGEZT_TOOL_DISCOVERY_MAX` (20), tools with a `Brief` are not sent
+   in full. `more_tools` lists them by a line each and loads them; attached MCP tools and
+   forged ones are listed too when the rest is still more than the limit.
+2. The list holds only the tools of this run. It must not reveal tools hidden by agent policy.
+3. Loading a tool does not bypass the policy gate for its calls.
+4. What is loaded comes after everything that was offered before, and the list itself does
+   not change during a run, so that the provider can read the earlier part from its cache.
 
 ## Sub-Agent Delegation
 

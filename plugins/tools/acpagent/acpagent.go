@@ -70,6 +70,7 @@ func New(cmd, cwd string, catalog acpapi.Catalog) *Tool {
 func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "acp_agent",
+		Brief:      "a coding agent installed here, such as Claude Code or Codex",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapACPAgent)},
 		Description: "Delegate a task to an EXTERNAL agent that speaks the Agent Client Protocol (Claude Code, Codex, Gemini CLI, …) " +
 			"and return its answer. It works in the workspace, with its own tools.",

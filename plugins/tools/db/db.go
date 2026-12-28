@@ -43,6 +43,7 @@ func (t *Tool) SetStore(s Store) { t.lake = s }
 func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "db",
+		Brief:      "tables you keep for the person: expenses, lists, habits, any records to add to and add up",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapMemory)},
 		Description: "Your Personal Data Lake: real databases you can build and use, shared with the other agents and the human, " +
 			"who sees them in the Data view. list_collections; create_collection {name, title?, icon?, view?, fields?}; " +

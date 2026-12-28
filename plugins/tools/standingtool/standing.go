@@ -66,6 +66,7 @@ func (t *Tool) BindAgentLookup(lookup func(string) (agentapi.Profile, bool)) {
 func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "standing",
+		Brief:      "standing orders: whenever something happens, do this",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapStanding)},
 		Description: "Create durable event/cron wake rules for this agent, for what should happen without the user asking again. " +
 			"An order is not an agent identity: it fires the bound agent's governed task plan. create_event fires it when " +

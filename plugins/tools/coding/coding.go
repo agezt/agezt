@@ -66,6 +66,7 @@ func New(cmd, repo string) *Tool {
 func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "coding",
+		Brief:      "a coding task for an external coding agent, in its own copy of a git project",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapCoding)},
 		Description: "Delegate a focused coding task to an external coding agent running in an " +
 			"ISOLATED git worktree, and return the resulting diff for review. It never commits to " +

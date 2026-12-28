@@ -227,6 +227,7 @@ func Load(get func(string) string, warn io.Writer) (Config, error) {
 		}
 		c.RunLoop.MaxParallelTools = n
 	}
+	c.RunLoop.ToolDiscoveryMax = defaultToolsInFull
 	if spec := strings.TrimSpace(get(brand.EnvPrefix + "TOOL_DISCOVERY_MAX")); spec != "" {
 		n, perr := strconv.Atoi(spec)
 		if perr != nil || n < 0 {

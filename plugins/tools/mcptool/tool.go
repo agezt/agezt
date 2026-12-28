@@ -63,7 +63,8 @@ func (t *Tool) current() Kernel {
 // Definition implements toolapi.Tool.
 func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
-		Name: "mcp",
+		Name:  "mcp",
+		Brief: "MCP servers: which there are, add, start, stop",
 		Capability: toolapi.ToolCapability{
 			// list only reads registrations and live attachments. add/attach/detach/
 			// remove — and anything unrecognised — is self-install, the gated axis, so

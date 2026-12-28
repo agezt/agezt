@@ -68,6 +68,7 @@ func NewActionVerbTools(base *ActionTool) []toolapi.Tool {
 func (t *ActionVerbTool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:        t.Name,
+		Brief:       actionVerbBriefs[t.Name],
 		Description: actionVerbDescription(t.Name),
 		InputSchema: actionVerbSchema(t.Name),
 		// Every verb drives the same Playwright engine as browser.action, so
@@ -145,4 +146,17 @@ type actionVerbInput struct {
 	Extract       string           `json:"extract,omitempty"`
 	TimeoutMS     int64            `json:"timeout_ms,omitempty"`
 	MaxChars      int              `json:"max_chars,omitempty"`
+}
+
+// actionVerbBriefs has no line for browser.open: it is where work with a browser begins.
+var actionVerbBriefs = map[string]string{
+	"browser.click":      "click on an open page",
+	"browser.type":       "type into a field of a page",
+	"browser.wait":       "wait for something on a page",
+	"browser.snapshot":   "what can be clicked on a page now",
+	"browser.screenshot": "save a picture of a page",
+	"browser.downloads":  "save the files behind a click on a page",
+	"browser.cookies":    "the cookies of a page",
+	"browser.tabs":       "the tabs saved in a browser session",
+	"browser.close":      "end a browser session",
 }

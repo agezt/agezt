@@ -18,6 +18,7 @@ import (
 func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "overseer",
+		Brief:      "the agents themselves: list, find, create, pause, change one (its model, its daily limit), stop or resume all runs",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapOversee)},
 		Description: "Watch over the whole system and step in. Look: status (halted?, active runs, agents, open help), agents, " +
 			"runs (the ids you can cancel), help (requests waiting for an answer), get (one agent's profile), search, " +

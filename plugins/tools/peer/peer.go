@@ -138,6 +138,7 @@ func (t *Tool) cachedModels(ctx context.Context, p Peer) ([]string, error) {
 func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "remote_run",
+		Brief:      "a task for another AGEZT machine",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapRemoteRun)},
 		Description: "Delegate a self-contained task to a PEER Agezt node and return its answer. " +
 			"The peer runs the task through its own governed agent loop (its tools, its policy) and " +

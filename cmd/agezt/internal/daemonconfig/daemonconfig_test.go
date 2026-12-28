@@ -61,8 +61,8 @@ func TestLoad_Defaults(t *testing.T) {
 	}
 
 	// RunLoop / Context / Guards: zero values (kernel defaults).
-	if c.RunLoop != (RunLoop{}) {
-		t.Errorf("RunLoop defaults not zero: %+v", c.RunLoop)
+	if c.RunLoop != (RunLoop{ToolDiscoveryMax: 20}) {
+		t.Errorf("RunLoop defaults wrong: %+v", c.RunLoop)
 	}
 	if c.Context != (ContextBudget{BudgetAuto: true}) {
 		t.Errorf("Context defaults wrong: %+v", c.Context)
