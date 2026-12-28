@@ -284,6 +284,7 @@ Tests: containment (`..`, abs, symlink both paths, symlinked parent, walk links)
 | `action_runtime.go` | `runActionDriver`, `limitedBuffer`, `normalizeActionOutput`, artifact attach/save, truncation, `ResolveActionDriverPath`. |
 | `action_tabs.go` | Tab state read/save, `ResolveTabRef`, `CloseSession`, `CloseTab`, `ListTabs`, `validateCDPURL`, `validateURL`, `validateHostEgress`. |
 | `action_signin.go` | `browser.sign_in`: the question to the person, the wait, the answer (host only). |
+| `tenant.go` | `forTenant`: the tool as a tenant's run may use it (own sessions, not the owner's browser). |
 | `owner_signin.go` | `Desk` (`browserapi.OwnerSignIn`): the window that the owner opens without an agent, one at a time, on the daemon's time; and the note to an agent that a page has a session in which the person signed in. |
 | `sessions.go` | `Sessions` (`browserapi.Sessions`): the list the owner sees, `End` (folder lock, rename, then delete), the record of sign-ins. `browser.close` ends through it. |
 | `action_verbs.go` | `ActionVerb*` names, `ActionVerbTool`, `NewActionVerbTools`, verb `Definition`/`Invoke`. |

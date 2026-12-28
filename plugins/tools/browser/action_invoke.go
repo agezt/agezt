@@ -59,6 +59,7 @@ type browserViewport struct {
 
 // Invoke implements toolapi.Tool.
 func (t *ActionTool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result, error) {
+	t = t.forTenant(ctx)
 	var in actionInput
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return toolapi.Result{}, fmt.Errorf("browser.action: parse input: %w", err)

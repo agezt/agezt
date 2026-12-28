@@ -319,6 +319,9 @@ roster; a tenant token is reused against the primary engine.
   `kernel/restapi/restapi.go`, `kernel/tenant/`.
 - **Tenant token scoping.** A tenant token authorizes only its own tenant; the
   admin token authorizes any. Tokens are compared in constant time.
+- **Browser sessions of their own.** One browser tool serves all tenants. For a tenant's run
+  it keeps sessions under `tenants/<id>/browser-sessions`, never the owner's, and refuses
+  `user-attached`, `remote-cdp` and `browser.sign_in`.
 - **Isolated journals.** Tenant runs land in that tenant's journal; `agt why`
   traces stay within the tenant when invoked with the tenant token.
 

@@ -65,6 +65,7 @@ type ActionTool struct {
 	AllowRemoteCDP   bool
 	RemoteCDPURL     string
 	SessionRoot      string
+	TenantsDir       string // holds a folder for each tenant; empty: a tenant has no sessions
 
 	Timeout      time.Duration
 	MaxTextChars int

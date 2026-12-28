@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/toolapi"
+	"github.com/agezt/agezt/kernel/tenantctx"
 	"github.com/agezt/agezt/plugins/tools/browser/chrome"
 )
 
@@ -88,6 +89,9 @@ func (t *ActionTool) waitForSignIn(ctx context.Context, address, dir, site strin
 var errNotFinished = errors.New("the person did not finish the sign-in")
 
 func (t *ActionTool) signIn(ctx context.Context, in actionVerbInput) toolapi.Result {
+	if tenantctx.Tenant(ctx) != "" {
+		return errResult("a tenant's agent cannot open a window here: it would open on the owner's screen")
+	}
 	dir, site, err := t.signInAt(ctx, in.URL, in.SessionID)
 	if err != nil {
 		return errResult(err.Error())

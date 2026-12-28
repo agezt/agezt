@@ -3,6 +3,7 @@
 package opaudit
 
 import (
+	"regexp"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -34,31 +35,31 @@ func IsSecretArg(name string) bool {
 // withoutURLSecrets cuts an address where secrets are: the name and password before the host,
 // and everything after the path.
 func withoutURLSecrets(name, value string) string {
-	scheme, rest, ok := strings.Cut(value, "://")
-	if !ok {
+	scheme, rest, ok := strings.Cut(strings.TrimSpace(value), "://")
+	if ok = ok && urlScheme.MatchString(scheme); !ok {
 		if !strings.Contains(strings.ToLower(name), "url") {
-			return value
+			return value // a text, also when it holds an address
 		}
-		scheme, rest = "", value // typed without its scheme
-	}
-	if ok && strings.ContainsFunc(scheme, func(r rune) bool { return r <= ' ' }) {
-		return value // a text that holds an address, not an address
+		scheme, rest = "", strings.TrimSpace(value) // typed without its scheme
 	}
 	if i := strings.IndexAny(rest, "?#"); i >= 0 {
-		rest = rest[:i+1] + "\u2026"
+		rest = rest[:i+1] + "…"
+	}
+	if _, after, broken := strings.Cut(rest, "://"); broken && !ok {
+		rest = after // what is before it is no scheme
 	}
 	host, path, slash := strings.Cut(rest, "/")
-	if i := strings.LastIndexByte(host, '@'); i >= 0 {
-		host = host[i+1:]
-	}
+	host = host[strings.LastIndexByte(host, '@')+1:]
 	if slash {
 		host += "/" + path
 	}
 	if ok {
-		return scheme + "://" + host
+		host = scheme + "://" + host
 	}
 	return host
 }
+
+var urlScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*$`)
 
 // TruncateValue bounds a journaled string to ValueMax runes, with an
 // ellipsis when it was longer.
