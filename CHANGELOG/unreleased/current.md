@@ -13,7 +13,8 @@ This file holds the active `[Unreleased]` working set.
 - **The guard against planted instructions holds over a restart and another attempt.** Right
   after a page that says something like "ignore your instructions", AGEZT asks before the
   next action. A restart or an error at that moment forgot it, and the action passed. And an
-  error that an MCP server or a website answers with counts as text from outside too.
+  error that an MCP server or a website answers with counts as text from outside too. It also
+  holds when the model says nothing, or is cut off, right after such a page.
 
 - **"Only report" really only reports.** The console saved a standing order set to "Only
   report" without a mode, and the daemon takes that as "act". Such an order could use every

@@ -299,6 +299,7 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 		// itself gets what fits.
 		if resp.StopReason == llm.StopMaxTokens && cfg.MaxTokens == 0 && cuts < maxCuts && iter+1 < segmentEnd {
 			cuts++
+			st.tookNoAction()
 			nudge := cutAnswerNudge
 			said := resp.Message.Content
 			if strings.TrimSpace(said) != "" {
@@ -321,6 +322,7 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 		// message is left out: some providers refuse a history with one.
 		if final && cfg.AnswerWanted && !askedForWords && iter+1 < segmentEnd && strings.TrimSpace(resp.Message.Content) == "" {
 			askedForWords = true
+			st.tookNoAction()
 			messages = append(messages, llm.Message{Role: llm.RoleUser, Content: emptyAnswerNudge})
 			continue
 		}
