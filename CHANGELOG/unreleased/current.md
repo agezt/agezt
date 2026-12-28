@@ -963,6 +963,12 @@ This file holds the active `[Unreleased]` working set.
   on a server without one, on a Mac for now, and with a Playwright driver, agents do not have it
   (`browser.sign_in`).
 
+- **See where agents are signed in, and end it.** Connections, Integrations has a new page,
+  Browser Sessions: each browser session that agents keep, the sites you signed in to there
+  and when it was last used. **End** deletes it with its cookies. In the terminal:
+  `agt browser` and `agt browser end <session> --yes`. A session that a browser has open is
+  left whole and says so. Before, closing it at that moment could delete half of it.
+
 - **Every step costs much less, because rarely used tools are only listed.** The full
   description of over 30 tools went with every step, and most tasks need three of them. Now
   the model gets the common ones in full and a line for each of the others, and loads one

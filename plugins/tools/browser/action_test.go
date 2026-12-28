@@ -506,7 +506,7 @@ func TestActionVerbCloseRemovesManagedSession(t *testing.T) {
 	if err := os.MkdirAll(sessionDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(sessionDir, "Cookies"), []byte("cookie"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(sessionDir, "Local State"), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	tool := &ActionVerbTool{Name: ActionVerbClose, Base: &ActionTool{SessionRoot: root}}

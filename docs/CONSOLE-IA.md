@@ -13,7 +13,7 @@
 > **The next IA is [CONSOLE-V2-PLAN.md](CONSOLE-V2-PLAN.md)** — a measured
 > blank-slate plan for the console redesign (token scale, Radix primitive
 > inventory, the new section/row/view map, the slice order). It does not
-> change this document's law; it *extends* it, and every one of the 39 view ids
+> change this document's law; it *extends* it, and every view id
 > it plans around survives unchanged.
 >
 > It answers "what is where, and why couldn't I find it?" — sections 1 and 2
@@ -148,7 +148,7 @@ Three principles:
    *how it is addressed* — and a view that is genuinely merged away keeps its
    hash through `VIEW_ALIASES`.
 
-### 3.1 The nav as shipped (17 destinations, 39 views, 0 lost addresses)
+### 3.1 The nav as shipped (17 destinations, 40 views, 0 lost addresses)
 
 Measured from `NAV_GROUPS` in `frontend/src/nav.tsx`. This table is the
 canonical current-state map; `frontend/src/nav-docs.test.ts` fails the build
@@ -169,7 +169,7 @@ if it stops matching the code, so do not hand-edit the counts above.
 | | Data & Files | `data` · `artifacts` · `sandbox` |
 | **Connections** | Providers & Models | `models` · `chains` |
 | | Channels | `channels` |
-| | Integrations | `mcp` · `acp` · `connections` |
+| | Integrations | `mcp` · `acp` · `browser-sessions` (where agents are signed in as you) · `connections` |
 | **Settings** | Config Center | `configcenter` · `setup` |
 | | Policy | `policy` · `execution-profiles` (what agents may do, and where their commands run) |
 | | Health | `health` · `backup` (is it well, and the way back when it is not) |
@@ -387,7 +387,7 @@ and every address still resolves: the retired ids keep their `VIEW_ALIASES`, the
 detail routes (`#agent/<slug>`, `#incident/<id>`, `#runs/<correlation_id>`,
 `#workflows/<name>`) keep their hash prefixes, and `#voice` opens **Chat in voice
 mode** (`v2TalkMode` reads the hash; `v2RowsFor` folds the Voice row out of the
-sidebar, so the shell shows one row fewer over the same 39 view ids).
+sidebar, so the shell shows one row fewer over the same view ids).
 
 Two primitives joined the V2 layer in this slice (`components/ui/v2/disclosure.tsx`
 and `components/ui/v2/input.tsx`), the feedback provider moved to

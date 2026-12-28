@@ -69,6 +69,7 @@ const VIEWS: { section: string; row: string; id: string }[] = [
   { section: "Connections", row: "Channels", id: "channels" },
   { section: "Connections", row: "Integrations", id: "mcp" },
   { section: "Connections", row: "Integrations", id: "acp" },
+  { section: "Connections", row: "Integrations", id: "browser-sessions" },
   { section: "Connections", row: "Integrations", id: "connections" },
   // Admin
   { section: "Settings", row: "Config Center", id: "setup" },

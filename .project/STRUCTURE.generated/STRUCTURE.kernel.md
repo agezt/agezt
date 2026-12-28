@@ -2,7 +2,7 @@
 
 > Do not edit by hand. Re-run `make structure-md` to refresh.
 
-239 package(s):
+241 package(s):
 
 - **`kernel/acp`** — Package acp implements an Agent Client Protocol server (SPEC-15 §3): Agezt as an agent backend that IDEs (Zed, and other ACP clients) drive over JSON-RPC 2.0 on stdio.
 - **`kernel/agentgw`** — Package agentgw provides a secure gateway for AI agent subprocess code to communicate with the AGEZT kernel.
@@ -17,6 +17,7 @@
 - **`kernel/app/basedir`** — —
 - **`kernel/app/binding`** — Package binding hands the daemon's own kernel to the family that owns the ports.
 - **`kernel/app/board`** — Package board owns transport-independent message-board use cases.
+- **`kernel/app/browsersessions`** — Package browsersessions lets the owner see the browser sessions that agents keep, with the sites a person signed in to, and end one.
 - **`kernel/app/budget`** — Package budget owns the operator's view of the governor's daily spend: the snapshot behind `agt budget` and the console's budget panel, and the runtime knob that adjusts the global daily ceiling (M607).
 - **`kernel/app/catalog`** — Package catalog owns transport-independent catalog sync, listing and discovery.
 - **`kernel/app/channels`** — SPDX-License-Identifier: MIT
@@ -91,6 +92,7 @@
 - **`kernel/contract/artifactapi`** — Package artifactapi is the contract the artifact index and the tools that read and write it agree on.
 - **`kernel/contract/assureapi`** — Package assureapi is the contract layer's home for the "do-it-for-sure" rows — the completion judgement for one attempt, the record of one run+verify cycle, and the outcome of an assured run — and for the bounded loop that produces them.
 - **`kernel/contract/boardapi`** — Package boardapi is the contract the message board and the tools that read it agree on.
+- **`kernel/contract/browserapi`** — Package browserapi is the contract about the browser sessions that agents keep on disk: what the daemon can say of one, and the port through which it lists and ends them.
 - **`kernel/contract/cadenceapi`** — —
 - **`kernel/contract/catalogapi`** — Package catalogapi is the contract layer's home for the provider catalog's rows: the description of one provider and the models it serves.
 - **`kernel/contract/channelapi`** — Package channelapi is the messaging-channel contract: the platform-neutral inbound message every channel normalises to (UnifiedMessage, SPEC-04 §1.3), what the kernel hands a channel to deliver (Outbound, Attachment, Reply), the Channel interface a duplex surface implements, and the Manifest a channel registers to describe itself.

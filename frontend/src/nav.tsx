@@ -26,6 +26,7 @@ import {
   Brain,
   CheckSquare,
   FlaskConical,
+  Globe,
   GitFork,
   Hammer,
   Plug,
@@ -458,6 +459,12 @@ export const NAV_GROUPS: NavGroup[] = [
           label: "ACP Agents",
           icon: Blocks,
           keywords: "agent client protocol external agents peers",
+        },
+        {
+          id: "browser-sessions",
+          label: "Browser Sessions",
+          icon: Globe,
+          keywords: "signed in sites login cookies account password browser sign out log out oturum",
         },
         {
           id: "connections",

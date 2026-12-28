@@ -8,6 +8,7 @@ package builtintools
 //             unchanged.
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -114,6 +115,12 @@ func buildBrowserRead(d toolregapi.BuildDeps) (toolregapi.Built, error) {
 	return toolregapi.Built{Tool: br, Desc: desc}, nil
 }
 
+// BrowserSessions are the browser sessions of this install, for the tool and for the owner's
+// list of them.
+func BrowserSessions(get func(string) string, baseDir string) browser.Sessions {
+	return browser.Sessions{Root: cmp.Or(strings.TrimSpace(get(brand.EnvPrefix+"BROWSER_ACTION_SESSION_DIR")), filepath.Join(baseDir, "browser-sessions"))}
+}
+
 // specBrowserAction wraps buildBrowserAction with the post-Open Configure hook:
 // the artifact index is injected so screenshots/downloads become durable
 // Files-view artifacts instead of temp-file-only paths. The hook closes over
@@ -175,11 +182,7 @@ func buildBrowserAction(d toolregapi.BuildDeps) (toolregapi.Built, *browser.Acti
 			fmt.Fprintln(d.Stderr, "WARNING: AGEZT_BROWSER_ACTION_ALLOW_REMOTE_CDP=1 ignored because AGEZT_BROWSER_ACTION_REMOTE_CDP_URL is empty.")
 		}
 	}
-	if sessionDir := strings.TrimSpace(d.Get(brand.EnvPrefix + "BROWSER_ACTION_SESSION_DIR")); sessionDir != "" {
-		ba.SessionRoot = sessionDir
-	} else {
-		ba.SessionRoot = filepath.Join(d.BaseDir, "browser-sessions")
-	}
+	ba.SessionRoot = BrowserSessions(d.Get, d.BaseDir).Root
 	extra := map[string]toolapi.Tool{}
 	for _, tool := range browser.NewActionVerbTools(ba) {
 		extra[tool.Definition().Name] = tool

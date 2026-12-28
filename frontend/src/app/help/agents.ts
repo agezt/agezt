@@ -1,6 +1,6 @@
 // app/help/agents.ts — the Agents section of the in-app manual.
 // Day 5b split (see scripts/dev/split-help-topics.py).
-// Topics: agents, agent, roster, overseer, council, conductor, research, toolforge, mcp, acp, sandbox, flow, replay, analyst, search
+// Topics: agents, agent, roster, overseer, council, conductor, research, toolforge, mcp, acp, browser-sessions, sandbox, flow, replay, analyst, search
 //
 // Each file exports a Record<string, HelpTopic> with just the
 // topics that fall under the Agents section. The aggregator in
@@ -214,6 +214,33 @@ export const Agents: Record<string, HelpTopic> = {
     related: [
       { id: "policy", label: "Policy" },
       { id: "connections", label: "Connections" },
+    ],
+  },
+
+  "browser-sessions": {
+    title: "Browser Sessions",
+    intro:
+      "When a site wants a sign-in, the agent asks you and opens a browser window on the computer that runs AGEZT. You sign in and close it, and the agent goes on in that session. It never sees your password.",
+    sections: [
+      {
+        heading: "The list",
+        items: [
+          { term: "A session", desc: "Holds the sign-ins of one browser. Every agent that may use the browser can use it, as you." },
+          { term: "You opened a site to sign in", desc: "AGEZT opened a window for it. Whether you signed in, only the site knows." },
+          { term: "Pages kept", desc: "Sites whose page an agent kept to come back to." },
+        ],
+      },
+      {
+        heading: "Ending one",
+        items: [
+          { term: "End", desc: "Deletes the session with its cookies on this computer. To be sure at the site too, sign out of all devices in your account there." },
+          { term: "Open now", desc: "A browser has it open. It can be ended once that is closed." },
+        ],
+      },
+    ],
+    related: [
+      { id: "policy", label: "Policy" },
+      { id: "configcenter", label: "Config Center" },
     ],
   },
 

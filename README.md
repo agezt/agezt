@@ -208,7 +208,7 @@ commands run from `frontend/` (`npm test`, `npm run build` — npm, not pnpm).
 
 The console is on by default at `127.0.0.1:8787` (`AGEZT_WEB_ADDR` moves it, `off`
 disables it), and the startup banner prints a tokenized URL. The
-console is **39 views, folded into 17 rows across 7 sections**, organized by
+console is **40 views, folded into 17 rows across 7 sections**, organized by
 what a person looks for rather than by backend package: a row is a place and a tab is
 a facet of it (see
 [docs/CONSOLE-IA.md](docs/CONSOLE-IA.md)):

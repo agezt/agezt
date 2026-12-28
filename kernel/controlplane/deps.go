@@ -25,6 +25,7 @@ import (
 	"github.com/agezt/agezt/kernel/app/binding"
 	"github.com/agezt/agezt/kernel/contract/agentapi"
 	"github.com/agezt/agezt/kernel/contract/boardapi"
+	"github.com/agezt/agezt/kernel/contract/browserapi"
 	"github.com/agezt/agezt/kernel/contract/toolboxapi"
 	"github.com/agezt/agezt/kernel/contract/updateapi"
 	"github.com/agezt/agezt/kernel/tenant"
@@ -56,6 +57,9 @@ type Deps struct {
 	// the toolbox commands then answer "the toolbox is not available on this
 	// daemon" instead of inspecting a machine they cannot inspect.
 	Toolbox toolboxapi.Host
+	// BrowserSessions are the browser sessions that agents keep: the CONTRACT's port. Nil
+	// when the daemon has no browser tool; the commands then say so.
+	BrowserSessions browserapi.Sessions
 	// UpdateSvc is the self-update engine (M860) — the CONTRACT's port
 	// (W5.4c). Nil when update is disabled: the update commands then answer
 	// "update is disabled" instead of dereferencing nil.
@@ -118,6 +122,7 @@ func NewServerWithDeps(scope binding.Scope, d Deps) *Server {
 	s.boardStore = d.Board
 	s.boardNotify = d.BoardNotify
 	s.toolboxHost = d.Toolbox
+	s.browserSessions = d.BrowserSessions
 	s.updateSvc = d.UpdateSvc
 	s.repairSource = d.RepairSource
 	s.diskFree = d.DiskFree

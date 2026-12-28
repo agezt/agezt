@@ -58,7 +58,13 @@ func (t *ActionTool) signIn(ctx context.Context, in actionVerbInput) toolapi.Res
 	}
 	wait, cancel := context.WithTimeout(ctx, cmp.Or(t.signInWait, signInTime))
 	defer cancel()
-	switch err := open(wait, in.URL, dir); {
+	err = open(wait, in.URL, dir)
+	// For the list that the owner sees, however it ended: who was signed in when the time ran
+	// out is signed in.
+	if nerr := noteSignIn(dir, host, time.Now()); nerr != nil && err == nil {
+		return errResult("The person closed the window, but the owner's list of sign-ins could not be written: " + nerr.Error())
+	}
+	switch {
 	case err == nil:
 	case ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded):
 		return errResult("The person did not finish the sign-in at " + host + " in time, and the window was closed. Ask them when it suits them.")
