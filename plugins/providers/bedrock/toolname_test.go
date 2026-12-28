@@ -13,7 +13,7 @@ import (
 
 func TestEncodeConformsToolNames(t *testing.T) {
 	tools := []toolapi.ToolDef{{Name: "browser.read", Description: "d", InputSchema: json.RawMessage(`{"type":"object"}`)}}
-	body, err := encodeAnthropicOnBedrockRequest("", []llm.Message{{Role: llm.RoleUser, Content: "hi"}}, tools, 100, llm.Params{}, nil)
+	body, err := encodeAnthropicOnBedrockRequest("claude-3-opus", "", []llm.Message{{Role: llm.RoleUser, Content: "hi"}}, tools, 100, llm.Params{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

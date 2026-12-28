@@ -183,7 +183,7 @@ func (p *Provider) Complete(ctx context.Context, req llm.CompletionRequest) (*ll
 	)
 	switch {
 	case isAnthropicModel(model):
-		body, err = encodeAnthropicOnBedrockRequest(req.System, req.Messages, req.Tools, maxTokens, req.Params, extra)
+		body, err = encodeAnthropicOnBedrockRequest(model, req.System, req.Messages, req.Tools, req.MaxTokens, req.Params, extra)
 		decodeResp = decodeAnthropicOnBedrockResponse
 	case isMistralModel(model):
 		body, err = encodeMistralOnBedrockRequest(req.System, req.Messages, maxTokens, req.Params, extra)

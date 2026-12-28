@@ -3,9 +3,9 @@
 package bedrock
 
 // Anthropic-on-Bedrock wire types + encoders/decoders: anthBedrockRequest +
-// anthThinking + anthSystemBlock + anthTool + anthCacheControl +
+// anthSystemBlock + anthTool + anthCacheControl +
 // anthMessage + anthBlock + anthImageSource + anthBedrockResponse +
-// applyParams + thinkingConfig + buildBedrockSystem + buildBedrockTools
+// applyParams + buildBedrockSystem + buildBedrockTools
 // + anthBedrockUsageToAgent + encodeAnthropicOnBedrockRequest +
 // parseImageDataURL + canonicalToAnth + decodeAnthropicOnBedrockResponse.
 // Carved out of bedrock.go during the Day 171 god-file split so the main
@@ -19,17 +19,19 @@ import (
 
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
+	"github.com/agezt/agezt/plugins/providers/internal/claude"
 	"github.com/agezt/agezt/plugins/providers/internal/provopts"
 	"github.com/agezt/agezt/plugins/providers/internal/toolname"
 )
 
 type anthBedrockRequest struct {
-	AnthropicVersion string        `json:"anthropic_version"`
-	MaxTokens        int           `json:"max_tokens"`
-	System           any           `json:"system,omitempty"`
-	Messages         []anthMessage `json:"messages"`
-	Tools            []anthTool    `json:"tools,omitempty"`
-	Thinking         *anthThinking `json:"thinking,omitempty"` // extended thinking via ReasoningEffort (M997)
+	AnthropicVersion string               `json:"anthropic_version"`
+	MaxTokens        int                  `json:"max_tokens"`
+	System           any                  `json:"system,omitempty"`
+	Messages         []anthMessage        `json:"messages"`
+	Tools            []anthTool           `json:"tools,omitempty"`
+	Output           *claude.OutputConfig `json:"output_config,omitempty"`
+	Thinking         *claude.Thinking     `json:"thinking,omitempty"` // extended thinking via ReasoningEffort (M997)
 	// Per-request sampling knobs (M997). Anthropic-on-Bedrock has no seed /
 	// penalties — same surface as the direct-Anthropic adapter.
 	Temperature   *float64 `json:"temperature,omitempty"`
@@ -49,33 +51,6 @@ func (wire *anthBedrockRequest) applyParams(p llm.Params) {
 	wire.TopP = p.TopP
 	wire.TopK = p.TopK
 	wire.StopSequences = p.Stop
-}
-
-// MinThinkingBudget is Anthropic's minimum extended-thinking budget_tokens.
-const MinThinkingBudget = 1024
-
-// anthThinking is Anthropic-on-Bedrock's extended-thinking request block.
-type anthThinking struct {
-	Type         string `json:"type"`          // "enabled"
-	BudgetTokens int    `json:"budget_tokens"` // >= 1024, and < max_tokens
-}
-
-// thinkingConfig returns the thinking block + the max_tokens to use when an
-// extended-thinking budget is set. Mirrors the direct-Anthropic adapter:
-// Anthropic requires max_tokens > budget_tokens and budget >= 1024, so we clamp
-// the budget up and ensure max_tokens leaves room for the answer. budget <= 0
-// returns (nil, maxTok unchanged) so the wire stays byte-identical.
-func thinkingConfig(budget, maxTok int) (*anthThinking, int) {
-	if budget <= 0 {
-		return nil, maxTok
-	}
-	if budget < MinThinkingBudget {
-		budget = MinThinkingBudget
-	}
-	if maxTok <= budget {
-		maxTok = budget + DefaultMaxTokens
-	}
-	return &anthThinking{Type: "enabled", BudgetTokens: budget}, maxTok
 }
 
 // anthSystemBlock is the array form of the system prompt, carrying a prompt-cache
@@ -193,22 +168,22 @@ type anthBedrockResponse struct {
 // input_tokens excludes cached prompt tokens, so the real prompt is
 // input + cache_read + cache_creation; cache reads are marked cached (cheaper
 // rate, M289), cache-creation as cache-write (the premium, M291).
-func encodeAnthropicOnBedrockRequest(system string, msgs []llm.Message, tools []toolapi.ToolDef, maxTok int, params llm.Params, extra json.RawMessage) ([]byte, error) {
-	// A per-request reasoning effort (M997) maps to an extended-thinking budget,
-	// exactly like the direct-Anthropic adapter. Empty effort → no thinking block.
-	thinking, maxTok := thinkingConfig(func() int {
-		b, _ := provopts.ThinkingBudget(params.ReasoningEffort, maxTok)
-		return b
-	}(), maxTok)
+func encodeAnthropicOnBedrockRequest(model, system string, msgs []llm.Message, tools []toolapi.ToolDef, maxTok int, params llm.Params, extra json.RawMessage) ([]byte, error) {
+	set := claude.For(model, msgs, params.ReasoningEffort, 0, maxTok)
 	fwd, _ := toolname.Maps(tools)
 	wire := anthBedrockRequest{
 		AnthropicVersion: AnthropicBedrockVersion,
-		MaxTokens:        maxTok,
+		MaxTokens:        set.MaxTokens,
 		System:           buildBedrockSystem(system),
 		Tools:            buildBedrockTools(tools, fwd),
-		Thinking:         thinking,
+		Thinking:         set.Thinking,
+		Output:           set.Output,
 	}
-	wire.applyParams(params)
+	if set.Sampling {
+		wire.applyParams(params)
+	} else {
+		wire.StopSequences = params.Stop
+	}
 	for _, m := range msgs {
 		am, err := canonicalToAnth(m, fwd)
 		if err != nil {

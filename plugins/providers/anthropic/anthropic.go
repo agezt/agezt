@@ -15,26 +15,27 @@ import (
 
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
+	"github.com/agezt/agezt/plugins/providers/internal/claude"
 	"github.com/agezt/agezt/plugins/providers/internal/provopts"
 	"github.com/agezt/agezt/plugins/providers/internal/toolname"
 )
 
 func encodeRequest(model, system string, msgs []llm.Message, tools []toolapi.ToolDef, maxTok, thinkingBudget int, params llm.Params, extra json.RawMessage) ([]byte, error) {
-	// A per-request reasoning effort (M997) overrides the construction-time
-	// thinking budget when set; otherwise the env/default budget stands.
-	if b, ok := provopts.ThinkingBudget(params.ReasoningEffort, maxTok); ok {
-		thinkingBudget = b
-	}
-	thinking, maxTok := thinkingConfig(thinkingBudget, maxTok)
+	set := claude.For(model, msgs, params.ReasoningEffort, thinkingBudget, maxTok)
 	fwd, _ := toolname.Maps(tools)
 	wire := anthRequest{
 		Model:     model,
-		MaxTokens: maxTok,
+		MaxTokens: set.MaxTokens,
 		System:    buildAnthSystem(system),
 		Tools:     buildAnthTools(tools, fwd),
-		Thinking:  thinking,
+		Thinking:  set.Thinking,
+		Output:    set.Output,
 	}
-	wire.applyParams(params)
+	if set.Sampling {
+		wire.applyParams(params)
+	} else {
+		wire.StopSequences = params.Stop
+	}
 	for _, m := range msgs {
 		am, err := canonicalToAnth(m, fwd)
 		if err != nil {

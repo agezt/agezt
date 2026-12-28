@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
+	"github.com/agezt/agezt/plugins/providers/internal/claude"
 )
 
 func f64(v float64) *float64 { return &v }
@@ -17,7 +18,7 @@ func f64(v float64) *float64 { return &v }
 // contract every adapter upholds.
 func TestAnthropicOnBedrock_ParamsUnset(t *testing.T) {
 	msgs := []llm.Message{{Role: llm.RoleUser, Content: "hi"}}
-	body, err := encodeAnthropicOnBedrockRequest("", msgs, nil, 100, llm.Params{}, nil)
+	body, err := encodeAnthropicOnBedrockRequest("claude-3-opus", "", msgs, nil, 100, llm.Params{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +39,7 @@ func TestAnthropicOnBedrock_ParamsSet(t *testing.T) {
 		Stop:            []string{"STOP"},
 		ReasoningEffort: "high",
 	}
-	body, err := encodeAnthropicOnBedrockRequest("", msgs, nil, 4096, p, nil)
+	body, err := encodeAnthropicOnBedrockRequest("claude-3-opus", "", msgs, nil, 4096, p, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +61,7 @@ func TestAnthropicOnBedrock_ParamsSet(t *testing.T) {
 	if len(got.StopSequences) != 1 || got.StopSequences[0] != "STOP" {
 		t.Fatalf("stop_sequences: got %v", got.StopSequences)
 	}
-	if got.Thinking == nil || got.Thinking.Type != "enabled" || got.Thinking.BudgetTokens < MinThinkingBudget {
+	if got.Thinking == nil || got.Thinking.Type != "enabled" || got.Thinking.BudgetTokens < claude.MinThinkingBudget {
 		t.Fatalf("thinking: got %+v", got.Thinking)
 	}
 }
@@ -70,7 +71,7 @@ func TestAnthropicOnBedrock_ParamsSet(t *testing.T) {
 func TestAnthropicOnBedrock_ProviderOptionsMerge(t *testing.T) {
 	msgs := []llm.Message{{Role: llm.RoleUser, Content: "hi"}}
 	extra := json.RawMessage(`{"anthropic_beta":["interleaved-thinking-2025-05-14"]}`)
-	body, err := encodeAnthropicOnBedrockRequest("", msgs, nil, 100, llm.Params{}, extra)
+	body, err := encodeAnthropicOnBedrockRequest("claude-3-opus", "", msgs, nil, 100, llm.Params{}, extra)
 	if err != nil {
 		t.Fatal(err)
 	}

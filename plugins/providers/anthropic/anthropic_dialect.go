@@ -4,7 +4,7 @@ package anthropic
 
 // Provenance: Anthropic provider: anth* wire types (anthRequest, anthMessage,
 //             anthTool, anthResponse, ...) and small helpers (applyParams,
-//             thinkingConfig, buildAnthSystem, buildAnthTools, anthUsageToAgent)
+//             buildAnthSystem, buildAnthTools, anthUsageToAgent)
 //             used by Complete to encode/decode requests. Extracted from
 //             anthropic_wire.go during the Day-211 god-file split. Public API
 //             unchanged.
@@ -14,6 +14,7 @@ import (
 
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
+	"github.com/agezt/agezt/plugins/providers/internal/claude"
 	"github.com/agezt/agezt/plugins/providers/internal/toolname"
 )
 
@@ -23,12 +24,13 @@ import (
 // can be the plain-string form OR the block-array form that carries a prompt-cache
 // breakpoint (M301); buildAnthSystem picks the shape.
 type anthRequest struct {
-	Model     string        `json:"model"`
-	MaxTokens int           `json:"max_tokens"`
-	System    any           `json:"system,omitempty"`
-	Messages  []anthMessage `json:"messages"`
-	Tools     []anthTool    `json:"tools,omitempty"`
-	Thinking  *anthThinking `json:"thinking,omitempty"` // extended thinking (M318)
+	Model     string               `json:"model"`
+	MaxTokens int                  `json:"max_tokens"`
+	System    any                  `json:"system,omitempty"`
+	Messages  []anthMessage        `json:"messages"`
+	Tools     []anthTool           `json:"tools,omitempty"`
+	Thinking  *claude.Thinking     `json:"thinking,omitempty"` // extended thinking (M318)
+	Output    *claude.OutputConfig `json:"output_config,omitempty"`
 	// Per-request sampling knobs (M997). Anthropic has no seed / penalties.
 	Temperature   *float64 `json:"temperature,omitempty"`
 	TopP          *float64 `json:"top_p,omitempty"`
@@ -47,30 +49,6 @@ func (wire *anthRequest) applyParams(p llm.Params) {
 	wire.TopP = p.TopP
 	wire.TopK = p.TopK
 	wire.StopSequences = p.Stop
-}
-
-// anthThinking is Anthropic's extended-thinking request block.
-type anthThinking struct {
-	Type         string `json:"type"`          // "enabled"
-	BudgetTokens int    `json:"budget_tokens"` // >= 1024, and < max_tokens
-}
-
-// thinkingConfig returns the thinking block + the max_tokens to use when an
-// extended-thinking budget is set. Anthropic requires max_tokens > budget_tokens
-// (thinking tokens count toward the output allowance), and budget >= 1024, so we
-// clamp the budget up and ensure max_tokens leaves room for the answer on top.
-// budget <= 0 → (nil, maxTok unchanged): thinking off, wire byte-identical.
-func thinkingConfig(budget, maxTok int) (*anthThinking, int) {
-	if budget <= 0 {
-		return nil, maxTok
-	}
-	if budget < MinThinkingBudget {
-		budget = MinThinkingBudget
-	}
-	if maxTok <= budget {
-		maxTok = budget + DefaultMaxTokens // room for the answer beyond the thinking
-	}
-	return &anthThinking{Type: "enabled", BudgetTokens: budget}, maxTok
 }
 
 // anthSystemBlock is one element of the array form of the system prompt — used

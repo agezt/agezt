@@ -13,6 +13,7 @@ import (
 
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
+	"github.com/agezt/agezt/plugins/providers/internal/claude"
 	"github.com/agezt/agezt/plugins/providers/internal/httpread"
 	"github.com/agezt/agezt/plugins/providers/internal/retry"
 	"github.com/agezt/agezt/plugins/providers/internal/toolname"
@@ -23,12 +24,6 @@ const (
 	// `anthropic_version` field. Vertex pins this; bumping requires
 	// coordination with Google's release notes.
 	AnthropicVertexVersion = "vertex-2023-10-16"
-	// DefaultAnthropicMaxTokens is what we send when the request leaves
-	// max_tokens at 0. Anthropic requires a non-zero max_tokens.
-	DefaultAnthropicMaxTokens = 4096
-	// MinAnthropicThinkingBudget is Anthropic's minimum extended-thinking
-	// budget_tokens (M321), same floor as the direct Anthropic adapter (M318).
-	MinAnthropicThinkingBudget = 1024
 )
 
 // isAnthropicModel reports whether the Vertex model id maps to the
@@ -80,13 +75,14 @@ func (p *Provider) ResolveAnthropicStreamEndpoint(model string) string {
 // ----- wire types (Anthropic Messages API shape, no `model` field) -----
 
 type anthVertexRequest struct {
-	AnthropicVersion string          `json:"anthropic_version"`
-	MaxTokens        int             `json:"max_tokens"`
-	System           any             `json:"system,omitempty"`
-	Messages         []anthVxMessage `json:"messages"`
-	Tools            []anthVxTool    `json:"tools,omitempty"`
-	Thinking         *anthVxThinking `json:"thinking,omitempty"` // extended thinking (M321)
-	Stream           bool            `json:"stream,omitempty"`
+	AnthropicVersion string               `json:"anthropic_version"`
+	MaxTokens        int                  `json:"max_tokens"`
+	System           any                  `json:"system,omitempty"`
+	Messages         []anthVxMessage      `json:"messages"`
+	Tools            []anthVxTool         `json:"tools,omitempty"`
+	Output           *claude.OutputConfig `json:"output_config,omitempty"`
+	Thinking         *claude.Thinking     `json:"thinking,omitempty"` // extended thinking (M321)
+	Stream           bool                 `json:"stream,omitempty"`
 	// Per-request sampling knobs (M997). Anthropic has no seed / penalties.
 	Temperature   *float64 `json:"temperature,omitempty"`
 	TopP          *float64 `json:"top_p,omitempty"`
@@ -105,33 +101,6 @@ func (wire *anthVertexRequest) applyParams(p llm.Params) {
 	wire.TopP = p.TopP
 	wire.TopK = p.TopK
 	wire.StopSequences = p.Stop
-}
-
-// anthVxThinking is Anthropic-on-Vertex's extended-thinking request block
-// (M321), identical to the direct Anthropic adapter's (M318).
-type anthVxThinking struct {
-	Type         string `json:"type"`          // "enabled"
-	BudgetTokens int    `json:"budget_tokens"` // >= 1024, and < max_tokens
-}
-
-// anthVxThinkingConfig returns the thinking block + the max_tokens to use when
-// an extended-thinking budget is set (M321), mirroring the direct Anthropic
-// adapter's thinkingConfig: Anthropic requires max_tokens > budget_tokens and
-// budget >= 1024, so the budget is clamped up and max_tokens is bumped to leave
-// room for the answer. budget <= 0 → (nil, maxTok unchanged): thinking off,
-// wire byte-identical. (A negative "dynamic" budget — valid for Gemini — means
-// "off" here; Anthropic has no dynamic mode.)
-func anthVxThinkingConfig(budget, maxTok int) (*anthVxThinking, int) {
-	if budget <= 0 {
-		return nil, maxTok
-	}
-	if budget < MinAnthropicThinkingBudget {
-		budget = MinAnthropicThinkingBudget
-	}
-	if maxTok <= budget {
-		maxTok = budget + DefaultAnthropicMaxTokens // room for the answer beyond thinking
-	}
-	return &anthVxThinking{Type: "enabled", BudgetTokens: budget}, maxTok
 }
 
 // anthVxSystemBlock is the array form of the system prompt, carrying a
@@ -266,11 +235,7 @@ func anthVxUsageToAgent(inputTokens, cacheRead, cacheCreation, outputTokens int,
 // completeAnthropic is the Anthropic-on-Vertex non-streaming path.
 // Called from Complete when isAnthropicModel(model) is true.
 func (p *Provider) completeAnthropic(ctx context.Context, req llm.CompletionRequest, model string) (*llm.CompletionResponse, error) {
-	maxTokens := req.MaxTokens
-	if maxTokens <= 0 {
-		maxTokens = DefaultAnthropicMaxTokens
-	}
-	body, err := encodeAnthropicOnVertexRequest(req.System, req.Messages, req.Tools, maxTokens, p.ThinkingBudget, false, req.Params, req.ProviderOptions["vertex"])
+	body, err := encodeAnthropicOnVertexRequest(model, req.System, req.Messages, req.Tools, req.MaxTokens, p.ThinkingBudget, false, req.Params, req.ProviderOptions["vertex"])
 	if err != nil {
 		return nil, fmt.Errorf("vertex: encode anthropic request: %w", err)
 	}

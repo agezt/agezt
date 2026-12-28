@@ -505,6 +505,7 @@ func TestLoad_ContextBudgetOff(t *testing.T) {
 		"":     {BudgetAuto: true},
 		"auto": {BudgetAuto: true},
 		"off":  {},
+		"0":    {},
 		"5000": {Budget: 5000},
 	} {
 		if c, _ := load(t, map[string]string{"AGEZT_CONTEXT_BUDGET": value}); c.Context != want {

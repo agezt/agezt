@@ -2,7 +2,7 @@
 
 > Do not edit by hand. Re-run `make structure-md` to refresh.
 
-82 package(s):
+83 package(s):
 
 - **`plugins/builtinchannels`** — Package builtinchannels registers the manifests for AGEZT's built-in communication channels (Telegram, WhatsApp, Slack, …) into the channel registry.
 - **`plugins/builtinguardians`** — Package builtinguardians ships the daemon's internal self-healing fleet: a small set of "guardian" agents baked into the binary and seeded into the roster at startup (M961), so the system watches and repairs itself out of the box — no operator setup.
@@ -42,6 +42,7 @@
 - **`plugins/providers/embed`** — Package embed is the OpenAI-compatible embeddings client (M901) — the first real implementation of the kernel's memory.Embedder seam (M884, DECISIONS C5 "provider embeddings opt-in").
 - **`plugins/providers/google`** — Package google is the in-process Google Gemini Provider, talking to the Generative Language API at generativelanguage.googleapis.com.
 - **`plugins/providers/image`** — Package image is the OpenAI-compatible image-generation client (M997) — the image-modality sibling of plugins/providers/embed and plugins/providers/voice.
+- **`plugins/providers/internal/claude`** — Package claude knows what the generations of Claude accept in a request.
 - **`plugins/providers/internal/httpread`** — Package httpread provides a size-bounded reader for provider HTTP response bodies (M189).
 - **`plugins/providers/internal/provopts`** — Package provopts holds shared helpers for applying per-request generation knobs (llm.Params) and provider-specific extras (CompletionRequest.
 - **`plugins/providers/internal/retry`** — Package retry provides exponential-backoff retry logic for provider HTTP calls.

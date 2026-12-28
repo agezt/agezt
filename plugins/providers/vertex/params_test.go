@@ -96,7 +96,7 @@ func TestEncodeAnthropicOnVertex_Params(t *testing.T) {
 	msgs := []llm.Message{{Role: llm.RoleUser, Content: "hi"}}
 
 	// Unset Params ⇒ no sampling fields.
-	body, err := encodeAnthropicOnVertexRequest("", msgs, nil, 1024, 0, false, llm.Params{}, nil)
+	body, err := encodeAnthropicOnVertexRequest("claude-3-opus", "", msgs, nil, 1024, 0, false, llm.Params{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestEncodeAnthropicOnVertex_Params(t *testing.T) {
 	// Set Temperature + Stop ⇒ top-level fields.
 	p := llm.Params{Temperature: f64(0.2), Stop: []string{"STOP"}}
 	extra := json.RawMessage(`{"metadata":{"user_id":"u1"}}`)
-	body, err = encodeAnthropicOnVertexRequest("", msgs, nil, 1024, 0, false, p, extra)
+	body, err = encodeAnthropicOnVertexRequest("claude-3-opus", "", msgs, nil, 1024, 0, false, p, extra)
 	if err != nil {
 		t.Fatal(err)
 	}

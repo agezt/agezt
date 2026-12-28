@@ -27,11 +27,7 @@ import (
 )
 
 func (p *Provider) completeStreamAnthropic(ctx context.Context, req llm.CompletionRequest, model string, onChunk func(llm.Chunk) error) (*llm.CompletionResponse, error) {
-	maxTokens := req.MaxTokens
-	if maxTokens <= 0 {
-		maxTokens = DefaultAnthropicMaxTokens
-	}
-	body, err := encodeAnthropicOnVertexRequest(req.System, req.Messages, req.Tools, maxTokens, p.ThinkingBudget, true, req.Params, req.ProviderOptions["vertex"])
+	body, err := encodeAnthropicOnVertexRequest(model, req.System, req.Messages, req.Tools, req.MaxTokens, p.ThinkingBudget, true, req.Params, req.ProviderOptions["vertex"])
 	if err != nil {
 		return nil, fmt.Errorf("vertex: encode anthropic request: %w", err)
 	}

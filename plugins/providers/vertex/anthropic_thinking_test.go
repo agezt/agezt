@@ -8,13 +8,14 @@ import (
 	"testing"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
+	"github.com/agezt/agezt/plugins/providers/internal/claude"
 )
 
 // TestEncodeAnthropicOnVertex_ThinkingEnabled (M321): a positive budget sends an
 // enabled thinking block and bumps max_tokens above the budget (Anthropic's rule).
 func TestEncodeAnthropicOnVertex_ThinkingEnabled(t *testing.T) {
 	msgs := []llm.Message{{Role: llm.RoleUser, Content: "hard problem"}}
-	body, err := encodeAnthropicOnVertexRequest("", msgs, nil, 1000, 4096, false, llm.Params{}, nil)
+	body, err := encodeAnthropicOnVertexRequest("claude-3-opus", "", msgs, nil, 1000, 4096, false, llm.Params{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +42,7 @@ func TestEncodeAnthropicOnVertex_ThinkingEnabled(t *testing.T) {
 func TestEncodeAnthropicOnVertex_ThinkingDisabledByDefault(t *testing.T) {
 	msgs := []llm.Message{{Role: llm.RoleUser, Content: "hi"}}
 	for _, budget := range []int{0, -1} {
-		body, _ := encodeAnthropicOnVertexRequest("", msgs, nil, 100, budget, false, llm.Params{}, nil)
+		body, _ := encodeAnthropicOnVertexRequest("claude-3-opus", "", msgs, nil, 100, budget, false, llm.Params{}, nil)
 		if strings.Contains(string(body), "thinking") {
 			t.Errorf("budget %d must omit thinking: %s", budget, body)
 		}
@@ -52,15 +53,15 @@ func TestEncodeAnthropicOnVertex_ThinkingDisabledByDefault(t *testing.T) {
 // up to Anthropic's floor.
 func TestEncodeAnthropicOnVertex_ThinkingClampsBudget(t *testing.T) {
 	msgs := []llm.Message{{Role: llm.RoleUser, Content: "x"}}
-	body, _ := encodeAnthropicOnVertexRequest("", msgs, nil, 8000, 500, false, llm.Params{}, nil)
+	body, _ := encodeAnthropicOnVertexRequest("claude-3-opus", "", msgs, nil, 8000, 500, false, llm.Params{}, nil)
 	var req struct {
 		Thinking *struct {
 			BudgetTokens int `json:"budget_tokens"`
 		} `json:"thinking"`
 	}
 	_ = json.Unmarshal(body, &req)
-	if req.Thinking == nil || req.Thinking.BudgetTokens != MinAnthropicThinkingBudget {
-		t.Errorf("budget should clamp to %d; got %+v", MinAnthropicThinkingBudget, req.Thinking)
+	if req.Thinking == nil || req.Thinking.BudgetTokens != claude.MinThinkingBudget {
+		t.Errorf("budget should clamp to %d; got %+v", claude.MinThinkingBudget, req.Thinking)
 	}
 }
 

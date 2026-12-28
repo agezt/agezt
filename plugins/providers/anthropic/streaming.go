@@ -20,6 +20,7 @@ import (
 
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
+	"github.com/agezt/agezt/plugins/providers/internal/claude"
 	"github.com/agezt/agezt/plugins/providers/internal/httpread"
 	"github.com/agezt/agezt/plugins/providers/internal/provopts"
 	"github.com/agezt/agezt/plugins/providers/internal/retry"
@@ -58,12 +59,8 @@ func (p *Provider) CompleteStream(ctx context.Context, req llm.CompletionRequest
 	if model == "" {
 		return nil, ErrNoModel
 	}
-	maxTokens := req.MaxTokens
-	if maxTokens <= 0 {
-		maxTokens = DefaultMaxTokens
-	}
 
-	body, err := encodeStreamRequest(model, req.System, req.Messages, req.Tools, maxTokens, p.ThinkingBudget, req.Params, req.ProviderOptions["anthropic"])
+	body, err := encodeStreamRequest(model, req.System, req.Messages, req.Tools, req.MaxTokens, p.ThinkingBudget, req.Params, req.ProviderOptions["anthropic"])
 	if err != nil {
 		return nil, fmt.Errorf("anthropic: encode request: %w", err)
 	}
@@ -107,31 +104,15 @@ func (p *Provider) CompleteStream(ctx context.Context, req llm.CompletionRequest
 // the non-streaming wire format stays byte-identical to what M0.5
 // tests verified.
 func encodeStreamRequest(model, system string, msgs []llm.Message, tools []toolapi.ToolDef, maxTok, thinkingBudget int, params llm.Params, extra json.RawMessage) ([]byte, error) {
-	// Same shape as anthRequest plus the Stream field.
-	type streamReq struct {
-		Model     string        `json:"model"`
-		MaxTokens int           `json:"max_tokens"`
-		System    any           `json:"system,omitempty"`
-		Messages  []anthMessage `json:"messages"`
-		Tools     []anthTool    `json:"tools,omitempty"`
-		Stream    bool          `json:"stream"`
-		Thinking  *anthThinking `json:"thinking,omitempty"` // M318
-		// Per-request sampling knobs (M997).
-		Temperature   *float64 `json:"temperature,omitempty"`
-		TopP          *float64 `json:"top_p,omitempty"`
-		TopK          *int     `json:"top_k,omitempty"`
-		StopSequences []string `json:"stop_sequences,omitempty"`
-	}
-	if b, ok := provopts.ThinkingBudget(params.ReasoningEffort, maxTok); ok {
-		thinkingBudget = b
-	}
-	thinking, maxTok := thinkingConfig(thinkingBudget, maxTok)
+	set := claude.For(model, msgs, params.ReasoningEffort, thinkingBudget, maxTok)
 	fwd, _ := toolname.Maps(tools)
-	wire := streamReq{Model: model, MaxTokens: maxTok, System: buildAnthSystem(system), Stream: true, Tools: buildAnthTools(tools, fwd), Thinking: thinking}
-	if !params.IsZero() {
-		wire.Temperature = params.Temperature
-		wire.TopP = params.TopP
-		wire.TopK = params.TopK
+	wire := struct {
+		anthRequest
+		Stream bool `json:"stream"`
+	}{anthRequest{Model: model, MaxTokens: set.MaxTokens, System: buildAnthSystem(system), Tools: buildAnthTools(tools, fwd), Thinking: set.Thinking, Output: set.Output}, true}
+	if set.Sampling {
+		wire.applyParams(params)
+	} else {
 		wire.StopSequences = params.Stop
 	}
 	for _, m := range msgs {

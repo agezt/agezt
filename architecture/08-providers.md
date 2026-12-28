@@ -204,7 +204,8 @@ Tests: `toolname_test.go`, `toolname_cover_test.go`; each adapter also has a `to
 ### 3.5 `plugins/providers/anthropic`
 
 Key types: `Provider{APIKey, Endpoint, BaseURL, Model, HTTP, ThinkingBudget}`, `New(apiKey)`, consts
-`DefaultEndpoint`, `APIVersion="2023-06-01"`, `DefaultMaxTokens=4096`, `DefaultTimeout=5m`, `MinThinkingBudget=1024`;
+`DefaultEndpoint`, `APIVersion="2023-06-01"`, `DefaultTimeout=5m`; reply length, thinking, effort and sampling per
+Claude generation come from `plugins/providers/internal/claude` (shared with Bedrock and Vertex);
 errors `ErrNoAPIKey`, `ErrNoModel`, `*APIError`. Endpoint resolution: `Endpoint` > `BaseURL+"/messages"` (BaseURL
 already contains `/v1`, @ai-sdk/anthropic convention — so third-party Anthropic-shaped vendors like MiniMax work) >
 default. Prompt caching: system as one-element block array with `cache_control:ephemeral`; last tool also marked, and the last block of the conversation
@@ -216,7 +217,7 @@ Usage mapping (`anthUsageToAgent`): total input = input + cache_read + cache_cre
 | `doc.go` | Package doc (partially stale: says non-streaming / OAuth later). |
 | `anthropic_wire.go` | `Provider`, consts, `New`, `resolveEndpoint`, `Name`, errors, `Complete` (retry.Do loop, maps `*retry.HTTPError`→`*APIError`, restores tool names). Contains an unused pre-loop `http.NewRequestWithContext` (dead build kept from refactor). |
 | `anthropic.go` | `encodeRequest` (thinking budget resolution, params, tools, messages, `provopts.Merge`), `parseImageDataURL`, `canonicalToAnth` (system skipped, images→`image` blocks, empty assistant → placeholder text block, tool results as user `tool_result`), `decodeResponse` (`text`/`thinking`/`tool_use`, stop-reason mapping incl. `stop_sequence`→end_turn). |
-| `anthropic_dialect.go` | Wire structs `anthRequest`, `anthThinking`, `anthSystemBlock`, `anthTool`, `anthCacheControl`, `anthMessage`, `anthBlock`, `anthImageSource`, `anthResponse`; `applyParams`, `thinkingConfig`, `buildAnthSystem`, `buildAnthTools`, `anthUsageToAgent`. |
+| `anthropic_dialect.go` | Wire structs `anthRequest`, `anthSystemBlock`, `anthTool`, `anthCacheControl`, `anthMessage`, `anthBlock`, `anthImageSource`, `anthResponse`; `applyParams`, `buildAnthSystem`, `buildAnthTools`, `anthUsageToAgent`. |
 | `streaming.go` | `CompleteStream` (DoHTTPStream, `Accept: text/event-stream`), `encodeStreamRequest` (separate struct so non-stream wire stays byte-identical), `streamState`, `openBlock`, `parseStream` (event/data pairing, 1 MiB scanner, EOF without `message_stop` still assembles partial). |
 | `streaming_event.go` | `dispatchSSEFrame` (per-event state machine; `thinking_delta`→`ReasoningDelta`, `input_json_delta`→`ToolInputJSONDelta`), `assembleResponse`. |
 
@@ -324,7 +325,7 @@ Tests: unit, fuzz, `json_mode_test.go`, `thinking_test.go`, `tool_result_interna
 | `vertex_wire.go` | `Provider`, `New`, `Name`, errors, `ResolveEndpoint`, `Complete` (anthropic branch, bearer token per attempt via DoHTTP). |
 | `vertex_wire_types.go` | `vx*` wire structs + `applyParams`. |
 | `streaming.go` | Gemini `CompleteStream` (+anthropic branch), `ResolveStreamEndpoint`, `parseStream`, `assembleResponse`. |
-| `anthropic.go` | Anthropic-on-Vertex consts, `isAnthropicModel`, endpoint resolvers, `anthVertexRequest` & co., `anthVxThinkingConfig`, `buildVxSystem`, `buildVxTools`, `anthVxUsageToAgent`, `completeAnthropic`. |
+| `anthropic.go` | Anthropic-on-Vertex consts, `isAnthropicModel`, endpoint resolvers, `anthVertexRequest` & co., `buildVxSystem`, `buildVxTools`, `anthVxUsageToAgent`, `completeAnthropic`. |
 | `anthropic_encode.go` | `encodeAnthropicOnVertexRequest` (ReasoningEffort→budget, `stream` flag), `parseImageDataURL`, `canonicalToAnthVx`. |
 | `anthropic_decode.go` | Anthropic-on-Vertex response decode (incl. thinking → ReasoningContent). |
 | `anthropic_stream.go` | `completeStreamAnthropic`, `parseAnthropicSSE`, `dispatchAnthropicSSE` (thinking → `ReasoningDelta`), `assembleAnthropicResponse`. |
@@ -349,7 +350,7 @@ vision/tool-result/streaming/empty-response, coverage.
 | `doc.go` | Package doc (stale: says bearer-only/Anthropic-only). |
 | `bedrock.go` | Consts, `Provider`, `SetSigV4Creds`, `hasAuth`, `applyAuth`, `New`, errors, `Name`, `ResolveEndpoint`, `Complete` (vendor switch → encode/decode pair, DoHTTP, tool-name restore, header usage), `headerTokenCount`. |
 | `bedrock_models.go` | `isAnthropicModel`, `isMistralModel`, `isCohereModel`, `isMetaLlamaModel`. |
-| `bedrock_anthropic.go` | Anthropic-on-Bedrock wire types, `applyParams`, `thinkingConfig`, `buildBedrockSystem`, `buildBedrockTools` (cache_control), `encodeAnthropicOnBedrockRequest`, `decodeAnthropicOnBedrockResponse` (text + tool_use only). |
+| `bedrock_anthropic.go` | Anthropic-on-Bedrock wire types, `applyParams`, `buildBedrockSystem`, `buildBedrockTools` (cache_control), `encodeAnthropicOnBedrockRequest`, `decodeAnthropicOnBedrockResponse` (text + tool_use only). |
 | `bedrock_anthropic_helpers.go` | `anthBedrockUsageToAgent`, `parseImageDataURL`, `canonicalToAnth`. |
 | `mistral.go` | Mistral chat body (no tools), encode/decode. |
 | `cohere.go` | Cohere Command R `message`/`chat_history` body (no tools). |

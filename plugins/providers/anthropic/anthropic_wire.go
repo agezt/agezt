@@ -27,8 +27,6 @@ const (
 	DefaultEndpoint = "https://api.anthropic.com/v1/messages"
 	// APIVersion is the value of the anthropic-version header.
 	APIVersion = "2023-06-01"
-	// DefaultMaxTokens is the cap applied when CompletionRequest.MaxTokens=0.
-	DefaultMaxTokens = 4096
 	// DefaultTimeout caps a single HTTP request.
 	DefaultTimeout = 5 * time.Minute
 )
@@ -56,9 +54,6 @@ type Provider struct {
 	// tokens, so it's off unless asked for. Clamped up to Anthropic's 1024 minimum.
 	ThinkingBudget int
 }
-
-// MinThinkingBudget is Anthropic's minimum extended-thinking budget_tokens.
-const MinThinkingBudget = 1024
 
 // New constructs a Provider with sensible defaults.
 func New(apiKey string) *Provider {
@@ -129,12 +124,8 @@ func (p *Provider) Complete(ctx context.Context, req llm.CompletionRequest) (*ll
 	if model == "" {
 		return nil, ErrNoModel
 	}
-	maxTokens := req.MaxTokens
-	if maxTokens <= 0 {
-		maxTokens = DefaultMaxTokens
-	}
 
-	body, err := encodeRequest(model, req.System, req.Messages, req.Tools, maxTokens, p.ThinkingBudget, req.Params, req.ProviderOptions["anthropic"])
+	body, err := encodeRequest(model, req.System, req.Messages, req.Tools, req.MaxTokens, p.ThinkingBudget, req.Params, req.ProviderOptions["anthropic"])
 	if err != nil {
 		return nil, fmt.Errorf("anthropic: encode request: %w", err)
 	}

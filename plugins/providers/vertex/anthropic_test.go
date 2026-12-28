@@ -115,7 +115,7 @@ func TestComplete_AnthropicModelRoutesToRawPredict(t *testing.T) {
 		t.Errorf("system = %v, want a 1-element block array", seen.body["system"])
 	}
 	if seen.body["max_tokens"] == nil {
-		t.Errorf("body missing max_tokens (should default to %d)", vertex.DefaultAnthropicMaxTokens)
+		t.Errorf("body missing max_tokens (should default to %d)", 4096)
 	}
 	// Verify the URL routed through the anthropic publisher path.
 	if !strings.Contains(seen.path, "publishers/anthropic/") {

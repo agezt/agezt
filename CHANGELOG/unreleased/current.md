@@ -13,7 +13,8 @@ This file holds the active `[Unreleased]` working set.
 - **The guard against planted instructions holds over a restart and another attempt.** Right
   after a page that says something like "ignore your instructions", AGEZT asks before the
   next action. A restart or an error at that moment forgot it, and the action passed. And an
-  error that an MCP server or a website answers with counts as text from outside too.
+  error that an MCP server or a website answers with counts as text from outside too. It also
+  holds when the model says nothing, or is cut off, right after such a page.
 
 - **"Only report" really only reports.** The console saved a standing order set to "Only
   report" without a mode, and the daemon takes that as "act". Such an order could use every
@@ -963,7 +964,7 @@ This file holds the active `[Unreleased]` working set.
 
 - **A long run no longer dies because the conversation is too long.** Older results of tools
   are now shortened when a conversation reaches half of what the model can read. It was
-  possible before, but off. `AGEZT_CONTEXT_BUDGET=off` turns it off again.
+  possible before, but off. `AGEZT_CONTEXT_BUDGET=0` turns it off again.
 
 - **A question costs a quarter less, and a provider can read the tools from its cache.** The
   definitions of the tools go with every request, and were nine tenths of it. They are
@@ -4642,6 +4643,14 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **A long answer is no longer handed over half done.** When a model reached the length limit
+  of a reply, AGEZT took what was there as the finished answer. Now it lets the model go on
+  and puts the parts together. A tool call that was cut off does not run: the model is told
+  to do it in smaller pieces.
+- **Claude models since 4.6 work with a thinking limit and an effort.** AGEZT asked for
+  thinking in a way that they refuse, and sent sampling settings that Claude 4.7 and later
+  refuse. All Claude models since version 4 also get room for longer replies, 16,000 tokens
+  instead of 4,096: newer ones think by themselves, and that counted against the answer.
 - **A model that is stuck no longer runs up the bill.** A call made more than five times with the
   same input was refused, but the model could go on asking for it for up to 300 steps. Now it
   is told to answer with what it has, and if it still repeats itself the run ends and says why.

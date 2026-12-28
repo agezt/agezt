@@ -172,6 +172,15 @@ func (s *runState) directiveActive(iter int) bool {
 	return s.directiveObsIter >= 0 && iter-s.directiveObsIter <= s.directiveWindow
 }
 
+// tookNoAction keeps the causal window open over a turn in which nothing could run: an
+// empty reply, or one that was cut off. Else such a turn would use the window up, and the
+// action after it would pass.
+func (s *runState) tookNoAction() {
+	if s.directiveObsIter >= 0 {
+		s.directiveObsIter++
+	}
+}
+
 // offeredTools drops the tools the policy has repeatedly refused this run
 // (M605). A no-op until a tool crosses the threshold, so the common case
 // allocates nothing and returns the caller's slice unchanged.
