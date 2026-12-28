@@ -148,7 +148,7 @@ Three principles:
    *how it is addressed* — and a view that is genuinely merged away keeps its
    hash through `VIEW_ALIASES`.
 
-### 3.1 The nav as shipped (17 destinations, 39 views, 0 lost addresses)
+### 3.1 The nav as shipped (17 destinations, 40 views, 0 lost addresses)
 
 Measured from `NAV_GROUPS` in `frontend/src/nav.tsx`. This table is the
 canonical current-state map; `frontend/src/nav-docs.test.ts` fails the build
