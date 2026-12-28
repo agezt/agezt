@@ -63,6 +63,8 @@ type Options struct {
 	Program string                                      // the browser; "" finds one
 	Guard   *netguard.Guard                             // what the browser may reach
 	Allow   func(ctx context.Context, url string) error // may the page be at this address?
+
+	window []string // more for the window of a sign-in, in tests
 }
 
 // Result is what the page showed.

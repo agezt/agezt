@@ -41,6 +41,8 @@ const (
 	GuardIntentRegret = "intent/regret gating"
 	// GuardPromptInjection names the prompt-injection guard.
 	GuardPromptInjection = "prompt-injection guard"
+	// GuardPerson names the question of a tool that needs a person there and then.
+	GuardPerson = "a person is needed"
 )
 
 // PromptInjectionMode selects how the prompt-injection guard handles an
@@ -120,6 +122,9 @@ type Input struct {
 	// PromptInjection arms the prompt-injection guard.
 	PromptInjection PromptInjectionMode
 
+	// AsksPerson is the question of a tool that needs a person there and then, or "".
+	AsksPerson string
+
 	// AutoApprove is the session's blanket capability grant.
 	AutoApprove bool
 }
@@ -152,7 +157,24 @@ type Outcome struct {
 // gate, then the prompt-injection guard. The first guard that raises ends
 // the evaluation — a guard that has already stopped the call cannot be
 // answered by a later one.
+//
+// A tool that needs a person asks last and always, unless the call is denied anyway: its
+// question is told along with that of the guard.
 func Evaluate(in Input) Outcome {
+	out := evaluate(in)
+	if in.AsksPerson == "" || !(in.Allow || in.AskRequired) {
+		return out
+	}
+	if out.Guard == "" {
+		out.Guard, out.Reason = GuardPerson, in.AsksPerson
+	} else {
+		out.Reason = in.AsksPerson + " " + out.Reason
+	}
+	out.RequiresApproval, out.AutoApproved = true, false
+	return out
+}
+
+func evaluate(in Input) Outcome {
 	out := Outcome{RequiresApproval: in.AskRequired, Reason: in.AskReason}
 	if in.Allow {
 		switch {

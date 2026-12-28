@@ -40,6 +40,7 @@ func TestCapabilityForToolCall(t *testing.T) {
 		{"browser.downloads", `{"url":"https://x","selector":"a"}`, CapBrowserAction},
 		{"browser.cookies", `{"url":"https://x"}`, CapBrowserAction},
 		{"browser.tabs", `{"session_id":"work"}`, CapBrowserAction},
+		{"browser.sign_in", `{"url":"https://x","session_id":"work"}`, CapBrowserAction},
 		{"browser.close", `{"session_id":"work"}`, CapBrowserAction},
 		// A download (fetch) is a network GET that saves the bytes (M831).
 		{"fetch", `{"url":"https://x/cat.png"}`, CapHTTPGet},

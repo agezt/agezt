@@ -46,12 +46,17 @@ func actionVerbDescription(name string) string {
 		return "List the tabs saved under a browser session: a tab_id and its URL each, not live tabs."
 	case ActionVerbClose:
 		return "Delete a browser session with its cookies, or only one saved tab when tab_id is given."
+	case ActionVerbSignIn:
+		return "Let the person sign in to a site themselves, in a browser window on the computer on which AGEZT runs. They are asked first, and this returns when they have closed the window (up to 15 minutes). Never ask for a password or a code; use this."
 	default:
 		return "Browser verb backed by browser.action."
 	}
 }
 
 func actionVerbEffect(name string) toolapi.ToolEffect {
+	if name == ActionVerbSignIn {
+		return signInEffect()
+	}
 	if name == ActionVerbClose {
 		return toolapi.ToolEffect{
 			Class: toolapi.EffectIrreversible,
@@ -80,6 +85,8 @@ func actionVerbSchema(name string) json.RawMessage {
 	switch name {
 	case ActionVerbClose:
 		return json.RawMessage(`{"type":"object","required":["session_id"],"properties":{"session_id":{"type":"string"},"tab_id":{"type":"string","description":"Close only this tab. Default: the whole session."}}}`)
+	case ActionVerbSignIn:
+		return json.RawMessage(signInSchema)
 	case ActionVerbTabs:
 		return json.RawMessage(`{"type":"object","required":["session_id"],"properties":{"session_id":{"type":"string"}}}`)
 	}

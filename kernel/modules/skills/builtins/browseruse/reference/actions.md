@@ -32,6 +32,10 @@ When `browser.read` returns an almost-empty shell, render it for real:
 
 ## Log in, then act
 
+If you have the tool `browser.sign_in`, use it: the person signs in themselves in a window,
+and you go on with `"profile":"session"` and the same `session_id`. Without it, and with an
+account that is meant for you:
+
 ```json
 { "url": "https://app.example.com/login",
   "actions": [
