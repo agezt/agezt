@@ -73,6 +73,9 @@ type ActionTool struct {
 	lookupIP func(context.Context, string, string) ([]net.IP, error)
 	run      func(context.Context, actionRunSpec) (actionRunOutput, error)
 	index    actionArtifactIndexer
+
+	openSignIn func(ctx context.Context, url, dir string) error // nil: chrome.SignIn
+	signInWait time.Duration                                    // 0: signInTime
 }
 
 type actionArtifactIndexer interface {

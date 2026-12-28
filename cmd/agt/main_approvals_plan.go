@@ -83,6 +83,10 @@ func printApprovals(pending []any, stdout io.Writer) {
 		text := func(key string) string { v, _ := m[key].(string); return oneLine(v, 200) }
 		input, _ := m["input"].(string)
 		fmt.Fprintf(stdout, "\n  %s: %s\n", text("tool_name"), wholeInput(json.RawMessage(input)))
+		reason, _ := m["reason"].(string)
+		if v := whyItAsks(reason); v != "" {
+			fmt.Fprintf(stdout, "    why        : %s\n", v)
+		}
 		if v := text("capability"); v != text("tool_name") {
 			fmt.Fprintf(stdout, "    needs      : %s\n", v)
 		}
@@ -109,6 +113,15 @@ func printApprovals(pending []any, stdout io.Writer) {
 		fmt.Fprintf(stdout, ", `--always` for good")
 	}
 	fmt.Fprintf(stdout, ". All details: %s approvals --json\n", brand.CLI)
+}
+
+// whyItAsks is the reason of a request, or nothing where it only says that this kind of
+// call is asked about.
+func whyItAsks(reason string) string {
+	if strings.HasPrefix(reason, "level ") {
+		return ""
+	}
+	return oneLine(reason, 1000)
 }
 
 func cmdDecide(decision string, args []string, stdout, stderr io.Writer) int {

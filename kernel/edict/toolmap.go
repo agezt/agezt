@@ -56,7 +56,7 @@ func CapabilityForToolCall(toolName string, input json.RawMessage) Capability {
 		return Capability("file." + p.Op)
 	case "browser.read":
 		return CapBrowserRead
-	case "browser.action", "browser.open", "browser.snapshot", "browser.click", "browser.type", "browser.wait", "browser.screenshot", "browser.downloads", "browser.cookies", "browser.tabs", "browser.close":
+	case "browser.action", "browser.open", "browser.snapshot", "browser.click", "browser.type", "browser.wait", "browser.screenshot", "browser.downloads", "browser.cookies", "browser.tabs", "browser.close", "browser.sign_in":
 		return CapBrowserAction
 	case "web_search":
 		return CapWebSearch

@@ -31,19 +31,15 @@ type process struct {
 	line *pipes // to its DevTools
 }
 
-func launch(ctx context.Context, program, profileDir, proxyAddr string, width, height int) (*process, error) {
-	if err := os.MkdirAll(profileDir, 0o700); err != nil {
-		return nil, err
-	}
+// sharedArgs are for every browser that opens a folder. What one of them writes there, the
+// next must be able to read.
+func sharedArgs(profileDir, proxyAddr string) []string {
 	args := []string{
-		"--headless=new",
-		"--remote-debugging-pipe",
 		"--user-data-dir=" + profileDir,
-		fmt.Sprintf("--window-size=%d,%d", width, height),
 		"--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync",
-		"--disable-background-networking", "--disable-component-update", "--disable-default-apps",
-		"--disable-features=Translate,MediaRouter,OptimizationHints,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable", "--metrics-recording-only",
-		"--mute-audio", "--hide-scrollbars", "--password-store=basic", "--use-mock-keychain",
+		"--disable-background-networking", "--disable-background-mode", "--disable-component-update", "--disable-default-apps",
+		"--disable-features=Translate,MediaRouter,OptimizationHints,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,msImplicitSignin,msEdgeImplicitSignin", "--metrics-recording-only",
+		"--password-store=basic", "--use-mock-keychain",
 		// All traffic through the proxy, that to this computer too, and none beside it.
 		"--proxy-server=http://" + proxyAddr, "--proxy-bypass-list=<-loopback>",
 		"--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
@@ -55,6 +51,15 @@ func launch(ctx context.Context, program, profileDir, proxyAddr string, width, h
 			args = append(args, "--no-sandbox")
 		}
 	}
+	return args
+}
+
+func launch(ctx context.Context, program, profileDir, proxyAddr string, width, height int) (*process, error) {
+	if err := os.MkdirAll(profileDir, 0o700); err != nil {
+		return nil, err
+	}
+	args := append(sharedArgs(profileDir, proxyAddr), "--headless=new", "--remote-debugging-pipe",
+		fmt.Sprintf("--window-size=%d,%d", width, height), "--mute-audio", "--hide-scrollbars")
 	theirIn, ourOut, err := os.Pipe()
 	if err != nil {
 		return nil, err

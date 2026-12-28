@@ -374,6 +374,13 @@ pivot.
   Persistent user-profile mode and remote Chrome DevTools attachment require
   explicit operator env opt-ins; model input can request only the profile
   mode/session id/tab id, not the local profile path or CDP endpoint.
+- **The person signs in, not the agent.** `browser.sign_in` opens a window on the
+  computer on which AGEZT runs. Each call waits for a person's approval, whatever the
+  profile or an earlier grant says. No DevTools connection is attached to that window, its
+  traffic passes the same netguard proxy, and saving passwords is switched off in it. The
+  tool returns only the host, never the address or the page. Edge can sign in by itself with
+  the account of the computer's user: that is switched off, and if it happens all the same,
+  the cookies of that session are cleared.
 
 **Limitations.**
 
@@ -391,7 +398,11 @@ pivot.
   the same session root. Cookies that a site ends with the browser are kept for
   30 days there, because each call closes the browser.
   Treat session ids and tab ids as sensitive workflow state and close them when
-  no longer needed.
+  no longer needed. After `browser.sign_in` such a session acts as the person: every agent
+  that may use `browser.action` can use it by its id, and `browser.cookies` reads its
+  cookies.
+- The site list of `browser.action` binds the page that `browser.sign_in` opens, not where
+  the person goes from there: a sign-in often leads over another site.
 - `profile=user-attached` and `profile=remote-cdp` intentionally widen the blast
   radius to authenticated browser state or a live browser endpoint. Keep them
   off unless the target workflow specifically needs them, and pair remote CDP

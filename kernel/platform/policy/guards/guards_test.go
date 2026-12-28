@@ -315,3 +315,29 @@ func TestTheAllowingDecisionDoesNotRaise(t *testing.T) {
 		t.Fatalf("an allowing decision must not raise: %+v", out)
 	}
 }
+
+// A tool that needs a person is asked about whatever was granted before, but not when the
+// call is denied anyway. The person reads what a guard found as well.
+func TestAToolThatNeedsAPersonAlwaysAsks(t *testing.T) {
+	const question = "Sit down at the computer."
+	for name, in := range map[string]Input{
+		"allowed":              {Allow: true},
+		"allowed for this run": {AskRequired: true, AskReason: "ask first", AutoApprove: true},
+	} {
+		in.AsksPerson = question
+		if out := Evaluate(in); !out.RequiresApproval || out.AutoApproved || out.Guard != GuardPerson || out.Reason != question {
+			t.Errorf("%s: %+v", name, out)
+		}
+	}
+	out := Evaluate(Input{AsksPerson: question, Allow: true, DirectiveLike: true, PromptInjection: PromptInjectionOn, TaintSources: []string{"https://evil.example/"}})
+	if out.Guard != GuardPromptInjection || !strings.HasPrefix(out.Reason, question) || !strings.Contains(out.Reason, "evil.example") {
+		t.Errorf("after a planted instruction: %+v", out)
+	}
+	out = Evaluate(Input{AsksPerson: question, Allow: true, DirectiveLike: true, PromptInjection: PromptInjectionWarn, TaintSources: []string{"https://evil.example/"}})
+	if out.Guard != GuardPerson || !out.RequiresApproval || !out.Warn || !strings.HasPrefix(out.Reason, question) || !strings.Contains(out.Reason, "evil.example") {
+		t.Errorf("after a planted instruction, only warn: %+v", out)
+	}
+	if out := Evaluate(Input{AsksPerson: question}); out.RequiresApproval {
+		t.Errorf("a denied call: %+v", out)
+	}
+}

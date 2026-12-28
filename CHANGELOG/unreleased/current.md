@@ -954,6 +954,15 @@ This file holds the active `[Unreleased]` working set.
   changes something needs the same permission as POST. An address without `https://` works,
   and pages come back without `\u003c` escapes, which cost several times the tokens.
 
+- **Sign in to a site yourself, instead of giving an agent your password.** When a site
+  wants a sign-in, the agent asks you, and after your OK a browser window opens on the
+  computer on which AGEZT runs. You sign in, with a code from your phone if the site wants
+  one, and close the browser. The agent goes on in that session, signed in. AGEZT is not
+  connected to the window while you type, and the browser does not save the password there.
+  You are asked every time, also in an install that allows everything. It needs a screen:
+  on a server without one, on a Mac for now, and with a Playwright driver, agents do not have it
+  (`browser.sign_in`).
+
 - **Every step costs much less, because rarely used tools are only listed.** The full
   description of over 30 tools went with every step, and most tasks need three of them. Now
   the model gets the common ones in full and a line for each of the others, and loads one

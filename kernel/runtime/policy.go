@@ -193,6 +193,7 @@ func (k *Kernel) policyHook(ctx context.Context, tc llm.ToolCall) agent.PolicyVe
 		EpistemicEscalation:  k.cfg.EpistemicEscalation,
 		IntentRegretGating:   k.cfg.IntentRegretGating,
 		PromptInjection:      k.cfg.PromptInjectionGuard,
+		AsksPerson:           def.AsksPerson,
 		AutoApprove:          answered(out),
 	})
 	requiresApproval := outcome.RequiresApproval

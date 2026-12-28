@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/agezt/agezt/kernel/netguard"
@@ -24,6 +25,7 @@ type proxy struct {
 	server *http.Server
 	addr   string
 	client *http.Transport
+	asked  atomic.Bool // for anything
 
 	mu      sync.Mutex
 	refused map[string]string // host:port that the guard refused -> why
@@ -91,6 +93,7 @@ func (p *proxy) fail(w http.ResponseWriter, host string, err error) {
 var hopHeaders = []string{"Connection", "Proxy-Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization", "Te", "Trailer", "Transfer-Encoding", "Upgrade"}
 
 func (p *proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	p.asked.Store(true)
 	if r.Method == http.MethodConnect {
 		p.tunnel(w, r)
 		return

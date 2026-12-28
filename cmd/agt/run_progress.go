@@ -69,6 +69,9 @@ func runProgress(ev *event.Event) string {
 			return fmt.Sprintf("  ? may it use %s? It waits for your answer. What it wants to do is long; read all of it: %s approvals",
 				oneLine(p.ToolName, 40), brand.CLI)
 		}
+		if why := whyItAsks(p.Reason); why != "" {
+			what += "\n    " + why
+		}
 		return fmt.Sprintf("  ? may it use %s: %s\n    it waits for your answer: %s approve %s  or  %s deny %s", oneLine(p.ToolName, 40), what, brand.CLI, id, brand.CLI, id)
 	case event.KindSubAgentSpawned:
 		return line("→ "+firstNonBlank(oneLine(p.Agent, 40), "a helper")+" gets a part of the work", p.Task)

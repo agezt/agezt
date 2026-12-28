@@ -30,6 +30,7 @@ const (
 	ActionVerbCookies    = "browser.cookies"
 	ActionVerbTabs       = "browser.tabs"
 	ActionVerbClose      = "browser.close"
+	ActionVerbSignIn     = "browser.sign_in"
 )
 
 // ActionVerbTool exposes small first-class browser.* verbs over the same
@@ -58,6 +59,9 @@ func NewActionVerbTools(base *ActionTool) []toolapi.Tool {
 		ActionVerbTabs,
 		ActionVerbClose,
 	}
+	if base.canSignIn() {
+		names = append(names, ActionVerbSignIn)
+	}
 	out := make([]toolapi.Tool, 0, len(names))
 	for _, name := range names {
 		out = append(out, &ActionVerbTool{Name: name, Base: base})
@@ -66,6 +70,10 @@ func NewActionVerbTools(base *ActionTool) []toolapi.Tool {
 }
 
 func (t *ActionVerbTool) Definition() toolapi.ToolDef {
+	question := ""
+	if t.Name == ActionVerbSignIn {
+		question = signInQuestion()
+	}
 	return toolapi.ToolDef{
 		Name:        t.Name,
 		Brief:       actionVerbBriefs[t.Name],
@@ -75,6 +83,7 @@ func (t *ActionVerbTool) Definition() toolapi.ToolDef {
 		// it is gated on the same axis.
 		Capability: toolapi.ToolCapability{Name: string(edict.CapBrowserAction)},
 		Effect:     actionVerbEffect(t.Name),
+		AsksPerson: question,
 	}
 }
 
@@ -98,6 +107,9 @@ func (t *ActionVerbTool) Invoke(ctx context.Context, raw json.RawMessage) (toola
 			return errResult(err.Error()), nil
 		}
 		return toolapi.Result{Output: out}, nil
+	}
+	if t.Name == ActionVerbSignIn {
+		return t.Base.signIn(ctx, in), nil
 	}
 	if t.Name == ActionVerbTabs {
 		out, err := t.Base.ListTabs(in.SessionID)
@@ -159,4 +171,5 @@ var actionVerbBriefs = map[string]string{
 	"browser.cookies":    "the cookies of a page",
 	"browser.tabs":       "the tabs saved in a browser session",
 	"browser.close":      "end a browser session",
+	"browser.sign_in":    "the person signs in to a site in a window; use it whenever a site wants a password or a code, never ask for one",
 }
