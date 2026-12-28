@@ -68,6 +68,7 @@ func (g *Graph) Tool() toolapi.Tool { return worldTool{g: g} }
 func (t worldTool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "world",
+		Brief:      "people, projects and things, and how they belong together",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapWorld)},
 		Description: "The world model: the graph of the operator's projects, repos, people and topics and how they relate. " +
 			"add records an entity, relate links two, resolve finds what a phrase refers to, neighbors lists what an " +

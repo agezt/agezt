@@ -43,6 +43,7 @@ func (t *Tool) SetRunner(r Runner) { t.runner = r }
 func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "conductor",
+		Brief:      "three roles, mostly on different models, solve one hard task that can be checked",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapCodeExec)},
 		Description: "Have three roles, usually on DIFFERENT models, solve a hard, verifiable task: a thinker plans, a worker writes " +
 			"the solution, a verifier checks it (RUNNING the code when it can) until it is accepted or the rounds are used " +

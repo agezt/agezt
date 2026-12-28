@@ -70,6 +70,7 @@ func (t *Tool) currentStore() workboardapi.Store {
 func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "workboard",
+		Brief:      "durable tasks with an owner, a priority and a proof that they are done",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapWorkboard)},
 		Description: "The shared board of durable tasks: list/show, create, claim, heartbeat while you work, comment, block/unblock, " +
 			"fail, complete, archive, link a run/artifact/workflow, depend, policy (retries), reclaim stale claims. " +

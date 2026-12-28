@@ -36,7 +36,14 @@ type ToolDef struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description,omitempty"`
 	InputSchema json.RawMessage `json:"input_schema"`
-	Effect      ToolEffect      `json:"-"`
+	// Brief says in a few words when to use a tool that few tasks need. A run with many
+	// tools shows the model only this line until it loads the tool. Empty: the tool is
+	// always shown in full.
+	Brief string `json:"-"`
+	// LoadsTools marks the tool that shows the model more of its tools. Calling it is not
+	// an action: the guard against planted instructions waits for the next one.
+	LoadsTools bool       `json:"-"`
+	Effect     ToolEffect `json:"-"`
 	// Capability declares which policy axis this tool's calls are gated on.
 	// Governance metadata like Effect, so it stays off the provider wire.
 	//

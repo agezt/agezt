@@ -80,57 +80,6 @@ func TestBuild_AppliesTheNoisePolicy(t *testing.T) {
 	}
 }
 
-// TestBuild_UsesTheDeferredSelectorAboveTheThreshold covers the small-schema
-// mode: when the catalog is deferred, a turn that matches nothing offers the
-// pinned search tool ONLY — not every schema.
-func TestBuild_UsesTheDeferredSelectorAboveTheThreshold(t *testing.T) {
-	svc := New(baseDeps(toolSet("read", "write", "shell")))
-	lc := svc.BuildWith(context.Background(), "corr-1", "fake-model", Config{ToolDiscoveryMax: 2})
-	if lc.ToolSelector == nil {
-		t.Fatal("ToolSelector = nil, want a selector")
-	}
-	var defs []toolapi.ToolDef
-	for name, tl := range lc.Tools {
-		defs = append(defs, tl.Definition())
-		_ = name
-	}
-	got, err := lc.ToolSelector(context.Background(), agent.ToolSelectionRequest{
-		Intent: "qqqq",
-		Tools:  defs,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 1 || got[0].Name != toolSearchName {
-		t.Fatalf("the deferred selector offered %d tools, want only %s", len(got), toolSearchName)
-	}
-}
-
-// TestBuild_KeepsTheFullSelectorBelowTheThreshold is the other side: with the
-// catalog below the threshold the selector is the conservative one, and a
-// turn that matches nothing still offers every tool.
-func TestBuild_KeepsTheFullSelectorBelowTheThreshold(t *testing.T) {
-	svc := New(baseDeps(toolSet("read", "write", "shell")))
-	lc := svc.BuildWith(context.Background(), "corr-1", "fake-model", Config{ToolDiscoveryMax: 10})
-	if lc.ToolSelector == nil {
-		t.Fatal("ToolSelector = nil, want a selector")
-	}
-	var defs []toolapi.ToolDef
-	for _, tl := range lc.Tools {
-		defs = append(defs, tl.Definition())
-	}
-	got, err := lc.ToolSelector(context.Background(), agent.ToolSelectionRequest{
-		Intent: "qqqq",
-		Tools:  defs,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != len(defs) {
-		t.Fatalf("the conservative selector offered %d tools, want all %d", len(got), len(defs))
-	}
-}
-
 // TestBuild_ProjectsTheConfigurationOntoTheLoop is the core of the rule: the
 // projected configuration lands on the loop, knob for knob.
 func TestBuild_ProjectsTheConfigurationOntoTheLoop(t *testing.T) {
@@ -238,29 +187,6 @@ func TestBuild_AppliesTheAgentProfilePolicy(t *testing.T) {
 	lc := svc.BuildWith(ctx, "corr-1", "fake-model", Config{})
 	if _, ok := lc.Tools["shell"]; ok {
 		t.Fatal("Tools carries shell, want it denied")
-	}
-}
-
-// TestBuild_DefersDiscoveryAboveTheThreshold covers the deferred-discovery
-// rule: above the threshold the catalog is deferred behind a search tool.
-func TestBuild_DefersDiscoveryAboveTheThreshold(t *testing.T) {
-	svc := New(baseDeps(toolSet("read", "write", "shell", "notify")))
-	lc := svc.BuildWith(context.Background(), "corr-1", "fake-model", Config{ToolDiscoveryMax: 2})
-	if _, ok := lc.Tools[toolSearchName]; !ok {
-		t.Fatal("tool_search was not installed above the threshold")
-	}
-}
-
-// TestBuild_KeepsDiscoveryOffBelowTheThreshold is the other side: at or below
-// the threshold nothing is deferred and no search tool appears.
-func TestBuild_KeepsDiscoveryOffBelowTheThreshold(t *testing.T) {
-	svc := New(baseDeps(toolSet("read", "write")))
-	lc := svc.BuildWith(context.Background(), "corr-1", "fake-model", Config{ToolDiscoveryMax: 5})
-	if _, ok := lc.Tools[toolSearchName]; ok {
-		t.Fatal("tool_search was installed below the threshold")
-	}
-	if len(lc.Tools) != 2 {
-		t.Fatalf("Tools = %d, want 2", len(lc.Tools))
 	}
 }
 

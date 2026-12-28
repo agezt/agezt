@@ -119,7 +119,8 @@ func (t *Tool) Definition() toolapi.ToolDef {
 		reach = "The owner limits it to these hosts: " + hosts + "."
 	}
 	return toolapi.ToolDef{
-		Name: "http",
+		Name:  "http",
+		Brief: "a request to an API with method, headers and body",
 		Capability: toolapi.ToolCapability{
 			Name:  string(edict.CapHTTPGet),
 			Field: "method",

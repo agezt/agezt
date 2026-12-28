@@ -531,7 +531,7 @@ func builtinSections() []Section {
 				{Env: "AGEZT_OBSERVATION_DELTAS", Label: "Send only what changed", Type: TypeBool, Apply: ApplyRestart, Help: "On = when a tool gives the same answer again, the model gets only the difference, which costs less. The journal keeps the whole answer."},
 				{Env: "AGEZT_MAX_ITER", Label: "Steps in one run", Type: TypeNumber, Apply: ApplyRestart, Help: "How many rounds of tool use a run may take before it stops. Blank = 50. In Chat, Continue goes on after that."},
 				{Env: "AGEZT_PARALLEL_TOOLS", Label: "Tools at the same time", Type: TypeNumber, Apply: ApplyRestart, Help: "How many tools one step may use at once. Blank = 4; 1 = one after another."},
-				{Env: "AGEZT_TOOL_DISCOVERY_MAX", Label: "Tools shown to the model", Type: TypeNumber, Apply: ApplyRestart, Help: "With a number, a model sees only that many tools that seem to fit, which costs less. Blank or 0 = all."},
+				{Env: "AGEZT_TOOL_DISCOVERY_MAX", Label: "Tools shown in full", Type: TypeNumber, Apply: ApplyRestart, Help: "With more tools than this, a model gets the rarely used ones as a short list and loads one when it needs it. That makes every step cheaper. Blank = 20. 0 = always show all in full."},
 				{Env: "AGEZT_DISABLE_HEURISTIC_BYPASS", Label: "Always ask the model", Type: TypeBool, Apply: ApplyRestart, Help: "On = the model also answers simple questions about date and time, which AGEZT can answer alone for free."},
 				{Env: "AGEZT_LLM_CACHE_TTL", Label: "Reuse the same answer for", Type: TypeText, Apply: ApplyRestart, Help: "Within this time, such as 5m, exactly the same request gets the same answer without asking the model again. Blank = off. Meant for programs: in Chat a new answer would be the old one."},
 			},

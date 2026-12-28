@@ -17,6 +17,7 @@ import (
 func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "board",
+		Brief:      "messages between agents: send, read, ask for help",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapBoard)},
 		Description: "A shared mailbox every agent on this daemon uses to coordinate. Topics: post, read, topics. Direct: send to a " +
 			"named agent (returns the message id; journals board.dm.<slug>, so a standing order can wake it), inbox (what " +

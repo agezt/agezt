@@ -40,7 +40,8 @@ func (t *Tool) SetKernel(k configapi.Kernel) { t.kernel = k }
 // Definition implements toolapi.Tool.
 func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
-		Name: "config",
+		Name:  "config",
+		Brief: "AGEZT's own model settings and those of skills, not those of an agent",
 		Capability: toolapi.ToolCapability{
 			// schema/get — and anything unrecognised — is the read axis, so a garbled
 			// call cannot silently gain write.

@@ -78,6 +78,10 @@ type Knowledge struct {
 	SkillAutoPromote bool
 }
 
+// defaultToolsInFull is the number of tools above which a model gets the rarely used ones
+// as a list. AGEZT has over 30 built in, and their definitions go with every step.
+const defaultToolsInFull = 20
+
 // RunLoop groups the per-run execution caps (M31/M824/M833/M880/M34/CH-03).
 // Every malformed value here was a hard startup error inline and is a Load
 // error now.
@@ -96,8 +100,8 @@ type RunLoop struct {
 	AutoContinueWait time.Duration
 	// MaxParallelTools is AGEZT_PARALLEL_TOOLS. 0 = agent default.
 	MaxParallelTools int
-	// ToolDiscoveryMax is AGEZT_TOOL_DISCOVERY_MAX. 0 = off (also the
-	// explicit-"0" value; both leave the kernel offering every tool).
+	// ToolDiscoveryMax is AGEZT_TOOL_DISCOVERY_MAX, defaultToolsInFull without a
+	// setting. 0 = every tool is always shown in full.
 	ToolDiscoveryMax int
 	// ToolTimeout is AGEZT_TOOL_TIMEOUT: per-tool-call cap. 0 = off.
 	ToolTimeout time.Duration

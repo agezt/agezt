@@ -150,7 +150,8 @@ func (t *ActionTool) Definition() toolapi.ToolDef {
 		hosts = "none configured"
 	}
 	return toolapi.ToolDef{
-		Name: "browser.action",
+		Name:  "browser.action",
+		Brief: "several steps on a page in one call: click, fill in, choose, wait, download, screenshot",
 		Description: "Open a page in a real headless browser, run a list of steps on it, and return its text (or html, or what a " +
 			"selector matches), a snapshot of what can be clicked, and events; also screenshots, downloads, and cookies " +
 			"when asked. Use it when a page needs JavaScript or interaction; to only read a page use browser.read. With " +

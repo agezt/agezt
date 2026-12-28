@@ -358,6 +358,9 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 		if err != nil {
 			return "", err
 		}
+		if st.onlyLoadsTools(resp.Message.ToolCalls) {
+			st.tookNoAction()
+		}
 		toolsCtx := ctx
 		if len(st.untrustedTaint.Sources) > 0 {
 			toolsCtx = toolapi.WithOutsideText(ctx)

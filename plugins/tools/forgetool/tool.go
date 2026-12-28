@@ -78,7 +78,8 @@ func (t *Tool) currentStore() toolforgeapi.Store {
 // Definition implements toolapi.Tool.
 func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
-		Name: "tool_forge",
+		Name:  "tool_forge",
+		Brief: "make a durable tool out of a script",
 		Capability: toolapi.ToolCapability{
 			// op=test RUNS the draft's code in the sandbox — a real code execution, so
 			// it rides code.exec rather than the authoring axis.

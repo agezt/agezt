@@ -44,6 +44,7 @@ const maxMarketSearchRows = 25
 func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
 		Name:       "market",
+		Brief:      "ready packs to look for and install",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapMarket)},
 		Description: "Discover and install capability packs (skills, MCP servers, CLI tools) from the marketplace when you lack a " +
 			"capability the task needs. search first, show what a pack holds, then install only the one you need; you " +

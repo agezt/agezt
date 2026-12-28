@@ -1493,7 +1493,9 @@ function runtimeOverride(
         effect:
           n == null
             ? "invalid tool-discovery override"
-            : `surfaces up to ${n} discovered tool(s) per query`,
+            : n <= 0
+              ? "shows every tool in full"
+              : `with more than ${n} tools, only lists the rarely used ones`,
         valid: n != null,
         issue: n == null ? "must be an integer" : undefined,
       };

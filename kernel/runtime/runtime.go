@@ -491,11 +491,9 @@ type Config struct {
 	// references the right path. Empty omits the workspace line.
 	WorkspaceRoot string
 
-	// ToolDiscoveryMax, when > 0, enables deterministic lexical tool discovery:
-	// each provider call is offered at most this many relevant tools instead of
-	// every registered schema. This is the CH-03 bridge to semantic discovery;
-	// future embedding-backed selectors can replace the scorer without changing
-	// the agent loop contract. 0 preserves the historical "offer all" behaviour.
+	// ToolDiscoveryMax, when > 0, is the number of tools above which a run gets the rarely
+	// used ones (toolapi.ToolDef.Brief) as a list and loads them with more_tools. 0 shows
+	// every tool in full.
 	ToolDiscoveryMax int
 
 	// ObservationDeltas, when true, makes repeated observations of the same

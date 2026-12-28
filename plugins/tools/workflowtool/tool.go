@@ -81,7 +81,8 @@ func (t *Tool) currentStore() workflowapi.Store {
 // Definition implements toolapi.Tool.
 func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
-		Name: "workflow",
+		Name:  "workflow",
+		Brief: "fixed steps that run without a model, on a time or an event",
 		Capability: toolapi.ToolCapability{
 			// list/show read the library. save/run/enable — and anything
 			// unrecognised — installs or fires automation, so that is the fallback.

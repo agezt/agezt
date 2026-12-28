@@ -61,7 +61,8 @@ func (t *Tool) SetIndex(idx Index) { t.index = idx }
 // Definition implements toolapi.Tool.
 func (t *Tool) Definition() toolapi.ToolDef {
 	return toolapi.ToolDef{
-		Name: "artifacts",
+		Name:  "artifacts",
+		Brief: "files that were kept: list, read, save",
 		Capability: toolapi.ToolCapability{
 			// list/read — and anything unrecognised — only READ stored files, so the
 			// read axis is the fallback: a garbled call cannot gain delete.

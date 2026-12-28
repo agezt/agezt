@@ -35,8 +35,8 @@ type Config struct {
 	MaxParallelTools int
 	// ObservationDeltas turns on observation deltas.
 	ObservationDeltas bool
-	// ToolDiscoveryMax is the tool count above which the catalog is deferred
-	// behind a search. 0 disables discovery.
+	// ToolDiscoveryMax is the number of tools above which the rarely used ones are only
+	// listed (withMoreTools). 0 shows every tool in full.
 	ToolDiscoveryMax int
 	// ContextBudget is the explicit context budget in characters. 0 with
 	// ContextBudgetAuto derives one from the model's catalog entry.
