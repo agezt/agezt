@@ -386,6 +386,15 @@ This file holds the active `[Unreleased]` working set.
 
 ### Added
 
+- **Agents use the browser that you have.** "Let agents use a browser" did nothing in an
+  installed AGEZT: it looked for a driver in the source code, and needed Node and
+  Playwright. Now it drives the Chrome, Edge, Chromium or Brave on the computer, without a
+  window and with nothing to install. `agt doctor` and the console say when none is found;
+  `AGEZT_BROWSER_PATH` names another one. A step that cannot be done says why and where the
+  page is. The browser's traffic passes AGEZT's network guard, so that a page cannot lead it
+  into your network. A sign-in in a browser session lasts until the session is closed.
+  Playwright is used only when `AGEZT_BROWSER_ACTION_DRIVER` names its driver.
+
 - **Pictures in the chat of the console.** Choose, paste or drop up to three with a message, and
   ask about them; a follow-up question sees them too. The browser makes them small before they
   are sent and does not keep them: after a reload the conversation says that there was one.
@@ -894,6 +903,10 @@ This file holds the active `[Unreleased]` working set.
   so the one provider you can actually use is not buried among ~180 catalog entries.
 
 ### Changed
+
+- **A model uses the tool before the skill.** With browser tools at hand it read the long
+  skill about installing a browser first. The list of skills now says that they are for work
+  that no tool does, and a skill that a tool replaces stays out.
 
 - **What few people use is marked experimental.** Telegram, WhatsApp, Slack, Discord, email and
   webhooks lead the Channels page; the other channels wait in a fold and say what they are, and

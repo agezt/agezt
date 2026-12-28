@@ -8,6 +8,7 @@ package skill
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/agezt/agezt/kernel/event"
@@ -32,7 +33,7 @@ func (f *Forge) Activate(corr, intent string, limit int) ([]Scored, error) {
 // ActivateFor is Activate scoped to the acting agent (M932): the retrieval
 // pool is the shared skills plus the agent's own private ones, so an agent
 // plans with what IT learned without leaking another agent's procedures.
-func (f *Forge) ActivateFor(corr, agentSlug, intent string, limit int) ([]Scored, error) {
+func (f *Forge) ActivateFor(corr, agentSlug, intent string, limit int, except ...string) ([]Scored, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	all, err := f.store.All()
@@ -41,7 +42,7 @@ func (f *Forge) ActivateFor(corr, agentSlug, intent string, limit int) ([]Scored
 	}
 	pool := all[:0:0]
 	for _, sk := range all {
-		if visibleTo(sk, agentSlug) {
+		if visibleTo(sk, agentSlug) && !slices.Contains(except, sk.Name) {
 			pool = append(pool, sk)
 		}
 	}

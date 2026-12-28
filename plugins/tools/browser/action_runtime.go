@@ -4,7 +4,7 @@ package browser
 //             runActionDriver (the subprocess invocation) + limitedBuffer +
 //             normalizeActionOutput + attachArtifacts + saveActionArtifact +
 //             actionArtifactRecord + isBrowserActionTempPath + truncateUTF8 +
-//             truncateActionOutput + errResult + ResolveActionDriverPath. Split from
+//             truncateActionOutput + errResult. Split from
 //             action.go during Day 211 god-file refactor (#38). Public API
 //             unchanged.
 
@@ -98,6 +98,8 @@ func (t *ActionTool) attachArtifacts(normalized string) string {
 			rec := actionArtifactRecord(e)
 			out["screenshot_artifact"] = rec
 			artifacts = append(artifacts, rec)
+			delete(out, "screenshot")
+			dropSaved(screenshot)
 		} else {
 			out["screenshot_artifact_error"] = err.Error()
 		}
@@ -117,6 +119,8 @@ func (t *ActionTool) attachArtifacts(normalized string) string {
 				rec := actionArtifactRecord(e)
 				row["artifact"] = rec
 				artifacts = append(artifacts, rec)
+				delete(row, "path")
+				dropSaved(p)
 			} else {
 				row["artifact_error"] = err.Error()
 			}
@@ -130,6 +134,12 @@ func (t *ActionTool) attachArtifacts(normalized string) string {
 		return normalized
 	}
 	return string(enc)
+}
+
+// dropSaved removes the temporary file of an artifact, and its folder once that is empty.
+func dropSaved(path string) {
+	_ = os.Remove(path)
+	_ = os.Remove(filepath.Dir(path))
 }
 
 func (t *ActionTool) saveActionArtifact(path, forcedKind, name, caption string) (remoteapi.Artifact, error) {
@@ -218,43 +228,4 @@ func truncateActionOutput(s string) string {
 
 func errResult(msg string) toolapi.Result {
 	return toolapi.Result{Output: msg, IsError: true}
-}
-
-// ResolveActionDriverPath finds the bundled browser-use Playwright driver when
-// running from a source checkout. Packaged installs should pass an explicit
-// AGEZT_BROWSER_ACTION_DRIVER path after materializing the browser-use bundle.
-func ResolveActionDriverPath() string {
-	// The browser-use bundle lives in the skills module (W3.3), so the driver
-	// script is looked up under the module's built-in bundles.
-	rel := filepath.Join("kernel", "modules", "skills", "builtins", "browseruse", "scripts", "browse.mjs")
-	candidates := []string{
-		rel,
-		filepath.Join("..", "..", rel),
-	}
-	if cwd, err := os.Getwd(); err == nil {
-		for dir := cwd; ; dir = filepath.Dir(dir) {
-			candidates = append(candidates, filepath.Join(dir, rel))
-			parent := filepath.Dir(dir)
-			if parent == dir {
-				break
-			}
-		}
-	}
-	if exe, err := os.Executable(); err == nil {
-		base := filepath.Dir(exe)
-		candidates = append(candidates,
-			filepath.Join(base, rel),
-			filepath.Join(base, "..", rel),
-		)
-	}
-	for _, c := range candidates {
-		abs, err := filepath.Abs(c)
-		if err != nil {
-			continue
-		}
-		if st, err := os.Stat(abs); err == nil && !st.IsDir() {
-			return abs
-		}
-	}
-	return ""
 }

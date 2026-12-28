@@ -35,12 +35,14 @@ const (
 	actionProfileRemoteCDP    = "remote-cdp"
 )
 
-// ActionTool is the governed, first-party browser action wrapper. It runs a
-// Playwright driver: each call opens a browser, performs the requested action
-// list, extracts text/html/selector text, optionally writes a screenshot, and
-// exits. By default every call is isolated; profile=session can carry browser
+// ActionTool is the governed, first-party browser action wrapper. Each call opens the
+// browser that is installed on this computer (package chrome), or runs a Playwright driver
+// if the owner names one, performs the requested action list, extracts
+// text/html/selector text, optionally writes a screenshot, and exits. By default every call is isolated; profile=session can carry browser
 // state through an AGEZT-managed persistent context directory.
 type ActionTool struct {
+	// Program is the browser to start when there is no driver.
+	Program string
 	// NodePath is the node executable. Empty defaults to "node".
 	NodePath string
 	// DriverPath is the path to browse.mjs (usually the materialized
@@ -108,8 +110,32 @@ func NewAction(nodePath, driverPath string) *ActionTool {
 	}
 }
 
+// NewChromeAction returns a governed browser action tool that drives an installed browser,
+// or nil without one.
+func NewChromeAction(program string) *ActionTool {
+	if strings.TrimSpace(program) == "" {
+		return nil
+	}
+	t := &ActionTool{
+		Program:      program,
+		MaxTextChars: DefaultActionMaxTextChars,
+		Now:          func() int64 { return time.Now().UnixMilli() },
+		lookupIP:     net.DefaultResolver.LookupIP,
+	}
+	t.run = t.runChrome
+	return t
+}
+
+// engine names what opens the pages, for the record of what a call touches.
+func (t *ActionTool) engine() string {
+	if t.DriverPath != "" {
+		return "driver: " + t.DriverPath
+	}
+	return "browser: " + t.Program
+}
+
 // SetIndex injects the artifact index after the kernel opens. When set,
-// screenshot/download files produced by the Playwright driver are copied into
+// screenshot/download files that the browser produced are copied into
 // the Files view as durable artifacts.
 func (t *ActionTool) SetIndex(idx actionArtifactIndexer) { t.index = idx }
 
@@ -173,7 +199,7 @@ func (t *ActionTool) Definition() toolapi.ToolDef {
 				"perform user-like page actions that may trigger remote-side effects",
 				"optionally write local screenshot and download files from the page state",
 			},
-			AffectedResources: []string{"allowed browser.action hosts: " + hosts, "driver: " + t.DriverPath, "local artifact store when available"},
+			AffectedResources: []string{"allowed browser.action hosts: " + hosts, t.engine(), "local artifact store when available"},
 			RollbackNotes:     "Local screenshots/download artifacts can be deleted. Remote browser actions cannot be generically rolled back; compensate in the target service when possible.",
 			Confidence:        0.55,
 		},

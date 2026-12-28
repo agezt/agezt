@@ -113,9 +113,7 @@ func specBrowserAction() toolregapi.Spec {
 	}
 }
 
-// buildBrowserAction — opt-in stateless Playwright browser actions. This
-// promotes the built-in browser-use skill's driver into a first-party governed
-// tool when the operator has installed Playwright and explicitly enables it.
+// buildBrowserAction — opt-in actions in the browser that is installed here.
 // The ten per-verb tools ride along as Built.Extra, keyed by their names.
 // Also returns the concrete instance (nil when gated off) for the spec's
 // Configure closure.

@@ -40,6 +40,19 @@ func checkTools(status map[string]any) Check {
 	return Pass(name, count(n, "tool")+" to work with")
 }
 
+// checkBrowser says that agents have no browser although the owner switched it on: the
+// daemon tells it only when it starts, where nobody looks.
+func checkBrowser(tools map[string]any) Check {
+	const name = "browser"
+	for _, row := range list(tools["tools"]) {
+		if t, _ := row.(map[string]any); text(t["name"]) == "browser.action" {
+			return Pass(name, "agents can use one")
+		}
+	}
+	return Warn(name, "switched on, but none was found on this computer, so agents have none",
+		"install Chrome or Edge, or give the path of a browser in AGEZT_BROWSER_PATH; then restart AGEZT")
+}
+
 func checkHalt(status map[string]any) Check {
 	const name = "halt state"
 	if halted, _ := status["halted"].(bool); halted {

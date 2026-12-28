@@ -448,11 +448,10 @@ func builtinSections() []Section {
 		},
 		{
 			ID: "browser-actions", Name: "Browser Actions",
-			Help: "Lets agents use a real browser: open pages, press buttons and fill in forms. Needs Node and Playwright on this computer. Restart to apply.",
+			Help: "Lets agents use a real browser: open pages, press buttons and fill in forms. Uses the Chrome, Edge or Chromium that is installed on this computer, in a window of its own that is not shown. Restart to apply.",
 			Fields: []Field{
 				{Env: "AGEZT_BROWSER_ACTIONS", Label: "Let agents use a browser", Type: TypeBool, Apply: ApplyRestart, Help: "On = agents get the tool browser.action, under the same rules as every other tool."},
-				{Env: "AGEZT_BROWSER_ACTION_DRIVER", Label: "Driver file", Type: TypeText, Apply: ApplyRestart, Help: "The path of browse.mjs. Blank = the one that comes with AGEZT's source."},
-				{Env: "AGEZT_BROWSER_ACTION_NODE", Label: "Node program", Type: TypeText, Apply: ApplyRestart, Help: "Blank = node."},
+				{Env: "AGEZT_BROWSER_PATH", Label: "Browser program", Type: TypeText, Apply: ApplyRestart, Help: "The path of the browser to use. Blank = the first one found: Chrome, Edge, Chromium, Brave."},
 				{Env: "AGEZT_BROWSER_ACTION_ALLOWED_HOSTS", Label: "Sites it may open", Type: TypeCSV, Apply: ApplyRestart, Help: "Separated by commas. Blank = every public site. Addresses in your own network stay blocked."},
 				{Env: "AGEZT_BROWSER_ACTION_ALLOW_ALL", Label: "Ignore the list of sites", Type: TypeBool, Apply: ApplyRestart, Help: "On = every public site, whatever the list says. Addresses in your own network stay blocked."},
 				{Env: "AGEZT_BROWSER_ACTION_ALLOW_LOOPBACK", Label: "Pages on this computer", Type: TypeBool, Apply: ApplyRestart, Help: "On = it may open 127.0.0.1 and ::1."},
@@ -462,6 +461,8 @@ func builtinSections() []Section {
 				{Env: "AGEZT_BROWSER_ACTION_ALLOW_REMOTE_CDP", Label: "Use a browser that already runs", Type: TypeBool, Apply: ApplyRestart, Help: "On = it may drive the browser at the address below."},
 				{Env: "AGEZT_BROWSER_ACTION_REMOTE_CDP_URL", Label: "Address of that browser", Type: TypeText, Apply: ApplyRestart, Help: "Its DevTools address, such as http://127.0.0.1:9222. Agents cannot choose another."},
 				{Env: "AGEZT_BROWSER_ACTION_SESSION_DIR", Label: "Folder for its sessions", Type: TypeText, Apply: ApplyRestart, Help: "Where cookies and sign-ins of the agents' own browser are kept. Blank = browser-sessions in AGEZT's folder."},
+				{Env: "AGEZT_BROWSER_ACTION_DRIVER", Label: "Playwright driver", Type: TypeText, Apply: ApplyRestart, Help: "To use Playwright instead: the path of browse.mjs from the skill browser-use. Needs Node and Playwright. Blank = the installed browser."},
+				{Env: "AGEZT_BROWSER_ACTION_NODE", Label: "Node program for that driver", Type: TypeText, Apply: ApplyRestart, Help: "Blank = node."},
 			},
 		},
 		{

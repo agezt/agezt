@@ -63,8 +63,8 @@ func (t *ActionTool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.R
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return toolapi.Result{}, fmt.Errorf("browser.action: parse input: %w", err)
 	}
-	if strings.TrimSpace(t.DriverPath) == "" {
-		return errResult("browser action driver not configured (set AGEZT_BROWSER_ACTION_DRIVER or disable AGEZT_BROWSER_ACTIONS)"), nil
+	if strings.TrimSpace(t.DriverPath) == "" && strings.TrimSpace(t.Program) == "" {
+		return errResult("no browser is set up (install Chrome or Edge, or set AGEZT_BROWSER_PATH)"), nil
 	}
 	if err := validateActionOptions(in); err != nil {
 		return errResult(err.Error()), nil
@@ -122,6 +122,9 @@ func (t *ActionTool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.R
 		}
 		if msg == "" {
 			msg = err.Error()
+		}
+		if t.DriverPath == "" {
+			return errResult("browser: " + truncateActionOutput(msg)), nil
 		}
 		return errResult("browser driver failed: " + truncateActionOutput(msg)), nil
 	}

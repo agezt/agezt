@@ -10,13 +10,15 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/agezt/agezt/plugins/tools/browser/chrome"
 )
 
 func TestActionTool_PlaywrightSessionTabFixtureE2E(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping Playwright browser fixture in short mode")
 	}
-	driver := ResolveActionDriverPath()
+	driver := resolveActionDriverPath()
 	if strings.TrimSpace(driver) == "" {
 		t.Skip("browse.mjs driver not found")
 	}
@@ -27,6 +29,23 @@ func TestActionTool_PlaywrightSessionTabFixtureE2E(t *testing.T) {
 		t.Skipf("playwright module not installed for node: %v", err)
 	}
 
+	sessionTabFixture(t, NewAction("node", driver))
+}
+
+// The same with the browser that is installed here.
+func TestActionTool_ChromeSessionTabFixtureE2E(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts a browser")
+	}
+	tool := NewChromeAction(chrome.Find())
+	if tool == nil {
+		t.Skip("no browser is installed here")
+	}
+	sessionTabFixture(t, tool)
+}
+
+func sessionTabFixture(t *testing.T, tool *ActionTool) {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		cookieState := "missing"
@@ -53,8 +72,6 @@ func TestActionTool_PlaywrightSessionTabFixtureE2E(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-
-	tool := NewAction("node", driver)
 	tool.AllowAll = true
 	tool.AllowLoopback = true
 	tool.SessionRoot = t.TempDir()

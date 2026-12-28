@@ -18,7 +18,7 @@ import (
 // checkout (the e2e test skips when the driver is missing, so nothing else
 // would notice).
 func TestResolveActionDriverPath_FindsTheBundledDriver(t *testing.T) {
-	driver := ResolveActionDriverPath()
+	driver := resolveActionDriverPath()
 	if driver == "" {
 		t.Fatal("the bundled browser-use driver was not found (the bundle path is stale)")
 	}
@@ -33,4 +33,42 @@ func TestResolveActionDriverPath_FindsTheBundledDriver(t *testing.T) {
 	if st.IsDir() || st.Size() == 0 {
 		t.Errorf("the resolved driver is not a readable file: %q", driver)
 	}
+}
+
+// resolveActionDriverPath finds the bundled browser-use Playwright driver when
+// running from a source checkout.
+func resolveActionDriverPath() string {
+	// The browser-use bundle lives in the skills module (W3.3), so the driver
+	// script is looked up under the module's built-in bundles.
+	rel := filepath.Join("kernel", "modules", "skills", "builtins", "browseruse", "scripts", "browse.mjs")
+	candidates := []string{
+		rel,
+		filepath.Join("..", "..", rel),
+	}
+	if cwd, err := os.Getwd(); err == nil {
+		for dir := cwd; ; dir = filepath.Dir(dir) {
+			candidates = append(candidates, filepath.Join(dir, rel))
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				break
+			}
+		}
+	}
+	if exe, err := os.Executable(); err == nil {
+		base := filepath.Dir(exe)
+		candidates = append(candidates,
+			filepath.Join(base, rel),
+			filepath.Join(base, "..", rel),
+		)
+	}
+	for _, c := range candidates {
+		abs, err := filepath.Abs(c)
+		if err != nil {
+			continue
+		}
+		if st, err := os.Stat(abs); err == nil && !st.IsDir() {
+			return abs
+		}
+	}
+	return ""
 }

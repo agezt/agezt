@@ -14,7 +14,7 @@
 //     JavaScript come back as a near-empty shell with a `<noscript>`
 //     hint. The agent sees that and knows to fall back.
 //
-// The sibling `browser.action` tool is the opt-in Playwright bridge for
+// The sibling `browser.action` tool is the opt-in real browser for
 // JS-rendered pages and user-like actions. Keeping it separate preserves
 // `browser.read` as the cheap, SSRF-guarded default fetch path while letting
 // operators explicitly enable browser automation when they have Node/Playwright

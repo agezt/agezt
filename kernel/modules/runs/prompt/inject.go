@@ -70,7 +70,7 @@ func listSkills(skills []skillapi.Skill) string {
 	slices.SortFunc(skills, func(a, b skillapi.Skill) int { return strings.Compare(a.Name, b.Name) })
 	more := max(len(skills)-listedSkills, 0)
 	var b strings.Builder
-	b.WriteString("- Skills you have. Before work that one fits, load it: skill op=show id=<name>.\n")
+	b.WriteString("- Skills you have, for work that none of your tools does by itself. Before such work, load the one that fits: skill op=show id=<name>.\n")
 	for _, sk := range skills[:len(skills)-more] {
 		what, _, _ := strings.Cut(sk.Description, " — ")
 		fmt.Fprintf(&b, "  - %s: %s\n", oneLine(sk.Name), strutil.Ellipsis(oneLine(what), 100, "…"))
