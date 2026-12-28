@@ -19,7 +19,7 @@ func TestEncodeAnthropicOnVertex_ImageBlock(t *testing.T) {
 		Content: "describe",
 		Images:  []string{"data:image/png;base64," + b64},
 	}}
-	body, err := encodeAnthropicOnVertexRequest("", msgs, nil, 100, 0, false, llm.Params{}, nil)
+	body, err := encodeAnthropicOnVertexRequest("claude-3-opus", "", msgs, nil, 100, 0, false, llm.Params{}, nil)
 	if err != nil {
 		t.Fatalf("encode: %v", err)
 	}
@@ -74,7 +74,7 @@ func TestEncodeGeminiOnVertex_InlineImageData(t *testing.T) {
 func TestEncodeOnVertex_SkipsNonDataURLImage(t *testing.T) {
 	msgs := []llm.Message{{Role: llm.RoleUser, Content: "hi", Images: []string{"photo.png"}}}
 
-	ab, err := encodeAnthropicOnVertexRequest("", msgs, nil, 100, 0, false, llm.Params{}, nil)
+	ab, err := encodeAnthropicOnVertexRequest("claude-3-opus", "", msgs, nil, 100, 0, false, llm.Params{}, nil)
 	if err != nil {
 		t.Fatalf("anthropic encode: %v", err)
 	}

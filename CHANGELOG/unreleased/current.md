@@ -4642,6 +4642,14 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **A long answer is no longer handed over half done.** When a model reached the length limit
+  of a reply, AGEZT took what was there as the finished answer. Now it lets the model go on
+  and puts the parts together. A tool call that was cut off does not run: the model is told
+  to do it in smaller pieces.
+- **Claude models since 4.6 work with a thinking limit and an effort.** AGEZT asked for
+  thinking in a way that they refuse, and sent sampling settings that Claude 4.7 and later
+  refuse. All Claude models since version 4 also get room for longer replies, 16,000 tokens
+  instead of 4,096: newer ones think by themselves, and that counted against the answer.
 - **A model that is stuck no longer runs up the bill.** A call made more than five times with the
   same input was refused, but the model could go on asking for it for up to 300 steps. Now it
   is told to answer with what it has, and if it still repeats itself the run ends and says why.

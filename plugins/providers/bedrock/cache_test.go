@@ -15,7 +15,7 @@ type encoder = func(system string, msgs []llm.Message, tools []toolapi.ToolDef) 
 
 var encoders = map[string]encoder{
 	"bedrock": func(system string, msgs []llm.Message, tools []toolapi.ToolDef) ([]byte, error) {
-		return encodeAnthropicOnBedrockRequest(system, msgs, tools, 100, llm.Params{}, nil)
+		return encodeAnthropicOnBedrockRequest("claude-3-opus", system, msgs, tools, 100, llm.Params{}, nil)
 	},
 }
 

@@ -15,7 +15,7 @@ type encoder = func(system string, msgs []llm.Message, tools []toolapi.ToolDef) 
 
 var encoders = map[string]encoder{
 	"vertex": func(system string, msgs []llm.Message, tools []toolapi.ToolDef) ([]byte, error) {
-		return encodeAnthropicOnVertexRequest(system, msgs, tools, 100, 0, true, llm.Params{}, nil)
+		return encodeAnthropicOnVertexRequest("claude-3-opus", system, msgs, tools, 100, 0, true, llm.Params{}, nil)
 	},
 }
 

@@ -119,6 +119,7 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 	}
 	segmentEnd := iterStart + cfg.MaxIter
 	askedForWords := false // after an empty answer, once
+	cuts, begun := 0, ""   // replies in a row that reached the length limit, and what they said
 	for iter := iterStart; ; iter++ {
 		if iter >= segmentEnd {
 			// Segment exhausted without a final answer. Continue automatically if
@@ -293,6 +294,27 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 			}
 		}
 
+		// The model reached the length limit of a reply. What it has written is not the
+		// answer yet, and a call it was writing is not whole. A caller that set the limit
+		// itself gets what fits.
+		if resp.StopReason == llm.StopMaxTokens && cfg.MaxTokens == 0 && cuts < maxCuts && iter+1 < segmentEnd {
+			cuts++
+			nudge := cutAnswerNudge
+			said := resp.Message.Content
+			if strings.TrimSpace(said) != "" {
+				messages = append(messages, llm.Message{Role: llm.RoleAssistant, Content: said})
+			} else {
+				nudge = cutSilentNudge
+			}
+			if len(resp.Message.ToolCalls) > 0 {
+				nudge = cutCallNudge
+			} else {
+				begun += said
+			}
+			messages = append(messages, llm.Message{Role: llm.RoleUser, Content: nudge})
+			continue
+		}
+
 		final := resp.StopReason != llm.StopToolUse || len(resp.Message.ToolCalls) == 0
 		// A model sometimes ends its turn without a word, mostly after tools. The
 		// person would get nothing, so it is asked once for the answer. The empty
@@ -306,6 +328,7 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 
 		// 2d. final answer?
 		if final {
+			answer := begun + resp.Message.Content
 			// Journal the answer text (M51) so `agt runs show` can display what
 			// the run produced — the renderers expected it but it was never
 			// emitted. The bus redactor scrubs secrets from the payload before it
@@ -314,14 +337,15 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 			// The FULL answer is still returned to the caller unchanged.
 			if _, err := publish(event.KindTaskCompleted, "task", map[string]any{
 				"iters":   iter + 1,
-				"chars":   len(resp.Message.Content),
+				"chars":   len(answer),
 				"stopped": resp.StopReason,
-				"answer":  truncateForJournal(resp.Message.Content),
+				"answer":  truncateForJournal(answer),
 			}); err != nil {
 				return "", fmt.Errorf("agent: publish task.completed: %w", err)
 			}
-			return resp.Message.Content, nil
+			return answer, nil
 		}
+		cuts, begun = 0, ""
 
 		// 2e. tool calls — gate (in call order), execute (concurrently when the
 		// turn carries more than one), finalize (journal + append in the original
@@ -358,6 +382,16 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 
 // emptyAnswerNudge follows a turn in which the model said nothing.
 const emptyAnswerNudge = "Your last turn was empty, so the person got no answer. Answer now, in words: the result, or what you did and what is still open."
+
+// maxCuts is how often in a row a reply that reached the length limit is continued.
+const maxCuts = 4
+
+// What follows a reply that reached the length limit.
+const (
+	cutAnswerNudge = "Your reply reached the length limit and was cut off. Go on exactly where it stopped, without repeating anything and without a remark about it."
+	cutSilentNudge = "You reached the length limit before you said anything. Think less and answer now."
+	cutCallNudge   = "Your reply reached the length limit while you were writing a tool call, so nothing ran. Do it in smaller pieces: for a long file, write the first part and append the rest."
+)
 
 // repeatNudge follows turns in which the model only repeated calls that were refused.
 const repeatNudge = "You keep asking for calls that were already made, and they will not run again. Do not repeat them. Answer now with what you have, and say what is missing."

@@ -23,7 +23,7 @@ func builtinSections() []Section {
 			Fields: []Field{
 				{Env: "AGEZT_PROVIDER", Label: "Service", Type: TypeText, Apply: ApplyLive, Help: "The name of the service in the model list, such as anthropic, openai or deepseek."},
 				{Env: "AGEZT_MODEL", Label: "Default model", Type: TypeText, Apply: ApplyLive, Help: "The model agents use when nothing else says which. Blank = the one that Routing or a fallback chain gives."},
-				{Env: "AGEZT_ANTHROPIC_THINKING_BUDGET", Label: "Anthropic thinking limit", Type: TypeNumber, Apply: ApplyRestart, Help: "How many tokens an Anthropic model may spend on thinking before it answers. This costs extra. Blank or 0 = no thinking."},
+				{Env: "AGEZT_ANTHROPIC_THINKING_BUDGET", Label: "Anthropic thinking limit", Type: TypeNumber, Apply: ApplyRestart, Help: "How many tokens an Anthropic model may spend on thinking before it answers. Claude 4.6 and later decide themselves how much, so any number just shows their thoughts. This costs extra. Blank or 0 = only models that think by themselves do."},
 				{Env: "AGEZT_GOOGLE_THINKING_BUDGET", Label: "Google thinking limit", Type: TypeNumber, Apply: ApplyRestart, Help: "How many tokens a Gemini model may spend on thinking before it answers. Blank = no thinking."},
 				{Env: "AGEZT_GOOGLE_VERTEX_THINKING_BUDGET", Label: "Vertex thinking limit", Type: TypeNumber, Apply: ApplyRestart, Help: "The same for Gemini models used through Vertex AI. Blank = no thinking."},
 				{Env: "AGEZT_AZURE_API_VERSION", Label: "Azure OpenAI version", Type: TypeText, Apply: ApplyRestart, Help: "The version of Azure's interface to ask for. Blank = 2024-10-21. Change it only for a preview that needs a newer one."},

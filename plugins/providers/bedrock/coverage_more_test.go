@@ -53,9 +53,6 @@ func TestBedrockCoverageAnthropicHelpers(t *testing.T) {
 	if _, err := canonicalToAnth(llm.Message{Role: "alien", Content: "x"}, nil); err == nil || !strings.Contains(err.Error(), "unknown role") {
 		t.Fatalf("unknown role = %v", err)
 	}
-	if th, maxTok := thinkingConfig(1, 1); th == nil || th.BudgetTokens != MinThinkingBudget || maxTok <= th.BudgetTokens {
-		t.Fatalf("thinkingConfig = %+v max=%d", th, maxTok)
-	}
 	if _, err := decodeAnthropicOnBedrockResponse([]byte(`not-json`), "m"); err == nil || !strings.Contains(err.Error(), "parse response") {
 		t.Fatalf("bad anthropic decode = %v", err)
 	}

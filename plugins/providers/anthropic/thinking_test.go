@@ -8,12 +8,13 @@ import (
 	"testing"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
+	"github.com/agezt/agezt/plugins/providers/internal/claude"
 )
 
 // TestEncodeRequest_ThinkingEnabled (M318): a positive budget sends an enabled
 // thinking block, and max_tokens is bumped to exceed the budget (Anthropic's rule).
 func TestEncodeRequest_ThinkingEnabled(t *testing.T) {
-	body, err := encodeRequest("claude-sonnet-4-6", "",
+	body, err := encodeRequest("claude-sonnet-4-5", "",
 		[]llm.Message{{Role: llm.RoleUser, Content: "hard problem"}}, nil, 1000, 4096, llm.Params{}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -55,8 +56,8 @@ func TestEncodeRequest_ThinkingClampsBudget(t *testing.T) {
 		} `json:"thinking"`
 	}
 	_ = json.Unmarshal(body, &req)
-	if req.Thinking == nil || req.Thinking.BudgetTokens != MinThinkingBudget {
-		t.Errorf("budget should clamp to %d; got %+v", MinThinkingBudget, req.Thinking)
+	if req.Thinking == nil || req.Thinking.BudgetTokens != claude.MinThinkingBudget {
+		t.Errorf("budget should clamp to %d; got %+v", claude.MinThinkingBudget, req.Thinking)
 	}
 }
 
