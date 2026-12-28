@@ -18,7 +18,6 @@ import (
 
 func TestSignIn(t *testing.T) {
 	const input = `{"url":"https://shop.example/login?ticket=s3cret","session_id":"shop"}`
-	root := t.TempDir()
 	stopped, stop := context.WithCancel(context.Background())
 	stop()
 	for name, tc := range map[string]struct {
@@ -29,7 +28,7 @@ func TestSignIn(t *testing.T) {
 		answers []string
 	}{
 		"done": {input: input, answers: []string{"closed the window for shop.example", "session_id=shop"}, open: func(_ context.Context, url, dir string) error {
-			if url != "https://shop.example/login?ticket=s3cret" || dir != filepath.Join(root, "shop") {
+			if url != "https://shop.example/login?ticket=s3cret" || filepath.Base(dir) != "shop" {
 				t.Errorf("opened %s in %s", url, dir)
 			}
 			return nil
@@ -44,6 +43,8 @@ func TestSignIn(t *testing.T) {
 		"no session":         {input: `{"url":"https://shop.example/"}`, failed: true, answers: []string{"session_id"}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			makeFile(t, filepath.Join(root, "shop", "Local State"))
 			base := NewChromeAction("chrome")
 			base.SessionRoot, base.AllowedHosts, base.signInWait = root, []string{"shop.example"}, 30*time.Millisecond
 			base.lookupIP = func(context.Context, string, string) ([]net.IP, error) {
@@ -58,6 +59,13 @@ func TestSignIn(t *testing.T) {
 				ctx = context.Background()
 			}
 			res, err := (&ActionVerbTool{Name: ActionVerbSignIn, Base: base}).Invoke(ctx, json.RawMessage(tc.input))
+			opened := false
+			for _, in := range readSignIns(filepath.Join(root, "shop")) {
+				opened = opened || in.Site == "shop.example"
+			}
+			if want := tc.open != nil; opened != want { // also when nobody finished
+				t.Errorf("in the owner's list: %v", opened)
+			}
 			if err != nil || res.IsError != tc.failed || strings.Contains(res.Output, "s3cret") {
 				t.Errorf("%+v %v", res, err)
 			}

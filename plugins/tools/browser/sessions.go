@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -24,6 +25,9 @@ const (
 	sessionRecord = ".agezt-session.json" // which sign-ins a person was asked for
 	endedPrefix   = ".ended-"             // a session on its way out
 )
+
+// endedName is the name that End gives a folder, and nobody else does.
+var endedName = regexp.MustCompile(`^\.ended-[0-9]{10,}-[A-Za-z0-9._-]{1,80}$`)
 
 // Sessions are the browser sessions under one folder. They are there whether agents may use
 // a browser now or not.
@@ -156,17 +160,20 @@ func (s Sessions) End(ctx context.Context, id string) error {
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
-	return s.sweep()
+	return s.Sweep()
 }
 
-// sweep deletes the sessions that were ended, also what an earlier try left.
-func (s Sessions) sweep() error {
+// Sweep deletes the sessions that were ended, also what an earlier try left.
+func (s Sessions) Sweep() error {
 	entries, err := os.ReadDir(s.Root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
 	for _, e := range entries {
-		if !strings.HasPrefix(e.Name(), endedPrefix) || !isSession(filepath.Join(s.Root, e.Name())) {
+		if !e.IsDir() || !endedName.MatchString(e.Name()) {
 			continue
 		}
 		dir := filepath.Join(s.Root, e.Name())

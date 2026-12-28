@@ -1228,6 +1228,10 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	// The daemon is the COMPOSITION ROOT: it holds the kernel, and what it
 	// hands the control plane is the kernel's SCOPE — every family's ports,
 	// filled. The adapter never receives the handle itself (W5.5b).
+	browserSessions := builtintools.BrowserSessions(os.Getenv, baseDir)
+	if err := browserSessions.Sweep(); err != nil { // what an earlier end could not delete holds cookies
+		fmt.Fprintf(stderr, "WARNING: %v\n", err)
+	}
 	srv := controlplane.NewServerWithDeps(binding.ScopeFromKernel(k, baseDir), controlplane.Deps{
 		ConfigEnvPinned: configPinned,   // M693: Config Center marks env-pinned fields read-only
 		Board:           srvBoard,       // M937: the ONE shared board instance…
@@ -1236,15 +1240,15 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 		// composition root: it hands the control plane the CONTRACT's port
 		// (W5.4b), and the control plane never names the toolbox module.
 		Toolbox:            toolbox.NewHost(),
-		BrowserSessions:    builtintools.BrowserSessions(os.Getenv, baseDir), // also when agents may not use a browser now
-		DiskFree:           pulse.DiskUsage,                                  // M131: cross-platform probe keeps controlplane pulse-free
-		UpdateSvc:          updatePort,                                       // M860: nil = update disabled
-		RepairSource:       repairSource,                                     // the overseer's repair surface
-		Tenants:            tenantReg,                                        // P6-MULTI: nil = single-tenant
-		CancelOnDisconnect: cancelOnDisconnect,                               // M35
-		HTTPBindings:       httpBindings,                                     // M137: exposure check + `agt status`
-		CredChain:          awsChainDesc,                                     // M307: which AWS credential layer engaged
-		Channels:           collectChannels(),                                // M141: configured channels for `agt status`
+		BrowserSessions:    browserSessions,    // also when agents may not use a browser now
+		DiskFree:           pulse.DiskUsage,    // M131: cross-platform probe keeps controlplane pulse-free
+		UpdateSvc:          updatePort,         // M860: nil = update disabled
+		RepairSource:       repairSource,       // the overseer's repair surface
+		Tenants:            tenantReg,          // P6-MULTI: nil = single-tenant
+		CancelOnDisconnect: cancelOnDisconnect, // M35
+		HTTPBindings:       httpBindings,       // M137: exposure check + `agt status`
+		CredChain:          awsChainDesc,       // M307: which AWS credential layer engaged
+		Channels:           collectChannels(),  // M141: configured channels for `agt status`
 		// Post-sign-in ChatGPT catalog refresh + model surface. The kernel never
 		// imports the provider layer, so the hook is supplied here.
 		ChatGPTSync: func() ([]string, string) { return boot.SyncChatGPTCatalog(catStore, baseDir, providerPorts()) },

@@ -58,14 +58,19 @@ func (t *ActionTool) signIn(ctx context.Context, in actionVerbInput) toolapi.Res
 	}
 	wait, cancel := context.WithTimeout(ctx, cmp.Or(t.signInWait, signInTime))
 	defer cancel()
-	switch err := open(wait, in.URL, dir); {
+	err = open(wait, in.URL, dir)
+	// For the list that the owner sees, however it ended: who was signed in when the time ran
+	// out is signed in.
+	if nerr := noteSignIn(dir, host, time.Now()); nerr != nil && err == nil {
+		return errResult("The person closed the window, but the owner's list of sign-ins could not be written: " + nerr.Error())
+	}
+	switch {
 	case err == nil:
 	case ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded):
 		return errResult("The person did not finish the sign-in at " + host + " in time, and the window was closed. Ask them when it suits them.")
 	default:
 		return errResult("sign-in at " + host + ": " + truncateActionOutput(err.Error()))
 	}
-	_ = noteSignIn(dir, host, time.Now()) // only for the list that the owner sees
 	return toolapi.Result{Output: fmt.Sprintf("The person closed the window for %s. Whether they signed in shows on a page that needs it: "+
 		"open one with profile=session and session_id=%s.", host, strings.TrimSpace(in.SessionID))}
 }

@@ -86,18 +86,24 @@ func TestSessionsAreListedAndEnded(t *testing.T) {
 	if _, err := tool.CloseSession("shop"); !errors.Is(err, browserapi.ErrInUse) {
 		t.Errorf("%v", err)
 	}
+	for _, same := range []string{"SHOP", "Shop."} { // on Windows this is the same folder
+		if _, free := chrome.TryFolder(filepath.Join(root, same)); free {
+			t.Errorf("%s has a lock of its own", same)
+		}
+	}
 	if _, err := os.Stat(filepath.Join(shop, "Local State")); err != nil {
 		t.Errorf("it is not whole any more: %v", err)
 	}
 	done()
 
 	// What an earlier end could not delete goes along.
-	makeFile(t, filepath.Join(root, endedPrefix+"1-x", "Local State"))
+	makeFile(t, filepath.Join(root, endedPrefix+"1798453699159000000-x", "Default", "Cookies")) // its marks went first
+	makeFile(t, filepath.Join(root, endedPrefix+"mine", "Local State"))                         // no name of ours
 	if err := s.End(ctx, "shop"); err != nil {
 		t.Fatal(err)
 	}
 	left, err := os.ReadDir(root)
-	if err != nil || len(left) != 2 || left[0].Name() != "old" || left[1].Name() != "photos" {
+	if err != nil || len(left) != 3 || left[0].Name() != ".ended-mine" || left[1].Name() != "old" || left[2].Name() != "photos" {
 		t.Errorf("left: %v %v", left, err)
 	}
 	if _, err := tool.CloseSession("shop"); err != nil {

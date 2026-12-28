@@ -112,7 +112,8 @@ func bounded(v, normal, low, high int) int {
 var folders sync.Map // folder -> chan struct{}
 
 func folder(dir string) chan struct{} {
-	v, _ := folders.LoadOrStore(dir, make(chan struct{}, 1))
+	// Windows and macOS take Shop and shop for one folder, and Windows shop. as well.
+	v, _ := folders.LoadOrStore(strings.TrimRight(strings.ToLower(filepath.Clean(dir)), "."), make(chan struct{}, 1))
 	return v.(chan struct{})
 }
 
