@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 // Package browsersessions lets the owner see the browser sessions that agents keep, with
-// the sites a person signed in to, and end one.
+// the sites a person signed in to, end one, and sign in before an agent needs it.
 package browsersessions
 
 import (
@@ -21,16 +21,32 @@ import (
 const maxSessions = 500
 
 // Service answers from the sessions of this daemon.
-type Service struct{ sessions browserapi.Sessions }
+type Service struct {
+	sessions browserapi.Sessions
+	signIn   browserapi.OwnerSignIn
+}
 
-// New returns the service; sessions may be nil on a daemon without a browser tool.
-func New(sessions browserapi.Sessions) *Service { return &Service{sessions} }
+// New returns the service; both may be nil on a daemon without a browser tool.
+func New(sessions browserapi.Sessions, signIn browserapi.OwnerSignIn) *Service {
+	return &Service{sessions, signIn}
+}
 
 type ListRequest struct{}
 
 type ListOutput struct {
 	Sessions []browserapi.Session `json:"sessions"`
 	Count    int                  `json:"count"` // of all, also when the list is cut
+	// SignIn is where the owner can sign in without an agent asking for it.
+	SignIn browserapi.SignInDesk `json:"sign_in"`
+}
+
+type SignInRequest struct {
+	URL     string `json:"url"`
+	Session string `json:"session"`
+}
+
+type SignInOutput struct {
+	Window browserapi.SignInWindow `json:"window"`
 }
 
 type EndRequest struct {
@@ -51,7 +67,23 @@ func (s *Service) List(ctx context.Context, _ ListRequest) (ListOutput, error) {
 	if err != nil {
 		return ListOutput{}, err
 	}
-	return ListOutput{Sessions: append([]browserapi.Session{}, all[:min(len(all), maxSessions)]...), Count: len(all)}, nil
+	desk := browserapi.SignInDesk{Unavailable: errNone.Error()}
+	if s.signIn != nil {
+		desk = s.signIn.Desk()
+	}
+	return ListOutput{Sessions: append([]browserapi.Session{}, all[:min(len(all), maxSessions)]...), Count: len(all), SignIn: desk}, nil
+}
+
+// SignIn opens a window for the owner and does not wait for it.
+func (s *Service) SignIn(ctx context.Context, in SignInRequest) (SignInOutput, error) {
+	if s.signIn == nil {
+		return SignInOutput{}, errNone
+	}
+	if strings.TrimSpace(in.URL) == "" {
+		return SignInOutput{}, errors.New("args.url required")
+	}
+	w, err := s.signIn.Open(ctx, in.URL, in.Session)
+	return SignInOutput{Window: w}, err
 }
 
 func (s *Service) End(ctx context.Context, in EndRequest) (EndOutput, error) {
@@ -68,7 +100,7 @@ func (s *Service) End(ctx context.Context, in EndRequest) (EndOutput, error) {
 	return EndOutput{Ended: id}, nil
 }
 
-// Operations declares the list and the audited end, both for the owner only.
+// Operations declares the list, the audited end and the audited sign-in, for the owner only.
 func Operations(provider func(context.Context) *Service) ([]app.Operation, error) {
 	if provider == nil {
 		return nil, errors.New("browser sessions provider required")
@@ -93,5 +125,15 @@ func Operations(provider func(context.Context) *Service) ([]app.Operation, error
 	if err != nil {
 		return nil, err
 	}
-	return []app.Operation{list, end}, nil
+	signInOut, err := schema.FromType(reflect.TypeFor[SignInOutput](), false)
+	if err != nil {
+		return nil, err
+	}
+	signIn, err := app.NewOperation(opapi.Spec{Name: opapi.BrowserSessionSignIn, OutputSchema: signInOut, Authz: opapi.PrimaryOnly, Tenancy: opapi.Primary, AllowUnknownInput: true, InputSchema: json.RawMessage(`{"type":"object","additionalProperties":true,"required":["url"],"properties":{"url":{"type":"string"},"session":{"type":"string"}}}`)}, func(ctx context.Context, in SignInRequest) (SignInOutput, error) {
+		return provider(ctx).SignIn(ctx, in)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return []app.Operation{list, end, signIn}, nil
 }

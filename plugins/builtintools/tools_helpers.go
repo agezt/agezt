@@ -121,6 +121,12 @@ func BrowserSessions(get func(string) string, baseDir string) browser.Sessions {
 	return browser.Sessions{Root: cmp.Or(strings.TrimSpace(get(brand.EnvPrefix+"BROWSER_ACTION_SESSION_DIR")), filepath.Join(baseDir, "browser-sessions"))}
 }
 
+// BrowserSignIn is where the owner signs in for the agents, in the browser that they use.
+func BrowserSignIn(tools map[string]toolapi.Tool) *browser.Desk {
+	tool, _ := tools["browser.action"].(*browser.ActionTool)
+	return browser.NewDesk(tool)
+}
+
 // specBrowserAction wraps buildBrowserAction with the post-Open Configure hook:
 // the artifact index is injected so screenshots/downloads become durable
 // Files-view artifacts instead of temp-file-only paths. The hook closes over

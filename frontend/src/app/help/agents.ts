@@ -231,6 +231,13 @@ export const Agents: Record<string, HelpTopic> = {
         ],
       },
       {
+        heading: "Signing in",
+        items: [
+          { term: "Sign in to a site", desc: "Opens a window on the computer that runs AGEZT, before an agent needs it, for example for a job at night. An agent that opens the site later is told that you signed in and in which session." },
+          { term: "Sign in again", desc: "For when a site has signed you out. The session stays the same." },
+        ],
+      },
+      {
         heading: "Ending one",
         items: [
           { term: "End", desc: "Deletes the session with its cookies on this computer. To be sure at the site too, sign out of all devices in your account there." },

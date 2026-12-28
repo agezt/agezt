@@ -1,4 +1,5 @@
-// Browser sessions: where agents are signed in as the person, and the way to end it.
+// Browser sessions: where agents are signed in as the person, the way to end it, and to
+// sign in before an agent needs it.
 //
 // The daemon knows for which site it opened a window, not whether the person signed in there,
 // so the page says no more than that.
@@ -8,11 +9,17 @@ import { fmtDateTime } from "@/app/utils";
 import { useUI } from "@/components/feedback";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { EmptyState, ErrorState, LoadingState, Page } from "@/components/ui/v2/page";
+import { BrowserSignInDialog } from "@/components/v2/connect/browser-sign-in-dialog";
 import { ReloadButton } from "@/components/v2/fleet/parts";
 import { whenPast } from "@/components/v2/fleet/words";
-import type { BrowserSessionsResponse, BrowserSessionsResponseSessionsItem } from "@/app/api/types.generated";
+import type {
+  BrowserSessionsResponse,
+  BrowserSessionsResponseSessionsItem,
+  BrowserSessionsResponseSignIn,
+} from "@/app/api/types.generated";
 
 const WINDOW = 60;
+const POLL_MS = 2000; // while a sign-in window is open
 
 export function BrowserSessionsV2() {
   const ui = useUI();
@@ -21,6 +28,7 @@ export function BrowserSessionsV2() {
   const [loading, setLoading] = React.useState(false);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [win, setWin] = React.useState(WINDOW);
+  const [asking, setAsking] = React.useState(false);
 
   const reload = React.useCallback(async () => {
     setLoading(true);
@@ -37,6 +45,30 @@ export function BrowserSessionsV2() {
   React.useEffect(() => {
     void reload();
   }, [reload]);
+
+  const desk = read?.sign_in;
+  const waiting = desk?.last?.open ?? false;
+  React.useEffect(() => {
+    if (!waiting) return;
+    const id = setInterval(() => void reload(), POLL_MS);
+    return () => clearInterval(id);
+  }, [waiting, reload]);
+
+  async function signIn(url: string, session = "") {
+    await postAction("/api/browser_sessions/sign_in", { url, session });
+    await reload();
+  }
+
+  async function signInAgain(site: string, session: string) {
+    setBusy(session);
+    try {
+      await signIn(`https://${site}/`, session);
+    } catch (e) {
+      ui.toast((e as Error).message, "error");
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function end(id: string) {
     const ok = await ui.confirm({
@@ -65,8 +97,21 @@ export function BrowserSessionsV2() {
     <Page
       title="Browser Sessions"
       description="Where agents can act as you: the sites you signed in to for them."
-      actions={<ReloadButton onClick={() => void reload()} loading={loading} />}
+      actions={
+        <>
+          <ReloadButton onClick={() => void reload()} loading={loading} />
+          {desk && !desk.unavailable && (
+            <Button variant="primary" disabled={waiting} onClick={() => setAsking(true)}>
+              Sign in to a site
+            </Button>
+          )}
+        </>
+      }
     >
+      {asking && desk && (
+        <BrowserSignInDialog computer={desk.computer} onClose={() => setAsking(false)} onOpen={(address) => signIn(address)} />
+      )}
+      {desk && <SignInNote desk={desk} />}
       {err ? (
         <ErrorState title="The browser sessions could not be read" message={err} onRetry={() => void reload()} />
       ) : !read ? (
@@ -74,13 +119,13 @@ export function BrowserSessionsV2() {
       ) : sessions.length === 0 ? (
         <EmptyState
           title="No browser session"
-          description="When an agent needs you to sign in to a site, it asks you and opens a window. The sign-in is then kept here until you end it. Agents need the browser for that: Config Center, Browser Actions."
+          description="Sign in to a site here before an agent needs it, or wait until one asks you. The sign-in is kept until you end it."
         />
       ) : (
         <>
           <ul aria-label="Browser sessions" className="divide-y divide-line-subtle border-y border-line-subtle">
             {sessions.slice(0, win).map((s) => (
-              <SessionRow key={s.id} session={s} busy={busy === s.id} onEnd={() => void end(s.id)} />
+              <SessionRow key={s.id} session={s} busy={busy === s.id} onEnd={() => void end(s.id)} onSignIn={desk && !desk.unavailable && !waiting ? (site) => void signInAgain(site, s.id) : undefined} />
             ))}
           </ul>
           {sessions.length > win && (
@@ -95,7 +140,43 @@ export function BrowserSessionsV2() {
   );
 }
 
-function SessionRow({ session: s, busy, onEnd }: { session: BrowserSessionsResponseSessionsItem; busy: boolean; onEnd: () => void }) {
+/** What the person must know of the window: that it waits for them, or why it did not work. */
+function SignInNote({ desk }: { desk: BrowserSessionsResponseSignIn }) {
+  const last = desk.last;
+  let text: React.ReactNode = null;
+  if (desk.unavailable) text = <>You cannot sign in from here. {desk.unavailable}</>;
+  else if (last?.open)
+    text = (
+      <>
+        A window for <span className="font-medium text-ink-primary">{last.site}</span> is open on {desk.computer}. Sign in there, then
+        close the browser.
+      </>
+    );
+  else if (last?.problem)
+    text = (
+      <>
+        The last sign-in, {whenPast(last.opened_ms)}, did not work: {last.problem}
+      </>
+    );
+  return (
+    <div role="status" className={text ? "break-words text-sm text-ink-secondary" : "sr-only"}>
+      {text}
+    </div>
+  );
+}
+
+function SessionRow({
+  session: s,
+  busy,
+  onEnd,
+  onSignIn,
+}: {
+  session: BrowserSessionsResponseSessionsItem;
+  busy: boolean;
+  onEnd: () => void;
+  /** Opens a window for a site again; undefined while that is not possible. */
+  onSignIn?: (site: string) => void;
+}) {
   const signIns = s.sign_ins ?? [];
   const pages = s.pages ?? [];
   return (
@@ -115,7 +196,18 @@ function SessionRow({ session: s, busy, onEnd }: { session: BrowserSessionsRespo
         </div>
         {signIns.map((i) => (
           <p key={i.site} className="break-words text-sm text-ink-secondary" title={fmtDateTime(i.unix_ms)}>
-            You opened <span className="font-medium text-ink-primary">{i.site}</span> to sign in, {whenPast(i.unix_ms)}.
+            You opened <span className="font-medium text-ink-primary">{i.site}</span> to sign in, {whenPast(i.unix_ms)}.{" "}
+            {onSignIn && !s.in_use && (
+              <button
+                type="button"
+                className="text-accent underline-offset-2 hover:underline disabled:opacity-50"
+                disabled={busy}
+                aria-label={`Sign in again at ${i.site} in ${s.id}`}
+                onClick={() => onSignIn(i.site)}
+              >
+                Sign in again
+              </button>
+            )}
           </p>
         ))}
         {signIns.length === 0 && (

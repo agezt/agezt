@@ -382,6 +382,12 @@ pivot.
   the account of the computer's user: that is switched off, and if it happens all the same,
   the cookies of that session are cleared. The owner sees every session under
   Browser Sessions or with `agt browser` and can end it there; tenants cannot.
+  The owner can open the same window without an agent (`browser_session_sign_in`, primary
+  token only). It asks for no approval, checks the address as the tool does, allows one
+  window at a time, and only the host is kept. An agent that can run `agt` or read the
+  owner's token could open such a window too; it gets nothing unless a person signs in there.
+  A page that an agent opens without a session names the session in which the person
+  signed in to the same site.
 
 **Limitations.**
 

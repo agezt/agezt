@@ -316,8 +316,9 @@ const (
 	SandboxDelete = "sandbox_delete" // remove one project dir (operator cleanup); path-confined
 	// The browser sessions that agents keep, with the sites a person signed in to: no args.
 	// End: args{id}, deletes one with its cookies.
-	BrowserSessions   = "browser_sessions"
-	BrowserSessionEnd = "browser_session_end"
+	BrowserSessions      = "browser_sessions"
+	BrowserSessionEnd    = "browser_session_end"
+	BrowserSessionSignIn = "browser_session_sign_in"
 	// Config Center (M693) — schema-driven configuration. Schema: the editable
 	// surface. Values: current state (non-secret values + secret presence, never
 	// secret values). Set: args{name, value} → config store (non-secret) or vault

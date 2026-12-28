@@ -133,6 +133,7 @@ func (t *ActionTool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.R
 		return errResult("browser driver returned invalid JSON: " + err.Error()), nil
 	}
 	normalized = t.finalizeTabOutput(normalized, in, source)
+	normalized = t.tellSignedIn(normalized, in, source)
 	normalized = t.attachArtifacts(normalized)
 	return toolapi.Result{
 		Output:            normalized,

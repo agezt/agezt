@@ -1232,6 +1232,8 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	if err := browserSessions.Sweep(); err != nil { // what an earlier end could not delete holds cookies
 		fmt.Fprintf(stderr, "WARNING: %v\n", err)
 	}
+	browserSignIn := builtintools.BrowserSignIn(tools)
+	defer browserSignIn.Close()
 	srv := controlplane.NewServerWithDeps(binding.ScopeFromKernel(k, baseDir), controlplane.Deps{
 		ConfigEnvPinned: configPinned,   // M693: Config Center marks env-pinned fields read-only
 		Board:           srvBoard,       // M937: the ONE shared board instance…
@@ -1240,7 +1242,8 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 		// composition root: it hands the control plane the CONTRACT's port
 		// (W5.4b), and the control plane never names the toolbox module.
 		Toolbox:            toolbox.NewHost(),
-		BrowserSessions:    browserSessions,    // also when agents may not use a browser now
+		BrowserSessions:    browserSessions, // also when agents may not use a browser now
+		BrowserSignIn:      browserSignIn,
 		DiskFree:           pulse.DiskUsage,    // M131: cross-platform probe keeps controlplane pulse-free
 		UpdateSvc:          updatePort,         // M860: nil = update disabled
 		RepairSource:       repairSource,       // the overseer's repair surface

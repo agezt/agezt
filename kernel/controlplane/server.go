@@ -155,6 +155,7 @@ type Server struct {
 	toolboxHost toolboxapi.Host
 	// browserSessions are the browser sessions that agents keep; nil without a browser tool.
 	browserSessions browserapi.Sessions
+	browserSignIn   browserapi.OwnerSignIn
 
 	// updateSvc is the self-update engine (M860), injected through the composition root.
 	// Nil when update is disabled; the update handlers report that.

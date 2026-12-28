@@ -31,6 +31,35 @@ func IsSecretArg(name string) bool {
 	return false
 }
 
+// withoutURLSecrets cuts an address where secrets are: the name and password before the host,
+// and everything after the path.
+func withoutURLSecrets(name, value string) string {
+	scheme, rest, ok := strings.Cut(value, "://")
+	if !ok {
+		if !strings.Contains(strings.ToLower(name), "url") {
+			return value
+		}
+		scheme, rest = "", value // typed without its scheme
+	}
+	if ok && strings.ContainsFunc(scheme, func(r rune) bool { return r <= ' ' }) {
+		return value // a text that holds an address, not an address
+	}
+	if i := strings.IndexAny(rest, "?#"); i >= 0 {
+		rest = rest[:i+1] + "\u2026"
+	}
+	host, path, slash := strings.Cut(rest, "/")
+	if i := strings.LastIndexByte(host, '@'); i >= 0 {
+		host = host[i+1:]
+	}
+	if slash {
+		host += "/" + path
+	}
+	if ok {
+		return scheme + "://" + host
+	}
+	return host
+}
+
 // TruncateValue bounds a journaled string to ValueMax runes, with an
 // ellipsis when it was longer.
 func TruncateValue(s string) string {
@@ -60,7 +89,7 @@ func SummarizeArgs(args map[string]any) map[string]any {
 		switch x := v.(type) {
 		case nil:
 		case string:
-			out[k] = TruncateValue(x)
+			out[k] = TruncateValue(withoutURLSecrets(k, x))
 		case bool, float64, int, int64:
 			out[k] = x
 		case []any:

@@ -27,52 +27,78 @@ func (t *ActionTool) canSignIn() bool {
 	return runtime.GOOS != "darwin" && t.DriverPath == "" && t.Program != "" && chrome.HasScreen()
 }
 
+func computerName() string {
+	name, err := os.Hostname()
+	if err != nil || name == "" {
+		return "the computer on which AGEZT runs"
+	}
+	return name
+}
+
 // signInQuestion is what the person is asked before the window opens. It is asked always:
 // without someone in front of that screen the window is of no use.
 func signInQuestion() string {
-	name, err := os.Hostname()
-	if err != nil || name == "" {
-		name = "the computer on which AGEZT runs"
-	}
-	return "A browser window will open on " + name + ". Sign in there yourself and close the browser; the agent then goes on " +
+	return "A browser window will open on " + computerName() + ". Sign in there yourself and close the browser; the agent then goes on " +
 		"signed in and does not see your password. Approve this when you are at that computer, and look at the address before you type."
 }
 
-func (t *ActionTool) signIn(ctx context.Context, in actionVerbInput) toolapi.Result {
-	dir, err := t.sessionDir(in.SessionID)
-	if err != nil {
-		return errResult(err.Error())
+// signInAt checks a sign-in and returns the folder of the session and the site. The rest of
+// an address can hold a secret.
+func (t *ActionTool) signInAt(ctx context.Context, address, session string) (dir, site string, err error) {
+	if dir, err = t.sessionDir(session); err != nil {
+		return "", "", err
 	}
-	if err := t.validateURL(ctx, in.URL); err != nil {
-		return errResult(err.Error())
+	u, err := url.Parse(strings.TrimSpace(address))
+	if err != nil { // which repeats the address
+		return "", "", errors.New("this is no address of a page")
 	}
+	if err = t.validateURL(ctx, address); err != nil {
+		return "", "", err
+	}
+	return dir, u.Host, nil
+}
+
+// waitForSignIn opens the window and returns when the person has closed it. The error is for
+// the person or the agent, and names the site only.
+func (t *ActionTool) waitForSignIn(ctx context.Context, address, dir, site string) error {
 	open := t.openSignIn
 	if open == nil {
 		open = func(ctx context.Context, url, dir string) error {
 			return chrome.SignIn(ctx, url, dir, chrome.Options{Program: t.Program, Guard: t.guard()})
 		}
 	}
-	host := "the site"
-	if u, err := url.Parse(in.URL); err == nil {
-		host = u.Host // the rest of an address can hold a secret
-	}
 	wait, cancel := context.WithTimeout(ctx, cmp.Or(t.signInWait, signInTime))
 	defer cancel()
-	err = open(wait, in.URL, dir)
+	err := open(wait, strings.TrimSpace(address), dir)
 	// For the list that the owner sees, however it ended: who was signed in when the time ran
 	// out is signed in.
-	if nerr := noteSignIn(dir, host, time.Now()); nerr != nil && err == nil {
-		return errResult("The person closed the window, but the owner's list of sign-ins could not be written: " + nerr.Error())
+	if nerr := noteSignIn(dir, site, time.Now()); nerr != nil && err == nil {
+		return fmt.Errorf("the window for %s was closed, but the owner's list of sign-ins could not be written: %w", site, nerr)
 	}
 	switch {
 	case err == nil:
+		return nil
 	case ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded):
-		return errResult("The person did not finish the sign-in at " + host + " in time, and the window was closed. Ask them when it suits them.")
+		return fmt.Errorf("%w at %s in time, and the window was closed", errNotFinished, site)
 	default:
-		return errResult("sign-in at " + host + ": " + truncateActionOutput(err.Error()))
+		return errors.New("sign-in at " + site + ": " + truncateActionOutput(err.Error()))
+	}
+}
+
+var errNotFinished = errors.New("the person did not finish the sign-in")
+
+func (t *ActionTool) signIn(ctx context.Context, in actionVerbInput) toolapi.Result {
+	dir, site, err := t.signInAt(ctx, in.URL, in.SessionID)
+	if err != nil {
+		return errResult(err.Error())
+	}
+	if err := t.waitForSignIn(ctx, in.URL, dir, site); errors.Is(err, errNotFinished) {
+		return errResult(err.Error() + ". Ask them when it suits them.")
+	} else if err != nil {
+		return errResult(err.Error())
 	}
 	return toolapi.Result{Output: fmt.Sprintf("The person closed the window for %s. Whether they signed in shows on a page that needs it: "+
-		"open one with profile=session and session_id=%s.", host, strings.TrimSpace(in.SessionID))}
+		"open one with profile=session and session_id=%s.", site, strings.TrimSpace(in.SessionID))}
 }
 
 const signInSchema = `{"type":"object","required":["url","session_id"],"properties":{

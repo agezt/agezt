@@ -42,3 +42,30 @@ type Sessions interface {
 	// End deletes a session with its cookies: whole, or not at all.
 	End(ctx context.Context, id string) error
 }
+
+// SignInWindow is the browser window that the owner opened last to sign in for the agents.
+type SignInWindow struct {
+	Session  string `json:"session"`
+	Site     string `json:"site"`
+	OpenedMS int64  `json:"opened_ms"`
+	Open     bool   `json:"open"`
+	// Problem says why the sign-in was not kept, or may be missing.
+	Problem string `json:"problem"`
+}
+
+// SignInDesk is where the owner opens a window without an agent asking for it.
+type SignInDesk struct {
+	// Computer is the one on whose screen the window opens.
+	Computer string `json:"computer"`
+	// Unavailable says why no window can be opened; empty when one can.
+	Unavailable string        `json:"unavailable"`
+	Last        *SignInWindow `json:"last,omitempty"`
+}
+
+// OwnerSignIn lets the owner sign in for the agents before one needs it.
+type OwnerSignIn interface {
+	Desk() SignInDesk
+	// Open starts the window and does not wait for it. An empty session gets its name from
+	// the site.
+	Open(ctx context.Context, address, session string) (SignInWindow, error)
+}
