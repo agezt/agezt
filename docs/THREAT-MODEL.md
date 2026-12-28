@@ -380,7 +380,8 @@ pivot.
   traffic passes the same netguard proxy, and saving passwords is switched off in it. The
   tool returns only the host, never the address or the page. Edge can sign in by itself with
   the account of the computer's user: that is switched off, and if it happens all the same,
-  the cookies of that session are cleared.
+  the cookies of that session are cleared. The owner sees every session under
+  Browser Sessions or with `agt browser` and can end it there; tenants cannot.
 
 **Limitations.**
 

@@ -284,6 +284,7 @@ Tests: containment (`..`, abs, symlink both paths, symlinked parent, walk links)
 | `action_runtime.go` | `runActionDriver`, `limitedBuffer`, `normalizeActionOutput`, artifact attach/save, truncation, `ResolveActionDriverPath`. |
 | `action_tabs.go` | Tab state read/save, `ResolveTabRef`, `CloseSession`, `CloseTab`, `ListTabs`, `validateCDPURL`, `validateURL`, `validateHostEgress`. |
 | `action_signin.go` | `browser.sign_in`: the question to the person, the wait, the answer (host only). |
+| `sessions.go` | `Sessions` (`browserapi.Sessions`): the list the owner sees, `End` (folder lock, rename, then delete), the record of sign-ins. `browser.close` ends through it. |
 | `action_verbs.go` | `ActionVerb*` names, `ActionVerbTool`, `NewActionVerbTools`, verb `Definition`/`Invoke`. |
 | `action_verbs_convert.go` | Verb → `actionInput` conversion, snapshot `ref` resolution, optional wait step. |
 | `action_verbs_meta.go` | Per-verb description / effect / schema. |

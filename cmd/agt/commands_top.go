@@ -365,6 +365,16 @@ func init() {
 			run: cmdMCP,
 		},
 		{
+			name:    "browser",
+			group:   "Plans & automation",
+			summary: "the sites agents are signed in to, and how to end that",
+			detail: []string{
+				"browser [list] [--json]     the browser sessions agents keep, and where you signed in",
+				"browser end <session> --yes  sign the agents out of every site in it",
+			},
+			run: cmdBrowser,
+		},
+		{
 			name:    "market",
 			group:   "Plans & automation",
 			summary: "browse and install packs of skills and MCP servers",

@@ -17,6 +17,7 @@ import (
 	"github.com/agezt/agezt/kernel/app/providers"
 	"github.com/agezt/agezt/kernel/contract/agentapi"
 	"github.com/agezt/agezt/kernel/contract/boardapi"
+	"github.com/agezt/agezt/kernel/contract/browserapi"
 	"github.com/agezt/agezt/kernel/contract/toolboxapi"
 	"github.com/agezt/agezt/kernel/tenant"
 )
@@ -152,6 +153,8 @@ type Server struct {
 	// available on this daemon" and the install refuses — which is NOT the same
 	// as a toolbox that found nothing on the machine.
 	toolboxHost toolboxapi.Host
+	// browserSessions are the browser sessions that agents keep; nil without a browser tool.
+	browserSessions browserapi.Sessions
 
 	// updateSvc is the self-update engine (M860), injected through the composition root.
 	// Nil when update is disabled; the update handlers report that.

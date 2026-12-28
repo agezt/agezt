@@ -201,7 +201,7 @@ func (t *ActionTool) tabStatePath(sessionID, tabID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, ".agezt-tabs", tabID+".json"), nil
+	return filepath.Join(dir, tabsDir, tabID+".json"), nil
 }
 
 func validBrowserSessionID(id string) bool {
@@ -227,8 +227,10 @@ func (t *ActionTool) CloseSession(id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := os.RemoveAll(dir); err != nil {
-		return "", fmt.Errorf("close browser session %q: %w", id, err)
+	if _, serr := os.Lstat(dir); !errors.Is(serr, os.ErrNotExist) { // else it is closed already
+		if err := (Sessions{Root: t.SessionRoot}).End(context.Background(), id); err != nil {
+			return "", fmt.Errorf("close browser session %q: %w", id, err)
+		}
 	}
 	out, err := toolapi.Indent(map[string]any{
 		"closed":     true,
@@ -267,7 +269,7 @@ func (t *ActionTool) ListTabs(sessionID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	tabDir := filepath.Join(dir, ".agezt-tabs")
+	tabDir := filepath.Join(dir, tabsDir)
 	entries, err := os.ReadDir(tabDir)
 	if errors.Is(err, os.ErrNotExist) {
 		entries = nil

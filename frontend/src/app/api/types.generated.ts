@@ -1011,6 +1011,32 @@ export interface BoardSendRequest {
   topic?: string;
 }
 
+/** BrowserSessionsResponseSessionsItemSignInsItem */
+export interface BrowserSessionsResponseSessionsItemSignInsItem {
+  site: string;
+  unix_ms: number;
+}
+
+/** BrowserSessionsResponseSessionsItem */
+export interface BrowserSessionsResponseSessionsItem {
+  id: string;
+  in_use: boolean;
+  pages: string[] | null;
+  sign_ins: BrowserSessionsResponseSessionsItemSignInsItem[] | null;
+  used_ms: number;
+}
+
+/** BrowserSessionsResponse */
+export interface BrowserSessionsResponse {
+  count: number;
+  sessions: BrowserSessionsResponseSessionsItem[] | null;
+}
+
+/** BrowserSessionEndResponse */
+export interface BrowserSessionEndResponse {
+  ended: string;
+}
+
 /** BudgetResponsePerTaskItem */
 export interface BudgetResponsePerTaskItem {
   ceiling_mc: number;
@@ -4349,6 +4375,8 @@ export interface OperationResponseMap {
   "/api/board/ack": BoardAckResponse;
   "/api/board/help": BoardHelpResponse;
   "/api/board/send": BoardSendResponse;
+  "/api/browser_sessions": BrowserSessionsResponse;
+  "/api/browser_sessions/end": BrowserSessionEndResponse;
   "/api/budget": BudgetResponse;
   "/api/budget/set": BudgetSetResponse;
   "/api/cancel_run": CancelRunResponse;

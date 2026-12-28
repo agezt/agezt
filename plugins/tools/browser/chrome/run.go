@@ -111,9 +111,27 @@ func bounded(v, normal, low, high int) int {
 // page to the first one and end.
 var folders sync.Map // folder -> chan struct{}
 
-func lockFolder(ctx context.Context, dir string) (func(), error) {
+func folder(dir string) chan struct{} {
 	v, _ := folders.LoadOrStore(dir, make(chan struct{}, 1))
-	ch := v.(chan struct{})
+	return v.(chan struct{})
+}
+
+// TryFolder keeps browsers out of a folder until done is called, or reports that one has it.
+func TryFolder(dir string) (done func(), free bool) {
+	ch := folder(dir)
+	select {
+	case ch <- struct{}{}:
+		return func() { <-ch }, true
+	default:
+		return nil, false
+	}
+}
+
+// InUse reports whether a browser of this program has the folder open.
+func InUse(dir string) bool { return len(folder(dir)) > 0 }
+
+func lockFolder(ctx context.Context, dir string) (func(), error) {
+	ch := folder(dir)
 	select {
 	case ch <- struct{}{}:
 		return func() { <-ch }, nil

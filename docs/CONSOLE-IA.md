@@ -169,7 +169,7 @@ if it stops matching the code, so do not hand-edit the counts above.
 | | Data & Files | `data` · `artifacts` · `sandbox` |
 | **Connections** | Providers & Models | `models` · `chains` |
 | | Channels | `channels` |
-| | Integrations | `mcp` · `acp` · `connections` |
+| | Integrations | `mcp` · `acp` · `browser-sessions` (where agents are signed in as you) · `connections` |
 | **Settings** | Config Center | `configcenter` · `setup` |
 | | Policy | `policy` · `execution-profiles` (what agents may do, and where their commands run) |
 | | Health | `health` · `backup` (is it well, and the way back when it is not) |

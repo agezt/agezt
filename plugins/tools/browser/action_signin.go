@@ -65,6 +65,7 @@ func (t *ActionTool) signIn(ctx context.Context, in actionVerbInput) toolapi.Res
 	default:
 		return errResult("sign-in at " + host + ": " + truncateActionOutput(err.Error()))
 	}
+	_ = noteSignIn(dir, host, time.Now()) // only for the list that the owner sees
 	return toolapi.Result{Output: fmt.Sprintf("The person closed the window for %s. Whether they signed in shows on a page that needs it: "+
 		"open one with profile=session and session_id=%s.", host, strings.TrimSpace(in.SessionID))}
 }

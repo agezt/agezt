@@ -74,7 +74,7 @@ strip at the top of the page — the tabs are ordinary views with their own
   *Sandbox*, what agents built with code).
 - **Connections** — Providers & Models (*Models & Keys*: this is where API keys live ·
   *Fallback Chains*), Channels, Integrations (*MCP Servers* · *ACP Agents* ·
-  *Connections*).
+  *Browser Sessions*, where agents are signed in as you · *Connections*).
 - **Settings** — Config Center (*Config Center* · *Setup*), Policy (*Policy*, what agents
   may do · *Execution Profiles*, where their commands run), Health (*Health* · *Backups*).
 

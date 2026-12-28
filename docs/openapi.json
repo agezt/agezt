@@ -10792,6 +10792,135 @@
         }
       }
     },
+    "/api/browser_sessions": {
+      "get": {
+        "operationId": "browser_sessions",
+        "summary": "browser_sessions — GET /api/browser_sessions",
+        "tags": [
+          "browser"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "count": {
+                      "type": "integer"
+                    },
+                    "sessions": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "in_use": {
+                            "type": "boolean"
+                          },
+                          "pages": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
+                          "sign_ins": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "site": {
+                                  "type": "string"
+                                },
+                                "unix_ms": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "site",
+                                "unix_ms"
+                              ],
+                              "type": "object"
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
+                          "used_ms": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "in_use",
+                          "pages",
+                          "sign_ins",
+                          "used_ms"
+                        ],
+                        "type": "object"
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "sessions"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/browser_sessions/end": {
+      "post": {
+        "operationId": "browser_session_end",
+        "summary": "browser_session_end — POST /api/browser_sessions/end (forwards id)",
+        "tags": [
+          "browser"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ended": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ended"
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/budget": {
       "get": {
         "operationId": "budget",

@@ -214,6 +214,9 @@ const ChannelsV2 = lazy(() =>
 const McpV2 = lazy(() =>
   import("@/components/v2/connect/mcp").then((m) => ({ default: m.McpV2 })),
 );
+const BrowserSessionsV2 = lazy(() =>
+  import("@/components/v2/connect/browser-sessions").then((m) => ({ default: m.BrowserSessionsV2 })),
+);
 const AcpV2 = lazy(() =>
   import("@/components/v2/connect/acp").then((m) => ({ default: m.AcpV2 })),
 );
@@ -734,6 +737,8 @@ export default function App() {
       <McpV2 />
     ) : active === "acp" ? (
       <AcpV2 />
+    ) : active === "browser-sessions" ? (
+      <BrowserSessionsV2 />
     ) : active === "connections" ? (
       <ConnectionsV2 />
     ) : null;

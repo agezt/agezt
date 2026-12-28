@@ -56,6 +56,7 @@ const VIEWS = [
   { id: "channels", section: "Connections" },
   { id: "mcp", section: "Connections" },
   { id: "acp", section: "Connections" },
+  { id: "browser-sessions", section: "Connections" },
   { id: "connections", section: "Connections" },
   // Admin
   { id: "setup", section: "Settings" },
