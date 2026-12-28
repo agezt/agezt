@@ -128,21 +128,42 @@ func buildBedrockTools(tools []toolapi.ToolDef, fwd map[string]string) []anthToo
 	return out
 }
 
+// cacheConversation marks the end of the conversation, so that the next step of a run
+// reads everything up to here from the cache. A single question without tools is not
+// marked: nobody would read what it pays to write.
+func cacheConversation(msgs []anthMessage, tools int) {
+	again := tools > 0
+	for _, m := range msgs {
+		again = again || m.Role == "assistant"
+	}
+	if !again || len(msgs) == 0 {
+		return
+	}
+	blocks := msgs[len(msgs)-1].Content
+	if len(blocks) == 0 {
+		return
+	}
+	if last := &blocks[len(blocks)-1]; last.Type != "text" || last.Text != "" { // empty text cannot be marked
+		last.CacheControl = &anthCacheControl{Type: "ephemeral"}
+	}
+}
+
 type anthMessage struct {
 	Role    string      `json:"role"`
 	Content []anthBlock `json:"content"`
 }
 
 type anthBlock struct {
-	Type       string           `json:"type"`
-	Text       string           `json:"text,omitempty"`
-	ID         string           `json:"id,omitempty"`
-	Name       string           `json:"name,omitempty"`
-	Input      json.RawMessage  `json:"input,omitempty"`
-	ToolUseID  string           `json:"tool_use_id,omitempty"`
-	ResultBody string           `json:"content,omitempty"`
-	IsError    bool             `json:"is_error,omitempty"`
-	Source     *anthImageSource `json:"source,omitempty"` // type=image
+	Type         string            `json:"type"`
+	Text         string            `json:"text,omitempty"`
+	ID           string            `json:"id,omitempty"`
+	Name         string            `json:"name,omitempty"`
+	Input        json.RawMessage   `json:"input,omitempty"`
+	ToolUseID    string            `json:"tool_use_id,omitempty"`
+	ResultBody   string            `json:"content,omitempty"`
+	IsError      bool              `json:"is_error,omitempty"`
+	Source       *anthImageSource  `json:"source,omitempty"` // type=image
+	CacheControl *anthCacheControl `json:"cache_control,omitempty"`
 }
 
 // anthImageSource is the base64 payload of a type=image content block — how
@@ -198,6 +219,7 @@ func encodeAnthropicOnBedrockRequest(system string, msgs []llm.Message, tools []
 		}
 		wire.Messages = append(wire.Messages, *am)
 	}
+	cacheConversation(wire.Messages, len(tools))
 	body, err := json.Marshal(wire)
 	if err != nil {
 		return nil, err

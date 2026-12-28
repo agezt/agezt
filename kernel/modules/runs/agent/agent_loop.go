@@ -150,9 +150,9 @@ type LoopConfig struct {
 	MaxRunCostMicrocents int64
 	// CostFn translates a model call's token usage to spend in microcents. Injected
 	// (rather than imported) so kernel/agent stays decoupled from kernel/governor's
-	// pricing; the kernel wires governor.CostMicrocents. nil disables cost
+	// pricing; the kernel wires governor.UsageMicrocents. nil disables cost
 	// accounting entirely (MaxRunCostMicrocents is then inert).
-	CostFn func(model string, inputTokens, outputTokens int) int64
+	CostFn func(model string, used llm.Usage) int64
 	// Artifacts, when non-nil, offloads a tool output larger than
 	// ArtifactThreshold bytes into a content-addressed store, so the journaled
 	// tool.result carries a small preview + a raw_ref instead of the full bytes

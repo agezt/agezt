@@ -108,13 +108,16 @@ func Load(get func(string) string, warn io.Writer) (Config, error) {
 			fmt.Fprintf(warn, "%s: %sARTIFACT_THRESHOLD: want a positive byte count, got %q (using default)\n", brand.Binary, brand.EnvPrefix, v)
 		}
 	}
-	if v := get(brand.EnvPrefix + "CONTEXT_BUDGET"); v != "" {
-		if strings.EqualFold(v, "auto") {
-			c.Context.BudgetAuto = true // derive from the model's catalog context window
+	// Without a setting the conversation is kept to what the model can read: a long run
+	// would else grow until the provider refuses it.
+	c.Context.BudgetAuto = true
+	if v := get(brand.EnvPrefix + "CONTEXT_BUDGET"); v != "" && !strings.EqualFold(v, "auto") {
+		if strutil.IsOff(v) {
+			c.Context.BudgetAuto = false
 		} else if n, perr := strconv.Atoi(v); perr == nil && n > 0 {
-			c.Context.Budget = n
+			c.Context.Budget, c.Context.BudgetAuto = n, false
 		} else {
-			fmt.Fprintf(warn, "%s: %sCONTEXT_BUDGET: want a positive char count or \"auto\", got %q (ignored)\n", brand.Binary, brand.EnvPrefix, v)
+			fmt.Fprintf(warn, "%s: %sCONTEXT_BUDGET: want a positive char count, \"auto\" or \"off\", got %q (using auto)\n", brand.Binary, brand.EnvPrefix, v)
 		}
 	}
 	if v := get(brand.EnvPrefix + "CONTEXT_PROTECT_FIRST"); v != "" {

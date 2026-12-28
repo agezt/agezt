@@ -16,7 +16,7 @@ import (
 
 // sumCost is a stand-in CostFn: 1 microcent per token. Deterministic and
 // independent of the real price table, so the cap math in the test is obvious.
-func sumCost(_ string, in, out int) int64 { return int64(in + out) }
+func sumCost(_ string, u llm.Usage) int64 { return int64(u.InputTokens + u.OutputTokens) }
 
 // TestRun_PerRunCostCap_Terminates — a run whose first call's spend reaches the
 // cap stops with ErrRunBudgetExceeded and journals task.failed(reason=cost_budget)

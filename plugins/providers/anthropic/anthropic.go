@@ -47,6 +47,7 @@ func encodeRequest(model, system string, msgs []llm.Message, tools []toolapi.Too
 		}
 		wire.Messages = append(wire.Messages, *am)
 	}
+	cacheConversation(wire.Messages, len(tools))
 	body, err := json.Marshal(wire)
 	if err != nil {
 		return nil, err
