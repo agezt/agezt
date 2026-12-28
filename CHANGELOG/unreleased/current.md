@@ -964,7 +964,7 @@ This file holds the active `[Unreleased]` working set.
 
 - **A long run no longer dies because the conversation is too long.** Older results of tools
   are now shortened when a conversation reaches half of what the model can read. It was
-  possible before, but off. `AGEZT_CONTEXT_BUDGET=off` turns it off again.
+  possible before, but off. `AGEZT_CONTEXT_BUDGET=0` turns it off again.
 
 - **A question costs a quarter less, and a provider can read the tools from its cache.** The
   definitions of the tools go with every request, and were nine tenths of it. They are

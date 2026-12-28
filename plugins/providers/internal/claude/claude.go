@@ -81,11 +81,14 @@ func For(model string, msgs []llm.Message, effort string, budget, maxTokens int)
 			set.Output = &OutputConfig{Effort: level}
 		}
 		if level != "" || budget > 0 {
-			set.Thinking = &Thinking{Type: "adaptive", Display: "summarized"}
+			set.Thinking = &Thinking{Type: "adaptive"}
+			if v >= 407 { // 4.6 shows its thoughts anyway
+				set.Thinking.Display = "summarized"
+			}
 		}
 		return set
 	}
-	if b, ok := provopts.ThinkingBudget(effort, set.MaxTokens); ok {
+	if b, ok := provopts.ThinkingBudget(effort, maxTokens); ok {
 		budget = b
 	}
 	// In the middle of a turn these models want their own thinking back before the results

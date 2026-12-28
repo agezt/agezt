@@ -239,12 +239,14 @@ W2.3u shares terminal kind/core fields and mandatory publication. Caller observa
 - Publish `tool.result`, call `ToolResultHook`, append a `RoleTool` message.
 
 ### 3.6 Context compaction (agent_context.go)
-- `compactMessagesDetailed` elides the oldest `RoleTool` message contents in `[ContextProtectFirst, len-ContextProtectLast)` until total chars fit the budget. Skipped: already-elided stubs (prefix `[tool output elided to fit context budget`), and outputs containing a rescue marker (`DefaultContextRescueMarker = "_agezt_context_rescue"`). The stub embeds either an abstractive summary (≤160 chars, from `SummarizeElided`, cached per distinct output) or an 80-char head snippet. A stub is only used if it is shorter than the original.
+- `compactMessagesDetailed` elides the oldest `RoleTool` message contents in `[ContextProtectFirst, len-ContextProtectLast)` until total chars fit two thirds of the budget (`compactRoom`), so that the next steps repeat the request and the provider reads it from its cache. Skipped: already-elided stubs (prefix `[tool output elided to fit context budget`), and outputs containing a rescue marker (`DefaultContextRescueMarker = "_agezt_context_rescue"`). The stub embeds either an abstractive summary (≤160 chars, from `SummarizeElided`, cached per distinct output) or an 80-char head snippet. A stub is only used if it is shorter than the original.
+- The budget is on by default (half the catalog context window); `AGEZT_CONTEXT_BUDGET=0` turns it off.
 - Only tool outputs are ever elided. User, assistant and system turns are never touched.
 - `AutoContextBudgetChars(ctxTokens) = tokens * 4 * 0.5`.
 - `contextSize` is a char count by role, including the system prompt and tool-call argument JSON, excluding images.
 
 ### 3.7 Agent-loop invariants (verified in code)
+0. A reply that ended at the length limit is not an answer: the loop asks the model to go on (`maxCuts` times in a row) and joins the parts. Its tool calls do not run. Off when the caller set `MaxTokens`.
 1. `task.received` is published before anything else. Validation failures publish nothing.
 2. Exactly one terminal event per started run: `task.completed` on the success return, otherwise `task.failed` from the defer. A panic is converted to `ErrPanic` first.
 3. `policy.decision` precedes `tool.invoked` for every executed call. A denied, schema-rejected, unknown or loop-guarded call never reaches `Tool.Invoke`.

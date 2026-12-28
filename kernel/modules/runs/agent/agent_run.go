@@ -119,7 +119,8 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 	}
 	segmentEnd := iterStart + cfg.MaxIter
 	askedForWords := false // after an empty answer, once
-	cuts, begun := 0, ""   // replies in a row that reached the length limit, and what they said
+	// Replies in a row that reached the length limit, and what they said.
+	cuts, begun := 0, begunBefore(cfg.PriorMessages)
 	for iter := iterStart; ; iter++ {
 		if iter >= segmentEnd {
 			// Segment exhausted without a final answer. Continue automatically if
@@ -394,6 +395,26 @@ const (
 	cutSilentNudge = "You reached the length limit before you said anything. Think less and answer now."
 	cutCallNudge   = "Your reply reached the length limit while you were writing a tool call, so nothing ran. Do it in smaller pieces: for a long file, write the first part and append the rest."
 )
+
+// begunBefore is the part of an answer that a run had written before a restart cut it off.
+func begunBefore(prior []llm.Message) string {
+	begun, next := "", ""
+	for i := len(prior) - 1; i >= 0; i-- {
+		m := prior[i]
+		if m.Role == llm.RoleUser {
+			next = m.Content
+			continue
+		}
+		switch {
+		case m.Role == llm.RoleAssistant && len(m.ToolCalls) == 0 && next == cutAnswerNudge:
+			begun = m.Content + begun
+		case m.Role == llm.RoleAssistant && len(m.ToolCalls) == 0 && next == cutCallNudge:
+		default:
+			return begun
+		}
+	}
+	return begun
+}
 
 // repeatNudge follows turns in which the model only repeated calls that were refused.
 const repeatNudge = "You keep asking for calls that were already made, and they will not run again. Do not repeat them. Answer now with what you have, and say what is missing."

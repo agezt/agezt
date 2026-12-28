@@ -4,6 +4,7 @@ package agent_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
@@ -77,5 +78,29 @@ func TestRun_ATurnWithoutAnActionDoesNotUseUpTheGuard(t *testing.T) {
 		if len(guarded) != 2 || !guarded[0] || guarded[1] {
 			t.Errorf("%s: guarded %v, want the first action only", name, guarded)
 		}
+	}
+}
+
+func TestRun_AnAnswerThatWasCutOffSurvivesARestart(t *testing.T) {
+	var before []llm.Message
+	config := func(replies ...llm.CompletionResponse) agent.LoopConfig {
+		b, _ := newTestBus(t)
+		return agent.LoopConfig{Provider: mock.New(replies...), Bus: b, Actor: "agent-1", CorrelationID: "corr-again"}
+	}
+	first := config(cutOff(mock.FinalText("one, ")), cutOff(mock.FinalText("two, ")), mock.FinalText("three"))
+	first.Checkpoint = func(_ int, msgs []llm.Message) { before = slices.Clone(msgs) }
+	if _, err := agent.Run(context.Background(), first, "count"); err != nil {
+		t.Fatal(err)
+	}
+	again := config(mock.FinalText("three"))
+	again.PriorMessages = append(before, llm.Message{Role: llm.RoleUser, Content: "You were restarted."})
+	again.StartIter = 2
+	if got, err := agent.Run(context.Background(), again, "count"); err != nil || got != "one, two, three" {
+		t.Errorf("%q, %v", got, err)
+	}
+	again = config(mock.FinalText("four"))
+	again.PriorMessages = []llm.Message{{Role: llm.RoleUser, Content: "count"}, {Role: llm.RoleAssistant, Content: "three"}, {Role: llm.RoleUser, Content: "go on"}}
+	if got, err := agent.Run(context.Background(), again, "count"); err != nil || got != "four" {
+		t.Errorf("after a whole answer: %q, %v", got, err)
 	}
 }

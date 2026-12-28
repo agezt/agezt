@@ -527,7 +527,7 @@ func builtinSections() []Section {
 			Help: "How much one run and one minute may use. The daily spending limit is on Home. Restart to apply.",
 			Fields: []Field{
 				{Env: "AGEZT_RATE_PER_MIN", Label: "Model calls a minute", Type: TypeNumber, Apply: ApplyRestart, Help: "How often a model may be asked in one minute. A call beyond that is refused. Blank or 0 = no limit."},
-				{Env: "AGEZT_CONTEXT_BUDGET", Label: "Text sent to a model (characters)", Type: TypeNumber, Apply: ApplyRestart, Help: "How much of a conversation a model is given at once. Older results of tools are shortened beyond that. Empty: half of what the model can read."},
+				{Env: "AGEZT_CONTEXT_BUDGET", Label: "Text sent to a model (characters)", Type: TypeNumber, Apply: ApplyRestart, Help: "How much of a conversation a model is given at once. Older results of tools are shortened beyond that. Blank = half of what the model can read. 0 = never."},
 				{Env: "AGEZT_OBSERVATION_DELTAS", Label: "Send only what changed", Type: TypeBool, Apply: ApplyRestart, Help: "On = when a tool gives the same answer again, the model gets only the difference, which costs less. The journal keeps the whole answer."},
 				{Env: "AGEZT_MAX_ITER", Label: "Steps in one run", Type: TypeNumber, Apply: ApplyRestart, Help: "How many rounds of tool use a run may take before it stops. Blank = 50. In Chat, Continue goes on after that."},
 				{Env: "AGEZT_PARALLEL_TOOLS", Label: "Tools at the same time", Type: TypeNumber, Apply: ApplyRestart, Help: "How many tools one step may use at once. Blank = 4; 1 = one after another."},
