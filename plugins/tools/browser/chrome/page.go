@@ -23,7 +23,10 @@ type page struct {
 	target  string
 	frame   string // the main frame
 
+	allow func(ctx context.Context, url string) error
+
 	mu        sync.Mutex
+	refused   error  // the first page that allow turned down
 	loading   bool   // the main frame is on its way to another page
 	document  string // the request of that page
 	requests  map[string]request
@@ -124,6 +127,8 @@ func (p *page) onEvent(session, method string, params json.RawMessage) {
 			defer cancel()
 			_ = p.c.call(ctx, session, "Page.handleJavaScriptDialog", map[string]any{"accept": false}, nil)
 		}()
+	case "Fetch.requestPaused":
+		go p.judge(session, e.RequestID, e.FrameID == p.frame, e.Request.URL)
 	case "Page.frameStartedLoading":
 		if e.FrameID == p.frame {
 			p.loading = true
@@ -168,6 +173,24 @@ func (p *page) onEvent(session, method string, params json.RawMessage) {
 		}
 		add(p, &p.log.Errors, short(what, 500))
 	}
+}
+
+// judge lets the page go to another address, or not, before anything is sent there.
+func (p *page) judge(session, id string, main bool, url string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if main { // what a page embeds is not where the page is
+		if err := p.allow(ctx, url); err != nil {
+			p.mu.Lock()
+			if p.refused == nil {
+				p.refused = fmt.Errorf("the page went to %s: %w", short(url, 200), err)
+			}
+			p.mu.Unlock()
+			_ = p.c.call(ctx, session, "Fetch.failRequest", map[string]any{"requestId": id, "errorReason": "BlockedByClient"}, nil)
+			return
+		}
+	}
+	_ = p.c.call(ctx, session, "Fetch.continueRequest", map[string]any{"requestId": id}, nil)
 }
 
 func (p *page) onDownload(method string, params json.RawMessage) {
@@ -328,6 +351,12 @@ func (p *page) try(ctx context.Context, op string, arg any) (answer, error) {
 	}
 }
 
+func (p *page) turnedDown() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.refused
+}
+
 func (p *page) open(ctx context.Context, url string) error {
 	p.mu.Lock()
 	begun := len(p.downloads)
@@ -345,6 +374,9 @@ func (p *page) open(ctx context.Context, url string) error {
 		p.loading = false
 		isFile := len(p.downloads) > begun
 		p.mu.Unlock()
+		if p.turnedDown() != nil {
+			return p.turnedDown()
+		}
 		if isFile || res.ErrorText == "net::ERR_ABORTED" { // the address of a file, or an empty answer
 			return nil
 		}

@@ -3,6 +3,7 @@
 package chrome
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -10,9 +11,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -26,20 +27,17 @@ import (
 type process struct {
 	cmd  *exec.Cmd
 	done chan struct{}
-	url  string // of the DevTools connection
+	said *tail
+	line *pipes // to its DevTools
 }
-
-// portFile is where the browser writes the port on which it listens.
-const portFile = "DevToolsActivePort"
 
 func launch(ctx context.Context, program, profileDir, proxyAddr string, width, height int) (*process, error) {
 	if err := os.MkdirAll(profileDir, 0o700); err != nil {
 		return nil, err
 	}
-	_ = os.Remove(filepath.Join(profileDir, portFile))
 	args := []string{
 		"--headless=new",
-		"--remote-debugging-port=0",
+		"--remote-debugging-pipe",
 		"--user-data-dir=" + profileDir,
 		fmt.Sprintf("--window-size=%d,%d", width, height),
 		"--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync",
@@ -57,31 +55,47 @@ func launch(ctx context.Context, program, profileDir, proxyAddr string, width, h
 			args = append(args, "--no-sandbox")
 		}
 	}
-	args = append(args, "about:blank")
-	cmd := sandbox.Command(program, args...)
-	said := &tail{}
-	cmd.Stderr = said
-	if err := cmd.Start(); err != nil {
+	theirIn, ourOut, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	ourIn, theirOut, err := os.Pipe()
+	if err != nil {
+		_, _ = theirIn.Close(), ourOut.Close()
+		return nil, err
+	}
+	cmd := sandbox.Command(program)
+	args = append(args, inherit(cmd, theirIn, theirOut)...)
+	cmd.Args = append(append(cmd.Args, args...), "about:blank")
+	p := &process{cmd: cmd, done: make(chan struct{}), said: &tail{}}
+	cmd.Stderr = p.said
+	p.line = &pipes{in: bufio.NewReaderSize(ourIn, 1<<16), out: ourOut, end: sync.OnceFunc(func() {
+		_, _ = ourOut.Close(), ourIn.Close()
+	})}
+	err = cmd.Start()
+	_, _ = theirIn.Close(), theirOut.Close()
+	if err != nil {
+		p.line.close()
 		return nil, fmt.Errorf("the browser %s does not start: %w", program, err)
 	}
-	p := &process{cmd: cmd, done: make(chan struct{})}
 	go func() { _ = cmd.Wait(); close(p.done) }()
-	for {
-		if b, err := os.ReadFile(filepath.Join(profileDir, portFile)); err == nil {
-			if lines := strings.Fields(string(b)); len(lines) >= 2 {
-				p.url = "ws://127.0.0.1:" + lines[0] + lines[1]
-				return p, nil
-			}
-		}
+	return p, ctx.Err()
+}
+
+// ready waits until the browser answers.
+func (p *process) ready(ctx context.Context, c *conn) error {
+	err := c.call(ctx, "", "Browser.getVersion", nil, nil)
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, errGone) {
 		select {
 		case <-p.done:
-			return nil, fmt.Errorf("the browser %s ended at once: %s", program, said.String())
-		case <-ctx.Done():
-			p.kill()
-			return nil, fmt.Errorf("the browser %s did not get ready: %w", program, ctx.Err())
-		case <-time.After(20 * time.Millisecond):
+		case <-time.After(time.Second):
 		}
+		return fmt.Errorf("the browser %s ended at once: %s", p.cmd.Path, p.said)
 	}
+	return fmt.Errorf("the browser %s did not get ready: %w", p.cmd.Path, err)
 }
 
 func (p *process) kill() {
@@ -138,6 +152,15 @@ func removeDir(dir string) {
 	}
 }
 
+// place is an address without what could be a secret in it. Errors go to the model.
+func place(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || u.Host == "" {
+		return "the address in the settings"
+	}
+	return u.Scheme + "://" + u.Host
+}
+
 // remoteURL finds the DevTools connection of a browser that already runs, from its
 // address: ws://… as it is, http://host:port by asking.
 func remoteURL(ctx context.Context, guard *netguard.Guard, address string) (string, error) {
@@ -150,14 +173,14 @@ func remoteURL(ctx context.Context, guard *netguard.Guard, address string) (stri
 	}
 	res, err := guard.HTTPClient(10 * time.Second).Do(req)
 	if err != nil {
-		return "", fmt.Errorf("no browser answers at %s: %w", address, err)
+		return "", fmt.Errorf("no browser answers at %s", place(address))
 	}
 	defer res.Body.Close()
 	var v struct {
 		URL string `json:"webSocketDebuggerUrl"`
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&v); err != nil || v.URL == "" {
-		return "", errors.New("what answers at " + address + " is not a browser")
+		return "", errors.New("what answers at " + place(address) + " is not a browser")
 	}
 	return v.URL, nil
 }

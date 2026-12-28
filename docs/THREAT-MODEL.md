@@ -358,8 +358,9 @@ pivot.
   environment, and default blocks for loopback/private/link-local targets. All
   traffic of the browser that AGEZT starts goes through a proxy inside AGEZT that
   dials with netguard, so redirects, scripts, subresources and rebound names meet
-  the same blocks. After each step the address of the page is checked against the
-  host allowlist again.
+  the same blocks. The page itself may go only to hosts of the allowlist: every
+  address is checked before it is asked for, whatever led there. AGEZT speaks with
+  that browser over pipes, not over a port that others on the computer could use.
 - **Browser profile policy.** `browser.action` defaults to an isolated
   browser profile that is deleted afterwards. `profile=session` stores cookies/storage only under the
   AGEZT-managed browser session directory and can be deleted with

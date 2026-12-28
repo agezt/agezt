@@ -10,8 +10,12 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -40,6 +44,9 @@ const shopPage = `<!doctype html><title>Shop</title>
  console.log("hello", 42); setTimeout(() => { throw new Error("oops") });
 </script>`
 
+// asked counts the requests for a page of localhost, the site that is not allowed.
+var asked atomic.Int32
+
 func shop(t *testing.T) string {
 	t.Helper()
 	mux := http.NewServeMux()
@@ -67,11 +74,18 @@ func shop(t *testing.T) string {
 		page(w, "<title>In</title>welcome")
 	})
 	mux.HandleFunc("/who", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.Host, "localhost") {
+			asked.Add(1)
+		}
 		who := "nobody"
 		if c, err := r.Cookie("who"); err == nil {
 			who = c.Value
 		}
 		page(w, "<title>Who</title>you are "+who)
+	})
+	mux.HandleFunc("/leave", func(w http.ResponseWriter, r *http.Request) {
+		to, _ := json.Marshal(r.FormValue("to"))
+		page(w, "<title>Leaving</title>secret <script>location.href="+string(to)+"</script>")
 	})
 	mux.HandleFunc("/away", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, strings.Replace("http://"+r.Host, "127.0.0.1", "localhost", 1)+"/who", http.StatusFound)
@@ -265,8 +279,18 @@ func TestTheBrowserStaysWhereItMay(t *testing.T) {
 		}
 		return errors.New("host not allowed")
 	}
-	if got, err := visit(t, Spec{URL: base + "/away"}, Options{Allow: allow}); err == nil || !strings.Contains(err.Error(), "host not allowed") {
-		t.Errorf("the redirect was followed: %+v %v", got, err)
+	away := strings.Replace(base, "127.0.0.1", "localhost", 1) + "/who"
+	for name, spec := range map[string]Spec{
+		"redirect": {URL: base + "/away"},
+		"link":     {URL: base + "/", Actions: []Step{{Type: "fill", Selector: "#note", Value: "x"}, {Type: "goto", URL: away}}},
+		"script":   {URL: base + "/leave?to=" + url.QueryEscape(away)},
+	} {
+		if got, err := visit(t, spec, Options{Allow: allow}); err == nil || !strings.Contains(err.Error(), "host not allowed") {
+			t.Errorf("%s: it was followed: %+v %v", name, got, err)
+		}
+	}
+	if n := asked.Load(); n != 0 {
+		t.Errorf("the other site was asked %d times", n)
 	}
 }
 
@@ -322,19 +346,20 @@ func TestABrowserThatAlreadyRuns(t *testing.T) {
 	needBrowser(t)
 	base, dir := shop(t), t.TempDir()
 	guard := netguard.New(netguard.AllowLoopback())
-	px, err := startProxy(guard)
-	if err != nil {
+	theirs := exec.Command(Find(), "--headless=new", "--remote-debugging-port=0", "--user-data-dir="+dir, "--no-first-run", "about:blank")
+	if err := theirs.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer px.close()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	proc, err := launch(ctx, Find(), dir, px.addr, 800, 600)
-	if err != nil {
-		t.Fatal(err)
+	defer func() { _ = theirs.Process.Kill(); _ = theirs.Wait(); removeDir(dir) }()
+	address := ""
+	for end := time.Now().Add(20 * time.Second); address == ""; time.Sleep(20 * time.Millisecond) {
+		if b, err := os.ReadFile(filepath.Join(dir, "DevToolsActivePort")); err == nil && len(strings.Fields(string(b))) > 1 {
+			address = "http://127.0.0.1:" + strings.Fields(string(b))[0]
+		}
+		if time.Now().After(end) {
+			t.Fatal("the other browser did not start")
+		}
 	}
-	defer proc.stop(nil)
-	address := "http://" + strings.Split(strings.TrimPrefix(proc.url, "ws://"), "/")[0]
 	for range 2 {
 		got, err := visit(t, Spec{URL: base + "/who", RemoteURL: address, Profile: "remote-cdp"}, Options{Guard: guard})
 		if err != nil || got.Title != "Who" {
@@ -354,5 +379,12 @@ func TestABrowserThatAlreadyRuns(t *testing.T) {
 		if strings.HasPrefix(tab.URL, base) {
 			t.Errorf("the tab stayed: %+v", tabs)
 		}
+	}
+}
+
+func TestAnErrorHidesTheAddressOfABrowser(t *testing.T) {
+	_, err := visit(t, Spec{URL: "http://127.0.0.1/", RemoteURL: "http://ada:pass@127.0.0.1:1/x?token=secret"}, Options{})
+	if err == nil || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "pass") || !strings.Contains(err.Error(), "http://127.0.0.1:1") {
+		t.Errorf("%v", err)
 	}
 }

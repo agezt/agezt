@@ -138,7 +138,7 @@ func Run(ctx context.Context, spec Spec, opts Options) (*Result, error) {
 		width, height = bounded(v.Width, 1280, 320, 3840), bounded(v.Height, 720, 240, 2160)
 	}
 
-	p := &page{requests: map[string]request{}, limit: bounded(spec.EventLimit, 50, 1, 200)}
+	p := &page{requests: map[string]request{}, allow: opts.Allow, limit: bounded(spec.EventLimit, 50, 1, 200)}
 	p.log = events{[]consoleLine{}, []string{}, []networkLine{}, []networkIssue{}}
 	var px *proxy
 	var err error
@@ -148,7 +148,7 @@ func Run(ctx context.Context, spec Spec, opts Options) (*Result, error) {
 			return nil, err
 		}
 		if p.c, err = dialBrowser(ctx, address, p.onEvent); err != nil {
-			return nil, fmt.Errorf("the browser at %s does not answer: %w", spec.RemoteURL, err)
+			return nil, fmt.Errorf("the browser at %s does not answer", place(spec.RemoteURL))
 		}
 		defer p.c.close()
 	} else {
@@ -189,8 +189,9 @@ func Run(ctx context.Context, spec Spec, opts Options) (*Result, error) {
 				p.c.close()
 			}
 		}()
-		if p.c, err = dialBrowser(ctx, proc.url, p.onEvent); err != nil {
-			return nil, fmt.Errorf("the browser %s does not answer: %w", program, err)
+		p.c = newConn(proc.line, p.onEvent)
+		if err := proc.ready(ctx, p.c); err != nil {
+			return nil, err
 		}
 	}
 
@@ -231,7 +232,15 @@ func Run(ctx context.Context, spec Spec, opts Options) (*Result, error) {
 		}
 		return nil, p.explain(ctx, i-1, s, err)
 	}
-	return p.result(ctx, spec, files)
+	out, err := p.result(ctx, spec, files)
+	if err != nil {
+		return nil, err
+	}
+	// What was read must be of a page that is allowed, also when a script left it meanwhile.
+	if err := p.stayed(ctx, px, opts.Allow, allowed); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (p *page) attach(ctx context.Context, files string, width, height int, remote bool) error {
@@ -255,6 +264,11 @@ func (p *page) attach(ctx context.Context, files string, width, height int, remo
 	p.mu.Unlock()
 	for _, domain := range []string{"Page", "Network", "Runtime"} {
 		if err := p.call(ctx, domain+".enable", nil, nil); err != nil {
+			return err
+		}
+	}
+	if p.allow != nil {
+		if err := p.call(ctx, "Fetch.enable", map[string]any{"patterns": []any{map[string]any{"resourceType": "Document"}}}, nil); err != nil {
 			return err
 		}
 	}
@@ -361,6 +375,9 @@ func (p *page) stayed(ctx context.Context, px *proxy, allow func(context.Context
 		if why := px.refusal(u); why != "" {
 			return errors.New("AGEZT does not open " + u.Host + ": it is " + why)
 		}
+	}
+	if err := p.turnedDown(); err != nil {
+		return err
 	}
 	if allow == nil || known[host] || at.URL == "about:blank" || strings.HasPrefix(at.URL, "chrome-error:") {
 		return nil

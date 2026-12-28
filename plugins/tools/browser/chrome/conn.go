@@ -3,10 +3,12 @@
 package chrome
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 
 	"github.com/coder/websocket"
@@ -14,7 +16,7 @@ import (
 
 // conn is a connection to the browser's DevTools protocol.
 type conn struct {
-	ws      *websocket.Conn
+	pipe    transport
 	onEvent func(session, method string, params json.RawMessage) // must not call the browser
 
 	mu      sync.Mutex
@@ -45,21 +47,81 @@ var errGone = errors.New("the browser has closed")
 // maxMessage bounds one message of the browser. A picture of a long page is the largest.
 const maxMessage = 128 << 20
 
-func dialBrowser(ctx context.Context, url string, onEvent func(session, method string, params json.RawMessage)) (*conn, error) {
+// transport carries messages to and from the browser.
+type transport interface {
+	read() ([]byte, error)
+	write(msg []byte) error
+	close()
+}
+
+type eventFunc = func(session, method string, params json.RawMessage)
+
+func newConn(t transport, onEvent eventFunc) *conn {
+	c := &conn{pipe: t, onEvent: onEvent, waiting: map[int64]chan reply{}, gone: make(chan struct{})}
+	go c.readAll()
+	return c
+}
+
+// socket is the connection to a browser that already runs.
+type socket struct{ ws *websocket.Conn }
+
+func (s socket) read() ([]byte, error) {
+	_, b, err := s.ws.Read(context.Background())
+	return b, err
+}
+func (s socket) write(b []byte) error {
+	return s.ws.Write(context.Background(), websocket.MessageText, b)
+}
+func (s socket) close() { _ = s.ws.CloseNow() }
+
+func dialBrowser(ctx context.Context, url string, onEvent eventFunc) (*conn, error) {
 	ws, _, err := websocket.Dial(ctx, url, nil)
 	if err != nil {
 		return nil, err
 	}
 	ws.SetReadLimit(maxMessage)
-	c := &conn{ws: ws, onEvent: onEvent, waiting: map[int64]chan reply{}, gone: make(chan struct{})}
-	go c.read()
-	return c, nil
+	return newConn(socket{ws}, onEvent), nil
 }
 
-func (c *conn) read() {
+// pipes are the connection to a browser that this package started: nobody else on the
+// computer can reach it, as they could a port. Each message ends with a zero byte.
+type pipes struct {
+	in  *bufio.Reader
+	out *os.File
+	mu  sync.Mutex
+	end func()
+}
+
+func (p *pipes) read() ([]byte, error) {
+	var msg []byte
+	for {
+		part, err := p.in.ReadSlice(0)
+		if len(msg)+len(part) > maxMessage {
+			return nil, errors.New("the browser sent too much at once")
+		}
+		msg = append(msg, part...)
+		if err == nil {
+			return msg[:len(msg)-1], nil
+		}
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return nil, err
+		}
+	}
+}
+
+func (p *pipes) write(msg []byte) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	_, err := p.out.Write(append(msg, 0))
+	return err
+}
+
+func (p *pipes) close() { p.end() }
+
+func (c *conn) readAll() {
 	defer close(c.gone)
 	for {
-		_, data, err := c.ws.Read(context.Background())
+		data, err := c.pipe.read()
 		if err != nil {
 			return
 		}
@@ -115,9 +177,7 @@ func (c *conn) call(ctx context.Context, session, method string, params, out any
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	// The write has a context of its own: the library closes the connection when the
-	// context of a write ends, and the page must still be read after a step ran out of time.
-	if err := c.ws.Write(context.WithoutCancel(ctx), websocket.MessageText, data); err != nil {
+	if err := c.pipe.write(data); err != nil {
 		return errGone
 	}
 	select {
@@ -136,4 +196,4 @@ func (c *conn) call(ctx context.Context, session, method string, params, out any
 	}
 }
 
-func (c *conn) close() { _ = c.ws.CloseNow() }
+func (c *conn) close() { c.pipe.close() }
