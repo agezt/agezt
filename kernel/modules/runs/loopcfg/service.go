@@ -14,7 +14,7 @@ import (
 // costFn is the governor's price function. The loop's per-run spend ceiling
 // (MaxRunCostMicrocents) is INERT without it, so every governed run — root or
 // delegated — carries it.
-var costFn = governor.CostMicrocents
+var costFn = governor.UsageMicrocents
 
 // rescueMarkers are the markers the loop uses to escape a compacted context.
 var rescueMarkers = []string{toolapi.DefaultContextRescueMarker}

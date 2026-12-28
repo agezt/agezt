@@ -207,7 +207,8 @@ Key types: `Provider{APIKey, Endpoint, BaseURL, Model, HTTP, ThinkingBudget}`, `
 `DefaultEndpoint`, `APIVersion="2023-06-01"`, `DefaultMaxTokens=4096`, `DefaultTimeout=5m`, `MinThinkingBudget=1024`;
 errors `ErrNoAPIKey`, `ErrNoModel`, `*APIError`. Endpoint resolution: `Endpoint` > `BaseURL+"/messages"` (BaseURL
 already contains `/v1`, @ai-sdk/anthropic convention — so third-party Anthropic-shaped vendors like MiniMax work) >
-default. Prompt caching: system as one-element block array with `cache_control:ephemeral`; last tool also marked.
+default. Prompt caching: system as one-element block array with `cache_control:ephemeral`; last tool also marked, and the last block of the conversation
+when there are tools or earlier turns (`cacheConversation`; Bedrock and Vertex do the same).
 Usage mapping (`anthUsageToAgent`): total input = input + cache_read + cache_creation.
 
 | File | What it does |

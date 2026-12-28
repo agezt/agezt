@@ -953,6 +953,18 @@ This file holds the active `[Unreleased]` working set.
   changes something needs the same permission as POST. An address without `https://` works,
   and pages come back without `\u003c` escapes, which cost several times the tokens.
 
+- **Long work costs less.** Every step sends the whole conversation again, and what a provider
+  has just read is much cheaper, as long as it is the same from the start on. When a
+  conversation got too long, one old result was shortened in every step, and the rest was
+  paid in full each time. Now room is made for many steps at once. With Claude (Anthropic,
+  Bedrock, Vertex) only the tools and the instructions came from the cache. Now the
+  conversation does too. The cost limit of a run (`--max-cost`) counts cached text at its
+  lower price, like the daily limit does.
+
+- **A long run no longer dies because the conversation is too long.** Older results of tools
+  are now shortened when a conversation reaches half of what the model can read. It was
+  possible before, but off. `AGEZT_CONTEXT_BUDGET=off` turns it off again.
+
 - **A question costs a quarter less, and a provider can read the tools from its cache.** The
   definitions of the tools go with every request, and were nine tenths of it. They are
   shorter now, with every field and choice still there: a plain question went from 10,050 to

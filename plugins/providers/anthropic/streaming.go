@@ -144,6 +144,7 @@ func encodeStreamRequest(model, system string, msgs []llm.Message, tools []toola
 		}
 		wire.Messages = append(wire.Messages, *am)
 	}
+	cacheConversation(wire.Messages, len(tools))
 	body, err := json.Marshal(wire)
 	if err != nil {
 		return nil, err

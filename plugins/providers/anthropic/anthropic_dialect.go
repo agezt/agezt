@@ -127,6 +127,26 @@ func buildAnthTools(tools []toolapi.ToolDef, fwd map[string]string) []anthTool {
 	return out
 }
 
+// cacheConversation marks the end of the conversation, so that the next step of a run
+// reads everything up to here from the cache. A single question without tools is not
+// marked: nobody would read what it pays to write.
+func cacheConversation(msgs []anthMessage, tools int) {
+	again := tools > 0
+	for _, m := range msgs {
+		again = again || m.Role == "assistant"
+	}
+	if !again || len(msgs) == 0 {
+		return
+	}
+	blocks := msgs[len(msgs)-1].Content
+	if len(blocks) == 0 {
+		return
+	}
+	if last := &blocks[len(blocks)-1]; last.Type != "text" || last.Text != "" { // empty text cannot be marked
+		last.CacheControl = &anthCacheControl{Type: "ephemeral"}
+	}
+}
+
 type anthMessage struct {
 	Role    string      `json:"role"` // "user" | "assistant"
 	Content []anthBlock `json:"content"`
@@ -135,16 +155,17 @@ type anthMessage struct {
 // anthBlock is a single content block. Only one of Text / ToolUse /
 // ToolResult is populated per block; the wire format is a tagged union.
 type anthBlock struct {
-	Type       string           `json:"type"`
-	Text       string           `json:"text,omitempty"`
-	ID         string           `json:"id,omitempty"`          // tool_use
-	Name       string           `json:"name,omitempty"`        // tool_use
-	Input      json.RawMessage  `json:"input,omitempty"`       // tool_use
-	ToolUseID  string           `json:"tool_use_id,omitempty"` // tool_result
-	ResultBody string           `json:"content,omitempty"`     // tool_result (string form)
-	IsError    bool             `json:"is_error,omitempty"`    // tool_result
-	Source     *anthImageSource `json:"source,omitempty"`      // type=image
-	Thinking   string           `json:"thinking,omitempty"`    // type=thinking (M318)
+	Type         string            `json:"type"`
+	Text         string            `json:"text,omitempty"`
+	ID           string            `json:"id,omitempty"`          // tool_use
+	Name         string            `json:"name,omitempty"`        // tool_use
+	Input        json.RawMessage   `json:"input,omitempty"`       // tool_use
+	ToolUseID    string            `json:"tool_use_id,omitempty"` // tool_result
+	ResultBody   string            `json:"content,omitempty"`     // tool_result (string form)
+	IsError      bool              `json:"is_error,omitempty"`    // tool_result
+	Source       *anthImageSource  `json:"source,omitempty"`      // type=image
+	Thinking     string            `json:"thinking,omitempty"`    // type=thinking (M318)
+	CacheControl *anthCacheControl `json:"cache_control,omitempty"`
 }
 
 // anthImageSource is the base64 payload of a type=image content block (M241).

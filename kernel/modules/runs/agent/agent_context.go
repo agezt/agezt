@@ -56,6 +56,9 @@ func headSnippet(s string, n int) string {
 	return string(r[:n]) + "…"
 }
 
+// compactRoom is the part of the budget (one in compactRoom) that a compaction leaves free.
+const compactRoom = 3
+
 type compactionStats struct {
 	Elided       int
 	Reclaimed    int
@@ -79,6 +82,9 @@ func compactMessagesDetailed(system string, messages []llm.Message, budget, prot
 	}
 	out = make([]llm.Message, len(messages))
 	copy(out, messages)
+	// A shortened output changes the conversation from there on, and what follows it is
+	// sent at the full price again. So room is made for several steps at once, not for one.
+	budget -= budget / compactRoom
 	limit := len(out) - protectLast // indices [start,limit) are elidable
 	start := protectFirst           // indices [0,start) are protected grounding
 	for i := start; i < limit && total > budget; i++ {

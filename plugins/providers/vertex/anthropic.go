@@ -183,22 +183,43 @@ func buildVxTools(tools []toolapi.ToolDef, fwd map[string]string) []anthVxTool {
 	return out
 }
 
+// cacheConversation marks the end of the conversation, so that the next step of a run
+// reads everything up to here from the cache. A single question without tools is not
+// marked: nobody would read what it pays to write.
+func cacheConversation(msgs []anthVxMessage, tools int) {
+	again := tools > 0
+	for _, m := range msgs {
+		again = again || m.Role == "assistant"
+	}
+	if !again || len(msgs) == 0 {
+		return
+	}
+	blocks := msgs[len(msgs)-1].Content
+	if len(blocks) == 0 {
+		return
+	}
+	if last := &blocks[len(blocks)-1]; last.Type != "text" || last.Text != "" { // empty text cannot be marked
+		last.CacheControl = &anthVxCacheControl{Type: "ephemeral"}
+	}
+}
+
 type anthVxMessage struct {
 	Role    string        `json:"role"`
 	Content []anthVxBlock `json:"content"`
 }
 
 type anthVxBlock struct {
-	Type       string             `json:"type"`
-	Text       string             `json:"text,omitempty"`
-	Thinking   string             `json:"thinking,omitempty"` // type=thinking content (M321)
-	ID         string             `json:"id,omitempty"`
-	Name       string             `json:"name,omitempty"`
-	Input      json.RawMessage    `json:"input,omitempty"`
-	ToolUseID  string             `json:"tool_use_id,omitempty"`
-	ResultBody string             `json:"content,omitempty"`
-	IsError    bool               `json:"is_error,omitempty"`
-	Source     *anthVxImageSource `json:"source,omitempty"` // type=image
+	Type         string              `json:"type"`
+	Text         string              `json:"text,omitempty"`
+	Thinking     string              `json:"thinking,omitempty"` // type=thinking content (M321)
+	ID           string              `json:"id,omitempty"`
+	Name         string              `json:"name,omitempty"`
+	Input        json.RawMessage     `json:"input,omitempty"`
+	ToolUseID    string              `json:"tool_use_id,omitempty"`
+	ResultBody   string              `json:"content,omitempty"`
+	IsError      bool                `json:"is_error,omitempty"`
+	Source       *anthVxImageSource  `json:"source,omitempty"` // type=image
+	CacheControl *anthVxCacheControl `json:"cache_control,omitempty"`
 }
 
 // anthVxImageSource is the base64 payload of a type=image content block — how

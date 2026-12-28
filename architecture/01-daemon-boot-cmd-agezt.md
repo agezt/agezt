@@ -342,7 +342,7 @@ Column "When": **pre** = before `injectConfig`; **Load** = captured once by `dae
 | `AGEZT_SUBAGENT_SPEND_CAP` | `…SpendCapMicrocents` | 0 (unbounded) | USD × 1e9; malformed/negative **fatal**. |
 | `AGEZT_SUBAGENT_MAX_TOTAL` | `…MaxTotal` | 0 ⇒ **48 when depth > 1** | M843 tree bound. |
 | `AGEZT_ARTIFACT_THRESHOLD` | `Context.ArtifactThreshold` | kernel default | bytes; bad ⇒ warn. |
-| `AGEZT_CONTEXT_BUDGET` | `Context.Budget` / `BudgetAuto` | off | chars or `auto` (catalog context window); bad ⇒ warn. |
+| `AGEZT_CONTEXT_BUDGET` | `Context.Budget` / `BudgetAuto` | auto | chars, `auto` (half the catalog context window) or `off`; bad ⇒ warn, auto. |
 | `AGEZT_CONTEXT_PROTECT_FIRST` | `Context.ProtectFirst` | 0 | bad ⇒ warn. |
 | `AGEZT_CONTEXT_SUMMARIZE` | `Context.Summarize` | off | `== "1"`. |
 | `AGEZT_OBSERVATION_DELTAS`, `AGEZT_EPISTEMIC_ESCALATION`, `AGEZT_INTENT_REGRET_GATING`, `AGEZT_DISABLE_HEURISTIC_BYPASS` | `Guards.*` | off | `on` or `1`. |

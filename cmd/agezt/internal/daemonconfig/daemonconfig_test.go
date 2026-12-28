@@ -64,8 +64,8 @@ func TestLoad_Defaults(t *testing.T) {
 	if c.RunLoop != (RunLoop{}) {
 		t.Errorf("RunLoop defaults not zero: %+v", c.RunLoop)
 	}
-	if c.Context != (ContextBudget{}) {
-		t.Errorf("Context defaults not zero: %+v", c.Context)
+	if c.Context != (ContextBudget{BudgetAuto: true}) {
+		t.Errorf("Context defaults wrong: %+v", c.Context)
 	}
 	if c.Guards != (Guards{}) {
 		t.Errorf("Guards defaults not zero: %+v", c.Guards)
@@ -214,12 +214,12 @@ func TestLoad_ContextBudget_WarnAndDegrade(t *testing.T) {
 		"AGEZT_CONTEXT_BUDGET":        "abc",
 		"AGEZT_CONTEXT_PROTECT_FIRST": "-1",
 	})
-	if c.Context.ArtifactThreshold != 0 || c.Context.Budget != 0 || c.Context.BudgetAuto || c.Context.ProtectFirst != 0 {
+	if c.Context.ArtifactThreshold != 0 || c.Context.Budget != 0 || !c.Context.BudgetAuto || c.Context.ProtectFirst != 0 {
 		t.Errorf("bad values should keep defaults: %+v", c.Context)
 	}
 	for _, wantLine := range []string{
 		`agezt: AGEZT_ARTIFACT_THRESHOLD: want a positive byte count, got "-5" (using default)`,
-		`agezt: AGEZT_CONTEXT_BUDGET: want a positive char count or "auto", got "abc" (ignored)`,
+		`agezt: AGEZT_CONTEXT_BUDGET: want a positive char count, "auto" or "off", got "abc" (using auto)`,
 		`agezt: AGEZT_CONTEXT_PROTECT_FIRST: want a non-negative count, got "-1" (ignored)`,
 	} {
 		if !strings.Contains(warn, wantLine) {
@@ -497,5 +497,18 @@ func TestLoad_NilAccessorAndWriter(t *testing.T) {
 		// The ambient environment could legitimately carry a malformed value;
 		// only fail on the classes of error this test can't explain.
 		t.Logf("Load with ambient env returned: %v (tolerated)", err)
+	}
+}
+
+func TestLoad_ContextBudgetOff(t *testing.T) {
+	for value, want := range map[string]ContextBudget{
+		"":     {BudgetAuto: true},
+		"auto": {BudgetAuto: true},
+		"off":  {},
+		"5000": {Budget: 5000},
+	} {
+		if c, _ := load(t, map[string]string{"AGEZT_CONTEXT_BUDGET": value}); c.Context != want {
+			t.Errorf("%q: %+v, want %+v", value, c.Context, want)
+		}
 	}
 }

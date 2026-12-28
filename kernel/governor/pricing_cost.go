@@ -12,11 +12,19 @@ package governor
 import (
 	"math"
 	"math/bits"
+
+	"github.com/agezt/agezt/kernel/contract/llm"
 )
 
 // Behaviour identical to the internal costMicrocents.
 func CostMicrocents(model string, inputTokens, outputTokens int) int64 {
 	return costMicrocents(model, inputTokens, outputTokens)
+}
+
+// UsageMicrocents is what a model call cost, with what the provider read from its cache
+// or wrote into it at the prices for that.
+func UsageMicrocents(model string, u llm.Usage) int64 {
+	return costMicrocentsCached(model, max(u.InputTokens, 0), u.CachedInputTokens, u.CacheWriteInputTokens, u.OutputTokens)
 }
 
 // costMicrocents returns the cost of input_tokens + output_tokens at

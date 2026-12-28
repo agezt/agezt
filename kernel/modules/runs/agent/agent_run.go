@@ -287,7 +287,7 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 			if billed == "" {
 				billed = cfg.Model
 			}
-			spentMicrocents += cfg.CostFn(billed, resp.Usage.InputTokens, resp.Usage.OutputTokens)
+			spentMicrocents += cfg.CostFn(billed, resp.Usage)
 			if spentMicrocents >= cfg.MaxRunCostMicrocents {
 				return "", fmt.Errorf("%w (about $%.4f of $%.4f)", ErrRunBudgetExceeded, float64(spentMicrocents)/1e9, float64(cfg.MaxRunCostMicrocents)/1e9)
 			}

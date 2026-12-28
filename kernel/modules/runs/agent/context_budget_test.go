@@ -5,9 +5,13 @@ package agent_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/modules/runs/agent"
@@ -201,5 +205,46 @@ func TestRun_NoContextBudgetNoCompaction(t *testing.T) {
 	})
 	if n != 0 {
 		t.Errorf("no budget → no context.compacted, got %d", n)
+	}
+}
+
+// stepper asks for a tool steps times and keeps what it was sent.
+type stepper struct {
+	steps int
+	sent  [][]llm.Message
+}
+
+func (*stepper) Name() string { return "stepper" }
+
+func (p *stepper) Complete(_ context.Context, req llm.CompletionRequest) (*llm.CompletionResponse, error) {
+	p.sent = append(p.sent, slices.Clone(req.Messages))
+	if len(p.sent) > p.steps {
+		done := mock.FinalText("done")
+		return &done, nil
+	}
+	next := testToolUse(fmt.Sprintf("c%d", len(p.sent)), "dump", map[string]any{"n": len(p.sent)})
+	return &next, nil
+}
+
+// A provider reads from its cache only what is the same from the start of the request on.
+// So a conversation over its budget is shortened now and then, not a bit in each step.
+func TestRun_AShortenedConversationStaysTheSameForAWhile(t *testing.T) {
+	b, _ := newTestBus(t)
+	p := &stepper{steps: 40}
+	if _, err := agent.Run(context.Background(), agent.LoopConfig{
+		Provider: p, Tools: map[string]toolapi.Tool{"dump": bigTool{out: strings.Repeat("Z", 1000)}},
+		Bus: b, Actor: "agent-1", CorrelationID: "corr-steps", ContextBudget: 15_000,
+	}, "dump again and again"); err != nil {
+		t.Fatal(err)
+	}
+	changed := 0
+	for i := 1; i < len(p.sent); i++ {
+		before := p.sent[i-1]
+		if len(p.sent[i]) < len(before) || !reflect.DeepEqual(before, p.sent[i][:len(before)]) {
+			changed++
+		}
+	}
+	if changed == 0 || changed > 8 {
+		t.Errorf("%d of %d requests changed what was sent before", changed, len(p.sent))
 	}
 }
