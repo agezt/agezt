@@ -139,7 +139,9 @@ func (s *runState) recallDirective(prior []llm.Message, startIter int) {
 	for i := len(prior) - 1; i >= 0 && age < s.directiveWindow; i-- {
 		m := prior[i]
 		if m.Role == llm.RoleAssistant && len(m.ToolCalls) > 0 {
-			age++
+			if !s.onlyLoadsTools(m.ToolCalls) {
+				age++
+			}
 			continue
 		}
 		if m.Role != llm.RoleTool || !strings.HasPrefix(m.Content, untrustedHeader) {
@@ -172,8 +174,18 @@ func (s *runState) directiveActive(iter int) bool {
 	return s.directiveObsIter >= 0 && iter-s.directiveObsIter <= s.directiveWindow
 }
 
+// onlyLoadsTools reports a turn that did no more than look at the tools it has.
+func (s *runState) onlyLoadsTools(calls []llm.ToolCall) bool {
+	for _, call := range calls {
+		if t, ok := s.cfg.Tools[call.Name]; !ok || !t.Definition().LoadsTools {
+			return false
+		}
+	}
+	return len(calls) > 0
+}
+
 // tookNoAction keeps the causal window open over a turn in which nothing could run: an
-// empty reply, or one that was cut off. Else such a turn would use the window up, and the
+// empty reply, one that was cut off, or one that only loaded tools. Else such a turn would use the window up, and the
 // action after it would pass.
 func (s *runState) tookNoAction() {
 	if s.directiveObsIter >= 0 {

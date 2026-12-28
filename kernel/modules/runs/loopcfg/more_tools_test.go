@@ -60,8 +60,8 @@ func TestWithMoreTools(t *testing.T) {
 		}
 		return strings.Join(names, " ")
 	}
-	add("file", "shell", "db=tables", "runs=earlier work")
-	for limit, want := range map[int]string{0: "db file runs shell", 4: "db file runs shell", 3: "file more_tools shell"} {
+	add("file", "shell", "browser.tabs=open tabs", "db=tables", "runs=earlier work", "world=who is who")
+	for limit, want := range map[int]string{0: "browser.tabs db file runs shell world", 6: "browser.tabs db file runs shell world", 3: "file more_tools shell"} {
 		if got := offered(limit); got != want {
 			t.Errorf("limit %d: %s, want %s", limit, got, want)
 		}
@@ -83,9 +83,10 @@ func TestWithMoreTools(t *testing.T) {
 		}
 	}
 	for in, want := range map[string]string{
-		`{"names":["db","runs"]}`: "Loaded: db, runs.",
-		`{"names":["db","nope"]}`: "Not in the list: nope.",
-		`{"names":[]}`:            "It has: db, forge_convert,",
+		`{"names":["db","runs"]}`:         "Loaded: db, runs.",
+		`{"names":["db","browser_tabs"]}`: "Loaded: db, browser.tabs. You",
+		`{"names":["db","nope"]}`:         "Not in the list: nope.",
+		`{"names":[]}`:                    "It has: browser.tabs, db, forge_convert,",
 	} {
 		res, err := out[moreToolsName].Invoke(context.Background(), json.RawMessage(in))
 		if err != nil || !strings.Contains(res.Output, want) || res.IsError == strings.Contains(in, "db") {

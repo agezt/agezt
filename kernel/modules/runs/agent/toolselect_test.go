@@ -85,13 +85,13 @@ func toolDefNames(defs []toolapi.ToolDef) []string {
 // must not move, or the provider cannot read them from its cache.
 func TestDeferredToolSelector(t *testing.T) {
 	var tools []toolapi.ToolDef
-	for _, name := range []string{"board", "db", "file", "more", "runs", "shell"} {
+	for _, name := range []string{"board", "browser.click", "db", "file", "more", "runs", "shell"} {
 		tools = append(tools, toolapi.ToolDef{Name: name})
 	}
 	call := func(name, input string) llm.Message {
 		return llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "c", Name: name, Input: json.RawMessage(input)}}}
 	}
-	pick := agent.DeferredToolSelector("more", map[string]bool{"board": true, "db": true, "runs": true})
+	pick := agent.DeferredToolSelector("more", map[string]bool{"board": true, "browser.click": true, "db": true, "runs": true})
 	var talk []llm.Message
 	for _, step := range []struct {
 		next llm.Message
@@ -102,6 +102,7 @@ func TestDeferredToolSelector(t *testing.T) {
 		{call("board", `{}`), "file more shell runs board"},
 		{call("more", `{"names":["db","runs"]}`), "file more shell runs board db"},
 		{call("more", `broken`), "file more shell runs board db"},
+		{call("more", `{"names":["browser_click"]}`), "file more shell runs board db browser.click"},
 	} {
 		talk = append(talk, step.next)
 		got, err := pick(context.Background(), agent.ToolSelectionRequest{Messages: talk, Tools: tools})

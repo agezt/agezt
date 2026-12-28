@@ -5,6 +5,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
@@ -51,13 +52,27 @@ func DeferredToolSelector(loader string, deferred map[string]bool) ToolSelector 
 				show(call.Name)
 				if call.Name == loader {
 					for _, name := range LoadedTools(call.Input) {
-						show(name)
+						show(ListedName(name, deferred))
 					}
 				}
 			}
 		}
 		return out, nil
 	}
+}
+
+// ListedName is the name of the listed tool that the model means. Providers do not take a dot
+// in a name, so it knows browser.click as browser_click.
+func ListedName[T any](name string, listed map[string]T) string {
+	if _, ok := listed[name]; ok {
+		return name
+	}
+	for known := range listed {
+		if strings.ReplaceAll(known, ".", "_") == name {
+			return known
+		}
+	}
+	return name
 }
 
 // LoadedTools reads the names that a call of the loader tool asks for.

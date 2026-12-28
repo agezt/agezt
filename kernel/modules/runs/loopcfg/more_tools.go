@@ -43,7 +43,7 @@ func withMoreTools(tools map[string]toolapi.Tool, limit int) (map[string]toolapi
 	if len(tools)-len(lines) > limit {
 		maps.Copy(lines, attached)
 	}
-	if len(lines) == 0 {
+	if len(lines) < 3 { // the list and the step to load from it cost more than one or two tools
 		return tools, nil
 	}
 	out := maps.Clone(tools)
@@ -68,6 +68,7 @@ func (t moreTools) Definition() toolapi.ToolDef {
 	}
 	return toolapi.ToolDef{
 		Name:        moreToolsName,
+		LoadsTools:  true,
 		Description: b.String(),
 		InputSchema: json.RawMessage(`{"type":"object","properties":{"names":{"type":"array","items":{"type":"string"}}},"required":["names"]}`),
 		// It only shows the agent what it has, which is what CapIntrospect governs. An
@@ -85,6 +86,7 @@ func (t moreTools) Definition() toolapi.ToolDef {
 func (t moreTools) Invoke(_ context.Context, raw json.RawMessage) (toolapi.Result, error) {
 	var loaded, unknown []string
 	for _, name := range agent.LoadedTools(raw) {
+		name = agent.ListedName(name, t.lines)
 		if _, ok := t.lines[name]; ok {
 			loaded = append(loaded, name)
 		} else {

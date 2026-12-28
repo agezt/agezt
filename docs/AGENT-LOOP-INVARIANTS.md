@@ -30,8 +30,11 @@ discipline from DeerFlow. They are deliberately small and testable.
    forged ones are listed too when the rest is still more than the limit.
 2. The list holds only the tools of this run. It must not reveal tools hidden by agent policy.
 3. Loading a tool does not bypass the policy gate for its calls.
-4. What is loaded comes after everything that was offered before, and the list itself does
-   not change during a run, so that the provider can read the earlier part from its cache.
+4. The list does not change during a run, and what is loaded comes after the tools that
+   were offered before. A load changes the request from there on, so the conversation is
+   paid in full once; the steps after it come from the provider's cache again.
+5. Loading is not an action (`ToolDef.LoadsTools`): the guard against planted instructions
+   stays on for the action after it.
 
 ## Sub-Agent Delegation
 
