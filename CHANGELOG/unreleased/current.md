@@ -29,6 +29,13 @@ This file holds the active `[Unreleased]` working set.
     changed level, rule and mode. From now on the journal names who changed it: `tenant` or
     `operator`.
 
+- **Your deny rules stay, and stay deleted, over restarts.** In the guarded profile (and with
+  `AGEZT_EDICT_DURABLE=on`) a restart numbered the rules you had added anew, but the journal knew
+  them by their old numbers. After you had removed one rule and restarted, the next rule you added
+  could silently push out an older one at the following restart, and a removed rule could come
+  back. Now a rule keeps its number for good. Rules that an older version lost this way are
+  found again in the journal where it shows them; look at your rules once with `agt edict`.
+
 - **An agent changes only settings that are its own.** With the `config` tool an agent could
   choose the open policy, add an approver or set the console's password, and a page it read
   could talk it into that. Now the tool writes the model settings and those of skills, whose

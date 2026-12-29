@@ -58,8 +58,7 @@ func (o PolicyOverlay) IsEmpty() bool {
 // not wedge a restart.
 func ProjectPolicyChanges(changes []PolicyChange) PolicyOverlay {
 	levels := map[Capability]TrustLevel{}
-	denyByName := map[string]HardDenyRule{}
-	var order []string // surviving deny names, in add order
+	var rules []HardDenyRule // surviving deny rules, in add order
 	var mode *AskPolicy
 	modeProfile := ""
 	profiles := map[Capability]string{}
@@ -92,19 +91,25 @@ func ProjectPolicyChanges(changes []PolicyChange) PolicyOverlay {
 					caps = append(caps, Capability(c))
 				}
 			}
-			if _, seen := denyByName[ch.Name]; !seen {
-				order = append(order, ch.Name)
+			rule := HardDenyRule{Name: ch.Name, Substring: ch.Substring, AppliesTo: caps}
+			i := ruleIndex(rules, ch.Name)
+			if i >= 0 && ch.Name == runtimeRuleName(len(rules)+1) {
+				renumber(rules)
+				i = -1
 			}
-			denyByName[ch.Name] = HardDenyRule{Name: ch.Name, Substring: ch.Substring, AppliesTo: caps}
+			if i >= 0 {
+				rules[i] = rule
+			} else {
+				rules = append(rules, rule)
+			}
 		case "deny.rm":
-			if _, ok := denyByName[ch.Name]; ok {
-				delete(denyByName, ch.Name)
-				for i, n := range order {
-					if n == ch.Name {
-						order = slices.Delete(order, i, i+1)
-						break
-					}
-				}
+			i := ruleIndex(rules, ch.Name)
+			if n, ok := runtimeRuleNumber(ch.Name); i < 0 && ok && n >= 1 && n <= len(rules) {
+				renumber(rules)
+				i = n - 1
+			}
+			if i >= 0 {
+				rules = slices.Delete(rules, i, i+1)
 			}
 		}
 	}
@@ -115,16 +120,33 @@ func ProjectPolicyChanges(changes []PolicyChange) PolicyOverlay {
 	if len(levels) > 0 {
 		overlay.Levels = levels
 	}
-	for _, n := range order {
-		overlay.DenyRules = append(overlay.DenyRules, denyByName[n])
-	}
+	overlay.DenyRules = rules
 	return overlay
 }
 
+// Until 2026-12 a restart gave the restored rules new names, from runtime[1]
+// on, and did not journal that. Later entries then used names that the fold
+// still had for other rules: a new rule replaced an older one, and a removed
+// one came back. Two entries can only come from such a restart, and there the
+// fold does what the restart did (see renumber): an addition under a taken
+// name that is the next one after renumbering, and a removal of a name that is
+// not there but would be after it. Now a rule keeps its name for good.
+
+// renumber names the rules runtime[1], runtime[2], … in their order.
+func renumber(rules []HardDenyRule) {
+	for i := range rules {
+		rules[i].Name = runtimeRuleName(i + 1)
+	}
+}
+
+func ruleIndex(rules []HardDenyRule, name string) int {
+	return slices.IndexFunc(rules, func(r HardDenyRule) bool { return r.Name == name })
+}
+
 // ApplyOverlay applies a projected overlay onto the engine: level
-// overrides via SetLevel, surviving runtime deny rules via AddHardDeny
-// (each re-assigned a fresh runtime[N] name). Returns the counts applied,
-// for an operator banner. Used by the daemon when AGEZT_EDICT_DURABLE is
+// overrides via SetLevel, and the surviving runtime deny rules under the names
+// they have in the journal, which later entries refer to. Returns the counts
+// applied, for an operator banner. Used by the daemon when AGEZT_EDICT_DURABLE is
 // on to restore runtime policy from the journal.
 func (e *Engine) ApplyOverlay(o PolicyOverlay) (levels, rules int) {
 	if o.Mode != nil {
@@ -134,12 +156,32 @@ func (e *Engine) ApplyOverlay(o PolicyOverlay) (levels, rules int) {
 		e.SetLevel(cap, lvl)
 		levels++
 	}
-	for _, r := range o.DenyRules {
+	return levels, e.restoreDenyRules(o.DenyRules)
+}
+
+// restoreDenyRules adds rules under the names they have, and lets the names of
+// new rules begin after the highest. A rule whose name is taken or not that of
+// a runtime rule gets a new one.
+func (e *Engine) restoreDenyRules(rules []HardDenyRule) (n int) {
+	var unnamed []HardDenyRule
+	e.mu.Lock()
+	for _, r := range rules {
+		number, ok := runtimeRuleNumber(r.Name)
+		if !ok || ruleIndex(e.hardDeny, r.Name) >= 0 || strings.TrimSpace(r.Substring) == "" {
+			unnamed = append(unnamed, r)
+			continue
+		}
+		e.rtSeq = max(e.rtSeq, number)
+		e.hardDeny = append(e.hardDeny, r)
+		n++
+	}
+	e.mu.Unlock()
+	for _, r := range unnamed {
 		if _, err := e.AddHardDeny(r); err == nil {
-			rules++
+			n++
 		}
 	}
-	return levels, rules
+	return n
 }
 
 // Level returns the current trust level for a capability, and a bool
