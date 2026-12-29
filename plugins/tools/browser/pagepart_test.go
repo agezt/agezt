@@ -102,6 +102,21 @@ func TestFindSaysWhereItWasCut(t *testing.T) {
 	}
 }
 
+// A page cannot get past the limit with bytes that are no text, or with a hit that is
+// as long as the page.
+func TestAPageCannotGetPastTheLimit(t *testing.T) {
+	broken := strings.Repeat("\x80", 100000)
+	for _, p := range []pagePart{
+		cutText(broken, "", 0, 100),
+		cutText("one"+strings.Repeat(" \n", 50000)+"two", "one two", 0, 100),
+		cutText("one "+broken, "one", 0, 100),
+	} {
+		if len(p.text) == 0 || len(p.text) > 100+utf8.UTFMax || p.next == 0 {
+			t.Errorf("a limit of 100 returned %d characters, next %d", len(p.text), p.next)
+		}
+	}
+}
+
 func TestReadSaysHowToGoOn(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, menuPage)

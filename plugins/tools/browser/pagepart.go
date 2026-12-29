@@ -33,10 +33,7 @@ func cutText(text, find string, offset, limit int) pagePart {
 	if find = strings.TrimSpace(find); find != "" {
 		return findParts(text, find, from, limit)
 	}
-	end := runeStart(text, from+limit)
-	if end <= from {
-		end = len(text) // a limit smaller than one character
-	}
+	end := cutEnd(text, from, limit)
 	if end >= len(text) {
 		return pagePart{text: text[from:]}
 	}
@@ -70,7 +67,7 @@ func findParts(text, find string, from, limit int) pagePart {
 			// Not even the first part fits: less of what stands before the hit, and the
 			// reader can go on from where it ends.
 			start = max(end, runeStart(text, from+h[0]-min(findBefore, limit/5)))
-			stop = max(runeStart(text, start+limit), from+h[1])
+			stop = cutEnd(text, start, limit)
 			rest = stop
 		}
 		if start > end && b.Len() > 0 {
@@ -85,11 +82,24 @@ func findParts(text, find string, from, limit int) pagePart {
 	return pagePart{text: b.String(), note: fmt.Sprintf("places on the page: %d", len(hits))}
 }
 
-// runeStart moves at back to the start of a character, inside the text.
+// cutEnd is where limit characters from from on end: at least one character, and no
+// more than that above the limit, whatever the page holds.
+func cutEnd(text string, from, limit int) int {
+	if end := runeStart(text, from+limit); end > from {
+		return end
+	}
+	_, size := utf8.DecodeRuneInString(text[from:])
+	return from + size
+}
+
+// runeStart moves at back to the start of a character, inside the text. Bytes that
+// are no text have no start; there it stays where it is.
 func runeStart(text string, at int) int {
 	at = min(max(at, 0), len(text))
-	for at > 0 && at < len(text) && !utf8.RuneStart(text[at]) {
-		at--
+	for back := 0; back < utf8.UTFMax && at-back > 0 && at < len(text); back++ {
+		if utf8.RuneStart(text[at-back]) {
+			return at - back
+		}
 	}
 	return at
 }
