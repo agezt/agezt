@@ -760,14 +760,39 @@ func TestSeedAll_TheBudgetGuardianWakesInTime(t *testing.T) {
 	}
 }
 
-// Installs of the first versions have an older ending of the soul; it is still shipped.
-func TestReviewsOnlyCodeKnowsTheOlderSoul(t *testing.T) {
-	i := slices.IndexFunc(guardians, func(g guardian) bool { return g.slug == CodeGuardian })
-	old := strings.Replace(guardians[i].soul, newCodeReport, oldCodeReport, 1)
-	if old == guardians[i].soul {
-		t.Fatal("the soul no longer has the ending the older one is compared with")
+// Installs of the first versions have older souls; they are still shipped ones.
+func TestAsShippedKnowsTheOlderSouls(t *testing.T) {
+	find := func(slug string) guardian {
+		return guardians[slices.IndexFunc(guardians, func(g guardian) bool { return g.slug == slug })]
 	}
-	if !ReviewsOnlyCode(agentapi.Profile{Slug: CodeGuardian, System: true, Soul: old}, guardians[i].plan) {
-		t.Error("the older soul is not known")
+	code := find(CodeGuardian)
+	old := strings.Replace(code.soul, newCodeReport, oldCodeReport, 1)
+	if old == code.soul || !AsShipped(agentapi.Profile{Slug: CodeGuardian, System: true, Soul: old}, code.plan) {
+		t.Error("the older soul of the code guardian is not known")
+	}
+
+	stuck := find(StuckGuardian)
+	old = "You are Guardian·Stuck, the runaway-run detector. Each wake, run ONE scan and stop. Use the runs " +
+		"tool (op=recent) and the overseer tool (op=runs) to see what is in flight. A run is suspect if it has " +
+		"been 'running' across your sweeps (compare against what you noted last time in your memory), or its " +
+		"spend is climbing without completing, or it keeps failing with max_iters. For a genuinely stuck or " +
+		"token-burning run, cancel it with the overseer tool (op=cancel run=<id>) and notify the owner with the " +
+		"reason. Record what you saw in memory so the next sweep can tell 'still running' from 'newly started'. " +
+		"Don't cancel healthy long tasks — only ones that are clearly wedged or burning."
+	h := &fakeHost{agents: []agentapi.Profile{{Slug: StuckGuardian, System: true, Soul: old}}}
+	if _, err := SeedAll(h, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !AsShipped(h.agents[0], stuck.plan) {
+		t.Errorf("the older soul of the stuck guardian was not mended: %s", h.agents[0].Soul)
+	}
+	for _, p := range []agentapi.Profile{
+		{Slug: StuckGuardian, Soul: stuck.soul},
+		{Slug: StuckGuardian, System: true, Soul: stuck.soul + " Mine."},
+		{Slug: "mine", System: true, Soul: stuck.soul},
+	} {
+		if AsShipped(p, stuck.plan) {
+			t.Errorf("%q (system %v) is not as shipped", p.Slug, p.System)
+		}
 	}
 }

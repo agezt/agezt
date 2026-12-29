@@ -429,9 +429,9 @@ Every package has `*_test.go` (unit + `coverage_*_test.go`); peer has 9 test fil
 
 | Slug | Trigger | Task type | Role (soul summary) |
 |---|---|---|---|
-| `guardian-health` | schedule every 12 h | research | one introspect overview sweep; notify only on real problems; overseer halt/resume only if critical |
+| `guardian-health` | schedule every 12 h | research | one introspect overview sweep; notify only on real problems; overseer halt/resume only if critical. On its timer, `guardianLook` (`cmd/agezt/guardian_look.go`) leaves the model out when none of `healthSigns` came since the last completed sweep and no run is at work for over 10 min |
 | `guardian-doctor` | event `pulse.observer.system:reaper`, cooldown 8 h | research | diagnose reaper candidates; `overseer op=repair` misconfigured/degraded non-system agents; pause/retune; never touch guardians |
-| `guardian-stuck` | schedule every 12 h | research | runs + overseer runs; cancel wedged/token-burning runs |
+| `guardian-stuck` | schedule every 12 h | research | runs + overseer runs; cancel wedged/token-burning runs. `guardianLook` leaves the model out likewise, by `stuckSigns` |
 | `guardian-budget` | events `budget.exceeded`, `budget.cap_inert`, cooldown 8 h | research | find burner; pause or lower `max_daily_mc`; never raise ceilings |
 | `guardian-routing` | events `provider.fallback`, `rate.limited`, cooldown 8 h | research | read/set `AGEZT_TASK_MODEL_CHAINS` via config tool; demote persistent offenders; never empty a chain |
 | `guardian-code` | daily 03:00 local | coding | review forged tools + workspace code; apply safe fixes via file/code_exec. `codeReview` (`cmd/agezt/guardian_code.go`) leaves the model out when neither changed since the last completed review: each firing records a `code_fingerprint` |

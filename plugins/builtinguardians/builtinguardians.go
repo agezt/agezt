@@ -86,6 +86,10 @@ var soulFixes = strings.NewReplacer(
 	"hot model to the END of its chain (or drop it) so healthy providers serve first.", dropOrLast,
 	"You wake when a budget ceiling is hit.", budgetWake,
 	"use the runs tool and introspect (budget) to find", findSpender,
+	// It was told to note its sweeps in a memory that guardians no longer have.
+	"across your sweeps (compare against what you noted last time in your memory)", "across sweeps",
+	"Record what you saw in memory so the next sweep can tell 'still running' from 'newly started'.",
+	"Do not write sweep logs, observations, or summaries into memory.",
 )
 
 // guardians is the shipped fleet. Souls are terse and action-first: assess once,
