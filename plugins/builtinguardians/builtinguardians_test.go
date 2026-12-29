@@ -1,6 +1,7 @@
 package builtinguardians
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -756,5 +757,17 @@ func TestSeedAll_TheBudgetGuardianWakesInTime(t *testing.T) {
 	}
 	if d := h.agents[0].Description; !strings.HasPrefix(d, "Finds out") {
 		t.Errorf("description: %q", d)
+	}
+}
+
+// Installs of the first versions have an older ending of the soul; it is still shipped.
+func TestReviewsOnlyCodeKnowsTheOlderSoul(t *testing.T) {
+	i := slices.IndexFunc(guardians, func(g guardian) bool { return g.slug == CodeGuardian })
+	old := strings.Replace(guardians[i].soul, newCodeReport, oldCodeReport, 1)
+	if old == guardians[i].soul {
+		t.Fatal("the soul no longer has the ending the older one is compared with")
+	}
+	if !ReviewsOnlyCode(agentapi.Profile{Slug: CodeGuardian, System: true, Soul: old}, guardians[i].plan) {
+		t.Error("the older soul is not known")
 	}
 }

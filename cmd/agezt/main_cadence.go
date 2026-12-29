@@ -30,7 +30,7 @@ import (
 // The store is the DAEMON's (W3.49): the daemon opened the library and handed
 // the kernel the contract's host port; the resident is built over this very
 // store, so the kernel's port and the resident read the same rows.
-func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.Store, stdout io.Writer, onAnswer func(ctx context.Context, id, answer string), reply scheduleReply, cutOff *interruptedRuns) string {
+func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.Store, workspace string, stdout io.Writer, onAnswer func(ctx context.Context, id, answer string), reply scheduleReply, cutOff *interruptedRuns) string {
 	if store == nil {
 		return ""
 	}
@@ -49,8 +49,40 @@ func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.S
 	}
 	// The engine always runs (so operator-added schedules fire even with no env
 	// spec). With no entries it simply ticks idly.
-	fire := func(runCtx context.Context, id, intent, model string) error {
+	run := reply.reportFailures(store, scheduleFire(k, store, workspace, onAnswer, reply))
+	eng := cadence.NewEngine(store, run, 0, stdout)
+	// Injection tripwire (M886): a suspicious scheduled intent journals an
+	// anomaly.detected warning on every firing (it still fires — default-allow).
+	eng.Bus = k.Bus()
+	// Backstop each firing with a deadline so a single hung run can't permanently
+	// stall its schedule (its in-flight guard would never clear). Default 1h is
+	// generous for any reasonable agentic run; AGEZT_SCHEDULE_RUN_TIMEOUT overrides
+	// (a value of 0/"off" disables the backstop). Must be set before Start.
+	eng.RunTimeout = time.Hour
+	if v := strings.TrimSpace(os.Getenv(brand.EnvPrefix + "SCHEDULE_RUN_TIMEOUT")); v != "" {
+		if strings.EqualFold(v, "off") || v == "0" {
+			eng.RunTimeout = 0
+		} else if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			eng.RunTimeout = d
+		}
+	}
+	k.SetScheduleEngine(eng)
+	cutOff.hold(eng)
+	eng.Start(ctx)
+
+	entries := store.List()
+	if len(entries) == 0 {
+		return "active (no schedules yet — add with `agt schedule add`)"
+	}
+	return cadence.Describe(entries)
+}
+
+// scheduleFire is what a due schedule does: it starts the run, workflow, system task or
+// tool of the entry and waits for its end.
+func scheduleFire(k *kernelruntime.Kernel, store *cadence.Store, workspace string, onAnswer func(ctx context.Context, id, answer string), reply scheduleReply) cadence.RunFunc {
+	return func(runCtx context.Context, id, intent, model string) error {
 		corr := k.NewCorrelation()
+		asked := store.TookAsk(id)
 		ent, ok := store.Get(id)
 		if !ok {
 			return fmt.Errorf("schedule %s: not found", id)
@@ -156,6 +188,11 @@ func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.S
 		if ent.Target != cadence.TargetIntent {
 			return fmt.Errorf("schedule %s: unknown target %q", id, ent.Target)
 		}
+		fired := scheduleFiredEventPayload(id, intent, model, ent, prof)
+		code, leaveOut := codeReview(k, workspace, ent, prof)
+		if code != "" {
+			fired[codeFingerprintKey] = code
+		}
 		_, _ = k.Bus().Publish(event.Spec{
 			Subject:       "schedule.fired",
 			Kind:          event.KindScheduleFired,
@@ -164,8 +201,15 @@ func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.S
 			// schedule_id (M55) attributes the firing to its schedule entry, so
 			// `agt schedule fires --id <sched>` can filter and `agt schedule list`
 			// can show a schedule's last outcome.
-			Payload: scheduleFiredEventPayload(id, intent, model, ent, prof),
+			Payload: fired,
 		})
+		// The nightly code review costs a model run, also when no agent wrote any code.
+		// One that a person asked for always runs.
+		if leaveOut && !asked {
+			return runScheduledTrackedTarget(mctx, k, corr, ent, intent, func(context.Context) (string, error) {
+				return noCodeToReview, nil
+			})
+		}
 		// Do-it-for-sure firings (M654): when the entry carries an assure budget,
 		// each firing runs-verifies-retries until the task is judged complete (or
 		// the budget is spent), so an unattended schedule/continuous loop actually
@@ -196,30 +240,4 @@ func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.S
 		}
 		return err
 	}
-	run := reply.reportFailures(store, fire)
-	eng := cadence.NewEngine(store, run, 0, stdout)
-	// Injection tripwire (M886): a suspicious scheduled intent journals an
-	// anomaly.detected warning on every firing (it still fires — default-allow).
-	eng.Bus = k.Bus()
-	// Backstop each firing with a deadline so a single hung run can't permanently
-	// stall its schedule (its in-flight guard would never clear). Default 1h is
-	// generous for any reasonable agentic run; AGEZT_SCHEDULE_RUN_TIMEOUT overrides
-	// (a value of 0/"off" disables the backstop). Must be set before Start.
-	eng.RunTimeout = time.Hour
-	if v := strings.TrimSpace(os.Getenv(brand.EnvPrefix + "SCHEDULE_RUN_TIMEOUT")); v != "" {
-		if strings.EqualFold(v, "off") || v == "0" {
-			eng.RunTimeout = 0
-		} else if d, err := time.ParseDuration(v); err == nil && d > 0 {
-			eng.RunTimeout = d
-		}
-	}
-	k.SetScheduleEngine(eng)
-	cutOff.hold(eng)
-	eng.Start(ctx)
-
-	entries := store.List()
-	if len(entries) == 0 {
-		return "active (no schedules yet — add with `agt schedule add`)"
-	}
-	return cadence.Describe(entries)
 }

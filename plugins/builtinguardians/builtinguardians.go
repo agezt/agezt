@@ -169,8 +169,7 @@ var guardians = []guardian{
 			"tools other agents have forged (tool_forge) and the code they have written in their workspaces. Look " +
 			"for inefficiency, dead code, fragile shell/quoting, missing error handling, and obvious bugs. Where a " +
 			"fix is safe and clear, apply it with the file/code_exec tools (and re-forge an improved tool when " +
-			"warranted); where it is risky, leave it and report only if there are findings. Notify the owner only when " +
-			"you changed something or need a human. Make code leaner and more " +
+			"warranted); where it is risky, " + newCodeReport + " Make code leaner and more " +
 			"reliable over time — but never break a working tool to chase elegance.",
 	},
 	{

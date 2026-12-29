@@ -9,6 +9,7 @@ package builtinguardians
 // Public API unchanged.
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/agezt/agezt/kernel/contract/agentapi"
@@ -83,4 +84,28 @@ func sameEventSubjects(triggers []standingapi.Trigger, subjects []string) bool {
 		}
 	}
 	return true
+}
+
+// oldCodeReport is how the soul of the code guardian ended before it kept quiet when
+// it found nothing.
+const (
+	newCodeReport = "leave it and report only if there are findings. Notify the owner only when " +
+		"you changed something or need a human."
+	oldCodeReport = "leave it and report. Always finish by notifying the owner with a short " +
+		"digest: what you reviewed, what you improved, and what needs a human."
+)
+
+// CodeGuardian is the slug of the guardian that reviews the agents' code.
+const CodeGuardian = "guardian-code"
+
+// ReviewsOnlyCode reports whether the agent and its task are the code guardian as
+// AGEZT ships it, so that what it looks at is known without asking it. One whose soul
+// or task the owner rewrote may look at more.
+func ReviewsOnlyCode(p agentapi.Profile, task string) bool {
+	if !p.System || p.Slug != CodeGuardian {
+		return false
+	}
+	i := slices.IndexFunc(guardians, func(g guardian) bool { return g.slug == CodeGuardian })
+	soul := strings.Replace(p.Soul, oldCodeReport, newCodeReport, 1)
+	return strings.TrimSpace(task) == guardians[i].plan && strings.TrimSpace(soul) == guardians[i].soul
 }
