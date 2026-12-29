@@ -172,6 +172,7 @@ func TestStatsSayWhereTheDaysMoneyWent(t *testing.T) {
 		spend("a", "guardian-code", at, 571_500_000, 3_600_000_000),
 		ev(event.KindTaskReceived, "b", at, map[string]any{"intent": "greet"}),
 		spend("b", "", at, 36_000_000, 4_021_592_000),
+		spend("c", "", at, 36_000_000, 4_021_592_000),
 	}}
 	out, _ := invoke(t, tool, map[string]any{"op": "stats"})
 	today := out["today"].(map[string]any)
@@ -182,8 +183,8 @@ func TestStatsSayWhereTheDaysMoneyWent(t *testing.T) {
 		t.Errorf("guardian-code = %v, want 0.5715", got)
 	}
 	top := today["most_expensive_runs"].([]any)
-	if len(top) != 2 {
-		t.Fatalf("yesterday's run is not today's: %v", top)
+	if len(top) != 3 || top[1].(map[string]any)["id"] != "b" {
+		t.Fatalf("want today's runs a, b, c: %v", top)
 	}
 	if first := top[0].(map[string]any); first["id"] != "a" || first["agent"] != "guardian-code" || first["intent"] != "review the code" {
 		t.Errorf("most expensive run = %v", first)
