@@ -40,6 +40,12 @@ func (f *fakeWriteEngine) SetLevel(c core.Capability, l core.TrustLevel) {
 func (f *fakeWriteEngine) SetAskPolicy(p core.AskPolicy) {
 	f.calls = append(f.calls, "mode:"+p.String())
 }
+func (f *fakeWriteEngine) TightenLevel(c core.Capability, l core.TrustLevel) (core.TrustLevel, bool) {
+	return core.New(core.Options{Levels: f.levels}).TightenLevel(c, l)
+}
+func (f *fakeWriteEngine) TightenAskPolicy(p core.AskPolicy) (core.AskPolicy, bool) {
+	return core.New(core.Options{AskPolicy: f.policy}).TightenAskPolicy(p)
+}
 func (f *fakeWriteEngine) AddHardDeny(r core.HardDenyRule) (core.HardDenyRule, error) {
 	f.calls = append(f.calls, "add:"+r.Substring)
 	if f.addErr != nil {

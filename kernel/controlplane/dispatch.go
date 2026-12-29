@@ -62,7 +62,7 @@ const (
 //   - TenantAllowed: a TENANT token may invoke it — the deny-by-default
 //     allowlist (M38). It marks exactly the commands that route to the
 //     caller's kernel via kernelFor (or the app host): running and cancelling the
-//     tenant's own work, managing the tenant's own Edict policy, and
+//     tenant's own work, making the tenant's own Edict policy stricter, and
 //     observing the tenant's own isolated subsystems (M128: the read-only
 //     journal folds — runs, tools, edict, rate-limit, netguard, webhooks,
 //     memory, world, approvals, plan, provider-routing, schedule-firing,

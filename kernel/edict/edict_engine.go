@@ -79,6 +79,34 @@ func (e *Engine) SetLevel(cap Capability, lvl TrustLevel) {
 	e.levels[cap] = lvl
 }
 
+// TightenLevel sets a capability's level only when that loosens nothing, in one step, so
+// that a tighter level set at the same moment is not undone. It returns the level before,
+// and whether the new one was set. A capability without a level is denied already.
+func (e *Engine) TightenLevel(cap Capability, lvl TrustLevel) (TrustLevel, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	prev := e.levels[cap]
+	if lvl > prev {
+		return prev, false
+	}
+	e.levels[cap] = lvl
+	return prev, true
+}
+
+// TightenAskPolicy is TightenLevel for the approval mode: from allow over prompt to deny,
+// and never back.
+func (e *Engine) TightenAskPolicy(p AskPolicy) (AskPolicy, bool) {
+	strict := map[AskPolicy]int{AskAllow: 0, AskPrompt: 1, AskDeny: 2}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	prev := e.askPolicy
+	if strict[p] < strict[prev] {
+		return prev, false
+	}
+	e.askPolicy = p
+	return prev, true
+}
+
 // AddHardDeny appends a hard-deny rule at runtime and returns the stored
 // rule (with its engine-assigned name). The caller supplies Substring and
 // AppliesTo (e.g. from ParseDenyRules); the Name is always overwritten
