@@ -201,7 +201,11 @@ var runOperations = func() []app.Operation {
 		ports.MirrorRemote = func(ctx context.Context, corr string, meta map[string]string) {
 			s.mirrorRemoteExecutionProfileEvents(ctx, scope, corr, meta)
 		}
-		return appruns.NewRunService(ports)
+		run := appruns.NewRunService(ports)
+		if calledByTenant(ctx) {
+			return run.ByTenant()
+		}
+		return run
 	})
 	if err != nil {
 		panic(err)
@@ -458,7 +462,11 @@ var edictOverlayOperations = func() []app.Operation {
 
 var edictWriteOperations = func() []app.Operation {
 	ops, err := appedict.WriteOperations(func(ctx context.Context) *appedict.Writes {
-		return appedict.NewWrites(requestEdictPorts(ctx).WriteEngine(), func(spec event.Spec) { _, _ = requestBusPorts(ctx).Publish(spec) })
+		writes := appedict.NewWrites(requestEdictPorts(ctx).WriteEngine(), func(spec event.Spec) { _, _ = requestBusPorts(ctx).Publish(spec) })
+		if calledByTenant(ctx) {
+			return writes.ByTenant()
+		}
+		return writes
 	})
 	if err != nil {
 		panic(err)
@@ -1612,7 +1620,7 @@ func (r appTenantRouter) Route(ctx context.Context, principal opapi.Principal, s
 			return nil, err
 		}
 	}
-	host := appHost{scope: scope}
+	host := appHost{scope: scope, tenant: principal.Kind == opapi.Tenant}
 	if !spec.ReadOnly {
 		correlation := scope.CorrelationPorts
 		host.correlation = correlation.Mint()

@@ -48,6 +48,9 @@ func (s *RunService) resolve(ctx context.Context, in opapi.RunRequest) (*resolve
 	if !s.ports.Ready() {
 		return nil, ErrNoKernel
 	}
+	if s.tenant && (len(approveCaps(in.ApproveCaps)) > 0 || truthy(in.Trust)) {
+		return nil, errors.New("only the owner can approve ahead or trust web content for a tenant's run (auto_approve_caps, prompt_injection_trust)")
+	}
 	intent := strings.TrimSpace(in.Intent)
 	if intent == "" {
 		return nil, errors.New("args.intent required")

@@ -39,6 +39,9 @@ type appHost struct {
 	// reach each family's capabilities and nothing behind them.
 	scope       binding.Scope
 	correlation string
+	// tenant says that the caller holds a tenant's own token, not that the request is
+	// routed to a tenant: the owner names one too.
+	tenant bool
 }
 
 type appAuditor struct{}

@@ -324,6 +324,9 @@ roster; a tenant token is reused against the primary engine.
   left out. A test fails when a tenant shares a tool instance with the owner.
 - **Tenant token scoping.** A tenant token authorizes only its own tenant; the
   admin token authorizes any. Tokens are compared in constant time.
+- **Policy only gets stricter.** With its own token a tenant may lower a level, add a deny rule or
+  make the approval mode stricter. Raising a level, removing a rule, a looser mode,
+  `auto_approve_caps` and `prompt_injection_trust` take the owner's token.
 - **Browser sessions of their own.** For a tenant's run the browser tool
   keeps sessions under `tenants/<id>/browser-sessions`, never the owner's, and refuses
   `browser.sign_in`. The owner does not see these in Browser Sessions. `user-attached` and

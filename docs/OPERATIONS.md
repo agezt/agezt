@@ -768,7 +768,9 @@ agt edict log --tenant <id>
 agt why <event_id> --tenant <id>
 ```
 
-The admin token authorizes any tenant; a tenant token authorizes only its own.
+The admin token authorizes any tenant; a tenant token authorizes only its own. A tenant's
+token can make the tenant's policy stricter, never looser: to raise a level, remove a deny
+rule or relax the approval mode, use the admin token (`agt edict ... --tenant <id>`).
 See `docs/THREAT-MODEL.md` T8 for tenant boundary caveats.
 
 ---

@@ -20,6 +20,14 @@ This file holds the active `[Unreleased]` working set.
     `acp_agent`, `mcp` and `tool_forge` are off for them. Programs run as the daemon's user and can
     reach whatever that user can, your files included. If you trust your tenants with that, set
     `AGEZT_TENANT_PROGRAMS=on` and restart.
+- **A tenant cannot loosen the rules you gave it.** A tenant's own token could remove a deny rule
+  that you had added for that tenant, raise a capability to "allow", turn the approval mode off, and
+  start a run with `auto_approve_caps` or `prompt_injection_trust`. In the guarded profile that got
+  round every question. Now a tenant's token can only make its rules stricter; loosening takes your
+  token, with `agt edict ... --tenant <id>`. That holds for a rule the tenant set itself, too.
+  - What a tenant loosened before stays as it is. `agt edict overlay --tenant <id>` lists every
+    changed level, rule and mode. From now on the journal names who changed it: `tenant` or
+    `operator`.
 
 - **An agent changes only settings that are its own.** With the `config` tool an agent could
   choose the open policy, add an approver or set the console's password, and a page it read

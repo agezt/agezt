@@ -53,10 +53,21 @@ type RunOutput struct {
 }
 
 // RunService executes one governed run.
-type RunService struct{ ports RunPorts }
+type RunService struct {
+	ports  RunPorts
+	tenant bool
+}
 
 // NewRunService binds the run service to its host.
 func NewRunService(ports RunPorts) *RunService { return &RunService{ports: ports} }
+
+// ByTenant is this service for a caller with a tenant's own token, who cannot give the
+// run what only the owner grants: approvals ahead of time, and trust in web content.
+func (s *RunService) ByTenant() *RunService {
+	own := *s
+	own.tenant = true
+	return &own
+}
 
 // Execute resolves the request against the kernel and runs it, streaming the
 // run's own events to the caller. A dry run resolves the same way but reports

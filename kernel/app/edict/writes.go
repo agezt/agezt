@@ -23,6 +23,8 @@ type WriteEngine interface {
 	Level(core.Capability) (core.TrustLevel, bool)
 	SetLevel(core.Capability, core.TrustLevel)
 	SetAskPolicy(core.AskPolicy)
+	TightenLevel(core.Capability, core.TrustLevel) (core.TrustLevel, bool)
+	TightenAskPolicy(core.AskPolicy) (core.AskPolicy, bool)
 	AddHardDeny(core.HardDenyRule) (core.HardDenyRule, error)
 	RemoveHardDeny(string) (bool, error)
 }
@@ -67,17 +69,34 @@ func requiredText(text, key string) (string, error) {
 type Writes struct {
 	engine  WriteEngine
 	publish Publish
+	tenant  bool
 }
 
 func NewWrites(engine WriteEngine, publish Publish) *Writes {
 	return &Writes{engine: engine, publish: publish}
 }
 
+// ByTenant is these writes for a caller with a tenant's own token. The policy is the
+// owner's hold on the tenant, so the tenant may make it stricter and never looser.
+func (w *Writes) ByTenant() *Writes {
+	own := *w
+	own.tenant = true
+	return &own
+}
+
+func errOwnerLoosens(what string) error {
+	return errors.New("only the owner can " + what + " for a tenant; a tenant's token can make its rules stricter, not looser")
+}
+
 func (w *Writes) changed(payload map[string]any) {
 	if tag := w.engine.ProfileTag(); tag != "" {
 		payload["profile"] = tag
 	}
-	w.publish(event.Spec{Subject: "kernel.policy", Kind: event.KindPolicyChanged, Actor: "operator", Payload: payload})
+	actor := "operator"
+	if w.tenant {
+		actor = "tenant"
+	}
+	w.publish(event.Spec{Subject: "kernel.policy", Kind: event.KindPolicyChanged, Actor: actor, Payload: payload})
 }
 
 // DenyAdd adds exactly one runtime hard-deny rule, written in the boot-time
@@ -115,6 +134,9 @@ func (w *Writes) DenyRemove(_ context.Context, in opapi.EdictDenyRemoveRequest) 
 	if err != nil {
 		return DenyRemoveOutput{}, err
 	}
+	if w.tenant {
+		return DenyRemoveOutput{}, errOwnerLoosens("remove a deny rule")
+	}
 	removed, err := w.engine.RemoveHardDeny(name)
 	if err != nil {
 		return DenyRemoveOutput{}, err
@@ -147,7 +169,15 @@ func (w *Writes) SetLevel(_ context.Context, in opapi.EdictSetLevelRequest) (Set
 	if prev, ok := w.engine.Level(capability); ok {
 		out.From = prev.String()
 	}
-	w.engine.SetLevel(capability, level)
+	if w.tenant {
+		prev, ok := w.engine.TightenLevel(capability, level)
+		if !ok {
+			return SetLevelOutput{}, errOwnerLoosens("raise " + name + " above " + prev.String())
+		}
+		out.From = prev.String()
+	} else {
+		w.engine.SetLevel(capability, level)
+	}
 	w.changed(map[string]any{"action": "level.set", "capability": out.Capability, "from": out.From, "to": out.To})
 	return out, nil
 }
@@ -168,7 +198,15 @@ func (w *Writes) SetMode(_ context.Context, in opapi.EdictSetModeRequest) (SetMo
 		return SetModeOutput{}, err
 	}
 	out := SetModeOutput{From: w.engine.AskPolicy().String(), To: mode.String()}
-	w.engine.SetAskPolicy(mode)
+	if w.tenant {
+		prev, ok := w.engine.TightenAskPolicy(mode)
+		if !ok {
+			return SetModeOutput{}, errOwnerLoosens("change the approval mode from " + prev.String() + " to " + mode.String())
+		}
+		out.From = prev.String()
+	} else {
+		w.engine.SetAskPolicy(mode)
+	}
 	w.changed(map[string]any{"action": "mode.set", "from": out.From, "to": out.To})
 	return out, nil
 }

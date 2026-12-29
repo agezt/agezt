@@ -405,3 +405,105 @@ func TestEdictOverlayNativeRouting(t *testing.T) {
 		t.Fatal("the tenant journal vouches for its snapshot", compacted)
 	}
 }
+
+// The policy of a tenant is the owner's hold on it. With its own token a tenant makes it
+// stricter; whatever loosens it, or gets round it for one run, takes the owner's token.
+func TestTenantTokenOnlyTightens(t *testing.T) {
+	dir := t.TempDir()
+	k, err := runtime.Open(runtime.Config{BaseDir: dir, Provider: mock.New()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer k.Close()
+	reg, err := tenant.New(filepath.Join(dir, "tenants"), func(_ string, baseDir string) (io.Closer, error) {
+		return runtime.Open(runtime.Config{BaseDir: baseDir, Provider: mock.New(), Edict: edict.New(edict.Options{Guarded: true, AskPolicy: edict.AskPrompt})})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reg.CloseAll()
+	entry, err := reg.Acquire("acme", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tk := entry.Kernel.(*runtime.Kernel)
+	tenantToken, _ := reg.Token("acme")
+	s := NewServerWithDeps(binding.ScopeFromKernel(k, dir), Deps{Tenants: reg})
+	s.token = "primary"
+	call := func(token, cmd string, args map[string]any) string {
+		a, b := net.Pipe()
+		a.SetDeadline(time.Now().Add(3 * time.Second))
+		done := make(chan struct{})
+		go func() { defer close(done); s.handleConn(context.Background(), b) }()
+		raw, _ := json.Marshal(Request{ID: "e", Cmd: cmd, Token: token, Args: args})
+		if _, err := a.Write(append(raw, 10)); err != nil {
+			t.Fatal(err)
+		}
+		line, err := bufio.NewReader(a).ReadBytes(10)
+		a.Close()
+		<-done
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(line)
+	}
+	with := func(args map[string]any) map[string]any {
+		args["tenant"] = "acme"
+		return args
+	}
+	rule := call("primary", opapi.EdictDenyAdd, with(map[string]any{"rule": "http.post:evil.example"}))
+	var added struct {
+		Result struct{ Name string } `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(rule), &added); err != nil || added.Result.Name == "" {
+		t.Fatalf("%v: %s", err, rule)
+	}
+	loosen := []struct {
+		cmd  string
+		args map[string]any
+	}{
+		{opapi.EdictDenyRemove, map[string]any{"name": added.Result.Name}},
+		{opapi.EdictSetLevel, map[string]any{"capability": "shell", "level": "L4"}},
+		{opapi.EdictSetMode, map[string]any{"mode": "allow"}},
+		{opapi.Run, map[string]any{"intent": "x", "dry_run": true, "auto_approve_caps": []string{"shell"}}},
+		{opapi.Run, map[string]any{"intent": "x", "dry_run": true, "prompt_injection_trust": true}},
+	}
+	rules, level := len(tk.Edict().HardDenyRules()), tk.Edict().Levels()[edict.CapShell]
+	for _, c := range loosen {
+		if line := call(tenantToken, c.cmd, with(c.args)); !strings.Contains(line, "only the owner can") {
+			t.Errorf("%s with the tenant's token: %s", c.cmd, line)
+		}
+	}
+	if len(tk.Edict().HardDenyRules()) != rules || tk.Edict().Levels()[edict.CapShell] != level || tk.Edict().AskPolicy() != edict.AskPrompt {
+		t.Error("a refused change was made all the same")
+	}
+	for _, c := range []struct {
+		cmd  string
+		args map[string]any
+	}{
+		{opapi.EdictSetLevel, map[string]any{"capability": "shell", "level": "L0"}},
+		{opapi.EdictSetMode, map[string]any{"mode": "deny"}},
+		{opapi.Run, map[string]any{"intent": "x", "dry_run": true}},
+	} {
+		if line := call(tenantToken, c.cmd, with(c.args)); !strings.Contains(line, `"type":"result"`) {
+			t.Errorf("%s is no loosening: %s", c.cmd, line)
+		}
+	}
+	for _, c := range loosen {
+		if line := call("primary", c.cmd, with(c.args)); !strings.Contains(line, `"type":"result"`) {
+			t.Errorf("%s with the owner's token: %s", c.cmd, line)
+		}
+	}
+	actors := map[string]int{}
+	if err := tk.Journal().Range(func(e *event.Event) error {
+		if e.Kind == event.KindPolicyChanged {
+			actors[e.Actor]++
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if actors["tenant"] != 2 || actors["operator"] != 4 {
+		t.Errorf("policy changes by %v, want 2 of the tenant and 4 of the owner", actors)
+	}
+}
