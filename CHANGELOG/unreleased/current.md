@@ -4,6 +4,21 @@ This file holds the active `[Unreleased]` working set.
 
 ### Security
 
+- **Tenants work in a home of their own.** With `AGEZT_MULTITENANT=on`, a tenant's agents got the
+  very tools of the owner. They read and changed the files in the owner's workspace, saw and could
+  steer the owner's agents and runs, and could plant a schedule that then ran as the owner. Now
+  each tenant has its own set of tools over `tenants/<id>`, with a workspace, artifacts, schedules
+  and all else of its own. **This changes existing installs:**
+  - A tenant starts with an empty workspace, also when `AGEZT_WORKSPACE` is set. What tenants wrote
+    before is still in yours. If you do not trust them all, look through your workspace, artifacts,
+    schedules, standing orders, workflows, agents, skills, forged tools, MCP servers, workboard,
+    tables and settings. The journal in `tenants/<id>/journal` has every call as `tool.invoked`.
+  - Tenants' agents no longer have `schedule`, `standing`, `notify`, `send_media`, `board` and
+    `config`: these work for the owner only.
+  - `agt tenant rm` deletes the tenant's files along with the rest of its home.
+  - `shell`, `code_exec` and programs like them still run as the daemon's user and can reach
+    whatever that user can. Give a tenant you do not trust a daemon of its own.
+
 - **An agent changes only settings that are its own.** With the `config` tool an agent could
   choose the open policy, add an approver or set the console's password, and a page it read
   could talk it into that. Now the tool writes the model settings and those of skills, whose

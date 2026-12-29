@@ -659,7 +659,7 @@ Files: `seat.go` (types, built-ins, `Get`, `IsBuiltin`), `store.go` (custom stor
 flowchart LR
   REQ[HTTP request with tenant id + token] --> AUTH{Registry.Authorize(id, token)\nconstant-time vs .tenant-token\nOR daemon admin token}
   AUTH --> ACQ[Registry.Acquire(id): mkdir tenants/id,\nload-or-mint token, OpenFunc]
-  ACQ --> OPEN[cmd/agezt OpenFunc:\ntgov = gov.WithLimits(ceiling, rate)\ncfg.BaseDir=tenants/id, TenantID=id,\nfresh Warden + Edict, no OnReload]
+  ACQ --> OPEN[cmd/agezt OpenFunc:\ntgov = gov.WithLimits(ceiling, rate)\ncfg.BaseDir=tenants/id, TenantID=id,\nown tools, stores, workspace,\nfresh Warden + Edict, no OnReload]
   OPEN --> K[tenant Kernel: own journal/state/memory/vault dir,\nshared provider pool, own spend ledger + rate window,\nsame redactor, optional durable policy replay]
   K --> CTX[runtime stamps tenantctx.WithTenant on every run]
   CTX --> TOOL[tools e.g. peer/remote_run read tenantctx.Tenant(ctx)]

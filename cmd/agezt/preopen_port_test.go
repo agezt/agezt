@@ -91,6 +91,8 @@ func TestApplyPreOpenHandsTheHookTheDaemonsPort(t *testing.T) {
 		},
 		PreOpen: func(_ toolapi.Tool, cfg toolregapi.Config) { probePort = cfg },
 	})
+	// The registry is the process's: the next test must not find the probe in it.
+	t.Cleanup(func() { toolregapi.Register(toolregapi.Spec{Name: "preopen_probe"}) })
 
 	var stderr bytes.Buffer
 	_, set, _, _, _, err := buildTools(t.TempDir(), &stderr, warden.New(nil), nil)

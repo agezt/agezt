@@ -35,10 +35,7 @@ import (
 // open posture for the network tools too — any host, including loopback and
 // the private network.
 func buildTools(baseDir string, stderr io.Writer, ward warden.Engine, notifyTargets map[string][]string) (map[string]toolapi.Tool, *toolregapi.Set, []kernelruntime.PluginInfo, map[string]string, string, error) {
-	// Idempotent (Register replaces by name), so tests calling buildTools
-	// repeatedly and the daemon calling it at boot are both fine.
-	builtintools.RegisterAll()
-	set, err := toolregapi.BuildAll(toolBuildDeps(baseDir, stderr, ward, notifyTargets))
+	set, err := buildToolSet(toolBuildDeps(baseDir, stderr, ward, notifyTargets))
 	if err != nil {
 		return nil, nil, nil, nil, "", err
 	}
@@ -58,6 +55,14 @@ func buildTools(baseDir string, stderr io.Writer, ward warden.Engine, notifyTarg
 	}
 
 	return set.Tools(), set, set.PluginManifest(), set.ToolCapabilities(), strings.Join(set.Descs(), ", "), nil
+}
+
+// buildToolSet builds a set of tools of its own. RegisterAll replaces the specs by name
+// with fresh ones, and a set keeps the specs it was built from, so sets do not share an
+// instance: the owner has one, and each tenant.
+func buildToolSet(deps toolregapi.BuildDeps) (*toolregapi.Set, error) {
+	builtintools.RegisterAll()
+	return toolregapi.BuildAll(deps)
 }
 
 // toolBuildDeps assembles the pre-kernel dependencies the registry's Build

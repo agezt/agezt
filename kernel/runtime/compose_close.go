@@ -85,6 +85,12 @@ func (k *Kernel) Close() error {
 			return k.skillStore.Close()
 		},
 		k.journal.Close,
+		func() error {
+			if k.cfg.OnClose == nil {
+				return nil
+			}
+			return k.cfg.OnClose()
+		},
 	)
 }
 

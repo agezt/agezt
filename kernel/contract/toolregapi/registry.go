@@ -41,6 +41,9 @@ import (
 type BuildDeps struct {
 	BaseDir       string
 	WorkspaceRoot string
+	// TenantsDir holds a folder for each tenant; "" is BaseDir/tenants. A tenant's
+	// own tools are built over its folder, so for them it is the one above.
+	TenantsDir string
 	// Warden is the isolation engine the shell and code_exec tools route
 	// their process launches through. It is the CONTRACT's port: the tools
 	// are plugins, and a plugin may not name the platform package that keeps

@@ -189,7 +189,9 @@ func buildBrowserAction(d toolregapi.BuildDeps) (toolregapi.Built, *browser.Acti
 		}
 	}
 	ba.SessionRoot = BrowserSessions(d.Get, d.BaseDir).Root
-	ba.TenantsDir = filepath.Join(d.BaseDir, "tenants")
+	if ba.TenantsDir = d.TenantsDir; ba.TenantsDir == "" {
+		ba.TenantsDir = filepath.Join(d.BaseDir, "tenants")
+	}
 	extra := map[string]toolapi.Tool{}
 	for _, tool := range browser.NewActionVerbTools(ba) {
 		extra[tool.Definition().Name] = tool
