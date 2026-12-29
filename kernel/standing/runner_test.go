@@ -325,3 +325,20 @@ func TestRunner_TheCooldownOutlivesARestart(t *testing.T) {
 		t.Fatalf("fired %d of 3", again.count())
 	}
 }
+
+// A model read 4021592000 of 5000000000 microcents as $40.22 of $50.
+func TestTriggeredIntentGivesMoneyInDollars(t *testing.T) {
+	payload := map[string]any{"spent_microcents": int64(4_021_592_000), "ceiling_microcents": float64(5_000_000_000), "max_cost_mc": 250_000_000, "note_mc": "text"}
+	got := standing.TriggeredIntent("look", "budget.near_limit", payload)
+	for _, want := range []string{`"spent_usd": 4.0216`, `"ceiling_usd": 5`, `"max_cost_usd": 0.25`, `"note_mc": "text"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s in %s", want, got)
+		}
+	}
+	if strings.Contains(got, "microcents") {
+		t.Errorf("the kernel's unit reached the model: %s", got)
+	}
+	if _, changed := payload["spent_usd"]; changed || len(payload) != 4 {
+		t.Error("the caller's payload was changed")
+	}
+}

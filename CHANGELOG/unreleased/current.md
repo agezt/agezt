@@ -4690,6 +4690,14 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **The budget guardian names the right sum.** Near a daily limit of $5 it told the owner "$9.78
+  of $50 remained". It was given the numbers in the daemon's own unit, and the model misplaced
+  the point. Orders, and the agents' own list of runs, now give dollars. That list also says where
+  the day's money went, by agent and by run, which the guardian had to piece together before.
+- **An agent that reads a long page gets the part it needs.** With `browser.read` it saw the
+  menus first, could not read on after the cut, and wrote its own program to fetch the page
+  again, each time asking you. Now the page's own content comes first, `find` returns the parts
+  around a text, and `offset` reads on.
 - **A long answer is no longer handed over half done.** When a model reached the length limit
   of a reply, AGEZT took what was there as the finished answer. Now it lets the model go on
   and puts the parts together. A tool call that was cut off does not run: the model is told

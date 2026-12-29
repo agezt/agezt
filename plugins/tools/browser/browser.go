@@ -125,13 +125,16 @@ func (t *Tool) Definition() toolapi.ToolDef {
 			"decoded). Use this for reading articles, documentation, blog " +
 			"posts, search results, and other server-rendered pages. " +
 			"Single-page apps that render via JavaScript will return mostly " +
-			"empty — fall back to a different source if so.",
+			"empty — fall back to a different source if so. On a long page, use " +
+			"find for the part you need, or offset to read on.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "required": ["url"],
   "properties": {
     "url": {"type":"string", "description":"Absolute http/https URL to fetch."},
-    "max_chars": {"type":"integer", "description":"Optional truncation cap on returned text. Default 65536."}
+    "max_chars": {"type":"integer", "description":"Optional truncation cap on returned text. Default 65536."},
+    "find": {"type":"string", "description":"Return only the parts of the page around this text, any case."},
+    "offset": {"type":"integer", "description":"Start here in the text; next_offset of the last answer reads on."}
   }
 }`),
 		Effect: toolapi.ToolEffect{
@@ -150,6 +153,8 @@ func (t *Tool) Definition() toolapi.ToolDef {
 type browserInput struct {
 	URL      string `json:"url"`
 	MaxChars int    `json:"max_chars,omitempty"`
+	Find     string `json:"find,omitempty"`
+	Offset   int    `json:"offset,omitempty"`
 }
 
 // ErrHostDenied is the shared allowlist sentinel (kernel/platform/netout).

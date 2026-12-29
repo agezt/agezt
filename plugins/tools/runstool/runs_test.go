@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/agezt/agezt/kernel/contract/journalapi"
 	"github.com/agezt/agezt/kernel/event"
@@ -94,8 +95,8 @@ func TestRecent_FoldsIntentStatusSpend(t *testing.T) {
 	if byID["lead-1"]["status"] != "completed" || byID["lead-1"]["intent"] != "research the Go website" {
 		t.Errorf("lead-1 folded wrong: %+v", byID["lead-1"])
 	}
-	if byID["lead-1"]["spent_microcents"].(float64) != 2_000_000 {
-		t.Errorf("lead-1 spend = %v, want 2000000", byID["lead-1"]["spent_microcents"])
+	if byID["lead-1"]["spent_usd"].(float64) != 0.002 {
+		t.Errorf("lead-1 spend = %v, want 0.002", byID["lead-1"]["spent_usd"])
 	}
 	if byID["lead-2"]["status"] != "failed" || byID["lead-2"]["reason"] != "max_iters" {
 		t.Errorf("lead-2 folded wrong: %+v", byID["lead-2"])
@@ -114,8 +115,8 @@ func TestStats(t *testing.T) {
 	if out["success_rate"].(float64) != 0.5 {
 		t.Errorf("success_rate = %v, want 0.5", out["success_rate"])
 	}
-	if out["total_spent_microcents"].(float64) != 2_000_000 {
-		t.Errorf("spend = %v", out["total_spent_microcents"])
+	if out["total_spent_usd"].(float64) != 0.002 {
+		t.Errorf("spend = %v", out["total_spent_usd"])
 	}
 }
 
@@ -151,5 +152,53 @@ func TestUnboundIsSafe(t *testing.T) {
 	}
 	if !res.IsError {
 		t.Error("an unbound tool should return an error result")
+	}
+}
+
+// The day's money by agent and run, in dollars; the total is the governor's own count,
+// also when the journal's tail does not reach back to midnight.
+func TestStatsSayWhereTheDaysMoneyWent(t *testing.T) {
+	now := time.Now().UTC()
+	at := now.UnixMilli()
+	yesterday := now.Truncate(24*time.Hour).UnixMilli() - 1
+	spend := func(corr, agent string, ts, cost, today int64) journalapi.Record {
+		return ev(event.KindBudgetConsumed, corr, ts, map[string]any{
+			"agent": agent, "cost_microcents": cost, "spent_today_mc": today, "ceiling_mc": 5_000_000_000})
+	}
+	tool := New()
+	tool.hist = &fakeJournal{evs: []journalapi.Record{
+		spend("old", "", yesterday, 9_000_000_000, 9_000_000_000),
+		ev(event.KindTaskReceived, "a", at, map[string]any{"intent": "review the code\n\nlong text", "agent": "guardian-code"}),
+		spend("a", "guardian-code", at, 571_500_000, 3_600_000_000),
+		ev(event.KindTaskReceived, "b", at, map[string]any{"intent": "greet"}),
+		spend("b", "", at, 36_000_000, 4_021_592_000),
+	}}
+	out, _ := invoke(t, tool, map[string]any{"op": "stats"})
+	today := out["today"].(map[string]any)
+	if today["spent_usd"] != 4.0216 || today["daily_ceiling_usd"] != 5.0 {
+		t.Errorf("spent %v of %v, want 4.0216 of 5", today["spent_usd"], today["daily_ceiling_usd"])
+	}
+	if got := today["by_agent_usd"].(map[string]any)["guardian-code"]; got != 0.5715 {
+		t.Errorf("guardian-code = %v, want 0.5715", got)
+	}
+	top := today["most_expensive_runs"].([]any)
+	if len(top) != 2 {
+		t.Fatalf("yesterday's run is not today's: %v", top)
+	}
+	if first := top[0].(map[string]any); first["id"] != "a" || first["agent"] != "guardian-code" || first["intent"] != "review the code" {
+		t.Errorf("most expensive run = %v", first)
+	}
+	if _, has := today["note"]; has {
+		t.Error("the lists cover the whole day, so there is nothing to note")
+	}
+
+	full := make([]journalapi.Record, window)
+	for i := range full {
+		full[i] = spend("a", "", max(at-1, yesterday+1), 0, 1_000_000_000)
+	}
+	tool.hist = &fakeJournal{evs: full}
+	out, _ = invoke(t, tool, map[string]any{"op": "stats"})
+	if now.Hour()+now.Minute() > 0 && out["today"].(map[string]any)["note"] == nil {
+		t.Error("the lists do not reach the start of the day, and nothing says so")
 	}
 }
