@@ -23,9 +23,10 @@ tenant's own token, and is written to that tenant's own journal. The tenant's ag
 `send_media`, `board` or `config`, which act for the owner. They also start no programs (`shell`,
 `code_exec`, `coding`, `acp_agent`, `mcp`, `tool_forge`): those run as the daemon's user and reach
 the owner's files. `AGEZT_TENANT_PROGRAMS=on` allows them for all tenants after a restart; see T8 in
-[THREAT-MODEL.md](THREAT-MODEL.md). With the guarded
-profile a tenant's approval requests cannot be answered from the primary's queue;
-see [OPERATIONS.md](OPERATIONS.md).
+[THREAT-MODEL.md](THREAT-MODEL.md). When a tenant's
+agent has to ask, the question waits among yours, in the console and in `agt approvals`, and
+says whose it is. "Always" then holds for that tenant only. Tenants cannot answer, and their
+questions do not go to your chats.
 
 ## Peers (`agt peers`)
 

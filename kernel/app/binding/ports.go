@@ -60,6 +60,7 @@ import (
 	appworkboard "github.com/agezt/agezt/kernel/app/workboard"
 	appworkflow "github.com/agezt/agezt/kernel/app/workflow"
 	appworld "github.com/agezt/agezt/kernel/app/world"
+	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/runtime"
 	"github.com/agezt/agezt/kernel/tenant"
 )
@@ -241,6 +242,21 @@ func ScopeForTenant(reg TenantAcquirer, id string, now time.Time, baseDir string
 		return RefusingScope(baseDir), nil
 	}
 	return ScopeFromKernel(k, t.BaseDir), nil
+}
+
+// ApprovalQueues is what waits for an answer at each open tenant. The kernels stay here:
+// what leaves is the queue and the write behind "always", on the tenant's own policy.
+func ApprovalQueues(reg interface{ Loaded() []*tenant.Tenant }) []appapprovals.Queue {
+	var out []appapprovals.Queue
+	for _, t := range reg.Loaded() {
+		k, ok := t.Kernel.(*runtime.Kernel)
+		if !ok {
+			continue
+		}
+		publish := func(s event.Spec) { _, _ = k.Bus().Publish(s) }
+		out = append(out, appapprovals.Queue{Tenant: t.ID, Broker: k.Approvals(), Allow: appedict.NewWrites(k.Edict(), publish).Allow})
+	}
+	return out
 }
 
 func workboardPorts(k *runtime.Kernel) appworkboard.Ports {

@@ -3,11 +3,13 @@
 package approvals
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/agezt/agezt/kernel/app"
 	"github.com/agezt/agezt/kernel/approval"
@@ -33,8 +35,26 @@ var ErrNoBroker = errors.New("approvals not available on this daemon")
 
 // Live lists the waiting approval requests and resolves them.
 type Live struct {
-	broker Broker
-	allow  Allow
+	broker  Broker
+	allow   Allow
+	tenants func() []Queue
+}
+
+// Queue is what waits in one tenant's kernel, with the tenant's own policy behind an
+// "always".
+type Queue struct {
+	Tenant string
+	Broker Broker
+	Allow  Allow
+}
+
+// Waiting is the queue's requests as the owner sees them: asked by the tenant.
+func (q Queue) Waiting() []approval.Request {
+	out := slices.Clone(q.Broker.Pending())
+	for i := range out {
+		out[i].Actor = "tenant " + q.Tenant
+	}
+	return out
 }
 
 // Allow sets one capability to "allow" for good, journaled as a policy change.
@@ -47,6 +67,20 @@ func NewLive(broker Broker) *Live { return &Live{broker: broker} }
 func (l *Live) WithAllow(allow Allow) *Live {
 	l.allow = allow
 	return l
+}
+
+// WithTenants adds what waits at the open tenants. A tenant cannot answer for itself, so
+// its questions come to the owner; queues is asked anew each time.
+func (l *Live) WithTenants(queues func() []Queue) *Live {
+	l.tenants = queues
+	return l
+}
+
+func (l *Live) queues() []Queue {
+	if l.tenants == nil {
+		return nil
+	}
+	return l.tenants()
 }
 
 // What a grant is remembered for.
@@ -80,6 +114,8 @@ type PendingRow struct {
 	ConfirmationPrompt    string             `json:"confirmation_prompt"`
 	// Rememberable says the grant may carry remember=run or remember=always.
 	Rememberable bool `json:"rememberable"`
+	// Tenant is whose agent asks, when it is a tenant's.
+	Tenant string `json:"tenant,omitempty"`
 }
 
 type PendingOutput struct {
@@ -100,6 +136,8 @@ type DecideOutput struct {
 	Decision string `json:"decision"`
 	// Remember repeats what the grant was kept for; absent for a one-off.
 	Remember string `json:"remember,omitempty"`
+	// Tenant is whose agent was answered, when it is a tenant's: "always" holds there.
+	Tenant string `json:"tenant,omitempty"`
 }
 
 // lenientString reads a JSON string; anything else is empty.
@@ -114,19 +152,30 @@ func (l *Live) Pending(context.Context, PendingRequest) (PendingOutput, error) {
 	if l.broker == nil {
 		return PendingOutput{}, ErrNoBroker
 	}
-	pending := l.broker.Pending()
-	out := PendingOutput{Pending: make([]PendingRow, 0, len(pending)), Count: len(pending)}
+	out := PendingOutput{Pending: rows("", l.broker.Pending())}
+	if queues := l.queues(); len(queues) > 0 {
+		for _, q := range queues {
+			out.Pending = append(out.Pending, rows(q.Tenant, q.Waiting())...)
+		}
+		slices.SortStableFunc(out.Pending, func(a, b PendingRow) int { return cmp.Compare(a.CreatedUnix, b.CreatedUnix) })
+	}
+	out.Count = len(out.Pending)
+	return out, nil
+}
+
+func rows(tenant string, pending []approval.Request) []PendingRow {
+	out := make([]PendingRow, 0, len(pending))
 	for _, p := range pending {
-		out.Pending = append(out.Pending, PendingRow{
+		out = append(out, PendingRow{
 			ID: p.ID, Capability: p.Capability, ToolName: p.ToolName, Input: p.Input, Reason: p.Reason,
 			Actor: p.Actor, CorrelationID: p.CorrelationID, CreatedUnix: p.CreatedAt.Unix(), TimeoutUnix: p.Timeout.Unix(),
 			EffectClass: p.EffectClass, PredictedEffects: p.PredictedEffects, AffectedResources: p.AffectedResources,
 			RollbackNotes: p.RollbackNotes, Confidence: p.Confidence, CanonicalIntent: p.CanonicalIntent,
 			HarmfulInterpretation: p.HarmfulInterpretation, AmbiguityScore: p.AmbiguityScore, RegretAxes: p.RegretAxes,
-			ConfirmationPrompt: p.ConfirmationPrompt, Rememberable: p.Rememberable,
+			ConfirmationPrompt: p.ConfirmationPrompt, Rememberable: p.Rememberable, Tenant: tenant,
 		})
 	}
-	return out, nil
+	return out
 }
 
 // Decide grants or denies one waiting request as the operator. The id, decision
@@ -158,6 +207,17 @@ func (l *Live) DecideAs(ctx context.Context, id, name, reason, remember, resolve
 	}
 	if id == "" {
 		return DecideOutput{}, errors.New("args.id required")
+	}
+	if _, own := l.broker.Get(id); !own {
+		for _, q := range l.queues() {
+			if _, theirs := q.Broker.Get(id); theirs {
+				out, err := NewLive(q.Broker).WithAllow(q.Allow).DecideAs(ctx, id, name, reason, remember, resolvedBy)
+				if err == nil {
+					out.Tenant = q.Tenant
+				}
+				return out, err
+			}
+		}
 	}
 	var decision approval.Decision
 	switch name {

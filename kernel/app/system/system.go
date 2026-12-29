@@ -39,6 +39,7 @@ type Service struct {
 	httpBindings []HTTPBinding
 	channels     []ChannelInfo
 	credChain    string
+	elsewhere    func() int
 }
 
 // New binds current daemon metadata without depending on a transport server.
@@ -48,6 +49,13 @@ type Service struct {
 // asks, and the host does not hand the handle to a service that only reads.
 func New(ports Ports, tenants TenantCounter, bindings []HTTPBinding, channels []ChannelInfo, credChain string) *Service {
 	return &Service{ports: ports, tenants: tenants, httpBindings: bindings, channels: channels, credChain: credChain}
+}
+
+// WithWaiting adds the approvals that wait in other kernels of this daemon, the tenants',
+// to the count the operator is shown.
+func (s *Service) WithWaiting(elsewhere func() int) *Service {
+	s.elsewhere = elsewhere
+	return s
 }
 
 // fallbackCounts folds the journal's governor.fallback events (KindProviderFallback)
@@ -155,6 +163,9 @@ func (s *Service) Status(_ context.Context, _ StatusInput) (StatusOutput, error)
 	}
 	schedRunning, schedResident := s.ports.Running()
 	pendingApprovals := s.ports.Pending()
+	if s.elsewhere != nil {
+		pendingApprovals += s.elsewhere()
+	}
 
 	// Fallbacks (M280 provider + M706 model-chain): make silent primary→backup
 	// fallbacks visible so a provider that errors on every request (and gets masked

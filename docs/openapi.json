@@ -9783,6 +9783,9 @@
                           "rollback_notes": {
                             "type": "string"
                           },
+                          "tenant": {
+                            "type": "string"
+                          },
                           "timeout_unix": {
                             "type": "integer"
                           },
@@ -14246,6 +14249,9 @@
                       "type": "boolean"
                     },
                     "remember": {
+                      "type": "string"
+                    },
+                    "tenant": {
                       "type": "string"
                     }
                   },

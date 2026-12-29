@@ -22,9 +22,11 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -251,6 +253,15 @@ func (r *Registry) List() ([]Info, error) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
+}
+
+// Loaded returns the tenants whose kernel is open, sorted by id. It opens none.
+func (r *Registry) Loaded() []*Tenant {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := slices.Collect(maps.Values(r.live))
+	slices.SortFunc(out, func(a, b *Tenant) int { return strings.Compare(a.ID, b.ID) })
+	return out
 }
 
 // Release closes a tenant's kernel and forgets it, leaving its on-disk state

@@ -192,3 +192,33 @@ func TestLiveOperations(t *testing.T) {
 		}
 	}
 }
+
+func TestTenantsQuestionsComeToTheOwner(t *testing.T) {
+	ctx := context.Background()
+	own := &fakeBroker{pending: []approval.Request{{ID: "mine", Actor: "a", CreatedAt: time.Unix(20, 0)}}}
+	theirs := &fakeBroker{pending: []approval.Request{{ID: "theirs", Actor: "agent-run-1", Capability: "shell", Rememberable: true, RunID: "r1", CreatedAt: time.Unix(10, 0)}}}
+	var kept []string
+	live := NewLive(own).WithAllow(func(context.Context, string) error { t.Error("the owner's policy was changed"); return nil }).
+		WithTenants(func() []Queue {
+			return []Queue{{Tenant: "acme", Broker: theirs, Allow: func(_ context.Context, c string) error { kept = append(kept, c); return nil }}}
+		})
+	out, err := live.Pending(ctx, PendingRequest{})
+	if err != nil || out.Count != 2 || out.Pending[0].ID != "theirs" || out.Pending[0].Tenant != "acme" || out.Pending[0].Actor != "tenant acme" || out.Pending[1].Tenant != "" || out.Pending[1].Actor != "a" {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if theirs.pending[0].Actor != "agent-run-1" {
+		t.Error("listing renamed the asker in the queue itself")
+	}
+	if out, err := live.DecideAs(ctx, "theirs", "grant", "", RememberAlways, "operator"); err != nil || out.Tenant != "acme" {
+		t.Fatal(out, err)
+	}
+	if len(own.resolved) != 0 || len(theirs.resolved) == 0 || !slices.Equal(kept, []string{"shell"}) {
+		t.Errorf("own %v, theirs %v, kept %v", own.resolved, theirs.resolved, kept)
+	}
+	if _, err := live.DecideAs(ctx, "mine", "deny", "", "", "operator"); err != nil || len(own.resolved) != 1 {
+		t.Errorf("own %v %v", own.resolved, err)
+	}
+	if _, err := live.DecideAs(ctx, "nobody", "deny", "", "", "operator"); err != nil || len(own.resolved) != 2 {
+		t.Errorf("an unknown id is for the own queue to refuse: %v %v", own.resolved, err)
+	}
+}

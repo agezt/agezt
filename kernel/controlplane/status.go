@@ -11,5 +11,10 @@ func (s *Server) systemService() *system.Service {
 	if s.tenants != nil {
 		tenants = s.tenants
 	}
-	return system.New(s.systemPorts(), tenants, s.httpBindings, s.channels, s.credChain)
+	return system.New(s.systemPorts(), tenants, s.httpBindings, s.channels, s.credChain).WithWaiting(func() (n int) {
+		for _, q := range s.tenantQueues() {
+			n += len(q.Broker.Pending())
+		}
+		return n
+	})
 }

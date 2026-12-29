@@ -393,8 +393,8 @@ A request waits 30 minutes (`AGEZT_APPROVAL_TIMEOUT`) and is then denied; the ru
 goes on without that action. "Always" answers are journaled and survive a restart
 unless `AGEZT_EDICT_DURABLE=off`. Switching an existing install to the profile does
 not bring back permissions given before the switch. In a multi-tenant setup each tenant starts
-guarded too, but its requests cannot be answered from the primary's queue, so set
-its levels with `agt edict level`.
+guarded too. Its requests wait among yours, marked with the tenant's name, in the console and
+in `agt approvals`; they are not sent to your chats, and "always" holds for that tenant only.
 
 ### Denial audit
 

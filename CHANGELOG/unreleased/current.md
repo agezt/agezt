@@ -8472,6 +8472,10 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **You can answer what a tenant's agent asks.** In the guarded profile such a question waited where
+  nobody could see or answer it, and was refused after 30 minutes. Now it is among yours in the
+  console, `agt approvals` and `agt status`, with the tenant's name, and "always" changes that
+  tenant's rules only. Questions of tenants do not go to your chats.
 - **The installers give the console and the REST API their own ports.** Both used
   8787, so the console took it and REST stayed off while the installer's health
   check passed on a console page. New installs use 8787 for the console and 8800

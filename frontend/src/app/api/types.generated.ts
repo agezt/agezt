@@ -827,6 +827,7 @@ export interface ApprovalsResponsePendingItem {
   regret_axes: Record<string, number> | null;
   rememberable: boolean;
   rollback_notes: string;
+  tenant?: string;
   timeout_unix: number;
   tool_name: string;
 }
@@ -1637,6 +1638,7 @@ export interface DecideResponse {
   id: string;
   ok: boolean;
   remember?: string;
+  tenant?: string;
 }
 
 /** EdictDenyAddResponse */
