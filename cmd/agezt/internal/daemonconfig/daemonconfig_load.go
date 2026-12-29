@@ -260,7 +260,6 @@ func Load(get func(string) string, warn io.Writer) (Config, error) {
 	c.Knowledge.SkillAutoQuarantine = !strings.EqualFold(get(brand.EnvPrefix+"SKILL_AUTOQUARANTINE"), "off")
 	c.Knowledge.SkillAutoShadow = strings.EqualFold(get(brand.EnvPrefix+"SKILL_AUTOSHADOW"), "on")
 	c.Knowledge.SkillAutoPromote = !strings.EqualFold(get(brand.EnvPrefix+"SKILL_AUTOPROMOTE"), "off")
-	c.Policy.EdictDurable = EdictDurable(get(brand.EnvPrefix+"EDICT_DURABLE"), c.Policy.Guarded)
 
 	// --- Lifecycle: disconnect + self-update (M35, M860) ---
 	c.Lifecycle.CancelOnDisconnect = strings.EqualFold(get(brand.EnvPrefix+"CANCEL_ON_DISCONNECT"), "on")
@@ -337,7 +336,8 @@ func splitNonEmpty(s string) []string {
 }
 
 // EdictDurable reads AGEZT_EDICT_DURABLE. In the guarded profile an unset value
-// means on: an "always allow" that a restart forgets is not an always.
+// means on: an "always allow" that a restart forgets is not an always. In the
+// open one it means off, and restrictions still return (restorePolicy).
 func EdictDurable(raw string, guarded bool) bool {
 	if guarded {
 		return !strings.EqualFold(strings.TrimSpace(raw), "off")

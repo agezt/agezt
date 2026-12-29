@@ -391,7 +391,10 @@ message would be public.
 
 A request waits 30 minutes (`AGEZT_APPROVAL_TIMEOUT`) and is then denied; the run
 goes on without that action. "Always" answers are journaled and survive a restart
-unless `AGEZT_EDICT_DURABLE=off`. Switching an existing install to the profile does
+unless `AGEZT_EDICT_DURABLE=off`. In the open profile only what restricts survives: deny rules,
+stricter levels and a stricter approval mode set with `agt edict` or in the console. A
+loosening lasts until the restart there; `AGEZT_EDICT_DURABLE=on` keeps both, `off` neither.
+Switching an existing install to the profile does
 not bring back permissions given before the switch. In a multi-tenant setup each tenant starts
 guarded too. Its requests wait among yours, marked with the tenant's name, in the console and
 in `agt approvals`; they are not sent to your chats, and "always" holds for that tenant only.

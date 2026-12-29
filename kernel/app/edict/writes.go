@@ -92,6 +92,7 @@ func (w *Writes) changed(payload map[string]any) {
 	if tag := w.engine.ProfileTag(); tag != "" {
 		payload["profile"] = tag
 	}
+	payload["kept"] = true
 	actor := "operator"
 	if w.tenant {
 		actor = "tenant"

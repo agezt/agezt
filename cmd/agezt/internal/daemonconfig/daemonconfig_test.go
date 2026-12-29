@@ -72,7 +72,7 @@ func TestLoad_Defaults(t *testing.T) {
 	}
 
 	// Policy.
-	if c.Policy.AllowAll || c.Policy.EdictDurable || c.Policy.ApprovalTimeout != 0 || c.Policy.EdictDeny != nil {
+	if c.Policy.AllowAll || c.Policy.ApprovalTimeout != 0 || c.Policy.EdictDeny != nil {
 		t.Errorf("policy defaults wrong: %+v", c.Policy)
 	}
 
@@ -139,13 +139,14 @@ func TestLoad_PolicyProfile(t *testing.T) {
 	}{
 		{"", "", false, false, false},
 		{"open", "", false, false, false},
+		{"open", "on", false, true, false},
 		{"off", "", false, false, false},
 		{" Guarded ", "", true, true, false},
 		{"guarded", "off", true, false, false},
 		{"gaurded", "", true, true, true}, // a typo must not open the daemon
 	} {
-		c, warn := load(t, map[string]string{"AGEZT_POLICY_PROFILE": tc.profile, "AGEZT_EDICT_DURABLE": tc.durable})
-		if c.Policy.Guarded != tc.guarded || c.Policy.EdictDurable != tc.wantDurable || (warn != "") != tc.warns {
+		c, warn := load(t, map[string]string{"AGEZT_POLICY_PROFILE": tc.profile})
+		if c.Policy.Guarded != tc.guarded || EdictDurable(tc.durable, c.Policy.Guarded) != tc.wantDurable || (warn != "") != tc.warns {
 			t.Errorf("profile=%q durable=%q: %+v warn=%q", tc.profile, tc.durable, c.Policy, warn)
 		}
 	}
@@ -155,10 +156,9 @@ func TestLoad_Policy(t *testing.T) {
 	c, _ := load(t, map[string]string{
 		"AGEZT_ALLOW_ALL":        "1",
 		"AGEZT_EDICT_DENY":       "git push;shell:/etc/shadow",
-		"AGEZT_EDICT_DURABLE":    "on",
 		"AGEZT_APPROVAL_TIMEOUT": "2m",
 	})
-	if !c.Policy.AllowAll || !c.Policy.EdictDurable || c.Policy.ApprovalTimeout != 2*time.Minute {
+	if !c.Policy.AllowAll || c.Policy.ApprovalTimeout != 2*time.Minute {
 		t.Errorf("policy wrong: %+v", c.Policy)
 	}
 	if len(c.Policy.EdictDeny) != 2 {

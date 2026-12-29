@@ -36,6 +36,13 @@ This file holds the active `[Unreleased]` working set.
   back. Now a rule keeps its number for good. Rules that an older version lost this way are
   found again in the journal where it shows them; look at your rules once with `agt edict`.
 
+- **A rule you set in the open profile outlives a restart.** Installs from before the guarded
+  profile forgot every `agt edict` change when the daemon restarted, also "always refuse this",
+  and did not say so. Now deny rules, stricter levels and a stricter approval mode stay. What
+  loosens the policy still ends with the restart, unless `AGEZT_EDICT_DURABLE=on`; with `off`
+  nothing stays. Rules that an earlier version has forgotten do not come back: look with
+  `agt edict` whether yours are there, and add them once more if not.
+
 - **An agent changes only settings that are its own.** With the `config` tool an agent could
   choose the open policy, add an approver or set the console's password, and a page it read
   could talk it into that. Now the tool writes the model settings and those of skills, whose

@@ -965,28 +965,16 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 		k.Bus().SetRedactor(redactor)
 	}
 
-	// Durable runtime policy (M20): runtime deny rules (M18) and trust-level
-	// changes (M19) are journaled as policy.changed events. When
-	// AGEZT_EDICT_DURABLE=on, replay them at boot onto the freshly-built
-	// engine so they survive a restart — the journal is the source of truth,
-	// the engine overlay is a projection of it. Opt-in: a level *loosening*
-	// that silently persisted across a restart would be a footgun, so the
-	// operator asks for it explicitly. MUST run before any Run is dispatched.
-	if dcfg.Policy.EdictDurable {
-		overlay, rerr := replayPolicyOverlay(k)
-		if rerr != nil {
-			fmt.Fprintf(stderr, "%s: replay durable policy: %v\n", brand.Binary, rerr)
-			return 1
-		}
-		nl, nr := k.Edict().ApplyOverlay(overlay)
-		restored := fmt.Sprintf("restored %d level(s), %d deny rule(s)", nl, nr)
-		if overlay.Mode != nil {
-			// A restored mode overrides the boot AskPolicy — call it out so
-			// the banner's mode label isn't silently stale.
-			restored += "; mode=" + overlay.Mode.String()
-		}
-		askPolicyDesc += "; durable=on (" + restored + ")"
+	// Runtime policy (M20): deny rules (M18), trust levels (M19) and the mode
+	// changed with `agt edict` are journaled as policy.changed events; the engine
+	// is a projection of them. See restorePolicy for what comes back after a
+	// restart. MUST run before any Run is dispatched.
+	restoredDesc, rerr := restorePolicy(k, os.Getenv(brand.EnvPrefix+"EDICT_DURABLE"))
+	if rerr != nil {
+		fmt.Fprintf(stderr, "%s: replay runtime policy: %v\n", brand.Binary, rerr)
+		return 1
 	}
+	askPolicyDesc += restoredDesc
 
 	// Orphaned-run reconciliation (M28). A run that was in-flight when a
 	// prior daemon exited (crash or error) sits in the journal as received
@@ -1164,20 +1152,13 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 			if redactor != nil {
 				tk.Bus().SetRedactor(redactor) // same scrub on the tenant's journal
 			}
-			// Durable runtime policy per tenant (M22): replay this tenant's OWN
-			// policy.changed history so its runtime deny rules / level / mode
-			// changes survive a restart, exactly as the primary does — each
-			// tenant's journal is its own source of truth. Best-effort: a
-			// journal read error leaves the tenant on its boot policy rather
-			// than failing the lazy open. Gated on the same AGEZT_EDICT_DURABLE —
-			// deliberately a LIVE env read (not daemonconfig.Load): this closure
-			// runs at lazy tenant-open time, and the Config Center live-applies
-			// edits via os.Setenv.
-			if daemonconfig.EdictDurable(os.Getenv(brand.EnvPrefix+"EDICT_DURABLE"), policy.guarded) {
-				if overlay, rerr := replayPolicyOverlay(tk); rerr == nil {
-					tk.Edict().ApplyOverlay(overlay)
-				}
-			}
+			// Runtime policy per tenant (M22): this tenant's OWN policy.changed
+			// history, exactly as the primary's — each tenant's journal is its own
+			// source of truth. Best-effort: a journal read error leaves the tenant
+			// on its boot policy rather than failing the lazy open. A LIVE env read
+			// (not daemonconfig.Load): this closure runs at lazy tenant-open time,
+			// and the Config Center live-applies edits via os.Setenv.
+			_, _ = restorePolicy(tk, os.Getenv(brand.EnvPrefix+"EDICT_DURABLE"))
 			return tk, nil
 		})
 		if terr != nil {

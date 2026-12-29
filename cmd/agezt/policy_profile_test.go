@@ -32,6 +32,9 @@ func TestBootPolicyGuarded(t *testing.T) {
 		"primary": edict.New(edict.Options{AskPolicy: p.ask, Guarded: p.guarded}),
 		"tenant":  p.tenantEngine(nil),
 	} {
+		if !e.Guarded() {
+			t.Errorf("%s: does not know its profile, so a restart would forget every \"always\"", name)
+		}
 		if !e.Decide(edict.CapShell, `{}`).RequiresApproval || e.Decide(edict.CapFileWrite, `{}`).RequiresApproval {
 			t.Errorf("%s: shell must ask and a workspace write must not", name)
 		}

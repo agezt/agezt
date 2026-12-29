@@ -11,7 +11,7 @@
 // runDaemon:
 //
 //   - AGEZT_FORCE_START — read before injectConfig runs (single-instance guard).
-//   - AGEZT_COUNCIL_MEMBERS, AGEZT_DRAIN_TIMEOUT, and the tenant lazy-open's
+//   - AGEZT_COUNCIL_MEMBERS, AGEZT_DRAIN_TIMEOUT, and restorePolicy's
 //     AGEZT_EDICT_DURABLE — read live at call time (the Config Center
 //     live-applies edits via os.Setenv, so a boot-time capture would regress
 //     restart-free reconfiguration).

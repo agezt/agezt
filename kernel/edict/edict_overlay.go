@@ -20,6 +20,9 @@ type PolicyChange struct {
 	AppliesTo  []string `json:"applies_to"`
 	// Profile is "guarded" when the change was made under the guarded profile.
 	Profile string `json:"profile,omitempty"`
+	// Kept marks a change of a version that keeps restrictions over a restart
+	// in the open profile too (see KeptChanges), and the names of rules.
+	Kept bool `json:"kept,omitempty"`
 }
 
 // PolicyOverlay is the net effect of a sequence of PolicyChanges: the
@@ -93,7 +96,7 @@ func ProjectPolicyChanges(changes []PolicyChange) PolicyOverlay {
 			}
 			rule := HardDenyRule{Name: ch.Name, Substring: ch.Substring, AppliesTo: caps}
 			i := ruleIndex(rules, ch.Name)
-			if i >= 0 && ch.Name == runtimeRuleName(len(rules)+1) {
+			if i >= 0 && !ch.Kept && ch.Name == runtimeRuleName(len(rules)+1) {
 				renumber(rules)
 				i = -1
 			}
@@ -104,7 +107,7 @@ func ProjectPolicyChanges(changes []PolicyChange) PolicyOverlay {
 			}
 		case "deny.rm":
 			i := ruleIndex(rules, ch.Name)
-			if n, ok := runtimeRuleNumber(ch.Name); i < 0 && ok && n >= 1 && n <= len(rules) {
+			if n, ok := runtimeRuleNumber(ch.Name); i < 0 && ok && !ch.Kept && n >= 1 && n <= len(rules) {
 				renumber(rules)
 				i = n - 1
 			}
@@ -130,7 +133,8 @@ func ProjectPolicyChanges(changes []PolicyChange) PolicyOverlay {
 // one came back. Two entries can only come from such a restart, and there the
 // fold does what the restart did (see renumber): an addition under a taken
 // name that is the next one after renumbering, and a removal of a name that is
-// not there but would be after it. Now a rule keeps its name for good.
+// not there but would be after it. Now a rule keeps its name for good, and the
+// entries (marked Kept) are taken as they are.
 
 // renumber names the rules runtime[1], runtime[2], … in their order.
 func renumber(rules []HardDenyRule) {
@@ -155,6 +159,33 @@ func (e *Engine) ApplyOverlay(o PolicyOverlay) (levels, rules int) {
 	for cap, lvl := range o.Levels {
 		e.SetLevel(cap, lvl)
 		levels++
+	}
+	return levels, e.restoreDenyRules(o.DenyRules)
+}
+
+// KeptChanges are the changes that a daemon in the open profile restores the
+// restrictions from. Older ones are left out: there a restart used to undo
+// them, and an update must not bring back what has been gone for months.
+func KeptChanges(changes []PolicyChange) []PolicyChange {
+	var out []PolicyChange
+	for _, ch := range changes {
+		if ch.Kept {
+			out = append(out, ch)
+		}
+	}
+	return out
+}
+
+// ApplyRestrictions is ApplyOverlay without what would loosen the engine: the
+// deny rules, and the levels and the mode that are stricter than it has.
+func (e *Engine) ApplyRestrictions(o PolicyOverlay) (levels, rules int) {
+	if o.Mode != nil {
+		e.TightenAskPolicy(*o.Mode)
+	}
+	for cap, lvl := range o.Levels {
+		if prev, ok := e.TightenLevel(cap, lvl); ok && prev != lvl {
+			levels++
+		}
 	}
 	return levels, e.restoreDenyRules(o.DenyRules)
 }

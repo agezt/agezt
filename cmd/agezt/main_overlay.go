@@ -8,14 +8,57 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
+	"strings"
 
+	"github.com/agezt/agezt/cmd/agezt/internal/daemonconfig"
 	"github.com/agezt/agezt/kernel/edict"
 	"github.com/agezt/agezt/kernel/event"
 	kernelruntime "github.com/agezt/agezt/kernel/runtime"
 )
 
-func replayPolicyOverlay(k *kernelruntime.Kernel) (edict.PolicyOverlay, error) {
+// restorePolicy brings back what was changed with `agt edict` before the
+// restart, and says so for the banner ("" when there was nothing to do). raw is
+// AGEZT_EDICT_DURABLE: with "on", and in the guarded profile unless "off", all
+// changes return. In the open profile only the restrictions do, because a
+// loosening that quietly outlives a restart is a trap, and a deny rule that
+// quietly does not is one, too. "off" restores nothing.
+func restorePolicy(k *kernelruntime.Kernel, raw string) (string, error) {
+	restrictionsOnly := !daemonconfig.EdictDurable(raw, k.Edict().Guarded())
+	if restrictionsOnly && strings.EqualFold(strings.TrimSpace(raw), "off") {
+		return "", nil
+	}
+	overlay, err := replayPolicyOverlay(k, restrictionsOnly)
+	if err != nil {
+		return "", err
+	}
+	if restrictionsOnly {
+		before := k.Edict().AskPolicy()
+		levels, rules := k.Edict().ApplyRestrictions(overlay)
+		mode := k.Edict().AskPolicy()
+		if levels+rules == 0 && mode == before {
+			return "", nil
+		}
+		desc := fmt.Sprintf("; restrictions kept (%d level(s), %d deny rule(s)", levels, rules)
+		if mode != before {
+			desc += "; mode=" + mode.String()
+		}
+		return desc + ")", nil
+	}
+	levels, rules := k.Edict().ApplyOverlay(overlay)
+	desc := fmt.Sprintf("; durable=on (restored %d level(s), %d deny rule(s)", levels, rules)
+	if overlay.Mode != nil {
+		// A restored mode overrides the boot AskPolicy — call it out so
+		// the banner's mode label isn't silently stale.
+		desc += "; mode=" + overlay.Mode.String()
+	}
+	return desc + ")", nil
+}
+
+// replayPolicyOverlay folds the journaled policy changes; with keptOnly, those
+// that edict.KeptChanges lets through.
+func replayPolicyOverlay(k *kernelruntime.Kernel, keptOnly bool) (edict.PolicyOverlay, error) {
 	// Compaction (M95): if a snapshot exists, seed the fold with its collapsed
 	// changes and replay only the journal events recorded AFTER it. ProjectPolicyChanges
 	// is resumable (snapshot.ToChanges + later changes folds to the same overlay as the
@@ -62,7 +105,8 @@ func replayPolicyOverlay(k *kernelruntime.Kernel) (edict.PolicyOverlay, error) {
 
 	var changes []edict.PolicyChange
 	fromSeq := int64(-1)
-	if snap != nil && journaledHash != "" && snap.ContentHash() == journaledHash {
+	// A snapshot does not tell which changes are kept; the journal does.
+	if !keptOnly && snap != nil && journaledHash != "" && snap.ContentHash() == journaledHash {
 		changes = append(changes, snap.Changes...)
 		fromSeq = snap.ThroughSeq
 	}
@@ -70,6 +114,9 @@ func replayPolicyOverlay(k *kernelruntime.Kernel) (edict.PolicyOverlay, error) {
 		if sc.seq > fromSeq {
 			changes = append(changes, sc.ch)
 		}
+	}
+	if keptOnly {
+		changes = edict.KeptChanges(changes)
 	}
 	if k.Edict().Guarded() {
 		changes = edict.GuardedChanges(changes)
