@@ -77,7 +77,7 @@ func Open(dir string) (*FileStore, error) {
 			// Skip foreign files; don't error.
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		raw, err := atomicfile.ReadFile(filepath.Join(dir, e.Name()))
 		if err != nil {
 			return nil, fmt.Errorf("state: read %s: %w", e.Name(), err)
 		}

@@ -97,7 +97,7 @@ func Load() (Catalog, error) {
 
 func LoadAt(path string) (Catalog, error) {
 	cat := Catalog{Version: CatalogVersion}
-	raw, err := os.ReadFile(path)
+	raw, err := atomicfile.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return cat, nil

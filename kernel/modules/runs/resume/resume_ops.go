@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agezt/agezt/internal/atomicfile"
 	"github.com/agezt/agezt/kernel/contract/llm"
 )
 
@@ -94,7 +95,7 @@ func (s *Store) Get(corr string) (*Ticket, bool, error) {
 }
 
 func (s *Store) getLocked(corr string) (*Ticket, bool, error) {
-	b, err := os.ReadFile(s.path(corr))
+	b, err := atomicfile.ReadFile(s.path(corr))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, false, nil
 	}
@@ -122,7 +123,7 @@ func (s *Store) List() ([]*Ticket, error) {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(s.dir, e.Name()))
+		b, err := atomicfile.ReadFile(filepath.Join(s.dir, e.Name()))
 		if err != nil {
 			continue
 		}

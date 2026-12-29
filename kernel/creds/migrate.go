@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+
+	"github.com/agezt/agezt/internal/atomicfile"
 )
 
 // VaultStatus describes an on-disk vault's key-derivation parameters and whether
@@ -31,7 +33,7 @@ type VaultStatus struct {
 // date). It never needs the passphrase, so an operator can check migration
 // status without unlocking the vault.
 func InspectVault(path string) (VaultStatus, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := atomicfile.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return VaultStatus{}, nil

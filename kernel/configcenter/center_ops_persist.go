@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/agezt/agezt/internal/atomicfile"
 	"github.com/agezt/agezt/kernel/platform/filestore"
 )
 
@@ -149,7 +150,7 @@ func loadStoreFromDisk(store *Store, dir string) error {
 		}
 
 		filepath := filepath.Join(dir, entry.Name())
-		data, err := os.ReadFile(filepath)
+		data, err := atomicfile.ReadFile(filepath)
 		if err != nil {
 			slog.Warn("config center: unreadable entry file skipped", "file", filepath, "error", err)
 			continue

@@ -137,7 +137,7 @@ func TestTheStepsOnAPage(t *testing.T) {
 		steps []Step
 		want  []string // in the text of the page
 	}{
-		"fill in a form and send it": {[]Step{{Type: "fill", Selector: "#q", Value: "tea & çay"}, {Type: "click", Selector: "text=Look"}}, []string{"You looked for tea & çay"}},
+		"fill in a form and send it": {[]Step{{Type: "fill", Selector: "#q", Value: "tea & café"}, {Type: "click", Selector: "text=Look"}}, []string{"You looked for tea & café"}},
 		"type and press Enter":       {[]Step{{Type: "type", Selector: "[name=q]", Value: "kahve ☕"}, {Type: "press", Selector: "#q", Key: "Enter"}}, []string{"You looked for kahve ☕"}},
 		"keys and lines": {[]Step{{Type: "type", Selector: "#long", Value: "a\nb"}, {Type: "press", Selector: "#long", Key: "Shift+Tab"}},
 			[]string{"key a;key Enter;key b;", "key Tab"}},

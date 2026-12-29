@@ -88,7 +88,7 @@ func OpenIndex(store *Store, baseDir string) (*Index, error) {
 		if de.IsDir() || !strings.HasSuffix(de.Name(), ".json") {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(dir, de.Name()))
+		b, err := atomicfile.ReadFile(filepath.Join(dir, de.Name()))
 		if err != nil {
 			continue
 		}

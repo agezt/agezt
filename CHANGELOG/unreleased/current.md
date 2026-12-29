@@ -4726,6 +4726,12 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **On Windows a save no longer fails because somebody is reading the file.** While an antivirus
+  scanner, an indexer or a second AGEZT command had a settings or data file open, Windows refused
+  to replace it, and the save failed with "Access is denied". And where the refused replacement was
+  worked around, the file was gone for a moment, so that whoever read it then found nothing. Now
+  AGEZT waits up to two seconds until the file is let go, for saving and for reading.
+
 - **The budget guardian names the right sum.** Near a daily limit of $5 it told the owner "$9.78
   of $50 remained". It was given the numbers in the daemon's own unit, and the model misplaced
   the point. Orders, and the agents' own list of runs, now give dollars. That list also says where

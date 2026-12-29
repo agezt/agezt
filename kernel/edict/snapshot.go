@@ -85,7 +85,7 @@ func (o *OverlaySnapshot) ContentHash() string {
 // "no snapshot" and "error" distinctly. A corrupt snapshot returns an error; the
 // boot path is expected to fall back to a full journal fold rather than fail.
 func LoadOverlaySnapshot(path string) (*OverlaySnapshot, error) {
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil

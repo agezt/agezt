@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/agezt/agezt/internal/atomicfile"
 	"github.com/agezt/agezt/internal/dirswap"
 	"github.com/agezt/agezt/kernel/contract/marketapi"
 )
@@ -38,7 +39,7 @@ func (s *Store) Sources() ([]Source, error) {
 }
 
 func (s *Store) loadSources() ([]Source, error) {
-	data, err := os.ReadFile(s.sourcesPath())
+	data, err := atomicfile.ReadFile(s.sourcesPath())
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -187,7 +188,7 @@ func (s *Store) CachedMarketplaces() ([]Marketplace, error) {
 		if !e.IsDir() || dirswap.IsTransient(e.Name()) {
 			continue
 		}
-		data, rerr := os.ReadFile(filepath.Join(s.marketplaceDir(e.Name()), "index.json"))
+		data, rerr := atomicfile.ReadFile(filepath.Join(s.marketplaceDir(e.Name()), "index.json"))
 		if rerr != nil {
 			continue // a half-populated dir — skip rather than fail the whole list
 		}
@@ -207,7 +208,7 @@ func (s *Store) CachedPack(marketplace, name string) (Pack, error) {
 	if marketplace == "" {
 		return Pack{}, fmt.Errorf("market: a marketplace name is required to resolve a cached pack")
 	}
-	data, err := os.ReadFile(filepath.Join(s.marketplaceDir(marketplace), "packs", name+".json"))
+	data, err := atomicfile.ReadFile(filepath.Join(s.marketplaceDir(marketplace), "packs", name+".json"))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return Pack{}, fmt.Errorf("market: pack %q not cached for marketplace %q", name, marketplace)

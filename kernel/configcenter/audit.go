@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/agezt/agezt/internal/atomicfile"
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/platform/filestore"
@@ -183,7 +184,7 @@ func (a *AuditLogger) Query(opts AuditQuery) []*AuditEntry {
 		}
 
 		filepath := filepath.Join(a.dir, entry.Name())
-		data, err := os.ReadFile(filepath)
+		data, err := atomicfile.ReadFile(filepath)
 		if err != nil {
 			continue
 		}
