@@ -212,6 +212,11 @@ type Config struct {
 	// agent loop's default; 1 or negative → strictly sequential.
 	MaxParallelTools int
 
+	// OnClose runs at the end of Close, after the runs have ended and the
+	// stores are closed: the host releases there what it built for this
+	// kernel alone, such as a tenant's plugin processes.
+	OnClose func() error
+
 	// ShutdownDrainTimeout bounds how long Close waits for in-flight runs
 	// (and async delegations) to settle after Halt cancels them, BEFORE the
 	// journal/state/memory stores they write to are torn down (M883). A run

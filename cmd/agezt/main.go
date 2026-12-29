@@ -1116,9 +1116,9 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	httpBindings := httpBindingsFromEnv()
 	// Multi-tenant registry (ROADMAP P6-MULTI), opt-in via AGEZT_MULTITENANT.
 	// Each tenant gets its own isolated base dir under <baseDir>/tenants/<id>
-	// and its own kernel — opened with the same provider/tools/model as the
-	// primary, but a fresh per-tenant Warden/Edict (so a tenant HALT or policy
-	// state is its own) and no reload hook. The primary kernel is unaffected;
+	// and its own kernel — opened with the same provider and model as the
+	// primary, but tools, stores, Warden and Edict of its own (so a tenant's
+	// files, HALT or policy state are its own) and no reload hook. The primary kernel is unaffected;
 	// `agt tenant` manages the registry over the control plane.
 	tenantsDesc := "disabled (set " + brand.EnvPrefix + "MULTITENANT=on)"
 	var tenantReg *tenant.Registry
@@ -1146,15 +1146,10 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 			if gerr != nil {
 				return nil, fmt.Errorf("tenant %q governor: %w", id, gerr)
 			}
-			tcfg := cfg // copy the primary config value
-			tcfg.BaseDir = tdir
-			tcfg.TenantID = id                         // stamp tenant identity onto every run's ctx (M219)
+			tcfg := cfg                                // the choices; openTenantKernel replaces the live parts
 			tcfg.Provider = tgov                       // isolated spend ledger + per-tenant ceiling
-			tcfg.Warden = nil                          // fresh per-tenant warden (isolated HALT)
 			tcfg.Edict = policy.tenantEngine(hardDeny) // fresh per-tenant policy engine
-			tcfg.OnReload = nil                        // no per-tenant reload wiring yet
-			tcfg.ConfigVault = nil                     // never the primary's vault: keys would share its namespace
-			tk, oerr := openAppKernel(tcfg)
+			tk, oerr := openTenantKernel(tcfg, id, tdir, wardOpts, stdout)
 			if oerr != nil {
 				return nil, oerr
 			}

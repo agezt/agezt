@@ -317,10 +317,15 @@ roster; a tenant token is reused against the primary engine.
 - **Per-tenant engines.** With multi-tenancy on, the `X-Agezt-Tenant` header
   routes a request to a per-tenant Engine + bus + journal. See
   `kernel/restapi/restapi.go`, `kernel/tenant/`.
+- **Tools and stores of their own.** A tenant's kernel is opened by `openTenantKernel`
+  (`cmd/agezt/tenant_tools.go`): every tool is built anew over `tenants/<id>` and bound to the
+  tenant's kernel, with its own workspace, artifacts, roster, schedules and standing orders.
+  `schedule`, `standing`, `notify`, `send_media`, `board` and `config` act for the owner and are
+  left out. A test fails when a tenant shares a tool instance with the owner.
 - **Tenant token scoping.** A tenant token authorizes only its own tenant; the
   admin token authorizes any. Tokens are compared in constant time.
-- **Browser sessions of their own.** One browser tool serves all tenants. For a tenant's run
-  it keeps sessions under `tenants/<id>/browser-sessions`, never the owner's, and refuses
+- **Browser sessions of their own.** For a tenant's run the browser tool
+  keeps sessions under `tenants/<id>/browser-sessions`, never the owner's, and refuses
   `browser.sign_in`. The owner does not see these in Browser Sessions. `user-attached` and
   `remote-cdp` are the owner's own browser: a tenant's run is refused, also when the operator
   allows them.
@@ -332,6 +337,12 @@ roster; a tenant token is reused against the primary engine.
 - Tenancy is a logical separation on a shared daemon and host. It is not a
   hard isolation boundary against a malicious tenant who can exploit a kernel
   bug; for strong isolation, run separate daemon instances.
+- A tenant's workspace is where its tools start, not a wall. `shell`, `code_exec`, `coding`,
+  `acp_agent`, attached MCP servers and plugins run as the daemon's user and reach what that user
+  reaches, the owner's home included, unless the host isolates them. Give a tenant
+  that is not trusted a daemon of its own.
+- What the operator switches on for agents by a setting, such as `homeassistant` or a search
+  key, works for tenants' agents too.
 - Mis-routing a request without a tenant header falls through to the primary
   engine. Operators must ensure tenant-aware clients always send the header.
 
