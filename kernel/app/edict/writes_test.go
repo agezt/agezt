@@ -102,7 +102,7 @@ func TestDenyAdd(t *testing.T) {
 	if err != nil || out.Name != "runtime[1]" || out.Substring != "curl evil" || !reflect.DeepEqual(out.AppliesTo, []string{shellCap}) || out.Count != 2 {
 		t.Fatalf("%+v %v", out, err)
 	}
-	if got := rec.payload(t, 0); got != `{"action":"deny.add","applies_to":["`+shellCap+`"],"count":2,"name":"runtime[1]","substring":"curl evil"}` {
+	if got := rec.payload(t, 0); got != `{"action":"deny.add","applies_to":["`+shellCap+`"],"count":2,"kept":true,"name":"runtime[1]","substring":"curl evil"}` {
 		t.Fatal(got)
 	}
 	global, _ := NewWrites(&fakeWriteEngine{}, (&recorder{}).publish).DenyAdd(ctx, decode[opapi.EdictDenyAddRequest](t, `{"rule":"https://exfil.example"}`))
@@ -133,7 +133,7 @@ func TestDenyRemove(t *testing.T) {
 	if err != nil || out != (DenyRemoveOutput{Removed: true, Count: 1}) || e.calls[0] != "rm: runtime[1] " {
 		t.Fatal(out, err, e.calls)
 	}
-	if got := rec.payload(t, 0); got != `{"action":"deny.rm","count":1,"name":" runtime[1] "}` {
+	if got := rec.payload(t, 0); got != `{"action":"deny.rm","count":1,"kept":true,"name":" runtime[1] "}` {
 		t.Fatal(got)
 	}
 	rec = &recorder{}
@@ -174,7 +174,7 @@ func TestSetLevel(t *testing.T) {
 	if err != nil || out != (SetLevelOutput{Capability: known, From: "unset", To: level}) || e.calls[0] != "level:"+known+"="+level {
 		t.Fatal(out, err, e.calls)
 	}
-	if got := rec.payload(t, 0); got != `{"action":"level.set","capability":"`+known+`","from":"unset","to":"`+level+`"}` {
+	if got := rec.payload(t, 0); got != `{"action":"level.set","capability":"`+known+`","from":"unset","kept":true,"to":"`+level+`"}` {
 		t.Fatal(got)
 	}
 	prev := &fakeWriteEngine{levels: map[core.Capability]core.TrustLevel{core.Capability(known): core.TrustLevel(4)}}
@@ -198,7 +198,7 @@ func TestSetMode(t *testing.T) {
 	if err != nil || out != (SetModeOutput{From: core.AskPolicy(0).String(), To: mode}) || e.calls[0] != "mode:"+mode {
 		t.Fatal(out, err, e.calls)
 	}
-	if got := rec.payload(t, 0); got != `{"action":"mode.set","from":"`+core.AskPolicy(0).String()+`","to":"`+mode+`"}` {
+	if got := rec.payload(t, 0); got != `{"action":"mode.set","from":"`+core.AskPolicy(0).String()+`","kept":true,"to":"`+mode+`"}` {
 		t.Fatal(got)
 	}
 }

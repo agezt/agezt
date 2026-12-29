@@ -39,11 +39,6 @@ type Policy struct {
 	// EdictDeny is the operator-extensible hard-deny extras parsed from
 	// AGEZT_EDICT_DENY (nil when unset). A malformed spec is a Load error.
 	EdictDeny []edict.HardDenyRule
-	// EdictDurable is AGEZT_EDICT_DURABLE at boot ("on"; in the guarded profile
-	// anything but "off"): replay journaled
-	// policy.changed events onto the fresh engine. The tenant lazy-open path
-	// re-reads the env live (see the package comment).
-	EdictDurable bool
 	// ApprovalTimeout is AGEZT_APPROVAL_TIMEOUT: how long a prompt-mode HITL
 	// approval blocks before auto-deny. 0 = kernel default (5m). Malformed is
 	// a Load error; a non-positive duration means "use default" (stays 0).
