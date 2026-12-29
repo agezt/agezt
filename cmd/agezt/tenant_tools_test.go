@@ -8,12 +8,15 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/agezt/agezt/kernel/cadence"
 	"github.com/agezt/agezt/kernel/contract/remoteapi"
+	"github.com/agezt/agezt/kernel/contract/toolforgeapi"
+	"github.com/agezt/agezt/kernel/contract/toolregapi"
 	"github.com/agezt/agezt/kernel/runtime"
 	"github.com/agezt/agezt/kernel/standing"
 	"github.com/agezt/agezt/kernel/warden"
@@ -23,7 +26,7 @@ import (
 
 // openOwnerAndTenant opens the owner's kernel the way the daemon does, and a tenant's
 // from the same configuration.
-func openOwnerAndTenant(t *testing.T) (owner, tenant *runtime.Kernel, dir string) {
+func openOwnerAndTenant(t *testing.T, programs bool) (owner, tenant *runtime.Kernel, dir string) {
 	t.Helper()
 	dir = t.TempDir()
 	t.Setenv("AGEZT_WORKSPACE", filepath.Join(dir, "projects")) // the owner's own choice
@@ -59,7 +62,7 @@ func openOwnerAndTenant(t *testing.T) (owner, tenant *runtime.Kernel, dir string
 	if err := os.MkdirAll(tdir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if tenant, err = openTenantKernel(cfg, "acme", tdir, warden.Options{}, io.Discard); err != nil {
+	if tenant, err = openTenantKernel(cfg, "acme", tdir, programs, warden.Options{}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { tenant.Close() })
@@ -69,7 +72,7 @@ func openOwnerAndTenant(t *testing.T) (owner, tenant *runtime.Kernel, dir string
 // A tool is a door to what it was built over. A tenant that gets one of the owner's
 // reads the owner's files, whatever else keeps the two apart.
 func TestATenantSharesNoToolWithTheOwner(t *testing.T) {
-	owner, tenant, dir := openOwnerAndTenant(t)
+	owner, tenant, dir := openOwnerAndTenant(t, true)
 	theirs, ours := tenant.Tools(), owner.Tools()
 	for name, tool := range theirs {
 		if mine, ok := ours[name]; ok && mine == tool {
@@ -98,8 +101,37 @@ func TestATenantSharesNoToolWithTheOwner(t *testing.T) {
 	}
 }
 
+// Programs run as the daemon's user, so a tenant that may start one of its choice has
+// the owner's home after all.
+func TestATenantStartsProgramsOnlyWhenAllowed(t *testing.T) {
+	_, tenant, _ := openOwnerAndTenant(t, false)
+	for name, why := range programTools {
+		if !slices.Contains(toolregapi.Names(), name) {
+			t.Errorf("programTools names %s, which no tool is called", name)
+		}
+		if _, ok := tenant.Tools()[name]; ok {
+			t.Errorf("a tenant got %s, though %s", name, why)
+		}
+	}
+	if _, ok := tenant.Tools()["file"]; !ok {
+		t.Error("the tenant lost more than the programs")
+	}
+	// The same programs behind other doors: a script tool kept from before, and what
+	// workflows and the conductor call by name.
+	st, err := tenant.ForgeRunner().DraftScriptTool("c", toolforgeapi.ScriptTool{Name: "old", Description: "x", Language: "python", Code: "print(1)"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, out, err := tenant.ForgeRunner().TestScriptTool(context.Background(), "c", st.ID, "{}"); err == nil {
+		t.Errorf("a script ran without the sandbox tool: %s", out)
+	}
+	if res, err := tenant.RunTool(context.Background(), "c", "call", "code_exec", json.RawMessage(`{"language":"python","code":"print(1)"}`)); err == nil && !res.IsError {
+		t.Errorf("code ran by name: %s", res.Output)
+	}
+}
+
 func TestATenantsToolsWorkOnItsOwnHome(t *testing.T) {
-	owner, tenant, dir := openOwnerAndTenant(t)
+	owner, tenant, dir := openOwnerAndTenant(t, true)
 	call := func(k *runtime.Kernel, tool string, in map[string]any) string {
 		t.Helper()
 		raw, _ := json.Marshal(in)

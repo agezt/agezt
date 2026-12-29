@@ -44,6 +44,8 @@ type BuildDeps struct {
 	// TenantsDir holds a folder for each tenant; "" is BaseDir/tenants. A tenant's
 	// own tools are built over its folder, so for them it is the one above.
 	TenantsDir string
+	// Without says that the set does without the spec of that name; nil builds all.
+	Without func(name string) bool
 	// Warden is the isolation engine the shell and code_exec tools route
 	// their process launches through. It is the CONTRACT's port: the tools
 	// are plugins, and a plugin may not name the platform package that keeps

@@ -16,8 +16,10 @@ This file holds the active `[Unreleased]` working set.
   - Tenants' agents no longer have `schedule`, `standing`, `notify`, `send_media`, `board` and
     `config`: these work for the owner only.
   - `agt tenant rm` deletes the tenant's files along with the rest of its home.
-  - `shell`, `code_exec` and programs like them still run as the daemon's user and can reach
-    whatever that user can. Give a tenant you do not trust a daemon of its own.
+  - Tenants' agents start no programs of their choice: `shell`, `code_exec`, `coding`,
+    `acp_agent`, `mcp` and `tool_forge` are off for them. Programs run as the daemon's user and can
+    reach whatever that user can, your files included. If you trust your tenants with that, set
+    `AGEZT_TENANT_PROGRAMS=on` and restart.
 
 - **An agent changes only settings that are its own.** With the `config` tool an agent could
   choose the open policy, add an approver or set the console's password, and a page it read

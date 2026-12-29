@@ -361,6 +361,7 @@ Column "When": **pre** = before `injectConfig`; **Load** = captured once by `dae
 | `AGEZT_TOOLFORGE_AUTO_PROMOTE` | `Misc.ToolforgeAutoPromote` | on | |
 | `AGEZT_MULTITENANT` | `Tenancy.Multitenant` | off (`on`) | |
 | `AGEZT_TENANT_DAILY_CEILING` | `Tenancy.DailyCeiling*` | inherit primary | USD; parsed only when multitenant; bad **fatal**. |
+| `AGEZT_TENANT_PROGRAMS` | `Tenancy.Programs` | off (`on`) | tenants' agents get the tools of `programTools` (`tenant_tools.go`): `shell`, `code_exec`, `coding`, `acp_agent`, `mcp`, `tool_forge`. |
 | `AGEZT_TENANT_RATE_PER_MIN` | `Tenancy.RatePerMin*` | unlimited | parsed only when multitenant; bad **fatal**. |
 | `AGEZT_RESUME` | `Lifecycle.Resume` | on | Durable resume tickets. |
 | `AGEZT_RESUME_SNAPSHOT_MAX_BYTES` | `Lifecycle.ResumeSnapshotMaxBytes` | package default | |
