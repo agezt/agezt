@@ -191,7 +191,19 @@ func TestAnAgentLearnsOfASignIn(t *testing.T) {
 	if got := tool.tellSignedIn(answer, isolated, "https://other.example/"); got != answer {
 		t.Error(got)
 	}
-	if got := tool.tellSignedIn(answer, actionInput{URL: "https://shop.example/", Profile: actionProfileSession}, ""); got != answer {
+	for session, told := range map[string]bool{"shop": false, "old": false, "made-up": true} {
+		in := actionInput{URL: "https://shop.example/", Profile: actionProfileSession, SessionID: session}
+		if got := tool.tellSignedIn(answer, in, ""); strings.Contains(got, "session_id=shop.") != told {
+			t.Error(session, got)
+		}
+	}
+	// A step in a tab that is open names no address.
+	in := actionInput{Profile: actionProfileSession, SessionID: "made-up"}
+	if got := tool.tellSignedIn(answer, in, "https://www.shop.example/login"); !strings.Contains(got, "session_id=shop.") {
+		t.Error(got)
+	}
+	in = actionInput{URL: "https://shop.example/", Profile: actionProfileUserAttached}
+	if got := tool.tellSignedIn(answer, in, ""); got != answer {
 		t.Error(got)
 	}
 }

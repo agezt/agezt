@@ -62,6 +62,12 @@ func shop(t *testing.T) string {
 		time.Sleep(700 * time.Millisecond)
 		page(w, "<title>Slow</title><p>At last</p>")
 	})
+	mux.HandleFunc("/filled", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, `<title>Filled</title><div id=o>Loading</div><script>fetch("/slow").then(() => fetch("/slow")).then(() => o.textContent = "Three orders")</script>`)
+	})
+	mux.HandleFunc("/restless", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, `<title>Restless</title><div id=o></div><script>setInterval(() => o.textContent += "tick ", 50)</script>`)
+	})
 	mux.HandleFunc("/file.csv", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Disposition", `attachment; filename="prices.csv"`)
 		_, _ = w.Write([]byte("thing,price\n"))
@@ -158,6 +164,37 @@ func TestTheStepsOnAPage(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Most pages arrive empty and fetch what they show.
+func TestAPageIsReadWhenItIsFilled(t *testing.T) {
+	needBrowser(t)
+	base := shop(t)
+	no := false
+	for path, want := range map[string]string{"/filled": "Three orders", "/restless": "tick"} { // which never ends
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+			defer slot()()
+			got, err := visit(t, Spec{URL: base + path, Screenshot: &no, Snapshot: &no}, Options{})
+			if err != nil || !strings.Contains(got.Text, want) {
+				t.Errorf("%+v %v", got, err)
+			}
+		})
+	}
+}
+
+// A page that never stops must not use up the time in which it is read.
+func TestTheWaitLeavesTimeToRead(t *testing.T) {
+	for left, most := range map[time.Duration]time.Duration{time.Minute: quietWait, 2 * time.Second: time.Second, -time.Second: 0} {
+		ctx, cancel := context.WithTimeout(context.Background(), left)
+		if got := quietLimit(ctx); got > most {
+			t.Errorf("with %s left it waits %s", left, got)
+		}
+		cancel()
+	}
+	if got := quietLimit(context.Background()); got != quietWait {
+		t.Error(got)
 	}
 }
 

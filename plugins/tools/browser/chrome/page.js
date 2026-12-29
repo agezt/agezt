@@ -160,6 +160,8 @@
         : e === "text" ? (document.body ? document.body.innerText : document.documentElement?.textContent || "") : find(e).map((el) => el.innerText ?? el.textContent).join("\n");
       return { text: text.slice(0, arg.max), title: document.title, url: location.href };
     }
+    case "amount": // changes when the page writes something
+      return { amount: (document.body ? document.body.innerText.length : 0) + document.getElementsByTagName("*").length };
     case "size": {
       const d = document.documentElement, b = document.body;
       return { width: Math.max(d.scrollWidth, innerWidth), height: Math.max(d.scrollHeight, b ? b.scrollHeight : 0, innerHeight) };

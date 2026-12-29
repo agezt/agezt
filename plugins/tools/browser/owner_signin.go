@@ -156,6 +156,11 @@ func sameSite(a, b string) bool {
 	return x != "" && x == host(b)
 }
 
+func onSite(page, site string) bool {
+	u, err := url.Parse(page)
+	return err == nil && sameSite(u.Host, site)
+}
+
 // signedIn finds the session, used last, in which the person opened the site of one of the
 // pages to sign in.
 func (t *ActionTool) signedIn(pages ...string) (session, site string) {
@@ -170,10 +175,7 @@ func (t *ActionTool) signedIn(pages ...string) (session, site string) {
 			continue
 		}
 		for _, in := range readSignIns(dir) {
-			if in.UnixMS > used && slices.ContainsFunc(pages, func(p string) bool {
-				u, err := url.Parse(p)
-				return err == nil && sameSite(u.Host, in.Site)
-			}) {
+			if in.UnixMS > used && slices.ContainsFunc(pages, func(p string) bool { return onSite(p, in.Site) }) {
 				used, session, site = in.UnixMS, e.Name(), in.Site
 			}
 		}
@@ -182,9 +184,21 @@ func (t *ActionTool) signedIn(pages ...string) (session, site string) {
 }
 
 // tellSignedIn tells an agent that opened a page as a stranger that the person signed in
-// there. Nothing else would: it cannot list the sessions.
+// there. Nothing else would: it cannot list the sessions. A session with a name that the
+// agent made up is a stranger too, and models often start with one.
 func (t *ActionTool) tellSignedIn(answer string, in actionInput, finalURL string) string {
-	if in.Profile != actionProfileIsolated {
+	opened := "without a sign-in"
+	switch in.Profile {
+	case actionProfileIsolated:
+	case actionProfileSession:
+		dir, err := t.sessionDir(in.SessionID)
+		if err != nil || slices.ContainsFunc(readSignIns(dir), func(s browserapi.SignIn) bool {
+			return onSite(in.URL, s.Site) || onSite(finalURL, s.Site)
+		}) {
+			return answer
+		}
+		opened = "in a session in which the person did not sign in"
+	default: // the person's own browser
 		return answer
 	}
 	session, site := t.signedIn(in.URL, finalURL)
@@ -195,7 +209,7 @@ func (t *ActionTool) tellSignedIn(answer string, in actionInput, finalURL string
 	if json.Unmarshal([]byte(answer), &out) != nil {
 		return answer
 	}
-	out["signed_in_session"] = "This page was opened without a sign-in. The person was in a window to sign in at " + site +
+	out["signed_in_session"] = "This page was opened " + opened + ". The person was in a window to sign in at " + site +
 		" for agents: if the task needs their account, use profile=session and session_id=" + session + "."
 	enc, err := toolapi.Indent(out)
 	if err != nil {

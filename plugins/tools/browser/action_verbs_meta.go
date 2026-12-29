@@ -90,8 +90,19 @@ func actionVerbSchema(name string) json.RawMessage {
 	case ActionVerbTabs:
 		return json.RawMessage(`{"type":"object","required":["session_id"],"properties":{"session_id":{"type":"string"}}}`)
 	}
+	// browser.open is in front of the model always, the others only when it asks for them.
+	steps := `, as in browser.open.","items":{"type":"object"}`
+	if name == ActionVerbOpen {
+		steps = `.","items":{"type":"object","required":["type"],"properties":{
+      "type":{"type":"string","enum":["goto","click","fill","type","press","select","check","uncheck","hover","scroll","wait"]},
+      "selector":{"type":"string","description":"CSS or text=..."},
+      "value":{"type":"string"},
+      "key":{"type":"string"},
+      "url":{"type":"string"},
+      "ms":{"type":"integer"}}}`
+	}
 	common := `"url":{"type":"string","description":"http/https URL; needed unless tab_id has one saved."},
-    "actions":{"type":"array","description":"Steps to run first, as in browser.action.","items":{"type":"object"}},
+    "actions":{"type":"array","description":"Steps to run first` + steps + `},
     "wait_selector":{"type":"string","description":"Wait for it at the end."},
     "wait_ms":{"type":"integer"},
     "screenshot":{"type":"boolean"},
