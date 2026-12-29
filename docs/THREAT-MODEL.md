@@ -322,8 +322,8 @@ roster; a tenant token is reused against the primary engine.
 - **Browser sessions of their own.** One browser tool serves all tenants. For a tenant's run
   it keeps sessions under `tenants/<id>/browser-sessions`, never the owner's, and refuses
   `browser.sign_in`. The owner does not see these in Browser Sessions. `user-attached` and
-  `remote-cdp`, when the operator allows them, are open to tenants too: leave them off when
-  tenants must not act in that browser.
+  `remote-cdp` are the owner's own browser: a tenant's run is refused, also when the operator
+  allows them.
 - **Isolated journals.** Tenant runs land in that tenant's journal; `agt why`
   traces stay within the tenant when invoked with the tenant token.
 

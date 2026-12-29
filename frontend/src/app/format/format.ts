@@ -18,9 +18,10 @@ export function pct(rate?: number, denom?: number): string {
 // small contexts don't all round to the same label: 9_850 → "9.9K", 12_400 →
 // "12K", 1_500_000 → "1.5M".
 export function fmtCount(n: number): string {
-  if (n >= 1_000_000) return (n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0) + "M";
+  // Round in whole tenths first: 9.85 is represented just below the midpoint.
+  if (n >= 1_000_000) return (Math.round(n / 100_000) / 10).toFixed(n % 1_000_000 ? 1 : 0) + "M";
   if (n >= 10_000) return Math.round(n / 1000) + "K";
-  if (n >= 1000) return (n / 1000).toFixed(1) + "K";
+  if (n >= 1000) return (Math.round(n / 100) / 10).toFixed(1) + "K";
   return String(Math.round(n));
 }
 
