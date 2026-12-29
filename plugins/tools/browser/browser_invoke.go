@@ -16,7 +16,6 @@ import (
 	stdhttp "net/http"
 	"net/url"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/platform/netout"
@@ -107,18 +106,9 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 	if in.MaxChars > 0 && in.MaxChars < maxChars {
 		maxChars = in.MaxChars
 	}
-	truncatedText := false
-	if len(text) > maxChars {
-		// Back the cut up to a UTF-8 rune boundary so a multi-byte rune straddling
-		// maxChars — common in non-English page text — is dropped whole rather than
-		// split into invalid UTF-8 sent to the model.
-		cut := maxChars
-		for cut > 0 && !utf8.RuneStart(text[cut]) {
-			cut--
-		}
-		text = text[:cut]
-		truncatedText = true
-	}
+	part := cutText(text, in.Find, in.Offset, maxChars)
+	pageChars := len(text)
+	text, truncatedText := part.text, part.next > 0
 
 	// Bundle metadata + text into a single JSON object — the http
 	// tool does the same so the model has a consistent shape across
@@ -139,6 +129,13 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 	}
 	if truncatedText {
 		out["truncated_text"] = true
+		out["next_offset"] = part.next
+	}
+	if part.note != "" {
+		out["note"] = part.note
+	}
+	if len(text) != pageChars {
+		out["page_chars"] = pageChars
 	}
 	enc, err := toolapi.Indent(out)
 	if err != nil {

@@ -92,6 +92,27 @@ var multiSpaceRE = regexp.MustCompile(`[ \t]+`)
 // (so paragraph breaks survive, but not 12-blank-line gaps).
 var multiNewlineRE = regexp.MustCompile(`\n{3,}`)
 
+// mainRE finds the part a page itself names its main content.
+var mainRE = regexp.MustCompile(`(?is)<main\b[^>]*>.*</main\s*>`)
+
+// bodyRE finds where the page's head ends.
+var bodyRE = regexp.MustCompile(`(?i)<body\b[^>]*>`)
+
+// mainFirst puts the main content before the menus around it, so that a reader
+// who takes only the start of the text gets what the page is about. Nothing is
+// left out: the menus come last.
+func mainFirst(s string) string {
+	at := mainRE.FindStringIndex(s)
+	if at == nil {
+		return s
+	}
+	head := 0
+	if b := bodyRE.FindStringIndex(s[:at[0]]); b != nil {
+		head = b[1]
+	}
+	return s[:head] + s[at[0]:at[1]] + "<hr>" + s[head:at[0]] + "<hr>" + s[at[1]:]
+}
+
 // HTMLToText converts an HTML string to a readable plain-text form.
 // Exported so callers (and future tests at the browser_test level)
 // can exercise it directly without going through the network path.
@@ -112,6 +133,8 @@ func HTMLToText(htmlStr string) string {
 	//    them in the block strip — they're not script/style).
 	s = regexp.MustCompile(`(?is)<!doctype[^>]*>`).ReplaceAllString(s, "")
 	s = regexp.MustCompile(`(?is)<\?[^>]*\?>`).ReplaceAllString(s, "")
+
+	s = mainFirst(s)
 
 	// 5. Replace tags. Block-level tags become newlines so paragraph
 	//    structure survives; everything else becomes a space.

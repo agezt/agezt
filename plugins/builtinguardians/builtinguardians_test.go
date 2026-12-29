@@ -726,6 +726,18 @@ func TestSeedAll_MendsTheRoutingGuardian(t *testing.T) {
 	}
 }
 
+// It also learns where the day's spend is: introspect never had it.
+func TestSeedAll_TheBudgetGuardianLooksWhereTheSpendIs(t *testing.T) {
+	h := &fakeHost{agents: []agentapi.Profile{{Slug: "guardian-budget", System: true,
+		Soul: "investigation: use the runs tool and introspect (budget) to find WHICH agent or run burned the spend. Mine."}}}
+	if _, err := SeedAll(h, ""); err != nil {
+		t.Fatal(err)
+	}
+	if soul := h.agents[0].Soul; strings.Contains(soul, "introspect") || !strings.Contains(soul, "op=stats") || !strings.HasSuffix(soul, "find WHICH agent or run burned the spend. Mine.") {
+		t.Errorf("soul: %s", soul)
+	}
+}
+
 // The budget guardian of an older install learns to wake before the money is gone.
 func TestSeedAll_TheBudgetGuardianWakesInTime(t *testing.T) {
 	h := &fakeHost{

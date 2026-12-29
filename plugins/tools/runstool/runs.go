@@ -16,7 +16,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/agezt/agezt/kernel/contract/journalapi"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
@@ -67,8 +69,8 @@ func (t *Tool) Definition() toolapi.ToolDef {
 		Name:       "runs",
 		Capability: toolapi.ToolCapability{Name: string(edict.CapRunsRead)},
 		Description: "Your OWN past runs: recent lists them (intent, status, cost, when), stats gives totals " +
-			"(completed/failed/success-rate/spend), search finds those whose intent has a text. Use it to see whether you " +
-			"already worked on something, or to report on your recent activity.",
+			"(completed/failed/success-rate) and today's spend by agent and most expensive runs, search finds those " +
+			"whose intent has a text. Use it to see whether you already worked on something, or to report on your recent activity.",
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "required": ["op"],
@@ -96,14 +98,24 @@ type input struct {
 	Query string `json:"query,omitempty"`
 }
 
+// usd is money as a model reads it: dollars. In the kernel's own unit (a dollar is
+// 1000000000 of them) models misplaced the point and told the owner ten times the sum.
+type usd int64
+
+// MarshalJSON writes dollars with four decimals.
+func (m usd) MarshalJSON() ([]byte, error) {
+	return strconv.AppendFloat(nil, float64(m)/1e9, 'f', 4, 64), nil
+}
+
 // runRec is one folded run.
 type runRec struct {
-	Corr    string `json:"id"`
-	Intent  string `json:"intent"`
-	Status  string `json:"status"` // running | completed | failed
-	Reason  string `json:"reason,omitempty"`
-	SpentMC int64  `json:"spent_microcents"`
-	TSMS    int64  `json:"last_ts_unix_ms"`
+	Corr   string `json:"id"`
+	Intent string `json:"intent"`
+	Status string `json:"status"` // running | completed | failed
+	Reason string `json:"reason,omitempty"`
+	Agent  string `json:"agent,omitempty"`
+	Spent  usd    `json:"spent_usd"`
+	TSMS   int64  `json:"last_ts_unix_ms"`
 }
 
 // Invoke implements toolapi.Tool.
@@ -139,7 +151,9 @@ func (t *Tool) Invoke(_ context.Context, raw json.RawMessage) (toolapi.Result, e
 		}
 		return okJSON(map[string]any{"query": in.Query, "matches": len(hits), "runs": clip(hits, limitOf(in.Limit))}), nil
 	case "stats":
-		return okJSON(statsOf(runs)), nil
+		stats := statsOf(runs)
+		stats["today"] = spentToday(evs, runs, time.Now())
+		return okJSON(stats), nil
 	case "":
 		return errResult("op required (recent|stats|search)"), nil
 	default:
@@ -180,10 +194,11 @@ func fold(evs []journalapi.Record) []runRec {
 		case event.KindTaskReceived:
 			var p struct {
 				Intent string `json:"intent"`
+				Agent  string `json:"agent"`
 			}
 			_ = json.Unmarshal(e.Payload, &p)
 			r := get(e.CorrelationID)
-			r.Intent = p.Intent
+			r.Intent, r.Agent = p.Intent, p.Agent
 			r.Status, r.Reason = "running", "" // also when it goes on after a restart
 			if e.TSUnixMS > r.TSMS {
 				r.TSMS = e.TSUnixMS
@@ -210,7 +225,7 @@ func fold(evs []journalapi.Record) []runRec {
 				CostMC int64 `json:"cost_microcents"`
 			}
 			_ = json.Unmarshal(e.Payload, &p)
-			get(e.CorrelationID).SpentMC += p.CostMC
+			get(e.CorrelationID).Spent += usd(p.CostMC)
 		}
 	}
 
@@ -226,7 +241,7 @@ func fold(evs []journalapi.Record) []runRec {
 
 func statsOf(runs []runRec) map[string]any {
 	var completed, failed, running int
-	var spent int64
+	var spent usd
 	for _, r := range runs {
 		switch r.Status {
 		case "completed":
@@ -236,7 +251,7 @@ func statsOf(runs []runRec) map[string]any {
 		default:
 			running++
 		}
-		spent += r.SpentMC
+		spent += r.Spent
 	}
 	total := len(runs)
 	rate := 0.0
@@ -245,8 +260,64 @@ func statsOf(runs []runRec) map[string]any {
 	}
 	return map[string]any{
 		"total": total, "completed": completed, "failed": failed, "running": running,
-		"success_rate": rate, "total_spent_microcents": spent,
+		"success_rate": rate, "total_spent_usd": spent,
 	}
+}
+
+// spentToday says where the money of the day went. The day is the budget's: it
+// starts at midnight UTC.
+func spentToday(evs []journalapi.Record, runs []runRec, now time.Time) map[string]any {
+	since := now.UTC().Truncate(24 * time.Hour).UnixMilli()
+	byID := map[string]runRec{}
+	for _, r := range runs {
+		byID[r.Corr] = r
+	}
+	var total, ceiling, listed usd
+	agents, costs := map[string]usd{}, map[string]usd{}
+	for _, e := range evs {
+		if e.Kind != event.KindBudgetConsumed || e.TSUnixMS < since {
+			continue
+		}
+		var p struct {
+			CostMC    int64  `json:"cost_microcents"`
+			TodayMC   int64  `json:"spent_today_mc"`
+			CeilingMC int64  `json:"ceiling_mc"`
+			Agent     string `json:"agent"`
+		}
+		_ = json.Unmarshal(e.Payload, &p)
+		if p.Agent == "" {
+			p.Agent = "(no agent: asked for by a person or a schedule)"
+		}
+		listed += usd(p.CostMC)
+		total, ceiling = max(total, usd(p.TodayMC)), usd(p.CeilingMC) // the governor's own count of the day
+		agents[p.Agent] += usd(p.CostMC)
+		costs[e.CorrelationID] += usd(p.CostMC)
+	}
+	type cost struct {
+		ID     string `json:"id"`
+		Agent  string `json:"agent,omitempty"`
+		Intent string `json:"intent,omitempty"`
+		Spent  usd    `json:"spent_usd"`
+	}
+	top := make([]cost, 0, len(costs))
+	for id, c := range costs {
+		title, _, _ := strings.Cut(byID[id].Intent, "\n")
+		top = append(top, cost{ID: id, Agent: byID[id].Agent, Intent: title, Spent: c})
+	}
+	sort.Slice(top, func(i, j int) bool {
+		if top[i].Spent != top[j].Spent {
+			return top[i].Spent > top[j].Spent
+		}
+		return top[i].ID < top[j].ID
+	})
+	out := map[string]any{"spent_usd": max(total, listed), "by_agent_usd": agents, "most_expensive_runs": top[:min(len(top), 5)]}
+	if len(evs) >= window && evs[0].TSUnixMS > since {
+		out["note"] = fmt.Sprintf("the lists begin at %s UTC, not at the start of the day; spent_usd is the whole day", time.UnixMilli(evs[0].TSUnixMS).UTC().Format("15:04"))
+	}
+	if ceiling > 0 {
+		out["daily_ceiling_usd"] = ceiling
+	}
+	return out
 }
 
 func limitOf(n int) int {
