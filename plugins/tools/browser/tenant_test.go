@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/tenantctx"
 )
 
@@ -73,5 +74,34 @@ func TestATenantHasItsOwnSessions(t *testing.T) {
 	tool.TenantsDir = ""
 	if out, ok := call(tenant, ActionVerbOpen, session); ok {
 		t.Errorf("without a folder of its own a tenant opened %s", out)
+	}
+}
+
+// The operator can lend agents a browser in which the owner is signed in. It is lent to the
+// owner's agents only, whatever is switched on.
+func TestATenantDoesNotUseTheOwnersBrowser(t *testing.T) {
+	tool := NewChromeAction("chrome")
+	tool.AllowAll, tool.AllowUserProfile, tool.UserDataDir = true, true, t.TempDir()
+	tool.AllowRemoteCDP, tool.RemoteCDPURL = true, "http://93.184.216.34:9222"
+	tool.lookupIP = func(context.Context, string, string) ([]net.IP, error) {
+		return []net.IP{net.ParseIP("93.184.216.34")}, nil
+	}
+	runs := 0
+	tool.run = func(context.Context, actionRunSpec) (actionRunOutput, error) {
+		runs++
+		return actionRunOutput{Stdout: `{"ok":true,"url":"https://shop.example/","text":"x"}`}, nil
+	}
+	for _, profile := range []string{"user-attached", " Remote-CDP "} {
+		input, _ := json.Marshal(map[string]string{"url": "https://shop.example/", "profile": profile})
+		for _, tl := range []toolapi.Tool{tool, &ActionVerbTool{Name: ActionVerbOpen, Base: tool}} {
+			runs = 0
+			res, err := tl.Invoke(tenantctx.WithTenant(context.Background(), "acme"), input)
+			if err != nil || !res.IsError || runs != 0 || !strings.Contains(res.Output, "owner's own browser") {
+				t.Errorf("a tenant with %q: %d runs, %+v %v", profile, runs, res, err)
+			}
+			if res, err := tl.Invoke(context.Background(), input); err != nil || res.IsError || runs != 1 {
+				t.Errorf("the owner with %q: %d runs, %+v %v", profile, runs, res, err)
+			}
+		}
 	}
 }

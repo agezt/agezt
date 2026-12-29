@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/toolapi"
+	"github.com/agezt/agezt/kernel/tenantctx"
 )
 
 type actionInput struct {
@@ -235,6 +236,9 @@ func (t *ActionTool) prepareProfile(ctx context.Context, in *actionInput) error 
 	}
 	if mode == "" {
 		mode = actionProfileIsolated
+	}
+	if (mode == actionProfileUserAttached || mode == actionProfileRemoteCDP) && tenantctx.Tenant(ctx) != "" {
+		return fmt.Errorf("profile %s is the owner's own browser: a tenant's agent uses isolated or session", mode)
 	}
 	switch mode {
 	case actionProfileIsolated:

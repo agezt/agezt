@@ -27,6 +27,14 @@ describe("pct", () => {
 });
 
 describe("fmtCount", () => {
+  it("rounds half-tenths up in thousands and millions", () => {
+    expect(fmtCount(9849)).toBe("9.8K");
+    expect(fmtCount(9850)).toBe("9.9K");
+    expect(fmtCount(9851)).toBe("9.9K");
+    expect(fmtCount(10_000)).toBe("10K");
+    expect(fmtCount(1_149_999)).toBe("1.1M");
+    expect(fmtCount(1_150_000)).toBe("1.2M");
+  });
   it("keeps one decimal below 10K so small counts stay distinguishable", () => {
     expect(fmtCount(950)).toBe("950");
     expect(fmtCount(9840)).toBe("9.8K");
