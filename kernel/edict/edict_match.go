@@ -11,6 +11,7 @@ package edict
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode"
@@ -207,6 +208,18 @@ func IsRuntimeRule(name string) bool {
 		}
 	}
 	return true
+}
+
+// runtimeRuleName is the name of the n-th rule added at runtime.
+func runtimeRuleName(n int) string { return RuntimeRulePrefix + strconv.Itoa(n) + "]" }
+
+// runtimeRuleNumber is the N of runtime[N]; ok is false for any other name.
+func runtimeRuleNumber(name string) (n int, ok bool) {
+	if !IsRuntimeRule(name) {
+		return 0, false
+	}
+	n, err := strconv.Atoi(name[len(RuntimeRulePrefix) : len(name)-1])
+	return n, err == nil && runtimeRuleName(n) == name
 }
 
 // Levels returns a snapshot of the per-capability trust levels.

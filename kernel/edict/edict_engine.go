@@ -123,7 +123,7 @@ func (e *Engine) AddHardDeny(rule HardDenyRule) (HardDenyRule, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.rtSeq++
-	rule.Name = fmt.Sprintf("%s%d]", RuntimeRulePrefix, e.rtSeq)
+	rule.Name = runtimeRuleName(e.rtSeq)
 	e.hardDeny = append(e.hardDeny, rule)
 	return rule, nil
 }
