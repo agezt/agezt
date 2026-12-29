@@ -166,7 +166,7 @@ func (t *ActionTool) Definition() toolapi.ToolDef {
   "anyOf": [{"required":["url"]}, {"required":["tab_id"]}],
   "properties": {
     "url": {"type":"string", "description":"Initial absolute http/https URL. Required unless tab_id resolves to a saved AGEZT session tab URL."},
-    "actions": {"type":"array", "items":{"type":"object", "properties":{
+    "actions": {"type":"array", "items":{"type":"object", "required":["type"], "properties":{
       "type": {"type":"string", "enum":["goto","click","fill","type","press","select","check","uncheck","hover","scroll","wait"]},
       "url": {"type":"string", "description":"For goto: absolute http/https URL."},
       "selector": {"type":"string", "description":"CSS or Playwright text selector. Every step needs it but goto, wait and scroll."},

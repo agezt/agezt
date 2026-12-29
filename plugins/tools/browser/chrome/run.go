@@ -159,7 +159,7 @@ func Run(ctx context.Context, spec Spec, opts Options) (*Result, error) {
 		width, height = bounded(v.Width, 1280, 320, 3840), bounded(v.Height, 720, 240, 2160)
 	}
 
-	p := &page{requests: map[string]request{}, allow: opts.Allow, limit: bounded(spec.EventLimit, 50, 1, 200)}
+	p := &page{requests: map[string]request{}, coming: map[string]bool{}, allow: opts.Allow, limit: bounded(spec.EventLimit, 50, 1, 200)}
 	p.log = events{[]consoleLine{}, []string{}, []networkLine{}, []networkIssue{}}
 	var px *proxy
 	var err error
@@ -431,6 +431,7 @@ func (p *page) result(ctx context.Context, spec Spec, files string) (*Result, er
 	if extract == "" {
 		extract = "text"
 	}
+	p.quiet(ctx)
 	var read struct{ Text, Title, URL string }
 	if err := p.ask(ctx, "read", map[string]any{"extract": extract, "max": maxText}, &read); err != nil {
 		return nil, fmt.Errorf("read the page: %w", err)

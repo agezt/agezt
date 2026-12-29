@@ -866,3 +866,19 @@ func (f *fakeActionIndex) PutEntry(meta remoteapi.Artifact, data []byte, created
 	f.data = append(f.data, append([]byte(nil), data...))
 	return meta, nil
 }
+
+// browser.open is all that a model sees at first: what a step looks like must stand there,
+// and a step without its type must be told what is missing.
+func TestABrowserStepIsDescribed(t *testing.T) {
+	schema := string(actionVerbSchema(ActionVerbOpen))
+	for _, want := range append(strings.Split(stepTypes, ", "), "selector", "value") {
+		if !strings.Contains(schema, `"`+want+`"`) {
+			t.Errorf("browser.open does not describe %q", want)
+		}
+	}
+	tool := NewChromeAction("chrome")
+	err := tool.validateActions(context.Background(), []browserStep{{Selector: "a"}})
+	if err == nil || !strings.Contains(err.Error(), `needs a "type": goto, click`) {
+		t.Error(err)
+	}
+}

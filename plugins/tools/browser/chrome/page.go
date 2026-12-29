@@ -30,6 +30,8 @@ type page struct {
 	loading   bool   // the main frame is on its way to another page
 	document  string // the request of that page
 	requests  map[string]request
+	coming    map[string]bool // the requests that can still change what the page says
+	lastCame  time.Time       // when one of them began or ended
 	log       events
 	limit     int
 	downloads []*download
@@ -141,12 +143,21 @@ func (p *page) onEvent(session, method string, params json.RawMessage) {
 		}
 	case "Network.requestWillBeSent":
 		p.requests[e.RequestID] = request{e.Request.Method, e.Request.URL, strings.ToLower(e.Type)}
-		if e.Type == "Document" && e.FrameID == p.frame {
-			p.loading, p.document = true, e.RequestID
+		switch e.Type {
+		case "Document":
+			if e.FrameID == p.frame {
+				p.loading, p.document = true, e.RequestID
+				p.coming = map[string]bool{} // of the page before
+			}
+		case "XHR", "Fetch", "Script":
+			p.coming[e.RequestID], p.lastCame = true, time.Now()
 		}
+	case "Network.loadingFinished":
+		p.came(e.RequestID)
 	case "Network.responseReceived":
 		add(p, &p.log.Network, networkLine{p.requests[e.RequestID].method, short(e.Response.URL, 500), e.Response.Status, strings.ToLower(e.Type)})
 	case "Network.loadingFailed":
+		p.came(e.RequestID)
 		r := p.requests[e.RequestID]
 		add(p, &p.log.Failures, networkIssue{r.method, short(r.url, 500), r.kind, short(e.ErrorText, 300)})
 		if e.RequestID == p.document {
@@ -172,6 +183,13 @@ func (p *page) onEvent(session, method string, params json.RawMessage) {
 			what = e.ExceptionDetails.Text
 		}
 		add(p, &p.log.Errors, short(what, 500))
+	}
+}
+
+func (p *page) came(id string) {
+	if p.coming[id] {
+		delete(p.coming, id)
+		p.lastCame = time.Now()
 	}
 }
 
@@ -259,6 +277,47 @@ func (p *page) settle(ctx context.Context) error {
 		return errors.New("the page that it opened did not load in time")
 	}
 	return nil
+}
+
+const (
+	quietTime = 300 * time.Millisecond // without news, a page has said what it has to say
+	quietWait = 3 * time.Second        // some pages never stop
+)
+
+// quietLimit leaves at least half of the time that is left for reading the page.
+func quietLimit(ctx context.Context) time.Duration {
+	if deadline, ok := ctx.Deadline(); ok {
+		return min(quietWait, time.Until(deadline)/2)
+	}
+	return quietWait
+}
+
+// quiet waits until the page has fetched and written what it shows. Many a page arrives
+// empty and is filled by its scripts, and who reads it at once reads "Loading".
+func (p *page) quiet(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, quietLimit(ctx))
+	defer cancel()
+	var before int
+	since := time.Now()
+	for ctx.Err() == nil {
+		var now struct{ Amount int }
+		if p.ask(ctx, "amount", nil, &now) != nil {
+			return // reading the page tells why
+		}
+		if now.Amount != before {
+			before, since = now.Amount, time.Now()
+		}
+		p.mu.Lock()
+		busy := p.loading || len(p.coming) > 0 || time.Since(p.lastCame) < quietTime
+		p.mu.Unlock()
+		if !busy && time.Since(since) >= quietTime {
+			return
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
 }
 
 // ask runs an operation of page.js and reads what it returns.

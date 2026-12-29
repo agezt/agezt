@@ -154,6 +154,8 @@ func (t *ActionTool) textLimit(requested int) int {
 	return limit
 }
 
+const stepTypes = "goto, click, fill, type, press, select, check, uncheck, hover, scroll, wait"
+
 func (t *ActionTool) validateActions(ctx context.Context, steps []browserStep) error {
 	for i, step := range steps {
 		typ := strings.ToLower(strings.TrimSpace(step.Type))
@@ -188,8 +190,10 @@ func (t *ActionTool) validateActions(ctx context.Context, steps []browserStep) e
 			if strings.TrimSpace(step.Selector) == "" && step.MS <= 0 {
 				return fmt.Errorf("action %d: wait requires selector or positive ms", i)
 			}
+		case "":
+			return fmt.Errorf("action %d: it needs a \"type\": %s", i, stepTypes)
 		default:
-			return fmt.Errorf("action %d: unknown action type %q", i, step.Type)
+			return fmt.Errorf("action %d: unknown action type %q; there are %s", i, step.Type, stepTypes)
 		}
 	}
 	return nil
