@@ -979,6 +979,8 @@ This file holds the active `[Unreleased]` working set.
   comes, three seconds at most. It adds about a third of a second to a page that is
   complete at once. And `browser.open` says what its steps look like, so an agent does not
   have to guess (the Playwright driver reads as before).
+- **Setup keeps what you chose.** When you had taken every kind of work off the stand-in
+  models and AGEZT answered late, it ticked them all again and saved that.
 - **Tenants have their own browser sessions.** With several tenants on one daemon, an agent
   of a tenant could use or end a browser session of the owner if it guessed its name, and so
   act as the owner at a site. Now each tenant's sessions are in its own folder, and sign-in

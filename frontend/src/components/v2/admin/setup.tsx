@@ -140,10 +140,8 @@ export function SetupV2({
   );
   const effectiveRoutingTasks = React.useMemo(
     () =>
-      routingTasks.length || routingTasksInit
-        ? routingTasks
-        : setupTaskSelection(routingInfo?.task_types),
-    [routingInfo?.task_types, routingTasks, routingTasksInit],
+      routingTasksInit ? routingTasks.filter((t) => routeTaskChoices.includes(t)) : routeTaskChoices,
+    [routeTaskChoices, routingTasks, routingTasksInit],
   );
   const pickedKeyEnv = picked ? providerKeyEnv(picked) : null;
 
@@ -166,13 +164,9 @@ export function SetupV2({
     let live = true;
     getJSON("/api/routing")
       .then((r) => {
-        if (!live) return;
-        setRoutingInfo(r);
-        setRoutingTasks((cur) => (cur.length ? cur : setupTaskSelection(r.task_types)));
+        if (live) setRoutingInfo(r); // what the person chose meanwhile stays
       })
-      .catch(() => {
-        if (live) setRoutingTasks((cur) => (cur.length ? cur : setupTaskSelection(undefined)));
-      });
+      .catch(() => {});
     getJSON("/api/chains")
       .then((c) => {
         if (live) setChainsInfo(c);
@@ -299,8 +293,7 @@ export function SetupV2({
   function toggleTask(task: string) {
     setRoutingTasksInit(true);
     setRoutingTasks((cur) => {
-      const base =
-        cur.length || routingTasksInit ? cur : setupTaskSelection(routingInfo?.task_types);
+      const base = routingTasksInit ? cur : routeTaskChoices;
       return base.includes(task) ? base.filter((t) => t !== task) : [...base, task];
     });
   }
