@@ -10,6 +10,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"github.com/agezt/agezt/internal/atomicfile"
 	"github.com/agezt/agezt/kernel/platform/filestore"
 	"os"
 	"strings"
@@ -33,7 +34,7 @@ type Client struct {
 func NewClient(baseDir string) (*Client, error) {
 	addrPath := filepath.Join(baseDir, "runtime", addrFile)
 	tokenPath := filepath.Join(baseDir, "runtime", tokenFile)
-	addrBytes, err := os.ReadFile(addrPath)
+	addrBytes, err := atomicfile.ReadFile(addrPath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, fmt.Errorf("AGEZT is not running (home: %s)", baseDir)
@@ -48,7 +49,7 @@ func NewClient(baseDir string) (*Client, error) {
 	// override is set.
 	token := strings.TrimSpace(os.Getenv(brand.EnvPrefix + "TOKEN"))
 	if token == "" {
-		tokenBytes, rerr := os.ReadFile(tokenPath)
+		tokenBytes, rerr := atomicfile.ReadFile(tokenPath)
 		if rerr != nil {
 			return nil, fmt.Errorf("controlplane: read token: %w", rerr)
 		}

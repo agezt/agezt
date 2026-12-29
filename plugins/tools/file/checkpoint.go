@@ -110,7 +110,7 @@ func appendRollbackCheckpoint(path string, cp rollbackCheckpoint) error {
 
 func loadRollbackCatalog(path string) (rollbackCatalog, error) {
 	cat := rollbackCatalog{Version: rollbackCatalogVersion}
-	raw, err := os.ReadFile(path)
+	raw, err := atomicfile.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return cat, nil

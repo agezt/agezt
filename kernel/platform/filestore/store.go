@@ -42,7 +42,7 @@ const (
 // or parse failure is returned wrapped with the path, so boot errors name
 // the file at fault.
 func Load(path string, out any) error {
-	b, err := os.ReadFile(path)
+	b, err := atomicfile.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil

@@ -56,7 +56,7 @@ func OpenStore(dir string) (*Store, error) {
 		return nil, fmt.Errorf("seat: mkdir %s: %w", dir, err)
 	}
 	s := &Store{path: filepath.Join(dir, "seats.json")}
-	b, err := os.ReadFile(s.path)
+	b, err := atomicfile.ReadFile(s.path)
 	if err != nil {
 		if !os.IsNotExist(err) {
 			return nil, fmt.Errorf("seat: read %s: %w", s.path, err)
@@ -65,7 +65,7 @@ func OpenStore(dir string) (*Store, error) {
 		// Rename in saveLocked's Windows atomic-write fallback can leave the only
 		// surviving copy in the temp file — recover it rather than starting
 		// empty. A corrupt temp is ignored (start empty; never fail boot).
-		tb, terr := os.ReadFile(s.path + ".tmp")
+		tb, terr := atomicfile.ReadFile(s.path + ".tmp")
 		if terr != nil || len(tb) == 0 {
 			return s, nil
 		}

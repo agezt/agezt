@@ -83,7 +83,7 @@ func (t *ActionTool) readTabState(sessionID, tabID string) (actionTabState, erro
 	if err != nil {
 		return actionTabState{}, err
 	}
-	data, err := os.ReadFile(p)
+	data, err := atomicfile.ReadFile(p)
 	if errors.Is(err, os.ErrNotExist) {
 		return actionTabState{}, fmt.Errorf("tab_id %q has no saved URL in session_id %q; call browser.open with url, profile=session, session_id, and tab_id first", strings.TrimSpace(tabID), strings.TrimSpace(sessionID))
 	}

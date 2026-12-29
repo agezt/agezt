@@ -67,7 +67,7 @@ func (s *Store) Load() error {
 
 // readFile decodes config.json as it is on disk now.
 func (s *Store) readFile() (map[string]map[string]string, error) {
-	raw, err := os.ReadFile(s.Path)
+	raw, err := atomicfile.ReadFile(s.Path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return map[string]map[string]string{}, nil

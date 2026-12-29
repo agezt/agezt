@@ -47,13 +47,12 @@ func WriteFile(path string, data []byte, mode os.FileMode) error {
 	if err := os.Chmod(tmpName, mode); err != nil {
 		return fmt.Errorf("atomicfile: chmod temp: %w", err)
 	}
-	if err := os.Rename(tmpName, path); err != nil {
-		// Windows: rename-over-existing fails when another process (antivirus,
-		// indexer, a reader without FILE_SHARE_DELETE) holds the target open.
-		// Remove-then-rename recovers at the cost of a brief window with no
-		// file — strictly better than losing the write. Several stores (okr,
-		// seat, taste, workboard) had each grown this fallback independently;
-		// it lives here now so every caller gets it.
+	if err := replace(tmpName, path); err != nil {
+		// Windows: rename-over-existing fails while another program (antivirus,
+		// indexer, a reader without FILE_SHARE_DELETE) has the target open.
+		// replace has waited for it already. Remove-then-rename is what is left;
+		// for a moment there is no file, and a reader takes that for an empty
+		// store, so it must not come first.
 		if runtime.GOOS == "windows" {
 			if removeErr := os.Remove(path); removeErr == nil || os.IsNotExist(removeErr) {
 				if retryErr := os.Rename(tmpName, path); retryErr == nil {
@@ -72,6 +71,13 @@ func WriteFile(path string, data []byte, mode os.FileMode) error {
 		return fmt.Errorf("atomicfile: rename: %w", err)
 	}
 	return nil
+}
+
+// replace renames tmp over path. While another program has path open, Windows
+// refuses that; replace tries again until it is let go (see whileBusy).
+func replace(tmp, path string) error {
+	allowReplace(path)
+	return whileBusy(func() error { return os.Rename(tmp, path) })
 }
 
 // WriteStream writes what fn produces to path atomically, with the same
@@ -113,7 +119,7 @@ func WriteStream(path string, mode os.FileMode, fn func(w io.Writer) error) erro
 	if err := os.Chmod(tmpName, mode); err != nil {
 		return fmt.Errorf("atomicfile: chmod temp: %w", err)
 	}
-	if err := os.Rename(tmpName, path); err != nil {
+	if err := replace(tmpName, path); err != nil {
 		if runtime.GOOS == "windows" {
 			if removeErr := os.Remove(path); removeErr == nil || os.IsNotExist(removeErr) {
 				if retryErr := os.Rename(tmpName, path); retryErr == nil {

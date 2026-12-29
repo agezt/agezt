@@ -281,3 +281,21 @@ func TestWriteFile_ConcurrentSameTarget(t *testing.T) { // Unique temp names mea
 		t.Fatalf("torn write: %q", got[:min(16, len(got))])
 	}
 }
+
+func writeNew(w io.Writer) error {
+	_, err := io.WriteString(w, "new")
+	return err
+}
+
+func TestReadFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "store.json")
+	if _, err := ReadFile(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a missing file: %v", err)
+	}
+	if err := WriteStream(path, 0o600, writeNew); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ReadFile(path); err != nil || string(got) != "new" {
+		t.Errorf("ReadFile = %q, %v, want new", got, err)
+	}
+}

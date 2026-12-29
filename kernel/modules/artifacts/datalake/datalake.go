@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/agezt/agezt/internal/atomicfile"
 )
 
 // collection is the lake's private per-collection state.
@@ -52,7 +54,7 @@ func Open(baseDir string, now func() int64) (*Lake, error) {
 
 func (l *Lake) loadCollection(name string) (*collection, error) {
 	cdir := filepath.Join(l.dir, name)
-	b, err := os.ReadFile(filepath.Join(cdir, "_schema.json"))
+	b, err := atomicfile.ReadFile(filepath.Join(cdir, "_schema.json"))
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +68,7 @@ func (l *Lake) loadCollection(name string) (*collection, error) {
 		if rde.IsDir() || !strings.HasSuffix(rde.Name(), ".json") {
 			continue
 		}
-		rb, err := os.ReadFile(filepath.Join(cdir, "rec", rde.Name()))
+		rb, err := atomicfile.ReadFile(filepath.Join(cdir, "rec", rde.Name()))
 		if err != nil {
 			continue
 		}

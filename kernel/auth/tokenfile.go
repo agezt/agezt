@@ -58,7 +58,7 @@ func ReadTokenFile(baseDir, filename string) (string, error) {
 	if !validTokenFilename(filename) {
 		return "", fmt.Errorf("auth: token filename must be one non-empty path segment")
 	}
-	data, err := os.ReadFile(filepath.Join(baseDir, filename))
+	data, err := atomicfile.ReadFile(filepath.Join(baseDir, filename))
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil
 	}

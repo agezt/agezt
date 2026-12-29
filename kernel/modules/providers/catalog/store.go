@@ -60,7 +60,7 @@ func (s *Store) Load() (*Catalog, error) {
 	out := NewEmpty()
 	for _, name := range []string{FileAPI, FileLocal, FileCustom} {
 		path := filepath.Join(s.Dir, name)
-		raw, err := os.ReadFile(path)
+		raw, err := atomicfile.ReadFile(path)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
@@ -148,7 +148,7 @@ func (s *Store) SaveCustom(c *Catalog) error {
 // empty catalog when the file is absent. Used to read-modify-write the custom
 // layer without disturbing api/local.
 func (s *Store) loadCustom() (*Catalog, error) {
-	raw, err := os.ReadFile(filepath.Join(s.Dir, FileCustom))
+	raw, err := atomicfile.ReadFile(filepath.Join(s.Dir, FileCustom))
 	if errors.Is(err, os.ErrNotExist) {
 		return NewEmpty(), nil
 	}
@@ -181,7 +181,7 @@ func (s *Store) UpsertCustomProvider(p *Provider) (added bool, err error) {
 // LoadMeta returns the sidecar or a zero-valued Meta if absent.
 func (s *Store) LoadMeta() (Meta, error) {
 	var m Meta
-	raw, err := os.ReadFile(filepath.Join(s.Dir, FileMeta))
+	raw, err := atomicfile.ReadFile(filepath.Join(s.Dir, FileMeta))
 	if errors.Is(err, os.ErrNotExist) {
 		return m, nil
 	}

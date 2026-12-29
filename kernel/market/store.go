@@ -38,7 +38,7 @@ func (s *Store) Installed() ([]InstalledPack, error) {
 }
 
 func (s *Store) loadInstalled() ([]InstalledPack, error) {
-	data, err := os.ReadFile(s.installedPath())
+	data, err := atomicfile.ReadFile(s.installedPath())
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil

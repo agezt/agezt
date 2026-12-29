@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/agezt/agezt/internal/atomicfile"
 )
 
 // SchemaDir is the subdirectory under <baseDir> holding registered schema
@@ -111,7 +113,7 @@ func (r *Registry) Registered() []Section {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(r.dir, e.Name()))
+		raw, err := atomicfile.ReadFile(filepath.Join(r.dir, e.Name()))
 		if err != nil {
 			continue
 		}
@@ -178,7 +180,7 @@ func (r *Registry) Unregister(id string, force bool) (bool, error) {
 		return false, fmt.Errorf("settings: invalid section id %q", id)
 	}
 	path := filepath.Join(r.dir, id+".json")
-	raw, err := os.ReadFile(path)
+	raw, err := atomicfile.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return false, nil

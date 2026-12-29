@@ -41,7 +41,7 @@ func (s *Store) Load() error {
 // is an empty vault. An encrypted file is opened with the first passphrase that
 // works (empty candidates skipped) and reports which one did.
 func (s *Store) readFile(passphrases ...string) (data map[string]string, encrypted bool, openedWith string, err error) {
-	raw, err := os.ReadFile(s.Path)
+	raw, err := atomicfile.ReadFile(s.Path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return map[string]string{}, false, "", nil

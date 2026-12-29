@@ -112,7 +112,7 @@ func readSignIns(dir string) []browserapi.SignIn {
 	var rec struct {
 		SignIns []browserapi.SignIn `json:"sign_ins"`
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, sessionRecord)); err == nil {
+	if b, err := atomicfile.ReadFile(filepath.Join(dir, sessionRecord)); err == nil {
 		_ = json.Unmarshal(b, &rec)
 	}
 	return append([]browserapi.SignIn{}, rec.SignIns...)
