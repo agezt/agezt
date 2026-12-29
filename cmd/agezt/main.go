@@ -1830,7 +1830,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	}
 	chatReply := scheduleReply{live: liveChannels, stderr: stderr, remember: rememberAnswer(k.Bus().Publish)}
 	cutOff.reply, cutOff.onScheduled = chatReply, onScheduledAnswer
-	if schedDesc := buildCadence(ctx, k, schedStore, stdout, onScheduledAnswer, chatReply, cutOff); schedDesc != "" {
+	if schedDesc := buildCadence(ctx, k, schedStore, workspaceRoot(baseDir), stdout, onScheduledAnswer, chatReply, cutOff); schedDesc != "" {
 		fmt.Fprintf(details, "  schedule         : %s\n", schedDesc)
 	} else {
 		fmt.Fprintf(details, "  schedule         : disabled (set AGEZT_SCHEDULE, e.g. \"1h=summarise new commits\")\n")

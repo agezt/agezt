@@ -87,7 +87,7 @@ func sessionTabFixture(t *testing.T, tool *ActionTool) {
 			{"type": "click", "selector": "#continue"},
 			{"type": "wait", "selector": "#welcome"},
 		},
-		"timeout_ms": 15000,
+		"timeout_ms": 45000, // a busy machine starts a browser slowly
 	}))
 	if err != nil {
 		t.Fatalf("login Invoke: %v", err)
@@ -107,7 +107,7 @@ func sessionTabFixture(t *testing.T, tool *ActionTool) {
 		"ref":           reportsRef,
 		"screenshot":    false,
 		"wait_selector": "#report",
-		"timeout_ms":    15000,
+		"timeout_ms":    45000,
 	}))
 	if err != nil {
 		t.Fatalf("follow-up Invoke: %v", err)

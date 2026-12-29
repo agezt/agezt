@@ -905,6 +905,11 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **The nightly code review costs nothing when no code changed.** The code guardian asked a
+  model every night, also when no agent had written a line. Now the daemon looks first: without a
+  new, changed or removed tool or file of code since the last review, the model is not asked, and
+  the run's answer says so. **This changes existing installs.** A review you start with
+  `agt schedule run` always runs, and so does a guardian whose soul or task you rewrote.
 - **A model uses the tool before the skill.** With browser tools at hand it read the long
   skill about installing a browser first. The list of skills now says that they are for work
   that no tool does, and a skill that a tool replaces stays out.

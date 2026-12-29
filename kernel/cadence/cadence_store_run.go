@@ -56,6 +56,10 @@ func (s *Store) RunNow(id string) (bool, error) {
 	defer s.mu.Unlock()
 	for _, e := range s.entries {
 		if e.ID == id {
+			if s.asked == nil {
+				s.asked = map[string]bool{}
+			}
+			s.asked[id] = true
 			if !e.Enabled {
 				if s.runOnce == nil {
 					s.runOnce = map[string]bool{}
@@ -68,6 +72,16 @@ func (s *Store) RunNow(id string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// TookAsk reports whether RunNow asked for the firing that now runs, and forgets it.
+// After a restart it is not known any more.
+func (s *Store) TookAsk(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	asked := s.asked[id]
+	delete(s.asked, id)
+	return asked
 }
 
 // Due returns the entries whose next-run time has arrived. Disabled entries are

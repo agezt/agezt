@@ -434,7 +434,7 @@ Every package has `*_test.go` (unit + `coverage_*_test.go`); peer has 9 test fil
 | `guardian-stuck` | schedule every 12 h | research | runs + overseer runs; cancel wedged/token-burning runs |
 | `guardian-budget` | events `budget.exceeded`, `budget.cap_inert`, cooldown 8 h | research | find burner; pause or lower `max_daily_mc`; never raise ceilings |
 | `guardian-routing` | events `provider.fallback`, `rate.limited`, cooldown 8 h | research | read/set `AGEZT_TASK_MODEL_CHAINS` via config tool; demote persistent offenders; never empty a chain |
-| `guardian-code` | daily 03:00 local | coding | review forged tools + workspace code; apply safe fixes via file/code_exec |
+| `guardian-code` | daily 03:00 local | coding | review forged tools + workspace code; apply safe fixes via file/code_exec. `codeReview` (`cmd/agezt/guardian_code.go`) leaves the model out when neither changed since the last completed review: each firing records a `code_fingerprint` |
 | `guardian-initiative` | event `pulse.initiative.act`, cooldown 8 h, **seeded DISABLED** | research | M999 Pulse-initiative responder; act within ceiling or report |
 
 Every seeded profile: `MemoryScope system/<slug>`, `MaxCostMc` $5/run, `MaxDailyMc` $10/day (`usd = 1e9` microcents), `TrustCeiling L2`, `NoisePolicy{SilentOnSuccess, DisableMemoryWrites, MinNotifySeverity warning, MinNotifyIntervalSec 8h}`, `ToolDeny [memory]`, `System true`. Standing triggers carry `Initiative{Mode: ActOrAsk, MaxTrust: L2}`.

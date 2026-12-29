@@ -34,6 +34,7 @@ type Store struct {
 	mu      sync.Mutex
 	entries []*Entry
 	runOnce map[string]bool // paused entries that RunNow asked for; not kept over a restart
+	asked   map[string]bool // entries that RunNow asked for and TookAsk has not reported
 }
 
 // OpenStore opens (or creates) the schedule store under dir.
