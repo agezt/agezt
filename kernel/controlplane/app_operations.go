@@ -354,11 +354,14 @@ var missionControlOperations = func() []app.Operation {
 		s := ctx.Value(systemHostKey{}).(*Server)
 		return appmissioncontrol.New(appmissioncontrol.Ports{
 			Spend: s.providerPorts().SpentMicrocents,
-			Pending: func() []approval.Request {
+			Pending: func() (waiting []approval.Request) {
 				if registry := s.approvalPorts().Registry(); registry != nil {
-					return registry.Pending()
+					waiting = registry.Pending()
 				}
-				return nil
+				for _, q := range s.tenantQueues() {
+					waiting = append(waiting, q.Waiting()...)
+				}
+				return waiting
 			},
 			Asks: func() []map[string]any {
 				if pulse := s.pulseController(); pulse != nil {
@@ -477,7 +480,8 @@ var edictWriteOperations = func() []app.Operation {
 var approvalLiveOperations = func() []app.Operation {
 	ops, err := appapprovals.LiveOperations(func(ctx context.Context) *appapprovals.Live {
 		writes := appedict.NewWrites(requestEdictPorts(ctx).WriteEngine(), func(spec event.Spec) { _, _ = requestBusPorts(ctx).Publish(spec) })
-		return appapprovals.NewLive(requestApprovalPorts(ctx).Broker()).WithAllow(writes.Allow)
+		s := ctx.Value(systemHostKey{}).(*Server)
+		return appapprovals.NewLive(requestApprovalPorts(ctx).Broker()).WithAllow(writes.Allow).WithTenants(s.tenantQueues)
 	})
 	if err != nil {
 		panic(err)

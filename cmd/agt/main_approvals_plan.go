@@ -83,6 +83,9 @@ func printApprovals(pending []any, stdout io.Writer) {
 		text := func(key string) string { v, _ := m[key].(string); return oneLine(v, 200) }
 		input, _ := m["input"].(string)
 		fmt.Fprintf(stdout, "\n  %s: %s\n", text("tool_name"), wholeInput(json.RawMessage(input)))
+		if v := text("tenant"); v != "" {
+			fmt.Fprintf(stdout, "    tenant     : %s\n", v)
+		}
 		reason, _ := m["reason"].(string)
 		if v := whyItAsks(reason); v != "" {
 			fmt.Fprintf(stdout, "    why        : %s\n", v)
@@ -154,11 +157,15 @@ func cmdDecide(decision string, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	kept, _ := res["remember"].(string)
+	whose, here := "everything", ""
+	if tenant, _ := res["tenant"].(string); tenant != "" {
+		whose, here = "for the tenant "+tenant+" everything", " --tenant "+tenant
+	}
 	switch {
 	case decision != "grant":
 		fmt.Fprintln(stdout, "Denied. The agent goes on without it.")
 	case kept == "always":
-		fmt.Fprintf(stdout, "Approved, and from now on everything of this kind runs without asking.\n`%s edict` shows what that covers; `%s edict level <name> ask` takes it back.\n", brand.CLI, brand.CLI)
+		fmt.Fprintf(stdout, "Approved, and from now on %s of this kind runs without asking.\n`%s edict show%s` shows what that covers; `%s edict level <name> ask%s` takes it back.\n", whose, brand.CLI, here, brand.CLI, here)
 	case kept == "run":
 		fmt.Fprintln(stdout, "Approved. For the rest of this run, everything of this kind runs without asking.")
 	default:
