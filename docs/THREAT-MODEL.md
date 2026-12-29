@@ -337,12 +337,12 @@ roster; a tenant token is reused against the primary engine.
 - Tenancy is a logical separation on a shared daemon and host. It is not a
   hard isolation boundary against a malicious tenant who can exploit a kernel
   bug; for strong isolation, run separate daemon instances.
-- A tenant's workspace is where its tools start, not a wall. `shell`, `code_exec`, `coding`,
-  `acp_agent`, attached MCP servers and plugins run as the daemon's user and reach what that user
-  reaches, the owner's home included, unless the host isolates them. Give a tenant
-  that is not trusted a daemon of its own.
-- What the operator switches on for agents by a setting, such as `homeassistant` or a search
-  key, works for tenants' agents too.
+- `AGEZT_TENANT_PROGRAMS=on` gives tenants `shell`, `code_exec`, `coding`, `acp_agent`, `mcp` and
+  `tool_forge`. These start programs as the daemon's user, which reach what that user reaches, the
+  owner's home included, unless the host isolates them. It is off by default; a tenant that needs
+  them and is not trusted belongs in a daemon of its own.
+- What the operator switches on for agents by a setting, such as `homeassistant`, a plugin or a
+  search key, works for tenants' agents too.
 - Mis-routing a request without a tenant header falls through to the primary
   engine. Operators must ensure tenant-aware clients always send the header.
 

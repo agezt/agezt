@@ -388,8 +388,10 @@ func TestLoad_Tenancy(t *testing.T) {
 		"AGEZT_MULTITENANT":          "ON", // EqualFold
 		"AGEZT_TENANT_DAILY_CEILING": "1.5",
 		"AGEZT_TENANT_RATE_PER_MIN":  "0",
+		"AGEZT_TENANT_PROGRAMS":      "on",
 	})
 	want := Tenancy{
+		Programs:        true,
 		Multitenant:     true,
 		DailyCeilingSet: true, DailyCeilingUSD: 1.5, DailyCeilingMicrocents: 1_500_000_000,
 		RatePerMinSet: true, RatePerMin: 0,

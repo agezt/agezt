@@ -22,7 +22,7 @@ import (
 func BuildAll(d BuildDeps) (*Set, error) {
 	s := &Set{tools: map[string]toolapi.Tool{}, claim: map[string]string{}, dropped: map[string]bool{}}
 	for _, sp := range snapshot() {
-		if sp.Build == nil {
+		if sp.Build == nil || d.Without != nil && d.Without(sp.Name) {
 			continue
 		}
 		b, err := sp.Build(d)

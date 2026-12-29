@@ -24,6 +24,18 @@ var ownerTools = map[string]string{
 	"config":     "it sets the daemon's own settings, which hold for everybody",
 }
 
+// programTools start programs that the agent chooses. These run as the daemon's user and
+// reach what that user reaches, the owner's home included; a tenant gets them only when
+// the owner allows it with AGEZT_TENANT_PROGRAMS=on.
+var programTools = map[string]string{
+	"shell":      "it runs any command",
+	"code_exec":  "it runs any code",
+	"coding":     "it starts a coding agent, which runs commands",
+	"acp_agent":  "it starts another agent, which runs commands",
+	"mcp":        "it attaches a server by any command",
+	"tool_forge": "it keeps scripts to run as tools",
+}
+
 // tenantBuild keeps tenants that open at the same time apart: building a set replaces
 // the registered specs, which are the process's.
 var tenantBuild sync.Mutex
@@ -32,7 +44,7 @@ var tenantBuild sync.Mutex
 // takes the choices, such as the model and the limits, and none of the live parts:
 // tools, stores and the workspace are the tenant's own. A tool is a door to what it was
 // built over, so handing over the owner's would hand over the owner's home.
-func openTenantKernel(owner kernelruntime.Config, id, dir string, wardOpts warden.Options, stdout io.Writer) (*kernelruntime.Kernel, error) {
+func openTenantKernel(owner kernelruntime.Config, id, dir string, programs bool, wardOpts warden.Options, stdout io.Writer) (*kernelruntime.Kernel, error) {
 	tenantBuild.Lock()
 	defer tenantBuild.Unlock()
 
@@ -53,15 +65,15 @@ func openTenantKernel(owner kernelruntime.Config, id, dir string, wardOpts warde
 	deps := toolBuildDeps(dir, io.Discard, ward, nil) // the owner's tools gave the warnings
 	deps.WorkspaceRoot = cfg.WorkspaceRoot
 	deps.TenantsDir = filepath.Dir(dir)
+	deps.Without = func(name string) bool {
+		return ownerTools[name] != "" || !programs && programTools[name] != ""
+	}
 	set, err := buildToolSet(deps)
 	if err != nil {
 		return nil, err
 	}
 	cfg.Warden = ward
 	cfg.Tools = set.Tools()
-	for name := range ownerTools {
-		delete(cfg.Tools, name)
-	}
 	cfg.Plugins = set.PluginManifest()
 	cfg.ToolCapabilities = set.ToolCapabilities()
 	cfg.OnClose = set.Close

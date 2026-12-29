@@ -285,6 +285,7 @@ func Load(get func(string) string, warn io.Writer) (Config, error) {
 	// --- Tenancy (quotas parsed only when multi-tenancy is on) ---
 	c.Tenancy.Multitenant = strings.EqualFold(get(brand.EnvPrefix+"MULTITENANT"), "on")
 	if c.Tenancy.Multitenant {
+		c.Tenancy.Programs = strings.EqualFold(strings.TrimSpace(get(brand.EnvPrefix+"TENANT_PROGRAMS")), "on")
 		if spec := strings.TrimSpace(get(brand.EnvPrefix + "TENANT_DAILY_CEILING")); spec != "" {
 			usd, perr := strconv.ParseFloat(spec, 64)
 			if perr != nil || usd < 0 {

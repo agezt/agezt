@@ -1141,6 +1141,10 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 			tenantRate = dcfg.Tenancy.RatePerMin
 			rateDesc = fmt.Sprintf("%d/min", tenantRate)
 		}
+		programsDesc := "off"
+		if dcfg.Tenancy.Programs {
+			programsDesc = "on"
+		}
 		reg, terr := tenant.New(filepath.Join(baseDir, "tenants"), func(id, tdir string) (io.Closer, error) {
 			tgov, gerr := gov.WithLimits(tenantCeiling, tenantRate)
 			if gerr != nil {
@@ -1149,7 +1153,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 			tcfg := cfg                                // the choices; openTenantKernel replaces the live parts
 			tcfg.Provider = tgov                       // isolated spend ledger + per-tenant ceiling
 			tcfg.Edict = policy.tenantEngine(hardDeny) // fresh per-tenant policy engine
-			tk, oerr := openTenantKernel(tcfg, id, tdir, wardOpts, stdout)
+			tk, oerr := openTenantKernel(tcfg, id, tdir, dcfg.Tenancy.Programs, wardOpts, stdout)
 			if oerr != nil {
 				return nil, oerr
 			}
@@ -1188,9 +1192,9 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 		defer reg.CloseAll()
 		root := filepath.Join(baseDir, "tenants")
 		if infos, _ := reg.List(); infos != nil {
-			tenantsDesc = fmt.Sprintf("enabled (root=%s, %d on disk, ceiling=%s, rate=%s)", root, len(infos), ceilingDesc, rateDesc)
+			tenantsDesc = fmt.Sprintf("enabled (root=%s, %d on disk, ceiling=%s, rate=%s, programs=%s)", root, len(infos), ceilingDesc, rateDesc, programsDesc)
 		} else {
-			tenantsDesc = fmt.Sprintf("enabled (root=%s, ceiling=%s, rate=%s)", root, ceilingDesc, rateDesc)
+			tenantsDesc = fmt.Sprintf("enabled (root=%s, ceiling=%s, rate=%s, programs=%s)", root, ceilingDesc, rateDesc, programsDesc)
 		}
 	}
 

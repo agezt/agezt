@@ -20,8 +20,10 @@ them with `agt tenant create/list/token/rm`. A run goes to one with
 `agt run --tenant <id>` or the `X-Agezt-Tenant` header, authenticates with that
 tenant's own token, and is written to that tenant's own journal. The tenant's agents work in
 `tenants/<id>/workspace` and see only that home; they have no `schedule`, `standing`, `notify`,
-`send_media`, `board` or `config`, which act for the owner. Programs they start still run as the
-daemon's user: see T8 in [THREAT-MODEL.md](THREAT-MODEL.md). With the guarded
+`send_media`, `board` or `config`, which act for the owner. They also start no programs (`shell`,
+`code_exec`, `coding`, `acp_agent`, `mcp`, `tool_forge`): those run as the daemon's user and reach
+the owner's files. `AGEZT_TENANT_PROGRAMS=on` allows them for all tenants after a restart; see T8 in
+[THREAT-MODEL.md](THREAT-MODEL.md). With the guarded
 profile a tenant's approval requests cannot be answered from the primary's queue;
 see [OPERATIONS.md](OPERATIONS.md).
 

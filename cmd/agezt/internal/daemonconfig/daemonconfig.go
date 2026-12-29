@@ -210,6 +210,9 @@ type Tenancy struct {
 	// explicit 0 ("0/min") from unset ("unlimited").
 	RatePerMinSet bool
 	RatePerMin    int
+	// Programs is AGEZT_TENANT_PROGRAMS == "on": tenants' agents may start programs,
+	// which run as the daemon's user.
+	Programs bool
 }
 
 // Lifecycle groups restart/update/disconnect behaviour (M1002, M35, M860).
