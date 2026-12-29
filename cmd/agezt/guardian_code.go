@@ -13,13 +13,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/agezt/agezt/kernel/cadence"
-	"github.com/agezt/agezt/kernel/contract/agentapi"
 	"github.com/agezt/agezt/kernel/contract/toolforgeapi"
 	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/journal"
 	kernelruntime "github.com/agezt/agezt/kernel/runtime"
-	"github.com/agezt/agezt/plugins/builtinguardians"
 )
 
 // noCodeToReview is the answer of a nightly code review that had nothing to look at.
@@ -54,10 +51,7 @@ const codeFingerprintKey = "code_fingerprint"
 //
 // What the review itself changes is looked at once more, together with what others
 // wrote meanwhile.
-func codeReview(k *kernelruntime.Kernel, workspace string, ent cadence.Entry, prof *agentapi.Profile) (fingerprint string, leaveOut bool) {
-	if prof == nil || ent.Source != "system" || !builtinguardians.ReviewsOnlyCode(*prof, ent.Intent) {
-		return "", false
-	}
+func codeReview(k *kernelruntime.Kernel, workspace, scheduleID string) (fingerprint string, leaveOut bool) {
 	var tools []toolforgeapi.ScriptTool
 	if forge := k.ToolForge(); forge != nil {
 		tools = forge.List()
@@ -69,14 +63,21 @@ func codeReview(k *kernelruntime.Kernel, workspace string, ent cadence.Entry, pr
 	if found == 0 {
 		return now, true
 	}
-	last, err := lastReviewed(k.Journal(), ent.ID)
-	return now, err == nil && last == now
+	last, err := lastCompletedFiring(k.Journal(), scheduleID)
+	return now, err == nil && last.code == now
 }
 
-// lastReviewed is the fingerprint of the last firing of the schedule that completed,
-// "" when there is none.
-func lastReviewed(j *journal.Journal, scheduleID string) (string, error) {
-	var last string
+// firing is one firing of a schedule: when it began, how far the journal reached when it
+// looked and, of a code review, what code there was.
+type firing struct {
+	at, seq int64
+	code    string
+}
+
+// lastCompletedFiring is the last firing of the schedule that ran to its end. When there
+// is none, it lies before the start of the journal.
+func lastCompletedFiring(j *journal.Journal, scheduleID string) (firing, error) {
+	last := firing{seq: -1}
 	var failed error
 	err := j.RangeBack(scheduleID, 0, func(e *event.Event) bool {
 		if e.Kind != event.KindScheduleFired || e.CorrelationID == "" {
@@ -86,6 +87,7 @@ func lastReviewed(j *journal.Journal, scheduleID string) (string, error) {
 		var fired struct {
 			ID   string `json:"schedule_id"`
 			Code string `json:"code_fingerprint"`
+			Seq  *int64 `json:"looked_to_seq"`
 		}
 		if json.Unmarshal(e.Payload, &fired) != nil || fired.ID != scheduleID {
 			return true
@@ -96,7 +98,10 @@ func lastReviewed(j *journal.Journal, scheduleID string) (string, error) {
 			return !completed
 		})
 		if completed {
-			last = fired.Code
+			last = firing{at: e.TSUnixMS, seq: e.Seq, code: fired.Code}
+			if fired.Seq != nil {
+				last.seq = *fired.Seq
+			}
 		}
 		return !completed && failed == nil
 	})

@@ -189,11 +189,14 @@ func scheduleFire(k *kernelruntime.Kernel, store *cadence.Store, workspace strin
 			return fmt.Errorf("schedule %s: unknown target %q", id, ent.Target)
 		}
 		fired := scheduleFiredEventPayload(id, intent, model, ent, prof)
-		code, leaveOut := codeReview(k, workspace, ent, prof)
-		if code != "" {
-			fired[codeFingerprintKey] = code
+		look := guardianLook(k, workspace, ent, prof, time.Now())
+		if look.code != "" {
+			fired[codeFingerprintKey] = look.code
 		}
-		_, _ = k.Bus().Publish(event.Spec{
+		if look.seq != nil {
+			fired[lookedToKey] = *look.seq
+		}
+		_, notKept := k.Bus().Publish(event.Spec{
 			Subject:       "schedule.fired",
 			Kind:          event.KindScheduleFired,
 			Actor:         "schedule",
@@ -203,11 +206,12 @@ func scheduleFire(k *kernelruntime.Kernel, store *cadence.Store, workspace strin
 			// can show a schedule's last outcome.
 			Payload: fired,
 		})
-		// The nightly code review costs a model run, also when no agent wrote any code.
-		// One that a person asked for always runs.
-		if leaveOut && !asked {
+		// A guardian on a timer costs a model run, also when there is nothing to look at.
+		// One that a person asked for always runs, and so does one whose firing the journal
+		// did not keep: that is trouble in itself.
+		if look.nothing != "" && !asked && notKept == nil {
 			return runScheduledTrackedTarget(mctx, k, corr, ent, intent, func(context.Context) (string, error) {
-				return noCodeToReview, nil
+				return look.nothing, nil
 			})
 		}
 		// Do-it-for-sure firings (M654): when the entry carries an assure budget,

@@ -905,6 +905,12 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **The health and stuck guardians cost nothing when nothing happened.** They asked a model twice
+  a day each, also on an idle machine. Now the daemon looks first: a run that failed or has been at
+  work for over ten minutes, a provider that failed over, a halt, a channel error and the like
+  wake them; without any of it the model is not asked. A shutdown and a run you canceled do not
+  count. **This changes existing installs**, by the same rules as the code review below. The stuck
+  guardian of a first install also no longer hears of a memory that guardians do not have.
 - **The nightly code review costs nothing when no code changed.** The code guardian asked a
   model every night, also when no agent had written a line. Now the daemon looks first: without a
   new, changed or removed tool or file of code since the last review, the model is not asked, and
