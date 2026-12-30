@@ -1,6 +1,7 @@
 // A run as a story: which of its events a person wants to hear about, in their words.
 import type { AgentEvent } from "@/app/events";
 import type { BadgeTone } from "@/components/ui/v2/button";
+import { callPaths } from "@/lib/callpaths";
 import { num } from "@/lib/rundetail";
 import { summarize, toneOf } from "./kinds";
 import { sentence, took } from "./words";
@@ -34,7 +35,7 @@ function gist(input: unknown): string {
     }
   }
   if (v && typeof v === "object" && !Array.isArray(v)) {
-    const said = text(v as Record<string, unknown>, "command", "cmd", "query", "url", "path", "op");
+    const said = callPaths(v) || text(v as Record<string, unknown>, "command", "cmd", "query", "url", "path", "op");
     if (said) return said;
   }
   return typeof input === "string" ? input : input ? JSON.stringify(input) : "";

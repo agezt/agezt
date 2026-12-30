@@ -12,6 +12,7 @@ import { Face } from "@/components/Face";
 import { Badge, Button } from "@/components/ui/v2/button";
 import { money } from "@/app/format";
 import type { FaceMood } from "@/lib/agent";
+import { callPaths } from "@/lib/callpaths";
 import { turnText, type ChatTool, type ChatTurn, type TimelineItem } from "@/lib/chat";
 import type { Msg } from "@/lib/conversations";
 import { HOUSE_FACE } from "./names";
@@ -321,6 +322,8 @@ function toolSubject(input?: string): string {
   if (!input) return "";
   try {
     const args = JSON.parse(input) as Record<string, unknown>;
+    const files = callPaths(args);
+    if (files) return files;
     const key = TELLING.find((k) => typeof args?.[k] === "string" && args[k]);
     return key ? String(args[key]).replace(/\s+/g, " ") : "";
   } catch {

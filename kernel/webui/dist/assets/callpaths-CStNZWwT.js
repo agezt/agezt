@@ -1,0 +1,1 @@
+function e(e){let t=e;return Array.isArray(t?.paths)?[t.path,...t.paths].filter(e=>typeof e==`string`&&e.trim()).join(`, `):``}export{e as t};

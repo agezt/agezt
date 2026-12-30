@@ -77,12 +77,28 @@ func (t *Tool) doReplace(ctx context.Context, in fileInput) (toolapi.Result, err
 	if err != nil {
 		return errResult(err.Error()), nil
 	}
-	if in.Find == "" {
-		return errResult("replace: 'find' must be non-empty"), nil
+	edits := in.Edits
+	if len(edits) == 0 {
+		edits = []fileEdit{{Find: in.Find, Replacement: in.Replacement, All: in.All}}
+	} else if in.Find != "" {
+		return errResult("replace: give either find or edits, not both; nothing was changed"), nil
 	}
-	const identical = "replace: 'find' and 'replacement' are identical (no change)"
-	if in.Find == in.Replacement {
-		return errResult(identical), nil
+	if len(edits) > maxEdits {
+		return errResult(fmt.Sprintf("replace: %d edits are too many for one call; give at most %d; nothing was changed", len(edits), maxEdits)), nil
+	}
+	for i, e := range edits {
+		problem := ""
+		if e.Find == "" {
+			problem = "'find' must be non-empty"
+		} else if e.Find == e.Replacement {
+			problem = identicalEdit
+		}
+		if problem != "" {
+			if len(edits) > 1 {
+				problem = fmt.Sprintf("edit %d of %d: %s; nothing was changed", i+1, len(edits), problem)
+			}
+			return errResult("replace: " + problem), nil
+		}
 	}
 	info, err := os.Stat(p)
 	if err != nil {
@@ -105,33 +121,16 @@ func (t *Tool) doReplace(ctx context.Context, in fileInput) (toolapi.Result, err
 	if err != nil {
 		return errResult("read: " + err.Error()), nil
 	}
-	content := string(data)
-	n := strings.Count(content, in.Find)
-	if n == 0 && strings.Contains(content, "\r\n") {
-		// Files of Windows end their lines with CR LF, and models write LF.
-		crlf := strings.NewReplacer("\r\n", "\r\n", "\n", "\r\n")
-		in.Find, in.Replacement = crlf.Replace(in.Find), crlf.Replace(in.Replacement)
-		n = strings.Count(content, in.Find)
-	}
-	if n == 0 {
-		return errResult(fmt.Sprintf("replace: 'find' is not in %s; read the file and copy the text exactly", in.Path)), nil
-	}
-	// The Windows line-ending fallback can make distinct inputs identical.
-	if in.Find == in.Replacement {
-		return errResult(identical), nil
-	}
-	if n > 1 && !in.All {
-		return errResult(fmt.Sprintf("replace: 'find' matches %d times in %s — make it unique (add surrounding context) or set all=true", n, in.Path)), nil
-	}
-	// Count skips overlapping matches, such as both copies of "aba" in "ababa".
-	if !in.All && strings.Index(content, in.Find) != strings.LastIndex(content, in.Find) {
-		return errResult(fmt.Sprintf("replace: 'find' has overlapping matches in %s — add surrounding context to make it unique", in.Path)), nil
-	}
-	count := 1
-	updated := strings.Replace(content, in.Find, in.Replacement, 1)
-	if in.All {
-		count = n
-		updated = strings.ReplaceAll(content, in.Find, in.Replacement)
+	updated, count := string(data), 0
+	for i, e := range edits {
+		next, n, problem := replaceIn(updated, in.Path, e)
+		if problem != "" {
+			if len(edits) > 1 {
+				problem = fmt.Sprintf("replace: edit %d of %d: %s; nothing was changed", i+1, len(edits), strings.TrimPrefix(problem, "replace: "))
+			}
+			return errResult(problem), nil
+		}
+		updated, count = next, count+n
 	}
 	// Preserve the M440 guard — refuse to edit through a symlink swapped in at p
 	// after resolve() — then write ATOMICALLY (temp + rename) so a mid-write failure
@@ -150,7 +149,7 @@ func (t *Tool) doReplace(ctx context.Context, in fileInput) (toolapi.Result, err
 	if err := atomicWriteFile(p, []byte(updated), info.Mode().Perm()); err != nil {
 		return errResult("write: " + err.Error()), nil
 	}
-	delta := len(updated) - len(content)
+	delta := len(updated) - len(data)
 	return toolapi.Result{
 		Output: fmt.Sprintf("replaced %d occurrence(s) in %s (%+d bytes)", count, in.Path, delta),
 	}, nil

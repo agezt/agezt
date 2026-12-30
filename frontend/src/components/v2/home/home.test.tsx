@@ -12,9 +12,11 @@ const asked: string[] = [];
 const postAction = vi.fn(async (_path: string, _params?: Record<string, string>) => ({ ...BUDGET }));
 const chat = { busy: false, messages: [] as unknown[], send: vi.fn(), enqueue: vi.fn(), newChat: vi.fn() };
 
-vi.mock("@/app/events", () => ({
-  useEvents: () => ({ events: [], connected: true, lastEventAt: 0, subscribe: (fn: typeof listen) => ((listen = fn), () => {}) }),
-}));
+vi.mock("@/app/events", () => {
+  // One function for good, as the real one: a new one at each drawing starts the page's wait again.
+  const subscribe = (fn: typeof listen) => ((listen = fn), () => {});
+  return { useEvents: () => ({ events: [], connected: true, lastEventAt: 0, subscribe }) };
+});
 vi.mock("@/app/api", () => ({
   getJSON: async (path: string, params?: Record<string, string>) => {
     asked.push(path);
@@ -103,10 +105,14 @@ describe("Home", () => {
   });
 
   it("shows new work as soon as it ends", async () => {
+    let late: (v: unknown) => void = () => {};
+    replies["/api/attention"] = () => new Promise((done) => (late = done));
     show();
     await waitFor(() => expect(title()).toBe("One thing got done today."));
     replies["/api/runs"] = runs(run(), run());
     listen({ kind: "task.completed" } as AgentEvent);
+    // The page is drawn again while it waits a moment for more of the same news.
+    late({ items: [], count: 0 });
     await waitFor(() => expect(title()).toBe("Two things got done today."), { timeout: 5000 });
   });
 
