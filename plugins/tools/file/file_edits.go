@@ -15,6 +15,9 @@ type fileEdit struct {
 	All         bool   `json:"all,omitempty"`
 }
 
+// maxEdits is how many changes one replace takes.
+const maxEdits = 50
+
 const identicalEdit = "'find' and 'replacement' are identical (no change)"
 
 // replaceIn makes one edit in content. It returns the new text and how many places
@@ -34,11 +37,16 @@ func replaceIn(content, path string, e fileEdit) (updated string, count int, pro
 	if e.Find == e.Replacement {
 		return "", 0, "replace: " + identicalEdit
 	}
+	if n > 1 && !e.All {
+		return "", 0, fmt.Sprintf("replace: 'find' matches %d times in %s — make it unique (add surrounding context) or set all=true", n, path)
+	}
+	// A short text replaced everywhere by a long one multiplies the file, and the next
+	// edit multiplies that. Look at the size before the text is made.
+	if grow := len(e.Replacement) - len(e.Find); grow > 0 && grow > (MaxScanBytes-len(content))/n {
+		return "", 0, fmt.Sprintf("replace: %s would become larger than %d bytes", path, MaxScanBytes)
+	}
 	if e.All {
 		return strings.ReplaceAll(content, e.Find, e.Replacement), n, ""
-	}
-	if n > 1 {
-		return "", 0, fmt.Sprintf("replace: 'find' matches %d times in %s — make it unique (add surrounding context) or set all=true", n, path)
 	}
 	// Count skips overlapping matches, such as both copies of "aba" in "ababa".
 	if strings.Index(content, e.Find) != strings.LastIndex(content, e.Find) {

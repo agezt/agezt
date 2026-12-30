@@ -51,6 +51,19 @@ func TestSeveralEditsAreMadeAllOrNone(t *testing.T) {
 	}
 }
 
+// Each edit may multiply what the one before made; the size is checked before the text is built.
+func TestEditsCannotBlowUpAFile(t *testing.T) {
+	tool := newTool(t)
+	before := strings.Repeat("a", 1000)
+	put(t, tool, "a.txt", before)
+	grow := fileEdit{Find: "a", Replacement: strings.Repeat("a", 1000), All: true}
+	invokeExpectErr(t, tool, fileInput{Op: "replace", Path: "a.txt", Edits: []fileEdit{grow, grow, grow, grow}}, "would become larger")
+	invokeExpectErr(t, tool, fileInput{Op: "replace", Path: "a.txt", Edits: make([]fileEdit, maxEdits+1)}, "at most 50")
+	if readBack(t, tool, "a.txt") != before {
+		t.Error("a refused replace changed the file")
+	}
+}
+
 func TestSeveralEditsKeepWindowsLineEnds(t *testing.T) {
 	tool := newTool(t)
 	put(t, tool, "a.txt", "a\r\nb\r\nc\r\n")

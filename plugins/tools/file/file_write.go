@@ -83,6 +83,9 @@ func (t *Tool) doReplace(ctx context.Context, in fileInput) (toolapi.Result, err
 	} else if in.Find != "" {
 		return errResult("replace: give either find or edits, not both; nothing was changed"), nil
 	}
+	if len(edits) > maxEdits {
+		return errResult(fmt.Sprintf("replace: %d edits are too many for one call; give at most %d; nothing was changed", len(edits), maxEdits)), nil
+	}
 	for i, e := range edits {
 		problem := ""
 		if e.Find == "" {
