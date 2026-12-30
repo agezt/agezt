@@ -29,7 +29,7 @@ export function escapeRegex(s: string): string {
 }
 
 export function extOf(nameOrPath: string): string {
- const s = (nameOrPath || "").toLowerCase();
+ const s = (nameOrPath || "").split(/[\\/]/).pop()!.toLowerCase();
  const lastDot = s.lastIndexOf(".");
  if (lastDot < 0) return "";
  if (lastDot === s.length - 1) return ""; // "x."
@@ -116,12 +116,12 @@ const EXT_TO_LANG: Record<string, string> = {
 // (e.g. "Dockerfile" → "dockerfile") and extension is the fallback.
 export function languageFor(pathOrName: string): string {
  if (!pathOrName) return "plaintext";
- const base = pathOrName.slice(pathOrName.lastIndexOf("/") + 1).toLowerCase();
+ const base = pathOrName.split(/[\\/]/).pop()!.toLowerCase();
  // Filename shortcuts that don't depend on the extension.
  if (base === "dockerfile") return "dockerfile";
  if (base === "makefile") return "makefile";
  if (base === ".bashrc" || base === ".zshrc") return "shell";
 
  const ext = extOf(pathOrName);
- return EXT_TO_LANG[ext] || "plaintext";
+ return Object.hasOwn(EXT_TO_LANG, ext) ? EXT_TO_LANG[ext] : "plaintext";
 }

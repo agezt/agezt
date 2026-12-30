@@ -24,6 +24,7 @@ export interface ModelOption {
   credentialed: boolean;
   id: string; // model id — what gets sent as the run's model override
   name: string;
+  family?: string;
   toolCall: boolean;
   reasoning: boolean;
   context: number;
@@ -49,6 +50,7 @@ export function flattenModels(cat: ModelCatalog | null | undefined): ModelOption
         credentialed: !!p.credentialed,
         id: m.id,
         name: m.name || m.id,
+        family: m.family,
         toolCall: !!m.tool_call,
         reasoning: !!m.reasoning,
         context: Number(m.context || 0),
@@ -67,7 +69,7 @@ export function filterModels(opts: ModelOption[], query: string): ModelOption[] 
   if (!q) return opts;
   const terms = q.split(/\s+/);
   return opts.filter((o) => {
-    const hay = `${o.id} ${o.name} ${o.providerId} ${o.providerName}`.toLowerCase();
+    const hay = `${o.id} ${o.name} ${o.providerId} ${o.providerName} ${o.family || ""}`.toLowerCase();
     return terms.every((t) => hay.includes(t));
   });
 }
@@ -113,12 +115,16 @@ export function pinnedOptions(opts: ModelOption[], ids: string[]): ModelOption[]
 // the catalog (the bar then shows absolute usage without a percentage).
 export function findModelContext(cat: ModelCatalog | null | undefined, modelId: string): number {
   if (!modelId) return 0;
+  let fallback: number | undefined;
   for (const p of cat?.providers || []) {
     for (const m of p.models || []) {
-      if (m.id === modelId) return Number(m.context || 0);
+      if (m.id !== modelId) continue;
+      const size = Number(m.context || 0);
+      if (p.credentialed) return size;
+      fallback ??= size;
     }
   }
-  return 0;
+  return fallback ?? 0;
 }
 
 // ModelHealth reflects whether a model id can actually run right now:

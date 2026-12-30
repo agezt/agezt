@@ -96,6 +96,10 @@ func parseEventStream(body io.Reader, model string, onChunk func(llm.Chunk) erro
 	if st.stopReason == "" {
 		return nil, fmt.Errorf("bedrock: %w", retry.ErrCutShort)
 	}
+	// A stop reason can be the last frame. Finish the block as message_stop would.
+	if err := flushBedrockOpenBlock(&st, onChunk); err != nil {
+		return nil, err
+	}
 	return assembleBedrockResponse(&st, model), nil
 }
 
@@ -281,7 +285,6 @@ func flushBedrockOpenBlock(st *bedStreamState, onChunk func(llm.Chunk) error) er
 }
 
 func assembleBedrockResponse(st *bedStreamState, model string) *llm.CompletionResponse {
-	_ = flushBedrockOpenBlock(st, nil)
 	stop := llm.StopReason(st.stopReason)
 	switch st.stopReason {
 	case "end_turn", "stop_sequence":

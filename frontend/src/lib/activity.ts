@@ -160,6 +160,11 @@ export function foldActivityEvent(state: ActivityState, e: AgentEvent): Activity
   switch (kind) {
     case "task.received":
       r.status = "running";
+      r.endedMs = undefined;
+      if (p.parent_correlation) {
+        r.parentCorr = String(p.parent_correlation);
+        r.depth = num(p.depth) || 1;
+      }
       if (p.intent) r.intent = String(p.intent);
       r.activity = "starting…";
       break;
@@ -268,7 +273,7 @@ function retryPolicyText(payload: Record<string, any>): string {
 function pruneFinished(state: ActivityState): ActivityState {
   const finished = Object.values(state).filter((r) => r.status !== "running");
   if (finished.length <= KEEP_FINISHED) return state;
-  finished.sort((a, b) => (b.endedMs || 0) - (a.endedMs || 0));
+  finished.sort((a, b) => (b.endedMs || 0) - (a.endedMs || 0) || b.lastSeq - a.lastSeq);
   const drop = new Set(finished.slice(KEEP_FINISHED).map((r) => r.corr));
   const next: ActivityState = {};
   for (const [k, v] of Object.entries(state)) if (!drop.has(k)) next[k] = v;
@@ -304,19 +309,31 @@ export interface RunTreeNode {
 // parent isn't in state is promoted to top-level so nothing is hidden.
 export function buildTree(state: ActivityState): RunTreeNode[] {
   const all = Object.values(state);
-  const byCorr = new Set(all.map((r) => r.corr));
+  const byCorr = new Map(all.map((r) => [r.corr, r]));
   const childrenOf = new Map<string, ActiveRun[]>();
+  const roots: ActiveRun[] = [];
   for (const r of all) {
-    if (r.parentCorr && byCorr.has(r.parentCorr)) {
-      const list = childrenOf.get(r.parentCorr) || [];
+    // The view has two levels. Group deeper descendants under the visible lead.
+    let lead = r;
+    const seen = new Set<string>();
+    while (lead.parentCorr && byCorr.has(lead.parentCorr)) {
+      if (seen.has(lead.corr)) {
+        lead = r;
+        break;
+      }
+      seen.add(lead.corr);
+      lead = byCorr.get(lead.parentCorr)!;
+    }
+    if (lead === r) roots.push(r);
+    else {
+      const list = childrenOf.get(lead.corr) || [];
       list.push(r);
-      childrenOf.set(r.parentCorr, list);
+      childrenOf.set(lead.corr, list);
     }
   }
   const rank = (r: ActiveRun) => (r.status === "running" ? 0 : 1);
   const recency = (r: ActiveRun) => r.endedMs || r.startedMs || 0;
-  const tops = all
-    .filter((r) => !(r.parentCorr && byCorr.has(r.parentCorr)))
+  const tops = roots
     .sort((a, b) => rank(a) - rank(b) || recency(b) - recency(a));
   return tops.map((run) => ({
     run,

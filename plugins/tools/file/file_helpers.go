@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/agezt/agezt/internal/strutil"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 )
 
@@ -45,12 +46,14 @@ func (t *Tool) doRead(in fileInput) (toolapi.Result, error) {
 			return errResult("read: " + err.Error()), nil
 		}
 		defer f.Close()
-		buf, rerr := readUpTo(f, MaxReadBytes)
+		// One byte of lookahead tells us if the cap falls inside a UTF-8 rune.
+		buf, rerr := readUpTo(f, MaxReadBytes+1)
 		if rerr != nil {
 			return errResult("read: " + rerr.Error()), nil
 		}
+		prefix := strutil.Ellipsis(string(buf), MaxReadBytes, "")
 		out := fmt.Sprintf("[file truncated: showing first %d of %d bytes]\n%s",
-			len(buf), info.Size(), string(buf))
+			len(prefix), info.Size(), prefix)
 		return fileObservation(in.Path, out), nil
 	}
 	f, err := openFileNoFollow(p, os.O_RDONLY, 0, t.root)
@@ -95,29 +98,39 @@ func (t *Tool) doReadRange(in fileInput, p string) (toolapi.Result, error) {
 		return errResult("read: " + err.Error()), nil
 	}
 	defer f.Close()
+	line := 0
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024) // tolerate long lines
+	// Use ScanLines for boundaries, but keep the exact bytes for replace.
+	sc.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+		advance, token, err := bufio.ScanLines(data, atEOF)
+		if token != nil {
+			token = data[:advance]
+		} else if line+1 < start && !atEOF && len(data) > 1 {
+			// Discard skipped line fragments. Keep one byte so an unterminated
+			// final line is still counted when the next read reaches EOF.
+			return len(data) - 1, nil, nil
+		}
+		return advance, token, err
+	})
 
 	var b strings.Builder
-	line, written, emitted := 0, 0, 0
+	emitted := 0
 	truncated := false
-	for sc.Scan() {
+	for line < end && sc.Scan() {
 		line++
 		if line < start {
 			continue
 		}
-		if line > end {
-			break
-		}
-		text := sc.Text()
-		if written+len(text)+1 > MaxReadBytes {
+		if b.Len()+len(sc.Bytes()) > MaxReadBytes {
 			truncated = true
 			break
 		}
-		b.WriteString(text)
-		b.WriteByte('\n')
-		written += len(text) + 1
+		b.Write(sc.Bytes())
 		emitted++
+	}
+	if emitted == 0 && (truncated || sc.Err() == bufio.ErrTooLong) {
+		return errResult(fmt.Sprintf("read: line %d exceeds the %d byte limit", start, MaxReadBytes)), nil
 	}
 	if err := sc.Err(); err != nil {
 		return errResult("scan: " + err.Error()), nil

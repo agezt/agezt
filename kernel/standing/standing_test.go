@@ -318,3 +318,70 @@ func TestStore_Persists(t *testing.T) {
 		t.Error("paused state did not persist")
 	}
 }
+
+// A rejected edit must leave both scalar fields and nested trigger data intact.
+func TestStoreFailedEdit(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := s.Add(cronOrder("original"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, abort := range []bool{true, false} {
+		_, err := s.Update(a.ID, func(o *Order) {
+			o.Name = ""
+			o.Triggers[0].Schedule = "0 9 * * *"
+			if abort {
+				panic("abort")
+			}
+		})
+		if err == nil {
+			t.Fatal("failed edit accepted")
+		}
+		if got, ok := s.Get(a.ID); !ok || got.Name != "original" || got.Triggers[0].Schedule != "0 8 * * *" {
+			t.Fatalf("failed edit leaked (panic=%v): %+v", abort, got)
+		}
+	}
+}
+
+func TestStoreOrderSnapshots(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := cronOrder("original")
+	input.Observers = []string{"a"}
+	input.ScopeEntities = []string{"b"}
+	a, err := s.Add(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(o Order) {
+		t.Helper()
+		o.Triggers[0].Schedule = "0 9 * * *"
+		o.Observers[0], o.ScopeEntities[0] = "x", "y"
+		got, ok := s.Get(a.ID)
+		if !ok || got.Triggers[0].Schedule != "0 8 * * *" || got.Observers[0] != "a" || got.ScopeEntities[0] != "b" {
+			t.Fatalf("snapshot mutation reached store: %+v", got)
+		}
+	}
+	check(input)
+	check(a)
+	got, _ := s.Get(a.ID)
+	check(got)
+	check(s.List()[0])
+	paused, err := s.SetEnabled(a.ID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(paused)
+	var draft *Order
+	updated, err := s.Update(a.ID, func(o *Order) { draft = o })
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(updated)
+	check(*draft)
+}

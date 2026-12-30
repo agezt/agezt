@@ -3,6 +3,7 @@
 package runtime_test
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -144,5 +145,36 @@ func TestArtifactCollect_ProtectsEveryJournalNamedBlob(t *testing.T) {
 		if has, _ := k.Artifacts().Has(ref); !has {
 			t.Errorf("the blob %s was collected although the journal names it", ref[:12])
 		}
+	}
+}
+
+func TestArtifactCollect_IncompleteJournalScan(t *testing.T) {
+	dir := t.TempDir()
+	k := openWithArtifacts(t, runtime.Config{BaseDir: dir, Provider: mock.New(mock.FinalText("ok"))})
+	idx := k.ArtifactIndex()
+	entry, err := idx.PutEntry(artifact.Entry{Kind: "tool-output", Source: "run"}, []byte("keep"), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	journalRawRefEvent(t, k, "corr", entry.Ref)
+	if _, err := idx.PutEntry(artifact.Entry{Kind: "image", Source: "inbound"}, []byte("orphan"), 1); err != nil {
+		t.Fatal(err)
+	}
+	// Interrupt the scan before it can reach the valid tool.result.
+	prefix := filepath.Join(dir, "journal", "00000000.jsonl")
+	if err := os.WriteFile(prefix, []byte("broken\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := idx.Collect(1000); n != 0 {
+		t.Fatalf("collected %d entries during an incomplete scan", n)
+	}
+	if err := os.Remove(prefix); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := idx.Collect(1000); n != 1 {
+		t.Fatalf("after recovery collected %d, want only the orphan", n)
+	}
+	if data, err := k.Artifacts().Get(entry.Ref); err != nil || string(data) != "keep" {
+		t.Fatalf("journal reference lost: %q, %v", data, err)
 	}
 }

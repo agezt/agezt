@@ -111,11 +111,13 @@ func (m usd) MarshalJSON() ([]byte, error) {
 type runRec struct {
 	Corr   string `json:"id"`
 	Intent string `json:"intent"`
-	Status string `json:"status"` // running | completed | failed
+	Status string `json:"status"` // running | completed | failed | abandoned
 	Reason string `json:"reason,omitempty"`
 	Agent  string `json:"agent,omitempty"`
 	Spent  usd    `json:"spent_usd"`
 	TSMS   int64  `json:"last_ts_unix_ms"`
+	// Tail is oldest first. A later position breaks ties within a millisecond.
+	lastIndex int
 }
 
 // Invoke implements toolapi.Tool.
@@ -133,7 +135,12 @@ func (t *Tool) Invoke(_ context.Context, raw json.RawMessage) (toolapi.Result, e
 	}
 	runs := fold(evs)
 	// Newest activity first.
-	sort.Slice(runs, func(i, j int) bool { return runs[i].TSMS > runs[j].TSMS })
+	sort.Slice(runs, func(i, j int) bool {
+		if runs[i].TSMS != runs[j].TSMS {
+			return runs[i].TSMS > runs[j].TSMS
+		}
+		return runs[i].lastIndex > runs[j].lastIndex
+	})
 
 	switch in.Op {
 	case "recent":
@@ -161,8 +168,8 @@ func (t *Tool) Invoke(_ context.Context, raw json.RawMessage) (toolapi.Result, e
 	}
 }
 
-// fold reduces journal events into top-level runs, excluding sub-agent runs (a
-// sub-agent's correlation appears as a subagent.spawned child_correlation).
+// fold reduces journal events into top-level runs. The child's own wake source
+// still identifies it when the parent's spawn has fallen outside the tail.
 func fold(evs []journalapi.Record) []runRec {
 	subAgents := map[string]bool{}
 	for _, e := range evs {
@@ -178,54 +185,66 @@ func fold(evs []journalapi.Record) []runRec {
 	}
 
 	byCorr := map[string]*runRec{}
-	get := func(corr string) *runRec {
+	recordActivity := func(i int) *runRec {
+		corr, ts := evs[i].CorrelationID, evs[i].TSUnixMS
 		r := byCorr[corr]
 		if r == nil {
 			r = &runRec{Corr: corr, Status: "running"}
 			byCorr[corr] = r
 		}
+		if ts >= r.TSMS {
+			r.TSMS, r.lastIndex = ts, i
+		}
 		return r
 	}
-	for _, e := range evs {
+	for i, e := range evs {
 		if e.CorrelationID == "" {
 			continue
 		}
 		switch e.Kind {
 		case event.KindTaskReceived:
 			var p struct {
-				Intent string `json:"intent"`
-				Agent  string `json:"agent"`
+				Intent     string `json:"intent"`
+				Agent      string `json:"agent"`
+				WakeSource string `json:"wake_source"`
 			}
 			_ = json.Unmarshal(e.Payload, &p)
-			r := get(e.CorrelationID)
-			r.Intent, r.Agent = p.Intent, p.Agent
+			if p.WakeSource == "subagent" {
+				subAgents[e.CorrelationID] = true
+				continue
+			}
+			r := recordActivity(i)
+			// A resumed run can omit metadata supplied on its first receipt.
+			if p.Intent != "" {
+				r.Intent = p.Intent
+			}
+			if p.Agent != "" {
+				r.Agent = p.Agent
+			}
 			r.Status, r.Reason = "running", "" // also when it goes on after a restart
-			if e.TSUnixMS > r.TSMS {
-				r.TSMS = e.TSUnixMS
-			}
 		case event.KindTaskCompleted:
-			r := get(e.CorrelationID)
-			r.Status = "completed"
-			if e.TSUnixMS > r.TSMS {
-				r.TSMS = e.TSUnixMS
-			}
-		case event.KindTaskFailed:
+			r := recordActivity(i)
+			r.Status, r.Reason = "completed", ""
+		case event.KindTaskFailed, event.KindTaskAbandoned:
 			var p struct {
 				Reason string `json:"reason"`
 			}
 			_ = json.Unmarshal(e.Payload, &p)
-			r := get(e.CorrelationID)
-			r.Status = "failed"
-			r.Reason = p.Reason
-			if e.TSUnixMS > r.TSMS {
-				r.TSMS = e.TSUnixMS
+			r := recordActivity(i)
+			if r.Status == "completed" {
+				continue
+			}
+			if e.Kind == event.KindTaskFailed {
+				r.Status, r.Reason = "failed", p.Reason
+			} else if r.Status != "failed" {
+				r.Status, r.Reason = "abandoned", p.Reason
 			}
 		case event.KindBudgetConsumed:
 			var p struct {
 				CostMC int64 `json:"cost_microcents"`
 			}
 			_ = json.Unmarshal(e.Payload, &p)
-			get(e.CorrelationID).Spent += usd(p.CostMC)
+			recordActivity(i).Spent += usd(p.CostMC)
 		}
 	}
 
@@ -240,7 +259,7 @@ func fold(evs []journalapi.Record) []runRec {
 }
 
 func statsOf(runs []runRec) map[string]any {
-	var completed, failed, running int
+	var completed, failed, abandoned, running int
 	var spent usd
 	for _, r := range runs {
 		switch r.Status {
@@ -248,6 +267,8 @@ func statsOf(runs []runRec) map[string]any {
 			completed++
 		case "failed":
 			failed++
+		case "abandoned":
+			abandoned++
 		default:
 			running++
 		}
@@ -259,7 +280,7 @@ func statsOf(runs []runRec) map[string]any {
 		rate = float64(completed) / float64(done)
 	}
 	return map[string]any{
-		"total": total, "completed": completed, "failed": failed, "running": running,
+		"total": total, "completed": completed, "failed": failed, "abandoned": abandoned, "running": running,
 		"success_rate": rate, "total_spent_usd": spent,
 	}
 }
@@ -273,25 +294,43 @@ func spentToday(evs []journalapi.Record, runs []runRec, now time.Time) map[strin
 		byID[r.Corr] = r
 	}
 	var total, ceiling, listed usd
+	var hasDailyTotal bool
 	agents, costs := map[string]usd{}, map[string]usd{}
+	chargedBy := map[string]string{}
 	for _, e := range evs {
 		if e.Kind != event.KindBudgetConsumed || e.TSUnixMS < since {
 			continue
 		}
 		var p struct {
 			CostMC    int64  `json:"cost_microcents"`
-			TodayMC   int64  `json:"spent_today_mc"`
+			TodayMC   *int64 `json:"spent_today_mc"`
 			CeilingMC int64  `json:"ceiling_mc"`
 			Agent     string `json:"agent"`
 		}
-		_ = json.Unmarshal(e.Payload, &p)
+		decodeErr := json.Unmarshal(e.Payload, &p)
+		// Delegated runs and older starts may be absent from the lead list.
+		// Unassigned spend also rules out attributing the total to one agent.
+		if id := e.CorrelationID; id != "" && (p.Agent != "" || p.CostMC != 0) {
+			if agent, seen := chargedBy[id]; !seen {
+				chargedBy[id] = p.Agent
+			} else if agent != p.Agent {
+				chargedBy[id] = ""
+			}
+		}
 		if p.Agent == "" {
 			p.Agent = "(no agent: asked for by a person or a schedule)"
 		}
 		listed += usd(p.CostMC)
-		total, ceiling = max(total, usd(p.TodayMC)), usd(p.CeilingMC) // the governor's own count of the day
+		// A type error can leave TodayMC pointing at a zero the governor never reported.
+		if decodeErr == nil && p.TodayMC != nil {
+			hasDailyTotal = true
+			total = max(total, usd(*p.TodayMC))
+		}
+		ceiling = usd(p.CeilingMC)
 		agents[p.Agent] += usd(p.CostMC)
-		costs[e.CorrelationID] += usd(p.CostMC)
+		if e.CorrelationID != "" {
+			costs[e.CorrelationID] += usd(p.CostMC)
+		}
 	}
 	type cost struct {
 		ID     string `json:"id"`
@@ -301,8 +340,12 @@ func spentToday(evs []journalapi.Record, runs []runRec, now time.Time) map[strin
 	}
 	top := make([]cost, 0, len(costs))
 	for id, c := range costs {
-		title, _, _ := strings.Cut(byID[id].Intent, "\n")
-		top = append(top, cost{ID: id, Agent: byID[id].Agent, Intent: title, Spent: c})
+		run := byID[id]
+		if run.Agent == "" {
+			run.Agent = chargedBy[id]
+		}
+		title, _, _ := strings.Cut(run.Intent, "\n")
+		top = append(top, cost{ID: id, Agent: run.Agent, Intent: title, Spent: c})
 	}
 	sort.Slice(top, func(i, j int) bool {
 		if top[i].Spent != top[j].Spent {
@@ -312,7 +355,11 @@ func spentToday(evs []journalapi.Record, runs []runRec, now time.Time) map[strin
 	})
 	out := map[string]any{"spent_usd": max(total, listed), "by_agent_usd": agents, "most_expensive_runs": top[:min(len(top), 5)]}
 	if len(evs) >= window && evs[0].TSUnixMS > since {
-		out["note"] = fmt.Sprintf("the lists begin at %s UTC, not at the start of the day; spent_usd is the whole day", time.UnixMilli(evs[0].TSUnixMS).UTC().Format("15:04"))
+		coverage := "spent_usd covers the whole day"
+		if !hasDailyTotal || total < listed {
+			coverage = "spent_usd may be partial because the daily total is unavailable"
+		}
+		out["note"] = fmt.Sprintf("the lists begin at %s UTC. %s", time.UnixMilli(evs[0].TSUnixMS).UTC().Format("15:04"), coverage)
 	}
 	if ceiling > 0 {
 		out["daily_ceiling_usd"] = ceiling

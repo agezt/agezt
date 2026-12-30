@@ -135,9 +135,10 @@ func encodeStreamRequest(model, system string, msgs []llm.Message, tools []toola
 type streamState struct {
 	textParts    strings.Builder
 	openTools    map[int]*openTool
-	toolOrder    []int
+	toolOrder    []*openTool // retain each call even if its index is reused
 	model        string
 	finishReason string
+	ended        bool
 	inputTokens  int
 	outputTokens int
 }
@@ -146,6 +147,7 @@ type openTool struct {
 	id      string
 	name    string
 	argsBuf strings.Builder
+	closed  bool
 }
 
 // parseStream consumes the Cohere v2 SSE stream. Each event has the
@@ -174,7 +176,7 @@ func parseStream(body io.Reader, model string, onChunk func(llm.Chunk) error) (*
 			if err := dispatchSSEFrame(pendingEvent, data, st, onChunk); err != nil {
 				return nil, err
 			}
-			if pendingEvent == "message-end" {
+			if st.ended {
 				return assembleResponse(st), nil
 			}
 		}
@@ -182,16 +184,12 @@ func parseStream(body io.Reader, model string, onChunk func(llm.Chunk) error) (*
 	if err := scanner.Err(); err != nil {
 		return nil, retry.BrokeOff(err)
 	}
-	if st.finishReason == "" {
-		return nil, fmt.Errorf("cohere: %w", retry.ErrCutShort)
-	}
-	return assembleResponse(st), nil
+	return nil, fmt.Errorf("cohere: %w", retry.ErrCutShort)
 }
 
 func assembleResponse(st *streamState) *llm.CompletionResponse {
 	var toolCalls []llm.ToolCall
-	for _, idx := range st.toolOrder {
-		ot := st.openTools[idx]
+	for _, ot := range st.toolOrder {
 		args := strings.TrimSpace(ot.argsBuf.String())
 		if args == "" {
 			args = "{}"

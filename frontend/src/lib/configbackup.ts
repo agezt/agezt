@@ -34,9 +34,11 @@ export function parseConfigBundle(text: string): ConfigBundle {
   // prompts: keep the entries that are objects (the daemon's prompt items);
   // the daemon trims, caps and drops the ones it cannot read.
   if (Array.isArray(src.prompts)) {
-    out.prompts = src.prompts.filter(
+    const prompts = src.prompts.filter(
       (e: unknown): e is Record<string, any> => !!e && typeof e === "object" && !Array.isArray(e),
     );
+    // An explicitly empty list clears templates. Invalid entries cannot request a clear.
+    if (prompts.length || src.prompts.length === 0) out.prompts = prompts;
   }
   // chains: keep only {task: [model strings]} entries with a non-empty chain.
   if (src.chains && typeof src.chains === "object" && !Array.isArray(src.chains)) {

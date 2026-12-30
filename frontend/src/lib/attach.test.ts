@@ -59,3 +59,11 @@ describe("buildContext / withContext", () => {
     expect(out.indexOf("Attached skill")).toBeLessThan(out.indexOf("turn it off"));
   });
 });
+
+it("keeps whole characters at the attachment and label limits", () => {
+  const prefix = "x".repeat(3999);
+  const label = "x".repeat(47);
+  expect(memoryToRef({ id: "m", content: prefix + "😀y" })?.content.slice(3999)).toBe("…(truncated)");
+  expect(runToRef({ correlation_id: "r", intent: label + "😀y" })?.label).toBe(label);
+  expect(runToRef({ correlation_id: "r", intent: label.slice(1) + "😀y" })?.label).toBe(label.slice(1) + "😀");
+});

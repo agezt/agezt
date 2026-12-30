@@ -22,6 +22,22 @@ import (
 // nothing is said. Clients give up on a silent connection.
 const streamKeepalive = 25 * time.Second
 
+// Drain only events queued before the run returned. Bus shutdown can close
+// the subscription while the engine is still finishing.
+func drainRunEvents(events <-chan *event.Event, emit func(*event.Event)) {
+	for {
+		select {
+		case ev, ok := <-events:
+			if !ok {
+				return
+			}
+			emit(ev)
+		default:
+			return
+		}
+	}
+}
+
 // runCapturingReasoning runs the model and, in parallel, accumulates the run's
 // llm.reasoning deltas (M323) so the non-streaming chat response can carry
 // `reasoning_content`. Mirrors streamChat's no-race subscribe-then-run pattern;
@@ -76,14 +92,7 @@ capture:
 			collect(ev)
 		case rr = <-done:
 			// Drain any reasoning still queued before responding.
-			for drained := false; !drained; {
-				select {
-				case ev := <-sub.C:
-					collect(ev)
-				default:
-					drained = true
-				}
-			}
+			drainRunEvents(sub.C, collect)
 			break capture
 		}
 	}
@@ -161,6 +170,15 @@ func (s *Server) streamChat(w http.ResponseWriter, r *http.Request, eng Engine, 
 	}()
 
 	ctx := r.Context()
+	events := sub.C
+	emit := func(ev *event.Event) {
+		if txt := tokenText(ev); txt != "" {
+			sendContent(txt)
+		}
+		if rt := reasoningText(ev); rt != "" {
+			sendReasoning(rt)
+		}
+	}
 	quiet := time.NewTicker(streamKeepalive)
 	defer quiet.Stop()
 	for {
@@ -169,32 +187,15 @@ func (s *Server) streamChat(w http.ResponseWriter, r *http.Request, eng Engine, 
 			return
 		case <-quiet.C:
 			_ = sse.Comment("keepalive")
-		case ev, ok := <-sub.C:
+		case ev, ok := <-events:
 			if !ok {
-				endStream("stop")
-				return
+				events = nil // Only the engine result determines the finish reason.
+				continue
 			}
-			if txt := tokenText(ev); txt != "" {
-				sendContent(txt)
-			}
-			if rt := reasoningText(ev); rt != "" {
-				sendReasoning(rt)
-			}
+			emit(ev)
 		case r := <-done:
 			// Drain any tokens still queued, then close the stream.
-			for drained := false; !drained; {
-				select {
-				case ev := <-sub.C:
-					if txt := tokenText(ev); txt != "" {
-						sendContent(txt)
-					}
-					if rt := reasoningText(ev); rt != "" {
-						sendReasoning(rt)
-					}
-				default:
-					drained = true
-				}
-			}
+			drainRunEvents(events, emit)
 			finish := "stop"
 			if r.err != nil {
 				finish = "error"

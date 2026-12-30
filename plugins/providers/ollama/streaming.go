@@ -141,6 +141,7 @@ func parseStream(body io.Reader, model string, onChunk func(llm.Chunk) error) (*
 
 	st := &streamState{model: model}
 	toolIdx := 0
+	seenCalls := make(map[string]bool)
 
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -173,6 +174,13 @@ func parseStream(body io.Reader, model string, onChunk func(llm.Chunk) error) (*
 			callID := tc.ID
 			if callID == "" {
 				callID = "call-" + strconv.Itoa(toolIdx)
+			} else {
+				// Only explicit IDs identify replays. Identical anonymous calls
+				// can represent distinct requests.
+				if seenCalls[callID] {
+					continue
+				}
+				seenCalls[callID] = true
 			}
 			toolIdx++
 			args := tc.Function.Arguments

@@ -43,7 +43,7 @@ export interface ChannelSession {
 // An outbound-only message may lack a sender, so it falls back to the channelId so
 // replies still land in the right session.
 function sessionKey(kind: string, channelId: string, sender: string): string {
-  return `${kind}|${channelId}|${sender || channelId}`;
+  return [kind, channelId, sender || channelId].map((s) => s.replaceAll("%", "%25").replaceAll("|", "%7C")).join("|");
 }
 
 // sessionsFromInboxThreads merges threads into sessions, newest-active first.

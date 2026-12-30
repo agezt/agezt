@@ -6,6 +6,7 @@ export function cn(...inputs: ClassValue[]): string {
 }
 
 export function clip(s: unknown, n: number): string {
+  if (n <= 0) return "";
   const str = s == null ? "" : String(s);
   return str.length > n ? str.slice(0, n - 1) + "…" : str;
 }
@@ -57,7 +58,8 @@ export function fmtClock(ms?: number): string {
 export function fmtDateTime(ms?: number): string {
   if (!ms) return "";
   try {
-    return new Date(ms).toLocaleString();
+    const date = new Date(ms);
+    return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
   } catch {
     return "";
   }

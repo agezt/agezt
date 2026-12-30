@@ -206,8 +206,7 @@ export function setupFallbackCandidates(
     const rank = p.id === pickedProviderID ? 0 : p.credentialed ? 1 : 2;
     for (const m of p.models || []) {
       const id = (m.id || "").trim();
-      if (!id || id === primaryModelID || seen.has(id)) continue;
-      seen.add(id);
+      if (!id || id === primaryModelID.trim()) continue;
       rows.push({
         id,
         name: m.name,
@@ -223,6 +222,11 @@ export function setupFallbackCandidates(
     .sort((a, b) => {
       const rank = a.rank - b.rank;
       return rank !== 0 ? rank : a.ordinal - b.ordinal;
+    })
+    .filter(({ id }) => {
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
     })
     .slice(0, limit)
     .map(({ rank: _rank, ordinal: _ordinal, ...c }) => c);

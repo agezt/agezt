@@ -153,6 +153,14 @@ export function deriveDetail(arc: AgentEvent[]): RunDetail {
         if (p.ok === false) d.subagentsFailed++;
         else d.subagentsCompleted++;
         break;
+      case "task.received":
+        // A partial journal has no terminal status. Let the run row supply it.
+        d.status = undefined;
+        d.answer = undefined;
+        break;
+      case "task.abandoned":
+        if (d.status !== "completed" && d.status !== "failed") d.status = "abandoned";
+        break;
       case "task.completed":
         d.status = "completed";
         if (p.answer != null) d.answer = String(p.answer);

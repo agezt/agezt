@@ -39,7 +39,7 @@ export function dayKey(v: unknown): string {
   const s = String(v ?? "").trim();
   // Year first, then month/day of 1-2 digits each. The trailing part is not
   // anchored, so a stored timestamp ("2026-09-05T10:00") still yields its day.
-  const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(s);
+  const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)/.exec(s);
   if (!m) return "";
   const month = Number(m[2]);
   const day = Number(m[3]);

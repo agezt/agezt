@@ -12,6 +12,37 @@ import (
 	"testing"
 )
 
+type cancelDuringErrorBody struct {
+	cancel context.CancelFunc
+	closed bool
+}
+
+func (b *cancelDuringErrorBody) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusBadRequest, Body: b, Header: http.Header{}}, nil
+}
+
+func (b *cancelDuringErrorBody) Read([]byte) (int, error) {
+	b.cancel()
+	return 0, context.Canceled
+}
+
+func (b *cancelDuringErrorBody) Close() error {
+	b.closed = true
+	return nil
+}
+
+func TestStreamCanceledReadingErrorBody(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	body := &cancelDuringErrorBody{cancel: cancel}
+	_, err := DoHTTPStream(ctx, &http.Client{Transport: body}, func() (*http.Request, error) {
+		return http.NewRequestWithContext(ctx, http.MethodGet, "https://example.invalid", nil)
+	}, 1024)
+	if !errors.Is(err, context.Canceled) || !body.closed {
+		t.Fatalf("want cancellation and closed body, got err=%v closed=%v", err, body.closed)
+	}
+}
+
 // shortCfg makes retries effectively instant for tests.
 func withShortBackoff(t *testing.T) {
 	t.Helper()

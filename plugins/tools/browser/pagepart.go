@@ -54,15 +54,33 @@ func findParts(text, find string, from, limit int) pagePart {
 	}
 	var b strings.Builder
 	end := from // where the last part ended
-	rest := 0   // where a part that did not fit goes on
+	// A context window may contain the beginning of a later hit. Leave that
+	// whole hit for the next search, which starts matching at next_offset.
+	cut := func(count, next int) pagePart {
+		part := b.String()
+		for i := count; i < len(hits) && from+hits[i][0] < end; i++ {
+			if from+hits[i][1] > end {
+				next = from + hits[i][0]
+				part = part[:len(part)-(end-next)]
+				break
+			}
+			count++
+		}
+		return pagePart{text: part, next: next, note: fmt.Sprintf("%d of %d places", count, len(hits))}
+	}
+	rest := 0 // where a part that did not fit goes on
 	for i, h := range hits {
 		start, stop := max(end, runeStart(text, from+h[0]-findBefore)), runeStart(text, from+h[1]+findAfter)
 		if stop <= end {
 			continue // inside the part before
 		}
-		if b.Len()+stop-start > limit {
+		separator := ""
+		if start > end && b.Len() > 0 {
+			separator = "\n\n[…]\n\n"
+		}
+		if b.Len()+len(separator)+stop-start > limit {
 			if b.Len() > 0 {
-				return pagePart{text: b.String(), next: max(end, from+h[0]), note: fmt.Sprintf("%d of %d places", i, len(hits))}
+				return cut(i, max(end, from+h[0]))
 			}
 			// Not even the first part fits: less of what stands before the hit, and the
 			// reader can go on from where it ends.
@@ -70,13 +88,11 @@ func findParts(text, find string, from, limit int) pagePart {
 			stop = cutEnd(text, start, limit)
 			rest = stop
 		}
-		if start > end && b.Len() > 0 {
-			b.WriteString("\n\n[…]\n\n")
-		}
+		b.WriteString(separator)
 		b.WriteString(text[start:stop])
 		end = stop
 		if rest > 0 && rest < len(text) {
-			return pagePart{text: b.String(), next: rest, note: fmt.Sprintf("%d of %d places", i+1, len(hits))}
+			return cut(i+1, rest)
 		}
 	}
 	return pagePart{text: b.String(), note: fmt.Sprintf("places on the page: %d", len(hits))}
@@ -96,7 +112,7 @@ func cutEnd(text string, from, limit int) int {
 // are no text have no start; there it stays where it is.
 func runeStart(text string, at int) int {
 	at = min(max(at, 0), len(text))
-	for back := 0; back < utf8.UTFMax && at-back > 0 && at < len(text); back++ {
+	for back := 0; back < utf8.UTFMax && at-back >= 0 && at < len(text); back++ {
 		if utf8.RuneStart(text[at-back]) {
 			return at - back
 		}

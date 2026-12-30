@@ -219,14 +219,14 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 // parseHHMM parses "HH:MM" (24h) into minutes since midnight. Returns ok=false
 // on any malformed input.
 func parseHHMM(s string) (int, bool) {
-	var h, m int
-	if n, err := fmt.Sscanf(s, "%d:%d", &h, &m); err != nil || n != 2 {
+	if len(s) != len("15:04") {
 		return 0, false
 	}
-	if h < 0 || h > 23 || m < 0 || m > 59 {
+	at, err := time.Parse("15:04", s)
+	if err != nil {
 		return 0, false
 	}
-	return h*60 + m, true
+	return at.Hour()*60 + at.Minute(), true
 }
 
 func entryView(e cadenceapi.Entry) map[string]any {

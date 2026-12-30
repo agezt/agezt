@@ -132,3 +132,29 @@ func TestControlledCancellationAfterSkillAndReverseStopsNextSubsystem(t *testing
 		t.Fatal(err, f, mc, installed)
 	}
 }
+
+type promotionFailure struct {
+	*fakeForge
+	err error
+}
+
+func (f promotionFailure) Promote(string, string) (skill.Status, error) {
+	return skill.StatusDraft, f.err
+}
+
+func TestInstallRequiresActiveSkill(t *testing.T) {
+	for _, cause := range []error{errors.New("promotion failed"), nil} {
+		m, f, mc := newTestManager(t)
+		m.skills = promotionFailure{f, cause}
+		var failed bool
+		_, err := m.Install("corr", "", samplePack().Name, "", func(e Event) {
+			if e.Stage == "skill" && !e.OK {
+				failed = true
+			}
+		})
+		records, readErr := m.store.Installed()
+		if err == nil || (cause != nil && !errors.Is(err, cause)) || !failed || len(mc.added) != 0 || readErr != nil || len(records) != 0 {
+			t.Errorf("promotion %v: err=%v notified=%v MCP=%v installs=%d readErr=%v", cause, err, failed, mc.added, len(records), readErr)
+		}
+	}
+}

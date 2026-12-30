@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"unicode/utf8"
 
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 )
@@ -312,6 +313,39 @@ func TestEmptyOp(t *testing.T) {
 	invokeExpectErr(t, tool, fileInput{Op: ""}, "op is required")
 }
 
+func TestReadRangePreservesReplaceText(t *testing.T) {
+	tool := newTool(t)
+	path := filepath.Join(tool.Root(), "source.txt")
+	for _, body := range []string{"one\r\ntwo", "one\ntwo\r\n", "last", strings.Repeat("x", MaxReadBytes)} {
+		if err := os.WriteFile(path, []byte("before\n"+body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		out := invoke(t, tool, fileInput{Op: "read", Path: "source.txt", StartLine: 2, EndLine: 3})
+		_, got, ok := strings.Cut(out, "\n")
+		if !ok || got != body {
+			t.Errorf("range of %d bytes changed: %.64q", len(body), out)
+			continue
+		}
+		invoke(t, tool, fileInput{Op: "replace", Path: "source.txt", Find: got, Replacement: "done"})
+		if data, err := os.ReadFile(path); err != nil || string(data) != "before\ndone" {
+			t.Fatalf("round trip: %.64q, %v", data, err)
+		}
+	}
+}
+
+func TestReadTruncatesAtUTF8Boundary(t *testing.T) {
+	tool := newTool(t)
+	prefix := strings.Repeat("x", MaxReadBytes-2)
+	if err := os.WriteFile(filepath.Join(tool.Root(), "large.txt"), []byte(prefix+"😀z"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out := invoke(t, tool, fileInput{Op: "read", Path: "large.txt"})
+	_, body, ok := strings.Cut(out, "\n")
+	if !ok || !utf8.ValidString(body) || body != prefix {
+		t.Fatalf("invalid or incomplete prefix: %d bytes, valid=%v", len(body), utf8.ValidString(body))
+	}
+}
+
 func TestReadTruncatesHugeFile(t *testing.T) {
 	tool := newTool(t)
 	huge := strings.Repeat("a", MaxReadBytes+1000)
@@ -364,6 +398,15 @@ func TestReplace_UniqueMatch(t *testing.T) {
 	}
 }
 
+func TestReplaceRejectsOverlappingMatches(t *testing.T) {
+	tool := newTool(t)
+	invoke(t, tool, fileInput{Op: "write", Path: "x.txt", Content: "ababa"})
+	invokeExpectErr(t, tool, fileInput{Op: "replace", Path: "x.txt", Find: "aba", Replacement: "X"}, "matches")
+	if got := invoke(t, tool, fileInput{Op: "read", Path: "x.txt"}); got != "ababa" {
+		t.Fatalf("ambiguous edit changed the file to %q", got)
+	}
+}
+
 func TestReplace_AmbiguousRequiresAll(t *testing.T) {
 	tool := newTool(t)
 	invoke(t, tool, fileInput{Op: "write", Path: "x.txt", Content: "x x x"})
@@ -390,6 +433,29 @@ func TestReplace_NotFound(t *testing.T) {
 	invokeExpectErr(t, tool, fileInput{Op: "replace", Path: "f.txt", Find: "absent", Replacement: "x"}, "'find' is not in")
 }
 
+func TestReplaceRejectsIdenticalAfterCRLFConversion(t *testing.T) {
+	root, home := t.TempDir(), t.TempDir()
+	tool, err := NewWithCheckpoint(root, home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const original = "one\r\ntwo\r\n"
+	path := filepath.Join(root, "notes.txt")
+	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	invokeExpectErr(t, tool, fileInput{
+		Op: "replace", Path: "notes.txt", Find: "one\ntwo", Replacement: "one\r\ntwo",
+	}, "identical")
+	if data, err := os.ReadFile(path); err != nil || string(data) != original {
+		t.Fatalf("unexpected file contents %q, err=%v", data, err)
+	}
+	cat, err := loadRollbackCatalog(filepath.Join(home, filepath.FromSlash(rollbackCatalogRelativePath)))
+	if err != nil || len(cat.Checkpoints) != 0 {
+		t.Fatalf("no-op created %d checkpoints, err=%v", len(cat.Checkpoints), err)
+	}
+}
+
 func TestReplace_GuardsEmptyAndIdentical(t *testing.T) {
 	tool := newTool(t)
 	invoke(t, tool, fileInput{Op: "write", Path: "f.txt", Content: "hello"})
@@ -400,6 +466,47 @@ func TestReplace_GuardsEmptyAndIdentical(t *testing.T) {
 func TestReplace_RejectsEscape(t *testing.T) {
 	tool := newTool(t)
 	invokeExpectErr(t, tool, fileInput{Op: "replace", Path: "../outside.txt", Find: "a", Replacement: "b"}, "")
+}
+
+func TestSearchAndGlobOnlyCapOmittedMatches(t *testing.T) {
+	tool := newTool(t)
+	invoke(t, tool, fileInput{Op: "write", Path: "a.txt", Content: "needle\n"})
+	invoke(t, tool, fileInput{Op: "write", Path: "z.log", Content: "other\n"})
+	check := func(wantCapped bool) {
+		t.Helper()
+		for _, in := range []fileInput{
+			{Op: "search", Pattern: "needle", MaxResults: 1},
+			{Op: "glob", Pattern: "*.txt", MaxResults: 1},
+		} {
+			out := invoke(t, tool, in)
+			var result struct {
+				Count  int
+				Capped bool
+			}
+			if err := json.Unmarshal([]byte(out), &result); err != nil || result.Count != 1 || result.Capped != wantCapped {
+				t.Errorf("%s: want one result and capped=%v, got %s", in.Op, wantCapped, out)
+			}
+		}
+	}
+	check(false)
+	invoke(t, tool, fileInput{Op: "write", Path: "b.txt", Content: "needle\n"})
+	check(true)
+}
+
+func TestSearchMatchesLogicalLines(t *testing.T) {
+	tool := newTool(t)
+	if err := os.WriteFile(filepath.Join(tool.Root(), "lines.txt"), []byte("needle\r\n\r\nlast\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for pattern, line := range map[string]int{"^needle$": 1, "^$": 2, "^last$": 3} {
+		out := invoke(t, tool, fileInput{Op: "search", Path: "lines.txt", Pattern: pattern, Regex: true})
+		var result struct {
+			Hits []struct{ Line int }
+		}
+		if err := json.Unmarshal([]byte(out), &result); err != nil || len(result.Hits) != 1 || result.Hits[0].Line != line {
+			t.Errorf("pattern %q: want only line %d, got %s", pattern, line, out)
+		}
+	}
 }
 
 func TestSearch_RegexMode(t *testing.T) {
@@ -458,6 +565,41 @@ func TestRead_LineRange(t *testing.T) {
 	}
 	if strings.Contains(out, "L2") || strings.Contains(out, "L4") {
 		t.Errorf("single-line range [3,3] leaked neighbours: %q", out)
+	}
+}
+
+func TestReadRangeStopsAtRequestedEnd(t *testing.T) {
+	tool := newTool(t)
+	data := "keep\n" + strings.Repeat("x", 4<<20) + "\n"
+	if err := os.WriteFile(filepath.Join(tool.root, "log.txt"), []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got := invoke(t, tool, fileInput{Op: "read", Path: "log.txt", StartLine: 1, EndLine: 1})
+	if got != "[lines 1-1]\nkeep\n" {
+		t.Fatalf("out-of-range line affected the read: %.100q", got)
+	}
+}
+
+func TestReadRangeReportsOversizedLine(t *testing.T) {
+	tool := newTool(t)
+	for _, size := range []int{MaxReadBytes, 4 << 20} {
+		data := "first\n" + strings.Repeat("x", size) + "\nlast\n"
+		if err := os.WriteFile(filepath.Join(tool.Root(), "log.txt"), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		invokeExpectErr(t, tool, fileInput{Op: "read", Path: "log.txt", StartLine: 2, EndLine: 2}, "line 2 exceeds")
+	}
+}
+
+func TestReadRangeSkipsOversizedLines(t *testing.T) {
+	tool := newTool(t)
+	data := strings.Repeat("x", 4<<20) + "\r\nkeep\r\nlast"
+	if err := os.WriteFile(filepath.Join(tool.Root(), "log.txt"), []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got := invoke(t, tool, fileInput{Op: "read", Path: "log.txt", StartLine: 2, EndLine: 2})
+	if got != "[lines 2-2]\nkeep\r\n" {
+		t.Fatalf("unexpected range: %.100q", got)
 	}
 }
 
@@ -611,6 +753,55 @@ func TestWriteNeedsContent(t *testing.T) {
 	}
 	if res, _ := tool.Invoke(context.Background(), json.RawMessage(`{"op":"write","path":"a","content":""}`)); res.IsError {
 		t.Errorf("an empty file on purpose: %s", res.Output)
+	}
+}
+
+func TestGlobNameClassStaysInFolder(t *testing.T) {
+	tool := newTool(t)
+	for _, path := range []string{"foo/bar.txt", "fooXbar.txt", "fooabar.txt", "src/foo/bar.txt", "src/fooXbar.txt"} {
+		invoke(t, tool, fileInput{Op: "write", Path: path, Content: "x"})
+	}
+	for pattern, want := range map[string]string{
+		"foo[!a]bar.txt":     "fooXbar.txt src/fooXbar.txt",
+		"src/foo[!a]bar.txt": "src/fooXbar.txt",
+	} {
+		var got struct{ Matches []string }
+		out := invoke(t, tool, fileInput{Op: "glob", Pattern: pattern})
+		if err := json.Unmarshal([]byte(out), &got); err != nil || strings.Join(got.Matches, " ") != want {
+			t.Errorf("%s: want %q, got %s", pattern, want, out)
+		}
+	}
+}
+
+func TestGlobSingleFileUsesItsName(t *testing.T) {
+	tool := newTool(t)
+	const path = "docs/sample.txt"
+	invoke(t, tool, fileInput{Op: "write", Path: path, Content: "x"})
+	for pattern, want := range map[string]string{"?": "", ".": "", "*.txt": path, path: path} {
+		var got struct{ Matches []string }
+		out := invoke(t, tool, fileInput{Op: "glob", Pattern: pattern, Path: path})
+		if err := json.Unmarshal([]byte(out), &got); err != nil || strings.Join(got.Matches, " ") != want {
+			t.Errorf("%s: want %q, got %s", pattern, want, out)
+		}
+	}
+}
+
+func TestGlobLimitKeepsSortedPrefix(t *testing.T) {
+	tool := newTool(t)
+	want := []string{"a-1.go", "a.go", "a/z.go"}
+	for _, path := range want {
+		invoke(t, tool, fileInput{Op: "write", Path: path, Content: "x"})
+	}
+	for limit := 1; limit <= len(want); limit++ {
+		var got struct {
+			Matches []string
+			Capped  bool
+		}
+		out := invoke(t, tool, fileInput{Op: "glob", Pattern: "*.go", MaxResults: limit})
+		if err := json.Unmarshal([]byte(out), &got); err != nil || got.Capped != (limit < len(want)) ||
+			strings.Join(got.Matches, " ") != strings.Join(want[:limit], " ") {
+			t.Errorf("limit %d: want %v, got %s", limit, want[:limit], out)
+		}
 	}
 }
 

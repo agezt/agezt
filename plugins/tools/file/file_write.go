@@ -80,8 +80,9 @@ func (t *Tool) doReplace(ctx context.Context, in fileInput) (toolapi.Result, err
 	if in.Find == "" {
 		return errResult("replace: 'find' must be non-empty"), nil
 	}
+	const identical = "replace: 'find' and 'replacement' are identical (no change)"
 	if in.Find == in.Replacement {
-		return errResult("replace: 'find' and 'replacement' are identical (no change)"), nil
+		return errResult(identical), nil
 	}
 	info, err := os.Stat(p)
 	if err != nil {
@@ -115,8 +116,16 @@ func (t *Tool) doReplace(ctx context.Context, in fileInput) (toolapi.Result, err
 	if n == 0 {
 		return errResult(fmt.Sprintf("replace: 'find' is not in %s; read the file and copy the text exactly", in.Path)), nil
 	}
+	// The Windows line-ending fallback can make distinct inputs identical.
+	if in.Find == in.Replacement {
+		return errResult(identical), nil
+	}
 	if n > 1 && !in.All {
 		return errResult(fmt.Sprintf("replace: 'find' matches %d times in %s — make it unique (add surrounding context) or set all=true", n, in.Path)), nil
+	}
+	// Count skips overlapping matches, such as both copies of "aba" in "ababa".
+	if !in.All && strings.Index(content, in.Find) != strings.LastIndex(content, in.Find) {
+		return errResult(fmt.Sprintf("replace: 'find' has overlapping matches in %s — add surrounding context to make it unique", in.Path)), nil
 	}
 	count := 1
 	updated := strings.Replace(content, in.Find, in.Replacement, 1)

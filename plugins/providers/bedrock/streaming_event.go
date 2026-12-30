@@ -174,6 +174,10 @@ func readEventStreamMessage(r io.Reader) (headers []eventStreamHeader, payload [
 
 	rest := make([]byte, totalLen-12)
 	if _, err := io.ReadFull(r, rest); err != nil {
+		// Once the prelude is present, even zero body bytes mean a partial frame.
+		if errors.Is(err, io.EOF) {
+			err = io.ErrUnexpectedEOF
+		}
 		return nil, nil, fmt.Errorf("read frame body: %w", err)
 	}
 	hdrBytes := rest[:headersLen]

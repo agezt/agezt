@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -91,6 +92,7 @@ func (t *Tool) doSearch(in fileInput) (toolapi.Result, error) {
 		Text string `json:"text"`
 	}
 	hits := []hit{}
+	capped := false
 	pattern := in.Pattern
 
 	// matcher is a literal substring test by default, or an RE2 regexp when
@@ -118,9 +120,6 @@ func (t *Tool) doSearch(in fileInput) (toolapi.Result, error) {
 		if t.entryEscapesRoot(p, d) {
 			return nil // skip a symlink whose target leaves the workspace
 		}
-		if len(hits) >= cap {
-			return filepath.SkipAll
-		}
 		if info, ierr := d.Info(); ierr == nil && info.Size() > MaxScanBytes {
 			return nil // skip a file too large to scan safely
 		}
@@ -140,13 +139,19 @@ func (t *Tool) doSearch(in fileInput) (toolapi.Result, error) {
 		}
 		rel, _ := filepath.Rel(t.root, p)
 		rel = filepath.ToSlash(rel)
-		for i, line := range strings.Split(string(data), "\n") {
-			if len(hits) >= cap {
-				break
+		lineNo := 0
+		for line := range strings.Lines(string(data)) {
+			lineNo++
+			// Match the logical lines returned by a line-range read.
+			line = strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
+			if !matcher(line) {
+				continue
 			}
-			if matcher(line) {
-				hits = append(hits, hit{Path: rel, Line: i + 1, Text: strutil.Ellipsis(strings.TrimRight(line, "\r"), maxHitText, "…")})
+			if len(hits) == cap {
+				capped = true
+				return filepath.SkipAll
 			}
+			hits = append(hits, hit{Path: rel, Line: lineNo, Text: strutil.Ellipsis(line, maxHitText, "…")})
 		}
 		return nil
 	})
@@ -158,7 +163,7 @@ func (t *Tool) doSearch(in fileInput) (toolapi.Result, error) {
 		"pattern": pattern,
 		"hits":    hits,
 		"count":   len(hits),
-		"capped":  len(hits) == cap,
+		"capped":  capped,
 	})
 	if err != nil {
 		return errResult("marshal: " + err.Error()), nil
@@ -202,14 +207,16 @@ func (t *Tool) doGlob(in fileInput) (toolapi.Result, error) {
 			if p != root && (d.Name() == ".git" || d.Name() == "node_modules") {
 				return filepath.SkipDir
 			}
+			if capped {
+				rel, err := filepath.Rel(t.root, p)
+				if err == nil && filepath.ToSlash(rel)+"/" > matches[limit-1] {
+					return filepath.SkipDir
+				}
+			}
 			return nil
 		}
 		if t.entryEscapesRoot(p, d) {
 			return nil // don't leak the existence of out-of-root symlink targets
-		}
-		if len(matches) >= limit {
-			capped = true
-			return filepath.SkipAll
 		}
 		inRoot, err1 := filepath.Rel(t.root, p)
 		inTarget, err2 := filepath.Rel(root, p)
@@ -217,16 +224,27 @@ func (t *Tool) doGlob(in fileInput) (toolapi.Result, error) {
 			return nil
 		}
 		inRoot, inTarget = filepath.ToSlash(inRoot), filepath.ToSlash(inTarget)
+		if inTarget == "." {
+			inTarget = d.Name()
+		}
 		if pattern.MatchString(inRoot) || pattern.MatchString(inTarget) {
-			matches = append(matches, inRoot)
+			// WalkDir visits a/z.go before a.go. Keep the smallest paths in
+			// display order so lowering the limit returns the same prefix.
+			if len(matches) == limit {
+				capped = true
+				if inRoot >= matches[limit-1] {
+					return nil
+				}
+				matches = matches[:limit-1]
+			}
+			at := sort.SearchStrings(matches, inRoot)
+			matches = slices.Insert(matches, at, inRoot)
 		}
 		return nil
 	})
 	if walkErr != nil && !errors.Is(walkErr, filepath.SkipAll) {
 		return errResult("walk: " + walkErr.Error()), nil
 	}
-	sort.Strings(matches)
-
 	body, err := toolapi.Indent(map[string]any{
 		"pattern": in.Pattern,
 		"matches": matches,

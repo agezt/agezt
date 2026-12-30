@@ -10,6 +10,65 @@ import (
 	"github.com/agezt/agezt/kernel/contract/llm"
 )
 
+func TestCohereToolInputLifecycle(t *testing.T) {
+	const start = `event: tool-call-start
+data: {"index":0,"delta":{"message":{"tool_calls":{"id":"a","function":{"name":"lookup","arguments":"{"}}}}}
+
+`
+	const delta = `event: tool-call-delta
+data: {"index":0,"delta":{"message":{"tool_calls":{"function":{"arguments":"}"}}}}}
+
+`
+	const end = `event: tool-call-end
+data: {"index":0}
+
+`
+	const done = `event: message-end
+data: {"delta":{"finish_reason":"TOOL_CALL"}}
+
+`
+	t.Run("reused index", func(t *testing.T) {
+		second := strings.Replace(start, `"id":"a"`, `"id":"b"`, 1)
+		stream := start + delta + end + second + delta + end + done
+		resp, err := parseStream(strings.NewReader(stream), "m", func(llm.Chunk) error { return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if calls := resp.Message.ToolCalls; len(calls) != 2 || calls[0].ID != "a" || calls[1].ID != "b" {
+			t.Fatalf("want calls a then b, got %+v", calls)
+		}
+	})
+	for _, tc := range []struct {
+		name, data string
+	}{
+		{"initial argument", start + delta + end},
+		{"replayed start", start + delta + start + end},
+		{"replayed stop", start + delta + end + end},
+		{"late input", start + delta + end + delta},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var events strings.Builder
+			resp, err := parseStream(strings.NewReader(tc.data+done), "m", func(c llm.Chunk) error {
+				if c.ToolUseStart != nil {
+					events.WriteString("start:")
+				}
+				events.WriteString(c.ToolInputJSONDelta)
+				if c.ToolUseStop != "" {
+					events.WriteString(":stop")
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			calls := resp.Message.ToolCalls
+			if events.String() != "start:{}:stop" || len(calls) != 1 || string(calls[0].Input) != "{}" {
+				t.Fatalf("events=%q calls=%+v", events.String(), calls)
+			}
+		})
+	}
+}
+
 func TestCohereStreamingParseStreamTextAndUsage(t *testing.T) {
 	stream := strings.Join([]string{
 		`event: message-start`,

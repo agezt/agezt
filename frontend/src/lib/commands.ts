@@ -49,7 +49,7 @@ export function filterCommands(items: CommandItem[], query: string): CommandItem
     let score: number;
     if (label.includes(q)) {
       // Substring on label: strongly preferred; earlier match ranks higher.
-      score = -1000 + label.indexOf(q);
+      score = -1 / (1 + label.indexOf(q));
     } else {
       const fz = fuzzyScore(hay, q);
       if (fz < 0) continue;

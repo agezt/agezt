@@ -69,7 +69,7 @@ export function deriveTitle(messages: Msg[]): string {
   const firstUser = messages.find((m): m is UserMsg => m.role === "user");
   const t = firstUser ? firstUser.text.trim().replace(/\s+/g, " ") : "";
   if (!t) return "New chat";
-  return t.length > 40 ? t.slice(0, 40) + "…" : t;
+  return t.length > 40 ? t.slice(0, 40).replace(/[\uD800-\uDBFF]$/, "") + "…" : t;
 }
 
 // normalizeMessages repairs a thread restored from storage: a turn that was
@@ -279,7 +279,11 @@ export function togglePinned(store: Store, id: string): Store {
 export function conversationText(c: Conversation): string {
   const parts: string[] = [c.title || ""];
   for (const m of c.messages) {
-    parts.push(m.role === "user" ? m.text : m.turn.streamedText || "");
+    if (m.role === "user") parts.push(m.text);
+    else {
+      parts.push(m.turn.streamedText || "");
+      if (m.turn.answer && m.turn.answer !== m.turn.streamedText) parts.push(m.turn.answer);
+    }
   }
   return parts.join(" ").toLowerCase();
 }
@@ -318,6 +322,8 @@ export function deleteConversation(store: Store, id: string, genId: () => string
     const nid = genId();
     return { conversations: [newConversation(nid, now)], activeId: nid };
   }
-  const activeId = store.activeId === id ? remaining[0].id : store.activeId;
+  const activeId = store.activeId === id
+    ? remaining.reduce((a, b) => b.updatedAt > a.updatedAt ? b : a).id
+    : store.activeId;
   return { conversations: remaining, activeId };
 }

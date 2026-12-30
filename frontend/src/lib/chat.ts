@@ -194,6 +194,8 @@ export function foldChatFrame(prev: ChatTurn, f: ChatFrame): ChatTurn {
       if (p.context_chars != null) {
         const c = ctx();
         c.chars = num(p.context_chars);
+        c.lastInputTokens = 0;
+        c.byRole = undefined;
         if (p.context_by_role && typeof p.context_by_role === "object") {
           const byRole: Record<string, number> = {};
           for (const [k, v] of Object.entries(p.context_by_role as Record<string, unknown>)) byRole[k] = num(v);
@@ -329,7 +331,7 @@ export function contextTokensUsed(c: TurnContext): number {
 // so the SSE framing is unit-testable without a network.
 export function parseSSEChunk(buffer: string): { frames: ChatFrame[]; rest: string } {
   const frames: ChatFrame[] = [];
-  let buf = buffer;
+  let buf = buffer.replace(/\r\n/g, "\n");
   let idx: number;
   while ((idx = buf.indexOf("\n\n")) >= 0) {
     const block = buf.slice(0, idx);

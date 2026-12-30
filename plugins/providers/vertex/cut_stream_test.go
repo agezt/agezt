@@ -32,6 +32,37 @@ func TestVertex_ARefusedPromptSaysSo(t *testing.T) {
 	}
 }
 
+func TestVertexClaudeKeepsOpenBlocks(t *testing.T) {
+	const stream = `event: content_block_start
+data: {"index":0,"content_block":{"type":"thinking","thinking":"plan"}}
+
+event: content_block_start
+data: {"index":1,"content_block":{"type":"text","text":"answer"}}
+
+event: content_block_start
+data: {"index":2,"content_block":{"type":"tool_use","id":"c","name":"read"}}
+
+event: message_delta
+data: {"delta":{"stop_reason":"tool_use"}}
+
+`
+	for _, tail := range []string{"", "event: message_stop\ndata: {}\n\n"} {
+		stops := 0
+		resp, err := parseAnthropicSSE(strings.NewReader(stream+tail), "m", func(c llm.Chunk) error {
+			if c.ToolUseStop == "c" {
+				stops++
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.ReasoningContent != "plan" || resp.Message.Content != "answer" || len(resp.Message.ToolCalls) != 1 || stops != 1 {
+			t.Errorf("tail=%q got %+v and %d stops", tail, resp, stops)
+		}
+	}
+}
+
 // A connection lost partway used to pass for a finished answer.
 func TestVertexClaude_ACutStreamIsNotAnAnswer(t *testing.T) {
 	stream := `event: content_block_start

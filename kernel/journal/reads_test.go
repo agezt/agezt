@@ -16,6 +16,42 @@ import (
 	"github.com/agezt/agezt/kernel/ulid"
 )
 
+func TestEscapedEventKinds(t *testing.T) {
+	j, err := Open(t.TempDir(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	for _, kind := range []event.Kind{"job.a&b", "job.\"quoted\"", "job.\\path"} {
+		e, err := j.Append(event.Spec{Subject: "s", Actor: "a", Kind: kind})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var seqs []int64
+		err = j.RangeKinds(func(got *event.Event) error {
+			seqs = append(seqs, got.Seq)
+			return nil
+		}, kind)
+		if err != nil || !slices.Equal(seqs, []int64{e.Seq}) {
+			t.Fatalf("kind %q: got %v, want [%d], err %v", kind, seqs, e.Seq, err)
+		}
+	}
+}
+
+func TestRangeBackAnyEmptyText(t *testing.T) {
+	j := stampedJournal(t, t.TempDir())
+	for _, texts := range [][]string{{""}, {"missing", ""}} {
+		var seqs []int64
+		err := j.RangeBackAny(texts, 0, func(e *event.Event) bool {
+			seqs = append(seqs, e.Seq)
+			return len(seqs) < 2
+		})
+		if err != nil || !slices.Equal(seqs, []int64{89, 88}) {
+			t.Fatalf("texts %q: got %v, want [89 88], err %v", texts, seqs, err)
+		}
+	}
+}
+
 // The short ways to read have to give what a full scan gives, whatever the
 // layout: small and huge events, many segments, blocks that cut lines anywhere,
 // and a last line that a crash left unfinished.

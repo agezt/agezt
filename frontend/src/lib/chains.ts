@@ -50,7 +50,7 @@ export function chainRef(name: string): string {
 export function chainLabel(value: string, chains: ChainMap): string {
   if (!isChainRef(value)) return value;
   const name = chainName(value);
-  const models = chains?.[name];
+  const models = chains && Object.hasOwn(chains, name) ? chains[name] : undefined;
   return models && models.length ? `⛓ ${name} (${models.length})` : `⛓ ${name}`;
 }
 
@@ -69,7 +69,7 @@ export function validateChainName(name: string): string | null {
 // a no-op (same reference) at the edges.
 export function moveItem<T>(arr: T[], i: number, dir: -1 | 1): T[] {
   const j = i + dir;
-  if (j < 0 || j >= arr.length) return arr;
+  if (!Number.isInteger(i) || i < 0 || i >= arr.length || j < 0 || j >= arr.length) return arr;
   const next = [...arr];
   [next[i], next[j]] = [next[j], next[i]];
   return next;
@@ -84,7 +84,7 @@ export function removeAt<T>(arr: T[], i: number): T[] {
 // preserving its models. No-op when from===to. The default name should be
 // re-pointed by the caller if it referenced `from`.
 export function renameChain(chains: ChainRegistry, from: string, to: string): ChainRegistry {
-  if (from === to || !(from in chains)) return chains;
+  if (from === to || !Object.hasOwn(chains, from) || Object.hasOwn(chains, to)) return chains;
   const next: ChainRegistry = {};
   for (const [k, v] of Object.entries(chains)) next[k === from ? to : k] = v;
   return next;
@@ -147,7 +147,7 @@ export function chainsUsageMap(raw: ChainsGetResponse["usage"] | null | undefine
 // chainUsageFor returns one chain's usage entry, or an empty one when the chain
 // is unreferenced (or the entry is the "__dangling__" list, not a record).
 export function chainUsageFor(usage: ChainUsageMap, name: string): ChainUsage {
-  const u = usage[name];
+  const u = Object.hasOwn(usage, name) ? usage[name] : undefined;
   return u && !Array.isArray(u) ? u : {};
 }
 
@@ -179,7 +179,9 @@ export function chainsDirty(
   def: string,
   savedDef: string,
 ): boolean {
-  return JSON.stringify(chains) !== JSON.stringify(savedChains) || def !== savedDef;
+  const names = Object.keys(chains);
+  return def !== savedDef || names.length !== Object.keys(savedChains).length ||
+    names.some((name) => !Object.hasOwn(savedChains, name) || JSON.stringify(chains[name]) !== JSON.stringify(savedChains[name]));
 }
 
 // newChainName finds a free default name for a new chain: "new-chain", then
@@ -204,7 +206,7 @@ export function chainsSaveProblem(chains: ChainRegistry): string | null {
     const bad = validateChainName(name);
     if (bad) return `“${name}”: ${bad}`;
   }
-  const empties = Object.keys(chains).filter((n) => (chains[n] || []).length === 0);
+  const empties = Object.keys(chains).filter((n) => !(chains[n] || []).some((id) => id.trim()));
   if (empties.length) return `Add at least one model to: ${empties.join(", ")}`;
   return null;
 }
@@ -231,14 +233,15 @@ export function chainsSaveToast(
 
 // chainHasModel reports whether a model id is already in a chain's ladder.
 export function chainHasModel(chains: ChainRegistry, name: string, id: string): boolean {
-  return (chains[name] || []).includes(id);
+  return Object.hasOwn(chains, name) && !!chains[name]?.includes(id);
 }
 
 // chainWithModel returns a new map with the model id appended to the chain —
 // a no-op when the id is empty or already in the ladder.
 export function chainWithModel(chains: ChainRegistry, name: string, id: string): ChainRegistry {
   if (!id || chainHasModel(chains, name, id)) return chains;
-  return { ...chains, [name]: [...(chains[name] || []), id] };
+  const existing = Object.hasOwn(chains, name) ? chains[name] : null;
+  return { ...chains, [name]: [...(existing || []), id] };
 }
 
 // chainDuplicateModelToast is the info toast when the same model is added to a
@@ -253,7 +256,7 @@ export function chainDuplicateModelToast(name: string, id: string): string {
 export function chainRenameError(chains: ChainRegistry, to: string): string | null {
   const bad = validateChainName(to);
   if (bad) return bad;
-  if (to in chains) return `A chain named “${to}” already exists`;
+  if (Object.hasOwn(chains, to.trim())) return `A chain named “${to}” already exists`;
   return null;
 }
 

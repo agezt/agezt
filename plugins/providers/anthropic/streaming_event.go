@@ -207,8 +207,10 @@ func flushOpenBlock(st *streamState, onChunk func(llm.Chunk) error) error {
 // assembleResponse converts the accumulated streamState into the same
 // CompletionResponse shape Complete returns. Done once per stream
 // when message_stop arrives (or on EOF).
-func assembleResponse(st *streamState) *llm.CompletionResponse {
-	_ = flushOpenBlock(st, nil)
+func assembleResponse(st *streamState, onChunk func(llm.Chunk) error) (*llm.CompletionResponse, error) {
+	if err := flushOpenBlock(st, onChunk); err != nil {
+		return nil, err
+	}
 	stop := llm.StopReason(st.stopReason)
 	switch st.stopReason {
 	case "end_turn", "stop_sequence":
@@ -228,5 +230,5 @@ func assembleResponse(st *streamState) *llm.CompletionResponse {
 		StopReason:       stop,
 		Usage: anthUsageToAgent(
 			st.inputTokens, st.cacheRead, st.cacheCreation, st.outputTokens, st.model),
-	}
+	}, nil
 }

@@ -383,7 +383,7 @@ export type WfDraft = Wf & { example?: string; fromTemplate?: boolean };
  */
 export function workflowDraft(name: string, template?: WfTemplate): WfDraft {
   if (template) {
-    return { ...template.workflow, name, id: undefined, enabled: undefined, example: template.example, fromTemplate: true };
+    return { ...structuredClone(template.workflow), name, id: undefined, enabled: undefined, example: template.example, fromTemplate: true };
   }
   return {
     name,
@@ -432,16 +432,22 @@ export function workflowRunStatus(run: WfRun): Record<string, string> {
  * takes the input as a whole, and otherwise JSON with the fields the steps ask for.
  */
 export function workflowInputDraft(configs: unknown[]): string | null {
-  const text = JSON.stringify(configs);
+  // Inspect template strings before JSON encoding escapes their field names.
+  const values: string[] = [];
+  JSON.stringify(configs, (_, value) => {
+    if (typeof value === "string") values.push(value);
+    return value;
+  });
+  const text = values.join("\n");
   const paths = [...text.matchAll(/\{\{\s*trigger\.payload((?:\.[^{}.\s]+)*)\s*\}\}/g)].map((m) => m[1].split(".").slice(1));
   if (paths.length === 0) return null;
-  const root: Record<string, unknown> = {};
+  const root: Record<string, unknown> = Object.create(null);
   for (const path of paths) {
     let at = root;
     path.forEach((key, i) => {
       if (i === path.length - 1) at[key] ??= "";
       else {
-        if (typeof at[key] !== "object") at[key] = {};
+        if (typeof at[key] !== "object") at[key] = Object.create(null);
         at = at[key] as Record<string, unknown>;
       }
     });

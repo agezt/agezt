@@ -38,16 +38,18 @@ type respItem struct {
 	} `json:"content"`
 }
 
+type respUsage struct {
+	InputTokens       int `json:"input_tokens"`
+	OutputTokens      int `json:"output_tokens"`
+	CachedInputTokens int `json:"cached_input_tokens"`
+	InputDetails      struct {
+		Cached int `json:"cached_tokens"`
+	} `json:"input_tokens_details"`
+}
+
 type respObj struct {
-	Status string `json:"status"`
-	Usage  struct {
-		InputTokens       int `json:"input_tokens"`
-		OutputTokens      int `json:"output_tokens"`
-		CachedInputTokens int `json:"cached_input_tokens"`
-		InputDetails      struct {
-			Cached int `json:"cached_tokens"`
-		} `json:"input_tokens_details"`
-	} `json:"usage"`
+	Status string     `json:"status"`
+	Usage  respUsage  `json:"usage"`
 	Output []respItem `json:"output"`
 	Error  struct {
 		Message string `json:"message"`
@@ -63,11 +65,12 @@ func parseSSE(stream io.Reader, onChunk func(llm.Chunk) error) (*llm.CompletionR
 	var textParts []string
 	var deltaBuf strings.Builder
 	var toolCalls []llm.ToolCall
-	var usage llm.Usage
+	var usage respUsage
+	finishedCalls := make(map[string]bool)
 	var completed, limited bool
 	var failure string
 
-	addItem := func(it respItem) {
+	addItem := func(it respItem) bool {
 		switch it.Type {
 		case "message":
 			for _, c := range it.Content {
@@ -76,12 +79,20 @@ func parseSSE(stream io.Reader, onChunk func(llm.Chunk) error) (*llm.CompletionR
 				}
 			}
 		case "function_call":
+			// A repeated completion for one call must not schedule it twice.
+			if it.CallID != "" {
+				if finishedCalls[it.CallID] {
+					return false
+				}
+				finishedCalls[it.CallID] = true
+			}
 			args := it.Args
 			if strings.TrimSpace(args) == "" {
 				args = "{}"
 			}
 			toolCalls = append(toolCalls, llm.ToolCall{ID: it.CallID, Name: it.Name, Input: json.RawMessage(args)})
 		}
+		return true
 	}
 
 	for sc.Scan() {
@@ -111,22 +122,16 @@ func parseSSE(stream io.Reader, onChunk func(llm.Chunk) error) (*llm.CompletionR
 			chunk.ToolInputJSONDelta = ev.Delta
 		case "response.output_item.done":
 			var it respItem
-			if json.Unmarshal(ev.Item, &it) == nil {
-				addItem(it)
-				if it.Type == "function_call" {
-					chunk.ToolUseStop = it.CallID
-				}
+			if json.Unmarshal(ev.Item, &it) == nil && addItem(it) && it.Type == "function_call" {
+				chunk.ToolUseStop = it.CallID
 			}
 		case "response.completed", "response.incomplete":
 			// "incomplete" is the model reaching its output limit.
 			limited = ev.Type == "response.incomplete"
-			var r respObj
+			// Repeated terminal events may carry only a subset of usage.
+			r := respObj{Usage: usage}
 			if json.Unmarshal(ev.Response, &r) == nil {
-				usage = llm.Usage{
-					InputTokens:       r.Usage.InputTokens,
-					OutputTokens:      r.Usage.OutputTokens,
-					CachedInputTokens: max(r.Usage.CachedInputTokens, r.Usage.InputDetails.Cached),
-				}
+				usage = r.Usage
 				// Fall back to the terminal output array if no item.done arrived.
 				if len(textParts) == 0 && len(toolCalls) == 0 {
 					for _, it := range r.Output {
@@ -160,15 +165,20 @@ func parseSSE(stream io.Reader, onChunk func(llm.Chunk) error) (*llm.CompletionR
 		text = deltaBuf.String()
 	}
 	stop := llm.StopEndTurn
-	if len(toolCalls) > 0 {
-		stop = llm.StopToolUse
-	} else if limited {
+	if limited {
+		// The agent must resume a cut-off call before it can run the tool.
 		stop = llm.StopMaxTokens
+	} else if len(toolCalls) > 0 {
+		stop = llm.StopToolUse
 	}
 	return &llm.CompletionResponse{
 		Message:    llm.Message{Role: llm.RoleAssistant, Content: text, ToolCalls: toolCalls},
 		StopReason: stop,
-		Usage:      usage,
+		Usage: llm.Usage{
+			InputTokens:       usage.InputTokens,
+			OutputTokens:      usage.OutputTokens,
+			CachedInputTokens: max(usage.CachedInputTokens, usage.InputDetails.Cached),
+		},
 	}, nil
 }
 

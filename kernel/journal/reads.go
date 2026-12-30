@@ -37,6 +37,16 @@ func lineKind(line []byte) (event.Kind, bool) {
 		return "", false
 	}
 	kind, _, ok := bytes.Cut(rest, []byte{'"'})
+	if bytes.IndexByte(kind, '\\') >= 0 {
+		// A JSON escape can change the value or hide a quote inside the kind.
+		var row struct {
+			Kind event.Kind `json:"kind"`
+		}
+		if err := json.Unmarshal(line, &row); err != nil {
+			return "", false
+		}
+		return row.Kind, true
+	}
 	return event.Kind(kind), ok
 }
 
@@ -210,6 +220,9 @@ func (j *Journal) RangeBack(text string, sinceMS int64, fn func(*event.Event) bo
 func (j *Journal) RangeBackAny(texts []string, sinceMS int64, fn func(*event.Event) bool) error {
 	needles := make([][]byte, len(texts))
 	for i, text := range texts {
+		if text == "" {
+			return j.RangeBack("", sinceMS, fn)
+		}
 		var err error
 		if needles[i], err = json.Marshal(text); err != nil {
 			return err

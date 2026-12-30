@@ -209,15 +209,22 @@ const DEFAULT_ATTENTION_WINDOW_MS = 24 * 60 * 60 * 1000;
 // recent halt/resume transition in the stream — so an "everything is stopped" alert that
 // a later resume already cleared no longer demands attention (M913). Pure.
 export function daemonHalted(events: AgentEvent[]): boolean {
-  let haltMs = -1;
-  let resumeMs = -1;
-  for (const e of events) {
-    const k = (e.kind || "").toLowerCase();
-    const ts = e.ts_unix_ms ?? 0;
-    if (k === "halt") haltMs = Math.max(haltMs, ts);
-    else if (k === "resume") resumeMs = Math.max(resumeMs, ts);
+  const halt = latestTransition(events, "halt");
+  const resume = latestTransition(events, "resume");
+  return !!halt && (!resume || later(halt, resume));
+}
+
+function later(a: AgentEvent, b: AgentEvent): boolean {
+  const delta = (a.ts_unix_ms ?? 0) - (b.ts_unix_ms ?? 0);
+  return delta !== 0 ? delta > 0 : (a.seq ?? -1) > (b.seq ?? -1);
+}
+
+function latestTransition(events: AgentEvent[], kind: string): AgentEvent | undefined {
+  let last: AgentEvent | undefined;
+  for (const event of events) {
+    if (event.kind?.toLowerCase() === kind && (!last || later(event, last))) last = event;
   }
-  return haltMs >= 0 && haltMs > resumeMs;
+  return last;
 }
 
 // AttentionOpts tunes the "needs attention" filtering (M913). nowMs enables the
@@ -263,6 +270,8 @@ export function recentAttentionAlerts(
     typeof limitOrOpts === "number" ? { limit: limitOrOpts } : limitOrOpts;
   const { limit = 5, nowMs, windowMs } = opts;
   const halted = opts.halted ?? daemonHalted(events);
+  // History explicitly asks for all halts. Attention only shows unresolved ones.
+  const resume = opts.halted === undefined ? latestTransition(events, "resume") : undefined;
   const seen = new Set<string>();
   const out: RankedAlert[] = [];
   let anon = 0;
@@ -270,6 +279,7 @@ export function recentAttentionAlerts(
     const a = classifyAlert(e, opts.name);
     if (!a || a.level === "info") continue;
     if (!attentionFilter(e, halted, nowMs, windowMs)) continue;
+    if (resume && e.kind?.toLowerCase() === "halt" && !later(e, resume)) continue;
     // Dedup on the event's own identity only. Deriving a key from `kind` when
     // id/seq are absent collapses every unidentifiable `task.failed` onto one
     // constant, silently dropping all but the first distinct row.
