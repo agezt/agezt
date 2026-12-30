@@ -114,7 +114,8 @@ func (t *Tool) Definition() toolapi.ToolDef {
 		},
 		Description: "Read, write, list, search, and edit files in the workspace. " +
 			"Paths are relative to the workspace root; a path outside it is refused. " +
-			"search and glob leave out .git and node_modules unless `path` is in one. Prefer `replace` for small edits over rewriting a whole file.",
+			"search and glob leave out .git and node_modules unless `path` is in one. Prefer `replace` for small edits over rewriting a whole file. " +
+			"To look at several files, read them in one call with `paths`; to change several places in a file, give `edits`.",
 		Effect: toolapi.ToolEffect{
 			Class: toolapi.EffectReversible,
 			PredictedEffects: []string{
@@ -131,6 +132,7 @@ func (t *Tool) Definition() toolapi.ToolDef {
   "properties": {
     "op":   {"type": "string", "enum": ["read","write","append","list","search","stat","delete","replace","glob"]},
     "path": {"type": "string"},
+    "paths": {"type": "array", "items": {"type": "string"}, "description": "read: several files at once, at most 20."},
     "content": {"type": "string", "description": "write/append: the text."},
     "pattern": {"type": "string", "description": "For op=search: the text to find in the files. For op=glob: *.go finds files in every folder; src/**/*.{ts,tsx} is matched against the path."},
     "regex": {"type": "boolean", "description": "For op=search: pattern is an RE2 regular expression."},
@@ -139,6 +141,7 @@ func (t *Tool) Definition() toolapi.ToolDef {
     "find": {"type": "string", "description": "replace: the exact text; it must be there once, unless all=true."},
     "replacement": {"type": "string", "description": "replace: the new text."},
     "all": {"type": "boolean", "description": "replace: every occurrence."},
+    "edits": {"type": "array", "description": "replace: several changes in one file, in place of find; all are made or none.", "items": {"type": "object", "required": ["find", "replacement"], "properties": {"find": {"type": "string"}, "replacement": {"type": "string"}, "all": {"type": "boolean"}}}},
     "max_results": {"type": "integer", "description": "list/search: at most so many."}
   }
 }`),
@@ -146,17 +149,19 @@ func (t *Tool) Definition() toolapi.ToolDef {
 }
 
 type fileInput struct {
-	Op          string `json:"op"`
-	Path        string `json:"path,omitempty"`
-	Content     string `json:"content,omitempty"`
-	Pattern     string `json:"pattern,omitempty"`
-	Find        string `json:"find,omitempty"`
-	Replacement string `json:"replacement,omitempty"`
-	All         bool   `json:"all,omitempty"`
-	Regex       bool   `json:"regex,omitempty"`
-	StartLine   int    `json:"start_line,omitempty"`
-	EndLine     int    `json:"end_line,omitempty"`
-	MaxResults  int    `json:"max_results,omitempty"`
+	Op          string     `json:"op"`
+	Path        string     `json:"path,omitempty"`
+	Paths       []string   `json:"paths,omitempty"`
+	Content     string     `json:"content,omitempty"`
+	Pattern     string     `json:"pattern,omitempty"`
+	Find        string     `json:"find,omitempty"`
+	Edits       []fileEdit `json:"edits,omitempty"`
+	Replacement string     `json:"replacement,omitempty"`
+	All         bool       `json:"all,omitempty"`
+	Regex       bool       `json:"regex,omitempty"`
+	StartLine   int        `json:"start_line,omitempty"`
+	EndLine     int        `json:"end_line,omitempty"`
+	MaxResults  int        `json:"max_results,omitempty"`
 }
 
 // Invoke implements toolapi.Tool.
@@ -175,13 +180,26 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 	// paths are untouched; full root containment below still applies, and the
 	// workdir itself is escape-proofed twice (profile validation + ctx setter).
 	if wd := toolapi.WorkdirFromContext(ctx); wd != "" {
+		for i, p := range in.Paths {
+			if p != "" && !filepath.IsAbs(p) {
+				in.Paths[i] = filepath.Join(wd, p)
+			}
+		}
 		if in.Path == "" {
-			in.Path = wd
+			if len(in.Paths) == 0 {
+				in.Path = wd
+			}
 		} else if !filepath.IsAbs(in.Path) {
 			in.Path = filepath.Join(wd, in.Path)
 		}
 	}
 
+	if len(in.Paths) > 0 && in.Op != "read" {
+		return errResult("paths is only for op=read; give one path"), nil
+	}
+	if len(in.Edits) > 0 && in.Op != "replace" {
+		return errResult("edits is only for op=replace; nothing was changed"), nil
+	}
 	switch in.Op {
 	case "write", "append":
 		// Without this a forgotten field empties a file.
@@ -192,6 +210,9 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 	}
 	switch in.Op {
 	case "read":
+		if len(in.Paths) > 0 {
+			return t.doReadSeveral(ctx, in)
+		}
 		return t.doRead(in)
 	case "write":
 		return t.doWrite(ctx, in, false)

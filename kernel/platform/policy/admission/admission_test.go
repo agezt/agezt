@@ -250,6 +250,15 @@ func TestTheResourcesFromTheInput(t *testing.T) {
 	}
 }
 
+// TestTheResourcesOfSeveralFiles: a call that names many files names each of them.
+func TestTheResourcesOfSeveralFiles(t *testing.T) {
+	got := AffectedResourcesFromInput("file", edict.CapFileRead, json.RawMessage(`{"op":"read","paths":["a.txt"," ",7,"b.txt"]}`))
+	want := "tool:file capability:file.read op:read path:a.txt path:b.txt"
+	if strings.Join(got, " ") != want {
+		t.Fatalf("resources = %v, want %s", got, want)
+	}
+}
+
 // TestTheResourcesFromAnUnreadableInput: the two rows survive.
 func TestTheResourcesFromAnUnreadableInput(t *testing.T) {
 	got := AffectedResourcesFromInput("probe", edict.CapFileWrite, json.RawMessage(`not json`))

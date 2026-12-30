@@ -22,6 +22,8 @@ func TestRunProgressSaysWhatTheAgentDoes(t *testing.T) {
 	}{
 		{event.KindToolInvoked, `{"tool":"shell","input":{"command":"go test ./...\n echo done"}}`, "  → shell: go test ./... echo done"},
 		{event.KindToolInvoked, `{"tool":"clock","input":{}}`, "  → clock"},
+		{event.KindToolInvoked, `{"tool":"file","input":{"op":"read","path":"a.txt","paths":["b.txt"," ",3]}}`, "  → file: a.txt, b.txt"},
+		{event.KindToolInvoked, `{"tool":"file","input":{"op":"read","paths":[" "]}}`, "  → file: read"},
 		{event.KindToolResult, `{"tool":"shell","output":"exit status 1","error":true}`, "    ✗ that failed: exit status 1"},
 		{event.KindToolResult, `{"tool":"shell","output":"ok","error":false}`, ""},
 		{event.KindPolicyDecision, `{"allow":false,"reason":"rm -rf is never allowed"}`, "    ✗ not allowed: rm -rf is never allowed"},

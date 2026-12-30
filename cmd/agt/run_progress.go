@@ -132,6 +132,17 @@ func whatFor(input json.RawMessage) string {
 	if json.Unmarshal(input, &fields) != nil {
 		return ""
 	}
+	if paths, ok := fields["paths"].([]any); ok && len(paths) > 0 {
+		var names []string
+		for _, p := range append([]any{fields["path"]}, paths...) {
+			if s, ok := p.(string); ok && strings.TrimSpace(s) != "" {
+				names = append(names, s)
+			}
+		}
+		if len(names) > 0 {
+			return strings.Join(names, ", ")
+		}
+	}
 	for _, key := range []string{"command", "url", "path", "query", "q", "task", "message", "text", "name", "op"} {
 		if s, ok := fields[key].(string); ok && strings.TrimSpace(s) != "" {
 			return s

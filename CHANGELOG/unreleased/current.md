@@ -832,6 +832,12 @@ This file holds the active `[Unreleased]` working set.
 
 ### Changed
 
+- **The `file` tool reads several files, and makes several changes in a file, in one call.** `paths`
+  takes up to 20 files for a read, and `edits` a list of changes that are all made or none. An agent
+  that had to read three files used a shell command for it, which in the guarded profile waits for
+  your yes, and each change was a model call of its own. The terminal and the console name every
+  file of such a read.
+
 - **The channel family has one request row per operation.** The **channel**
   family — the two account writes, the send, the three OAuth operations, the two
   gateway reads, the inbox and the two inventories — declared its request shape

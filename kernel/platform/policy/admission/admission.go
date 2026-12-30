@@ -190,6 +190,14 @@ func AffectedResourcesFromInput(toolName string, cap edict.Capability, input jso
 			}
 		}
 	}
+	// A read of several files names each of them.
+	if paths, ok := obj["paths"].([]any); ok {
+		for _, v := range paths {
+			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+				out = append(out, "path:"+s)
+			}
+		}
+	}
 	return out
 }
 
