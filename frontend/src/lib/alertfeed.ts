@@ -63,7 +63,7 @@ export function mergeEvents(more: AgentEvent[], have: AgentEvent[]): AgentEvent[
     if (key) keys.add(key);
     out.push(e);
   }
-  return out.sort((a, b) => (b.ts_unix_ms ?? 0) - (a.ts_unix_ms ?? 0)).slice(0, MAX_EVENTS);
+  return out.sort((a, b) => (b.ts_unix_ms ?? 0) - (a.ts_unix_ms ?? 0) || (b.seq ?? -1) - (a.seq ?? -1)).slice(0, MAX_EVENTS);
 }
 
 export function loadSeen(): number {

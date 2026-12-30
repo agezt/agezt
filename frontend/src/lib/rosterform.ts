@@ -80,7 +80,7 @@ function nonNegativeInt(s: string, label: string): number | string {
   const t = s.trim();
   if (t === "") return 0;
   const n = Number(t);
-  if (!Number.isInteger(n) || n < 0) return `${label} must be a non-negative integer`;
+  if (!Number.isSafeInteger(n) || n < 0) return `${label} must be a non-negative integer`;
   return n;
 }
 
@@ -160,8 +160,8 @@ function lifecycleShape(mode: string, maxCycles: number): AgentLifecycle {
  * and this is the forgiving one the live preview reads.
  */
 function draftCycles(text: string): number {
-  const n = Number.parseInt(text || "0", 10);
-  return Number.isFinite(n) && n > 0 ? n : 0;
+  const n = nonNegativeInt(text || "", "max cycles");
+  return typeof n === "number" ? n : 0;
 }
 
 /**

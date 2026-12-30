@@ -480,12 +480,12 @@ type _pin_LiveRunContext = Expect<
   >
 >;
 
-// @pin lib/models.ts:ModelOption | CatalogListResponseProvidersItemModelsItem | pinned=id,name,reasoning,context | own=
+// @pin lib/models.ts:ModelOption | CatalogListResponseProvidersItemModelsItem | pinned=id,name,family,reasoning,context | own=
 type _pin_ModelOption = Expect<
   AllTrue<
     FieldsComparable<
-      Pick<CatalogListResponseProvidersItemModelsItem, "id" | "name" | "reasoning" | "context">,
-      Pick<ModelOption, "id" | "name" | "reasoning" | "context">
+      Pick<CatalogListResponseProvidersItemModelsItem, "id" | "name" | "family" | "reasoning" | "context">,
+      Pick<ModelOption, "id" | "name" | "family" | "reasoning" | "context">
     >
   >
 >;

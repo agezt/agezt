@@ -15,9 +15,15 @@ export interface AttachRef {
 
 const MAX_CONTENT = 4000; // keep a single attachment from blowing the context
 
+function prefix(s: string, limit: number): string {
+  // Keep the UTF-16 budget without splitting a surrogate pair.
+  const crossesLimit = (s.codePointAt(limit - 1) ?? 0) > 0xffff;
+  return s.slice(0, crossesLimit ? limit - 1 : limit);
+}
+
 function clip(s: string): string {
   const t = (s || "").trim();
-  return t.length > MAX_CONTENT ? t.slice(0, MAX_CONTENT) + "…(truncated)" : t;
+  return t.length > MAX_CONTENT ? prefix(t, MAX_CONTENT) + "…(truncated)" : t;
 }
 
 // --- mappers from the existing list APIs into AttachRefs ------------------
@@ -51,7 +57,7 @@ export function runToRef(r: {
 }): AttachRef | null {
   const id = r.correlation_id;
   if (!id) return null;
-  const label = (r.intent || id).slice(0, 48);
+  const label = prefix(r.intent || id, 48);
   const parts = [r.intent && `intent: ${r.intent}`, r.status && `status: ${r.status}`, r.answer && `answer: ${r.answer}`].filter(
     Boolean,
   );

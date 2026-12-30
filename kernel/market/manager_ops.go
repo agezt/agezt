@@ -179,7 +179,11 @@ func (m *Manager) InstallContext(ctx context.Context, corr, marketplace, name, v
 			return rec, fmt.Errorf("market: install skill %q: %w", md.Name, cerr)
 		}
 		if err := m.promoteToActiveContext(ctx, corr, sk); err != nil {
-			return rec, err
+			if ctx.Err() != nil {
+				return rec, err
+			}
+			sinkErr := send(Event{Stage: "skill", Name: md.Name, OK: false, Detail: err.Error()})
+			return rec, errors.Join(fmt.Errorf("market: activate skill %q: %w", md.Name, err), sinkErr)
 		}
 		rec.SkillIDs = append(rec.SkillIDs, sk.ID)
 		if !created && sk.Status == skillapi.StatusActive && !broughtBy(installed, sk.ID, skillsOf) {
@@ -291,10 +295,16 @@ func (m *Manager) promoteToActiveContext(ctx context.Context, corr string, sk sk
 			return err
 		}
 		next, err := m.skills.Promote(corr, sk.ID)
-		if err != nil || next == status {
+		if err != nil {
+			return err
+		}
+		if next == status {
 			break
 		}
 		status = next
+	}
+	if status != skillapi.StatusActive {
+		return fmt.Errorf("skill %q did not become active (status %q)", sk.ID, status)
 	}
 	return nil
 }

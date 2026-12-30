@@ -440,7 +440,7 @@ export function schedulePayloadContract(target: ScheduleTarget, payloadText: str
   if (!clean) return `Empty: the ${kind} gets no input.`;
   try {
     const parsed = JSON.parse(clean);
-    const shape = Array.isArray(parsed) ? "array" : parsed && typeof parsed === "object" ? "object" : typeof parsed;
+    const shape = parsed === null ? "null" : Array.isArray(parsed) ? "array" : typeof parsed;
     return `The ${kind} gets this ${shape} each time.`;
   } catch {
     return "This is not valid JSON.";
@@ -458,7 +458,7 @@ export function scheduleInitialMode(mode?: string): ScheduleMode {
 
 /** Minutes past midnight, as the `HH:MM` an input takes. */
 export function minutesToTime(minutes?: number): string {
-  if (minutes === undefined || minutes < 0) return "09:00";
+  if (minutes === undefined || !Number.isInteger(minutes) || minutes < 0) return "09:00";
   const h = Math.floor(minutes / 60) % 24;
   const m = minutes % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;

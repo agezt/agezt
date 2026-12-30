@@ -13,6 +13,21 @@ import (
 	"github.com/agezt/agezt/kernel/contract/llm"
 )
 
+func TestStreamUsageAcrossFrames(t *testing.T) {
+	const stream = `data: {"usageMetadata":{"promptTokenCount":12,"cachedContentTokenCount":4,"thoughtsTokenCount":3,"candidatesTokenCount":2}}
+
+data: {"candidates":[{"finishReason":"STOP"}],"usageMetadata":{"candidatesTokenCount":5}}
+
+`
+	resp, err := parseStream(strings.NewReader(stream), "m", func(llm.Chunk) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u := resp.Usage; u.InputTokens != 12 || u.CachedInputTokens != 4 || u.OutputTokens != 8 {
+		t.Fatalf("want 12 input, 4 cached and 5+3 output, got %+v", u)
+	}
+}
+
 // sampleGeminiTextStream is a representative text-only SSE response.
 // Notes: no `event:` lines (Gemini uses SSE in OpenAI's shape), no
 // `[DONE]` sentinel (stream ends when body closes), terminal chunk

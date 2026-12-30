@@ -186,6 +186,7 @@ type openTool struct {
 	id      string
 	name    string
 	argsBuf strings.Builder
+	closed  bool // its stop was sent: nothing is added to it
 }
 
 // parseStream consumes the SSE response body until "data: [DONE]" or

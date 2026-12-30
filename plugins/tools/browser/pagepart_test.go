@@ -33,6 +33,17 @@ func TestThePagesOwnContentComesBeforeItsMenus(t *testing.T) {
 	}
 }
 
+func TestPageStartsWithMultibyteRune(t *testing.T) {
+	for _, first := range []string{"ç", "€", "😀"} {
+		for limit := 1; limit < len(first); limit++ {
+			p := cutText(first+"z", "", 0, limit)
+			if p.text != first || p.next != len(first) {
+				t.Errorf("limit %d: got %q next %d, want %q next %d", limit, p.text, p.next, first, len(first))
+			}
+		}
+	}
+}
+
 func TestReadingOnReturnsTheWholeText(t *testing.T) {
 	text := strings.Repeat("a\u00e7\u011f\u20ac ", 50)
 	var all strings.Builder
@@ -77,6 +88,39 @@ func TestFindReturnsThePartsAroundTheText(t *testing.T) {
 	// Places close together are one part, and nothing is said twice.
 	if p := cutText("one two one two one", "one", 0, 60000); p.text != "one two one two one" {
 		t.Errorf("overlapping places = %q", p.text)
+	}
+}
+
+func TestFindCountsSeparatorAgainstLimit(t *testing.T) {
+	text := "hit" + strings.Repeat("x", 2000) + "hit"
+	const limit = findAfter + findBefore + 2*len("hit")
+	first := cutText(text, "hit", 0, limit)
+	if len(first.text) > limit || first.next == 0 || strings.Count(first.text, "hit") != 1 {
+		t.Fatalf("got %d bytes, next %d", len(first.text), first.next)
+	}
+	if next := cutText(text, "hit", first.next, limit); next.text != "hit" || next.next != 0 {
+		t.Fatalf("remaining hit = %+v", next)
+	}
+}
+
+func TestFindCountsNearbyMatches(t *testing.T) {
+	text := "hit hit hit " + strings.Repeat("x", 2000) + "hit"
+	for _, limit := range []int{300, 1003} {
+		part := cutText(text, "hit", 0, limit)
+		if strings.Count(part.text, "hit") != 3 || part.note != "3 of 4 places" {
+			t.Errorf("limit %d: note %q for %.20q", limit, part.note, part.text)
+		}
+	}
+}
+
+func TestFindResumesBeforeSplitMatch(t *testing.T) {
+	for _, limit := range []int{300, 1003} {
+		text := "hit" + strings.Repeat("x", limit-4) + "hit second" + strings.Repeat("y", 1600)
+		first := cutText(text, "hit", 0, limit)
+		second := cutText(text, "hit", first.next, limit)
+		if first.next != limit-1 || first.text != text[:limit-1] || !strings.HasPrefix(second.text, "hit second") {
+			t.Errorf("limit %d: next=%d, second=%.30q, note=%s", limit, first.next, second.text, second.note)
+		}
 	}
 }
 

@@ -203,7 +203,7 @@ func parseStream(body io.Reader, onChunk func(llm.Chunk) error) (*llm.Completion
 			}
 			if pendingEvent == "message_stop" {
 				// End of stream — done.
-				return assembleResponse(&st), nil
+				return assembleResponse(&st, onChunk)
 			}
 		}
 	}
@@ -214,7 +214,7 @@ func parseStream(body io.Reader, onChunk func(llm.Chunk) error) (*llm.Completion
 	if st.stopReason == "" {
 		return nil, fmt.Errorf("anthropic: %w", retry.ErrCutShort)
 	}
-	return assembleResponse(&st), nil
+	return assembleResponse(&st, onChunk)
 }
 
 // dispatchSSEFrame mutates streamState and fires onChunk based on the

@@ -164,7 +164,8 @@ export function usdToMc(s: string): number | null {
   if (t === "") return 0;
   const v = Number(t);
   if (!Number.isFinite(v) || v < 0) return null;
-  return Math.round(v * 1e9);
+  const amount = Math.round(v * 1e9);
+  return Number.isSafeInteger(amount) ? amount : null;
 }
 
 export function agentIdentityKind(profile: Pick<AgentProfile, "system" | "kind" | "managed" | "direct_callable">): "system" | "custom" | "subagent" {

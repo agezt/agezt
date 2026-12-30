@@ -115,7 +115,7 @@ func parseAnthropicSSE(body io.Reader, model string, onChunk func(llm.Chunk) err
 				return nil, err
 			}
 			if pendingEvent == "message_stop" {
-				return assembleAnthropicResponse(st, model), nil
+				return assembleAnthropicResponse(st, model, onChunk)
 			}
 		}
 	}
@@ -125,7 +125,7 @@ func parseAnthropicSSE(body io.Reader, model string, onChunk func(llm.Chunk) err
 	if st.stopReason == "" {
 		return nil, fmt.Errorf("vertex: %w", retry.ErrCutShort)
 	}
-	return assembleAnthropicResponse(st, model), nil
+	return assembleAnthropicResponse(st, model, onChunk)
 }
 
 func dispatchAnthropicSSE(eventName, data string, st *anthStreamState, onChunk func(llm.Chunk) error) error {
@@ -165,6 +165,9 @@ func dispatchAnthropicSSE(eventName, data string, st *anthStreamState, onChunk f
 		}
 		if err := json.Unmarshal([]byte(data), &f); err != nil {
 			return fmt.Errorf("vertex: parse content_block_start: %w", err)
+		}
+		if err := flushAnthropicBlock(st, onChunk); err != nil {
+			return err
 		}
 		st.openBlock = &anthOpenBlock{kind: f.ContentBlock.Type}
 		switch f.ContentBlock.Type {
@@ -239,30 +242,7 @@ func dispatchAnthropicSSE(eventName, data string, st *anthStreamState, onChunk f
 		}
 
 	case "content_block_stop":
-		if st.openBlock == nil {
-			return nil
-		}
-		ob := st.openBlock
-		switch ob.kind {
-		case "text":
-			st.textParts.WriteString(ob.textBuf.String())
-		case "thinking":
-			st.reasoningParts.WriteString(ob.textBuf.String()) // M321
-		case "tool_use":
-			input := strings.TrimSpace(ob.inputBuf.String())
-			if input == "" {
-				input = "{}"
-			}
-			st.finishedTools = append(st.finishedTools, llm.ToolCall{
-				ID:    ob.toolID,
-				Name:  ob.toolName,
-				Input: json.RawMessage(input),
-			})
-			if err := onChunk(llm.Chunk{ToolUseStop: ob.toolID}); err != nil {
-				return err
-			}
-		}
-		st.openBlock = nil
+		return flushAnthropicBlock(st, onChunk)
 
 	case "message_delta":
 		var f struct {
@@ -300,7 +280,37 @@ func dispatchAnthropicSSE(eventName, data string, st *anthStreamState, onChunk f
 	return nil
 }
 
-func assembleAnthropicResponse(st *anthStreamState, model string) *llm.CompletionResponse {
+// A new block or a completed message can arrive without content_block_stop.
+func flushAnthropicBlock(st *anthStreamState, onChunk func(llm.Chunk) error) error {
+	ob := st.openBlock
+	if ob == nil {
+		return nil
+	}
+	st.openBlock = nil
+	switch ob.kind {
+	case "text":
+		st.textParts.WriteString(ob.textBuf.String())
+	case "thinking":
+		st.reasoningParts.WriteString(ob.textBuf.String()) // M321
+	case "tool_use":
+		input := strings.TrimSpace(ob.inputBuf.String())
+		if input == "" {
+			input = "{}"
+		}
+		st.finishedTools = append(st.finishedTools, llm.ToolCall{
+			ID:    ob.toolID,
+			Name:  ob.toolName,
+			Input: json.RawMessage(input),
+		})
+		return onChunk(llm.Chunk{ToolUseStop: ob.toolID})
+	}
+	return nil
+}
+
+func assembleAnthropicResponse(st *anthStreamState, model string, onChunk func(llm.Chunk) error) (*llm.CompletionResponse, error) {
+	if err := flushAnthropicBlock(st, onChunk); err != nil {
+		return nil, err
+	}
 	stop := llm.StopReason(st.stopReason)
 	switch st.stopReason {
 	case "end_turn", "stop_sequence":
@@ -320,5 +330,5 @@ func assembleAnthropicResponse(st *anthStreamState, model string) *llm.Completio
 		Usage: anthVxUsageToAgent(
 			st.inputTokens, st.cacheRead, st.cacheCreation, st.outputTokens, model),
 		ReasoningContent: st.reasoningParts.String(), // M321
-	}
+	}, nil
 }

@@ -625,3 +625,13 @@ func TestScheduleRemembersTheChatItWasMadeIn(t *testing.T) {
 		}
 	}
 }
+
+func TestDailyRequiresCompleteLocalTime(t *testing.T) {
+	for _, at := range []string{"09:30pm", "03:00:15", "9:30", "09:3", "+1:20", "12:00Z"} {
+		f := &fakeStore{}
+		_, bad := invoke(t, newTool(f), map[string]any{"op": "daily", "at": at, "intent": "brief"})
+		if !bad || f.lastAtMin != 0 {
+			t.Errorf("%q: rejected=%v, stored minutes=%d", at, bad, f.lastAtMin)
+		}
+	}
+}

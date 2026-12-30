@@ -134,10 +134,7 @@ type streamState struct {
 	toolCalls      []llm.ToolCall
 	finishReason   string
 	model          string
-	inputTokens    int
-	cachedTokens   int // cachedContentTokenCount (M294-cache)
-	outputTokens   int
-	thoughtsTokens int // thoughtsTokenCount (M320), billed as output
+	usage          vxUsageMetadata
 }
 
 // parseStream consumes the SSE response body until EOF. Each
@@ -158,18 +155,16 @@ func parseStream(body io.Reader, model string, onChunk func(llm.Chunk) error) (*
 		if data == "" {
 			continue
 		}
-		var frame vxResponse
+		// Frames can omit unchanged counts. Decode into a copy so a malformed
+		// frame cannot partly update the last good snapshot.
+		usage := st.usage
+		frame := vxResponse{UsageMetadata: &usage}
 		if err := json.Unmarshal([]byte(data), &frame); err != nil {
 			// Tolerate malformed keepalive frames (same convention as
 			// the OpenAI and Google streaming parsers).
 			continue
 		}
-		if frame.UsageMetadata != nil {
-			st.inputTokens = frame.UsageMetadata.PromptTokenCount
-			st.cachedTokens = frame.UsageMetadata.CachedContentTokenCount
-			st.outputTokens = frame.UsageMetadata.CandidatesTokenCount
-			st.thoughtsTokens = frame.UsageMetadata.ThoughtsTokenCount
-		}
+		st.usage = usage
 		if reason := frame.PromptFeedback.BlockReason; reason != "" {
 			return nil, fmt.Errorf("vertex: the prompt was refused: %s", reason)
 		}
@@ -259,9 +254,9 @@ func assembleResponse(st *streamState) *llm.CompletionResponse {
 		},
 		StopReason: stop,
 		Usage: llm.Usage{
-			InputTokens:       st.inputTokens,
-			CachedInputTokens: st.cachedTokens,
-			OutputTokens:      st.outputTokens + st.thoughtsTokens, // thinking billed as output (M320)
+			InputTokens:       st.usage.PromptTokenCount,
+			CachedInputTokens: st.usage.CachedContentTokenCount,
+			OutputTokens:      st.usage.CandidatesTokenCount + st.usage.ThoughtsTokenCount, // thinking billed as output (M320)
 			Model:             st.model,
 		},
 		ReasoningContent: st.reasoningParts.String(),

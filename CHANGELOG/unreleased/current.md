@@ -4740,6 +4740,30 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **A model's answer survives a careless server.** An answer that streams in is put together
+  correctly when the server repeats the end of a tool call, sends its input before its name,
+  leaves out a closing mark or gives the token counts in pieces (OpenAI-compatible servers,
+  Responses, Anthropic, Bedrock, Vertex, Gemini, Cohere, Ollama). A call that is repeated runs
+  once, and one that the length limit cut off does not run.
+- **OpenAI clients get the end as it was.** A run that failed while AGEZT was shutting down was
+  reported as finished, and in `/v1/responses` the pieces did not always name the item they
+  belong to.
+- **The file tool reads and searches exactly.** Reading a range of lines keeps their line ends, so
+  the text can be given to `replace` as it is. A list of matches that is cut off always has
+  the first ones and says so only when there are more. `replace` refuses a text that occurs
+  twice with an overlap. A letter is never cut in half.
+- **Saved results are kept when the history cannot be read.** Clearing old files took such a
+  file for one that nobody needs.
+- **An agent's list of its runs is right.** Helper runs no longer count as runs of their own, work
+  that was given up is named as such, and the sum of the day says when it may be partial.
+- **A pack whose skill does not start working says so**, in place of reporting success.
+- **A time for a daily schedule is taken as `HH:MM` only.** `09:30pm` was taken as half past nine
+  in the morning.
+- **Many small errors in the console.** An alert that everything is stopped goes away once it was
+  resumed, helpers of helpers show among running work, tags and yes/no fields stay as they
+  were when a record is saved, code blocks, tables and links with brackets show whole, search
+  finds answers that came in one piece, and a chain cannot be renamed over another one.
+
 - **On Windows a save no longer fails because somebody is reading the file.** While an antivirus
   scanner, an indexer or a second AGEZT command had a settings or data file open, Windows refused
   to replace it, and the save failed with "Access is denied". And where the refused replacement was

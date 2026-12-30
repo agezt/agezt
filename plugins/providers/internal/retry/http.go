@@ -100,8 +100,11 @@ func DoHTTPStream(ctx context.Context, client *http.Client, build func() (*http.
 		w.alive()
 		resp.Body = &watchedBody{ReadCloser: resp.Body, w: w}
 		if resp.StatusCode/100 != 2 {
-			body, _ := httpread.All(resp.Body, maxErrBytes)
+			body, readErr := httpread.All(resp.Body, maxErrBytes)
 			resp.Body.Close()
+			if errors.Is(readErr, context.Canceled) || errors.Is(readErr, context.DeadlineExceeded) {
+				return readErr
+			}
 			return NewHTTPError(resp, string(body))
 		}
 		if isWebPage(resp.Header) {

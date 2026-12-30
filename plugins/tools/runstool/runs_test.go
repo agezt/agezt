@@ -5,6 +5,8 @@ package runstool
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,6 +86,107 @@ func TestRecent_ExcludesSubAgents_NewestFirst(t *testing.T) {
 	}
 }
 
+func TestResumedRunKeepsKnownMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		fields        map[string]string
+		intent, agent string
+	}{
+		{map[string]string{"intent": "continue"}, "continue", "reader"},
+		{map[string]string{"agent": "writer"}, "review", "writer"},
+		{map[string]string{}, "review", "reader"},
+	} {
+		rows := fold([]journalapi.Record{
+			ev(event.KindTaskReceived, "r", 1, map[string]string{"intent": "review", "agent": "reader"}),
+			ev(event.KindBudgetConsumed, "r", 2, map[string]int64{"cost_microcents": 10}),
+			ev(event.KindTaskAbandoned, "r", 3, map[string]string{"reason": "restart"}),
+			ev(event.KindTaskReceived, "r", 4, tc.fields),
+		})
+		if len(rows) != 1 || rows[0].Intent != tc.intent || rows[0].Agent != tc.agent ||
+			rows[0].Status != "running" || rows[0].Reason != "" || rows[0].Spent != 10 || rows[0].TSMS != 4 {
+			t.Errorf("resumed with %v: got %+v", tc.fields, rows)
+		}
+	}
+}
+
+func TestAbandonedRunAndRestart(t *testing.T) {
+	start := ev(event.KindTaskReceived, "a", 100, map[string]string{"intent": "work"})
+	stop := ev(event.KindTaskAbandoned, "a", 200, map[string]string{"reason": "daemon restart"})
+	resume := ev(event.KindTaskReceived, "a", 300, map[string]string{"intent": "work"})
+	rows := fold([]journalapi.Record{start, stop})
+	if len(rows) != 1 || rows[0].Status != "abandoned" || rows[0].Reason != "daemon restart" || rows[0].TSMS != 200 {
+		t.Errorf("abandoned run: %+v", rows)
+	}
+	if stats := statsOf(rows); stats["running"] != 0 || stats["abandoned"] != 1 || stats["failed"] != 0 {
+		t.Errorf("abandoned stats: %v", stats)
+	}
+	rows = fold([]journalapi.Record{start, stop, resume})
+	if len(rows) != 1 || rows[0].Status != "running" || rows[0].Reason != "" || rows[0].TSMS != 300 {
+		t.Errorf("resumed run: %+v", rows)
+	}
+}
+
+func TestSubagentAtHistoryBoundary(t *testing.T) {
+	rows := make([]journalapi.Record, window+1)
+	rows[0] = ev(event.KindSubAgentSpawned, "parent", 1, map[string]string{"child_correlation": "child"})
+	rows[1] = ev(event.KindTaskReceived, "child", 2, map[string]string{
+		"intent": "delegated", "wake_source": "subagent", "parent_correlation": "parent",
+	})
+	rows[2] = ev(event.KindTaskReceived, "lead", 3, map[string]string{"intent": "work"})
+	for _, tail := range [][]journalapi.Record{rows[:window], rows[1:]} {
+		if got := fold(tail); len(got) != 1 || got[0].Corr != "lead" {
+			t.Errorf("top-level runs: %+v", got)
+		}
+	}
+}
+
+func TestSameMillisecondUsesJournalOrder(t *testing.T) {
+	var records []journalapi.Record
+	for i := 0; i < MaxLimit; i++ {
+		id := fmt.Sprintf("run-%d", i)
+		records = append(records, ev(event.KindTaskReceived, id, 100, map[string]string{"intent": "work"}))
+	}
+	records = append(records, ev(event.KindBudgetConsumed, "run-0", 100, map[string]int64{"cost_microcents": 10}))
+	tool := New()
+	tool.Bind(&fakeJournal{evs: records})
+	for _, op := range []string{"recent", "search"} {
+		out, bad := invoke(t, tool, map[string]any{"op": op, "query": "work", "limit": 3})
+		if bad {
+			t.Fatal(out)
+		}
+		var got []string
+		for _, row := range out["runs"].([]any) {
+			got = append(got, row.(map[string]any)["id"].(string))
+		}
+		want := fmt.Sprintf("run-0 run-%d run-%d", MaxLimit-1, MaxLimit-2)
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s: got %v, want %s", op, got, want)
+		}
+	}
+}
+
+func TestLimitedRunsIncludeLatestBudgetActivity(t *testing.T) {
+	tool := New()
+	tool.Bind(&fakeJournal{evs: []journalapi.Record{
+		ev(event.KindTaskReceived, "a", 100, map[string]string{"intent": "work A"}),
+		ev(event.KindTaskReceived, "b", 200, map[string]string{"intent": "work B"}),
+		ev(event.KindBudgetConsumed, "a", 300, map[string]int64{"cost_microcents": 2_000_000}),
+	}})
+	for _, op := range []string{"recent", "search"} {
+		out, bad := invoke(t, tool, map[string]any{"op": op, "query": "work", "limit": 1})
+		if bad {
+			t.Fatal(out)
+		}
+		rows := out["runs"].([]any)
+		if len(rows) != 1 {
+			t.Fatalf("%s returned %d runs", op, len(rows))
+		}
+		row := rows[0].(map[string]any)
+		if row["id"] != "a" || row["last_ts_unix_ms"] != float64(300) || row["spent_usd"] != 0.002 {
+			t.Errorf("%s returned %v, want a with latest spend at 300", op, row)
+		}
+	}
+}
+
 func TestRecent_FoldsIntentStatusSpend(t *testing.T) {
 	out, _ := invoke(t, newTool(), map[string]any{"op": "recent"})
 	runs := out["runs"].([]any)
@@ -155,6 +258,108 @@ func TestUnboundIsSafe(t *testing.T) {
 	}
 }
 
+func TestMixedChargesDoNotImplyASoleAgent(t *testing.T) {
+	now := time.Date(2026, 1, 2, 15, 0, 0, 0, time.UTC)
+	charge := func(agent string) journalapi.Record {
+		return ev(event.KindBudgetConsumed, "r", now.UnixMilli(), map[string]any{"cost_microcents": 1_000_000_000, "agent": agent})
+	}
+	for _, records := range [][]journalapi.Record{
+		{charge("reader"), charge("")},
+		{charge(""), charge("reader")},
+	} {
+		today := spentToday(records, nil, now)
+		if today["spent_usd"] != usd(2_000_000_000) || today["by_agent_usd"].(map[string]usd)["reader"] != 1_000_000_000 {
+			t.Fatalf("incorrect totals: %v", today)
+		}
+		raw, err := json.Marshal(today["most_expensive_runs"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var top []struct {
+			ID    string
+			Agent string
+			Spent float64 `json:"spent_usd"`
+		}
+		if err := json.Unmarshal(raw, &top); err != nil || len(top) != 1 || top[0].ID != "r" || top[0].Agent != "" || top[0].Spent != 2 {
+			t.Errorf("expected a mixed $2 run, got %s, err=%v", raw, err)
+		}
+	}
+}
+
+func TestMalformedDailyTotalCannotCertifyZero(t *testing.T) {
+	now := time.Date(2026, 1, 2, 15, 0, 0, 0, time.UTC)
+	records := make([]journalapi.Record, window)
+	records[0] = ev(event.KindInfo, "", now.Add(-time.Hour).UnixMilli(), nil)
+	for _, value := range []any{"unknown", false, 1.5} {
+		records[window-1] = ev(event.KindBudgetConsumed, "r", now.UnixMilli(), map[string]any{"spent_today_mc": value})
+		today := spentToday(records, nil, now)
+		if note, _ := today["note"].(string); !strings.Contains(note, "partial") {
+			t.Errorf("invalid daily total %v: %q", value, note)
+		}
+	}
+}
+
+func TestRankedSpendKeepsDelegatedAgent(t *testing.T) {
+	now := time.Date(2026, 1, 2, 15, 0, 0, 0, time.UTC)
+	records := []journalapi.Record{
+		ev(event.KindSubAgentSpawned, "parent", now.UnixMilli(), map[string]string{"child_correlation": "child"}),
+		ev(event.KindTaskReceived, "child", now.UnixMilli(), map[string]string{"intent": "read", "agent": "reader"}),
+		ev(event.KindBudgetConsumed, "child", now.UnixMilli(), map[string]any{"cost_microcents": 1_000_000_000, "agent": "reader"}),
+	}
+	for _, tail := range [][]journalapi.Record{records, records[2:]} {
+		today := spentToday(tail, fold(tail), now)
+		raw, err := json.Marshal(today["most_expensive_runs"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var top []struct {
+			ID    string
+			Agent string
+			Spent float64 `json:"spent_usd"`
+		}
+		if err := json.Unmarshal(raw, &top); err != nil || len(top) != 1 || top[0].ID != "child" || top[0].Agent != "reader" || top[0].Spent != 1 {
+			t.Errorf("expected a $1 charge for reader on child, got %s, err=%v", raw, err)
+		}
+	}
+}
+
+func TestOutOfRunSpendIsNotRanked(t *testing.T) {
+	now := time.Date(2026, 1, 2, 15, 0, 0, 0, time.UTC)
+	records := []journalapi.Record{
+		ev(event.KindBudgetConsumed, "", now.UnixMilli(), map[string]any{"agent": "worker", "cost_microcents": 30}),
+		ev(event.KindBudgetConsumed, "a", now.UnixMilli(), map[string]any{"agent": "worker", "cost_microcents": 10}),
+	}
+	today := spentToday(records, nil, now)
+	if today["spent_usd"] != usd(40) || today["by_agent_usd"].(map[string]usd)["worker"] != 40 {
+		t.Fatalf("lost spending: %v", today)
+	}
+	raw, err := json.Marshal(today["most_expensive_runs"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var top []struct{ ID string }
+	if err := json.Unmarshal(raw, &top); err != nil || len(top) != 1 || top[0].ID != "a" {
+		t.Fatalf("want only run a, got %s, err=%v", raw, err)
+	}
+}
+
+func TestWindowWithoutDailyTotalWarnsAboutPartialSpend(t *testing.T) {
+	now := time.Date(2026, 1, 2, 15, 0, 0, 0, time.UTC)
+	records := make([]journalapi.Record, window)
+	for i := range records {
+		records[i] = ev(event.KindInfo, "", now.UnixMilli(), nil)
+	}
+	today := spentToday(records, nil, now)
+	if note, _ := today["note"].(string); !strings.Contains(note, "partial") {
+		t.Fatalf("expected a partial spend warning, got %q", note)
+	}
+	records[window-1] = ev(event.KindBudgetConsumed, "a", now.UnixMilli(), map[string]int64{"spent_today_mc": 0})
+	today = spentToday(records, nil, now)
+	if note, _ := today["note"].(string); !strings.Contains(note, "whole day") {
+		t.Fatalf("explicit zero total should count, got %q", note)
+	}
+}
+
 // The day's money by agent and run, in dollars; the total is the governor's own count,
 // also when the journal's tail does not reach back to midnight.
 func TestStatsSayWhereTheDaysMoneyWent(t *testing.T) {
@@ -201,5 +406,16 @@ func TestStatsSayWhereTheDaysMoneyWent(t *testing.T) {
 	out, _ = invoke(t, tool, map[string]any{"op": "stats"})
 	if now.Hour()+now.Minute() > 0 && out["today"].(map[string]any)["note"] == nil {
 		t.Error("the lists do not reach the start of the day, and nothing says so")
+	}
+}
+
+func TestAFinishedRunStaysCompleted(t *testing.T) {
+	start := ev(event.KindTaskReceived, "a", 100, map[string]string{"intent": "work"})
+	done := ev(event.KindTaskCompleted, "a", 200, nil)
+	for _, late := range []event.Kind{event.KindTaskFailed, event.KindTaskAbandoned} {
+		rows := fold([]journalapi.Record{start, done, ev(late, "a", 300, map[string]string{"reason": "too late"})})
+		if len(rows) != 1 || rows[0].Status != "completed" || rows[0].Reason != "" {
+			t.Errorf("%s after completion: %+v", late, rows)
+		}
 	}
 }

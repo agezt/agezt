@@ -197,8 +197,17 @@ func globPattern(pattern string) (*regexp.Regexp, error) {
 		c := pattern[i]
 		switch {
 		case inClass:
-			if c == '!' && pattern[i-1] == '[' {
+			if (c == '!' || c == '^') && pattern[i-1] == '[' {
 				c = '^'
+				// Negation must not turn a single filename character into a
+				// directory separator. Keep a leading dash literal.
+				if i+1 < len(pattern) && pattern[i+1] != ']' {
+					b.WriteString("^/")
+					if pattern[i+1] == '-' {
+						b.WriteByte('\\')
+					}
+					continue
+				}
 			}
 			inClass = c != ']'
 			b.WriteByte(c)

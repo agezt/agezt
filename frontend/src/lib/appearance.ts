@@ -43,7 +43,7 @@ export function parseAppearanceJSON(text: string): AppearanceBundle {
     out.accentHue = ((src.accentHue % 360) + 360) % 360;
   }
   if (typeof src.consoleName === "string" && src.consoleName.trim()) {
-    out.consoleName = src.consoleName.trim().slice(0, 32);
+    out.consoleName = src.consoleName.trim().slice(0, 32).replace(/[\uD800-\uDBFF]$/, "");
   }
   if (Object.keys(out).length === 0) {
     throw new Error("no valid appearance fields (theme / accentHue / consoleName) found");

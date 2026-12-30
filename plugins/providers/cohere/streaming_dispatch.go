@@ -82,12 +82,12 @@ func dispatchSSEFrame(eventName, data string, st *streamState, onChunk func(llm.
 		if id == "" {
 			id = "call-" + strconv.Itoa(f.Index)
 		}
-		ot := &openTool{id: id, name: tc.Function.Name}
-		if tc.Function.Arguments != "" {
-			ot.argsBuf.WriteString(tc.Function.Arguments)
+		if previous := st.openTools[f.Index]; previous != nil && previous.id == id {
+			return nil // replayed start must not reset accumulated arguments
 		}
+		ot := &openTool{id: id, name: tc.Function.Name}
 		st.openTools[f.Index] = ot
-		st.toolOrder = append(st.toolOrder, f.Index)
+		st.toolOrder = append(st.toolOrder, ot)
 		start := &llm.ToolCall{
 			ID:    id,
 			Name:  tc.Function.Name,
@@ -95,6 +95,10 @@ func dispatchSSEFrame(eventName, data string, st *streamState, onChunk func(llm.
 		}
 		if err := onChunk(llm.Chunk{ToolUseStart: start}); err != nil {
 			return err
+		}
+		if args := tc.Function.Arguments; args != "" {
+			ot.argsBuf.WriteString(args)
+			return onChunk(llm.Chunk{ToolInputJSONDelta: args})
 		}
 
 	case "tool-call-delta":
@@ -119,7 +123,7 @@ func dispatchSSEFrame(eventName, data string, st *streamState, onChunk func(llm.
 			return nil
 		}
 		ot, ok := st.openTools[f.Index]
-		if !ok {
+		if !ok || ot.closed {
 			return nil
 		}
 		ot.argsBuf.WriteString(args)
@@ -136,9 +140,10 @@ func dispatchSSEFrame(eventName, data string, st *streamState, onChunk func(llm.
 			return nil
 		}
 		ot, ok := st.openTools[f.Index]
-		if !ok {
+		if !ok || ot.closed {
 			return nil
 		}
+		ot.closed = true
 		if err := onChunk(llm.Chunk{ToolUseStop: ot.id}); err != nil {
 			return err
 		}
@@ -159,6 +164,8 @@ func dispatchSSEFrame(eventName, data string, st *streamState, onChunk func(llm.
 		if err := json.Unmarshal([]byte(data), &f); err != nil {
 			return nil
 		}
+		// A message-end header alone can precede a truncated JSON payload.
+		st.ended = true
 		if f.Delta.FinishReason != "" {
 			st.finishReason = f.Delta.FinishReason
 		}

@@ -38,8 +38,8 @@ type journalRefGuard struct {
 	j *journal.Journal
 }
 
-// ReferencedRefs returns the subset of candidates whose ref is named by a
-// journaled tool.result. The journal is asked once per operation (the module
+// ReferencedRefs protects candidates named by a journaled tool.result, or all
+// candidates if the scan fails. The journal is asked once per operation (the module
 // passes every candidate it is about to touch), so one pass over the event log
 // answers the whole batch.
 func (g *journalRefGuard) ReferencedRefs(candidates []string) map[string]bool {
@@ -56,7 +56,7 @@ func (g *journalRefGuard) ReferencedRefs(candidates []string) map[string]bool {
 	if len(want) == 0 {
 		return out
 	}
-	_ = g.j.RangeKinds(func(ev *event.Event) error {
+	err := g.j.RangeKinds(func(ev *event.Event) error {
 		if ev.Kind != event.KindToolResult {
 			return nil
 		}
@@ -75,5 +75,11 @@ func (g *journalRefGuard) ReferencedRefs(candidates []string) map[string]bool {
 		}
 		return nil
 	}, event.KindToolResult)
+	if err != nil && !errors.Is(err, errRefsFound) {
+		// Unread events may still name any of these blobs. Retry on the next sweep.
+		for ref := range want {
+			out[ref] = true
+		}
+	}
 	return out
 }

@@ -36,17 +36,8 @@ func parseStream(body io.Reader, onChunk func(llm.Chunk) error) (*llm.Completion
 			continue
 		}
 		if data == "[DONE]" {
-			if st.finishReason == "" {
-				for _, idx := range st.toolOrder {
-					tool := st.tools[idx]
-					id := tool.id
-					if id == "" {
-						id = "call-" + strconv.Itoa(idx)
-					}
-					if err := onChunk(llm.Chunk{ToolUseStop: id}); err != nil {
-						return nil, err
-					}
-				}
+			if err := stopTools(st, onChunk); err != nil {
+				return nil, err
 			}
 			return assembleResponse(st), nil
 		}
@@ -155,13 +146,21 @@ func dispatchSSEFrame(data string, st *streamState, onChunk func(llm.Chunk) erro
 			st.tools[idx] = tool
 			st.toolOrder = append(st.toolOrder, idx)
 		}
-		// First chunk for a given index carries id + function.name; we
-		// only adopt them if not already set so a later chunk's empty
-		// strings don't clobber them.
+		// Some compatible servers send a finish reason more than once, so text can
+		// still follow one. A call it has closed is whole: nothing is added to it.
+		if tool.closed {
+			continue
+		}
+		// Some compatible servers send arguments before the name. Keep
+		// those fragments local until we can announce the call.
 		if tool.id == "" && tcd.ID != "" {
 			tool.id = tcd.ID
 		}
-		if tool.name == "" && tcd.Function.Name != "" {
+		if tool.name == "" {
+			if tcd.Function.Name == "" {
+				tool.argsBuf.WriteString(tcd.Function.Arguments)
+				continue
+			}
 			tool.name = tcd.Function.Name
 			// Emit ToolUseStart only once per index, on the first
 			// chunk where we know the name.
@@ -180,6 +179,11 @@ func dispatchSSEFrame(data string, st *streamState, onChunk func(llm.Chunk) erro
 			if err := onChunk(llm.Chunk{ToolUseStart: start}); err != nil {
 				return err
 			}
+			if tool.argsBuf.Len() > 0 {
+				if err := onChunk(llm.Chunk{ToolInputJSONDelta: tool.argsBuf.String()}); err != nil {
+					return err
+				}
+			}
 		}
 		if tcd.Function.Arguments != "" {
 			tool.argsBuf.WriteString(tcd.Function.Arguments)
@@ -194,15 +198,25 @@ func dispatchSSEFrame(data string, st *streamState, onChunk func(llm.Chunk) erro
 	// per-tool-stop frame; we synthesize on the terminal frame so
 	// callers get a clean lifecycle.
 	if choice.FinishReason != "" {
-		for _, idx := range st.toolOrder {
-			tool := st.tools[idx]
-			id := tool.id
-			if id == "" {
-				id = "call-" + strconv.Itoa(idx)
-			}
-			if err := onChunk(llm.Chunk{ToolUseStop: id}); err != nil {
-				return err
-			}
+		return stopTools(st, onChunk)
+	}
+	return nil
+}
+
+// stopTools closes every call that is still open, once.
+func stopTools(st *streamState, onChunk func(llm.Chunk) error) error {
+	for _, idx := range st.toolOrder {
+		tool := st.tools[idx]
+		if tool.closed {
+			continue
+		}
+		tool.closed = true
+		id := tool.id
+		if id == "" {
+			id = "call-" + strconv.Itoa(idx)
+		}
+		if err := onChunk(llm.Chunk{ToolUseStop: id}); err != nil {
+			return err
 		}
 	}
 	return nil

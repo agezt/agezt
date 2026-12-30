@@ -11,6 +11,7 @@ import (
 
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/contract/llm"
+	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/httpserver"
 	"github.com/agezt/agezt/kernel/ulid"
 )
@@ -35,7 +36,7 @@ func (s *Server) streamResponses(w http.ResponseWriter, r *http.Request, eng Eng
 	defer sse.Close()
 
 	respID := "resp_" + ulid.New()
-	msgID := "msg_" + ulid.New()
+	items := responseItems{messageID: "msg_" + ulid.New(), reasoningID: "rs_" + ulid.New()}
 	seq := 0
 	send := func(eventType string, payload map[string]any) {
 		payload["type"] = eventType
@@ -68,40 +69,42 @@ func (s *Server) streamResponses(w http.ResponseWriter, r *http.Request, eng Eng
 		}
 		full.WriteString(txt)
 		send("response.output_text.delta", map[string]any{
-			"item_id": msgID, "output_index": 0, "content_index": 0, "delta": txt,
+			"item_id": items.messageID, "output_index": items.messageIndex, "content_index": 0, "delta": txt,
 		})
 	}
 	// Reasoning (M324): a reasoning model's chain of thought streams as
 	// response.reasoning_summary_text.delta events (the Responses-API convention),
 	// distinct from the answer's output_text deltas, and lands in the final
 	// response as a `reasoning` output item via responseObject.
-	reasoningID := "rs_" + ulid.New()
 	var reasoningBuf strings.Builder
 	emitReasoning := func(txt string) {
 		if txt == "" {
 			return
 		}
+		if reasoningBuf.Len() == 0 {
+			if full.Len() == 0 {
+				items.messageIndex = 1
+			} else {
+				items.reasoningIndex = 1
+			}
+		}
 		reasoningBuf.WriteString(txt)
 		send("response.reasoning_summary_text.delta", map[string]any{
-			"item_id": reasoningID, "output_index": 0, "summary_index": 0, "delta": txt,
+			"item_id": items.reasoningID, "output_index": items.reasoningIndex, "summary_index": 0, "delta": txt,
 		})
 	}
 
 	ctx := r.Context()
+	events := sub.C
+	emit := func(ev *event.Event) {
+		emitDelta(tokenText(ev))
+		emitReasoning(reasoningText(ev))
+	}
 	finish := func(res result) {
-		// Drain any tokens still queued.
-		for drained := false; !drained; {
-			select {
-			case ev := <-sub.C:
-				emitDelta(tokenText(ev))
-				emitReasoning(reasoningText(ev))
-			default:
-				drained = true
-			}
-		}
+		drainRunEvents(events, emit)
 		if reasoningBuf.Len() > 0 {
 			send("response.reasoning_summary_text.done", map[string]any{
-				"item_id": reasoningID, "output_index": 0, "summary_index": 0, "text": reasoningBuf.String(),
+				"item_id": items.reasoningID, "output_index": items.reasoningIndex, "summary_index": 0, "text": reasoningBuf.String(),
 			})
 		}
 		// If nothing streamed (non-streaming provider), emit the answer once.
@@ -109,13 +112,13 @@ func (s *Server) streamResponses(w http.ResponseWriter, r *http.Request, eng Eng
 			emitDelta(res.answer)
 		}
 		send("response.output_text.done", map[string]any{
-			"item_id": msgID, "output_index": 0, "content_index": 0, "text": full.String(),
+			"item_id": items.messageID, "output_index": items.messageIndex, "content_index": 0, "text": full.String(),
 		})
 		status := "completed"
 		if res.err != nil {
 			status = "failed"
 		}
-		final := responseObject(eng, respID, model, full.String(), reasoningBuf.String(), intent, corr, status)
+		final := items.object(eng, respID, model, full.String(), reasoningBuf.String(), intent, corr, status)
 		if res.err != nil {
 			final["error"] = map[string]any{"message": redactErr(res.err.Error()), "type": "upstream_error"}
 			send("response.failed", map[string]any{"response": final})
@@ -133,13 +136,12 @@ func (s *Server) streamResponses(w http.ResponseWriter, r *http.Request, eng Eng
 			return
 		case <-quiet.C:
 			_ = sse.Comment("keepalive")
-		case ev, ok := <-sub.C:
+		case ev, ok := <-events:
 			if !ok {
-				finish(result{answer: full.String()})
-				return
+				events = nil
+				continue
 			}
-			emitDelta(tokenText(ev))
-			emitReasoning(reasoningText(ev))
+			emit(ev)
 		case res := <-done:
 			finish(res)
 			return

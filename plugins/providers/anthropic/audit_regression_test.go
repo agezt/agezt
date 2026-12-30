@@ -3,11 +3,29 @@
 package anthropic
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
 )
+
+func TestFinalToolStopWithoutBlockEnd(t *testing.T) {
+	stream := strings.Replace(sampleToolUseStream, "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n", "", 1)
+	beforeStop, _, _ := strings.Cut(stream, "event: message_stop")
+	rejected := errors.New("stop rejected")
+	for _, data := range []string{stream, beforeStop} {
+		resp, err := parseStream(strings.NewReader(data), func(c llm.Chunk) error {
+			if c.ToolUseStop == "toolu_abc" {
+				return rejected
+			}
+			return nil
+		})
+		if resp != nil || !errors.Is(err, rejected) {
+			t.Errorf("want final callback error, got resp=%v err=%v", resp, err)
+		}
+	}
+}
 
 func TestDecodeResponse_RejectsHTTP200ErrorEnvelope(t *testing.T) {
 	body := []byte(`{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`)

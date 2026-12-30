@@ -117,6 +117,42 @@ func buildTextStream(t *testing.T) []byte {
 
 // ---- tests ----
 
+type streamFixture []byte
+
+func (s streamFixture) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(s))}, nil
+}
+
+func (s streamFixture) run(t *testing.T, onChunk func(llm.Chunk) error) (*llm.CompletionResponse, error) {
+	t.Helper()
+	p := &bedrock.Provider{BearerToken: "test", Endpoint: "https://example.invalid", HTTP: &http.Client{Transport: s}}
+	return p.CompleteStream(t.Context(), llm.CompletionRequest{Model: "anthropic.claude-opus-4-7"}, onChunk)
+}
+
+func TestFinalToolStopAtEOF(t *testing.T) {
+	stream := streamFixture(chunkFrame(t, `{"type":"content_block_start","content_block":{"type":"tool_use","id":"c","name":"read"}}`))
+	stream = append(stream, chunkFrame(t, `{"type":"message_delta","delta":{"stop_reason":"tool_use"}}`)...)
+	rejected := errors.New("stop rejected")
+	resp, err := stream.run(t, func(c llm.Chunk) error {
+		if c.ToolUseStop == "c" {
+			return rejected
+		}
+		return nil
+	})
+	if resp != nil || !errors.Is(err, rejected) {
+		t.Fatalf("want final callback error, got resp=%v err=%v", resp, err)
+	}
+}
+
+func TestMissingFrameBodyAfterStopReason(t *testing.T) {
+	stream := streamFixture(chunkFrame(t, `{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`))
+	stream = append(stream, chunkFrame(t, `{"type":"message_stop"}`)[:12]...)
+	resp, err := stream.run(t, func(llm.Chunk) error { return nil })
+	if resp != nil || !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("missing frame body: resp=%v err=%v, want unexpected EOF", resp, err)
+	}
+}
+
 func TestCompleteStream_AssemblesTextResponse(t *testing.T) {
 	stream := buildTextStream(t)
 

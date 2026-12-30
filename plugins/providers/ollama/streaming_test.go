@@ -30,6 +30,26 @@ const sampleOllamaToolCallStream = `{"model":"llama3.2","message":{"role":"assis
 {"model":"llama3.2","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","prompt_eval_count":30,"eval_count":17}
 `
 
+func TestOllamaRepeatedToolID(t *testing.T) {
+	first, _, _ := strings.Cut(sampleOllamaToolCallStream, "\n")
+	var starts, stops int
+	resp, err := parseStream(strings.NewReader(first+"\n"+sampleOllamaToolCallStream), "m", func(c llm.Chunk) error {
+		if c.ToolUseStart != nil {
+			starts++
+		}
+		if c.ToolUseStop != "" {
+			stops++
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls := resp.Message.ToolCalls; len(calls) != 1 || calls[0].ID != "abc" || starts != 1 || stops != 1 {
+		t.Fatalf("expected one call for abc, got %+v starts=%d stops=%d", calls, starts, stops)
+	}
+}
+
 func TestParseStream_OllamaTextOnly(t *testing.T) {
 	var deltas []string
 	resp, err := parseStream(strings.NewReader(sampleOllamaTextStream), "llama3.2", func(c llm.Chunk) error {

@@ -31,10 +31,10 @@ export type Block =
 // Earliest-match of `code`, [text](href) links, **strong**, ~~del~~, *em* (code
 // first so markup inside code is literal; link before emphasis so `*` inside a
 // URL/label doesn't split it). Non-greedy, single-line spans.
-const INLINE_RE = /(`[^`]+`|\[[^\]]+\]\([^)\s]+\)|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*)/;
+const INLINE_RE = /(`[^`]+`|\[[^\]]+\]\((?:[^()\s]|\([^()\s]*\))+\)|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*)/;
 
 // LINK_RE pulls the label and href out of a matched [text](href) span.
-const LINK_RE = /^\[([^\]]+)\]\(([^)\s]+)\)$/;
+const LINK_RE = /^\[([^\]]+)\]\((\S+)\)$/;
 
 // safeHref returns the href only when it's a navigable, non-script scheme
 // (http/https/mailto) — so a `[x](javascript:…)` link can never execute. Anything
@@ -57,7 +57,7 @@ function stripMathDelimiters(s: string): string {
 
 export function parseInline(input: string): Inline[] {
   const out: Inline[] = [];
-  let rest = stripMathDelimiters(input);
+  let rest = input.split(/(`[^`]+`)/).map((part, i) => i % 2 ? part : stripMathDelimiters(part)).join("");
   // fileMentionRegex() returns a /g regex, which has a stateful lastIndex
   // that drifts across .exec() calls. Build one non-global local copy per
   // parseInline() call (cheap — `fileMentionRegex()` itself is memoised at
@@ -131,8 +131,8 @@ const TABLE_SEP_RE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 function splitRow(line: string): string[] {
   let s = line.trim();
   if (s.startsWith("|")) s = s.slice(1);
-  if (s.endsWith("|")) s = s.slice(0, -1);
-  return s.split("|").map((c) => c.trim());
+  if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
+  return s.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
 }
 
 export function parseMarkdown(src: string): Block[] {
@@ -151,13 +151,14 @@ export function parseMarkdown(src: string): Block[] {
     const line = lines[i];
 
     // Fenced code block: ```lang … ```
-    const fence = line.match(/^```(.*)$/);
+    const fence = line.match(/^(`{3,})(.*)$/);
     if (fence) {
       flushPara();
-      const lang = fence[1].trim();
+      const lang = fence[2].trim();
+      const close = new RegExp("^`{" + fence[1].length + ",}\\s*$");
       const body: string[] = [];
       i++;
-      while (i < lines.length && !/^```/.test(lines[i])) {
+      while (i < lines.length && !close.test(lines[i])) {
         body.push(lines[i]);
         i++;
       }
@@ -190,7 +191,8 @@ export function parseMarkdown(src: string): Block[] {
     }
 
     // GFM table: a header row of cells followed by a |---|---| separator.
-    if (line.includes("|") && i + 1 < lines.length && TABLE_SEP_RE.test(lines[i + 1])) {
+    if (line.includes("|") && i + 1 < lines.length && TABLE_SEP_RE.test(lines[i + 1]) &&
+        splitRow(line).length === splitRow(lines[i + 1]).length) {
       flushPara();
       const header = splitRow(line);
       i += 2; // consume header + separator

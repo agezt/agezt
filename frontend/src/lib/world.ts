@@ -155,8 +155,8 @@ export function parseWorldJSON(text: string): {
   for (const raw of rawEdges) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
     const r = raw as Record<string, unknown>;
-    const fromRaw = typeof r.from === "string" ? r.from : "";
-    const toRaw = typeof r.to === "string" ? r.to : "";
+    const fromRaw = typeof r.from === "string" ? r.from.trim() : "";
+    const toRaw = typeof r.to === "string" ? r.to.trim() : "";
     const verb = typeof r.verb === "string" ? r.verb.trim() : "";
     const from = idToName.get(fromRaw) ?? fromRaw; // export stores ids → resolve to names
     const to = idToName.get(toRaw) ?? toRaw;

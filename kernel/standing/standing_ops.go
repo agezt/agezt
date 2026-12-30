@@ -9,12 +9,21 @@ package standing
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
 	"github.com/agezt/agezt/kernel/platform/filestore"
 	"github.com/agezt/agezt/kernel/ulid"
 )
+
+// Keep mutable slices private to the store or to a single caller.
+func cloneOrder(o Order) Order {
+	o.Triggers = slices.Clone(o.Triggers)
+	o.Observers = slices.Clone(o.Observers)
+	o.ScopeEntities = slices.Clone(o.ScopeEntities)
+	return o
+}
 
 func Open(dir string) (*Store, error) {
 	s := &Store{now: time.Now}
@@ -39,13 +48,13 @@ func (s *Store) Add(o Order) (Order, error) {
 	o.Enabled = true
 	o.CreatedMS = now
 	o.UpdatedMS = now
-	cp := o
+	cp := cloneOrder(o)
 	s.orders = append(s.orders, &cp)
 	if err := s.save(); err != nil {
 		s.orders = s.orders[:len(s.orders)-1]
 		return Order{}, err
 	}
-	return cp, nil
+	return cloneOrder(cp), nil
 }
 
 // SetEnabled pauses (false) or resumes (true) an order. Returns the new state
@@ -67,7 +76,7 @@ func (s *Store) SetEnabled(id string, enabled bool) (Order, error) {
 				o.Enabled, o.UpdatedMS = prevEnabled, prevUpdated
 				return Order{}, err
 			}
-			return *o, nil
+			return cloneOrder(*o), nil
 		}
 	}
 	return Order{}, ErrNotFound
@@ -99,22 +108,23 @@ func (s *Store) Update(id string, mutate func(*Order)) (Order, error) {
 	defer s.mu.Unlock()
 	for _, o := range s.orders {
 		if o.ID == id {
-			snapshot := *o
-			if err := safeCall(func() error { mutate(o); return nil }); err != nil {
+			draft := cloneOrder(*o)
+			if err := safeCall(func() error { mutate(&draft); return nil }); err != nil {
 				return Order{}, fmt.Errorf("standing: mutate panicked: %w", err)
 			}
 			// Protect identity + lifecycle fields from the mutator.
-			o.ID, o.CreatedMS, o.Enabled = snapshot.ID, snapshot.CreatedMS, snapshot.Enabled
-			o.UpdatedMS = s.now().UnixMilli()
-			if err := Validate(*o); err != nil {
-				*o = snapshot
+			draft.ID, draft.CreatedMS, draft.Enabled = o.ID, o.CreatedMS, o.Enabled
+			draft.UpdatedMS = s.now().UnixMilli()
+			if err := Validate(draft); err != nil {
 				return Order{}, err
 			}
+			snapshot := *o
+			*o = cloneOrder(draft)
 			if err := s.save(); err != nil {
 				*o = snapshot
 				return Order{}, err
 			}
-			return *o, nil
+			return cloneOrder(*o), nil
 		}
 	}
 	return Order{}, ErrNotFound
@@ -144,7 +154,7 @@ func (s *Store) Get(id string) (Order, bool) {
 	defer s.mu.Unlock()
 	for _, o := range s.orders {
 		if o.ID == id {
-			return *o, true
+			return cloneOrder(*o), true
 		}
 	}
 	return Order{}, false
@@ -156,7 +166,7 @@ func (s *Store) List() []Order {
 	defer s.mu.Unlock()
 	out := make([]Order, 0, len(s.orders))
 	for _, o := range s.orders {
-		out = append(out, *o)
+		out = append(out, cloneOrder(*o))
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].CreatedMS != out[j].CreatedMS {

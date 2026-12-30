@@ -84,7 +84,9 @@ export function truthy(v: unknown): boolean {
 }
 
 export function num(v: unknown): number {
-  const n = typeof v === "number" ? v : Number(String(v ?? "").replace(/[^0-9.-]/g, ""));
+  const text = String(v ?? "").trim();
+  const n = typeof v === "number" ? v : Number(/^[+-]?(?:\d+\.?\d*|\.\d+)e[+-]?\d+$/i.test(text)
+    ? text : text.replace(/[^0-9.-]/g, ""));
   return Number.isFinite(n) ? n : 0;
 }
 
@@ -93,7 +95,7 @@ export function fmtMoney(n: number): string {
 }
 
 export function tagList(v: unknown): string[] {
-  if (Array.isArray(v)) return v.map(String);
+  if (Array.isArray(v)) return v.map((item) => String(item).trim()).filter(Boolean);
   if (typeof v === "string") return v.split(",").map((s) => s.trim()).filter(Boolean);
   return [];
 }
@@ -132,7 +134,10 @@ export function fmtDay(v: unknown, now = new Date()): string {
   const key = dayKey(v);
   if (!key) return str(v);
   const [y, m, d] = key.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("en-GB", {
+  const date = new Date(0);
+  date.setFullYear(y, m - 1, d);
+  if (date.getMonth() !== m - 1 || date.getDate() !== d) return str(v);
+  return date.toLocaleDateString("en-GB", {
     day: "numeric",
     month: "short",
     ...(y === now.getFullYear() ? {} : { year: "numeric" }),
@@ -201,8 +206,19 @@ export function coerceField(def: FieldDef, raw: string): unknown {
     const n = Number(s);
     return Number.isFinite(n) ? n : s;
   }
-  if (def.type === "bool") return s === "true" || s === "1" || s === "yes" || s === "✓";
-  if (def.type === "tags") return s.split(",").map((x) => x.trim()).filter(Boolean);
+  if (def.type === "bool") return truthy(s);
+  if (def.type === "tags") {
+    // recordFormValues presents an existing array as JSON.
+    if (s.startsWith("[")) {
+      try {
+        const tags: unknown = JSON.parse(s);
+        if (Array.isArray(tags) && tags.every((tag) => typeof tag === "string")) return tags;
+      } catch {
+        // A manually entered tag can also start with a bracket.
+      }
+    }
+    return s.split(",").map((x) => x.trim()).filter(Boolean);
+  }
   if (def.type === "date") return canonicalDate(s);
   return s;
 }

@@ -56,6 +56,12 @@ func imagesFromResponsesInput(req responsesRequest) []string {
 	return urls
 }
 
+// Streams assign stable IDs and positions when each item first appears.
+type responseItems struct {
+	messageID, reasoningID       string
+	messageIndex, reasoningIndex int
+}
+
 // responseObject builds a Responses API result object. status is "completed"
 // for a finished run; the output carries one assistant message with an
 // output_text content part, and output_text mirrors it for SDK convenience.
@@ -63,11 +69,19 @@ func imagesFromResponsesInput(req responsesRequest) []string {
 // chain-of-thought summary is prepended — the position and shape the OpenAI
 // Responses API uses for reasoning models.
 func responseObject(eng Engine, id, model, answer, reasoning, intent, corr, status string) map[string]any {
-	msgID := "msg_" + ulid.New()
+	items := responseItems{messageID: "msg_" + ulid.New()}
+	if reasoning != "" {
+		items.reasoningID = "rs_" + ulid.New()
+		items.messageIndex = 1
+	}
+	return items.object(eng, id, model, answer, reasoning, intent, corr, status)
+}
+
+func (items responseItems) object(eng Engine, id, model, answer, reasoning, intent, corr, status string) map[string]any {
 	output := make([]map[string]any, 0, 2)
 	if reasoning != "" {
 		output = append(output, map[string]any{
-			"id":   "rs_" + ulid.New(),
+			"id":   items.reasoningID,
 			"type": "reasoning",
 			"summary": []map[string]any{{
 				"type": "summary_text",
@@ -76,7 +90,7 @@ func responseObject(eng Engine, id, model, answer, reasoning, intent, corr, stat
 		})
 	}
 	output = append(output, map[string]any{
-		"id":   msgID,
+		"id":   items.messageID,
 		"type": "message",
 		"role": "assistant",
 		"content": []map[string]any{{
@@ -85,6 +99,9 @@ func responseObject(eng Engine, id, model, answer, reasoning, intent, corr, stat
 			"annotations": []any{},
 		}},
 	})
+	if items.reasoningIndex == 1 {
+		output[0], output[1] = output[1], output[0]
+	}
 	return map[string]any{
 		"id":          id,
 		"object":      "response",
