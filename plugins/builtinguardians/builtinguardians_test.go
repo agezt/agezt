@@ -796,3 +796,21 @@ func TestAsShippedKnowsTheOlderSouls(t *testing.T) {
 		}
 	}
 }
+
+// The roster can be lost while the orders are not (a damaged file that was set aside). A
+// second order would start the guardian twice for the same thing.
+func TestSeedAllAfterALostRosterDoublesNoTrigger(t *testing.T) {
+	h := &fakeHost{}
+	if _, err := SeedAll(h, "one"); err != nil {
+		t.Fatal(err)
+	}
+	orders, schedules := len(h.StandingOrders()), len(h.Schedules())
+	agents := len(h.agents)
+	h.agents = nil
+	if _, err := SeedAll(h, "two"); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.agents) != agents || len(h.StandingOrders()) != orders || len(h.Schedules()) != schedules {
+		t.Fatalf("agents %d→%d, orders %d→%d, schedules %d→%d", agents, len(h.agents), orders, len(h.StandingOrders()), schedules, len(h.Schedules()))
+	}
+}

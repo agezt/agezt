@@ -28,6 +28,7 @@ var healthOperations = func() []app.Operation {
 func (s *Server) healthService() *apphealth.Service {
 	s.healthOnce.Do(func() {
 		s.health = apphealth.New(apphealth.Ports{
+			Home:        s.baseDir,
 			Journal:     func() journalview.Reader { return s.journalPorts().Events },
 			Profiles:    func() []agentapi.Profile { return s.rosterPorts().List() },
 			HasProvider: func() bool { return s.providerPorts().Ready() },

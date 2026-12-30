@@ -4,6 +4,12 @@ This file holds the active `[Unreleased]` working set.
 
 ### Security
 
+- **Damaged settings no longer switch the limits off.** When `config.json` could
+  not be read, AGEZT started all the same, without any of the settings in it: one
+  set up by `agt quickstart` to ask before risky actions did not ask any more, and
+  the daily limit was the usual one again. `agt doctor` found nothing wrong. AGEZT
+  now does not start, and says which file it is and what to do.
+
 - **Agent resolutions are recorded in the operation audit.** Pausing, retiring,
   delegating or forcing a routing chain through agent resolve now journals the
   operation and its outcome, including refused resolutions.
@@ -4399,6 +4405,19 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
+
+- **A damaged file is no dead end.** AGEZT does not start when the file of the
+  agents, schedules, standing orders, workflows, keys or another part of the setup
+  is cut off or overwritten. It now says so in plain words, `agt doctor` names the
+  file, and `agt doctor --repair` keeps it under another name so that AGEZT starts
+  without it; after lost settings it asks before risky actions. A damaged list of
+  downloaded or local models is set aside at once. The Health page shows every file
+  that was set aside. When the agents were lost and the schedules were not, the
+  guardians no longer get each of their triggers twice.
+
+- **A history overwritten with zeros is kept and told.** A disk that loses data
+  leaves zeros. AGEZT cut them off like a record that was not finished, even when
+  they were the whole history. They are now set aside, like any other damage.
 
 - **The conductor's verifier no longer fails open (W5.48).** When the
   **verifier model itself** was unreachable, the critique returned

@@ -25,6 +25,7 @@ import (
 	"sync"
 
 	"github.com/agezt/agezt/internal/atomicfile"
+	"github.com/agezt/agezt/kernel/platform/filestore"
 )
 
 // Store is the namespaced key/value interface. The contract exposes this as
@@ -81,13 +82,14 @@ func Open(dir string) (*FileStore, error) {
 		if err != nil {
 			return nil, fmt.Errorf("state: read %s: %w", e.Name(), err)
 		}
+		raw = filestore.Trim(raw)
 		if len(raw) == 0 {
 			s.data[ns] = make(map[string]json.RawMessage)
 			continue
 		}
 		var bucket map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &bucket); err != nil {
-			return nil, fmt.Errorf("state: parse %s: %w", e.Name(), err)
+			return nil, fmt.Errorf("state: %w", &filestore.DamagedError{Path: filepath.Join(dir, e.Name()), Err: err})
 		}
 		s.data[ns] = bucket
 	}

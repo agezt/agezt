@@ -11,6 +11,7 @@ package catalog
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/agezt/agezt/kernel/platform/filestore"
 
 	"github.com/agezt/agezt/kernel/contract/catalogapi"
 )
@@ -22,7 +23,7 @@ import (
 // builds is the contract's (W3.51).
 func ParseAPIFile(raw []byte) (*Catalog, error) {
 	var byID map[string]*Provider
-	if err := json.Unmarshal(raw, &byID); err != nil {
+	if err := json.Unmarshal(filestore.Trim(raw), &byID); err != nil {
 		return nil, fmt.Errorf("catalog: parse api.json: %w", err)
 	}
 	c := catalogapi.NewEmpty()

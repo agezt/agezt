@@ -89,7 +89,7 @@ func (s *Store) readFile() (map[string]map[string]string, error) {
 	// Fall back to a flat {k:v} file (hand-written or legacy) → default account.
 	var flat map[string]string
 	if err := json.Unmarshal(raw, &flat); err != nil {
-		return nil, fmt.Errorf("settings: parse %s: %w", s.Path, err)
+		return nil, fmt.Errorf("settings: %w", &filestore.DamagedError{Path: s.Path, Err: err})
 	}
 	return map[string]map[string]string{DefaultAccount: flat}, nil
 }

@@ -5,6 +5,8 @@ package health
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	"github.com/agezt/agezt/kernel/contract/agentapi"
 	"github.com/agezt/agezt/kernel/contract/opapi"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/platform/filestore"
 	"github.com/agezt/agezt/kernel/platform/journalview"
 )
 
@@ -175,5 +178,28 @@ func TestQuietPatchDoesNotWiden(t *testing.T) {
 	}
 	if deny, _ := patch["tool_deny"].([]any); len(deny) != 1 || deny[0] != "memory" {
 		t.Errorf("tool_deny = %v, want memory", patch["tool_deny"])
+	}
+}
+
+func TestFilesThatWereSetAsideAreShown(t *testing.T) {
+	home := t.TempDir()
+	if got := damagedFilesCheck(home); got != nil {
+		t.Fatalf("nothing is damaged: %+v", got)
+	}
+	for _, name := range []string{"config.json", filepath.Join("memory", "memory.json")} {
+		path := filepath.Join(home, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := filestore.SetAside(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := damagedFilesCheck(home)
+	if len(got) != 1 || got[0].Status != StatusWarn || !strings.Contains(got[0].Detail, "config.json.damaged-") || !strings.Contains(got[0].Detail, "memory/memory.json.damaged-") {
+		t.Fatalf("%+v", got)
 	}
 }

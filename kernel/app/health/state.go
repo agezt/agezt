@@ -4,6 +4,7 @@ package health
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/agezt/agezt/internal/strutil"
 	"github.com/agezt/agezt/kernel/meshctx"
 	"github.com/agezt/agezt/kernel/planner"
+	"github.com/agezt/agezt/kernel/platform/filestore"
 )
 
 // Free disk space, in percent: below diskCritPct the journal is about to fail to
@@ -284,4 +286,23 @@ func meshChecks(res map[string]any) []Check {
 			"add one: AGEZT_PEERS=\"name=url|token,…\"")
 	}
 	return []Check{mesh, auth}
+}
+
+// damagedFilesCheck names the files that could not be read and were given another name, so
+// that AGEZT could start. It is told once when that happens, where nobody looks.
+func damagedFilesCheck(home string) []Check {
+	var found []string
+	for _, pattern := range []string{"*", filepath.Join("*", "*")} {
+		files, _ := filepath.Glob(filepath.Join(home, pattern+filestore.DamagedMarker+"*"))
+		for _, f := range files {
+			if rel, err := filepath.Rel(home, f); err == nil {
+				found = append(found, filepath.ToSlash(rel))
+			}
+		}
+	}
+	if len(found) == 0 {
+		return nil
+	}
+	return []Check{Warn("damaged files", "could not be read and were set aside; what they hold is missing: "+strings.Join(found, ", "),
+		"a backup may hold a good one. Once you moved these files out of "+home+" this line goes away")}
 }

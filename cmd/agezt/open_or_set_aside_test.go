@@ -19,7 +19,7 @@ func TestDamagedMemoryIsKeptAndAgeztStarts(t *testing.T) {
 		t.Fatal(err)
 	}
 	var warn bytes.Buffer
-	store, err := openOrSetAside(memory.Open, dir, "memory.json", &warn)
+	store, err := openOrSetAside(memory.Open, dir, &warn)
 	if err != nil {
 		t.Fatal(err)
 	}

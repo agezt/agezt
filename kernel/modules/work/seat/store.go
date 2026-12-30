@@ -14,6 +14,7 @@ import (
 
 	"github.com/agezt/agezt/internal/atomicfile"
 	"github.com/agezt/agezt/kernel/contract/seatapi"
+	"github.com/agezt/agezt/kernel/platform/filestore"
 )
 
 const (
@@ -76,11 +77,12 @@ func OpenStore(dir string) (*Store, error) {
 		_ = os.Rename(s.path+".tmp", s.path)
 		return s, nil
 	}
+	b = filestore.Trim(b)
 	if len(b) == 0 {
 		return s, nil
 	}
 	if err := s.load(b); err != nil {
-		return nil, fmt.Errorf("seat: parse %s: %w", s.path, err)
+		return nil, fmt.Errorf("seat: %w", &filestore.DamagedError{Path: s.path, Err: err})
 	}
 	return s, nil
 }

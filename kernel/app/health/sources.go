@@ -76,6 +76,7 @@ func (s *Service) sources(call Caller) []source {
 			}
 			return pluginChecks(res), nil
 		}},
+		{[]string{"damaged files"}, func(context.Context) ([]Check, error) { return damagedFilesCheck(s.ports.Home), nil }},
 		one(opapi.WardenStats, recent, sandboxCheck, "sandbox (warden)"),
 		{[]string{"runs", "netguard"}, s.events},
 		one(opapi.ProviderStats, recent, providerCheckFromStats, "provider routing"),
