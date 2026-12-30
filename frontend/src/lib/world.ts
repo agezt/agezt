@@ -75,7 +75,7 @@ export const WORLD_VERBS = [
 // kindBreakdown counts entities by kind for the breakdown bar + filter chips,
 // sorted by count then name. Pure + unit-tested.
 export function kindBreakdown(ents: WorldEntity[]): { label: string; count: number }[] {
-  const c: Record<string, number> = {};
+  const c: Record<string, number> = Object.create(null);
   for (const e of ents) c[e.kind || "entity"] = (c[e.kind || "entity"] || 0) + 1;
   return Object.entries(c)
     .map(([label, count]) => ({ label, count }))
@@ -130,7 +130,7 @@ export function parseWorldJSON(text: string): {
     const e = raw as Record<string, unknown>;
     const name = typeof e.name === "string" ? e.name.trim() : "";
     if (!name) continue;
-    if (typeof e.id === "string" && e.id) idToName.set(e.id, name);
+    if (typeof e.id === "string" && e.id.trim()) idToName.set(e.id.trim(), name);
     const ent: WorldAddRequest = { name };
     if (typeof e.kind === "string" && e.kind.trim()) ent.kind = e.kind.trim();
     if (Array.isArray(e.aliases)) {
@@ -186,7 +186,8 @@ export function worldEntityNames(ents: WorldEntity[]): Record<string, string> {
 
 /** The name behind an id. An id with no name left is a long hash, which tells nobody anything. */
 export function worldName(id: string, names: Record<string, string>): string {
-  return names[id] || (/^[0-9a-f]{64}$/.test(id) ? "something forgotten" : id);
+  if (Object.hasOwn(names, id) && names[id]) return names[id];
+  return /^[0-9a-f]{64}$/.test(id) ? "something forgotten" : id;
 }
 
 /**
@@ -230,7 +231,7 @@ export function worldAttrs(pairs: { k: string; v: string }[]): Record<string, st
 
 /** Whether a relation can be sent — two endpoints and they are not the same entity. */
 export function worldRelateValid(from: string, to: string): boolean {
-  return from !== "" && to !== "" && from !== to;
+  return !!from.trim() && !!to.trim() && from.trim() !== to.trim();
 }
 
 /** The daemon's spelling of a verb as words: "depends_on" is "depends on". */
@@ -349,7 +350,7 @@ export function worldLogWords(op: WorldLogOp, names: Record<string, string>): st
     // The log names both ends by their id.
     about = about
       .split(" ")
-      .map((word) => worldName(names[word] ? word : worldVerb(word), names))
+      .map((word, i, words) => i === 0 || i === words.length - 1 ? worldName(word, names) : worldVerb(word))
       .join(" ");
   }
   return `${did}: ${about || (op.what === "relation" ? "a connection" : "something without a name")}`;

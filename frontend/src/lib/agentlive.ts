@@ -33,7 +33,8 @@ export function shouldReloadAgentCatalog(ev: AgentEvent): boolean {
     ev.kind === "roster.removed" ||
     ev.kind === "task.received" ||
     ev.kind === "task.completed" ||
-    ev.kind === "task.failed"
+    ev.kind === "task.failed" ||
+    ev.kind === "task.abandoned"
   );
 }
 
@@ -65,6 +66,8 @@ export function reduceAgentLivePatchMap(prev: AgentLivePatchMap, ev: AgentEvent)
     }
     if (phase === "failed" || phase === "routing_rollback_failed") {
       status.repair_last_error = stringField(ev.payload, "error");
+    } else if (phase === "completed" || phase === "resolution_applied" || phase === "routing_rollback_completed") {
+      status.repair_last_error = "";
     }
     status.repair_self_attempt = numberField(ev.payload, "self_repair_attempt") ?? status.repair_self_attempt;
     status.repair_self_max_attempts = numberField(ev.payload, "self_repair_max_attempts") ?? status.repair_self_max_attempts;
@@ -75,10 +78,17 @@ export function reduceAgentLivePatchMap(prev: AgentLivePatchMap, ev: AgentEvent)
     status.repair_chain_depth = numberField(ev.payload, "chain_depth") ?? status.repair_chain_depth;
     return { ...prev, [slug]: { ...current, status } };
   }
+  if (ev.kind === "roster.created") {
+    const slug = stringField(ev.payload, "slug");
+    if (!slug || !prev[slug]?.removed) return prev;
+    const next = { ...prev };
+    delete next[slug];
+    return next;
+  }
   if (ev.kind === "roster.updated") {
     const slug = stringField(ev.payload, "slug");
     if (!slug) return prev;
-    const current = prev[slug] || {};
+    const current = { ...prev[slug] };
     const status = { ...(current.status || {}) };
     if (typeof ev.payload?.enabled === "boolean") current.enabled = ev.payload.enabled;
     if (typeof ev.payload?.retired === "boolean") {
@@ -98,6 +108,14 @@ export function reduceAgentLivePatchMap(prev: AgentLivePatchMap, ev: AgentEvent)
     if (!slug) return prev;
     const current = prev[slug] || {};
     const status = { ...(current.status || {}) };
+    if (ev.correlation_id && ev.correlation_id !== status.active_correlation_id) {
+      // Override any previous run details also present on the cached roster row.
+      Object.assign(status, {
+        active_tool: "", active_detail: "", active_iter: 0, active_intent: "", active_model: "",
+        active_wake_source: "", active_wake_reason: "", active_schedule_id: "",
+        active_standing_id: "", active_standing_name: "", active_trigger_subject: "",
+      });
+    }
     status.active_run_count = Math.max(1, status.active_run_count || 0);
     status.active_correlation_id = ev.correlation_id || status.active_correlation_id;
     status.active_intent = stringField(ev.payload, "intent") || status.active_intent;
@@ -117,7 +135,8 @@ export function reduceAgentLivePatchMap(prev: AgentLivePatchMap, ev: AgentEvent)
     status.last_activity_ms = ev.ts_unix_ms || status.last_activity_ms;
     status.last_activity_kind = ev.kind;
     status.last_activity_correlation_id = ev.correlation_id || status.last_activity_correlation_id;
-    status.last_activity_summary = status.active_intent ? `started ${status.active_intent}` : "run started";
+    const intent = status.active_intent?.trim();
+    status.last_activity_summary = intent ? `It started to work: ${clipIntent(intent)}` : "It started to work";
     return { ...prev, [slug]: { ...current, status } };
   }
   if (ev.kind === "llm.request" || ev.kind === "llm.response" || ev.kind === "policy.decision" || ev.kind === "tool.invoked" || ev.kind === "tool.result") {
@@ -143,7 +162,7 @@ export function reduceAgentLivePatchMap(prev: AgentLivePatchMap, ev: AgentEvent)
     status.last_activity_summary = phase;
     return { ...prev, [slug]: { ...current, status } };
   }
-  if (ev.kind === "task.completed" || ev.kind === "task.failed") {
+  if (ev.kind === "task.completed" || ev.kind === "task.failed" || ev.kind === "task.abandoned") {
     const slug = liveEventAgentSlug(prev, ev);
     if (!slug) return prev;
     const current = prev[slug] || {};
@@ -152,7 +171,7 @@ export function reduceAgentLivePatchMap(prev: AgentLivePatchMap, ev: AgentEvent)
       return prev;
     }
     status.active_run_count = 0;
-    status.active_phase = ev.kind === "task.completed" ? "completed" : "failed";
+    status.active_phase = ev.kind.slice("task.".length);
     status.active_last_event_ms = ev.ts_unix_ms || status.active_last_event_ms;
     status.active_last_event_kind = ev.kind;
     status.operational_state = current.retired ? "retired" : current.enabled === false ? "paused" : "sleeping";
@@ -163,7 +182,9 @@ export function reduceAgentLivePatchMap(prev: AgentLivePatchMap, ev: AgentEvent)
     // The daemon's own sentences (kernel/app/roster/activity_summary.go), so that a
     // reload does not change the words.
     const why = stringField(ev.payload, "error") || stringField(ev.payload, "reason");
-    status.last_activity_summary = ev.kind === "task.completed" ? "It finished its work" : why ? `Its work failed: ${why}` : "Its work failed";
+    status.last_activity_summary = ev.kind === "task.completed" ? "It finished its work"
+      : ev.kind === "task.abandoned" ? "The run was abandoned"
+      : why ? `Its work failed: ${why}` : "Its work failed";
     return { ...prev, [slug]: { ...current, status } };
   }
   return prev;
@@ -187,6 +208,13 @@ export function applyAgentLivePatches<T extends AgentLiveTarget>(items: T[], pat
     });
   }
   return out;
+}
+
+// Match the roster's 100-byte UTF-8 intent preview.
+function clipIntent(intent: string): string {
+  const bytes = new TextEncoder().encode(intent);
+  if (bytes.length <= 100) return intent;
+  return new TextDecoder().decode(bytes.subarray(0, 100), { stream: true }) + "…";
 }
 
 function stringField(obj: any, key: string): string {

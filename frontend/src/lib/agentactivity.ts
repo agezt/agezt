@@ -37,12 +37,15 @@ export function agentRunCorrelations(runs: AgentRunRef[] | null | undefined): Se
 export function agentActivityEventMatches(ev: AgentEvent, slug: string, runCorrs: Set<string>): boolean {
   const s = slug.trim().toLowerCase();
   if (String(ev.actor || "").trim().toLowerCase() === s) return true;
-  if (ev.correlation_id && runCorrs.has(String(ev.correlation_id))) return true;
+  if (ev.correlation_id && runCorrs.has(String(ev.correlation_id).trim())) return true;
   const payload = ev.payload || {};
   const payloadAgent = String(payload.agent || "").trim().toLowerCase();
   const payloadTarget = String(payload.target_agent || "").trim().toLowerCase();
   if (ev.subject === "doctor.auto_repair" && (payloadAgent === s || payloadTarget === s)) return true;
-  if (ev.subject === "agent.repair" && payloadAgent === s) return true;
+  if (payloadAgent === s && s) {
+    if (["agent.repair", "agent.wake", "agent.resolve", "agent.retire", "agent.revive", "agent.remove"].includes(ev.subject || "")) return true;
+    if (["schedule.fired", "standing.fired", "subagent.spawned", "task.received"].includes(ev.kind || "")) return true;
+  }
   if (ev.kind === "agent.retry" && payloadAgent === s) return true;
   if (ev.kind === "board.posted") {
     const from = String(payload.from || "").trim().toLowerCase();
@@ -79,7 +82,7 @@ export function agentActivityPulse(
   for (const ev of logs || []) {
     const kind = String(ev.kind || "").trim().toLowerCase();
     const subject = String(ev.subject || "").trim().toLowerCase();
-    if (subject === "doctor.auto_repair" || kind === "agent.repair" || kind.includes("repair")) doctorEvents++;
+    if (subject === "doctor.auto_repair" || subject === "agent.repair" || kind.includes("repair")) doctorEvents++;
     if (subject === "doctor.auto_repair" || subject === "agent.wake" || kind === "agent.retry") incidentEvents++;
     if (kind === "subagent.spawned" || kind === "subagent.completed") delegations++;
     if (kind === "board.posted") mailboxEvents++;

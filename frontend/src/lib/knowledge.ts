@@ -104,7 +104,7 @@ export const REFLECTIVE_KINDS: ReadonlySet<string> = new Set([
 
 /** What a lesson sounds like, and what a correction sounds like. */
 const LESSON_RE = /(learned|lesson|next time|in future|remember|keep in mind|don't forget)/i;
-const CORRECTION_RE = /(mistake|wrong|reverted|rolled back|fixed|fixed-up)/i;
+const CORRECTION_RE = /(mistake|wrong|reverted|rolled back|\bfixed\b)/i;
 
 /**
  * The tone a journal kind paints in — a NAME, not a colour string, so the V2
@@ -129,7 +129,7 @@ const KIND_TONE: Record<string, JournalTone> = {
 
 /** The tone of one journal kind; an unknown kind is neutral, never an error. */
 export function journalKindTone(kind?: string): JournalTone {
-  return (kind && KIND_TONE[kind]) || "neutral";
+  return kind && Object.hasOwn(KIND_TONE, kind) ? KIND_TONE[kind] : "neutral";
 }
 
 /**
@@ -204,7 +204,9 @@ export function researchHasResult(result: ResearchResult): boolean {
   return (
     !!result.markdown ||
     (result.sub_questions?.length ?? 0) > 0 ||
-    (result.sources?.length ?? 0) > 0
+    (result.sources?.length ?? 0) > 0 ||
+    (result.claims?.length ?? 0) > 0 ||
+    (result.notes?.length ?? 0) > 0
   );
 }
 
@@ -231,9 +233,9 @@ export function reflectSubjects(
   limit = REFLECT_TOP_SUBJECTS,
 ): [string, number][] {
   const counts = new Map<string, number>();
-  for (const e of [...memories, ...journal]) {
-    // A journal subject with a dot is an address inside AGEZT, such as "governor.budget".
-    if (!e.subject || ("kind" in e && e.subject.includes("."))) continue;
+  // Only journal subjects with a dot are internal addresses, such as "governor.budget".
+  for (const e of [...memories, ...journal.filter((row) => !row.subject?.includes("."))]) {
+    if (!e.subject) continue;
     counts.set(e.subject, (counts.get(e.subject) || 0) + 1);
   }
   return Array.from(counts.entries())

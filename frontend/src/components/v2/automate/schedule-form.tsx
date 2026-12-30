@@ -267,7 +267,7 @@ export function ScheduleForm({
     setEveryUnit(parts.unit);
   }, [editing, mode, selectedSystemTaskInfo?.recommended_interval_sec, target, timingDirty]);
 
-  const intervalSec = Math.max(1, Number(everyN) || 0) * (everyUnit === "hours" ? 3600 : 60);
+  const intervalSec = Math.round(Math.max(1, Number(everyN) || 0) * (everyUnit === "hours" ? 3600 : 60));
   const windowStartMinutes = timeToMinutes(windowStart);
   const windowEndMinutes = timeToMinutes(windowEnd);
   const validTiming =
@@ -690,6 +690,7 @@ export function ScheduleForm({
                 <input
                   type="number"
                   min={1}
+                  step="any"
                   value={everyN}
                   onChange={(e) => {
                     setEveryN(e.target.value);
@@ -716,6 +717,7 @@ export function ScheduleForm({
                 <input
                   type="number"
                   min={1}
+                  step="any"
                   value={everyN}
                   onChange={(e) => {
                     setEveryN(e.target.value);

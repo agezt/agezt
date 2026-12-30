@@ -57,12 +57,16 @@ export function isRunInternal(e: ArtifactEntry): boolean {
 // isPdf / textKind classify an entry for inline preview (M842). textKind returns
 // "markdown" | "json" | "code" | "text" for text-like artifacts, or "" otherwise —
 // driving how the preview pane renders the fetched bytes.
+function mediaType(e: ArtifactEntry): string {
+  return (e.mime ?? "").split(";", 1)[0].trim().toLowerCase();
+}
+
 export function isPdf(e: ArtifactEntry): boolean {
-  return (e.mime ?? "").toLowerCase().includes("pdf") || (e.name ?? "").toLowerCase().endsWith(".pdf");
+  return mediaType(e).includes("pdf") || (e.name ?? "").toLowerCase().endsWith(".pdf");
 }
 
 export function textKind(e: ArtifactEntry): "markdown" | "json" | "code" | "text" | "" {
-  const mime = (e.mime ?? "").toLowerCase();
+  const mime = mediaType(e);
   const name = (e.name ?? "").toLowerCase();
   const ext = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1) : "";
   if (mime === "text/markdown" || ext === "md" || ext === "markdown") return "markdown";
@@ -85,7 +89,7 @@ export function textKind(e: ArtifactEntry): "markdown" | "json" | "code" | "text
 export type ArtifactCategory = "image" | "svg" | "html" | "pdf" | "markdown" | "json" | "code" | "text" | "other";
 
 export function categoryOf(e: ArtifactEntry): ArtifactCategory {
-  const mime = (e.mime ?? "").toLowerCase();
+  const mime = mediaType(e);
   const name = (e.name ?? "").toLowerCase();
   const ext = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1) : "";
   if (mime.includes("svg") || ext === "svg") return "svg";
