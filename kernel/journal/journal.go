@@ -59,6 +59,8 @@ type Journal struct {
 	readOnly bool
 	curFile  *os.File
 	curBytes int64
+	// torn: a failed append may have left bytes after curBytes.
+	torn     bool
 	curIndex int // current segment number (1-based)
 
 	// recovery is set when Open quarantined a corrupt suffix (see Recovery).

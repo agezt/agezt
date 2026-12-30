@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/agezt/agezt/internal/atomicfile"
 	"github.com/agezt/agezt/kernel/event"
 	"io"
 	"os"
@@ -164,6 +165,9 @@ func (j *Journal) Verify() error {
 // path that flushes a just-written line to stable storage.
 var fsync = (*os.File).Sync
 
+// writeLine is indirected so tests can simulate a full disk, which takes a part of a line.
+var writeLine = (*os.File).Write
+
 // syncDir fsyncs a directory so a newly created segment's directory entry is
 // durable, not just the file content — otherwise a freshly created/rotated segment
 // (and its durable-before-publish records) can vanish on power loss even though the
@@ -183,25 +187,24 @@ var syncDir = func(dir string) error {
 // writeAndSync writes the line to the current segment, fsyncs, and rotates
 // if the resulting size meets/exceeds segBytes. Caller holds j.mu.
 func (j *Journal) writeAndSync(line []byte) error {
-	if _, err := j.curFile.Write(line); err != nil {
+	if j.torn {
+		if err := j.cutBack(); err != nil {
+			return fmt.Errorf("journal: remove an unfinished record: %w", err)
+		}
+	}
+	// Append advances seq/head only after we return nil. Whatever a failed attempt left in
+	// the file has to go before the next one: half a line of a full disk would swallow the
+	// next record, and a whole line that was not synced would give two records one seq.
+	// Either is a broken chain at the next Open, and everything after it is quarantined.
+	if _, err := writeLine(j.curFile, line); err != nil {
+		_ = j.cutBack()
+		if atomicfile.DiskFull(err) {
+			return fmt.Errorf("the disk is full, and AGEZT does nothing that it cannot record; free some space and try again: %w", err)
+		}
 		return fmt.Errorf("journal: write: %w", err)
 	}
 	if err := fsync(j.curFile); err != nil {
-		// The line is now in the file, but Append advances seq/head only after we
-		// return nil — so it leaves nextSeq pointing at this seq. If we left the
-		// un-synced line in place, the NEXT append would reuse the same seq and the
-		// segment would hold two lines with that seq, tripping ErrChainBreak on the
-		// next Open (a permanent boot wedge). Truncate the un-synced line back to the
-		// last committed size so the file matches the in-memory chain; the caller
-		// treats the append as failed (fail-closed). curBytes is the committed size
-		// (it advances only after a successful sync) and the file is O_APPEND, so the
-		// next write resumes exactly at curBytes. Seek too: on platforms where
-		// O_APPEND is emulated (Windows) the handle's offset is left past the
-		// truncation point, so the next write would land beyond curBytes and the OS
-		// would zero-fill the gap — corrupting the segment. Seeking back keeps the
-		// resume offset consistent on every platform.
-		_ = j.curFile.Truncate(j.curBytes)
-		_, _ = j.curFile.Seek(j.curBytes, io.SeekStart)
+		_ = j.cutBack()
 		return fmt.Errorf("journal: fsync: %w", err)
 	}
 	j.curBytes += int64(len(line))
@@ -214,6 +217,22 @@ func (j *Journal) writeAndSync(line []byte) error {
 	if j.curBytes >= j.segBytes {
 		_ = j.rotate()
 	}
+	return nil
+}
+
+// cutBack shortens the segment to its last committed record; j.torn stays set when that
+// fails, so that the next append tries again before it writes. curBytes advances only after
+// a sync. Seek too: where O_APPEND is emulated (Windows) the handle is left past the end, and
+// the next write would leave a gap of zeros. Caller holds j.mu.
+func (j *Journal) cutBack() error {
+	j.torn = true
+	if err := j.curFile.Truncate(j.curBytes); err != nil {
+		return err
+	}
+	if _, err := j.curFile.Seek(j.curBytes, io.SeekStart); err != nil {
+		return err
+	}
+	j.torn = false
 	return nil
 }
 

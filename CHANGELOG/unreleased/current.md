@@ -4406,6 +4406,16 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **A full disk no longer costs the history.** The first part of a record that did not
+  fit stayed in the journal. Once there was room again the next record was written
+  behind it, on the same line, and at the next start everything from there on was set
+  aside as damaged. A record that did not fit is now removed at once. AGEZT says that
+  the disk is full instead of a file error.
+
+- **A command that prints nothing no longer upsets the provider.** Its empty result was
+  sent to OpenAI-compatible providers and Cohere without the `content` field, which
+  their interface requires.
+
 - **The console tells small things right.** A council or a conductor run that is over
   no longer goes back to "running" when an old event comes late, and a check that was
   refused is no longer shown as "Verified". A new run of an agent does not show the

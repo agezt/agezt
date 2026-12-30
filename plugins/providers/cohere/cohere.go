@@ -202,7 +202,7 @@ func (c *cohereParams) applyParams(p llm.Params) {
 // We model both via json.RawMessage and inspect at decode time.
 type cohereMessage struct {
 	Role       string           `json:"role"`
-	Content    string           `json:"content,omitempty"`
+	Content    any              `json:"content,omitempty"` // text; nil leaves it out
 	ToolCalls  []cohereToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string           `json:"tool_call_id,omitempty"`
 	ToolPlan   string           `json:"tool_plan,omitempty"`

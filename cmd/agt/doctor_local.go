@@ -48,6 +48,9 @@ func checkBaseDir(base string, baseErr error) health.Check {
 	// to be a faithful sample of what a write to this directory does.
 	probe := filepath.Join(base, ".doctor-probe")
 	if werr := atomicfile.WriteFile(probe, []byte("ok"), 0o600); werr != nil {
+		if atomicfile.DiskFull(werr) {
+			return health.Fail(name, base+" (the disk is full)", "free some space; AGEZT does nothing that it cannot record")
+		}
 		return health.Fail(name, base+" (not writable: "+werr.Error()+")", "allow your user to write to this folder")
 	}
 	_ = os.Remove(probe)

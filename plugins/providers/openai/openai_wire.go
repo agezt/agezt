@@ -123,9 +123,10 @@ func canonicalToOA(m llm.Message, fwd map[string]string) (*oaMessage, error) {
 		if m.ToolCallID == "" {
 			return nil, errors.New("openai: role=tool requires tool_call_id")
 		}
+		// The API requires content in a tool message, and many commands print nothing.
 		return &oaMessage{
 			Role:       "tool",
-			Content:    oaTextOrNil(m.Content),
+			Content:    m.Content,
 			ToolCallID: m.ToolCallID,
 		}, nil
 	default:
