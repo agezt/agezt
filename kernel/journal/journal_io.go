@@ -226,7 +226,8 @@ func (j *Journal) writeAndSync(line []byte) error {
 // the next write would leave a gap of zeros. Caller holds j.mu.
 func (j *Journal) cutBack() error {
 	j.torn = true
-	if err := j.curFile.Truncate(j.curBytes); err != nil {
+	// By name: a handle that Windows opened to append may not shorten the file.
+	if err := os.Truncate(j.segmentPath(j.curIndex), j.curBytes); err != nil {
 		return err
 	}
 	if _, err := j.curFile.Seek(j.curBytes, io.SeekStart); err != nil {

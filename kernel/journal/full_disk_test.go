@@ -13,6 +13,12 @@ import (
 // A full disk takes the first part of a record. Left there, it swallowed the next record once
 // there was room again, and the next start quarantined everything from that point on.
 func TestARecordCutOffByAFullDiskDoesNotBreakTheChain(t *testing.T) {
+	for name, reopen := range map[string]bool{"new journal": false, "after a restart": true} {
+		t.Run(name, func(t *testing.T) { cutOffByAFullDisk(t, reopen) })
+	}
+}
+
+func cutOffByAFullDisk(t *testing.T, reopen bool) {
 	j := newTestJournal(t, 0)
 	spec := event.Spec{Subject: "x", Kind: event.KindHalt, Actor: "kernel"}
 	add := func() {
@@ -22,6 +28,15 @@ func TestARecordCutOffByAFullDiskDoesNotBreakTheChain(t *testing.T) {
 		}
 	}
 	add()
+	if reopen { // the handle may only append then, and Windows does not let it shorten the file
+		if err := j.Close(); err != nil {
+			t.Fatal(err)
+		}
+		var err error
+		if j, err = Open(j.dir, Options{}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	orig := writeLine
 	defer func() { writeLine = orig }()
 	full := errors.New("no space left on device")
