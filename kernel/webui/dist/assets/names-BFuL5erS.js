@@ -1,0 +1,1 @@
+import{Qt as e}from"./index-P0-YpU-O.js";var t=`agezt`;function n(){return e().name}export{n,t};
