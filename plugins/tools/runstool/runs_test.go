@@ -408,3 +408,14 @@ func TestStatsSayWhereTheDaysMoneyWent(t *testing.T) {
 		t.Error("the lists do not reach the start of the day, and nothing says so")
 	}
 }
+
+func TestAFinishedRunStaysCompleted(t *testing.T) {
+	start := ev(event.KindTaskReceived, "a", 100, map[string]string{"intent": "work"})
+	done := ev(event.KindTaskCompleted, "a", 200, nil)
+	for _, late := range []event.Kind{event.KindTaskFailed, event.KindTaskAbandoned} {
+		rows := fold([]journalapi.Record{start, done, ev(late, "a", 300, map[string]string{"reason": "too late"})})
+		if len(rows) != 1 || rows[0].Status != "completed" || rows[0].Reason != "" {
+			t.Errorf("%s after completion: %+v", late, rows)
+		}
+	}
+}
