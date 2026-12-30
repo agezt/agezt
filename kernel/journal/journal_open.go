@@ -10,6 +10,7 @@ package journal
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -108,6 +109,9 @@ func Open(dir string, opt Options) (*Journal, error) {
 	// Decide where to append: last segment if under threshold, else next.
 	last := segs[len(segs)-1]
 	j.curIndex = last.idx
+	if err := j.keepBlankTail(last, opt.FailOnCorruption); err != nil {
+		return nil, err
+	}
 	info, err := os.Stat(last.path)
 	if err != nil {
 		return nil, fmt.Errorf("journal: stat last segment: %w", err)
@@ -126,7 +130,7 @@ func Open(dir string, opt Options) (*Journal, error) {
 		// wedging the journal permanently. Truncate to the end of the last complete
 		// line so the next append begins exactly where the last committed record
 		// ended (the invariant: append offset == end of last committed line).
-		good, err := lastCompleteOffset(last.path)
+		good, _, err := lastCompleteOffset(last.path)
 		if err != nil {
 			return nil, err
 		}
@@ -163,18 +167,40 @@ func openReadOnly(dir string) (*Journal, error) {
 	return j, nil
 }
 
+// keepBlankTail sets the end of the last segment aside when it is overwritten with zeros. No
+// record holds a zero byte, and a write that broke off leaves none: the disk lost what was
+// there, perhaps the whole history. Cutting it off like a torn record would hide that.
+func (j *Journal) keepBlankTail(last segment, refuse bool) error {
+	good, blank, err := lastCompleteOffset(last.path)
+	if err != nil || !blank {
+		return err
+	}
+	broken := &CorruptionError{Path: last.path, Seq: j.nextSeq, Err: errors.New("the rest of the file is overwritten with zeros")}
+	if refuse {
+		return broken
+	}
+	names, n, err := quarantineFrom(j.dir, []segment{last}, good, j.now())
+	if err != nil {
+		return fmt.Errorf("%w (quarantine failed: %v)", broken, err)
+	}
+	if j.recovery == nil {
+		j.recovery = &Recovery{BreakSeq: j.nextSeq, Reason: broken.Error()}
+	}
+	j.recovery.Quarantined = append(j.recovery.Quarantined, names...)
+	j.recovery.Bytes += n
+	return nil
+}
+
 // lastCompleteOffset returns the byte length of the newline-terminated prefix of
 // the segment at path — i.e. the offset just past the last committed line. Any
 // bytes after that are a torn final line (a crash mid-write) and are not a
 // committed record. 0 means no complete line is present.
-func lastCompleteOffset(path string) (int64, error) {
+// blank says that zero bytes follow it.
+func lastCompleteOffset(path string) (good int64, blank bool, err error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return 0, fmt.Errorf("journal: read %s: %w", path, err)
+		return 0, false, fmt.Errorf("journal: read %s: %w", path, err)
 	}
-	i := bytes.LastIndexByte(data, '\n')
-	if i < 0 {
-		return 0, nil
-	}
-	return int64(i + 1), nil
+	end := bytes.LastIndexByte(data, '\n') + 1
+	return int64(end), bytes.IndexByte(data[end:], 0) >= 0, nil
 }

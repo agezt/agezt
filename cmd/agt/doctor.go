@@ -78,7 +78,9 @@ func runDoctorChecks(opts doctorOptions) []health.Check {
 	if baseErr != nil {
 		return append(checks, health.Fail("daemon", "cannot be looked for without its folder", "correct the line above first"))
 	}
-	checks = append(checks, checkMemoryStoreFile(base, opts.Repair), checkPlugins())
+	checks = append(checks, checkMemoryStoreFile(base, opts.Repair))
+	checks = append(checks, checkSetupFiles(base, opts.Repair)...)
+	checks = append(checks, checkPlugins())
 	if c, show := checkTenantPeers(strings.TrimSpace(os.Getenv(brand.EnvPrefix + "TENANT_PEERS"))); show {
 		checks = append(checks, c)
 	}

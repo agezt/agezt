@@ -88,7 +88,12 @@ func boardSubjectSlug(topic string) string {
 	}
 	return s
 }
-func injectConfig(baseDir string, vault *creds.Store, stdout, details io.Writer) map[string]bool {
+
+// injectConfig puts the stored settings into the environment and returns the names that
+// were set there already. Settings that cannot be read are an error: the file holds the
+// policy profile and the daily limit, and without it AGEZT would ask less and spend more
+// than its owner allowed.
+func injectConfig(baseDir string, vault *creds.Store, details io.Writer) (map[string]bool, error) {
 	pinned := map[string]bool{}
 	// The daily limit is no field below, but `agt budget set` stores it.
 	if name := brand.EnvPrefix + "DAILY_CEILING"; os.Getenv(name) != "" {
@@ -104,12 +109,11 @@ func injectConfig(baseDir string, vault *creds.Store, stdout, details io.Writer)
 		}
 	}
 	if strings.EqualFold(strings.TrimSpace(os.Getenv(brand.EnvPrefix+"CONFIG")), "off") {
-		return pinned
+		return pinned, nil
 	}
 	store := settings.NewStore(baseDir)
 	if err := store.Load(); err != nil {
-		fmt.Fprintf(stdout, "  config store     : load failed (%v) — environment only\n", err)
-		return pinned
+		return nil, err
 	}
 	injected := 0
 	for name, val := range store.All() {
@@ -132,7 +136,7 @@ func injectConfig(baseDir string, vault *creds.Store, stdout, details io.Writer)
 	if injected > 0 {
 		fmt.Fprintf(details, "  config store     : %d setting(s) applied from %s\n", injected, store.Path)
 	}
-	return pinned
+	return pinned, nil
 }
 func workspaceRoot(baseDir string) string {
 	if ws := os.Getenv(brand.EnvPrefix + "WORKSPACE"); ws != "" {

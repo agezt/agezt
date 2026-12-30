@@ -48,6 +48,7 @@ func (s *Store) readFile(passphrases ...string) (data map[string]string, encrypt
 		}
 		return nil, false, "", fmt.Errorf("creds: read %q: %w", s.Path, err)
 	}
+	raw = filestore.Trim(raw)
 	if len(raw) == 0 {
 		return map[string]string{}, false, "", nil
 	}
@@ -55,7 +56,7 @@ func (s *Store) readFile(passphrases ...string) (data map[string]string, encrypt
 		// Legacy plaintext path (M1.o-compatible).
 		var m map[string]string
 		if err := json.Unmarshal(raw, &m); err != nil {
-			return nil, false, "", fmt.Errorf("creds: parse %q: %w", s.Path, err)
+			return nil, false, "", fmt.Errorf("creds: %w", &filestore.DamagedError{Path: s.Path, Err: err})
 		}
 		if m == nil {
 			m = map[string]string{}

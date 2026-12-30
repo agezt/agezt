@@ -380,7 +380,14 @@ func reconcileExistingGuardianSchedule(h Host, g guardian) error {
 
 // seedTrigger arms the guardian: an event standing order (reactive) or a cadence
 // schedule (periodic sweep), per its spec.
+//
+// One that is there already is left alone: when the roster was lost and the orders were
+// not, a second one would start the guardian twice.
 func seedTrigger(h Host, g guardian) (string, error) {
+	if slices.ContainsFunc(h.StandingOrders(), func(o standingapi.Order) bool { return o.Agent == g.slug }) ||
+		slices.ContainsFunc(h.Schedules(), func(e cadenceapi.Entry) bool { return e.Agent == g.slug }) {
+		return "existing", nil
+	}
 	switch {
 	case len(g.events) > 0:
 		trigs := make([]standingapi.Trigger, 0, len(g.events))

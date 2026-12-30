@@ -183,9 +183,8 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	catStore := catalog.NewStore(filepath.Join(baseDir, "catalog"))
 	// Validate the catalog file loads; the value is reloaded post-seed (below),
 	// so only the error matters here.
-	_, err = catStore.Load()
-	if err != nil {
-		fmt.Fprintf(stderr, "%s: catalog load: %v\n", brand.Binary, err)
+	if err := loadCatalog(catStore, stderr); err != nil {
+		sayStartFailed(stderr, "catalog load: ", err)
 		return 1
 	}
 	// Load credentials vault (M1.o). Missing file is a valid first-run
@@ -194,7 +193,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	// can temporarily override a vaulted value in a shell session.
 	credStore := creds.NewStore(baseDir)
 	if err := credStore.Load(); err != nil {
-		fmt.Fprintf(stderr, "%s: %v\n", brand.Binary, err)
+		sayStartFailed(stderr, "", err)
 		return 1
 	}
 	// Machine-bound at-rest encryption (M934): a plaintext vault left over from
@@ -222,7 +221,11 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	// wins; the store/vault only fill gaps. Must run BEFORE boot.Boot +
 	// channel construction read the env. configPinned (schema vars set in the real env) is
 	// handed to the control plane so the Config Center can show them read-only.
-	configPinned := injectConfig(baseDir, credStore, stdout, details)
+	configPinned, err := injectConfig(baseDir, credStore, details)
+	if err != nil {
+		sayStartFailed(stderr, "", err)
+		return 1
+	}
 
 	// Typed boot config (Phase 2.5): one Load call parses every post-inject
 	// AGEZT_* boot setting — parse shapes, defaults, warn-and-degrade messages,
@@ -842,7 +845,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	// library is part of the daemon, not a convenience.
 	schedStore, err := cadence.OpenStore(filepath.Join(baseDir, "cadence"))
 	if err != nil {
-		fmt.Fprintf(stderr, "%s: open runtime: %v\n", brand.Binary, err)
+		sayStartFailed(stderr, "open runtime: ", err)
 		return 1
 	}
 	cfg.Schedules = schedStore
@@ -857,7 +860,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	// library is part of the daemon, not a convenience.
 	standingStore, err := standing.Open(filepath.Join(baseDir, "standing"))
 	if err != nil {
-		fmt.Fprintf(stderr, "%s: open runtime: %v\n", brand.Binary, err)
+		sayStartFailed(stderr, "open runtime: ", err)
 		return 1
 	}
 	cfg.Standing = standingStore
@@ -865,7 +868,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	var openErr error
 	k, openErr = openAppKernel(cfg)
 	if openErr != nil {
-		fmt.Fprintf(stderr, "%s: open runtime: %v\n", brand.Binary, openErr)
+		sayStartFailed(stderr, "open runtime: ", openErr)
 		return 1
 	}
 	// Before any surface can start a run: what has a ticket now is unfinished

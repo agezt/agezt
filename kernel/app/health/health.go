@@ -84,6 +84,8 @@ type Ports struct {
 	// ModelWarnings says why a model does not suit an agent. known is false for a
 	// model that is not in the catalog.
 	ModelWarnings func(model string) (warnings []string, known bool)
+	// Home is AGEZT's folder.
+	Home string
 }
 
 // Service runs the checks. Callers that ask while a run is going share it: a run

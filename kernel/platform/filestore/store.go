@@ -39,8 +39,8 @@ const (
 // json.Unmarshal). A missing, empty, or whitespace-only file leaves out
 // untouched and returns nil — first boot is not an error. A UTF-8 BOM is
 // tolerated (files hand-edited on Windows often carry one). Any other read
-// or parse failure is returned wrapped with the path, so boot errors name
-// the file at fault.
+// failure is returned wrapped with the path, so boot errors name the file at
+// fault; content that does not parse is a *DamagedError.
 func Load(path string, out any) error {
 	b, err := atomicfile.ReadFile(path)
 	if err != nil {
@@ -49,14 +49,20 @@ func Load(path string, out any) error {
 		}
 		return fmt.Errorf("read %s: %w", path, err)
 	}
-	b = bytes.TrimPrefix(b, []byte{0xEF, 0xBB, 0xBF})
-	if len(bytes.TrimSpace(b)) == 0 {
+	b = Trim(b)
+	if len(b) == 0 {
 		return nil
 	}
 	if err := json.Unmarshal(b, out); err != nil {
-		return fmt.Errorf("parse %s: %w", path, err)
+		return &DamagedError{Path: path, Err: err}
 	}
 	return nil
+}
+
+// Trim drops what is around the JSON of a file: white space, and the byte-order mark that
+// editors on Windows put in front and Go's parser refuses.
+func Trim(b []byte) []byte {
+	return bytes.TrimSpace(bytes.TrimPrefix(b, []byte{0xEF, 0xBB, 0xBF}))
 }
 
 // LoadFrom is Load for the common Open(dir) shape: it ensures dir exists

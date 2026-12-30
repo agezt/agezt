@@ -175,7 +175,7 @@ func openAppKernel(cfg kernelruntime.Config) (*kernelruntime.Kernel, error) {
 		// A catalog that cannot be read is a STARTUP ERROR: the catalog is
 		// part of the daemon, not a convenience.
 		store := catalog.NewStore(filepath.Join(cfg.BaseDir, "catalog"))
-		if _, err := store.Load(); err != nil {
+		if err := loadCatalog(store, os.Stderr); err != nil {
 			return nil, err
 		}
 		cfg.CatalogStore = store
@@ -264,7 +264,7 @@ func openAppKernel(cfg kernelruntime.Config) (*kernelruntime.Kernel, error) {
 		//
 		// A file that cannot be opened is a STARTUP ERROR: the world model is
 		// part of the daemon, not a convenience.
-		store, err := openOrSetAside(worldmodel.Open, filepath.Join(cfg.BaseDir, "worldmodel"), "worldmodel.json", os.Stderr)
+		store, err := openOrSetAside(worldmodel.Open, filepath.Join(cfg.BaseDir, "worldmodel"), os.Stderr)
 		if err != nil {
 			return nil, err
 		}
@@ -289,7 +289,7 @@ func openAppKernel(cfg kernelruntime.Config) (*kernelruntime.Kernel, error) {
 		//
 		// A library that cannot be opened is a STARTUP ERROR. One that is damaged is
 		// set aside: openOrSetAside.
-		store, err := openOrSetAside(skill.Open, filepath.Join(cfg.BaseDir, "skills"), "skills.json", os.Stderr)
+		store, err := openOrSetAside(skill.Open, filepath.Join(cfg.BaseDir, "skills"), os.Stderr)
 		if err != nil {
 			return nil, err
 		}
@@ -323,7 +323,7 @@ func openAppKernel(cfg kernelruntime.Config) (*kernelruntime.Kernel, error) {
 		//
 		// A store that cannot be opened is a STARTUP ERROR. One that is damaged is
 		// set aside: openOrSetAside.
-		store, err := openOrSetAside(memory.Open, filepath.Join(cfg.BaseDir, "memory"), "memory.json", os.Stderr)
+		store, err := openOrSetAside(memory.Open, filepath.Join(cfg.BaseDir, "memory"), os.Stderr)
 		if err != nil {
 			return nil, err
 		}

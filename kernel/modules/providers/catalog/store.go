@@ -13,6 +13,7 @@ import (
 
 	"github.com/agezt/agezt/internal/atomicfile"
 	"github.com/agezt/agezt/kernel/contract/catalogapi"
+	"github.com/agezt/agezt/kernel/platform/filestore"
 )
 
 // FileNames under <BaseDir>/catalog/.
@@ -69,7 +70,7 @@ func (s *Store) Load() (*Catalog, error) {
 		}
 		c, err := ParseAPIFile(raw)
 		if err != nil {
-			return nil, fmt.Errorf("catalog: %s: %w", name, err)
+			return nil, fmt.Errorf("catalog: %w", &filestore.DamagedError{Path: path, Err: err})
 		}
 		out.Merge(c)
 		out.Sources = append(out.Sources, name)
