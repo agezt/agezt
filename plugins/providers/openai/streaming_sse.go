@@ -53,6 +53,10 @@ func parseStream(body io.Reader, onChunk func(llm.Chunk) error) (*llm.Completion
 	if st.finishReason == "" {
 		return nil, fmt.Errorf("openai: %w", retry.ErrCutShort)
 	}
+	// A compatible server may start another call after an early finish.
+	if err := stopTools(st, onChunk); err != nil {
+		return nil, err
+	}
 	return assembleResponse(st), nil
 }
 
@@ -203,11 +207,12 @@ func dispatchSSEFrame(data string, st *streamState, onChunk func(llm.Chunk) erro
 	return nil
 }
 
-// stopTools closes every call that is still open, once.
+// stopTools closes each announced call once. Buffered arguments may still
+// receive their name after an early finish, before we emit ToolUseStart.
 func stopTools(st *streamState, onChunk func(llm.Chunk) error) error {
 	for _, idx := range st.toolOrder {
 		tool := st.tools[idx]
-		if tool.closed {
+		if tool.closed || tool.name == "" {
 			continue
 		}
 		tool.closed = true

@@ -112,7 +112,7 @@ export function foldCouncilEvent(run: CouncilRun, e: AgentEvent, nowMs: number):
         question: typeof p.question === "string" ? p.question : run.question,
         seats: seats.length ? seats : run.seats,
         rounds: typeof p.rounds === "number" ? p.rounds : run.rounds,
-        phase: "deliberating",
+        phase: run.done ? "done" : "deliberating",
         updatedMs: nowMs,
       };
     }
@@ -130,7 +130,7 @@ export function foldCouncilEvent(run: CouncilRun, e: AgentEvent, nowMs: number):
     case "council.member.started": {
       const seat = String(p.seat ?? "");
       const round = Number(p.round ?? 0);
-      if (!seat) return run;
+      if (!seat || run.done || run.opinions.some((o) => o.seat === seat && o.round === round)) return run;
       return {
         ...run,
         phase: run.phase === "convening" ? "deliberating" : run.phase,
@@ -155,7 +155,7 @@ export function foldCouncilEvent(run: CouncilRun, e: AgentEvent, nowMs: number):
       // could be re-delivered) rather than appending a duplicate.
       const opinions = run.opinions.filter((o) => !(o.seat === seat && o.round === round));
       opinions.push(op);
-      return { ...run, thinking, opinions, updatedMs: nowMs };
+      return { ...run, thinking, opinions, phase: run.done ? "done" : "deliberating", updatedMs: nowMs };
     }
     case "council.consensus": {
       return {
@@ -192,16 +192,16 @@ export type SeatStatus = "waiting" | "thinking" | "done" | "error";
 // the live view: thinking (pulsing), done/error (has an opinion), or waiting.
 export function seatStatus(run: CouncilRun, seat: string): SeatStatus {
   const round = currentRound(run);
-  if (Object.values(run.thinking).some((t) => t.seat === seat)) return "thinking";
+  if (Object.values(run.thinking).some((t) => t.seat === seat && t.round === round)) return "thinking";
   const op = lastOpinionFor(run, seat);
   if (op && op.round === round) return op.error ? "error" : "done";
   if (run.done) return op?.error ? "error" : op ? "done" : "waiting";
-  return op ? "done" : "waiting";
+  return "waiting";
 }
 
 export function lastOpinionFor(run: CouncilRun, seat: string): CouncilOpinion | undefined {
   let found: CouncilOpinion | undefined;
-  for (const o of run.opinions) if (o.seat === seat) found = o;
+  for (const o of run.opinions) if (o.seat === seat && (!found || o.round >= found.round)) found = o;
   return found;
 }
 

@@ -4406,6 +4406,17 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **The console tells small things right.** A council or a conductor run that is over
+  no longer goes back to "running" when an old event comes late, and a check that was
+  refused is no longer shown as "Verified". A new run of an agent does not show the
+  tool of the one before it, and an abandoned run ends. A schedule of 90 seconds stays
+  one when you edit it. Files whose type names an encoding get their preview, and an
+  amount such as "5abc" is refused as a budget.
+
+- **Tool calls that come late in an OpenAI-compatible stream are closed.** Some servers
+  send a call, or its name, after they said that the answer is over. The call then
+  never ended for whoever watched the stream.
+
 - **A damaged file is no dead end.** AGEZT does not start when the file of the
   agents, schedules, standing orders, workflows, keys or another part of the setup
   is cut off or overwritten. It now says so in plain words, `agt doctor` names the

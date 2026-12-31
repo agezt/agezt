@@ -349,7 +349,7 @@ export function scheduleFireMeta(f: Pick<ScheduleFire, "target" | "agent" | "mod
           : "agent";
   return [
     target,
-    f.executor ? [f.executor, f.category || "", f.effect_class || "", f.uses_llm === false ? "no LLM" : f.uses_llm === true ? "LLM" : ""].filter(Boolean).join(" · ") : "",
+    [f.executor, f.category, f.effect_class, f.uses_llm === false ? "no LLM" : f.uses_llm === true ? "LLM" : ""].filter(Boolean).join(" · "),
     f.agent ? `as ${f.agent}` : "",
     f.model ? `model ${f.model}` : "",
     f.schedule_id ? `id ${f.schedule_id}` : "",
@@ -374,13 +374,10 @@ export function agentLabel(agents: ScheduleAgent[], slug: string): string {
 }
 
 export function scheduleResumeIssue(schedule: Pick<Sched, "agent">, agents: ScheduleAgent[]): string {
-  if (!schedule.agent) return "";
-  const agent = agents.find((p) => p.slug === schedule.agent);
-  if (!agent) return `agent ${schedule.agent} is missing`;
-  if (agent.retired) return `agent ${schedule.agent} is retired`;
-  if (agent.enabled === false) return `agent ${schedule.agent} is paused`;
-  if (scheduleAgentManaged(agent)) return `agent ${schedule.agent} is a managed sub-agent`;
-  return "";
+  const slug = schedule.agent?.trim();
+  if (!slug) return "";
+  if (!agents.some((p) => p.slug === slug)) return `agent ${slug} is missing`;
+  return scheduleSelectedAgentIssue(slug, agents);
 }
 
 export function scheduleToolAgentIssue(tool: string, agentSlug: string, agents: ScheduleAgent[]): string {
@@ -400,7 +397,7 @@ export function scheduleToolAgentIssue(tool: string, agentSlug: string, agents: 
 export function intervalParts(sec?: number): { amount: string; unit: "minutes" | "hours" } {
   if (!sec || sec < 1) return { amount: "30", unit: "minutes" };
   if (sec % 3600 === 0) return { amount: String(sec / 3600), unit: "hours" };
-  return { amount: String(Math.max(1, Math.round(sec / 60))), unit: "minutes" };
+  return { amount: String(Math.max(1, sec / 60)), unit: "minutes" };
 }
 
 function scheduleAgentManaged(agent: Pick<ScheduleAgent, "kind" | "managed" | "direct_callable">): boolean {
@@ -506,8 +503,8 @@ export function scheduleAgentDisabled(agent: ScheduleAgent): boolean {
 
 /** The agent's state, as the form's option detail. */
 export function scheduleAgentStateLabel(agent: ScheduleAgent): string {
-  if (agent.enabled === false) return " (paused)";
   if (agent.retired) return " (retired)";
+  if (agent.enabled === false) return " (paused)";
   if (scheduleAgentManaged(agent)) return " (managed)";
   return "";
 }

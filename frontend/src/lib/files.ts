@@ -50,7 +50,7 @@ export function joinPath(base: string, add: string): string {
   const b = (add || "").replace(/^\/+|\/+$/g, "");
   const merged = [a, b].filter(Boolean).join("/");
   // Collapse stray "./" so it never produces "a/./b".
-  return merged.replace(/\/\.{0,1}\//g, "/").replace(/^\.\//, "");
+  return merged.split("/").filter((part) => part && part !== ".").join("/");
 }
 
 // parentPath returns "" for the root and the joined path for everything else.

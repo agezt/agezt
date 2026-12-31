@@ -95,7 +95,7 @@ export function foldConductorEvent(run: ConductorRun, e: AgentEvent, nowMs: numb
           verifier: str(p.verifier) || run.roles.verifier,
         },
         maxRounds: num(p.rounds) || run.maxRounds,
-        phase: "running",
+        phase: run.done ? "done" : "running",
         updatedMs: nowMs,
       };
     }
@@ -154,7 +154,9 @@ export function progressLabel(run: ConductorRun): string {
     case "worker":
       return `Worker is solving (round ${last.round})…`;
     case "verifier":
-      return last.verdict ? "Verified — finishing…" : `Verifier is checking (round ${last.round})…`;
+      if (last.verdict === "pass") return "Verified — finishing…";
+      if (last.verdict) return `Round ${last.round} did not pass verification`;
+      return `Verifier is checking (round ${last.round})…`;
     default:
       return "Working…";
   }

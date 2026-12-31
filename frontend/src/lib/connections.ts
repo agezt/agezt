@@ -301,7 +301,7 @@ export function connectionFilter(
 ): ConnectionProvider[] {
   const list = providers || [];
   if (!filter.trim()) return list;
-  const q = filter.toLowerCase();
+  const q = filter.trim().toLowerCase();
   return list.filter(
     (p) => (p.name || p.id).toLowerCase().includes(q) || p.id.toLowerCase().includes(q),
   );
@@ -374,7 +374,8 @@ export function connectionCustomId(name: string): string {
 
 /** The key's env-var name: the operator's, or derived from the id. */
 export function connectionCustomEnv(id: string, env: string): string {
-  return env.trim() || `${id.toUpperCase().replace(/-/g, "_")}_API_KEY`;
+  const prefix = /^\d/.test(id) ? "PROVIDER_" : "";
+  return env.trim() || `${prefix}${id.toUpperCase().replace(/-/g, "_")}_API_KEY`;
 }
 
 // connectionCustomProblem is the form's refusal before any request: four fields

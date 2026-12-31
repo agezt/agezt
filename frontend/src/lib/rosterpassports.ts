@@ -6,7 +6,7 @@ export function agentLifecycleSummary(profile: Pick<AgentProfile, "lifecycle">):
   const mode = lifecycle?.mode || (lifecycle?.retire_on_complete ? "retire_on_complete" : "persistent");
   const completed = lifecycle?.completed_cycles || 0;
   const max = lifecycle?.max_cycles || 0;
-  if (mode === "cycle") {
+  if (mode === "cycle" || (mode === "persistent" && max > 0)) {
     if (max > 0) return `cycle ${completed}/${max}`;
     if (completed > 0) return `cycle ${completed} done`;
     return "cycle";
@@ -15,8 +15,14 @@ export function agentLifecycleSummary(profile: Pick<AgentProfile, "lifecycle">):
   return "persistent";
 }
 
+function activeTasks(tasks?: AgentTask[] | null) {
+  return (tasks || [])
+    .map((task) => ({ ...task, status: task.status?.trim().toLowerCase() }))
+    .filter((task) => task.status !== "retired");
+}
+
 export function agentTaskProgressSummary(tasks?: AgentTask[]): string {
-  const active = (tasks || []).filter((t) => t.status !== "retired");
+  const active = activeTasks(tasks);
   if (active.length === 0) return "";
   const cycle = active.filter((t) => (t.scope || "total") === "cycle").length;
   const total = active.filter((t) => (t.scope || "total") === "total").length;
@@ -36,7 +42,7 @@ export function agentTaskContractSummary(profile: Pick<AgentProfile, "lifecycle"
   const max = lifecycle?.max_cycles || 0;
   const rawMode = lifecycle?.mode || (lifecycle?.retire_on_complete ? "retire_on_complete" : "persistent");
   const mode = rawMode === "persistent" && max > 0 ? "cycle" : rawMode;
-  const active = (profile.tasklist || []).filter((t) => t.status !== "retired");
+  const active = activeTasks(profile.tasklist);
   const cycle = active.filter((t) => (t.scope || "total") === "cycle").length;
   const total = active.filter((t) => (t.scope || "total") === "total").length;
   const doneTotal = active.filter((t) => (t.scope || "total") === "total" && t.status === "done").length;
@@ -73,7 +79,7 @@ export function rosterWakeIssue(profile: Pick<AgentProfile, "enabled" | "retired
   if (profile.retired) return "revive this agent before waking it";
   if (profile.enabled === false) return "resume this agent before waking it";
   if (profile.kind === "subagent" || profile.managed || profile.direct_callable === false) {
-    const owner = profile.parent_agent || profile.owner_agent;
+    const owner = profile.parent_agent?.trim() || profile.owner_agent?.trim();
     return owner ? `managed sub-agent; wake ${owner} instead` : "managed sub-agent; only its parent/owner can wake it";
   }
   return "";
@@ -82,7 +88,7 @@ export function rosterWakeIssue(profile: Pick<AgentProfile, "enabled" | "retired
 export function rosterRepairIssue(profile: Pick<AgentProfile, "retired" | "kind" | "managed" | "direct_callable" | "parent_agent" | "owner_agent">): string {
   if (profile.retired) return "revive this agent before requesting repair";
   if (profile.kind === "subagent" || profile.managed || profile.direct_callable === false) {
-    const owner = profile.parent_agent || profile.owner_agent;
+    const owner = profile.parent_agent?.trim() || profile.owner_agent?.trim();
     return owner ? `managed sub-agent; request repair through ${owner}` : "managed sub-agent; request repair through its parent/owner";
   }
   return "";
@@ -103,8 +109,8 @@ export function rosterWaitingMailboxCounts(messages: RosterBoardMessage[], agent
     if (!broadcastReplies.has(replyTo)) broadcastReplies.set(replyTo, new Set());
     broadcastReplies.get(replyTo)?.add(from);
   }
-  const roster = agents.map((a) => a.trim().toLowerCase()).filter(Boolean);
-  const counts: Record<string, number> = {};
+  const roster = new Set(agents.map((a) => a.trim().toLowerCase()).filter(Boolean));
+  const counts: Record<string, number> = Object.create(null);
   for (const m of messages) {
     const id = String(m.id || "").trim();
     if (!id || m.reply_to) continue;

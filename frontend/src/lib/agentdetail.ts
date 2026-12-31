@@ -1394,7 +1394,7 @@ export function escalationOperationalTasks(
 
 const BOOL_TRUE = new Set(["1", "true", "yes", "on", "enabled"]);
 const BOOL_FALSE = new Set(["0", "false", "no", "off", "disabled"]);
-const DURATION_RE = /^([0-9]+(?:\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$/;
+const DURATION_RE = /^[+-]?(?:0|(?:(?:\d+(?:\.\d*)?|\.\d+)(?:ns|us|µs|μs|ms|s|m|h))+)$/;
 
 function parseBool(v: string): boolean | null {
   const key = v.trim().toLowerCase();
@@ -1404,8 +1404,8 @@ function parseBool(v: string): boolean | null {
 }
 
 function parseIntStrict(v: string): number | null {
-  const n = Number(v.trim());
-  return Number.isInteger(n) ? n : null;
+  const raw = v.trim();
+  return /^[+-]?\d+$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : null;
 }
 
 function runtimeOverride(

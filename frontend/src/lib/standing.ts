@@ -138,13 +138,16 @@ export function parseStandingJSON(text: string): Record<string, unknown>[] {
     const o = raw as Record<string, unknown>;
     const name = typeof o.name === "string" ? o.name.trim() : "";
     const triggers = Array.isArray(o.triggers) ? o.triggers : [];
-    if (!name || triggers.length === 0) continue;
+    if (!name || !triggers.length || triggers.some((t) => !t || typeof t.type !== "string" || !t.type.trim())) continue;
     // Drop kernel-assigned identity/lifecycle fields; keep the declarative shape.
     const { id, enabled, created_ms, updated_ms, ...rest } = o;
     void id;
     void enabled;
     void created_ms;
     void updated_ms;
+    delete rest.target_status;
+    delete rest.target_error;
+    delete rest.frequency_warning;
     out.push({ ...rest, name, triggers });
   }
   if (out.length === 0) throw new Error("no valid orders (each needs a name and at least one trigger) found");
@@ -233,9 +236,7 @@ function standingFrequencyIssue(
   ) {
     return `event cooldown ${formatCooldown(explicitCooldown)} is below the default 15m guard`;
   }
-  const cron = triggers.find((t) => t.type === "cron" && (t.schedule || "").trim());
-  const first = (cron?.schedule || "").trim().split(/\s+/)[0] || "";
-  if (first === "*" || first === "*/1" || first === "0/1") {
+  if (triggers.some((t) => t.type === "cron" && ["*", "*/1", "0/1"].includes((t.schedule || "").trim().split(/\s+/)[0]))) {
     return "cron trigger may wake this standing order every minute";
   }
   return "";

@@ -162,7 +162,7 @@ export function skillStatusCensus(skills: Skill[]): {
     quarantined: 0,
     archived: 0,
   } as Record<SkillStatus, number>;
-  const unknown: Record<string, number> = {};
+  const unknown: Record<string, number> = Object.create(null);
   for (const skill of skills) {
     const status = skill.status;
     if (status && (SKILL_STATUS_ORDER as readonly string[]).includes(status)) {
@@ -504,7 +504,7 @@ export function skillUsageSentence(metrics: Skill["metrics"], status?: string): 
 /** How an idle skill's use reads in the hygiene panel. */
 export function skillIdleUses(metrics: Skill["metrics"]): string {
   const uses = metrics?.uses ?? 0;
-  return uses === 0 ? "never used" : `${uses} uses`;
+  return uses === 0 ? "never used" : uses === 1 ? "1 use" : `${uses} uses`;
 }
 
 // ── the actions ────────────────────────────────────────────────────────────
@@ -639,7 +639,7 @@ export function skillImportPayload(draft: SkillDraft): SkillImportRequest {
 
 /** Whether a draft configures matching or ownership, or is a plain shared skill. */
 export function skillDraftMatched(draft: SkillDraft): boolean {
-  return Boolean(draft.triggers.trim() || draft.tools.trim() || draft.agent.trim());
+  return Boolean(splitList(draft.triggers).length || splitList(draft.tools).length || draft.agent.trim());
 }
 
 // ── the render window ──────────────────────────────────────────────────────
@@ -654,10 +654,12 @@ export function skillDraftMatched(draft: SkillDraft): boolean {
  * identity, disambiguated when two rows would still collide, cannot do that.
  */
 export function skillRowKeys(skills: Skill[]): string[] {
+  const reserved = new Set(skills.map((skill, i) => skill.id || `unidentified:${skill.name || i}`));
   const seen = new Map<string, number>();
   return skills.map((skill, i) => {
     const base = skill.id || `unidentified:${skill.name || i}`;
-    const n = seen.get(base) || 0;
+    let n = seen.get(base) || 0;
+    while (n && reserved.has(`${base}#${n}`)) n++;
     seen.set(base, n + 1);
     return n === 0 ? base : `${base}#${n}`;
   });

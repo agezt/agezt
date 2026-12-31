@@ -16,7 +16,7 @@
 // card is presentation. Its `WorkflowToolAccessSummary` prop type is named here
 // so both shells read one shape.
 
-import { type AgentProfile, splitCsv } from "@/lib/agentshared";
+import { type AgentProfile, splitCsv, usdToMc } from "@/lib/agentshared";
 import {
   type AgentConfigPermissionRow,
   type AgentPermissionRow,
@@ -241,11 +241,7 @@ export function mcToUsdInput(mc?: number): string {
 }
 
 export function usdToMcInput(value: string): number | null {
-  const raw = value.trim().replace(/^\$/, "");
-  if (!raw) return 0;
-  const parsed = Number.parseFloat(raw);
-  if (!Number.isFinite(parsed) || parsed < 0) return null;
-  return Math.round(parsed * 1e9);
+  return usdToMc(value);
 }
 
 export function toolPolicyOverlap(allow: string[], deny: string[]): string {

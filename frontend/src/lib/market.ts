@@ -159,7 +159,7 @@ export function marketSourceSentence(count: number): string {
 /** The category chips: "all" plus every category the catalogue actually has. */
 export function marketCategories(packs: Pack[] | null | undefined): string[] {
   const seen = new Set<string>();
-  for (const p of packs ?? []) if (p.category) seen.add(p.category);
+  for (const p of packs ?? []) if (p.category && p.category !== "all") seen.add(p.category);
   return ["all", ...Array.from(seen).sort()];
 }
 
