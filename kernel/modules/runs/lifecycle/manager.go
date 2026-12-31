@@ -202,7 +202,6 @@ func (m *Manager) ResumeWith(reason string) {
 		return
 	}
 	m.reg.SetHalted(false)
-	m.reg.Suspending().Store(false) // an update that was given up
 	m.reg.Unlock()
 	var payload any
 	if reason != "" {

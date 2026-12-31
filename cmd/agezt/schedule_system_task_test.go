@@ -383,18 +383,34 @@ func TestAHaltStopsWhatAScheduleStarted(t *testing.T) {
 	}
 }
 
-func TestUnfinished(t *testing.T) {
+func TestOnlyWhatARestartCutOffIsUnfinished(t *testing.T) {
 	k, err := kernelruntime.Open(withRoster(t, kernelruntime.Config{BaseDir: t.TempDir(), Provider: mock.New(mock.FinalText("unused"))}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { k.Close() })
-	is, failed := unfinished(k), errors.New("boom")
-	if is(context.Canceled) || is(failed) || !is(kernelruntime.ErrHalted) {
-		t.Error("before a shutdown only a refusal is unfinished")
+	run := func(corr string, work func(ctx context.Context) error) error {
+		ent := cadence.Entry{ID: "s", Target: cadence.TargetTool, Tool: "shell"}
+		return runScheduledTrackedTarget(context.Background(), k, corr, ent, "", func(ctx context.Context) (string, error) { return "", work(ctx) })
 	}
+	fails := func(context.Context) error { return errors.New("boom") }
+	stopped := func(ctx context.Context) error {
+		k.LifecycleService().Halt()
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	if unfinished(run("a", stopped)) {
+		t.Error("a halt ends it for good")
+	}
+	if !unfinished(run("b", fails)) {
+		t.Error("it was refused, and did not run")
+	}
+	k.LifecycleService().Resume()
 	k.Suspend("test")
-	if !is(context.Canceled) || is(failed) {
-		t.Error("in a shutdown what was cut off is unfinished, and what failed is not")
+	if unfinished(run("c", fails)) {
+		t.Error("what fails while the daemon goes down has failed")
+	}
+	if !unfinished(run("d", stopped)) {
+		t.Error("the restart cut it off")
 	}
 }

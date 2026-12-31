@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/agezt/agezt/kernel/cadence"
 	"github.com/agezt/agezt/kernel/event"
@@ -44,7 +45,11 @@ func runScheduledTrackedTarget(ctx context.Context, k *kernelruntime.Kernel, cor
 		defer done()
 		answer, err := run(live)
 		if err != nil && live.Err() != nil {
-			return "", live.Err() // it was stopped, whatever it says itself
+			err = live.Err() // it was stopped, whatever it says itself
+			if errors.Is(err, context.Canceled) && k.LifecycleService().Suspending() {
+				err = fmt.Errorf("%w: %w", errCutOff, err)
+			}
+			return "", err
 		}
 		return answer, err
 	}()
