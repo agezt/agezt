@@ -60,7 +60,7 @@ func cmdShutdown(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if !asJSON {
-		fmt.Fprintf(stdout, "%s stops. Work that is under way gets a moment to finish; what does not goes on at the next start.\n", brand.Name)
+		fmt.Fprintf(stdout, "%s stops. Work that is under way gets a moment to finish; what an agent does not finish goes on at the next start.\n", brand.Name)
 	}
 	if base, berr := paths.BaseDir(); wait && berr == nil && !waitStopped(base, shutdownWait) {
 		fmt.Fprintf(stderr, "%s shutdown: it still finishes its work and has not ended after %s\n", brand.CLI, shutdownWait)

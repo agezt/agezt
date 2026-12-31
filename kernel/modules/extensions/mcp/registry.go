@@ -19,6 +19,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -127,10 +128,20 @@ func (s *Service) AttachMCPServer(ctx context.Context, corr, ref string) (mcpapi
 	}
 	s.mu.Unlock()
 
-	conn, err := s.dial(ctx, srv)
+	first, err := s.dial(ctx, srv)
 	if err != nil {
 		return mcpapi.Server{}, nil, err
 	}
+	conn := newLink(first, func(ctx context.Context) (mcpapi.Conn, error) {
+		again, err := s.dial(ctx, srv)
+		if err == nil {
+			s.emit(event.Spec{
+				Subject: "mcp." + srv.Name, Kind: event.KindMCPAttached, Actor: "mcp",
+				Payload: map[string]any{"id": srv.ID, "name": srv.Name, "tools": toolNames(srv.Name, again), "restarted": true},
+			})
+		}
+		return again, err
+	})
 
 	s.mu.Lock()
 	if _, live := s.conns[srv.Name]; live { // raced a concurrent attach
@@ -141,16 +152,23 @@ func (s *Service) AttachMCPServer(ctx context.Context, corr, ref string) (mcpapi
 	s.conns[srv.Name] = conn
 	s.mu.Unlock()
 
-	names := make([]string, 0, len(conn.Tools()))
-	for _, t := range conn.Tools() {
-		names = append(names, mcpToolName(srv.Name, t.Name))
-	}
+	names := toolNames(srv.Name, conn)
 	s.emit(event.Spec{
 		Subject: "mcp." + srv.Name, Kind: event.KindMCPAttached, Actor: "mcp",
 		CorrelationID: corr,
 		Payload:       map[string]any{"id": srv.ID, "name": srv.Name, "tools": names},
 	})
 	return srv, names, nil
+}
+
+// toolNames lists the callable names of a server's tools.
+func toolNames(server string, conn mcpapi.Conn) []string {
+	tools := conn.Tools()
+	names := make([]string, 0, len(tools))
+	for _, t := range tools {
+		names = append(names, mcpToolName(server, t.Name))
+	}
+	return names
 }
 
 // dial attaches one registered server over the transport its registration
@@ -235,16 +253,26 @@ func (s *Service) RemoveMCPServer(corr, ref string) (bool, error) {
 // must not take the others (or the daemon) down.
 func (s *Service) AttachEnabledMCPServers(ctx context.Context) (attached []string, failures map[string]error) {
 	failures = map[string]error{}
+	// All at once: one that never answers takes its whole time, and the start waits.
+	var starting sync.WaitGroup
+	var mu sync.Mutex
 	for _, srv := range s.MCPServers() {
 		if !srv.Enabled {
 			continue
 		}
-		if _, _, err := s.AttachMCPServer(ctx, "", srv.Name); err != nil {
-			failures[srv.Name] = err
-			continue
-		}
-		attached = append(attached, srv.Name)
+		starting.Go(func() {
+			_, _, err := s.AttachMCPServer(ctx, "", srv.Name)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				failures[srv.Name] = err
+				return
+			}
+			attached = append(attached, srv.Name)
+		})
 	}
+	starting.Wait()
+	slices.Sort(attached)
 	return attached, failures
 }
 
@@ -275,7 +303,9 @@ func (s *Service) Close() {
 	conns := s.conns
 	s.conns = map[string]mcpapi.Conn{}
 	s.mu.Unlock()
+	var closing sync.WaitGroup // each may take a moment to end
 	for _, conn := range conns {
-		_ = conn.Close()
+		closing.Go(func() { _ = conn.Close() })
 	}
+	closing.Wait()
 }

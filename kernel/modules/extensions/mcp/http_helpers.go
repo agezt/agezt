@@ -18,26 +18,72 @@ import (
 	"strings"
 )
 
-// roundTrip POSTs one JSON-RPC request and returns ITS response, handling both
-// a single application/json body and a text/event-stream reply. Serialized
-// under mu so at most one id is outstanding.
-func (c *httpConn) roundTrip(ctx context.Context, method string, params any, out any) error {
+// errNoSession: the server does not know the session. It forgets it when it is
+// started again, and tells so with a 404; the call was not looked at.
+var errNoSession = errors.New("the server does not know this session any more")
+
+func (c *httpConn) session() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.sessionID
+}
+
+// roundTrip makes one call, in a new session when the server lost the old one.
+func (c *httpConn) roundTrip(ctx context.Context, method string, params any, out any) error {
+	used := c.session()
+	err := c.exchange(ctx, method, params, out)
+	if !errors.Is(err, errNoSession) {
+		return err
+	}
+	if err := c.renew(ctx, used); err != nil {
+		return err
+	}
+	return c.exchange(ctx, method, params, out)
+}
+
+// renew opens a new session in place of lost, unless another call has done so.
+func (c *httpConn) renew(ctx context.Context, lost string) error {
+	select {
+	case c.renewing <- struct{}{}:
+		defer func() { <-c.renewing }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	c.mu.Lock()
+	current := c.sessionID == lost
+	if current {
+		c.sessionID = ""
+	}
+	c.mu.Unlock()
+	if !current {
+		return nil
+	}
+	return c.initialize(ctx)
+}
+
+// exchange POSTs one JSON-RPC request and reads ITS response, from either a
+// single application/json body or a text/event-stream reply.
+func (c *httpConn) exchange(ctx context.Context, method string, params any, out any) error {
 	id := c.nextID.Add(1)
 	body, err := json.Marshal(rpcRequest{JSONRPC: "2.0", ID: &id, Method: method, Params: params})
 	if err != nil {
 		return err
 	}
-	resp, err := c.postLocked(ctx, body)
+	sid := c.session()
+	resp, err := c.post(ctx, body, sid)
 	if err != nil {
 		return fmt.Errorf("mcp http: %s: %w", method, err)
 	}
 	defer resp.Body.Close()
 	// The initialize response carries the session id we must echo on every
 	// later request; capture it whenever present.
-	if sid := resp.Header.Get("Mcp-Session-Id"); sid != "" {
-		c.sessionID = sid
+	if got := resp.Header.Get("Mcp-Session-Id"); got != "" {
+		c.mu.Lock()
+		c.sessionID = got
+		c.mu.Unlock()
+	}
+	if resp.StatusCode == http.StatusNotFound && sid != "" {
+		return fmt.Errorf("mcp http: %s: %w", method, errNoSession)
 	}
 	if resp.StatusCode >= 300 {
 		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
@@ -47,27 +93,17 @@ func (c *httpConn) roundTrip(ctx context.Context, method string, params any, out
 	if err != nil {
 		return fmt.Errorf("mcp http: %s: %w", method, err)
 	}
-	if rr.Error != nil {
-		return fmt.Errorf("mcp http: %s: server error %d: %s", method, rr.Error.Code, rr.Error.Message)
-	}
-	if out != nil {
-		if err := json.Unmarshal(rr.Result, out); err != nil {
-			return fmt.Errorf("mcp http: %s: parse result: %w", method, err)
-		}
-	}
-	return nil
+	return rr.into(method, out)
 }
 
 // notify POSTs a JSON-RPC notification (no id, no reply expected). The server
 // answers 202 Accepted (or 200) with no JSON-RPC body.
 func (c *httpConn) notify(ctx context.Context, method string, params any) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	body, err := json.Marshal(rpcRequest{JSONRPC: "2.0", Method: method, Params: params})
 	if err != nil {
 		return err
 	}
-	resp, err := c.postLocked(ctx, body)
+	resp, err := c.post(ctx, body, c.session())
 	if err != nil {
 		return err
 	}
@@ -79,15 +115,15 @@ func (c *httpConn) notify(ctx context.Context, method string, params any) error 
 	return nil
 }
 
-// postLocked issues one POST. Caller holds mu (so sessionID is read race-free).
-func (c *httpConn) postLocked(ctx context.Context, body []byte) (*http.Response, error) {
+// post issues one POST.
+func (c *httpConn) post(ctx context.Context, body []byte, sid string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
-	c.applyHeaders(req, c.sessionID)
+	c.applyHeaders(req, sid)
 	return c.client.Do(req)
 }
 
@@ -141,7 +177,7 @@ func readSSEResponse(body io.Reader, id int64) (*rpcResponse, error) {
 		payload := data.String()
 		data.Reset()
 		var rr rpcResponse
-		if err := json.Unmarshal([]byte(payload), &rr); err != nil || rr.ID == nil || *rr.ID != id {
+		if err := json.Unmarshal([]byte(payload), &rr); err != nil || !rr.is(id) {
 			return nil, false // notification / unrelated id / junk
 		}
 		return &rr, true

@@ -104,7 +104,7 @@ func New(cfg Config) *Channel {
 	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = netout.OperatorClient(30 * time.Second)
+		client = netout.ChannelClient(30 * time.Second)
 	}
 	now := cfg.now
 	if now == nil {
