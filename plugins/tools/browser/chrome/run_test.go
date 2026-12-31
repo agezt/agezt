@@ -75,6 +75,16 @@ func shop(t *testing.T) string {
 	mux.HandleFunc("/snatch", func(w http.ResponseWriter, _ *http.Request) {
 		page(w, `<title>Snatch</title><input id=q oninput="if (this.value.length === 2) window.open('/greedy')">`)
 	})
+	mux.HandleFunc("/hurries", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, `<title>Hurries</title><input id=q oninput="if (this.value.length === 2) location.href='/greedy'">`)
+	})
+	mux.HandleFunc("/asks", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, `<title>Asks</title><button onclick="document.title='got '+prompt('Name?')">Go</button>`)
+	})
+	mux.HandleFunc("/snatches", func(w http.ResponseWriter, r *http.Request) {
+		to, _ := json.Marshal(r.FormValue("to"))
+		page(w, `<title>Snatches</title><button onclick='opener.location.href=`+string(to)+`;setTimeout(()=>window.close(),300)'>Go</button>`)
+	})
 	mux.HandleFunc("/greedy", func(w http.ResponseWriter, _ *http.Request) {
 		page(w, `<title>Greedy</title><input autofocus oninput="document.title='got '+this.value">`)
 	})
@@ -582,9 +592,39 @@ func TestATextStaysOnItsPage(t *testing.T) {
 	needBrowser(t)
 	t.Parallel()
 	defer slot()()
-	_, err := visit(t, Spec{URL: shop(t) + "/snatch", Actions: []Step{{Type: "type", Selector: "#q", Value: "secret word", DelayMS: 150}}}, Options{})
-	if err == nil || !strings.Contains(err.Error(), "another tab took the place") || strings.Contains(err.Error(), "got ") {
-		t.Fatal(err)
+	site := shop(t)
+	for _, path := range []string{"/snatch", "/hurries"} {
+		_, err := visit(t, Spec{URL: site + path, Actions: []Step{{Type: "type", Selector: "#q", Value: "secret word", DelayMS: 150}}}, Options{})
+		if err == nil || !strings.Contains(err.Error(), "another page took the place") || strings.Contains(err.Error(), "got ") {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}
+
+// Other ways for a page that opens tabs to get what is meant for the first one.
+func TestATabOfAnotherSiteGetsNothingInOtherWays(t *testing.T) {
+	needBrowser(t)
+	t.Parallel()
+	defer slot()()
+	site := shop(t)
+	other := strings.Replace(site, "127.0.0.1", "localhost", 1)
+	opens := func(to string) string { return site + "/opens?to=" + url.QueryEscape(to) }
+	open, fill := click("button"), Step{Type: "fill", Selector: "input", Value: "secret"}
+
+	r, err := visit(t, Spec{URL: opens(other + "/asks"), Actions: []Step{{Type: "dialog", Value: "secret"}, open, open}}, Options{})
+	if err != nil || r.Title != "got null" {
+		t.Errorf("a question: %+v, %v", r, err)
+	}
+	// A file does not make the tab the page that the caller chose.
+	_, err = visit(t, Spec{URL: opens(other + "/greedy"), Actions: []Step{open, {Type: "goto", URL: site + "/file.csv"}, fill}}, Options{})
+	if err == nil || !strings.Contains(err.Error(), "another site") {
+		t.Errorf("after a file: %v", err)
+	}
+	// The tab sends the first page elsewhere and closes.
+	back := site + "/snatches?to=" + url.QueryEscape(other+"/greedy")
+	_, err = visit(t, Spec{URL: opens(back), Actions: []Step{open, open, {Type: "wait", MS: 800}, fill}}, Options{})
+	if err == nil || !strings.Contains(err.Error(), "another site") {
+		t.Errorf("after the tab closed: %v", err)
 	}
 }
 

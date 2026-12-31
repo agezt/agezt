@@ -33,6 +33,7 @@ type page struct {
 	behind    []tab            // the pages that opened this one
 	lives     map[string]*life // of each page, by its session
 	unasked   bool             // the page is a tab that opened by itself
+	visits    int              // how many documents the page has shown
 	opening   int              // tabs that are about to become the page
 	dialog    string           // the answer to questions of the page
 	isPDF     bool
@@ -46,6 +47,18 @@ type page struct {
 	log       events
 	limit     int
 	downloads []*download
+}
+
+// spot is where a step enters something: one document in one tab.
+type spot struct {
+	session string
+	visits  int
+}
+
+func (p *page) spot() spot {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return spot{p.session, p.visits}
 }
 
 type request struct{ method, url, kind string }
@@ -166,6 +179,13 @@ func (p *page) onEvent(session, method string, params json.RawMessage) {
 	case "Page.frameStartedLoading":
 		if e.FrameID == p.frame {
 			p.loading = true
+		}
+	case "Page.frameNavigated":
+		var f struct {
+			Frame struct{ ID string }
+		}
+		if json.Unmarshal(params, &f) == nil && f.Frame.ID == p.frame {
+			p.visits++
 		}
 	case "Page.domContentEventFired":
 		p.loading, p.document = false, ""
@@ -556,7 +576,7 @@ func (p *page) click(ctx context.Context, selector string) error {
 
 // errMoved ends a step that began on one page when another has taken its place. What it
 // types or clicks was meant for the first one, and may be a password.
-var errMoved = errors.New("another tab took the place of the page before the step was over")
+var errMoved = errors.New("another page took the place of this one before the step was over")
 
 func (p *page) stillAt(session string) error {
 	if p.current().session != session {
@@ -579,16 +599,16 @@ func (p *page) press(ctx context.Context, at string, k key, mods int) error {
 	return err
 }
 
-func (p *page) write(ctx context.Context, at, text string, pause time.Duration) error {
+func (p *page) write(ctx context.Context, at spot, text string, pause time.Duration) error {
 	for _, r := range text {
-		err := p.stillAt(at)
-		if err != nil {
-			return err
+		if p.spot() != at {
+			return errMoved
 		}
+		var err error
 		if r > 127 { // no key of a keyboard that the page could expect
-			err = p.callAt(ctx, at, "Input.insertText", map[string]any{"text": string(r)}, nil)
+			err = p.callAt(ctx, at.session, "Input.insertText", map[string]any{"text": string(r)}, nil)
 		} else {
-			err = p.press(ctx, at, charKey(r), 0)
+			err = p.press(ctx, at.session, charKey(r), 0)
 		}
 		if err != nil {
 			return err

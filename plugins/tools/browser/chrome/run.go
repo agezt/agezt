@@ -313,17 +313,21 @@ func (p *page) step(ctx context.Context, s Step, patient bool) error {
 	case "fill", "select", "type", "press":
 		p.pin = at
 		defer func() { p.pin = "" }()
-		if err := p.mayEnter(ctx); err != nil {
+		if err := p.mayEnter(ctx, arg); err != nil {
 			return err
 		}
 	}
 	var err error
 	switch kind {
 	case "goto":
-		p.mu.Lock()
-		p.unasked = false
-		p.mu.Unlock()
-		return p.open(ctx, s.URL)
+		before := p.spot()
+		err := p.open(ctx, s.URL)
+		if err == nil && p.spot() != before { // else it was a file, and the page stays
+			p.mu.Lock()
+			p.unasked = false
+			p.mu.Unlock()
+		}
+		return err
 	case "wait":
 		if s.Selector == "" {
 			pause := time.Duration(s.MS) * time.Millisecond
@@ -364,8 +368,9 @@ func (p *page) step(ctx context.Context, s Step, patient bool) error {
 	case "fill", "select", "scroll":
 		_, err = p.try(ctx, kind, arg)
 	case "type":
-		if _, err = p.try(ctx, "focus", arg); err == nil {
-			err = p.write(whole, at, s.Value, time.Duration(min(s.DelayMS, 1000))*time.Millisecond)
+		var where spot
+		if where, err = p.focus(ctx, arg); err == nil {
+			err = p.write(whole, where, s.Value, time.Duration(min(s.DelayMS, 1000))*time.Millisecond)
 		}
 	case "press":
 		name := s.Key
@@ -376,11 +381,9 @@ func (p *page) step(ctx context.Context, s Step, patient bool) error {
 		if kerr != nil {
 			return kerr
 		}
-		if _, err = p.try(ctx, "focus", arg); err == nil {
-			err = p.stillAt(at)
-		}
-		if err == nil {
-			err = p.press(ctx, at, k, mods)
+		var where spot
+		if where, err = p.focus(ctx, arg); err == nil {
+			err = p.press(ctx, where.session, k, mods)
 		}
 		if errors.Is(err, errClosed) { // by this key
 			err = nil
@@ -400,6 +403,19 @@ func (p *page) step(ctx context.Context, s Step, patient bool) error {
 	}
 	p.pin = "" // what comes now is the effect of the step
 	return p.settle(whole)
+}
+
+// focus puts the cursor in an element and says on which document that was.
+func (p *page) focus(ctx context.Context, arg any) (spot, error) {
+	for {
+		at := p.spot()
+		if _, err := p.try(ctx, "focus", arg); err != nil {
+			return at, err
+		}
+		if p.spot() == at {
+			return at, nil
+		}
+	}
 }
 
 // stayed checks where the page is now: a link or a script may have led it to a site that
@@ -422,6 +438,8 @@ func (p *page) stayed(ctx context.Context, px *proxy, allow func(context.Context
 	p.mu.Lock()
 	if !p.unasked {
 		p.home = site(at.URL)
+	} else if p.home == site(at.URL) {
+		p.unasked = false
 	}
 	p.mu.Unlock()
 	if allow == nil || known[host] || at.URL == "about:blank" || strings.HasPrefix(at.URL, "chrome-error:") {

@@ -69,6 +69,7 @@
   const told = (el) => "<" + el.tagName.toLowerCase() + (el.id ? ` id="${el.id}"` : "") + "> " + JSON.stringify(nameOf(el).slice(0, 60));
   const changed = (el) => { el.dispatchEvent(new Event("input", { bubbles: true, composed: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
 
+  if (arg?.site && location.origin !== arg.site) return { fatal: "the page went to another site, " + location.origin };
   switch (op) {
     case "find": {
       const el = pick(arg.selector);

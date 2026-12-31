@@ -105,7 +105,7 @@ func (p *page) onTab(method string, params json.RawMessage) {
 		if n := len(p.behind); n > 0 { // a window for a sign-in closes itself at the end
 			p.session, p.frame = p.behind[n-1].session, p.behind[n-1].frame
 			p.behind = p.behind[:n-1]
-			p.unasked = n > 1
+			p.unasked = true // the tab may have sent it elsewhere; stayed looks
 			p.loading, p.document, p.coming = false, "", map[string]bool{}
 			p.note("The new tab closed itself; this is the page that had opened it.")
 		}
@@ -161,7 +161,7 @@ func (p *page) prepare(ctx context.Context, session string) (wait func() error) 
 // onDialog answers a question of the page at once: until then the page stands still. The
 // caller holds p.mu.
 func (p *page) onDialog(session string, params json.RawMessage) {
-	var e struct{ Type, Message string }
+	var e struct{ URL, Type, Message string }
 	if json.Unmarshal(params, &e) != nil {
 		return
 	}
@@ -170,8 +170,10 @@ func (p *page) onDialog(session string, params json.RawMessage) {
 	case "", "dismiss":
 	case "accept":
 		reply["accept"] = true
-	default:
-		reply["accept"], reply["promptText"] = true, p.dialog
+	default: // a text, for the site that the caller chose and for no other
+		if site(e.URL) == p.home {
+			reply["accept"], reply["promptText"] = true, p.dialog
+		}
 	}
 	if e.Type == "beforeunload" { // the caller has said where to go
 		reply["accept"] = true
@@ -214,13 +216,14 @@ func (p *page) loaded(ctx context.Context) error {
 
 // mayEnter keeps what the caller types away from a tab of another site that opened by
 // itself: it was meant for the page that the caller chose, and may be a password.
-func (p *page) mayEnter(ctx context.Context) error {
+func (p *page) mayEnter(ctx context.Context, arg map[string]any) error {
 	p.mu.Lock()
 	unasked := p.unasked
 	p.mu.Unlock()
 	if !unasked {
 		return nil
 	}
+	arg["site"] = p.home // page.js looks again when it acts
 	var at struct{ URL string }
 	if err := p.ask(ctx, "read", map[string]any{"extract": "text", "max": 0}, &at); err != nil {
 		return err
