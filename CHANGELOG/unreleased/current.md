@@ -4,12 +4,6 @@ This file holds the active `[Unreleased]` working set.
 
 ### Security
 
-- **Damaged settings no longer switch the limits off.** When `config.json` could
-  not be read, AGEZT started all the same, without any of the settings in it: one
-  set up by `agt quickstart` to ask before risky actions did not ask any more, and
-  the daily limit was the usual one again. `agt doctor` found nothing wrong. AGEZT
-  now does not start, and says which file it is and what to do.
-
 - **Agent resolutions are recorded in the operation audit.** Pausing, retiring,
   delegating or forcing a routing chain through agent resolve now journals the
   operation and its outcome, including refused resolutions.
@@ -837,12 +831,6 @@ This file holds the active `[Unreleased]` working set.
   so the one provider you can actually use is not buried among ~180 catalog entries.
 
 ### Changed
-
-- **The `file` tool reads several files, and makes several changes in a file, in one call.** `paths`
-  takes up to 20 files for a read, and `edits` a list of changes that are all made or none. An agent
-  that had to read three files used a shell command for it, which in the guarded profile waits for
-  your yes, and each change was a model call of its own. The terminal and the console name every
-  file of such a read.
 
 - **The channel family has one request row per operation.** The **channel**
   family — the two account writes, the send, the three OAuth operations, the two
@@ -4405,139 +4393,6 @@ This file holds the active `[Unreleased]` working set.
   right, and the browser was the one that disagreed.
 
 ### Fixed
-
-- **An agent can forget what it remembers.** Recall did not show the ids of the
-  records, and `forget` wanted an id longer than the one that `remember` gave, so
-  an agent asked to forget something could not. Recall now shows the ids, and the
-  short form is enough. What you wrote yourself is not forgotten in a run that has
-  read a page or other text from outside, because the text could have asked for it.
-
-- **Memory no longer refuses or deletes good notes.** An agent could not keep
-  "name: Deniz" (too short), and what held the letters "dir " or the name of a
-  test program was taken for the output of a command: refused, and deleted for
-  good by the regular clean-up when it was there already. That hit many Turkish
-  sentences. Whole words are looked for now, and an agent whose note is refused
-  is told why and what to write instead.
-
-- **A fact that is true again comes back.** When a memory was replaced and later
-  replaced by the first one again (Izmir, Bursa, Izmir), both were gone. The same
-  happened to a line of the profile that AGEZT keeps of you. A replacement also
-  keeps the kind of the old record and who may see it.
-
-- **Your own memories stay as you wrote them.** The regular merging of similar
-  records no longer rewrites them, and an agent that writes the same words again
-  can no longer make them expire. What you forget is not learned again word for
-  word by itself. The mark of a record that came from a page survives merging and
-  repeating, and a record that you shared stays shared.
-
-- **Memory finds "İzmir" when asked for "izmir"**, refuses notes of more than 8000
-  characters and life times of less than an hour from agents, and no longer shows
-  as remembered what could not be saved.
-
-- **`agt config set` says when a setting cannot take effect.** After choosing a
-  provider that is unknown or has no key it said "restart to apply", although a
-  restart left AGEZT without a model. It now says what is missing, and that the
-  provider from before stays in use. It also tells when no provider lists the model
-  you chose, which is often a slip in the name.
-
-- **A slip in a setting no longer keeps AGEZT from starting.** Seven settings, such as
-  "Steps in one run" with a negative number, were saved as they were, and the next start
-  failed. They are now refused when you save them. When a value from before stops the
-  start, the message says where to correct it.
-
-- **An agent cannot pass for you, or touch the notes of another agent.** One named
-  "operator" wrote memories as if you had, and with an id an agent could forget the
-  private notes of another. What AGEZT learns by itself from a run that read a page is
-  marked as text from outside, like what the agent writes down there.
-
-- **What a helper read counts for the agent that asked it.** When an agent let another
-  one read a page, or ran a workflow that did, the answer came back as if nothing from
-  outside were in it. The
-  guard against orders hidden in pages, and the rules above, now see it.
-
-- **The browser goes on where a page leads.** A link that opened a new tab seemed to do
-  nothing; the steps now go on in that tab, and return when it closes itself. What the
-  owner does not allow stays closed there too. A page that asks whether to leave no
-  longer keeps the browser.
-- **The browser says what it could not show:** a page that crashed (at once, instead of
-  after the whole time), that a script keeps busy, that never ends loading (what is
-  there is read), other pages inside it, a PDF, or a picture that could not be taken;
-  the text of the page is no longer lost with the picture.
-- **Questions of a page are reported and can be answered:** each `alert`, `confirm` and
-  `prompt` is listed with its text, and a step `dialog` says how to answer.
-
-- **Skills written for other programs arrive as they are.** A description over several
-  lines was lost, a `name` inside a block such as `metadata` replaced the name of the
-  skill, and a file saved by Notepad was refused. Pictures and other files that are not
-  text were damaged. A skill with a name in another script could not bring files.
-- **An updated skill is used in its new version.** The old one stayed in use beside it, so
-  a run got both texts, and `/skill name` took the old one. Taking the new one back
-  returns to the old one, as before.
-- **A very long skill no longer fills each request.** A run gets its first 32 KB and
-  where to read the rest; a text over 256 KB is refused with what to do instead.
-- **`agt skill import` of a directory leaves secrets out:** `.env` files, links to other
-  files, and what tools leave there, such as `.git` and `node_modules`.
-
-- **Work of a tenant survives a restart.** A run that was cut off stayed "running" for
-  ever, although its caller had been told that it goes on. It now does, as in the
-  owner's home, and what cannot go on is said to have ended. When AGEZT stops, runs of
-  tenants get the same time to finish. `agt doctor` also looks at the files of tenants,
-  and a tenant that does not open no longer tells the paths of this computer to whoever
-  holds its token.
-
-- **An answer survives when a messaging service says "too fast".** Discord, Slack and
-  the others tell how long to wait. Only Telegram and Matrix did so; elsewhere the rest
-  of a long answer was lost.
-
-- **A workflow gets its moment to finish when AGEZT stops.** Only the runs of agents
-  had one; a workflow was broken off at once. When the time is not enough, its history
-  says that it was stopped, and not "context canceled". A workflow with more than about
-  250 connections no longer ends with "engine bug".
-
-- **An MCP server with faults no longer spoils the work.** One that crashed kept its
-  tools on the list, and every call failed until somebody attached it again; the next
-  call now starts it again, and the agent is told that the call before may have taken
-  effect. When a server cannot start, you read its own error message, without the
-  secrets you gave it. A tool with an unusable input description stopped every run,
-  because providers refuse the whole request for it; it is put right. Also: servers
-  that ask something themselves, that log while nobody calls them, or that hand out
-  their tools in pages; remote servers that were restarted; answers that are images or
-  files; answers of several megabytes, which went to the model whole and are now cut at
-  64 KB. Programs that a server started end with it, on Windows too.
-
-- **A full disk no longer costs the history.** The first part of a record that did not
-  fit stayed in the journal. Once there was room again the next record was written
-  behind it, on the same line, and at the next start everything from there on was set
-  aside as damaged. A record that did not fit is now removed at once. AGEZT says that
-  the disk is full instead of a file error.
-
-- **A command that prints nothing no longer upsets the provider.** Its empty result was
-  sent to OpenAI-compatible providers and Cohere without the `content` field, which
-  their interface requires.
-
-- **The console tells small things right.** A council or a conductor run that is over
-  no longer goes back to "running" when an old event comes late, and a check that was
-  refused is no longer shown as "Verified". A new run of an agent does not show the
-  tool of the one before it, and an abandoned run ends. A schedule of 90 seconds stays
-  one when you edit it. Files whose type names an encoding get their preview, and an
-  amount such as "5abc" is refused as a budget.
-
-- **Tool calls that come late in an OpenAI-compatible stream are closed.** Some servers
-  send a call, or its name, after they said that the answer is over. The call then
-  never ended for whoever watched the stream.
-
-- **A damaged file is no dead end.** AGEZT does not start when the file of the
-  agents, schedules, standing orders, workflows, keys or another part of the setup
-  is cut off or overwritten. It now says so in plain words, `agt doctor` names the
-  file, and `agt doctor --repair` keeps it under another name so that AGEZT starts
-  without it; after lost settings it asks before risky actions. A damaged list of
-  downloaded or local models is set aside at once. The Health page shows every file
-  that was set aside. When the agents were lost and the schedules were not, the
-  guardians no longer get each of their triggers twice.
-
-- **A history overwritten with zeros is kept and told.** A disk that loses data
-  leaves zeros. AGEZT cut them off like a record that was not finished, even when
-  they were the whole history. They are now set aside, like any other damage.
 
 - **The conductor's verifier no longer fails open (W5.48).** When the
   **verifier model itself** was unreachable, the critique returned
