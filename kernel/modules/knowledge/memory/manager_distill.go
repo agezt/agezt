@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
+	"github.com/agezt/agezt/kernel/contract/memoryapi"
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 )
 
 func (m *Manager) Distill(ctx context.Context, corr string, provider llm.Provider, model, intent, transcript string) ([]string, error) {
@@ -47,6 +49,9 @@ func (m *Manager) Distill(ctx context.Context, corr string, provider llm.Provide
 	tags := map[string]string{"source": "distill"}
 	if scope != "" {
 		tags["scope"] = scope
+	}
+	if toolapi.ReadOutsideText(ctx) {
+		tags[memoryapi.OutsideTag] = "yes" // the facts may be a page's words
 	}
 
 	// Subject-level dedupe (M993): auto-distillation fires after most multi-tool

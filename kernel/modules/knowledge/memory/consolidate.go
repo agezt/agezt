@@ -239,7 +239,7 @@ func (m *Manager) consolidateCluster(ctx context.Context, corr string, provider 
 		tags["scope"] = s
 	}
 	replaces := map[string]bool{}
-	halfLife, forever := int64(0), false
+	halfLife, forever, actor := int64(0), false, ""
 	for _, r := range cluster {
 		now, found, err := m.store.Get(r.ID)
 		if err != nil {
@@ -250,6 +250,9 @@ func (m *Manager) consolidateCluster(ctx context.Context, corr string, provider 
 		}
 		if r.Tags[memoryapi.OutsideTag] != "" {
 			tags[memoryapi.OutsideTag] = "yes" // a mark is not lost by merging
+		}
+		if r.Tags["source"] != "agent" {
+			actor = "brain-distill" // not only notes that an agent took on purpose
 		}
 		replaces[r.ID] = true
 		halfLife = max(halfLife, r.HalfLifeMS)
@@ -264,6 +267,7 @@ func (m *Manager) consolidateCluster(ctx context.Context, corr string, provider 
 		Content:    parsed.Content,
 		Tags:       tags,
 		HalfLifeMS: halfLife,
+		Actor:      actor,
 	}, replaces)
 	if notKept(err) {
 		return Record{}, false, nil

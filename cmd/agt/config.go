@@ -79,6 +79,9 @@ func cmdConfigSet(args []string, stdout, stderr io.Writer) int {
 	switch applied, _ := res["applied"].(string); applied {
 	case "live":
 		fmt.Fprintf(stdout, "%s applied live\n", env)
+		if warning, _ := res["warning"].(string); warning != "" {
+			fmt.Fprintf(stderr, "Note: %s\n", warning)
+		}
 	default:
 		fmt.Fprintf(stdout, "%s saved — restart to apply\n", env)
 	}

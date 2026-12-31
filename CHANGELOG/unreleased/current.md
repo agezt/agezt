@@ -4409,7 +4409,8 @@ This file holds the active `[Unreleased]` working set.
 - **An agent can forget what it remembers.** Recall did not show the ids of the
   records, and `forget` wanted an id longer than the one that `remember` gave, so
   an agent asked to forget something could not. Recall now shows the ids, and the
-  short form is enough.
+  short form is enough. What you wrote yourself is not forgotten in a run that has
+  read a page or other text from outside, because the text could have asked for it.
 
 - **Memory no longer refuses or deletes good notes.** An agent could not keep
   "name: Deniz" (too short), and what held the letters "dir " or the name of a
@@ -4436,7 +4437,18 @@ This file holds the active `[Unreleased]` working set.
 - **`agt config set` says when a setting cannot take effect.** After choosing a
   provider that is unknown or has no key it said "restart to apply", although a
   restart left AGEZT without a model. It now says what is missing, and that the
-  provider from before stays in use.
+  provider from before stays in use. It also tells when no provider lists the model
+  you chose, which is often a slip in the name.
+
+- **A slip in a setting no longer keeps AGEZT from starting.** Seven settings, such as
+  "Steps in one run" with a negative number, were saved as they were, and the next start
+  failed. They are now refused when you save them. When a value from before stops the
+  start, the message says where to correct it.
+
+- **An agent cannot pass for you, or touch the notes of another agent.** One named
+  "operator" wrote memories as if you had, and with an id an agent could forget the
+  private notes of another. What AGEZT learns by itself from a run that read a page is
+  marked as text from outside, like what the agent writes down there.
 
 - **The browser goes on where a page leads.** A link that opened a new tab seemed to do
   nothing; the steps now go on in that tab, and return when it closes itself. What the

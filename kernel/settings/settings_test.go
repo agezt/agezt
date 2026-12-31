@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -164,6 +165,37 @@ func TestValidate(t *testing.T) {
 	}
 	if err := Validate(bf, "on"); err != nil {
 		t.Errorf("on is a valid bool: %v", err)
+	}
+}
+
+func TestValuesThatWouldStopTheStartAreRefused(t *testing.T) {
+	for env, values := range map[string]struct{ good, bad []string }{
+		"AGEZT_RATE_PER_MIN":       {[]string{"0", "60"}, []string{"-5"}},
+		"AGEZT_TOOL_DISCOVERY_MAX": {[]string{"0", "30"}, []string{"-1"}},
+		"AGEZT_MAX_ITER":           {[]string{"1", "50"}, []string{"0", "-5"}},
+		"AGEZT_PARALLEL_TOOLS":     {[]string{"1", "4"}, []string{"0", "-5"}},
+		"AGEZT_LLM_CACHE_TTL":      {[]string{"5m", "0"}, []string{"5", "-5m", "soon"}},
+		"AGEZT_PEERS":              {[]string{"a=https://b.example|t, c=http://d:8800,"}, []string{"x y", "a=b", "=https://b.example", "a=https://b, a=https://c"}},
+		"AGEZT_TENANT_PEERS":       {[]string{`{"w":"a=https://b.example|t"}`}, []string{"x y", `{"w":"a"}`, `{" ":"a=https://b"}`}},
+	} {
+		f, ok := builtinFieldByEnv(env)
+		if !ok {
+			t.Fatalf("no field %s", env)
+		}
+		for _, v := range values.good {
+			if err := Validate(f, v); err != nil {
+				t.Errorf("%s = %q: %v", env, v, err)
+			}
+		}
+		for _, v := range values.bad {
+			if err := Validate(f, v); err == nil {
+				t.Errorf("%s = %q is taken", env, v)
+			}
+		}
+	}
+	f, _ := builtinFieldByEnv("AGEZT_PEERS")
+	if err := Validate(f, "a=b|secret-token"); err == nil || strings.Contains(err.Error(), "secret") {
+		t.Errorf("the error shows the token: %v", err)
 	}
 }
 

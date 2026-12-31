@@ -77,7 +77,8 @@ func assessRetentionForActor(r Record, actor string) RetentionDecision {
 		return RetentionDecision{Keep: true}
 	}
 	lower := strings.ToLower(content)
-	if utf8.RuneCountInString(r.Subject)+utf8.RuneCountInString(content) < 8 {
+	n := utf8.RuneCountInString(content)
+	if n+utf8.RuneCountInString(r.Subject) < 8 || n < 2 && !unicode.IsNumber([]rune(content)[0]) {
 		return RetentionDecision{Keep: false, Reason: "too_short"}
 	}
 	if looksLikeExecutionLog(lower) {
@@ -122,7 +123,8 @@ func sourceOf(tags map[string]string) string {
 	return tags["source"]
 }
 
-// hasPhrase reports whether s holds phrase as words of its own: "tmp" is not in "attempts".
+// hasPhrase reports whether s holds phrase as words of its own, in the plural too: "tmp" is
+// not in "attempts", but "exit code" is in "exit codes".
 func hasPhrase(s, phrase string) bool {
 	inWord := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }
 	for from := 0; ; {
@@ -134,6 +136,9 @@ func hasPhrase(s, phrase string) bool {
 		before, _ := utf8.DecodeLastRuneInString(s[:start])
 		after, _ := utf8.DecodeRuneInString(s[end:])
 		last, _ := utf8.DecodeLastRuneInString(phrase)
+		if after == 's' {
+			after, _ = utf8.DecodeRuneInString(s[end+1:])
+		}
 		if !inWord(before) && (!inWord(last) || !inWord(after)) {
 			return true
 		}
@@ -145,7 +150,7 @@ func looksLikeExecutionLog(s string) bool {
 	needles := []string{
 		"stdout", "stderr", "exit code", "tool result", "command output",
 		"i ran", "we ran", "ran command", "i executed", "executed command", "executed the command",
-		"completed successfully", "ran go", "ran npm", "ran cargo", "ran pytest",
+		"executed the test", "tests pass", "tests passed", "test passed", "./... passes", "./... passed", "completed successfully", "ran go", "ran npm", "ran cargo", "ran pytest",
 		"no relevant memory", "nothing to remember", "stored memory", "remember failed",
 		"memory: low-value record rejected",
 		"observation:", "summary:", "tool output", "run output", "log output",

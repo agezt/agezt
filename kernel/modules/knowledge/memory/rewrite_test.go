@@ -5,6 +5,7 @@ package memory
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -113,6 +114,79 @@ func TestShortAndTurkishFactsAreKept(t *testing.T) {
 		if res := say(t, m, context.Background(), in); !res.IsError || !strings.Contains(res.Output, want) {
 			t.Errorf("%.80s: got %q, want %q", in, res.Output, want)
 		}
+	}
+}
+
+func TestLogsAreStillRefused(t *testing.T) {
+	m, _ := newTestManager(t)
+	for _, content := range []string{
+		"exit codes were 0 everywhere", "the tool results looked fine", "executed the tests again",
+		"go test ./... passes", "all tests passed", "i ran the build", "stdout was empty", "ran npm test",
+		"command output had three lines", "summary: nothing changed", "the job completed successfully",
+	} {
+		if _, _, err := m.Remember("c", byAgent(content)); !errors.Is(err, errLowValue) {
+			t.Errorf("%q was kept (%v)", content, err)
+		}
+	}
+	guardian := byAgent("health sweep: all healthy")
+	guardian.Actor = "guardian-health"
+	if _, _, err := m.Remember("c", guardian); !errors.Is(err, errLowValue) || rememberHint(err) != "" {
+		t.Errorf("a guardian's report: %v, hint %q", err, rememberHint(err))
+	}
+}
+
+func TestAPageCannotMakeAnAgentForgetTheOwnersWords(t *testing.T) {
+	m, _ := newTestManager(t)
+	mine, its := must(t, m, byOwner("The car is a red Fiat")), must(t, m, byAgent("Deploys happen on Friday"))
+	ctx := toolapi.WithOutsideText(context.Background())
+	for _, input := range []string{`{"action":"forget","id":"` + mine.ID[:12] + `"}`, `{"action":"bulk_forget","ids":["` + mine.ID + `"]}`} {
+		if res := say(t, m, ctx, input); !res.IsError || !strings.Contains(res.Output, "the owner wrote") {
+			t.Errorf("%s: %s", input, res.Output)
+		}
+	}
+	if res := say(t, m, ctx, `{"action":"forget","id":"`+its.ID[:12]+`"}`); res.IsError || usable(t, m) != "The car is a red Fiat" {
+		t.Errorf("%s, usable %q", res.Output, usable(t, m))
+	}
+	if res := say(t, m, context.Background(), `{"action":"forget","id":"`+mine.ID[:12]+`"}`); res.IsError || usable(t, m) != "" {
+		t.Errorf("without outside text: %s", res.Output)
+	}
+}
+
+func TestAnAgentIsNeverTheOwner(t *testing.T) {
+	m, _ := newTestManager(t)
+	ctx := toolapi.WithAgent(context.Background(), "operator")
+	if res := say(t, m, ctx, `{"action":"remember","subject":"home","content":"Home is in Izmir"}`); res.IsError {
+		t.Fatal(res.Output)
+	}
+	rs, _ := m.Active()
+	if len(rs) != 1 || owned(rs[0]) || rs[0].HalfLifeMS == 0 {
+		t.Errorf("an agent called operator wrote as the owner: %+v", rs)
+	}
+}
+
+func TestAnAgentDoesNotForgetTheNotesOfAnother(t *testing.T) {
+	m, _ := newTestManager(t)
+	spec := byAgent("Likes tea in the morning")
+	spec.Tags = map[string]string{"source": "agent", "scope": "cook"}
+	r := must(t, m, spec)
+	for _, input := range []string{`{"action":"forget","id":"` + r.ID + `"}`, `{"action":"find_related","id":"` + r.ID[:12] + `"}`} {
+		if res := say(t, m, memoryapi.WithScope(context.Background(), "driver"), input); !res.IsError || usable(t, m) == "" {
+			t.Errorf("%s: %s", input, res.Output)
+		}
+	}
+	if res := say(t, m, memoryapi.WithScope(context.Background(), "cook"), `{"action":"forget","id":"`+r.ID[:12]+`"}`); res.IsError {
+		t.Errorf("its own note: %s", res.Output)
+	}
+}
+
+func TestFactsOfARunThatReadAPageAreMarked(t *testing.T) {
+	m, _ := newTestManager(t)
+	p := &scriptedProvider{answers: []string{`{"facts":[{"subject":"tea","content":"Drinks green tea","type":"FACT"}]}`}}
+	if _, err := m.Distill(toolapi.WithOutsideText(context.Background()), "c", p, "x", "i", "t"); err != nil {
+		t.Fatal(err)
+	}
+	if rs, _ := m.Active(); len(rs) != 1 || rs[0].Tags[memoryapi.OutsideTag] == "" {
+		t.Errorf("%+v", rs)
 	}
 }
 
@@ -247,7 +321,7 @@ func TestMergingLeavesTheOwnersWordsAndKeepsMarks(t *testing.T) {
 func TestAProfileFacetThatReturns(t *testing.T) {
 	m, _ := newTestManager(t)
 	must(t, m, byOwner("Works on the kernel"))
-	for _, c := range []string{"Likes tea.", "Likes coffee.", "Likes tea."} {
+	for _, c := range []string{"Likes tea.", "Likes coffee.", "Likes water.", "Likes tea.", "Likes coffee."} {
 		m.gen = fixed(func() {}, `{"facets":[{"facet":"preferences","content":"`+c+`"}]}`)
 		if _, err := m.DistillProfile(context.Background(), "c", &scriptedProvider{}, "x"); err != nil {
 			t.Fatal(err)

@@ -132,21 +132,13 @@ func (t memoryTool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.
 		// itself. An explicit scope param wins (e.g. peeking at a teammate's
 		// scope is still expressible — records stay readable, never hidden
 		// behind identity).
-		scope := strings.TrimSpace(in.Scope)
-		if scope == "" {
-			scope = ScopeFrom(ctx)
-		}
-		hits, err := t.mgr.RecallScoped(corr, in.Query, limit, scope)
+		hits, err := t.mgr.RecallScoped(corr, in.Query, limit, visibleTo(ctx, in.Scope))
 		if err != nil {
 			return toolapi.Result{Output: "recall failed: " + err.Error(), IsError: true}, nil
 		}
 		return toolapi.Result{Output: renderHits(hits)}, nil
 	case "forget":
-		id, err := t.mgr.fullID(in.ID)
-		if err != nil {
-			return toolapi.Result{Output: "forget failed: " + err.Error(), IsError: true}, nil
-		}
-		ok, err := t.mgr.Forget(corr, id)
+		ok, err := t.mgr.forgetFor(ctx, corr, in.ID, visibleTo(ctx, in.Scope))
 		if err != nil {
 			return toolapi.Result{Output: "forget failed: " + err.Error(), IsError: true}, nil
 		}
@@ -165,7 +157,7 @@ func (t memoryTool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.
 		if limit > 100 {
 			limit = 100
 		}
-		id, err := t.mgr.fullID(in.ID)
+		id, err := t.mgr.fullID(in.ID, visibleTo(ctx, in.Scope))
 		if err != nil {
 			return toolapi.Result{Output: "find_related failed: " + err.Error(), IsError: true}, nil
 		}
@@ -176,7 +168,7 @@ func (t memoryTool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.
 		if !found {
 			return toolapi.Result{Output: "seed memory id " + in.ID + " not found", IsError: true}, nil
 		}
-		hits, err := t.mgr.SearchScoped(seed.Content, limit+1, ScopeFrom(ctx)) // +1 because seed itself may appear
+		hits, err := t.mgr.SearchScoped(seed.Content, limit+1, visibleTo(ctx, in.Scope)) // +1 because seed itself may appear
 		if err != nil {
 			return toolapi.Result{Output: "find_related failed: " + err.Error(), IsError: true}, nil
 		}
@@ -203,13 +195,9 @@ func (t memoryTool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.
 		}
 		var forgotten, notFound int
 		for _, id := range in.IDs {
-			full, err := t.mgr.fullID(id)
+			ok, err := t.mgr.forgetFor(ctx, corr, id, visibleTo(ctx, in.Scope))
 			if err != nil {
 				return toolapi.Result{Output: fmt.Sprintf("bulk_forget stopped after %d: %v", forgotten, err), IsError: true}, nil
-			}
-			ok, err := t.mgr.Forget(corr, full)
-			if err != nil {
-				return toolapi.Result{Output: "bulk_forget failed: " + err.Error(), IsError: true}, nil
 			}
 			if ok {
 				forgotten++

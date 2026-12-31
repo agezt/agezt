@@ -52,3 +52,20 @@ func (j *Journal) FoldTools(corr string) (int, []string) {
 	slices.Reverse(names) // read newest first
 	return count, names
 }
+
+// ReadOutside reports whether a tool brought text from outside into the run, such as a web
+// page or a mail.
+func (j *Journal) ReadOutside(corr string) bool {
+	outside := false
+	_ = j.RangeRun(corr, func(e *event.Event) bool {
+		if e.Kind != event.KindToolResult {
+			return true
+		}
+		var p struct {
+			Trust string `json:"observation_trust"`
+		}
+		outside = json.Unmarshal(e.Payload, &p) == nil && p.Trust == "untrusted"
+		return !outside
+	})
+	return outside
+}

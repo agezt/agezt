@@ -14,6 +14,7 @@ import (
 	"github.com/agezt/agezt/kernel/contract/agentapi"
 	"github.com/agezt/agezt/kernel/contract/assureapi"
 	"github.com/agezt/agezt/kernel/contract/llm"
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/modules/runs/resume"
 	"github.com/agezt/agezt/kernel/modules/runs/runctx"
@@ -184,6 +185,9 @@ func (r *Runner) MaybeDistill(ctx context.Context, corr, intent, answer string) 
 	mem := r.k.Memory()
 	if mem == nil {
 		return
+	}
+	if r.k.Journal().ReadOutside(corr) {
+		ctx = toolapi.WithOutsideText(ctx)
 	}
 	if _, err := mem.Distill(ctx, corr, r.k.Provider(), r.k.Model(), intent, transcript); err != nil {
 		_, _ = r.k.Bus().Publish(event.Spec{

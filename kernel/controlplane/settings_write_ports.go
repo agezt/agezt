@@ -38,6 +38,14 @@ func (w nativeSettingsWriter) Reload() error {
 	_, _, err := w.server.catalogPorts().Refresh()
 	return err
 }
+func (w nativeSettingsWriter) ModelListed(model string) bool {
+	catalog := w.server.catalogPorts().Snapshot()
+	if len(catalog.Providers) == 0 {
+		return true // nothing to look it up in
+	}
+	_, m := catalog.FindModel(model)
+	return m != nil
+}
 func (w nativeSettingsWriter) Register(sec appsettings.Section) error {
 	return settings.NewRegistry(w.server.baseDir).Register(sec)
 }

@@ -1437,6 +1437,7 @@ export interface ConfigSetResponse {
   env_pinned?: boolean;
   reload_error?: string;
   saved: boolean;
+  warning?: string;
 }
 
 /** ConfigSetRequest */

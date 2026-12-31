@@ -230,7 +230,7 @@ func TestSettingsTypedSchemasRequiredOptionalAndNullableShapes(t *testing.T) {
 	check(valuesDecl, 1, 1)
 	row := valuesDecl["properties"].(map[string]any)["fields"].(map[string]any)["items"].(map[string]any)
 	check(row, 5, 4)
-	check(decl("config_set"), 5, 3)
+	check(decl("config_set"), 6, 3)
 	check(decl("config_schema_register"), 3, 3)
 	check(decl("config_schema_unregister"), 2, 2)
 	cases := []struct {

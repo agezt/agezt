@@ -23,6 +23,7 @@ type SetOutput struct {
 	Applied     string  `json:"applied"`
 	EnvPinned   bool    `json:"env_pinned,omitempty"`
 	ReloadError *string `json:"reload_error,omitempty"`
+	Warning     string  `json:"warning,omitempty"`
 }
 type RegisterOutput struct {
 	ID         string `json:"id"`

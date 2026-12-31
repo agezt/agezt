@@ -90,32 +90,31 @@ func reinforce(rec *Record, existing Record, spec RememberSpec) {
 
 // successor is what takes the place of a record that is written again. A record that was
 // replaced stays replaced, or an old fact would come back beside the new one. It counts
-// again when the owner says it, when it now replaces its successor, and when somebody
-// writes it on purpose after the successor is gone.
+// again when the owner says it, when it now replaces what came after it, and when somebody
+// writes it on purpose after all of that is gone.
 func (m *Manager) successor(existing Record, spec RememberSpec, replaces map[string]bool) (string, error) {
 	id := existing.SupersededBy
-	if id == "" || spec.Actor == "operator" || replaces[id] {
+	if id == "" || spec.Actor == "operator" {
 		return "", nil
 	}
-	if automatic(spec) {
-		return id, nil
-	}
 	nowMS := m.now().UnixMilli()
-	for range 100 { // a replaced record may have been replaced again
-		next, found, err := m.store.Get(id)
+	seen := map[string]bool{}
+	for next := id; next != "" && !seen[next]; { // a replaced record may have been replaced again
+		if replaces[next] {
+			return "", nil
+		}
+		seen[next] = true
+		r, found, err := m.store.Get(next)
 		if err != nil {
 			return "", err
 		}
-		if !found {
-			return "", nil
+		if found && r.Usable(nowMS) {
+			return id, nil
 		}
-		if next.SupersededBy == "" {
-			if next.Usable(nowMS) {
-				return id, nil
-			}
-			return "", nil
-		}
-		id = next.SupersededBy
+		next = r.SupersededBy
+	}
+	if automatic(spec) {
+		return id, nil // what took its place was forgotten, and nobody asked to have this back
 	}
 	return "", nil
 }
