@@ -83,6 +83,7 @@ func (s *Store) BeginTry(corr string, n int, gap string, messages []llm.Message,
 		return err
 	}
 	t.Try, t.Gap = n, gap
+	t.Status = StatusActive // it goes on after an update that was given up
 	t.Messages, t.Iter, t.SnapshotDropped = messages, iter, false
 	return s.putLocked(t)
 }

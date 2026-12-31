@@ -227,11 +227,19 @@ func TestResume_ARunThatIsSlowToEndKeepsItsTicket(t *testing.T) {
 	if _, ok, _ := k.ResumeStore().Get("slow"); !ok {
 		t.Fatal("it is lost")
 	}
-	if _, err := k.ResumeStore().IncrementAttempt("slow"); err != nil { // the next start goes on with it
-		t.Fatal(err)
-	}
-	k.ResumeFinalize("slow", context.Canceled)
-	if _, ok, _ := k.ResumeStore().Get("slow"); ok {
-		t.Error("a cancel does not end it")
+	for name, goesOn := range map[string]func() error{
+		"the next start": func() error { _, err := k.ResumeStore().IncrementAttempt("slow"); return err },
+		"another try":    func() error { return k.ResumeStore().BeginTry("slow", 2, "", nil, 0) },
+	} {
+		if err := k.ResumeStore().Put(&resume.Ticket{Corr: "slow", Intent: "x", Kind: resume.KindRun, Status: resume.StatusSuspended}); err != nil {
+			t.Fatal(err)
+		}
+		if err := goesOn(); err != nil {
+			t.Fatal(err)
+		}
+		k.ResumeFinalize("slow", context.Canceled)
+		if _, ok, _ := k.ResumeStore().Get("slow"); ok {
+			t.Errorf("after %s a cancel does not end it", name)
+		}
 	}
 }
