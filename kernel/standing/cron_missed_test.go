@@ -47,7 +47,7 @@ func TestAnOrderIsNotStartedBesideItself(t *testing.T) {
 	var runs atomic.Int32
 	var clock atomic.Int64
 	started, end := make(chan bool), make(chan bool)
-	fire := oneAtATime(&Working{}, func() time.Time { return time.Unix(clock.Load(), 0) }, func(context.Context, Order, string, map[string]any) {
+	fire := oneAtATime(func() time.Time { return time.Unix(clock.Load(), 0) }, func(context.Context, Order, string, map[string]any) {
 		runs.Add(1)
 		started <- true
 		<-end
@@ -60,8 +60,32 @@ func TestAnOrderIsNotStartedBesideItself(t *testing.T) {
 	if runs.Load() != 2 {
 		t.Errorf("%d runs, want one of each order", runs.Load())
 	}
-	clock.Store(int64(stuckAfter / time.Second)) // the first never came back
+	clock.Store(int64(StuckAfter / time.Second)) // the first never came back
 	go fire(context.Background(), Order{ID: "a"}, "cron:x", nil)
 	<-started
 	close(end)
+}
+
+func TestATimeThatComesWhileAnOrderIsHeldIsMadeUpFor(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Date(2026, 6, 2, 12, 0, 0, 0, time.Local)
+	o, err := s.Add(Order{Name: "nine", Enabled: true, Triggers: []Trigger{{Type: TriggerCron, Schedule: "0 9 * * *"}}, Plan: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]int64{o.ID: minuteStamp(day.Add(-27 * time.Hour))}
+	held := true
+	tick := func(at time.Time) int {
+		return len(tickCron(context.Background(), s, at, seen, func(string) bool { return held }, func(context.Context, Order, string, map[string]any) {}))
+	}
+	if tick(day) != 0 {
+		t.Error("it was started while it is held")
+	}
+	held = false
+	if tick(day.Add(time.Minute)) != 1 {
+		t.Error("the time was lost")
+	}
 }

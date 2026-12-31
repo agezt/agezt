@@ -34,10 +34,11 @@ example `http.post`). One that says nothing, or something unknown, is governed a
 A plugin that does not start is named by `agt doctor` and `agt plugin list`. One that
 ends while it works is started again with the next call of its tools, after its pin was
 checked again and at most every 10 seconds; the call that ended it is not repeated, and its
-error holds the last words of the plugin. One that stops reading its input is ended when the
-time of the call is over.
+error holds the last words of the plugin, without the values it was given. One that stops
+reading its input is ended when the time of the call is over, unless it is at work on another
+call. On Linux and macOS, programs that a plugin leaves behind are ended with it.
 
-What a plugin answers is marked as text from outside, like the answer of an MCP server, and
+What a plugin answers, errors included, is marked as text from outside, like the answer of an MCP server, and
 cut at 64 KB.
 
 ## Trust model

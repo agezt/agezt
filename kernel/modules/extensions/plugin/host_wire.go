@@ -189,12 +189,19 @@ func (p *Plugin) callWithProgress(
 		p.mu.Lock()
 		delete(p.pending, id)
 		delete(p.progress, id)
+		delete(p.taken, id)
 		p.mu.Unlock()
 	}()
 
 	if err := p.writeRequest(ctx, Request{ID: id, Method: method, Params: params}); err != nil {
 		return nil, err
 	}
+	p.mu.Lock()
+	if p.taken == nil {
+		p.taken = map[string]bool{}
+	}
+	p.taken[id] = true
+	p.mu.Unlock()
 	select {
 	case resp, ok := <-ch:
 		if !ok || resp.gone != nil {
@@ -215,6 +222,9 @@ func (p *Plugin) callWithProgress(
 
 // dropPending ends every call that waits for the child. The caller holds mu.
 func (p *Plugin) dropPending(cause error) {
+	if cause == nil {
+		cause = errors.New("it was closed") // without one it would read as an empty answer
+	}
 	for id, ch := range p.pending {
 		select {
 		case ch <- &Response{ID: id, gone: cause}:
@@ -273,10 +283,10 @@ func (p *Plugin) writeRequest(ctx context.Context, req Request) error {
 	case <-ctx.Done():
 	}
 	p.mu.Lock()
-	alone := len(p.pending) <= 1 // this call is one of them
+	busy := len(p.taken) > 0 // calls that wait for the same pipe do not count
 	p.mu.Unlock()
-	if !alone || !errors.Is(ctx.Err(), context.DeadlineExceeded) || cmd == nil || cmd.Process == nil {
-		return fmt.Errorf("plugin: %s: the plugin did not read its input in time: %w", req.Method, ctx.Err())
+	if busy || !errors.Is(ctx.Err(), context.DeadlineExceeded) || cmd == nil || cmd.Process == nil {
+		return fmt.Errorf("plugin: %s: the plugin did not read its input in time; it may still do so, so check whether it was done before you repeat it: %w", req.Method, ctx.Err())
 	}
 	select {
 	case <-written: // it did, at the last moment

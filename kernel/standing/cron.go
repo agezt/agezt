@@ -27,8 +27,8 @@ const cronLookBack = 7 * 24 * time.Hour
 // it was last looked at, up to t, and once however many there were: a computer that was
 // asleep or off at nine does the nine o'clock order when it is back. seen holds the last
 // minute looked at for each order. Returns the ids fired — used by tests; the daemon ignores
-// the return. fire is dispatched on its own goroutine so a long run never stalls the ticker.
-func tickCron(ctx context.Context, store *Store, t time.Time, seen map[string]int64, fire FireFunc) []string {
+// the return. An order that held reports is left for later. fire is dispatched on its own goroutine so a long run never stalls the ticker.
+func tickCron(ctx context.Context, store *Store, t time.Time, seen map[string]int64, held func(id string) bool, fire FireFunc) []string {
 	// Shutdown gate: a select with both ctx.Done() and tk.C ready picks a case at
 	// random, so a tick can be chosen after cancellation has begun. Without this
 	// check that tick would launch fresh order goroutines during teardown (racing
@@ -39,7 +39,7 @@ func tickCron(ctx context.Context, store *Store, t time.Time, seen map[string]in
 	var fired []string
 	orders := store.List()
 	for _, o := range orders {
-		if !o.Enabled {
+		if !o.Enabled || held != nil && held(o.ID) {
 			continue
 		}
 		if sched := missedCron(o, seen[o.ID], t); sched != "" {
@@ -83,8 +83,8 @@ type CronConfig struct {
 	// Paused holds every order back while it is true. What comes due meanwhile runs once
 	// afterwards.
 	Paused func() bool
-	// Working holds the orders that are at work already, from before the start.
-	Working *Working
+	// Held does the same for one order, by its id: its run from before a restart goes on.
+	Held func(id string) bool
 }
 
 // StartCron drives cron-triggered standing orders (SPEC-16 §4): a background
@@ -100,11 +100,7 @@ func StartCron(ctx context.Context, store *Store, cfg CronConfig, fire FireFunc)
 	if now == nil {
 		now = time.Now
 	}
-	working := cfg.Working
-	if working == nil {
-		working = &Working{}
-	}
-	fire = oneAtATime(working, now, safeFire(fire)) // safeFire contains a panicking order to its own goroutine
+	fire = oneAtATime(now, safeFire(fire)) // safeFire contains a panicking order to its own goroutine
 	seen := map[string]int64{}
 	for id, at := range cfg.LastFired {
 		seen[id] = minuteStamp(at)
@@ -122,7 +118,7 @@ func StartCron(ctx context.Context, store *Store, cfg CronConfig, fire FireFunc)
 					return
 				}
 				if cfg.Paused == nil || !cfg.Paused() {
-					tickCron(ctx, store, now(), seen, fire)
+					tickCron(ctx, store, now(), seen, cfg.Held, fire)
 				}
 			}
 		}
@@ -130,48 +126,30 @@ func StartCron(ctx context.Context, store *Store, cfg CronConfig, fire FireFunc)
 	return true
 }
 
-// stuckAfter is when an order that never came back no longer keeps the next one from
+// StuckAfter is when an order that never came back no longer keeps the next one from
 // starting. A run has no time limit of its own unless the owner set one.
-const stuckAfter = 12 * time.Hour
-
-// Working knows which orders are at work. The zero value is ready.
-type Working struct {
-	mu    sync.Mutex
-	since map[string]time.Time
-}
-
-// Hold marks an order as at work since start, and reports false when it already was. The boot
-// uses it for an order whose run a restart cut off and that goes on. Call Release after.
-func (w *Working) Hold(id string, start time.Time) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if last, busy := w.since[id]; busy && start.Sub(last) < stuckAfter {
-		return false
-	}
-	if w.since == nil {
-		w.since = map[string]time.Time{}
-	}
-	w.since[id] = start
-	return true
-}
-
-// Release ends the Hold that began at start.
-func (w *Working) Release(id string, start time.Time) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.since[id].Equal(start) {
-		delete(w.since, id)
-	}
-}
+const StuckAfter = 12 * time.Hour
 
 // oneAtATime leaves out a firing of an order that is still at work from the one before.
-func oneAtATime(w *Working, now func() time.Time, fire FireFunc) FireFunc {
+func oneAtATime(now func() time.Time, fire FireFunc) FireFunc {
+	var mu sync.Mutex
+	since := map[string]time.Time{}
 	return func(ctx context.Context, o Order, subject string, payload map[string]any) {
 		start := now()
-		if !w.Hold(o.ID, start) {
+		mu.Lock()
+		if last, busy := since[o.ID]; busy && start.Sub(last) < StuckAfter {
+			mu.Unlock()
 			return
 		}
-		defer w.Release(o.ID, start)
+		since[o.ID] = start
+		mu.Unlock()
+		defer func() {
+			mu.Lock()
+			defer mu.Unlock()
+			if since[o.ID].Equal(start) {
+				delete(since, o.ID)
+			}
+		}()
 		fire(ctx, o, subject, payload)
 	}
 }

@@ -207,6 +207,8 @@ type Plugin struct {
 	// one legitimate response never blocks. The caller's receive is on
 	// its own channel and never holds mu.
 	pending map[string]chan *Response
+	// taken are the pending requests that were written whole.
+	taken map[string]bool
 
 	// progress tracks per-request callbacks for streaming
 	// notifications (M1.ss). Populated by InvokeWithProgress;
@@ -266,7 +268,9 @@ func (r *remoteTool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.R
 	}
 	res, err := r.plugin.Invoke(ctx, r.remoteName, raw)
 	if ctx.Err() != nil && err != nil {
-		return toolapi.Result{}, err // the run or its time is over
+		// The run or its time is over. This error is not marked, so it leaves out what the
+		// plugin wrote.
+		return toolapi.Result{}, fmt.Errorf("plugin: tool %q: %w", r.def.Name, ctx.Err())
 	}
 	if err != nil {
 		return outside(err.Error(), true), nil

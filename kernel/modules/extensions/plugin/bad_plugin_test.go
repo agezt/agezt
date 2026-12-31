@@ -4,10 +4,12 @@ package plugin
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -204,12 +206,12 @@ func TestACallThatIsOverDoesNotEndTheCallsOfOthers(t *testing.T) {
 		busy <- err
 	}()
 	end := time.Now().Add(20 * time.Second)
-	for pending := 0; pending == 0; time.Sleep(5 * time.Millisecond) {
+	for taken := 0; taken == 0; time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("the other call never started")
 		}
 		p.mu.Lock()
-		pending = len(p.pending)
+		taken = len(p.taken)
 		p.mu.Unlock()
 	}
 	short, cancelShort := context.WithTimeout(context.Background(), 200*time.Millisecond)
@@ -238,3 +240,76 @@ func TestLineLogger(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// The error of a run whose time is over is not marked as text from outside.
+func TestTheLastWordsStayOutOfAnUnmarkedError(t *testing.T) {
+	tools, p, err := startBad(t, "yes", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	ended := p.waitDone
+	p.waitDone = make(chan struct{}) // its output does not end, as when it left a program behind
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		p.waitDone = ended
+		p.mu.Unlock()
+	}()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		<-ended
+		cancel()
+	}()
+	res, err := tools["p.crash"].Invoke(ctx, json.RawMessage(`{}`))
+	if !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "my own reason") {
+		t.Errorf("%+v, %v", res, err)
+	}
+}
+
+func TestADroppedCallIsNeverAnEmptyAnswer(t *testing.T) {
+	ch := make(chan *Response, 1)
+	p := &Plugin{pending: map[string]chan *Response{"q": ch}}
+	p.dropPending(nil)
+	if resp := <-ch; resp == nil || resp.gone == nil {
+		t.Errorf("%+v", resp)
+	}
+}
+
+func TestACallbackIsAnsweredToTheChildThatAsked(t *testing.T) {
+	var asked, next bytes.Buffer
+	p := &Plugin{stdin: closer{&next}, cbSem: make(chan struct{}, 1)}
+	p.cbSem <- struct{}{}
+	p.handleCallback(inboundFrame{ID: "c1", Method: MethodHostInvoke, from: &asked})
+	if asked.Len() == 0 || next.Len() != 0 {
+		t.Errorf("the one that asked got %q, the one started after it %q", &asked, &next)
+	}
+}
+
+func TestCallsThatOnlyWaitDoNotKeepADeafPlugin(t *testing.T) {
+	tools, p, err := startBad(t, "yes", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	_, _ = tools["p.deaf"].Invoke(gone, json.RawMessage(`{}`))
+	long := json.RawMessage(`{"x":"` + strings.Repeat("y", 1<<20) + `"}`)
+	waits, stop := context.WithCancel(context.Background())
+	defer stop()
+	go func() { _, _ = p.Invoke(waits, "big", long) }()
+	time.Sleep(100 * time.Millisecond)
+	short, cancelShort := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancelShort()
+	_, _ = tools["p.big"].Invoke(short, long)
+	for end := time.Now().Add(15 * time.Second); p.IsAlive(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("it is kept for a call that it never read")
+		}
+	}
+}
+
+type closer struct{ io.Writer }
+
+func (closer) Close() error { return nil }

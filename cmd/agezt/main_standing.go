@@ -187,7 +187,7 @@ func buildStandingRunner(ctx context.Context, k *kernelruntime.Kernel, store *st
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "standing orders: when their times last came cannot be read: %v\n", err)
 	}
-	cronOK := standing.StartCron(ctx, store, standing.CronConfig{LastFired: lastCron, Paused: k.LifecycleService().IsHalted, Working: cutOff.holdOrders()}, fire)
+	cronOK := standing.StartCron(ctx, store, standing.CronConfig{LastFired: lastCron, Paused: k.LifecycleService().IsHalted, Held: cutOff.holdOrders()}, fire)
 	if !evOK && !cronOK {
 		return "disabled", fireNow
 	}
