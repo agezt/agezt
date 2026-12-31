@@ -6,7 +6,11 @@ import (
 	"strings"
 	"testing"
 
+	"context"
 	"github.com/agezt/agezt/internal/brand"
+	"github.com/agezt/agezt/kernel/tunnel"
+	"io"
+	"time"
 )
 
 func TestIsLoopback_ClassifiesExposureCorrectly(t *testing.T) {
@@ -73,44 +77,62 @@ func TestURLWithToken(t *testing.T) {
 	}
 }
 
-func TestTunnelPublicURLUsesPasswordLoginWhenAvailable(t *testing.T) {
-	base := "https://demo.trycloudflare.com/"
-	cases := []struct {
-		name string
-		web  webUISurface
-		want string
+// A new public host makes the console ask for token and password. The link in the log must
+// then hold the token: read before that, it led to a page that let nobody in.
+func TestTunnelNotice(t *testing.T) {
+	password := func() string { return "pw" }
+	for _, tc := range []struct {
+		name    string
+		host    string
+		guessed bool
+		web     webUISurface
+		token   bool
+		says    string
 	}{
-		{
-			name: "no password stays tokened",
-			web:  webUISurface{token: "tok"},
-			want: "token=tok",
-		},
-		{
-			name: "password without strict prints login url",
-			web:  webUISurface{token: "tok", passwordOn: true},
-			want: base,
-		},
-		{
-			name: "strict password needs tokened url",
-			web:  webUISurface{token: "tok", passwordOn: true, passwordStrict: true},
-			want: "token=tok",
-		},
-	}
-	for _, tc := range cases {
+		{name: "no password", host: "demo.trycloudflare.com", web: webUISurface{}, token: true, says: "WARNING"},
+		{name: "password, made strict by the new host", host: "demo.trycloudflare.com", web: webUISurface{password: password}, token: true, says: "both required"},
+		{name: "a guess gets no token", host: "docs.example", guessed: true, web: webUISurface{password: password}, says: "?token="},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := tunnelPublicURL(base, tc.web, true)
-			if tc.want == base {
-				if got != base {
-					t.Fatalf("public url = %q, want plain password login URL", got)
-				}
-				return
-			}
-			if !strings.Contains(got, tc.want) {
-				t.Fatalf("public url = %q, want %q", got, tc.want)
+			web, strict, allowed := tc.web, false, ""
+			web.token = "tok"
+			web.strict = func() bool { return strict }
+			web.allowHost = func(host string) { allowed, strict = host, true }
+			out := tunnelNotice(tunnel.Address{URL: "https://" + tc.host, Guessed: tc.guessed}, web, true)
+			if allowed != tc.host || strings.Contains(out, "token=tok") != tc.token || !strings.Contains(out, tc.says) {
+				t.Errorf("allowed %q, said:\n%s", allowed, out)
 			}
 		})
 	}
-	if got := tunnelPublicURL(base, webUISurface{token: "tok", passwordOn: true}, false); got != base {
-		t.Fatalf("non-Web UI tunnel URL = %q, want untouched URL", got)
+	// The owner decided that the password is enough.
+	web := webUISurface{token: "tok", password: password}
+	if out := tunnelNotice(tunnel.Address{URL: "https://x.ngrok.app"}, web, true); strings.Contains(out, "token=") || !strings.Contains(out, "password alone") {
+		t.Errorf("said:\n%s", out)
+	}
+	if out := tunnelNotice(tunnel.Address{URL: "https://x.ngrok.app"}, webUISurface{token: "tok"}, false); strings.Contains(out, "tok=") || strings.Contains(out, "auth") {
+		t.Errorf("another service: %s", out)
+	}
+}
+
+func TestBuildTunnelSaysWhatIsWrong(t *testing.T) {
+	t.Setenv(brand.EnvPrefix+"TUNNEL", "")
+	t.Setenv(brand.EnvPrefix+"TUNNEL_CMD", "")
+	if tun := buildTunnel(t.Context(), io.Discard, webUISurface{}); tun != nil {
+		t.Fatal("a tunnel nobody asked for")
+	}
+	for cmd, want := range map[string]string{
+		`"no end`:                  "unterminated",
+		`"no such program xyz" up`: "no such program xyz",
+	} {
+		ctx, cancel := context.WithCancel(t.Context())
+		t.Setenv(brand.EnvPrefix+"TUNNEL_CMD", cmd)
+		tun := buildTunnel(ctx, io.Discard, webUISurface{localURL: "http://127.0.0.1:1"})
+		for start := time.Now(); tun.status().Problem == "" && time.Since(start) < 10*time.Second; time.Sleep(5 * time.Millisecond) {
+		}
+		if st := tun.status(); !strings.Contains(st.Problem, want) || !st.NoPassword || st.URL != "" {
+			t.Errorf("%s: %+v", cmd, st)
+		}
+		cancel()
+		<-tun.closed
 	}
 }

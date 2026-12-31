@@ -82,9 +82,24 @@ func checkModelReadiness(status map[string]any, warningsOf func(string) ([]strin
 
 func checkExposure(status map[string]any) Check {
 	const name = "network exposure"
+	tun, _ := status["tunnel"].(map[string]any)
+	if problem := text(tun["problem"]); problem != "" {
+		return Warn(name, "the tunnel does not work: "+problem,
+			"look at Tunnel / External Access in the settings, or empty it there if you do not need it")
+	}
+	if open, _ := tun["no_password"].(bool); open && text(tun["url"]) != "" {
+		return Warn(name, "the console can be reached at "+text(tun["url"])+" and has no password",
+			"set one with `agt web password set`")
+	}
+	unexposed := "only programs on this computer can reach AGEZT"
+	if url := text(tun["url"]); url != "" {
+		unexposed = "AGEZT can be reached at " + url + ", through the tunnel"
+	} else if tun != nil {
+		unexposed = "a tunnel is open, but its program does not say at which address"
+	}
 	servers, _ := status["http_servers"].([]any)
 	if len(servers) == 0 {
-		return Pass(name, "only programs on this computer can reach AGEZT")
+		return Pass(name, unexposed)
 	}
 	var exposed []string
 	for _, raw := range servers {
@@ -100,7 +115,7 @@ func checkExposure(status map[string]any) Check {
 			"other computers can reach "+strings.Join(exposed, ", "),
 			"whoever gets the token or password can give your agents orders; listen on 127.0.0.1 and put an HTTPS proxy in front, or close the port in the firewall")
 	}
-	return Pass(name, "only programs on this computer can reach AGEZT")
+	return Pass(name, unexposed)
 }
 
 func budgetCheckFromBudget(res map[string]any) Check {

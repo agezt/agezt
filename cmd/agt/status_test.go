@@ -44,3 +44,19 @@ func TestScheduleStatusLine(t *testing.T) {
 		})
 	}
 }
+
+func TestTunnelLine(t *testing.T) {
+	for _, c := range []struct {
+		tun  map[string]any
+		want string
+	}{
+		{map[string]any{"service": "ngrok"}, "ngrok, has not said its address yet"},
+		{map[string]any{"service": "ngrok", "url": "https://x"}, "https://x (ngrok)"},
+		{map[string]any{"service": "own", "url": "https://x", "guessed": true}, "https://x (own; the first address it printed, so look before you open it)"},
+		{map[string]any{"service": "ngrok", "problem": "gone"}, "NOT WORKING (ngrok): gone"},
+	} {
+		if got := tunnelLine(c.tun); got != c.want {
+			t.Errorf("%v: %q", c.tun, got)
+		}
+	}
+}

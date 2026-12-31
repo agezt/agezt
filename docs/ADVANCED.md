@@ -37,6 +37,7 @@ and can hand a task to a peer over its REST API.
 
 `AGEZT_TUNNEL=cloudflare` opens a `https://*.trycloudflare.com` Quick Tunnel to the
 console. `ngrok`, `tailscale`, `tailscale-funnel` and `AGEZT_TUNNEL_CMD=<command>`
-also work. The daemon adds the public host to its allowlist, prints the address and
-closes the tunnel on exit. Set a console password first. To reach your assistant
+also work (put a path with blanks in quotes). The daemon adds the public host to its
+allowlist and closes the tunnel on exit. `agt status` and the settings under Tunnel /
+External Access show the address, or why there is none. Set a console password first. To reach your assistant
 from a phone you do not need a tunnel: use Telegram.

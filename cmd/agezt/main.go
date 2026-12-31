@@ -1199,6 +1199,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 		pulseWatch     lateHolder[controlplane.PulseObservers]
 		liveSender     lateHolder[controlplane.ChannelSender]
 		standingRunner lateHolder[controlplane.StandingFirer]
+		publicTunnel   lateHolder[func() *controlplane.TunnelInfo]
 	)
 
 	// The agent-repair surface (the overseer's kernel source). The daemon owns
@@ -1251,6 +1252,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 		Observers:    pulseWatch.get,
 		ChannelSend:  liveSender.get,
 		StandingFire: standingRunner.get,
+		Tunnel:       publicTunnel.get,
 	})
 	cancelOnDisconnectDesc := "disabled (set " + brand.EnvPrefix + "CANCEL_ON_DISCONNECT=on)"
 	if cancelOnDisconnect {
@@ -1433,8 +1435,12 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	// API) through a supervised cloudflared/ngrok/tailscale/custom binary.
 	// Off unless AGEZT_TUNNEL or AGEZT_TUNNEL_CMD is set; the operator opts in
 	// explicitly since this makes the service publicly reachable.
-	if tunDesc := buildTunnel(ctx, stdout, webSurface); tunDesc != "" {
-		fmt.Fprintf(stdout, "  tunnel           : %s\n", tunDesc)
+	tun := buildTunnel(ctx, stdout, webSurface)
+	if tun != nil {
+		publicTunnel.set(tun.status)
+		if tun.desc != "" {
+			fmt.Fprintf(stdout, "  tunnel           : %s\n", tun.desc)
+		}
 	} else {
 		fmt.Fprintf(details, "  tunnel           : disabled (set AGEZT_TUNNEL=cloudflare|ngrok|tailscale|tailscale-funnel or AGEZT_TUNNEL_CMD)\n")
 	}
@@ -2011,6 +2017,13 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	for k != nil && !k.LifecycleService().IsHalted() && time.Now().Before(deadline) {
 		k.LifecycleService().HaltForShutdown()
 		time.Sleep(50 * time.Millisecond)
+	}
+	if tun != nil {
+		select {
+		case <-tun.closed:
+		case <-time.After(10 * time.Second):
+			fmt.Fprintf(stdout, "  tunnel: its program did not end\n")
+		}
 	}
 	return 0
 }

@@ -4394,6 +4394,28 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **A tunnel shows its own address.** AGEZT took the first link that the tunnel program
+  printed. For Cloudflare that is its terms of use, so the real address was never shown and
+  the console refused it. If the console had no password, its token was put into that link.
+  A service is now believed only on its own domains, ngrok also with a domain of yours. The
+  first link of an own command counts as a guess, gets no token, and gives way to an
+  address of a known service.
+- **The printed tunnel link opens the console.** A public address makes the console ask for
+  token and password, but the link was printed without the token, so nobody got in.
+- **A tunnel closes with AGEZT.** On Windows the programs that ngrok or cloudflared had
+  started stayed after `agt shutdown`, and all of it stayed if AGEZT was killed: the
+  console's port stayed open to the internet. AGEZT now waits until the tunnel is closed,
+  and Windows and Linux close it if AGEZT is killed.
+- **A tunnel that does not work says so.** A missing program or authtoken was tried again
+  for ever without a word. `agt status`, `agt doctor`, the log and the settings under
+  Tunnel / External Access now show the address or what the program said last. The console
+  can copy the link for another device. `agt doctor` no longer says that only this computer
+  can reach AGEZT while a tunnel is open.
+- **`AGEZT_TUNNEL_CMD` takes a path with blanks in quotes**, such as
+  `"C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel run home`. A very long line
+  of output no longer stops a tunnel, and a Quick Tunnel that Cloudflare has forgotten is
+  started again.
+
 - **Time zones work on Windows.** `--tz Europe/Istanbul`, and the same choice in the
   console, was refused with "unknown time zone" on a computer without the Go tools, and
   in small Linux images. AGEZT now brings the list of time zones along.

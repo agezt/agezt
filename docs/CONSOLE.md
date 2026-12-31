@@ -30,10 +30,11 @@ AGEZT_WEB_PASSWORD='choose-a-strong-password' AGEZT_WEB_PASSWORD_STRICT=on AGEZT
 `cloudflare`/`cloudflared` creates an automatic `https://*.trycloudflare.com` Quick
 Tunnel. `ngrok`, `tailscale` (tailnet-only), `tailscale-funnel` (public), and
 `AGEZT_TUNNEL_CMD=<command>` are also supported. When the public URL appears, AGEZT adds
-that host to the Web UI allowlist and prints the public console URL. With a password and
-strict mode, the public URL still carries the boot token and the UI requires the password
-session too; with a password and non-strict mode, the public URL opens the password login
-screen without embedding the token.
+that host to the Web UI allowlist and prints the public console URL; `agt status` and the
+settings show the address too, or why the tunnel does not work. From then on the console
+asks for the token **and** the password, also on this computer, so the printed URL carries
+the token of this start. Only with `AGEZT_WEB_PASSWORD_STRICT=off` the password alone opens
+it, and the URL then has no token.
 
 - **⌘K / Ctrl-K** opens the command palette: jump to any view, start a new chat, open a
   run, or trigger appearance/config export-import.

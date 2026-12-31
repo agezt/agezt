@@ -70,7 +70,7 @@ func ParsePluginSpec(spec string) ([]PluginSpecEntry, error) {
 		if prefix == "" {
 			return nil, fmt.Errorf("plugin: spec entry %q has empty prefix", entry)
 		}
-		parts, err := splitFields(cmdLine)
+		parts, err := SplitCommand(cmdLine)
 		if err != nil {
 			return nil, fmt.Errorf("plugin: spec entry %q: %w", entry, err)
 		}
@@ -90,13 +90,13 @@ func ParsePluginSpec(spec string) ([]PluginSpecEntry, error) {
 	return out, nil
 }
 
-// splitFields splits a command line into whitespace-separated fields,
+// SplitCommand splits a command line into whitespace-separated fields,
 // honoring single and double quotes so a single field (typically a
 // path) may contain spaces. The quote characters are removed and the
 // run between matching quotes is taken literally; quoting can start and
 // stop mid-field (`a" "b` is one field "a b"). Unquoted input behaves
 // exactly like strings.Fields. An unterminated quote is an error.
-func splitFields(s string) ([]string, error) {
+func SplitCommand(s string) ([]string, error) {
 	var fields []string
 	var cur strings.Builder
 	inField := false

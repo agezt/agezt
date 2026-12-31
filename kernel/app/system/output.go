@@ -30,6 +30,7 @@ type StatusOutput struct {
 	HTTPServers       []HTTPBinding    `json:"http_servers,omitempty"`
 	Channels          []ChannelInfo    `json:"channels,omitempty"`
 	CredChain         string           `json:"cred_chain,omitempty"`
+	Tunnel            *TunnelInfo      `json:"tunnel,omitempty"`
 }
 
 type ScheduleStatus struct {

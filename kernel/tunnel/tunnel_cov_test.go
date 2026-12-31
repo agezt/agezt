@@ -4,19 +4,12 @@ package tunnel
 
 import (
 	"context"
-	"os/exec"
 	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 )
-
-// newTestCmd builds a throwaway *exec.Cmd for exercising the process helpers
-// directly. It is never started, so it never spawns a real process.
-func newTestCmd() *exec.Cmd {
-	return exec.Command("agezt-noop-does-not-run")
-}
 
 // TestExecRun_ScansOutput runs a real, short-lived subprocess and confirms
 // execRun spawns it, scans its merged stdout/stderr, and delivers lines to the
@@ -50,7 +43,7 @@ func TestExecRun_StartError(t *testing.T) {
 }
 
 // TestExecRun_CancelKillsProcess drives the ctx-cancellation path so cmd.Cancel
-// (→ killProcessTree) fires against a live child. A long-sleeping command stands
+// fires against a live child. A long-sleeping command stands
 // in for a tunnel that never exits on its own.
 func TestExecRun_CancelKillsProcess(t *testing.T) {
 	name, args := sleepCommand(30)
@@ -90,25 +83,6 @@ func itoa(n int) string {
 		n /= 10
 	}
 	return string(b)
-}
-
-// TestSetProcessGroup_NoPanic ensures setProcessGroup accepts a fresh command
-// without panicking on any platform (it's a no-op on Windows, sets attrs on
-// unix). Covers the helper directly.
-func TestSetProcessGroup_NoPanic(t *testing.T) {
-	_, _ = sleepCommand(1) // keep sleepCommand referenced even if execRun test is skipped
-	// Build a command via the same path the supervisor uses; setProcessGroup is
-	// invoked inside execRun, but call it here explicitly for direct coverage.
-	// We use a throwaway *exec.Cmd created by CommandContext.
-	cmd := newTestCmd()
-	setProcessGroup(cmd) // must not panic
-}
-
-// TestKillProcessTree_NilSafe verifies killProcessTree tolerates a command that
-// was never started (nil Process) — the guard branch.
-func TestKillProcessTree_NilSafe(t *testing.T) {
-	killProcessTree(nil)          // nil cmd
-	killProcessTree(newTestCmd()) // non-nil cmd, nil Process
 }
 
 // TestStart_BackoffAndReset drives the supervisor loop with an injected runFunc
@@ -151,7 +125,7 @@ func TestStart_BackoffAndReset(t *testing.T) {
 			}
 			return nil
 		},
-		onURL: func(string) {},
+		onURL: func(Address) {},
 	}
 
 	done := make(chan struct{})

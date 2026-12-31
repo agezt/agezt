@@ -41,7 +41,7 @@ func TestTheAdapterBindsTheDaemonOverviewPortsToTheDaemon(t *testing.T) {
 		t.Fatal("the adapter's binding holds no gate — the daemon's halt and resume have nowhere to go")
 	}
 
-	status, err := s.systemService().Status(context.Background(), system.StatusInput{})
+	status, err := s.systemService(context.Background()).Status(context.Background(), system.StatusInput{})
 	if err != nil {
 		t.Fatalf("Status: %v", err)
 	}

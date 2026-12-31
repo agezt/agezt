@@ -765,3 +765,20 @@ func TestBrowserCheck(t *testing.T) {
 		t.Errorf("%+v", c)
 	}
 }
+
+func TestCheckExposureTunnel(t *testing.T) {
+	for _, c := range []struct {
+		tunnel map[string]any
+		status Status
+		says   string
+	}{
+		{map[string]any{"url": "https://x.example"}, StatusOK, "https://x.example"},
+		{map[string]any{"url": "https://x.example", "no_password": true}, StatusWarn, "no password"},
+		{map[string]any{"problem": "ngrok stopped"}, StatusWarn, "ngrok stopped"},
+		{map[string]any{"service": "custom command"}, StatusOK, "does not say"},
+	} {
+		if got := checkExposure(map[string]any{"tunnel": c.tunnel}); got.Status != c.status || !strings.Contains(got.Detail, c.says) {
+			t.Errorf("%v: %+v", c.tunnel, got)
+		}
+	}
+}

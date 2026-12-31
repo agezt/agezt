@@ -24964,6 +24964,39 @@
                     "tools": {
                       "type": "integer"
                     },
+                    "tunnel": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "console": {
+                          "type": "boolean"
+                        },
+                        "guessed": {
+                          "type": "boolean"
+                        },
+                        "no_password": {
+                          "type": "boolean"
+                        },
+                        "problem": {
+                          "type": "string"
+                        },
+                        "service": {
+                          "type": "string"
+                        },
+                        "target": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "service"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
                     "uptime_seconds": {
                       "type": "integer"
                     },

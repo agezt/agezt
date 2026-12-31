@@ -45,6 +45,15 @@ export function readAndScrubToken(): string {
 
 const TOKEN = readAndScrubToken();
 
+/** withToken is a link that opens the console elsewhere, or "" when this page came in
+ *  without the token. It is a key: put it only where the person asked for it. */
+export function withToken(address: string): string {
+  if (!TOKEN) return "";
+  const url = new URL(address);
+  url.searchParams.set("token", TOKEN);
+  return url.href;
+}
+
 // SSE_TOKEN is the ephemeral SSE-only token for the /events EventSource URL.
 // Fetched once at module load from /api/sse-token (which requires the main
 // bearer token in the Authorization header). Initialized to a promise so the

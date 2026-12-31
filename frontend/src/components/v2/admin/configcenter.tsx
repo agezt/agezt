@@ -42,6 +42,7 @@ import {
   type Section,
   type ValueEntry,
 } from "@/lib/configcenter";
+import { TunnelState } from "./tunnel-state";
 
 const LIST = "divide-y divide-line-subtle border-y border-line-subtle";
 /** How many settings a search draws at once. */
@@ -278,6 +279,7 @@ function Settings({ section, ...props }: ValuesProps & { section: Section }) {
         {section.help && <p className="max-w-prose text-sm text-ink-muted">{section.help}</p>}
         {isRegistered(section) && <p className="text-sm text-ink-muted">Added by {section.source}</p>}
       </div>
+      {section.id === "tunnel" && <TunnelState toast={props.toast} />}
       <ul aria-label={`Settings of ${section.name}`} className={LIST}>
         {section.fields.map((f) => (
           <FieldRow key={f.env} field={f} entry={props.values[f.env]} onSaved={props.onSaved} toast={props.toast} />
