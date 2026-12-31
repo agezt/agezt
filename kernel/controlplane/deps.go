@@ -108,9 +108,8 @@ type Deps struct {
 	// StandingFire provides the resident standing-order runner's callback
 	// (M765). The provider answers nil until the runner is built.
 	StandingFire func() StandingFirer
-	// Tunnel provides how the tunnel to the outside does. The provider answers nil until
-	// it is started, and when none is wanted.
-	Tunnel func() func() *TunnelInfo
+	// Tunnel says how the tunnel to the outside does; nil when there is none.
+	Tunnel func() *TunnelInfo
 }
 
 // NewServerWithDeps constructs a Server with its dependencies applied.

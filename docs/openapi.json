@@ -24973,6 +24973,9 @@
                         "guessed": {
                           "type": "boolean"
                         },
+                        "needs_token": {
+                          "type": "boolean"
+                        },
                         "no_password": {
                           "type": "boolean"
                         },

@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/agezt/agezt/internal/brand"
 	"github.com/agezt/agezt/kernel/contract/pluginapi"
@@ -26,7 +27,30 @@ import (
 type openTunnel struct {
 	desc   string // for the start banner
 	status func() *controlplane.TunnelInfo
-	closed chan struct{} // after the daemon's context ended: the program is gone
+	stop   func()
+	closed chan struct{} // the program is gone
+}
+
+// info is nil when there is no tunnel.
+func (t *openTunnel) info() *controlplane.TunnelInfo {
+	if t == nil {
+		return nil
+	}
+	return t.status()
+}
+
+// close ends the tunnel. The program must not outlive this one: it leaves the port open to
+// everybody.
+func (t *openTunnel) close(stdout io.Writer) {
+	if t == nil {
+		return
+	}
+	t.stop()
+	select {
+	case <-t.closed:
+	case <-time.After(10 * time.Second):
+		fmt.Fprintf(stdout, "  tunnel: its program did not end\n")
+	}
 }
 
 // buildTunnel starts it; nil means that none is wanted.
@@ -59,14 +83,15 @@ func buildTunnel(ctx context.Context, stdout io.Writer, web webUISurface) *openT
 		},
 	}
 	info := func() controlplane.TunnelInfo {
-		return controlplane.TunnelInfo{Service: service, Target: target, Console: targetsWebUI, NoPassword: targetsWebUI && !web.hasPassword()}
+		return controlplane.TunnelInfo{Service: service, Target: target, Console: targetsWebUI, NoPassword: targetsWebUI && !web.hasPassword(),
+			NeedsToken: targetsWebUI && web.needsToken()}
 	}
 	refused := func(err error) *openTunnel {
 		// It is still shown in `agt status`: somebody waits for it.
 		fmt.Fprintf(stdout, "  tunnel           : disabled (%v)\n", err)
 		closed := make(chan struct{})
 		close(closed)
-		return &openTunnel{closed: closed, status: func() *controlplane.TunnelInfo {
+		return &openTunnel{stop: func() {}, closed: closed, status: func() *controlplane.TunnelInfo {
 			now := info()
 			now.Problem = err.Error()
 			return &now
@@ -82,7 +107,8 @@ func buildTunnel(ctx context.Context, stdout io.Writer, web webUISurface) *openT
 	if err != nil {
 		return refused(err)
 	}
-	opened := &openTunnel{closed: make(chan struct{}), status: func() *controlplane.TunnelInfo {
+	ctx, stop := context.WithCancel(ctx)
+	opened := &openTunnel{stop: stop, closed: make(chan struct{}), status: func() *controlplane.TunnelInfo {
 		now, st := info(), tun.Status()
 		now.URL, now.Guessed, now.Problem = st.URL, st.Guessed, st.Problem
 		return &now
@@ -111,13 +137,13 @@ func tunnelNotice(found tunnel.Address, web webUISurface, targetsWebUI bool) str
 	}
 	password, strict := web.hasPassword(), web.isStrict() // allowHost may have made it strict
 	public := found.URL
-	needsToken := !password || strict
+	needsToken := web.needsToken()
 	if needsToken && !found.Guessed {
 		public = urlWithToken(found.URL, web.token)
 	}
 	out := fmt.Sprintf("  tunnel URL       : %s  [the service is now reachable through the tunnel]\n", public)
 	if found.Guessed {
-		out += "  tunnel URL       : this is the first address that the command printed. If it is not the tunnel's, do not open it\n"
+		out += "  tunnel URL       : the command printed this address. If it is not the tunnel's, do not open it\n"
 		if needsToken {
 			out += "  tunnel auth      : add the ?token=… of the web ui line above to it\n"
 		}

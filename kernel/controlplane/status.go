@@ -15,7 +15,7 @@ func (s *Server) systemService(ctx context.Context) *system.Service {
 	}
 	var tunnel func() *TunnelInfo
 	if s.tunnelProvider != nil && !calledByTenant(ctx) { // it is the owner's way in
-		tunnel = s.tunnelProvider()
+		tunnel = s.tunnelProvider
 	}
 	return system.New(s.systemPorts(), tenants, s.httpBindings, s.channels, s.credChain).WithWaiting(func() (n int) {
 		for _, q := range s.tenantQueues() {

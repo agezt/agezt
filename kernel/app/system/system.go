@@ -39,10 +39,11 @@ type TunnelInfo struct {
 	Service    string `json:"service"`
 	Target     string `json:"target,omitempty"`
 	URL        string `json:"url,omitempty"`
-	Guessed    bool   `json:"guessed,omitempty"` // the first address an own command printed
+	Guessed    bool   `json:"guessed,omitempty"` // an own command printed it
 	Problem    string `json:"problem,omitempty"`
 	Console    bool   `json:"console,omitempty"`     // it leads to the web console
 	NoPassword bool   `json:"no_password,omitempty"` // it opens a console without a password
+	NeedsToken bool   `json:"needs_token,omitempty"` // the password alone does not open it
 }
 
 type Service struct {

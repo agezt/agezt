@@ -150,7 +150,7 @@ func applyAvailableUpdate(ctx context.Context, k updateDrainer, apply updateAppl
 }
 
 // startUpdateChecker runs the background auto-update check loop.
-func startUpdateChecker(ctx context.Context, k *kernelruntime.Kernel, svc *update.Service, stdout, stderr io.Writer) {
+func startUpdateChecker(ctx context.Context, k *kernelruntime.Kernel, svc *update.Service, beforeExit func(), stdout, stderr io.Writer) {
 	ticker := time.NewTicker(svc.CheckInterval())
 	defer ticker.Stop()
 
@@ -171,6 +171,7 @@ func startUpdateChecker(ctx context.Context, k *kernelruntime.Kernel, svc *updat
 		})
 		publish := func(s event.Spec) { _, _ = k.Bus().Publish(s) }
 		if applyAvailableUpdate(ctx, lifecycleDrainer{lifecycle: k.LifecycleService()}, svc.Apply, info, publish, stdout, stderr) {
+			beforeExit()
 			os.Exit(0)
 		}
 	}

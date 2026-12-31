@@ -35,7 +35,7 @@ func tunnelLine(tun map[string]any) string {
 	case url == "":
 		return service + ", has not said its address yet"
 	case guessed:
-		return fmt.Sprintf("%s (%s; the first address it printed, so look before you open it)", url, service)
+		return fmt.Sprintf("%s (%s; its command printed this, so look before you open it)", url, service)
 	}
 	return fmt.Sprintf("%s (%s)", url, service)
 }

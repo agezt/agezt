@@ -52,8 +52,8 @@ type Config struct {
 // Address is where the tunnel says it can be reached.
 type Address struct {
 	URL string
-	// Guessed says that it is only the first address an unknown program printed. It
-	// may be a link to its web site, so nothing secret belongs into it.
+	// Guessed says that an own command printed it. It may be a link to a web site, or
+	// come from somebody's request, so nothing secret belongs into it.
 	Guessed bool
 }
 
@@ -74,6 +74,7 @@ type Tunnel struct {
 
 	mu      sync.Mutex
 	addr    Address
+	known   bool // addr is on a domain for tunnels
 	problem string
 	told    bool          // the problem, since it last worked
 	output  *sandbox.Tail // of the current run
@@ -124,12 +125,14 @@ func (t *Tunnel) line(s string) (again bool) {
 	if t.provider == "cloudflared" && strings.Contains(s, "Register tunnel error from server side") && strings.Contains(s, "Unauthorized") {
 		return true
 	}
-	found := findAddress(t.provider, s)
+	at, known := findAddress(t.provider, s)
+	found := Address{URL: at, Guessed: t.provider == ""}
 	t.mu.Lock()
-	// What is only guessed does not replace anything.
-	fresh := found.URL != "" && found.URL != t.addr.URL && (t.addr.URL == "" || !found.Guessed)
+	// The first one counts: later lines tell of requests, which hold what others wrote.
+	fresh := at != "" && at != t.addr.URL &&
+		(t.addr.URL == "" || known && !t.known || t.provider == "ngrok" && ngrokStarted(s))
 	if fresh {
-		t.addr, t.problem, t.told = found, "", false
+		t.addr, t.known, t.problem, t.told = found, known, "", false
 	}
 	t.mu.Unlock()
 	if fresh && t.onURL != nil {
@@ -138,13 +141,18 @@ func (t *Tunnel) line(s string) (again bool) {
 	return false
 }
 
-// fail notes what is wrong, with what the program said last.
-func (t *Tunnel) fail(what string) {
+// fail notes what is wrong, with what the program said last. unlessFound leaves it if an
+// address is known by now.
+func (t *Tunnel) fail(what string, unlessFound bool) {
 	if said := lastWords(t.output); said != "" {
 		what += ": " + said
 	}
 	t.mu.Lock()
-	t.addr, t.problem = Address{}, what
+	if unlessFound && t.addr.URL != "" {
+		t.mu.Unlock()
+		return
+	}
+	t.addr, t.known, t.problem = Address{}, false, what
 	tell := !t.told && t.onProblem != nil
 	t.told = true
 	t.mu.Unlock()
@@ -187,8 +195,8 @@ func (t *Tunnel) runOnce(ctx context.Context) {
 		waited := make(chan struct{})
 		late := time.AfterFunc(addressWithin, func() {
 			defer close(waited)
-			if t.Status().URL == "" && run.Err() == nil {
-				t.fail("no address yet")
+			if run.Err() == nil {
+				t.fail("no address yet", true)
 			}
 		})
 		defer func() {
@@ -210,11 +218,28 @@ func (t *Tunnel) runOnce(ctx context.Context) {
 	if err != nil {
 		what += " (" + err.Error() + ")"
 	}
-	t.fail(what)
+	t.fail(what, false)
 }
 
 // secretVars are what the tunnel programs get of the daemon's secrets.
 var secretVars = []string{"NGROK_AUTHTOKEN", "TUNNEL_TOKEN", "TUNNEL_ORIGIN_CERT"}
+
+var (
+	urlQuery = regexp.MustCompile(`(https?://[^\s"'?]+)\?[^\s"']*`)
+	longWord = regexp.MustCompile(`[A-Za-z0-9_=-]{20,}`)
+)
+
+// withoutKeys hides what may let somebody in: ngrok repeats a wrong authtoken, and the
+// address of a request may hold the token of the console.
+func withoutKeys(s string) string {
+	s = urlQuery.ReplaceAllString(s, "$1?…")
+	return longWord.ReplaceAllStringFunc(s, func(w string) string {
+		if strings.ContainsFunc(w, unicode.IsDigit) && strings.ContainsFunc(w, unicode.IsUpper) && strings.ContainsFunc(w, unicode.IsLower) {
+			return "(hidden)"
+		}
+		return w
+	})
+}
 
 // lastWords is the end of the output as one line, without the secrets in it.
 func lastWords(out *sandbox.Tail) string {
@@ -224,7 +249,7 @@ func lastWords(out *sandbox.Tail) string {
 			secrets[name] = v
 		}
 	}
-	return strings.Join(strings.FieldsFunc(out.Text(secrets), func(r rune) bool {
+	return strings.Join(strings.FieldsFunc(withoutKeys(out.Text(secrets)), func(r rune) bool {
 		return unicode.IsSpace(r) || !unicode.IsPrint(r)
 	}), " ")
 }
@@ -302,40 +327,43 @@ var domains = map[string][]string{
 	"cloudflared": {"trycloudflare.com"},
 	"ngrok":       {"ngrok.io", "ngrok.app", "ngrok.dev", "ngrok.pizza", "ngrok-free.app", "ngrok-free.dev", "ngrok-free.pizza"},
 	"tailscale":   {"ts.net"},
+	"":            {"loca.lt", "lhr.life", "serveo.net", "devtunnels.ms"}, // only by an own command
 }
 
 // notTunnels are the addresses at which the services themselves can be reached.
-var notTunnels = []string{"api.trycloudflare.com", "cloudflare.com", "ngrok.com", "tailscale.com", "github.com"}
+var notTunnels = []string{"api.trycloudflare.com", "cloudflare.com", "ngrok.com", "tailscale.com", "localhost.run", "github.com"}
 
-// findAddress finds the public address of the tunnel in one line of its program's
-// output. All of these programs also print links to terms, help and sign-up pages, so
-// a preset is only believed on a domain of its service.
-func findAddress(provider, line string) Address {
-	// ngrok says this also for a domain of one's own.
-	started := provider == "ngrok" && strings.Contains(line, `msg="started tunnel"`)
-	guess := ""
+// ngrokStarted reports the line in which ngrok says its address, also if the domain is
+// one's own.
+func ngrokStarted(line string) bool { return strings.Contains(line, `msg="started tunnel"`) }
+
+// findAddress finds the public address of the tunnel in one line of its program's output,
+// without a path; known says that it is on a domain for tunnels. All of these programs
+// also print links to terms, help and sign-up pages, so a preset is only believed on a
+// domain of its service.
+func findAddress(provider, line string) (address string, known bool) {
+	if strings.Contains(line, "dest=") { // how cloudflared tells of a request
+		return "", false
+	}
 	for _, m := range urlRe.FindAllString(line, -1) {
-		m = strings.TrimRight(m, ".,);]")
-		u, err := url.Parse(m)
+		u, err := url.Parse(strings.TrimRight(m, ".,);]"))
 		if err != nil || u.Host == "" || within(u.Hostname(), notTunnels) {
 			continue
 		}
-		if started {
-			return Address{URL: m}
+		at := "https://" + u.Host
+		if provider == "ngrok" && ngrokStarted(line) {
+			return at, true
 		}
 		for program, names := range domains {
 			if (provider == "" || provider == program) && within(u.Hostname(), names) {
-				return Address{URL: m}
+				return at, true
 			}
 		}
-		if guess == "" {
-			guess = m
+		if provider == "" && address == "" {
+			address = at
 		}
 	}
-	if provider != "" || guess == "" {
-		return Address{}
-	}
-	return Address{URL: guess, Guessed: true}
+	return address, false
 }
 
 // within reports whether host is one of names or below one.

@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/agezt/agezt/internal/brand"
+	"github.com/agezt/agezt/internal/strutil"
 	"github.com/agezt/agezt/kernel/controlplane"
 	"github.com/agezt/agezt/kernel/httpserver"
 	kernelruntime "github.com/agezt/agezt/kernel/runtime"
@@ -42,6 +43,9 @@ type webUISurface struct {
 
 func (w webUISurface) hasPassword() bool { return w.password != nil && w.password() != "" }
 func (w webUISurface) isStrict() bool    { return w.strict != nil && w.strict() }
+
+// needsToken says that the password alone does not open it.
+func (w webUISurface) needsToken() bool { return !w.hasPassword() || w.isStrict() }
 
 //	AGEZT_WEB_ADDR  host:port to serve on; UNSET = ON at 127.0.0.1:8787.
 //	                Set an explicit opt-out keyword ("off") to disable it —
@@ -153,12 +157,7 @@ func buildWebUI(ctx context.Context, k *kernelruntime.Kernel, baseDir string, st
 	// beyond loopback believed they had "token AND password" and silently got
 	// "token OR password" — password alone then opened /api/run, /api/files/*
 	// and /api/config/set.
-	ownersChoice := func() {
-		if raw := strings.TrimSpace(os.Getenv(brand.EnvPrefix + "WEB_PASSWORD_STRICT")); raw != "" {
-			wsrv.SetPasswordStrict(strings.EqualFold(raw, "on"))
-		}
-	}
-	ownersChoice()
+	ownersStrictness(wsrv)
 	passwordOn := webPassword() != ""
 	// Wire speech-to-text for the chat mic button (M689) and the console Voice
 	// mode. Prefer the runtime voice adapter so native providers (ElevenLabs /
@@ -220,7 +219,15 @@ func buildWebUI(ctx context.Context, k *kernelruntime.Kernel, baseDir string, st
 		strict:   wsrv.PasswordStrict,
 		allowHost: func(host string) {
 			wsrv.SetAllowedHosts(host)
-			ownersChoice()
+			ownersStrictness(wsrv)
 		},
+	}
+}
+
+// ownersStrictness applies what the owner decided about asking for token and password.
+// Another word than on and off changes nothing: it must not open a door.
+func ownersStrictness(w *webui.Server) {
+	if raw := os.Getenv(brand.EnvPrefix + "WEB_PASSWORD_STRICT"); strutil.IsOn(raw) || strutil.IsOff(raw) {
+		w.SetPasswordStrict(strutil.IsOn(raw))
 	}
 }

@@ -121,7 +121,7 @@ type Server struct {
 	// channel.Channel) so this package never imports the channel plugins. Nil
 	// until the channels are up; handleSend reports that as unavailable.
 	channelSendProvider func() ChannelSender
-	tunnelProvider      func() func() *TunnelInfo
+	tunnelProvider      func() *TunnelInfo
 
 	// credChain is a short human-readable description of the resolved AWS
 	// credential chain (which keyless/ambient layers engaged — SSO, assume-role,

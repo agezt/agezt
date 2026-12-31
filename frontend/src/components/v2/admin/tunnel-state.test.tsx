@@ -39,14 +39,14 @@ describe("TunnelState", () => {
   });
 
   it("copies the link with the token, and never shows it", async () => {
-    const page = await show({ service: "cloudflare", url: "https://x.trycloudflare.com", console: true });
+    const page = await show({ service: "cloudflare", url: "https://x.trycloudflare.com", console: true, needs_token: true });
     fireEvent.click(await screen.findByRole("button", { name: "Copy link" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://x.trycloudflare.com?token=T"));
     expect(page.container.textContent).not.toContain("token=T");
   });
 
-  it("puts no token into a guessed address or one that leads elsewhere", async () => {
-    for (const other of [{ console: true, guessed: true }, { target: "http://127.0.0.1:1" }]) {
+  it("puts no token into a guessed address, or where the password is enough, or that leads elsewhere", async () => {
+    for (const other of [{ console: true, needs_token: true, guessed: true }, { console: true }, { target: "http://127.0.0.1:1" }]) {
       await show({ service: "custom command", url: "https://help.example", ...other });
       fireEvent.click(await screen.findByRole("button", { name: "Copy address" }));
       await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("https://help.example"));
@@ -57,7 +57,7 @@ describe("TunnelState", () => {
 
   it("says when the browser does not let it copy", async () => {
     writeText.mockRejectedValue(new Error("no"));
-    await show({ service: "cloudflare", url: "https://x.trycloudflare.com", console: true, no_password: true });
+    await show({ service: "cloudflare", url: "https://x.trycloudflare.com", console: true, no_password: true, needs_token: true });
     expect(await screen.findByText(/Set a password/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("The address could not be copied", "error"));

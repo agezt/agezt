@@ -4398,10 +4398,11 @@ This file holds the active `[Unreleased]` working set.
   printed. For Cloudflare that is its terms of use, so the real address was never shown and
   the console refused it. If the console had no password, its token was put into that link.
   A service is now believed only on its own domains, ngrok also with a domain of yours. The
-  first link of an own command counts as a guess, gets no token, and gives way to an
-  address of a known service.
+  address of an own command counts as a guess and gets no token.
 - **The printed tunnel link opens the console.** A public address makes the console ask for
   token and password, but the link was printed without the token, so nobody got in.
+- **`AGEZT_WEB_PASSWORD_STRICT=true` means on.** Every word but `on` switched the check for
+  both off; now only `off`, `false`, `no` and `0` do.
 - **A tunnel closes with AGEZT.** On Windows the programs that ngrok or cloudflared had
   started stayed after `agt shutdown`, and all of it stayed if AGEZT was killed: the
   console's port stayed open to the internet. AGEZT now waits until the tunnel is closed,

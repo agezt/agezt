@@ -3406,6 +3406,7 @@ export interface StatusResponseSchedules {
 export interface StatusResponseTunnel {
   console?: boolean;
   guessed?: boolean;
+  needs_token?: boolean;
   no_password?: boolean;
   problem?: string;
   service: string;

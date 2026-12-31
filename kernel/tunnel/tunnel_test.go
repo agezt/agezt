@@ -68,31 +68,40 @@ func TestFindAddress(t *testing.T) {
 	const terms = "Thank you for trying Cloudflare Tunnel. (…) subject to the Cloudflare Online Services Terms of Use (https://www.cloudflare.com/website-terms/), and"
 	for _, c := range []struct {
 		provider, line, want string
-		guessed              bool
+		known                bool
 	}{
-		{"cloudflared", "|  https://happy-tree-1234.trycloudflare.com  |", "https://happy-tree-1234.trycloudflare.com", false},
+		{"cloudflared", "|  https://happy-tree-1234.trycloudflare.com  |", "https://happy-tree-1234.trycloudflare.com", true},
 		{"cloudflared", terms, "", false},
 		{"cloudflared", `failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": dial tcp: lookup`, "", false},
 		{"cloudflared", "https://trycloudflare.com.evil.example", "", false},
-		{"ngrok", `t=2026-06-08 lvl=info msg="started tunnel" url=https://abcd.ngrok-free.app`, "https://abcd.ngrok-free.app", false},
-		{"ngrok", `lvl=info msg="started tunnel" url=https://my.own.example`, "https://my.own.example", false},
+		{"cloudflared", `ERR Request failed error="context canceled" dest=https://x.trycloudflare.com/?token=k`, "", false},
+		{"ngrok", `t=2026-06-08 lvl=info msg="started tunnel" url=https://abcd.ngrok-free.app`, "https://abcd.ngrok-free.app", true},
+		{"ngrok", `lvl=info msg="started tunnel" url=https://my.own.example`, "https://my.own.example", true},
 		{"ngrok", "ERROR:  Sign up for an account: https://dashboard.ngrok.com/signup", "", false},
 		{"ngrok", "ERROR:  https://my.own.example", "", false},
-		{"tailscale", "Available on: https://agezt.tail000.ts.net/", "https://agezt.tail000.ts.net/", false},
+		{"tailscale", "Available on: https://agezt.tail000.ts.net/", "https://agezt.tail000.ts.net", true},
 		{"tailscale", "https://login.tailscale.com/f/serve?node=abc", "", false},
 		{"tailscale", "https://www.assets.net/", "", false},
 		// An own command.
 		{"", terms, "", false},
-		{"", "visit https://help.example/ or use https://x.trycloudflare.com now", "https://x.trycloudflare.com", false},
-		{"", "forwarding to https://my.custom.example/path).", "https://my.custom.example/path", true},
-		{"", "https://a.example https://b.example", "https://a.example", true},
+		{"", "visit https://help.example/ or use https://x.trycloudflare.com now", "https://x.trycloudflare.com", true},
+		{"", "your url is: https://x.loca.lt", "https://x.loca.lt", true},
+		{"", "forwarding to https://my.custom.example:8443/path).", "https://my.custom.example:8443", false},
+		{"", "https://a.example https://b.example", "https://a.example", false},
 		{"", "https://[bad", "", false},
 		{"", "no url here", "", false},
 		{"", "http://insecure.example only http is ignored", "", false},
 	} {
-		if got := findAddress(c.provider, c.line); got.URL != c.want || got.Guessed != c.guessed {
-			t.Errorf("%s %q: %+v, want %q", c.provider, c.line, got, c.want)
+		if got, known := findAddress(c.provider, c.line); got != c.want || known != c.known {
+			t.Errorf("%s %q: %q %v, want %q", c.provider, c.line, got, known, c.want)
 		}
+	}
+}
+
+func TestWithoutKeys(t *testing.T) {
+	const line = `dest=https://x.example/?token=abc error="authtoken 2aBcDefGhIjKlMnOpQrSt_7x is wrong, see happy-tree-1234-and-more-words"`
+	if got := withoutKeys(line); got != `dest=https://x.example/?… error="authtoken (hidden) is wrong, see happy-tree-1234-and-more-words"` {
+		t.Error(got)
 	}
 }
 
@@ -108,7 +117,8 @@ func TestTheAddressIsNotTheFirstLinkThatIsPrinted(t *testing.T) {
 	tu.run = func(_ context.Context, _ string, _ []string, onLine func(string)) error {
 		onLine("INF Terms of Use (https://www.cloudflare.com/website-terms/), and")
 		onLine("INF |  https://demo.trycloudflare.com  |")
-		onLine("INF |  https://demo.trycloudflare.com  |")
+		// What others write into requests is printed, too.
+		onLine("INF GET http://demo/https://evil.trycloudflare.com")
 		if got := tu.Status(); got.URL != "https://demo.trycloudflare.com" || got.Problem != "" {
 			t.Errorf("status %+v", got)
 		}
@@ -121,19 +131,38 @@ func TestTheAddressIsNotTheFirstLinkThatIsPrinted(t *testing.T) {
 	}
 }
 
-func TestAGuessGivesWayToAKnownDomain(t *testing.T) {
-	tu := &Tunnel{output: &sandbox.Tail{}}
-	for _, step := range []struct{ line, want string }{
-		{"see https://first.example", "https://first.example"},
-		{"see https://second.example", "https://first.example"},
-		{"at https://x.ngrok.app", "https://x.ngrok.app"},
-		{"see https://third.example", "https://x.ngrok.app"},
-		{"now at https://y.ngrok.app", "https://y.ngrok.app"},
+func TestWhichAddressCounts(t *testing.T) {
+	type step struct{ line, want string }
+	for provider, steps := range map[string][]step{
+		"": {
+			{"see https://first.example", "https://first.example"},
+			{"see https://second.example", "https://first.example"},
+			{"at https://x.ngrok.app", "https://x.ngrok.app"},
+			{"see https://third.example", "https://x.ngrok.app"},
+			{"GET /https://y.ngrok.app", "https://x.ngrok.app"},
+		},
+		"ngrok": {
+			{`msg="started tunnel" url=https://x.ngrok.app`, "https://x.ngrok.app"},
+			{"GET /https://z.ngrok.app", "https://x.ngrok.app"},
+			{`msg="started tunnel" url=https://y.ngrok.app`, "https://y.ngrok.app"}, // it connected again
+		},
 	} {
-		tu.line(step.line)
-		if got := tu.Status().URL; got != step.want {
-			t.Errorf("after %q: %q", step.line, got)
+		tu := &Tunnel{provider: provider, output: &sandbox.Tail{}}
+		for _, s := range steps {
+			tu.line(s.line)
+			if got := tu.Status(); got.URL != s.want || got.Guessed != (provider == "") {
+				t.Errorf("%q after %q: %+v", provider, s.line, got)
+			}
 		}
+	}
+}
+
+func TestAnAddressThatCameInTimeStays(t *testing.T) {
+	tu := &Tunnel{provider: "ngrok", output: &sandbox.Tail{}}
+	tu.line(`msg="started tunnel" url=https://x.ngrok.app`)
+	tu.fail("no address yet", true)
+	if got := tu.Status(); got.URL == "" || got.Problem != "" {
+		t.Errorf("%+v", got)
 	}
 }
 

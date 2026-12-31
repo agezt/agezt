@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"context"
 	"github.com/agezt/agezt/internal/brand"
 	"github.com/agezt/agezt/kernel/tunnel"
+	"github.com/agezt/agezt/kernel/webui"
 	"io"
 	"time"
 )
@@ -124,15 +124,26 @@ func TestBuildTunnelSaysWhatIsWrong(t *testing.T) {
 		`"no end`:                  "unterminated",
 		`"no such program xyz" up`: "no such program xyz",
 	} {
-		ctx, cancel := context.WithCancel(t.Context())
 		t.Setenv(brand.EnvPrefix+"TUNNEL_CMD", cmd)
-		tun := buildTunnel(ctx, io.Discard, webUISurface{localURL: "http://127.0.0.1:1"})
+		tun := buildTunnel(t.Context(), io.Discard, webUISurface{localURL: "http://127.0.0.1:1"})
 		for start := time.Now(); tun.status().Problem == "" && time.Since(start) < 10*time.Second; time.Sleep(5 * time.Millisecond) {
 		}
 		if st := tun.status(); !strings.Contains(st.Problem, want) || !st.NoPassword || st.URL != "" {
 			t.Errorf("%s: %+v", cmd, st)
 		}
-		cancel()
-		<-tun.closed
+		tun.close(io.Discard)
+	}
+}
+
+// Only on and off decide. Before, "true" switched the protection off.
+func TestTheOwnersWordOnTokenAndPassword(t *testing.T) {
+	for word, want := range map[string]bool{"": true, "true": true, "on": true, "maybe": true, "off": false, "0": false} {
+		t.Setenv(brand.EnvPrefix+"WEB_PASSWORD_STRICT", word)
+		w := webui.New(nil, nil, "tok")
+		w.SetAllowedHosts("demo.trycloudflare.com")
+		ownersStrictness(w)
+		if w.PasswordStrict() != want {
+			t.Errorf("%q: strict is %v", word, w.PasswordStrict())
+		}
 	}
 }

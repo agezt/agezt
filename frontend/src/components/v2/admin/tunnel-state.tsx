@@ -24,7 +24,7 @@ export function TunnelState({ toast }: { toast: ConfigToastFn }) {
   if (tunnel.problem) {
     return (
       <p role="status" className="max-w-prose break-words text-sm text-status-bad">
-        The tunnel does not work, and is tried again: {tunnel.problem}
+        The tunnel does not work: {tunnel.problem}
       </p>
     );
   }
@@ -37,7 +37,7 @@ export function TunnelState({ toast }: { toast: ConfigToastFn }) {
   }
   const url = tunnel.url;
   // An address that is only guessed may belong to somebody else.
-  const key = tunnel.console && !tunnel.guessed ? withToken(url) : "";
+  const key = tunnel.needs_token && !tunnel.guessed ? withToken(url) : "";
   async function copy() {
     try {
       await navigator.clipboard.writeText(key || url);
@@ -51,11 +51,13 @@ export function TunnelState({ toast }: { toast: ConfigToastFn }) {
       <div className="min-w-0 flex-1">
         <p className="break-all font-medium text-ink-primary">{url}</p>
         <p className="max-w-prose text-ink-muted">
-          {tunnel.guessed && "This is the first address the command printed. Look before you open it. "}
+          {tunnel.guessed && "The command printed this address. Look before you open it. "}
           {tunnel.console
             ? tunnel.no_password
               ? "Whoever has the link with the token can use this console. Set a password."
-              : "To open the console there, you need the link with the token and the password."
+              : tunnel.needs_token
+                ? "To open the console there, you need the link with the token and the password."
+                : "The password opens the console there."
             : `Leads to ${tunnel.target ?? "your own command"}.`}
         </p>
       </div>
