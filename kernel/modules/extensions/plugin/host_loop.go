@@ -48,6 +48,9 @@ func (p *Plugin) readLoop(done chan struct{}) {
 			p.markDead(fmt.Errorf("plugin: read loop panic: %v", r))
 		}
 	}()
+	p.mu.Lock()
+	child := p.stdin
+	p.mu.Unlock()
 	for {
 		line, err := readFrame(p.stdout, p.cfg.MaxFrameBytes)
 		if err != nil {
@@ -79,6 +82,7 @@ func (p *Plugin) readLoop(done chan struct{}) {
 		// and goroutines bounded under a host/invoke flood. The slot is
 		// released in handleCallback's defer.
 		if f.Method != "" {
+			f.from = child // not one that is started before the answer is ready
 			p.dispatchCallback(f)
 			continue
 		}
@@ -164,7 +168,7 @@ func (p *Plugin) handleCallback(f inboundFrame) {
 	// Release the callback slot acquired by the dispatcher (M181). This
 	// defer runs last (registered first), after the response is written.
 	defer func() { <-p.cbSem }()
-	resp := Response{ID: f.ID}
+	resp := Response{ID: f.ID, to: f.from}
 	defer func() {
 		if err := p.writeResponse(resp); err != nil && p.cfg.Logger != nil {
 			p.cfg.Logger(fmt.Sprintf("plugin: write callback response: %v", err))
@@ -217,7 +221,7 @@ func (p *Plugin) handleCallback(f inboundFrame) {
 // via the stdin mutex. The plugin sees the error on its callback id
 // exactly as if a host tool had failed.
 func (p *Plugin) rejectCallback(f inboundFrame, cause error) {
-	resp := Response{ID: f.ID, Error: cause.Error()}
+	resp := Response{ID: f.ID, to: f.from, Error: cause.Error()}
 	if err := p.writeResponse(resp); err != nil && p.cfg.Logger != nil {
 		p.cfg.Logger(fmt.Sprintf("plugin: write callback rejection: %v", err))
 	}
@@ -228,12 +232,17 @@ func (p *Plugin) rejectCallback(f inboundFrame, cause error) {
 // host/invoke on behalf of the plugin. Concurrency-safe via the
 // same stdin mutex writeRequest uses.
 func (p *Plugin) writeResponse(resp Response) error {
-	raw, err := json.Marshal(resp)
+	raw, err := frame(resp)
 	if err != nil {
-		return fmt.Errorf("plugin: marshal response: %w", err)
+		return err
 	}
-	raw = append(raw, '\n')
-	return p.writeFrame(raw, "response")
+	w := resp.to
+	if w == nil {
+		p.mu.Lock()
+		w = p.stdin
+		p.mu.Unlock()
+	}
+	return p.writeTo(w, raw, "response")
 }
 
 // markDead is called by readLoop on terminal errors. It records
@@ -245,10 +254,7 @@ func (p *Plugin) markDead(cause error) {
 	}
 	p.setDeathErr(cause)
 	p.mu.Lock()
-	for id, ch := range p.pending {
-		close(ch)
-		delete(p.pending, id)
-	}
+	p.dropPending(cause)
 	p.mu.Unlock()
 }
 

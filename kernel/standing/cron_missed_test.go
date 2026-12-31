@@ -47,7 +47,7 @@ func TestAnOrderIsNotStartedBesideItself(t *testing.T) {
 	var runs atomic.Int32
 	var clock atomic.Int64
 	started, end := make(chan bool), make(chan bool)
-	fire := oneAtATime(func() time.Time { return time.Unix(clock.Load(), 0) }, func(context.Context, Order, string, map[string]any) {
+	fire := oneAtATime(&Working{}, func() time.Time { return time.Unix(clock.Load(), 0) }, func(context.Context, Order, string, map[string]any) {
 		runs.Add(1)
 		started <- true
 		<-end

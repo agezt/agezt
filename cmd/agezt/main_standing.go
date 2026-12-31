@@ -27,7 +27,7 @@ import (
 // the kernel the contract's store port; the residents (the event runner and
 // the cron ticker) are built over this very store, so the kernel's port and
 // the residents read the same rows.
-func buildStandingRunner(ctx context.Context, k *kernelruntime.Kernel, store *standing.Store, brief func(ctx context.Context, kind, text string)) (string, func(id string) bool) {
+func buildStandingRunner(ctx context.Context, k *kernelruntime.Kernel, store *standing.Store, brief func(ctx context.Context, kind, text string), cutOff *interruptedRuns) (string, func(id string) bool) {
 	fire := func(fctx context.Context, o standingapi.Order, subject string, triggerPayload map[string]any) {
 		// A fired order launches a full governed run (provider/tool/plugin code) and
 		// then briefs over the network — any of which can panic. This goroutine is
@@ -187,7 +187,7 @@ func buildStandingRunner(ctx context.Context, k *kernelruntime.Kernel, store *st
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "standing orders: when their times last came cannot be read: %v\n", err)
 	}
-	cronOK := standing.StartCron(ctx, store, standing.CronConfig{LastFired: lastCron, Paused: k.LifecycleService().IsHalted}, fire)
+	cronOK := standing.StartCron(ctx, store, standing.CronConfig{LastFired: lastCron, Paused: k.LifecycleService().IsHalted, Working: cutOff.holdOrders()}, fire)
 	if !evOK && !cronOK {
 		return "disabled", fireNow
 	}

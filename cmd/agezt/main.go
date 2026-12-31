@@ -1860,7 +1860,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 			_ = channelSend(bctx, kind, recip, text)
 		}
 	}
-	standingDesc, fireStandingNow := buildStandingRunner(ctx, k, standingStore, standingBrief)
+	standingDesc, fireStandingNow := buildStandingRunner(ctx, k, standingStore, standingBrief, cutOff)
 	standingRunner.set(fireStandingNow)
 	cutOff.brief = func(bctx context.Context, id, answer string) {
 		if o, ok := standingStore.Get(id); ok {

@@ -102,7 +102,8 @@ func (p *Plugin) launch(ctx context.Context) error {
 	}
 	cmd.Stdout = childOut
 	said := &sandbox.Tail{}
-	cmd.Stderr = io.MultiWriter(said, &lineLogger{log: cfg.Logger})
+	log := &lineLogger{log: cfg.Logger}
+	cmd.Stderr = io.MultiWriter(said, log)
 	cmd.WaitDelay = outputGrace // a program it left behind may hold stderr open
 	err = cmd.Start()
 	_ = childOut.Close()
@@ -134,6 +135,8 @@ func (p *Plugin) launch(ctx context.Context) error {
 	go p.readLoop(readDone)
 	go func() { // a program it left behind may hold stdout open, too
 		<-waitDone
+		log.flush()
+		sandbox.KillLeftovers(cmd)
 		select {
 		case <-readDone:
 		case <-time.After(outputGrace):
@@ -222,6 +225,14 @@ func given(env []string) map[string]string {
 type lineLogger struct {
 	log  func(string)
 	rest []byte
+}
+
+// flush logs what came last without an end of line. Nothing may write any more.
+func (l *lineLogger) flush() {
+	if l.log != nil && len(l.rest) > 0 {
+		l.log(string(l.rest))
+		l.rest = nil
+	}
 }
 
 func (l *lineLogger) Write(b []byte) (int, error) {

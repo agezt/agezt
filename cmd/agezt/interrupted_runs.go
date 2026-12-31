@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/agezt/agezt/kernel/cadence"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/contract/workboardapi"
 	"github.com/agezt/agezt/kernel/modules/runs/resume"
 	kernelruntime "github.com/agezt/agezt/kernel/runtime"
+	"github.com/agezt/agezt/kernel/standing"
 )
 
 // errStopped is why a board task failed whose run does not go on.
@@ -28,6 +30,8 @@ type interruptedRuns struct {
 	lost    []lostTask // board tasks whose run nothing goes on with
 
 	engine      *cadence.Engine
+	orders      *standing.Working
+	since       time.Time // when the orders were held
 	reply       scheduleReply
 	onScheduled func(ctx context.Context, id, answer string)
 	brief       func(ctx context.Context, standingID, answer string)
@@ -93,9 +97,23 @@ func (c *interruptedRuns) hold(eng *cadence.Engine) {
 	}
 }
 
+// holdOrders does the same for standing orders on a time.
+func (c *interruptedRuns) holdOrders() *standing.Working {
+	c.orders, c.since = &standing.Working{}, time.Now()
+	for _, t := range c.tickets {
+		if t.WakeStandingID != "" {
+			c.orders.Hold(t.WakeStandingID, c.since)
+		}
+	}
+	return c.orders
+}
+
 func (c *interruptedRuns) release(t *resume.Ticket, completed bool) {
 	if c.engine != nil && t.WakeScheduleID != "" {
 		c.engine.Release(t.WakeScheduleID, completed)
+	}
+	if c.orders != nil && t.WakeStandingID != "" {
+		c.orders.Release(t.WakeStandingID, c.since)
 	}
 }
 

@@ -179,3 +179,62 @@ func TestAPluginThatDoesNotReadHoldsNothingUp(t *testing.T) {
 		t.Errorf("closing took %s", took)
 	}
 }
+
+// The time of one run being over ended the plugin, and with it the calls of other runs.
+func TestACallThatIsOverDoesNotEndTheCallsOfOthers(t *testing.T) {
+	tools, p, err := startBad(t, "yes", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	over, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	long := json.RawMessage(`{"x":"` + strings.Repeat("y", 1<<20) + `"}`)
+	if _, err := tools["p.big"].Invoke(over, long); err == nil {
+		t.Fatal("a call without time went through")
+	}
+	time.Sleep(300 * time.Millisecond) // the end of the process takes a moment to be seen
+	if !p.IsAlive() {
+		t.Fatal("a call without time ended the plugin")
+	}
+	busy := make(chan error, 1)
+	slow, stop := context.WithCancel(context.Background())
+	defer stop()
+	go func() {
+		_, err := p.Invoke(slow, "deaf", json.RawMessage(`{}`))
+		busy <- err
+	}()
+	end := time.Now().Add(20 * time.Second)
+	for pending := 0; pending == 0; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the other call never started")
+		}
+		p.mu.Lock()
+		pending = len(p.pending)
+		p.mu.Unlock()
+	}
+	short, cancelShort := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancelShort()
+	if _, err := tools["p.big"].Invoke(short, long); err == nil {
+		t.Fatal("it was read")
+	}
+	select {
+	case err := <-busy:
+		t.Fatalf("the other call was ended: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if !p.IsAlive() {
+		t.Fatal("the plugin was ended")
+	}
+}
+
+func TestLineLogger(t *testing.T) {
+	var got []string
+	l := &lineLogger{log: func(line string) { got = append(got, line) }}
+	for _, part := range []string{"a\r\nb", "c\n\nla", "st"} {
+		_, _ = l.Write([]byte(part))
+	}
+	l.flush()
+	if strings.Join(got, "|") != "a|bc||last" {
+		t.Errorf("%q", got)
+	}
+}

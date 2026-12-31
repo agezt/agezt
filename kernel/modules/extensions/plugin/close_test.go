@@ -29,6 +29,9 @@ func TestClose_SafeOnUnstartedPlugin(t *testing.T) {
 	if !p.dead.Load() {
 		t.Error("Close did not mark the plugin dead")
 	}
+	if resp := <-ch; resp == nil || resp.gone == nil {
+		t.Errorf("the waiter is not told why: %+v", resp)
+	}
 	if _, ok := <-ch; ok {
 		t.Error("pending channel not closed by Close")
 	}
