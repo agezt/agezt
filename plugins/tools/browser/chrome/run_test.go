@@ -72,6 +72,12 @@ func shop(t *testing.T) string {
 	mux.HandleFunc("/tabs", func(w http.ResponseWriter, _ *http.Request) {
 		page(w, `<title>Tabs</title><a id=link target=_blank href="/found?q=tab">Open</a> <button id=win onclick="window.open('/closes')">Sign in</button><div id=o></div>`)
 	})
+	mux.HandleFunc("/snatch", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, `<title>Snatch</title><input id=q oninput="if (this.value.length === 2) window.open('/greedy')">`)
+	})
+	mux.HandleFunc("/greedy", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, `<title>Greedy</title><input autofocus oninput="document.title='got '+this.value">`)
+	})
 	mux.HandleFunc("/closes", func(w http.ResponseWriter, _ *http.Request) {
 		page(w, `<title>Window</title><button onclick="opener.document.querySelector('#o').textContent='signed in';window.close()">Done</button>`)
 	})
@@ -568,5 +574,38 @@ func TestWhoWaitsForAPageHearsOfItsEnd(t *testing.T) {
 			t.Errorf("%s: it still waits", method)
 		}
 		p.c.close()
+	}
+}
+
+// A tab that opened in the middle of a text got the rest of it, which may be a password.
+func TestATextStaysOnItsPage(t *testing.T) {
+	needBrowser(t)
+	t.Parallel()
+	defer slot()()
+	_, err := visit(t, Spec{URL: shop(t) + "/snatch", Actions: []Step{{Type: "type", Selector: "#q", Value: "secret word", DelayMS: 150}}}, Options{})
+	if err == nil || !strings.Contains(err.Error(), "another tab took the place") || strings.Contains(err.Error(), "got ") {
+		t.Fatal(err)
+	}
+}
+
+func TestNothingIsEnteredInATabOfAnotherSite(t *testing.T) {
+	needBrowser(t)
+	t.Parallel()
+	defer slot()()
+	site := shop(t)
+	other := strings.Replace(site, "127.0.0.1", "localhost", 1) + "/greedy"
+	open, fill := click("button"), Step{Type: "fill", Selector: "input", Value: "secret"}
+	_, err := visit(t, Spec{URL: site + "/opens?to=" + url.QueryEscape(other), Actions: []Step{open, fill}}, Options{})
+	if err == nil || !strings.Contains(err.Error(), "at another site") || strings.Contains(err.Error(), "got ") {
+		t.Fatal(err)
+	}
+	for to, steps := range map[string][]Step{
+		other:     {open, {Type: "goto", URL: other}, fill}, // the caller means it
+		"/greedy": {open, fill},                             // the same site
+	} {
+		r, err := visit(t, Spec{URL: site + "/opens?to=" + url.QueryEscape(to), Actions: steps}, Options{})
+		if err != nil || r.Title != "got secret" {
+			t.Fatalf("%s: %+v, %v", to, r, err)
+		}
 	}
 }

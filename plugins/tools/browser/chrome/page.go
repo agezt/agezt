@@ -22,6 +22,8 @@ type page struct {
 	target string
 	width  int
 	height int
+	home   string // the site that the caller chose; only the steps use this and pin
+	pin    string // the session that a step which enters something must stay with
 
 	allow func(ctx context.Context, url string) error
 
@@ -30,6 +32,7 @@ type page struct {
 	frame     string           // the main frame
 	behind    []tab            // the pages that opened this one
 	lives     map[string]*life // of each page, by its session
+	unasked   bool             // the page is a tab that opened by itself
 	opening   int              // tabs that are about to become the page
 	dialog    string           // the answer to questions of the page
 	isPDF     bool
@@ -384,6 +387,9 @@ func (p *page) ask(ctx context.Context, op string, arg, out any) error {
 	for try := 0; ; try++ {
 		var world struct{ ExecutionContextID int }
 		at := p.current()
+		if p.pin != "" && p.pin != at.session {
+			return errMoved
+		}
 		err := p.callAt(ctx, at.session, "Page.createIsolatedWorld", map[string]any{"frameId": at.frame, "worldName": "agezt"}, &world)
 		var res struct {
 			Result struct {
@@ -524,11 +530,14 @@ func (p *page) mouse(ctx context.Context, kind string, x, y float64) error {
 }
 
 func (p *page) click(ctx context.Context, selector string) error {
+	at := p.current().session
 	x, y, err := p.point(ctx, selector)
+	if err == nil {
+		err = p.stillAt(at)
+	}
 	if err != nil {
 		return err
 	}
-	at := p.current().session
 	for _, kind := range []string{"mouseMoved", "mousePressed", "mouseReleased"} {
 		params := map[string]any{"type": kind, "x": x, "y": y}
 		if kind != "mouseMoved" {
@@ -545,31 +554,41 @@ func (p *page) click(ctx context.Context, selector string) error {
 	return nil
 }
 
-func (p *page) press(ctx context.Context, k key, mods int) error {
+// errMoved ends a step that began on one page when another has taken its place. What it
+// types or clicks was meant for the first one, and may be a password.
+var errMoved = errors.New("another tab took the place of the page before the step was over")
+
+func (p *page) stillAt(session string) error {
+	if p.current().session != session {
+		return errMoved
+	}
+	return nil
+}
+
+func (p *page) press(ctx context.Context, at string, k key, mods int) error {
 	down := map[string]any{"type": "keyDown", "key": k.name, "code": k.code, "windowsVirtualKeyCode": k.num, "modifiers": mods}
 	if k.text != "" && mods&^8 == 0 {
 		down["text"] = k.text
 	} else {
 		down["type"] = "rawKeyDown"
 	}
-	at := p.current().session
 	err := p.callAt(ctx, at, "Input.dispatchKeyEvent", down, nil)
 	if err == nil {
 		err = p.callAt(ctx, at, "Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": k.name, "code": k.code, "windowsVirtualKeyCode": k.num, "modifiers": mods}, nil)
 	}
-	if errors.Is(err, errClosed) { // by this key
-		return nil
-	}
 	return err
 }
 
-func (p *page) write(ctx context.Context, text string, pause time.Duration) error {
+func (p *page) write(ctx context.Context, at, text string, pause time.Duration) error {
 	for _, r := range text {
-		var err error
+		err := p.stillAt(at)
+		if err != nil {
+			return err
+		}
 		if r > 127 { // no key of a keyboard that the page could expect
-			err = p.call(ctx, "Input.insertText", map[string]any{"text": string(r)}, nil)
+			err = p.callAt(ctx, at, "Input.insertText", map[string]any{"text": string(r)}, nil)
 		} else {
-			err = p.press(ctx, charKey(r), 0)
+			err = p.press(ctx, at, charKey(r), 0)
 		}
 		if err != nil {
 			return err

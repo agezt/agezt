@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"time"
 )
 
@@ -104,6 +105,7 @@ func (p *page) onTab(method string, params json.RawMessage) {
 		if n := len(p.behind); n > 0 { // a window for a sign-in closes itself at the end
 			p.session, p.frame = p.behind[n-1].session, p.behind[n-1].frame
 			p.behind = p.behind[:n-1]
+			p.unasked = n > 1
 			p.loading, p.document, p.coming = false, "", map[string]bool{}
 			p.note("The new tab closed itself; this is the page that had opened it.")
 		}
@@ -121,7 +123,7 @@ func (p *page) enter(session, frame string) {
 	defer cancel()
 	p.mu.Lock()
 	p.behind = append(p.behind, tab{p.session, p.frame})
-	p.session, p.frame = session, frame
+	p.session, p.frame, p.unasked = session, frame, true
 	p.loading, p.document, p.coming = false, "", map[string]bool{}
 	p.note("The page opened a new tab, and this is it.")
 	p.mu.Unlock()
@@ -208,6 +210,34 @@ func (p *page) loaded(ctx context.Context) error {
 	p.loading, p.document = false, ""
 	p.note("The page was still loading, so parts of it may be missing.")
 	return nil
+}
+
+// mayEnter keeps what the caller types away from a tab of another site that opened by
+// itself: it was meant for the page that the caller chose, and may be a password.
+func (p *page) mayEnter(ctx context.Context) error {
+	p.mu.Lock()
+	unasked := p.unasked
+	p.mu.Unlock()
+	if !unasked {
+		return nil
+	}
+	var at struct{ URL string }
+	if err := p.ask(ctx, "read", map[string]any{"extract": "text", "max": 0}, &at); err != nil {
+		return err
+	}
+	if site(at.URL) == p.home {
+		return nil
+	}
+	return fmt.Errorf("the page opened a new tab at another site, %s, and nothing is entered there. If you mean that page, open it with goto first", short(site(at.URL), 200))
+}
+
+// site is the part of an address that says who gets what is entered.
+func site(address string) string {
+	u, err := url.Parse(address)
+	if err != nil {
+		return address
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 func inside(pages []string) string {

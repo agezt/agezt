@@ -308,9 +308,21 @@ func (p *page) step(ctx context.Context, s Step, patient bool) error {
 		ctx, cancel = context.WithTimeout(ctx, stepTime)
 		defer cancel()
 	}
+	at := p.current().session
+	switch kind {
+	case "fill", "select", "type", "press":
+		p.pin = at
+		defer func() { p.pin = "" }()
+		if err := p.mayEnter(ctx); err != nil {
+			return err
+		}
+	}
 	var err error
 	switch kind {
 	case "goto":
+		p.mu.Lock()
+		p.unasked = false
+		p.mu.Unlock()
 		return p.open(ctx, s.URL)
 	case "wait":
 		if s.Selector == "" {
@@ -353,7 +365,7 @@ func (p *page) step(ctx context.Context, s Step, patient bool) error {
 		_, err = p.try(ctx, kind, arg)
 	case "type":
 		if _, err = p.try(ctx, "focus", arg); err == nil {
-			err = p.write(whole, s.Value, time.Duration(min(s.DelayMS, 1000))*time.Millisecond)
+			err = p.write(whole, at, s.Value, time.Duration(min(s.DelayMS, 1000))*time.Millisecond)
 		}
 	case "press":
 		name := s.Key
@@ -365,7 +377,13 @@ func (p *page) step(ctx context.Context, s Step, patient bool) error {
 			return kerr
 		}
 		if _, err = p.try(ctx, "focus", arg); err == nil {
-			err = p.press(ctx, k, mods)
+			err = p.stillAt(at)
+		}
+		if err == nil {
+			err = p.press(ctx, at, k, mods)
+		}
+		if errors.Is(err, errClosed) { // by this key
+			err = nil
 		}
 	case "check", "uncheck":
 		err = p.setChecked(ctx, s.Selector, kind == "check")
@@ -380,6 +398,7 @@ func (p *page) step(ctx context.Context, s Step, patient bool) error {
 	if err != nil {
 		return err
 	}
+	p.pin = "" // what comes now is the effect of the step
 	return p.settle(whole)
 }
 
@@ -400,6 +419,11 @@ func (p *page) stayed(ctx context.Context, px *proxy, allow func(context.Context
 	if err := p.turnedDown(); err != nil {
 		return err
 	}
+	p.mu.Lock()
+	if !p.unasked {
+		p.home = site(at.URL)
+	}
+	p.mu.Unlock()
 	if allow == nil || known[host] || at.URL == "about:blank" || strings.HasPrefix(at.URL, "chrome-error:") {
 		return nil
 	}
