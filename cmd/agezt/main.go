@@ -1898,7 +1898,11 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	// event-triggered one as source:"event" — never as "manual", which is what
 	// a run without a trigger is.
 	wfFire := k.FireWorkflow
-	if err := workflow.StartTriggers(ctx, k.Bus(), k.Workflows(), workflow.RunnerConfig{}, wfFire); err != nil {
+	wfLast, err := workflow.LastCron(k.Journal(), k.Workflows().List(), time.Now())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "workflows: when they last ran cannot be read: %v\n", err)
+	}
+	if err := workflow.StartTriggers(ctx, k.Bus(), k.Workflows(), workflow.RunnerConfig{LastCron: wfLast, Paused: k.LifecycleService().IsHalted}, wfFire); err != nil {
 		fmt.Fprintf(stdout, "  workflows        : trigger runner failed to start: %v\n", err)
 	} else {
 		cron, evt, hook := 0, 0, 0

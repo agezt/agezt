@@ -182,7 +182,7 @@ func buildStandingRunner(ctx context.Context, k *kernelruntime.Kernel, store *st
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "standing orders: when they last ran cannot be read: %v\n", err)
 	}
-	evOK := standing.StartRunner(ctx, k.Bus(), store, standing.RunnerConfig{LastFired: lastFired}, fire)
+	evOK := standing.StartRunner(ctx, k.Bus(), store, standing.RunnerConfig{LastFired: lastFired, Paused: k.LifecycleService().IsHalted}, fire)
 	lastCron, err := standing.LastCron(k.Journal(), time.Now())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "standing orders: when their times last came cannot be read: %v\n", err)

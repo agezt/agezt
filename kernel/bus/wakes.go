@@ -25,6 +25,15 @@ func MatchEvent(pattern string, ev *event.Event) (string, bool) {
 	return "", false
 }
 
+// StoppedRun reports whether ev only says that somebody stopped a run. `agt halt` does that
+// to every run, so it is no reason to start work once everything goes on.
+func StoppedRun(ev *event.Event) bool {
+	var p struct {
+		Reason string `json:"reason"`
+	}
+	return ev.Kind == event.KindTaskFailed && json.Unmarshal(ev.Payload, &p) == nil && p.Reason == "canceled"
+}
+
 type causeKey struct{}
 
 // WithCause says that what runs under ctx was started by an event of the run corr.

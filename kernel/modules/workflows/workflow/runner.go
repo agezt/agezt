@@ -9,13 +9,15 @@ package workflow
 // matching and a per-workflow cooldown (event storms must not launch run
 // floods); workflow.* events are never trigger sources (validation also
 // refuses such subjects — defense in both layers). Cron triggers tick on a
-// coarse clock: interval_sec anchored at arm time, daily_at fired once per
-// local day. Trigger state is in-memory: a daemon restart re-arms cleanly.
+// coarse clock: interval_sec counts from the last run, or from when the workflow was
+// saved or enabled; daily_at fires once for each time of day, up to a day late. What ran
+// before a restart is read from the journal (LastCron).
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"strings"
 	"sync"
@@ -24,6 +26,7 @@ import (
 	"github.com/agezt/agezt/kernel/bus"
 	"github.com/agezt/agezt/kernel/contract/workflowapi"
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/journal"
 )
 
 // Trigger says why a workflow fired. The host turns it into the run's
@@ -49,6 +52,34 @@ type RunnerConfig struct {
 	Tick time.Duration
 	// Now is the clock (default time.Now) — injectable for tests.
 	Now func() time.Time
+	// LastCron says when the clock last fired each workflow, by its id (LastCron).
+	LastCron map[string]time.Time
+	// Paused holds every workflow back while it is true. What comes due meanwhile runs once
+	// afterwards, for the last event that asked for it.
+	Paused func() bool
+}
+
+// LastCron reads from the journal when the clock last fired each workflow, as far back as
+// it matters to any of them.
+func LastCron(j journal.Ranger, workflows []Workflow, now time.Time) (map[string]time.Time, error) {
+	longest := 48 * time.Hour
+	for _, w := range workflows {
+		longest = max(longest, time.Duration(w.TriggerSpec().IntervalSec)*time.Second)
+	}
+	fired := map[string]time.Time{}
+	err := journal.RangeSince(j, now.Add(-longest).UnixMilli(), func(e *event.Event) error {
+		var p struct {
+			ID     string `json:"id"`
+			Source string `json:"source"`
+		}
+		if json.Unmarshal(e.Payload, &p) == nil && p.Source == "cron" {
+			if at := time.UnixMilli(e.TSUnixMS); at.After(fired[p.ID]) {
+				fired[p.ID] = at
+			}
+		}
+		return nil
+	}, event.KindWorkflowStarted)
+	return fired, err
 }
 
 // StartTriggers arms cron + event triggers for every ENABLED workflow in
@@ -69,9 +100,11 @@ func StartTriggers(ctx context.Context, b *bus.Bus, store workflowapi.Store, cfg
 		store: store, cfg: cfg, fire: fire, bus: b,
 		lastEvent: map[string]time.Time{},
 		lastCron:  map[string]time.Time{},
-		lastDay:   map[string]string{},
+		waiting:   map[string]*event.Event{},
 		armedAt:   cfg.Now(),
 	}
+
+	maps.Copy(r.lastCron, cfg.LastCron)
 
 	sub, err := b.Subscribe(">", 256)
 	if err != nil {
@@ -112,12 +145,13 @@ type triggerRunner struct {
 	fire  FireFunc
 	bus   *bus.Bus // may be nil; used only to journal a contained panic
 
-	wakes bus.Wakes // used by the event goroutine alone
+	// The event goroutine alone uses these.
+	wakes   bus.Wakes
+	waiting map[string]*event.Event // workflow id → what it is started for when all goes on
 
 	mu        sync.Mutex
 	lastEvent map[string]time.Time // workflow id → last event-fire
-	lastCron  map[string]time.Time // workflow id → last interval-fire
-	lastDay   map[string]string    // workflow id → last daily_at fire day (YYYY-MM-DD)
+	lastCron  map[string]time.Time // workflow id → last fire by the clock
 	armedAt   time.Time
 }
 
@@ -160,102 +194,136 @@ func (r *triggerRunner) safeFire(ctx context.Context, wf Workflow, payload map[s
 	r.fire(ctx, wf, payload, t)
 }
 
+func (r *triggerRunner) paused() bool { return r.cfg.Paused != nil && r.cfg.Paused() }
+
 // onEvent matches one journal event against every enabled event trigger.
 func (r *triggerRunner) onEvent(ctx context.Context, ev *event.Event) {
 	r.wakes.Learn(ev)
+	paused := r.paused()
+	workflows := r.store.List()
+	if !paused && len(r.waiting) > 0 { // going on is an event itself
+		for _, w := range workflows {
+			if held := r.waiting[w.ID]; held != nil {
+				r.wake(ctx, w, held, false)
+			}
+		}
+		clear(r.waiting)
+	}
 	// A workflow run's own events must never become trigger fuel — the
 	// feedback loop would be immediate. Validation refuses workflow.*
 	// subjects too; this is the second layer.
 	if strings.HasPrefix(ev.Subject, "workflow.") {
 		return
 	}
-	now := r.cfg.Now()
-	for _, w := range r.store.List() {
-		if !w.Enabled {
-			continue
-		}
-		spec := w.TriggerSpec()
-		if spec.Kind != "event" {
-			continue
-		}
-		name, fits := bus.MatchEvent(spec.Subject, ev)
-		if !fits || r.wakes.LedTo(w.ID, ev.CorrelationID) {
-			continue
-		}
-		r.mu.Lock()
-		last := r.lastEvent[w.ID]
-		if now.Sub(last) < r.cfg.EventCooldown {
-			r.mu.Unlock()
-			continue
-		}
-		r.lastEvent[w.ID] = now
-		r.mu.Unlock()
-
-		payload := map[string]any{
-			"kind":    "event",
-			"subject": ev.Subject,
-			"event":   string(ev.Kind),
-		}
-		if ev.CorrelationID != "" {
-			payload["run"] = ev.CorrelationID
-		}
-		if len(ev.Payload) > 0 {
-			var body any
-			if err := json.Unmarshal(ev.Payload, &body); err == nil {
-				payload["data"] = body
-			}
-		}
-		wf := w
-		go r.safeFire(bus.WithCause(ctx, ev.CorrelationID), wf, payload, Trigger{Source: "event", Subject: name, Reason: "event " + name})
+	for _, w := range workflows {
+		r.wake(ctx, w, ev, paused)
 	}
 }
 
-// onTick walks enabled cron triggers: interval anchored at arm time (first
-// fire one full interval after the daemon starts), daily_at once per local
-// day when the clock has passed HH:MM.
-func (r *triggerRunner) onTick(ctx context.Context) {
+// wake starts w if it asks for ev, or lets it wait.
+func (r *triggerRunner) wake(ctx context.Context, w Workflow, ev *event.Event, paused bool) {
+	spec := w.TriggerSpec()
+	if !w.Enabled || spec.Kind != "event" {
+		return
+	}
+	name, fits := bus.MatchEvent(spec.Subject, ev)
+	if !fits || r.wakes.LedTo(w.ID, ev.CorrelationID) {
+		return
+	}
 	now := r.cfg.Now()
-	for _, w := range r.store.List() {
-		if !w.Enabled {
-			continue
+	r.mu.Lock()
+	early := now.Sub(r.lastEvent[w.ID]) < r.cfg.EventCooldown
+	if !early && !paused {
+		r.lastEvent[w.ID] = now
+	}
+	r.mu.Unlock()
+	if early {
+		return
+	}
+	if paused {
+		if !bus.StoppedRun(ev) {
+			r.waiting[w.ID] = ev
 		}
-		spec := w.TriggerSpec()
-		if spec.Kind != "cron" {
-			continue
-		}
-		switch {
-		case spec.IntervalSec > 0:
-			interval := time.Duration(spec.IntervalSec) * time.Second
-			r.mu.Lock()
-			last := r.lastCron[w.ID]
-			if last.IsZero() {
-				last = r.armedAt
-			}
-			due := now.Sub(last) >= interval
-			if due {
-				r.lastCron[w.ID] = now
-			}
-			r.mu.Unlock()
-			if due {
-				wf := w
-				go r.safeFire(ctx, wf, map[string]any{"kind": "cron", "fired_at": now.Format(time.RFC3339)}, Trigger{Source: "cron", Reason: "cron interval"})
-			}
-		case spec.DailyAt != "":
-			hhmm := now.Format("15:04")
-			day := now.Format("2006-01-02")
-			if hhmm < strings.TrimSpace(spec.DailyAt) {
-				continue
-			}
-			r.mu.Lock()
-			already := r.lastDay[w.ID] == day
-			if !already {
-				r.lastDay[w.ID] = day
-			}
-			r.mu.Unlock()
-			if !already {
-				wf := w
-				go r.safeFire(ctx, wf, map[string]any{"kind": "cron", "fired_at": now.Format(time.RFC3339)}, Trigger{Source: "cron", Reason: "cron daily " + spec.DailyAt})
-			}
+		return
+	}
+
+	payload := map[string]any{
+		"kind":    "event",
+		"subject": ev.Subject,
+		"event":   string(ev.Kind),
+	}
+	if ev.CorrelationID != "" {
+		payload["run"] = ev.CorrelationID
+	}
+	if len(ev.Payload) > 0 {
+		var body any
+		if err := json.Unmarshal(ev.Payload, &body); err == nil {
+			payload["data"] = body
 		}
 	}
+	go r.safeFire(bus.WithCause(ctx, ev.CorrelationID), w, payload, Trigger{Source: "event", Subject: name, Reason: "event " + name})
+}
+
+// onTick starts the workflows whose time has come.
+func (r *triggerRunner) onTick(ctx context.Context) {
+	if r.paused() {
+		return
+	}
+	now := r.cfg.Now()
+	for _, w := range r.store.List() {
+		spec := w.TriggerSpec()
+		if !w.Enabled || spec.Kind != "cron" {
+			continue
+		}
+		r.mu.Lock()
+		reason := cronDue(spec, r.since(w, now), now)
+		if reason != "" {
+			r.lastCron[w.ID] = now
+		}
+		r.mu.Unlock()
+		if reason != "" {
+			go r.safeFire(ctx, w, map[string]any{"kind": "cron", "fired_at": now.Format(time.RFC3339)}, Trigger{Source: "cron", Reason: reason})
+		}
+	}
+}
+
+// since is the time from which the clock of w counts: its last run by the clock, or later,
+// when it was saved or enabled. The caller holds mu.
+func (r *triggerRunner) since(w Workflow, now time.Time) time.Time {
+	from := time.UnixMilli(w.UpdatedMS)
+	if from.After(now) { // the clock was set back
+		from = r.armedAt
+	}
+	last := r.lastCron[w.ID]
+	if last.After(now) {
+		last = now
+		r.lastCron[w.ID] = now
+	}
+	if last.After(from) {
+		return last
+	}
+	return from
+}
+
+// cronDue returns why a workflow that counts from since is to start now, or "".
+func cronDue(spec TriggerConfig, since, now time.Time) string {
+	if spec.IntervalSec > 0 {
+		if now.Sub(since) >= time.Duration(spec.IntervalSec)*time.Second {
+			return "cron interval"
+		}
+		return ""
+	}
+	at, err := time.Parse("15:04", spec.DailyAt)
+	if err != nil {
+		return ""
+	}
+	y, m, d := now.Date()
+	due := time.Date(y, m, d, at.Hour(), at.Minute(), 0, 0, now.Location())
+	if due.After(now) {
+		due = time.Date(y, m, d-1, at.Hour(), at.Minute(), 0, 0, now.Location())
+	}
+	if since.Before(due) {
+		return "cron daily " + spec.DailyAt
+	}
+	return ""
 }
