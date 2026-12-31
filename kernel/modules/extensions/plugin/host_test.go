@@ -230,9 +230,9 @@ func TestInvoke_AfterCloseReturnsUnavailable(t *testing.T) {
 	tool := p.Tools("")["echo"]
 	_ = p.Close()
 
-	_, err = tool.Invoke(context.Background(), json.RawMessage(`{}`))
-	if err == nil || !strings.Contains(err.Error(), "unavailable") {
-		t.Errorf("err = %v, want tool-unavailable", err)
+	res, err := tool.Invoke(context.Background(), json.RawMessage(`{}`))
+	if err != nil || !res.IsError || !strings.Contains(res.Output, "unavailable") {
+		t.Errorf("%+v, %v, want tool-unavailable", res, err)
 	}
 }
 

@@ -228,7 +228,7 @@ func (p *Plugin) lost(method string) error {
 		case <-waitDone:
 		case <-time.After(outputGrace):
 		}
-		if words = said.Text(givenSecrets(p.cfg.Env)); words != "" {
+		if words = said.Text(given(p.cfg.Env)); words != "" {
 			words = "; it said:\n" + words
 		}
 	}

@@ -254,18 +254,22 @@ type Plugin struct {
 func (r *remoteTool) Definition() toolapi.ToolDef { return r.def }
 
 func (r *remoteTool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result, error) {
+	// What a plugin answers may hold anybody's words, as with an MCP server. So may its
+	// errors: they carry what it wrote before it ended.
+	outside := func(text string, isError bool) toolapi.Result {
+		return toolapi.Result{Output: toolapi.CutAnswer(text), IsError: isError, ObservationTrust: toolapi.ObservationUntrusted}
+	}
 	if !r.plugin.IsAlive() {
 		if err := r.plugin.revive(ctx); err != nil {
-			return toolapi.Result{}, fmt.Errorf("plugin: tool %q unavailable: %w", r.def.Name, err)
+			return outside(fmt.Sprintf("plugin: tool %q unavailable: %v", r.def.Name, err), true), nil
 		}
 	}
 	res, err := r.plugin.Invoke(ctx, r.remoteName, raw)
-	if err != nil {
-		return toolapi.Result{}, err
+	if ctx.Err() != nil && err != nil {
+		return toolapi.Result{}, err // the run or its time is over
 	}
-	return toolapi.Result{
-		Output:           toolapi.CutAnswer(res.Output),
-		IsError:          res.IsError,
-		ObservationTrust: toolapi.ObservationUntrusted, // as for an MCP server: what it read is not known
-	}, nil
+	if err != nil {
+		return outside(err.Error(), true), nil
+	}
+	return outside(res.Output, res.IsError), nil
 }

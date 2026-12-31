@@ -45,8 +45,9 @@ func TestAMissedTimeIsMadeUpForOnce(t *testing.T) {
 
 func TestAnOrderIsNotStartedBesideItself(t *testing.T) {
 	var runs atomic.Int32
+	var clock atomic.Int64
 	started, end := make(chan bool), make(chan bool)
-	fire := oneAtATime(func(context.Context, Order, string, map[string]any) {
+	fire := oneAtATime(func() time.Time { return time.Unix(clock.Load(), 0) }, func(context.Context, Order, string, map[string]any) {
 		runs.Add(1)
 		started <- true
 		<-end
@@ -56,8 +57,11 @@ func TestAnOrderIsNotStartedBesideItself(t *testing.T) {
 	fire(context.Background(), Order{ID: "a"}, "cron:x", nil) // returns at once
 	go fire(context.Background(), Order{ID: "b"}, "cron:x", nil)
 	<-started
-	close(end)
 	if runs.Load() != 2 {
 		t.Errorf("%d runs, want one of each order", runs.Load())
 	}
+	clock.Store(int64(stuckAfter / time.Second)) // the first never came back
+	go fire(context.Background(), Order{ID: "a"}, "cron:x", nil)
+	<-started
+	close(end)
 }

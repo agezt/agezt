@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -45,15 +46,18 @@ func TestBadPlugin(t *testing.T) {
 		case req.Method == "initialize":
 			answer(req.ID, map[string]any{"tools": []map[string]any{
 				{"name": "big"}, {"name": "crash", "input_schema": map[string]any{"type": "array"}}, {"name": "last"},
-				{"name": "deaf", "input_schema": map[string]any{"type": "object", "properties": nil}}, {"name": " "},
+				{"name": "deaf", "input_schema": map[string]any{"type": "object", "properties": nil}}, {"name": " "}, {"name": "error"},
 			}})
 		case req.Params.Name == "big":
 			answer(req.ID, map[string]any{"output": strings.Repeat("ü", toolapi.MaxAnswerBytes)})
+		case req.Params.Name == "error":
+			raw, _ := json.Marshal(map[string]any{"id": req.ID, "error": strings.Repeat("e", 1<<20)})
+			fmt.Println(string(raw))
 		case req.Params.Name == "last":
 			answer(req.ID, map[string]any{"output": strings.Repeat("x", 60_000)})
 			os.Exit(0)
 		case req.Params.Name == "crash":
-			fmt.Fprintln(os.Stderr, "my own reason, "+os.Getenv("LICENSE_KEY"))
+			fmt.Fprintln(os.Stderr, "my own reason, "+os.Getenv("LICENSE_KEY")+os.Getenv("SERVICE_URL"))
 			os.Exit(3)
 		default: // deaf: it answers no more and reads no more
 			time.Sleep(time.Minute)
@@ -65,7 +69,7 @@ func startBad(t *testing.T, how string, invoke time.Duration) (map[string]toolap
 	t.Helper()
 	p, err := Spawn(context.Background(), Config{
 		Path: os.Args[0], Args: []string{"-test.run=^TestBadPlugin$"}, InvokeTimeout: invoke,
-		Env: append(os.Environ(), "BAD_PLUGIN="+how, "LICENSE_KEY=lic-12345"),
+		Env: append(os.Environ(), "BAD_PLUGIN="+how, "LICENSE_KEY=lic-12345", "SERVICE_URL=https://me:hidden@host"),
 	})
 	if err != nil {
 		return nil, nil, err
@@ -79,8 +83,8 @@ func TestToolsOfAPluginFitEveryProvider(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tools) != 4 {
-		t.Errorf("%d tools, want the four with a name", len(tools))
+	if len(tools) != 5 {
+		t.Errorf("%d tools, want the five with a name", len(tools))
 	}
 	for name, tool := range tools {
 		if got := string(tool.Definition().InputSchema); got != `{"type":"object"}` {
@@ -101,9 +105,14 @@ func TestAPluginThatEndsSaysWhy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = tools["p.crash"].Invoke(context.Background(), json.RawMessage(`{}`))
-	if err == nil || !strings.Contains(err.Error(), "my own reason") || !strings.Contains(err.Error(), "before you repeat it") || strings.Contains(err.Error(), "lic-12345") {
-		t.Errorf("%v", err)
+	res, err := tools["p.error"].Invoke(context.Background(), json.RawMessage(`{}`))
+	if err != nil || !res.IsError || res.ObservationTrust != toolapi.ObservationUntrusted || len(res.Output) > toolapi.MaxAnswerBytes+200 {
+		t.Errorf("an error of %d bytes, %q, %v", len(res.Output), res.ObservationTrust, err)
+	}
+	res, err = tools["p.crash"].Invoke(context.Background(), json.RawMessage(`{}`))
+	if err != nil || !res.IsError || res.ObservationTrust != toolapi.ObservationUntrusted || !strings.Contains(res.Output, "my own reason") ||
+		!strings.Contains(res.Output, "before you repeat it") || strings.Contains(res.Output, "lic-12345") || strings.Contains(res.Output, "hidden") {
+		t.Errorf("%+v, %v", res, err)
 	}
 	if _, _, err := startBad(t, "nostart", 0); err == nil || !strings.Contains(err.Error(), "no license") || strings.Contains(err.Error(), "lic-12345") {
 		t.Errorf("%v", err)
@@ -138,7 +147,10 @@ func TestAPluginThatDoesNotReadHoldsNothingUp(t *testing.T) {
 	}
 	call := func(ctx context.Context, name, input string) (time.Duration, error) {
 		start := time.Now()
-		_, err := tools[name].Invoke(ctx, json.RawMessage(input))
+		res, err := tools[name].Invoke(ctx, json.RawMessage(input))
+		if res.IsError {
+			err = errors.New(res.Output)
+		}
 		return time.Since(start), err
 	}
 	if _, err := call(context.Background(), "p.deaf", `{}`); err == nil {

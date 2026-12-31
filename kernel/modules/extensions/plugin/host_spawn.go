@@ -16,7 +16,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"regexp"
 	"strings"
 	"time"
 
@@ -144,7 +143,7 @@ func (p *Plugin) launch(ctx context.Context) error {
 
 	if err := p.greet(ctx); err != nil {
 		_ = p.stop() // tear down the partially started plugin
-		if words := said.Text(givenSecrets(cfg.Env)); words != "" {
+		if words := said.Text(given(cfg.Env)); words != "" {
 			err = fmt.Errorf("%w; it said:\n%s", err, words)
 		}
 		return err
@@ -200,19 +199,24 @@ func fitForProviders(tools []ToolDef) []ToolDef {
 	return fit
 }
 
-// givenSecrets are the variables of env that hold a key or a password, so that they are not
-// repeated from what the plugin wrote.
-func givenSecrets(env []string) map[string]string {
-	secrets := map[string]string{}
+// given are the variables of env that every program does not get anyway. They hold what the
+// owner gave this plugin, such as a key, so they are not repeated from what it wrote.
+func given(env []string) map[string]string {
+	if env == nil {
+		env = os.Environ()
+	}
+	base := map[string]bool{}
+	for _, kv := range sandbox.IsolatedEnv() {
+		base[kv] = true
+	}
+	own := map[string]string{}
 	for _, kv := range env {
-		if name, value, ok := strings.Cut(kv, "="); ok && secretName.MatchString(name) {
-			secrets[name] = value
+		if name, value, ok := strings.Cut(kv, "="); ok && !base[kv] {
+			own[name] = value
 		}
 	}
-	return secrets
+	return own
 }
-
-var secretName = regexp.MustCompile(`(?i)key|token|secret|pass|cred|auth|pwd`)
 
 // lineLogger hands what is written to it to log, line by line.
 type lineLogger struct {

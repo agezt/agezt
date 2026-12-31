@@ -98,7 +98,7 @@ func StartCron(ctx context.Context, store *Store, cfg CronConfig, fire FireFunc)
 	if now == nil {
 		now = time.Now
 	}
-	fire = oneAtATime(safeFire(fire)) // safeFire contains a panicking order to its own goroutine
+	fire = oneAtATime(now, safeFire(fire)) // safeFire contains a panicking order to its own goroutine
 	seen := map[string]int64{}
 	for id, at := range cfg.LastFired {
 		seen[id] = minuteStamp(at)
@@ -124,14 +124,30 @@ func StartCron(ctx context.Context, store *Store, cfg CronConfig, fire FireFunc)
 	return true
 }
 
+// stuckAfter is when an order that never came back no longer keeps the next one from
+// starting. A run has no time limit of its own unless the owner set one.
+const stuckAfter = 12 * time.Hour
+
 // oneAtATime leaves out a firing of an order that is still at work from the one before.
-func oneAtATime(fire FireFunc) FireFunc {
-	var busy sync.Map
+func oneAtATime(now func() time.Time, fire FireFunc) FireFunc {
+	var mu sync.Mutex
+	since := map[string]time.Time{}
 	return func(ctx context.Context, o Order, subject string, payload map[string]any) {
-		if _, running := busy.LoadOrStore(o.ID, true); running {
+		start := now()
+		mu.Lock()
+		if last, busy := since[o.ID]; busy && start.Sub(last) < stuckAfter {
+			mu.Unlock()
 			return
 		}
-		defer busy.Delete(o.ID)
+		since[o.ID] = start
+		mu.Unlock()
+		defer func() {
+			mu.Lock()
+			defer mu.Unlock()
+			if since[o.ID].Equal(start) {
+				delete(since, o.ID)
+			}
+		}()
 		fire(ctx, o, subject, payload)
 	}
 }
