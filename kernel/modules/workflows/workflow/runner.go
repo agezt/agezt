@@ -71,8 +71,9 @@ func LastCron(j journal.Ranger, workflows []Workflow, now time.Time) (map[string
 		var p struct {
 			ID     string `json:"id"`
 			Source string `json:"source"`
+			Sub    bool   `json:"subworkflow"`
 		}
-		if json.Unmarshal(e.Payload, &p) == nil && p.Source == "cron" {
+		if json.Unmarshal(e.Payload, &p) == nil && p.Source == "cron" && !p.Sub {
 			if at := time.UnixMilli(e.TSUnixMS); at.After(fired[p.ID]) {
 				fired[p.ID] = at
 			}
@@ -212,7 +213,7 @@ func (r *triggerRunner) onEvent(ctx context.Context, ev *event.Event) {
 	// A workflow run's own events must never become trigger fuel — the
 	// feedback loop would be immediate. Validation refuses workflow.*
 	// subjects too; this is the second layer.
-	if strings.HasPrefix(ev.Subject, "workflow.") {
+	if strings.HasPrefix(ev.Subject, "workflow.") || r.wakes.StoppedByHalt(ev, paused) {
 		return
 	}
 	for _, w := range workflows {
@@ -241,9 +242,7 @@ func (r *triggerRunner) wake(ctx context.Context, w Workflow, ev *event.Event, p
 		return
 	}
 	if paused {
-		if !bus.StoppedRun(ev) {
-			r.waiting[w.ID] = ev
-		}
+		r.waiting[w.ID] = ev
 		return
 	}
 
@@ -269,7 +268,7 @@ func (r *triggerRunner) onTick(ctx context.Context) {
 	if r.paused() {
 		return
 	}
-	now := r.cfg.Now()
+	now := r.cfg.Now().Round(0) // the time on the wall, which can be set back
 	for _, w := range r.store.List() {
 		spec := w.TriggerSpec()
 		if !w.Enabled || spec.Kind != "cron" {
@@ -298,6 +297,9 @@ func (r *triggerRunner) since(w Workflow, now time.Time) time.Time {
 	if last.After(now) {
 		last = now
 		r.lastCron[w.ID] = now
+	}
+	if w.TriggerSpec().DailyAt != "" {
+		from = from.Add(-time.Minute) // saved in the very minute it is for
 	}
 	if last.After(from) {
 		return last

@@ -6,8 +6,10 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/agezt/agezt/kernel/event"
+	"github.com/agezt/agezt/kernel/ulid"
 )
 
 // MatchEvent reports whether an event is one that pattern asks for. People and agents
@@ -23,15 +25,6 @@ func MatchEvent(pattern string, ev *event.Event) (string, bool) {
 		return string(ev.Kind), true
 	}
 	return "", false
-}
-
-// StoppedRun reports whether ev only says that somebody stopped a run. `agt halt` does that
-// to every run, so it is no reason to start work once everything goes on.
-func StoppedRun(ev *event.Event) bool {
-	var p struct {
-		Reason string `json:"reason"`
-	}
-	return ev.Kind == event.KindTaskFailed && json.Unmarshal(ev.Payload, &p) == nil && p.Reason == "canceled"
 }
 
 type causeKey struct{}
@@ -64,11 +57,15 @@ const maxTrackedRuns = 2048
 type Wakes struct {
 	rules map[string][]string // run → the rules that led to it
 	order []string
+	halt  int64 // when everything was last stopped, in unix ms
 }
 
 // Learn takes in one event.
 func (w *Wakes) Learn(ev *event.Event) {
 	switch ev.Kind {
+	case event.KindHalt:
+		w.halt = ev.TSUnixMS
+		return
 	case event.KindStandingFired, event.KindWorkflowStarted, event.KindSubAgentSpawned, event.KindTaskReceived:
 	default:
 		return
@@ -125,6 +122,27 @@ func (w *Wakes) set(run string, rules []string) {
 		}
 	}
 	w.rules[run] = rules
+}
+
+// StoppedByHalt reports whether ev only says that a run ended because `agt halt` stopped
+// everything, which is no reason to start work. halted says whether all is stopped now; a
+// run may also end only after it goes on.
+func (w *Wakes) StoppedByHalt(ev *event.Event, halted bool) bool {
+	switch ev.Kind {
+	case event.KindTaskFailed, event.KindWorkflowFailed, event.KindSubAgentCompleted:
+	default:
+		return false
+	}
+	var p struct {
+		Reason string `json:"reason"`
+		Error  string `json:"error"`
+	}
+	if json.Unmarshal(ev.Payload, &p) != nil || p.Reason != "canceled" && !strings.Contains(p.Error, context.Canceled.Error()) {
+		return false
+	}
+	// A run's id says when it was made. The stop ended every run there was.
+	made, ok := ulid.Time(ev.CorrelationID[strings.LastIndex(ev.CorrelationID, "-")+1:])
+	return halted || ok && made.UnixMilli() <= w.halt
 }
 
 // LedTo reports whether rule is among those that led to run.

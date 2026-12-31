@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"context"
 	"encoding/json"
 	"sync/atomic"
 	"testing"
@@ -64,6 +65,8 @@ func TestTheClockOfAWorkflowOutlivesARestart(t *testing.T) {
 		{"daily, off at nine", daily, hours(-900), hours(-29), true},
 		{"daily, saved this afternoon", daily, hours(-1), time.Time{}, false},
 		{"daily, saved yesterday and never ran", daily, hours(-24), time.Time{}, true},
+		{"daily, saved in its minute", clockFlow("d", `{"kind":"cron","daily_at":"14:59"}`), now.Add(-30 * time.Second), time.Time{}, true},
+		{"daily, saved again after it ran", clockFlow("d", `{"kind":"cron","daily_at":"14:59"}`), now.Add(-30 * time.Second), now.Add(-50 * time.Second), false},
 		{"interval, ran an hour ago", interval, hours(-900), hours(-1), false},
 		{"interval, off when it came due", interval, hours(-900), hours(-25), true},
 		{"interval, saved two days ago and never ran", interval, hours(-48), time.Time{}, true},
@@ -87,7 +90,7 @@ func TestLastCronReadsTheJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer j.Close()
-	for _, p := range []map[string]any{{"id": "a", "source": "cron"}, {"id": "b", "source": "manual"}} {
+	for _, p := range []map[string]any{{"id": "a", "source": "cron"}, {"id": "b", "source": "manual"}, {"id": "c", "source": "cron", "subworkflow": true}} {
 		if _, err := j.Append(event.Spec{Subject: "workflow.x", Kind: event.KindWorkflowStarted, Actor: "workflow", Payload: p}); err != nil {
 			t.Fatal(err)
 		}
@@ -95,5 +98,23 @@ func TestLastCronReadsTheJournal(t *testing.T) {
 	got, err := LastCron(j, nil, time.Now())
 	if err != nil || len(got) != 1 || time.Since(got["a"]) > time.Minute {
 		t.Errorf("%v, %v", got, err)
+	}
+}
+
+// A time with a monotonic reading does not see that the clock was set back.
+func TestAClockThatIsSetBackDoesNotSilenceADailyWorkflow(t *testing.T) {
+	store, _ := OpenStore(t.TempDir())
+	saved, _, err := store.Save(clockFlow("daily", `{"kind":"cron","daily_at":"00:00"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	real := time.Now()
+	r := &triggerRunner{store: store, fire: func(context.Context, Workflow, any, Trigger) {}, armedAt: real, lastCron: map[string]time.Time{}}
+	r.cfg.Now = func() time.Time { return real }
+	r.onTick(t.Context())
+	r.lastCron[saved.ID] = real.Add(100 * 24 * time.Hour).Round(0)
+	r.onTick(t.Context())
+	if last := r.lastCron[saved.ID]; last.After(real) || last != last.Round(0) {
+		t.Errorf("it waits for %v", last)
 	}
 }

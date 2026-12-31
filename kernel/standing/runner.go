@@ -105,9 +105,7 @@ func StartRunner(ctx context.Context, b *bus.Bus, store *Store, cfg RunnerConfig
 				return
 			}
 			if paused {
-				if !bus.StoppedRun(ev) {
-					waiting[o.ID] = ev
-				}
+				waiting[o.ID] = ev
 				return
 			}
 			lastFireMS[o.ID] = nowMS
@@ -142,7 +140,7 @@ func StartRunner(ctx context.Context, b *bus.Bus, store *Store, cfg RunnerConfig
 					}
 					clear(waiting)
 				}
-				if strings.HasPrefix(ev.Subject, "standing.") {
+				if strings.HasPrefix(ev.Subject, "standing.") || wakes.StoppedByHalt(ev, paused) {
 					continue
 				}
 				for _, o := range orders {

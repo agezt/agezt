@@ -53,6 +53,9 @@ func (e *Engine) Run(ctx context.Context, corr, ref string, payload any) (RunRes
 	if cause := bus.CauseFrom(ctx); cause != "" {
 		runMeta[bus.CausePayloadKey] = cause
 	}
+	if depth, _ := ctx.Value(wfDepthKey{}).(int); depth > 0 {
+		runMeta["subworkflow"] = true // another workflow runs it, so its own clock did not
+	}
 
 	e.publish(event.Spec{
 		Subject: "workflow." + w.Name, Kind: event.KindWorkflowStarted, Actor: "workflow",

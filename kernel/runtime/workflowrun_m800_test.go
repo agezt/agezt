@@ -287,3 +287,20 @@ func TestRunWorkflow_SubworkflowAndDepthCap(t *testing.T) {
 // Silence the unused-import linter when toolforge types are only used by the
 // shared stubRunner from scripttool_test.go.
 var _ toolforge.Runner = (*stubRunner)(nil)
+
+// The clock of a workflow that another one runs has not fired it.
+func TestLastCron_LeavesOutAWorkflowThatAnotherRuns(t *testing.T) {
+	k := openWorkflowKernel(t, mock.New(), &echoTool{})
+	saveFlow(t, k, workflow.Workflow{Name: "child", Nodes: []workflow.Node{{ID: "start", Type: workflow.NodeTrigger}}})
+	saveFlow(t, k, workflow.Workflow{
+		Name:  "parent",
+		Nodes: []workflow.Node{{ID: "start", Type: workflow.NodeTrigger}, {ID: "sub", Type: workflow.NodeSubflow, Config: json.RawMessage(`{"workflow":"child"}`)}},
+		Edges: []workflow.Edge{{From: "start", To: "sub"}},
+	})
+	parent, _ := k.Workflows().Get("parent")
+	k.FireWorkflow(context.Background(), parent, nil, workflow.Trigger{Source: "cron", Reason: "cron interval"})
+	last, err := workflow.LastCron(k.Journal(), k.Workflows().List(), time.Now())
+	if _, ok := last[parent.ID]; err != nil || !ok || len(last) != 1 {
+		t.Errorf("%v, %v; want the parent alone", last, err)
+	}
+}
