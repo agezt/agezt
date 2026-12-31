@@ -1,0 +1,1 @@
+import{Qt as e}from"./index-VST9EOT3.js";var t=`agezt`;function n(){return e().name}export{n,t};
