@@ -109,7 +109,7 @@ func StartRunner(ctx context.Context, b *bus.Bus, store *Store, cfg RunnerConfig
 					if o.CooldownSec > 0 {
 						orderCooldownMS = o.CooldownSec * int64(time.Second/time.Millisecond)
 					}
-					if last, ok := lastFireMS[o.ID]; ok && nowMS-last < orderCooldownMS {
+					if last, ok := lastFireMS[o.ID]; ok && nowMS >= last && nowMS-last < orderCooldownMS { // earlier than last: the clock was set back
 						continue
 					}
 					lastFireMS[o.ID] = nowMS
@@ -147,10 +147,30 @@ func LastFired(j journal.Ranger, orders []Order, now time.Time) (map[string]time
 			Trigger string `json:"trigger_subject"`
 		}
 		if json.Unmarshal(e.Payload, &p) == nil && p.ID != "" && p.Trigger != "manual" && !strings.HasPrefix(p.Trigger, "cron:") {
-			fired[p.ID] = time.UnixMilli(e.TSUnixMS)
+			if at := time.UnixMilli(e.TSUnixMS); at.After(fired[p.ID]) { // read newest first
+				fired[p.ID] = at
+			}
 		}
 		return nil
 	}, event.KindStandingFired)
+	return fired, err
+}
+
+// LastCron reads from the journal when a time last fired each order, or tried to.
+func LastCron(j journal.Ranger, now time.Time) (map[string]time.Time, error) {
+	fired := map[string]time.Time{}
+	err := journal.RangeSince(j, now.Add(-cronLookBack).UnixMilli(), func(e *event.Event) error {
+		var p struct {
+			ID      string `json:"id"`
+			Trigger string `json:"trigger_subject"`
+		}
+		if json.Unmarshal(e.Payload, &p) == nil && p.ID != "" && strings.HasPrefix(p.Trigger, "cron:") {
+			if at := time.UnixMilli(e.TSUnixMS); at.After(fired[p.ID]) {
+				fired[p.ID] = at
+			}
+		}
+		return nil
+	}, event.KindStandingFired, event.KindStandingError)
 	return fired, err
 }
 

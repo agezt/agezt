@@ -6,6 +6,7 @@ package plugin
 
 import (
 	"encoding/json"
+	"io"
 )
 
 // Request is the wire shape the host sends to the plugin.
@@ -43,6 +44,9 @@ type Response struct {
 	Result   json.RawMessage `json:"result,omitempty"`
 	Error    string          `json:"error,omitempty"`
 	Progress string          `json:"progress,omitempty"`
+
+	to   io.Writer // the child that asked, when this answers a callback
+	gone error     // why the child ended before it answered
 }
 
 // ToolDef describes a tool the plugin exposes. Mirrors

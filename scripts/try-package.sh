@@ -47,13 +47,16 @@ echo "== install"
 install_it powershell
 export AGEZT_WEB_ADDR=127.0.0.1:18787 AGEZT_REST_ADDR=off
 echo "== start"
-"$work/bin/agezt" > "$work/daemon.log" 2>&1 &
+env -u GOROOT -u ZONEINFO "$work/bin/agezt" > "$work/daemon.log" 2>&1 &
 daemon=$!
 up=""
 for _ in $(seq 60); do "$work/bin/agt" status >/dev/null 2>&1 && { up=1; break; }; sleep 0.5; done
 [ -n "$up" ] || { cat "$work/daemon.log"; echo "the daemon did not answer"; exit 1; }
 "$work/bin/agt" status
 curl -fsS "http://127.0.0.1:18787/" | grep -qi "<html" || { cat "$work/daemon.log"; echo "no console"; exit 1; }
+
+echo "== a time zone, on a computer without Go"
+"$work/bin/agt" schedule add "try" --at 09:00 --tz Europe/Istanbul
 
 echo "== update while it runs"
 install_it pwsh

@@ -115,6 +115,12 @@ func (s *Store) Due(now time.Time) []Entry {
 			continue
 		}
 		if now.Unix() < e.NextRunUnix {
+			// No recurring entry waits longer than for its own next time. One that does was
+			// planned while the clock of this computer was ahead.
+			if next := e.Advance(now); e.Mode != ModeOnce && e.NextRunUnix > next+60 {
+				e.NextRunUnix = next
+				changed = true
+			}
 			continue
 		}
 		if e.Mode == ModeOnce || e.Mode == ModeContinuous {

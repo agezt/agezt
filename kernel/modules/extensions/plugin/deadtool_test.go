@@ -51,10 +51,10 @@ func TestRemoteTool_InvokeOnDeadPluginFailsCleanly(t *testing.T) {
 
 	select {
 	case o := <-done:
-		if o.err == nil {
-			t.Fatal("Invoke on a dead plugin must return an error, not a result")
+		if o.err != nil || !o.res.IsError {
+			t.Fatalf("Invoke on a dead plugin must answer with an error for the model: %+v, %v", o.res, o.err)
 		}
-		msg := o.err.Error()
+		msg := o.res.Output
 		if !strings.Contains(msg, "unavailable") {
 			t.Errorf("error %q should report the tool as unavailable", msg)
 		}

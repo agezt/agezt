@@ -15,6 +15,7 @@ package cadenceapi
 import (
 	"strings"
 	"time"
+	_ "time/tzdata" // Windows has no time zones that Go can read, and a small Linux image none at all
 )
 
 // Forecast returns the next n fire times (Unix seconds) strictly after `from`,

@@ -4394,6 +4394,33 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **Time zones work on Windows.** `--tz Europe/Istanbul`, and the same choice in the
+  console, was refused with "unknown time zone" on a computer without the Go tools, and
+  in small Linux images. AGEZT now brings the list of time zones along.
+
+- **What comes due while everything is stopped is not lost.** After `agt halt` a reminder
+  whose time came was used up and gone. It now runs once after `agt resume`, and so does
+  every other schedule and standing order that came due.
+
+- **A standing order makes up for a time that was missed.** When the computer was off or
+  asleep at nine, the nine o'clock order was left out until the next day, unlike a
+  schedule. It now runs once when the computer is back, up to seven days later. An order
+  that is still at work is no longer started a second time beside itself, also when it goes
+  on after a restart; after twelve hours the next one starts all the same.
+
+- **A wrong clock no longer silences schedules.** After the clock of the computer had been
+  ahead, repeated schedules waited for the date it had shown, perhaps for years, and
+  standing orders on events waited, too.
+
+- **A plugin with faults no longer holds AGEZT up.** One that stopped reading its input kept
+  the run, and AGEZT could not even be shut down. One that ended gave no reason; you now
+  read its last words, without any value it was given. A call whose time is over no longer
+  ends the calls of others. A tool with an unusable input
+  description stopped every run. An answer of megabytes went to the model whole and is
+  now cut at 64 KB, and the last answer of a plugin that ends right after it arrives.
+  What a plugin answers, errors included, is marked as text from outside, as for MCP
+  servers. On Linux and macOS, programs that a plugin leaves behind end with it.
+
 - **The conductor's verifier no longer fails open (W5.48).** When the
   **verifier model itself** was unreachable, the critique returned
   `("pass", "verifier unavailable: …")` — so an answer **nobody verified** was

@@ -6,13 +6,13 @@ package mcp
 // list, and how an answer becomes text for a model.
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
-	"unicode/utf8"
+
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 )
 
 const (
@@ -21,8 +21,6 @@ const (
 	// maxTools and maxToolListBytes bound what one server may add to every run.
 	maxTools         = 1000
 	maxToolListBytes = 4 << 20
-	// maxAnswerBytes is what a model gets of one answer, as for the shell tool.
-	maxAnswerBytes = 64 << 10
 )
 
 // errGone: the server ended. Whether it did what it was asked is not known.
@@ -75,7 +73,7 @@ func listTools(ctx context.Context, call roundTripper) ([]ToolDef, error) {
 			if strings.TrimSpace(t.Name) == "" {
 				continue
 			}
-			t.InputSchema = objectSchema(t.InputSchema)
+			t.InputSchema = toolapi.ObjectSchema(t.InputSchema)
 			size += len(t.Name) + len(t.Description) + len(t.InputSchema)
 			if len(tools) == maxTools || size > maxToolListBytes {
 				return nil, fmt.Errorf("the server lists too many tools (at most %d, and %d MB with their descriptions)", maxTools, maxToolListBytes>>20)
@@ -88,32 +86,6 @@ func listTools(ctx context.Context, call roundTripper) ([]ToolDef, error) {
 		params = map[string]any{"cursor": page.NextCursor}
 	}
 	return tools, nil
-}
-
-// objectSchema is raw when a provider can take it as the input of a tool, and the nearest
-// thing to it otherwise. Providers refuse the whole request for one bad schema, so a single
-// server would stop every run.
-func objectSchema(raw json.RawMessage) json.RawMessage {
-	var s map[string]json.RawMessage
-	if json.Unmarshal(raw, &s) != nil || s == nil {
-		return json.RawMessage(`{"type":"object"}`)
-	}
-	changed := false
-	if string(s["type"]) != `"object"` {
-		s["type"], changed = json.RawMessage(`"object"`), true
-	}
-	if p, ok := s["properties"]; ok && !bytes.HasPrefix(bytes.TrimSpace(p), []byte("{")) {
-		delete(s, "properties")
-		changed = true
-	}
-	if !changed {
-		return raw
-	}
-	fixed, err := json.Marshal(s)
-	if err != nil {
-		return json.RawMessage(`{"type":"object"}`)
-	}
-	return fixed
 }
 
 // callTool makes one tools/call and gives its answer as text.
@@ -179,12 +151,5 @@ func (a toolAnswer) text() string {
 		parts = append(parts, string(a.Structured))
 	}
 	out := strings.Join(parts, "\n")
-	if len(out) <= maxAnswerBytes {
-		return out
-	}
-	end := maxAnswerBytes
-	for end > 0 && !utf8.RuneStart(out[end]) {
-		end--
-	}
-	return fmt.Sprintf("%s\n[cut here: the answer has %d KB, and only the first %d KB are shown; ask for less at a time]", out[:end], len(out)>>10, maxAnswerBytes>>10)
+	return toolapi.CutAnswer(out)
 }

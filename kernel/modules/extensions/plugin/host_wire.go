@@ -11,9 +11,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"strconv"
 	"time"
+
+	"github.com/agezt/agezt/kernel/platform/sandbox"
 )
 
 func (p *Plugin) Invoke(ctx context.Context, name string, input json.RawMessage) (InvokeResult, error) {
@@ -92,8 +95,11 @@ func (p *Plugin) stop() error {
 	// Best-effort shutdown notification to a still-live plugin. If the write fails,
 	// the process is already gone or unreachable — proceed to kill. Guard a nil
 	// stdin so Close is safe on a Plugin that never finished starting (M183).
+	// The write is not waited for: a plugin that does not read would keep it for ever.
 	if stdin != nil && !alreadyDead {
-		_ = p.writeRequest(Request{ID: "end", Method: MethodShutdown})
+		if raw, err := frame(Request{ID: "end", Method: MethodShutdown}); err == nil {
+			go func() { _ = p.writeTo(stdin, raw, "request") }()
+		}
 	}
 
 	// Ensure the child is stopped AND reaped on every path (M422). The dedicated
@@ -107,7 +113,11 @@ func (p *Plugin) stop() error {
 			// markDead doesn't kill (it would race a concurrent Reload swapping
 			// p.cmd), so a plugin marked dead for an abnormal reason may still be
 			// alive — force teardown now, then let the waiter reap.
-			killProcessTree(cmd)
+			select {
+			case <-waitDone: // its number may belong to another program by now
+			default:
+				sandbox.KillTree(cmd)
+			}
 			<-waitDone
 		} else {
 			timer := time.NewTimer(DefaultShutdownGrace)
@@ -116,7 +126,7 @@ func (p *Plugin) stop() error {
 			case <-waitDone:
 			case <-timer.C:
 				// Kill the whole process group (M184) so grandchildren are reaped too.
-				killProcessTree(cmd)
+				sandbox.KillTree(cmd)
 				<-waitDone
 			}
 		}
@@ -125,10 +135,7 @@ func (p *Plugin) stop() error {
 	p.setDeathErr(errors.New("plugin: closed"))
 	// Drain pending; readers see "plugin dead" via the death sentinel.
 	p.mu.Lock()
-	for id, ch := range p.pending {
-		close(ch)
-		delete(p.pending, id)
-	}
+	p.dropPending(p.deathError())
 	p.mu.Unlock()
 	return nil
 }
@@ -172,6 +179,7 @@ func (p *Plugin) callWithProgress(
 		return nil, fmt.Errorf("plugin: dead: %w", p.deathError())
 	}
 	p.pending[id] = ch
+	said, waitDone := p.said, p.waitDone // of the child that gets this call
 	if onProgress != nil {
 		p.progress[id] = onProgress
 	}
@@ -181,17 +189,27 @@ func (p *Plugin) callWithProgress(
 		p.mu.Lock()
 		delete(p.pending, id)
 		delete(p.progress, id)
+		delete(p.taken, id)
 		p.mu.Unlock()
 	}()
 
-	req := Request{ID: id, Method: method, Params: params}
-	if err := p.writeRequest(req); err != nil {
+	if err := p.writeRequest(ctx, Request{ID: id, Method: method, Params: params}); err != nil {
 		return nil, err
 	}
+	p.mu.Lock()
+	if p.taken == nil {
+		p.taken = map[string]bool{}
+	}
+	p.taken[id] = true
+	p.mu.Unlock()
 	select {
 	case resp, ok := <-ch:
-		if !ok {
-			return nil, fmt.Errorf("plugin: connection lost: %w", p.deathError())
+		if !ok || resp.gone != nil {
+			cause := errors.New("it was closed")
+			if ok {
+				cause = resp.gone
+			}
+			return nil, p.lost(method, cause, said, waitDone)
 		}
 		if resp.Error != "" {
 			return nil, errors.New(resp.Error)
@@ -202,26 +220,91 @@ func (p *Plugin) callWithProgress(
 	}
 }
 
-func (p *Plugin) writeRequest(req Request) error {
-	raw, err := json.Marshal(req)
-	if err != nil {
-		return fmt.Errorf("plugin: marshal request: %w", err)
+// dropPending ends every call that waits for the child. The caller holds mu.
+func (p *Plugin) dropPending(cause error) {
+	if cause == nil {
+		cause = errors.New("it was closed") // without one it would read as an empty answer
 	}
-	raw = append(raw, '\n')
-	return p.writeFrame(raw, "request")
+	for id, ch := range p.pending {
+		select {
+		case ch <- &Response{ID: id, gone: cause}:
+		default: // it has its answer
+		}
+		close(ch)
+		delete(p.pending, id)
+	}
 }
 
-// writeFrame serializes a single newline-framed write to the child's stdin on
-// writeMu so frames never interleave, but does NOT hold mu across the blocking
-// pipe write — otherwise a plugin that floods stdout without draining its stdin
-// would wedge the read loop (deliver needs mu) against the stuck writer (M460).
-// stdin is snapshotted under mu because respawn swaps it.
-func (p *Plugin) writeFrame(raw []byte, kind string) error {
+// lost is the error of a call whose child ended before it answered.
+func (p *Plugin) lost(method string, cause error, said *sandbox.Tail, waitDone chan struct{}) error {
+	words := ""
+	if said != nil && waitDone != nil {
+		select { // its last words may still be on the way
+		case <-waitDone:
+		case <-time.After(outputGrace):
+		}
+		if words = said.Text(given(p.cfg.Env)); words != "" {
+			words = "; it said:\n" + words
+		}
+	}
+	if method != MethodInvoke {
+		return fmt.Errorf("the plugin ended (%w)%s", cause, words)
+	}
+	return fmt.Errorf("the plugin ended and gave no answer (%w); if this call changes or sends something, check whether it was done before you repeat it%s", cause, words)
+}
+
+func frame(v any) ([]byte, error) {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, fmt.Errorf("plugin: marshal frame: %w", err)
+	}
+	return append(raw, '\n'), nil
+}
+
+// writeRequest sends req, and waits no longer than ctx: a plugin that stopped reading keeps
+// a write for ever. One that has not taken it when the time of the call is over is ended,
+// and the next call starts it again, unless it is at work on another call.
+func (p *Plugin) writeRequest(ctx context.Context, req Request) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("plugin: %s: %w", req.Method, err)
+	}
+	raw, err := frame(req)
+	if err != nil {
+		return err
+	}
+	p.mu.Lock()
+	w, cmd, waitDone := p.stdin, p.cmd, p.waitDone
+	p.mu.Unlock()
+	written := make(chan error, 1)
+	go func() { written <- p.writeTo(w, raw, "request") }()
+	select {
+	case err := <-written:
+		return err
+	case <-ctx.Done():
+	}
+	p.mu.Lock()
+	busy := len(p.taken) > 0 // calls that wait for the same pipe do not count
+	p.mu.Unlock()
+	if busy || !errors.Is(ctx.Err(), context.DeadlineExceeded) || cmd == nil || cmd.Process == nil {
+		return fmt.Errorf("plugin: %s: the plugin did not read its input in time; it may still do so, so check whether it was done before you repeat it: %w", req.Method, ctx.Err())
+	}
+	select {
+	case <-written: // it did, at the last moment
+	case <-waitDone:
+	default:
+		sandbox.KillTree(cmd)
+	}
+	return fmt.Errorf("plugin: %s: the plugin did not read its input in time and was ended: %w", req.Method, ctx.Err())
+}
+
+// writeTo serializes a single newline-framed write to a child's stdin on writeMu so frames
+// never interleave, but does NOT hold mu across the blocking pipe write — otherwise a plugin
+// that floods stdout without draining its stdin would wedge the read loop (deliver needs mu)
+// against the stuck writer (M460). The caller names the pipe, because a write that had to wait
+// must not go to the child that was started meanwhile.
+func (p *Plugin) writeTo(w io.Writer, raw []byte, kind string) error {
 	p.writeMu.Lock()
 	defer p.writeMu.Unlock()
-	p.mu.Lock()
-	w := p.stdin
-	p.mu.Unlock()
 	if w == nil {
 		return fmt.Errorf("plugin: write %s: stdin closed", kind)
 	}
@@ -242,6 +325,8 @@ type inboundFrame struct {
 	Result   json.RawMessage `json:"result,omitempty"`
 	Error    string          `json:"error,omitempty"`
 	Progress string          `json:"progress,omitempty"`
+
+	from io.Writer // the stdin of the child that sent it
 }
 
 // readFrame reads one newline-delimited frame from r, bounding the

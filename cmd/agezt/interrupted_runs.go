@@ -8,12 +8,15 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/agezt/agezt/kernel/cadence"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/contract/workboardapi"
 	"github.com/agezt/agezt/kernel/modules/runs/resume"
 	kernelruntime "github.com/agezt/agezt/kernel/runtime"
+	"github.com/agezt/agezt/kernel/standing"
 )
 
 // errStopped is why a board task failed whose run does not go on.
@@ -28,6 +31,7 @@ type interruptedRuns struct {
 	lost    []lostTask // board tasks whose run nothing goes on with
 
 	engine      *cadence.Engine
+	orders      heldOrders
 	reply       scheduleReply
 	onScheduled func(ctx context.Context, id, answer string)
 	brief       func(ctx context.Context, standingID, answer string)
@@ -93,9 +97,43 @@ func (c *interruptedRuns) hold(eng *cadence.Engine) {
 	}
 }
 
+// heldOrders counts the unfinished runs of each standing order, by its id. An order is not
+// started on a time beside them.
+type heldOrders struct {
+	mu    sync.Mutex
+	runs  map[string]int
+	since time.Time
+}
+
+func (h *heldOrders) held(id string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.runs[id] > 0 && time.Since(h.since) < standing.StuckAfter
+}
+
+func (h *heldOrders) release(id string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.runs[id]--
+}
+
+// holdOrders does for standing orders what hold does for schedules, and returns the check.
+func (c *interruptedRuns) holdOrders() func(id string) bool {
+	c.orders.runs, c.orders.since = map[string]int{}, time.Now()
+	for _, t := range c.tickets {
+		if t.WakeStandingID != "" {
+			c.orders.runs[t.WakeStandingID]++
+		}
+	}
+	return c.orders.held
+}
+
 func (c *interruptedRuns) release(t *resume.Ticket, completed bool) {
 	if c.engine != nil && t.WakeScheduleID != "" {
 		c.engine.Release(t.WakeScheduleID, completed)
+	}
+	if c.orders.runs != nil && t.WakeStandingID != "" {
+		c.orders.release(t.WakeStandingID)
 	}
 }
 

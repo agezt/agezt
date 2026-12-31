@@ -213,3 +213,20 @@ func TestLostBoardTasksAreFound(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+func TestAnOrderThatGoesOnIsNotStartedBesideItself(t *testing.T) {
+	first, second := &resume.Ticket{Corr: "a", WakeStandingID: "order"}, &resume.Ticket{Corr: "c", WakeStandingID: "order"}
+	c := &interruptedRuns{tickets: []*resume.Ticket{first, {Corr: "b"}, second}}
+	held := c.holdOrders()
+	if !held("order") || held("other") {
+		t.Error("not the order that goes on is held")
+	}
+	c.dropped(context.Background(), first, false)
+	if !held("order") {
+		t.Error("its other run still goes on")
+	}
+	c.finished(context.Background(), second, "done", nil)
+	if held("order") {
+		t.Error("it is held for ever")
+	}
+}

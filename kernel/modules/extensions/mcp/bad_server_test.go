@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/mcpapi"
+	"github.com/agezt/agezt/kernel/contract/toolapi"
 )
 
 const (
@@ -183,7 +184,7 @@ func TestToolListComesInPagesAndWithBadSchemas(t *testing.T) {
 		}
 	}
 	good := json.RawMessage(`{ "type":"object", "properties":{"z":{}, "a":{}} }`)
-	if got := objectSchema(good); string(got) != string(good) {
+	if got := toolapi.ObjectSchema(good); string(got) != string(good) {
 		t.Errorf("a good schema changed: %s", got)
 	}
 }
@@ -205,8 +206,8 @@ func TestAnAnswerThatIsNoTextIsNamed(t *testing.T) {
 	if got := (toolAnswer{Structured: json.RawMessage(`{"n":1}`)}).text(); got != `{"n":1}` {
 		t.Errorf("structured content = %q", got)
 	}
-	long := toolAnswer{Content: []answerPart{{Type: "text", Text: strings.Repeat("ü", maxAnswerBytes)}}}.text()
-	if len(long) > maxAnswerBytes+200 || !strings.Contains(long, "cut here") || strings.Contains(long, "\ufffd") {
+	long := toolAnswer{Content: []answerPart{{Type: "text", Text: strings.Repeat("ü", toolapi.MaxAnswerBytes)}}}.text()
+	if len(long) > toolapi.MaxAnswerBytes+200 || !strings.Contains(long, "cut here") || strings.Contains(long, "\ufffd") {
 		t.Errorf("a long answer has %d bytes, end %q", len(long), long[len(long)-80:])
 	}
 }
@@ -314,17 +315,6 @@ func TestAServerThatCannotStartSaysWhy(t *testing.T) {
 	}
 	if errors.Is(err, exec.ErrNotFound) {
 		t.Error("not started at all")
-	}
-}
-
-func TestNoPartOfASecretIsShown(t *testing.T) {
-	env := map[string]string{"SHORT": "abcd", "LONG": "abcd-" + strings.Repeat("k", 1500)}
-	for _, before := range []int{0, 500, tailBuffer - 700, tailBuffer, 3 * tailBuffer} {
-		said := &tail{}
-		_, _ = said.Write([]byte(env["LONG"] + strings.Repeat(".", before) + " end " + env["LONG"] + strings.Repeat("!", 600)))
-		if got := said.text(env); strings.Contains(got, "kk") || strings.Contains(got, "abcd") || !strings.HasSuffix(got, "!") || len(got) > tailBytes {
-			t.Errorf("after %d bytes: %d bytes shown, %.60q", before, len(got), got)
-		}
 	}
 }
 

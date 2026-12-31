@@ -302,6 +302,16 @@ func TestRunner_TheCooldownOutlivesARestart(t *testing.T) {
 	for o, trigger := range map[string]string{rested.ID: "github.push", byHand.ID: "manual", byClock.ID: "cron:0 9 * * *"} {
 		_, _ = b.Publish(event.Spec{Subject: "standing." + o, Kind: event.KindStandingFired, Actor: "standing", Payload: map[string]any{"id": o, "trigger_subject": trigger}})
 	}
+	cron, err := standing.LastCron(j, time.Now())
+	if err != nil || len(cron) != 1 || cron[byClock.ID].IsZero() {
+		t.Fatalf("%v, %v", cron, err)
+	}
+	between := time.Now().Add(time.Second)
+	time.Sleep(time.Until(between))
+	_, _ = b.Publish(event.Spec{Subject: "standing." + rested.ID, Kind: event.KindStandingFired, Actor: "standing", Payload: map[string]any{"id": rested.ID, "trigger_subject": "github.push"}})
+	if last, _ := standing.LastFired(j, s.List(), time.Now()); last[rested.ID].Before(between.Add(-10 * time.Millisecond)) {
+		t.Errorf("%v is not the last time it fired", last[rested.ID])
+	}
 	last, err := standing.LastFired(j, s.List(), time.Now())
 	if err != nil || len(last) != 1 || last[rested.ID].IsZero() {
 		t.Fatalf("%v, %v", last, err)

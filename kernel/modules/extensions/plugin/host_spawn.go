@@ -9,12 +9,19 @@ package plugin
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
 
+	"github.com/agezt/agezt/internal/strutil"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
+	"github.com/agezt/agezt/kernel/platform/sandbox"
 )
 
 func (p *Plugin) deathError() error {
@@ -65,6 +72,17 @@ func Spawn(ctx context.Context, cfg Config) (*Plugin, error) {
 			return nil, err
 		}
 	}
+	p := &Plugin{cfg: cfg, cbSem: make(chan struct{}, cfg.MaxConcurrentCallbacks)}
+	if err := p.launch(ctx); err != nil {
+		return nil, fmt.Errorf("plugin: %w", err)
+	}
+	return p, nil
+}
+
+// launch starts the program and reads its tool list. It serves the first start and every
+// later one.
+func (p *Plugin) launch(ctx context.Context) error {
+	cfg := p.cfg
 	cmd := makeChild(cfg.Path, cfg.Args)
 	if cfg.Env != nil {
 		cmd.Env = cfg.Env
@@ -74,86 +92,165 @@ func Spawn(ctx context.Context, cfg Config) (*Plugin, error) {
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, fmt.Errorf("plugin: stdin pipe: %w", err)
+		return fmt.Errorf("stdin pipe: %w", err)
 	}
-	stdout, err := cmd.StdoutPipe()
+	// A pipe of our own: Wait closes the one of StdoutPipe as soon as the program ends, and
+	// with it the last answer of a plugin that ends right after it.
+	stdout, childOut, err := os.Pipe()
 	if err != nil {
-		return nil, fmt.Errorf("plugin: stdout pipe: %w", err)
+		return fmt.Errorf("stdout pipe: %w", err)
 	}
-	stderr, err := cmd.StderrPipe()
+	cmd.Stdout = childOut
+	said := &sandbox.Tail{}
+	log := &lineLogger{log: cfg.Logger}
+	cmd.Stderr = io.MultiWriter(said, log)
+	cmd.WaitDelay = outputGrace // a program it left behind may hold stderr open
+	err = cmd.Start()
+	_ = childOut.Close()
 	if err != nil {
-		return nil, fmt.Errorf("plugin: stderr pipe: %w", err)
-	}
-	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("plugin: start %q: %w", cfg.Path, err)
+		_ = stdout.Close()
+		return fmt.Errorf("start %q: %w", cfg.Path, err)
 	}
 
-	p := &Plugin{
-		cfg:      cfg,
-		cmd:      cmd,
-		stdin:    stdin,
-		stdout:   bufio.NewReader(stdout),
-		pending:  make(map[string]chan *Response),
-		progress: make(map[string]func(string)),
-		cbSem:    make(chan struct{}, cfg.MaxConcurrentCallbacks),
-	}
-	// Dedicated waiter: reap the child on whatever path it dies (M422).
-	p.waitDone = startWaiter(cmd)
 	readDone := make(chan struct{})
+	waitDone := startWaiter(cmd) // reaps the child on whatever path it dies (M422)
+	p.mu.Lock()
+	p.cmd = cmd
+	p.stdin = stdin
+	p.stdout = bufio.NewReader(stdout)
+	p.said = said
+	p.pending = make(map[string]chan *Response)
+	p.progress = make(map[string]func(string))
+	p.waitDone = waitDone
 	p.readDone = readDone
-
-	// Drain stderr → Logger. Plugins log to stderr; the host
-	// forwards (or discards) each line.
-	go func() {
-		s := bufio.NewScanner(stderr)
-		// Large buffer for verbose plugins (1MB per line).
-		s.Buffer(make([]byte, 64*1024), 1024*1024)
-		for s.Scan() {
-			if cfg.Logger != nil {
-				cfg.Logger(s.Text())
-			}
-		}
-		// Scanner.Err is io.EOF / closed-pipe on plugin exit;
-		// not actionable, but surface unusual errors via Logger.
-		if err := s.Err(); err != nil && cfg.Logger != nil {
-			cfg.Logger("stderr scanner: " + err.Error())
-		}
-	}()
+	p.mu.Unlock()
+	p.dead.Store(false)
+	p.setDeathErr(nil)
+	// Deliberately do NOT reset p.nextID (M180): the correlation-id counter stays
+	// monotonic ACROSS reloads so an id is never reused. A late or crafted response
+	// carrying a reused id could satisfy the wrong request.
 
 	// Read loop. Pulls Response lines off stdout, dispatches to the
 	// waiting Invoke caller via the pending map.
 	go p.readLoop(readDone)
+	go func() { // a program it left behind may hold stdout open, too
+		<-waitDone
+		log.flush()
+		sandbox.KillLeftovers(cmd)
+		select {
+		case <-readDone:
+		case <-time.After(outputGrace):
+		}
+		_ = stdout.Close()
+	}()
 
-	// Send initialize and wait for the tool list.
-	initCtx, cancel := context.WithTimeout(ctx, cfg.InitTimeout)
+	if err := p.greet(ctx); err != nil {
+		_ = p.stop() // tear down the partially started plugin
+		if words := said.Text(given(cfg.Env)); words != "" {
+			err = fmt.Errorf("%w; it said:\n%s", err, words)
+		}
+		return err
+	}
+	return nil
+}
+
+// outputGrace is how long the output of a plugin that ended is still read.
+const outputGrace = time.Second
+
+// greet sends initialize and takes over the tool list.
+func (p *Plugin) greet(ctx context.Context) error {
+	initCtx, cancel := context.WithTimeout(ctx, p.cfg.InitTimeout)
 	defer cancel()
 	res, err := p.call(initCtx, MethodInitialize, nil)
 	if err != nil {
-		// Initialize failed — tear down the partially-started plugin.
-		_ = p.Close()
-		return nil, fmt.Errorf("plugin: initialize: %w", err)
+		return fmt.Errorf("initialize: %w", err)
 	}
 	var initResult InitializeResult
 	if err := json.Unmarshal(res, &initResult); err != nil {
-		_ = p.Close()
-		return nil, fmt.Errorf("plugin: parse initialize result: %w", err)
+		return fmt.Errorf("parse initialize result: %w", err)
 	}
 	if err := checkProtocolVersion(initResult.ProtocolVersion); err != nil {
-		_ = p.Close()
-		return nil, err
+		return err
 	}
-	if err := capAdvertisedTools(initResult.Tools, cfg.MaxAdvertisedTools); err != nil {
-		_ = p.Close()
-		return nil, err
+	if err := capAdvertisedTools(initResult.Tools, p.cfg.MaxAdvertisedTools); err != nil {
+		return err
 	}
-	if len(cfg.AllowedTools) > 0 {
-		if err := verifyToolAllowlist(initResult.Tools, cfg.AllowedTools); err != nil {
-			_ = p.Close()
-			return nil, err
+	if len(p.cfg.AllowedTools) > 0 {
+		if err := verifyToolAllowlist(initResult.Tools, p.cfg.AllowedTools); err != nil {
+			return err
 		}
 	}
-	p.tools = initResult.Tools
-	return p, nil
+	p.tools = fitForProviders(initResult.Tools)
+	return nil
+}
+
+// maxDescription bounds what one tool of a plugin adds to every request.
+const maxDescription = 8 << 10
+
+// fitForProviders makes the tool list one that every provider takes: they refuse a whole
+// request for one tool without a name or with a schema that is no object.
+func fitForProviders(tools []ToolDef) []ToolDef {
+	fit := make([]ToolDef, 0, len(tools))
+	for _, t := range tools {
+		if strings.TrimSpace(t.Name) == "" {
+			continue
+		}
+		t.InputSchema = toolapi.ObjectSchema(t.InputSchema)
+		t.Description = strutil.Ellipsis(t.Description, maxDescription, "…")
+		fit = append(fit, t)
+	}
+	return fit
+}
+
+// given are the variables of env that every program does not get anyway. They hold what the
+// owner gave this plugin, such as a key, so they are not repeated from what it wrote.
+func given(env []string) map[string]string {
+	if env == nil {
+		env = os.Environ()
+	}
+	base := map[string]bool{}
+	for _, kv := range sandbox.IsolatedEnv() {
+		base[kv] = true
+	}
+	own := map[string]string{}
+	for _, kv := range env {
+		if name, value, ok := strings.Cut(kv, "="); ok && !base[kv] {
+			own[name] = value
+		}
+	}
+	return own
+}
+
+// lineLogger hands what is written to it to log, line by line.
+type lineLogger struct {
+	log  func(string)
+	rest []byte
+}
+
+// flush logs what came last without an end of line. Nothing may write any more.
+func (l *lineLogger) flush() {
+	if l.log != nil && len(l.rest) > 0 {
+		l.log(string(l.rest))
+		l.rest = nil
+	}
+}
+
+func (l *lineLogger) Write(b []byte) (int, error) {
+	if l.log == nil {
+		return len(b), nil
+	}
+	l.rest = append(l.rest, b...)
+	for {
+		i := bytes.IndexByte(l.rest, '\n')
+		if i < 0 && len(l.rest) < 1<<20 {
+			return len(b), nil
+		}
+		if i < 0 {
+			i = len(l.rest) - 1
+		}
+		l.log(strings.TrimRight(string(l.rest[:i+1]), "\r\n"))
+		l.rest = l.rest[i+1:]
+	}
 }
 
 // ErrToolAllowlistMismatch is returned by Spawn when the plugin

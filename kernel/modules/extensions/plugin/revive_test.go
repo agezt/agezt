@@ -5,6 +5,7 @@ package plugin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -38,7 +39,10 @@ func TestAPluginThatEndedStartsAgain(t *testing.T) {
 		}
 	}
 	call := func() error {
-		_, err := tool.Invoke(context.Background(), json.RawMessage(`{"text":"hi"}`))
+		res, err := tool.Invoke(context.Background(), json.RawMessage(`{"text":"hi"}`))
+		if res.IsError {
+			return errors.New(res.Output)
+		}
 		return err
 	}
 	crash()

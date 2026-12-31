@@ -24,6 +24,10 @@ func OwnTree(cmd *exec.Cmd) {
 	cmd.SysProcAttr.CreationFlags |= createNoWindow
 }
 
+// KillLeftovers does nothing here: the programs that a command started are found by it, and it
+// is gone.
+func KillLeftovers(*exec.Cmd) {}
+
 // KillTree ends a started command and every program it started.
 func KillTree(cmd *exec.Cmd) {
 	// taskkill finds the children by their parent, so it goes first.

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/toolapi"
+	"github.com/agezt/agezt/kernel/platform/sandbox"
 )
 
 // DefaultInitTimeout caps the initialize round-trip. Plugins that
@@ -186,6 +187,9 @@ type Plugin struct {
 	// each (re)spawn; read under mu.
 	waitDone chan struct{}
 
+	// said is the end of what the child wrote to stderr. Replaced on each (re)spawn; read under mu.
+	said *sandbox.Tail
+
 	// readDone is closed by readLoop when it returns. Reload waits on the OLD
 	// child's readDone before respawn reuses this struct, so a late markDead from
 	// the dying loop (e.g. "read stdout: file already closed" when Close shuts the
@@ -203,6 +207,8 @@ type Plugin struct {
 	// one legitimate response never blocks. The caller's receive is on
 	// its own channel and never holds mu.
 	pending map[string]chan *Response
+	// taken are the pending requests that were written whole.
+	taken map[string]bool
 
 	// progress tracks per-request callbacks for streaming
 	// notifications (M1.ss). Populated by InvokeWithProgress;
@@ -250,17 +256,24 @@ type Plugin struct {
 func (r *remoteTool) Definition() toolapi.ToolDef { return r.def }
 
 func (r *remoteTool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result, error) {
+	// What a plugin answers may hold anybody's words, as with an MCP server. So may its
+	// errors: they carry what it wrote before it ended.
+	outside := func(text string, isError bool) toolapi.Result {
+		return toolapi.Result{Output: toolapi.CutAnswer(text), IsError: isError, ObservationTrust: toolapi.ObservationUntrusted}
+	}
 	if !r.plugin.IsAlive() {
 		if err := r.plugin.revive(ctx); err != nil {
-			return toolapi.Result{}, fmt.Errorf("plugin: tool %q unavailable: %w", r.def.Name, err)
+			return outside(fmt.Sprintf("plugin: tool %q unavailable: %v", r.def.Name, err), true), nil
 		}
 	}
 	res, err := r.plugin.Invoke(ctx, r.remoteName, raw)
-	if err != nil {
-		return toolapi.Result{}, err
+	if ctx.Err() != nil && err != nil {
+		// The run or its time is over. This error is not marked, so it leaves out what the
+		// plugin wrote.
+		return toolapi.Result{}, fmt.Errorf("plugin: tool %q: %w", r.def.Name, ctx.Err())
 	}
-	return toolapi.Result{
-		Output:  res.Output,
-		IsError: res.IsError,
-	}, nil
+	if err != nil {
+		return outside(err.Error(), true), nil
+	}
+	return outside(res.Output, res.IsError), nil
 }
