@@ -20,8 +20,6 @@ var pageScript string
 type page struct {
 	c      *conn
 	target string
-	life   context.Context // over when the page crashed
-	crash  context.CancelFunc
 	width  int
 	height int
 
@@ -29,10 +27,11 @@ type page struct {
 
 	mu        sync.Mutex
 	session   string
-	frame     string // the main frame
-	behind    []tab  // the pages that opened this one
-	opening   int    // tabs that are about to become the page
-	dialog    string // the answer to questions of the page
+	frame     string           // the main frame
+	behind    []tab            // the pages that opened this one
+	lives     map[string]*life // of each page, by its session
+	opening   int              // tabs that are about to become the page
+	dialog    string           // the answer to questions of the page
 	isPDF     bool
 	notes     []string
 	refused   error  // the first page that allow turned down
@@ -145,6 +144,10 @@ func (p *page) onEvent(session, method string, params json.RawMessage) {
 	case "Page.javascriptDialogOpening":
 		p.onDialog(session, params)
 		return
+	case "Inspector.targetCrashed":
+		p.lifeOf(session).end(errCrashed)
+		p.loading = p.loading && session != p.session
+		return
 	case "Fetch.requestPaused":
 		main := e.FrameID == p.frame
 		for _, t := range p.behind {
@@ -157,9 +160,6 @@ func (p *page) onEvent(session, method string, params json.RawMessage) {
 		return
 	}
 	switch method {
-	case "Inspector.targetCrashed":
-		p.loading = false
-		p.crash()
 	case "Page.frameStartedLoading":
 		if e.FrameID == p.frame {
 			p.loading = true
@@ -279,14 +279,17 @@ func (p *page) call(ctx context.Context, method string, params, out any) error {
 	return p.callAt(ctx, p.current().session, method, params, out)
 }
 
-// callAt ends at once when the page has crashed: it will not answer any more.
+// callAt ends at once when the page has crashed or closed: it will not answer any more.
 func (p *page) callAt(ctx context.Context, session, method string, params, out any) error {
 	alive, cancel := context.WithCancel(ctx)
 	defer cancel()
-	defer context.AfterFunc(p.life, cancel)()
+	p.mu.Lock()
+	life := p.lifeOf(session)
+	p.mu.Unlock()
+	defer context.AfterFunc(life.ctx, cancel)()
 	err := p.c.call(alive, session, method, params, out)
-	if err != nil && p.life.Err() != nil {
-		return errCrashed
+	if err != nil && life.ctx.Err() != nil {
+		return context.Cause(life.ctx)
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return errBusy
@@ -398,7 +401,7 @@ func (p *page) ask(ctx context.Context, op string, arg, out any) error {
 			}, &res)
 		}
 		var refused *protocolError
-		if errors.As(err, &refused) && try < 20 { // the page was just replaced
+		if (errors.As(err, &refused) || errors.Is(err, errClosed)) && try < 20 { // the page was just replaced
 			select {
 			case <-time.After(50 * time.Millisecond):
 				continue
@@ -517,11 +520,7 @@ func (p *page) point(ctx context.Context, selector string) (x, y float64, err er
 }
 
 func (p *page) mouse(ctx context.Context, kind string, x, y float64) error {
-	params := map[string]any{"type": kind, "x": x, "y": y}
-	if kind != "mouseMoved" {
-		params["button"], params["clickCount"] = "left", 1
-	}
-	return p.call(ctx, "Input.dispatchMouseEvent", params, nil)
+	return p.call(ctx, "Input.dispatchMouseEvent", map[string]any{"type": kind, "x": x, "y": y}, nil)
 }
 
 func (p *page) click(ctx context.Context, selector string) error {
@@ -529,8 +528,17 @@ func (p *page) click(ctx context.Context, selector string) error {
 	if err != nil {
 		return err
 	}
+	at := p.current().session
 	for _, kind := range []string{"mouseMoved", "mousePressed", "mouseReleased"} {
-		if err := p.mouse(ctx, kind, x, y); err != nil {
+		params := map[string]any{"type": kind, "x": x, "y": y}
+		if kind != "mouseMoved" {
+			params["button"], params["clickCount"] = "left", 1
+		}
+		err := p.callAt(ctx, at, "Input.dispatchMouseEvent", params, nil)
+		if errors.Is(err, errClosed) { // by this click
+			return nil
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -544,10 +552,15 @@ func (p *page) press(ctx context.Context, k key, mods int) error {
 	} else {
 		down["type"] = "rawKeyDown"
 	}
-	if err := p.call(ctx, "Input.dispatchKeyEvent", down, nil); err != nil {
-		return err
+	at := p.current().session
+	err := p.callAt(ctx, at, "Input.dispatchKeyEvent", down, nil)
+	if err == nil {
+		err = p.callAt(ctx, at, "Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": k.name, "code": k.code, "windowsVirtualKeyCode": k.num, "modifiers": mods}, nil)
 	}
-	return p.call(ctx, "Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": k.name, "code": k.code, "windowsVirtualKeyCode": k.num, "modifiers": mods}, nil)
+	if errors.Is(err, errClosed) { // by this key
+		return nil
+	}
+	return err
 }
 
 func (p *page) write(ctx context.Context, text string, pause time.Duration) error {

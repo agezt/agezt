@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -428,20 +429,23 @@ func TestABrowserThatAlreadyRuns(t *testing.T) {
 			t.Fatalf("%+v %v", got, err)
 		}
 	}
-	res, err := guard.HTTPClient(5 * time.Second).Get(address + "/json/list")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
 	var tabs []struct{ URL string }
-	if err := json.NewDecoder(res.Body).Decode(&tabs); err != nil {
-		t.Fatal(err)
-	}
-	for _, tab := range tabs {
-		if strings.HasPrefix(tab.URL, base) {
-			t.Errorf("the tab stayed: %+v", tabs)
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		res, err := guard.HTTPClient(5 * time.Second).Get(address + "/json/list")
+		if err != nil {
+			t.Fatal(err)
+		}
+		tabs = nil
+		err = json.NewDecoder(res.Body).Decode(&tabs)
+		res.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(tabs, func(tab struct{ URL string }) bool { return strings.HasPrefix(tab.URL, base) }) {
+			return
 		}
 	}
+	t.Errorf("the tab stayed: %+v", tabs)
 }
 
 func TestAnErrorHidesTheAddressOfABrowser(t *testing.T) {
@@ -524,9 +528,45 @@ func TestAPageThatIsNotAllThere(t *testing.T) {
 	if err != nil || !strings.Contains(r.Text, "First news") || !strings.Contains(strings.Join(r.Notes, " "), "still loading") {
 		t.Fatalf("a page without an end: %+v, %v", r, err)
 	}
+	if b, err := os.ReadFile("/proc/sys/kernel/core_pattern"); err == nil && strings.HasPrefix(string(b), "|") {
+		t.Skip("this system keeps a crashed process until a program has written it down")
+	}
 	begun := time.Now()
 	_, err = visit(t, Spec{URL: site + "/found", Actions: []Step{{Type: "goto", URL: "chrome://crash"}}}, Options{})
 	if err == nil || !strings.Contains(err.Error(), "crashed") || time.Since(begun) > 15*time.Second {
 		t.Fatalf("a crash after %s: %v", time.Since(begun), err)
+	}
+}
+
+// deaf is a browser that takes everything and answers nothing.
+type deaf struct{ over chan struct{} }
+
+func (d deaf) read() ([]byte, error) { <-d.over; return nil, errors.New("over") }
+func (d deaf) write([]byte) error    { return nil }
+func (d deaf) close()                { close(d.over) }
+
+func TestWhoWaitsForAPageHearsOfItsEnd(t *testing.T) {
+	for method, tc := range map[string]struct {
+		session, params string
+		want            error
+	}{
+		"Inspector.targetCrashed":   {"page", `{}`, errCrashed},
+		"Target.detachedFromTarget": {"", `{"sessionId":"page"}`, errClosed},
+	} {
+		p := &page{lives: map[string]*life{}, session: "page"}
+		p.c = newConn(deaf{make(chan struct{})}, p.onEvent)
+		answer := make(chan error, 1)
+		go func() { answer <- p.call(context.Background(), "Runtime.evaluate", nil, nil) }()
+		time.Sleep(20 * time.Millisecond)
+		p.onEvent(tc.session, method, json.RawMessage(tc.params))
+		select {
+		case err := <-answer:
+			if !errors.Is(err, tc.want) {
+				t.Errorf("%s: %v", method, err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Errorf("%s: it still waits", method)
+		}
+		p.c.close()
 	}
 }

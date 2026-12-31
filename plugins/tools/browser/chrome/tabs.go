@@ -15,8 +15,34 @@ type tab struct{ session, frame string }
 
 var (
 	errCrashed = errors.New("the page crashed")
+	errClosed  = errors.New("the tab has closed")
 	errBusy    = errors.New("the page does not answer; a script of it may keep it busy")
 )
+
+// life is over when the page crashes or closes.
+type life struct {
+	ctx context.Context
+	end context.CancelCauseFunc
+}
+
+// lifeOf gives the life of the page behind a session. The caller holds p.mu.
+func (p *page) lifeOf(session string) *life {
+	l := p.lives[session]
+	if l == nil {
+		l = &life{}
+		l.ctx, l.end = context.WithCancelCause(context.Background())
+		p.lives[session] = l
+	}
+	return l
+}
+
+func (p *page) endAll() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, l := range p.lives {
+		l.end(errClosed)
+	}
+}
 
 // note adds something the reader of the result must know. The caller holds p.mu.
 func (p *page) note(text string) {
@@ -65,6 +91,7 @@ func (p *page) onTab(method string, params json.RawMessage) {
 		p.opening++                                    // only the page opens tabs here, and a link does not say so
 		go p.enter(e.SessionID, e.TargetInfo.TargetID) // a page and its main frame have one id
 	case "Target.detachedFromTarget":
+		p.lifeOf(e.SessionID).end(errClosed)
 		if e.SessionID != p.session {
 			for i, t := range p.behind {
 				if t.session == e.SessionID {
@@ -170,11 +197,10 @@ func (p *page) loaded(ctx context.Context) error {
 	if until(wait, func() bool { return !p.isComing() }) == nil {
 		return nil
 	}
-	if p.life.Err() != nil {
-		return errCrashed
-	}
 	var read struct{ Text string }
-	if err := p.ask(ctx, "read", map[string]any{"extract": "body", "max": 1000}, &read); err != nil || read.Text == "" {
+	if err := p.ask(ctx, "read", map[string]any{"extract": "body", "max": 1000}, &read); errors.Is(err, errCrashed) {
+		return err
+	} else if err != nil || read.Text == "" {
 		return errors.New("the page did not load in time")
 	}
 	p.mu.Lock()

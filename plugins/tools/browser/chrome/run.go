@@ -162,8 +162,8 @@ func Run(ctx context.Context, spec Spec, opts Options) (*Result, error) {
 
 	p := &page{requests: map[string]request{}, coming: map[string]bool{}, allow: opts.Allow, width: width, height: height, limit: bounded(spec.EventLimit, 50, 1, 200)}
 	p.log = events{nil, []consoleLine{}, []string{}, []networkLine{}, []networkIssue{}}
-	p.life, p.crash = context.WithCancel(context.Background())
-	defer p.crash()
+	p.lives = map[string]*life{}
+	defer p.endAll()
 	var px *proxy
 	var err error
 	if spec.RemoteURL != "" {
