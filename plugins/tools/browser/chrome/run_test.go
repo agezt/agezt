@@ -636,7 +636,7 @@ func TestNothingIsEnteredInATabOfAnotherSite(t *testing.T) {
 	other := strings.Replace(site, "127.0.0.1", "localhost", 1) + "/greedy"
 	open, fill := click("button"), Step{Type: "fill", Selector: "input", Value: "secret"}
 	_, err := visit(t, Spec{URL: site + "/opens?to=" + url.QueryEscape(other), Actions: []Step{open, fill}}, Options{})
-	if err == nil || !strings.Contains(err.Error(), "at another site") || strings.Contains(err.Error(), "got ") {
+	if err == nil || !strings.Contains(err.Error(), "to another site") || strings.Contains(err.Error(), "got ") {
 		t.Fatal(err)
 	}
 	for to, steps := range map[string][]Step{

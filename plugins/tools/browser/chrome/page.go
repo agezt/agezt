@@ -27,15 +27,17 @@ type page struct {
 
 	allow func(ctx context.Context, url string) error
 
-	mu        sync.Mutex
-	session   string
-	frame     string           // the main frame
-	behind    []tab            // the pages that opened this one
-	lives     map[string]*life // of each page, by its session
-	unasked   bool             // the page is a tab that opened by itself
-	visits    int              // how many documents the page has shown
-	opening   int              // tabs that are about to become the page
-	dialog    string           // the answer to questions of the page
+	mu      sync.Mutex
+	session string
+	frame   string           // the main frame
+	behind  []tab            // the pages that opened this one
+	lives   map[string]*life // of each page, by its session
+	unasked bool             // the page is a tab that opened by itself
+	visits  int              // counts the documents and tabs that have been the page
+	shown   map[string]bool  // the loads that became the page
+
+	opening   int    // tabs that are about to become the page
+	dialog    string // the answer to questions of the page
 	isPDF     bool
 	notes     []string
 	refused   error  // the first page that allow turned down
@@ -182,10 +184,11 @@ func (p *page) onEvent(session, method string, params json.RawMessage) {
 		}
 	case "Page.frameNavigated":
 		var f struct {
-			Frame struct{ ID string }
+			Frame struct{ ID, LoaderID string }
 		}
 		if json.Unmarshal(params, &f) == nil && f.Frame.ID == p.frame {
 			p.visits++
+			p.shown[f.Frame.LoaderID] = true
 		}
 	case "Page.domContentEventFired":
 		p.loading, p.document = false, ""
@@ -497,17 +500,18 @@ func (p *page) turnedDown() error {
 	return p.refused
 }
 
-func (p *page) open(ctx context.Context, url string) error {
+// open leads the tab of a session to an address and says which load that was.
+func (p *page) open(ctx context.Context, at, url string) (loader string, err error) {
 	p.mu.Lock()
 	begun := len(p.downloads)
 	p.loading = true
 	p.mu.Unlock()
-	var res struct{ ErrorText string }
-	if err := p.call(ctx, "Page.navigate", map[string]any{"url": url}, &res); err != nil {
+	var res struct{ ErrorText, LoaderID string }
+	if err := p.callAt(ctx, at, "Page.navigate", map[string]any{"url": url}, &res); err != nil {
 		if ctx.Err() != nil {
-			return errors.New("the page did not answer in time")
+			return "", errors.New("the page did not answer in time")
 		}
-		return err
+		return "", err
 	}
 	if res.ErrorText != "" {
 		p.mu.Lock()
@@ -515,14 +519,14 @@ func (p *page) open(ctx context.Context, url string) error {
 		isFile := len(p.downloads) > begun
 		p.mu.Unlock()
 		if p.turnedDown() != nil {
-			return p.turnedDown()
+			return "", p.turnedDown()
 		}
 		if isFile || res.ErrorText == "net::ERR_ABORTED" { // the address of a file, or an empty answer
-			return nil
+			return "", nil
 		}
-		return errors.New(res.ErrorText)
+		return "", errors.New(res.ErrorText)
 	}
-	return p.loaded(ctx)
+	return res.LoaderID, p.loaded(ctx)
 }
 
 // point finds the place of an element once it stands still.

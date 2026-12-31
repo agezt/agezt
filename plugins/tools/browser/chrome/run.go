@@ -160,7 +160,7 @@ func Run(ctx context.Context, spec Spec, opts Options) (*Result, error) {
 		width, height = bounded(v.Width, 1280, 320, 3840), bounded(v.Height, 720, 240, 2160)
 	}
 
-	p := &page{requests: map[string]request{}, coming: map[string]bool{}, allow: opts.Allow, width: width, height: height, limit: bounded(spec.EventLimit, 50, 1, 200)}
+	p := &page{shown: map[string]bool{}, requests: map[string]request{}, coming: map[string]bool{}, allow: opts.Allow, width: width, height: height, limit: bounded(spec.EventLimit, 50, 1, 200)}
 	p.log = events{nil, []consoleLine{}, []string{}, []networkLine{}, []networkIssue{}}
 	p.lives = map[string]*life{}
 	defer p.endAll()
@@ -320,12 +320,11 @@ func (p *page) step(ctx context.Context, s Step, patient bool) error {
 	var err error
 	switch kind {
 	case "goto":
-		before := p.spot()
-		err := p.open(ctx, s.URL)
-		if err == nil && p.spot() != before { // else it was a file, and the page stays
-			p.mu.Lock()
+		loader, err := p.open(ctx, at, s.URL)
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if err == nil && p.session == at && p.shown[loader] { // else it was a file, or another tab came
 			p.unasked = false
-			p.mu.Unlock()
 		}
 		return err
 	case "wait":
@@ -422,8 +421,14 @@ func (p *page) focus(ctx context.Context, arg any) (spot, error) {
 // the owner does not allow.
 func (p *page) stayed(ctx context.Context, px *proxy, allow func(context.Context, string) error, known map[string]bool) error {
 	var at struct{ URL string }
-	if err := p.ask(ctx, "read", map[string]any{"extract": "text", "max": 0}, &at); err != nil {
-		return err
+	for try := 0; ; try++ {
+		before := p.spot()
+		if err := p.ask(ctx, "read", map[string]any{"extract": "text", "max": 0}, &at); err != nil {
+			return err
+		}
+		if p.isHome(before, at.URL) || try == 5 { // else what was read is of a page that is gone
+			break
+		}
 	}
 	host := ""
 	if u, err := url.Parse(at.URL); err == nil {
@@ -435,13 +440,6 @@ func (p *page) stayed(ctx context.Context, px *proxy, allow func(context.Context
 	if err := p.turnedDown(); err != nil {
 		return err
 	}
-	p.mu.Lock()
-	if !p.unasked {
-		p.home = site(at.URL)
-	} else if p.home == site(at.URL) {
-		p.unasked = false
-	}
-	p.mu.Unlock()
 	if allow == nil || known[host] || at.URL == "about:blank" || strings.HasPrefix(at.URL, "chrome-error:") {
 		return nil
 	}

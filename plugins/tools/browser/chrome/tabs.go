@@ -105,7 +105,8 @@ func (p *page) onTab(method string, params json.RawMessage) {
 		if n := len(p.behind); n > 0 { // a window for a sign-in closes itself at the end
 			p.session, p.frame = p.behind[n-1].session, p.behind[n-1].frame
 			p.behind = p.behind[:n-1]
-			p.unasked = true // the tab may have sent it elsewhere; stayed looks
+			p.unasked = true // the tab may have sent it elsewhere
+			p.visits++
 			p.loading, p.document, p.coming = false, "", map[string]bool{}
 			p.note("The new tab closed itself; this is the page that had opened it.")
 		}
@@ -124,6 +125,7 @@ func (p *page) enter(session, frame string) {
 	p.mu.Lock()
 	p.behind = append(p.behind, tab{p.session, p.frame})
 	p.session, p.frame, p.unasked = session, frame, true
+	p.visits++
 	p.loading, p.document, p.coming = false, "", map[string]bool{}
 	p.note("The page opened a new tab, and this is it.")
 	p.mu.Unlock()
@@ -231,7 +233,21 @@ func (p *page) mayEnter(ctx context.Context, arg map[string]any) error {
 	if site(at.URL) == p.home {
 		return nil
 	}
-	return fmt.Errorf("the page opened a new tab at another site, %s, and nothing is entered there. If you mean that page, open it with goto first", short(site(at.URL), 200))
+	return fmt.Errorf("a tab that opened by itself led to another site, %s, and nothing is entered there. If you mean that page, open it with goto first", short(site(at.URL), 200))
+}
+
+// isHome takes the site of a page as the one that the caller chose, unless a tab led here
+// that nobody asked for. It reports false when the page has changed since before.
+func (p *page) isHome(before spot, address string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if before != (spot{p.session, p.visits}) {
+		return false
+	}
+	if !p.unasked {
+		p.home = site(address)
+	}
+	return true
 }
 
 // site is the part of an address that says who gets what is entered.
