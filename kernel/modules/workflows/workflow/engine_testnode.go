@@ -47,6 +47,11 @@ func (e *Engine) TestNode(ctx context.Context, corr string, w Workflow, nodeID s
 		data["trigger"] = map[string]any{"payload": payload}
 	}
 
+	ctx, done, err := e.live(ctx, corr)
+	if err != nil {
+		return NodeTestResult{}, err
+	}
+	defer done()
 	inputPreview := nodeInputPreview(node, data)
 	output, port, attempts, err := e.execNodeWithReliability(ctx, corr, node, w, data, payload, Provenance{})
 

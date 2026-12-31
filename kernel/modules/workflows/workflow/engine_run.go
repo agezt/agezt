@@ -48,6 +48,11 @@ func (e *Engine) Run(ctx context.Context, corr, ref string, payload any) (RunRes
 	if err := Validate(w); err != nil { // defense: stores can predate rules
 		return RunResult{}, err
 	}
+	ctx, done, err := e.live(ctx, corr)
+	if err != nil {
+		return RunResult{}, err
+	}
+	defer done()
 	ctx = toolapi.WithCorrelation(ctx, corr)
 	runMeta := provenanceMap(ctx, prov)
 	if cause := bus.CauseFrom(ctx); cause != "" {
@@ -64,12 +69,10 @@ func (e *Engine) Run(ctx context.Context, corr, ref string, payload any) (RunRes
 		Payload:       mergeRunPayload(map[string]any{"id": w.ID, "name": w.Name, "nodes": len(w.Nodes)}, runMeta),
 	})
 
-	e.active.Add(1)
-	defer e.active.Add(-1)
 	res, err := e.runWorkflowGraph(ctx, corr, w, payload, prov)
 	if err != nil {
-		if errors.Is(err, context.Canceled) {
-			err = fmt.Errorf("it was stopped before it ended: %w", err)
+		if stopped := ctx.Err(); errors.Is(stopped, context.Canceled) {
+			err = fmt.Errorf("it was stopped before it ended: %w", stopped)
 		}
 		e.publish(event.Spec{
 			Subject: "workflow." + w.Name, Kind: event.KindWorkflowFailed, Actor: "workflow",
@@ -142,6 +145,18 @@ func mergeRunPayload(base, extra map[string]any) map[string]any {
 		base[k] = v
 	}
 	return base
+}
+
+// live lets the host stop what runs under the context it returns.
+func (e *Engine) live(ctx context.Context, corr string) (context.Context, func(), error) {
+	if e.ports.Live == nil {
+		return ctx, func() {}, nil
+	}
+	ctx, done, err := e.ports.Live(ctx, corr)
+	if err != nil {
+		return nil, nil, ErrHalted
+	}
+	return ctx, done, nil
 }
 
 func (e *Engine) halted() bool {

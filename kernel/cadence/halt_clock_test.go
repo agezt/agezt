@@ -4,6 +4,7 @@ package cadence
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 )
@@ -44,5 +45,28 @@ func TestAClockThatWasAheadDoesNotSilenceASchedule(t *testing.T) {
 		if got, _ := s.Get(tc.id); got.NextRunUnix != tc.want.Unix() {
 			t.Errorf("%s runs next at %v, want %v", got.Intent, time.Unix(got.NextRunUnix, 0).UTC(), tc.want)
 		}
+	}
+}
+
+// A one-shot that was refused or cut off because AGEZT stops was removed as if it had run.
+func TestAOneShotThatDidNotEndStays(t *testing.T) {
+	s := mustStore(t)
+	base := time.Date(2026, 5, 30, 0, 0, 0, 0, time.UTC)
+	ent, err := s.AddOnce("remind me", base.Add(time.Hour), "", SourceOperator, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stops, fails := errors.New("everything stops"), errors.New("it failed")
+	answer := stops
+	e := NewEngine(s, func(context.Context, string, string, string) error { return answer }, 0, nil)
+	e.Unfinished = func(err error) bool { return errors.Is(err, stops) }
+	e.fireOne(context.Background(), ent)
+	if len(s.List()) != 1 {
+		t.Fatal("it is gone, though it did not run")
+	}
+	answer = fails
+	e.fireOne(context.Background(), ent)
+	if len(s.List()) != 0 {
+		t.Error("one that failed stays for ever")
 	}
 }

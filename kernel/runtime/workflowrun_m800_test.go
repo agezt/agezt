@@ -9,6 +9,7 @@ package runtime_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -336,4 +337,63 @@ func (r *runsAWorkflow) Invoke(ctx context.Context, _ json.RawMessage) (toolapi.
 	_, err := r.k.WorkflowEngine().Run(ctx, r.k.NewCorrelation(), "child", nil)
 	r.ran, r.err = true, err
 	return toolapi.Result{Output: "{}"}, err
+}
+
+// A workflow went on with its steps after `agt halt` had said that everything is stopped.
+func TestAHaltAndACancelStopAWorkflow(t *testing.T) {
+	for name, stop := range map[string]func(k *runtime.Kernel, corr string){
+		"halt":   func(k *runtime.Kernel, _ string) { k.LifecycleService().Halt() },
+		"cancel": func(k *runtime.Kernel, corr string) { k.LifecycleService().CancelRun(corr) },
+	} {
+		k := openWorkflowKernel(t, mock.New(), &echoTool{})
+		saveFlow(t, k, workflow.Workflow{
+			Name:  "long",
+			Nodes: []workflow.Node{{ID: "start", Type: workflow.NodeTrigger}, {ID: "wait", Type: workflow.NodeDelay, Config: json.RawMessage(`{"seconds":30}`)}},
+			Edges: []workflow.Edge{{From: "start", To: "wait"}},
+		})
+		corr, ended := k.NewCorrelation(), make(chan error, 1)
+		go func() {
+			_, err := k.WorkflowEngine().Run(context.Background(), corr, "long", nil)
+			ended <- err
+		}()
+		for end := time.Now().Add(5 * time.Second); len(k.LifecycleService().ActiveRunIDs()) == 0; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%s: it is not among the live runs", name)
+			}
+		}
+		stop(k, corr)
+		select {
+		case err := <-ended:
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("%s: %v", name, err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: it goes on", name)
+		}
+		if left := k.LifecycleService().ActiveRunIDs(); len(left) != 0 {
+			t.Errorf("%s: %v is still live", name, left)
+		}
+	}
+}
+
+// Within a live run its own entry stays as it is.
+func TestLiveLeavesARunThatIsLive(t *testing.T) {
+	k := openWorkflowKernel(t, mock.New(), &echoTool{})
+	_, done, err := k.LifecycleService().Live(context.Background(), "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, inner, err := k.LifecycleService().Live(context.Background(), "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner()
+	if len(k.LifecycleService().ActiveRunIDs()) != 1 {
+		t.Error("the inner one ended the outer one")
+	}
+	done()
+	k.LifecycleService().Halt()
+	if _, _, err := k.LifecycleService().Live(context.Background(), "b"); !errors.Is(err, runtime.ErrHalted) {
+		t.Errorf("%v", err)
+	}
 }

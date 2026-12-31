@@ -345,3 +345,40 @@ func scheduledTaskStatus(tasks []roster.AgentTask, title string) string {
 	}
 	return ""
 }
+
+// `agt halt` did not reach the tools, workflows and upkeep that a schedule starts.
+func TestAHaltStopsWhatAScheduleStarted(t *testing.T) {
+	k, err := kernelruntime.Open(withRoster(t, kernelruntime.Config{BaseDir: t.TempDir(), Provider: mock.New(mock.FinalText("unused"))}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { k.Close() })
+	ent := cadence.Entry{ID: "s", Target: cadence.TargetTool, Tool: "shell"}
+	err = runScheduledTrackedTarget(context.Background(), k, "corr-halt", ent, "", func(ctx context.Context) (string, error) {
+		k.LifecycleService().Halt()
+		<-ctx.Done()
+		return "", errors.New("tool shell failed: exit 1") // how a tool tells it
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("%v", err)
+	}
+	reason := ""
+	_ = k.Journal().Range(func(e *event.Event) error {
+		if e.CorrelationID == "corr-halt" && e.Kind == event.KindTaskFailed {
+			var p struct{ Reason string }
+			_ = json.Unmarshal(e.Payload, &p)
+			reason = p.Reason
+		}
+		return nil
+	})
+	if reason != "canceled" {
+		t.Errorf("reason %q", reason)
+	}
+	err = runScheduledTrackedTarget(context.Background(), k, "corr-late", ent, "", func(context.Context) (string, error) {
+		t.Error("it ran while everything is stopped")
+		return "", nil
+	})
+	if !errors.Is(err, kernelruntime.ErrHalted) {
+		t.Errorf("%v", err)
+	}
+}

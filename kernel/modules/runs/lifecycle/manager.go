@@ -3,12 +3,14 @@
 package lifecycle
 
 import (
+	"context"
 	"sort"
 	"time"
 
 	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/modules/runs/api"
 	"github.com/agezt/agezt/kernel/modules/runs/registry"
+	"github.com/agezt/agezt/kernel/modules/runs/state"
 	"github.com/agezt/agezt/kernel/ulid"
 )
 
@@ -152,6 +154,34 @@ func (m *Manager) CancelRun(corr string) bool {
 	}
 	cancel()
 	return true
+}
+
+// Suspending reports whether the daemon is going down.
+func (m *Manager) Suspending() bool { return m != nil && m.reg.Suspending().Load() }
+
+// Live makes work that is no agent run one that a halt and a cancel stop.
+func (m *Manager) Live(ctx context.Context, corr string) (live context.Context, done func(), err error) {
+	if m == nil {
+		return ctx, func() {}, nil
+	}
+	m.reg.Lock()
+	defer m.reg.Unlock()
+	if m.reg.Halted() {
+		return nil, nil, state.ErrHalted
+	}
+	if m.reg.Running(corr) {
+		return ctx, func() {}, nil
+	}
+	live, cancel := context.WithCancel(ctx)
+	m.reg.Register(corr, cancel)
+	m.reg.Add(1)
+	return live, func() {
+		cancel()
+		m.reg.Lock()
+		m.reg.Unregister(corr)
+		m.reg.Unlock()
+		m.reg.Done()
+	}, nil
 }
 
 // Resume clears the halt flag, allowing new runs. Already-cancelled

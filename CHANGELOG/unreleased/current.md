@@ -4402,6 +4402,11 @@ This file holds the active `[Unreleased]` working set.
   whose time came was used up and gone. It now runs once after `agt resume`, and so does
   every other schedule and standing order that came due.
 
+- **`agt halt` stops workflows, too.** One that was running went on to its end, with every
+  model call and tool of its steps, while AGEZT said that everything is stopped. The same
+  was true of tools and upkeep that a schedule starts. They now stop with a halt, and like
+  any run when you cancel them or shut AGEZT down.
+
 - **Events that come while everything is stopped are not lost.** An event that a standing
   order or a workflow waits for started a run that `agt halt` refused, and nothing came of
   it. The last such event now starts it once after `agt resume`. Runs that the stop itself

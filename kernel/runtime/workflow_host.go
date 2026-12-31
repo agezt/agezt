@@ -82,6 +82,9 @@ func (k *Kernel) WorkflowPorts() workflowapi.Ports {
 			defer k.registry.Unlock()
 			return k.registry.Halted()
 		},
+		Live: func(ctx context.Context, corr string) (context.Context, func(), error) {
+			return k.LifecycleService().Live(ctx, corr)
+		},
 		// Provenance answers WHY a run exists: the host reads its own wake
 		// context and hands the module the row (the module may not read
 		// another package's context keys).

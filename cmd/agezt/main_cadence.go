@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -67,6 +68,9 @@ func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.S
 		}
 	}
 	eng.Paused = k.LifecycleService().IsHalted
+	eng.Unfinished = func(err error) bool {
+		return errors.Is(err, kernelruntime.ErrHalted) || errors.Is(err, workflowapi.ErrHalted) || k.LifecycleService().Suspending()
+	}
 	k.SetScheduleEngine(eng)
 	cutOff.hold(eng)
 	eng.Start(ctx)
