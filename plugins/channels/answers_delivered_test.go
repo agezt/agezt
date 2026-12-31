@@ -43,6 +43,10 @@ func TestAnswersAreDelivered(t *testing.T) {
 		if !strings.Contains(src.String(), "work.Start(ctx)") && !strings.Contains(src.String(), "c.baseCtx = ctx") && dir != "telegram" {
 			t.Errorf("%s does not handle messages with the context of Start", dir)
 		}
+		// Services limit how fast one may write, and a lost part of an answer is lost.
+		if dir != "telegram" && dir != "matrix" && strings.Contains(src.String(), "netout.OperatorClient(") {
+			t.Errorf("%s does not wait when its service says that it writes too fast: use netout.ChannelClient", dir)
+		}
 	}
 	if checked < 20 {
 		t.Errorf("only %d channels were looked at", checked)

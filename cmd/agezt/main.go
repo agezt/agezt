@@ -1977,12 +1977,19 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	}
 	if k != nil && drainTimeout > 0 {
 		lifecycle := k.LifecycleService()
-		if n := lifecycle.ActiveRuns(); n > 0 {
+		active := func() int {
+			n := lifecycle.ActiveRuns()
+			if e, ok := k.WorkflowEngine().(interface{ Active() int }); ok {
+				n += e.Active()
+			}
+			return n
+		}
+		if n := active(); n > 0 {
 			fmt.Fprintf(stdout, "  draining: waiting up to %s for %d in-flight run(s)...\n", drainTimeout, n)
-			if drainWait(lifecycle.ActiveRuns, drainTimeout) {
+			if drainWait(active, drainTimeout) {
 				fmt.Fprintf(stdout, "  drained: all in-flight runs completed\n")
 			} else {
-				fmt.Fprintf(stdout, "  drain timeout: %d run(s) still in flight — cancelling\n", lifecycle.ActiveRuns())
+				fmt.Fprintf(stdout, "  drain timeout: %d run(s) still in flight — cancelling\n", active())
 			}
 		}
 	}

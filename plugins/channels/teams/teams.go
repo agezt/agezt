@@ -60,7 +60,7 @@ type Channel struct {
 func New(cfg Config) *Channel {
 	client := cfg.HTTPClient
 	if client == nil {
-		client = netout.OperatorClient(30 * time.Second)
+		client = netout.ChannelClient(30 * time.Second)
 	}
 	hooks := make(map[string]string, len(cfg.Webhooks))
 	for name, url := range cfg.Webhooks {

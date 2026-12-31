@@ -28,10 +28,6 @@ import (
 // HOST reports it, and the host may not name a module's error. The name stays
 // here as an alias.
 
-// workflowStepCap is a defense-in-depth bound on executed steps per run —
-// validation already rejects cycles, so this can only fire on an engine bug.
-const workflowStepCap = 256
-
 // Run executes one stored workflow under corr. payload becomes
 // {{trigger.payload}}. Halted kernels refuse; the run respects ctx
 // cancellation between and inside nodes. The first failing node fails the
@@ -64,8 +60,13 @@ func (e *Engine) Run(ctx context.Context, corr, ref string, payload any) (RunRes
 		Payload:       mergeRunPayload(map[string]any{"id": w.ID, "name": w.Name, "nodes": len(w.Nodes)}, runMeta),
 	})
 
+	e.active.Add(1)
+	defer e.active.Add(-1)
 	res, err := e.runWorkflowGraph(ctx, corr, w, payload, prov)
 	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			err = fmt.Errorf("it was stopped before it ended: %w", err)
+		}
 		e.publish(event.Spec{
 			Subject: "workflow." + w.Name, Kind: event.KindWorkflowFailed, Actor: "workflow",
 			CorrelationID: corr,
@@ -161,14 +162,14 @@ func (e *Engine) runWorkflowGraph(ctx context.Context, corr string, w Workflow, 
 
 	queue := []string{w.TriggerNode().ID}
 	head := 0
-	steps := 0
+	steps, most := 0, len(w.Edges)+1 // each edge brings a node into the queue once
 	for head < len(queue) {
 		if err := ctx.Err(); err != nil {
 			return res, err
 		}
 		steps++
-		if steps > workflowStepCap {
-			return res, errors.New("workflow: step cap exceeded (engine bug — the graph validated as acyclic)")
+		if steps > most {
+			return res, errors.New("workflow: it goes in a circle")
 		}
 		id := queue[head]
 		head++

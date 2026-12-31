@@ -9,13 +9,15 @@ package mcp
 
 import (
 	"bufio"
-	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -178,14 +180,14 @@ func (c *clientConn) readLoop(r io.Reader) {
 // serve answers a request of the server. Some end the connection when a ping has
 // no answer. This client offers nothing else, and says so.
 func (c *clientConn) serve(msg rpcResponse) {
-	if len(msg.ID) == 0 || string(msg.ID) == "null" {
-		return // a notification
+	if len(msg.ID) == 0 || string(msg.ID) == "null" || len(msg.ID) > maxIDBytes {
+		return // a notification, or an id that is there to be sent back at length
 	}
 	reply := map[string]any{"jsonrpc": "2.0", "id": msg.ID}
 	if msg.Method == "ping" {
 		reply["result"] = map[string]any{}
 	} else {
-		reply["error"] = map[string]any{"code": -32601, "message": "method not found: " + msg.Method}
+		reply["error"] = map[string]any{"code": -32601, "message": "method not found"}
 	}
 	c.offer(reply)
 }
@@ -312,20 +314,28 @@ func (c *clientConn) send(ctx context.Context, req rpcRequest) error {
 	}
 }
 
+// maxIDBytes is the longest id of a request that is answered.
+const maxIDBytes = 200
+
 // tail keeps the end of what is written to it.
 type tail struct {
 	mu  sync.Mutex
 	buf []byte
+	cut bool // something before buf is gone
 }
 
-const tailBytes = 1000
+const (
+	tailBytes  = 1000     // what is shown
+	tailBuffer = 64 << 10 // what is kept, so that a secret is found whole before the cut
+)
 
 func (t *tail) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.buf = append(t.buf, p...)
-	if extra := len(t.buf) - tailBytes; extra > 0 {
+	if extra := len(t.buf) - tailBuffer; extra > 0 {
 		t.buf = append(t.buf[:0], t.buf[extra:]...)
+		t.cut = true
 	}
 	return len(p), nil
 }
@@ -334,11 +344,23 @@ func (t *tail) Write(p []byte) (int, error) {
 func (t *tail) text(env map[string]string) string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	out := string(bytes.ToValidUTF8(bytes.TrimSpace(t.buf), nil))
-	for name, value := range env {
-		if len(value) >= 4 {
-			out = strings.ReplaceAll(out, value, "("+name+")")
+	out := string(t.buf)
+	names := slices.Collect(maps.Keys(env))
+	// The longest first: a short value may be a part of a long one.
+	slices.SortFunc(names, func(a, b string) int {
+		return cmp.Or(len(env[b])-len(env[a]), strings.Compare(a, b))
+	})
+	for _, name := range names {
+		if len(env[name]) >= 4 {
+			out = strings.ReplaceAll(out, env[name], "("+name+")")
 		}
 	}
-	return out
+	if t.cut && len(names) > 0 { // it may begin with the end of a secret
+		out = out[min(len(out), len(env[names[0]])):]
+	}
+	out = strings.TrimSpace(out)
+	if extra := len(out) - tailBytes; extra > 0 {
+		out = out[extra:]
+	}
+	return strings.ToValidUTF8(out, "")
 }

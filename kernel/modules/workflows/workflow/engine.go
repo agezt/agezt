@@ -12,6 +12,8 @@ package workflow
 // P5).
 
 import (
+	"sync/atomic"
+
 	"github.com/agezt/agezt/kernel/contract/workflowapi"
 	"github.com/agezt/agezt/kernel/event"
 )
@@ -44,9 +46,13 @@ import (
 // module's concrete type: the engine is built by the composition root, and
 // the root builds it over whatever store it holds.
 type Engine struct {
-	store workflowapi.HostStore
-	ports Ports
+	store  workflowapi.HostStore
+	ports  Ports
+	active atomic.Int64
 }
+
+// Active is how many workflows run now: a daemon that stops gives them time to end.
+func (e *Engine) Active() int { return int(e.active.Load()) }
 
 // NewEngine binds the engine to its store and the host's ports.
 func NewEngine(store workflowapi.HostStore, ports Ports) *Engine {

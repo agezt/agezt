@@ -71,7 +71,7 @@ func New(cfg Config) *Channel {
 	if client == nil {
 		// Timeout must exceed the long-poll window so /v1/receive isn't cut off
 		// mid-poll (poll seconds + a margin for the round trip).
-		client = netout.OperatorClient(time.Duration(poll+30) * time.Second)
+		client = netout.ChannelClient(time.Duration(poll+30) * time.Second)
 	}
 	return &Channel{
 		base:     strings.TrimRight(cfg.APIURL, "/"),

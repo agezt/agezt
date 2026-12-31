@@ -4406,6 +4406,15 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **An answer survives when a messaging service says "too fast".** Discord, Slack and
+  the others tell how long to wait. Only Telegram and Matrix did so; elsewhere the rest
+  of a long answer was lost.
+
+- **A workflow gets its moment to finish when AGEZT stops.** Only the runs of agents
+  had one; a workflow was broken off at once. When the time is not enough, its history
+  says that it was stopped, and not "context canceled". A workflow with more than about
+  250 connections no longer ends with "engine bug".
+
 - **An MCP server with faults no longer spoils the work.** One that crashed kept its
   tools on the list, and every call failed until somebody attached it again; the next
   call now starts it again, and the agent is told that the call before may have taken

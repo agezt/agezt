@@ -67,7 +67,7 @@ type Channel struct {
 func New(cfg Config) *Channel {
 	client := cfg.HTTPClient
 	if client == nil {
-		client = netout.OperatorClient(30 * time.Second)
+		client = netout.ChannelClient(30 * time.Second)
 	}
 	return &Channel{
 		baseURL: strings.TrimRight(cfg.BaseURL, "/"),

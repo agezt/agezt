@@ -128,7 +128,7 @@ func New(cfg Config) *Channel {
 	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = netout.OperatorClient(30 * time.Second)
+		client = netout.ChannelClient(30 * time.Second)
 	}
 	var pub ed25519.PublicKey
 	if b, err := hex.DecodeString(cfg.PublicKey); err == nil && len(b) == ed25519.PublicKeySize {

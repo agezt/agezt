@@ -316,3 +316,44 @@ func TestAServerThatCannotStartSaysWhy(t *testing.T) {
 		t.Error("not started at all")
 	}
 }
+
+func TestNoPartOfASecretIsShown(t *testing.T) {
+	env := map[string]string{"SHORT": "abcd", "LONG": "abcd-" + strings.Repeat("k", 1500)}
+	for _, before := range []int{0, 500, tailBuffer - 700, tailBuffer, 3 * tailBuffer} {
+		said := &tail{}
+		_, _ = said.Write([]byte(env["LONG"] + strings.Repeat(".", before) + " end " + env["LONG"] + strings.Repeat("!", 600)))
+		if got := said.text(env); strings.Contains(got, "kk") || strings.Contains(got, "abcd") || !strings.HasSuffix(got, "!") || len(got) > tailBytes {
+			t.Errorf("after %d bytes: %d bytes shown, %.60q", before, len(got), got)
+		}
+	}
+}
+
+func TestAServerCannotMakeTheClientHoldEverything(t *testing.T) {
+	list := func(page func(n int) string) error {
+		n := 0
+		_, err := listTools(context.Background(), func(_ context.Context, _ string, _ any, out any) error {
+			n++
+			return json.Unmarshal([]byte(page(n)), out)
+		})
+		return err
+	}
+	big := strings.Repeat("d", 1<<20)
+	if err := list(func(n int) string {
+		return fmt.Sprintf(`{"tools":[{"name":"t%d","description":%q}],"nextCursor":"c%d"}`, n, big, n)
+	}); err == nil {
+		t.Error("descriptions without an end were taken")
+	}
+	many := strings.TrimSuffix(strings.Repeat(`{"name":"t"},`, 400), ",")
+	if err := list(func(n int) string { return fmt.Sprintf(`{"tools":[%s],"nextCursor":"c%d"}`, many, n) }); err == nil {
+		t.Error("tools without an end were taken")
+	}
+	c := &clientConn{out: make(chan []byte, 4)}
+	c.serve(rpcResponse{ID: json.RawMessage(`"` + big + `"`), Method: "ping"})
+	c.serve(rpcResponse{ID: json.RawMessage(`1`), Method: big})
+	if len(c.out) != 1 {
+		t.Fatalf("%d answers, want one", len(c.out))
+	}
+	if got := <-c.out; len(got) > 500 {
+		t.Errorf("an answer of %d bytes", len(got))
+	}
+}

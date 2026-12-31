@@ -18,6 +18,9 @@ import (
 const (
 	// maxToolPages bounds a list whose server always names a next page.
 	maxToolPages = 100
+	// maxTools and maxToolListBytes bound what one server may add to every run.
+	maxTools         = 1000
+	maxToolListBytes = 4 << 20
 	// maxAnswerBytes is what a model gets of one answer, as for the shell tool.
 	maxAnswerBytes = 64 << 10
 )
@@ -59,7 +62,7 @@ func (m *rpcResponse) into(method string, out any) error {
 // listTools reads the whole tool list, which may come in pages.
 func listTools(ctx context.Context, call roundTripper) ([]ToolDef, error) {
 	var tools []ToolDef
-	params := map[string]any{}
+	params, size := map[string]any{}, 0
 	for range maxToolPages {
 		var page struct {
 			Tools      []ToolDef `json:"tools"`
@@ -73,6 +76,10 @@ func listTools(ctx context.Context, call roundTripper) ([]ToolDef, error) {
 				continue
 			}
 			t.InputSchema = objectSchema(t.InputSchema)
+			size += len(t.Name) + len(t.Description) + len(t.InputSchema)
+			if len(tools) == maxTools || size > maxToolListBytes {
+				return nil, fmt.Errorf("the server lists too many tools (at most %d, and %d MB with their descriptions)", maxTools, maxToolListBytes>>20)
+			}
 			tools = append(tools, t)
 		}
 		if page.NextCursor == "" || page.NextCursor == params["cursor"] {
