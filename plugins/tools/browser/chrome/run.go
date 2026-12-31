@@ -72,6 +72,7 @@ type Result struct {
 	OK         bool             `json:"ok"`
 	URL        string           `json:"url"`
 	Title      string           `json:"title"`
+	Notes      []string         `json:"notes,omitempty"` // what is not as it seems
 	Profile    map[string]any   `json:"profile"`
 	TabID      string           `json:"tab_id,omitempty"`
 	Text       string           `json:"text"`
@@ -159,8 +160,10 @@ func Run(ctx context.Context, spec Spec, opts Options) (*Result, error) {
 		width, height = bounded(v.Width, 1280, 320, 3840), bounded(v.Height, 720, 240, 2160)
 	}
 
-	p := &page{requests: map[string]request{}, coming: map[string]bool{}, allow: opts.Allow, limit: bounded(spec.EventLimit, 50, 1, 200)}
-	p.log = events{[]consoleLine{}, []string{}, []networkLine{}, []networkIssue{}}
+	p := &page{requests: map[string]request{}, coming: map[string]bool{}, allow: opts.Allow, width: width, height: height, limit: bounded(spec.EventLimit, 50, 1, 200)}
+	p.log = events{nil, []consoleLine{}, []string{}, []networkLine{}, []networkIssue{}}
+	p.life, p.crash = context.WithCancel(context.Background())
+	defer p.crash()
 	var px *proxy
 	var err error
 	if spec.RemoteURL != "" {
@@ -223,7 +226,7 @@ func Run(ctx context.Context, spec Spec, opts Options) (*Result, error) {
 		}
 		defer func() { _ = os.Remove(files) }() // goes only when nothing was saved
 	}
-	if err := p.attach(ctx, files, width, height, spec.RemoteURL != ""); err != nil {
+	if err := p.attach(ctx, files, spec.RemoteURL != ""); err != nil {
 		return nil, err
 	}
 	if spec.RemoteURL != "" { // the browser is not ours, the tab is
@@ -264,7 +267,7 @@ func Run(ctx context.Context, spec Spec, opts Options) (*Result, error) {
 	return out, nil
 }
 
-func (p *page) attach(ctx context.Context, files string, width, height int, remote bool) error {
+func (p *page) attach(ctx context.Context, files string, remote bool) error {
 	var made struct{ TargetID string }
 	if err := p.c.call(ctx, "", "Target.createTarget", map[string]any{"url": "about:blank"}, &made); err != nil {
 		return fmt.Errorf("the browser opens no page: %w", err)
@@ -274,22 +277,14 @@ func (p *page) attach(ctx context.Context, files string, width, height int, remo
 	if err := p.c.call(ctx, "", "Target.attachToTarget", map[string]any{"targetId": p.target, "flatten": true}, &at); err != nil {
 		return err
 	}
-	var tree struct {
-		FrameTree struct{ Frame struct{ ID string } }
-	}
-	if err := p.c.call(ctx, at.SessionID, "Page.getFrameTree", nil, &tree); err != nil {
+	if err := p.prepare(ctx, at.SessionID)(); err != nil {
 		return err
 	}
 	p.mu.Lock()
-	p.session, p.frame = at.SessionID, tree.FrameTree.Frame.ID
+	p.session, p.frame = at.SessionID, p.target
 	p.mu.Unlock()
-	for _, domain := range []string{"Page", "Network", "Runtime"} {
-		if err := p.call(ctx, domain+".enable", nil, nil); err != nil {
-			return err
-		}
-	}
-	if p.allow != nil {
-		if err := p.call(ctx, "Fetch.enable", map[string]any{"patterns": []any{map[string]any{"resourceType": "Document"}}}, nil); err != nil {
+	if !remote { // in a browser of the owner, tabs open that are not from here
+		if err := p.followTabs(ctx); err != nil {
 			return err
 		}
 	}
@@ -300,7 +295,7 @@ func (p *page) attach(ctx context.Context, files string, width, height int, remo
 	if err := p.c.call(ctx, "", "Browser.setDownloadBehavior", saving, nil); err != nil && !remote {
 		return err
 	}
-	return p.call(ctx, "Emulation.setDeviceMetricsOverride", map[string]any{"width": width, "height": height, "deviceScaleFactor": 1, "mobile": false}, nil)
+	return nil
 }
 
 // step does one action. patient lets it wait as long as the caller allowed.
@@ -347,6 +342,11 @@ func (p *page) step(ctx context.Context, s Step, patient bool) error {
 			case <-time.After(60 * time.Millisecond):
 			}
 		}
+	case "dialog":
+		p.mu.Lock()
+		p.dialog = s.Value
+		p.mu.Unlock()
+		return nil
 	case "click":
 		err = p.click(ctx, s.Selector)
 	case "fill", "select", "scroll":
@@ -432,7 +432,10 @@ func (p *page) result(ctx context.Context, spec Spec, files string) (*Result, er
 		extract = "text"
 	}
 	p.quiet(ctx)
-	var read struct{ Text, Title, URL string }
+	var read struct {
+		Text, Title, URL string
+		Inside           []string
+	}
 	if err := p.ask(ctx, "read", map[string]any{"extract": extract, "max": maxText}, &read); err != nil {
 		return nil, fmt.Errorf("read the page: %w", err)
 	}
@@ -448,8 +451,11 @@ func (p *page) result(ctx context.Context, spec Spec, files string) (*Result, er
 	}
 	if on(spec.Screenshot) {
 		shot, err := p.picture(ctx, spec.FullPage)
-		if err != nil {
+		if errors.Is(err, errCrashed) || errors.Is(err, errGone) {
 			return nil, fmt.Errorf("take a picture of the page: %w", err)
+		}
+		if err != nil { // its text is here all the same
+			p.say("No picture of the page could be taken: " + err.Error())
 		}
 		out.Screenshot = shot
 	}
@@ -468,10 +474,17 @@ func (p *page) result(ctx context.Context, spec Spec, files string) (*Result, er
 	if files != "" {
 		out.Downloads = p.files(ctx, files)
 	}
+	if len(read.Inside) > 0 && extract == "text" {
+		p.say(inside(read.Inside))
+	}
+	p.mu.Lock()
+	log := p.log
+	if p.isPDF {
+		p.note("This is a PDF file. The browser shows it but gives no text of it.")
+	}
+	out.Notes = p.notes
+	p.mu.Unlock()
 	if on(spec.Events) {
-		p.mu.Lock()
-		log := p.log
-		p.mu.Unlock()
 		out.Events = &log
 	}
 	return out, nil
@@ -481,6 +494,11 @@ func (p *page) result(ctx context.Context, spec Spec, files string) (*Result, er
 const maxPicture = 16000
 
 func (p *page) picture(ctx context.Context, whole bool) (string, error) {
+	if deadline, ok := ctx.Deadline(); ok { // the rest needs time as well
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Until(deadline)*2/3)
+		defer cancel()
+	}
 	params := map[string]any{"format": "png"}
 	if whole {
 		var size struct{ Width, Height float64 }

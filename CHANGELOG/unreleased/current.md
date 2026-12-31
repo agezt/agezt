@@ -4406,6 +4406,17 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **The browser goes on where a page leads.** A link that opened a new tab seemed to do
+  nothing; the steps now go on in that tab, and return when it closes itself. What the
+  owner does not allow stays closed there too. A page that asks whether to leave no
+  longer keeps the browser.
+- **The browser says what it could not show:** a page that crashed (at once, instead of
+  after the whole time), that a script keeps busy, that never ends loading (what is
+  there is read), other pages inside it, a PDF, or a picture that could not be taken;
+  the text of the page is no longer lost with the picture.
+- **Questions of a page are reported and can be answered:** each `alert`, `confirm` and
+  `prompt` is listed with its text, and a step `dialog` says how to answer.
+
 - **Skills written for other programs arrive as they are.** A description over several
   lines was lost, a `name` inside a block such as `metadata` replaced the name of the
   skill, and a file saved by Notepad was refused. Pictures and other files that are not

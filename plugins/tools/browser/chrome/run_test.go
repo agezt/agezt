@@ -68,6 +68,31 @@ func shop(t *testing.T) string {
 	mux.HandleFunc("/restless", func(w http.ResponseWriter, _ *http.Request) {
 		page(w, `<title>Restless</title><div id=o></div><script>setInterval(() => o.textContent += "tick ", 50)</script>`)
 	})
+	mux.HandleFunc("/tabs", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, `<title>Tabs</title><a id=link target=_blank href="/found?q=tab">Open</a> <button id=win onclick="window.open('/closes')">Sign in</button><div id=o></div>`)
+	})
+	mux.HandleFunc("/closes", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, `<title>Window</title><button onclick="opener.document.querySelector('#o').textContent='signed in';window.close()">Done</button>`)
+	})
+	mux.HandleFunc("/opens", func(w http.ResponseWriter, r *http.Request) {
+		to, _ := json.Marshal(r.FormValue("to"))
+		page(w, `<title>Opens</title><button onclick='window.open(`+string(to)+`)'>Go</button>`)
+	})
+	mux.HandleFunc("/questions", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, `<title>Questions</title><button onclick="this.textContent=confirm('Delete all?')+' '+prompt('Name?')">Go</button><input id=q>
+			<script>addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = "x" })</script>`)
+	})
+	mux.HandleFunc("/endless", func(w http.ResponseWriter, r *http.Request) {
+		page(w, "<title>Endless</title><p>First news</p>")
+		for r.Context().Err() == nil {
+			_, _ = w.Write([]byte("<p>more</p>"))
+			w.(http.Flusher).Flush()
+			time.Sleep(50 * time.Millisecond)
+		}
+	})
+	mux.HandleFunc("/outer", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, `<title>Outer</title>Pay here<iframe src="/found?q=inner"></iframe>`)
+	})
 	mux.HandleFunc("/file.csv", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Disposition", `attachment; filename="prices.csv"`)
 		_, _ = w.Write([]byte("thing,price\n"))
@@ -423,5 +448,85 @@ func TestAnErrorHidesTheAddressOfABrowser(t *testing.T) {
 	_, err := visit(t, Spec{URL: "http://127.0.0.1/", RemoteURL: "http://ada:pass@127.0.0.1:1/x?token=secret"}, Options{})
 	if err == nil || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "pass") || !strings.Contains(err.Error(), "http://127.0.0.1:1") {
 		t.Errorf("%v", err)
+	}
+}
+
+func click(selector string) Step { return Step{Type: "click", Selector: selector} }
+
+func TestTheStepsGoOnInANewTab(t *testing.T) {
+	needBrowser(t)
+	t.Parallel()
+	defer slot()()
+	site := shop(t)
+	r, err := visit(t, Spec{URL: site + "/tabs", Actions: []Step{click("#link"), {Type: "wait", Selector: "#r"}}}, Options{})
+	if err != nil || r.Text != "You looked for tab" || !strings.Contains(strings.Join(r.Notes, " "), "opened a new tab") {
+		t.Fatalf("%+v, %v", r, err)
+	}
+	r, err = visit(t, Spec{URL: site + "/tabs", Actions: []Step{click("#win"), click("text=Done"), {Type: "wait", MS: 200}}}, Options{})
+	if err != nil || r.Title != "Tabs" || !strings.Contains(r.Text, "signed in") {
+		t.Fatalf("after the window closed itself: %+v, %v", r, err)
+	}
+}
+
+// A new tab was not asked about: the page could show there what the owner does not allow.
+func TestANewTabStaysWhereItMay(t *testing.T) {
+	needBrowser(t)
+	t.Parallel()
+	defer slot()()
+	site := shop(t)
+	before := asked.Load()
+	bad := strings.Replace(site, "127.0.0.1", "localhost", 1) + "/who"
+	_, err := visit(t, Spec{URL: site + "/opens?to=" + url.QueryEscape(bad), Actions: []Step{click("button"), {Type: "wait", MS: 500}}}, Options{
+		Allow: func(_ context.Context, u string) error {
+			if strings.HasPrefix(u, "http://localhost") {
+				return errors.New("not allowed")
+			}
+			return nil
+		}})
+	if err == nil || !strings.Contains(err.Error(), "not allowed") || asked.Load() != before {
+		t.Fatalf("err %v, %d requests", err, asked.Load()-before)
+	}
+}
+
+func TestQuestionsOfAPage(t *testing.T) {
+	needBrowser(t)
+	t.Parallel()
+	defer slot()()
+	site := shop(t)
+	for answer, want := range map[string]string{"": "false null", "Ada": "true Ada"} {
+		steps := []Step{click("button")}
+		if answer != "" {
+			steps = append([]Step{{Type: "dialog", Value: answer}}, steps...)
+		}
+		r, err := visit(t, Spec{URL: site + "/questions", Actions: steps}, Options{})
+		if err != nil || r.Text != want || len(r.Events.Dialogs) != 2 || r.Events.Dialogs[0].Text != "Delete all?" {
+			t.Fatalf("%q: %+v, %v", answer, r, err)
+		}
+	}
+	r, err := visit(t, Spec{URL: site + "/questions", Actions: []Step{{Type: "type", Selector: "#q", Value: "x"}, {Type: "goto", URL: site + "/found?q=on"}}}, Options{})
+	if err != nil || r.Title != "Found" {
+		t.Fatalf("it asks whether to leave: %+v, %v", r, err)
+	}
+}
+
+func TestAPageThatIsNotAllThere(t *testing.T) {
+	needBrowser(t)
+	t.Parallel()
+	defer slot()()
+	site := shop(t)
+	r, err := visit(t, Spec{URL: site + "/outer"}, Options{})
+	if err != nil || !strings.Contains(strings.Join(r.Notes, " "), site+"/found?q=inner") {
+		t.Fatalf("a page inside: %+v, %v", r, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	r, err = Run(ctx, Spec{URL: site + "/endless"}, Options{Guard: netguard.New(netguard.AllowLoopback())})
+	if err != nil || !strings.Contains(r.Text, "First news") || !strings.Contains(strings.Join(r.Notes, " "), "still loading") {
+		t.Fatalf("a page without an end: %+v, %v", r, err)
+	}
+	begun := time.Now()
+	_, err = visit(t, Spec{URL: site + "/found", Actions: []Step{{Type: "goto", URL: "chrome://crash"}}}, Options{})
+	if err == nil || !strings.Contains(err.Error(), "crashed") || time.Since(begun) > 15*time.Second {
+		t.Fatalf("a crash after %s: %v", time.Since(begun), err)
 	}
 }

@@ -94,7 +94,7 @@ func actionVerbSchema(name string) json.RawMessage {
 	steps := `, as in browser.open.","items":{"type":"object"}`
 	if name == ActionVerbOpen {
 		steps = `.","items":{"type":"object","required":["type"],"properties":{
-      "type":{"type":"string","enum":["goto","click","fill","type","press","select","check","uncheck","hover","scroll","wait"]},
+      "type":{"type":"string","enum":["goto","click","fill","type","press","select","check","uncheck","hover","scroll","wait","dialog"]},
       "selector":{"type":"string","description":"CSS or text=..."},
       "value":{"type":"string"},
       "key":{"type":"string"},

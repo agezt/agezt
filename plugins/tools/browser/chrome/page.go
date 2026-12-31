@@ -18,14 +18,23 @@ var pageScript string
 
 // page is the tab on which the steps run.
 type page struct {
-	c       *conn
-	session string
-	target  string
-	frame   string // the main frame
+	c      *conn
+	target string
+	life   context.Context // over when the page crashed
+	crash  context.CancelFunc
+	width  int
+	height int
 
 	allow func(ctx context.Context, url string) error
 
 	mu        sync.Mutex
+	session   string
+	frame     string // the main frame
+	behind    []tab  // the pages that opened this one
+	opening   int    // tabs that are about to become the page
+	dialog    string // the answer to questions of the page
+	isPDF     bool
+	notes     []string
 	refused   error  // the first page that allow turned down
 	loading   bool   // the main frame is on its way to another page
 	document  string // the request of that page
@@ -47,10 +56,18 @@ type download struct {
 
 // events is what happened on the page, each list bounded.
 type events struct {
+	Dialogs  []dialogLine   `json:"dialogs,omitempty"`
 	Console  []consoleLine  `json:"console"`
 	Errors   []string       `json:"page_errors"`
 	Network  []networkLine  `json:"network"`
 	Failures []networkIssue `json:"request_failed"`
+}
+
+// dialogLine is a question or a message that stopped the page until it was answered.
+type dialogLine struct {
+	Type   string `json:"type"`
+	Text   string `json:"text"`
+	Answer string `json:"answer"`
 }
 
 type consoleLine struct {
@@ -95,6 +112,10 @@ func (p *page) onEvent(session, method string, params json.RawMessage) {
 		p.onDownload(method, params)
 		return
 	}
+	if strings.HasPrefix(method, "Target.") {
+		p.onTab(method, params)
+		return
+	}
 	var e struct {
 		RequestID string `json:"requestId"`
 		FrameID   string `json:"frameId"`
@@ -102,8 +123,9 @@ func (p *page) onEvent(session, method string, params json.RawMessage) {
 		ErrorText string `json:"errorText"`
 		Request   struct{ Method, URL string }
 		Response  struct {
-			URL    string
-			Status int
+			URL      string
+			Status   int
+			MimeType string
 		}
 		Args []struct {
 			Value       json.RawMessage
@@ -119,18 +141,25 @@ func (p *page) onEvent(session, method string, params json.RawMessage) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	switch method { // these stop the page, and also one behind this
+	case "Page.javascriptDialogOpening":
+		p.onDialog(session, params)
+		return
+	case "Fetch.requestPaused":
+		main := e.FrameID == p.frame
+		for _, t := range p.behind {
+			main = main || e.FrameID == t.frame
+		}
+		go p.judge(session, e.RequestID, main, e.Request.URL)
+		return
+	}
 	if session == "" || session != p.session {
 		return
 	}
 	switch method {
-	case "Page.javascriptDialogOpening":
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			_ = p.c.call(ctx, session, "Page.handleJavaScriptDialog", map[string]any{"accept": false}, nil)
-		}()
-	case "Fetch.requestPaused":
-		go p.judge(session, e.RequestID, e.FrameID == p.frame, e.Request.URL)
+	case "Inspector.targetCrashed":
+		p.loading = false
+		p.crash()
 	case "Page.frameStartedLoading":
 		if e.FrameID == p.frame {
 			p.loading = true
@@ -146,7 +175,7 @@ func (p *page) onEvent(session, method string, params json.RawMessage) {
 		switch e.Type {
 		case "Document":
 			if e.FrameID == p.frame {
-				p.loading, p.document = true, e.RequestID
+				p.loading, p.document, p.isPDF = true, e.RequestID, false
 				p.coming = map[string]bool{} // of the page before
 			}
 		case "XHR", "Fetch", "Script":
@@ -155,6 +184,9 @@ func (p *page) onEvent(session, method string, params json.RawMessage) {
 	case "Network.loadingFinished":
 		p.came(e.RequestID)
 	case "Network.responseReceived":
+		if e.Type == "Document" && e.FrameID == p.frame {
+			p.isPDF = e.Response.MimeType == "application/pdf"
+		}
 		add(p, &p.log.Network, networkLine{p.requests[e.RequestID].method, short(e.Response.URL, 500), e.Response.Status, strings.ToLower(e.Type)})
 	case "Network.loadingFailed":
 		p.came(e.RequestID)
@@ -244,7 +276,22 @@ func (p *page) onDownload(method string, params json.RawMessage) {
 }
 
 func (p *page) call(ctx context.Context, method string, params, out any) error {
-	return p.c.call(ctx, p.session, method, params, out)
+	return p.callAt(ctx, p.current().session, method, params, out)
+}
+
+// callAt ends at once when the page has crashed: it will not answer any more.
+func (p *page) callAt(ctx context.Context, session, method string, params, out any) error {
+	alive, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(p.life, cancel)()
+	err := p.c.call(alive, session, method, params, out)
+	if err != nil && p.life.Err() != nil {
+		return errCrashed
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return errBusy
+	}
+	return err
 }
 
 // until waits for ok, looking every few milliseconds.
@@ -257,6 +304,13 @@ func until(ctx context.Context, ok func() bool) error {
 		}
 	}
 	return nil
+}
+
+// isComing reports whether the page is not there yet, or another is about to take its place.
+func (p *page) isComing() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.loading || p.opening > 0
 }
 
 func (p *page) isLoading() bool {
@@ -273,10 +327,7 @@ func (p *page) settle(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	if err := until(ctx, func() bool { return !p.isLoading() }); err != nil {
-		return errors.New("the page that it opened did not load in time")
-	}
-	return nil
+	return p.loaded(ctx)
 }
 
 const (
@@ -329,7 +380,8 @@ func (p *page) ask(ctx context.Context, op string, arg, out any) error {
 	opJSON, _ := json.Marshal(op)
 	for try := 0; ; try++ {
 		var world struct{ ExecutionContextID int }
-		err := p.call(ctx, "Page.createIsolatedWorld", map[string]any{"frameId": p.frame, "worldName": "agezt"}, &world)
+		at := p.current()
+		err := p.callAt(ctx, at.session, "Page.createIsolatedWorld", map[string]any{"frameId": at.frame, "worldName": "agezt"}, &world)
 		var res struct {
 			Result struct {
 				Value json.RawMessage `json:"value"`
@@ -340,7 +392,7 @@ func (p *page) ask(ctx context.Context, op string, arg, out any) error {
 			} `json:"exceptionDetails"`
 		}
 		if err == nil {
-			err = p.call(ctx, "Runtime.evaluate", map[string]any{
+			err = p.callAt(ctx, at.session, "Runtime.evaluate", map[string]any{
 				"expression": "(" + pageScript + ")(" + string(opJSON) + "," + string(argJSON) + ")",
 				"contextId":  world.ExecutionContextID, "returnByValue": true,
 			}, &res)
@@ -441,10 +493,7 @@ func (p *page) open(ctx context.Context, url string) error {
 		}
 		return errors.New(res.ErrorText)
 	}
-	if err := until(ctx, func() bool { return !p.isLoading() }); err != nil {
-		return errors.New("the page did not load in time")
-	}
-	return nil
+	return p.loaded(ctx)
 }
 
 // point finds the place of an element once it stands still.

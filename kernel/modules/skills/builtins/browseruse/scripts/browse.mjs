@@ -48,6 +48,12 @@ async function run(spec) {
 
   try {
     page = await session.context.newPage();
+    let dialogAnswer = "dismiss";
+    page.on("dialog", (d) => {
+      const yes = dialogAnswer !== "dismiss" || d.type() === "beforeunload";
+      const text = dialogAnswer === "accept" || dialogAnswer === "dismiss" ? undefined : dialogAnswer;
+      (yes ? d.accept(text) : d.dismiss()).catch(() => {});
+    });
     page.setDefaultTimeout(timeout);
 
     if (wantEvents) {
@@ -129,6 +135,9 @@ async function run(spec) {
           break;
         case "scroll":
           await scrollPage(page, a);
+          break;
+        case "dialog": // how the questions of the page after this step are answered
+          dialogAnswer = String(a.value || "dismiss");
           break;
         case "wait":
           if (a.selector) await page.waitForSelector(a.selector, { timeout });
