@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -91,7 +92,11 @@ func TestEventTrigger_FiresWithPayloadAndCooldown(t *testing.T) {
 	rec := &fireRecorder{}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if err := StartTriggers(ctx, b, store, RunnerConfig{EventCooldown: 200 * time.Millisecond, Tick: time.Hour}, rec.fn); err != nil {
+	// A clock of its own: a busy machine takes longer for a step than a short cooldown lasts.
+	var passed atomic.Int64
+	start := time.Now()
+	clock := func() time.Time { return start.Add(time.Duration(passed.Load())) }
+	if err := StartTriggers(ctx, b, store, RunnerConfig{EventCooldown: time.Minute, Tick: time.Hour, Now: clock}, rec.fn); err != nil {
 		t.Fatalf("StartTriggers: %v", err)
 	}
 
@@ -124,7 +129,7 @@ func TestEventTrigger_FiresWithPayloadAndCooldown(t *testing.T) {
 		t.Fatalf("cooldown leaked: %d fires", rec.count())
 	}
 	// ...and a later one fires again.
-	time.Sleep(150 * time.Millisecond)
+	passed.Add(int64(2 * time.Minute))
 	pub("task.failed")
 	rec.waitFor(t, 2)
 
@@ -136,7 +141,7 @@ func TestEventTrigger_FiresWithPayloadAndCooldown(t *testing.T) {
 	if _, err := store.SetEnabled("on-fail", false); err != nil {
 		t.Fatalf("SetEnabled: %v", err)
 	}
-	time.Sleep(250 * time.Millisecond)
+	passed.Add(int64(2 * time.Minute))
 	pub("task.failed")
 	time.Sleep(150 * time.Millisecond)
 	if rec.count() != 2 {
