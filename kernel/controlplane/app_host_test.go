@@ -367,7 +367,9 @@ func callAppHost(t *testing.T, s *Server, request Request) []Response {
 	defer client.Close()
 	done := make(chan struct{})
 	go func() { defer close(done); s.handleConn(context.Background(), server) }()
-	_ = client.SetDeadline(time.Now().Add(5 * time.Second))
+	// Only against a hang: an operation may ask programs of this computer (docker), and a busy
+	// machine takes its time.
+	_ = client.SetDeadline(time.Now().Add(60 * time.Second))
 	raw, err := json.Marshal(request)
 	if err != nil {
 		t.Fatal(err)
