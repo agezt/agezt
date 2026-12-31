@@ -151,7 +151,14 @@ type Skill struct {
 	// CreatedMS / LastSeenMS drive recency in ranking and history ordering.
 	CreatedMS  int64 `json:"created_ms"`
 	LastSeenMS int64 `json:"last_seen_ms"`
+	// ActivatedMS is when it was last put to use: by a promotion, a restore or a revert,
+	// and by nothing else. It decides which version of a skill is in use.
+	ActivatedMS int64 `json:"activated_ms,omitempty"`
 }
+
+// putToUse is when a skill came into use. Records from before ActivatedMS have only the
+// time they were made.
+func (s Skill) putToUse() int64 { return max(s.ActivatedMS, s.CreatedMS) }
 
 // Active reports whether the skill is in the retrieval pool.
 func (s Skill) Active() bool { return s.Status == StatusActive }
@@ -235,7 +242,7 @@ var ErrNoFrontmatter = errors.New("skill: SKILL.md must begin with a '---' front
 // `tools_required`. Unknown keys are ignored (forward-compatible). Quotes around
 // scalar values are stripped. A non-empty name and body are required.
 func ParseSkillMD(data []byte) (SkillMD, error) {
-	text := strings.ReplaceAll(string(data), "\r\n", "\n")
+	text := strings.ReplaceAll(strings.TrimPrefix(string(data), "\ufeff"), "\r\n", "\n") // Notepad begins a file with the mark
 	lines := strings.Split(text, "\n")
 
 	// Skip leading blank lines, then require an opening '---'.
@@ -258,20 +265,27 @@ func ParseSkillMD(data []byte) (SkillMD, error) {
 	body := strings.Trim(strings.Join(lines[i+1:], "\n"), "\n")
 
 	md := SkillMD{Body: body}
+	base := 0 // how far the keys of the skill itself are indented
+	for _, line := range fmLines {
+		if t := strings.TrimSpace(line); t != "" && t[0] != '#' {
+			base = indentOf(line)
+			break
+		}
+	}
 	for j := 0; j < len(fmLines); j++ {
 		key, val, ok := strings.Cut(fmLines[j], ":")
-		if !ok {
+		if !ok || indentOf(fmLines[j]) > base { // a deeper key belongs to a block such as metadata
 			continue
 		}
 		key = strings.ToLower(strings.TrimSpace(key))
 		val = strings.TrimSpace(val)
 		switch key {
 		case "name":
-			md.Name = unquoteScalar(val)
+			md.Name = frontmatterText(val, fmLines, &j, base)
 		case "description":
-			md.Description = unquoteScalar(val)
+			md.Description = frontmatterText(val, fmLines, &j, base)
 		case "version":
-			md.Version = unquoteScalar(val)
+			md.Version = frontmatterText(val, fmLines, &j, base)
 		case "triggers":
 			md.Triggers = parseFrontmatterList(val, fmLines, &j)
 		case "tools_required", "tools":
@@ -285,6 +299,29 @@ func ParseSkillMD(data []byte) (SkillMD, error) {
 		return SkillMD{}, errors.New("skill: SKILL.md has an empty body")
 	}
 	return md, nil
+}
+
+func indentOf(line string) int { return len(line) - len(strings.TrimLeft(line, " \t")) }
+
+// frontmatterText reads a text that may go on in the lines below, which are indented more
+// than its key: as a block (`>` or `|`), or simply as a long sentence. It comes back in one
+// line, since each of these texts is shown in one. *j moves past the lines it took.
+func frontmatterText(val string, lines []string, j *int, base int) string {
+	var parts []string
+	if head := strings.TrimRight(val, "+-0123456789"); head != ">" && head != "|" && val != "" {
+		parts = append(parts, val)
+	}
+	for *j+1 < len(lines) {
+		next := strings.TrimSpace(lines[*j+1])
+		if next != "" && indentOf(lines[*j+1]) <= base {
+			break
+		}
+		if next != "" {
+			parts = append(parts, next)
+		}
+		*j++
+	}
+	return unquoteScalar(strings.Join(parts, " "))
 }
 
 // parseFrontmatterList reads a list value in either inline (`[a, b]`), single-
@@ -323,8 +360,11 @@ func parseFrontmatterList(val string, lines []string, j *int) []string {
 func unquoteScalar(s string) string {
 	s = strings.TrimSpace(s)
 	if len(s) >= 2 {
-		if (s[0] == '"' && s[len(s)-1] == '"') || (s[0] == '\'' && s[len(s)-1] == '\'') {
-			return s[1 : len(s)-1]
+		switch inner := s[1 : len(s)-1]; {
+		case s[0] == '"' && s[len(s)-1] == '"':
+			return strings.ReplaceAll(inner, `\"`, `"`)
+		case s[0] == '\'' && s[len(s)-1] == '\'':
+			return strings.ReplaceAll(inner, "''", "'")
 		}
 	}
 	return s

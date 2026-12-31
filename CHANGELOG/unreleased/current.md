@@ -4406,6 +4406,18 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **Skills written for other programs arrive as they are.** A description over several
+  lines was lost, a `name` inside a block such as `metadata` replaced the name of the
+  skill, and a file saved by Notepad was refused. Pictures and other files that are not
+  text were damaged. A skill with a name in another script could not bring files.
+- **An updated skill is used in its new version.** The old one stayed in use beside it, so
+  a run got both texts, and `/skill name` took the old one. Taking the new one back
+  returns to the old one, as before.
+- **A very long skill no longer fills each request.** A run gets its first 32 KB and
+  where to read the rest; a text over 256 KB is refused with what to do instead.
+- **`agt skill import` of a directory leaves secrets out:** `.env` files, links to other
+  files, and what tools leave there, such as `.git` and `node_modules`.
+
 - **Work of a tenant survives a restart.** A run that was cut off stayed "running" for
   ever, although its caller had been told that it goes on. It now does, as in the
   owner's home, and what cannot go on is said to have ended. When AGEZT stops, runs of

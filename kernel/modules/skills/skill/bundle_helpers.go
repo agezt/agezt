@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"unicode"
 )
 
 func slugify(name string) string {
@@ -27,7 +28,10 @@ func slugify(name string) string {
 			}
 		}
 	}
-	return strings.Trim(b.String(), "-")
+	if slug := strings.Trim(b.String(), "-"); slug != "" || !strings.ContainsFunc(name, unicode.IsLetter) {
+		return slug
+	}
+	return "skill-" + ContentID(name, "")[:12] // a name in another script
 }
 func cleanRel(rel string) (string, error) {
 	rel = strings.TrimSpace(strings.ReplaceAll(rel, "\\", "/"))

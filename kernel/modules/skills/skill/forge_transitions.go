@@ -37,6 +37,9 @@ func (f *Forge) promoteWithReason(corr, id, reason string) (Status, error) {
 	from := sk.Status
 	sk.Status = target
 	sk.LastSeenMS = f.now().UnixMilli()
+	if target == StatusActive {
+		sk.ActivatedMS = sk.LastSeenMS
+	}
 	if err := f.store.Put(sk); err != nil {
 		return "", err
 	}
@@ -161,6 +164,9 @@ func (f *Forge) RestoreStatus(corr, id string, target Status, reason string) (St
 	from := sk.Status
 	sk.Status = target
 	sk.LastSeenMS = f.now().UnixMilli()
+	if target == StatusActive {
+		sk.ActivatedMS = sk.LastSeenMS
+	}
 	if err := f.store.Put(sk); err != nil {
 		return "", "", err
 	}
@@ -215,6 +221,7 @@ func (f *Forge) Revert(corr, id string) (string, error) {
 		}
 		parent.Status = StatusActive
 		parent.LastSeenMS = nowMS
+		parent.ActivatedMS = nowMS
 		if err := f.store.Put(parent); err != nil {
 			return "", err
 		}

@@ -140,12 +140,21 @@ func injectWorld(system string, hits []worldmodelapi.ScoredEntity) string {
 
 // injectSkills prepends matching active skills' bodies to the system prompt so
 // the model plans with learned procedures. Each is rendered as a titled block.
+// maxInjectedSkill is how much of one skill goes into a prompt. Each turn of a run sends it
+// again; the longest skill that comes with AGEZT has 7 KB.
+const maxInjectedSkill = 32 << 10
+
 func injectSkills(system string, hits []skillapi.Scored) string {
 	var b strings.Builder
 	b.WriteString("Applicable skills (learned procedures; follow if relevant):\n")
 	for _, h := range hits {
 		s := h.Skill
-		fmt.Fprintf(&b, "## %s — %s\n%s\n", s.Name, s.Description, s.Body)
+		body := s.Body
+		if len(body) > maxInjectedSkill {
+			body = strings.ToValidUTF8(body[:maxInjectedSkill], "") +
+				"\n[This is the beginning. The `skill` tool gives all of it: op=show, id=" + s.ID[:min(12, len(s.ID))] + "]"
+		}
+		fmt.Fprintf(&b, "## %s — %s\n%s\n", s.Name, s.Description, body)
 		// A bundled skill (agentskills.io shape, M847) ships reference files and
 		// scripts. List them and tell the agent how to reach them: read a reference
 		// with `skill op=read`, run a script with shell/code_exec from the dir that

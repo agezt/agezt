@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/agezt/agezt/kernel/contract/skillapi"
 	"github.com/agezt/agezt/kernel/event"
 )
 
@@ -41,8 +42,8 @@ func (f *Forge) ActivateFor(corr, agentSlug, intent string, limit int, except ..
 		return nil, err
 	}
 	pool := all[:0:0]
-	for _, sk := range all {
-		if visibleTo(sk, agentSlug) && !slices.Contains(except, sk.Name) {
+	for _, sk := range skillapi.InUse(all, agentSlug) {
+		if !slices.Contains(except, sk.Name) {
 			pool = append(pool, sk)
 		}
 	}
@@ -118,6 +119,11 @@ func resolveActiveVisible(all []Skill, agentSlug, ref string) (Skill, bool) {
 	if ref == "" {
 		return Skill{}, false
 	}
+	for _, sk := range skillapi.InUse(all, agentSlug) {
+		if strings.EqualFold(sk.Name, ref) {
+			return sk, true
+		}
+	}
 	refLower := strings.ToLower(ref)
 	var prefix Skill
 	prefixMatches := 0
@@ -126,7 +132,7 @@ func resolveActiveVisible(all []Skill, agentSlug, ref string) (Skill, bool) {
 			continue
 		}
 		switch {
-		case sk.ID == ref || strings.EqualFold(sk.Name, ref):
+		case sk.ID == ref:
 			return sk, true
 		case strings.HasPrefix(sk.ID, refLower):
 			prefix = sk

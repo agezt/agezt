@@ -4,8 +4,10 @@ package skill
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/agezt/agezt/kernel/app"
 	"github.com/agezt/agezt/kernel/contract/opapi"
 	"strings"
@@ -19,6 +21,7 @@ type ImportRequestInput struct {
 	Triggers      []string          `json:"triggers,omitempty"`
 	ToolsRequired []string          `json:"tools_required,omitempty"`
 	Resources     map[string]string `json:"resources,omitempty"`
+	BinaryFiles   map[string]string `json:"binary_files,omitempty"` // resources that are not text, as base64
 }
 type HygieneRequestInput struct {
 	IdleDays any `json:"idle_days,omitempty"`
@@ -76,7 +79,7 @@ func bind[I, O any](operations *[]app.Operation, spec opapi.Spec, handler func(c
 var hygieneSchema = json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"idle_days":{"type":["number","string"]}}}`)
 
 func importSchema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"name":{"type":"string"},"body":{"type":"string"},"description":{"type":"string"},"agent":{"type":"string"},"triggers":{"type":"array","items":{"type":"string"}},"tools_required":{"type":"array","items":{"type":"string"}},"resources":{"type":["object","null"],"additionalProperties":{"type":"string"}}}}`)
+	return json.RawMessage(`{"type":"object","additionalProperties":true,"properties":{"name":{"type":"string"},"body":{"type":"string"},"description":{"type":"string"},"agent":{"type":"string"},"triggers":{"type":"array","items":{"type":"string"}},"tools_required":{"type":"array","items":{"type":"string"}},"resources":{"type":["object","null"],"additionalProperties":{"type":"string"}},"binary_files":{"type":["object","null"],"additionalProperties":{"type":"string"}}}}`)
 }
 func Operations(reads func(context.Context) *Service, lifecycle func(context.Context) *Lifecycle, curation func(context.Context) *Curation, observations func(context.Context) *Observations) ([]app.Operation, error) {
 	if reads == nil || lifecycle == nil || curation == nil || observations == nil {
@@ -193,11 +196,18 @@ func Operations(reads func(context.Context) *Service, lifecycle func(context.Con
 					return ImportOutput{}, errors.New("args.name and args.body required")
 				}
 				var resources map[string][]byte
-				if len(in.Resources) > 0 {
-					resources = make(map[string][]byte, len(in.Resources))
-					for path, content := range in.Resources {
-						resources[path] = []byte(content)
+				if len(in.Resources)+len(in.BinaryFiles) > 0 {
+					resources = make(map[string][]byte, len(in.Resources)+len(in.BinaryFiles))
+				}
+				for path, content := range in.Resources {
+					resources[path] = []byte(content)
+				}
+				for path, content := range in.BinaryFiles {
+					data, err := base64.StdEncoding.DecodeString(content)
+					if err != nil {
+						return ImportOutput{}, fmt.Errorf("args.binary_files: %s: %w", path, err)
 					}
+					resources[path] = data
 				}
 				return curation(ctx).Import(ctx, ImportInput{Name: name, Body: body, Description: importText(in.Description), Agent: importText(in.Agent), Triggers: importStrings(in.Triggers), ToolsRequired: importStrings(in.ToolsRequired), Resources: resources})
 			})
