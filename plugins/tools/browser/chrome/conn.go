@@ -152,6 +152,13 @@ func (c *conn) readAll() {
 
 // call sends a command and reads its answer into out, which may be nil.
 func (c *conn) call(ctx context.Context, session, method string, params, out any) error {
+	return c.send(ctx, session, method, params)(out)
+}
+
+// send sends a command and returns how to wait for its answer, once. A page that stands
+// still answers nothing until it may go on, but it does what it was told before that.
+func (c *conn) send(ctx context.Context, session, method string, params any) (wait func(out any) error) {
+	failed := func(err error) func(any) error { return func(any) error { return err } }
 	if params == nil {
 		params = map[string]any{}
 	}
@@ -161,38 +168,42 @@ func (c *conn) call(ctx context.Context, session, method string, params, out any
 	id := c.nextID
 	c.waiting[id] = ch
 	c.mu.Unlock()
-	defer func() {
+	forget := func() {
 		c.mu.Lock()
 		delete(c.waiting, id)
 		c.mu.Unlock()
-	}()
+	}
 	msg := map[string]any{"id": id, "method": method, "params": params}
 	if session != "" {
 		msg["sessionId"] = session
 	}
 	data, err := json.Marshal(msg)
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err == nil && c.pipe.write(data) != nil {
+		err = errGone
+	}
 	if err != nil {
-		return err
+		forget()
+		return failed(err)
 	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if err := c.pipe.write(data); err != nil {
-		return errGone
-	}
-	select {
-	case r := <-ch:
-		if r.Error != nil {
-			return fmt.Errorf("%s: %w", method, r.Error)
+	return func(out any) error {
+		defer forget()
+		select {
+		case r := <-ch:
+			if r.Error != nil {
+				return fmt.Errorf("%s: %w", method, r.Error)
+			}
+			if out != nil {
+				return json.Unmarshal(r.Result, out)
+			}
+			return nil
+		case <-c.gone:
+			return errGone
+		case <-ctx.Done():
+			return ctx.Err()
 		}
-		if out != nil {
-			return json.Unmarshal(r.Result, out)
-		}
-		return nil
-	case <-c.gone:
-		return errGone
-	case <-ctx.Done():
-		return ctx.Err()
 	}
 }
 

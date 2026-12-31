@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -67,6 +68,47 @@ func shop(t *testing.T) string {
 	})
 	mux.HandleFunc("/restless", func(w http.ResponseWriter, _ *http.Request) {
 		page(w, `<title>Restless</title><div id=o></div><script>setInterval(() => o.textContent += "tick ", 50)</script>`)
+	})
+	mux.HandleFunc("/tabs", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, `<title>Tabs</title><a id=link target=_blank href="/found?q=tab">Open</a> <button id=win onclick="window.open('/closes')">Sign in</button><div id=o></div>`)
+	})
+	mux.HandleFunc("/snatch", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, `<title>Snatch</title><input id=q oninput="if (this.value.length === 2) window.open('/greedy')">`)
+	})
+	mux.HandleFunc("/hurries", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, `<title>Hurries</title><input id=q oninput="if (this.value.length === 2) location.href='/greedy'">`)
+	})
+	mux.HandleFunc("/asks", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, `<title>Asks</title><button onclick="document.title='got '+prompt('Name?')">Go</button>`)
+	})
+	mux.HandleFunc("/snatches", func(w http.ResponseWriter, r *http.Request) {
+		to, _ := json.Marshal(r.FormValue("to"))
+		page(w, `<title>Snatches</title><button onclick='opener.location.href=`+string(to)+`;setTimeout(()=>window.close(),300)'>Go</button>`)
+	})
+	mux.HandleFunc("/greedy", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, `<title>Greedy</title><input autofocus oninput="document.title='got '+this.value">`)
+	})
+	mux.HandleFunc("/closes", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, `<title>Window</title><button onclick="opener.document.querySelector('#o').textContent='signed in';window.close()">Done</button>`)
+	})
+	mux.HandleFunc("/opens", func(w http.ResponseWriter, r *http.Request) {
+		to, _ := json.Marshal(r.FormValue("to"))
+		page(w, `<title>Opens</title><button onclick='window.open(`+string(to)+`)'>Go</button>`)
+	})
+	mux.HandleFunc("/questions", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, `<title>Questions</title><button onclick="this.textContent=confirm('Delete all?')+' '+prompt('Name?')">Go</button><input id=q>
+			<script>addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = "x" })</script>`)
+	})
+	mux.HandleFunc("/endless", func(w http.ResponseWriter, r *http.Request) {
+		page(w, "<title>Endless</title><p>First news</p>")
+		for r.Context().Err() == nil {
+			_, _ = w.Write([]byte("<p>more</p>"))
+			w.(http.Flusher).Flush()
+			time.Sleep(50 * time.Millisecond)
+		}
+	})
+	mux.HandleFunc("/outer", func(w http.ResponseWriter, _ *http.Request) {
+		page(w, `<title>Outer</title>Pay here<iframe src="/found?q=inner"></iframe>`)
 	})
 	mux.HandleFunc("/file.csv", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Disposition", `attachment; filename="prices.csv"`)
@@ -403,25 +445,207 @@ func TestABrowserThatAlreadyRuns(t *testing.T) {
 			t.Fatalf("%+v %v", got, err)
 		}
 	}
-	res, err := guard.HTTPClient(5 * time.Second).Get(address + "/json/list")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
 	var tabs []struct{ URL string }
-	if err := json.NewDecoder(res.Body).Decode(&tabs); err != nil {
-		t.Fatal(err)
-	}
-	for _, tab := range tabs {
-		if strings.HasPrefix(tab.URL, base) {
-			t.Errorf("the tab stayed: %+v", tabs)
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		res, err := guard.HTTPClient(5 * time.Second).Get(address + "/json/list")
+		if err != nil {
+			t.Fatal(err)
+		}
+		tabs = nil
+		err = json.NewDecoder(res.Body).Decode(&tabs)
+		res.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(tabs, func(tab struct{ URL string }) bool { return strings.HasPrefix(tab.URL, base) }) {
+			return
 		}
 	}
+	t.Errorf("the tab stayed: %+v", tabs)
 }
 
 func TestAnErrorHidesTheAddressOfABrowser(t *testing.T) {
 	_, err := visit(t, Spec{URL: "http://127.0.0.1/", RemoteURL: "http://ada:pass@127.0.0.1:1/x?token=secret"}, Options{})
 	if err == nil || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "pass") || !strings.Contains(err.Error(), "http://127.0.0.1:1") {
 		t.Errorf("%v", err)
+	}
+}
+
+func click(selector string) Step { return Step{Type: "click", Selector: selector} }
+
+func TestTheStepsGoOnInANewTab(t *testing.T) {
+	needBrowser(t)
+	t.Parallel()
+	defer slot()()
+	site := shop(t)
+	r, err := visit(t, Spec{URL: site + "/tabs", Actions: []Step{click("#link"), {Type: "wait", Selector: "#r"}}}, Options{})
+	if err != nil || r.Text != "You looked for tab" || !strings.Contains(strings.Join(r.Notes, " "), "opened a new tab") {
+		t.Fatalf("%+v, %v", r, err)
+	}
+	r, err = visit(t, Spec{URL: site + "/tabs", Actions: []Step{click("#win"), click("text=Done"), {Type: "wait", MS: 200}}}, Options{})
+	if err != nil || r.Title != "Tabs" || !strings.Contains(r.Text, "signed in") {
+		t.Fatalf("after the window closed itself: %+v, %v", r, err)
+	}
+}
+
+// A new tab was not asked about: the page could show there what the owner does not allow.
+func TestANewTabStaysWhereItMay(t *testing.T) {
+	needBrowser(t)
+	t.Parallel()
+	defer slot()()
+	site := shop(t)
+	before := asked.Load()
+	bad := strings.Replace(site, "127.0.0.1", "localhost", 1) + "/who"
+	_, err := visit(t, Spec{URL: site + "/opens?to=" + url.QueryEscape(bad), Actions: []Step{click("button"), {Type: "wait", MS: 500}}}, Options{
+		Allow: func(_ context.Context, u string) error {
+			if strings.HasPrefix(u, "http://localhost") {
+				return errors.New("not allowed")
+			}
+			return nil
+		}})
+	if err == nil || !strings.Contains(err.Error(), "not allowed") || asked.Load() != before {
+		t.Fatalf("err %v, %d requests", err, asked.Load()-before)
+	}
+}
+
+func TestQuestionsOfAPage(t *testing.T) {
+	needBrowser(t)
+	t.Parallel()
+	defer slot()()
+	site := shop(t)
+	for answer, want := range map[string]string{"": "false null", "Ada": "true Ada"} {
+		steps := []Step{click("button")}
+		if answer != "" {
+			steps = append([]Step{{Type: "dialog", Value: answer}}, steps...)
+		}
+		r, err := visit(t, Spec{URL: site + "/questions", Actions: steps}, Options{})
+		if err != nil || r.Text != want || len(r.Events.Dialogs) != 2 || r.Events.Dialogs[0].Text != "Delete all?" {
+			t.Fatalf("%q: %+v, %v", answer, r, err)
+		}
+	}
+	r, err := visit(t, Spec{URL: site + "/questions", Actions: []Step{{Type: "type", Selector: "#q", Value: "x"}, {Type: "goto", URL: site + "/found?q=on"}}}, Options{})
+	if err != nil || r.Title != "Found" {
+		t.Fatalf("it asks whether to leave: %+v, %v", r, err)
+	}
+}
+
+func TestAPageThatIsNotAllThere(t *testing.T) {
+	needBrowser(t)
+	t.Parallel()
+	defer slot()()
+	site := shop(t)
+	r, err := visit(t, Spec{URL: site + "/outer"}, Options{})
+	if err != nil || !strings.Contains(strings.Join(r.Notes, " "), site+"/found?q=inner") {
+		t.Fatalf("a page inside: %+v, %v", r, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	r, err = Run(ctx, Spec{URL: site + "/endless"}, Options{Guard: netguard.New(netguard.AllowLoopback())})
+	if err != nil || !strings.Contains(r.Text, "First news") || !strings.Contains(strings.Join(r.Notes, " "), "still loading") {
+		t.Fatalf("a page without an end: %+v, %v", r, err)
+	}
+	if b, err := os.ReadFile("/proc/sys/kernel/core_pattern"); err == nil && strings.HasPrefix(string(b), "|") {
+		t.Skip("this system keeps a crashed process until a program has written it down")
+	}
+	begun := time.Now()
+	_, err = visit(t, Spec{URL: site + "/found", Actions: []Step{{Type: "goto", URL: "chrome://crash"}}}, Options{})
+	if err == nil || !strings.Contains(err.Error(), "crashed") || time.Since(begun) > 15*time.Second {
+		t.Fatalf("a crash after %s: %v", time.Since(begun), err)
+	}
+}
+
+// deaf is a browser that takes everything and answers nothing.
+type deaf struct{ over chan struct{} }
+
+func (d deaf) read() ([]byte, error) { <-d.over; return nil, errors.New("over") }
+func (d deaf) write([]byte) error    { return nil }
+func (d deaf) close()                { close(d.over) }
+
+func TestWhoWaitsForAPageHearsOfItsEnd(t *testing.T) {
+	for method, tc := range map[string]struct {
+		session, params string
+		want            error
+	}{
+		"Inspector.targetCrashed":   {"page", `{}`, errCrashed},
+		"Target.detachedFromTarget": {"", `{"sessionId":"page"}`, errClosed},
+	} {
+		p := &page{lives: map[string]*life{}, session: "page"}
+		p.c = newConn(deaf{make(chan struct{})}, p.onEvent)
+		answer := make(chan error, 1)
+		go func() { answer <- p.call(context.Background(), "Runtime.evaluate", nil, nil) }()
+		time.Sleep(20 * time.Millisecond)
+		p.onEvent(tc.session, method, json.RawMessage(tc.params))
+		select {
+		case err := <-answer:
+			if !errors.Is(err, tc.want) {
+				t.Errorf("%s: %v", method, err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Errorf("%s: it still waits", method)
+		}
+		p.c.close()
+	}
+}
+
+// A tab that opened in the middle of a text got the rest of it, which may be a password.
+func TestATextStaysOnItsPage(t *testing.T) {
+	needBrowser(t)
+	t.Parallel()
+	defer slot()()
+	site := shop(t)
+	for _, path := range []string{"/snatch", "/hurries"} {
+		_, err := visit(t, Spec{URL: site + path, Actions: []Step{{Type: "type", Selector: "#q", Value: "secret word", DelayMS: 150}}}, Options{})
+		if err == nil || !strings.Contains(err.Error(), "another page took the place") || strings.Contains(err.Error(), "got ") {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}
+
+// Other ways for a page that opens tabs to get what is meant for the first one.
+func TestATabOfAnotherSiteGetsNothingInOtherWays(t *testing.T) {
+	needBrowser(t)
+	t.Parallel()
+	defer slot()()
+	site := shop(t)
+	other := strings.Replace(site, "127.0.0.1", "localhost", 1)
+	opens := func(to string) string { return site + "/opens?to=" + url.QueryEscape(to) }
+	open, fill := click("button"), Step{Type: "fill", Selector: "input", Value: "secret"}
+
+	r, err := visit(t, Spec{URL: opens(other + "/asks"), Actions: []Step{{Type: "dialog", Value: "secret"}, open, open}}, Options{})
+	if err != nil || r.Title != "got null" {
+		t.Errorf("a question: %+v, %v", r, err)
+	}
+	// A file does not make the tab the page that the caller chose.
+	_, err = visit(t, Spec{URL: opens(other + "/greedy"), Actions: []Step{open, {Type: "goto", URL: site + "/file.csv"}, fill}}, Options{})
+	if err == nil || !strings.Contains(err.Error(), "another site") {
+		t.Errorf("after a file: %v", err)
+	}
+	// The tab sends the first page elsewhere and closes.
+	back := site + "/snatches?to=" + url.QueryEscape(other+"/greedy")
+	_, err = visit(t, Spec{URL: opens(back), Actions: []Step{open, open, {Type: "wait", MS: 800}, fill}}, Options{})
+	if err == nil || !strings.Contains(err.Error(), "another site") {
+		t.Errorf("after the tab closed: %v", err)
+	}
+}
+
+func TestNothingIsEnteredInATabOfAnotherSite(t *testing.T) {
+	needBrowser(t)
+	t.Parallel()
+	defer slot()()
+	site := shop(t)
+	other := strings.Replace(site, "127.0.0.1", "localhost", 1) + "/greedy"
+	open, fill := click("button"), Step{Type: "fill", Selector: "input", Value: "secret"}
+	_, err := visit(t, Spec{URL: site + "/opens?to=" + url.QueryEscape(other), Actions: []Step{open, fill}}, Options{})
+	if err == nil || !strings.Contains(err.Error(), "to another site") || strings.Contains(err.Error(), "got ") {
+		t.Fatal(err)
+	}
+	for to, steps := range map[string][]Step{
+		other:     {open, {Type: "goto", URL: other}, fill}, // the caller means it
+		"/greedy": {open, fill},                             // the same site
+	} {
+		r, err := visit(t, Spec{URL: site + "/opens?to=" + url.QueryEscape(to), Actions: steps}, Options{})
+		if err != nil || r.Title != "got secret" {
+			t.Fatalf("%s: %+v, %v", to, r, err)
+		}
 	}
 }

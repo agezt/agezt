@@ -69,6 +69,7 @@
   const told = (el) => "<" + el.tagName.toLowerCase() + (el.id ? ` id="${el.id}"` : "") + "> " + JSON.stringify(nameOf(el).slice(0, 60));
   const changed = (el) => { el.dispatchEvent(new Event("input", { bubbles: true, composed: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
 
+  if (arg?.site && location.origin !== arg.site) return { fatal: "the page went to another site, " + location.origin };
   switch (op) {
     case "find": {
       const el = pick(arg.selector);
@@ -158,7 +159,8 @@
       const e = arg.extract;
       const text = e === "html" ? (document.doctype ? "<!DOCTYPE " + document.doctype.name + ">" : "") + document.documentElement.outerHTML
         : e === "text" ? (document.body ? document.body.innerText : document.documentElement?.textContent || "") : find(e).map((el) => el.innerText ?? el.textContent).join("\n");
-      return { text: text.slice(0, arg.max), title: document.title, url: location.href };
+      const inside = query(document, "iframe").filter((f) => /^https?:/.test(f.src) && f.offsetWidth > 60 && f.offsetHeight > 40 && visible(f)).map((f) => f.src.slice(0, 300)).slice(0, 5);
+      return { text: text.slice(0, arg.max), title: document.title, url: location.href, inside };
     }
     case "amount": // changes when the page writes something
       return { amount: (document.body ? document.body.innerText.length : 0) + document.getElementsByTagName("*").length };

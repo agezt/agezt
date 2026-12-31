@@ -165,12 +165,12 @@ func (t *ActionTool) Definition() toolapi.ToolDef {
   "type": "object",
   "anyOf": [{"required":["url"]}, {"required":["tab_id"]}],
   "properties": {
-    "url": {"type":"string", "description":"Initial absolute http/https URL. Required unless tab_id resolves to a saved AGEZT session tab URL."},
+    "url": {"type":"string", "description":"http/https URL; needed unless tab_id has one saved."},
     "actions": {"type":"array", "items":{"type":"object", "required":["type"], "properties":{
-      "type": {"type":"string", "enum":["goto","click","fill","type","press","select","check","uncheck","hover","scroll","wait"]},
+      "type": {"type":"string", "enum":["goto","click","fill","type","press","select","check","uncheck","hover","scroll","wait","dialog"]},
       "url": {"type":"string", "description":"For goto: absolute http/https URL."},
       "selector": {"type":"string", "description":"CSS or Playwright text selector. Every step needs it but goto, wait and scroll."},
-      "value": {"type":"string", "description":"fill/type/select."},
+      "value": {"type":"string", "description":"fill/type/select. dialog: accept, dismiss or a text, for later questions of the page (else dismissed)."},
       "key": {"type":"string", "description":"press: default Enter."},
       "ms": {"type":"integer", "description":"wait: how long, without a selector."},
       "x": {"type":"integer"},
