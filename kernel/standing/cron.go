@@ -5,6 +5,7 @@ package standing
 import (
 	"context"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/standingapi"
@@ -18,11 +19,16 @@ const cronTickInterval = 30 * time.Second
 // minuteStamp identifies the minute t falls in, for once-per-minute dedup.
 func minuteStamp(t time.Time) int64 { return t.Unix() / 60 }
 
-// tickCron fires every enabled cron-triggered order whose schedule matches t, at
-// most once per matching minute (tracked in lastFired). Returns the ids fired —
-// used by tests; the daemon ignores the return. fire is dispatched on its own
-// goroutine so a long run never stalls the ticker.
-func tickCron(ctx context.Context, store *Store, t time.Time, lastFired map[string]int64, fire FireFunc) []string {
+// cronLookBack bounds how late a missed time is still made up for: a weekly order that a
+// computer slept through still runs that week.
+const cronLookBack = 7 * 24 * time.Hour
+
+// tickCron fires every enabled cron-triggered order whose schedule matched a minute since
+// it was last looked at, up to t, and once however many there were: a computer that was
+// asleep or off at nine does the nine o'clock order when it is back. seen holds the last
+// minute looked at for each order. Returns the ids fired — used by tests; the daemon ignores
+// the return. fire is dispatched on its own goroutine so a long run never stalls the ticker.
+func tickCron(ctx context.Context, store *Store, t time.Time, seen map[string]int64, fire FireFunc) []string {
 	// Shutdown gate: a select with both ctx.Done() and tk.C ready picks a case at
 	// random, so a tick can be chosen after cancellation has begun. Without this
 	// check that tick would launch fresh order goroutines during teardown (racing
@@ -30,45 +36,73 @@ func tickCron(ctx context.Context, store *Store, t time.Time, lastFired map[stri
 	if ctx.Err() != nil {
 		return nil
 	}
-	stamp := minuteStamp(t)
 	var fired []string
 	orders := store.List()
 	for _, o := range orders {
 		if !o.Enabled {
 			continue
 		}
-		for _, tr := range o.Triggers {
-			if tr.Type != TriggerCron || !matchesCron(tr.Schedule, t) {
-				continue
-			}
-			if lastFired[o.ID] == stamp {
-				continue // already fired this minute
-			}
-			lastFired[o.ID] = stamp
-			ord := o
-			sched := tr.Schedule
-			go fire(ctx, ord, "cron:"+sched, nil)
+		if sched := missedCron(o, seen[o.ID], t); sched != "" {
+			go fire(ctx, o, "cron:"+sched, nil)
 			fired = append(fired, o.ID)
-			break
 		}
+		seen[o.ID] = minuteStamp(t)
 	}
-	pruneToLive(lastFired, orders) // bound the dedup map to live orders
+	pruneToLive(seen, orders) // bound the dedup map to live orders
 	return fired
 }
 
+// missedCron returns the schedule of o that last matched after the minute seen, up to t.
+// What was before the order was made, changed or resumed does not count.
+func missedCron(o Order, seen int64, t time.Time) string {
+	now := minuteStamp(t)
+	if since := o.UpdatedMS/60_000 - 1; since < now {
+		seen = max(seen, since)
+	}
+	if seen > now {
+		seen = now - 1 // the clock was set back
+	}
+	seen = max(seen, now-int64(cronLookBack/time.Minute))
+	for back := range now - seen {
+		at := t.Add(-time.Duration(back) * time.Minute)
+		for _, tr := range o.Triggers {
+			if tr.Type == TriggerCron && matchesCron(tr.Schedule, at) {
+				return tr.Schedule
+			}
+		}
+	}
+	return ""
+}
+
+// CronConfig says how StartCron works. The zero value is fine.
+type CronConfig struct {
+	Now func() time.Time // nil → time.Now
+	// LastFired says when a time last fired each order, by its id (LastCron). Without it an
+	// order may run once more right after a restart.
+	LastFired map[string]time.Time
+	// Paused holds every order back while it is true. What comes due meanwhile runs once
+	// afterwards.
+	Paused func() bool
+}
+
 // StartCron drives cron-triggered standing orders (SPEC-16 §4): a background
-// ticker fires each enabled order whose cron schedule matches the current minute.
-// now is injectable for tests (nil → time.Now). Returns false when it can't start
-// (nil store/fire). The goroutine stops on ctx cancellation; a panic is recovered.
-func StartCron(ctx context.Context, store *Store, now func() time.Time, fire FireFunc) bool {
+// ticker fires each enabled order whose cron schedule matches the current minute, or one
+// that was missed. An order that is still at work is not started again beside itself.
+// Returns false when it can't start (nil store/fire). The goroutine stops on ctx
+// cancellation; a panic is recovered.
+func StartCron(ctx context.Context, store *Store, cfg CronConfig, fire FireFunc) bool {
 	if store == nil || fire == nil {
 		return false
 	}
+	now := cfg.Now
 	if now == nil {
 		now = time.Now
 	}
-	fire = safeFire(fire) // contain a panicking order to its own goroutine
-	lastFired := map[string]int64{}
+	fire = oneAtATime(safeFire(fire)) // safeFire contains a panicking order to its own goroutine
+	seen := map[string]int64{}
+	for id, at := range cfg.LastFired {
+		seen[id] = minuteStamp(at)
+	}
 	go func() {
 		defer func() { _ = recover() }()
 		tk := time.NewTicker(cronTickInterval)
@@ -81,11 +115,25 @@ func StartCron(ctx context.Context, store *Store, now func() time.Time, fire Fir
 				if ctx.Err() != nil {
 					return
 				}
-				tickCron(ctx, store, now(), lastFired, fire)
+				if cfg.Paused == nil || !cfg.Paused() {
+					tickCron(ctx, store, now(), seen, fire)
+				}
 			}
 		}
 	}()
 	return true
+}
+
+// oneAtATime leaves out a firing of an order that is still at work from the one before.
+func oneAtATime(fire FireFunc) FireFunc {
+	var busy sync.Map
+	return func(ctx context.Context, o Order, subject string, payload map[string]any) {
+		if _, running := busy.LoadOrStore(o.ID, true); running {
+			return
+		}
+		defer busy.Delete(o.ID)
+		fire(ctx, o, subject, payload)
+	}
 }
 
 // matchesCron reports whether t satisfies a standard 5-field cron expression

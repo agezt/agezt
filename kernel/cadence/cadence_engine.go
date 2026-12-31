@@ -45,6 +45,10 @@ type Engine struct {
 	// prompt-injection scanned.
 	Bus *bus.Bus
 
+	// Paused, when set before Start, holds every firing back while it is true: "stop
+	// everything" must not use up what comes due meanwhile. It starts once afterwards.
+	Paused func() bool
+
 	running sync.Map // entry ID -> struct{} while a run is in flight
 	mu      sync.Mutex
 	wg      sync.WaitGroup
@@ -153,8 +157,14 @@ func (e *Engine) WaitIdle(ctx context.Context) error {
 // fireDue launches every due entry that is not already running. Tested directly
 // with a controlled clock (no ticker, no flakiness).
 func (e *Engine) fireDue(ctx context.Context, now time.Time) {
+	if e.Paused != nil && e.Paused() {
+		return
+	}
 	for _, entry := range e.store.Due(now) {
 		if _, busy := e.running.LoadOrStore(entry.ID, struct{}{}); busy {
+			if entry.Mode == ModeOnce || entry.Mode == ModeContinuous {
+				continue // stays due until its run is over: nothing is skipped
+			}
 			fmt.Fprintf(e.log, "schedule: skip %q (previous run still in progress)\n", short(entry.Intent))
 			continue
 		}

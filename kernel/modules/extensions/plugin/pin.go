@@ -40,10 +40,8 @@ func resolvePluginPath(path string) string {
 // makes pin enforcement, future sandbox stubs, etc. easier to add).
 func makeChild(path string, args []string) *osexec.Cmd {
 	cmd := sandbox.Command(path, args...)
-	// Put the child in its own process group so teardown can kill the
-	// whole tree, not just the direct child (M184). Platform-specific:
-	// a real process group on Unix, a no-op on Windows (see proc_*.go).
-	setProcessGroup(cmd)
+	// Teardown ends the whole tree, not just the direct child (M184).
+	sandbox.OwnTree(cmd)
 	return cmd
 }
 

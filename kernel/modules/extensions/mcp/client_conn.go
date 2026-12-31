@@ -9,16 +9,12 @@ package mcp
 
 import (
 	"bufio"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os/exec"
-	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -72,7 +68,7 @@ func Dial(ctx context.Context, command string, args []string, env map[string]str
 	if err != nil {
 		return nil, fmt.Errorf("mcp: stdout: %w", err)
 	}
-	said := &tail{}
+	said := &sandbox.Tail{}
 	cmd.Stderr = said // its log; only what it said before it failed to start is used
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("mcp: start %s: %w", command, err)
@@ -98,7 +94,7 @@ func Dial(ctx context.Context, command string, args []string, env map[string]str
 	defer cancel()
 	if err := c.handshake(hctx); err != nil {
 		_ = c.Close()
-		return nil, startError(err, cmd, said.text(env))
+		return nil, startError(err, cmd, said.Text(env))
 	}
 	return c, nil
 }
@@ -316,51 +312,3 @@ func (c *clientConn) send(ctx context.Context, req rpcRequest) error {
 
 // maxIDBytes is the longest id of a request that is answered.
 const maxIDBytes = 200
-
-// tail keeps the end of what is written to it.
-type tail struct {
-	mu  sync.Mutex
-	buf []byte
-	cut bool // something before buf is gone
-}
-
-const (
-	tailBytes  = 1000     // what is shown
-	tailBuffer = 64 << 10 // what is kept, so that a secret is found whole before the cut
-)
-
-func (t *tail) Write(p []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.buf = append(t.buf, p...)
-	if extra := len(t.buf) - tailBuffer; extra > 0 {
-		t.buf = append(t.buf[:0], t.buf[extra:]...)
-		t.cut = true
-	}
-	return len(p), nil
-}
-
-// text is the end of it, without the secrets that the server was given.
-func (t *tail) text(env map[string]string) string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	out := string(t.buf)
-	names := slices.Collect(maps.Keys(env))
-	// The longest first: a short value may be a part of a long one.
-	slices.SortFunc(names, func(a, b string) int {
-		return cmp.Or(len(env[b])-len(env[a]), strings.Compare(a, b))
-	})
-	for _, name := range names {
-		if len(env[name]) >= 4 {
-			out = strings.ReplaceAll(out, env[name], "("+name+")")
-		}
-	}
-	if t.cut && len(names) > 0 { // it may begin with the end of a secret
-		out = out[min(len(out), len(env[names[0]])):]
-	}
-	out = strings.TrimSpace(out)
-	if extra := len(out) - tailBytes; extra > 0 {
-		out = out[extra:]
-	}
-	return strings.ToValidUTF8(out, "")
-}

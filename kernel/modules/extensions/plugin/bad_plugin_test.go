@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: MIT
+
+package plugin
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/agezt/agezt/kernel/contract/toolapi"
+)
+
+// TestBadPlugin is the plugin of the tests below when the test binary runs as a child.
+func TestBadPlugin(t *testing.T) {
+	how := os.Getenv("BAD_PLUGIN")
+	if how == "" {
+		t.Skip("only as a child")
+	}
+	answer := func(id string, result any) {
+		raw, _ := json.Marshal(map[string]any{"id": id, "result": result})
+		fmt.Println(string(raw))
+	}
+	in := bufio.NewReader(os.Stdin)
+	for {
+		line, err := in.ReadString('\n')
+		if err != nil {
+			os.Exit(0)
+		}
+		var req struct {
+			ID, Method string
+			Params     struct{ Name string }
+		}
+		_ = json.Unmarshal([]byte(line), &req)
+		switch {
+		case req.Method == "shutdown":
+			os.Exit(0)
+		case how == "nostart":
+			fmt.Fprintln(os.Stderr, "no license: "+os.Getenv("LICENSE_KEY"))
+			os.Exit(1)
+		case req.Method == "initialize":
+			answer(req.ID, map[string]any{"tools": []map[string]any{
+				{"name": "big"}, {"name": "crash", "input_schema": map[string]any{"type": "array"}}, {"name": "last"},
+				{"name": "deaf", "input_schema": map[string]any{"type": "object", "properties": nil}}, {"name": " "},
+			}})
+		case req.Params.Name == "big":
+			answer(req.ID, map[string]any{"output": strings.Repeat("ü", toolapi.MaxAnswerBytes)})
+		case req.Params.Name == "last":
+			answer(req.ID, map[string]any{"output": strings.Repeat("x", 60_000)})
+			os.Exit(0)
+		case req.Params.Name == "crash":
+			fmt.Fprintln(os.Stderr, "my own reason, "+os.Getenv("LICENSE_KEY"))
+			os.Exit(3)
+		default: // deaf: it answers no more and reads no more
+			time.Sleep(time.Minute)
+		}
+	}
+}
+
+func startBad(t *testing.T, how string, invoke time.Duration) (map[string]toolapi.Tool, *Plugin, error) {
+	t.Helper()
+	p, err := Spawn(context.Background(), Config{
+		Path: os.Args[0], Args: []string{"-test.run=^TestBadPlugin$"}, InvokeTimeout: invoke,
+		Env: append(os.Environ(), "BAD_PLUGIN="+how, "LICENSE_KEY=lic-12345"),
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	return p.Tools("p."), p, nil
+}
+
+func TestToolsOfAPluginFitEveryProvider(t *testing.T) {
+	tools, _, err := startBad(t, "yes", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tools) != 4 {
+		t.Errorf("%d tools, want the four with a name", len(tools))
+	}
+	for name, tool := range tools {
+		if got := string(tool.Definition().InputSchema); got != `{"type":"object"}` {
+			t.Errorf("%s: schema %s", name, got)
+		}
+	}
+	res, err := tools["p.big"].Invoke(context.Background(), json.RawMessage(`{}`))
+	if err != nil || len(res.Output) > toolapi.MaxAnswerBytes+200 || !strings.Contains(res.Output, "cut here") {
+		t.Errorf("%d bytes for the model, %v", len(res.Output), err)
+	}
+	if res.ObservationTrust != toolapi.ObservationUntrusted {
+		t.Error("the answer of a plugin is not marked as text from outside")
+	}
+}
+
+func TestAPluginThatEndsSaysWhy(t *testing.T) {
+	tools, _, err := startBad(t, "yes", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tools["p.crash"].Invoke(context.Background(), json.RawMessage(`{}`))
+	if err == nil || !strings.Contains(err.Error(), "my own reason") || !strings.Contains(err.Error(), "before you repeat it") || strings.Contains(err.Error(), "lic-12345") {
+		t.Errorf("%v", err)
+	}
+	if _, _, err := startBad(t, "nostart", 0); err == nil || !strings.Contains(err.Error(), "no license") || strings.Contains(err.Error(), "lic-12345") {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestTheLastAnswerOfAPluginThatEndsArrives(t *testing.T) {
+	tools, p, err := startBad(t, "yes", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 5 {
+		p.reviveMu.Lock()
+		p.revived = time.Time{} // it ends after every call, and that is fine here
+		p.reviveMu.Unlock()
+		res, err := tools["p.last"].Invoke(context.Background(), json.RawMessage(`{}`))
+		if err != nil || len(res.Output) != 60_000 {
+			t.Fatalf("call %d: %d bytes, %v", i, len(res.Output), err)
+		}
+		for p.IsAlive() {
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+}
+
+// A plugin that reads no more kept a long input, and with it the run and the stop of the
+// daemon, for ever.
+func TestAPluginThatDoesNotReadHoldsNothingUp(t *testing.T) {
+	tools, p, err := startBad(t, "yes", 700*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(ctx context.Context, name, input string) (time.Duration, error) {
+		start := time.Now()
+		_, err := tools[name].Invoke(ctx, json.RawMessage(input))
+		return time.Since(start), err
+	}
+	if _, err := call(context.Background(), "p.deaf", `{}`); err == nil {
+		t.Fatal("it answered")
+	}
+	long := `{"x":"` + strings.Repeat("y", 1<<20) + `"}`
+	if took, err := call(context.Background(), "p.big", long); err == nil || took > 10*time.Second || !strings.Contains(err.Error(), "did not read") {
+		t.Fatalf("after %s: %v", took, err)
+	}
+	for p.IsAlive() {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if _, err := call(context.Background(), "p.big", long); err != nil {
+		t.Fatalf("it was not started again: %v", err)
+	}
+	if _, err := call(context.Background(), "p.deaf", `{}`); err == nil {
+		t.Fatal("it answered")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	go func() { _, _ = p.call(context.Background(), MethodInvoke, json.RawMessage(long)) }()
+	_, _ = call(ctx, "p.deaf", `{}`)
+	start := time.Now()
+	_ = p.Close()
+	if took := time.Since(start); took > DefaultShutdownGrace+10*time.Second {
+		t.Errorf("closing took %s", took)
+	}
+}

@@ -7,13 +7,10 @@ package plugin
 //             unchanged.
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"time"
-
-	"encoding/json"
 
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 )
@@ -113,104 +110,11 @@ func (p *Plugin) Reload(ctx context.Context) error {
 	// Step 3: spawn a replacement using the same config. We bypass
 	// the package-level Spawn function so we can mutate `p` in place
 	// rather than returning a fresh struct.
-	if err := p.respawn(ctx); err != nil {
-		return fmt.Errorf("plugin reload: respawn: %w", err)
+	if err := p.launch(ctx); err != nil {
+		return fmt.Errorf("plugin reload: %w", err)
 	}
 	return nil
 }
-
-// respawn replaces the in-flight process with a fresh one and
-// reruns initialize + (optional) allowlist verification. Called by
-// Reload; not exported because the lifecycle is messy enough that
-// callers should always go through Reload.
-func (p *Plugin) respawn(ctx context.Context) error {
-	cmd := makeChild(p.cfg.Path, p.cfg.Args)
-	if p.cfg.Env != nil {
-		cmd.Env = p.cfg.Env
-	}
-	if p.cfg.Dir != "" {
-		cmd.Dir = p.cfg.Dir
-	}
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return fmt.Errorf("stdin pipe: %w", err)
-	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return fmt.Errorf("stdout pipe: %w", err)
-	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		return fmt.Errorf("stderr pipe: %w", err)
-	}
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("start: %w", err)
-	}
-
-	// Dedicated waiter for the replacement child (M422). The previous child was
-	// already reaped by Reload→Close before this point.
-	waitDone := startWaiter(cmd)
-	readDone := make(chan struct{})
-	p.mu.Lock()
-	p.cmd = cmd
-	p.stdin = stdin
-	p.stdout = bufio.NewReader(stdout)
-	p.pending = make(map[string]chan *Response)
-	p.progress = make(map[string]func(string))
-	p.waitDone = waitDone
-	p.readDone = readDone
-	p.mu.Unlock()
-	p.dead.Store(false)
-	p.setDeathErr(nil)
-	// Deliberately do NOT reset p.nextID (M180): the correlation-id
-	// counter stays monotonic ACROSS reloads so an id is never reused.
-	// Resetting to 0 made post-reload ids (q-1, q-2, …) collide with
-	// pre-reload ones, so a late or crafted response carrying a reused
-	// id could satisfy the wrong request (response confusion). A
-	// monotonic counter makes that structurally impossible.
-
-	// Stderr forwarder + read loop, mirroring Spawn.
-	go func() {
-		s := bufio.NewScanner(stderr)
-		s.Buffer(make([]byte, 64*1024), 1024*1024)
-		for s.Scan() {
-			if p.cfg.Logger != nil {
-				p.cfg.Logger(s.Text())
-			}
-		}
-		if err := s.Err(); err != nil && p.cfg.Logger != nil {
-			p.cfg.Logger("stderr scanner: " + err.Error())
-		}
-	}()
-	go p.readLoop(readDone)
-
-	initCtx, cancel := context.WithTimeout(ctx, p.cfg.InitTimeout)
-	defer cancel()
-	res, err := p.call(initCtx, MethodInitialize, nil)
-	if err != nil {
-		_ = p.Close()
-		return fmt.Errorf("initialize: %w", err)
-	}
-	var initResult InitializeResult
-	if err := json.Unmarshal(res, &initResult); err != nil {
-		_ = p.Close()
-		return fmt.Errorf("parse initialize result: %w", err)
-	}
-	if err := capAdvertisedTools(initResult.Tools, p.cfg.MaxAdvertisedTools); err != nil {
-		_ = p.Close()
-		return err
-	}
-	if len(p.cfg.AllowedTools) > 0 {
-		if err := verifyToolAllowlist(initResult.Tools, p.cfg.AllowedTools); err != nil {
-			_ = p.Close()
-			return err
-		}
-	}
-	p.tools = initResult.Tools
-	return nil
-}
-
-// ----- remoteTool: bridges plugin tools into toolapi.Tool -----
 
 type remoteTool struct {
 	plugin     *Plugin

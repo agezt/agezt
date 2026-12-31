@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/agezt/agezt/kernel/contract/toolapi"
+	"github.com/agezt/agezt/kernel/platform/sandbox"
 )
 
 // DefaultInitTimeout caps the initialize round-trip. Plugins that
@@ -186,6 +187,9 @@ type Plugin struct {
 	// each (re)spawn; read under mu.
 	waitDone chan struct{}
 
+	// said is the end of what the child wrote to stderr. Replaced on each (re)spawn; read under mu.
+	said *sandbox.Tail
+
 	// readDone is closed by readLoop when it returns. Reload waits on the OLD
 	// child's readDone before respawn reuses this struct, so a late markDead from
 	// the dying loop (e.g. "read stdout: file already closed" when Close shuts the
@@ -260,7 +264,8 @@ func (r *remoteTool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.R
 		return toolapi.Result{}, err
 	}
 	return toolapi.Result{
-		Output:  res.Output,
-		IsError: res.IsError,
+		Output:           toolapi.CutAnswer(res.Output),
+		IsError:          res.IsError,
+		ObservationTrust: toolapi.ObservationUntrusted, // as for an MCP server: what it read is not known
 	}, nil
 }

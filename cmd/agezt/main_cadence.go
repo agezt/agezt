@@ -66,6 +66,7 @@ func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.S
 			eng.RunTimeout = d
 		}
 	}
+	eng.Paused = k.LifecycleService().IsHalted
 	k.SetScheduleEngine(eng)
 	cutOff.hold(eng)
 	eng.Start(ctx)
