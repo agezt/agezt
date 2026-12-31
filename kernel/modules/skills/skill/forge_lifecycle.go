@@ -10,6 +10,7 @@ package skill
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/agezt/agezt/kernel/event"
@@ -22,6 +23,9 @@ func (f *Forge) Create(corr string, spec CreateSpec) (Skill, bool, error) {
 	}
 	if strings.TrimSpace(spec.Body) == "" {
 		return Skill{}, false, ErrEmptyBody
+	}
+	if len(spec.Body) > MaxBody {
+		return Skill{}, false, fmt.Errorf("skill: the text of %q has %d KB, and %d KB is the most; put the details in files next to SKILL.md", name, len(spec.Body)>>10, MaxBody>>10)
 	}
 	nowMS := f.now().UnixMilli()
 	id := ContentID(name, spec.Body)

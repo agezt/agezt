@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/agezt/agezt/kernel/contract/skillapi"
@@ -240,6 +241,7 @@ func TestFilesAndRead_Bundle(t *testing.T) {
 	if _, err := bs.Write("pdf-fill", map[string][]byte{
 		"reference/fields.md": []byte("the fields"),
 		"scripts/run.py":      []byte("print('hi')"),
+		"assets/a.png":        {0x89, 0, 0xff},
 	}); err != nil {
 		t.Fatalf("bundle Write: %v", err)
 	}
@@ -250,8 +252,8 @@ func TestFilesAndRead_Bundle(t *testing.T) {
 	if isErr {
 		t.Fatalf("files errored: %v", fl)
 	}
-	if fl["count"].(float64) != 2 {
-		t.Fatalf("files count = %v, want 2", fl["count"])
+	if fl["count"].(float64) != 3 {
+		t.Fatalf("files count = %v, want 3", fl["count"])
 	}
 	if fl["dir"] == "" {
 		t.Error("files did not report a bundle dir")
@@ -267,6 +269,10 @@ func TestFilesAndRead_Bundle(t *testing.T) {
 	}
 
 	// op=read needs a path; an escaping path is refused by the store.
+	raw, err := tool.Invoke(context.Background(), json.RawMessage(`{"op":"read","id":"`+id+`","path":"assets/a.png"}`))
+	if err != nil || !raw.IsError || !strings.Contains(raw.Output, "is not text (3 bytes)") {
+		t.Errorf("a picture read as text: %+v, %v", raw, err)
+	}
 	if _, isErr := invoke(t, tool, map[string]any{"op": "read", "id": id}); !isErr {
 		t.Error("op=read without a path should error")
 	}

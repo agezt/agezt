@@ -4,6 +4,7 @@ package skill
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -193,5 +194,50 @@ func TestNilBusStoreOnly(t *testing.T) {
 	f.now = func() time.Time { return fixedNow }
 	if _, _, err := f.Create("", CreateSpec{Name: "x", Body: "b"}); err != nil {
 		t.Fatalf("create without bus should work: %v", err)
+	}
+}
+
+// After an update of a skill both versions went into the prompt, and "/skill name" took the old one.
+func TestForge_AnUpdatedSkillIsUsedInItsNewVersion(t *testing.T) {
+	f := newForge(t)
+	for i, body := range []string{"the old way", "the new way"} {
+		f.now = func() time.Time { return time.UnixMilli(int64(1000 * (i + 1))) }
+		sk, _, err := f.Create("", CreateSpec{Name: "lynx-care", Triggers: []string{"lynx"}, Body: body})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			if _, err := f.Promote("", sk.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	hits, err := f.Activate("", "feed the lynx", 5)
+	if err != nil || len(hits) != 1 || hits[0].Skill.Body != "the new way" {
+		t.Fatalf("by the task: %+v, %v", hits, err)
+	}
+	named, _, err := f.ActivateExplicitFor("", "", "x", []string{"lynx-care"}, 5)
+	if err != nil || len(named) != 1 || named[0].Skill.Body != "the new way" {
+		t.Fatalf("by its name: %+v, %v", named, err)
+	}
+	if _, err := f.Revert("", hits[0].Skill.ID); err != nil {
+		t.Fatal(err)
+	}
+	if hits, _ = f.Activate("", "feed the lynx", 5); len(hits) != 1 || hits[0].Skill.Body != "the old way" {
+		t.Fatalf("taken back: %+v", hits)
+	}
+}
+
+func TestForge_CreateRefusesATextTooLongForAPrompt(t *testing.T) {
+	f := newForge(t)
+	if _, _, err := f.Create("", CreateSpec{Name: "big", Body: strings.Repeat("x", MaxBody+1)}); err == nil || !strings.Contains(err.Error(), "files next to SKILL.md") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestSlugify_NamesInAnotherScript(t *testing.T) {
+	a, b := slugify("日本語"), slugify("中文")
+	if a == "" || a == b {
+		t.Errorf("%q %q", a, b)
 	}
 }

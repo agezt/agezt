@@ -3149,6 +3149,7 @@ export interface SkillImportResponse {
 /** SkillImportRequest */
 export interface SkillImportRequest {
   agent?: string;
+  binary_files?: Record<string, string>;
   body?: string;
   description?: string;
   name?: string;

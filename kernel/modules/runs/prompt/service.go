@@ -198,8 +198,8 @@ func (s *Service) Build(runCtx context.Context, corr, actor, intent string, syst
 			var candidates []contextselect.Candidate
 			if all, err := s.deps.Skills.List(); err == nil {
 				pool := all[:0:0]
-				for _, sk := range all {
-					if (sk.Agent == "" || sk.Agent == agentSlug) && !slices.Contains(replaced, sk.Name) {
+				for _, sk := range skillapi.InUse(all, agentSlug) {
+					if !slices.Contains(replaced, sk.Name) {
 						pool = append(pool, sk)
 					}
 				}
@@ -280,8 +280,8 @@ func (s *Service) skillList(ctx context.Context, tools map[string]toolapi.Tool) 
 	slug := runctx.AgentSlugFromCtx(ctx)
 	replaced := replacedSkills(tools)
 	var mine []skillapi.Skill
-	for _, sk := range all {
-		if sk.Active() && !slices.Contains(replaced, sk.Name) && (sk.Agent == "" || sk.Agent == slug) {
+	for _, sk := range skillapi.InUse(all, slug) {
+		if !slices.Contains(replaced, sk.Name) {
 			mine = append(mine, sk)
 		}
 	}

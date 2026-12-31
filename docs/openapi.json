@@ -23273,6 +23273,15 @@
                     "additionalProperties": {
                       "type": "string"
                     }
+                  },
+                  "binary_files": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": {
+                      "type": "string"
+                    }
                   }
                 }
               }

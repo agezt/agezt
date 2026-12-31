@@ -18,6 +18,31 @@ import (
 	"unicode"
 )
 
+// InUse are the active skills that an agent can see, each in one version: its own before the
+// shared one, and of those the version put to use last. An older version stays active, so
+// that taking the newer one back returns to it, but two of them in one prompt contradict
+// each other.
+func InUse(all []Skill, agent string) []Skill {
+	at := map[string]int{}
+	out := make([]Skill, 0, len(all))
+	for _, sk := range all {
+		if !sk.Active() || sk.Agent != "" && sk.Agent != agent {
+			continue
+		}
+		name := strings.ToLower(strings.TrimSpace(sk.Name))
+		i, known := at[name]
+		if !known {
+			at[name] = len(out)
+			out = append(out, sk)
+			continue
+		}
+		if have := out[i]; have.Agent == sk.Agent && sk.LastSeenMS >= have.LastSeenMS || have.Agent == "" && sk.Agent != "" {
+			out[i] = sk
+		}
+	}
+	return out
+}
+
 // Retrieve ranks the ACTIVE skills in sks against an intent and returns the
 // top `limit` by score (SPEC-05 §4.2, §7 step 4). Only active skills
 // participate: drafts, shadows, quarantined and archived skills are never put

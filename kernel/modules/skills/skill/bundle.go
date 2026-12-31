@@ -42,6 +42,7 @@ func OpenBundles(dir string) (*BundleStore, error) {
 // Bundles are text procedures and helper scripts, not data blobs — generous
 // limits that still stop an accidental gigabyte from landing in the skill store.
 const (
+	MaxBody        = 256 << 10     // the text of the skill itself
 	MaxBundleFile  = 1 << 20       // 1 MiB per file
 	MaxBundleTotal = 8 * (1 << 20) // 8 MiB per bundle
 )

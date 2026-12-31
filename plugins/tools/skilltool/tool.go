@@ -3,10 +3,12 @@
 package skilltool
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/agezt/agezt/kernel/contract/skillapi"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
@@ -182,6 +184,9 @@ func (t *Tool) Invoke(ctx context.Context, raw json.RawMessage) (toolapi.Result,
 		if err != nil {
 			return errResult(err.Error()), nil
 		}
+		if bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
+			return errResult(fmt.Sprintf("%s is not text (%d bytes); use it from the directory %s", in.Path, len(data), bundles.Dir(sk.Name))), nil
+		}
 		return okJSON(map[string]any{
 			"id": shortID(sk.ID), "name": sk.Name, "path": in.Path,
 			"content": string(data), "bytes": len(data), toolapi.DefaultContextRescueMarker: "skill_resource",
@@ -210,25 +215,19 @@ func (t *Tool) resolve(ctx context.Context, f skillapi.Forge, id string) (skilla
 	if err != nil {
 		return skillapi.Skill{}, err
 	}
-	var match, named skillapi.Skill
-	byName := false
-	slug := toolapi.AgentFromContext(ctx)
+	for _, sk := range skillapi.InUse(all, toolapi.AgentFromContext(ctx)) {
+		// The body of a skill, and the list of skills in the prompt, speak of it by name.
+		if strings.EqualFold(sk.Name, id) {
+			return sk, nil
+		}
+	}
+	var match skillapi.Skill
 	n := 0
 	for _, sk := range all {
-		// The body of a skill, and the list of skills in the prompt, speak of it by name.
-		if sk.Active() && strings.EqualFold(sk.Name, id) && (sk.Agent == "" || sk.Agent == slug) {
-			if sk.Agent != "" {
-				return sk, nil // its own version, before the shared one
-			}
-			named, byName = sk, true
-		}
 		if strings.HasPrefix(sk.ID, id) {
 			match = sk
 			n++
 		}
-	}
-	if byName {
-		return named, nil
 	}
 	switch n {
 	case 1:

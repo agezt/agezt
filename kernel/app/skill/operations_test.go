@@ -118,7 +118,7 @@ func TestSkillTypedImportAndHygieneRetainNativeAdmission(t *testing.T) {
 	if err != nil || !found || sk.Name != "fixture" || sk.Body != "body" || sk.Description != "desc" || sk.Agent != "writer" || !reflect.DeepEqual(sk.Triggers, []string{"ci"}) || !reflect.DeepEqual(sk.ToolsRequired, []string{"shell"}) {
 		t.Fatalf("imported=%+v err=%v", sk, err)
 	}
-	for _, raw := range []string{`{"name":true,"body":"body"}`, `{"name":"x","body":"body","triggers":null}`, `{"name":"x","body":"body","tools_required":null}`, `{"name":"x","body":"body","triggers":[true]}`, `{"name":"x","body":"body","resources":{"ref.md":true}}`} {
+	for _, raw := range []string{`{"name":true,"body":"body"}`, `{"name":"x","body":"body","triggers":null}`, `{"name":"x","body":"body","tools_required":null}`, `{"name":"x","body":"body","triggers":[true]}`, `{"name":"x","body":"body","resources":{"ref.md":true}}`, `{"name":"x","body":"body","binary_files":{"a.png":"not base64!"}}`} {
 		if _, err := d.Dispatch(ctx, opapi.Caller{}, "skill_import", json.RawMessage(raw), nil); err == nil {
 			t.Fatalf("bad import accepted: %s", raw)
 		}

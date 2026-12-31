@@ -111,3 +111,39 @@ func TestParseSkillMD_Errors(t *testing.T) {
 		t.Error("an empty body must not be reported as a missing frontmatter")
 	}
 }
+
+func TestParseSkillMD_AsTheyAreWrittenOutside(t *testing.T) {
+	for name, tc := range map[string]struct{ in, name, desc string }{
+		"folded block":    {"---\nname: a\ndescription: >-\n  Measures giraffes: use when\n\n  one must be measured.\nlicense: MIT\n---\nx", "a", "Measures giraffes: use when one must be measured."},
+		"literal block":   {"---\nname: a\ndescription: |\n  one\n  two\n---\nx", "a", "one two"},
+		"long sentence":   {"---\nname: a\ndescription: one\n  two\n---\nx", "a", "one two"},
+		"keys of a block": {"---\nname: a\ndescription: b\nmetadata:\n  name: other\n  description: wrong\n---\nx", "a", "b"},
+		"all indented":    {"---\n  name: a\n  description: b\n---\nx", "a", "b"},
+		"byte order mark": {"\ufeff---\nname: a\ndescription: b\n---\nx", "a", "b"},
+		"quotes inside":   {"---\nname: 'a'\ndescription: \"say \\\"hi\\\"\"\n---\nx", "a", `say "hi"`},
+	} {
+		md, err := ParseSkillMD([]byte(tc.in))
+		if err != nil || md.Name != tc.name || md.Description != tc.desc || md.Body != "x" {
+			t.Errorf("%s: %+v, %v", name, md, err)
+		}
+	}
+}
+
+func TestInUse_OneVersionOfEachSkill(t *testing.T) {
+	sk := func(id, name, agent string, seen int64, st Status) Skill {
+		return Skill{ID: id, Name: name, Agent: agent, LastSeenMS: seen, Status: st}
+	}
+	all := []Skill{
+		sk("old", "deploy", "", 1, StatusActive), sk("new", "Deploy", "", 2, StatusActive), sk("draft", "deploy", "", 3, StatusDraft),
+		sk("shared", "pdf", "", 9, StatusActive), sk("own", "pdf", "ada", 1, StatusActive), sk("theirs", "pdf", "bob", 5, StatusActive),
+	}
+	for agent, want := range map[string]string{"": "new shared", "ada": "new own", "bob": "new theirs"} {
+		var got []string
+		for _, s := range InUse(all, agent) {
+			got = append(got, s.ID)
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%q: %v, want %s", agent, got, want)
+		}
+	}
+}

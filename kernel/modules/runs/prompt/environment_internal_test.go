@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
+	"github.com/agezt/agezt/kernel/contract/skillapi"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 )
 
@@ -173,5 +175,13 @@ func TestFirstSentence(t *testing.T) {
 	}
 	if got := FirstSentence("First line\nsecond line"); got != "First line" {
 		t.Errorf("multiline trim got %q", got)
+	}
+}
+
+func TestInjectSkills_TakesTheBeginningOfALongOne(t *testing.T) {
+	sk := skillapi.Skill{ID: "0123456789abcdef", Name: "walrus", Body: strings.Repeat("ş", maxInjectedSkill)}
+	got := injectSkills("", []skillapi.Scored{{Skill: sk}})
+	if len(got) > maxInjectedSkill+400 || !strings.Contains(got, "op=show, id=0123456789ab]") || !utf8.ValidString(got) {
+		t.Errorf("%d bytes, end %q", len(got), got[len(got)-120:])
 	}
 }
