@@ -73,7 +73,10 @@ func canonicalToCohere(m llm.Message, fwd map[string]string) (*cohereMessage, er
 	case llm.RoleUser:
 		return &cohereMessage{Role: "user", Content: m.Content}, nil
 	case llm.RoleAssistant:
-		cm := &cohereMessage{Role: "assistant", Content: m.Content}
+		cm := &cohereMessage{Role: "assistant"}
+		if m.Content != "" {
+			cm.Content = m.Content
+		}
 		for _, tc := range m.ToolCalls {
 			args := tc.Input
 			if len(args) == 0 {
@@ -93,6 +96,7 @@ func canonicalToCohere(m llm.Message, fwd map[string]string) (*cohereMessage, er
 		if m.ToolCallID == "" {
 			return nil, errors.New("cohere: role=tool requires tool_call_id")
 		}
+		// A tool message needs content, and many commands print nothing.
 		return &cohereMessage{
 			Role:       "tool",
 			Content:    m.Content,
