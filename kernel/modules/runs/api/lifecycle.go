@@ -2,7 +2,10 @@
 
 package api
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 // LifecycleService is the runs module's RUN-LIFECYCLE surface: the halt
 // latch, the drain, the cancel, and the read-side queries over the module's
@@ -24,6 +27,9 @@ import "time"
 type LifecycleService interface {
 	// IsHalted reports whether new runs are refused.
 	IsHalted() bool
+	// Suspending reports whether the daemon is going down for a restart or an update: what
+	// ends now was cut off.
+	Suspending() bool
 	// Halt cancels every in-flight run and prevents new ones.
 	Halt()
 	// HaltWith is Halt plus a free-text reason recorded on kernel.halt.
@@ -36,6 +42,11 @@ type LifecycleService interface {
 	DrainAndHalt(timeout time.Duration) (timedOut bool, activeRuns int)
 	// CancelRun cancels one in-flight run by correlation id.
 	CancelRun(corr string) bool
+	// Live makes work that is no agent run, such as a workflow, one that a halt, CancelRun
+	// and a shutdown stop: they end the context it returns. Within a run that is live already
+	// that one's context does it. Call done when the work ends. It fails while everything is
+	// stopped.
+	Live(ctx context.Context, corr string) (live context.Context, done func(), err error)
 	// Resume clears the halt latch, allowing new runs again.
 	Resume()
 	// ResumeWith is Resume plus a free-text reason recorded on

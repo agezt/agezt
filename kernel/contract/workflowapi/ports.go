@@ -60,8 +60,10 @@ type Ports struct {
 	DefaultModel func(ctx context.Context) string
 	// HasProvider reports whether a provider is configured at all.
 	HasProvider func() bool
-	// Halted reports whether the host has stopped the kernel.
-	Halted func() bool
+	// Live makes a run one that the host can stop: `agt halt`, canceling the run and a
+	// shutdown end the context it returns. Call done when the run ends. It fails while
+	// everything is stopped. A nil port means that nothing stops a run.
+	Live func(ctx context.Context, corr string) (live context.Context, done func(), err error)
 	// Provenance answers WHY a run exists: the host reads its own wake
 	// context and hands the module the row.
 	//

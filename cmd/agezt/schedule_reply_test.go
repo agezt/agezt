@@ -156,7 +156,8 @@ func TestScheduleFailureIsToldOnceAndSoIsRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	var result error
-	run := r.reportFailures(store, func(context.Context, string, string, string) error { return result })
+	refused := errors.New("everything is stopped")
+	run := r.reportFailures(store, func(err error) bool { return errors.Is(err, refused) }, func(context.Context, string, string, string) error { return result })
 	fire := func(res error) { result = res; _ = run(context.Background(), e.ID, e.Intent, "") }
 
 	fire(errors.New("boom")) // no chat yet: nobody to tell
@@ -180,6 +181,10 @@ func TestScheduleFailureIsToldOnceAndSoIsRecovery(t *testing.T) {
 	_ = run(stopping, e.ID, e.Intent, "")
 	if len(p.sent) != 2 {
 		t.Fatalf("a stop was reported as a failure: %q", p.sent[2].Text)
+	}
+
+	if fire(refused); len(p.sent) != 2 {
+		t.Fatalf("work that still comes was reported as a failure: %q", p.sent[2].Text)
 	}
 
 	// The chat survives a restart.

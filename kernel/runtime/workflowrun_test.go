@@ -40,7 +40,7 @@ func (t *echoTool) Invoke(_ context.Context, raw json.RawMessage) (toolapi.Resul
 	return toolapi.Result{Output: t.out, IsError: t.isErr}, nil
 }
 
-func openWorkflowKernel(t *testing.T, prov llm.Provider, tool *echoTool) *runtime.Kernel {
+func openWorkflowKernel(t *testing.T, prov llm.Provider, tool toolapi.Tool) *runtime.Kernel {
 	t.Helper()
 	k, err := openKernelWithWorkflows(t, runtime.Config{
 		BaseDir:  t.TempDir(),

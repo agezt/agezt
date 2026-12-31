@@ -65,9 +65,6 @@ func underWay(kernels []*kernelruntime.Kernel) int {
 	n := 0
 	for _, k := range kernels {
 		n += k.LifecycleService().ActiveRuns()
-		if e, ok := k.WorkflowEngine().(interface{ Active() int }); ok {
-			n += e.Active()
-		}
 	}
 	return n
 }

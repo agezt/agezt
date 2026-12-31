@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 )
 
 func engineWith(t *testing.T, w Workflow) *Engine {
@@ -45,25 +44,24 @@ func TestAGraphWithManyConnectionsRunsToItsEnd(t *testing.T) {
 	}
 }
 
-func TestAWorkflowThatIsStoppedCountsAndSaysSo(t *testing.T) {
+func TestAWorkflowThatIsStoppedSaysSo(t *testing.T) {
 	e := engineWith(t, Workflow{Name: "slow", Nodes: []Node{
 		{ID: "t", Type: NodeTrigger, Config: []byte(`{"kind":"manual"}`)},
 		{ID: "w", Type: NodeDelay, Config: []byte(`{"seconds":60}`)},
 	}, Edges: []Edge{{From: "t", To: "w"}}})
-	ctx, stop := context.WithCancel(context.Background())
-	defer stop()
-	ended := make(chan error, 1)
-	go func() { _, err := e.Run(ctx, "c", "slow", nil); ended <- err }()
-	for start := time.Now(); e.Active() != 1; time.Sleep(time.Millisecond) {
-		if time.Since(start) > 5*time.Second {
-			t.Fatal("it does not count as running")
-		}
+	stops, done := make(chan context.CancelFunc, 1), make(chan bool, 1)
+	e.ports.Live = func(ctx context.Context, corr string) (context.Context, func(), error) {
+		live, stop := context.WithCancel(ctx)
+		stops <- stop
+		return live, func() { stop(); done <- true }, nil
 	}
-	stop()
+	ended := make(chan error, 1)
+	go func() { _, err := e.Run(context.Background(), "c", "slow", nil); ended <- err }()
+	(<-stops)()
 	if err := <-ended; err == nil || !strings.Contains(err.Error(), "stopped before it ended") {
 		t.Errorf("err = %v", err)
 	}
-	if e.Active() != 0 {
-		t.Errorf("%d still counted", e.Active())
+	if !<-done {
+		t.Error("it does not say that it ended")
 	}
 }

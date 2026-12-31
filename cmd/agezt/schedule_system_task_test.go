@@ -345,3 +345,75 @@ func scheduledTaskStatus(tasks []roster.AgentTask, title string) string {
 	}
 	return ""
 }
+
+// `agt halt` did not reach the tools, workflows and upkeep that a schedule starts.
+func TestAHaltStopsWhatAScheduleStarted(t *testing.T) {
+	k, err := kernelruntime.Open(withRoster(t, kernelruntime.Config{BaseDir: t.TempDir(), Provider: mock.New(mock.FinalText("unused"))}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { k.Close() })
+	ent := cadence.Entry{ID: "s", Target: cadence.TargetTool, Tool: "shell"}
+	err = runScheduledTrackedTarget(context.Background(), k, "corr-halt", ent, "", func(ctx context.Context) (string, error) {
+		k.LifecycleService().Halt()
+		<-ctx.Done()
+		return "", errors.New("tool shell failed: exit 1") // how a tool tells it
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("%v", err)
+	}
+	reason := ""
+	_ = k.Journal().Range(func(e *event.Event) error {
+		if e.CorrelationID == "corr-halt" && e.Kind == event.KindTaskFailed {
+			var p struct{ Reason string }
+			_ = json.Unmarshal(e.Payload, &p)
+			reason = p.Reason
+		}
+		return nil
+	})
+	if reason != "canceled" {
+		t.Errorf("reason %q", reason)
+	}
+	err = runScheduledTrackedTarget(context.Background(), k, "corr-late", ent, "", func(context.Context) (string, error) {
+		t.Error("it ran while everything is stopped")
+		return "", nil
+	})
+	if !errors.Is(err, kernelruntime.ErrHalted) {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestOnlyWhatARestartCutOffIsUnfinished(t *testing.T) {
+	k, err := kernelruntime.Open(withRoster(t, kernelruntime.Config{BaseDir: t.TempDir(), Provider: mock.New(mock.FinalText("unused"))}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { k.Close() })
+	run := func(corr string, work func(ctx context.Context) error) error {
+		ent := cadence.Entry{ID: "s", Target: cadence.TargetTool, Tool: "shell"}
+		return runScheduledTrackedTarget(context.Background(), k, corr, ent, "", func(ctx context.Context) (string, error) { return "", work(ctx) })
+	}
+	fails := func(context.Context) error { return errors.New("boom") }
+	stopped := func(ctx context.Context) error {
+		k.LifecycleService().Halt()
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	if unfinished(run("a", stopped)) {
+		t.Error("a halt ends it for good")
+	}
+	if !unfinished(run("b", fails)) {
+		t.Error("it was refused, and did not run")
+	}
+	k.LifecycleService().Resume()
+	k.Suspend("test")
+	if unfinished(run("c", fails)) {
+		t.Error("what fails while the daemon goes down has failed")
+	}
+	if unfinished(run("e", func(ctx context.Context) error { k.LifecycleService().CancelRun("e"); return ctx.Err() })) {
+		t.Error("somebody canceled it")
+	}
+	if !unfinished(run("d", stopped)) {
+		t.Error("the restart cut it off")
+	}
+}

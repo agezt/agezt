@@ -48,6 +48,9 @@ type Engine struct {
 	// Paused, when set before Start, holds every firing back while it is true: "stop
 	// everything" must not use up what comes due meanwhile. It starts once afterwards.
 	Paused func() bool
+	// Unfinished reports whether err means that the work was refused or cut off because
+	// AGEZT stops, not that it failed. A one-shot then stays, and runs when it goes on.
+	Unfinished func(err error) bool
 
 	running sync.Map // entry ID -> struct{} while a run is in flight
 	mu      sync.Mutex
@@ -224,7 +227,7 @@ func (e *Engine) fireOne(ctx context.Context, ent Entry) {
 		fmt.Fprintf(e.log, "schedule: %q failed: %v\n", short(ent.Intent), err)
 		// Cut off by the daemon stopping, not finished: a one-shot must still be
 		// there after the restart.
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || e.Unfinished != nil && e.Unfinished(err) {
 			return
 		}
 	}

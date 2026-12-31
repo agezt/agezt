@@ -37,9 +37,11 @@ import (
 // context is the host's own, and a module may not read another package's
 // context keys — so the host reads them and the module asks (W3.76u).
 func (e *Engine) Run(ctx context.Context, corr, ref string, payload any) (RunResult, error) {
-	if e.halted() {
-		return RunResult{}, ErrHalted
+	ctx, done, err := e.live(ctx, corr)
+	if err != nil {
+		return RunResult{}, err
 	}
+	defer done()
 	prov := e.provenance(ctx)
 	w, found := e.store.Get(ref)
 	if !found {
@@ -53,6 +55,10 @@ func (e *Engine) Run(ctx context.Context, corr, ref string, payload any) (RunRes
 	if cause := bus.CauseFrom(ctx); cause != "" {
 		runMeta[bus.CausePayloadKey] = cause
 	}
+	if ctx.Value(inWorkflowKey{}) != nil {
+		runMeta["subworkflow"] = true // another workflow led to it, so its own clock did not
+	}
+	ctx = context.WithValue(ctx, inWorkflowKey{}, true)
 
 	e.publish(event.Spec{
 		Subject: "workflow." + w.Name, Kind: event.KindWorkflowStarted, Actor: "workflow",
@@ -60,12 +66,10 @@ func (e *Engine) Run(ctx context.Context, corr, ref string, payload any) (RunRes
 		Payload:       mergeRunPayload(map[string]any{"id": w.ID, "name": w.Name, "nodes": len(w.Nodes)}, runMeta),
 	})
 
-	e.active.Add(1)
-	defer e.active.Add(-1)
 	res, err := e.runWorkflowGraph(ctx, corr, w, payload, prov)
 	if err != nil {
-		if errors.Is(err, context.Canceled) {
-			err = fmt.Errorf("it was stopped before it ended: %w", err)
+		if stopped := ctx.Err(); errors.Is(stopped, context.Canceled) {
+			err = fmt.Errorf("it was stopped before it ended: %w", stopped)
 		}
 		e.publish(event.Spec{
 			Subject: "workflow." + w.Name, Kind: event.KindWorkflowFailed, Actor: "workflow",
@@ -81,6 +85,9 @@ func (e *Engine) Run(ctx context.Context, corr, ref string, payload any) (RunRes
 	})
 	return res, nil
 }
+
+// inWorkflowKey marks what runs in a workflow, also through an agent and its tools.
+type inWorkflowKey struct{}
 
 // provenance asks the host WHY this run exists.
 //
@@ -137,8 +144,16 @@ func mergeRunPayload(base, extra map[string]any) map[string]any {
 	return base
 }
 
-func (e *Engine) halted() bool {
-	return e.ports.Halted != nil && e.ports.Halted()
+// live lets the host stop what runs under the context it returns.
+func (e *Engine) live(ctx context.Context, corr string) (context.Context, func(), error) {
+	if e.ports.Live == nil {
+		return ctx, func() {}, nil
+	}
+	ctx, done, err := e.ports.Live(ctx, corr)
+	if err != nil {
+		return nil, nil, ErrHalted
+	}
+	return ctx, done, nil
 }
 
 // runWorkflowGraph walks the graph from the trigger, executing each node

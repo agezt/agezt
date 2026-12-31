@@ -8,6 +8,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"github.com/agezt/agezt/kernel/cadence"
 	"github.com/agezt/agezt/kernel/event"
@@ -35,8 +37,28 @@ func runScheduledTrackedTarget(ctx context.Context, k *kernelruntime.Kernel, cor
 		Payload:       receivedPayload,
 	})
 
-	answer, err := run(ctx)
+	answer, err := func() (string, error) {
+		live, done, err := k.LifecycleService().Live(ctx, corr)
+		if err != nil {
+			return "", err
+		}
+		defer done()
+		answer, err := run(live)
+		if err != nil && live.Err() != nil {
+			err = live.Err() // it was stopped, whatever it says itself
+			// When nothing is halted, somebody canceled this one.
+			if l := k.LifecycleService(); errors.Is(err, context.Canceled) && l.IsHalted() && l.Suspending() {
+				err = fmt.Errorf("%w: %w", errCutOff, err)
+			}
+			return "", err
+		}
+		return answer, err
+	}()
 	if err != nil {
+		reason := "error"
+		if errors.Is(err, context.Canceled) {
+			reason = "canceled"
+		}
 		_, _ = k.Bus().Publish(event.Spec{
 			Subject:       "schedule.task",
 			Kind:          event.KindTaskFailed,
@@ -45,7 +67,7 @@ func runScheduledTrackedTarget(ctx context.Context, k *kernelruntime.Kernel, cor
 			Payload: map[string]any{
 				"schedule_id": ent.ID,
 				"target":      ent.Target,
-				"reason":      "error",
+				"reason":      reason,
 				"error":       err.Error(),
 			},
 		})

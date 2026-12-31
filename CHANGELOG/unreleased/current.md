@@ -4402,6 +4402,25 @@ This file holds the active `[Unreleased]` working set.
   whose time came was used up and gone. It now runs once after `agt resume`, and so does
   every other schedule and standing order that came due.
 
+- **`agt halt` stops workflows, too.** One that was running went on to its end, with every
+  model call and tool of its steps, while AGEZT said that everything is stopped. The same
+  was true of tools and upkeep that a schedule starts. They now stop with a halt, and like
+  any run when you cancel them or shut AGEZT down.
+
+- **What you stop after a failed update stays stopped.** Once an update had been given up, a
+  run that you canceled or halted went on after the next restart.
+
+- **Events that come while everything is stopped are not lost.** An event that a standing
+  order or a workflow waits for started a run that `agt halt` refused, and nothing came of
+  it. The last such event now starts it once after `agt resume`. Runs that the stop itself
+  ended do not count.
+
+- **A daily workflow runs once a day.** It ran again after every restart later that day, and
+  at once when it was saved after its time. One with an interval began to count anew at every
+  start, so that a daily interval never came due on a computer that is off at night. Both now
+  go by the last run, and make up for a time that was missed. So the first start after the
+  update may run a workflow at once whose interval is long over.
+
 - **A standing order makes up for a time that was missed.** When the computer was off or
   asleep at nine, the nine o'clock order was left out until the next day, unlike a
   schedule. It now runs once when the computer is back, up to seven days later. An order

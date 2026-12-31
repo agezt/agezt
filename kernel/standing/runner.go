@@ -35,6 +35,9 @@ type RunnerConfig struct {
 	// LastFired says when an event last fired each order, by its id. Without it every
 	// order may fire again right after a restart.
 	LastFired map[string]time.Time
+	// Paused holds every order back while it is true. The last event that asked for an order
+	// meanwhile starts it once afterwards.
+	Paused func() bool
 }
 
 // StartRunner wires the event-trigger half of standing orders onto the bus
@@ -79,6 +82,45 @@ func StartRunner(ctx context.Context, b *bus.Bus, store *Store, cfg RunnerConfig
 			_ = recover()
 		}()
 		cooldownMS := cooldown.Milliseconds()
+		waiting := map[string]*event.Event{} // order id → what it is started for when all goes on
+		// wake starts o if it asks for ev, or lets it wait.
+		wake := func(o Order, ev *event.Event, paused bool) {
+			if !o.Enabled {
+				return
+			}
+			name, fits := matchesAnyEventTrigger(o, ev)
+			if !fits || wakes.LedTo(o.ID, ev.CorrelationID) {
+				return
+			}
+			orderCooldownMS := cooldownMS
+			if o.CooldownSec > 0 {
+				orderCooldownMS = o.CooldownSec * int64(time.Second/time.Millisecond)
+			}
+			// Cooldown keys off the LOCAL monotonic clock, never the event's own
+			// TSUnixMS — an externally-sourced (webhook/mesh) event could carry a
+			// skewed/far-future timestamp that would otherwise permanently
+			// suppress or prematurely release the order.
+			nowMS := now().UnixMilli()
+			if last, ok := lastFireMS[o.ID]; ok && nowMS >= last && nowMS-last < orderCooldownMS { // earlier than last: the clock was set back
+				return
+			}
+			if paused {
+				waiting[o.ID] = ev
+				return
+			}
+			lastFireMS[o.ID] = nowMS
+			var payload map[string]any
+			if len(ev.Payload) > 0 {
+				_ = json.Unmarshal(ev.Payload, &payload)
+			}
+			if name == string(ev.Kind) && ev.CorrelationID != "" {
+				if payload == nil {
+					payload = map[string]any{}
+				}
+				payload["run"] = ev.CorrelationID // which run it happened in
+			}
+			go fire(bus.WithCause(ctx, ev.CorrelationID), o, name, payload)
+		}
 		for {
 			select {
 			case <-ctx.Done():
@@ -88,43 +130,21 @@ func StartRunner(ctx context.Context, b *bus.Bus, store *Store, cfg RunnerConfig
 					return
 				}
 				wakes.Learn(ev)
-				if strings.HasPrefix(ev.Subject, "standing.") {
+				paused := cfg.Paused != nil && cfg.Paused()
+				orders := store.List()
+				if !paused && len(waiting) > 0 { // going on is an event itself
+					for _, o := range orders {
+						if held := waiting[o.ID]; held != nil {
+							wake(o, held, false)
+						}
+					}
+					clear(waiting)
+				}
+				if strings.HasPrefix(ev.Subject, "standing.") || wakes.StoppedByHalt(ev, paused) {
 					continue
 				}
-				// Cooldown keys off the LOCAL monotonic clock, never the event's own
-				// TSUnixMS — an externally-sourced (webhook/mesh) event could carry a
-				// skewed/far-future timestamp that would otherwise permanently
-				// suppress or prematurely release the order.
-				nowMS := now().UnixMilli()
-				orders := store.List()
 				for _, o := range orders {
-					if !o.Enabled {
-						continue
-					}
-					name, fits := matchesAnyEventTrigger(o, ev)
-					if !fits || wakes.LedTo(o.ID, ev.CorrelationID) {
-						continue
-					}
-					orderCooldownMS := cooldownMS
-					if o.CooldownSec > 0 {
-						orderCooldownMS = o.CooldownSec * int64(time.Second/time.Millisecond)
-					}
-					if last, ok := lastFireMS[o.ID]; ok && nowMS >= last && nowMS-last < orderCooldownMS { // earlier than last: the clock was set back
-						continue
-					}
-					lastFireMS[o.ID] = nowMS
-					ord := o
-					var payload map[string]any
-					if len(ev.Payload) > 0 {
-						_ = json.Unmarshal(ev.Payload, &payload)
-					}
-					if name == string(ev.Kind) && ev.CorrelationID != "" {
-						if payload == nil {
-							payload = map[string]any{}
-						}
-						payload["run"] = ev.CorrelationID // which run it happened in
-					}
-					go fire(bus.WithCause(ctx, ev.CorrelationID), ord, name, payload)
+					wake(o, ev, paused)
 				}
 				pruneToLive(lastFireMS, orders)
 			}

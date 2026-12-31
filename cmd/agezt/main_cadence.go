@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -49,7 +50,7 @@ func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.S
 	}
 	// The engine always runs (so operator-added schedules fire even with no env
 	// spec). With no entries it simply ticks idly.
-	run := reply.reportFailures(store, scheduleFire(k, store, workspace, onAnswer, reply))
+	run := reply.reportFailures(store, unfinished, scheduleFire(k, store, workspace, onAnswer, reply))
 	eng := cadence.NewEngine(store, run, 0, stdout)
 	// Injection tripwire (M886): a suspicious scheduled intent journals an
 	// anomaly.detected warning on every firing (it still fires — default-allow).
@@ -67,6 +68,7 @@ func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.S
 		}
 	}
 	eng.Paused = k.LifecycleService().IsHalted
+	eng.Unfinished = unfinished
 	k.SetScheduleEngine(eng)
 	cutOff.hold(eng)
 	eng.Start(ctx)
@@ -76,6 +78,16 @@ func buildCadence(ctx context.Context, k *kernelruntime.Kernel, store *cadence.S
 		return "active (no schedules yet — add with `agt schedule add`)"
 	}
 	return cadence.Describe(entries)
+}
+
+// errCutOff marks a tool, a workflow or a system task that ended because the daemon goes down
+// for a restart. An agent run has a ticket for that, which goes on with it.
+var errCutOff = errors.New("AGEZT restarts")
+
+// unfinished tells work that was refused or cut off because AGEZT stops from work that
+// failed. What `agt halt` cut off has ended for good.
+func unfinished(err error) bool {
+	return errors.Is(err, errCutOff) || errors.Is(err, kernelruntime.ErrHalted) || errors.Is(err, workflowapi.ErrHalted)
 }
 
 // scheduleFire is what a due schedule does: it starts the run, workflow, system task or

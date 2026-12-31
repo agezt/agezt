@@ -111,7 +111,13 @@ func (s *Service) Finalize(corr string, runErr error) {
 	if s.store == nil {
 		return
 	}
-	if TerminalOutcome(runErr, s.suspendingNow()) == DispositionKeep {
+	// The run may end only after an update was given up, when nothing suspends any more. Its
+	// ticket says that it was cut off.
+	suspended := s.suspendingNow()
+	if t, ok, err := s.store.Get(corr); err == nil && ok && t.Status == StatusSuspended {
+		suspended = true
+	}
+	if TerminalOutcome(runErr, suspended) == DispositionKeep {
 		return // interrupted by shutdown → keep for resume
 	}
 	if err := s.store.Delete(corr); err != nil {

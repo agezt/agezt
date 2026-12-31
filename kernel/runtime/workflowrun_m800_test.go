@@ -9,6 +9,7 @@ package runtime_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -287,3 +288,112 @@ func TestRunWorkflow_SubworkflowAndDepthCap(t *testing.T) {
 // Silence the unused-import linter when toolforge types are only used by the
 // shared stubRunner from scripttool_test.go.
 var _ toolforge.Runner = (*stubRunner)(nil)
+
+// The clock of a workflow that another one runs has not fired it.
+func TestLastCron_LeavesOutAWorkflowThatAnotherRuns(t *testing.T) {
+	k := openWorkflowKernel(t, mock.New(), &echoTool{})
+	saveFlow(t, k, workflow.Workflow{Name: "child", Nodes: []workflow.Node{{ID: "start", Type: workflow.NodeTrigger}}})
+	saveFlow(t, k, workflow.Workflow{
+		Name:  "parent",
+		Nodes: []workflow.Node{{ID: "start", Type: workflow.NodeTrigger}, {ID: "sub", Type: workflow.NodeSubflow, Config: json.RawMessage(`{"workflow":"child"}`)}},
+		Edges: []workflow.Edge{{From: "start", To: "sub"}},
+	})
+	parent, _ := k.Workflows().Get("parent")
+	k.FireWorkflow(context.Background(), parent, nil, workflow.Trigger{Source: "cron", Reason: "cron interval"})
+	last, err := workflow.LastCron(k.Journal(), k.Workflows().List(), time.Now())
+	if _, ok := last[parent.ID]; err != nil || !ok || len(last) != 1 {
+		t.Errorf("%v, %v; want the parent alone", last, err)
+	}
+}
+
+// The same goes for one that an agent or a tool in the workflow runs: the marks ride the context.
+func TestLastCron_LeavesOutAWorkflowThatAToolRuns(t *testing.T) {
+	runs := &runsAWorkflow{}
+	k := openWorkflowKernel(t, mock.New(), runs)
+	runs.k = k
+	k.Edict().SetLevel("echo", edict.LevelAllow)
+	saveFlow(t, k, workflow.Workflow{Name: "child", Nodes: []workflow.Node{{ID: "start", Type: workflow.NodeTrigger}}})
+	saveFlow(t, k, workflow.Workflow{
+		Name:  "parent",
+		Nodes: []workflow.Node{{ID: "start", Type: workflow.NodeTrigger}, {ID: "call", Type: workflow.NodeTool, Config: json.RawMessage(`{"tool":"echo","args":{}}`)}},
+		Edges: []workflow.Edge{{From: "start", To: "call"}},
+	})
+	parent, _ := k.Workflows().Get("parent")
+	k.FireWorkflow(context.Background(), parent, nil, workflow.Trigger{Source: "cron", Reason: "cron interval"})
+	last, err := workflow.LastCron(k.Journal(), k.Workflows().List(), time.Now())
+	if !runs.ran || err != nil || len(last) != 1 || last[parent.ID].IsZero() {
+		t.Errorf("ran %v (%v): %v, %v; want the parent alone", runs.ran, runs.err, last, err)
+	}
+}
+
+type runsAWorkflow struct {
+	echoTool
+	k   *runtime.Kernel
+	ran bool
+	err error
+}
+
+func (r *runsAWorkflow) Invoke(ctx context.Context, _ json.RawMessage) (toolapi.Result, error) {
+	_, err := r.k.WorkflowEngine().Run(ctx, r.k.NewCorrelation(), "child", nil)
+	r.ran, r.err = true, err
+	return toolapi.Result{Output: "{}"}, err
+}
+
+// A workflow went on with its steps after `agt halt` had said that everything is stopped.
+func TestAHaltAndACancelStopAWorkflow(t *testing.T) {
+	for name, stop := range map[string]func(k *runtime.Kernel, corr string){
+		"halt":   func(k *runtime.Kernel, _ string) { k.LifecycleService().Halt() },
+		"cancel": func(k *runtime.Kernel, corr string) { k.LifecycleService().CancelRun(corr) },
+	} {
+		k := openWorkflowKernel(t, mock.New(), &echoTool{})
+		saveFlow(t, k, workflow.Workflow{
+			Name:  "long",
+			Nodes: []workflow.Node{{ID: "start", Type: workflow.NodeTrigger}, {ID: "wait", Type: workflow.NodeDelay, Config: json.RawMessage(`{"seconds":30}`)}},
+			Edges: []workflow.Edge{{From: "start", To: "wait"}},
+		})
+		corr, ended := k.NewCorrelation(), make(chan error, 1)
+		go func() {
+			_, err := k.WorkflowEngine().Run(context.Background(), corr, "long", nil)
+			ended <- err
+		}()
+		for end := time.Now().Add(5 * time.Second); len(k.LifecycleService().ActiveRunIDs()) == 0; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%s: it is not among the live runs", name)
+			}
+		}
+		stop(k, corr)
+		select {
+		case err := <-ended:
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("%s: %v", name, err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: it goes on", name)
+		}
+		if left := k.LifecycleService().ActiveRunIDs(); len(left) != 0 {
+			t.Errorf("%s: %v is still live", name, left)
+		}
+	}
+}
+
+// Within a live run its own entry stays as it is.
+func TestLiveLeavesARunThatIsLive(t *testing.T) {
+	k := openWorkflowKernel(t, mock.New(), &echoTool{})
+	_, done, err := k.LifecycleService().Live(context.Background(), "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, inner, err := k.LifecycleService().Live(context.Background(), "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner()
+	if len(k.LifecycleService().ActiveRunIDs()) != 1 {
+		t.Error("the inner one ended the outer one")
+	}
+	done()
+	k.LifecycleService().Halt()
+	if _, _, err := k.LifecycleService().Live(context.Background(), "b"); !errors.Is(err, runtime.ErrHalted) {
+		t.Errorf("%v", err)
+	}
+}

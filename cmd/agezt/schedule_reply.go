@@ -135,7 +135,7 @@ func (r scheduleReply) account(to toolapi.Conversation) (string, error) {
 
 // reportFailures tells the chat when its schedule stops working: once when it
 // starts to fail, not at every firing, and once when it works again.
-func (r scheduleReply) reportFailures(store *cadence.Store, fire cadence.RunFunc) cadence.RunFunc {
+func (r scheduleReply) reportFailures(store *cadence.Store, unfinished func(error) bool, fire cadence.RunFunc) cadence.RunFunc {
 	var mu sync.Mutex
 	failing := map[string]bool{}
 	return func(ctx context.Context, id, intent, model string) error {
@@ -146,7 +146,7 @@ func (r scheduleReply) reportFailures(store *cadence.Store, fire cadence.RunFunc
 			return err
 		}
 		// The daemon is stopping: the run goes on after the restart.
-		if err != nil && errors.Is(ctx.Err(), context.Canceled) {
+		if err != nil && (errors.Is(ctx.Err(), context.Canceled) || unfinished(err)) {
 			return err
 		}
 		mu.Lock()

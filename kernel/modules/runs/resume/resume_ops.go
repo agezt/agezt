@@ -83,6 +83,7 @@ func (s *Store) BeginTry(corr string, n int, gap string, messages []llm.Message,
 		return err
 	}
 	t.Try, t.Gap = n, gap
+	t.Status = StatusActive // it goes on after an update that was given up
 	t.Messages, t.Iter, t.SnapshotDropped = messages, iter, false
 	return s.putLocked(t)
 }
@@ -189,6 +190,7 @@ func (s *Store) IncrementAttempt(corr string) (int, error) {
 		return 0, os.ErrNotExist
 	}
 	t.Attempts++
+	t.Status = StatusActive // it goes on, so a cancel ends it again
 	if err := s.putLocked(t); err != nil {
 		return t.Attempts, err
 	}

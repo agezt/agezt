@@ -214,7 +214,7 @@ func Validate(w Workflow) error {
 // TriggerConfig is the trigger node's config (M799): how a workflow STARTS.
 // kind "" or "manual" = run-on-demand only. "cron" fires on a clock —
 // either every interval_sec seconds (≥30) or once a day at daily_at
-// ("HH:MM", daemon-local time). "event" fires when a journal event's
+// ("HH:MM", daemon-local time, up to a day late when the daemon was off). "event" fires when a journal event's
 // subject matches the glob (bus semantics: "*" = one token, ">" = rest),
 // with the event riding in as {{trigger.payload}}. Triggers only arm while
 // the workflow is ENABLED.
