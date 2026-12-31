@@ -71,6 +71,11 @@ func cmdConfigSet(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "%s saved, but pinned by the environment — unset it in .env to apply\n", env)
 		return 0
 	}
+	if why, _ := res["reload_error"].(string); why != "" {
+		// A restart would not help, so do not send anybody there.
+		fmt.Fprintf(stderr, "%s is saved, but it cannot take effect yet: %s\nUntil that is put right, AGEZT works with what it had.\n", env, why)
+		return 0
+	}
 	switch applied, _ := res["applied"].(string); applied {
 	case "live":
 		fmt.Fprintf(stdout, "%s applied live\n", env)

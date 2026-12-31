@@ -44,10 +44,10 @@ const toolInputSchema = `{
     "content": {"type": "string", "description": "remember: the fact"},
     "type":    {"type": "string", "enum": ["FACT","SUMMARY","RELATION","PREFERENCE","OBSERVATION"], "description": "remember: default FACT"},
     "evidence":{"type": "string", "enum": ["observed","inferred","curated","constraint"], "description": "remember: how you know it; default inferred"},
-    "half_life_ms":{"type": "integer", "description": "remember: when it should fade; default by type and evidence"},
+    "half_life_ms":{"type": "integer", "description": "remember: milliseconds until it fades (a day is 86400000); leave out for the usual time"},
     "query":   {"type": "string", "description": "For recall: what to look for"},
     "limit":   {"type": "integer", "description": "recall: default 5"},
-    "id":      {"type": "string", "description": "forget/find_related: the record"},
+    "id":      {"type": "string", "description": "forget/find_related: the id recall shows"},
     "ids":     {"type": "array", "items": {"type": "string"}, "description": "bulk_forget: the records"},
     "shared":  {"type": "boolean", "description": "remember: write it for every agent. Default false: private to you."},
     "scope":   {"type": "string", "description": "A namespace of its own, e.g. a role like \"researcher\". remember: keep the note there (default: your own). recall: look there too; shared notes are always found, other agents' never."}

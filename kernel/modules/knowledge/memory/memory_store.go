@@ -70,8 +70,16 @@ func (s *FileStore) Put(r Record) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	old, had := s.data[r.ID]
 	s.data[r.ID] = r
-	return s.snapshotLocked()
+	err := s.snapshotLocked()
+	if err != nil { // what could not be saved must not look remembered until the next start
+		delete(s.data, r.ID)
+		if had {
+			s.data[r.ID] = old
+		}
+	}
+	return err
 }
 
 // Get implements Store.
@@ -86,11 +94,16 @@ func (s *FileStore) Get(id string) (Record, bool, error) {
 func (s *FileStore) Delete(id string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.data[id]; !ok {
+	old, ok := s.data[id]
+	if !ok {
 		return false, nil
 	}
 	delete(s.data, id)
-	return true, s.snapshotLocked()
+	if err := s.snapshotLocked(); err != nil {
+		s.data[id] = old
+		return false, err
+	}
+	return true, nil
 }
 
 // All implements Store. The returned slice is sorted by CreatedMS then ID so

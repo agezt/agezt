@@ -98,6 +98,12 @@ func (m *Manager) generate(ctx context.Context, provider llm.Provider, req llm.C
 // ("re-observed"). A previously tombstoned record is revived by a fresh
 // Remember. Returns the record and whether it was newly created.
 func (m *Manager) Remember(corr string, spec RememberSpec) (Record, bool, error) {
+	return m.remember(corr, spec, nil)
+}
+
+// remember is Remember for a record that takes the place of others: what one of them had
+// replaced before counts again.
+func (m *Manager) remember(corr string, spec RememberSpec, replaces map[string]bool) (Record, bool, error) {
 	if strings.TrimSpace(spec.Content) == "" {
 		return Record{}, false, ErrEmptyContent
 	}
@@ -117,7 +123,7 @@ func (m *Manager) Remember(corr string, spec RememberSpec) (Record, bool, error)
 	}
 	if !spec.Force && shouldFilterSpec(spec) {
 		if d := assessSpec(spec); !d.Keep {
-			return Record{}, false, fmt.Errorf("memory: low-value record rejected (%s)", d.Reason)
+			return Record{}, false, fmt.Errorf("%w (%s)", errLowValue, d.Reason)
 		}
 	}
 	evidence := normalizeEvidence(spec.Evidence, spec.Tags, t)
@@ -170,38 +176,15 @@ func (m *Manager) Remember(corr string, spec RememberSpec) (Record, bool, error)
 	}
 	action := "create"
 	if found {
-		// Reinforce: keep original creation time, refresh recency, and
-		// strengthen confidence toward 1.0. Revive if it was tombstoned.
-		rec.CreatedMS = existing.CreatedMS
-		rec.SourceEvent = existing.SourceEvent
-		rec.Confidence = clampConf(existing.Confidence + 0.1)
-		if spec.Evidence == "" {
-			rec.Evidence = existing.Evidence
+		if existing.Tombstoned && automatic(spec) {
+			return Record{}, false, errForgotten
 		}
-		if spec.HalfLifeMS <= 0 && halfLifeMS != 0 {
-			rec.HalfLifeMS = existing.HalfLifeMS
+		reinforce(&rec, existing, spec)
+		successor, err := m.successor(existing, spec, replaces)
+		if err != nil {
+			return Record{}, false, err
 		}
-		// Provenance: AddedBy is first-writer-wins (preserve the original author,
-		// like SourceEvent); UpdatedBy reflects this latest write. A legacy record
-		// with no AddedBy adopts this writer as its author.
-		if existing.AddedBy != "" {
-			rec.AddedBy = existing.AddedBy
-		}
-		if spec.Actor == "" {
-			rec.UpdatedBy = existing.UpdatedBy
-		}
-		if existing.Tags != nil && rec.Tags == nil {
-			rec.Tags = existing.Tags
-		}
-		// A successful re-observation/reconstruction makes a suspended record
-		// usable again without erasing its audit history from the journal.
-		rec.SuspendedMS = 0
-		rec.SuspendedReason = ""
-		// Preserve a supersession link: re-stating content that was explicitly
-		// superseded must NOT silently resurrect it as active (it has a designated
-		// successor). Without this, rec.SupersededBy="" would overwrite the link and
-		// Active()/Recall would return the stale fact alongside its replacement.
-		rec.SupersededBy = existing.SupersededBy
+		rec.SupersededBy = successor
 		action = "reinforce"
 		if existing.Tombstoned {
 			action = "revive"

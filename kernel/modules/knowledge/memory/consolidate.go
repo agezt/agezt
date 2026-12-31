@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
@@ -155,7 +156,9 @@ func (m *Manager) DistillBrain(ctx context.Context, corr string, provider llm.Pr
 		return BrainDistillReport{}, err
 	}
 	report := BrainDistillReport{ActiveBefore: len(active)}
-	clusters := Clusters(active, clusterCosine, minClusterSize)
+	// The owner's own words are not rewritten: a merged record is the model's wording.
+	learned := slices.DeleteFunc(slices.Clone(active), owned)
+	clusters := Clusters(learned, clusterCosine, minClusterSize)
 	report.ClustersFound = len(clusters)
 	if len(clusters) > maxClustersPerPass {
 		clusters = clusters[:maxClustersPerPass]
@@ -235,12 +238,36 @@ func (m *Manager) consolidateCluster(ctx context.Context, corr string, provider 
 	if s := cluster[0].Tags["scope"]; s != "" {
 		tags["scope"] = s
 	}
-	rec, _, err := m.Remember(corr, RememberSpec{
-		Type:    t,
-		Subject: parsed.Subject,
-		Content: parsed.Content,
-		Tags:    tags,
-	})
+	replaces := map[string]bool{}
+	halfLife, forever := int64(0), false
+	for _, r := range cluster {
+		now, found, err := m.store.Get(r.ID)
+		if err != nil {
+			return Record{}, false, err
+		}
+		if !found || !now.Active() {
+			return Record{}, false, nil // forgotten or replaced while the model was writing
+		}
+		if r.Tags[memoryapi.OutsideTag] != "" {
+			tags[memoryapi.OutsideTag] = "yes" // a mark is not lost by merging
+		}
+		replaces[r.ID] = true
+		halfLife = max(halfLife, r.HalfLifeMS)
+		forever = forever || r.HalfLifeMS == 0
+	}
+	if forever {
+		halfLife = 0
+	}
+	rec, _, err := m.remember(corr, RememberSpec{
+		Type:       t,
+		Subject:    parsed.Subject,
+		Content:    parsed.Content,
+		Tags:       tags,
+		HalfLifeMS: halfLife,
+	}, replaces)
+	if notKept(err) {
+		return Record{}, false, nil
+	}
 	if err != nil {
 		return Record{}, false, err
 	}

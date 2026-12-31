@@ -4,6 +4,8 @@ package memory
 
 import (
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/agezt/agezt/kernel/contract/memoryapi"
 )
@@ -75,7 +77,7 @@ func assessRetentionForActor(r Record, actor string) RetentionDecision {
 		return RetentionDecision{Keep: true}
 	}
 	lower := strings.ToLower(content)
-	if len([]rune(content)) < 8 {
+	if utf8.RuneCountInString(r.Subject)+utf8.RuneCountInString(content) < 8 {
 		return RetentionDecision{Keep: false, Reason: "too_short"}
 	}
 	if looksLikeExecutionLog(lower) {
@@ -120,17 +122,36 @@ func sourceOf(tags map[string]string) string {
 	return tags["source"]
 }
 
+// hasPhrase reports whether s holds phrase as words of its own: "tmp" is not in "attempts".
+func hasPhrase(s, phrase string) bool {
+	inWord := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }
+	for from := 0; ; {
+		i := strings.Index(s[from:], phrase)
+		if i < 0 {
+			return false
+		}
+		start, end := from+i, from+i+len(phrase)
+		before, _ := utf8.DecodeLastRuneInString(s[:start])
+		after, _ := utf8.DecodeRuneInString(s[end:])
+		last, _ := utf8.DecodeLastRuneInString(phrase)
+		if !inWord(before) && (!inWord(last) || !inWord(after)) {
+			return true
+		}
+		from = start + 1
+	}
+}
+
 func looksLikeExecutionLog(s string) bool {
 	needles := []string{
 		"stdout", "stderr", "exit code", "tool result", "command output",
-		"i ran", "we ran", "ran command", "executed ", "completed successfully",
-		"go test ./", "npm test", "cargo test", "pytest", "ls -", "dir ",
+		"i ran", "we ran", "ran command", "i executed", "executed command", "executed the command",
+		"completed successfully", "ran go", "ran npm", "ran cargo", "ran pytest",
 		"no relevant memory", "nothing to remember", "stored memory", "remember failed",
 		"memory: low-value record rejected",
 		"observation:", "summary:", "tool output", "run output", "log output",
 	}
 	for _, n := range needles {
-		if strings.Contains(s, n) {
+		if hasPhrase(s, n) {
 			return true
 		}
 	}
@@ -145,7 +166,7 @@ func looksLikeSystemAgentLog(s string) bool {
 		"budget exceeded", "journal stalled", "introspect", "overseer",
 	}
 	for _, n := range needles {
-		if strings.Contains(s, n) {
+		if hasPhrase(s, n) {
 			return true
 		}
 	}
@@ -158,7 +179,7 @@ func looksTransient(s string) bool {
 		"temporary", "tmp", "just did", "next step",
 	}
 	for _, n := range needles {
-		if strings.Contains(s, n) {
+		if hasPhrase(s, n) {
 			return true
 		}
 	}

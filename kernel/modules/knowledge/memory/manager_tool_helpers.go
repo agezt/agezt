@@ -11,10 +11,13 @@ package memory
 //             split. Public API unchanged.
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/agezt/agezt/internal/strutil"
 	"github.com/agezt/agezt/kernel/contract/memoryapi"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 )
@@ -81,9 +84,48 @@ func renderHits(hits []Scored) string {
 		if h.Record.Tags != nil && h.Record.Tags["scope"] != "" {
 			scope = " (scope: " + h.Record.Tags["scope"] + ")"
 		}
-		fmt.Fprintf(&b, "- [%s] %s: %s%s\n", h.Record.Type, h.Record.Subject, h.Record.Content, scope)
+		fmt.Fprintf(&b, "- %s [%s] %s: %s%s\n", shortID(h.Record.ID), h.Record.Type, h.Record.Subject, strutil.Ellipsis(h.Record.Content, maxToolContent, "…"), scope)
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// shortID is the part of an id that people and models are shown.
+func shortID(id string) string { return id[:min(len(id), 12)] }
+
+// fullID finds the record whose id begins with what was shown of it. An id that fits none
+// comes back as it is.
+func (m *Manager) fullID(id string) (string, error) {
+	id = strings.TrimSpace(id)
+	if _, found, err := m.store.Get(id); err != nil || found || len(id) < 6 {
+		return id, err
+	}
+	all, err := m.store.All()
+	if err != nil {
+		return "", err
+	}
+	full := ""
+	for _, r := range all {
+		if strings.HasPrefix(r.ID, id) {
+			if full != "" {
+				return "", fmt.Errorf("more than one memory has an id that begins with %s", id)
+			}
+			full = r.ID
+		}
+	}
+	return cmp.Or(full, id), nil
+}
+
+// rememberHint tells the model what to do about a note that was not taken.
+func rememberHint(err error) string {
+	switch {
+	case !errors.Is(err, errLowValue):
+		return ""
+	case strings.Contains(err.Error(), "transient"):
+		return ". It speaks of a passing time (today, currently, ...): write what stays true, or say with half_life_ms how long it counts"
+	case strings.Contains(err.Error(), "execution_log"):
+		return ". It reads like the output of a command: write what is worth knowing later"
+	}
+	return ". Say who or what it is about in subject"
 }
 
 func plural(n int) string {

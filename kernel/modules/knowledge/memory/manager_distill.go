@@ -81,7 +81,9 @@ func (m *Manager) Distill(ctx context.Context, corr string, provider llm.Provide
 		if ex, ok := index[key]; ok {
 			// Already noted this subject in this scope — reinforce the existing
 			// record rather than adding a near-duplicate.
-			if _, _, err := m.Remember(corr, RememberSpec{Type: ex.Type, Subject: ex.Subject, Content: ex.Content, Actor: "distill", Tags: ex.Tags}); err != nil {
+			if _, _, err := m.Remember(corr, RememberSpec{Type: ex.Type, Subject: ex.Subject, Content: ex.Content, Actor: "distill", Tags: ex.Tags}); notKept(err) {
+				continue
+			} else if err != nil {
 				return ids, err
 			}
 			ids = append(ids, ex.ID)
@@ -94,6 +96,9 @@ func (m *Manager) Distill(ctx context.Context, corr string, provider llm.Provide
 			Actor:   "distill",
 			Tags:    tags,
 		})
+		if notKept(err) {
+			continue // the other facts are still worth it
+		}
 		if err != nil {
 			return ids, err
 		}
@@ -102,6 +107,11 @@ func (m *Manager) Distill(ctx context.Context, corr string, provider llm.Provide
 		ids = append(ids, rec.ID)
 	}
 	return ids, nil
+}
+
+// notKept reports whether a record was refused for what it says, and not for a fault.
+func notKept(err error) bool {
+	return errors.Is(err, errLowValue) || errors.Is(err, errForgotten)
 }
 
 // distillKey is the subject-level identity used to collapse repeated

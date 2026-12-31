@@ -21,6 +21,7 @@ import (
 
 type settingsCLIReply struct {
 	fail    string
+	why     string // reload_error
 	pinned  bool
 	applied string
 	removed bool
@@ -81,7 +82,11 @@ func settingsCLIEndpoint(t *testing.T, reply settingsCLIReply) <-chan controlpla
 				case opapi.ConfigValues:
 					value = appsettings.ValuesOutput{Fields: []appsettings.ValueRow{{Env: "AGEZT_W45D_PUBLIC", Set: true, EnvPinned: true, Value: &public}, {Env: "AGEZT_W45D_SECRET", Secret: true, Set: true}, {Env: "AGEZT_W45D_UNSET", Secret: true}, {Env: "AGEZT_W45D_EMPTY", Value: &empty}}}
 				case opapi.ConfigSet:
-					value = appsettings.SetOutput{Env: targetName, Saved: true, Applied: reply.applied, EnvPinned: reply.pinned}
+					set := appsettings.SetOutput{Env: targetName, Saved: true, Applied: reply.applied, EnvPinned: reply.pinned}
+					if reply.why != "" {
+						set.ReloadError = &reply.why
+					}
+					value = set
 				case opapi.ConfigSchemaRegister:
 					value = appsettings.RegisterOutput{ID: "owned", Registered: true, Applied: "restart"}
 				case opapi.ConfigSchemaUnregister:
@@ -128,6 +133,7 @@ func TestCmdSettingsNativeWireRenderingAndCheckpoints(t *testing.T) {
 		{"get-missing", []string{"get", "missing"}, settingsCLIReply{}, []string{opapi.ConfigValues}, nil, 1, "unknown setting"},
 		{"set-live", []string{"set", "AGEZT_W45D_PUBLIC", " raw ", "second"}, settingsCLIReply{applied: "live"}, []string{opapi.ConfigValues, opapi.ConfigSet}, map[string]any{"name": "AGEZT_W45D_PUBLIC", "value": " raw  second"}, 0, "applied live"},
 		{"set-pinned", []string{"set", "AGEZT_W45D_PUBLIC", "v"}, settingsCLIReply{pinned: true, applied: "restart"}, []string{opapi.ConfigValues, opapi.ConfigSet}, map[string]any{"name": "AGEZT_W45D_PUBLIC", "value": "v"}, 0, "pinned by the environment"},
+		{"set-no-effect", []string{"set", "AGEZT_W45D_PUBLIC", "v"}, settingsCLIReply{applied: "restart", why: "no key is stored"}, []string{opapi.ConfigValues, opapi.ConfigSet}, map[string]any{"name": "AGEZT_W45D_PUBLIC", "value": "v"}, 0, "cannot take effect yet: no key is stored"},
 		{"set-clear", []string{"set", "AGEZT_W45D_PUBLIC"}, settingsCLIReply{applied: "restart"}, []string{opapi.ConfigValues, opapi.ConfigSet}, map[string]any{"name": "AGEZT_W45D_PUBLIC", "value": ""}, 0, "restart to apply"},
 		{"set-secret", []string{"set", "AGEZT_W45D_SECRET", "owned"}, settingsCLIReply{applied: "restart"}, []string{opapi.ConfigValues, opapi.ConfigSet}, map[string]any{"name": "AGEZT_W45D_SECRET", "value": "owned"}, 0, "restart to apply"},
 		{"register", []string{"schema", "register", "FILE"}, settingsCLIReply{}, []string{opapi.ConfigSchemaRegister}, map[string]any{"section": map[string]any{"id": "owned", "name": "Owned", "fields": []any{map[string]any{"env": "AGEZT_W45D_REGISTERED", "type": "text"}}}}, 0, "registered schema section"},
