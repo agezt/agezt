@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/agezt/agezt/kernel/contract/workflowapi"
 	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/ulid"
 )
@@ -137,7 +138,7 @@ func (w *Wakes) StoppedByHalt(ev *event.Event, halted bool) bool {
 		Reason string `json:"reason"`
 		Error  string `json:"error"`
 	}
-	if json.Unmarshal(ev.Payload, &p) != nil || p.Reason != "canceled" && !strings.Contains(p.Error, context.Canceled.Error()) {
+	if json.Unmarshal(ev.Payload, &p) != nil || p.Reason != "canceled" && !strings.Contains(p.Error, context.Canceled.Error()) && !strings.Contains(p.Error, workflowapi.ErrHalted.Error()) {
 		return false
 	}
 	// A run's id says when it was made. The stop ended every run there was.

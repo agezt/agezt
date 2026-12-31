@@ -304,3 +304,36 @@ func TestLastCron_LeavesOutAWorkflowThatAnotherRuns(t *testing.T) {
 		t.Errorf("%v, %v; want the parent alone", last, err)
 	}
 }
+
+// The same goes for one that an agent or a tool in the workflow runs: the marks ride the context.
+func TestLastCron_LeavesOutAWorkflowThatAToolRuns(t *testing.T) {
+	runs := &runsAWorkflow{}
+	k := openWorkflowKernel(t, mock.New(), runs)
+	runs.k = k
+	k.Edict().SetLevel("echo", edict.LevelAllow)
+	saveFlow(t, k, workflow.Workflow{Name: "child", Nodes: []workflow.Node{{ID: "start", Type: workflow.NodeTrigger}}})
+	saveFlow(t, k, workflow.Workflow{
+		Name:  "parent",
+		Nodes: []workflow.Node{{ID: "start", Type: workflow.NodeTrigger}, {ID: "call", Type: workflow.NodeTool, Config: json.RawMessage(`{"tool":"echo","args":{}}`)}},
+		Edges: []workflow.Edge{{From: "start", To: "call"}},
+	})
+	parent, _ := k.Workflows().Get("parent")
+	k.FireWorkflow(context.Background(), parent, nil, workflow.Trigger{Source: "cron", Reason: "cron interval"})
+	last, err := workflow.LastCron(k.Journal(), k.Workflows().List(), time.Now())
+	if !runs.ran || err != nil || len(last) != 1 || last[parent.ID].IsZero() {
+		t.Errorf("ran %v (%v): %v, %v; want the parent alone", runs.ran, runs.err, last, err)
+	}
+}
+
+type runsAWorkflow struct {
+	echoTool
+	k   *runtime.Kernel
+	ran bool
+	err error
+}
+
+func (r *runsAWorkflow) Invoke(ctx context.Context, _ json.RawMessage) (toolapi.Result, error) {
+	_, err := r.k.WorkflowEngine().Run(ctx, r.k.NewCorrelation(), "child", nil)
+	r.ran, r.err = true, err
+	return toolapi.Result{Output: "{}"}, err
+}

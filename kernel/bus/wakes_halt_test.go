@@ -7,16 +7,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/agezt/agezt/kernel/contract/workflowapi"
 	"github.com/agezt/agezt/kernel/event"
 	"github.com/agezt/agezt/kernel/ulid"
 )
 
 func TestStoppedByHalt(t *testing.T) {
 	var w Wakes
-	before := "run-" + ulid.New()
-	time.Sleep(3 * time.Millisecond)
-	w.Learn(&event.Event{Kind: event.KindHalt, TSUnixMS: time.Now().UnixMilli()})
-	time.Sleep(3 * time.Millisecond)
+	id := ulid.New()
+	made, _ := ulid.Time(id)
+	before := "run-" + id
+	w.Learn(&event.Event{Kind: event.KindHalt, TSUnixMS: made.UnixMilli()})
+	for time.Now().UnixMilli() <= made.UnixMilli() {
+		time.Sleep(time.Millisecond)
+	}
 	after := "run-" + ulid.New()
 	for _, c := range []struct {
 		kind    event.Kind
@@ -30,6 +34,7 @@ func TestStoppedByHalt(t *testing.T) {
 		{event.KindTaskFailed, "x", `{"reason":"canceled"}`, true, true},
 		{event.KindTaskFailed, before, `{"reason":"error"}`, true, false},
 		{event.KindWorkflowFailed, before, `{"error":"it was stopped before it ended: context canceled"}`, true, true},
+		{event.KindWorkflowFailed, before, `{"error":"subworkflow b: ` + workflowapi.ErrHalted.Error() + `"}`, true, true},
 		{event.KindSubAgentCompleted, before, `{"ok":false,"error":"context canceled"}`, true, true},
 		{event.KindInfo, before, `{"reason":"canceled"}`, true, false},
 	} {

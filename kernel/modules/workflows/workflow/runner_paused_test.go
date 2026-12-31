@@ -84,6 +84,20 @@ func TestTheClockOfAWorkflowOutlivesARestart(t *testing.T) {
 	}
 }
 
+func TestAClockThatWasAheadAtTheStartDoesNotSilenceAWorkflow(t *testing.T) {
+	now := time.Date(2026, 6, 10, 15, 0, 0, 0, time.Local)
+	w := clockFlow("i", `{"kind":"cron","interval_sec":3600}`)
+	w.ID, w.UpdatedMS = "w", now.AddDate(1, 0, 0).UnixMilli()
+	r := &triggerRunner{armedAt: now.AddDate(1, 0, 0), lastCron: map[string]time.Time{}}
+	if cronDue(w.TriggerSpec(), r.since(w, now), now) != "" {
+		t.Error("it is due at once")
+	}
+	later := now.Add(time.Hour)
+	if cronDue(w.TriggerSpec(), r.since(w, later), later) == "" {
+		t.Error("it waits for the date the clock had shown")
+	}
+}
+
 func TestLastCronReadsTheJournal(t *testing.T) {
 	j, err := journal.Open(t.TempDir(), journal.Options{})
 	if err != nil {

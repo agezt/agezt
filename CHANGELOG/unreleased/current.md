@@ -4410,7 +4410,8 @@ This file holds the active `[Unreleased]` working set.
 - **A daily workflow runs once a day.** It ran again after every restart later that day, and
   at once when it was saved after its time. One with an interval began to count anew at every
   start, so that a daily interval never came due on a computer that is off at night. Both now
-  go by the last run, and make up for a time that was missed.
+  go by the last run, and make up for a time that was missed. So the first start after the
+  update may run a workflow at once whose interval is long over.
 
 - **A standing order makes up for a time that was missed.** When the computer was off or
   asleep at nine, the nine o'clock order was left out until the next day, unlike a

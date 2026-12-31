@@ -53,9 +53,10 @@ func (e *Engine) Run(ctx context.Context, corr, ref string, payload any) (RunRes
 	if cause := bus.CauseFrom(ctx); cause != "" {
 		runMeta[bus.CausePayloadKey] = cause
 	}
-	if depth, _ := ctx.Value(wfDepthKey{}).(int); depth > 0 {
-		runMeta["subworkflow"] = true // another workflow runs it, so its own clock did not
+	if ctx.Value(inWorkflowKey{}) != nil {
+		runMeta["subworkflow"] = true // another workflow led to it, so its own clock did not
 	}
+	ctx = context.WithValue(ctx, inWorkflowKey{}, true)
 
 	e.publish(event.Spec{
 		Subject: "workflow." + w.Name, Kind: event.KindWorkflowStarted, Actor: "workflow",
@@ -84,6 +85,9 @@ func (e *Engine) Run(ctx context.Context, corr, ref string, payload any) (RunRes
 	})
 	return res, nil
 }
+
+// inWorkflowKey marks what runs in a workflow, also through an agent and its tools.
+type inWorkflowKey struct{}
 
 // provenance asks the host WHY this run exists.
 //

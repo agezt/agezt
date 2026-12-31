@@ -291,6 +291,9 @@ func (r *triggerRunner) onTick(ctx context.Context) {
 func (r *triggerRunner) since(w Workflow, now time.Time) time.Time {
 	from := time.UnixMilli(w.UpdatedMS)
 	if from.After(now) { // the clock was set back
+		if r.armedAt.Round(0).After(now) {
+			r.armedAt = now
+		}
 		from = r.armedAt
 	}
 	last := r.lastCron[w.ID]
