@@ -362,11 +362,17 @@ func Run(ctx context.Context, cfg LoopConfig, userIntent string) (answer string,
 			st.tookNoAction()
 		}
 		toolsCtx := ctx
+		for _, job := range jobs {
+			job.runRead = &st.helperRead
+		}
 		if len(st.untrustedTaint.Sources) > 0 {
-			toolsCtx = toolapi.WithOutsideText(ctx)
+			toolsCtx = toolapi.WithOutsideText(toolsCtx)
 		}
 		executeToolJobs(toolsCtx, cfg, jobs)
 		messages, err = st.finalizeToolJobs(ctx, jobs, iter, messages)
+		if len(st.untrustedTaint.Sources) > 0 {
+			TellRead(ctx)
+		}
 		if err != nil {
 			return "", err
 		}

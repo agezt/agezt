@@ -238,6 +238,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	dcfg, derr := daemonconfig.Load(nil, stderr)
 	if derr != nil {
 		fmt.Fprintf(stderr, "%s: %v\n", brand.Binary, derr)
+		sayWhereSet(stderr, baseDir, derr)
 		return 1
 	}
 
@@ -276,6 +277,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	bootRes, err := boot.Boot(bootDeps(cat, credLookup, baseDir, stderr))
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: %v\n", brand.Binary, err)
+		sayWhereSet(stderr, baseDir, derr)
 		return 1
 	}
 	gov, govDesc, model := bootRes.Governor, bootRes.Desc, bootRes.Model
@@ -371,6 +373,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	tools, toolSet, pluginManifest, pluginToolCaps, toolsDesc, err := buildTools(baseDir, stderr, ward, notifyTargets)
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: %v\n", brand.Binary, err)
+		sayWhereSet(stderr, baseDir, derr)
 		return 1
 	}
 	// Close plugin children at shutdown. Deferred before the kernel opens, so

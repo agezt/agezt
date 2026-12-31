@@ -11,10 +11,13 @@ package memory
 //             split. Public API unchanged.
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/agezt/agezt/internal/strutil"
 	"github.com/agezt/agezt/kernel/contract/memoryapi"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 )
@@ -24,10 +27,14 @@ import (
 // "agent" (a default-identity run). Operator (console/CLI) and distilled writes
 // set their own actor at their call sites.
 func toolActor(ctx context.Context) string {
-	if slug := toolapi.AgentFromContext(ctx); slug != "" {
+	switch slug := toolapi.AgentFromContext(ctx); slug {
+	case "":
+		return "agent"
+	case "operator", "distill", "brain-distill", "profile":
+		return "agent:" + slug // an agent of that name is not the owner, nor the daemon
+	default:
 		return slug
 	}
-	return "agent"
 }
 
 // toolTags builds a tool write's tag map. Tool writes are tagged source=agent so
@@ -81,9 +88,81 @@ func renderHits(hits []Scored) string {
 		if h.Record.Tags != nil && h.Record.Tags["scope"] != "" {
 			scope = " (scope: " + h.Record.Tags["scope"] + ")"
 		}
-		fmt.Fprintf(&b, "- [%s] %s: %s%s\n", h.Record.Type, h.Record.Subject, h.Record.Content, scope)
+		fmt.Fprintf(&b, "- %s [%s] %s: %s%s\n", shortID(h.Record.ID), h.Record.Type, h.Record.Subject, strutil.Ellipsis(h.Record.Content, maxToolContent, "…"), scope)
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// visibleTo is the scope whose notes a call sees beside the shared ones: the one it names,
+// or the agent's own.
+func visibleTo(ctx context.Context, scope string) string {
+	return cmp.Or(strings.TrimSpace(scope), ScopeFrom(ctx))
+}
+
+// shortID is the part of an id that people and models are shown.
+func shortID(id string) string { return id[:min(len(id), 12)] }
+
+// fullID finds the record whose id begins with what was shown of it, among those that scope
+// sees. An empty answer means that there is none.
+func (m *Manager) fullID(id, scope string) (string, error) {
+	if id = strings.TrimSpace(id); len(id) < 6 {
+		return "", nil
+	}
+	all, err := m.store.All()
+	if err != nil {
+		return "", err
+	}
+	full := ""
+	for _, r := range filterScope(all, scope) {
+		if r.ID == id {
+			return id, nil
+		}
+		if strings.HasPrefix(r.ID, id) {
+			if full != "" {
+				return "", fmt.Errorf("more than one memory has an id that begins with %s", id)
+			}
+			full = r.ID
+		}
+	}
+	return full, nil
+}
+
+// forgetFor forgets a record for an agent. In a run that has read text from outside, what
+// the owner wrote stays: a page could have asked for it.
+func (m *Manager) forgetFor(ctx context.Context, corr, id, scope string) (bool, error) {
+	full, err := m.fullID(id, scope)
+	if err != nil || full == "" {
+		return false, err
+	}
+	r, found, err := m.store.Get(full)
+	if err != nil || !found {
+		return false, err
+	}
+	// scope is what the call names, so it says where to look and not what is allowed.
+	if s := scopeOf(r.Tags); s != "" && s != ScopeFrom(ctx) && r.AddedBy != toolActor(ctx) {
+		return false, fmt.Errorf("%s is a private note of another agent", shortID(full))
+	}
+	if toolapi.ReadOutsideText(ctx) {
+		if r.Active() && owned(r) {
+			return false, fmt.Errorf("the owner wrote %s, and this run has read text from outside. Tell the owner; `agt memory forget %s` does it", shortID(full), shortID(full))
+		}
+	}
+	return m.Forget(corr, full)
+}
+
+// rememberHint tells the model what to do about a note that was not taken.
+func rememberHint(err error) string {
+	switch {
+	case !errors.Is(err, errLowValue):
+		return ""
+	case strings.Contains(err.Error(), "transient"):
+		return ". It speaks of a passing time (today, currently, ...): write what stays true, or say with half_life_ms how long it counts"
+	case strings.Contains(err.Error(), "execution_log"):
+		return ". It reads like the output of a command: write what is worth knowing later"
+	case strings.Contains(err.Error(), "system_agent"):
+		return "" // a guardian has nothing to write here; its report is its answer
+	}
+	return ". Say who or what it is about in subject"
 }
 
 func plural(n int) string {

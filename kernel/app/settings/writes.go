@@ -6,6 +6,7 @@ import (
 	"fmt"
 	core "github.com/agezt/agezt/kernel/settings"
 	"strings"
+	"unicode"
 )
 
 type ValueStore interface {
@@ -21,6 +22,8 @@ type Writer interface {
 	EnvPinned(string) bool
 	SetLiveEnv(string, string)
 	Reload() error
+	// ModelListed reports whether the model list of a provider names the model.
+	ModelListed(string) bool
 	Register(Section) error
 	Unregister(string, bool) (bool, error)
 }
@@ -49,6 +52,9 @@ func (s *Writes) Set(_ context.Context, in SetInput) (SetOutput, error) {
 		return SetOutput{}, err
 	}
 	value = strings.TrimSpace(value)
+	if configFieldNeedsKernelReload(name) && strings.ContainsFunc(value, unicode.IsControl) {
+		return SetOutput{}, fmt.Errorf("%s must be one line of plain text", name)
+	}
 	if field.Locked && value == "" {
 		return SetOutput{}, fmt.Errorf("%s is locked and cannot be cleared", name)
 	}
@@ -92,6 +98,9 @@ func (s *Writes) Set(_ context.Context, in SetInput) (SetOutput, error) {
 			result.ReloadError = &message
 		} else {
 			result.Applied = "live"
+			if name == "AGEZT_MODEL" && value != "" && !strings.HasPrefix(value, "@") && !s.writer.ModelListed(value) {
+				result.Warning = fmt.Sprintf("no provider lists a model called %q; if work fails now, check the name", value)
+			}
 		}
 	default:
 		result.Applied = "restart"

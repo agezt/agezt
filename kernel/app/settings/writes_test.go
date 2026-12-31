@@ -40,7 +40,23 @@ func (p *settingsWriteProbe) EnvPinned(name string) bool {
 func (p *settingsWriteProbe) SetLiveEnv(name, value string) {
 	p.calls = append(p.calls, "env:"+name+"="+value)
 }
-func (p *settingsWriteProbe) Reload() error { p.calls = append(p.calls, "reload"); return p.reloadErr }
+func (p *settingsWriteProbe) Reload() error                 { p.calls = append(p.calls, "reload"); return p.reloadErr }
+func (p *settingsWriteProbe) ModelListed(model string) bool { return model == "raw" }
+
+func TestSetSaysWhenAModelIsNotListedAndRefusesLineBreaks(t *testing.T) {
+	for value, warns := range map[string]bool{"raw": false, "@chain": false, "": false, "typo": true} {
+		p := &settingsWriteProbe{field: core.Field{Apply: core.ApplyLive}, found: true}
+		out, err := NewWrites(p).Set(context.Background(), SetInput{Name: "AGEZT_MODEL", Value: value})
+		if err != nil || out.Applied != "live" || (out.Warning != "") != warns {
+			t.Errorf("%q: %+v, %v", value, out, err)
+		}
+	}
+	p := &settingsWriteProbe{field: core.Field{Apply: core.ApplyLive}, found: true}
+	if _, err := NewWrites(p).Set(context.Background(), SetInput{Name: "AGEZT_MODEL", Value: "a\nb"}); err == nil || len(p.calls) != 1 {
+		t.Errorf("a value of two lines: %v, %v", err, p.calls)
+	}
+}
+
 func (p *settingsWriteProbe) Register(sec Section) error {
 	p.calls = append(p.calls, "register")
 	p.section = sec

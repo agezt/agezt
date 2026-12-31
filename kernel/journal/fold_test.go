@@ -56,6 +56,20 @@ func TestFoldTools_OnlyCountsThisCorrelationsToolResults(t *testing.T) {
 	}
 }
 
+func TestReadOutside(t *testing.T) {
+	j := newTestJournal(t, 1<<20)
+	for corr, trusts := range map[string][]string{"page": {"untrusted", "trusted"}, "own": {"trusted", "trusted"}} {
+		for _, trust := range trusts {
+			if _, err := j.Append(event.Spec{Subject: "tool.result", Kind: event.KindToolResult, Actor: "test", CorrelationID: corr, Payload: map[string]any{"observation_trust": trust}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if !j.ReadOutside("page") || j.ReadOutside("own") || j.ReadOutside("none") {
+		t.Error("only the run that read a page has text from outside")
+	}
+}
+
 // TestFoldTools_CountsACallWithoutAName pins the second half of the fold's
 // contract: the COUNT and the NAMES answer different questions. A tool call
 // whose payload carries no tool name still happened — so it counts — but it

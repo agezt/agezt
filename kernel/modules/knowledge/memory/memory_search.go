@@ -130,10 +130,14 @@ func recencyFactor(lastSeenMS, nowMS int64) float64 {
 	return 1.0 / (1.0 + ageDays/30)
 }
 
+// dotless makes one letter of the Turkish i's. Lowercasing "İ" gives an i and a separate
+// dot, which would cut "İzmir" into two words.
+var dotless = strings.NewReplacer("İ", "i", "ı", "i")
+
 // tokenize lowercases s and splits on any non-alphanumeric rune, dropping
 // empties and 1-character tokens (noise). Stable and dependency-free.
 func tokenize(s string) []string {
-	fields := strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+	fields := strings.FieldsFunc(strings.ToLower(dotless.Replace(s)), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsNumber(r)
 	})
 	out := fields[:0]

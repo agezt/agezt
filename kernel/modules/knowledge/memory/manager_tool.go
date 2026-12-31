@@ -14,10 +14,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
+	"unicode/utf8"
 
+	"github.com/agezt/agezt/internal/strutil"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
 	"github.com/agezt/agezt/kernel/edict"
 )
+
+// maxToolContent bounds one note of an agent: whoever recalls it reads all of it.
+const maxToolContent = 8000
 
 type toolInput struct {
 	Action     string   `json:"action"`
@@ -84,13 +90,27 @@ func (t memoryTool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.
 		case scope == "":
 			scope = ScopeFrom(ctx)
 		}
+		if n := utf8.RuneCountInString(in.Content); n > maxToolContent {
+			return toolapi.Result{Output: fmt.Sprintf("remember failed: %d characters are too many for a memory (at most %d). Keep the fact itself here, and long text in a file.", n, maxToolContent), IsError: true}, nil
+		}
+		if in.HalfLifeMS != 0 && in.HalfLifeMS < int64(time.Hour/time.Millisecond) {
+			return toolapi.Result{Output: "remember failed: half_life_ms counts milliseconds, and a day is 86400000. Leave it out to keep the note as long as usual.", IsError: true}, nil
+		}
 		rec, created, err := t.mgr.Remember(corr, RememberSpec{
 			Type: in.Type, Subject: in.Subject, Content: in.Content, Tags: toolTags(ctx, scope),
 			Evidence: in.Evidence, HalfLifeMS: in.HalfLifeMS,
 			Actor: toolActor(ctx), // who is writing — the agent slug, or "agent" (M851)
 		})
 		if err != nil {
-			return toolapi.Result{Output: "remember failed: " + err.Error(), IsError: true}, nil
+			return toolapi.Result{Output: "remember failed: " + err.Error() + rememberHint(err), IsError: true}, nil
+		}
+		if rec.SupersededBy != "" {
+			now, _, err := t.mgr.Get(rec.SupersededBy)
+			if err != nil {
+				return toolapi.Result{Output: "remember failed: " + err.Error(), IsError: true}, nil
+			}
+			return toolapi.Result{Output: fmt.Sprintf("not used: this was replaced by %s, which holds now: %s\nIf that is not true any more, forget %s first and remember this again.",
+				shortID(now.ID), strutil.Ellipsis(now.Content, 300, "…"), shortID(now.ID)), IsError: true}, nil
 		}
 		verb := "reinforced"
 		if created {
@@ -100,33 +120,30 @@ func (t memoryTool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.
 		if scope != "" {
 			where = "private to " + scope
 		}
-		return toolapi.Result{Output: fmt.Sprintf("%s memory %s (%s: %s) — %s", verb, rec.ID[:12], rec.Type, rec.Subject, where)}, nil
+		return toolapi.Result{Output: fmt.Sprintf("%s memory %s (%s: %s) — %s", verb, shortID(rec.ID), rec.Type, rec.Subject, where)}, nil
 	case "recall":
 		limit := in.Limit
 		if limit <= 0 {
 			limit = 5
 		}
+		limit = min(limit, 50)
 		// The run's per-agent scope (M786) is the DEFAULT visibility: a named
 		// agent recalls its own private notes + shared memory without naming
 		// itself. An explicit scope param wins (e.g. peeking at a teammate's
 		// scope is still expressible — records stay readable, never hidden
 		// behind identity).
-		scope := strings.TrimSpace(in.Scope)
-		if scope == "" {
-			scope = ScopeFrom(ctx)
-		}
-		hits, err := t.mgr.RecallScoped(corr, in.Query, limit, scope)
+		hits, err := t.mgr.RecallScoped(corr, in.Query, limit, visibleTo(ctx, in.Scope))
 		if err != nil {
 			return toolapi.Result{Output: "recall failed: " + err.Error(), IsError: true}, nil
 		}
 		return toolapi.Result{Output: renderHits(hits)}, nil
 	case "forget":
-		ok, err := t.mgr.Forget(corr, in.ID)
+		ok, err := t.mgr.forgetFor(ctx, corr, in.ID, visibleTo(ctx, in.Scope))
 		if err != nil {
 			return toolapi.Result{Output: "forget failed: " + err.Error(), IsError: true}, nil
 		}
 		if !ok {
-			return toolapi.Result{Output: "no memory with id " + in.ID, IsError: true}, nil
+			return toolapi.Result{Output: "no memory with id " + in.ID + "; recall shows the id of each", IsError: true}, nil
 		}
 		return toolapi.Result{Output: "forgot memory " + in.ID}, nil
 	case "find_related":
@@ -140,22 +157,26 @@ func (t memoryTool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.
 		if limit > 100 {
 			limit = 100
 		}
-		seed, found, err := t.mgr.Get(in.ID)
+		id, err := t.mgr.fullID(in.ID, visibleTo(ctx, in.Scope))
+		if err != nil {
+			return toolapi.Result{Output: "find_related failed: " + err.Error(), IsError: true}, nil
+		}
+		seed, found, err := t.mgr.Get(id)
 		if err != nil {
 			return toolapi.Result{Output: "find_related failed: " + err.Error(), IsError: true}, nil
 		}
 		if !found {
 			return toolapi.Result{Output: "seed memory id " + in.ID + " not found", IsError: true}, nil
 		}
-		hits, err := t.mgr.Search(seed.Content, limit+1) // +1 because seed itself may appear
+		hits, err := t.mgr.SearchScoped(seed.Content, limit+1, visibleTo(ctx, in.Scope)) // +1 because seed itself may appear
 		if err != nil {
 			return toolapi.Result{Output: "find_related failed: " + err.Error(), IsError: true}, nil
 		}
 		// Exclude the seed record from results.
 		out := make([]string, 0, limit)
 		for _, h := range hits {
-			if h.Record.ID != in.ID {
-				out = append(out, fmt.Sprintf("[%.3f] %s (%s: %s)", h.Score, h.Record.Subject, h.Record.ID[:12], h.Record.Type))
+			if h.Record.ID != id {
+				out = append(out, fmt.Sprintf("[%.3f] %s (%s: %s)", h.Score, h.Record.Subject, shortID(h.Record.ID), h.Record.Type))
 			}
 			if len(out) >= limit {
 				break
@@ -174,9 +195,9 @@ func (t memoryTool) Invoke(ctx context.Context, input json.RawMessage) (toolapi.
 		}
 		var forgotten, notFound int
 		for _, id := range in.IDs {
-			ok, err := t.mgr.Forget(corr, id)
+			ok, err := t.mgr.forgetFor(ctx, corr, id, visibleTo(ctx, in.Scope))
 			if err != nil {
-				return toolapi.Result{Output: "bulk_forget failed: " + err.Error(), IsError: true}, nil
+				return toolapi.Result{Output: fmt.Sprintf("bulk_forget stopped after %d: %v", forgotten, err), IsError: true}, nil
 			}
 			if ok {
 				forgotten++

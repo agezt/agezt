@@ -61,8 +61,12 @@ func (k *Kernel) RunToolWithLookup(ctx context.Context, corr, callID, toolName s
 	}
 	ctx = runctx.WithActor(ctx, actor, corr)
 	cfg := k.effectiveConfig(ctx)
-	return k.toolInvoker.Invoke(ctx, toolapi.Invocation{
+	res, err := k.toolInvoker.Invoke(ctx, toolapi.Invocation{
 		CorrelationID: corr, CallID: callID, Name: toolName, Input: args, Lookup: lookup,
 		Artifacts: k.artifacts, ArtifactThreshold: cfg.ArtifactThreshold,
 	})
+	if agent.ObservationBoundaryForTool(toolName, res, "").Trust == toolapi.ObservationUntrusted {
+		agent.TellRead(ctx) // a workflow, say, that an agent runs hands it what this tool read
+	}
+	return res, err
 }

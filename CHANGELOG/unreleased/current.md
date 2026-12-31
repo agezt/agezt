@@ -4406,6 +4406,55 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **An agent can forget what it remembers.** Recall did not show the ids of the
+  records, and `forget` wanted an id longer than the one that `remember` gave, so
+  an agent asked to forget something could not. Recall now shows the ids, and the
+  short form is enough. What you wrote yourself is not forgotten in a run that has
+  read a page or other text from outside, because the text could have asked for it.
+
+- **Memory no longer refuses or deletes good notes.** An agent could not keep
+  "name: Deniz" (too short), and what held the letters "dir " or the name of a
+  test program was taken for the output of a command: refused, and deleted for
+  good by the regular clean-up when it was there already. That hit many Turkish
+  sentences. Whole words are looked for now, and an agent whose note is refused
+  is told why and what to write instead.
+
+- **A fact that is true again comes back.** When a memory was replaced and later
+  replaced by the first one again (Izmir, Bursa, Izmir), both were gone. The same
+  happened to a line of the profile that AGEZT keeps of you. A replacement also
+  keeps the kind of the old record and who may see it.
+
+- **Your own memories stay as you wrote them.** The regular merging of similar
+  records no longer rewrites them, and an agent that writes the same words again
+  can no longer make them expire. What you forget is not learned again word for
+  word by itself. The mark of a record that came from a page survives merging and
+  repeating, and a record that you shared stays shared.
+
+- **Memory finds "İzmir" when asked for "izmir"**, refuses notes of more than 8000
+  characters and life times of less than an hour from agents, and no longer shows
+  as remembered what could not be saved.
+
+- **`agt config set` says when a setting cannot take effect.** After choosing a
+  provider that is unknown or has no key it said "restart to apply", although a
+  restart left AGEZT without a model. It now says what is missing, and that the
+  provider from before stays in use. It also tells when no provider lists the model
+  you chose, which is often a slip in the name.
+
+- **A slip in a setting no longer keeps AGEZT from starting.** Seven settings, such as
+  "Steps in one run" with a negative number, were saved as they were, and the next start
+  failed. They are now refused when you save them. When a value from before stops the
+  start, the message says where to correct it.
+
+- **An agent cannot pass for you, or touch the notes of another agent.** One named
+  "operator" wrote memories as if you had, and with an id an agent could forget the
+  private notes of another. What AGEZT learns by itself from a run that read a page is
+  marked as text from outside, like what the agent writes down there.
+
+- **What a helper read counts for the agent that asked it.** When an agent let another
+  one read a page, or ran a workflow that did, the answer came back as if nothing from
+  outside were in it. The
+  guard against orders hidden in pages, and the rules above, now see it.
+
 - **The browser goes on where a page leads.** A link that opened a new tab seemed to do
   nothing; the steps now go on in that tab, and return when it closes itself. What the
   owner does not allow stays closed there too. A page that asks whether to leave no

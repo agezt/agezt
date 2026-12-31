@@ -12774,6 +12774,9 @@
                     },
                     "saved": {
                       "type": "boolean"
+                    },
+                    "warning": {
+                      "type": "string"
                     }
                   },
                   "required": [

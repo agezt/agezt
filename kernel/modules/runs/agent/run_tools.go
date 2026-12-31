@@ -9,6 +9,7 @@ package agent
 
 import (
 	"strings"
+	"sync/atomic"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
@@ -56,7 +57,9 @@ type toolJob struct {
 	memoEligible bool
 	memoHit      bool
 	memoSource   *toolJob
-	repeat       bool // refused: this exact call was made too often
+	repeat       bool         // refused: this exact call was made too often
+	helperRead   atomic.Bool  // what this call started read text from outside
+	runRead      *atomic.Bool // the run's own mark, for helpers in the background
 }
 
 // runState is the mutable state one run carries across its iterations. Hoisted
@@ -100,6 +103,8 @@ type runState struct {
 	// It is set by the tool-result boundary, NOT by the model, so a hostile web
 	// page cannot erase that it was the source of a downstream proposal.
 	untrustedTaint UntrustedObservationTaint
+	// helperRead is set by an agent that this run started, once it read text from outside.
+	helperRead atomic.Bool
 	// directiveObsIter is the iteration at which the most recent directive-like
 	// untrusted observation arrived (-1 = none yet).
 	directiveObsIter int

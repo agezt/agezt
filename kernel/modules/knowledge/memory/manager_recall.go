@@ -10,6 +10,7 @@ package memory
 
 import (
 	"context"
+	"maps"
 
 	"github.com/agezt/agezt/kernel/contract/memoryapi"
 	"github.com/agezt/agezt/kernel/event"
@@ -138,8 +139,30 @@ func (m *Manager) Promote(corr, id string) (Record, bool, error) {
 }
 
 // still created (supersession of nothing is just a create).
+//
+// What spec leaves out (type, subject) and who may see it come from the old record.
 func (m *Manager) Supersede(corr, oldID string, spec RememberSpec) (Record, error) {
-	newRec, _, err := m.Remember(corr, spec)
+	old, found, err := m.store.Get(oldID)
+	if err != nil {
+		return Record{}, err
+	}
+	if found {
+		if spec.Type == "" {
+			spec.Type = old.Type
+		}
+		if spec.Subject == "" {
+			spec.Subject = old.Subject
+		}
+		if scope := scopeOf(old.Tags); scope != "" && scopeOf(spec.Tags) == "" {
+			tags := maps.Clone(spec.Tags)
+			if tags == nil {
+				tags = map[string]string{}
+			}
+			tags["scope"] = scope
+			spec.Tags = tags
+		}
+	}
+	newRec, _, err := m.remember(corr, spec, map[string]bool{oldID: true})
 	if err != nil {
 		return Record{}, err
 	}
@@ -147,7 +170,7 @@ func (m *Manager) Supersede(corr, oldID string, spec RememberSpec) (Record, erro
 	// Distinct critical section (different id), so no re-entrancy.
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	old, found, err := m.store.Get(oldID)
+	old, found, err = m.store.Get(oldID)
 	if err != nil {
 		return Record{}, err
 	}
