@@ -32,8 +32,9 @@ func TestDoctorFindsAndSetsAsideDamagedSetupFiles(t *testing.T) {
 	write("config.json", `{"_default":{"AGEZT_POLICY_PROFILE":"gua`)
 	write("roster/roster.json", `[{"slug":"ada"},`)
 	write("state/pulse.json", "\x00\x00")
+	write("tenants/acme/okr/okr.json", "[")
 	found := checkSetupFiles(home, false)
-	if len(found) != 3 {
+	if len(found) != 4 {
 		t.Fatalf("found: %+v", found)
 	}
 	for _, c := range found {
@@ -42,7 +43,7 @@ func TestDoctorFindsAndSetsAsideDamagedSetupFiles(t *testing.T) {
 		}
 	}
 
-	if fixed := checkSetupFiles(home, true); len(fixed) != 3 {
+	if fixed := checkSetupFiles(home, true); len(fixed) != 4 {
 		t.Fatalf("repaired: %+v", fixed)
 	}
 	if left := checkSetupFiles(home, false); len(left) != 0 {

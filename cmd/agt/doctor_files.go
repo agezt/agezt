@@ -41,6 +41,8 @@ func checkSetupFiles(base string, repair bool) []health.Check {
 	var out []health.Check
 	for _, f := range setupFiles {
 		paths, _ := filepath.Glob(filepath.Join(base, filepath.FromSlash(f.path)))
+		tenants, _ := filepath.Glob(filepath.Join(base, "tenants", "*", filepath.FromSlash(f.path)))
+		paths = append(paths, tenants...)
 		for _, path := range paths {
 			damage := damageOf(path)
 			if damage == nil {

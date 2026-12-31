@@ -1146,7 +1146,10 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 			tcfg.Edict = policy.tenantEngine(hardDeny) // fresh per-tenant policy engine
 			tk, oerr := openTenantKernel(tcfg, id, tdir, dcfg.Tenancy.Programs, wardOpts, stdout)
 			if oerr != nil {
-				return nil, oerr
+				// Whoever holds the tenant's token reads the answer; the paths of this
+				// computer are for its owner.
+				fmt.Fprintf(stderr, "%s: tenant %q does not open: %v\n", brand.Binary, id, oerr)
+				return nil, fmt.Errorf("it cannot be opened; whoever runs this %s sees why in its log and with `%s doctor`", brand.Name, brand.CLI)
 			}
 			tgov.SetBus(tk.Bus()) // budget events land in the tenant's journal
 			if err := tgov.RestoreSpend(tk.Journal().RangeBack); err != nil {
@@ -1162,6 +1165,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 			// (not daemonconfig.Load): this closure runs at lazy tenant-open time,
 			// and the Config Center live-applies edits via os.Setenv.
 			_, _ = restorePolicy(tk, os.Getenv(brand.EnvPrefix+"EDICT_DURABLE"))
+			goOnWithTenant(ctx, tk, id, stderr)
 			return tk, nil
 		})
 		if terr != nil {
@@ -1871,6 +1875,9 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 		go srv.CloseWorkboardRun(l.corr, l.id, "", "", errStopped)
 	}
 	fmt.Fprintf(details, "  run resume       : %s\n", buildResumer(ctx, k, cutOff))
+	if tenantReg != nil {
+		go openInterruptedTenants(ctx, tenantReg, stderr)
+	}
 	// Self-repair posts to the board when it escalates. It takes the
 	// CONTRACT's port (W3.59), and the conversion happens HERE: a nil
 	// *board.Store handed to the Mailbox interface would be a NON-NIL
@@ -1962,7 +1969,11 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 	// recorded as operator-cancelled and dropped. Cooperating agents also get the
 	// whole drain window to wrap up. Idempotent with the Suspend inside Close.
 	if k != nil {
-		if n := k.Suspend("shutdown"); n > 0 {
+		n := 0
+		for _, open := range openKernels(k, tenantReg) {
+			n += open.Suspend("shutdown")
+		}
+		if n > 0 {
 			fmt.Fprintf(stdout, "  suspend: %d in-flight run(s) marked to resume on restart\n", n)
 		}
 	}
@@ -1976,14 +1987,7 @@ func runDaemon(stdout, stderr io.Writer, verbose bool) int {
 		}
 	}
 	if k != nil && drainTimeout > 0 {
-		lifecycle := k.LifecycleService()
-		active := func() int {
-			n := lifecycle.ActiveRuns()
-			if e, ok := k.WorkflowEngine().(interface{ Active() int }); ok {
-				n += e.Active()
-			}
-			return n
-		}
+		active := func() int { return underWay(openKernels(k, tenantReg)) }
 		if n := active(); n > 0 {
 			fmt.Fprintf(stdout, "  draining: waiting up to %s for %d in-flight run(s)...\n", drainTimeout, n)
 			if drainWait(active, drainTimeout) {

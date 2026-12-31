@@ -308,13 +308,23 @@ func (r *Registry) Remove(id string) (bool, error) {
 func (r *Registry) CloseAll() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var first error
-	for id, t := range r.live {
-		if err := t.Kernel.Close(); err != nil && first == nil {
-			first = fmt.Errorf("tenant %q: close: %w", id, err)
-		}
-		delete(r.live, id)
+	errs := make(chan error, len(r.live))
+	for id, t := range r.live { // at once: each may wait for its runs
+		go func() {
+			err := t.Kernel.Close()
+			if err != nil {
+				err = fmt.Errorf("tenant %q: close: %w", id, err)
+			}
+			errs <- err
+		}()
 	}
+	var first error
+	for range r.live {
+		if err := <-errs; first == nil {
+			first = err
+		}
+	}
+	clear(r.live)
 	return first
 }
 
