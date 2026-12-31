@@ -4406,6 +4406,17 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **An MCP server with faults no longer spoils the work.** One that crashed kept its
+  tools on the list, and every call failed until somebody attached it again; the next
+  call now starts it again, and the agent is told that the call before may have taken
+  effect. When a server cannot start, you read its own error message, without the
+  secrets you gave it. A tool with an unusable input description stopped every run,
+  because providers refuse the whole request for it; it is put right. Also: servers
+  that ask something themselves, that log while nobody calls them, or that hand out
+  their tools in pages; remote servers that were restarted; answers that are images or
+  files; answers of several megabytes, which went to the model whole and are now cut at
+  64 KB. Programs that a server started end with it, on Windows too.
+
 - **A full disk no longer costs the history.** The first part of a record that did not
   fit stayed in the journal. Once there was room again the next record was written
   behind it, on the same line, and at the next start everything from there on was set

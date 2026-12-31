@@ -64,8 +64,11 @@ type rpcRequest struct {
 	Params  any    `json:"params,omitempty"`
 }
 
+// rpcResponse is any message of a server: Method is set when it asks or tells something
+// itself, and is empty in a response.
 type rpcResponse struct {
-	ID     *int64          `json:"id"`
+	ID     json.RawMessage `json:"id"`
+	Method string          `json:"method"`
 	Result json.RawMessage `json:"result"`
 	Error  *struct {
 		Code    int    `json:"code"`

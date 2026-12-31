@@ -15,7 +15,7 @@ package mcp
 // open the optional long-lived GET listening stream (server-initiated
 // requests/notifications) — like the stdio client, this one makes no use of
 // resources/prompts/sampling, so there's nothing to receive out-of-band.
-// Calls are serialized (one outstanding request), frames are size-capped, and
+// Each call is a request of its own, frames are size-capped, and
 // the operator's opt-in auth headers (M904) ride every request.
 
 import (
@@ -25,7 +25,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -40,14 +39,16 @@ import (
 // spec.
 const httpProtocolVersion = "2025-03-26"
 
-// httpConn is the production Conn over Streamable HTTP. Calls serialize under
-// mu (one outstanding id), matching the stdio client's contract.
+// httpConn is the production Conn over Streamable HTTP. Calls may run at the
+// same time: each is an HTTP request, and answers cannot be mixed up.
 type httpConn struct {
 	client   *http.Client
 	endpoint string
 	headers  map[string]string // operator opt-in (e.g. Authorization), M904
 
-	mu        sync.Mutex // serializes round-trips; guards sessionID
+	renewing chan struct{} // holds whoever opens a new session
+
+	mu        sync.Mutex // guards sessionID
 	sessionID string     // Mcp-Session-Id, echoed back after initialize
 	nextID    atomic.Int64
 
@@ -72,6 +73,7 @@ func DialHTTP(ctx context.Context, endpoint string, headers map[string]string) (
 		client:   netguard.New(netguard.AllowLoopback(), netguard.AllowPrivate()).HTTPClient(callTimeout),
 		endpoint: endpoint,
 		headers:  headers,
+		renewing: make(chan struct{}, 1),
 	}
 	hctx, cancel := context.WithTimeout(ctx, handshakeTimeout)
 	defer cancel()
@@ -85,25 +87,25 @@ func DialHTTP(ctx context.Context, endpoint string, headers map[string]string) (
 // handshake: initialize (captures the session id) → initialized notification →
 // tools/list. Same sequence as the stdio client.
 func (c *httpConn) handshake(ctx context.Context) error {
-	var initRes json.RawMessage
-	err := c.roundTrip(ctx, "initialize", map[string]any{
-		"protocolVersion": httpProtocolVersion,
-		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": clientName, "version": "1"},
-	}, &initRes)
+	err := c.initialize(ctx)
 	if err != nil {
+		return err
+	}
+	if c.tools, err = listTools(ctx, c.roundTrip); err != nil {
+		return fmt.Errorf("mcp http: tools/list: %w", err)
+	}
+	return nil
+}
+
+// initialize opens a session.
+func (c *httpConn) initialize(ctx context.Context) error {
+	var initRes json.RawMessage
+	if err := c.exchange(ctx, "initialize", initParams(httpProtocolVersion), &initRes); err != nil {
 		return fmt.Errorf("mcp http: initialize: %w", err)
 	}
 	if err := c.notify(ctx, "notifications/initialized", nil); err != nil {
 		return fmt.Errorf("mcp http: initialized notification: %w", err)
 	}
-	var listRes struct {
-		Tools []ToolDef `json:"tools"`
-	}
-	if err := c.roundTrip(ctx, "tools/list", map[string]any{}, &listRes); err != nil {
-		return fmt.Errorf("mcp http: tools/list: %w", err)
-	}
-	c.tools = listRes.Tools
 	return nil
 }
 
@@ -116,40 +118,13 @@ func (c *httpConn) Tools() []ToolDef {
 
 // Call implements Conn: one tools/call, content flattened to text.
 func (c *httpConn) Call(ctx context.Context, tool string, args json.RawMessage) (string, bool, error) {
-	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, callTimeout)
-		defer cancel()
-	}
-	if len(args) == 0 {
-		args = json.RawMessage(`{}`)
-	}
-	var res struct {
-		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"content"`
-		IsError bool `json:"isError"`
-	}
-	err := c.roundTrip(ctx, "tools/call", map[string]any{"name": tool, "arguments": json.RawMessage(args)}, &res)
-	if err != nil {
-		return "", false, err
-	}
-	var parts []string
-	for _, blk := range res.Content {
-		if blk.Text != "" {
-			parts = append(parts, blk.Text)
-		}
-	}
-	return strings.Join(parts, "\n"), res.IsError, nil
+	return callTool(ctx, c.roundTrip, tool, args)
 }
 
 // Close implements Conn: best-effort DELETE to terminate the server session
 // (spec-optional), then nothing else to reap — there's no child process.
 func (c *httpConn) Close() error {
-	c.mu.Lock()
-	sid := c.sessionID
-	c.mu.Unlock()
+	sid := c.session()
 	if sid == "" {
 		return nil
 	}

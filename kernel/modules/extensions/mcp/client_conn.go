@@ -4,17 +4,18 @@ package mcp
 
 // client_conn.go owns the clientConn implementation: the child-process /
 // pipe-paired Conn that speaks the JSON-RPC wire format, plus every Conn
-// method (readLoop / handshake / Tools / Call / Close / roundTrip /
-// send). The public Conn surface + Dial live in client.go; env helpers
-// in client_helpers.go.
+// method. The public Conn surface lives in client.go, what both transports
+// share (the tool list, the shape of an answer) in wire.go.
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"os/exec"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,19 +24,30 @@ import (
 	"github.com/agezt/agezt/kernel/platform/sandbox"
 )
 
-// clientConn is the production Conn: one child process, one reader goroutine
-// feeding frames into a channel, calls serialized under mu.
+// goodbye is how long a server may take to end by itself.
+const goodbye = 2 * time.Second
+
+// clientConn is the production Conn: one child process, one goroutine that
+// reads it and one that writes to it. Neither of them ever waits for a caller,
+// and a caller never waits longer than its context allows.
 type clientConn struct {
-	stdin  io.WriteCloser
-	frames chan []byte
-	dead   chan struct{} // closed by the reader on EOF/overflow
-	stop   func()        // kills the child (idempotent via closeOnce)
+	stdin io.WriteCloser
+	out   chan []byte   // lines for the server
+	turn  chan struct{} // holds the call that is under way: one at a time
 
-	mu     sync.Mutex // serializes calls — one outstanding request id
 	nextID atomic.Int64
+	mu     sync.Mutex
+	waitID int64            // the request that is waited for
+	answer chan rpcResponse // gets its response
 
-	tools     []ToolDef
+	dead    chan struct{} // closed when the server is gone; why says how
+	dieOnce sync.Once
+	why     error
+
+	stop      func() // ends the child
 	closeOnce sync.Once
+
+	tools []ToolDef
 }
 
 // Dial spawns command args... and completes the MCP handshake + tool
@@ -48,6 +60,8 @@ type clientConn struct {
 func Dial(ctx context.Context, command string, args []string, env map[string]string) (Conn, error) {
 	cmd := sandbox.Command(command, args...)
 	cmd.Env = appendEnv(sandbox.IsolatedEnv(), env)
+	sandbox.OwnTree(cmd)
+	cmd.WaitDelay = goodbye // a program it left behind may hold stderr open
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("mcp: stdin: %w", err)
@@ -56,81 +70,165 @@ func Dial(ctx context.Context, command string, args []string, env map[string]str
 	if err != nil {
 		return nil, fmt.Errorf("mcp: stdout: %w", err)
 	}
-	cmd.Stderr = io.Discard // server logs are its own business; protocol rides stdout
+	said := &tail{}
+	cmd.Stderr = said // its log; only what it said before it failed to start is used
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("mcp: start %s: %w", command, err)
 	}
+	gone := make(chan struct{})
 	c := newClientConn(stdin, stdout, func() {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait() // reap; ignore exit status — we killed it
+		select {
+		case <-gone: // it ended by itself
+		case <-time.After(goodbye / 4):
+			sandbox.KillTree(cmd)
+			<-gone
+		}
 	})
+	go func() { // reap it when it ends, whoever ended it
+		<-c.dead
+		late := time.AfterFunc(goodbye, func() { sandbox.KillTree(cmd) })
+		_ = cmd.Wait()
+		late.Stop()
+		close(gone)
+	}()
+
 	hctx, cancel := context.WithTimeout(ctx, handshakeTimeout)
 	defer cancel()
 	if err := c.handshake(hctx); err != nil {
 		_ = c.Close()
-		return nil, err
+		return nil, startError(err, cmd, said.text(env))
 	}
 	return c, nil
+}
+
+// startError adds to err what the person needs to put it right: that the server
+// did not answer or ended, and its last words. The server is gone by now.
+func startError(err error, cmd *exec.Cmd, said string) error {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		err = fmt.Errorf("mcp: the server did not answer within %s", handshakeTimeout)
+	case errors.Is(err, errGone) && cmd.ProcessState != nil:
+		err = fmt.Errorf("mcp: the server ended while it started (%s)", cmd.ProcessState)
+	}
+	if said != "" {
+		err = fmt.Errorf("%w; it said:\n%s", err, said)
+	}
+	return err
 }
 
 // newClientConn wires a conn over arbitrary pipes — the testable core.
 func newClientConn(stdin io.WriteCloser, stdout io.Reader, stop func()) *clientConn {
 	c := &clientConn{
-		stdin:  stdin,
-		frames: make(chan []byte, 16),
-		dead:   make(chan struct{}),
-		stop:   stop,
+		stdin: stdin,
+		out:   make(chan []byte, 64),
+		turn:  make(chan struct{}, 1),
+		dead:  make(chan struct{}),
+		stop:  stop,
 	}
 	go c.readLoop(stdout)
+	go c.writeLoop()
 	return c
 }
 
-// readLoop pushes each stdout line into frames until EOF or an oversized
-// frame, then signals death.
+func (c *clientConn) die(why error) {
+	c.dieOnce.Do(func() {
+		c.why = why
+		close(c.dead)
+	})
+}
+
+// Gone reports whether the server ended, so that it can be started again.
+func (c *clientConn) Gone() bool {
+	select {
+	case <-c.dead:
+		return true
+	default:
+		return false
+	}
+}
+
+// readLoop hands every message on until EOF or an oversized one. A server talks
+// also when nobody asked it anything; what nobody waits for is dropped.
 func (c *clientConn) readLoop(r io.Reader) {
-	defer close(c.dead)
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), maxFrameBytes)
 	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" {
+		var msg rpcResponse
+		if json.Unmarshal(sc.Bytes(), &msg) != nil {
+			continue // a log line among the messages
+		}
+		if msg.Method != "" {
+			c.serve(msg)
 			continue
 		}
-		b := make([]byte, len(line))
-		copy(b, line)
+		c.mu.Lock()
+		if c.answer != nil && msg.is(c.waitID) {
+			c.answer <- msg // has room for it
+			c.answer = nil
+		}
+		c.mu.Unlock()
+	}
+	why := errGone
+	if errors.Is(sc.Err(), bufio.ErrTooLong) {
+		why = fmt.Errorf("%w: it sent a message larger than %d MB", errGone, maxFrameBytes>>20)
+	}
+	c.die(why)
+}
+
+// serve answers a request of the server. Some end the connection when a ping has
+// no answer. This client offers nothing else, and says so.
+func (c *clientConn) serve(msg rpcResponse) {
+	if len(msg.ID) == 0 || string(msg.ID) == "null" {
+		return // a notification
+	}
+	reply := map[string]any{"jsonrpc": "2.0", "id": msg.ID}
+	if msg.Method == "ping" {
+		reply["result"] = map[string]any{}
+	} else {
+		reply["error"] = map[string]any{"code": -32601, "message": "method not found: " + msg.Method}
+	}
+	c.offer(reply)
+}
+
+// offer queues a message that may be lost: the reader must not wait for the writer.
+func (c *clientConn) offer(v any) {
+	if b, err := json.Marshal(v); err == nil {
 		select {
-		case c.frames <- b:
-		case <-time.After(60 * time.Second):
-			return // consumer gone — stop reading rather than block forever
+		case c.out <- append(b, '\n'):
+		default:
 		}
 	}
-	// EOF, an oversized frame, or a read error all end the loop the same way:
-	// the deferred close(dead) tells callers the connection is gone. The
-	// specific scanner error adds nothing actionable here.
-	_ = sc.Err()
+}
+
+// writeLoop is the only one that writes: a server that stopped reading blocks this
+// goroutine, and not the call, which has a deadline.
+func (c *clientConn) writeLoop() {
+	for {
+		select {
+		case b := <-c.out:
+			if _, err := c.stdin.Write(b); err != nil {
+				c.die(errGone)
+				return
+			}
+		case <-c.dead:
+			return
+		}
+	}
 }
 
 // handshake: initialize → initialized notification → tools/list.
 func (c *clientConn) handshake(ctx context.Context) error {
 	var initRes json.RawMessage
-	err := c.roundTrip(ctx, "initialize", map[string]any{
-		"protocolVersion": protocolVersion,
-		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": clientName, "version": "1"},
-	}, &initRes)
+	err := c.roundTrip(ctx, "initialize", initParams(protocolVersion), &initRes)
 	if err != nil {
 		return fmt.Errorf("mcp: initialize: %w", err)
 	}
-	if err := c.send(rpcRequest{JSONRPC: "2.0", Method: "notifications/initialized"}); err != nil {
+	if err := c.send(ctx, rpcRequest{JSONRPC: "2.0", Method: "notifications/initialized"}); err != nil {
 		return fmt.Errorf("mcp: initialized notification: %w", err)
 	}
-	var listRes struct {
-		Tools []ToolDef `json:"tools"`
-	}
-	if err := c.roundTrip(ctx, "tools/list", map[string]any{}, &listRes); err != nil {
+	if c.tools, err = listTools(ctx, c.roundTrip); err != nil {
 		return fmt.Errorf("mcp: tools/list: %w", err)
 	}
-	c.tools = listRes.Tools
 	return nil
 }
 
@@ -143,45 +241,19 @@ func (c *clientConn) Tools() []ToolDef {
 
 // Call implements Conn: one tools/call, content flattened to text.
 func (c *clientConn) Call(ctx context.Context, tool string, args json.RawMessage) (string, bool, error) {
-	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, callTimeout)
-		defer cancel()
-	}
-	if len(args) == 0 {
-		args = json.RawMessage(`{}`) // MCP requires an arguments object
-	}
-	var res struct {
-		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"content"`
-		IsError bool `json:"isError"`
-	}
-	err := c.roundTrip(ctx, "tools/call", map[string]any{"name": tool, "arguments": json.RawMessage(args)}, &res)
-	if err != nil {
-		return "", false, err
-	}
-	var parts []string
-	for _, blk := range res.Content {
-		if blk.Text != "" {
-			parts = append(parts, blk.Text)
-		}
-	}
-	return strings.Join(parts, "\n"), res.IsError, nil
+	return callTool(ctx, c.roundTrip, tool, args)
 }
 
 // Close implements Conn.
 func (c *clientConn) Close() error {
 	c.closeOnce.Do(func() {
 		_ = c.stdin.Close() // polite: EOF lets a well-behaved server exit
-		timer := time.NewTimer(2 * time.Second)
+		timer := time.NewTimer(goodbye)
+		defer timer.Stop()
 		select {
 		case <-c.dead:
-			if !timer.Stop() {
-				<-timer.C
-			}
 		case <-timer.C:
+			c.die(errGone)
 		}
 		if c.stop != nil {
 			c.stop()
@@ -190,45 +262,83 @@ func (c *clientConn) Close() error {
 	return nil
 }
 
-// roundTrip sends one request and waits for ITS response, skipping
-// notifications and unrelated ids. Calls are serialized, so at most one id
-// is ever outstanding.
+// roundTrip sends one request and waits for ITS response. One is under way at a
+// time: many servers handle no more.
 func (c *clientConn) roundTrip(ctx context.Context, method string, params any, out any) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	select {
+	case c.turn <- struct{}{}:
+		defer func() { <-c.turn }()
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-c.dead:
+		return c.why
+	}
 	id := c.nextID.Add(1)
-	if err := c.send(rpcRequest{JSONRPC: "2.0", ID: &id, Method: method, Params: params}); err != nil {
+	answer := make(chan rpcResponse, 1)
+	c.mu.Lock()
+	c.waitID, c.answer = id, answer
+	c.mu.Unlock()
+	if err := c.send(ctx, rpcRequest{JSONRPC: "2.0", ID: &id, Method: method, Params: params}); err != nil {
 		return err
 	}
-	for {
+	select {
+	case resp := <-answer:
+		return resp.into(method, out)
+	case <-ctx.Done():
+		c.offer(rpcRequest{JSONRPC: "2.0", Method: "notifications/cancelled", Params: map[string]any{"requestId": id}})
+		return ctx.Err()
+	case <-c.dead:
 		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-c.dead:
-			return errors.New("mcp: server connection lost")
-		case frame := <-c.frames:
-			var resp rpcResponse
-			if err := json.Unmarshal(frame, &resp); err != nil || resp.ID == nil || *resp.ID != id {
-				continue // notification / unrelated id / junk — skip
-			}
-			if resp.Error != nil {
-				return fmt.Errorf("mcp: %s: server error %d: %s", method, resp.Error.Code, resp.Error.Message)
-			}
-			if out != nil {
-				if err := json.Unmarshal(resp.Result, out); err != nil {
-					return fmt.Errorf("mcp: %s: parse result: %w", method, err)
-				}
-			}
-			return nil
+		case resp := <-answer: // its last words
+			return resp.into(method, out)
+		default:
 		}
+		return c.why
 	}
 }
 
-func (c *clientConn) send(req rpcRequest) error {
+func (c *clientConn) send(ctx context.Context, req rpcRequest) error {
 	b, err := json.Marshal(req)
 	if err != nil {
 		return err
 	}
-	_, err = c.stdin.Write(append(b, '\n'))
-	return err
+	select {
+	case c.out <- append(b, '\n'):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-c.dead:
+		return c.why
+	}
+}
+
+// tail keeps the end of what is written to it.
+type tail struct {
+	mu  sync.Mutex
+	buf []byte
+}
+
+const tailBytes = 1000
+
+func (t *tail) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.buf = append(t.buf, p...)
+	if extra := len(t.buf) - tailBytes; extra > 0 {
+		t.buf = append(t.buf[:0], t.buf[extra:]...)
+	}
+	return len(p), nil
+}
+
+// text is the end of it, without the secrets that the server was given.
+func (t *tail) text(env map[string]string) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := string(bytes.ToValidUTF8(bytes.TrimSpace(t.buf), nil))
+	for name, value := range env {
+		if len(value) >= 4 {
+			out = strings.ReplaceAll(out, value, "("+name+")")
+		}
+	}
+	return out
 }
