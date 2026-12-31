@@ -151,7 +151,14 @@ type Skill struct {
 	// CreatedMS / LastSeenMS drive recency in ranking and history ordering.
 	CreatedMS  int64 `json:"created_ms"`
 	LastSeenMS int64 `json:"last_seen_ms"`
+	// ActivatedMS is when it was last put to use: by a promotion, a restore or a revert,
+	// and by nothing else. It decides which version of a skill is in use.
+	ActivatedMS int64 `json:"activated_ms,omitempty"`
 }
+
+// putToUse is when a skill came into use. Records from before ActivatedMS have only the
+// time they were made.
+func (s Skill) putToUse() int64 { return max(s.ActivatedMS, s.CreatedMS) }
 
 // Active reports whether the skill is in the retrieval pool.
 func (s Skill) Active() bool { return s.Status == StatusActive }

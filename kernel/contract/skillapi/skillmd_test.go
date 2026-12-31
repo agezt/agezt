@@ -131,7 +131,7 @@ func TestParseSkillMD_AsTheyAreWrittenOutside(t *testing.T) {
 
 func TestInUse_OneVersionOfEachSkill(t *testing.T) {
 	sk := func(id, name, agent string, seen int64, st Status) Skill {
-		return Skill{ID: id, Name: name, Agent: agent, LastSeenMS: seen, Status: st}
+		return Skill{ID: id, Name: name, Agent: agent, ActivatedMS: seen, Status: st}
 	}
 	all := []Skill{
 		sk("old", "deploy", "", 1, StatusActive), sk("new", "Deploy", "", 2, StatusActive), sk("draft", "deploy", "", 3, StatusDraft),

@@ -216,6 +216,11 @@ func TestForge_AnUpdatedSkillIsUsedInItsNewVersion(t *testing.T) {
 	if err != nil || len(hits) != 1 || hits[0].Skill.Body != "the new way" {
 		t.Fatalf("by the task: %+v, %v", hits, err)
 	}
+	// To save the old text again puts nothing to use.
+	f.now = func() time.Time { return time.UnixMilli(9000) }
+	if _, created, err := f.Create("", CreateSpec{Name: "lynx-care", Body: "the old way"}); err != nil || created {
+		t.Fatalf("created %v, %v", created, err)
+	}
 	named, _, err := f.ActivateExplicitFor("", "", "x", []string{"lynx-care"}, 5)
 	if err != nil || len(named) != 1 || named[0].Skill.Body != "the new way" {
 		t.Fatalf("by its name: %+v, %v", named, err)

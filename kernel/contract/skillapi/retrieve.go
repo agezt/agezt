@@ -36,7 +36,7 @@ func InUse(all []Skill, agent string) []Skill {
 			out = append(out, sk)
 			continue
 		}
-		if have := out[i]; have.Agent == sk.Agent && sk.LastSeenMS >= have.LastSeenMS || have.Agent == "" && sk.Agent != "" {
+		if have := out[i]; have.Agent == sk.Agent && sk.putToUse() >= have.putToUse() || have.Agent == "" && sk.Agent != "" {
 			out[i] = sk
 		}
 	}
