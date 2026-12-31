@@ -13,3 +13,4 @@ kernel/webui/webui_proxy.go :: the console's forwarding proxy: it turns an allow
 kernel/webui/webui_security.go :: the workflow hook's body is opaque on purpose: it is handed to the hook verbatim (a JSON body becomes a template field, a non-JSON body rides as text).
 plugins/channels/sms/sms.go :: a form, not a JSON body: the door only ever measures JSON.
 plugins/channels/wecom/wecom_message.go :: an XML callback, not a JSON body: the door only ever measures JSON.
+kernel/platform/netout/patient.go :: an outgoing request of our own, looked at to send it again after a 429
