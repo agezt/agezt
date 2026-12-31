@@ -189,6 +189,7 @@ func (s *Store) IncrementAttempt(corr string) (int, error) {
 		return 0, os.ErrNotExist
 	}
 	t.Attempts++
+	t.Status = StatusActive // it goes on, so a cancel ends it again
 	if err := s.putLocked(t); err != nil {
 		return t.Attempts, err
 	}

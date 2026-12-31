@@ -169,3 +169,69 @@ func TestResume_ReDispatchSeedsConversationAndClears(t *testing.T) {
 		t.Fatal("ticket should be cleared after a resumed run completes")
 	}
 }
+
+// After an update that was given up, all that was stopped later seemed cut off by it: a run
+// that `agt halt` or a cancel had ended went on after the next restart.
+func TestResume_AnUpdateThatIsGivenUpDoesNotKeepWhatIsStoppedLater(t *testing.T) {
+	k, err := runtime.Open(runtime.Config{BaseDir: t.TempDir(), Provider: &blockingProvider{}, ResumeEnabled: true})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = k.Close() })
+	ended := make(chan string, 4)
+	start := func(corr string) {
+		go func() {
+			_, _ = k.RunnerService().RunWith(context.Background(), corr, "long task")
+			ended <- corr
+		}()
+		waitForTicket(t, k, corr)
+	}
+	kept := func(corr string) bool {
+		_, ok, err := k.ResumeStore().Get(corr)
+		return ok && err == nil
+	}
+	life := k.LifecycleService()
+
+	start("cut-off")
+	life.DrainAndHalt(10 * time.Second)
+	life.ResumeWith("the update was given up")
+	<-ended
+	if !kept("cut-off") {
+		t.Error("the run that the update cut off is lost")
+	}
+	start("canceled")
+	life.CancelRun("canceled")
+	<-ended
+	start("halted")
+	life.Halt()
+	<-ended
+	if kept("canceled") || kept("halted") {
+		t.Errorf("canceled %v, halted %v: they would go on after a restart", kept("canceled"), kept("halted"))
+	}
+}
+
+// One that ends only after the update was given up keeps its ticket, too.
+func TestResume_ARunThatIsSlowToEndKeepsItsTicket(t *testing.T) {
+	k, err := runtime.Open(runtime.Config{BaseDir: t.TempDir(), Provider: &blockingProvider{}, ResumeEnabled: true})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = k.Close() })
+	if err := k.ResumeStore().Put(&resume.Ticket{Corr: "slow", Intent: "x", Kind: resume.KindRun, Resumable: true}); err != nil {
+		t.Fatal(err)
+	}
+	life := k.LifecycleService()
+	life.DrainAndHalt(0)
+	life.ResumeWith("")
+	k.ResumeFinalize("slow", context.Canceled)
+	if _, ok, _ := k.ResumeStore().Get("slow"); !ok {
+		t.Fatal("it is lost")
+	}
+	if _, err := k.ResumeStore().IncrementAttempt("slow"); err != nil { // the next start goes on with it
+		t.Fatal(err)
+	}
+	k.ResumeFinalize("slow", context.Canceled)
+	if _, ok, _ := k.ResumeStore().Get("slow"); ok {
+		t.Error("a cancel does not end it")
+	}
+}

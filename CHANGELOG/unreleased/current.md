@@ -4407,6 +4407,9 @@ This file holds the active `[Unreleased]` working set.
   was true of tools and upkeep that a schedule starts. They now stop with a halt, and like
   any run when you cancel them or shut AGEZT down.
 
+- **What you stop after a failed update stays stopped.** Once an update had been given up, a
+  run that you canceled or halted went on after the next restart.
+
 - **Events that come while everything is stopped are not lost.** An event that a standing
   order or a workflow waits for started a run that `agt halt` refused, and nothing came of
   it. The last such event now starts it once after `agt resume`. Runs that the stop itself
