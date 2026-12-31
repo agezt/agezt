@@ -56,6 +56,32 @@ func (p *readingChild) Complete(_ context.Context, req llm.CompletionRequest) (*
 	return &r, nil
 }
 
+// nestingTool runs another tool of the kernel, as a workflow does.
+type nestingTool struct{ k **runtime.Kernel }
+
+func (nestingTool) Definition() toolapi.ToolDef {
+	return toolapi.ToolDef{Name: "outer", Capability: toolapi.ToolCapability{Name: "memory"}, Description: "runs", InputSchema: json.RawMessage(`{"type":"object"}`)}
+}
+
+func (n nestingTool) Invoke(ctx context.Context, _ json.RawMessage) (toolapi.Result, error) {
+	return (*n.k).RunTool(ctx, "nested", "n1", "http", json.RawMessage(`{}`))
+}
+
+func TestWhatAToolReadsThroughAnotherIsTextFromOutside(t *testing.T) {
+	var k *runtime.Kernel
+	prov := mock.New(testToolUse("a1", "outer", map[string]any{}), mock.FinalText("done"))
+	k, err := runtime.Open(runtime.Config{BaseDir: t.TempDir(), Provider: prov,
+		Tools: map[string]toolapi.Tool{"outer": nestingTool{&k}, "http": pageTool{"http"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { k.Close() })
+	_, corr, err := runForTest(k, context.Background(), "go")
+	if err != nil || !k.Journal().ReadOutside(corr) {
+		t.Errorf("not marked, %v", err)
+	}
+}
+
 func TestAnswerOfAHelperThatReadAPageIsTextFromOutside(t *testing.T) {
 	for _, tc := range []struct {
 		tool    string

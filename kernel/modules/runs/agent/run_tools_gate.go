@@ -228,6 +228,9 @@ func executeToolJobs(ctx context.Context, cfg LoopConfig, jobs []*toolJob) {
 // exceeded" string) is still classified cleanly.
 func invokeToolJob(ctx context.Context, cfg LoopConfig, job *toolJob) {
 	toolCtx := toolapi.WithCorrelation(ctx, cfg.CorrelationID)
+	if job.runRead != nil {
+		toolCtx = withHelperRead(toolCtx, &job.helperRead, job.runRead)
+	}
 	execution := loopToolPhases(cfg).Execute(toolCtx, job.tool, job.tc.Input, cfg.ToolTimeout, func(panicValue any) error {
 		return fmt.Errorf("%w: %v", ErrPanic, panicValue)
 	})
@@ -305,7 +308,7 @@ func (s *runState) finalizeToolJobs(ctx context.Context, jobs []*toolJob, iter i
 			s.observations[key] = job.result.Output
 		}
 
-		if (job.tc.Name == "delegate" || job.tc.Name == "delegate_await") && s.helperRead.Load() {
+		if job.helperRead.Load() || job.tc.Name == "delegate_await" && s.helperRead.Load() {
 			job.result.ObservationTrust = toolapi.ObservationUntrusted
 		}
 		observationBoundary := ObservationBoundaryForTool(job.tc.Name, job.result, modelOutput)

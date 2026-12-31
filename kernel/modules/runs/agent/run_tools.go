@@ -57,7 +57,9 @@ type toolJob struct {
 	memoEligible bool
 	memoHit      bool
 	memoSource   *toolJob
-	repeat       bool // refused: this exact call was made too often
+	repeat       bool         // refused: this exact call was made too often
+	helperRead   atomic.Bool  // what this call started read text from outside
+	runRead      *atomic.Bool // the run's own mark, for helpers in the background
 }
 
 // runState is the mutable state one run carries across its iterations. Hoisted

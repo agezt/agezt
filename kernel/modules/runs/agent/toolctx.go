@@ -31,16 +31,20 @@ func UntrustedObservationTaintFromContext(ctx context.Context) (UntrustedObserva
 
 type helperReadKey struct{}
 
-// withHelperRead gives the tools of a run a place where the agents they start report that
-// they read text from outside.
-func withHelperRead(ctx context.Context, read *atomic.Bool) context.Context {
-	return context.WithValue(ctx, helperReadKey{}, read)
+// helperRead is where the agents and tools that a tool starts report that they read text
+// from outside: once for the call, whose result then may hold a page's words, and once for
+// the run, for a helper that goes on in the background after its call is over.
+type helperRead struct{ call, run *atomic.Bool }
+
+func withHelperRead(ctx context.Context, call, run *atomic.Bool) context.Context {
+	return context.WithValue(ctx, helperReadKey{}, helperRead{call, run})
 }
 
-// tellRead reports to the run that started this one, if any, that it read text from outside:
-// its answer may hold a page's words.
-func tellRead(ctx context.Context) {
-	if read, _ := ctx.Value(helperReadKey{}).(*atomic.Bool); read != nil {
-		read.Store(true)
+// TellRead reports to the tool call on whose behalf ctx works, if any, that text from
+// outside was read.
+func TellRead(ctx context.Context) {
+	if read, ok := ctx.Value(helperReadKey{}).(helperRead); ok {
+		read.call.Store(true)
+		read.run.Store(true)
 	}
 }
