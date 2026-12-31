@@ -410,6 +410,9 @@ func TestOnlyWhatARestartCutOffIsUnfinished(t *testing.T) {
 	if unfinished(run("c", fails)) {
 		t.Error("what fails while the daemon goes down has failed")
 	}
+	if unfinished(run("e", func(ctx context.Context) error { k.LifecycleService().CancelRun("e"); return ctx.Err() })) {
+		t.Error("somebody canceled it")
+	}
 	if !unfinished(run("d", stopped)) {
 		t.Error("the restart cut it off")
 	}

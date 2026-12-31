@@ -46,7 +46,7 @@ func runScheduledTrackedTarget(ctx context.Context, k *kernelruntime.Kernel, cor
 		answer, err := run(live)
 		if err != nil && live.Err() != nil {
 			err = live.Err() // it was stopped, whatever it says itself
-			if errors.Is(err, context.Canceled) && k.LifecycleService().Suspending() {
+			if l := k.LifecycleService(); errors.Is(err, context.Canceled) && l.IsHalted() && l.Suspending() { // not halted: somebody canceled this one
 				err = fmt.Errorf("%w: %w", errCutOff, err)
 			}
 			return "", err
