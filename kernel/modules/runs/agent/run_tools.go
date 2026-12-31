@@ -9,6 +9,7 @@ package agent
 
 import (
 	"strings"
+	"sync/atomic"
 
 	"github.com/agezt/agezt/kernel/contract/llm"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
@@ -100,6 +101,8 @@ type runState struct {
 	// It is set by the tool-result boundary, NOT by the model, so a hostile web
 	// page cannot erase that it was the source of a downstream proposal.
 	untrustedTaint UntrustedObservationTaint
+	// helperRead is set by an agent that this run started, once it read text from outside.
+	helperRead atomic.Bool
 	// directiveObsIter is the iteration at which the most recent directive-like
 	// untrusted observation arrived (-1 = none yet).
 	directiveObsIter int

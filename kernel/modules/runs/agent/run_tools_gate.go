@@ -305,6 +305,9 @@ func (s *runState) finalizeToolJobs(ctx context.Context, jobs []*toolJob, iter i
 			s.observations[key] = job.result.Output
 		}
 
+		if (job.tc.Name == "delegate" || job.tc.Name == "delegate_await") && s.helperRead.Load() {
+			job.result.ObservationTrust = toolapi.ObservationUntrusted
+		}
 		observationBoundary := ObservationBoundaryForTool(job.tc.Name, job.result, modelOutput)
 		if observationBoundary.Trust == toolapi.ObservationUntrusted {
 			s.untrustedTaint = MergeUntrustedObservationTaint(s.untrustedTaint, observationBoundary)

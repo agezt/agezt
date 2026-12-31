@@ -4,6 +4,7 @@ package agent
 
 import (
 	"context"
+	"sync/atomic"
 
 	"github.com/agezt/agezt/kernel/contract/policyapi"
 	"github.com/agezt/agezt/kernel/contract/toolapi"
@@ -26,4 +27,20 @@ func WithUntrustedObservationTaint(ctx context.Context, t UntrustedObservationTa
 // UntrustedObservationTaintFromContext forwards the observation provenance contract.
 func UntrustedObservationTaintFromContext(ctx context.Context) (UntrustedObservationTaint, bool) {
 	return policyctx.UntrustedObservationTaintFromContext(ctx)
+}
+
+type helperReadKey struct{}
+
+// withHelperRead gives the tools of a run a place where the agents they start report that
+// they read text from outside.
+func withHelperRead(ctx context.Context, read *atomic.Bool) context.Context {
+	return context.WithValue(ctx, helperReadKey{}, read)
+}
+
+// tellRead reports to the run that started this one, if any, that it read text from outside:
+// its answer may hold a page's words.
+func tellRead(ctx context.Context) {
+	if read, _ := ctx.Value(helperReadKey{}).(*atomic.Bool); read != nil {
+		read.Store(true)
+	}
 }

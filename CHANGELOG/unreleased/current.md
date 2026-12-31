@@ -4450,6 +4450,10 @@ This file holds the active `[Unreleased]` working set.
   private notes of another. What AGEZT learns by itself from a run that read a page is
   marked as text from outside, like what the agent writes down there.
 
+- **What a helper read counts for the agent that asked it.** When an agent let another
+  one read a page, the answer came back as if nothing from outside were in it. The
+  guard against orders hidden in pages, and the rules above, now see it.
+
 - **The browser goes on where a page leads.** A link that opened a new tab seemed to do
   nothing; the steps now go on in that tab, and return when it closes itself. What the
   owner does not allow stays closed there too. A page that asks whether to leave no
