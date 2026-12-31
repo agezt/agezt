@@ -382,3 +382,19 @@ func TestAHaltStopsWhatAScheduleStarted(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+func TestUnfinished(t *testing.T) {
+	k, err := kernelruntime.Open(withRoster(t, kernelruntime.Config{BaseDir: t.TempDir(), Provider: mock.New(mock.FinalText("unused"))}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { k.Close() })
+	is, failed := unfinished(k), errors.New("boom")
+	if is(context.Canceled) || is(failed) || !is(kernelruntime.ErrHalted) {
+		t.Error("before a shutdown only a refusal is unfinished")
+	}
+	k.Suspend("test")
+	if !is(context.Canceled) || is(failed) {
+		t.Error("in a shutdown what was cut off is unfinished, and what failed is not")
+	}
+}

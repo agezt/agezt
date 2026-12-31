@@ -37,9 +37,11 @@ import (
 // context is the host's own, and a module may not read another package's
 // context keys — so the host reads them and the module asks (W3.76u).
 func (e *Engine) Run(ctx context.Context, corr, ref string, payload any) (RunResult, error) {
-	if e.halted() {
-		return RunResult{}, ErrHalted
+	ctx, done, err := e.live(ctx, corr)
+	if err != nil {
+		return RunResult{}, err
 	}
+	defer done()
 	prov := e.provenance(ctx)
 	w, found := e.store.Get(ref)
 	if !found {
@@ -48,11 +50,6 @@ func (e *Engine) Run(ctx context.Context, corr, ref string, payload any) (RunRes
 	if err := Validate(w); err != nil { // defense: stores can predate rules
 		return RunResult{}, err
 	}
-	ctx, done, err := e.live(ctx, corr)
-	if err != nil {
-		return RunResult{}, err
-	}
-	defer done()
 	ctx = toolapi.WithCorrelation(ctx, corr)
 	runMeta := provenanceMap(ctx, prov)
 	if cause := bus.CauseFrom(ctx); cause != "" {
@@ -157,10 +154,6 @@ func (e *Engine) live(ctx context.Context, corr string) (context.Context, func()
 		return nil, nil, ErrHalted
 	}
 	return ctx, done, nil
-}
-
-func (e *Engine) halted() bool {
-	return e.ports.Halted != nil && e.ports.Halted()
 }
 
 // runWorkflowGraph walks the graph from the trigger, executing each node

@@ -126,7 +126,7 @@ func TestTheHostPortsCarryTheElevenCapabilities(t *testing.T) {
 		"Model":             reflect.TypeOf(func(context.Context) string { return "" }),
 		"DefaultModel":      reflect.TypeOf(func(context.Context) string { return "" }),
 		"HasProvider":       reflect.TypeOf(func() bool { return false }),
-		"Halted":            reflect.TypeOf(func() bool { return false }),
+		"Live":              reflect.TypeOf(func(context.Context, string) (context.Context, func(), error) { return nil, nil, nil }),
 		"Provenance":        reflect.TypeOf(func(context.Context) Provenance { return Provenance{} }),
 	}
 	for i := 0; i < typ.NumField(); i++ {

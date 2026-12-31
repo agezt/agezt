@@ -77,11 +77,6 @@ func (k *Kernel) WorkflowPorts() workflowapi.Ports {
 		},
 		DefaultModel: func(ctx context.Context) string { return k.effectiveConfig(ctx).Model },
 		HasProvider:  func() bool { return k.cfg.Provider != nil },
-		Halted: func() bool {
-			k.registry.Lock()
-			defer k.registry.Unlock()
-			return k.registry.Halted()
-		},
 		Live: func(ctx context.Context, corr string) (context.Context, func(), error) {
 			return k.LifecycleService().Live(ctx, corr)
 		},

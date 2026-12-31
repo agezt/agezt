@@ -252,3 +252,17 @@ func TestOnlyAShutdownMarksItsHalt(t *testing.T) {
 		}
 	}
 }
+
+// After an update that was given up, all that failed looked cut off by it, for ever.
+func TestResumeEndsTheSuspension(t *testing.T) {
+	m, reg, _ := newFixture()
+	reg.Suspending().Store(true)
+	m.Halt()
+	if !m.Suspending() {
+		t.Fatal("it does not say so")
+	}
+	m.Resume()
+	if m.Suspending() {
+		t.Error("it still goes down")
+	}
+}
