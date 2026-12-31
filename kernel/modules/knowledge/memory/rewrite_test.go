@@ -174,6 +174,16 @@ func TestAnAgentDoesNotForgetTheNotesOfAnother(t *testing.T) {
 			t.Errorf("%s: %s", input, res.Output)
 		}
 	}
+	driver := toolapi.WithAgent(memoryapi.WithScope(context.Background(), "driver"), "driver")
+	for _, input := range []string{`{"action":"forget","scope":"cook","id":"` + r.ID + `"}`, `{"action":"bulk_forget","scope":"cook","ids":["` + r.ID[:12] + `"]}`} {
+		if res := say(t, m, driver, input); !res.IsError || usable(t, m) == "" {
+			t.Errorf("%s: %s", input, res.Output)
+		}
+	}
+	id := strings.Fields(say(t, m, driver, `{"action":"remember","scope":"team","subject":"road","content":"The bridge is closed on Sundays"}`).Output)[2]
+	if res := say(t, m, driver, `{"action":"forget","scope":"team","id":"`+id+`"}`); res.IsError {
+		t.Errorf("its own note in a scope it named: %s", res.Output)
+	}
 	if res := say(t, m, memoryapi.WithScope(context.Background(), "cook"), `{"action":"forget","id":"`+r.ID[:12]+`"}`); res.IsError {
 		t.Errorf("its own note: %s", res.Output)
 	}

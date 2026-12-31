@@ -134,10 +134,16 @@ func (m *Manager) forgetFor(ctx context.Context, corr, id, scope string) (bool, 
 	if err != nil || full == "" {
 		return false, err
 	}
+	r, found, err := m.store.Get(full)
+	if err != nil || !found {
+		return false, err
+	}
+	// scope is what the call names, so it says where to look and not what is allowed.
+	if s := scopeOf(r.Tags); s != "" && s != ScopeFrom(ctx) && r.AddedBy != toolActor(ctx) {
+		return false, fmt.Errorf("%s is a private note of another agent", shortID(full))
+	}
 	if toolapi.ReadOutsideText(ctx) {
-		if r, found, err := m.store.Get(full); err != nil {
-			return false, err
-		} else if found && r.Active() && owned(r) {
+		if r.Active() && owned(r) {
 			return false, fmt.Errorf("the owner wrote %s, and this run has read text from outside. Tell the owner; `agt memory forget %s` does it", shortID(full), shortID(full))
 		}
 	}
