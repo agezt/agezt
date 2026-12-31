@@ -4,6 +4,7 @@ package tenant_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -419,5 +420,41 @@ func TestRegistry_HealsBlankTokenFile(t *testing.T) {
 	// The healed token is stable on subsequent reads.
 	if again, _ := reg.Token("alpha"); again != got {
 		t.Errorf("healed token not stable: %q vs %q", got, again)
+	}
+}
+
+type closerFunc func() error
+
+func (f closerFunc) Close() error { return f() }
+
+// Each tenant may wait seconds for its runs; one after the other they outlast the time a
+// computer gives a program to stop.
+func TestCloseAll_ClosesTenantsAtOnce(t *testing.T) {
+	var both sync.WaitGroup
+	both.Add(2)
+	reg, err := tenant.New(t.TempDir(), func(string, string) (io.Closer, error) {
+		return closerFunc(func() error {
+			both.Done()
+			both.Wait() // the other one is closing too
+			return errors.New("busy")
+		}), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"a", "b"} {
+		if _, err := reg.Acquire(id, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	done := make(chan error, 1)
+	go func() { done <- reg.CloseAll() }()
+	select {
+	case err := <-done:
+		if err == nil || reg.Count() != 0 {
+			t.Errorf("err %v, %d still open", err, reg.Count())
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("they close one after the other")
 	}
 }

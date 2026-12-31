@@ -292,7 +292,7 @@ func meshChecks(res map[string]any) []Check {
 // that AGEZT could start. It is told once when that happens, where nobody looks.
 func damagedFilesCheck(home string) []Check {
 	var found []string
-	for _, pattern := range []string{"*", filepath.Join("*", "*")} {
+	for _, pattern := range []string{"*", filepath.Join("*", "*"), filepath.Join("tenants", "*", "*"), filepath.Join("tenants", "*", "*", "*")} {
 		files, _ := filepath.Glob(filepath.Join(home, pattern+filestore.DamagedMarker+"*"))
 		for _, f := range files {
 			if rel, err := filepath.Rel(home, f); err == nil {

@@ -43,7 +43,7 @@ func openOwnerAndTenant(t *testing.T, programs bool) (owner, tenant *runtime.Ker
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = set.Close() })
-	cfg := runtime.Config{BaseDir: dir, Provider: mock.New(), Model: "m", Tools: tools, Warden: ward, WorkspaceRoot: workspaceRoot(dir)}
+	cfg := runtime.Config{BaseDir: dir, Provider: mock.New(mock.FinalText("done")), Model: "m", Tools: tools, Warden: ward, WorkspaceRoot: workspaceRoot(dir), ResumeEnabled: true}
 	if cfg.Schedules, err = cadence.OpenStore(filepath.Join(dir, "cadence")); err != nil {
 		t.Fatal(err)
 	}

@@ -4406,6 +4406,13 @@ This file holds the active `[Unreleased]` working set.
 
 ### Fixed
 
+- **Work of a tenant survives a restart.** A run that was cut off stayed "running" for
+  ever, although its caller had been told that it goes on. It now does, as in the
+  owner's home, and what cannot go on is said to have ended. When AGEZT stops, runs of
+  tenants get the same time to finish. `agt doctor` also looks at the files of tenants,
+  and a tenant that does not open no longer tells the paths of this computer to whoever
+  holds its token.
+
 - **An answer survives when a messaging service says "too fast".** Discord, Slack and
   the others tell how long to wait. Only Telegram and Matrix did so; elsewhere the rest
   of a long answer was lost.
